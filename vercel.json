@@ -2,7 +2,27 @@
   "rewrites": [
     {
       "source": "/api/files/:id",
-      "destination": "/api/opentask-drive?action=file&id=:id"
+      "destination": "/api/hub?__fn=opentask-drive&action=file&id=:id"
+    },
+    {
+      "source": "/api/public-form",
+      "destination": "/api/hub?__fn=public-form"
+    },
+    {
+      "source": "/api/uazapi-admin",
+      "destination": "/api/hub?__fn=uazapi-admin"
+    },
+    {
+      "source": "/api/opentask-drive",
+      "destination": "/api/hub?__fn=opentask-drive"
+    },
+    {
+      "source": "/api/whatsapp-replay",
+      "destination": "/api/hub?__fn=whatsapp-replay"
+    },
+    {
+      "source": "/api/r2-cleanup",
+      "destination": "/api/hub?__fn=r2-cleanup"
     },
     {
       "source": "/api/(.*)",
@@ -25,10 +45,10 @@
   ],
   "functions": {
     "api/whatsapp-webhook.ts": {
-      "maxDuration": 300
+      "maxDuration": 60
     },
-    "api/whatsapp-replay.ts": {
-      "maxDuration": 300
+    "api/hub.ts": {
+      "maxDuration": 60
     }
   }
 }

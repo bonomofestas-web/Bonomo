@@ -82,7 +82,7 @@ function r2DevUploadPlugin() {
               json: (payload: unknown) => { send(res.statusCode || 200, payload); return vres; },
               end: () => { res.end(); return vres; },
             };
-            const mod = await server.ssrLoadModule('/api/public-form.ts');
+            const mod = await server.ssrLoadModule('/api/_handlers/public-form.ts');
             await mod.default({ method: req.method, body, query: {}, headers: req.headers, socket: req.socket }, vres);
           } catch (err: any) {
             send(500, { ok: false, error: err?.message || 'Erro no formulário público.' });
@@ -663,7 +663,7 @@ function openTaskDriveDevPlugin() {
             try { body = raw ? JSON.parse(raw) : {}; } catch { body = {}; }
             res.status = (code: number) => { res.statusCode = code; return res; };
             res.json = (payload: unknown) => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(payload)); return res; };
-            const mod = await server.ssrLoadModule('/api/opentask-drive.ts');
+            const mod = await server.ssrLoadModule('/api/_handlers/opentask-drive.ts');
             req.query = query;
             req.body = body;
             await mod.default(req, res);

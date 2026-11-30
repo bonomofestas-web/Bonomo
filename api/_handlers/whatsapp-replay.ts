@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
-import webhookHandler from './whatsapp-webhook';
+import webhookHandler from '../whatsapp-webhook.js';
 
 /**
  * Reprocessa eventos do WhatsApp que ficaram presos na caixa de entrada (whatsapp_inbox).
