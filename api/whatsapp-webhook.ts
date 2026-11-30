@@ -52,7 +52,7 @@ const MIME_EXT: Record<string, string> = {
 function mediaKindOf(mediaType: string, mimetype?: string): string {
   const t = (mediaType || '').toLowerCase();
   const m = (mimetype || '').toLowerCase();
-  if (t === 'image' || m.startsWith('image/')) return 'image';
+  if (t === 'image' || t === 'sticker' || m.startsWith('image/')) return 'image';
   if (t === 'video' || m.startsWith('video/')) return 'video';
   if (t === 'audio' || m.startsWith('audio/')) return 'audio';
   if (t === 'document' || m.startsWith('application/') || m.startsWith('text/')) return 'document';
@@ -347,7 +347,7 @@ function extractSenderName(msg: any, payload?: any): string {
 
 // Prévia curta da última mensagem para a lista lateral (mídia vira marcador legível pelo front)
 function lastMessagePreview(text: string, mediaUrl?: string, mediaType?: string): string {
-  const label: Record<string, string> = { image: '[Foto]', video: '[Vídeo]', audio: '[Áudio]', document: '[Documento]', vcard: '[Contato]' };
+  const label: Record<string, string> = { image: '[Foto]', sticker: '[Figurinha]', video: '[Vídeo]', audio: '[Áudio]', document: '[Documento]', vcard: '[Contato]' };
   const base = (text || '').trim();
   const prefix = mediaUrl ? (label[mediaType || ''] || '[Documento]') : (mediaType === 'vcard' ? '[Contato]' : '');
   return `${prefix} ${base}`.trim().slice(0, 200);
@@ -359,7 +359,7 @@ function lastMessagePreview(text: string, mediaUrl?: string, mediaType?: string)
  */
 async function recordFinanceMessage(ctx: {
   source: any; msg: any; isFromMe: boolean; isHistory: boolean; text: string; mediaUrl?: string; mediaType: string;
-  senderName: string; cleanPhone: string; waMessageId?: string; isForwarded: boolean;
+  senderName: string; cleanPhone: string; waMessageId?: string; isForwarded: boolean; messageType?: string | null;
 }): Promise<void> {
   const digits = String(ctx.cleanPhone || '').replace(/\D/g, '');
   if (digits.length < 10 || isLidIdentifier(digits)) return;
@@ -402,7 +402,8 @@ async function recordFinanceMessage(ctx: {
   let stored = String(ctx.text || '').trim();
   if (ctx.mediaUrl && !stored.startsWith('[media:')) stored = `[media:${ctx.mediaUrl}|${ctx.mediaType !== 'text' ? ctx.mediaType : 'document'}] ${stored}`.trim();
 
-  const { error } = await supabase.from('lead_activities').insert([{
+  const { error } = await insertActivity({
+    message_type: ctx.messageType || undefined,
     id: crypto.randomUUID(),
     lead_id: targetId,
     timestamp: iso,
@@ -421,7 +422,7 @@ async function recordFinanceMessage(ctx: {
       fromPhone: digits,
       ...(ctx.isForwarded ? { isForwarded: true } : {}),
     },
-  }]);
+  });
   if (error) {
     if (error.code !== '23505') console.error('[Webhook][financeiro] erro ao gravar mensagem:', error.message);
     return;
@@ -445,6 +446,81 @@ async function recordFinanceMessage(ctx: {
   }
 }
 
+// ── Tipo da mensagem (primeira coisa verificada) ─────────────────────────────────────────
+// Vem da marcação do WhatsApp (messageType da UAZAPI ou a chave da mensagem no formato Baileys),
+// nunca do formato do arquivo. Vai para lead_activities.message_type e decide o resto do processamento.
+export type WaMessageType =
+  | 'text' | 'image' | 'video' | 'gif' | 'audio' | 'voice' | 'document' | 'sticker' | 'contact'
+  | 'location' | 'reaction' | 'poll' | 'edit' | 'revoke' | 'button_reply' | 'unknown';
+
+function classifyWhatsAppType(msg: any, payload: any): WaMessageType | null {
+  const raw = String(msg?.messageType || msg?.type || payload?.messageType || '').toLowerCase().replace(/[^a-z]/g, '');
+  const content = (msg?.content && typeof msg.content === 'object') ? msg.content : {};
+  const isPtt = Boolean(content.PTT ?? content.ptt ?? msg?.ptt ?? (String(msg?.mediaType || '').toLowerCase() === 'ptt'));
+  const isGif = Boolean(content.gifPlayback ?? content.GifPlayback ?? msg?.gifPlayback);
+  if (raw) {
+    if (raw.includes('sticker')) return 'sticker';
+    if (raw.includes('reaction')) return 'reaction';
+    if (raw.includes('protocol') || raw.includes('revoke')) return 'revoke';
+    if (raw.includes('edited') || raw === 'editmessage') return 'edit';
+    if (raw.includes('poll')) return 'poll';
+    if (raw.includes('location')) return 'location';
+    if (raw.includes('contact') || raw.includes('vcard')) return 'contact';
+    if (raw.includes('ptt') || raw.includes('voice')) return 'voice';
+    if (raw.includes('audio')) return isPtt ? 'voice' : 'audio';
+    if (raw.includes('ptv')) return 'video';
+    if (raw.includes('video')) return isGif ? 'gif' : 'video';
+    if (raw.includes('image')) return 'image';
+    if (raw.includes('document')) return 'document';
+    if (raw.includes('buttonsresponse') || raw.includes('listresponse') || raw.includes('templatebuttonreply')) return 'button_reply';
+    if (raw === 'conversation' || raw.includes('extendedtext') || raw === 'text' || raw === 'chat') return 'text';
+  }
+  const m = (msg?.message && typeof msg.message === 'object') ? msg.message : null;
+  if (m) {
+    const inner = m.viewOnceMessage?.message || m.viewOnceMessageV2?.message || m.ephemeralMessage?.message || m;
+    if (inner.stickerMessage) return 'sticker';
+    if (inner.reactionMessage) return 'reaction';
+    if (inner.protocolMessage) return 'revoke';
+    if (inner.editedMessage) return 'edit';
+    if (inner.pollCreationMessage || inner.pollCreationMessageV3 || inner.pollUpdateMessage) return 'poll';
+    if (inner.locationMessage || inner.liveLocationMessage) return 'location';
+    if (inner.contactMessage || inner.contactsArrayMessage) return 'contact';
+    if (inner.audioMessage) return inner.audioMessage.ptt ? 'voice' : 'audio';
+    if (inner.videoMessage) return inner.videoMessage.gifPlayback ? 'gif' : 'video';
+    if (inner.imageMessage) return 'image';
+    if (inner.documentMessage || inner.documentWithCaptionMessage) return 'document';
+    if (inner.buttonsResponseMessage || inner.listResponseMessage || inner.templateButtonReplyMessage) return 'button_reply';
+    if (inner.conversation || inner.extendedTextMessage) return 'text';
+  }
+  return null; // sem marcação: o banco estima (message_type_estimated)
+}
+
+/**
+ * Grava a mensagem com o tipo. Se o banco ainda não tem a coluna message_type (migração pendente),
+ * grava sem ela: nunca perder mensagem por causa da coluna nova.
+ */
+async function insertActivity(record: Record<string, any>) {
+  const first = await supabase.from('lead_activities').insert([record]);
+  if (first.error && /message_type/i.test(String(first.error.message || '')) && 'message_type' in record) {
+    const { message_type: _omit, ...rest } = record;
+    return supabase.from('lead_activities').insert([rest]);
+  }
+  return first;
+}
+
+/** Tipo de mídia gravado em [media:url|tipo] a partir do tipo da mensagem. */
+function mediaTypeOfMessageType(t: WaMessageType | null): string | null {
+  switch (t) {
+    case 'image': return 'image';
+    case 'video': case 'gif': return 'video';
+    case 'audio': case 'voice': return 'audio';
+    case 'document': return 'document';
+    case 'sticker': return 'sticker';
+    case 'contact': return 'vcard';
+    default: return null;
+  }
+}
+
 // ── Recibos (messages_update): entregue/lido/falha, sem nunca regredir ─────────────────────
 const RECEIPT_RANK: Record<string, number> = { pending: 0, sending: 0, sent: 1, delivered: 2, read: 3 };
 function receiptStatusOf(raw: unknown): 'sent' | 'delivered' | 'read' | 'failed' | null {
@@ -465,17 +541,27 @@ async function applyReceipts(payload: any): Promise<number> {
     Array.isArray(payload?.updates) ? payload.updates : [],
     payload?.message && !Array.isArray(payload.message) ? [payload.message] : [],
     payload?.data && !Array.isArray(payload.data) ? [payload.data] : [],
+    // UAZAPI: { EventType: 'messages_update', event: { MessageIDs: [...], Type: 'read' | '' }, state: 'Read' | 'Delivered' }
+    payload?.event && typeof payload.event === 'object' && !Array.isArray(payload.event) ? [payload.event] : [],
   );
   if (items.length === 0) items.push(payload);
+  // Ids gravados vêm como "dono:ID" (dono = número da instância); o recibo traz só o ID curto.
+  const owner = String(payload?.owner || payload?.event?.owner || '').replace(/\D/g, '');
   let changed = 0;
   for (const it of items) {
-    const status = receiptStatusOf(it?.status ?? it?.state ?? it?.Type ?? it?.type ?? it?.update?.status ?? payload?.status ?? payload?.state);
+    // Primeiro valor reconhecível (o recibo de entregue chega com Type vazio e state 'Delivered').
+    const status = [it?.status, it?.state, it?.Type, it?.type, it?.update?.status, payload?.state, payload?.status]
+      .map(receiptStatusOf).find(Boolean) || null;
     if (!status) continue;
     const ids = ([] as unknown[]).concat(
       it?.messageid, it?.messageId, it?.id, it?.key?.id,
       Array.isArray(it?.MessageIDs) ? it.MessageIDs : [], Array.isArray(it?.messageIds) ? it.messageIds : [],
     ).map(safeMessageId).filter(Boolean) as string[];
-    for (const id of Array.from(new Set(ids.flatMap(x => [x, x.includes(':') ? x.split(':').pop() as string : x])))) {
+    const variants = ids.flatMap(x => {
+      const short = x.includes(':') ? x.split(':').pop() as string : x;
+      return [x, short, owner ? `${owner}:${short}` : short];
+    });
+    for (const id of Array.from(new Set(variants))) {
       const { data: rows } = await supabase
         .from('lead_activities')
         .select('id, status')
@@ -725,6 +811,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
         const senderName = isFromMe ? 'WhatsApp App / Web' : (extractSenderName(msg, payload) || 'Cliente (WhatsApp)');
 
+        // 1º passo: o TIPO da mensagem (marcação do WhatsApp). O restante se apoia nele.
+        const messageType = classifyWhatsAppType(msg, payload);
+
         // Extrai conteúdo do texto e mídias
         let text = '';
         let mediaUrl = msg.fileURL || msg.mediaUrl || msg.file || payload?.fileURL || payload?.mediaUrl || undefined;
@@ -733,7 +822,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
         const rawMime = String(msg.mimetype || msg.mime || payload?.mimetype || payload?.mime || '').toLowerCase();
         const msgType = String(msg.messageType || msg.type || payload?.messageType || '').toLowerCase();
-        if (msgType.includes('image') || rawMime.startsWith('image/')) {
+        // Tipo vem da marcação do webhook (messageType). Figurinha primeiro: o mimetype dela é image/webp.
+        if (msgType.includes('sticker')) {
+          mediaType = 'sticker';
+          text = 'Figurinha';
+        } else if (msgType.includes('image') || rawMime.startsWith('image/')) {
           mediaType = 'image';
           text = msg.text || msg.caption || 'Foto';
         } else if (msgType.includes('video') || msgType.includes('ptv') || rawMime.startsWith('video/')) {
@@ -746,7 +839,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           mediaType = 'document';
           text = msg.fileName ? `Documento: ${msg.fileName}` : (msg.text || 'Documento');
         } else if (msgType.includes('sticker')) {
-          mediaType = 'image';
+          mediaType = 'sticker';
           text = 'Figurinha';
         } else if (
           msgType.includes('contact') || msgType.includes('vcard') ||
@@ -792,7 +885,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             const foundUrl = parsed.URL || parsed.url || parsed.fileURL || parsed.mediaUrl;
             if (foundUrl) mediaUrl = foundUrl;
             const parsedMime = String(parsed.mimetype || parsed.mime || '').toLowerCase();
-            if (parsedMime.includes('image') || candidateRaw.includes('imageMessage')) mediaType = 'image';
+            if (mediaType === 'sticker' || candidateRaw.includes('stickerMessage')) mediaType = 'sticker';
+            else if (parsedMime.includes('image') || candidateRaw.includes('imageMessage')) mediaType = 'image';
             else if (parsedMime.includes('video') || candidateRaw.includes('videoMessage')) mediaType = 'video';
             else if (parsedMime.includes('audio') || candidateRaw.includes('audioMessage')) mediaType = 'audio';
             else if (parsedMime.includes('document') || candidateRaw.includes('documentMessage')) mediaType = 'document';
@@ -834,7 +928,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             text = m.documentMessage.fileName ? `Documento: ${m.documentMessage.fileName}` : (text || 'Documento');
             mediaUrl = mediaUrl || m.documentMessage.url;
           } else if (m.stickerMessage) {
-            mediaType = 'image';
+            mediaType = 'sticker';
             text = text || 'Figurinha';
             mediaUrl = mediaUrl || m.stickerMessage.url;
           } else if (m.contactMessage) {
@@ -903,7 +997,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           }
         }
 
-        // Se tiver mídia mas o tipo for texto, resolve por extensão da URL
+        // O tipo da marcação vence qualquer heurística (mimetype, extensão, texto)
+        const typedMedia = mediaTypeOfMessageType(messageType);
+        if (typedMedia && mediaType !== 'vcard') mediaType = typedMedia;
+        if (messageType === 'sticker' && (!text || /^foto$/i.test(String(text).trim()))) text = 'Figurinha';
+        if (messageType === 'gif' && (!text || /^v[ií]deo$/i.test(String(text).trim()))) text = 'GIF';
+
+        // Sem marcação: resolve por extensão da URL
         if (mediaUrl && mediaType === 'text') {
           const lowerUrl = mediaUrl.toLowerCase();
           if (/\.(jpg|jpeg|png|webp|gif)(\?.*)?$/i.test(lowerUrl)) {
@@ -921,6 +1021,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (!text && mediaUrl) {
           if (mediaType === 'audio') text = 'Mensagem de voz';
           else if (mediaType === 'image') text = 'Foto';
+          else if (mediaType === 'sticker') text = 'Figurinha';
           else if (mediaType === 'video') text = 'Vídeo';
           else if (mediaType === 'document') text = 'Documento';
           else text = 'Arquivo de mídia';
@@ -1056,7 +1157,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (!targetFunnelId && (matchedSource?.configuration as any)?.role === 'financeiro') {
           await recordFinanceMessage({
             source: matchedSource, msg, isFromMe, isHistory, text, mediaUrl, mediaType, senderName,
-            cleanPhone: extractRealWhatsAppPhone(msg, payload) || cleanPhone, waMessageId, isForwarded,
+            cleanPhone: extractRealWhatsAppPhone(msg, payload) || cleanPhone, waMessageId, isForwarded, messageType,
           });
           continue;
         }
@@ -1363,13 +1464,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           const activityId = crypto.randomUUID();
           const previewText = lastMessagePreview(text, mediaUrl, mediaType);
           const newActivityRecord = {
+            message_type: messageType || undefined,
             id: activityId,
             lead_id: existingLead.id,
             timestamp: activityIso,
             type: 'contact',
             title: isFromMe 
-              ? (isAudio ? 'Mensagem de voz enviada (Celular/Web)' : mediaType === 'vcard' ? 'Contato enviado (Celular/Web)' : mediaType === 'image' ? 'Foto enviada (Celular/Web)' : mediaType === 'video' ? 'Vídeo enviado (Celular/Web)' : mediaType === 'document' ? 'Documento enviado (Celular/Web)' : 'Mensagem enviada via WhatsApp (Celular/Web)')
-              : (isAudio ? 'Mensagem de voz recebida' : mediaType === 'vcard' ? 'Contato compartilhado' : mediaType === 'image' ? 'Foto recebida' : mediaType === 'video' ? 'Vídeo recebido' : mediaType === 'document' ? 'Documento recebido' : 'Mensagem recebida no WhatsApp'),
+              ? (isAudio ? 'Mensagem de voz enviada (Celular/Web)' : mediaType === 'vcard' ? 'Contato enviado (Celular/Web)' : mediaType === 'sticker' ? 'Figurinha enviada (Celular/Web)' : mediaType === 'image' ? 'Foto enviada (Celular/Web)' : mediaType === 'video' ? 'Vídeo enviado (Celular/Web)' : mediaType === 'document' ? 'Documento enviado (Celular/Web)' : 'Mensagem enviada via WhatsApp (Celular/Web)')
+              : (isAudio ? 'Mensagem de voz recebida' : mediaType === 'vcard' ? 'Contato compartilhado' : mediaType === 'sticker' ? 'Figurinha recebida' : mediaType === 'image' ? 'Foto recebida' : mediaType === 'video' ? 'Vídeo recebido' : mediaType === 'document' ? 'Documento recebido' : 'Mensagem recebida no WhatsApp'),
             text: storedText,
             author_name: isFromMe ? 'WhatsApp App / Web' : (senderName || 'Cliente (WhatsApp)'),
             author_id: null,
@@ -1397,7 +1499,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             },
           };
 
-          const { error: actErr } = await supabase.from('lead_activities').insert([newActivityRecord]);
+          const { error: actErr } = await insertActivity(newActivityRecord);
           if (actErr) {
             if (actErr.code === '23505' || actErr.message?.includes('duplicate key') || actErr.message?.includes('idx_lead_activities_unique_msg_id')) {
               console.log('[Webhook] Mensagem já processada anteriormente (dedup atômico):', waMessageId || activityId);
@@ -1487,13 +1589,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
                   concStoredText = `[media:${mediaUrl}|${mediaType !== 'text' ? mediaType : 'document'}] ${concStoredText}`.trim();
                 }
                 const newActivityRecord = {
+                  message_type: messageType || undefined,
                   id: activityId,
                   lead_id: matchedLead.id,
                   timestamp: activityIso,
                   type: 'contact',
                   title: isFromMe 
-                    ? (isAudio ? 'Mensagem de voz enviada (Celular/Web)' : mediaType === 'image' ? 'Foto enviada (Celular/Web)' : mediaType === 'video' ? 'Vídeo enviado (Celular/Web)' : mediaType === 'document' ? 'Documento enviado (Celular/Web)' : 'Mensagem enviada via WhatsApp (Celular/Web)')
-                    : (isAudio ? 'Mensagem de voz recebida' : mediaType === 'image' ? 'Foto recebida' : mediaType === 'video' ? 'Vídeo recebido' : mediaType === 'document' ? 'Documento recebido' : 'Mensagem recebida no WhatsApp'),
+                    ? (isAudio ? 'Mensagem de voz enviada (Celular/Web)' : mediaType === 'sticker' ? 'Figurinha enviada (Celular/Web)' : mediaType === 'image' ? 'Foto enviada (Celular/Web)' : mediaType === 'video' ? 'Vídeo enviado (Celular/Web)' : mediaType === 'document' ? 'Documento enviado (Celular/Web)' : 'Mensagem enviada via WhatsApp (Celular/Web)')
+                    : (isAudio ? 'Mensagem de voz recebida' : mediaType === 'sticker' ? 'Figurinha recebida' : mediaType === 'image' ? 'Foto recebida' : mediaType === 'video' ? 'Vídeo recebido' : mediaType === 'document' ? 'Documento recebido' : 'Mensagem recebida no WhatsApp'),
                   text: concStoredText,
                   author_name: isFromMe ? 'WhatsApp App / Web' : (senderName || 'Cliente (WhatsApp)'),
                   author_id: null,
@@ -1513,7 +1616,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
                     } : {}),
                   },
                 };
-                const { error: concActErr } = await supabase.from('lead_activities').insert([newActivityRecord]);
+                const { error: concActErr } = await insertActivity(newActivityRecord);
                 if (concActErr) {
                   if (concActErr.code === '23505' || concActErr.message?.includes('duplicate key') || concActErr.message?.includes('idx_lead_activities_unique_msg_id')) {
                     console.log('[Webhook] Mensagem concorrente já inserida (dedup atômico):', waMessageId || activityId);
@@ -1569,7 +1672,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             creationStoredText = `[media:${mediaUrl}|${mediaType !== 'text' ? mediaType : 'document'}] ${creationStoredText}`.trim();
           }
           if (!creationStoredText) {
-            creationStoredText = isAudio ? 'Mensagem de voz' : mediaType === 'image' ? 'Foto' : mediaType === 'video' ? 'Vídeo' : mediaType === 'document' ? 'Documento' : 'Mensagem recebida no WhatsApp';
+            creationStoredText = isAudio ? 'Mensagem de voz' : mediaType === 'sticker' ? 'Figurinha' : mediaType === 'image' ? 'Foto' : mediaType === 'video' ? 'Vídeo' : mediaType === 'document' ? 'Documento' : 'Mensagem recebida no WhatsApp';
           }
 
           const initialNoteText = text.trim() || (isAudio ? 'Mensagem de voz' : 'Mensagem no WhatsApp');
@@ -1740,14 +1843,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           }
 
           const newLeadActivityId = crypto.randomUUID();
-          const { error: actErr } = await supabase.from('lead_activities').insert([{
+          const { error: actErr } = await insertActivity({
+            message_type: messageType || undefined,
             id: newLeadActivityId,
             lead_id: targetLeadId,
             timestamp: activityIso,
             type: 'contact',
             title: isFromMe 
-              ? (isAudio ? 'Mensagem de voz enviada (Celular/Web)' : mediaType === 'vcard' ? 'Contato enviado (Celular/Web)' : mediaType === 'image' ? 'Foto enviada (Celular/Web)' : mediaType === 'video' ? 'Vídeo enviado (Celular/Web)' : mediaType === 'document' ? 'Documento enviado (Celular/Web)' : 'Mensagem enviada via WhatsApp (Celular/Web)') 
-              : (isAudio ? 'Mensagem de voz recebida' : mediaType === 'vcard' ? 'Contato compartilhado' : mediaType === 'image' ? 'Foto recebida' : mediaType === 'video' ? 'Vídeo recebido' : mediaType === 'document' ? 'Documento recebido' : 'Mensagem recebida no WhatsApp'),
+              ? (isAudio ? 'Mensagem de voz enviada (Celular/Web)' : mediaType === 'vcard' ? 'Contato enviado (Celular/Web)' : mediaType === 'sticker' ? 'Figurinha enviada (Celular/Web)' : mediaType === 'image' ? 'Foto enviada (Celular/Web)' : mediaType === 'video' ? 'Vídeo enviado (Celular/Web)' : mediaType === 'document' ? 'Documento enviado (Celular/Web)' : 'Mensagem enviada via WhatsApp (Celular/Web)') 
+              : (isAudio ? 'Mensagem de voz recebida' : mediaType === 'vcard' ? 'Contato compartilhado' : mediaType === 'sticker' ? 'Figurinha recebida' : mediaType === 'image' ? 'Foto recebida' : mediaType === 'video' ? 'Vídeo recebido' : mediaType === 'document' ? 'Documento recebido' : 'Mensagem recebida no WhatsApp'),
             text: creationStoredText,
             author_name: isFromMe ? 'WhatsApp App / Web' : (senderName || 'Cliente (WhatsApp)'),
             status: isFromMe ? 'sent' : 'delivered',
@@ -1770,7 +1874,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
                 fileName: msg.fileName || msg.message?.documentMessage?.fileName,
               } : {}),
             },
-          }]);
+          });
           if (actErr) {
             if (actErr.code === '23505' || actErr.message?.includes('duplicate key') || actErr.message?.includes('idx_lead_activities_unique_msg_id')) {
               console.log('[Webhook] Atividade de novo lead já inserida (dedup atômico):', waMessageId || newLeadActivityId);

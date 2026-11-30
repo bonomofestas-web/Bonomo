@@ -715,4 +715,4 @@ Grande reestruturação de governança, experiência do usuário, banco de dados
 
 ---
 
-> **Publicado em produção como v2.10.0 (30/11/2026)** em `src/data/changelogData.ts`: Projetos (Marketing), Central de Aplicativos, agenda do dia contínua, não lidas do WhatsApp, Acesso Rápido, compartilhamento entre unidades e blindagem entre contas. O que vier daqui para baixo entra na próxima release.
+> **Publicado em produção como v3.0.0 (30/11/2026)** em `src/data/changelogData.ts`: Projetos (Marketing), Central de Aplicativos, agenda do dia contínua, não lidas do WhatsApp, Acesso Rápido, compartilhamento entre unidades e blindagem entre contas. O que vier daqui para baixo entra na próxima release.

@@ -26,11 +26,11 @@ export interface PresencePayload {
 }
 
 /**
- * RECURSO NA GAVETA: presenca ao vivo desligada por decisao de custo (cota do Supabase gratuito).
- * Com false, nada grava nem le: nenhum timer, nenhuma requisicao. Para reativar, mude para true
- * (e confira a chave remota team_presence em Dev). A tabela collaborator_presence continua no banco, vazia.
+ * Presenca ao vivo (versao leve): religada com o Supabase Pro para a Central de Gestao ("online agora").
+ * Uma linha por pessoa (upsert sem retorno); batida a cada 2 min so com a aba visivel e atividade recente.
+ * Pode ser parada pela chave remota team_presence (Feature Flags).
  */
-export const PRESENCE_ENABLED = false;
+export const PRESENCE_ENABLED = true;
 
 const MAX_WRITES_PER_HOUR = 120;
 const BACKOFF_MS = 10 * 60 * 1000;

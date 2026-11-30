@@ -1,3 +1,4 @@
+import { CURRENT_VERSION } from '../data/changelogData';
 import type {
   Milestone,
   VipReward,
@@ -108,7 +109,8 @@ export interface SystemAnnouncement {
 
 export type ThemeMode = 'dark' | 'light';
 
-export const APP_VERSION = '1.2.0 (F5 System)';
+// Versão exibida no login e nas Configurações: sempre a última publicada em src/data/changelogData.ts
+export const APP_VERSION = `${CURRENT_VERSION} (F5 System)`;
 
 export interface AdminUser {
   id: string;
@@ -402,6 +404,11 @@ export interface LeadTask {
   createdByName: string;
 }
 
+/** Tipos de mensagem gravados em lead_activities.message_type */
+export type WaMessageType =
+  | 'text' | 'image' | 'video' | 'gif' | 'audio' | 'voice' | 'document' | 'sticker' | 'contact'
+  | 'location' | 'reaction' | 'poll' | 'edit' | 'revoke' | 'button_reply' | 'unknown';
+
 export interface LeadActivity {
   id: string;
   leadId: string;
@@ -414,6 +421,10 @@ export interface LeadActivity {
   authorAvatarUrl?: string;
   mediaUrl?: string;
   mediaType?: 'text' | 'image' | 'video' | 'audio' | 'document' | 'sticker';
+  /** Tipo da mensagem do WhatsApp (coluna message_type). Quando existe, manda sobre qualquer dedução. */
+  messageType?: WaMessageType;
+  /** true = tipo estimado pela varredura do histórico; false/ausente = veio da marcação do WhatsApp */
+  messageTypeEstimated?: boolean;
   status?: 'sending' | 'sent' | 'delivered' | 'read' | 'failed';
   errorMessage?: string;
   metadata?: Record<string, any>;

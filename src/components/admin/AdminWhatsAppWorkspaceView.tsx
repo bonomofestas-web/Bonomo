@@ -1534,10 +1534,18 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     return () => { cancelled = true; };
   }, [scopedMasterId, allowedStickerVenueIds]);
 
+  // Figurinhas de cada casa: na conversa, só as da unidade do lead (nunca de outra unidade).
+  const getConversationStickers = (): WhatsappSticker[] => {
+    const venueId = selectedLead?.venueId && selectedLead.venueId !== 'all'
+      ? selectedLead.venueId
+      : (activeVenueId && activeVenueId !== 'all' ? activeVenueId : null);
+    return venueId ? unitStickers.filter(st => st.venueId === venueId) : unitStickers;
+  };
+
   const handleSaveStickerToUnit = async (mediaUrl: string, actId: string) => {
     const targetVenueId = selectedLead?.venueId && selectedLead.venueId !== 'all'
       ? selectedLead.venueId
-      : (activeVenueId && activeVenueId !== 'all' ? activeVenueId : venues[0]?.id);
+      : (activeVenueId && activeVenueId !== 'all' ? activeVenueId : undefined);
     if (!scopedMasterId || !targetVenueId) {
       toast.error('Não foi possível identificar a unidade deste atendimento.');
       return;
@@ -5308,7 +5316,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     if (!file) return;
     const targetVenueId = selectedLead?.venueId && selectedLead.venueId !== 'all'
       ? selectedLead.venueId
-      : (activeVenueId && activeVenueId !== 'all' ? activeVenueId : venues[0]?.id);
+      : (activeVenueId && activeVenueId !== 'all' ? activeVenueId : undefined);
     if (!scopedMasterId || !targetVenueId) {
       toast.error('Selecione uma unidade para salvar a figurinha.');
       return;
@@ -9462,7 +9470,12 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
                       // Auto-correção caso o mediaType tenha vindo gravado como 'audio' por fallback legado
                       if (effectiveMediaUrl) {
-                        if (/\.(jpe?g|png|webp|gif|svg|bmp|heic)(\?.*)?$/i.test(effectiveMediaUrl)) {
+                        if (act.messageType && act.mediaType) {
+                          // tipo gravado: não corrige pela extensão
+                          effectiveMediaType = act.mediaType;
+                        } else if ((effectiveMediaType as string) === 'sticker') {
+                          // figurinha continua figurinha (o arquivo é .webp, mas não é foto)
+                        } else if (/\.(jpe?g|png|webp|gif|svg|bmp|heic)(\?.*)?$/i.test(effectiveMediaUrl)) {
                           effectiveMediaType = 'image';
                         } else if (/\.(mp4|mov|webm|mkv|avi)(\?.*)?$/i.test(effectiveMediaUrl)) {
                           effectiveMediaType = 'video';
@@ -9471,7 +9484,12 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         }
                       }
 
-                      const isSticker = effectiveMediaType === 'sticker' || isStickerLabel(effectiveText);
+                      // WhatsApp converte foto em JPEG; .webp sem legenda é figurinha (registros antigos gravaram como 'image').
+                      // Tipo gravado (message_type) decide primeiro; sem ele, dedução pelos registros antigos.
+                      const isSticker = act.messageType ? act.messageType === 'sticker' : (effectiveMediaType as string) === 'sticker' || isStickerLabel(effectiveText) || Boolean(
+                        effectiveMediaType === 'image' && effectiveMediaUrl && /\.webp(\?.*)?$/i.test(effectiveMediaUrl) &&
+                        (!effectiveText.trim() || isDefaultMediaCaption(effectiveText) || labelKind(effectiveText) === 'image')
+                      );
                       const msgRawContent = effectiveMediaUrl || effectiveText || '';
                       const isInstagramMsg = Boolean(msgRawContent && /https?:\/\/(www\.)?instagram\.com/i.test(msgRawContent));
                       const instagramMsgUrl = msgRawContent.match(/https?:\/\/(?:www\.)?instagram\.com[^\s]*/i)?.[0] || msgRawContent;
@@ -9530,6 +9548,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                               style={{
                                 alignSelf: 'flex-start',
                                 maxWidth: '75%',
+                                position: 'relative',
                                 display: 'flex',
                                 alignItems: 'flex-end',
                                 gap: '8px',
@@ -9972,8 +9991,9 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                 </div>
                               )}
 
-                              {/* Botão de Responder Mensagem no Hover do Balão do Lead */}
+                              {/* Botão de Responder Mensagem no Hover do Balão do Lead (fora do balão, sem mudar a largura) */}
                               {hoveredMsgId === act.id && (
+                                <div style={{ position: 'absolute', left: '100%', bottom: 0, paddingLeft: '8px', display: 'flex', alignItems: 'flex-end', zIndex: 2 }}>
                                 <button
                                   type="button"
                                   onClick={(e) => {
@@ -10008,6 +10028,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                 >
                                   <Reply size={14} />
                                 </button>
+                                </div>
                               )}
                             </div>
                           </React.Fragment>
@@ -10060,6 +10081,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                             onMouseLeave={() => setHoveredMsgId(null)}
                             style={{
                               alignSelf: 'flex-end',
+                              position: 'relative',
                               maxWidth: '85%',
                               display: 'flex',
                               alignItems: 'center',
@@ -10068,6 +10090,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                               margin: isSameAsPrev ? '1px 0' : '6px 0 1px 0',
                             }}
                           >
+                            {/* Hover fora do balão (posição absoluta): mostrar o painel não muda a largura da mensagem */}
+                            <div style={{ position: 'absolute', right: '100%', top: '50%', transform: 'translateY(-50%)', paddingRight: '8px', display: 'flex', alignItems: 'center', gap: '8px', pointerEvents: hoveredMsgId === act.id ? 'auto' : 'none', zIndex: 2 }}>
                             {/* Hover à Esquerda da Mensagem Enviada: Identifica exatamente qual WhatsApp da empresa efetuou o disparo */}
                             <div
                               style={{
@@ -10169,6 +10193,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                 <Reply size={14} />
                               </button>
                             )}
+                            </div>
 
                             {/* Conteúdo: Sticker Solto vs Contato Solto vs Balão Clássico */}
                             {isSticker && act.mediaUrl ? (
@@ -14970,7 +14995,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                 onChange={handleUploadCustomSticker}
                               />
 
-                              {unitStickers.length === 0 ? (
+                              {getConversationStickers().length === 0 ? (
                                 <div style={{ textAlign: 'center', padding: '28px 12px', color: isDarkMode ? '#8696a0' : '#64748b' }}>
                                   <div style={{ fontSize: '0.80rem', fontWeight: 700, marginBottom: '4px', color: isDarkMode ? '#e2e8f0' : '#1e293b' }}>
                                     Nenhuma figurinha salva nesta unidade
@@ -14981,7 +15006,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                 </div>
                               ) : (
                                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
-                                  {unitStickers.map((st, i) => {
+                                  {getConversationStickers().map((st, i) => {
                                     const venueLabel = venues.find(v => v.id === st.venueId)?.name;
                                     return (
                                       <button

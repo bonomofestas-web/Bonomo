@@ -687,7 +687,32 @@ function openTaskDriveDevPlugin() {
   };
 }
 
+// SOMENTE DEV: Central de Gestão (/api/platform) executa o mesmo handler de api/_handlers/platform.ts.
+function platformDevPlugin() {
+  return {
+    name: 'platform-dev-middleware',
+    configureServer(server: any) {
+      server.middlewares.use('/api/platform', async (req: any, res: any) => {
+        const env = loadEnv('development', process.cwd(), '');
+        for (const k of ['VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_ACCESS_TOKEN', 'CLOUDFLARE_R2_ACCOUNT_ID', 'CLOUDFLARE_R2_ACCESS_KEY_ID', 'CLOUDFLARE_R2_SECRET_ACCESS_KEY', 'CLOUDFLARE_R2_BUCKET_NAME']) {
+          if (env[k]) process.env[k] = env[k];
+        }
+        try {
+          const url = new URL(req.originalUrl || req.url, 'http://localhost');
+          req.query = Object.fromEntries(url.searchParams);
+          const mod = await server.ssrLoadModule('/api/_handlers/platform.ts');
+          await mod.default(req, res);
+        } catch (err: any) {
+          res.statusCode = 500;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ error: err?.message || 'Erro na Central de Gestão.' }));
+        }
+      });
+    },
+  };
+}
+
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), tailwindcss(), r2DevUploadPlugin(), inviteDevPlugin(), r2ImageProxyPlugin(), activateDevPlugin(), openTaskDriveDevPlugin()],
+  plugins: [react(), tailwindcss(), r2DevUploadPlugin(), inviteDevPlugin(), r2ImageProxyPlugin(), activateDevPlugin(), openTaskDriveDevPlugin(), platformDevPlugin()],
 });

@@ -1,57 +1,237 @@
+export type ChangelogFeatureKind = 'new' | 'improved' | 'fix' | 'security';
+
+export interface ChangelogFeature {
+  name: string;
+  description: string;
+  status: 'new' | 'improved' | 'deprecated' | 'replaced';
+  /** Tipo exibido no detalhe (Novo, Melhoria, Correção, Segurança). Sem ele, deriva de `status`. */
+  kind?: ChangelogFeatureKind;
+  /** Área do sistema, usada para agrupar a leitura (WhatsApp, Projetos, Segurança...). */
+  area?: string;
+  /** Como era antes da atualização. */
+  before?: string;
+  /** Como ficou depois da atualização. */
+  after?: string;
+  /** Explicação completa: onde fica, quem acessa, como usar. */
+  details?: string[];
+}
+
 export interface ChangelogItem {
   id: string;
   version: string;
-  date: string; // YYYY-MM-DD
+  date: string; // por extenso, ex.: 30 de Novembro de 2026
   title: string;
   type: 'major' | 'feature' | 'improvement' | 'security' | 'fix';
   summary: string;
   badge: string;
-  features: {
-    name: string;
-    description: string;
-    status: 'new' | 'improved' | 'deprecated' | 'replaced';
-  }[];
+  features: ChangelogFeature[];
 }
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
-    id: 'deploy-2026-11-30-projetos-aplicativos-isolamento',
-    version: 'v2.10.0',
+    id: 'deploy-2026-11-30-v3',
+    version: 'v3.0.0',
     date: '30 de Novembro de 2026',
-    title: 'Projetos do Marketing, Central de Aplicativos, Agenda do Dia Contínua e Blindagem entre Contas',
+    title: 'F5 System 3.0: Projetos do Marketing, Aplicativos, WhatsApp à prova de falhas e blindagem entre contas',
     type: 'major',
     badge: 'Grande Atualização',
-    summary: 'Novo módulo Projetos para o Marketing com espaços por unidade, central de Aplicativos na Diretoria, agenda do dia completa com rolagem contínua entre dias, Acesso Rápido às conversas, compartilhamento entre unidades e uma revisão completa de segurança que impede qualquer dado de uma conta aparecer em outra.',
+    summary: 'A maior atualização desde a 2.0. O Marketing ganha o módulo Projetos dentro do sistema, a Diretoria passa a ativar e configurar aplicativos por unidade, o WhatsApp deixa de perder ou duplicar mensagens, o Início mostra o dia inteiro e a segurança foi revista de ponta a ponta para que nenhum dado de uma conta apareça em outra. Também entram as Pesquisas no estilo Google Forms, o Acesso Rápido às conversas e o compartilhamento controlado entre unidades.',
     features: [
       {
-        name: 'Projetos (Marketing)',
-        description: 'Planejamento e tarefas do Marketing dentro do sistema, com espaços separados por unidade, busca própria na barra do topo, níveis de acesso (gestores e permissões dos membros) e anexos no Google Drive da unidade. Imagens aparecem na hora e sobem em segundo plano.',
+        area: 'Projetos',
+        kind: 'new',
         status: 'new',
+        name: 'Projetos: o espaço de trabalho do Marketing',
+        description: 'Planejamento e tarefas do Marketing dentro do F5, com espaços separados por unidade.',
+        before: 'O planejamento do Marketing ficava fora do sistema (outro aplicativo, planilhas e conversas soltas). Não havia ligação com as unidades, a equipe ou as notificações do F5.',
+        after: 'O módulo Projetos fica no menu, no grupo Marketing. Cada unidade tem os próprios espaços, pastas e listas; quem acessa várias casas vê os espaços agrupados por unidade, e quem acessa uma só vê a lista direto.',
+        details: [
+          'Onde fica: menu lateral > Marketing > Projetos. Aparece para o setor de Marketing e para a gestão, desde que a unidade esteja com o Projetos ativo (Diretoria > Aplicativos).',
+          'Organização: Espaço (por unidade) > Pasta (opcional) > Lista > Tarefas e subtarefas. Cada lista tem status próprios, campos personalizados, etiquetas e visões em lista, quadro, calendário e linha do tempo.',
+          'Tarefas: responsáveis, prazos, prioridade, objetivos (checklist), comentários com menção, pedidos de ação que precisam ser resolvidos antes de concluir, dependências, recorrência, arquivamento e histórico de tudo o que mudou.',
+          'Busca: dentro de Projetos, a barra de busca do topo procura só em Projetos (tarefas, listas, pastas e espaços). Ctrl K leva o cursor direto para ela.',
+          'Notificações: tudo chega na central de notificações do F5, a mesma do resto do sistema.',
+          'O seletor de unidade do topo do portal filtra os espaços exibidos.',
+        ],
       },
       {
-        name: 'Central de Aplicativos (Diretoria)',
-        description: 'Um lugar só para ativar e configurar os aplicativos de cada unidade: Projetos com contas do Google Drive por unidade e App da Aniversariante com o vídeo de indicação. Meta Ads, Google Ads, Instagram e Facebook já aparecem como próximos aplicativos.',
+        area: 'Projetos',
+        kind: 'new',
         status: 'new',
+        name: 'Equipe e níveis de acesso em Projetos',
+        description: 'Diretoria e gerência como gestores, gestores nomeados no Marketing e permissões configuráveis para os membros.',
+        before: 'Não existia controle de quem podia criar ou excluir dentro do planejamento do Marketing.',
+        after: 'Todo o Marketing acessa Projetos. A Diretoria e a Gerência são gestores automáticos com controle total. O Master ou um diretor podem nomear gestores entre as pessoas do Marketing, e definem o que os demais membros podem fazer.',
+        details: [
+          'Onde configurar: Diretoria > Aplicativos > Projetos > Equipe e permissões.',
+          'Permissões dos membros: criar tarefas (ligado por padrão), arquivar e excluir tarefas, organizar a estrutura (criar e editar espaços, pastas, listas, status e campos).',
+          'Todos os membros sempre podem ver, editar, concluir e comentar nas tarefas das próprias unidades.',
+          'As regras valem no banco de dados: mesmo chamando a API diretamente, um membro sem permissão não consegue criar espaço nem arquivar tarefas. A interface também esconde os botões de quem não pode usar.',
+          'Só pessoas do setor Marketing podem ser nomeadas gestoras, e ninguém consegue se promover sozinho.',
+        ],
       },
       {
-        name: 'Início: Agenda do Dia e Seção Projetos',
-        description: 'A agenda mostra o dia inteiro a partir da hora atual, troca de dia ao rolar além da meia-noite e usa um rótulo de data mais curto. Quem participa de Projetos ganha uma seção própria com as suas tarefas.',
-        status: 'improved',
-      },
-      {
-        name: 'WhatsApp: respostas pelo celular e WhatsApp Web',
-        description: 'Mensagens enviadas pelo celular ou pelo WhatsApp Web agora contam como resposta e marcam como visto tudo o que veio antes, sem deixar conversas falsamente pendentes.',
-        status: 'improved',
-      },
-      {
-        name: 'Acesso Rápido e Compartilhamento entre Unidades',
-        description: 'Conversas fixadas no topo do portal (leads e clientes) e compartilhamento de contatos, clientes, contratos e conexões entre unidades da mesma rede, definido pelo Master.',
+        area: 'Projetos',
+        kind: 'new',
         status: 'new',
+        name: 'Anexos no Google Drive de cada unidade e imagem instantânea',
+        description: 'Arquivos das tarefas vão para o Drive da unidade; imagens aparecem na hora.',
+        before: 'Não havia anexos ligados ao planejamento. Imagens coladas demoravam a aparecer porque só surgiam depois de todo o envio terminar.',
+        after: 'Cada unidade usa uma conta do Google Drive escolhida pelo Master, com pastas separadas por unidade. Imagens são comprimidas no navegador, aparecem na hora e sobem em segundo plano.',
+        details: [
+          'Uma conta Google pode servir várias unidades da mesma rede; cada unidade usa no máximo uma conta. A trava é do próprio banco.',
+          'As pastas ficam organizadas como F5 Projetos / Unidade / Espaço / Lista / Tarefa / (Imagens, Vídeos, Documentos).',
+          'Se a aba for fechada no meio do envio de uma imagem de comentário, o envio é retomado ao abrir Projetos de novo.',
+          'Vídeos e documentos seguem o envio normal, com barra de progresso.',
+        ],
       },
       {
-        name: 'Blindagem entre Contas',
-        description: 'Revisão completa do isolamento entre contas: o banco passa a recusar qualquer lead, origem, funil ou mensagem ligado a outra conta, as instâncias do WhatsApp só são processadas pela conta dona e os dados das origens deixam de ser públicos.',
+        area: 'Diretoria',
+        kind: 'new',
+        status: 'new',
+        name: 'Central de Aplicativos',
+        description: 'Um lugar só para ativar e configurar os aplicativos de cada unidade.',
+        before: 'Configurações de recursos ficavam espalhadas: o vídeo do app da aniversariante estava no cadastro da unidade e não havia como ligar ou desligar módulos por casa.',
+        after: 'Em Diretoria > Aplicativos, o Master vê os aplicativos em cartões, com a situação de cada um (ativo em todas as unidades, ativo em parte delas ou em breve), e abre a configuração de cada aplicativo.',
+        details: [
+          'Projetos: ligar ou desligar por unidade, equipe e permissões, contas do Google Drive.',
+          'App da Aniversariante: vídeo de indicação (formato Stories) de cada unidade. Saiu do cadastro da unidade, que não apaga mais o vídeo ao salvar.',
+          'Em breve: Meta Ads, Google Ads, Instagram (mensagens diretas como oportunidade de lead) e Facebook (Messenger como oportunidade de lead), com os logos oficiais.',
+          'Acesso: somente o Master da conta.',
+        ],
+      },
+      {
+        area: 'Início',
+        kind: 'improved',
         status: 'improved',
+        name: 'Agenda do dia inteiro com rolagem contínua',
+        description: 'A agenda mostra de 00h a 23h, abre na hora atual e troca de dia ao rolar.',
+        before: 'O modo compacto mostrava só os horários com compromisso (por exemplo 11h, 14h e 15h) e a agenda parava no último compromisso. A data aparecia por extenso, ocupando espaço, e a Home não virava o dia sozinha.',
+        after: 'A agenda mostra o dia inteiro e abre com a hora atual no topo. Rolando além das 23h, passa para o dia seguinte; rolando acima de 00h, volta para o anterior. A data fica curta (Hoje 30/11/26, Amanhã, Ontem, Qua 02/12/26) e a Home vira o dia à meia-noite.',
+        details: [
+          'A troca de dia pede um empurrão a mais na borda, para não mudar sem querer.',
+          'Os botões de largura (aberta e compacta) mudam só a largura da coluna; o conteúdo é sempre o dia inteiro.',
+          'Tarefas de Projetos com prazo no dia aparecem na agenda, com marcador próprio.',
+        ],
+      },
+      {
+        area: 'Início',
+        kind: 'new',
+        status: 'new',
+        name: 'Seção Projetos no Início',
+        description: 'Quem participa de Projetos vê as próprias tarefas logo abaixo de Meus afazeres.',
+        before: 'As tarefas do Marketing não apareciam no Início.',
+        after: 'Uma seção Projetos mostra as tarefas atribuídas a você, separadas em Atrasadas, Hoje, Próximas e Sem prazo. Clicar abre a tarefa direto no módulo. Quem atua no Comercial e no Marketing vê os dois blocos ao mesmo tempo.',
+      },
+      {
+        area: 'WhatsApp',
+        kind: 'improved',
+        status: 'improved',
+        name: 'Nenhuma mensagem se perde',
+        description: 'Toda mensagem é guardada antes de ser processada e reprocessada se algo falhar.',
+        before: 'Se o processamento de uma mensagem caísse no meio (tempo esgotado, oscilação do banco), ela não aparecia no sistema e não havia como recuperar nem provar que tinha chegado.',
+        after: 'Toda mensagem é gravada primeiro numa caixa de entrada bruta. Se o processamento falhar, uma rotina tenta de novo automaticamente, até 5 vezes, sem duplicar nada.',
+        details: [
+          'A caixa bruta guarda as mensagens processadas por 7 dias, para auditoria, e depois limpa sozinha.',
+          'O reprocessamento usa o código de cada mensagem: se ela já tinha entrado, é ignorada.',
+        ],
+      },
+      {
+        area: 'WhatsApp',
+        kind: 'fix',
+        status: 'improved',
+        name: 'Respostas pelo celular e WhatsApp Web contam como resposta',
+        description: 'Responder fora do sistema zera as não lidas e encerra o tempo de espera.',
+        before: 'Quando alguém respondia pelo celular ou pelo WhatsApp Web, a conversa continuava com o contador de pendentes e o tempo de espera seguia contando, mesmo já respondida.',
+        after: 'Qualquer mensagem nossa, enviada pelo sistema, pelo celular ou pela Web, marca como visto tudo o que veio antes e entra no cálculo do tempo de resposta. Os contadores antigos foram recalculados.',
+      },
+      {
+        area: 'WhatsApp',
+        kind: 'fix',
+        status: 'improved',
+        name: 'Contadores, roleta de SDR e leads sem duplicação',
+        description: 'Operações feitas no próprio banco, de uma vez só.',
+        before: 'Com duas mensagens chegando ao mesmo tempo, um incremento de não lidas podia se perder; a roleta podia entregar dois leads seguidos ao mesmo SDR; um número novo mandando duas mensagens seguidas podia virar dois leads no mesmo funil; a mesma mensagem podia aparecer em dois leads.',
+        after: 'Não lidas e roleta são atualizadas no banco numa única operação. O lead novo só é criado depois de travar aquele número naquele funil. Existe uma trava única por mensagem e instância, e as cópias antigas em funis errados foram limpas.',
+        details: [
+          'A herança de contrato também foi corrigida: um lead novo de quem já é cliente encontra o contrato pelo telefone.',
+          'A busca por mensagens já recebidas passou a usar índice, deixando o recebimento mais rápido conforme o histórico cresce.',
+          'A comparação de telefones passou a ser exata.',
+        ],
+      },
+      {
+        area: 'WhatsApp',
+        kind: 'improved',
+        status: 'improved',
+        name: 'Mídia reserva, figurinhas por unidade e mensagens repetidas',
+        description: 'Ajustes de mídia e exibição nas conversas.',
+        before: 'Se o armazenamento principal de mídia falhasse, a foto ou o áudio se perdiam. Figurinhas eram compartilhadas entre unidades e mensagens repetidas podiam sumir da conversa.',
+        after: 'Quando o armazenamento principal falha, a mídia vai automaticamente para um armazenamento reserva. Figurinhas passaram a ser por unidade e mensagens repetidas aparecem normalmente.',
+      },
+      {
+        area: 'Segurança',
+        kind: 'security',
+        status: 'improved',
+        name: 'Blindagem entre contas',
+        description: 'Nenhum dado de uma conta pode aparecer em outra, por regra do próprio banco.',
+        before: 'O isolamento dependia quase só da aplicação. Em um caso real, conversas de uma instância de WhatsApp de uma conta foram gravadas na unidade de outra conta. Usuários logados também conseguiam ler dados de outras contas consultando a API diretamente.',
+        after: 'Cada conta só enxerga o que é dela, em todas as tabelas. O banco recusa qualquer lead, origem, funil ou mensagem ligado a outra conta, e as instâncias de WhatsApp só são processadas pela conta dona. Os registros afetados foram devolvidos à conta correta.',
+        details: [
+          'A criação de leads pelo navegador nunca troca o lead de conta: se a origem ou a unidade não forem da conta aberta, o lead não é criado.',
+          'O servidor que recebe as mensagens descarta qualquer mensagem cuja origem, unidade e funil não sejam da mesma conta.',
+          'Listas de origens nas telas mostram só as da conta aberta, inclusive para perfis de suporte.',
+        ],
+      },
+      {
+        area: 'Segurança',
+        kind: 'security',
+        status: 'improved',
+        name: 'Acesso sem login fechado e senhas protegidas',
+        description: 'Dados do painel deixam de ser legíveis por visitantes.',
+        before: 'Com a chave pública do site, era possível ler sem login dados de contratos, mensagens, leads, contatos, colaboradores e as origens com os tokens das instâncias de WhatsApp.',
+        after: 'Visitantes sem login não leem mais nenhum desses dados. As páginas públicas (formulário e link rastreável) recebem só o necessário para funcionar. As senhas ficam numa área separada, fora do alcance de qualquer usuário, e a tela de login consulta só o mínimo para entrar.',
+      },
+      {
+        area: 'Contatos',
+        kind: 'new',
+        status: 'new',
+        name: 'Compartilhamento entre unidades controlado pelo Master',
+        description: 'Cada unidade é independente; o Master escolhe o que compartilhar.',
+        before: 'Contatos e dados ficavam misturados entre as unidades da mesma conta, sem controle do que cada casa podia ver.',
+        after: 'Por padrão, cada unidade é independente. O Master libera o compartilhamento de contatos, clientes, fornecedores, contratos e conexões entre unidades da mesma conta, respeitando as dependências (por exemplo, contratos dependem de clientes compartilhados). Todo contato pertence a uma unidade.',
+      },
+      {
+        area: 'Atendimento',
+        kind: 'new',
+        status: 'new',
+        name: 'Acesso Rápido às conversas',
+        description: 'Conversas fixadas no topo do portal, de leads e de clientes.',
+        before: 'Para voltar a uma conversa importante era preciso procurá-la na lista toda vez.',
+        after: 'Conversas fixadas ficam em círculos no topo do portal, com prévia, até 8 visíveis e as demais agrupadas. Vale para leads e clientes, respeitando quem é o responsável ou a gestão.',
+      },
+      {
+        area: 'Pesquisas',
+        kind: 'new',
+        status: 'new',
+        name: 'Pesquisas no estilo Google Forms',
+        description: 'Construtor com seções, capa de obrigado e gráficos das respostas.',
+        before: 'As pesquisas eram uma lista simples de perguntas, sem seções nem personalização.',
+        after: 'O construtor tem mapa de etapas, capa principal, seções com perguntas, capa de obrigado personalizada e aparência da unidade (logo, cores e fonte). As respostas aparecem em gráficos no estilo Google Forms.',
+      },
+      {
+        area: 'CRM',
+        kind: 'improved',
+        status: 'improved',
+        name: 'Busca universal, Mensagens Extras e isolamento entre Comercial e Pós-Venda',
+        description: 'Ajustes de navegação, filtros e regras entre os setores.',
+        before: 'A busca tinha comportamentos diferentes em cada tela, fornecedores e colaboradores se misturavam com leads, e um lead comercial podia abrir a ficha de pós-venda quando o telefone também era de um cliente.',
+        after: 'Ctrl K funciona em todo o sistema. Fornecedores e colaboradores ficam em Mensagens Extras, fora do Kanban comercial. Lead em funil comercial sempre abre a ficha comercial, e usuários só do Comercial não veem os funis de Pós-Venda.',
+        details: [
+          'Modo espectador ("olhar com os olhos" de um colaborador) passou a ser somente leitura.',
+          'A roleta de SDR distribui de forma justa entre os SDRs do funil.',
+          'A busca de telefone em Contatos ficou exata, sem confundir o DDD com parte do nome.',
+          'Clientes voltando a negociar viram novas oportunidades no funil comercial sem perder o histórico.',
+        ],
       },
     ],
   },
@@ -469,3 +649,5 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
 ];
 
+/** Versão atual do sistema (a mais recente publicada), sem o "v". */
+export const CURRENT_VERSION = CHANGELOG_DATA[0].version.replace(/^v/, '');

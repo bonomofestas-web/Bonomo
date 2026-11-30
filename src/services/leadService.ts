@@ -4,7 +4,7 @@ import { generateBase36Code, contactService } from './contactService';
 import { isLidIdentifier, sanitizeBrazilianPhone } from '../utils/phoneFormatter';
 import { fetchAllRows } from '../utils/fetchAllRows';
 import { chatCache } from '../utils/chatCache';
-import type { Lead, LeadActivity, LeadParticipant } from '../types/admin';
+import type { Lead, LeadActivity, LeadParticipant, WaMessageType } from '../types/admin';
 import { WA_LABEL, documentLabel, isAudioLabel } from '../utils/whatsappMediaLabels';
 
 function mapLeadToDatabase(lead: Partial<Lead>): Record<string, any> {
@@ -313,6 +313,13 @@ export function formatActivityFromDb(a: any): LeadActivity {
     }
   }
 
+  // Tipo gravado (message_type) manda: o restante acima é só para registros sem tipo.
+  const messageType = typeof a.message_type === 'string' && a.message_type ? a.message_type as WaMessageType : undefined;
+  if (messageType) {
+    const typed = ({ image: 'image', video: 'video', gif: 'video', audio: 'audio', voice: 'audio', document: 'document', sticker: 'sticker' } as Record<string, LeadActivity['mediaType']>)[messageType];
+    if (typed && mediaUrl) mediaType = typed;
+  }
+
   const meta = (typeof a.metadata === 'object' && a.metadata !== null) ? a.metadata : {};
   const messageId = a.message_id || meta.messageId || a.rawPayload?.key?.id || a.rawPayload?.id || undefined;
   const quotedMessage = a.quoted_message || meta.quotedMessage || undefined;
@@ -329,6 +336,8 @@ export function formatActivityFromDb(a: any): LeadActivity {
     authorAvatarUrl: a.author_avatar_url,
     mediaUrl,
     mediaType,
+    messageType,
+    messageTypeEstimated: messageType ? Boolean(a.message_type_estimated) : undefined,
     status,
     errorMessage,
     messageId,
@@ -503,13 +512,14 @@ export const leadService = {
         // BLINDAGEM DE EGRESS: Pré-carrega estritamente o resumo leve das atividades recentes para exibição imediata no WhatsApp
         // Seleciona exclusivamente as colunas essenciais (id, lead_id, type, title, text, timestamp, status, error_message), evitando download de metadados pesados
         try {
-          const [chatRes, auditRes] = await Promise.all([
-            supabase
-              .from('lead_activities')
-              .select('id, lead_id, type, title, text, timestamp, status, error_message, metadata')
-              .in('type', ['contact', 'whatsapp'])
-              .order('timestamp', { ascending: false })
-              .limit(600),
+          const chatQuery = (cols: string) => supabase
+            .from('lead_activities')
+            .select(cols as '*')
+            .in('type', ['contact', 'whatsapp'])
+            .order('timestamp', { ascending: false })
+            .limit(600);
+          const [chatFirst, auditRes] = await Promise.all([
+            chatQuery('id, lead_id, type, title, text, timestamp, status, error_message, metadata, message_type'),
             supabase
               .from('lead_activities')
               .select('id, lead_id, type, title, text, timestamp, status, error_message, metadata')
@@ -517,6 +527,10 @@ export const leadService = {
               .order('timestamp', { ascending: false })
               .limit(300)
           ]);
+          // Banco sem a coluna message_type (migração pendente): carrega sem ela
+          const chatRes = chatFirst.error && /message_type/i.test(String(chatFirst.error.message || ''))
+            ? await chatQuery('id, lead_id, type, title, text, timestamp, status, error_message, metadata')
+            : chatFirst;
 
           const combinedActs = [
             ...(chatRes.data || []),

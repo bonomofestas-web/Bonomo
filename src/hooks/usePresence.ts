@@ -3,7 +3,7 @@ import { PRESENCE_ENABLED, presenceService, type PresenceEntityType, type Presen
 
 /**
  * Presenca ao vivo, sem Realtime.
- * - Publicador (AdminPortal): grava ao mudar de tela/entidade (min. 20 s entre gravacoes) e a cada 90 s
+ * - Publicador (AdminPortal): grava ao mudar de tela/entidade (min. 60 s entre gravacoes) e a cada 2 min
  *   apenas com a aba visivel e atividade recente (para apos 5 min ocioso).
  * - Leitor (tela Time): polling a cada 30 s so enquanto a tela esta aberta e a aba visivel.
  */
@@ -25,8 +25,8 @@ export const usePresenceContext = (ctx: EntityCtx | null) => {
   }, [type, id, label]);
 };
 
-const MIN_GAP_MS = 20_000;
-const HEARTBEAT_MS = 90_000;
+const MIN_GAP_MS = 60_000;
+const HEARTBEAT_MS = 120_000;
 const IDLE_MS = 5 * 60_000;
 
 export const usePresencePublisher = (opts: {

@@ -49,6 +49,7 @@ import { AdminClientsListView } from './AdminClientsListView';
 import { AdminContactsView } from './AdminContactsView';
 import { AdminContractsView } from './AdminContractsView';
 import { AdminGlobalSearch } from './AdminGlobalSearch';
+import { PlatformConsole, PlatformTestsBar } from './platform/PlatformConsole';
 import { ProjectsHeaderSearch } from '../opentask/components/shell/header-search';
 import { PinnedChatsBar } from './PinnedChatsBar';
 import { canUseCommunication, canUseOpenTask } from '../../utils/accessPermissions';
@@ -101,7 +102,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     featureFlags,
     venueIdsWithModule,
     activeVenueId,
+    isPlatformAdmin,
   } = useAdminState();
+  const [platformMode, setPlatformMode] = useState<'console' | 'tests'>('console');
 
   // Track active focus time for collaborators
   useActiveTimeTracker(currentUser);
@@ -646,6 +649,15 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     return <AdminLoginView />;
   }
 
+  // Central de Gestão: o admin da plataforma entra direto nela; o portal normal é o "espaço de testes" (conta própria)
+  if (isPlatformAdmin && platformMode === 'console') {
+    return (
+      <div className={theme === 'light' ? 'admin-theme-light' : 'admin-theme-dark'}>
+        <PlatformConsole onEnterTests={() => setPlatformMode('tests')} />
+      </div>
+    );
+  }
+
   const renderContent = () => {
 
     // Se não há casas de festa cadastradas, a tela mandatória para Master é registrar a 1ª unidade (exceto Dev ou Configurações)
@@ -1101,6 +1113,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   };
 
   return (
+    <>
     <div className={`admin-portal ${theme === 'light' ? 'admin-theme-light' : 'admin-theme-dark'}`} style={{
       display: 'flex',
       height: '100vh',
@@ -1666,5 +1679,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         }
       `}</style>
     </div>
+    {isPlatformAdmin && <PlatformTestsBar onBack={() => setPlatformMode('console')} />}
+    </>
   );
 };

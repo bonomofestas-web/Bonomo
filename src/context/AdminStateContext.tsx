@@ -48,6 +48,7 @@ import type { Source } from '../types/sources';
 import type { ShareResource, VenueShareMembership } from '../types/admin';
 import { venueSharingService, expandSharedVenueIds } from '../services/venueSharingService';
 import { venueModuleService, type VenueModule, type VenueModuleId } from '../services/venueModuleService';
+import { platformService } from '../services/platformService';
 import type {
   Milestone,
   VipReward,
@@ -361,6 +362,8 @@ export interface AdminContextType {
   /** Recarrega o compartilhamento (após o Master alterar). */
   refreshVenueSharing: () => Promise<void>;
   /** Módulos ativados pelo Master por unidade (Diretoria). */
+  /** Admin da plataforma (Central de Gestão). Só o banco decide (f5_is_platform_admin). */
+  isPlatformAdmin: boolean;
   venueModules: VenueModule[];
   /** Unidades do usuário (scopedVenues) com o módulo ativo. */
   venueIdsWithModule: (moduleId: VenueModuleId) => string[];
@@ -3032,6 +3035,18 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     void refreshVenueSharing();
   }, [refreshVenueSharing]);
   // ── Módulos por unidade (ativados pelo Master em Diretoria) ─────────────
+  // Central de Gestão: o banco diz se o usuário logado é admin da plataforma (nada fica no cliente)
+  const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
+  useEffect(() => {
+    if (!currentUser || !isSupabaseConfigured) {
+      setIsPlatformAdmin(false);
+      return;
+    }
+    let cancelled = false;
+    void platformService.isPlatformAdmin().then(v => { if (!cancelled) setIsPlatformAdmin(v); });
+    return () => { cancelled = true; };
+  }, [currentUser?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const [venueModules, setVenueModules] = useState<VenueModule[]>([]);
   const refreshVenueModules = useCallback(async () => {
     if (!scopedMasterId || !isSupabaseConfigured) {
@@ -3288,51 +3303,25 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }, [deletedLeadsHistory, scopedMasterId]);
 
   // Mapa de casas conectadas dinamicamente a cada funil através das origens ativas E leads existentes E casas compartilhadas
+  // Unidades de cada funil: SÓ a configuração do funil (unidade dona + compartilhadas).
+  // Nunca inferir por leads, clientes ou origens dentro dele: um cliente de outra casa num funil
+  // de pós-venda fazia o funil aparecer para quem só tem acesso àquela outra casa.
   const funnelConnectedVenueIds = useMemo(() => {
     const map = new Map<string, Set<string>>();
-
-    // 1. Origens ativas conectadas ao funil
-    sources.forEach(s => {
-      if (s.funnelId && s.venueId) {
-        if (!map.has(s.funnelId)) map.set(s.funnelId, new Set());
-        map.get(s.funnelId)!.add(s.venueId);
-      }
-    });
-
-    // 2. Leads e Clientes existentes no funil (se uma casa tem leads ou clientes de pós-venda neste funil, o funil atende a essa casa)
-    leads.forEach(l => {
-      if (l.funnelId && l.venueId) {
-        if (!map.has(l.funnelId)) map.set(l.funnelId, new Set());
-        map.get(l.funnelId)!.add(l.venueId);
-      }
-    });
-
-    (clients || []).forEach(c => {
-      const cFunnelId = (c as any).funnelId || (c as any).funnel_id;
-      if (cFunnelId && c.venueId) {
-        if (!map.has(cFunnelId)) map.set(cFunnelId, new Set());
-        map.get(cFunnelId)!.add(c.venueId);
-      }
-    });
-
-    // 3. Casas configuradas no funil (venueId e sharedVenueIds)
     funnels.forEach(f => {
-      if (!map.has(f.id)) map.set(f.id, new Set());
-      if (f.venueId && f.venueId !== 'all') map.get(f.id)!.add(f.venueId);
-      if (Array.isArray(f.sharedVenueIds)) {
-        f.sharedVenueIds.forEach(vid => {
-          if (vid && vid !== 'all') map.get(f.id)!.add(vid);
-        });
-      }
-      if (Array.isArray((f as any).shared_venue_ids)) {
-        (f as any).shared_venue_ids.forEach((vid: string) => {
-          if (vid && vid !== 'all') map.get(f.id)!.add(vid);
-        });
-      }
+      const set = new Set<string>();
+      if (f.venueId && f.venueId !== 'all') set.add(f.venueId);
+      const shared = ([] as string[]).concat(
+        Array.isArray(f.sharedVenueIds) ? f.sharedVenueIds : [],
+        Array.isArray((f as any).shared_venue_ids) ? (f as any).shared_venue_ids : [],
+      );
+      shared.forEach(vid => { if (vid && vid !== 'all') set.add(vid); });
+      // unidade desligada no funil não enxerga o funil
+      if (Array.isArray(f.disabledVenueIds)) f.disabledVenueIds.forEach(vid => set.delete(vid));
+      map.set(f.id, set);
     });
-
     return map;
-  }, [sources, leads, clients, funnels]);
+  }, [funnels]);
 
   // Funis do Tenant Ativo (Estritamente isolados por masterId e casas do Master)
   const scopedFunnels = useMemo(() => {
@@ -3367,12 +3356,12 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
       // Se for colaborador subordinado (ou master no modo olhar com olhos),
       // o funil deve estar conectado a pelo menos uma das casas do colaborador
+      // Funil "de todas as casas" do Master: sem unidade dona ou marcado 'all'.
+      const isAllVenuesFunnel = !f.venueId || f.venueId === 'all'
+        || (Array.isArray(f.sharedVenueIds) && f.sharedVenueIds.includes('all'));
+
       if (!isMasterNative && userVenueIds.size > 0) {
-        const matchesUserVenues = Array.from(connectedVenues).some(vid => userVenueIds.has(vid))
-          || (f.venueId && userVenueIds.has(f.venueId))
-          || (f.venueId === 'all')
-          || (Array.isArray(f.sharedVenueIds) && (f.sharedVenueIds.some(vid => userVenueIds.has(vid)) || f.sharedVenueIds.includes('all')))
-          || (Array.isArray((f as any).shared_venue_ids) && (f as any).shared_venue_ids.some((vid: string) => userVenueIds.has(vid)));
+        const matchesUserVenues = isAllVenuesFunnel || Array.from(connectedVenues).some(vid => userVenueIds.has(vid));
         if (!matchesUserVenues) return false;
       }
 
@@ -3385,11 +3374,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           return false;
         }
 
-        const isLinkedToActive = connectedVenues.has(activeVenueId)
-          || (f.venueId === activeVenueId)
-          || (f.venueId === 'all')
-          || (Array.isArray(f.sharedVenueIds) && (f.sharedVenueIds.includes(activeVenueId) || f.sharedVenueIds.includes('all') || f.sharedVenueIds.length === 0))
-          || (Array.isArray((f as any).shared_venue_ids) && (f as any).shared_venue_ids.includes(activeVenueId));
+        // Lista de compartilhamento vazia NÃO significa "todas": vale só a unidade dona.
+        const isLinkedToActive = connectedVenues.has(activeVenueId) || isAllVenuesFunnel;
 
         return isLinkedToActive;
       }
@@ -12289,6 +12275,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       venueShareMembership,
       scopedVenueIdsFor,
       refreshVenueSharing,
+      isPlatformAdmin,
       venueModules,
       venueIdsWithModule,
       refreshVenueModules,
