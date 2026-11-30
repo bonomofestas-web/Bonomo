@@ -1,11 +1,36 @@
 -- ═══════════════════════════════════════════════════════════════════════════════
 -- F5 System · Migração ÚNICA para PRODUÇÃO (isclgcnxzkzdztrwfxng) · gerada em 2026-11-30
 -- Conferência feita na produção: aplicado até 20261125180000_user_pinned_leads.
--- Este arquivo junta, em ordem, as 17 migrações que faltam (20261129100000 → 20261202150000).
+-- Junta, em ordem, as 18 migrações que faltam (20261129099000 → 20261202150000).
 -- Roda tudo numa transação: se qualquer parte falhar, NADA é aplicado (o banco fica como estava).
 -- Como usar: Supabase > SQL Editor (projeto de produção) > colar o arquivo inteiro > Run.
 -- ═══════════════════════════════════════════════════════════════════════════════
 BEGIN;
+
+-- ───────────── 20261129099000_fix_orphan_lead_contacts.sql ─────────────
+-- Leads apontando para contato que não existe mais (vínculo quebrado já existente na produção).
+-- A migração 20261129140000 reescreve a tabela leads; depois disso, na mesma transação, o banco volta a conferir
+-- a chave estrangeira contact_id e recusa esses registros. Rodar ANTES das demais.
+-- Religa ao contato do mesmo Master com o mesmo telefone, se existir; senão deixa o lead sem contato.
+-- Idempotente.
+
+UPDATE public.leads l
+SET contact_id = (
+  SELECT c.id FROM public.contacts c
+  WHERE c.master_id = l.master_id
+    AND c.deleted_at IS NULL
+    AND public.phone_match_key(c.primary_phone) IS NOT NULL
+    AND public.phone_match_key(c.primary_phone) = public.phone_match_key(l.phone)
+  ORDER BY c.created_at
+  LIMIT 1
+)
+WHERE l.contact_id IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM public.contacts c WHERE c.id = l.contact_id);
+
+-- Acessos por unidade de contatos que não existem mais (sobras sem efeito)
+DELETE FROM public.contact_venue_access a
+WHERE NOT EXISTS (SELECT 1 FROM public.contacts c WHERE c.id = a.contact_id);
+
 
 -- ───────────── 20261129100000_acesso_rapido_clients_support.sql ─────────────
 -- ==============================================================================
