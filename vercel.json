@@ -20,7 +20,7 @@
     },
     {
       "path": "/api/whatsapp-replay",
-      "schedule": "*/10 * * * *"
+      "schedule": "30 6 * * *"
     }
   ],
   "functions": {
