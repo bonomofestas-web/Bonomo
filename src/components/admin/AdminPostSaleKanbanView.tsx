@@ -1018,11 +1018,14 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
 
       // 5. Busca
       if (search.trim()) {
-        const q = search.toLowerCase().trim();
-        const matchesName = (client.birthdayPersonName || client.name || '').toLowerCase().includes(q);
-        const matchesPayer = (client.payerName || '').toLowerCase().includes(q);
-        const matchesCode = (client.code || '').toLowerCase().includes(q);
-        const matchesPhone = (client.payerPhone || '').includes(q);
+        // sem acento/maiúscula; telefone comparado só pelos dígitos
+        const norm = (v: unknown) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+        const q = norm(search.trim());
+        const qDigits = search.replace(/\D/g, '');
+        const matchesName = norm(client.birthdayPersonName || client.name).includes(q);
+        const matchesPayer = norm(client.payerName).includes(q);
+        const matchesCode = norm(client.code).includes(q);
+        const matchesPhone = qDigits.length >= 3 && String(client.payerPhone || '').replace(/\D/g, '').includes(qDigits);
         if (!matchesName && !matchesPayer && !matchesCode && !matchesPhone) {
           return false;
         }

@@ -137,3 +137,24 @@ export function filterExtraPostSaleLeads(leads: Lead[], clients: Client[], optio
     return true;
   });
 }
+
+/**
+ * Agrupa funis pela unidade dona (na ordem das unidades). Funil sem unidade ou de "todas" vai para
+ * o grupo "Todas as unidades". Usado nos seletores de funil para deixar claro de qual casa é cada funil.
+ */
+export function groupFunnelsByVenue<T extends Pick<CommercialFunnel, 'id' | 'venueId'>>(
+  funnels: T[],
+  venues: { id: string; name: string }[],
+): { venueId: string; venueName: string; funnels: T[] }[] {
+  const order = new Map<string, number>();
+  venues.forEach((v, i) => order.set(v.id, i));
+  const groups = new Map<string, { venueId: string; venueName: string; funnels: T[] }>();
+  funnels.forEach(f => {
+    const key = f.venueId && f.venueId !== 'all' && order.has(f.venueId) ? f.venueId : 'all';
+    if (!groups.has(key)) {
+      groups.set(key, { venueId: key, venueName: key === 'all' ? 'Todas as unidades' : (venues.find(v => v.id === key)?.name || 'Unidade'), funnels: [] });
+    }
+    groups.get(key)!.funnels.push(f);
+  });
+  return Array.from(groups.values()).sort((a, b) => (order.get(a.venueId) ?? -1) - (order.get(b.venueId) ?? -1));
+}

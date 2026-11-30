@@ -1378,11 +1378,15 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
 
       // 4. Search Filter
       if (search.trim()) {
-        const q = search.toLowerCase();
-        const matchesName = l.name.toLowerCase().includes(q);
-        const matchesPhone = l.phone.includes(q);
-        const matchesDeb = l.debutanteName.toLowerCase().includes(q);
-        if (!matchesName && !matchesPhone && !matchesDeb) return false;
+        // sem acento/maiúscula; telefone comparado só pelos dígitos
+        const norm = (v: unknown) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+        const q = norm(search.trim());
+        const qDigits = search.replace(/\D/g, '');
+        const matchesName = norm(l.name).includes(q);
+        const matchesPhone = qDigits.length >= 3 && String(l.phone || '').replace(/\D/g, '').includes(qDigits);
+        const matchesDeb = norm(l.debutanteName).includes(q);
+        const matchesCode = norm((l as any).code).includes(q);
+        if (!matchesName && !matchesPhone && !matchesDeb && !matchesCode) return false;
       }
 
       // 5. Period Filter

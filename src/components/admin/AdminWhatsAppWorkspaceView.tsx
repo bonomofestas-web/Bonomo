@@ -99,7 +99,7 @@ import { generateUuid } from '../../utils/uuid';
 import { findCollaboratorMatch } from '../../utils/collaboratorAssets';
 import { getLeadPendingWaitingTime, getLeadWaitTimeSla, getLeadConversationTime } from '../../utils/leadSorting';
 import { renderFunnelOrStageIcon } from '../../utils/funnelIconLibrary';
-import { getDefaultPostSaleFunnelId, filterExtraPostSaleLeads } from '../../utils/funnelUtils';
+import { getDefaultPostSaleFunnelId, filterExtraPostSaleLeads, groupFunnelsByVenue } from '../../utils/funnelUtils';
 import { buildVenueAccentMap } from '../../utils/venueColors';
 import type { Lead, LeadActivity, CrmStage, ClientStage, AdminTask, TaskStatus, ClientUpsellSale, ClientDocument, PostSaleChannelConfig, LeadEventType } from '../../types/admin';
 
@@ -1116,13 +1116,21 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       setSelectedFunnelId(activeFunnelId);
     } else if (isPostSale) {
       setSelectedFunnelId('all_post_sale');
-    } else if (selectedFunnelId && selectedFunnelId !== 'all' && selectedFunnelId !== 'all_commercial' && selectedFunnelId !== 'all_post_sale' && selectedFunnelId !== 'post_sale_default' && funnels.length > 0) {
+    } else if (selectedFunnelId && !['all', 'all_commercial', 'all_post_sale', 'post_sale_default', 'all_extras', 'extras_suppliers', 'extras_collaborators'].includes(selectedFunnelId) && funnels.length > 0) {
       const exists = funnels.some(f => f.id === selectedFunnelId);
       if (!exists) {
         setSelectedFunnelId('all');
       }
     }
   }, [activeFunnelId, isPostSale, funnels, selectedFunnelId]);
+
+  // Cabeçalho de unidade nas listas de funis (deixa claro de qual casa é cada funil)
+  const renderFunnelVenueHeader = (name: string) => (
+    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 10px 2px', fontSize: '0.62rem', fontWeight: 800, color: 'var(--adm-text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+      <Building2 size={11} />
+      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</span>
+    </div>
+  );
 
   const handleSelectFunnel = (id: string) => {
     setSelectedFunnelId(id);
@@ -6613,7 +6621,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       >
                         <button
                           type="button"
-                          onClick={() => handleSelectFunnel('all')}
+                          onClick={() => setExpandedFunnelGroup(prev => prev === 'commercial' ? null : 'commercial')}
                           style={{
                             flex: 1,
                             display: 'flex',
@@ -6671,7 +6679,10 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                             {(selectedFunnelId === 'all' || selectedFunnelId === 'all_commercial') && <Check size={12} />}
                           </button>
 
-                          {commercialFunnels.map(f => {
+                          {groupFunnelsByVenue(commercialFunnels, venues || []).map(grp => (
+                          <React.Fragment key={grp.venueId}>
+                            {renderFunnelVenueHeader(grp.venueName)}
+                          {grp.funnels.map(f => {
                             const isSelected = selectedFunnelId === f.id;
                             const funnelColor = (f as any).color || f.badgeColor || f.stages?.[0]?.color || 'var(--adm-accent)';
                             return (
@@ -6715,6 +6726,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                               </button>
                             );
                           })}
+                          </React.Fragment>
+                          ))}
                         </div>
                       )}
                     </div>
@@ -6735,7 +6748,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       >
                         <button
                           type="button"
-                          onClick={() => handleSelectFunnel('all_post_sale')}
+                          onClick={() => setExpandedFunnelGroup(prev => prev === 'post_sale' ? null : 'post_sale')}
                           style={{
                             flex: 1,
                             display: 'flex',
@@ -6794,7 +6807,10 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                           </button>
 
                           {postSaleFunnels.length > 0 ? (
-                            postSaleFunnels.map(f => {
+                            groupFunnelsByVenue(postSaleFunnels, venues || []).map(grp => (
+                            <React.Fragment key={grp.venueId}>
+                              {renderFunnelVenueHeader(grp.venueName)}
+                            {grp.funnels.map(f => {
                               const isSelected = selectedFunnelId === f.id;
                               const funnelColor = (f as any).color || f.badgeColor || '#06B6D4';
                               return (
@@ -6837,7 +6853,9 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                   {isSelected && <Check size={12} color={funnelColor} />}
                                 </button>
                               );
-                            })
+                            })}
+                            </React.Fragment>
+                            ))
                           ) : (
                             <button
                               type="button"
@@ -6883,7 +6901,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     >
                       <button
                         type="button"
-                        onClick={() => handleSelectFunnel('all_extras')}
+                        onClick={() => setExpandedFunnelGroup(prev => prev === 'extras' ? null : 'extras')}
                         style={{
                           flex: 1,
                           display: 'flex',

@@ -56,7 +56,8 @@ import { canUseCommunication, canUseOpenTask } from '../../utils/accessPermissio
 
 const OpenTaskView = React.lazy(() => import('../opentask/OpenTaskView'));
 const AdminAppsView = React.lazy(() => import('./apps/AdminAppsView'));
-import { Menu, X, Eye, Megaphone, Headset, ChevronDown, Check, Layers } from 'lucide-react';
+import { Menu, X, Eye, Megaphone, Headset, ChevronDown, Check, Layers, Building2 } from 'lucide-react';
+import { groupFunnelsByVenue } from '../../utils/funnelUtils';
 import { type FeatureFlagId, type SystemAnnouncement } from '../../types/admin';
 
 interface AdminPortalProps {
@@ -1395,8 +1396,14 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                           {isCrm ? 'Funis Comerciais' : 'Funis de Pós-Venda'}
                         </div>
 
-                        <div style={{ maxHeight: '220px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                          {listFunnels.map(f => {
+                        <div style={{ maxHeight: '320px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                          {groupFunnelsByVenue(listFunnels, venues).map((grp, gi) => (
+                          <React.Fragment key={grp.venueId}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: gi > 0 ? '8px 8px 3px' : '3px 8px 3px', marginTop: gi > 0 ? '4px' : 0, borderTop: gi > 0 ? '1px solid rgba(255, 255, 255, 0.08)' : 'none', fontSize: '0.64rem', fontWeight: 800, color: 'rgba(255, 255, 255, 0.55)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                              <Building2 size={11} />
+                              <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{grp.venueName}</span>
+                            </div>
+                          {grp.funnels.map(f => {
                             const isActive = currentFunnelObj?.id === f.id;
                             return (
                               <button
@@ -1438,6 +1445,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                               </button>
                             );
                           })}
+                          </React.Fragment>
+                          ))}
                         </div>
 
                         <div style={{ borderTop: '1px solid rgba(255, 255, 255, 0.08)', marginTop: '4px', paddingTop: '4px' }}>

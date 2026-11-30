@@ -355,447 +355,52 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
 
   const hasActiveFilters = selectedVenueFilter !== 'all' || selectedCollaboratorFilter !== 'all' || selectedTagFilter !== 'all';
 
+  // Dentro de um funil (CRM ou pós-venda), o que é digitado (ou a tag confirmada) filtra os cards do próprio funil.
+  const isFunnelScreen = activeTab === 'crm' || activeTab === 'post-sale-crm';
+  useEffect(() => {
+    if (!isFunnelScreen || !onFilterFunnelLeads) return;
+    const q = searchQuery.trim() || committed.trim();
+    const timer = setTimeout(() => onFilterFunnelLeads(q.length >= 2 ? q : ''), 150);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchQuery, committed, isFunnelScreen, activeFunnelId]);
+
   const clearAllFilters = () => {
     setSelectedVenueFilter('all');
     setSelectedCollaboratorFilter('all');
     setSelectedTagFilter('all');
   };
 
-  return (
-    <div
-      ref={containerRef}
-      style={{
-        position: 'relative',
-        width: '100%',
-        minWidth: 0,
-        maxWidth: '340px',
-        boxSizing: 'border-box',
-      }}
-    >
-      {/* ── 1. BARRA DE BUSCA OFICIAL NO CABEÇALHO (CHIPS INLINE + LARGURA FIXA) ── */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: '6px',
-          backgroundColor: isLight ? '#FFFFFF' : '#141E30',
-          border: `1.5px solid ${isOpen ? '#14A9D7' : isLight ? '#CBD5E1' : 'rgba(255, 255, 255, 0.12)'}`,
-          borderRadius: '8px',
-          padding: '5px 10px',
-          width: '100%',
-          boxSizing: 'border-box',
-          boxShadow: isOpen ? '0 0 12px rgba(20, 169, 215, 0.25)' : 'none',
-          transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-          flexWrap: 'nowrap',
-          overflow: 'hidden',
-        }}
-      >
-        <Search size={15} color="#14A9D7" style={{ flexShrink: 0 }} />
 
-        {committed && (
-          <FilterChip key="chip-query" label={`“${committed}”`} isLight={isLight}
-            onConfigure={() => setOptionsOpen(o => !o)}
-            onRemove={() => { setCommitted(''); setOptionsOpen(false); }} />
-        )}
+  // Resultados em blocos por unidade: a mesma pessoa em unidades diferentes aparece em blocos separados.
+  const unitBlocks = (() => {
+    const order = new Map<string, number>();
+    venues.forEach((v, i) => order.set(v.id, i));
+    const blocks = new Map<string, { key: string; name: string; contacts: Contact[]; postSale: Lead[]; commercial: Lead[]; contracts: Contract[]; placements: ContractFunnelPlacement[]; count: number }>();
+    const get = (venueId?: string | null) => {
+      const key = venueId && venues.some(v => v.id === venueId) ? venueId : 'none';
+      if (!blocks.has(key)) blocks.set(key, { key, name: key === 'none' ? 'Sem unidade' : (venues.find(v => v.id === key)?.name || 'Unidade'), contacts: [], postSale: [], commercial: [], contracts: [], placements: [], count: 0 });
+      const b = blocks.get(key)!; b.count += 1; return b;
+    };
+    displayContacts.forEach(c => get(c.ownerVenueId || c.venueIds?.[0]).contacts.push(c));
+    filteredPostSaleClients.forEach(l => get(l.venueId).postSale.push(l));
+    filteredCommercialLeads.forEach(l => get(l.venueId).commercial.push(l));
+    displayContracts.forEach(ctr => get(ctr.venueId).contracts.push(ctr));
+    placementsResults.forEach(p => {
+      const venueId = p.contract?.venueId || contractsResults.find(ct => ct.id === p.contractId)?.venueId || funnels.find(f => f.id === p.funnelId)?.venueId;
+      get(venueId).placements.push(p);
+    });
+    return Array.from(blocks.values()).sort((a, b) => (order.get(a.key) ?? 9999) - (order.get(b.key) ?? 9999));
+  })();
 
-        {/* ── Chips de filtros ativos DENTRO do input ── */}
-        {selectedVenueFilter !== 'all' && (() => {
-          const v = venues.find(v => v.id === selectedVenueFilter);
-          return v ? (
-            <FilterChip
-              key="chip-venue"
-              label={v.name}
-              onRemove={() => setSelectedVenueFilter('all')}
-              isLight={isLight}
-            />
-          ) : null;
-        })()}
-        {selectedCollaboratorFilter !== 'all' && (() => {
-          const c = collaborators?.find(c => c.id === selectedCollaboratorFilter);
-          return c ? (
-            <FilterChip
-              key="chip-collab"
-              label={c.name.split(' ').slice(0, 2).join(' ')}
-              onRemove={() => setSelectedCollaboratorFilter('all')}
-              isLight={isLight}
-            />
-          ) : null;
-        })()}
-        {selectedTagFilter !== 'all' && (
-          <FilterChip
-            key="chip-tag"
-            label={`#${selectedTagFilter}`}
-            onRemove={() => setSelectedTagFilter('all')}
-            isLight={isLight}
-          />
-        )}
-
-        <input
-          ref={inputRef}
-          type="text"
-          value={searchQuery}
-          onChange={e => {
-            setSearchQuery(e.target.value);
-            if (activeTab !== 'whatsapp' && !isOpen) setIsOpen(true);
-          }}
-          onFocus={() => { if (activeTab !== 'whatsapp') setIsOpen(true); }}
-          onKeyDown={e => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              // Confirma: o texto vira uma tag com engrenagem e segue filtrando a tela
-              if (searchQuery.trim()) { setCommitted(searchQuery.trim()); setSearchQuery(''); }
-              setIsOpen(false);
-            } else if (e.key === 'Backspace' && !searchQuery && committed) {
-              setCommitted('');
-            } else if (e.key === 'Escape') {
-              handleClose();
-            }
-          }}
-          placeholder={
-            committed
-              ? 'Adicionar ao filtro...'
-              : hasActiveFilters
-                ? ''
-                : activeTab === 'whatsapp'
-                  ? 'Buscar conversas...'
-                  : currentActiveFunnel
-                    ? `Buscar em ${currentActiveFunnel.name}...`
-                    : 'Buscar contatos, leads, contratos...'
-          }
-          style={{
-            flex: 1,
-            minWidth: 0,
-            background: 'transparent',
-            border: 'none',
-            outline: 'none',
-            color: isLight ? '#0F172A' : '#FFFFFF',
-            fontSize: '0.80rem',
-            fontWeight: 600,
-            fontFamily: 'inherit',
-            cursor: 'text',
-          }}
-        />
-        {(searchQuery || committed || hasActiveFilters) ? (
-          <button
-            type="button"
-            onClick={() => {
-              setSearchQuery('');
-              setCommitted('');
-              setOptionsOpen(false);
-              clearScreenSearch();
-              clearAllFilters();
-              if (onFilterFunnelLeads) onFilterFunnelLeads('');
-              if (activeTab === 'whatsapp') window.dispatchEvent(new CustomEvent('f5_whatsapp_filter_query', { detail: { query: '' } }));
-            }}
-            title="Limpar busca e filtros"
-            style={{
-              background: 'none',
-              border: 'none',
-              color: isLight ? '#64748B' : '#94A3B8',
-              cursor: 'pointer',
-              padding: '2px',
-              display: 'flex',
-              alignItems: 'center',
-              flexShrink: 0,
-            }}
-          >
-            <X size={14} />
-          </button>
-        ) : (
-          <span style={{
-            fontSize: '0.64rem',
-            fontWeight: 700,
-            padding: '1px 5px',
-            borderRadius: '4px',
-            backgroundColor: isLight ? '#F1F5F9' : 'rgba(255, 255, 255, 0.08)',
-            color: isLight ? '#475569' : '#94A3B8',
-            fontFamily: 'monospace',
-            border: `1px solid ${isLight ? '#E2E8F0' : 'rgba(255, 255, 255, 0.1)'}`,
-            flexShrink: 0,
-            pointerEvents: 'none',
-          }}>
-            Ctrl K
-          </span>
-        )}
-      </div>
-
-      {/* Opcoes da tag: o que ela aplica na tela */}
-      {optionsOpen && committed && (
-        <div onClick={e => e.stopPropagation()} style={{
-          position: 'absolute', top: 'calc(100% + 8px)', left: 0, width: '340px', zIndex: 100000, padding: 14, borderRadius: 12,
-          backgroundColor: isLight ? '#FFFFFF' : '#0F172A', border: `1.5px solid ${isLight ? '#CBD5E1' : 'rgba(20,169,215,0.35)'}`,
-          boxShadow: '0 20px 40px -10px rgba(0,0,0,0.35)', display: 'flex', flexDirection: 'column', gap: 10,
-        }}>
-          <div style={{ fontSize: '0.74rem', fontWeight: 800, color: isLight ? '#0F172A' : '#FFFFFF' }}>Configurar filtro “{committed}”</div>
-          <div style={{ fontSize: '0.68rem', color: isLight ? '#64748B' : '#94A3B8' }}>Vale para tudo o que você está vendo nesta tela.</div>
-          <Select value={selectedVenueFilter} onChange={e => setSelectedVenueFilter(e.target.value)} title="Unidade" style={{ height: 34, fontSize: '0.76rem' }}>
-            <option value="all">Todas as unidades</option>
-            {venues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
-          </Select>
-          <Select value={selectedCollaboratorFilter} onChange={e => setSelectedCollaboratorFilter(e.target.value)} title="Atendente" style={{ height: 34, fontSize: '0.76rem' }}>
-            <option value="all">Todos os atendentes</option>
-            {(collaborators || []).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </Select>
-          {availableTags.length > 0 && (
-            <Select value={selectedTagFilter} onChange={e => setSelectedTagFilter(e.target.value)} title="Tag" style={{ height: 34, fontSize: '0.76rem' }}>
-              <option value="all">Todas as tags</option>
-              {availableTags.map(t => <option key={t} value={t}>#{t}</option>)}
-            </Select>
-          )}
-          <button type="button" onClick={() => setOptionsOpen(false)} style={{ alignSelf: 'flex-end', padding: '6px 14px', borderRadius: 8, border: 'none', background: '#14A9D7', color: '#fff', fontWeight: 800, fontSize: '0.74rem', cursor: 'pointer' }}>Pronto</button>
-        </div>
-      )}
-
-      {/* ── 2. POPOVER DE RESULTADOS: CENTRALIZADO E ALINHADO LOGO ABAIXO DA BUSCA ── */}
-      {isOpen && (
-        <div
-          onClick={e => e.stopPropagation()}
-          style={{
-            position: 'absolute',
-            top: 'calc(100% + 8px)',
-            left: '50%',
-            transform: 'translateX(-50%)',
-            width: '760px',
-            maxWidth: '92vw',
-            maxHeight: '75vh',
-            backgroundColor: isLight ? '#FFFFFF' : '#0F172A',
-            border: `1.5px solid ${isLight ? '#CBD5E1' : 'rgba(20, 169, 215, 0.35)'}`,
-            borderRadius: '14px',
-            boxShadow: isLight
-              ? '0 20px 40px -10px rgba(0, 0, 0, 0.25)'
-              : '0 25px 50px -12px rgba(0, 0, 0, 0.95), 0 0 25px rgba(20, 169, 215, 0.15)',
-            display: 'flex',
-            flexDirection: 'column',
-            overflow: 'hidden',
-            zIndex: 99999,
-            animation: 'fadeIn 0.12s ease-out',
-          }}
-        >
-          {/* Header da Busca no Popover: Dica de Enter & Fechar */}
-          <div style={{
-            padding: '10px 16px',
-            borderBottom: `1px solid ${isLight ? '#E2E8F0' : 'rgba(255, 255, 255, 0.08)'}`,
-            backgroundColor: isLight ? '#F8FAFC' : '#141E30',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span style={{ fontSize: '0.74rem', color: isLight ? '#475569' : '#94A3B8', fontWeight: 600 }}>
-                A tela já está sendo filtrada enquanto você digita. <strong style={{ color: '#14A9D7' }}>Enter</strong> guarda o texto como filtro (com opções); ou selecione um resultado:
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={handleClose}
-              title="Fechar (Esc)"
-              style={{
-                background: isLight ? '#E2E8F0' : 'rgba(255, 255, 255, 0.06)',
-                border: `1px solid ${isLight ? '#CBD5E1' : 'rgba(255, 255, 255, 0.1)'}`,
-                borderRadius: '6px',
-                padding: '3px 8px',
-                color: isLight ? '#475569' : '#94A3B8',
-                fontSize: '0.70rem',
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-            >
-              Esc
-            </button>
-          </div>
-
-          {/* Barra de Filtros Avançados: Categorias, Unidades, Colaboradores e Tags */}
-          <div style={{
-            padding: '10px 18px',
-            borderBottom: `1px solid ${isLight ? '#E2E8F0' : 'rgba(255, 255, 255, 0.06)'}`,
-            backgroundColor: isLight ? '#FFFFFF' : '#0B111E',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: '10px',
-          }}>
-            {/* Chips de Categoria */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-              {[
-                { id: 'all', label: `Todos (${allLabelTotal})` },
-                { id: 'contacts', label: `Contatos (${noExtraFilters ? Math.max(displayContacts.length, dbTotals.contacts) : displayContacts.length})`, icon: <Users size={12} /> },
-                { id: 'clients', label: `Clientes Pós-Venda (${filteredPostSaleClients.length})`, icon: <ShieldCheck size={12} /> },
-                { id: 'leads', label: `Leads Comerciais (${filteredCommercialLeads.length})`, icon: <Briefcase size={12} /> },
-                { id: 'contracts', label: `Contratos (${noExtraFilters ? Math.max(displayContracts.length, dbTotals.contracts) : displayContracts.length})`, icon: <FileText size={12} /> },
-              ].map(cat => {
-                const isSelected = activeCategory === cat.id;
-                return (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => setActiveCategory(cat.id as SearchCategoryFilter)}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '5px',
-                      padding: '4px 10px',
-                      borderRadius: '6px',
-                      border: `1px solid ${isSelected ? '#14A9D7' : isLight ? '#E2E8F0' : 'rgba(255, 255, 255, 0.08)'}`,
-                      backgroundColor: isSelected
-                        ? (isLight ? 'rgba(20, 169, 215, 0.12)' : 'rgba(20, 169, 215, 0.22)')
-                        : (isLight ? '#F8FAFC' : 'rgba(255, 255, 255, 0.02)'),
-                      color: isSelected ? '#14A9D7' : (isLight ? '#475569' : '#94A3B8'),
-                      fontSize: '0.76rem',
-                      fontWeight: isSelected ? 700 : 500,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {cat.icon}
-                    {cat.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Filtros em Dropdowns (Unidade, Colaborador, Etiqueta) */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-              {/* 1. Unidade */}
-              {venues.length > 1 && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  <Building2 size={13} color={isLight ? '#64748B' : '#94A3B8'} />
-                  <Select
-                    value={selectedVenueFilter}
-                    onChange={e => setSelectedVenueFilter(e.target.value)}
-                    style={{
-                      backgroundColor: isLight ? '#F8FAFC' : '#162238',
-                      border: `1px solid ${selectedVenueFilter !== 'all' ? '#14A9D7' : isLight ? '#CBD5E1' : 'rgba(255, 255, 255, 0.1)'}`,
-                      borderRadius: '6px',
-                      color: isLight ? '#0F172A' : '#E2E8F0',
-                      fontSize: '0.74rem',
-                      padding: '4px 6px',
-                      outline: 'none',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <option value="all">Todas as Casas</option>
-                    {venues.map(v => (
-                      <option key={v.id} value={v.id}>{v.name}</option>
-                    ))}
-                  </Select>
-                </div>
-              )}
-
-              {/* 2. Colaborador */}
-              {collaborators && collaborators.length > 0 && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  <UserCheck size={13} color={isLight ? '#64748B' : '#94A3B8'} />
-                  <Select
-                    value={selectedCollaboratorFilter}
-                    onChange={e => setSelectedCollaboratorFilter(e.target.value)}
-                    style={{
-                      backgroundColor: isLight ? '#F8FAFC' : '#162238',
-                      border: `1px solid ${selectedCollaboratorFilter !== 'all' ? '#14A9D7' : isLight ? '#CBD5E1' : 'rgba(255, 255, 255, 0.1)'}`,
-                      borderRadius: '6px',
-                      color: isLight ? '#0F172A' : '#E2E8F0',
-                      fontSize: '0.74rem',
-                      padding: '4px 6px',
-                      outline: 'none',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <option value="all">Todos Colaboradores</option>
-                    {collaborators.map(c => (
-                      <option key={c.id} value={c.id}>{c.name}</option>
-                    ))}
-                  </Select>
-                </div>
-              )}
-
-              {/* 3. Etiqueta / Tag */}
-              {availableTags.length > 0 && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  <Tag size={13} color={isLight ? '#64748B' : '#94A3B8'} />
-                  <Select
-                    value={selectedTagFilter}
-                    onChange={e => setSelectedTagFilter(e.target.value)}
-                    style={{
-                      backgroundColor: isLight ? '#F8FAFC' : '#162238',
-                      border: `1px solid ${selectedTagFilter !== 'all' ? '#10B981' : isLight ? '#CBD5E1' : 'rgba(255, 255, 255, 0.1)'}`,
-                      borderRadius: '6px',
-                      color: isLight ? '#0F172A' : '#E2E8F0',
-                      fontSize: '0.74rem',
-                      padding: '4px 6px',
-                      outline: 'none',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <option value="all">Todas as Tags</option>
-                    {availableTags.map(t => (
-                      <option key={t} value={t}>{t}</option>
-                    ))}
-                  </Select>
-                </div>
-              )}
-
-              {hasActiveFilters && (
-                <button
-                  type="button"
-                  onClick={clearAllFilters}
-                  title="Limpar todos os filtros"
-                  style={{
-                    background: 'transparent',
-                    border: 'none',
-                    color: '#EF4444',
-                    fontSize: '0.72rem',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    padding: '2px 6px',
-                  }}
-                >
-                  Limpar
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Contexto do Funil Atual */}
-          {currentActiveFunnel && (
-            <div style={{
-              padding: '7px 20px',
-              backgroundColor: isLight ? 'rgba(20, 169, 215, 0.08)' : 'rgba(20, 169, 215, 0.12)',
-              borderBottom: `1px solid ${isLight ? 'rgba(20, 169, 215, 0.15)' : 'rgba(20, 169, 215, 0.2)'}`,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              fontSize: '0.75rem',
-              color: isLight ? '#0284C7' : '#38BDF8',
-            }}>
-              <span>
-                Buscando em todo o sistema. Ao fechar, o filtro será mantido no funil <strong>{currentActiveFunnel.name}</strong>.
-              </span>
-              <span style={{ fontSize: '0.7rem', opacity: 0.8 }}>Pressione Enter para filtrar o Kanban</span>
-            </div>
-          )}
-
-          {/* Área de Resultados com Scroll */}
-          <div style={{ flex: 1, overflowY: 'auto', padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
-            {!searchQuery.trim() && !hasActiveFilters ? (
-              <div style={{ padding: '36px 20px', textAlign: 'center', color: isLight ? '#64748B' : '#94A3B8' }}>
-                <Search size={32} style={{ margin: '0 auto 10px auto', opacity: 0.3 }} color="#14A9D7" />
-                <p style={{ margin: '0 0 6px 0', fontWeight: 700, color: isLight ? '#0F172A' : '#FFFFFF' }}>
-                  Central de Busca Integrada do F5 System
-                </p>
-                <p style={{ margin: 0, fontSize: '0.8rem' }}>
-                  Digite um nome, telefone, CPF, código CONT/LEAD/CTR ou utilize os filtros de Etiquetas e Colaboradores acima.
-                </p>
-              </div>
-            ) : totalMatches === 0 && !loadingAsync ? (
-              <div style={{ padding: '36px 20px', textAlign: 'center', color: isLight ? '#64748B' : '#94A3B8' }}>
-                <p style={{ margin: '0 0 6px 0', fontWeight: 700, color: isLight ? '#0F172A' : '#FFFFFF' }}>
-                  Nenhum resultado encontrado
-                </p>
-                <p style={{ margin: 0, fontSize: '0.8rem' }}>
-                  Tente buscar por outro termo ou limpe os filtros aplicados.
-                </p>
-              </div>
-            ) : (
-              <>
+  const renderResultSections = (
+    displayContacts: Contact[],
+    filteredPostSaleClients: Lead[],
+    filteredCommercialLeads: Lead[],
+    displayContracts: Contract[],
+    placementsResults: ContractFunnelPlacement[],
+  ) => (
+    <>
                 {/* 1. SEÇÃO DE CONTATOS */}
                 {(activeCategory === 'all' || activeCategory === 'contacts') && displayContacts.length > 0 && (
                   <div>
@@ -823,7 +428,10 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
                           .map(n => n[0].toUpperCase())
                           .join('');
 
-                        const matchedLeads = leads.filter(l => l.contactId === c.id || (l.phone && c.primaryPhone && l.phone.replace(/\D/g, '') === c.primaryPhone.replace(/\D/g, '')));
+                        // Leads/funis relacionados: só os da unidade responsável por este contato
+                        const contactUnit = c.ownerVenueId || null;
+                        const matchedLeads = leads.filter(l => (l.contactId === c.id || (l.phone && c.primaryPhone && l.phone.replace(/\D/g, '') === c.primaryPhone.replace(/\D/g, '')))
+                          && (!contactUnit || l.venueId === contactUnit));
 
                         return (
                           <div
@@ -1329,6 +937,456 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
                     </div>
                   </div>
                 )}
+    </>
+  );
+
+  return (
+    <div
+      ref={containerRef}
+      style={{
+        position: 'relative',
+        width: '100%',
+        minWidth: 0,
+        maxWidth: '340px',
+        boxSizing: 'border-box',
+      }}
+    >
+      {/* ── 1. BARRA DE BUSCA OFICIAL NO CABEÇALHO (CHIPS INLINE + LARGURA FIXA) ── */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '6px',
+          backgroundColor: isLight ? '#FFFFFF' : '#141E30',
+          border: `1.5px solid ${isOpen ? '#14A9D7' : isLight ? '#CBD5E1' : 'rgba(255, 255, 255, 0.12)'}`,
+          borderRadius: '8px',
+          padding: '5px 10px',
+          width: '100%',
+          boxSizing: 'border-box',
+          boxShadow: isOpen ? '0 0 12px rgba(20, 169, 215, 0.25)' : 'none',
+          transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
+          flexWrap: 'nowrap',
+          overflow: 'hidden',
+        }}
+      >
+        <Search size={15} color="#14A9D7" style={{ flexShrink: 0 }} />
+
+        {committed && (
+          <FilterChip key="chip-query" label={`“${committed}”`} isLight={isLight}
+            onConfigure={() => setOptionsOpen(o => !o)}
+            onRemove={() => { setCommitted(''); setOptionsOpen(false); }} />
+        )}
+
+        {/* ── Chips de filtros ativos DENTRO do input ── */}
+        {selectedVenueFilter !== 'all' && (() => {
+          const v = venues.find(v => v.id === selectedVenueFilter);
+          return v ? (
+            <FilterChip
+              key="chip-venue"
+              label={v.name}
+              onRemove={() => setSelectedVenueFilter('all')}
+              isLight={isLight}
+            />
+          ) : null;
+        })()}
+        {selectedCollaboratorFilter !== 'all' && (() => {
+          const c = collaborators?.find(c => c.id === selectedCollaboratorFilter);
+          return c ? (
+            <FilterChip
+              key="chip-collab"
+              label={c.name.split(' ').slice(0, 2).join(' ')}
+              onRemove={() => setSelectedCollaboratorFilter('all')}
+              isLight={isLight}
+            />
+          ) : null;
+        })()}
+        {selectedTagFilter !== 'all' && (
+          <FilterChip
+            key="chip-tag"
+            label={`#${selectedTagFilter}`}
+            onRemove={() => setSelectedTagFilter('all')}
+            isLight={isLight}
+          />
+        )}
+
+        <input
+          ref={inputRef}
+          type="text"
+          value={searchQuery}
+          onChange={e => {
+            setSearchQuery(e.target.value);
+            if (activeTab !== 'whatsapp' && !isOpen) setIsOpen(true);
+          }}
+          onFocus={() => { if (activeTab !== 'whatsapp') setIsOpen(true); }}
+          onKeyDown={e => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              // Confirma: o texto vira uma tag com engrenagem e segue filtrando a tela
+              if (searchQuery.trim()) { setCommitted(searchQuery.trim()); setSearchQuery(''); }
+              setIsOpen(false);
+            } else if (e.key === 'Backspace' && !searchQuery && committed) {
+              setCommitted('');
+            } else if (e.key === 'Escape') {
+              handleClose();
+            }
+          }}
+          placeholder={
+            committed
+              ? 'Adicionar ao filtro...'
+              : hasActiveFilters
+                ? ''
+                : activeTab === 'whatsapp'
+                  ? 'Buscar conversas...'
+                  : currentActiveFunnel
+                    ? `Buscar em ${currentActiveFunnel.name}...`
+                    : 'Buscar contatos, leads, contratos...'
+          }
+          style={{
+            flex: 1,
+            minWidth: 0,
+            background: 'transparent',
+            border: 'none',
+            outline: 'none',
+            color: isLight ? '#0F172A' : '#FFFFFF',
+            fontSize: '0.80rem',
+            fontWeight: 600,
+            fontFamily: 'inherit',
+            cursor: 'text',
+          }}
+        />
+        {(searchQuery || committed || hasActiveFilters) ? (
+          <button
+            type="button"
+            onClick={() => {
+              setSearchQuery('');
+              setCommitted('');
+              setOptionsOpen(false);
+              clearScreenSearch();
+              clearAllFilters();
+              if (onFilterFunnelLeads) onFilterFunnelLeads('');
+              if (activeTab === 'whatsapp') window.dispatchEvent(new CustomEvent('f5_whatsapp_filter_query', { detail: { query: '' } }));
+            }}
+            title="Limpar busca e filtros"
+            style={{
+              background: 'none',
+              border: 'none',
+              color: isLight ? '#64748B' : '#94A3B8',
+              cursor: 'pointer',
+              padding: '2px',
+              display: 'flex',
+              alignItems: 'center',
+              flexShrink: 0,
+            }}
+          >
+            <X size={14} />
+          </button>
+        ) : (
+          <span style={{
+            fontSize: '0.64rem',
+            fontWeight: 700,
+            padding: '1px 5px',
+            borderRadius: '4px',
+            backgroundColor: isLight ? '#F1F5F9' : 'rgba(255, 255, 255, 0.08)',
+            color: isLight ? '#475569' : '#94A3B8',
+            fontFamily: 'monospace',
+            border: `1px solid ${isLight ? '#E2E8F0' : 'rgba(255, 255, 255, 0.1)'}`,
+            flexShrink: 0,
+            pointerEvents: 'none',
+          }}>
+            Ctrl K
+          </span>
+        )}
+      </div>
+
+      {/* Opcoes da tag: o que ela aplica na tela */}
+      {optionsOpen && committed && (
+        <div onClick={e => e.stopPropagation()} style={{
+          position: 'absolute', top: 'calc(100% + 8px)', left: 0, width: '340px', zIndex: 100000, padding: 14, borderRadius: 12,
+          backgroundColor: isLight ? '#FFFFFF' : '#0F172A', border: `1.5px solid ${isLight ? '#CBD5E1' : 'rgba(20,169,215,0.35)'}`,
+          boxShadow: '0 20px 40px -10px rgba(0,0,0,0.35)', display: 'flex', flexDirection: 'column', gap: 10,
+        }}>
+          <div style={{ fontSize: '0.74rem', fontWeight: 800, color: isLight ? '#0F172A' : '#FFFFFF' }}>Configurar filtro “{committed}”</div>
+          <div style={{ fontSize: '0.68rem', color: isLight ? '#64748B' : '#94A3B8' }}>Vale para tudo o que você está vendo nesta tela.</div>
+          <Select value={selectedVenueFilter} onChange={e => setSelectedVenueFilter(e.target.value)} title="Unidade" style={{ height: 34, fontSize: '0.76rem' }}>
+            <option value="all">Todas as unidades</option>
+            {venues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
+          </Select>
+          <Select value={selectedCollaboratorFilter} onChange={e => setSelectedCollaboratorFilter(e.target.value)} title="Atendente" style={{ height: 34, fontSize: '0.76rem' }}>
+            <option value="all">Todos os atendentes</option>
+            {(collaborators || []).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </Select>
+          {availableTags.length > 0 && (
+            <Select value={selectedTagFilter} onChange={e => setSelectedTagFilter(e.target.value)} title="Tag" style={{ height: 34, fontSize: '0.76rem' }}>
+              <option value="all">Todas as tags</option>
+              {availableTags.map(t => <option key={t} value={t}>#{t}</option>)}
+            </Select>
+          )}
+          <button type="button" onClick={() => setOptionsOpen(false)} style={{ alignSelf: 'flex-end', padding: '6px 14px', borderRadius: 8, border: 'none', background: '#14A9D7', color: '#fff', fontWeight: 800, fontSize: '0.74rem', cursor: 'pointer' }}>Pronto</button>
+        </div>
+      )}
+
+      {/* ── 2. POPOVER DE RESULTADOS: CENTRALIZADO E ALINHADO LOGO ABAIXO DA BUSCA ── */}
+      {isOpen && (
+        <div
+          onClick={e => e.stopPropagation()}
+          style={{
+            position: 'absolute',
+            top: 'calc(100% + 8px)',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            width: '760px',
+            maxWidth: '92vw',
+            maxHeight: '75vh',
+            backgroundColor: isLight ? '#FFFFFF' : '#0F172A',
+            border: `1.5px solid ${isLight ? '#CBD5E1' : 'rgba(20, 169, 215, 0.35)'}`,
+            borderRadius: '14px',
+            boxShadow: isLight
+              ? '0 20px 40px -10px rgba(0, 0, 0, 0.25)'
+              : '0 25px 50px -12px rgba(0, 0, 0, 0.95), 0 0 25px rgba(20, 169, 215, 0.15)',
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden',
+            zIndex: 99999,
+            animation: 'fadeIn 0.12s ease-out',
+          }}
+        >
+          {/* Header da Busca no Popover: Dica de Enter & Fechar */}
+          <div style={{
+            padding: '10px 16px',
+            borderBottom: `1px solid ${isLight ? '#E2E8F0' : 'rgba(255, 255, 255, 0.08)'}`,
+            backgroundColor: isLight ? '#F8FAFC' : '#141E30',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <span style={{ fontSize: '0.74rem', color: isLight ? '#475569' : '#94A3B8', fontWeight: 600 }}>
+                A tela já está sendo filtrada enquanto você digita. <strong style={{ color: '#14A9D7' }}>Enter</strong> guarda o texto como filtro (com opções); ou selecione um resultado:
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handleClose}
+              title="Fechar (Esc)"
+              style={{
+                background: isLight ? '#E2E8F0' : 'rgba(255, 255, 255, 0.06)',
+                border: `1px solid ${isLight ? '#CBD5E1' : 'rgba(255, 255, 255, 0.1)'}`,
+                borderRadius: '6px',
+                padding: '3px 8px',
+                color: isLight ? '#475569' : '#94A3B8',
+                fontSize: '0.70rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              Esc
+            </button>
+          </div>
+
+          {/* Barra de Filtros Avançados: Categorias, Unidades, Colaboradores e Tags */}
+          <div style={{
+            padding: '10px 18px',
+            borderBottom: `1px solid ${isLight ? '#E2E8F0' : 'rgba(255, 255, 255, 0.06)'}`,
+            backgroundColor: isLight ? '#FFFFFF' : '#0B111E',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '10px',
+          }}>
+            {/* Chips de Categoria */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+              {[
+                { id: 'all', label: `Todos (${allLabelTotal})` },
+                { id: 'contacts', label: `Contatos (${noExtraFilters ? Math.max(displayContacts.length, dbTotals.contacts) : displayContacts.length})`, icon: <Users size={12} /> },
+                { id: 'clients', label: `Clientes Pós-Venda (${filteredPostSaleClients.length})`, icon: <ShieldCheck size={12} /> },
+                { id: 'leads', label: `Leads Comerciais (${filteredCommercialLeads.length})`, icon: <Briefcase size={12} /> },
+                { id: 'contracts', label: `Contratos (${noExtraFilters ? Math.max(displayContracts.length, dbTotals.contracts) : displayContracts.length})`, icon: <FileText size={12} /> },
+              ].map(cat => {
+                const isSelected = activeCategory === cat.id;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setActiveCategory(cat.id as SearchCategoryFilter)}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                      padding: '4px 10px',
+                      borderRadius: '6px',
+                      border: `1px solid ${isSelected ? '#14A9D7' : isLight ? '#E2E8F0' : 'rgba(255, 255, 255, 0.08)'}`,
+                      backgroundColor: isSelected
+                        ? (isLight ? 'rgba(20, 169, 215, 0.12)' : 'rgba(20, 169, 215, 0.22)')
+                        : (isLight ? '#F8FAFC' : 'rgba(255, 255, 255, 0.02)'),
+                      color: isSelected ? '#14A9D7' : (isLight ? '#475569' : '#94A3B8'),
+                      fontSize: '0.76rem',
+                      fontWeight: isSelected ? 700 : 500,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {cat.icon}
+                    {cat.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Filtros em Dropdowns (Unidade, Colaborador, Etiqueta) */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              {/* 1. Unidade */}
+              {venues.length > 1 && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                  <Building2 size={13} color={isLight ? '#64748B' : '#94A3B8'} />
+                  <Select
+                    value={selectedVenueFilter}
+                    onChange={e => setSelectedVenueFilter(e.target.value)}
+                    style={{
+                      backgroundColor: isLight ? '#F8FAFC' : '#162238',
+                      border: `1px solid ${selectedVenueFilter !== 'all' ? '#14A9D7' : isLight ? '#CBD5E1' : 'rgba(255, 255, 255, 0.1)'}`,
+                      borderRadius: '6px',
+                      color: isLight ? '#0F172A' : '#E2E8F0',
+                      fontSize: '0.74rem',
+                      padding: '4px 6px',
+                      outline: 'none',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <option value="all">Todas as Casas</option>
+                    {venues.map(v => (
+                      <option key={v.id} value={v.id}>{v.name}</option>
+                    ))}
+                  </Select>
+                </div>
+              )}
+
+              {/* 2. Colaborador */}
+              {collaborators && collaborators.length > 0 && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                  <UserCheck size={13} color={isLight ? '#64748B' : '#94A3B8'} />
+                  <Select
+                    value={selectedCollaboratorFilter}
+                    onChange={e => setSelectedCollaboratorFilter(e.target.value)}
+                    style={{
+                      backgroundColor: isLight ? '#F8FAFC' : '#162238',
+                      border: `1px solid ${selectedCollaboratorFilter !== 'all' ? '#14A9D7' : isLight ? '#CBD5E1' : 'rgba(255, 255, 255, 0.1)'}`,
+                      borderRadius: '6px',
+                      color: isLight ? '#0F172A' : '#E2E8F0',
+                      fontSize: '0.74rem',
+                      padding: '4px 6px',
+                      outline: 'none',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <option value="all">Todos Colaboradores</option>
+                    {collaborators.map(c => (
+                      <option key={c.id} value={c.id}>{c.name}</option>
+                    ))}
+                  </Select>
+                </div>
+              )}
+
+              {/* 3. Etiqueta / Tag */}
+              {availableTags.length > 0 && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                  <Tag size={13} color={isLight ? '#64748B' : '#94A3B8'} />
+                  <Select
+                    value={selectedTagFilter}
+                    onChange={e => setSelectedTagFilter(e.target.value)}
+                    style={{
+                      backgroundColor: isLight ? '#F8FAFC' : '#162238',
+                      border: `1px solid ${selectedTagFilter !== 'all' ? '#10B981' : isLight ? '#CBD5E1' : 'rgba(255, 255, 255, 0.1)'}`,
+                      borderRadius: '6px',
+                      color: isLight ? '#0F172A' : '#E2E8F0',
+                      fontSize: '0.74rem',
+                      padding: '4px 6px',
+                      outline: 'none',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <option value="all">Todas as Tags</option>
+                    {availableTags.map(t => (
+                      <option key={t} value={t}>{t}</option>
+                    ))}
+                  </Select>
+                </div>
+              )}
+
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={clearAllFilters}
+                  title="Limpar todos os filtros"
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    color: '#EF4444',
+                    fontSize: '0.72rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    padding: '2px 6px',
+                  }}
+                >
+                  Limpar
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Contexto do Funil Atual */}
+          {currentActiveFunnel && (
+            <div style={{
+              padding: '7px 20px',
+              backgroundColor: isLight ? 'rgba(20, 169, 215, 0.08)' : 'rgba(20, 169, 215, 0.12)',
+              borderBottom: `1px solid ${isLight ? 'rgba(20, 169, 215, 0.15)' : 'rgba(20, 169, 215, 0.2)'}`,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              fontSize: '0.75rem',
+              color: isLight ? '#0284C7' : '#38BDF8',
+            }}>
+              <span>
+                Buscando em todo o sistema. Ao fechar, o filtro será mantido no funil <strong>{currentActiveFunnel.name}</strong>.
+              </span>
+              <span style={{ fontSize: '0.7rem', opacity: 0.8 }}>Pressione Enter para filtrar o Kanban</span>
+            </div>
+          )}
+
+          {/* Área de Resultados com Scroll */}
+          <div style={{ flex: 1, overflowY: 'auto', padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
+            {!searchQuery.trim() && !hasActiveFilters ? (
+              <div style={{ padding: '36px 20px', textAlign: 'center', color: isLight ? '#64748B' : '#94A3B8' }}>
+                <Search size={32} style={{ margin: '0 auto 10px auto', opacity: 0.3 }} color="#14A9D7" />
+                <p style={{ margin: '0 0 6px 0', fontWeight: 700, color: isLight ? '#0F172A' : '#FFFFFF' }}>
+                  Central de Busca Integrada do F5 System
+                </p>
+                <p style={{ margin: 0, fontSize: '0.8rem' }}>
+                  Digite um nome, telefone, CPF, código CONT/LEAD/CTR ou utilize os filtros de Etiquetas e Colaboradores acima.
+                </p>
+              </div>
+            ) : totalMatches === 0 && !loadingAsync ? (
+              <div style={{ padding: '36px 20px', textAlign: 'center', color: isLight ? '#64748B' : '#94A3B8' }}>
+                <p style={{ margin: '0 0 6px 0', fontWeight: 700, color: isLight ? '#0F172A' : '#FFFFFF' }}>
+                  Nenhum resultado encontrado
+                </p>
+                <p style={{ margin: 0, fontSize: '0.8rem' }}>
+                  Tente buscar por outro termo ou limpe os filtros aplicados.
+                </p>
+              </div>
+            ) : (
+              <>
+                {unitBlocks.map((blk, bi) => (
+                  <div key={blk.key} style={{ display: 'flex', flexDirection: 'column', gap: '14px', paddingTop: bi > 0 ? '14px' : 0, borderTop: bi > 0 ? `1px dashed ${isLight ? '#CBD5E1' : 'rgba(255,255,255,0.14)'}` : 'none' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <Building2 size={14} color="#14A9D7" />
+                      <span style={{ fontSize: '0.78rem', fontWeight: 800, color: isLight ? '#0F172A' : '#FFFFFF' }}>{blk.name}</span>
+                      <span style={{ fontSize: '0.68rem', fontWeight: 700, padding: '1px 8px', borderRadius: '999px', background: isLight ? '#E0F2FE' : 'rgba(20,169,215,0.16)', color: isLight ? '#0369A1' : '#7DD3FC' }}>
+                        {blk.count} {blk.count === 1 ? 'resultado' : 'resultados'}
+                      </span>
+                    </div>
+                    {renderResultSections(blk.contacts, blk.postSale, blk.commercial, blk.contracts, blk.placements)}
+                  </div>
+                ))}
               </>
             )}
           </div>
