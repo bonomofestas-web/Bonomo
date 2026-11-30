@@ -16,17 +16,25 @@ const STATUS: Record<Proposal['status'], { label: string; color: string }> = {
 interface Props {
   lead: { id: string; name?: string; phone?: string; venueId?: string | null; contactId?: string | null };
   onOpenContract?: (contractId: string) => void;
+  openNewSignal?: number;
+  compactWhenEmpty?: boolean;
 }
 
 /**
  * Propostas do lead (ativo documental do comercial, ligado ao lead e, por ele, ao contato). Ao evoluir, a proposta vira contrato
  * e deixa de ficar ativa. Proposta nao conta como contrato fechado.
  */
-export const LeadProposalsSection: React.FC<Props> = ({ lead, onOpenContract }) => {
+export const LeadProposalsSection: React.FC<Props> = ({ lead, onOpenContract, openNewSignal, compactWhenEmpty }) => {
   const { scopedMasterId, currentUser } = useAdminState();
   const [items, setItems] = useState<Proposal[]>([]);
   const [form, setForm] = useState<{ kind: 'new' | 'convert'; proposal?: Proposal } | null>(null);
   const canEdit = (currentUser?.role || '').toLowerCase() !== 'financeiro';
+
+  useEffect(() => {
+    if (openNewSignal && openNewSignal > 0 && canEdit) {
+      setForm({ kind: 'new' });
+    }
+  }, [openNewSignal, canEdit]);
 
   const load = useCallback(async () => {
     if (!scopedMasterId || !lead.id) return;
@@ -34,18 +42,24 @@ export const LeadProposalsSection: React.FC<Props> = ({ lead, onOpenContract }) 
   }, [scopedMasterId, lead.id]);
   useEffect(() => { void load(); }, [load]);
 
+  if (compactWhenEmpty && items.length === 0 && !form) {
+    return null;
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.70rem', fontWeight: 800, color: 'var(--adm-text-muted)', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
-          <FileText size={13} color="var(--adm-accent)" /> <span>Propostas</span>
+      {!compactWhenEmpty && (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.70rem', fontWeight: 800, color: 'var(--adm-text-muted)', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+            <FileText size={13} color="var(--adm-accent)" /> <span>Propostas</span>
+          </div>
+          {canEdit && (
+            <button type="button" onClick={() => setForm({ kind: 'new' })} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '4px 10px', borderRadius: 6, border: '1px solid var(--adm-border)', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer' }}>
+              <Plus size={12} /> Nova proposta
+            </button>
+          )}
         </div>
-        {canEdit && (
-          <button type="button" onClick={() => setForm({ kind: 'new' })} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '4px 10px', borderRadius: 6, border: '1px solid var(--adm-border)', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer' }}>
-            <Plus size={12} /> Nova proposta
-          </button>
-        )}
-      </div>
+      )}
 
       {items.length === 0 ? (
         <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>Nenhuma proposta neste lead. A proposta gerada na degustação fica aqui e, se fechar, vira contrato.</div>

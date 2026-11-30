@@ -2,7 +2,7 @@ import { financeService } from './financeService';
 import { describePlan, parsePlan, planSignalEntry } from '../utils/paymentPlan';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { isUuid, generateUuid } from '../utils/uuid';
-import { generateBase36Code, buildContactSearchFilter, contactService, reciprocalKinship } from './contactService';
+import { generateBase36Code, buildContactSearchFilter, contactService, reciprocalKinship, getContactBaseIds } from './contactService';
 import { generateSearchTermVariants } from '../utils/searchUtils';
 import { buildContractTitle, generateContractCode } from '../utils/contractTitle';
 import { repairBrokenAccents } from '../utils/textRepair';
@@ -376,6 +376,7 @@ export const contractService = {
         try {
           const { contact: ensured } = await contactService.findOrCreateContact({
             masterId: params.masterId,
+            venueId: params.venueId,
             name: (params.clientSnapshot?.payerName || params.clientSnapshot?.name || 'Contratante').trim(),
             primaryPhone: params.clientSnapshot?.phone || 'Não informado',
             email: params.clientSnapshot?.email || undefined,
@@ -2699,16 +2700,18 @@ export const contractService = {
           const rawPhone = client.contact_phone || client.phone || '';
           const cleanPhone = rawPhone.replace(/\D/g, '');
 
-          // 1. Encontra ou cria Contato
+          // 1. Encontra ou cria Contato (na base de contatos da unidade do cliente)
+          const [clientBaseId] = client.venue_id && isUuid(client.venue_id) ? await getContactBaseIds([client.venue_id]) : [];
           let contactId: string | null = null;
           if (cleanPhone.length >= 8) {
-            const { data: existingContacts } = await supabase
+            let existingQuery = supabase
               .from('contacts')
               .select('id')
               .eq('master_id', clientMasterId)
               .is('deleted_at', null)
-              .or(`primary_phone.eq.${cleanPhone},primary_phone.ilike.%${cleanPhone.slice(-8)}%`)
-              .limit(1);
+              .or(`primary_phone.eq.${cleanPhone},primary_phone.ilike.%${cleanPhone.slice(-8)}%`);
+            if (clientBaseId) existingQuery = existingQuery.eq('contact_base_id', clientBaseId);
+            const { data: existingContacts } = await existingQuery.limit(1);
 
             if (existingContacts && existingContacts.length > 0) {
               contactId = existingContacts[0].id;
@@ -2716,13 +2719,14 @@ export const contractService = {
           }
 
           if (!contactId && client.payer_cpf) {
-            const { data: cpfContacts } = await supabase
+            let cpfQuery = supabase
               .from('contacts')
               .select('id')
               .eq('master_id', clientMasterId)
               .eq('cpf', client.payer_cpf)
-              .is('deleted_at', null)
-              .limit(1);
+              .is('deleted_at', null);
+            if (clientBaseId) cpfQuery = cpfQuery.eq('contact_base_id', clientBaseId);
+            const { data: cpfContacts } = await cpfQuery.limit(1);
 
             if (cpfContacts && cpfContacts.length > 0) {
               contactId = cpfContacts[0].id;
@@ -2744,6 +2748,7 @@ export const contractService = {
                 neighborhood: client.payer_neighborhood || null,
                 city: client.payer_city || null,
                 relationship_role: 'Contratante',
+                ...(clientBaseId ? { contact_base_id: clientBaseId, owner_venue_id: client.venue_id } : {}),
                 created_at: client.created_at || new Date().toISOString(),
                 updated_at: client.updated_at || new Date().toISOString(),
               })

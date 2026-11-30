@@ -31,6 +31,34 @@ CREATE INDEX IF NOT EXISTS idx_clients_contract_id ON public.clients (contract_i
 UPDATE public.clients cl SET contract_id = c.id
   FROM public.contracts c WHERE c.client_id = cl.id AND cl.contract_id IS NULL;
 
+-- Garante existencia da tabela venue_events em bancos criados do zero via migrations
+CREATE TABLE IF NOT EXISTS public.venue_events (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    master_id UUID REFERENCES public.collaborators(id) ON DELETE CASCADE,
+    venue_id UUID REFERENCES public.venues(id) ON DELETE CASCADE,
+    client_id UUID REFERENCES public.clients(id) ON DELETE SET NULL,
+    client_name TEXT,
+    title TEXT NOT NULL,
+    event_type TEXT DEFAULT '15 Anos',
+    event_date DATE NOT NULL,
+    start_time TEXT,
+    end_time TEXT,
+    guest_count INT DEFAULT 150,
+    status TEXT NOT NULL DEFAULT 'scheduled',
+    blocks_venue_day BOOLEAN NOT NULL DEFAULT TRUE,
+    notes TEXT,
+    created_by_id UUID,
+    created_by_name TEXT,
+    created_at TIMESTAMPTZ DEFAULT now(),
+    updated_at TIMESTAMPTZ DEFAULT now()
+);
+ALTER TABLE IF EXISTS public.venue_events ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "venue_events_full_access" ON public.venue_events;
+CREATE POLICY "venue_events_full_access" ON public.venue_events FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+ALTER TABLE IF EXISTS public.venue_events REPLICA IDENTITY FULL;
+CREATE INDEX IF NOT EXISTS idx_venue_events_master_venue_date ON public.venue_events(master_id, venue_id, event_date);
+CREATE INDEX IF NOT EXISTS idx_venue_events_client ON public.venue_events(client_id) WHERE client_id IS NOT NULL;
+
 -- Evento sem horario = dia inteiro
 ALTER TABLE public.venue_events ALTER COLUMN start_time DROP DEFAULT;
 ALTER TABLE public.venue_events ALTER COLUMN end_time DROP DEFAULT;

@@ -64,15 +64,23 @@ const PERIODS: Array<{ id: string; label: string }> = [
   { id: '3', label: '3 dias' },
   { id: '7', label: '7 dias' },
   { id: '15', label: '15 dias' },
-  { id: '30', label: '30 dias (máximo)' },
+  { id: '30', label: '30 dias' },
+  { id: '60', label: '60 dias (máximo)' },
   { id: 'custom', label: 'Personalizado' },
 ];
 
 const REVIEW_PAGE = 100;
 
 export const AdminWhatsAppSyncModal: React.FC<WhatsAppSyncModalProps> = ({ isOpen, onClose, source }) => {
-  const { currentUser, venues, funnels, activeVenueId, leads, createLeadFromWhatsApp, refreshAllData } = useAdminState();
-  const scopedMasterId = currentUser?.masterId || currentUser?.id || '';
+  const { venues, funnels, leads, createLeadFromWhatsApp, refreshAllData, scopedMasterId: ctxMasterId } = useAdminState();
+  // Master da conta ABERTA (no modo "olhar com olhos" de outra conta, é o dela, não o do usuário logado)
+  const scopedMasterId = ctxMasterId || '';
+  // Isolamento: a origem tem de ser de uma unidade da conta aberta; senão a sincronização não roda
+  const sourceIsForeign = Boolean(source) && (
+    !source?.venueId ||
+    !venues.some(v => v.id === source.venueId) ||
+    Boolean(source?.masterId && source.masterId !== scopedMasterId)
+  );
 
   // Configuração
   const [period, setPeriod] = useState('7');
@@ -125,7 +133,7 @@ export const AdminWhatsAppSyncModal: React.FC<WhatsAppSyncModalProps> = ({ isOpe
 
   const periodRange = () => {
     const now = Date.now();
-    const floor = now - SYNC_LIMITS.maxDays * 86400000; // trava de segurança: nunca mais que 30 dias
+    const floor = now - SYNC_LIMITS.maxDays * 86400000; // trava de segurança: nunca mais que SYNC_LIMITS.maxDays dias
     if (period === 'custom') {
       const start = customStart ? new Date(`${customStart}T00:00:00`).getTime() : now - 7 * 86400000;
       return {
@@ -136,7 +144,8 @@ export const AdminWhatsAppSyncModal: React.FC<WhatsAppSyncModalProps> = ({ isOpe
     return { start: Math.max(now - Number(period) * 86400000, floor), end: now };
   };
 
-  const targetVenueId = source?.venueId || activeVenueId || venues[0]?.id;
+  // Leads novos vão sempre para a unidade da própria origem (nunca para a unidade ativa da tela)
+  const targetVenueId = sourceIsForeign ? undefined : source?.venueId;
   const targetFunnel = useMemo(
     () => funnels.find(f => f.id === source?.funnelId)
       || funnels.find(f => f.venueId === source?.venueId && !f.isPostSale)
@@ -175,6 +184,7 @@ export const AdminWhatsAppSyncModal: React.FC<WhatsAppSyncModalProps> = ({ isOpe
   const handleStart = async () => {
     if (!instanceToken) { setErrorMsg('Instância do WhatsApp não configurada nesta origem.'); setPhase('error'); return; }
     if (!scopedMasterId) { setErrorMsg('Não foi possível identificar a conta Master do usuário.'); setPhase('error'); return; }
+    if (sourceIsForeign) { setErrorMsg('Esta origem não pertence a uma unidade da conta aberta. A sincronização foi bloqueada por segurança.'); setPhase('error'); return; }
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -209,7 +219,7 @@ export const AdminWhatsAppSyncModal: React.FC<WhatsAppSyncModalProps> = ({ isOpe
       let recovered = await uazapiService.recoverMessagesInInterval(instanceToken, {
         startTimestamp: start,
         endTimestamp: end,
-        limitPerChat: 400,
+        limitPerChat: 800,
         maxChats: 1000,
         signal: controller.signal,
         onProgress: (p) => {
@@ -253,9 +263,14 @@ export const AdminWhatsAppSyncModal: React.FC<WhatsAppSyncModalProps> = ({ isOpe
 
       // 4. Comparar com o sistema
       patchStep('compare', { status: 'active', detail: 'Comparando com os leads e o histórico do sistema...' });
+      // Mesma regra do webhook: a conversa só casa com card do FUNIL da origem (sem funil: da unidade dela).
+      // Antes casava com qualquer lead do Master e podia jogar mensagens no card de outro funil/unidade.
+      const syncLeads = source?.funnelId
+        ? leads.filter(l => l.funnelId === source.funnelId)
+        : (source?.venueId ? leads.filter(l => l.venueId === source.venueId) : leads);
       const built = await buildSyncPlan({
         recovered,
-        leads,
+        leads: syncLeads,
         sinceIso: planPeriodStartRef.current,
         signal: controller.signal,
         coverage,
@@ -304,6 +319,7 @@ export const AdminWhatsAppSyncModal: React.FC<WhatsAppSyncModalProps> = ({ isOpe
   // ───────── FASES 5-6: gravar e recuperar mídias ─────────
   const handleApply = async () => {
     if (!plan) return;
+    if (sourceIsForeign || !targetVenueId) { setErrorMsg('Esta origem não pertence a uma unidade da conta aberta. A sincronização foi bloqueada por segurança.'); setPhase('error'); return; }
     const chosen = plan.chats.filter(c => selected.has(c.key));
     if (chosen.length === 0) return;
 

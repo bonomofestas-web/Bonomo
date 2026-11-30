@@ -278,7 +278,7 @@ export const AdminAppointmentModal: React.FC<AdminAppointmentModalProps> = ({
             justifyContent: 'center',
             color: 'var(--adm-text-muted)',
             cursor: 'pointer',
-            transition: 'all 0.15s ease',
+            transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
           }}
         >
           <X size={16} />
@@ -476,7 +476,7 @@ export const AdminAppointmentModal: React.FC<AdminAppointmentModalProps> = ({
                         fontSize: '0.74rem',
                         fontWeight: isSelected ? 800 : 600,
                         cursor: 'pointer',
-                        transition: 'all 0.15s ease',
+                        transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                         textAlign: 'left',
                       }}
                     >
@@ -517,7 +517,7 @@ export const AdminAppointmentModal: React.FC<AdminAppointmentModalProps> = ({
                         fontSize: '0.75rem',
                         fontWeight: isSelected ? 800 : 600,
                         cursor: 'pointer',
-                        transition: 'all 0.15s ease',
+                        transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                       }}
                     >
                       <Icon size={13} color={item.color} />

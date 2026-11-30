@@ -1,1026 +1,704 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  User, Phone, Lock, Moon, Sun, Bell, 
-  CheckCircle2, ShieldCheck, Camera, 
-  ArrowLeft, ChevronRight, Save, Sparkles, MessageCircle, Eye
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  User, Lock, Moon, Sun, Bell, CheckCircle2, ShieldCheck, ArrowLeft, Save, ArrowLeftRight, LifeBuoy, Mail, Loader2,
+  Pencil, Phone, Building2, KeyRound, Send, Monitor, Volume2, Clock, Music, Camera, Users, Contact as ContactIcon, Target, FileCheck2, Heart,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { useAdminState } from '../../context/AdminStateContext';
 import { ImageUploadField } from './ImageUploadField';
+import { AdminVenueSharingView } from './AdminVenueSharingView';
+import { AdminSupportModal } from './AdminSupportModal';
+import { NOTIFICATION_META } from './notifications/notificationUi';
+import { Switch } from '../ui';
 import { createMonogramAvatar } from '../../utils/avatarUtils';
+import { formatPhone } from '../../utils/phoneFormatter';
+import { supabase, isSupabaseConfigured } from '../../lib/supabase';
+import { cloudflareR2Service } from '../../lib/cloudflareR2';
+import { leadService } from '../../services/leadService';
+import { contactService } from '../../services/contactService';
+import { contractService } from '../../services/contractService';
+import { clientService } from '../../services/clientService';
 import { APP_VERSION, type ThemeMode } from '../../types/admin';
+import type { NotificationPrefs, NotificationType } from '../../services/notificationService';
 
 interface AdminUserSettingsViewProps {
   onBack?: () => void;
+  /** Preferências reais da central de notificações (mesmas do sino). */
+  notifPrefs?: NotificationPrefs;
+  onUpdateNotifPrefs?: (patch: Partial<NotificationPrefs>) => void;
 }
 
-export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ onBack }) => {
-  const { 
-    currentUser, 
-    updateCurrentUserProfile, 
-    theme, 
-    setTheme,
-    collaborators,
-    impersonatingMaster,
-    startImpersonation,
-    stopImpersonation,
-  } = useAdminState();
+type SettingsSection = 'profile' | 'security' | 'appearance' | 'notifications' | 'integration' | 'support';
 
-  const [activeSection, setActiveSection] = useState<'overview' | 'profile' | 'security'>('overview');
-  
-  // Profile form state
+const ROLE_LABELS: Record<string, string> = {
+  master: 'Master', admin: 'Gerência', gerencia: 'Gerência', crm: 'Comercial', sdr: 'SDR', closer: 'Closer',
+  pos_venda: 'Pós-venda', diretor: 'Diretoria', dev: 'Desenvolvedor',
+};
+
+const NOTIFICATION_TYPES = Object.keys(NOTIFICATION_META) as NotificationType[];
+
+/**
+ * Minha conta: perfil (leitura primeiro, edição sob demanda), segurança, aparência, notificações
+ * e (só Master) integração entre unidades.
+ */
+export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ onBack, notifPrefs, onUpdateNotifPrefs }) => {
+  const { currentUser, updateCurrentUserProfile, theme, setTheme, venues, collaborators, scopedMasterId } = useAdminState();
+  const isMaster = Boolean(currentUser?.isDev || currentUser?.role === 'master');
+
+  const [section, setSection] = useState<SettingsSection>('profile');
+
+  // Perfil
+  const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [name, setName] = useState(currentUser?.name || '');
   const [phone, setPhone] = useState(currentUser?.phone || '');
   const [avatarUrl, setAvatarUrl] = useState(currentUser?.avatarUrl || '');
+  const [savingProfile, setSavingProfile] = useState(false);
+
+  // Segurança
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
-  const [isSaving, setIsSaving] = useState(false);
-  const [notificationsEnabled, setNotificationsEnabled] = useState(true);
+  const [savingPassword, setSavingPassword] = useState(false);
+  const [sendingReset, setSendingReset] = useState(false);
 
-  // Theme state for live preview & definitive save
-  const [savedTheme, setSavedTheme] = useState<ThemeMode>(theme);
-  const [isThemeSaved, setIsThemeSaved] = useState(true);
-  const [themeSuccessMsg, setThemeSuccessMsg] = useState('');
+  // Notificações (permissão real do navegador)
+  const [notifPermission, setNotifPermission] = useState<NotificationPermission | 'unsupported'>(
+    typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported'
+  );
 
-  // When theme changes externally, keep savedTheme in sync if not pending preview
+  const [isSupportOpen, setIsSupportOpen] = useState(false);
+
+  // Troca rápida de foto: câmera sobre a foto, sem entrar em "Editar perfil"
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const handleQuickPhoto = async (file?: File | null) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) { toast.error('Escolha uma imagem (JPG, PNG ou WebP).'); return; }
+    setUploadingPhoto(true);
+    try {
+      const blob: Blob = await new Promise(resolve => {
+        const img = new Image();
+        const reader = new FileReader();
+        reader.onload = () => {
+          img.onload = () => {
+            const max = 480;
+            const scale = Math.min(1, max / Math.max(img.width, img.height));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            const ctx = canvas.getContext('2d');
+            if (!ctx) { resolve(file); return; }
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            canvas.toBlob(b => resolve(b || file), 'image/webp', 0.85);
+          };
+          img.onerror = () => resolve(file);
+          img.src = String(reader.result || '');
+        };
+        reader.onerror = () => resolve(file);
+        reader.readAsDataURL(file);
+      });
+      const webp = new File([blob], 'avatar.webp', { type: 'image/webp' });
+      const url = await cloudflareR2Service.uploadFile(webp, 'avatars');
+      if (!url || !url.startsWith('http')) throw new Error('upload');
+      updateCurrentUserProfile({ avatarUrl: url });
+      setAvatarUrl(url);
+      toast.success('Foto atualizada.');
+    } catch {
+      toast.error('Não foi possível trocar a foto. Tente novamente.');
+    } finally {
+      setUploadingPhoto(false);
+      if (photoInputRef.current) photoInputRef.current.value = '';
+    }
+  };
+
+  // Uso da conta (só Master): o que a conta tem registrado. Base para planos e limites no futuro.
+  const [usage, setUsage] = useState<{ contacts: number; leads: number; clients: number; contracts: number } | null>(null);
   useEffect(() => {
-    if (isThemeSaved) {
-      setSavedTheme(theme);
-    }
-  }, [theme, isThemeSaved]);
+    if (!isMaster || !scopedMasterId) return;
+    let alive = true;
+    Promise.all([
+      contactService.countContacts({ masterId: scopedMasterId }),
+      leadService.countLeads({ masterId: scopedMasterId }),
+      clientService.countClients(scopedMasterId),
+      contractService.countContracts({ masterId: scopedMasterId } as any),
+    ]).then(([contacts, leads, clients, contracts]) => { if (alive) setUsage({ contacts, leads, clients, contracts }); })
+      .catch(() => { if (alive) setUsage({ contacts: 0, leads: 0, clients: 0, contracts: 0 }); });
+    return () => { alive = false; };
+  }, [isMaster, scopedMasterId]);
 
-  const handleThemeChange = (newTheme: ThemeMode) => {
-    // Immediate live preview across the entire system!
-    setTheme(newTheme);
-    setIsThemeSaved(newTheme === savedTheme);
-    setThemeSuccessMsg('');
-  };
+  const avatarFor = (url?: string, fallbackName?: string) => (url && !url.includes('unsplash.com'))
+    ? url
+    : createMonogramAvatar(fallbackName || 'Usuário');
 
-  const handleSaveThemeDefinitive = () => {
-    setSavedTheme(theme);
-    setIsThemeSaved(true);
-    setThemeSuccessMsg('Tema definitivo salvo com sucesso!');
-    setTimeout(() => setThemeSuccessMsg(''), 3500);
-  };
+  const savedAvatar = avatarFor(currentUser?.avatarUrl, currentUser?.name);
+  const roleLabel = ROLE_LABELS[currentUser?.role || ''] || currentUser?.role || 'Usuário';
 
-  const handleRevertTheme = () => {
-    setTheme(savedTheme);
-    setIsThemeSaved(true);
-    setThemeSuccessMsg('');
-  };
-
-  const handleBackNavigation = () => {
-    if (!isThemeSaved) {
-      setTheme(savedTheme);
-    }
-    if (onBack) onBack();
+  const startEditProfile = () => {
+    setName(currentUser?.name || '');
+    setPhone(currentUser?.phone || '');
+    setAvatarUrl(currentUser?.avatarUrl || '');
+    setIsEditingProfile(true);
   };
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    setFeedback(null);
-
     if (!name.trim()) {
-      setFeedback({ type: 'error', message: 'O nome não pode ficar vazio.' });
+      toast.error('O nome não pode ficar vazio.');
       return;
     }
-
-    if (newPassword) {
-      if (newPassword.length < 6) {
-        setFeedback({ type: 'error', message: 'A nova senha deve conter pelo menos 6 dígitos.' });
-        return;
-      }
-      if (newPassword !== confirmPassword) {
-        setFeedback({ type: 'error', message: 'As senhas digitadas não coincidem.' });
-        return;
-      }
-    }
-
-    setIsSaving(true);
+    setSavingProfile(true);
     try {
-      updateCurrentUserProfile({
-        name: name.trim(),
-        phone: phone.trim() || undefined,
-        avatarUrl: avatarUrl || undefined,
-      });
-
-      setFeedback({ type: 'success', message: 'Dados e preferências atualizados com sucesso!' });
-      setTimeout(() => {
-        if (activeSection !== 'overview') setActiveSection('overview');
-      }, 1200);
+      updateCurrentUserProfile({ name: name.trim(), phone: phone.trim() || undefined, avatarUrl: avatarUrl || undefined });
+      toast.success('Perfil atualizado.');
+      setIsEditingProfile(false);
     } catch (err: any) {
-      setFeedback({ type: 'error', message: err?.message || 'Erro ao salvar alterações.' });
+      toast.error(err?.message || 'Não foi possível salvar o perfil.');
     } finally {
-      setIsSaving(false);
+      setSavingProfile(false);
     }
   };
 
-  const handleToggleNotifications = () => {
-    if ('Notification' in window) {
-      if (Notification.permission === 'granted') {
-        setNotificationsEnabled(!notificationsEnabled);
-      } else {
-        Notification.requestPermission().then(permission => {
-          if (permission === 'granted') {
-            setNotificationsEnabled(true);
-            new Notification('Bonomo Festas', {
-              body: 'Notificações ativadas com sucesso no seu dispositivo!',
-              icon: '/logo_bonomo_gold.png',
-            });
-          } else {
-            setNotificationsEnabled(false);
-          }
-        });
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newPassword.length < 8) {
+      toast.error('A nova senha precisa ter pelo menos 8 caracteres.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      toast.error('As senhas digitadas não coincidem.');
+      return;
+    }
+    if (!isSupabaseConfigured) return;
+    setSavingPassword(true);
+    try {
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) throw error;
+      if (currentUser?.email) {
+        // Mantém a ficha do colaborador em sincronia (o banco guarda só o hash)
+        await supabase.from('collaborators').update({ password: newPassword }).eq('email', currentUser.email.toLowerCase());
       }
-    } else {
-      setNotificationsEnabled(!notificationsEnabled);
+      setNewPassword('');
+      setConfirmPassword('');
+      setIsChangingPassword(false);
+      toast.success('Senha alterada.');
+    } catch (err: any) {
+      toast.error(err?.message || 'Não foi possível alterar a senha. Saia e entre de novo e tente outra vez.');
+    } finally {
+      setSavingPassword(false);
     }
   };
+
+  const handleSendReset = async () => {
+    const email = currentUser?.email?.trim().toLowerCase();
+    if (!email || !isSupabaseConfigured) return;
+    setSendingReset(true);
+    try {
+      const origin = typeof window !== 'undefined' ? window.location.origin : 'https://app.f5system.com.br';
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: `${origin}/?admin=true&type=recovery&email=${encodeURIComponent(email)}`,
+      });
+      if (error) throw error;
+      toast.success(`Link de recuperação enviado para ${email}.`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Não foi possível enviar o link. Tente novamente em alguns minutos.');
+    } finally {
+      setSendingReset(false);
+    }
+  };
+
+  const handleEnableNotifications = async () => {
+    if (!('Notification' in window)) return;
+    const permission = await Notification.requestPermission();
+    setNotifPermission(permission);
+    if (permission === 'granted') toast.success('Notificações ativadas neste navegador.');
+  };
+
+  const toggleNotifType = (type: NotificationType, enabled: boolean) => {
+    if (!notifPrefs || !onUpdateNotifPrefs) return;
+    const muted = new Set(notifPrefs.mutedTypes);
+    if (enabled) muted.delete(type); else muted.add(type);
+    onUpdateNotifPrefs({ mutedTypes: Array.from(muted) });
+  };
+
+  const navItems: Array<{ id: SettingsSection; label: string; icon: React.ReactNode; hidden?: boolean }> = [
+    { id: 'profile', label: 'Perfil', icon: <User size={16} /> },
+    { id: 'security', label: 'Segurança', icon: <Lock size={16} /> },
+    { id: 'appearance', label: 'Aparência', icon: theme === 'dark' ? <Moon size={16} /> : <Sun size={16} /> },
+    { id: 'notifications', label: 'Notificações', icon: <Bell size={16} /> },
+    { id: 'integration', label: 'Integração entre unidades', icon: <ArrowLeftRight size={16} />, hidden: !isMaster },
+    { id: 'support', label: 'Suporte', icon: <LifeBuoy size={16} /> },
+  ];
+
+  const card: React.CSSProperties = {
+    background: 'var(--adm-bg-card)',
+    border: '1px solid var(--adm-border)',
+    borderRadius: '16px',
+    padding: '24px',
+    boxShadow: 'var(--adm-shadow)',
+  };
+  const fieldLabel: React.CSSProperties = { display: 'block', fontSize: '0.78rem', fontWeight: 700, color: 'var(--adm-text-title)', marginBottom: '6px' };
+  const input: React.CSSProperties = {
+    width: '100%', height: '40px', padding: '0 12px', borderRadius: '10px', fontSize: '0.86rem',
+    fontFamily: 'inherit', boxSizing: 'border-box',
+  };
+  const primaryBtn = (busy: boolean): React.CSSProperties => ({
+    height: '38px', padding: '0 18px', borderRadius: '10px', fontWeight: 800, fontSize: '0.82rem', whiteSpace: 'nowrap',
+    display: 'inline-flex', alignItems: 'center', gap: '6px', opacity: busy ? 0.7 : 1, cursor: busy ? 'default' : 'pointer',
+  });
+  const secondaryBtn: React.CSSProperties = {
+    height: '38px', padding: '0 16px', borderRadius: '10px', fontWeight: 700, fontSize: '0.82rem', whiteSpace: 'nowrap',
+    display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer',
+  };
+  const ellipsis: React.CSSProperties = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 };
+  const devBadge = (
+    <span style={{
+      fontSize: '0.64rem', fontWeight: 800, padding: '3px 8px', borderRadius: '999px', whiteSpace: 'nowrap',
+      background: 'rgba(245, 158, 11, 0.14)', color: '#D97706', textTransform: 'uppercase', letterSpacing: '0.4px',
+    }}>
+      Em desenvolvimento
+    </span>
+  );
+
+  const sectionHeader = (title: string, description: string, action?: React.ReactNode) => (
+    <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '12px', marginBottom: '18px' }}>
+      <div style={{ minWidth: 0 }}>
+        <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{title}</h2>
+        <p style={{ margin: '4px 0 0', fontSize: '0.8rem', color: 'var(--adm-text-muted)', lineHeight: 1.5 }}>{description}</p>
+      </div>
+      {action}
+    </div>
+  );
+
+  const infoRow = (icon: React.ReactNode, label: string, value: string) => (
+    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 14px', borderRadius: '12px', background: 'var(--adm-bg-input)', minWidth: 0 }}>
+      <div style={{ color: 'var(--adm-accent)', display: 'flex', flexShrink: 0 }}>{icon}</div>
+      <div style={{ minWidth: 0 }}>
+        <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--adm-text-muted)', textTransform: 'uppercase', letterSpacing: '0.4px' }}>{label}</div>
+        <div style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--adm-text-title)', ...ellipsis }} title={value}>{value}</div>
+      </div>
+    </div>
+  );
+
+  const toggleRow = (key: string, icon: React.ReactNode, title: string, hint: string, control: React.ReactNode, muted = false) => (
+    <div key={key} style={{
+      display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', padding: '12px 14px',
+      borderRadius: '12px', background: 'var(--adm-bg-input)', opacity: muted ? 0.6 : 1,
+    }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+        <div style={{ display: 'flex', flexShrink: 0 }}>{icon}</div>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontSize: '0.84rem', fontWeight: 700, ...ellipsis }}>{title}</div>
+          <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)', ...ellipsis }} title={hint}>{hint}</div>
+        </div>
+      </div>
+      <div style={{ flexShrink: 0 }}>{control}</div>
+    </div>
+  );
 
   return (
     <div style={{
-      width: '100%',
-      maxWidth: '1100px',
-      margin: '0 auto',
-      padding: '28px 32px 60px',
-      boxSizing: 'border-box',
-      fontFamily: "'Poppins', sans-serif",
-      color: 'var(--adm-text-title)',
+      width: '100%', maxWidth: section === 'integration' ? '1640px' : '1180px', margin: '0 auto', padding: '24px 32px 60px', boxSizing: 'border-box',
+      fontFamily: "'Plus Jakarta Sans', sans-serif", color: 'var(--adm-text-title)',
     }}>
-      {/* Top Breadcrumb */}
       {onBack && (
-        <div style={{ marginBottom: '16px' }}>
-          <button
-            type="button"
-            onClick={handleBackNavigation}
-            style={{
-              background: 'transparent',
-              border: 'none',
-              color: '#D4AF37',
-              fontSize: '0.84rem',
-              fontWeight: 700,
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: 0,
-            }}
-          >
-            <ArrowLeft size={16} />
-            <span>Voltar ao Painel</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={onBack}
+          style={{
+            background: 'transparent', border: 'none', color: 'var(--adm-text-muted)', fontSize: '0.8rem', fontWeight: 700,
+            cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px', padding: 0, marginBottom: '16px',
+          }}
+        >
+          <ArrowLeft size={15} />
+          <span>Voltar ao painel</span>
+        </button>
       )}
 
-      {/* Profile Header Block (Centered Avatar & Info) */}
-      <div style={{
-        background: 'var(--adm-bg-card)',
-        border: '1px solid var(--adm-border)',
-        borderRadius: '24px',
-        padding: '32px 20px 24px 20px',
-        textAlign: 'center',
-        boxShadow: 'var(--adm-shadow)',
-        marginBottom: '20px',
-        position: 'relative',
-      }}>
-        {/* Avatar with Edit Badge */}
-        <div style={{ position: 'relative', width: '92px', height: '92px', margin: '0 auto 14px auto' }}>
-          <img
-            src={(currentUser?.avatarUrl && !currentUser.avatarUrl.includes('unsplash.com')) 
-              ? currentUser.avatarUrl 
-              : (avatarUrl && !avatarUrl.includes('unsplash.com')) 
-                ? avatarUrl 
-                : createMonogramAvatar(currentUser?.name || name || 'Administrador')}
-            alt={currentUser?.name || 'Avatar'}
-            style={{
-              width: '100%',
-              height: '100%',
-              borderRadius: '50%',
-              objectFit: 'cover',
-              border: '3px solid #D4AF37',
-              boxShadow: '0 8px 24px rgba(0,0,0,0.4)',
-            }}
-          />
-          <button
-            type="button"
-            onClick={() => setActiveSection('profile')}
-            title="Alterar foto de perfil"
-            style={{
-              position: 'absolute',
-              bottom: '0px',
-              right: '0px',
-              width: '30px',
-              height: '30px',
-              borderRadius: '50%',
-              background: '#D4AF37',
-              border: '2px solid #000',
-              color: '#000',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-              boxShadow: '0 2px 8px rgba(0,0,0,0.3)',
-            }}
-          >
-            <Camera size={15} />
-          </button>
-        </div>
-
-        <h2 style={{ fontSize: '1.35rem', fontWeight: 800, margin: '0 0 2px 0', color: 'var(--adm-text-title)' }}>
-          {currentUser?.name || 'Administrador'}
-        </h2>
-        <div style={{ fontSize: '0.82rem', color: 'var(--adm-text-muted)', marginBottom: '14px' }}>
-          {currentUser?.email}
-        </div>
-
-        <div style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: '6px',
-          background: 'rgba(212, 175, 55, 0.12)',
-          border: '1px solid rgba(212, 175, 55, 0.3)',
-          borderRadius: '20px',
-          padding: '4px 14px',
-          fontSize: '0.74rem',
-          color: '#D4AF37',
-          fontWeight: 700,
-          textTransform: 'uppercase',
-          letterSpacing: '0.5px',
-        }}>
-          <ShieldCheck size={14} />
-          <span>Perfil {currentUser?.role?.toUpperCase() || 'MASTER'}</span>
-        </div>
-      </div>
-
-      {feedback && (
-        <div style={{
-          background: feedback.type === 'success' ? 'rgba(34, 197, 94, 0.15)' : 'rgba(239, 68, 68, 0.15)',
-          border: `1px solid ${feedback.type === 'success' ? '#22C55E' : '#EF4444'}`,
-          color: feedback.type === 'success' ? '#4ADE80' : '#F87171',
-          borderRadius: '14px',
-          padding: '12px 16px',
-          fontSize: '0.84rem',
-          marginBottom: '20px',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '8px',
-        }}>
-          {feedback.type === 'success' ? <CheckCircle2 size={18} /> : <Lock size={18} />}
-          <span>{feedback.message}</span>
-        </div>
-      )}
-
-      {/* OVERVIEW SECTIONS (CARDS AS IN REFERENCE IMAGE) */}
-      {activeSection === 'overview' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          {/* Card 1: Informações Cadastrais */}
-          <div style={{
-            background: 'var(--adm-bg-card)',
-            border: '1px solid var(--adm-border)',
-            borderRadius: '20px',
-            padding: '18px 20px',
-            boxShadow: 'var(--adm-shadow)',
-          }}>
-            <div style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--adm-text-muted)', textTransform: 'uppercase', letterSpacing: '0.6px', marginBottom: '12px' }}>
-              Dados do Colaborador
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <div 
-                onClick={() => setActiveSection('profile')}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '10px 12px',
-                  borderRadius: '12px',
-                  background: 'var(--adm-bg-input)',
-                  cursor: 'pointer',
-                  transition: 'background 0.15s ease',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <User size={18} color="#D4AF37" />
-                  <div>
-                    <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>Editar Nome & Foto</div>
-                    <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>{currentUser?.name}</div>
-                  </div>
-                </div>
-                <ChevronRight size={16} color="var(--adm-text-muted)" />
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(220px, 260px) minmax(0, 1fr)', gap: '24px', alignItems: 'start' }}>
+        {/* Coluna esquerda: identidade + navegação */}
+        <aside style={{ ...card, padding: '16px', position: 'sticky', top: '16px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '4px 4px 14px', borderBottom: '1px solid var(--adm-border)', marginBottom: '10px' }}>
+            <img src={savedAvatar} alt={currentUser?.name || 'Avatar'} style={{ width: 44, height: 44, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} />
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: '0.88rem', fontWeight: 800, ...ellipsis }}>
+                {currentUser?.name || 'Usuário'}
               </div>
-
-              <div 
-                onClick={() => setActiveSection('profile')}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '10px 12px',
-                  borderRadius: '12px',
-                  background: 'var(--adm-bg-input)',
-                  cursor: 'pointer',
-                  transition: 'background 0.15s ease',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <Phone size={18} color="#D4AF37" />
-                  <div>
-                    <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>WhatsApp Pessoal</div>
-                    <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>{currentUser?.phone || 'Não informado'}</div>
-                  </div>
-                </div>
-                <ChevronRight size={16} color="var(--adm-text-muted)" />
-              </div>
-
-              <div 
-                onClick={() => setActiveSection('security')}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '10px 12px',
-                  borderRadius: '12px',
-                  background: 'var(--adm-bg-input)',
-                  cursor: 'pointer',
-                  transition: 'background 0.15s ease',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <Lock size={18} color="#D4AF37" />
-                  <div>
-                    <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>Alterar Senha de Acesso</div>
-                    <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>Mantenha sua conta corporativa protegida</div>
-                  </div>
-                </div>
-                <ChevronRight size={16} color="var(--adm-text-muted)" />
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.7rem', fontWeight: 700, color: 'var(--adm-accent)' }}>
+                <ShieldCheck size={12} />
+                <span>{roleLabel}</span>
               </div>
             </div>
           </div>
+          <nav style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+            {navItems.filter(i => !i.hidden).map(item => {
+              const active = section === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setSection(item.id)}
+                  title={item.label}
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: '10px', width: '100%', textAlign: 'left',
+                    padding: '9px 10px', borderRadius: '10px', border: 'none', cursor: 'pointer',
+                    background: active ? 'var(--adm-accent-bg)' : 'transparent',
+                    color: active ? 'var(--adm-accent)' : 'var(--adm-text-title)',
+                    fontSize: '0.82rem', fontWeight: active ? 800 : 600, fontFamily: 'inherit',
+                  }}
+                >
+                  <span style={{ display: 'flex', flexShrink: 0 }}>{item.icon}</span>
+                  <span style={ellipsis}>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </aside>
 
-          {/* Card 2: Tema Visual do Sistema (Modo Escuro / Modo Claro) */}
-          <div style={{
-            background: 'var(--adm-bg-card)',
-            border: '1px solid var(--adm-border)',
-            borderRadius: '20px',
-            padding: '22px 24px',
-            boxShadow: 'var(--adm-shadow)',
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
-              <div>
-                <div style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--adm-text-muted)', textTransform: 'uppercase', letterSpacing: '0.6px' }}>
-                  Tema Visual da Plataforma
-                </div>
-                <div style={{ fontSize: '0.84rem', color: 'var(--adm-text-title)', marginTop: '2px', fontWeight: 600 }}>
-                  Selecione o tema para visualizar em tempo real e salve para fixar
-                </div>
-              </div>
-            </div>
-
-            {/* Grid dos dois temas: Modo Escuro & Modo Claro */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '14px' }}>
-              {/* Card Modo Escuro - escuro por natureza */}
-              <button
-                type="button"
-                onClick={() => handleThemeChange('dark')}
-                style={{
-                  background: '#0D0B12',
-                  border: theme === 'dark' ? '2px solid #D4AF37' : '1.5px solid rgba(255, 255, 255, 0.14)',
-                  borderRadius: '16px',
-                  padding: '16px 18px',
-                  cursor: 'pointer',
-                  textAlign: 'left',
-                  position: 'relative',
-                  boxShadow: theme === 'dark' ? '0 0 16px rgba(212, 175, 55, 0.35), inset 0 0 14px rgba(212, 175, 55, 0.08)' : '0 4px 12px rgba(0,0,0,0.35)',
-                  transition: 'all 0.2s ease',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '12px',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <div style={{
-                    width: '38px',
-                    height: '38px',
-                    borderRadius: '10px',
-                    background: 'rgba(212, 175, 55, 0.16)',
-                    border: '1px solid rgba(212, 175, 55, 0.35)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    color: '#D4AF37',
-                  }}>
-                    <Moon size={19} />
-                  </div>
-                  {theme === 'dark' && (
-                    <span style={{
-                      fontSize: '0.62rem',
-                      fontWeight: 800,
-                      textTransform: 'uppercase',
-                      padding: '3px 9px',
-                      borderRadius: '20px',
-                      background: '#D4AF37',
-                      color: '#080C14',
-                      letterSpacing: '0.5px',
-                    }}>
-                      Ativo
-                    </span>
-                  )}
-                </div>
-
-                <div>
-                  <div style={{ fontSize: '0.92rem', fontWeight: 800, color: '#FFFFFF', marginBottom: '3px' }}>
-                    Modo Escuro
-                  </div>
-                  <div style={{ fontSize: '0.72rem', color: '#9E988D', lineHeight: 1.35 }}>
-                    Paleta escura em preto ônix com detalhes e destaques dourados.
-                  </div>
-                </div>
-              </button>
-
-              {/* Card Modo Claro - claro por natureza */}
-              <button
-                type="button"
-                onClick={() => handleThemeChange('light')}
-                style={{
-                  background: '#FFFFFF',
-                  border: theme === 'light' ? '2px solid #D4AF37' : '1.5px solid rgba(0, 0, 0, 0.14)',
-                  borderRadius: '16px',
-                  padding: '16px 18px',
-                  cursor: 'pointer',
-                  textAlign: 'left',
-                  position: 'relative',
-                  boxShadow: theme === 'light' ? '0 0 16px rgba(212, 175, 55, 0.35), inset 0 0 14px rgba(212, 175, 55, 0.08)' : '0 4px 12px rgba(0,0,0,0.06)',
-                  transition: 'all 0.2s ease',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '12px',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <div style={{
-                    width: '38px',
-                    height: '38px',
-                    borderRadius: '10px',
-                    background: 'rgba(212, 175, 55, 0.16)',
-                    border: '1px solid rgba(212, 175, 55, 0.35)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    color: '#D4AF37',
-                  }}>
-                    <Sun size={19} />
-                  </div>
-                  {theme === 'light' && (
-                    <span style={{
-                      fontSize: '0.62rem',
-                      fontWeight: 800,
-                      textTransform: 'uppercase',
-                      padding: '3px 9px',
-                      borderRadius: '20px',
-                      background: '#D4AF37',
-                      color: '#080C14',
-                      letterSpacing: '0.5px',
-                    }}>
-                      Ativo
-                    </span>
-                  )}
-                </div>
-
-                <div>
-                  <div style={{ fontSize: '0.92rem', fontWeight: 800, color: '#0F172A', marginBottom: '3px' }}>
-                    Modo Claro
-                  </div>
-                  <div style={{ fontSize: '0.72rem', color: '#64748B', lineHeight: 1.35 }}>
-                    Paleta clara e iluminada para uso diurno com alto contraste.
-                  </div>
-                </div>
-              </button>
-            </div>
-
-            {/* Aviso de Pré-visualização com Ação de Salvar Definitivo */}
-            {!isThemeSaved && (
-              <div style={{
-                marginTop: '16px',
-                background: 'rgba(212, 175, 55, 0.12)',
-                border: '1px solid rgba(212, 175, 55, 0.35)',
-                borderRadius: '12px',
-                padding: '12px 16px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                gap: '10px',
-                animation: 'fadeIn 0.2s ease-out',
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <Sparkles size={16} color="#D4AF37" />
-                  <span style={{ fontSize: '0.8rem', color: 'var(--adm-text-title)', fontWeight: 600 }}>
-                    Pré-visualização ativa no sistema. Deseja manter este tema?
-                  </span>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <button
-                    type="button"
-                    onClick={handleRevertTheme}
-                    style={{
-                      background: 'transparent',
-                      border: '1px solid var(--adm-border)',
-                      borderRadius: '8px',
-                      padding: '6px 12px',
-                      color: 'var(--adm-text-muted)',
-                      fontSize: '0.76rem',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    Reverter
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleSaveThemeDefinitive}
-                    style={{
-                      background: 'linear-gradient(135deg, #F3E5AB 0%, #D4AF37 50%, #AA7C11 100%)',
-                      border: 'none',
-                      borderRadius: '8px',
-                      padding: '6px 14px',
-                      color: '#080C14',
-                      fontSize: '0.76rem',
-                      fontWeight: 800,
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '5px',
-                      boxShadow: '0 2px 8px rgba(212, 175, 55, 0.3)',
-                    }}
-                  >
-                    <Save size={13} />
-                    <span>Salvar Tema</span>
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {themeSuccessMsg && (
-              <div style={{
-                marginTop: '12px',
-                background: 'rgba(34, 197, 94, 0.12)',
-                border: '1px solid #22C55E',
-                color: '#4ADE80',
-                borderRadius: '12px',
-                padding: '10px 14px',
-                fontSize: '0.8rem',
-                fontWeight: 700,
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-              }}>
-                <CheckCircle2 size={16} />
-                <span>{themeSuccessMsg}</span>
-              </div>
-            )}
-
-            {/* Push Notifications Separator & Switch */}
-            <div style={{
-              marginTop: '16px',
-              paddingTop: '14px',
-              borderTop: '1px solid var(--adm-border)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <Bell size={18} color="#D4AF37" />
-                <div>
-                  <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>Notificações Push</div>
-                  <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>Alertas de novas indicações e tarefas</div>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleToggleNotifications}
-                style={{
-                  background: notificationsEnabled ? 'rgba(34, 197, 94, 0.18)' : 'rgba(239, 68, 68, 0.18)',
-                  border: `1px solid ${notificationsEnabled ? '#22C55E' : '#EF4444'}`,
-                  color: notificationsEnabled ? '#22C55E' : '#EF4444',
-                  borderRadius: '20px',
-                  padding: '6px 12px',
-                  fontSize: '0.74rem',
-                  fontWeight: 800,
-                  cursor: 'pointer',
-                }}
-              >
-                {notificationsEnabled ? 'Ativadas' : 'Desativadas'}
-              </button>
-            </div>
-          </div>
-
-          {/* Card 3: Modo de Visualização da Equipe (Audio 3: Dentro da configuração do Master) */}
-          {(currentUser?.role === 'master' || impersonatingMaster) && (
-            <div style={{
-              background: 'var(--adm-bg-card)',
-              border: '1.5px solid rgba(212, 175, 55, 0.35)',
-              borderRadius: '20px',
-              padding: '20px',
-              boxShadow: 'var(--adm-shadow)',
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <Eye size={18} color="#D4AF37" />
-                  <span style={{ fontSize: '0.78rem', fontWeight: 800, color: '#D4AF37', textTransform: 'uppercase', letterSpacing: '0.6px' }}>
-                    Modo de Visualização da Equipe
-                  </span>
-                </div>
-                {impersonatingMaster && (
-                  <button
-                    type="button"
-                    onClick={stopImpersonation}
-                    style={{
-                      background: '#D4AF37',
-                      color: '#080C14',
-                      border: 'none',
-                      borderRadius: '20px',
-                      padding: '4px 12px',
-                      fontSize: '0.72rem',
-                      fontWeight: 800,
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '4px',
-                    }}
-                  >
-                    <span>Voltar para Master</span>
+        {/* Coluna direita: conteúdo da seção */}
+        <main key={section} className="f5-fade-in" style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: '20px' }}>
+          {section === 'profile' && !isEditingProfile && (
+            <>
+              <div style={card}>
+                {sectionHeader(
+                  'Perfil',
+                  'Seu nome e sua foto aparecem para a equipe nas conversas, tarefas e no histórico.',
+                  <button type="button" className="adm-btn-secondary" onClick={startEditProfile} style={secondaryBtn}>
+                    <Pencil size={14} />
+                    <span>Editar perfil</span>
                   </button>
                 )}
-              </div>
-
-              <p style={{ fontSize: '0.8rem', color: 'var(--adm-text-muted)', lineHeight: 1.5, margin: '0 0 14px 0' }}>
-                Como gestor Master, alterne sua visão para auditar e visualizar o sistema exatamente como qualquer colaborador da sua equipe (SDR, Closer, Gerente, CRM).
-              </p>
-
-              {impersonatingMaster && (
-                <div style={{
-                  background: 'rgba(212, 175, 55, 0.12)',
-                  border: '1px solid rgba(212, 175, 55, 0.35)',
-                  borderRadius: '12px',
-                  padding: '10px 14px',
-                  marginBottom: '14px',
-                  fontSize: '0.78rem',
-                  color: '#D4AF37',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                }}>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                    <Eye size={14} color="#D4AF37" /> Simulando visão de: <strong>{currentUser?.name}</strong> ({currentUser?.role?.toUpperCase()})
-                  </span>
-                  <button
-                    type="button"
-                    onClick={stopImpersonation}
-                    style={{
-                      background: 'transparent',
-                      border: 'none',
-                      color: '#FFFFFF',
-                      fontSize: '0.74rem',
-                      fontWeight: 800,
-                      cursor: 'pointer',
-                      textDecoration: 'underline',
-                    }}
-                  >
-                    Encerrar e Voltar
-                  </button>
-                </div>
-              )}
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '240px', overflowY: 'auto' }}>
-                {collaborators.filter(c => c.id !== currentUser?.id && c.role !== 'dev').length === 0 ? (
-                  <div style={{ fontSize: '0.78rem', color: 'var(--adm-text-muted)', textAlign: 'center', padding: '16px' }}>
-                    Nenhum colaborador adicional cadastrado na equipe.
-                  </div>
-                ) : (
-                  collaborators.filter(c => c.id !== currentUser?.id && c.role !== 'dev').map(c => (
-                    <div
-                      key={c.id}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '20px', flexWrap: 'wrap', marginBottom: '20px' }}>
+                  <div className="f5-avatar-edit" style={{ position: 'relative', width: 96, height: 96, flexShrink: 0 }}>
+                    <img
+                      src={savedAvatar}
+                      alt={currentUser?.name || 'Avatar'}
+                      style={{ width: 96, height: 96, borderRadius: '50%', objectFit: 'cover', border: '3px solid var(--adm-accent-bg)', boxSizing: 'border-box' }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => photoInputRef.current?.click()}
+                      disabled={uploadingPhoto}
+                      title="Trocar foto"
+                      aria-label="Trocar foto"
+                      className="f5-avatar-edit-btn"
                       style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        background: 'var(--adm-bg-input)',
-                        border: '1px solid var(--adm-border)',
-                        borderRadius: '12px',
-                        padding: '10px 12px',
+                        position: 'absolute', inset: 0, borderRadius: '50%', border: 'none', cursor: 'pointer',
+                        background: 'rgba(15, 23, 42, 0.55)', color: '#FFFFFF', display: 'flex', flexDirection: 'column',
+                        alignItems: 'center', justifyContent: 'center', gap: '2px', fontSize: '0.64rem', fontWeight: 800,
+                        opacity: uploadingPhoto ? 1 : 0, transition: 'opacity 0.15s ease',
                       }}
                     >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        {c.avatarUrl ? (
-                          <img src={c.avatarUrl} alt={c.name} style={{ width: 32, height: 32, borderRadius: '50%', objectFit: 'cover' }} />
-                        ) : (
-                          <div style={{ width: 32, height: 32, borderRadius: '50%', background: 'var(--adm-accent-bg)', color: 'var(--adm-accent)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: '0.74rem' }}>
-                            {c.name.charAt(0)}
-                          </div>
-                        )}
-                        <div>
-                          <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>
-                            {c.name}
-                          </div>
-                          <div style={{ fontSize: '0.68rem', color: 'var(--adm-accent)', fontWeight: 600, textTransform: 'uppercase' }}>
-                            {c.role}
+                      {uploadingPhoto ? <Loader2 size={20} className="animate-spin" /> : <Camera size={20} />}
+                      <span>{uploadingPhoto ? 'Enviando' : 'Trocar'}</span>
+                    </button>
+                    <input ref={photoInputRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={e => void handleQuickPhoto(e.target.files?.[0])} />
+                  </div>
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div style={{ fontSize: '1.3rem', fontWeight: 800, ...ellipsis }} title={currentUser?.name}>{currentUser?.name || 'Usuário'}</div>
+                    <div style={{
+                      display: 'inline-flex', alignItems: 'center', gap: '6px', marginTop: '6px', padding: '4px 10px', borderRadius: '999px',
+                      background: 'var(--adm-accent-bg)', color: 'var(--adm-accent)', fontSize: '0.74rem', fontWeight: 800,
+                    }}>
+                      <ShieldCheck size={13} />
+                      <span>{roleLabel}</span>
+                    </div>
+                  </div>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '12px' }}>
+                  {infoRow(<Phone size={16} />, 'WhatsApp', currentUser?.phone ? formatPhone(currentUser.phone) : 'Não informado')}
+                  {infoRow(<Mail size={16} />, 'E-mail de acesso', currentUser?.email || '-')}
+                </div>
+              </div>
+
+              <div style={card}>
+                {sectionHeader(
+                  'Resumo da conta',
+                  venues.length === 1 ? 'Você tem acesso a 1 unidade.' : `Você tem acesso a ${venues.length} unidades.`
+                )}
+                {venues.length === 0 ? (
+                  <div style={{ fontSize: '0.8rem', color: 'var(--adm-text-muted)' }}>Nenhuma unidade vinculada.</div>
+                ) : (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '12px' }}>
+                    {venues.map(v => (
+                      <div key={v.id} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px', borderRadius: '12px', background: 'var(--adm-bg-input)', minWidth: 0 }}>
+                        <img
+                          src={avatarFor(v.logoUrl, v.name)}
+                          alt={v.name}
+                          style={{ width: 40, height: 40, borderRadius: '10px', objectFit: 'cover', flexShrink: 0, background: 'var(--adm-bg-card)' }}
+                        />
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontSize: '0.84rem', fontWeight: 800, ...ellipsis }} title={v.name}>{v.name}</div>
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.7rem', color: 'var(--adm-text-muted)', fontWeight: 600 }}>
+                            <Building2 size={11} />
+                            <span>Unidade</span>
                           </div>
                         </div>
                       </div>
-
-                      <button
-                        type="button"
-                        onClick={() => startImpersonation(c)}
-                        style={{
-                          background: 'rgba(212, 175, 55, 0.15)',
-                          border: '1px solid rgba(212, 175, 55, 0.4)',
-                          color: '#D4AF37',
-                          borderRadius: '8px',
-                          padding: '6px 12px',
-                          fontSize: '0.72rem',
-                          fontWeight: 800,
-                          cursor: 'pointer',
-                          transition: 'all 0.15s ease',
-                        }}
-                        onMouseEnter={(e) => {
-                          e.currentTarget.style.background = '#D4AF37';
-                          e.currentTarget.style.color = '#000';
-                        }}
-                        onMouseLeave={(e) => {
-                          e.currentTarget.style.background = 'rgba(212, 175, 55, 0.15)';
-                          e.currentTarget.style.color = '#D4AF37';
-                        }}
-                      >
-                        Visualizar como
-                      </button>
-                    </div>
-                  ))
+                    ))}
+                  </div>
                 )}
+              </div>
+            </>
+          )}
+
+          {section === 'profile' && !isEditingProfile && isMaster && (
+            <div style={card}>
+              {sectionHeader('Uso da conta', 'Tudo o que esta conta tem registrado hoje. Base para planos e limites no futuro.')}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '12px' }}>
+                {[
+                  { label: 'Unidades', value: venues.length, icon: <Building2 size={16} /> },
+                  { label: 'Colaboradores', value: (collaborators || []).filter((c: any) => c.active !== false).length, icon: <Users size={16} /> },
+                  { label: 'Contatos', value: usage?.contacts, icon: <ContactIcon size={16} /> },
+                  { label: 'Leads', value: usage?.leads, icon: <Target size={16} /> },
+                  { label: 'Clientes', value: usage?.clients, icon: <Heart size={16} /> },
+                  { label: 'Contratos', value: usage?.contracts, icon: <FileCheck2 size={16} /> },
+                ].map(k => (
+                  <div key={k.label} style={{ padding: '14px', borderRadius: '12px', background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--adm-text-muted)', fontSize: '0.72rem', fontWeight: 700 }}>
+                      <span style={{ color: 'var(--adm-accent)', display: 'flex' }}>{k.icon}</span>{k.label}
+                    </div>
+                    <div style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
+                      {k.value === undefined ? <Loader2 size={16} className="animate-spin" /> : new Intl.NumberFormat('pt-BR').format(k.value)}
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
           )}
 
-          {/* Card 4: Suporte & Sobre */}
-          <div style={{
-            background: 'var(--adm-bg-card)',
-            border: '1px solid var(--adm-border)',
-            borderRadius: '20px',
-            padding: '18px 20px',
-            boxShadow: 'var(--adm-shadow)',
-          }}>
-            <div style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--adm-text-muted)', textTransform: 'uppercase', letterSpacing: '0.6px', marginBottom: '12px' }}>
-              Suporte & Ecossistema
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <a
-                href="https://wa.me/5521999999999?text=Olá,%20preciso%20de%20suporte%20no%20app%20Bonomo%20Festas"
-                target="_blank"
-                rel="noreferrer"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '10px 12px',
-                  borderRadius: '12px',
-                  background: 'var(--adm-bg-input)',
-                  textDecoration: 'none',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <MessageCircle size={18} color="#22C55E" />
-                  <div>
-                    <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>Falar com Suporte Técnico</div>
-                    <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>Atendimento direto via WhatsApp</div>
+          {section === 'profile' && isEditingProfile && (
+            <form onSubmit={handleSaveProfile} style={card}>
+              {sectionHeader('Editar perfil', 'Altere sua foto, nome e WhatsApp. O e-mail de acesso não pode ser trocado por aqui.')}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '16px' }}>
+                <div style={{ gridColumn: '1 / -1' }}>
+                  <ImageUploadField
+                    label="Foto de perfil"
+                    value={avatarUrl}
+                    onChange={setAvatarUrl}
+                    folder="avatars"
+                    aspectRatio="1:1"
+                    previewHeight="72px"
+                    placeholder="Clique para enviar sua foto"
+                  />
+                </div>
+                <div>
+                  <label style={fieldLabel}>Nome completo</label>
+                  <input className="adm-input" style={input} required value={name} onChange={e => setName(e.target.value)} />
+                </div>
+                <div>
+                  <label style={fieldLabel}>WhatsApp</label>
+                  <input className="adm-input" style={input} type="tel" value={phone} onChange={e => setPhone(e.target.value)} placeholder="(21) 99999-9999" />
+                </div>
+                <div>
+                  <label style={fieldLabel}>E-mail de acesso</label>
+                  <div style={{ ...input, display: 'flex', alignItems: 'center', gap: '8px', background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)', color: 'var(--adm-text-muted)' }}>
+                    <Mail size={14} />
+                    <span style={ellipsis}>{currentUser?.email || '-'}</span>
                   </div>
                 </div>
-                <ChevronRight size={16} color="var(--adm-text-muted)" />
-              </a>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '20px' }}>
+                <button type="button" className="adm-btn-secondary" onClick={() => setIsEditingProfile(false)} disabled={savingProfile} style={secondaryBtn}>
+                  <span>Cancelar</span>
+                </button>
+                <button type="submit" className="adm-btn-primary" disabled={savingProfile} style={primaryBtn(savingProfile)}>
+                  {savingProfile ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+                  <span>Salvar</span>
+                </button>
+              </div>
+            </form>
+          )}
 
-              <div style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                padding: '10px 12px',
-                borderRadius: '12px',
-                background: 'var(--adm-bg-input)',
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <Sparkles size={18} color="#D4AF37" />
-                  <div>
-                    <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>Versão do Sistema</div>
-                    <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>Bonomo Festas Enterprise</div>
+          {section === 'security' && (
+            <>
+              <div style={card}>
+                {sectionHeader(
+                  'Alterar senha',
+                  'Defina uma nova senha para entrar no sistema. Use pelo menos 8 caracteres.',
+                  !isChangingPassword ? (
+                    <button type="button" className="adm-btn-secondary" onClick={() => setIsChangingPassword(true)} style={secondaryBtn}>
+                      <KeyRound size={14} />
+                      <span>Criar nova senha</span>
+                    </button>
+                  ) : undefined
+                )}
+                {isChangingPassword && (
+                  <form onSubmit={handleChangePassword}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '16px' }}>
+                      <div>
+                        <label style={fieldLabel}>Nova senha</label>
+                        <input className="adm-input" style={input} type="password" autoComplete="new-password" value={newPassword} onChange={e => setNewPassword(e.target.value)} />
+                      </div>
+                      <div>
+                        <label style={fieldLabel}>Confirmar nova senha</label>
+                        <input className="adm-input" style={input} type="password" autoComplete="new-password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} />
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '20px' }}>
+                      <button
+                        type="button"
+                        className="adm-btn-secondary"
+                        onClick={() => { setIsChangingPassword(false); setNewPassword(''); setConfirmPassword(''); }}
+                        disabled={savingPassword}
+                        style={secondaryBtn}
+                      >
+                        <span>Cancelar</span>
+                      </button>
+                      <button type="submit" className="adm-btn-primary" disabled={savingPassword || !newPassword} style={primaryBtn(savingPassword || !newPassword)}>
+                        {savingPassword ? <Loader2 size={14} className="animate-spin" /> : <Lock size={14} />}
+                        <span>Salvar nova senha</span>
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+
+              <div style={card}>
+                {sectionHeader(
+                  'Recuperar senha',
+                  `Enviamos um link para ${currentUser?.email || 'seu e-mail'} para você redefinir a senha com segurança.`,
+                  <button type="button" className="adm-btn-secondary" onClick={() => void handleSendReset()} disabled={sendingReset || !currentUser?.email} style={{ ...secondaryBtn, opacity: sendingReset ? 0.7 : 1 }}>
+                    {sendingReset ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
+                    <span>Enviar link</span>
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+
+          {section === 'appearance' && (
+            <div style={card}>
+              {sectionHeader('Aparência', 'O tema vale para este navegador e é aplicado na hora.')}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px' }}>
+                {([
+                  { id: 'light' as ThemeMode, label: 'Claro', hint: 'Fundo claro, ideal para o dia.', icon: <Sun size={18} />, bg: '#FFFFFF', fg: '#0F172A', sub: '#64748B' },
+                  { id: 'dark' as ThemeMode, label: 'Escuro', hint: 'Fundo escuro, cansa menos a vista.', icon: <Moon size={18} />, bg: '#0F172A', fg: '#F8FAFC', sub: '#94A3B8' },
+                ]).map(opt => {
+                  const active = theme === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setTheme(opt.id)}
+                      style={{
+                        display: 'flex', alignItems: 'center', gap: '12px', textAlign: 'left', padding: '16px', borderRadius: '14px',
+                        background: opt.bg, color: opt.fg, cursor: 'pointer', fontFamily: 'inherit',
+                        border: active ? '2px solid var(--adm-accent)' : '1px solid var(--adm-border)',
+                      }}
+                    >
+                      {opt.icon}
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontSize: '0.88rem', fontWeight: 800 }}>{opt.label}</div>
+                        <div style={{ fontSize: '0.74rem', color: opt.sub, ...ellipsis }}>{opt.hint}</div>
+                      </div>
+                      {active && <CheckCircle2 size={18} color="var(--adm-accent)" />}
+                    </button>
+                  );
+                })}
+                <div
+                  aria-disabled="true"
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: '12px', padding: '16px', borderRadius: '14px',
+                    background: 'var(--adm-bg-input)', border: '1px dashed var(--adm-border)', cursor: 'not-allowed', opacity: 0.75,
+                  }}
+                >
+                  <Monitor size={18} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: '0.88rem', fontWeight: 800 }}>Seguir o sistema</div>
+                    <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)', ...ellipsis }}>Usa o tema do seu computador.</div>
                   </div>
+                  {devBadge}
                 </div>
-                <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#D4AF37' }}>{APP_VERSION}</div>
               </div>
             </div>
-          </div>
-        </div>
-      )}
+          )}
 
-      {/* PROFILE EDIT SUBSECTION */}
-      {activeSection === 'profile' && (
-        <form onSubmit={handleSaveProfile} style={{
-          background: 'var(--adm-bg-card)',
-          border: '1px solid var(--adm-border)',
-          borderRadius: '24px',
-          padding: '24px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '16px',
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-            <h3 style={{ fontSize: '1.1rem', fontWeight: 800, margin: 0, color: 'var(--adm-text-title)' }}>
-              Editar Dados Pessoais
-            </h3>
-            <button
-              type="button"
-              onClick={() => setActiveSection('overview')}
-              style={{ background: 'transparent', border: 'none', color: '#D4AF37', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer' }}
-            >
-              Cancelar
-            </button>
-          </div>
+          {section === 'notifications' && (
+            <>
+              <div style={card}>
+                {sectionHeader('Notificações', 'Escolha como e sobre o que você quer ser avisado.')}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  {toggleRow(
+                    'browser',
+                    <Bell size={18} color="var(--adm-accent)" />,
+                    'Notificações neste navegador',
+                    notifPermission === 'granted' ? 'Ativadas.'
+                      : notifPermission === 'default' ? 'Ainda não autorizadas.'
+                      : notifPermission === 'denied' ? 'Bloqueadas. Libere nas permissões do site, no cadeado da barra de endereço.'
+                      : 'Este navegador não suporta notificações.',
+                    notifPermission === 'default' ? (
+                      <button type="button" className="adm-btn-primary" onClick={() => void handleEnableNotifications()} style={primaryBtn(false)}>
+                        <span>Ativar</span>
+                      </button>
+                    ) : notifPermission === 'granted' ? <CheckCircle2 size={18} color="var(--adm-green, #22C55E)" /> : null
+                  )}
+                  {notifPrefs && toggleRow(
+                    'sound',
+                    <Volume2 size={18} color="var(--adm-accent)" />,
+                    'Som das notificações',
+                    notifPrefs.soundEnabled ? 'Toca um som quando chega um aviso.' : 'Avisos chegam em silêncio.',
+                    <Switch checked={notifPrefs.soundEnabled} onChange={e => onUpdateNotifPrefs?.({ soundEnabled: e.target.checked })} aria-label="Som das notificações" />
+                  )}
+                </div>
+              </div>
 
-          <ImageUploadField
-            label="Foto de Perfil / Avatar"
-            value={avatarUrl}
-            onChange={setAvatarUrl}
-            folder="avatars"
-            aspectRatio="1:1"
-            previewHeight="70px"
-            placeholder="Clique para enviar sua foto"
-          />
+              {notifPrefs && (
+                <div style={card}>
+                  {sectionHeader('O que avisar', 'Desligue os tipos de aviso que você não quer receber. Vale para o sino e para os pop-ups.')}
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '10px' }}>
+                    {NOTIFICATION_TYPES.map(type => {
+                      const meta = NOTIFICATION_META[type];
+                      const enabled = !notifPrefs.mutedTypes.includes(type);
+                      return toggleRow(
+                        type,
+                        <meta.Icon size={18} color={meta.color} />,
+                        meta.label,
+                        enabled ? 'Ativado' : 'Silenciado',
+                        <Switch checked={enabled} onChange={e => toggleNotifType(type, e.target.checked)} aria-label={meta.label} />,
+                        !enabled
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
-          <div>
-            <label style={{ display: 'block', fontSize: '0.74rem', color: '#D4AF37', fontWeight: 700, textTransform: 'uppercase', marginBottom: '6px' }}>
-              Nome Completo *
-            </label>
-            <input
-              type="text"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              style={{
-                width: '100%',
-                background: 'var(--adm-bg-input)',
-                border: '1px solid var(--adm-border)',
-                borderRadius: '12px',
-                padding: '12px 14px',
-                color: 'var(--adm-text-title)',
-                fontSize: '0.88rem',
-                outline: 'none',
-                boxSizing: 'border-box',
-              }}
-            />
-          </div>
+              <div style={card}>
+                {sectionHeader('Personalização avançada', 'Mais controle sobre sons e horários dos avisos.', devBadge)}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  {toggleRow('sound-pick', <Music size={18} color="var(--adm-text-muted)" />, 'Som por tipo de aviso', 'Escolha entre Padrão, Suave e Sino para cada tipo.', <Switch checked={false} disabled aria-label="Som por tipo de aviso" />, true)}
+                  {toggleRow('volume', <Volume2 size={18} color="var(--adm-text-muted)" />, 'Volume dos avisos', 'Ajuste o volume dos sons do sistema.', <Switch checked={false} disabled aria-label="Volume dos avisos" />, true)}
+                  {toggleRow('quiet', <Clock size={18} color="var(--adm-text-muted)" />, 'Horário de silêncio', 'Sem som fora do seu horário de trabalho.', <Switch checked={false} disabled aria-label="Horário de silêncio" />, true)}
+                </div>
+              </div>
+            </>
+          )}
 
-          <div>
-            <label style={{ display: 'block', fontSize: '0.74rem', color: '#D4AF37', fontWeight: 700, textTransform: 'uppercase', marginBottom: '6px' }}>
-              WhatsApp Pessoal *
-            </label>
-            <input
-              type="tel"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="(21) 99999-9999"
-              style={{
-                width: '100%',
-                background: 'var(--adm-bg-input)',
-                border: '1px solid var(--adm-border)',
-                borderRadius: '12px',
-                padding: '12px 14px',
-                color: 'var(--adm-text-title)',
-                fontSize: '0.88rem',
-                outline: 'none',
-                boxSizing: 'border-box',
-              }}
-            />
-          </div>
+          {section === 'integration' && isMaster && (
+            <div style={card}>
+              {sectionHeader(
+                'Integração entre unidades',
+                'Por padrão cada unidade é independente. Defina aqui o que cada uma integra com as outras: contatos, clientes, fornecedores, contratos e conexões. Itens com cadeado dependem de outro ser liberado antes. Só o Master vê esta seção.'
+              )}
+              <AdminVenueSharingView embedded />
+            </div>
+          )}
 
-          <button
-            type="submit"
-            disabled={isSaving}
-            style={{
-              background: 'linear-gradient(135deg, #F3E5AB 0%, #D4AF37 50%, #AA7C11 100%)',
-              color: '#000',
-              border: 'none',
-              borderRadius: '30px',
-              padding: '14px',
-              fontSize: '0.88rem',
-              fontWeight: 800,
-              cursor: isSaving ? 'not-allowed' : 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '8px',
-              marginTop: '10px',
-            }}
-          >
-            <Save size={16} />
-            <span>{isSaving ? 'Salvando...' : 'Salvar Alterações'}</span>
-          </button>
-        </form>
-      )}
+          {section === 'support' && (
+            <div style={card}>
+              {sectionHeader('Suporte', 'Abra um chamado para a equipe do F5 System.')}
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
+                <button type="button" className="adm-btn-primary" onClick={() => setIsSupportOpen(true)} style={primaryBtn(false)}>
+                  <LifeBuoy size={14} />
+                  <span>Abrir chamado</span>
+                </button>
+                <span style={{ fontSize: '0.76rem', color: 'var(--adm-text-muted)' }}>Versão {APP_VERSION}</span>
+              </div>
+            </div>
+          )}
+        </main>
+      </div>
 
-      {/* SECURITY / PASSWORD SUBSECTION */}
-      {activeSection === 'security' && (
-        <form onSubmit={handleSaveProfile} style={{
-          background: 'var(--adm-bg-card)',
-          border: '1px solid var(--adm-border)',
-          borderRadius: '24px',
-          padding: '24px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '16px',
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-            <h3 style={{ fontSize: '1.1rem', fontWeight: 800, margin: 0, color: 'var(--adm-text-title)' }}>
-              Alterar Senha
-            </h3>
-            <button
-              type="button"
-              onClick={() => setActiveSection('overview')}
-              style={{ background: 'transparent', border: 'none', color: '#D4AF37', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer' }}
-            >
-              Cancelar
-            </button>
-          </div>
-
-          <div>
-            <label style={{ display: 'block', fontSize: '0.74rem', color: '#D4AF37', fontWeight: 700, textTransform: 'uppercase', marginBottom: '6px' }}>
-              Nova Senha *
-            </label>
-            <input
-              type="password"
-              required
-              placeholder="No mínimo 6 dígitos"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              style={{
-                width: '100%',
-                background: 'var(--adm-bg-input)',
-                border: '1px solid var(--adm-border)',
-                borderRadius: '12px',
-                padding: '12px 14px',
-                color: 'var(--adm-text-title)',
-                fontSize: '0.88rem',
-                outline: 'none',
-                boxSizing: 'border-box',
-              }}
-            />
-          </div>
-
-          <div>
-            <label style={{ display: 'block', fontSize: '0.74rem', color: '#D4AF37', fontWeight: 700, textTransform: 'uppercase', marginBottom: '6px' }}>
-              Confirmar Nova Senha *
-            </label>
-            <input
-              type="password"
-              required
-              placeholder="Repita a nova senha"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              style={{
-                width: '100%',
-                background: 'var(--adm-bg-input)',
-                border: '1px solid var(--adm-border)',
-                borderRadius: '12px',
-                padding: '12px 14px',
-                color: 'var(--adm-text-title)',
-                fontSize: '0.88rem',
-                outline: 'none',
-                boxSizing: 'border-box',
-              }}
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={isSaving}
-            style={{
-              background: 'linear-gradient(135deg, #F3E5AB 0%, #D4AF37 50%, #AA7C11 100%)',
-              color: '#000',
-              border: 'none',
-              borderRadius: '30px',
-              padding: '14px',
-              fontSize: '0.88rem',
-              fontWeight: 800,
-              cursor: isSaving ? 'not-allowed' : 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '8px',
-              marginTop: '10px',
-            }}
-          >
-            <Lock size={16} />
-            <span>{isSaving ? 'Atualizando Senha...' : 'Atualizar Senha'}</span>
-          </button>
-        </form>
-      )}
+      <AdminSupportModal isOpen={isSupportOpen} onClose={() => setIsSupportOpen(false)} />
     </div>
   );
 };

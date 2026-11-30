@@ -45,6 +45,31 @@ export const cloudflareR2Service = {
       fileName = `file_${Date.now()}.${extFromMime}`;
     }
 
+    try {
+      return await this.uploadToR2(file, fileName, contentType, folder, onProgress, customKey);
+    } catch (r2Err) {
+      // Reserva: R2 fora do ar ou cheio → Supabase Storage (bucket media-fallback, leitura pública como o R2)
+      console.warn('[upload] R2 falhou, usando Supabase Storage:', r2Err);
+      const { supabase, isSupabaseConfigured } = await import('./supabase');
+      if (!isSupabaseConfigured) throw r2Err;
+      const ext = fileName.includes('.') ? fileName.split('.').pop() : 'bin';
+      const path = customKey ? `${folder}/${customKey}` : `${folder}/${Date.now()}_${Math.random().toString(36).substring(2, 8)}.${ext}`;
+      const { error } = await supabase.storage.from('media-fallback').upload(path, file, { contentType });
+      if (error) throw r2Err;
+      onProgress?.({ percentage: 100, loadedBytes: file.size, totalBytes: file.size, formattedProgress: '100% (Concluído)' });
+      return supabase.storage.from('media-fallback').getPublicUrl(path).data.publicUrl;
+    }
+  },
+
+  /** Envio direto ao R2 (presign + PUT). Usado por uploadFile, que cai no Supabase Storage se falhar. */
+  async uploadToR2(
+    file: File | Blob,
+    fileName: string,
+    contentType: string,
+    folder: string,
+    onProgress?: (progress: R2UploadProgress) => void,
+    customKey?: string
+  ): Promise<string> {
     // Step 1: Ask the server for a presigned PUT URL
     const presignRes = await fetch('/api/presign', {
       method: 'POST',
@@ -99,7 +124,7 @@ export const cloudflareR2Service = {
           });
           resolve();
         } else {
-          reject(new Error(`Falha ao enviar para o R2: HTTP ${xhr.status}. Tente novamente.`));
+          reject(new Error(`Falha ao enviar o arquivo (HTTP ${xhr.status}). Tente novamente.`));
         }
       };
 

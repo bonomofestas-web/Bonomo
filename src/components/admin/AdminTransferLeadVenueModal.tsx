@@ -527,7 +527,7 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   cursor: 'pointer',
-                  transition: 'all 0.15s ease',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -1039,7 +1039,7 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
             alignItems: 'center',
             justifyContent: 'space-between',
             cursor: 'pointer',
-            transition: 'all 0.15s ease',
+            transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>

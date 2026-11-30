@@ -1,4 +1,4 @@
-import { DateField, Select , MonthYearSwitcher, Switch, Checkbox } from '../ui';
+import { DateRangeField, Select , MonthYearSwitcher, Switch, Checkbox } from '../ui';
 import { getAppointmentTheme } from '../../utils/appointmentTheme';
 import { toast } from 'sonner';
 import { formatMonthYear } from '../ui';
@@ -84,9 +84,9 @@ interface OverviewRowProps {
 /** Linha da visão geral do planejamento: ícone, título, resumo, interruptor opcional e ação de abrir. */
 const OverviewRow: React.FC<OverviewRowProps> = ({ icon, color, title, description, badge, active, control, actionLabel, onOpen }) => (
   <div style={{
-    background: '#FFFFFF', borderRadius: '12px', padding: '14px 18px', display: 'flex', alignItems: 'center', gap: '14px',
+    background: 'var(--adm-bg-card)', borderRadius: '12px', padding: '14px 18px', display: 'flex', alignItems: 'center', gap: '14px',
     border: `1.5px solid ${active ? color : 'var(--adm-border, #E2E8F0)'}`,
-    boxShadow: active ? `0 4px 16px ${color}1a` : '0 1px 4px rgba(0,0,0,0.03)', transition: 'all 0.2s ease',
+    boxShadow: active ? `0 4px 16px ${color}1a` : '0 1px 4px rgba(0,0,0,0.03)', transition: 'background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease, transform 0.2s ease',
   }}>
     <div style={{
       width: '40px', height: '40px', borderRadius: '10px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -103,7 +103,7 @@ const OverviewRow: React.FC<OverviewRowProps> = ({ icon, color, title, descripti
           </span>
         )}
       </div>
-      <p style={{ margin: 0, fontSize: '0.78rem', color: '#64748B', lineHeight: 1.45 }}>{description}</p>
+      <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--adm-text-muted)', lineHeight: 1.45 }}>{description}</p>
     </div>
     {control}
     {onOpen && (
@@ -112,7 +112,7 @@ const OverviewRow: React.FC<OverviewRowProps> = ({ icon, color, title, descripti
         onClick={onOpen}
         style={{
           display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '7px 12px', borderRadius: '8px', flexShrink: 0,
-          border: '1px solid #CBD5E1', background: '#F8FAFC', color: '#334155', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer',
+          border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input)', color: 'var(--adm-text-body)', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer',
         }}
       >
         <span>{actionLabel || 'Abrir'}</span>
@@ -1277,7 +1277,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                       background: selected ? t.color : 'transparent',
                       color: selected ? '#FFFFFF' : 'var(--adm-text-muted, #64748B)',
                       fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer',
-                      display: 'inline-flex', alignItems: 'center', gap: '5px', transition: 'all 0.15s ease',
+                      display: 'inline-flex', alignItems: 'center', gap: '5px', transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                       boxShadow: selected ? `0 1px 4px ${t.color}4d` : 'none',
                     }}
                   >
@@ -1455,7 +1455,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
 
         {activeMode === 'recurring' && (
           <div style={{
-            background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--adm-border, #E2E8F0)',
+            background: 'var(--adm-bg-card)', borderRadius: '14px', border: '1px solid var(--adm-border, #E2E8F0)',
             display: 'flex', flexDirection: 'column', boxShadow: '0 2px 8px rgba(0,0,0,0.03)', overflow: 'hidden',
           }}>
             <div style={{
@@ -1466,7 +1466,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                 <h3 style={{ margin: 0, fontSize: '1.02rem', fontWeight: 900, color: 'var(--adm-text-title, #0F172A)' }}>
                   Grade semanal
                 </h3>
-                <p style={{ margin: '3px 0 0', fontSize: '0.78rem', color: '#64748B' }}>
+                <p style={{ margin: '3px 0 0', fontSize: '0.78rem', color: 'var(--adm-text-muted)' }}>
                   Para cada dia: horário, duração, vagas simultâneas e limite de pessoas (PAX).
                 </p>
               </div>
@@ -1477,7 +1477,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                   activeColor={themeColor}
                   size="sm"
                 />
-                <span style={{ fontSize: '0.76rem', fontWeight: 700, color: '#475569' }}>
+                <span style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--adm-text-body)' }}>
                   {currentRule.enabled !== false && !currentRule.isFreeMode ? 'Grade ativa' : 'Grade desativada'}
                 </span>
               </div>
@@ -1504,12 +1504,12 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                   : [];
 
                 const fieldStyle: React.CSSProperties = {
-                  padding: '6px 8px', borderRadius: '6px', border: '1px solid #CBD5E1', fontSize: '0.8rem',
-                  fontWeight: 700, color: '#0F172A', background: '#FFFFFF', colorScheme: 'light', textAlign: 'center',
+                  padding: '6px 8px', borderRadius: '6px', border: '1px solid var(--adm-border)', fontSize: '0.8rem',
+                  fontWeight: 700, color: 'var(--adm-text-title)', background: 'var(--adm-bg-card)', colorScheme: 'normal', textAlign: 'center',
                   boxSizing: 'border-box',
                 };
                 const labelStyle: React.CSSProperties = {
-                  display: 'block', fontSize: '0.62rem', fontWeight: 800, color: '#64748B', marginBottom: '3px', textTransform: 'uppercase',
+                  display: 'block', fontSize: '0.62rem', fontWeight: 800, color: 'var(--adm-text-muted)', marginBottom: '3px', textTransform: 'uppercase',
                 };
 
                 return (
@@ -1517,7 +1517,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                     key={day.id}
                     style={{
                       padding: '12px 20px', display: 'flex', flexDirection: 'column', gap: '10px',
-                      borderTop: idx === 0 ? 'none' : '1px solid #F1F5F9',
+                      borderTop: idx === 0 ? 'none' : '1px solid var(--adm-border)',
                       background: isEnabled ? '#FFFFFF' : 'var(--adm-bg-surface, #F8FAFC)',
                     }}
                   >
@@ -1535,7 +1535,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                             <label style={labelStyle}>Horário</label>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                               <input type="time" value={schedule.startTime} onChange={e => handleUpdateDayTime(day.id, 'startTime', e.target.value)} style={{ ...fieldStyle, width: '92px' }} />
-                              <span style={{ fontSize: '0.7rem', color: '#94A3B8' }}>às</span>
+                              <span style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)' }}>às</span>
                               <input type="time" value={schedule.endTime} onChange={e => handleUpdateDayTime(day.id, 'endTime', e.target.value)} style={{ ...fieldStyle, width: '92px' }} />
                             </div>
                           </div>
@@ -1563,7 +1563,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                                 onChange={e => handleUpdateDayScheduleField(day.id, 'slotDurationMinutes', Math.max(10, Number(e.target.value) || 60))}
                                 style={{ ...fieldStyle, width: '56px' }} title="Duração em minutos"
                               />
-                              <span style={{ fontSize: '0.7rem', color: '#64748B' }}>min</span>
+                              <span style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)' }}>min</span>
                             </div>
                           </div>
 
@@ -1589,8 +1589,8 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                             type="button"
                             onClick={() => handleCopyDayScheduleToAll(day.id)}
                             style={{
-                              marginLeft: 'auto', alignSelf: 'flex-end', background: 'transparent', border: '1px solid #E2E8F0',
-                              color: '#475569', cursor: 'pointer', padding: '6px 10px', borderRadius: '6px',
+                              marginLeft: 'auto', alignSelf: 'flex-end', background: 'transparent', border: '1px solid var(--adm-border)',
+                              color: 'var(--adm-text-body)', cursor: 'pointer', padding: '6px 10px', borderRadius: '6px',
                               display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.72rem', fontWeight: 700,
                             }}
                             title="Copiar horários, duração, vagas e PAX deste dia para os outros dias ativos"
@@ -1599,7 +1599,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                           </button>
                         </>
                       ) : (
-                        <span style={{ fontSize: '0.8rem', color: '#94A3B8', fontStyle: 'italic', alignSelf: 'center' }}>Fechado</span>
+                        <span style={{ fontSize: '0.8rem', color: 'var(--adm-text-muted)', fontStyle: 'italic', alignSelf: 'center' }}>Fechado</span>
                       )}
                     </div>
 
@@ -1627,14 +1627,14 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
               position: 'sticky', bottom: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px',
               padding: '12px 20px', borderTop: '1px solid var(--adm-border, #E2E8F0)', background: 'var(--adm-bg-surface, #F8FAFC)',
             }}>
-              <span style={{ fontSize: '0.76rem', color: '#64748B' }}>As alterações só valem depois de salvar a grade.</span>
+              <span style={{ fontSize: '0.76rem', color: 'var(--adm-text-muted)' }}>As alterações só valem depois de salvar a grade.</span>
               <div style={{ display: 'flex', gap: '10px' }}>
                 <button
                   type="button"
                   onClick={discardRecurringChanges}
                   style={{
-                    padding: '8px 16px', borderRadius: '8px', background: 'transparent', border: '1px solid #CBD5E1',
-                    color: '#475569', fontSize: '0.82rem', fontWeight: 700, cursor: 'pointer',
+                    padding: '8px 16px', borderRadius: '8px', background: 'transparent', border: '1px solid var(--adm-border)',
+                    color: 'var(--adm-text-body)', fontSize: '0.82rem', fontWeight: 700, cursor: 'pointer',
                   }}
                 >
                   Descartar
@@ -1661,7 +1661,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
             {/* Visualização 1: Lista de Blocos Cadastrados */}
             {blockViewMode === 'list' && (
               <div style={{
-                background: '#FFFFFF',
+                background: 'var(--adm-bg-card)',
                 borderRadius: '14px',
                 border: '1px solid var(--adm-border, #E2E8F0)',
                 padding: '24px',
@@ -1678,7 +1678,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                         Blocos de Períodos Especiais
                       </h3>
                     </div>
-                    <p style={{ margin: '4px 0 0', fontSize: '0.80rem', color: '#64748B' }}>
+                    <p style={{ margin: '4px 0 0', fontSize: '0.80rem', color: 'var(--adm-text-muted)' }}>
                       Os blocos prevalecem com prioridade máxima sobre a recorrência semanal durante o período configurado.
                     </p>
                   </div>
@@ -1712,14 +1712,14 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                     padding: '40px 20px',
                     borderRadius: '12px',
                     background: 'var(--adm-bg-surface, #F8FAFC)',
-                    border: '1px dashed #CBD5E1',
+                    border: '1px dashed var(--adm-border)',
                     textAlign: 'center',
                   }}>
                     <CalendarRange size={36} color="#94A3B8" style={{ margin: '0 auto 12px' }} />
-                    <h4 style={{ margin: '0 0 6px', fontSize: '0.95rem', fontWeight: 800, color: '#334155' }}>
+                    <h4 style={{ margin: '0 0 6px', fontSize: '0.95rem', fontWeight: 800, color: 'var(--adm-text-body)' }}>
                       Nenhum Bloco Cadastrado
                     </h4>
-                    <p style={{ margin: '0 0 16px', fontSize: '0.80rem', color: '#64748B', maxWidth: '420px', marginLeft: 'auto', marginRight: 'auto' }}>
+                    <p style={{ margin: '0 0 16px', fontSize: '0.80rem', color: 'var(--adm-text-muted)', maxWidth: '420px', marginLeft: 'auto', marginRight: 'auto' }}>
                       Crie um bloco especial para períodos de mutirões, campanhas comemorativas ou recesso com minicalendário onde cada dia é configurado individualmente.
                     </p>
                     <button
@@ -1769,8 +1769,8 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                             <CalendarRange size={18} />
                           </div>
                           <div>
-                            <span style={{ fontWeight: 800, fontSize: '0.90rem', color: '#0F172A' }}>{b.title}</span>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '2px', fontSize: '0.76rem', color: '#64748B' }}>
+                            <span style={{ fontWeight: 800, fontSize: '0.90rem', color: 'var(--adm-text-title)' }}>{b.title}</span>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '2px', fontSize: '0.76rem', color: 'var(--adm-text-muted)' }}>
                               <span>Período: <strong>{b.startDate.split('-').reverse().join('/')}</strong> até <strong>{b.endDate.split('-').reverse().join('/')}</strong></span>
                               <span>•</span>
                               <span>Slots de <strong>{b.durationMinutes} min</strong></span>
@@ -1785,8 +1785,8 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                             style={{
                               padding: '6px 12px',
                               borderRadius: '6px',
-                              background: '#FFFFFF',
-                              border: '1px solid #CBD5E1',
+                              background: 'var(--adm-bg-card)',
+                              border: '1px solid var(--adm-border)',
                               color: '#0284C7',
                               fontSize: '0.78rem',
                               fontWeight: 700,
@@ -1828,7 +1828,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
               <div style={{
                 padding: '24px',
                 borderRadius: '14px',
-                background: '#FFFFFF',
+                background: 'var(--adm-bg-card)',
                 border: '1px solid var(--adm-border, #E2E8F0)',
                 display: 'flex',
                 flexDirection: 'column',
@@ -1851,7 +1851,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                         style={{
                           background: 'transparent',
                           border: 'none',
-                          color: '#64748B',
+                          color: 'var(--adm-text-muted)',
                           cursor: 'pointer',
                           fontSize: '0.80rem',
                           fontWeight: 700,
@@ -1861,9 +1861,9 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                       </button>
                     </div>
 
-                    <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr 1fr auto', gap: '14px', alignItems: 'flex-end' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 1.4fr auto', gap: '14px', alignItems: 'flex-end' }}>
                       <div>
-                        <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: '#64748B', marginBottom: '4px' }}>
+                        <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: 'var(--adm-text-muted)', marginBottom: '4px' }}>
                           TÍTULO DO BLOCO
                         </label>
                         <input
@@ -1875,9 +1875,9 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                             width: '100%',
                             padding: '8px 12px',
                             borderRadius: '8px',
-                            background: '#FFFFFF',
-                            color: '#0F172A',
-                            border: '1px solid #CBD5E1',
+                            background: 'var(--adm-bg-card)',
+                            color: 'var(--adm-text-title)',
+                            border: '1px solid var(--adm-border)',
                             fontSize: '0.82rem',
                             fontWeight: 600,
                           }}
@@ -1885,44 +1885,17 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                       </div>
 
                       <div>
-                        <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: '#64748B', marginBottom: '4px' }}>
-                          DATA DE INÍCIO *
+                        <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: 'var(--adm-text-muted)', marginBottom: '4px' }}>
+                          PERÍODO (INÍCIO E TÉRMINO) *
                         </label>
-                        <DateField
-                          value={newBlockStart}
-                          onChange={e => setNewBlockStart(e.target.value)}
-                          style={{
-                            width: '100%',
-                            padding: '8px 12px',
-                            borderRadius: '8px',
-                            background: '#FFFFFF',
-                            color: '#0F172A',
-                            colorScheme: 'light',
-                            border: '1px solid #CBD5E1',
-                            fontSize: '0.82rem',
-                            fontWeight: 700,
-                          }}
-                        />
-                      </div>
-
-                      <div>
-                        <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: '#64748B', marginBottom: '4px' }}>
-                          DATA DE TÉRMINO *
-                        </label>
-                        <DateField
-                          value={newBlockEnd}
-                          onChange={e => setNewBlockEnd(e.target.value)}
-                          style={{
-                            width: '100%',
-                            padding: '8px 12px',
-                            borderRadius: '8px',
-                            background: '#FFFFFF',
-                            color: '#0F172A',
-                            colorScheme: 'light',
-                            border: '1px solid #CBD5E1',
-                            fontSize: '0.82rem',
-                            fontWeight: 700,
-                          }}
+                        <DateRangeField
+                          className="adm-input"
+                          start={newBlockStart}
+                          end={newBlockEnd}
+                          onChange={(start, end) => { setNewBlockStart(start); setNewBlockEnd(end); }}
+                          placeholder="Escolha o primeiro e o último dia"
+                          style={{ width: '100%' }}
+                          aria-label="Período do bloco"
                         />
                       </div>
 
@@ -1994,10 +1967,10 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                                   onClick={() => setBlockCreationStep(1)}
                                   style={{
                                     background: 'transparent',
-                                    border: '1px solid #CBD5E1',
+                                    border: '1px solid var(--adm-border)',
                                     borderRadius: '6px',
                                     padding: '4px 8px',
-                                    color: '#64748B',
+                                    color: 'var(--adm-text-muted)',
                                     cursor: 'pointer',
                                     display: 'inline-flex',
                                     alignItems: 'center',
@@ -2009,7 +1982,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                                   <ArrowLeft size={14} />
                                   <span>Alterar Período</span>
                                 </button>
-                                <span style={{ fontSize: '0.80rem', fontWeight: 700, color: '#64748B' }}>
+                                <span style={{ fontSize: '0.80rem', fontWeight: 700, color: 'var(--adm-text-muted)' }}>
                                   Período: <strong>{newBlockStart.split('-').reverse().join('/')}</strong> até <strong>{newBlockEnd.split('-').reverse().join('/')}</strong> ({totalDaysCount} dias)
                                 </span>
                               </div>
@@ -2022,7 +1995,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                                 style={{
                                   fontSize: '1.25rem',
                                   fontWeight: 900,
-                                  color: '#0F172A',
+                                  color: 'var(--adm-text-title)',
                                   border: 'none',
                                   borderBottom: '2px solid transparent',
                                   padding: '4px 0',
@@ -2042,7 +2015,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                                   display: 'inline-flex',
                                   alignItems: 'center',
                                   gap: '6px',
-                                  background: '#DCFCE7',
+                                  background: 'rgba(34, 197, 94, 0.12)',
                                   color: '#15803D',
                                   padding: '6px 12px',
                                   borderRadius: '8px',
@@ -2058,7 +2031,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                                   display: 'inline-flex',
                                   alignItems: 'center',
                                   gap: '6px',
-                                  background: '#FEF3C7',
+                                  background: 'rgba(245, 158, 11, 0.14)',
                                   color: '#B45309',
                                   padding: '6px 12px',
                                   borderRadius: '8px',
@@ -2107,7 +2080,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                           }}>
                             {/* COLUNA ESQUERDA: Calendário Mensal */}
                             <div style={{
-                              background: '#FFFFFF',
+                              background: 'var(--adm-bg-card)',
                               borderRadius: '14px',
                               border: '1px solid var(--adm-border, #E2E8F0)',
                               padding: '20px',
@@ -2122,7 +2095,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                                   <button
                                     type="button"
                                     onClick={() => setBlockCalendarMonth(prev => new Date(prev.getFullYear(), prev.getMonth() - 1, 1))}
-                                    style={{ background: 'transparent', border: '1px solid #CBD5E1', color: '#334155', padding: '5px 8px', borderRadius: '6px', cursor: 'pointer' }}
+                                    style={{ background: 'transparent', border: '1px solid var(--adm-border)', color: 'var(--adm-text-body)', padding: '5px 8px', borderRadius: '6px', cursor: 'pointer' }}
                                     title="Mês Anterior"
                                   >
                                     <ChevronLeft size={16} />
@@ -2134,7 +2107,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                                   <button
                                     type="button"
                                     onClick={() => setBlockCalendarMonth(prev => new Date(prev.getFullYear(), prev.getMonth() + 1, 1))}
-                                    style={{ background: 'transparent', border: '1px solid #CBD5E1', color: '#334155', padding: '5px 8px', borderRadius: '6px', cursor: 'pointer' }}
+                                    style={{ background: 'transparent', border: '1px solid var(--adm-border)', color: 'var(--adm-text-body)', padding: '5px 8px', borderRadius: '6px', cursor: 'pointer' }}
                                     title="Próximo Mês"
                                   >
                                     <ChevronRight size={16} />
@@ -2149,12 +2122,12 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                                   }}
                                   style={{
                                     background: 'transparent',
-                                    border: '1px solid #CBD5E1',
+                                    border: '1px solid var(--adm-border)',
                                     padding: '4px 10px',
                                     borderRadius: '6px',
                                     fontSize: '0.74rem',
                                     fontWeight: 700,
-                                    color: '#64748B',
+                                    color: 'var(--adm-text-muted)',
                                     cursor: 'pointer',
                                   }}
                                 >
@@ -2163,21 +2136,21 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                               </div>
 
                               {/* Legenda Visual de Status */}
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap', fontSize: '0.72rem', padding: '6px 0', borderBottom: '1px solid #F1F5F9' }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap', fontSize: '0.72rem', padding: '6px 0', borderBottom: '1px solid var(--adm-border)' }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                                  <span style={{ width: '12px', height: '12px', borderRadius: '3px', background: '#F1F5F9', border: '1px solid #E2E8F0' }} />
-                                  <span style={{ color: '#94A3B8' }}>Fora do Bloco</span>
+                                  <span style={{ width: '12px', height: '12px', borderRadius: '3px', background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)' }} />
+                                  <span style={{ color: 'var(--adm-text-muted)' }}>Fora do Bloco</span>
                                 </div>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                                  <span style={{ width: '12px', height: '12px', borderRadius: '3px', background: '#FFFFFF', border: '1px solid #CBD5E1' }} />
-                                  <span style={{ color: '#475569', fontWeight: 600 }}>Pendente ({unconfiguredDaysCount})</span>
+                                  <span style={{ width: '12px', height: '12px', borderRadius: '3px', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)' }} />
+                                  <span style={{ color: 'var(--adm-text-body)', fontWeight: 600 }}>Pendente ({unconfiguredDaysCount})</span>
                                 </div>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                                  <span style={{ width: '12px', height: '12px', borderRadius: '3px', background: '#DCFCE7', border: '1px solid #22C55E' }} />
+                                  <span style={{ width: '12px', height: '12px', borderRadius: '3px', background: 'rgba(34, 197, 94, 0.12)', border: '1px solid #22C55E' }} />
                                   <span style={{ color: '#15803D', fontWeight: 700 }}>Ativo & Configurado ({activeDaysCount})</span>
                                 </div>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                                  <span style={{ width: '12px', height: '12px', borderRadius: '3px', background: '#FEE2E2', border: '1px solid #EF4444' }} />
+                                  <span style={{ width: '12px', height: '12px', borderRadius: '3px', background: 'rgba(239, 68, 68, 0.10)', border: '1px solid #EF4444' }} />
                                   <span style={{ color: '#DC2626', fontWeight: 700 }}>Desativado ({deactivatedDaysCount})</span>
                                 </div>
 
@@ -2187,7 +2160,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                                     type="button"
                                     onClick={() => handleToggleAllBlockDays(true)}
                                     style={{
-                                      background: '#F0FDF4',
+                                      background: 'rgba(34, 197, 94, 0.12)',
                                       border: '1px solid #86EFAC',
                                       color: '#15803D',
                                       padding: '3px 8px',
@@ -2203,7 +2176,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                                     type="button"
                                     onClick={() => handleToggleAllBlockDays(false)}
                                     style={{
-                                      background: '#FEF2F2',
+                                      background: 'rgba(239, 68, 68, 0.10)',
                                       border: '1px solid #FECACA',
                                       color: '#DC2626',
                                       padding: '3px 8px',
@@ -2221,7 +2194,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                               {/* Grade de 7 Colunas: Seg a Dom */}
                               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '8px' }}>
                                 {['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'].map(w => (
-                                  <span key={w} style={{ textAlign: 'center', fontSize: '0.72rem', fontWeight: 800, color: '#64748B', padding: '4px 0' }}>
+                                  <span key={w} style={{ textAlign: 'center', fontSize: '0.72rem', fontWeight: 800, color: 'var(--adm-text-muted)', padding: '4px 0' }}>
                                     {w}
                                   </span>
                                 ))}
@@ -2235,8 +2208,8 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                                         style={{
                                           minHeight: '85px',
                                           borderRadius: '10px',
-                                          background: '#F1F5F9',
-                                          border: '1px solid #E2E8F0',
+                                          background: 'var(--adm-bg-input)',
+                                          border: '1px solid var(--adm-border)',
                                           cursor: 'not-allowed',
                                         }}
                                       />
@@ -2249,19 +2222,19 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                                   const isSelected = cell.dateStr === selectedBlockDate;
 
                                   // Cores de fundo e borda baseadas no status
-                                  let bg = '#FFFFFF';
-                                  let borderColor = '#CBD5E1';
+                                  let bg = 'var(--adm-bg-card)';
+                                  let borderColor = 'var(--adm-border)';
                                   if (isConfigured) {
                                     if (isEnabled) {
-                                      bg = '#DCFCE7';
+                                      bg = 'rgba(34, 197, 94, 0.12)';
                                       borderColor = '#22C55E';
                                     } else {
-                                      bg = '#FEE2E2';
+                                      bg = 'rgba(239, 68, 68, 0.10)';
                                       borderColor = '#EF4444';
                                     }
                                   } else if (isSelected) {
                                     // Destaca em amarelo suave enquanto pendente
-                                    bg = '#FEF3C7';
+                                    bg = 'rgba(245, 158, 11, 0.14)';
                                     borderColor = '#F59E0B';
                                   }
 
@@ -2280,8 +2253,8 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                                         justifyContent: 'space-between',
                                         cursor: 'pointer',
                                         position: 'relative',
-                                        boxShadow: isSelected ? '0 0 0 3px #0284C7, 0 4px 12px rgba(2,132,199,0.2)' : 'none',
-                                        transition: 'all 0.12s ease',
+                                        boxShadow: isSelected ? '0 0 0 2px var(--adm-accent), 0 4px 12px rgba(2,132,199,0.18)' : 'none',
+                                        transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
                                       }}
                                     >
                                       {/* Topo da Célula com Dia */}
@@ -2327,7 +2300,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                                             </>
                                           )
                                         ) : (
-                                          <span style={{ fontSize: '0.66rem', fontWeight: 700, color: '#94A3B8', fontStyle: 'italic' }}>
+                                          <span style={{ fontSize: '0.66rem', fontWeight: 700, color: 'var(--adm-text-muted)', fontStyle: 'italic' }}>
                                             Pendente
                                           </span>
                                         )}
@@ -2340,7 +2313,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
 
                             {/* COLUNA DIREITA: Card de Configuração da Data Selecionada */}
                             <div style={{
-                              background: '#FFFFFF',
+                              background: 'var(--adm-bg-card)',
                               borderRadius: '14px',
                               border: '1px solid var(--adm-border, #E2E8F0)',
                               padding: '20px',
@@ -2354,7 +2327,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                               {selectedBlockDate && selectedCfg ? (
                                 <>
                                   {/* Cabeçalho do Card da Data Selecionada */}
-                                  <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '10px', paddingBottom: '14px', borderBottom: '1px solid #F1F5F9' }}>
+                                  <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '10px', paddingBottom: '14px', borderBottom: '1px solid var(--adm-border)' }}>
                                     <Checkbox
                                       checked={selectedCfg.enabled}
                                       onChange={e => handleUpdateSelectedBlockDay({ enabled: e.target.checked })}
@@ -2362,10 +2335,10 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                                       style={{ alignItems: 'center', gap: '10px' }}
                                       label={(
                                         <div>
-                                          <span style={{ display: 'block', fontSize: '0.95rem', fontWeight: 800, color: '#0F172A' }}>
+                                          <span style={{ display: 'block', fontSize: '0.95rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
                                             {formatDateLong(selectedBlockDate)}
                                           </span>
-                                          <span style={{ fontSize: '0.74rem', fontWeight: 600, color: '#64748B' }}>
+                                          <span style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--adm-text-muted)' }}>
                                             {formatWeekdayLong(selectedBlockDate)}
                                           </span>
                                         </div>
@@ -2391,7 +2364,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                                       {/* Faixa de Horário */}
                                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                                         <div style={{ flex: 1 }}>
-                                          <label style={{ display: 'block', fontSize: '0.70rem', fontWeight: 700, color: '#64748B', marginBottom: '3px' }}>
+                                          <label style={{ display: 'block', fontSize: '0.70rem', fontWeight: 700, color: 'var(--adm-text-muted)', marginBottom: '3px' }}>
                                             INÍCIO
                                           </label>
                                           <input
@@ -2402,15 +2375,15 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                                               width: '100%',
                                               padding: '6px 10px',
                                               borderRadius: '6px',
-                                              border: '1px solid #CBD5E1',
+                                              border: '1px solid var(--adm-border)',
                                               fontSize: '0.85rem',
                                               fontWeight: 800,
                                             }}
                                           />
                                         </div>
-                                        <span style={{ paddingTop: '16px', fontSize: '0.74rem', fontWeight: 700, color: '#94A3B8' }}>às</span>
+                                        <span style={{ paddingTop: '16px', fontSize: '0.74rem', fontWeight: 700, color: 'var(--adm-text-muted)' }}>às</span>
                                         <div style={{ flex: 1 }}>
-                                          <label style={{ display: 'block', fontSize: '0.70rem', fontWeight: 700, color: '#64748B', marginBottom: '3px' }}>
+                                          <label style={{ display: 'block', fontSize: '0.70rem', fontWeight: 700, color: 'var(--adm-text-muted)', marginBottom: '3px' }}>
                                             TÉRMINO
                                           </label>
                                           <input
@@ -2421,7 +2394,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                                               width: '100%',
                                               padding: '6px 10px',
                                               borderRadius: '6px',
-                                              border: '1px solid #CBD5E1',
+                                              border: '1px solid var(--adm-border)',
                                               fontSize: '0.85rem',
                                               fontWeight: 800,
                                             }}
@@ -2432,7 +2405,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                                       {/* Campos de Configuração por Data: Duração, PAX e Vagas */}
                                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                                         <div style={{ gridColumn: 'span 2' }}>
-                                          <label style={{ display: 'block', fontSize: '0.70rem', fontWeight: 700, color: '#64748B', marginBottom: '3px' }}>
+                                          <label style={{ display: 'block', fontSize: '0.70rem', fontWeight: 700, color: 'var(--adm-text-muted)', marginBottom: '3px' }}>
                                             DURAÇÃO DO HORÁRIO (MINUTOS)
                                           </label>
                                           <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
@@ -2443,11 +2416,11 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                                                 flex: 1,
                                                 padding: '7px 10px',
                                                 borderRadius: '6px',
-                                                border: '1px solid #CBD5E1',
+                                                border: '1px solid var(--adm-border)',
                                                 fontSize: '0.80rem',
                                                 fontWeight: 700,
-                                                background: '#FFFFFF',
-                                                color: '#0F172A',
+                                                background: 'var(--adm-bg-card)',
+                                                color: 'var(--adm-text-title)',
                                               }}
                                             >
                                               {DURATION_OPTIONS.map(opt => (
@@ -2469,22 +2442,22 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                                                   width: '72px',
                                                   padding: '7px 8px',
                                                   borderRadius: '6px',
-                                                  border: '1px solid #CBD5E1',
+                                                  border: '1px solid var(--adm-border)',
                                                   fontSize: '0.82rem',
                                                   fontWeight: 800,
-                                                  background: '#FFFFFF',
-                                                  color: '#0F172A',
+                                                  background: 'var(--adm-bg-card)',
+                                                  color: 'var(--adm-text-title)',
                                                   textAlign: 'center',
                                                 }}
                                                 title="Digitar duração personalizada em minutos"
                                               />
-                                              <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#64748B' }}>min</span>
+                                              <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--adm-text-muted)' }}>min</span>
                                             </div>
                                           </div>
                                         </div>
 
                                         <div>
-                                          <label style={{ display: 'block', fontSize: '0.70rem', fontWeight: 700, color: '#64748B', marginBottom: '3px' }}>
+                                          <label style={{ display: 'block', fontSize: '0.70rem', fontWeight: 700, color: 'var(--adm-text-muted)', marginBottom: '3px' }}>
                                             VAGAS SIMULTÂNEAS
                                           </label>
                                           <input
@@ -2497,17 +2470,17 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                                               width: '100%',
                                               padding: '6px 10px',
                                               borderRadius: '6px',
-                                              border: '1px solid #CBD5E1',
+                                              border: '1px solid var(--adm-border)',
                                               fontSize: '0.82rem',
                                               fontWeight: 800,
-                                              background: '#FFFFFF',
-                                              color: '#0F172A',
+                                              background: 'var(--adm-bg-card)',
+                                              color: 'var(--adm-text-title)',
                                             }}
                                           />
                                         </div>
 
                                         <div>
-                                          <label style={{ display: 'block', fontSize: '0.70rem', fontWeight: 700, color: '#64748B', marginBottom: '3px' }}>
+                                          <label style={{ display: 'block', fontSize: '0.70rem', fontWeight: 700, color: 'var(--adm-text-muted)', marginBottom: '3px' }}>
                                             PAX MÁX. POR FAMÍLIA
                                           </label>
                                           <input
@@ -2520,11 +2493,11 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                                               width: '100%',
                                               padding: '6px 10px',
                                               borderRadius: '6px',
-                                              border: '1px solid #CBD5E1',
+                                              border: '1px solid var(--adm-border)',
                                               fontSize: '0.82rem',
                                               fontWeight: 800,
-                                              background: '#FFFFFF',
-                                              color: '#0F172A',
+                                              background: 'var(--adm-bg-card)',
+                                              color: 'var(--adm-text-title)',
                                             }}
                                           />
                                         </div>
@@ -2532,7 +2505,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
 
                                       {/* Lista de Slots Calculados em Tempo Real */}
                                       <div style={{ marginTop: '4px' }}>
-                                        <label style={{ display: 'block', fontSize: '0.70rem', fontWeight: 700, color: '#64748B', marginBottom: '6px' }}>
+                                        <label style={{ display: 'block', fontSize: '0.70rem', fontWeight: 700, color: 'var(--adm-text-muted)', marginBottom: '6px' }}>
                                           HORÁRIOS DISPONÍVEIS ({selectedDaySlots.length} SLOTS)
                                         </label>
                                         <div style={{
@@ -2549,7 +2522,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                                               style={{
                                                 padding: '7px 8px',
                                                 borderRadius: '8px',
-                                                background: '#F0FDF4',
+                                                background: 'rgba(34, 197, 94, 0.12)',
                                                 border: '1px solid #BBF7D0',
                                                 color: '#15803D',
                                                 fontWeight: 800,
@@ -2564,16 +2537,16 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                                       </div>
 
                                       {/* Ações Rápidas da Data */}
-                                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', paddingTop: '10px', borderTop: '1px solid #F1F5F9' }}>
+                                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', paddingTop: '10px', borderTop: '1px solid var(--adm-border)' }}>
                                         <button
                                           type="button"
                                           onClick={handleApplySelectedBlockDayToAll}
                                           style={{
                                             padding: '8px 12px',
                                             borderRadius: '8px',
-                                            background: '#F8FAFC',
-                                            border: '1px solid #CBD5E1',
-                                            color: '#0F172A',
+                                            background: 'var(--adm-bg-input)',
+                                            border: '1px solid var(--adm-border)',
+                                            color: 'var(--adm-text-title)',
                                             fontSize: '0.76rem',
                                             fontWeight: 700,
                                             cursor: 'pointer',
@@ -2633,7 +2606,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                                   ) : (
                                     <div style={{
                                       padding: '20px 14px',
-                                      background: '#FEF2F2',
+                                      background: 'rgba(239, 68, 68, 0.10)',
                                       borderRadius: '10px',
                                       border: '1px solid #FECACA',
                                       textAlign: 'center',
@@ -2647,7 +2620,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                                         <strong style={{ display: 'block', fontSize: '0.84rem', color: '#DC2626' }}>
                                           Dia Desativado no Bloco
                                         </strong>
-                                        <p style={{ margin: '4px 0 0', fontSize: '0.74rem', color: '#64748B' }}>
+                                        <p style={{ margin: '4px 0 0', fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>
                                           Nenhum horário será ofertado aos clientes para agendamento nesta data.
                                         </p>
                                       </div>
@@ -2676,7 +2649,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                                   )}
                                 </>
                               ) : (
-                                <div style={{ textAlign: 'center', padding: '30px 10px', color: '#64748B', fontSize: '0.82rem' }}>
+                                <div style={{ textAlign: 'center', padding: '30px 10px', color: 'var(--adm-text-muted)', fontSize: '0.82rem' }}>
                                   <Calendar size={28} color="#94A3B8" style={{ marginBottom: '8px' }} />
                                   <p style={{ margin: 0, fontWeight: 700 }}>Selecione uma data no calendário</p>
                                   <span style={{ fontSize: '0.74rem' }}>Clique em qualquer dia do bloco para configurar seus horários.</span>
@@ -2701,7 +2674,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
           <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
             {/* Cabeçalho da Configuração por Data */}
             <div style={{
-              background: '#FFFFFF',
+              background: 'var(--adm-bg-card)',
               borderRadius: '14px',
               border: '1px solid var(--adm-border, #E2E8F0)',
               padding: '20px 24px',
@@ -2730,7 +2703,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                     {dateOverrides.length} data(s) personalizada(s)
                   </span>
                 </div>
-                <p style={{ margin: '4px 0 0', fontSize: '0.78rem', color: '#64748B' }}>
+                <p style={{ margin: '4px 0 0', fontSize: '0.78rem', color: 'var(--adm-text-muted)' }}>
                   Navegue livremente pelo calendário mensal à esquerda, clique em qualquer dia e ajuste os horários ou bloqueie o atendimento à direita.
                 </p>
               </div>
@@ -2746,9 +2719,9 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                   style={{
                     padding: '7px 14px',
                     borderRadius: '8px',
-                    background: '#F8FAFC',
-                    border: '1px solid #CBD5E1',
-                    color: '#334155',
+                    background: 'var(--adm-bg-input)',
+                    border: '1px solid var(--adm-border)',
+                    color: 'var(--adm-text-body)',
                     fontSize: '0.78rem',
                     fontWeight: 700,
                     cursor: 'pointer',
@@ -2768,7 +2741,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
             }}>
               {/* COLUNA ESQUERDA: Calendário Mensal 100% Livre */}
               <div style={{
-                background: '#FFFFFF',
+                background: 'var(--adm-bg-card)',
                 borderRadius: '14px',
                 border: '1px solid var(--adm-border, #E2E8F0)',
                 padding: '20px',
@@ -2783,7 +2756,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                     <button
                       type="button"
                       onClick={() => setOverrideCalendarMonth(prev => new Date(prev.getFullYear(), prev.getMonth() - 1, 1))}
-                      style={{ background: 'transparent', border: '1px solid #CBD5E1', color: '#334155', padding: '5px 8px', borderRadius: '6px', cursor: 'pointer' }}
+                      style={{ background: 'transparent', border: '1px solid var(--adm-border)', color: 'var(--adm-text-body)', padding: '5px 8px', borderRadius: '6px', cursor: 'pointer' }}
                       title="Mês Anterior"
                     >
                       <ChevronLeft size={16} />
@@ -2791,11 +2764,11 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                     <MonthYearSwitcher year={overrideCalendarMonth.getFullYear()} month={overrideCalendarMonth.getMonth()}
                       label={formatMonthYear(overrideCalendarMonth)}
                       onChange={(y, m) => setOverrideCalendarMonth(new Date(y, m, 1))}
-                      style={{ fontSize: '0.95rem', fontWeight: 800, minWidth: '160px', textAlign: 'center', textTransform: 'capitalize', color: '#0F172A' }} />
+                      style={{ fontSize: '0.95rem', fontWeight: 800, minWidth: '160px', textAlign: 'center', textTransform: 'capitalize', color: 'var(--adm-text-title)' }} />
                     <button
                       type="button"
                       onClick={() => setOverrideCalendarMonth(prev => new Date(prev.getFullYear(), prev.getMonth() + 1, 1))}
-                      style={{ background: 'transparent', border: '1px solid #CBD5E1', color: '#334155', padding: '5px 8px', borderRadius: '6px', cursor: 'pointer' }}
+                      style={{ background: 'transparent', border: '1px solid var(--adm-border)', color: 'var(--adm-text-body)', padding: '5px 8px', borderRadius: '6px', cursor: 'pointer' }}
                       title="Próximo Mês"
                     >
                       <ChevronRight size={16} />
@@ -2804,15 +2777,15 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: '14px', fontSize: '0.72rem' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                      <span style={{ width: '10px', height: '10px', borderRadius: '3px', background: '#F8FAFC', border: '1px solid #CBD5E1' }} />
-                      <span style={{ color: '#64748B' }}>Padrão</span>
+                      <span style={{ width: '10px', height: '10px', borderRadius: '3px', background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)' }} />
+                      <span style={{ color: 'var(--adm-text-muted)' }}>Padrão</span>
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                      <span style={{ width: '10px', height: '10px', borderRadius: '3px', background: '#DCFCE7', border: '1px solid #22C55E' }} />
+                      <span style={{ width: '10px', height: '10px', borderRadius: '3px', background: 'rgba(34, 197, 94, 0.12)', border: '1px solid #22C55E' }} />
                       <span style={{ color: '#15803D', fontWeight: 700 }}>Especial</span>
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                      <span style={{ width: '10px', height: '10px', borderRadius: '3px', background: '#FEE2E2', border: '1px solid #EF4444' }} />
+                      <span style={{ width: '10px', height: '10px', borderRadius: '3px', background: 'rgba(239, 68, 68, 0.10)', border: '1px solid #EF4444' }} />
                       <span style={{ color: '#DC2626', fontWeight: 700 }}>Bloqueado</span>
                     </div>
                   </div>
@@ -2821,7 +2794,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                 {/* Grade de 7 Colunas: Seg a Dom */}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '8px' }}>
                   {['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'].map(w => (
-                    <span key={w} style={{ textAlign: 'center', fontSize: '0.72rem', fontWeight: 800, color: '#64748B', padding: '4px 0' }}>
+                    <span key={w} style={{ textAlign: 'center', fontSize: '0.72rem', fontWeight: 800, color: 'var(--adm-text-muted)', padding: '4px 0' }}>
                       {w}
                     </span>
                   ))}
@@ -2836,22 +2809,22 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                     const isBlocked = ov?.isBlocked;
                     const isSpecial = Boolean(ov && !ov.isBlocked);
 
-                    let bg = '#FFFFFF';
-                    let borderColor = '#E2E8F0';
+                    let bg = 'var(--adm-bg-card)';
+                    let borderColor = 'var(--adm-border)';
                     let textColor = '#0F172A';
 
                     if (isBlocked) {
-                      bg = '#FEF2F2';
+                      bg = 'rgba(239, 68, 68, 0.10)';
                       borderColor = '#FCA5A5';
                       textColor = '#DC2626';
                     } else if (isSpecial) {
-                      bg = '#F0FDF4';
+                      bg = 'rgba(34, 197, 94, 0.12)';
                       borderColor = '#86EFAC';
                       textColor = '#15803D';
                     }
 
                     if (isSelected) {
-                      borderColor = '#0F172A';
+                      borderColor = 'var(--adm-accent)';
                     }
 
                     return (
@@ -2861,14 +2834,14 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                         style={{
                           minHeight: '80px',
                           borderRadius: '10px',
-                          border: isSelected ? '2px solid #0F172A' : `1px solid ${borderColor}`,
+                          border: isSelected ? '2px solid var(--adm-accent)' : `1px solid ${borderColor}`,
                           background: bg,
                           padding: '8px 6px',
                           display: 'flex',
                           flexDirection: 'column',
                           justifyContent: 'space-between',
                           cursor: 'pointer',
-                          transition: 'all 0.15s ease',
+                          transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                           boxShadow: isSelected ? '0 4px 12px rgba(0,0,0,0.1)' : 'none',
                         }}
                       >
@@ -2903,7 +2876,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
 
               {/* COLUNA DIREITA: Painel da Data Selecionada */}
               <div style={{
-                background: '#FFFFFF',
+                background: 'var(--adm-bg-card)',
                 borderRadius: '14px',
                 border: '1px solid var(--adm-border, #E2E8F0)',
                 padding: '20px',
@@ -2913,10 +2886,10 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                 boxShadow: '0 2px 8px rgba(0,0,0,0.02)',
               }}>
                 <div>
-                  <span style={{ fontSize: '0.70rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase' }}>
+                  <span style={{ fontSize: '0.70rem', fontWeight: 800, color: 'var(--adm-text-muted)', textTransform: 'uppercase' }}>
                     Data Selecionada
                   </span>
-                  <h4 style={{ margin: '2px 0 0', fontSize: '1.05rem', fontWeight: 900, color: '#0F172A' }}>
+                  <h4 style={{ margin: '2px 0 0', fontSize: '1.05rem', fontWeight: 900, color: 'var(--adm-text-title)' }}>
                     {selectedOverrideDate ? selectedOverrideDate.split('-').reverse().join('/') : 'Nenhuma data selecionada'}
                   </h4>
                 </div>
@@ -2950,7 +2923,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                 {/* Campos se Bloqueado: Motivo */}
                 {overrideIsBlocked ? (
                   <div>
-                    <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 800, color: '#334155', marginBottom: '4px' }}>
+                    <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 800, color: 'var(--adm-text-body)', marginBottom: '4px' }}>
                       Motivo do Bloqueio (Opcional)
                     </label>
                     <input
@@ -2962,10 +2935,10 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                         width: '100%',
                         padding: '8px 12px',
                         borderRadius: '8px',
-                        border: '1px solid #CBD5E1',
+                        border: '1px solid var(--adm-border)',
                         fontSize: '0.80rem',
-                        color: '#0F172A',
-                        background: '#FFFFFF',
+                        color: 'var(--adm-text-title)',
+                        background: 'var(--adm-bg-card)',
                       }}
                     />
                   </div>
@@ -2974,7 +2947,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                     {/* Horário Início e Fim */}
                     <div>
-                      <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#334155', marginBottom: '4px' }}>
+                      <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: 'var(--adm-text-body)', marginBottom: '4px' }}>
                         Horário de Atendimento
                       </label>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -2986,16 +2959,16 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                             flex: 1,
                             padding: '6px 8px',
                             borderRadius: '6px',
-                            border: '1px solid #CBD5E1',
+                            border: '1px solid var(--adm-border)',
                             fontSize: '0.80rem',
                             fontWeight: 800,
-                            color: '#0F172A',
-                            background: '#FFFFFF',
-                            colorScheme: 'light',
+                            color: 'var(--adm-text-title)',
+                            background: 'var(--adm-bg-card)',
+                            colorScheme: 'normal',
                             textAlign: 'center',
                           }}
                         />
-                        <span style={{ fontSize: '0.74rem', color: '#64748B' }}>às</span>
+                        <span style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>às</span>
                         <input
                           type="time"
                           value={overrideEndTime}
@@ -3004,12 +2977,12 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                             flex: 1,
                             padding: '6px 8px',
                             borderRadius: '6px',
-                            border: '1px solid #CBD5E1',
+                            border: '1px solid var(--adm-border)',
                             fontSize: '0.80rem',
                             fontWeight: 800,
-                            color: '#0F172A',
-                            background: '#FFFFFF',
-                            colorScheme: 'light',
+                            color: 'var(--adm-text-title)',
+                            background: 'var(--adm-bg-card)',
+                            colorScheme: 'normal',
                             textAlign: 'center',
                           }}
                         />
@@ -3018,7 +2991,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
 
                     {/* Duração */}
                     <div>
-                      <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#334155', marginBottom: '4px' }}>
+                      <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: 'var(--adm-text-body)', marginBottom: '4px' }}>
                         Duração de Cada Horário
                       </label>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -3032,11 +3005,11 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                             flex: 1,
                             padding: '6px 8px',
                             borderRadius: '6px',
-                            border: '1px solid #CBD5E1',
+                            border: '1px solid var(--adm-border)',
                             fontSize: '0.78rem',
                             fontWeight: 800,
-                            color: '#0F172A',
-                            background: '#FFFFFF',
+                            color: 'var(--adm-text-title)',
+                            background: 'var(--adm-bg-card)',
                           }}
                         >
                           <option value={30}>30 minutos</option>
@@ -3057,23 +3030,23 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                             width: '65px',
                             padding: '6px 8px',
                             borderRadius: '6px',
-                            border: '1px solid #CBD5E1',
+                            border: '1px solid var(--adm-border)',
                             fontSize: '0.80rem',
                             fontWeight: 800,
-                            color: '#0F172A',
+                            color: 'var(--adm-text-title)',
                             textAlign: 'center',
-                            background: '#FFFFFF',
+                            background: 'var(--adm-bg-card)',
                           }}
                           title="Duração em minutos"
                         />
-                        <span style={{ fontSize: '0.72rem', color: '#64748B' }}>min</span>
+                        <span style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>min</span>
                       </div>
                     </div>
 
                     {/* Vagas Simultâneas e Limite PAX */}
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                       <div>
-                        <label style={{ display: 'block', fontSize: '0.70rem', fontWeight: 800, color: '#334155', marginBottom: '4px' }}>
+                        <label style={{ display: 'block', fontSize: '0.70rem', fontWeight: 800, color: 'var(--adm-text-body)', marginBottom: '4px' }}>
                           Vagas Simultâneas
                         </label>
                         <input
@@ -3086,18 +3059,18 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                             width: '100%',
                             padding: '6px 8px',
                             borderRadius: '6px',
-                            border: '1px solid #CBD5E1',
+                            border: '1px solid var(--adm-border)',
                             fontSize: '0.80rem',
                             fontWeight: 800,
-                            color: '#0F172A',
+                            color: 'var(--adm-text-title)',
                             textAlign: 'center',
-                            background: '#FFFFFF',
+                            background: 'var(--adm-bg-card)',
                           }}
                         />
                       </div>
 
                       <div>
-                        <label style={{ display: 'block', fontSize: '0.70rem', fontWeight: 800, color: '#334155', marginBottom: '4px' }}>
+                        <label style={{ display: 'block', fontSize: '0.70rem', fontWeight: 800, color: 'var(--adm-text-body)', marginBottom: '4px' }}>
                           PAX Máx. Família
                         </label>
                         <input
@@ -3110,20 +3083,20 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                             width: '100%',
                             padding: '6px 8px',
                             borderRadius: '6px',
-                            border: '1px solid #CBD5E1',
+                            border: '1px solid var(--adm-border)',
                             fontSize: '0.80rem',
                             fontWeight: 800,
-                            color: '#0F172A',
+                            color: 'var(--adm-text-title)',
                             textAlign: 'center',
-                            background: '#FFFFFF',
+                            background: 'var(--adm-bg-card)',
                           }}
                         />
                       </div>
                     </div>
 
                     {/* Preview dos Slots Calculados */}
-                    <div style={{ borderTop: '1px solid #E2E8F0', paddingTop: '10px' }}>
-                      <span style={{ fontSize: '0.70rem', fontWeight: 800, color: '#64748B', display: 'block', marginBottom: '6px' }}>
+                    <div style={{ borderTop: '1px solid var(--adm-border)', paddingTop: '10px' }}>
+                      <span style={{ fontSize: '0.70rem', fontWeight: 800, color: 'var(--adm-text-muted)', display: 'block', marginBottom: '6px' }}>
                         HORÁRIOS GERADOS EM TEMPO REAL:
                       </span>
                       <div style={{
@@ -3139,7 +3112,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                             style={{
                               padding: '4px 2px',
                               borderRadius: '5px',
-                              background: '#F0FDF4',
+                              background: 'rgba(34, 197, 94, 0.12)',
                               border: '1px solid #86EFAC',
                               color: '#15803D',
                               fontSize: '0.72rem',
@@ -3190,8 +3163,8 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                         padding: '7px 14px',
                         borderRadius: '8px',
                         background: 'transparent',
-                        border: '1px solid #CBD5E1',
-                        color: '#64748B',
+                        border: '1px solid var(--adm-border)',
+                        color: 'var(--adm-text-muted)',
                         fontSize: '0.78rem',
                         fontWeight: 700,
                         cursor: 'pointer',
@@ -3213,7 +3186,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
 
         {activeMode === 'closers' && (
           <div style={{
-            background: '#FFFFFF',
+            background: 'var(--adm-bg-card)',
             borderRadius: '14px',
             border: '1px solid var(--adm-border, #E2E8F0)',
             padding: '28px',
@@ -3226,7 +3199,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
             width: '100%',
           }}>
             {/* Header da Sub-View */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid #E2E8F0', paddingBottom: '16px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid var(--adm-border)', paddingBottom: '16px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
                 <div style={{
                   width: '44px',
@@ -3242,10 +3215,10 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                   <Users size={24} />
                 </div>
                 <div>
-                  <h3 style={{ margin: 0, fontSize: '1.2rem', fontWeight: 900, color: '#0F172A' }}>
+                  <h3 style={{ margin: 0, fontSize: '1.2rem', fontWeight: 900, color: 'var(--adm-text-title)' }}>
                     Distribuição de especialistas
                   </h3>
-                  <p style={{ margin: '3px 0 0', fontSize: '0.82rem', color: '#64748B' }}>
+                  <p style={{ margin: '3px 0 0', fontSize: '0.82rem', color: 'var(--adm-text-muted)' }}>
                     Unidade: <strong>{venueName}</strong> • Configure como os novos agendamentos serão atribuídos à equipe comercial.
                   </p>
                 </div>
@@ -3263,7 +3236,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                   padding: '18px',
                   cursor: 'pointer',
                   background: closerDistributionMode === 'round_robin' ? 'rgba(139, 92, 246, 0.04)' : '#FFFFFF',
-                  transition: 'all 0.15s ease',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                   boxShadow: closerDistributionMode === 'round_robin' ? '0 4px 12px rgba(139, 92, 246, 0.12)' : 'none',
                   display: 'flex',
                   flexDirection: 'column',
@@ -3291,7 +3264,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                     )}
                   </div>
                 </div>
-                <p style={{ margin: 0, fontSize: '0.78rem', color: '#64748B', lineHeight: 1.45 }}>
+                <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--adm-text-muted)', lineHeight: 1.45 }}>
                   Distribui os agendamentos de forma equilibrada e rotativa entre os especialistas selecionados. Se um lead já possui histórico de atendimento, seu <strong>especialista fixo</strong> é mantido.
                 </p>
               </div>
@@ -3305,7 +3278,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                   padding: '18px',
                   cursor: 'pointer',
                   background: closerDistributionMode === 'manual' ? 'rgba(139, 92, 246, 0.04)' : '#FFFFFF',
-                  transition: 'all 0.15s ease',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                   boxShadow: closerDistributionMode === 'manual' ? '0 4px 12px rgba(139, 92, 246, 0.12)' : 'none',
                   display: 'flex',
                   flexDirection: 'column',
@@ -3333,7 +3306,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                     )}
                   </div>
                 </div>
-                <p style={{ margin: 0, fontSize: '0.78rem', color: '#64748B', lineHeight: 1.45 }}>
+                <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--adm-text-muted)', lineHeight: 1.45 }}>
                   O especialista responsável é escolhido manualmente por quem agenda, em cada novo agendamento, sem sorteio rotativo prévio.
                 </p>
               </div>
@@ -3353,10 +3326,10 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                 <Send size={16} color={closerAutoNotify ? '#10B981' : '#64748B'} />
                 <div>
-                  <div style={{ fontSize: '0.84rem', fontWeight: 800, color: '#0F172A' }}>
+                  <div style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
                     Aviso automático ao especialista
                   </div>
-                  <div style={{ fontSize: '0.73rem', color: '#64748B' }}>
+                  <div style={{ fontSize: '0.73rem', color: 'var(--adm-text-muted)' }}>
                     Dispara automaticamente um resumo do agendamento via WhatsApp para o telefone do especialista atribuído.
                   </div>
                 </div>
@@ -3382,10 +3355,10 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
 
             {/* Gerenciamento da Lista de Closers Habilitados / Ordem de Entrega */}
             {(closerDistributionMode === 'round_robin' || closerDistributionMode === 'manual') && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', padding: '16px', borderRadius: '12px', background: '#F8FAFC', border: '1px solid #E2E8F0' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', padding: '16px', borderRadius: '12px', background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <span style={{ fontSize: '0.86rem', fontWeight: 800, color: '#0F172A' }}>
+                    <span style={{ fontSize: '0.86rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
                       {closerDistributionMode === 'round_robin'
                         ? `Ordem da Fila de Entrega (${closerIds.length} ${closerIds.length === 1 ? 'posição' : 'posições'})`
                         : `Closers Habilitados para Seleção Manual (${closerIds.length} selecionado(s))`}
@@ -3399,9 +3372,9 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                           display: 'inline-flex',
                           alignItems: 'center',
                           gap: '4px',
-                          background: '#FFFFFF',
-                          border: '1px solid #CBD5E1',
-                          color: '#475569',
+                          background: 'var(--adm-bg-card)',
+                          border: '1px solid var(--adm-border)',
+                          color: 'var(--adm-text-body)',
                           borderRadius: '6px',
                           padding: '3px 8px',
                           fontSize: '0.70rem',
@@ -3466,8 +3439,8 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                         top: 'calc(100% + 6px)',
                         right: 0,
                         width: '290px',
-                        background: '#FFFFFF',
-                        border: '1px solid #CBD5E1',
+                        background: 'var(--adm-bg-card)',
+                        border: '1px solid var(--adm-border)',
                         borderRadius: '10px',
                         boxShadow: '0 12px 30px rgba(15,23,42,0.18)',
                         zIndex: 50,
@@ -3488,9 +3461,9 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                               width: '100%',
                               padding: '6px 8px 6px 26px',
                               borderRadius: '6px',
-                              border: '1px solid #E2E8F0',
+                              border: '1px solid var(--adm-border)',
                               fontSize: '0.76rem',
-                              color: '#0F172A',
+                              color: 'var(--adm-text-title)',
                               outline: 'none',
                               boxSizing: 'border-box',
                             }}
@@ -3519,7 +3492,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                                   textAlign: 'left',
                                   width: '100%',
                                 }}
-                                onMouseEnter={(e) => (e.currentTarget.style.background = '#F1F5F9')}
+                                onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--adm-bg-input)')}
                                 onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                               >
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
@@ -3527,9 +3500,9 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                                     {c.avatarUrl ? <img src={c.avatarUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : c.name.slice(0, 2).toUpperCase()}
                                   </div>
                                   <div style={{ minWidth: 0 }}>
-                                    <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#0F172A', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.name}</div>
+                                    <div style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--adm-text-title)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.name}</div>
                                     {getCollaboratorJobTitle(c) && (
-                                      <div style={{ fontSize: '0.64rem', color: '#64748B' }}>{getCollaboratorJobTitle(c)}</div>
+                                      <div style={{ fontSize: '0.64rem', color: 'var(--adm-text-muted)' }}>{getCollaboratorJobTitle(c)}</div>
                                     )}
                                   </div>
                                 </div>
@@ -3537,7 +3510,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                               </button>
                             ))}
                           {availableClosers.length === 0 && (
-                            <div style={{ padding: '12px', textAlign: 'center', fontSize: '0.74rem', color: '#64748B' }}>
+                            <div style={{ padding: '12px', textAlign: 'center', fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>
                               Nenhum especialista elegível encontrado nesta unidade.
                             </div>
                           )}
@@ -3550,7 +3523,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                 {/* Lista Ordenada Numerada (#1, #2, #3...) Idêntica ao Split do Funil */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '280px', overflowY: 'auto' }}>
                   {closerIds.length === 0 ? (
-                    <div style={{ padding: '18px', textAlign: 'center', color: '#64748B', fontSize: '0.78rem', background: '#FFFFFF', borderRadius: '8px', border: '1px dashed #CBD5E1' }}>
+                    <div style={{ padding: '18px', textAlign: 'center', color: 'var(--adm-text-muted)', fontSize: '0.78rem', background: 'var(--adm-bg-card)', borderRadius: '8px', border: '1px dashed var(--adm-border)' }}>
                       Nenhum especialista na lista de ordem. Clique em <strong>"+ Adicionar especialista"</strong> para montar a sequência do rodízio (ou clique abaixo para preencher com todos da unidade).
                       <div style={{ marginTop: '10px' }}>
                         <button
@@ -3593,12 +3566,12 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                             <span style={{ fontSize: '0.74rem', fontWeight: 900, color: isNextInLine ? '#7C3AED' : '#10B981', minWidth: '24px' }}>
                               #{idx + 1}
                             </span>
-                            <div style={{ width: '28px', height: '28px', borderRadius: '50%', overflow: 'hidden', background: '#F1F5F9', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: '0.72rem', color: '#475569', flexShrink: 0 }}>
+                            <div style={{ width: '28px', height: '28px', borderRadius: '50%', overflow: 'hidden', background: 'var(--adm-bg-input)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: '0.72rem', color: 'var(--adm-text-body)', flexShrink: 0 }}>
                               {collab?.avatarUrl ? <img src={collab.avatarUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : (collab?.name || 'C').slice(0, 2).toUpperCase()}
                             </div>
                             <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
                               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                <span style={{ fontSize: '0.80rem', fontWeight: 800, color: '#0F172A', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                <span style={{ fontSize: '0.80rem', fontWeight: 800, color: 'var(--adm-text-title)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                   {collab?.name || 'Colaborador'}
                                 </span>
                                 {isNextInLine && (
@@ -3608,7 +3581,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                                 )}
                               </div>
                               {getCollaboratorJobTitle(collab) && (
-                                <span style={{ fontSize: '0.68rem', color: '#64748B' }}>
+                                <span style={{ fontSize: '0.68rem', color: 'var(--adm-text-muted)' }}>
                                   {getCollaboratorJobTitle(collab)}
                                 </span>
                               )}
@@ -3625,7 +3598,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                                   [updated[idx - 1], updated[idx]] = [updated[idx], updated[idx - 1]];
                                   setCloserIds(updated);
                                 }}
-                                style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '6px', color: '#475569', cursor: 'pointer', padding: '4px', display: 'flex' }}
+                                style={{ background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)', borderRadius: '6px', color: 'var(--adm-text-body)', cursor: 'pointer', padding: '4px', display: 'flex' }}
                               >
                                 <ArrowUp size={12} />
                               </button>
@@ -3639,7 +3612,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                                   [updated[idx + 1], updated[idx]] = [updated[idx], updated[idx + 1]];
                                   setCloserIds(updated);
                                 }}
-                                style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '6px', color: '#475569', cursor: 'pointer', padding: '4px', display: 'flex' }}
+                                style={{ background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)', borderRadius: '6px', color: 'var(--adm-text-body)', cursor: 'pointer', padding: '4px', display: 'flex' }}
                               >
                                 <ArrowDown size={12} />
                               </button>
@@ -3652,7 +3625,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                                 updated.splice(idx + 1, 0, collabId);
                                 setCloserIds(updated);
                               }}
-                              style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '6px', color: '#3B82F6', cursor: 'pointer', padding: '4px', display: 'flex' }}
+                              style={{ background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)', borderRadius: '6px', color: '#3B82F6', cursor: 'pointer', padding: '4px', display: 'flex' }}
                             >
                               <Copy size={12} />
                             </button>
@@ -3660,7 +3633,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                               type="button"
                               title="Remover da lista"
                               onClick={() => setCloserIds(prev => prev.filter((_, i) => i !== idx))}
-                              style={{ background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: '6px', color: '#EF4444', cursor: 'pointer', padding: '4px', display: 'flex' }}
+                              style={{ background: 'rgba(239, 68, 68, 0.10)', border: '1px solid #FECACA', borderRadius: '6px', color: '#EF4444', cursor: 'pointer', padding: '4px', display: 'flex' }}
                             >
                               <Trash2 size={12} />
                             </button>
@@ -3674,7 +3647,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
             )}
 
             {/* Barra de Ações */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '12px', paddingTop: '16px', borderTop: '1px solid #E2E8F0' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '12px', paddingTop: '16px', borderTop: '1px solid var(--adm-border)' }}>
               <button
                 type="button"
                 onClick={() => setActiveMode('hub')}
@@ -3682,8 +3655,8 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                   padding: '9px 18px',
                   borderRadius: '8px',
                   background: 'transparent',
-                  border: '1px solid #CBD5E1',
-                  color: '#475569',
+                  border: '1px solid var(--adm-border)',
+                  color: 'var(--adm-text-body)',
                   fontSize: '0.84rem',
                   fontWeight: 700,
                   cursor: 'pointer',
@@ -3732,7 +3705,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
           padding: '20px',
         }}>
           <div style={{
-            background: '#FFFFFF',
+            background: 'var(--adm-bg-card)',
             borderRadius: '14px',
             border: '1px solid var(--adm-border, #E2E8F0)',
             maxWidth: '520px',
@@ -3754,10 +3727,10 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                 <CheckCircle2 size={24} />
               </div>
               <div>
-                <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800, color: '#0F172A' }}>
+                <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
                   Confirmar Planejamento Recorrente
                 </h3>
-                <p style={{ margin: '2px 0 0', fontSize: '0.78rem', color: '#64748B' }}>
+                <p style={{ margin: '2px 0 0', fontSize: '0.78rem', color: 'var(--adm-text-muted)' }}>
                   Você realmente deseja atualizar a regra recorrente para as {activeType === 'visit' ? 'Visitas' : 'Degustações'} da unidade <strong>{venueName}</strong>?
                 </p>
               </div>
@@ -3775,24 +3748,24 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
               gap: '10px',
             }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.80rem' }}>
-                <span style={{ color: '#64748B' }}>Dias Ativos da Semana:</span>
-                <span style={{ fontWeight: 800, color: '#0F172A' }}>
+                <span style={{ color: 'var(--adm-text-muted)' }}>Dias Ativos da Semana:</span>
+                <span style={{ fontWeight: 800, color: 'var(--adm-text-title)' }}>
                   {currentRule.enabledDays.length > 0 
                     ? currentRule.enabledDays.map(d => DAYS_OF_WEEK.find(x => x.id === d)?.short).join(', ')
                     : 'Nenhum dia ativo'}
                 </span>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.80rem' }}>
-                <span style={{ color: '#64748B' }}>Duração por Horário:</span>
-                <span style={{ fontWeight: 800, color: '#0F172A' }}>{currentRule.durationMinutes} minutos</span>
+                <span style={{ color: 'var(--adm-text-muted)' }}>Duração por Horário:</span>
+                <span style={{ fontWeight: 800, color: 'var(--adm-text-title)' }}>{currentRule.durationMinutes} minutos</span>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.80rem' }}>
-                <span style={{ color: '#64748B' }}>Vagas Simultâneas por Slot:</span>
-                <span style={{ fontWeight: 800, color: '#0F172A' }}>{currentRule.maxConcurrentPerSlot} vaga(s)</span>
+                <span style={{ color: 'var(--adm-text-muted)' }}>Vagas Simultâneas por Slot:</span>
+                <span style={{ fontWeight: 800, color: 'var(--adm-text-title)' }}>{currentRule.maxConcurrentPerSlot} vaga(s)</span>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.80rem' }}>
-                <span style={{ color: '#64748B' }}>Limite de PAX por Família:</span>
-                <span style={{ fontWeight: 800, color: '#0F172A' }}>{currentRule.maxPaxPerSlot || 5} pessoas</span>
+                <span style={{ color: 'var(--adm-text-muted)' }}>Limite de PAX por Família:</span>
+                <span style={{ fontWeight: 800, color: 'var(--adm-text-title)' }}>{currentRule.maxPaxPerSlot || 5} pessoas</span>
               </div>
             </div>
 
@@ -3804,8 +3777,8 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                   padding: '8px 16px',
                   borderRadius: '8px',
                   background: 'transparent',
-                  border: '1px solid #CBD5E1',
-                  color: '#475569',
+                  border: '1px solid var(--adm-border)',
+                  color: 'var(--adm-text-body)',
                   fontSize: '0.82rem',
                   fontWeight: 700,
                   cursor: 'pointer',
@@ -3876,7 +3849,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
           padding: '20px',
         }}>
           <div style={{
-            background: '#FFFFFF',
+            background: 'var(--adm-bg-card)',
             borderRadius: '12px',
             border: '1px solid #EF4444',
             maxWidth: '480px',
@@ -3886,11 +3859,11 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
               <ShieldAlert size={24} color="#EF4444" />
-              <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: '#0F172A' }}>
+              <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
                 Conflito: Agendamentos Marcados na Data
               </h3>
             </div>
-            <p style={{ margin: '0 0 16px', fontSize: '0.84rem', color: '#475569', lineHeight: 1.5 }}>
+            <p style={{ margin: '0 0 16px', fontSize: '0.84rem', color: 'var(--adm-text-body)', lineHeight: 1.5 }}>
               Existem <strong>{conflictModalData.affectedTasks.length} agendamento(s)</strong> marcados para a data {conflictModalData.targetDate.split('-').reverse().join('/')}.
               Ao confirmar o bloqueio, estes agendamentos serão automaticamente cancelados e sinalizados na agenda.
             </p>
@@ -3902,8 +3875,8 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                   padding: '8px 14px',
                   borderRadius: '6px',
                   background: 'transparent',
-                  border: '1px solid #CBD5E1',
-                  color: '#475569',
+                  border: '1px solid var(--adm-border)',
+                  color: 'var(--adm-text-body)',
                   fontSize: '0.80rem',
                   fontWeight: 600,
                   cursor: 'pointer',

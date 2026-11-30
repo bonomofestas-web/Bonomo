@@ -960,7 +960,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                   cursor: 'pointer',
                   padding: 0,
                   boxShadow: `0 2px 10px ${funnelBadgeColor || '#3B82F6'}25`,
-                  transition: 'all 0.15s ease',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                   flexShrink: 0,
                 }}
                 onMouseEnter={(e) => {
@@ -1057,7 +1057,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                 alignItems: 'center',
                 gap: '6px',
                 cursor: 'pointer',
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
               onMouseEnter={(e) => {
                 e.currentTarget.style.color = 'var(--adm-text-title)';
@@ -1084,7 +1084,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                 fontWeight: 500,
                 cursor: 'pointer',
                 padding: '6px 8px',
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
               onMouseEnter={(e) => {
                 e.currentTarget.style.opacity = '1';
@@ -1138,7 +1138,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
               fontWeight: 800,
               cursor: isSavingFunnel ? 'not-allowed' : 'pointer',
               boxShadow: saveSuccessMessage ? '0 2px 10px rgba(16, 185, 129, 0.4)' : '0 2px 10px rgba(59, 130, 246, 0.35)',
-              transition: 'all 0.15s ease',
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               display: 'flex',
               alignItems: 'center',
               gap: '6px',
@@ -1280,7 +1280,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                     justifyContent: 'center',
                     gap: '6px',
                     marginTop: '2px',
-                    transition: 'all 0.15s ease'
+                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease'
                   }}
                 >
                   <Sliders size={13} />
@@ -1331,7 +1331,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                   justifyContent: 'center',
                   gap: '6px',
                   marginTop: '2px',
-                  transition: 'all 0.15s ease'
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease'
                 }}
               >
                 <Tag size={13} color="var(--adm-accent)" />
@@ -1404,7 +1404,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                   fontWeight: 700,
                   cursor: 'pointer',
                   textAlign: 'left',
-                  transition: 'all 0.15s ease',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
@@ -1451,7 +1451,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                         fontWeight: isSelected ? 800 : 500,
                         cursor: 'pointer',
                         textAlign: 'left',
-                        transition: 'all 0.15s ease',
+                        transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                       }}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0 }}>
@@ -1573,7 +1573,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                             flexDirection: 'column',
                             gap: '10px',
                             opacity: isDisabled ? 0.65 : 1,
-                            transition: 'all 0.2s ease',
+                            transition: 'background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease, transform 0.2s ease',
                           }}
                         >
                           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
@@ -1604,7 +1604,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                                 border: isDisabled ? '1px solid #10B981' : '1px solid rgba(239, 68, 68, 0.4)',
                                 background: isDisabled ? 'rgba(16, 185, 129, 0.12)' : 'rgba(239, 68, 68, 0.08)',
                                 color: isDisabled ? '#10B981' : '#EF4444',
-                                transition: 'all 0.15s ease',
+                                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                               }}
                             >
                               {isDisabled ? 'Ativar Unidade' : 'Desativar Unidade'}
@@ -1747,7 +1747,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                                           alignItems: 'center',
                                           justifyContent: 'space-between',
                                           gap: '8px',
-                                          transition: 'all 0.15s ease',
+                                          transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                                         }}
                                       >
                                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: 1 }}>
@@ -1839,7 +1839,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                                   fontSize: '0.72rem',
                                   fontWeight: 700,
                                   cursor: 'pointer',
-                                  transition: 'all 0.15s ease',
+                                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                                 }}
                               >
                                 Manual
@@ -1865,7 +1865,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                                   fontSize: '0.72rem',
                                   fontWeight: 700,
                                   cursor: 'pointer',
-                                  transition: 'all 0.15s ease',
+                                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                                 }}
                               >
                                 Rodízio
@@ -1930,7 +1930,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                                           display: 'flex',
                                           alignItems: 'center',
                                           gap: '4px',
-                                          transition: 'all 0.15s ease',
+                                          transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                                         }}
                                       >
                                         <Plus size={12} strokeWidth={2.5} />
@@ -2466,7 +2466,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                                     cursor: 'pointer',
                                     opacity: 1,
                                     padding: 0,
-                                    transition: 'all 0.15s ease',
+                                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                                   }}
                                 >
                                   {renderStageIcon(stage.icon || (isEntry ? 'inbox' : stage.isWon ? 'dollar' : stage.isLoss ? 'x-circle' : 'layers'), 13, stage.color || 'var(--adm-accent)')}
@@ -2585,7 +2585,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                               cursor: index <= 1 ? 'not-allowed' : 'pointer',
                               opacity: index <= 1 ? 0.4 : 1,
                               padding: 0,
-                              transition: 'all 0.15s ease',
+                              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                             }}
                           >
                             <ChevronLeft size={11} />
@@ -2609,7 +2609,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                               cursor: index >= displayedStages.length - 2 ? 'not-allowed' : 'pointer',
                               opacity: index >= displayedStages.length - 2 ? 0.4 : 1,
                               padding: 0,
-                              transition: 'all 0.15s ease',
+                              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                             }}
                           >
                             <ChevronRight size={11} />
@@ -2796,7 +2796,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                                     display: 'flex',
                                     alignItems: 'center',
                                     gap: '3px',
-                                    transition: 'all 0.15s ease',
+                                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                                   }}
                                 >
                                   {isThisCopied ? <Check size={10} /> : <Copy size={10} />}
@@ -2829,7 +2829,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                                       display: 'flex',
                                       alignItems: 'center',
                                       gap: '3px',
-                                      transition: 'all 0.15s ease',
+                                      transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                                     }}
                                   >
                                     <ClipboardCheck size={10} />
@@ -2860,7 +2860,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                                   alignItems: 'center',
                                   justifyContent: 'center',
                                   gap: '4px',
-                                  transition: 'all 0.12s ease',
+                                  transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
                                 }}
                               >
                                 {!isCustomAccess && <Check size={10} />}
@@ -2890,7 +2890,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                                   alignItems: 'center',
                                   justifyContent: 'center',
                                   gap: '4px',
-                                  transition: 'all 0.12s ease',
+                                  transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
                                 }}
                               >
                                 {isCustomAccess && <Check size={10} />}
@@ -3067,7 +3067,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                                           background: isAllowed ? 'rgba(59, 130, 246, 0.12)' : 'transparent',
                                           border: isAllowed ? '1px solid rgba(59, 130, 246, 0.3)' : '1px solid transparent',
                                           cursor: 'pointer',
-                                          transition: 'all 0.12s ease',
+                                          transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
                                         }}
                                         onMouseEnter={(e) => {
                                           if (!isAllowed) e.currentTarget.style.background = 'var(--adm-bg-input)';
@@ -3552,7 +3552,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                                           cursor: hasSchedule ? 'not-allowed' : 'pointer',
                                           opacity: hasSchedule ? 0.4 : 1,
                                           textAlign: 'left',
-                                          transition: 'all 0.15s ease',
+                                          transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                                         }}
                                       >
                                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -3589,7 +3589,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                                         cursor: hasMoveFunnel ? 'not-allowed' : 'pointer',
                                         opacity: hasMoveFunnel ? 0.4 : 1,
                                         textAlign: 'left',
-                                        transition: 'all 0.15s ease',
+                                        transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                                       }}
                                     >
                                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -3626,7 +3626,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                                           cursor: hasPostSale ? 'not-allowed' : 'pointer',
                                           opacity: hasPostSale ? 0.4 : 1,
                                           textAlign: 'left',
-                                          transition: 'all 0.15s ease',
+                                          transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                                         }}
                                       >
                                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -3672,7 +3672,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                           justifyContent: 'center',
                           cursor: 'pointer',
                           boxShadow: '0 2px 8px rgba(0,0,0,0.35)',
-                          transition: 'all 0.15s ease',
+                          transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                           zIndex: 35,
                         }}
                         onMouseEnter={(e) => {
@@ -4467,7 +4467,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                             alignItems: 'center',
                             justifyContent: 'center',
                             gap: '5px',
-                            transition: 'all 0.15s ease',
+                            transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                           }}
                           onMouseEnter={(e) => e.currentTarget.style.borderColor = '#D4AF37'}
                           onMouseLeave={(e) => e.currentTarget.style.borderColor = 'var(--adm-border)'}
@@ -4507,7 +4507,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                             justifyContent: 'space-between',
                             gap: '12px',
                             opacity: isHidden ? 0.65 : 1,
-                            transition: 'all 0.15s ease',
+                            transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                           }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
                               <div style={{
@@ -4549,7 +4549,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                                 alignItems: 'center',
                                 gap: '5px',
                                 flexShrink: 0,
-                                transition: 'all 0.15s ease',
+                                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                               }}
                             >
                               {isHidden ? (
@@ -4582,7 +4582,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                             justifyContent: 'space-between',
                             gap: '12px',
                             opacity: isHidden ? 0.65 : 1,
-                            transition: 'all 0.15s ease',
+                            transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                           }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
                               <div style={{
@@ -4624,7 +4624,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                                 alignItems: 'center',
                                 gap: '5px',
                                 flexShrink: 0,
-                                transition: 'all 0.15s ease',
+                                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                               }}
                             >
                               {isHidden ? (

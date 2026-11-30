@@ -229,7 +229,7 @@ export const AdminDebutanteModal: React.FC<AdminDebutanteModalProps> = ({
             justifyContent: 'center',
             color: 'var(--adm-text-muted)',
             cursor: 'pointer',
-            transition: 'all 0.15s ease',
+            transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
           }}
         >
           <X size={16} />
@@ -349,7 +349,7 @@ export const AdminDebutanteModal: React.FC<AdminDebutanteModalProps> = ({
                         display: 'flex',
                         alignItems: 'center',
                         gap: '6px',
-                        transition: 'all 0.15s ease',
+                        transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                       }}
                     >
                       <cat.icon size={16} />
@@ -529,7 +529,7 @@ export const AdminDebutanteModal: React.FC<AdminDebutanteModalProps> = ({
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '12px',
-                transition: 'all 0.2s ease',
+                transition: 'background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease, transform 0.2s ease',
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -557,7 +557,7 @@ export const AdminDebutanteModal: React.FC<AdminDebutanteModalProps> = ({
                       display: 'flex',
                       alignItems: 'center',
                       cursor: 'pointer',
-                      transition: 'all 0.2s ease',
+                      transition: 'background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease, transform 0.2s ease',
                       boxShadow: hasJourneyEnabled ? '0 0 10px rgba(16, 185, 129, 0.4)' : 'none',
                     }}
                   >

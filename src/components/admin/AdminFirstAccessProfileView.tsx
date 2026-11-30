@@ -120,11 +120,11 @@ export const AdminFirstAccessProfileView: React.FC = () => {
         setUploadSuccess(true);
         setTimeout(() => setUploadSuccess(false), 3000);
       } else {
-        throw new Error('Servidor não retornou uma URL válida do R2.');
+        throw new Error('Servidor não retornou uma URL válida.');
       }
     } catch (err: any) {
       console.error('[AdminFirstAccessProfileView] Falha no upload R2:', err);
-      setErrorMessage(err?.message || 'Falha ao enviar foto para o Cloudflare R2. Tente novamente.');
+      setErrorMessage('Falha ao enviar a foto. Tente novamente.');
       setAvatarUrl('');
     } finally {
       setIsUploadingPhoto(false);
@@ -155,7 +155,7 @@ export const AdminFirstAccessProfileView: React.FC = () => {
     }
 
     if (avatarUrl.startsWith('data:') || isUploadingPhoto) {
-      setErrorMessage('Aguarde a conclusão do envio da foto para o Cloudflare R2.');
+      setErrorMessage('Aguarde o envio da foto terminar.');
       return;
     }
 
@@ -371,7 +371,7 @@ export const AdminFirstAccessProfileView: React.FC = () => {
             border: avatarUrl ? '1.5px solid rgba(20, 169, 215, 0.45)' : '1.5px dashed rgba(255, 255, 255, 0.18)',
             borderRadius: '20px',
             padding: '24px 20px',
-            transition: 'all 0.2s ease',
+            transition: 'background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease, transform 0.2s ease',
           }}>
             <div style={{ position: 'relative' }}>
               <div style={{
@@ -385,7 +385,7 @@ export const AdminFirstAccessProfileView: React.FC = () => {
                 justifyContent: 'center',
                 overflow: 'hidden',
                 boxShadow: avatarUrl ? '0 12px 30px rgba(20, 169, 215, 0.35)' : '0 8px 20px rgba(0,0,0,0.5)',
-                transition: 'all 0.2s ease',
+                transition: 'background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease, transform 0.2s ease',
               }}>
                 {avatarUrl ? (
                   <img src={avatarUrl} alt="Foto de Perfil" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
@@ -450,7 +450,7 @@ export const AdminFirstAccessProfileView: React.FC = () => {
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '8px',
-                  transition: 'all 0.15s ease',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                 }}
               >
                 {isUploadingPhoto ? (
@@ -475,7 +475,7 @@ export const AdminFirstAccessProfileView: React.FC = () => {
                 gap: '5px',
               }}>
                 {isUploadingPhoto ? (
-                  <span>Otimizando & enviando para o Cloudflare R2...</span>
+                  <span>Enviando foto...</span>
                 ) : uploadSuccess || (avatarUrl && !avatarUrl.startsWith('data:')) ? (
                   <>
                     <Check size={14} />
@@ -611,7 +611,7 @@ export const AdminFirstAccessProfileView: React.FC = () => {
               gap: '10px',
               marginTop: '10px',
               boxShadow: isFormValid ? '0 10px 28px rgba(20, 169, 215, 0.38)' : 'none',
-              transition: 'all 0.2s ease',
+              transition: 'background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease, transform 0.2s ease',
             }}
           >
             {isLoading ? (

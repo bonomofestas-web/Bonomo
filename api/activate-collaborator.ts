@@ -87,11 +87,39 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const effectiveEmail = (collabRecord.email || cleanEmail).trim().toLowerCase();
 
+    const { data: listData } = await supabase.auth.admin.listUsers();
+    const existingAuthUser = listData?.users?.find((u: any) => u.email?.toLowerCase() === effectiveEmail);
+
+    // ── PROVA OBRIGATÓRIA: antes esta rota trocava a senha de QUALQUER conta só com o e-mail. ─────────────
+    // Aceita: (a) sessão do próprio usuário (link/código de recuperação do Supabase Auth);
+    // (c) senha atual correta (autorreparo do login); (d) conta que nunca foi ativada (primeiro acesso pelo link).
+    // NÃO aceita código da tabela password_reset_codes: ele é gerado no navegador e qualquer um pode inserir.
+    let hasProof = false;
+    const authHeader = String(req.headers.authorization || '');
+    const accessToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    if (accessToken) {
+      const { data: sessionUser } = await supabase.auth.getUser(accessToken);
+      if (sessionUser?.user?.email?.toLowerCase() === effectiveEmail) hasProof = true;
+    }
+    // O hash da senha fica em collaborator_secrets (fora do alcance do navegador). Sem texto puro.
+    const { data: secretRow, error: secretErr } = await supabase.from('collaborator_secrets').select('password_hash').eq('collaborator_id', collabRecord.id).maybeSingle();
+    // Compatível com o banco antes da migração de segurança (hash ainda em collaborators.password)
+    const legacyHash = typeof collabRecord.password === 'string' && /^\$2[aby]\$/.test(collabRecord.password);
+    const hasStoredPassword = Boolean(secretRow?.password_hash) || legacyHash || Boolean(secretErr && collabRecord.password);
+    if (!hasProof && hasStoredPassword) {
+      const { data: isMatch } = await supabase.rpc('verify_collaborator_password', { email_input: effectiveEmail, password_input: cleanPassword });
+      if (isMatch) hasProof = true;
+    }
+    if (!hasProof && !hasStoredPassword && (!existingAuthUser || !existingAuthUser.last_sign_in_at)) {
+      hasProof = true;
+    }
+    if (!hasProof) {
+      return res.status(403).json({ success: false, error: 'Não foi possível confirmar a identidade. Use o código enviado ao seu e-mail ou o link de recuperação.' });
+    }
+
     // 2. Atualiza ou cria a conta no Supabase Auth com permissão administrativa (Admin API)
     let authUpdated = false;
     try {
-      const { data: listData } = await supabase.auth.admin.listUsers();
-      const existingAuthUser = listData?.users?.find((u: any) => u.email?.toLowerCase() === effectiveEmail);
 
       if (existingAuthUser) {
         // Usuário já existe no Auth: atualiza a senha e confirma o e-mail

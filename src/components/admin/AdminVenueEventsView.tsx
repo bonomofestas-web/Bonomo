@@ -1,7 +1,6 @@
 import { DateField, Select } from '../ui';
 import { toLocalDateStr, getTodayLocalStr } from '../../utils/dateUtils';
 import React, { useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   CalendarCheck2,
@@ -39,6 +38,7 @@ import { AdminCalendarDayView } from './tasks/AdminCalendarDayView';
 
 import { VENUE_DAY_TAKEN, venueDayTakenMessage } from '../../utils/venueEventDay';
 import { eventTypeLabels } from '../../utils/roleLabels';
+import { formatEventType } from '../../utils/roleLabels';
 
 const EVENT_TYPE_OPTIONS = [
   '15 Anos / Debutante',
@@ -116,8 +116,6 @@ export const AdminVenueEventsView: React.FC = () => {
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
-  const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(() => document.getElementById('adm-header-actions'));
-  useEffect(() => { setHeaderSlot(document.getElementById('adm-header-actions')); }, []);
   const [calendarScale, setCalendarScale] = useState<'month' | 'week' | 'day'>('month');
   const [calendarDate, setCalendarDate] = useState<Date>(() => new Date());
   useEffect(() => {
@@ -252,7 +250,7 @@ export const AdminVenueEventsView: React.FC = () => {
       status: ev.status === 'completed' ? 'completed' : ev.status === 'cancelled' ? 'cancelled' : 'todo',
       priority: 'none',
       type: 'meeting',
-      customType: ev.eventType || 'Evento',
+      customType: formatEventType(ev.eventType, 'Evento'),
       createdById: ev.createdById || '',
       createdByName: ev.createdByName || '',
       assignedToIds: [],
@@ -578,76 +576,79 @@ export const AdminVenueEventsView: React.FC = () => {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', padding: '16px 20px 28px' }}>
-      {headerSlot && createPortal(
-        <>
-        {/* Botão de Planejamento de Agendamento e Regras de Disponibilidade */}
-        {(currentUser?.role === 'master' || currentUser?.role === 'admin' || (currentUser as any)?.role === 'manager' || canManageEvents) && (
-          <button
-            type="button"
-            title="Planejamento de Agendamento (Grade e Regras de Disponibilidade)"
-            aria-label="Planejamento de Agendamento"
-            onClick={() => setIsAvailabilityModalOpen(true)}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: '6px 12px',
-              borderRadius: '8px',
-              border: '1px solid rgba(255, 255, 255, 0.12)',
-              background: 'rgba(255, 255, 255, 0.05)',
-              color: 'rgba(255, 255, 255, 0.8)',
-              fontSize: '0.78rem',
-              fontWeight: 600,
-              cursor: 'pointer',
-              transition: 'all 0.15s ease',
-              flexShrink: 0,
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.background = 'rgba(255, 255, 255, 0.1)';
-              e.currentTarget.style.color = '#FFFFFF';
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.background = 'rgba(255, 255, 255, 0.05)';
-              e.currentTarget.style.color = 'rgba(255, 255, 255, 0.8)';
-            }}
-          >
-            <Settings size={14} />
-            <span>Disponibilidade</span>
-          </button>
-        )}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
+            <div>
+              <h1 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Agenda de Eventos</h1>
+              <p style={{ margin: '2px 0 0', fontSize: '0.78rem', color: 'var(--adm-text-muted)' }}>Calendário de festas, disponibilidade e reservas por unidade.</p>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              {/* Botão de Planejamento de Agendamento e Regras de Disponibilidade */}
+              {(currentUser?.role === 'master' || currentUser?.role === 'admin' || (currentUser as any)?.role === 'manager' || canManageEvents) && (
+                <button
+                  type="button"
+                  title="Planejamento de Agendamento (Grade e Regras de Disponibilidade)"
+                  aria-label="Planejamento de Agendamento"
+                  onClick={() => setIsAvailabilityModalOpen(true)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    padding: '6px 12px',
+                    borderRadius: '8px',
+                    border: '1px solid var(--adm-border)',
+                    background: 'var(--adm-bg-card)',
+                    color: 'var(--adm-text-title)',
+                    fontSize: '0.78rem',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
+                    flexShrink: 0,
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.background = 'var(--adm-bg-card-hover, var(--adm-bg-input))';
+                    e.currentTarget.style.borderColor = 'var(--adm-accent)';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.background = 'var(--adm-bg-card)';
+                    e.currentTarget.style.borderColor = 'var(--adm-border)';
+                  }}
+                >
+                  <Settings size={14} />
+                  <span>Disponibilidade</span>
+                </button>
+              )}
 
-        <div style={{ display: 'inline-flex', padding: '3px', borderRadius: '10px', background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.12)' }}>
-          {([['month', 'Mês', CalendarIcon], ['week', 'Semana', LayoutGrid], ['day', 'Dia', Clock], ['list', 'Lista', ListIcon]] as const).map(([mode, label, Icon]) => {
-            const active = mode === 'list' ? viewMode === 'list' : viewMode === 'calendar' && calendarScale === mode;
-            return (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => { if (mode === 'list') { setViewMode('list'); } else { setViewMode('calendar'); setCalendarScale(mode); } setDrawerOpen(false); }}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '5px 12px', borderRadius: '8px', border: 'none', background: active ? '#FFFFFF' : 'transparent', color: active ? '#2563EB' : 'rgba(255,255,255,0.72)', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer' }}
-                title={label}
-                aria-label={label}
-              >
-                <Icon size={14} /> {wideHeader && <span>{label}</span>}
-              </button>
-            );
-          })}
-        </div>
+              <div style={{ display: 'inline-flex', padding: '3px', borderRadius: '10px', background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)' }}>
+                {([['month', 'Mês', CalendarIcon], ['week', 'Semana', LayoutGrid], ['day', 'Dia', Clock], ['list', 'Lista', ListIcon]] as const).map(([mode, label, Icon]) => {
+                  const active = mode === 'list' ? viewMode === 'list' : viewMode === 'calendar' && calendarScale === mode;
+                  return (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => { if (mode === 'list') { setViewMode('list'); } else { setViewMode('calendar'); setCalendarScale(mode); } setDrawerOpen(false); }}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '5px 12px', borderRadius: '8px', border: 'none', background: active ? 'var(--adm-bg-card)' : 'transparent', color: active ? 'var(--adm-accent)' : 'var(--adm-text-muted)', boxShadow: active ? 'var(--adm-shadow)' : 'none', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer' }}
+                      title={label}
+                      aria-label={label}
+                    >
+                      <Icon size={14} /> {wideHeader && <span>{label}</span>}
+                    </button>
+                  );
+                })}
+              </div>
 
-        {canManageEvents && (
-          <button
-            type="button"
-            onClick={() => openCreateModal(selectedDate)}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 14px', borderRadius: '10px', border: 'none', background: 'linear-gradient(135deg, #2563EB, #1D4ED8)', color: '#FFFFFF', fontSize: '0.80rem', fontWeight: 700, cursor: 'pointer', boxShadow: '0 4px 12px rgba(37, 99, 235, 0.25)', whiteSpace: 'nowrap' }}
-          >
-            <Plus size={15} /> Novo Evento
-          </button>
-        )}
-        </>,
-        headerSlot
-      )}
+              {canManageEvents && (
+                <button
+                  type="button"
+                  onClick={() => openCreateModal(selectedDate)}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 14px', borderRadius: '10px', border: 'none', background: 'linear-gradient(135deg, #2563EB, #1D4ED8)', color: '#FFFFFF', fontSize: '0.80rem', fontWeight: 700, cursor: 'pointer', boxShadow: '0 4px 12px rgba(37, 99, 235, 0.25)', whiteSpace: 'nowrap' }}
+                >
+                  <Plus size={15} /> Novo Evento
+                </button>
+              )}
+          </div>
+        </div >
 
-      {/* Aviso de Somente Leitura para Comercial */}
+      {/* Aviso de Somente Leitura para Comercial */ }
       {!canManageEvents && (
         <div
           style={{
@@ -798,224 +799,224 @@ export const AdminVenueEventsView: React.FC = () => {
 
           {/* Gaveta lateral do dia selecionado */}
           <AnimatePresence>
-          {drawerOpen && (
-          <motion.aside
-            key="day-drawer"
-            initial={{ x: 40, opacity: 0 }}
-            animate={{ x: 0, opacity: 1 }}
-            exit={{ x: 40, opacity: 0 }}
-            transition={{ duration: 0.18, ease: 'easeOut' }}
-            style={{
-              position: 'fixed',
-              top: '64px',
-              right: 0,
-              bottom: 0,
-              width: 'min(400px, 100vw)',
-              zIndex: 60,
-              overflowY: 'auto',
-              padding: '16px',
-              background: 'var(--adm-bg-surface, #FFFFFF)',
-              borderLeft: '1px solid var(--adm-border, #E2E8F0)',
-              boxShadow: '-12px 0 32px rgba(15, 23, 42, 0.12)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '12px',
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-              <div>
-                <div style={{ fontSize: '0.70rem', fontWeight: 700, color: 'var(--adm-text-muted, #64748B)', textTransform: 'uppercase' }}>
-                  {new Date(selectedDate + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long' })}
-                </div>
-                <div style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--adm-text-title, #0F172A)' }}>
-                  {formatDateBr(selectedDate)}
-                </div>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                {canManageEvents && (
-                  <button type="button" onClick={() => openCreateModal(selectedDate)} style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '7px 12px', borderRadius: '8px', border: 'none', background: '#2563EB', color: '#FFFFFF', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}>
-                    <Plus size={14} /> Neste dia
-                  </button>
-                )}
-                <button type="button" aria-label="Fechar" onClick={() => setDrawerOpen(false)} style={{ ...navBtnStyle, padding: '6px' }}><X size={16} /></button>
-              </div>
-            </div>
-
-            {selectedDayEvents.length === 0 ? (
-              <div
+            {drawerOpen && (
+              <motion.aside
+                key="day-drawer"
+                initial={{ x: 40, opacity: 0 }}
+                animate={{ x: 0, opacity: 1 }}
+                exit={{ x: 40, opacity: 0 }}
+                transition={{ duration: 0.18, ease: 'easeOut' }}
                 style={{
-                  padding: '28px 16px',
-                  textAlign: 'center',
-                  borderRadius: '10px',
-                  border: '1px dashed var(--adm-border, #CBD5E1)',
-                  color: 'var(--adm-text-muted, #64748B)',
-                  fontSize: '0.78rem',
+                  position: 'fixed',
+                  top: '64px',
+                  right: 0,
+                  bottom: 0,
+                  width: 'min(400px, 100vw)',
+                  zIndex: 60,
+                  overflowY: 'auto',
+                  padding: '16px',
+                  background: 'var(--adm-bg-surface, #FFFFFF)',
+                  borderLeft: '1px solid var(--adm-border, #E2E8F0)',
+                  boxShadow: '-12px 0 32px rgba(15, 23, 42, 0.12)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '12px',
                 }}
               >
-                Nenhum evento ou trava registrada nesta data.
-              </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                {selectedDayEvents.map(ev => {
-                  const meta = STATUS_META[ev.status] || STATUS_META.scheduled;
-                  const venueName = scopedVenues.find(v => v.id === ev.venueId)?.name || ev.venueName || 'Unidade';
-                  const isLocked = ev.blocksVenueDay !== false && ev.status !== 'cancelled';
-
-                  return (
-                    <div
-                      key={ev.id}
-                      style={{
-                        padding: '12px',
-                        borderRadius: '10px',
-                        background: 'var(--adm-bg-muted, #F8FAFC)',
-                        border: '1px solid var(--adm-border, #E2E8F0)',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '7px',
-                      }}
-                    >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
-                        <div>
-                          <div style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--adm-text-title, #0F172A)' }}>
-                            {ev.title}
-                          </div>
-                          <div style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--adm-text-muted, #64748B)' }}>
-                            {venueName} {ev.eventType ? `• ${ev.eventType}` : ''}
-                          </div>
-                        </div>
-                        <span
-                          style={{
-                            padding: '2px 8px',
-                            borderRadius: '999px',
-                            fontSize: '0.66rem',
-                            fontWeight: 700,
-                            background: meta.bg,
-                            color: meta.color,
-                            border: `1px solid ${meta.border}`,
-                          }}
-                        >
-                          {meta.label}
-                        </span>
-                      </div>
-
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', fontSize: '0.72rem', color: 'var(--adm-text-muted, #475569)' }}>
-                        {(ev.startTime || ev.endTime) && (
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                            <Clock size={12} /> {ev.startTime || '--:--'} às {ev.endTime || '--:--'}
-                          </span>
-                        )}
-                        {ev.guestCount !== undefined && (
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                            <Users size={12} /> {ev.guestCount} convidados
-                          </span>
-                        )}
-                      </div>
-
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                        <span
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '4px',
-                            padding: '3px 8px',
-                            borderRadius: '6px',
-                            fontSize: '0.68rem',
-                            fontWeight: 700,
-                            background: isLocked ? 'rgba(220, 38, 38, 0.10)' : 'rgba(100, 116, 139, 0.10)',
-                            color: isLocked ? '#DC2626' : '#64748B',
-                          }}
-                        >
-                          {isLocked ? <Lock size={11} /> : <Unlock size={11} />}
-                          {isLocked ? 'Ocupa o dia (1 festa por dia)' : 'Cancelado'}
-                        </span>
-
-                        {ev.clientId ? (
-                          <span
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '4px',
-                              padding: '3px 8px',
-                              borderRadius: '6px',
-                              fontSize: '0.68rem',
-                              fontWeight: 700,
-                              background: 'rgba(16, 185, 129, 0.12)',
-                              color: '#059669',
-                            }}
-                          >
-                            <UserCheck size={11} /> {ev.clientName || 'Cliente vinculado'}
-                          </span>
-                        ) : (
-                          <span
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '4px',
-                              padding: '3px 8px',
-                              borderRadius: '6px',
-                              fontSize: '0.68rem',
-                              fontWeight: 700,
-                              background: 'rgba(124, 58, 237, 0.10)',
-                              color: '#7C3AED',
-                            }}
-                          >
-                            <Building2 size={11} /> Evento sem cliente vinculado
-                          </span>
-                        )}
-                      </div>
-
-                      {ev.notes && (
-                        <p style={{ margin: 0, fontSize: '0.73rem', color: 'var(--adm-text-muted, #64748B)' }}>
-                          {ev.notes}
-                        </p>
-                      )}
-
-                      {canManageEvents && (
-                        <div style={{ display: 'flex', gap: '6px', paddingTop: '4px', borderTop: '1px solid var(--adm-border, #E2E8F0)' }}>
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(ev)}
-                            style={{
-                              flex: 1,
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              gap: '5px',
-                              padding: '5px 8px',
-                              borderRadius: '7px',
-                              border: '1px solid var(--adm-border, #CBD5E1)',
-                              background: 'var(--adm-bg-surface, #FFFFFF)',
-                              color: 'var(--adm-text-title, #0F172A)',
-                              fontSize: '0.72rem',
-                              fontWeight: 700,
-                              cursor: 'pointer',
-                            }}
-                          >
-                            <Edit3 size={12} /> Editar / Vincular
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setDeletingEvent(ev)}
-                            style={{
-                              padding: '5px 9px',
-                              borderRadius: '7px',
-                              border: '1px solid rgba(239, 68, 68, 0.30)',
-                              background: 'rgba(239, 68, 68, 0.08)',
-                              color: '#DC2626',
-                              cursor: 'pointer',
-                            }}
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        </div>
-                      )}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                  <div>
+                    <div style={{ fontSize: '0.70rem', fontWeight: 700, color: 'var(--adm-text-muted, #64748B)', textTransform: 'uppercase' }}>
+                      {new Date(selectedDate + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long' })}
                     </div>
-                  );
-                })}
-              </div>
+                    <div style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--adm-text-title, #0F172A)' }}>
+                      {formatDateBr(selectedDate)}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    {canManageEvents && (
+                      <button type="button" onClick={() => openCreateModal(selectedDate)} style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '7px 12px', borderRadius: '8px', border: 'none', background: '#2563EB', color: '#FFFFFF', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}>
+                        <Plus size={14} /> Neste dia
+                      </button>
+                    )}
+                    <button type="button" aria-label="Fechar" onClick={() => setDrawerOpen(false)} style={{ ...navBtnStyle, padding: '6px' }}><X size={16} /></button>
+                  </div>
+                </div>
+
+                {selectedDayEvents.length === 0 ? (
+                  <div
+                    style={{
+                      padding: '28px 16px',
+                      textAlign: 'center',
+                      borderRadius: '10px',
+                      border: '1px dashed var(--adm-border, #CBD5E1)',
+                      color: 'var(--adm-text-muted, #64748B)',
+                      fontSize: '0.78rem',
+                    }}
+                  >
+                    Nenhum evento ou trava registrada nesta data.
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                    {selectedDayEvents.map(ev => {
+                      const meta = STATUS_META[ev.status] || STATUS_META.scheduled;
+                      const venueName = scopedVenues.find(v => v.id === ev.venueId)?.name || ev.venueName || 'Unidade';
+                      const isLocked = ev.blocksVenueDay !== false && ev.status !== 'cancelled';
+
+                      return (
+                        <div
+                          key={ev.id}
+                          style={{
+                            padding: '12px',
+                            borderRadius: '10px',
+                            background: 'var(--adm-bg-muted, #F8FAFC)',
+                            border: '1px solid var(--adm-border, #E2E8F0)',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '7px',
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
+                            <div>
+                              <div style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--adm-text-title, #0F172A)' }}>
+                                {ev.title}
+                              </div>
+                              <div style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--adm-text-muted, #64748B)' }}>
+                                {venueName} {ev.eventType ? `• ${formatEventType(ev.eventType)}` : ''}
+                              </div>
+                            </div>
+                            <span
+                              style={{
+                                padding: '2px 8px',
+                                borderRadius: '999px',
+                                fontSize: '0.66rem',
+                                fontWeight: 700,
+                                background: meta.bg,
+                                color: meta.color,
+                                border: `1px solid ${meta.border}`,
+                              }}
+                            >
+                              {meta.label}
+                            </span>
+                          </div>
+
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', fontSize: '0.72rem', color: 'var(--adm-text-muted, #475569)' }}>
+                            {(ev.startTime || ev.endTime) && (
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                <Clock size={12} /> {ev.startTime || '--:--'} às {ev.endTime || '--:--'}
+                              </span>
+                            )}
+                            {ev.guestCount !== undefined && (
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                <Users size={12} /> {ev.guestCount} convidados
+                              </span>
+                            )}
+                          </div>
+
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                            <span
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                                padding: '3px 8px',
+                                borderRadius: '6px',
+                                fontSize: '0.68rem',
+                                fontWeight: 700,
+                                background: isLocked ? 'rgba(220, 38, 38, 0.10)' : 'rgba(100, 116, 139, 0.10)',
+                                color: isLocked ? '#DC2626' : '#64748B',
+                              }}
+                            >
+                              {isLocked ? <Lock size={11} /> : <Unlock size={11} />}
+                              {isLocked ? 'Ocupa o dia (1 festa por dia)' : 'Cancelado'}
+                            </span>
+
+                            {ev.clientId ? (
+                              <span
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '4px',
+                                  padding: '3px 8px',
+                                  borderRadius: '6px',
+                                  fontSize: '0.68rem',
+                                  fontWeight: 700,
+                                  background: 'rgba(16, 185, 129, 0.12)',
+                                  color: '#059669',
+                                }}
+                              >
+                                <UserCheck size={11} /> {ev.clientName || 'Cliente vinculado'}
+                              </span>
+                            ) : (
+                              <span
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '4px',
+                                  padding: '3px 8px',
+                                  borderRadius: '6px',
+                                  fontSize: '0.68rem',
+                                  fontWeight: 700,
+                                  background: 'rgba(124, 58, 237, 0.10)',
+                                  color: '#7C3AED',
+                                }}
+                              >
+                                <Building2 size={11} /> Evento sem cliente vinculado
+                              </span>
+                            )}
+                          </div>
+
+                          {ev.notes && (
+                            <p style={{ margin: 0, fontSize: '0.73rem', color: 'var(--adm-text-muted, #64748B)' }}>
+                              {ev.notes}
+                            </p>
+                          )}
+
+                          {canManageEvents && (
+                            <div style={{ display: 'flex', gap: '6px', paddingTop: '4px', borderTop: '1px solid var(--adm-border, #E2E8F0)' }}>
+                              <button
+                                type="button"
+                                onClick={() => openEditModal(ev)}
+                                style={{
+                                  flex: 1,
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  gap: '5px',
+                                  padding: '5px 8px',
+                                  borderRadius: '7px',
+                                  border: '1px solid var(--adm-border, #CBD5E1)',
+                                  background: 'var(--adm-bg-surface, #FFFFFF)',
+                                  color: 'var(--adm-text-title, #0F172A)',
+                                  fontSize: '0.72rem',
+                                  fontWeight: 700,
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                <Edit3 size={12} /> Editar / Vincular
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setDeletingEvent(ev)}
+                                style={{
+                                  padding: '5px 9px',
+                                  borderRadius: '7px',
+                                  border: '1px solid rgba(239, 68, 68, 0.30)',
+                                  background: 'rgba(239, 68, 68, 0.08)',
+                                  color: '#DC2626',
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </motion.aside>
             )}
-          </motion.aside>
-          )}
           </AnimatePresence>
         </div>
       ) : (

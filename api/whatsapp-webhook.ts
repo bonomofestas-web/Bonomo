@@ -1,15 +1,46 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
 import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
+import { waitUntil } from '@vercel/functions';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || '';
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
+// ── Segurança da entrada ──────────────────────────────────────────────────────
+// Segredo na URL configurada nas instâncias (/api/whatsapp-webhook?k=...), aplicado por /api/uazapi-admin.
+// Transição: enquanto WHATSAPP_WEBHOOK_SECRET_ENFORCE != '1', chamada sem segredo só gera aviso no log
+// (instâncias ainda não reconfiguradas não perdem mensagem). Depois de reconfigurar, ligar o ENFORCE.
+const WEBHOOK_SECRET = (process.env.WHATSAPP_WEBHOOK_SECRET || '').trim();
+const ENFORCE_SECRET = process.env.WHATSAPP_WEBHOOK_SECRET_ENFORCE === '1';
+const CRON_SECRET = (process.env.CRON_SECRET || '').trim();
+/** Servidor da UAZAPI: sempre da configuração do F5, nunca do payload (evita SSRF e vazamento do token). */
+const UAZAPI_BASE_URL = String(process.env.UAZAPI_SERVER_URL || process.env.VITE_UAZAPI_SERVER_URL || 'https://f5system.uazapi.com').trim().replace(/\/$/, '');
+/** Valores que entram em filtros .or() do PostgREST: só caracteres seguros (vírgula/parênteses quebrariam o filtro). */
+const TOKEN_RE = /^[A-Za-z0-9_-]{8,128}$/;
+const MESSAGE_ID_RE = /^[A-Za-z0-9:_.@-]{4,200}$/;
+const safeToken = (v: unknown): string => {
+  const t = String(v ?? '').trim();
+  return TOKEN_RE.test(t) ? t : '';
+};
+const safeMessageId = (v: unknown): string | undefined => {
+  const t = String(v ?? '').trim();
+  return t && MESSAGE_ID_RE.test(t) ? t : undefined;
+};
+const maskToken = (t?: string) => (t ? `***${String(t).slice(-4)}` : 'ausente');
+function safeEqual(a: string, b: string): boolean {
+  if (!a || !b || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
 // ── Política de armazenamento de mídia (R2 Free: 10 GB) ───────────────────────
 // Mantenha em sincronia com src/utils/mediaStoragePolicy.ts (funções serverless não importam de src/).
 const MB = 1024 * 1024;
+/** Bucket do Supabase Storage usado quando o R2 falha (ver migração 20261129160000_media_fallback_bucket.sql). */
+const MEDIA_FALLBACK_BUCKET = 'media-fallback';
 const AUTO_UPLOAD_MAX_BYTES: Record<string, number> = { image: 100 * MB, video: 200 * MB, audio: 100 * MB, document: 100 * MB, other: 100 * MB };
 const MIME_EXT: Record<string, string> = {
   'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif',
@@ -68,8 +99,9 @@ async function handleWebhookMedia(ctx: WebhookMediaContext): Promise<void> {
     if (!ready) {
       failureReason = ctx.ingestNow ? 'config' : 'history_pending';
     } else {
+      // Roda depois da resposta (fila de mídia): tempo por arquivo, não mais 7 s para tudo dentro da requisição
       const abort = new AbortController();
-      const timer = setTimeout(() => abort.abort(), 7000);
+      const timer = setTimeout(() => abort.abort(), 90_000);
       try {
         let fileURL = '';
         for (const id of ctx.messageIds) {
@@ -119,13 +151,24 @@ async function handleWebhookMedia(ctx: WebhookMediaContext): Promise<void> {
                 endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
                 credentials: { accessKeyId, secretAccessKey },
               });
-              await s3.send(new PutObjectCommand({
-                Bucket: bucketName,
-                Key: r2Key,
-                Body: buf,
-                ContentType: mimetype || 'application/octet-stream',
-              }));
-              finalUrl = `${publicUrl}/${r2Key}`;
+              try {
+                await s3.send(new PutObjectCommand({
+                  Bucket: bucketName,
+                  Key: r2Key,
+                  Body: buf,
+                  ContentType: mimetype || 'application/octet-stream',
+                }));
+                finalUrl = `${publicUrl}/${r2Key}`;
+              } catch (r2Err: any) {
+                // Reserva: R2 fora do ar ou cheio → Supabase Storage (bucket media-fallback). Sem r2_key: a limpeza do R2 não toca.
+                console.warn('[Webhook][media] R2 falhou, usando Supabase Storage:', r2Err?.message || r2Err);
+                const fbKey = r2Key;
+                const { error: fbErr } = await supabase.storage.from(MEDIA_FALLBACK_BUCKET)
+                  .upload(fbKey, buf, { contentType: mimetype || 'application/octet-stream', upsert: true });
+                if (fbErr) throw r2Err;
+                finalUrl = supabase.storage.from(MEDIA_FALLBACK_BUCKET).getPublicUrl(fbKey).data.publicUrl;
+                r2Key = undefined;
+              }
               status = 'stored';
             }
           }
@@ -191,14 +234,28 @@ async function handleWebhookMedia(ctx: WebhookMediaContext): Promise<void> {
   }
 }
 
+/** Mesma regra de public.phone_match_key: sem DDI 55 e sem o 9 extra → DDD + 8 dígitos ('' se não for número BR). */
+function phoneMatchKey(p?: string): string {
+  let d = String(p || '').replace(/\D/g, '');
+  if ((d.length === 12 || d.length === 13) && d.startsWith('55')) d = d.slice(2);
+  if (d.length === 11 && d[2] === '9') d = d.slice(0, 2) + d.slice(3);
+  return d.length === 10 ? d : '';
+}
+
+/** A busca por "últimos 8 dígitos" traz números de outro DDD; aqui confirma o número inteiro quando dá para comparar. */
+function isSamePhoneCandidate(candidatePhone: string | undefined, searchPhone: string): boolean {
+  const a = phoneMatchKey(candidatePhone);
+  const b = phoneMatchKey(searchPhone);
+  return a && b ? a === b : true;
+}
+
 function isLidIdentifier(id?: string): boolean {
   if (!id) return false;
   if (typeof id === 'string' && id.includes('@lid')) return true;
   const digits = String(id).replace(/\D/g, '');
   if (!digits) return false;
-  if (digits.length >= 14) return true;
-  if (digits.length >= 12 && !digits.startsWith('55')) return true;
-  return false;
+  // Mesma regra de src/utils/phoneFormatter.ts: @lid ou 14+ dígitos (número estrangeiro de 11 a 13 dígitos não é LID)
+  return digits.length >= 14;
 }
 
 function extractRealWhatsAppPhone(msg: any, payload?: any): string {
@@ -296,6 +353,148 @@ function lastMessagePreview(text: string, mediaUrl?: string, mediaType?: string)
   return `${prefix} ${base}`.trim().slice(0, 200);
 }
 
+/**
+ * Mensagem no número do Financeiro: grava no lead (ou cliente) mais recente do MESMO Master com o mesmo telefone.
+ * Nunca cria lead. Duplicata (mesma origem + messageId) é barrada pelo índice único.
+ */
+async function recordFinanceMessage(ctx: {
+  source: any; msg: any; isFromMe: boolean; isHistory: boolean; text: string; mediaUrl?: string; mediaType: string;
+  senderName: string; cleanPhone: string; waMessageId?: string; isForwarded: boolean;
+}): Promise<void> {
+  const digits = String(ctx.cleanPhone || '').replace(/\D/g, '');
+  if (digits.length < 10 || isLidIdentifier(digits)) return;
+  let masterId: string | null = ctx.source?.master_id || null;
+  if (!masterId && ctx.source?.venue_id) {
+    const { data: v } = await supabase.from('venues').select('master_id').eq('id', ctx.source.venue_id).maybeSingle();
+    masterId = v?.master_id || null;
+  }
+  if (!masterId) return;
+  const last8 = digits.slice(-8);
+
+  const { data: leadRows } = await supabase
+    .from('leads')
+    .select('id, phone, master_id, last_message_at')
+    .eq('master_id', masterId)
+    .ilike('phone', `%${last8}%`)
+    .order('last_interaction_at', { ascending: false, nullsFirst: false })
+    .limit(20);
+  const lead = (leadRows || []).find((l: any) => isSamePhoneCandidate(l.phone, digits)) || null;
+  let client: any = null;
+  if (!lead) {
+    const { data: clientRows } = await supabase
+      .from('clients')
+      .select('id, payer_phone, master_id')
+      .eq('master_id', masterId)
+      .ilike('payer_phone', `%${last8}%`)
+      .order('updated_at', { ascending: false })
+      .limit(20);
+    client = (clientRows || []).find((c: any) => isSamePhoneCandidate(c.payer_phone, digits)) || null;
+  }
+  const targetId: string | null = lead?.id || client?.id || null;
+  if (!targetId) {
+    console.log(`[Webhook][financeiro] ${digits.slice(0, 4)}*** não é lead/cliente do Master: conversa não registrada.`);
+    return;
+  }
+
+  const rawTs = Number(ctx.msg?.messageTimestamp || ctx.msg?.timestamp || 0);
+  const tsMs = rawTs > 0 ? (rawTs > 1e11 ? rawTs : rawTs * 1000) : 0;
+  const iso = tsMs > 0 && tsMs <= Date.now() + 5 * 60 * 1000 ? new Date(tsMs).toISOString() : new Date().toISOString();
+  let stored = String(ctx.text || '').trim();
+  if (ctx.mediaUrl && !stored.startsWith('[media:')) stored = `[media:${ctx.mediaUrl}|${ctx.mediaType !== 'text' ? ctx.mediaType : 'document'}] ${stored}`.trim();
+
+  const { error } = await supabase.from('lead_activities').insert([{
+    id: crypto.randomUUID(),
+    lead_id: targetId,
+    timestamp: iso,
+    type: 'contact',
+    title: ctx.isFromMe ? 'Mensagem enviada pelo Financeiro (Celular/Web)' : 'Mensagem recebida no Financeiro',
+    text: stored || 'Mensagem',
+    author_name: ctx.isFromMe ? 'WhatsApp App / Web' : (ctx.senderName || 'Cliente (WhatsApp)'),
+    author_id: null,
+    author_avatar_url: ctx.isFromMe ? 'whatsapp_brand' : '',
+    status: ctx.isFromMe ? 'sent' : 'delivered',
+    metadata: {
+      messageId: ctx.waMessageId || undefined,
+      senderSourceId: ctx.source?.id,
+      senderSourceName: ctx.source?.name,
+      sourceRole: 'financeiro',
+      fromPhone: digits,
+      ...(ctx.isForwarded ? { isForwarded: true } : {}),
+    },
+  }]);
+  if (error) {
+    if (error.code !== '23505') console.error('[Webhook][financeiro] erro ao gravar mensagem:', error.message);
+    return;
+  }
+  if (ctx.isHistory) return;
+  if (lead) {
+    if (new Date(iso).getTime() >= (new Date(lead.last_message_at || 0).getTime() || 0)) {
+      await supabase.from('leads').update({
+        last_interaction_at: iso,
+        last_message_at: iso,
+        last_message_direction: ctx.isFromMe ? 'outgoing' : 'incoming',
+        last_message_text: lastMessagePreview(ctx.text, ctx.mediaUrl, ctx.mediaType) || null,
+        updated_at: new Date().toISOString(),
+        // Resposta nossa (sistema, celular ou WhatsApp Web) = tudo antes dela foi visto
+        ...(ctx.isFromMe ? { unread_count: 0 } : {}),
+      }).eq('id', lead.id);
+    }
+    if (!ctx.isFromMe) await supabase.rpc('wa_increment_unread', { p_lead: lead.id, p_by: 1 });
+  } else {
+    await supabase.from('clients').update({ updated_at: new Date().toISOString() }).eq('id', client.id);
+  }
+}
+
+// ── Recibos (messages_update): entregue/lido/falha, sem nunca regredir ─────────────────────
+const RECEIPT_RANK: Record<string, number> = { pending: 0, sending: 0, sent: 1, delivered: 2, read: 3 };
+function receiptStatusOf(raw: unknown): 'sent' | 'delivered' | 'read' | 'failed' | null {
+  const v = String(raw ?? '').toLowerCase().trim();
+  if (!v) return null;
+  if (['read', 'readself', 'played', 'viewed', '4', '5', 'read_ack'].includes(v) || v.includes('read') || v.includes('play')) return 'read';
+  if (['delivered', 'delivery', 'delivery_ack', '3', 'received'].includes(v) || v.includes('deliver')) return 'delivered';
+  if (['sent', 'server', 'server_ack', '2'].includes(v)) return 'sent';
+  if (['failed', 'error', 'expired', 'canceled', 'cancelled'].includes(v)) return 'failed';
+  return null;
+}
+
+/** Atualiza o status das mensagens citadas no recibo. Ids saneados (entram em filtro). */
+async function applyReceipts(payload: any): Promise<number> {
+  const items: any[] = ([] as any[]).concat(
+    Array.isArray(payload?.messages) ? payload.messages : [],
+    Array.isArray(payload?.data) ? payload.data : [],
+    Array.isArray(payload?.updates) ? payload.updates : [],
+    payload?.message && !Array.isArray(payload.message) ? [payload.message] : [],
+    payload?.data && !Array.isArray(payload.data) ? [payload.data] : [],
+  );
+  if (items.length === 0) items.push(payload);
+  let changed = 0;
+  for (const it of items) {
+    const status = receiptStatusOf(it?.status ?? it?.state ?? it?.Type ?? it?.type ?? it?.update?.status ?? payload?.status ?? payload?.state);
+    if (!status) continue;
+    const ids = ([] as unknown[]).concat(
+      it?.messageid, it?.messageId, it?.id, it?.key?.id,
+      Array.isArray(it?.MessageIDs) ? it.MessageIDs : [], Array.isArray(it?.messageIds) ? it.messageIds : [],
+    ).map(safeMessageId).filter(Boolean) as string[];
+    for (const id of Array.from(new Set(ids.flatMap(x => [x, x.includes(':') ? x.split(':').pop() as string : x])))) {
+      const { data: rows } = await supabase
+        .from('lead_activities')
+        .select('id, status')
+        .or(`metadata->>messageId.eq.${id},metadata->>message_id.eq.${id}`)
+        .limit(5);
+      for (const r of rows || []) {
+        const cur = String(r.status || 'sent');
+        const upgrade = status === 'failed'
+          ? (cur === 'sent' || cur === 'pending' || cur === 'sending')
+          : (RECEIPT_RANK[status] ?? 0) > (RECEIPT_RANK[cur] ?? (cur === 'failed' ? -1 : 0));
+        if (!upgrade) continue;
+        const { error } = await supabase.from('lead_activities').update({ status }).eq('id', r.id);
+        if (!error) changed++;
+      }
+    }
+  }
+  return changed;
+}
+
 // ── Pausa geral de mensagens (chave remota `whatsapp_messaging` em system_feature_flags) ──
 // Cache curto em memoria para nao consultar o banco a cada evento (cota do Supabase).
 let pauseCache = { paused: false, at: 0 };
@@ -333,6 +532,31 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: 'Método não permitido. Use POST.' });
   }
 
+  // Chamada interna do reprocessamento (/api/whatsapp-replay): credencial própria (CRON_SECRET).
+  const isInternalReplay = Boolean(CRON_SECRET) && safeEqual(String(req.headers['x-f5-internal'] || ''), CRON_SECRET);
+
+  // Segredo do webhook (ver WEBHOOK_SECRET acima)
+  if (WEBHOOK_SECRET && !isInternalReplay) {
+    const provided = String((req.query as any)?.k || '');
+    if (!safeEqual(provided, WEBHOOK_SECRET)) {
+      if (ENFORCE_SECRET) return res.status(401).json({ error: 'Não autorizado.' });
+      console.warn('[UAZAPI Webhook] Chamada sem o segredo do webhook (instância ainda não reconfigurada?).');
+    }
+  }
+
+  // Caixa de entrada (whatsapp_inbox): id do registro bruto deste evento, para marcar done/error ao final.
+  // No reprocessamento (/api/whatsapp-replay) o id vem no header e nenhum registro novo é criado (só vale na chamada interna).
+  let inboxId: string | null = isInternalReplay ? ((req.headers['x-f5-inbox-id'] as string) || null) : null;
+  let inboxMasterId: string | null = null;
+  // Mídias para baixar e salvar no R2 DEPOIS de responder (a UAZAPI não reenvia evento que demora/falha)
+  const mediaJobs: Array<() => Promise<void>> = [];
+  const runMediaJobs = async () => {
+    for (const job of mediaJobs) {
+      try { await job(); } catch (err: any) { console.warn('[Webhook][media] falha na fila:', err?.message || err); }
+    }
+  };
+  let inboxSourceId: string | null = null;
+
   // 2. Processamento assíncrono antes de encerrar a resposta no serverless
   try {
     const payload = req.body;
@@ -341,10 +565,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     const eventType = (payload.EventType || payload.event || payload.type || '').toString().toLowerCase();
-    const instanceToken = payload.token || (req.headers['token'] as string);
+    // Token só com caracteres seguros: ele entra em filtros .or() (um valor com vírgula casaria com qualquer origem)
+    const instanceToken = safeToken(payload.token || (req.headers['token'] as string));
     const instanceName = payload.instanceName || payload.instance;
 
-    console.log(`[UAZAPI Webhook] Evento recebido: ${eventType} | Instância: ${instanceName || instanceToken?.substring(0, 8)}`);
+    console.log(`[UAZAPI Webhook] Evento recebido: ${eventType} | Instância: ${instanceName || maskToken(instanceToken)}`);
 
     // ── 1. TRATAMENTO DE STATUS DE CONEXÃO (100% REATIVO VIA PUSH - ZERO POLLING) ───
     if (
@@ -367,15 +592,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const isConnected = statusNormalized === 'connected' || statusNormalized === 'open';
       const isDisconnected = statusNormalized === 'disconnected' || statusNormalized === 'close' || statusNormalized === 'hibernated';
 
-      console.log(`[UAZAPI Webhook Connection] Token: ${instanceToken} | Status bruto: ${rawStatus} (Conectado: ${isConnected})`);
+      console.log(`[UAZAPI Webhook Connection] Token: ${maskToken(instanceToken)} | Status bruto: ${rawStatus} (Conectado: ${isConnected})`);
 
-      if (instanceToken || instanceName) {
-        let query = supabase.from('sources').select('id, configuration, status');
-        if (instanceToken) {
-          query = query.or(`whatsapp_instance_id.eq.${instanceToken},configuration->>token.eq.${instanceToken},configuration->>instanceToken.eq.${instanceToken}`);
-        } else if (instanceName) {
-          query = query.eq('name', instanceName);
-        }
+      // Só pelo token (a UAZAPI sempre envia): pelo nome, uma origem homônima de outro Master teria o status trocado.
+      if (instanceToken) {
+        const query = supabase.from('sources').select('id, configuration, status')
+          .or(`whatsapp_instance_id.eq.${instanceToken},configuration->>token.eq.${instanceToken},configuration->>instanceToken.eq.${instanceToken}`);
 
         const { data: matchedSources, error: findErr } = await query;
         if (!findErr && matchedSources && matchedSources.length > 0) {
@@ -407,7 +629,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           }
         }
       }
-      return;
+      // Responde sempre: sem resposta a função fica pendurada até o timeout e a UAZAPI reenvia o evento.
+      return res.status(200).json({ success: true, connection: true });
     }
 
     // ── PAUSA GERAL DE MENSAGENS (chave remota whatsapp_messaging) ────────────
@@ -415,6 +638,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (await isMessagingPausedServer()) {
       console.log(`[UAZAPI Webhook] Mensagens pausadas (whatsapp_messaging). Evento ${eventType} descartado.`);
       return res.status(200).json({ success: true, paused: true });
+    }
+
+    // ── 1.4 RECIBOS (entregue / lido / falha) ─────────────────────────────────
+    if (eventType === 'messages_update' || eventType === 'messages.update' || eventType === 'message_update' || eventType.includes('receipt')) {
+      const changed = await applyReceipts(payload);
+      return res.status(200).json({ success: true, receipts: changed });
     }
 
     // ── 1.5 HISTÓRICO (sincronização de pareamento / history-sync) ───────────
@@ -427,6 +656,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     // ── 2. PROCESSAMENTO DE MENSAGENS RECEBIDAS ──────────────────────────────
     if (eventType === 'messages' || eventType === 'messages.upsert' || !eventType || isHistory) {
+      // Grava o evento bruto antes de processar (histórico fica de fora: lotes grandes e reimportáveis).
+      // Falha ao gravar (ex.: tabela ainda não migrada) não impede o processamento.
+      if (!inboxId && !isHistory) {
+        const firstMsg = Array.isArray(payload.messages) ? payload.messages[0] : Array.isArray(payload.data) ? payload.data[0] : (payload.message || payload);
+        const firstMsgId = safeMessageId(firstMsg?.key?.id || firstMsg?.id || firstMsg?.messageid || payload?.messageId) || null;
+        const { data: inboxRow } = await supabase
+          .from('whatsapp_inbox')
+          .insert([{ instance_token: instanceToken || null, event_type: eventType || null, message_id: firstMsgId ? String(firstMsgId) : null, payload }])
+          .select('id')
+          .maybeSingle();
+        inboxId = inboxRow?.id || null;
+      }
+
       const messagesList = Array.isArray(payload.messages)
         ? payload.messages 
         : Array.isArray(payload.data) 
@@ -493,19 +735,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const msgType = String(msg.messageType || msg.type || payload?.messageType || '').toLowerCase();
         if (msgType.includes('image') || rawMime.startsWith('image/')) {
           mediaType = 'image';
-          text = msg.text || msg.caption || '📷 Foto';
+          text = msg.text || msg.caption || 'Foto';
         } else if (msgType.includes('video') || msgType.includes('ptv') || rawMime.startsWith('video/')) {
           mediaType = 'video';
-          text = msg.text || msg.caption || '🎥 Vídeo';
+          text = msg.text || msg.caption || 'Vídeo';
         } else if (msgType.includes('audio') || msgType.includes('myaudio') || msgType.includes('ptt') || msgType.includes('voice') || rawMime.startsWith('audio/')) {
           mediaType = 'audio';
-          text = '🎵 Mensagem de voz';
+          text = 'Mensagem de voz';
         } else if (msgType.includes('document') || rawMime.startsWith('application/') || rawMime.startsWith('text/')) {
           mediaType = 'document';
-          text = msg.fileName ? `📄 Documento: ${msg.fileName}` : (msg.text || '📄 Documento');
+          text = msg.fileName ? `Documento: ${msg.fileName}` : (msg.text || 'Documento');
         } else if (msgType.includes('sticker')) {
           mediaType = 'image';
-          text = '✨ Figurinha';
+          text = 'Figurinha';
         } else if (
           msgType.includes('contact') || msgType.includes('vcard') ||
           Boolean(msg.content?.displayName || msg.content?.vcard || msg.message?.contactMessage || msg.message?.contactsArrayMessage) ||
@@ -576,59 +818,59 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           else if (m.extendedTextMessage?.text) text = m.extendedTextMessage.text;
           else if (m.imageMessage) {
             mediaType = 'image';
-            text = m.imageMessage.caption || text || '📷 Foto';
+            text = m.imageMessage.caption || text || 'Foto';
             mediaUrl = mediaUrl || m.imageMessage.url;
           } else if (m.videoMessage) {
             mediaType = 'video';
             const isGif = m.videoMessage.gifPlayback === true;
-            text = m.videoMessage.caption || text || (isGif ? '🎬 GIF' : '🎥 Vídeo');
+            text = m.videoMessage.caption || text || (isGif ? 'GIF' : 'Vídeo');
             mediaUrl = mediaUrl || m.videoMessage.url;
           } else if (m.audioMessage) {
             mediaType = 'audio';
-            text = text || '🎵 Mensagem de voz';
+            text = text || 'Mensagem de voz';
             mediaUrl = mediaUrl || m.audioMessage.url;
           } else if (m.documentMessage) {
             mediaType = 'document';
-            text = m.documentMessage.fileName ? `📄 Documento: ${m.documentMessage.fileName}` : (text || '📄 Documento');
+            text = m.documentMessage.fileName ? `Documento: ${m.documentMessage.fileName}` : (text || 'Documento');
             mediaUrl = mediaUrl || m.documentMessage.url;
           } else if (m.stickerMessage) {
             mediaType = 'image';
-            text = text || '✨ Figurinha';
+            text = text || 'Figurinha';
             mediaUrl = mediaUrl || m.stickerMessage.url;
           } else if (m.contactMessage) {
             mediaType = 'vcard';
             const v = m.contactMessage;
             const cName = v.displayName || v.vcard?.match(/FN:(.+)/i)?.[1]?.trim() || 'Contato';
             const cPhone = v.vcard?.match(/waid=(\d+)/i)?.[1] || v.vcard?.match(/TEL[^:]*:(.+)/i)?.[1]?.replace(/\D/g, '') || '';
-            text = `👤 Contato: ${cName}${cPhone ? ` (${cPhone})` : ''}`;
+            text = `Contato: ${cName}${cPhone ? ` (${cPhone})` : ''}`;
             vcardData = { contactName: cName, contactPhone: cPhone, vcard: v.vcard };
           } else if (m.contactsArrayMessage) {
             mediaType = 'vcard';
             const first = m.contactsArrayMessage.contacts?.[0];
             const cName = first?.displayName || first?.vcard?.match(/FN:(.+)/i)?.[1]?.trim() || 'Contato';
             const cPhone = first?.vcard?.match(/waid=(\d+)/i)?.[1] || first?.vcard?.match(/TEL[^:]*:(.+)/i)?.[1]?.replace(/\D/g, '') || '';
-            text = `👤 Contato: ${cName}${cPhone ? ` (${cPhone})` : ''}`;
+            text = `Contato: ${cName}${cPhone ? ` (${cPhone})` : ''}`;
             vcardData = { contactName: cName, contactPhone: cPhone, vcard: first?.vcard };
           } else if (m.viewOnceMessage?.message) {
             const vo = m.viewOnceMessage.message;
             if (vo.imageMessage) {
               mediaType = 'image';
-              text = vo.imageMessage.caption || text || '📷 Foto';
+              text = vo.imageMessage.caption || text || 'Foto';
               mediaUrl = mediaUrl || vo.imageMessage.url;
             } else if (vo.videoMessage) {
               mediaType = 'video';
-              text = vo.videoMessage.caption || text || '🎥 Vídeo';
+              text = vo.videoMessage.caption || text || 'Vídeo';
               mediaUrl = mediaUrl || vo.videoMessage.url;
             }
           } else if (m.viewOnceMessageV2?.message) {
             const vo = m.viewOnceMessageV2.message;
             if (vo.imageMessage) {
               mediaType = 'image';
-              text = vo.imageMessage.caption || text || '📷 Foto';
+              text = vo.imageMessage.caption || text || 'Foto';
               mediaUrl = mediaUrl || vo.imageMessage.url;
             } else if (vo.videoMessage) {
               mediaType = 'video';
-              text = vo.videoMessage.caption || text || '🎥 Vídeo';
+              text = vo.videoMessage.caption || text || 'Vídeo';
               mediaUrl = mediaUrl || vo.videoMessage.url;
             }
           } else if (m.ephemeralMessage?.message) {
@@ -656,7 +898,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           const cPhone = (c.phone || c.phoneNumber || c.contactPhone || '').replace(/\D/g, '');
           if (cName || cPhone) {
             mediaType = 'vcard';
-            text = `👤 Contato: ${cName}${cPhone ? ` (${cPhone})` : ''}`;
+            text = `Contato: ${cName}${cPhone ? ` (${cPhone})` : ''}`;
             vcardData = { contactName: cName, contactPhone: cPhone, vcard: c.vcard };
           }
         }
@@ -677,11 +919,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
         // Se tiver mídia mas nenhum texto foi extraído, define rótulo descritivo
         if (!text && mediaUrl) {
-          if (mediaType === 'audio') text = '🎵 Mensagem de voz';
-          else if (mediaType === 'image') text = '📷 Foto';
-          else if (mediaType === 'video') text = '🎥 Vídeo';
-          else if (mediaType === 'document') text = '📄 Documento';
-          else text = '📎 Arquivo de mídia';
+          if (mediaType === 'audio') text = 'Mensagem de voz';
+          else if (mediaType === 'image') text = 'Foto';
+          else if (mediaType === 'video') text = 'Vídeo';
+          else if (mediaType === 'document') text = 'Documento';
+          else text = 'Arquivo de mídia';
         }
 
         if (!text && !mediaUrl) continue;
@@ -753,6 +995,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           }
         }
 
+        if (matchedSource) {
+          inboxSourceId = matchedSource.id || inboxSourceId;
+          inboxMasterId = matchedSource.master_id || inboxMasterId;
+        }
+
         // Instância sem origem cadastrada: ignora. Nunca busca nem cria lead "no sistema inteiro" (isolamento por Master).
         if (!matchedSource) {
           console.warn(`[Webhook] Mensagem de instância sem origem cadastrada (token ${candidateToken ? '***' + candidateToken.slice(-4) : 'ausente'}, instanceName "${candidateInstanceName}"). Ignorada.`);
@@ -761,16 +1008,26 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
         // DEDUPLICAÇÃO DE MENSAGEM: o mesmo wamid só é duplicata se já foi gravado POR ESTA MESMA ORIGEM/INSTÂNCIA.
         // Nunca descarta mensagem só porque o contato é lead em outro funil.
-        const waMessageId = msg.key?.id || msg.id || msg.messageid || payload?.messageId || payload?.id;
+        const waMessageId = safeMessageId(msg.key?.id || msg.id || msg.messageid || payload?.messageId || payload?.id);
         if (waMessageId) {
           const { data: dupRows } = await supabase
             .from('lead_activities')
             .select('id, lead_id, metadata')
             .or(`metadata->>messageId.eq.${waMessageId},metadata->>message_id.eq.${waMessageId}`)
             .limit(5);
-          const isDup = (dupRows || []).some((r: any) => {
+          // Duplicata: já gravada por esta mesma origem, ou gravada sem origem (ex.: enviada pelo sistema) num lead
+          // do MESMO Master da origem. Mensagem sem origem em lead de outra conta não bloqueia esta.
+          const noSrcLeadIds = (dupRows || []).filter((r: any) => !r?.metadata?.senderSourceId).map((r: any) => r.lead_id).filter(Boolean);
+          let sameTenantNoSrc = false;
+          if (noSrcLeadIds.length && matchedSource?.master_id) {
+            const { data: dupLeads } = await supabase.from('leads').select('id').in('id', noSrcLeadIds).eq('master_id', matchedSource.master_id).limit(1);
+            sameTenantNoSrc = Boolean(dupLeads?.length);
+          } else if (noSrcLeadIds.length) {
+            sameTenantNoSrc = true; // origem sem master_id (legado): mantém o comportamento anterior
+          }
+          const isDup = sameTenantNoSrc || (dupRows || []).some((r: any) => {
             const srcId = r?.metadata?.senderSourceId;
-            return !matchedSource?.id || !srcId || srcId === matchedSource.id;
+            return Boolean(matchedSource?.id && srcId && srcId === matchedSource.id);
           });
           if (isDup) {
             console.log(`[Webhook Deduplicação] Mensagem ${waMessageId} já gravada para esta origem. Ignorando duplicata.`);
@@ -781,14 +1038,27 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         // 2. Identificação do Funil Alvo da Origem (targetFunnelId)
         let targetFunnelId = matchedSource?.funnel_id;
         if (!targetFunnelId && matchedSource?.id) {
-          const { data: psFunnels } = await supabase
+          // Isolamento: só funis de pós-venda do mesmo Master da origem (funis antigos sem master_id continuam elegíveis).
+          let psQuery = supabase
             .from('commercial_funnels')
             .select('id, post_sale_channels')
             .eq('is_post_sale', true);
+          if (matchedSource?.master_id) psQuery = psQuery.or(`master_id.eq.${matchedSource.master_id},master_id.is.null`);
+          const { data: psFunnels } = await psQuery;
           const foundF = (psFunnels || []).find((f: any) =>
             Array.isArray(f.post_sale_channels) && f.post_sale_channels.some((ch: any) => ch.instanceId === matchedSource.id)
           );
           if (foundF) targetFunnelId = foundF.id;
+        }
+
+        // Número do Financeiro (sem funil por desenho): só registra a conversa de quem JÁ é lead/cliente do Master,
+        // nunca abre oportunidade. Antes caía no "sem funil" abaixo e a mensagem se perdia.
+        if (!targetFunnelId && (matchedSource?.configuration as any)?.role === 'financeiro') {
+          await recordFinanceMessage({
+            source: matchedSource, msg, isFromMe, isHistory, text, mediaUrl, mediaType, senderName,
+            cleanPhone: extractRealWhatsAppPhone(msg, payload) || cleanPhone, waMessageId, isForwarded,
+          });
+          continue;
         }
 
         if (!targetFunnelId) {
@@ -809,7 +1079,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           targetFunnelRow?.name?.toLowerCase().includes('pós-venda')
         );
 
-        const targetVenueId = matchedSource?.venue_id || targetFunnelRow?.venue_id;
+        // Isolamento: a mensagem pertence SEMPRE à unidade da origem. Sem unidade, ou com origem/unidade/funil de
+        // Masters diferentes, a mensagem é descartada (nunca cai na unidade do funil de outra conta).
+        const targetVenueId = matchedSource?.venue_id || null;
+        if (!targetVenueId) {
+          console.warn(`[Webhook][isolamento] Origem ${matchedSource.name || matchedSource.id} sem unidade. Mensagem ignorada.`);
+          continue;
+        }
+        {
+          const { data: srcVenue } = await supabase.from('venues').select('master_id').eq('id', targetVenueId).maybeSingle();
+          const venueMaster = srcVenue?.master_id || null;
+          const sourceMaster = matchedSource?.master_id || venueMaster;
+          const funnelMaster = targetFunnelRow?.master_id || null;
+          if (!venueMaster || sourceMaster !== venueMaster || (funnelMaster && funnelMaster !== venueMaster)) {
+            console.error(`[Webhook][isolamento] Origem ${matchedSource.name || matchedSource.id}: Master da origem/unidade/funil não batem (${sourceMaster} / ${venueMaster} / ${funnelMaster}). Mensagem ignorada.`);
+            continue;
+          }
+        }
 
         // Identifica o tenant (master_id e todas as unidades da rede)
         let tenantMasterId: string | null = null;
@@ -850,7 +1136,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           }
 
           if (!resolvedPhone) {
-            const uazapiUrl = payload.BaseUrl || 'https://f5system.uazapi.com';
+            const uazapiUrl = UAZAPI_BASE_URL;
             const effectiveToken = candidateToken || matchedSource?.whatsapp_instance_id || (matchedSource?.configuration as any)?.token;
             if (effectiveToken) {
               try {
@@ -888,14 +1174,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
         // 3a. Se for Funil de Pós-Venda, busca primeiro se o cliente já existe NESTE FUNIL
         if (isPostSaleTarget && last8) {
-          const { data: matchedClients } = await supabase
+          const { data: clientCandidates } = await supabase
             .from('clients')
             .select('id, name, payer_name, payer_phone, stage, venue_id, funnel_id, master_id')
             .eq('funnel_id', targetFunnelId)
             .or(`payer_phone.ilike.%${last8}%,payer_phone.ilike.%${part1}%${part2}%`)
-            .limit(1);
+            .limit(10);
+          const matchedClients = (clientCandidates || []).filter((c: any) => isSamePhoneCandidate(c.payer_phone, targetSearchPhone));
 
-          if (matchedClients && matchedClients.length > 0) {
+          if (matchedClients.length > 0) {
             existingLead = {
               id: matchedClients[0].id,
               name: matchedClients[0].payer_name || matchedClients[0].name || 'Cliente',
@@ -924,11 +1211,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             query = query.or(`custom_field_values->>whatsappLid.eq.${cleanPhone},custom_field_values->>whatsapp_lid.eq.${cleanPhone}`);
           }
 
-          const { data: matchedLeads } = await query
+          const { data: candidateLeads } = await query
             .order('last_interaction_at', { ascending: false, nullsFirst: false })
-            .limit(1);
+            .limit(10);
+          // LID vinculado vale direto; por telefone, descarta quem só bate nos 8 finais (outro DDD)
+          const matchedLeads = (candidateLeads || []).filter((l: any) => {
+            const cf = l.custom_field_values || {};
+            if (isLid && (cf.whatsappLid === cleanPhone || cf.whatsapp_lid === cleanPhone)) return true;
+            return isSamePhoneCandidate(l.phone, targetSearchPhone);
+          });
 
-          if (matchedLeads && matchedLeads.length > 0) {
+          if (matchedLeads.length > 0) {
             existingLead = matchedLeads[0];
 
             // Vincula o LID ao lead encontrado para que as próximas mensagens batam de primeira
@@ -992,7 +1285,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           }
         }
 
-        const isAudio = mediaType === 'audio' || (typeof text === 'string' && text.includes('🎵'));
+        // Rótulos sem emoji (regra do F5); mensagens antigas ainda podem ter o 🎵
+        const isAudio = mediaType === 'audio' || (typeof text === 'string' && (text.includes('🎵') || /^mensagem de voz\b/i.test(text.trim())));
 
         // SEMPRE a hora REAL da mensagem (ms ou s). So cai no instante do recebimento se a mensagem nao trouxer hora
         // valida (ou vier no futuro). Assim mensagem atrasada/reentregue nao vira "agora" e a conversa nao ganha falsa urgencia.
@@ -1007,7 +1301,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const waIdsMeta = { waId: fullWaId, shortId: shortWaId, sourceId: matchedSource?.id };
         const mediaMessageIds = [fullWaId, shortWaId, waMessageId].filter((v, i, a) => !!v && a.indexOf(v) === i) as string[];
         const hasMedia = mediaType !== 'text';
-        const mediaBaseUrl = String(payload.BaseUrl || process.env.UAZAPI_SERVER_URL || process.env.VITE_UAZAPI_SERVER_URL || '').replace(/\/$/, '');
+        const mediaBaseUrl = UAZAPI_BASE_URL;
 
         if (existingLead) {
           // Atualiza o Lead existente com a nova atividade de mensagem na tabela lead_activities
@@ -1056,7 +1350,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
                 .select('id')
                 .eq('lead_id', existingLead.id)
                 .gte('timestamp', fifteenSecsAgo)
-                .ilike('text', '%🎵%')
+                .ilike('title', '%voz%')
                 .limit(1);
 
               if (recentAudio && recentAudio.length > 0) {
@@ -1111,11 +1405,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               console.error('[Webhook] Erro ao inserir lead_activity para lead existente:', actErr);
             }
           } else if (hasMedia) {
-            await handleWebhookMedia({
+            mediaJobs.push(() => handleWebhookMedia({
               activityId, leadId: existingLead.id, masterId: existingLead.master_id || tenantMasterId, venueId: existingLead.venue_id,
               sourceId: matchedSource?.id, instanceToken, baseUrl: mediaBaseUrl, messageIds: mediaMessageIds,
               mediaType, storedText, ingestNow: !isHistory,
-            });
+            }));
           }
 
           // Histórico antigo só grava a mensagem: não mexe em não-lidas, prévia nem horário do lead
@@ -1130,15 +1424,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           if (new Date(activityIso).getTime() >= prevLastMs) {
             updatePayload.last_interaction_at = activityIso;
             updatePayload.last_message_direction = isFromMe ? 'outgoing' : 'incoming';
+            // Resposta nossa (sistema, celular ou WhatsApp Web) = tudo antes dela foi visto
+            if (isFromMe) updatePayload.unread_count = 0;
             if (previewText) {
               updatePayload.last_message_text = previewText;
               updatePayload.last_message_at = activityIso;
             }
           }
 
-          if (!isFromMe) {
-            updatePayload.unread_count = (existingLead.unread_count || 0) + 1;
-          }
 
           if (matchedSource?.id && !existingLead.source_id) {
             updatePayload.source_id = matchedSource.id;
@@ -1157,6 +1450,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               .from('leads')
               .update(updatePayload)
               .eq('id', existingLead.id);
+            // Não lidas somadas no banco (duas mensagens simultâneas não perdem incremento)
+            if (!isFromMe) await supabase.rpc('wa_increment_unread', { p_lead: existingLead.id, p_by: 1 });
           }
         } else {
           // Histórico de conversas desconhecidas só cria lead quando a origem está em modo migração (configuration.historyImport);
@@ -1176,11 +1471,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               .or(`phone.ilike.%${last8}%,custom_field_values->>whatsappLid.eq.${searchDigits}`);
             // Concorrência só conta se for no MESMO funil da origem
             if (targetFunnelId) doubleCheckQuery = doubleCheckQuery.eq('funnel_id', targetFunnelId);
-            const { data: doubleCheck } = await doubleCheckQuery
+            const { data: doubleCheckRaw } = await doubleCheckQuery
               .order('created_at', { ascending: false })
-              .limit(1);
+              .limit(10);
+            const doubleCheck = (doubleCheckRaw || []).filter((l: any) => isSamePhoneCandidate(l.phone, finalPhone));
 
-            if (doubleCheck && doubleCheck.length > 0) {
+            if (doubleCheck.length > 0) {
               const matchedLead = doubleCheck[0];
               if (!tenantMasterId || !matchedLead.master_id || matchedLead.master_id === tenantMasterId) {
                 console.log(`[Webhook] Lead concorrente detectado (${matchedLead.id} - ${matchedLead.name}), vinculando mensagem a ele.`);
@@ -1225,11 +1521,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
                     console.error('[Webhook] Erro ao inserir lead_activity concorrente:', concActErr);
                   }
                 } else if (hasMedia) {
-                  await handleWebhookMedia({
+                  mediaJobs.push(() => handleWebhookMedia({
                     activityId, leadId: matchedLead.id, masterId: matchedLead.master_id || tenantMasterId, venueId: matchedLead.venue_id,
                     sourceId: matchedSource?.id, instanceToken, baseUrl: mediaBaseUrl, messageIds: mediaMessageIds,
                     mediaType, storedText: concStoredText, ingestNow: !isHistory,
-                  });
+                  }));
                 }
                 if (!isHistory) {
                   await supabase.from('leads').update({
@@ -1238,8 +1534,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
                     last_message_at: activityIso,
                     last_message_direction: isFromMe ? 'outgoing' : 'incoming',
                     last_message_text: lastMessagePreview(text, mediaUrl, mediaType) || null,
-                    unread_count: isFromMe ? (matchedLead.unread_count || 0) : (matchedLead.unread_count || 0) + 1,
+                    ...(isFromMe ? { unread_count: 0 } : {}),
                   }).eq('id', matchedLead.id);
+                  if (!isFromMe) await supabase.rpc('wa_increment_unread', { p_lead: matchedLead.id, p_by: 1 });
                 }
                 continue;
               }
@@ -1272,7 +1569,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             creationStoredText = `[media:${mediaUrl}|${mediaType !== 'text' ? mediaType : 'document'}] ${creationStoredText}`.trim();
           }
           if (!creationStoredText) {
-            creationStoredText = isAudio ? '🎵 Mensagem de voz' : mediaType === 'image' ? '📷 Foto' : mediaType === 'video' ? '🎥 Vídeo' : mediaType === 'document' ? '📄 Documento' : 'Mensagem recebida no WhatsApp';
+            creationStoredText = isAudio ? 'Mensagem de voz' : mediaType === 'image' ? 'Foto' : mediaType === 'video' ? 'Vídeo' : mediaType === 'document' ? 'Documento' : 'Mensagem recebida no WhatsApp';
           }
 
           const initialNoteText = text.trim() || (isAudio ? 'Mensagem de voz' : 'Mensagem no WhatsApp');
@@ -1309,36 +1606,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           let autoContractTitle: string | null = null;
           let autoContractCode: string | null = null;
           if (finalPhone && venueMasterId) {
-            const digits = finalPhone.replace(/\D/g, '').slice(-8);
-            if (digits.length >= 8) {
-              try {
-                const { data: matchedContracts } = await supabase
-                  .from('contracts')
-                  .select('id, contract_code, contract_title, title, client_snapshot, contacts')
-                  .eq('master_id', venueMasterId)
-                  .order('created_at', { ascending: false })
-                  .limit(200);
-
-                if (matchedContracts && matchedContracts.length > 0) {
-                  const found = matchedContracts.find((c: any) => {
-                    const snap = c.client_snapshot as any;
-                    const snapPhone = (snap?.phone || '').replace(/\D/g, '').slice(-8);
-                    if (snapPhone === digits) return true;
-                    const cts = c.contacts as any;
-                    if (Array.isArray(cts) && cts.some((ct: any) => (ct?.phone || '').replace(/\D/g, '').slice(-8) === digits)) {
-                      return true;
-                    }
-                    return false;
-                  });
-                  if (found) {
-                    autoContractId = found.id;
-                    autoContractTitle = found.contract_title || found.title;
-                    autoContractCode = found.contract_code;
-                  }
-                }
-              } catch (contractErr: any) {
-                console.warn('[Webhook] Erro ao buscar herança de contrato:', contractErr.message);
-              }
+            // Busca no banco (sem o antigo limite de 200 contratos; a coluna contracts.contacts não existe)
+            const { data: cRows, error: contractErr } = await supabase.rpc('wa_find_contract_by_phone', { p_master: venueMasterId, p_phone: finalPhone });
+            const found = Array.isArray(cRows) ? cRows[0] : cRows;
+            if (contractErr) console.warn('[Webhook] Erro ao buscar herança de contrato:', contractErr.message);
+            if (found?.id) {
+              autoContractId = found.id;
+              autoContractTitle = found.contract_title || null;
+              autoContractCode = found.contract_code || null;
             }
           }
 
@@ -1381,9 +1656,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
                   const activeById = new Map((collabRows || []).filter((c: any) => c.active !== false).map((c: any) => [c.id, c]));
                   const eligibleSdrs = targetSdrIds.map(id => activeById.get(id)).filter(Boolean) as any[];
                   if (eligibleSdrs.length > 0) {
-                    const currentIndex = typeof fRow.round_robin_next_index === 'number' ? fRow.round_robin_next_index : 0;
+                    // Posição da roleta avançada no próprio banco (dois leads simultâneos não caem no mesmo SDR)
+                    const { data: rrPos } = await supabase.rpc('wa_next_round_robin', { p_funnel: fRow.id, p_count: eligibleSdrs.length });
+                    const currentIndex = typeof rrPos === 'number' ? rrPos : (typeof fRow.round_robin_next_index === 'number' ? fRow.round_robin_next_index : 0);
                     const chosen = eligibleSdrs[currentIndex % eligibleSdrs.length];
-                    const nextIndex = (currentIndex + 1) % eligibleSdrs.length;
                     assignedSdrId = chosen.id;
                     assignedSdrName = chosen.name;
                     assignedParticipants = [{
@@ -1395,7 +1671,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
                       action: 'round_robin',
                       timestamp: new Date().toISOString(),
                     }];
-                    await supabase.from('commercial_funnels').update({ round_robin_next_index: nextIndex }).eq('id', fRow.id);
                   }
                 }
               }
@@ -1448,15 +1723,26 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             },
           };
 
-          const { error: leadErr } = await supabase.from('leads').insert([newLead]);
-          if (leadErr) {
-            console.error('[Webhook] Erro ao inserir novo lead:', leadErr);
+          // Criação atômica: trava por funil + número no banco; se outro evento acabou de criar o lead, reaproveita
+          const { data: insRows, error: leadErr } = await supabase.rpc('wa_insert_lead_if_absent', {
+            p_lead: newLead,
+            p_lid: isLid ? cleanPhone : null,
+          });
+          const insRow = Array.isArray(insRows) ? insRows[0] : insRows;
+          if (leadErr || !insRow?.lead_id) {
+            // Sem lead não grava a mensagem solta (o evento fica na caixa de entrada para reprocessar)
+            throw new Error(`Falha ao criar lead: ${leadErr?.message || 'sem retorno'}`);
+          }
+          const targetLeadId: string = insRow.lead_id;
+          const leadWasCreated = insRow.created === true;
+          if (!leadWasCreated) {
+            console.log(`[Webhook] Lead ${targetLeadId} já existia no funil (criado por outro evento); mensagem vinculada a ele.`);
           }
 
           const newLeadActivityId = crypto.randomUUID();
           const { error: actErr } = await supabase.from('lead_activities').insert([{
             id: newLeadActivityId,
-            lead_id: leadId,
+            lead_id: targetLeadId,
             timestamp: activityIso,
             type: 'contact',
             title: isFromMe 
@@ -1491,31 +1777,51 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             } else {
               console.error('[Webhook] Erro ao inserir lead_activity para novo lead:', actErr);
             }
-          }
-          if (actErr) {
-            console.error('[Webhook] Erro ao inserir lead_activity para novo lead:', actErr);
-          } else if (hasMedia) {
-            await handleWebhookMedia({
-              activityId: newLeadActivityId, leadId, masterId: venueMasterId, venueId,
+          } else {
+            // Lead que já existia: a mensagem conta como não lida e atualiza a prévia da conversa
+            if (!leadWasCreated && !isHistory) {
+              await supabase.from('leads').update({
+                updated_at: new Date().toISOString(),
+                last_interaction_at: activityIso,
+                last_message_at: activityIso,
+                last_message_direction: isFromMe ? 'outgoing' : 'incoming',
+                last_message_text: lastMessagePreview(text, mediaUrl, mediaType) || null,
+                ...(isFromMe ? { unread_count: 0 } : {}),
+              }).eq('id', targetLeadId);
+              if (!isFromMe) await supabase.rpc('wa_increment_unread', { p_lead: targetLeadId, p_by: 1 });
+            }
+            if (hasMedia) mediaJobs.push(() => handleWebhookMedia({
+              activityId: newLeadActivityId, leadId: targetLeadId, masterId: venueMasterId, venueId,
               sourceId: matchedSource?.id, instanceToken, baseUrl: mediaBaseUrl, messageIds: mediaMessageIds,
               mediaType, storedText: creationStoredText, ingestNow: !isHistory,
-            });
+            }));
           }
 
-          if (matchedSource?.id) {
-            const currentTotal = Number(matchedSource.total_leads || 0) + 1;
-            await supabase
-              .from('sources')
-              .update({ total_leads: currentTotal })
-              .eq('id', matchedSource.id);
-          }
         }
       }
     }
 
+    if (inboxId) {
+      await supabase.from('whatsapp_inbox').update({
+        status: 'done', error: null, processed_at: new Date().toISOString(),
+        ...(inboxMasterId ? { master_id: inboxMasterId } : {}),
+        ...(inboxSourceId ? { source_id: inboxSourceId } : {}),
+      }).eq('id', inboxId);
+    }
+    if (mediaJobs.length > 0) {
+      if (isInternalReplay) await runMediaJobs();
+      else waitUntil(runMediaJobs());
+    }
     return res.status(200).json({ success: true, processed: true });
   } catch (error: any) {
     console.error('[UAZAPI Webhook Error]:', error.message);
+    if (inboxId) {
+      await supabase.from('whatsapp_inbox').update({
+        status: 'error', error: String(error?.message || error).slice(0, 1000),
+        ...(inboxMasterId ? { master_id: inboxMasterId } : {}),
+        ...(inboxSourceId ? { source_id: inboxSourceId } : {}),
+      }).eq('id', inboxId);
+    }
     return res.status(200).json({ success: false, error: error.message });
   }
 }

@@ -196,7 +196,7 @@ export const AdminLeadGoalModal: React.FC<AdminLeadGoalModalProps> = ({ isOpen, 
                     fontSize: '0.76rem',
                     fontWeight: 800,
                     cursor: 'pointer',
-                    transition: 'all 0.15s',
+                    transition: 'background-color 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.15s, opacity 0.15s, transform 0.15s',
                   }}
                 >
                   {preset} leads

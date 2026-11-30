@@ -388,7 +388,7 @@ export const AdminSurveyBuilderView: React.FC<Props> = ({ surveyId, masterId, on
           padding: isActive ? '18px 20px' : '14px 18px',
           boxShadow: isActive ? `0 10px 28px ${accentColor}1f` : '0 1px 4px rgba(0,0,0,0.04)',
           cursor: isActive ? 'default' : 'pointer',
-          transition: 'all 0.16s ease',
+          transition: 'background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease, opacity 0.16s ease, transform 0.16s ease',
         }}>
           {!isActive ? (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
@@ -520,7 +520,7 @@ export const AdminSurveyBuilderView: React.FC<Props> = ({ surveyId, masterId, on
               )}
 
               <SurveyMediaUpload
-                label="Imagem ou vídeo nesta pergunta (opcional • R2)"
+                label="Imagem ou vídeo nesta pergunta (opcional)"
                 value={opts.mediaUrl || ''}
                 kind="any"
                 folder="surveys/questions"
@@ -797,8 +797,8 @@ export const AdminSurveyBuilderView: React.FC<Props> = ({ surveyId, masterId, on
                 })}
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                <SurveyMediaUpload label="Imagem de Capa (R2)" value={survey.welcome.coverImageUrl || ''} kind="image" folder="surveys/covers" onChange={url => setWelcome({ coverImageUrl: url || undefined })} />
-                <SurveyMediaUpload label="Vídeo de Capa (R2 ou YouTube)" value={survey.welcome.coverVideoUrl || ''} kind="video" folder="surveys/videos" onChange={url => setWelcome({ coverVideoUrl: url || undefined })} />
+                <SurveyMediaUpload label="Imagem de Capa" value={survey.welcome.coverImageUrl || ''} kind="image" folder="surveys/covers" onChange={url => setWelcome({ coverImageUrl: url || undefined })} />
+                <SurveyMediaUpload label="Vídeo de Capa" value={survey.welcome.coverVideoUrl || ''} kind="video" folder="surveys/videos" onChange={url => setWelcome({ coverVideoUrl: url || undefined })} />
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '200px 1fr', gap: 12 }}>
                 <div><label style={label}>Texto do botão</label><input value={survey.welcome.buttonLabel || ''} onChange={e => setWelcome({ buttonLabel: e.target.value })} placeholder="Começar" style={input} /></div>
@@ -941,8 +941,8 @@ export const AdminSurveyBuilderView: React.FC<Props> = ({ surveyId, masterId, on
                 })}
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                <SurveyMediaUpload label="Imagem de Obrigado (R2)" value={survey.thanks.imageUrl || ''} kind="image" folder="surveys/thanks" onChange={url => setThanks({ imageUrl: url || undefined })} />
-                <SurveyMediaUpload label="Vídeo de Obrigado (R2 ou YouTube)" value={survey.thanks.videoUrl || ''} kind="video" folder="surveys/videos" onChange={url => setThanks({ videoUrl: url || undefined })} />
+                <SurveyMediaUpload label="Imagem de Obrigado" value={survey.thanks.imageUrl || ''} kind="image" folder="surveys/thanks" onChange={url => setThanks({ imageUrl: url || undefined })} />
+                <SurveyMediaUpload label="Vídeo de Obrigado" value={survey.thanks.videoUrl || ''} kind="video" folder="surveys/videos" onChange={url => setThanks({ videoUrl: url || undefined })} />
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                 <div><label style={label}>Texto do botão final (opcional)</label><input value={survey.thanks.linkLabel || ''} onChange={e => setThanks({ linkLabel: e.target.value })} placeholder="Ex.: Falar com nossa equipe" style={input} /></div>
@@ -980,7 +980,7 @@ export const AdminSurveyBuilderView: React.FC<Props> = ({ surveyId, masterId, on
           </div>
 
           <SurveyMediaUpload
-            label="Logo fixa no topo (R2)"
+            label="Logo fixa no topo"
             value={survey.theme.logoUrl || ''}
             kind="image"
             folder="surveys/logos"
@@ -1022,7 +1022,7 @@ export const AdminSurveyBuilderView: React.FC<Props> = ({ surveyId, masterId, on
           </div>
 
           <SurveyMediaUpload
-            label="Imagem de Fundo (R2)"
+            label="Imagem de Fundo"
             value={survey.theme.backgroundImageUrl || ''}
             kind="image"
             folder="surveys/backgrounds"

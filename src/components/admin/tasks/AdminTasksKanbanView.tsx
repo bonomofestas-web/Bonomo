@@ -4,6 +4,8 @@ import type { AdminTask, Collaborator } from '../../../types/admin';
 import { getTaskTypeTheme, renderTaskTypeIcon } from '../../../utils/taskColors';
 import { sanitizeTaskTitle } from '../../../utils/taskEmojiUtils';
 import { toLocalDateStr } from '../../../utils/dateUtils';
+import { useAdminState } from '../../../context/AdminStateContext';
+import { buildVenueAccentMap } from '../../../utils/venueColors';
 
 interface AdminTasksKanbanViewProps {
   tasks: AdminTask[];
@@ -24,6 +26,10 @@ export const AdminTasksKanbanView: React.FC<AdminTasksKanbanViewProps> = ({
   workspaceContext = 'all',
   collaborators = [],
 }) => {
+  // Cor da unidade na borda esquerda de cada cartão
+  const { venues } = useAdminState();
+  const venueAccentMap = React.useMemo(() => buildVenueAccentMap(venues || []), [venues]);
+
   // Helpers for date buckets
   const tomorrowStr = React.useMemo(() => {
     const d = new Date();
@@ -173,6 +179,7 @@ export const AdminTasksKanbanView: React.FC<AdminTasksKanbanViewProps> = ({
                       : isOverdue 
                         ? '1.5px solid #FCA5A5' 
                         : '1px solid var(--adm-border, #E2E8F0)',
+                    ...(task.venueId && venueAccentMap.get(task.venueId) ? { borderLeft: `4px solid ${venueAccentMap.get(task.venueId)!.color}` } : {}),
                     background: isCompleted 
                       ? 'var(--adm-bg-surface, #F8FAFC)' 
                       : isOverdue 
@@ -186,6 +193,7 @@ export const AdminTasksKanbanView: React.FC<AdminTasksKanbanViewProps> = ({
                   }}
                   onMouseEnter={(e) => {
                     e.currentTarget.style.borderColor = isOverdue ? '#EF4444' : theme.primaryColor;
+                    if (task.venueId && venueAccentMap.get(task.venueId)) e.currentTarget.style.borderLeftColor = venueAccentMap.get(task.venueId)!.color;
                     e.currentTarget.style.transform = 'translateY(-2px)';
                     e.currentTarget.style.boxShadow = isOverdue 
                       ? '0 6px 16px rgba(239, 68, 68, 0.15)' 
@@ -193,6 +201,7 @@ export const AdminTasksKanbanView: React.FC<AdminTasksKanbanViewProps> = ({
                   }}
                   onMouseLeave={(e) => {
                     e.currentTarget.style.borderColor = isCompleted ? '#E2E8F0' : isOverdue ? '#FCA5A5' : '#E2E8F0';
+                    if (task.venueId && venueAccentMap.get(task.venueId)) e.currentTarget.style.borderLeftColor = venueAccentMap.get(task.venueId)!.color;
                     e.currentTarget.style.transform = 'translateY(0)';
                     e.currentTarget.style.boxShadow = '0 2px 8px rgba(0,0,0,0.04)';
                   }}
@@ -289,7 +298,7 @@ export const AdminTasksKanbanView: React.FC<AdminTasksKanbanViewProps> = ({
                           fontSize: '0.68rem',
                           fontWeight: 700,
                           cursor: 'pointer',
-                          transition: 'all 0.15s ease',
+                          transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                         }}
                         onMouseEnter={(e) => {
                           e.currentTarget.style.borderColor = '#14A9D7';

@@ -440,7 +440,7 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
                 fontSize: '0.80rem',
                 fontWeight: 800,
                 cursor: 'pointer',
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
             >
               <AlertTriangle size={15} />
@@ -466,7 +466,7 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
                 fontSize: '0.80rem',
                 fontWeight: 800,
                 cursor: 'pointer',
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
             >
               <Archive size={15} />
@@ -495,7 +495,7 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
             gap: '14px',
             cursor: 'pointer',
             boxShadow: '0 2px 6px rgba(0,0,0,0.02)',
-            transition: 'all 0.15s ease',
+            transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
           }}
         >
           <div style={{
@@ -534,7 +534,7 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
             gap: '14px',
             cursor: 'pointer',
             boxShadow: '0 2px 6px rgba(0,0,0,0.02)',
-            transition: 'all 0.15s ease',
+            transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
           }}
         >
           <div style={{
@@ -573,7 +573,7 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
             gap: '14px',
             cursor: 'pointer',
             boxShadow: '0 2px 6px rgba(0,0,0,0.02)',
-            transition: 'all 0.15s ease',
+            transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
           }}
         >
           <div style={{
@@ -612,7 +612,7 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
             gap: '14px',
             cursor: 'pointer',
             boxShadow: '0 2px 6px rgba(0,0,0,0.02)',
-            transition: 'all 0.15s ease',
+            transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
           }}
         >
           <div style={{
@@ -651,7 +651,7 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
             gap: '14px',
             cursor: 'pointer',
             boxShadow: '0 2px 6px rgba(0,0,0,0.02)',
-            transition: 'all 0.15s ease',
+            transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
           }}
         >
           <div style={{
@@ -690,7 +690,7 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
             gap: '14px',
             cursor: 'pointer',
             boxShadow: '0 2px 6px rgba(0,0,0,0.02)',
-            transition: 'all 0.15s ease',
+            transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
           }}
         >
           <div style={{
@@ -729,7 +729,7 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
             gap: '14px',
             cursor: 'pointer',
             boxShadow: '0 2px 6px rgba(0,0,0,0.02)',
-            transition: 'all 0.15s ease',
+            transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
           }}
         >
           <div style={{

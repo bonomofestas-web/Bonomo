@@ -701,4 +701,18 @@ Grande reestruturação de governança, experiência do usuário, banco de dados
     * Corrigido `buildContactSearchFilter`: quando a busca é numérica/telefone (ex.: `(21) 99700-6525`), o filtro não divide mais o DDD `(21)` como palavra para buscar em `name`, `email` e `code`, filtrando estritamente pelos dígitos de telefone/CPF.
   - **Remoção Completa de Regras Pontuais / Hardcoded (`AdminStateContext.tsx`):**
     * Removidas as regras pontuais de teste (`LEAD-N4K9HT`, `157221941944479`, `TSNVPP`, `kommoFunnel` e `yuriCollab`) e alinhada a consolidação inicial do cache local à regra oficial de **Cliente + Contrato**.
+  - **Contratante Pagante, Compromissos (`+`), Conversão via Contato, Filtros e Conversas Fixadas no Topo:**
+    * **Contratante Pagante (`AdminLeadInspector.tsx`):** Preenchimento automático a partir do contato vinculado, nova aba `Contratante Pagante` e subseção com preview do contrato fechado e atalho para Contatos.
+    * **Compromissos Comerciais (`AdminLeadInspector.tsx`, `LeadProposalsSection.tsx`):** Proposta integrada aos Compromissos Comerciais sob botão `+` dinâmico (Visita, Degustação, Proposta).
+    * **Transformar em Fornecedor / Colaborador (`contactService.ts`, `AdminLeadInspector.tsx`, `AdminClientDrawerInspector.tsx`):** Removido `SupplierToggleButton` da barra superior do chat; opções consolidadas no menu `...` com validação de contrato/proposta ativa no contato e limpeza automática de ativos de funil.
+    * **Filtros e Acordeões (`AdminWhatsAppWorkspaceView.tsx`):** Clique no grupo de funis já seleciona o grupo, seletor de etapas abaixo de `Em aberto | Meus | Todos` (incluindo `Fornecedores e Colaboradores` e visão resumida em `Todos os Funis`), e leads perdidos ocultos por padrão com toggle `Ver perdidos`.
+    * **Conversas Fixadas no Header (`PinnedChatsBar.tsx`, `AdminPortal.tsx`, `pinnedLeadService.ts`, `20261125180000_user_pinned_leads.sql`):** Botões contextuais das páginas movidos para barra abaixo do header; topo dedicado a conversas fixadas (círculos, botão `+`, pop-up de prévia e botão `Agrupado`), persistidas no Supabase por usuário com escopo de permissão (próprios leads para colaborador; todos para Gerente/Master).
+  - **Padronização Tela a Tela de Botões Dentro das Seções (`AdminPortal.tsx`, `HeaderActions.tsx` e 16 telas):**
+    * Removida a faixa intermediária `f5-page-actions-bar` e os botões duplicados do `AdminPortal.tsx`.
+    * `Adicionar Lead` (sem nome do funil no botão) e `Adicionar Cliente` (sem nome do funil no botão) integrados diretamente nas toolbars de `AdminCrmKanbanView.tsx` e `AdminPostSaleKanbanView.tsx`.
+    * `<HeaderActions>` convertido para renderização inline dentro dos cabeçalhos/toolbars próprios de cada tela (`AdminSurveysView`, `AdminQuickMessagesView`, `AdminSourcesView`, `AdminContractsView`, `AdminAppointmentsView`, `AdminCollaboratorsView`, `AdminTeamView`, `AdminDebutantesView`, `AdminVenueEventsView`, etc.), eliminando barras empilhadas e botões duplicados.
 
+
+---
+
+> **Publicado em produção como v2.10.0 (30/11/2026)** em `src/data/changelogData.ts`: Projetos (Marketing), Central de Aplicativos, agenda do dia contínua, não lidas do WhatsApp, Acesso Rápido, compartilhamento entre unidades e blindagem entre contas. O que vier daqui para baixo entra na próxima release.

@@ -1,6 +1,6 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { leadService, findMatchingLead } from './leadService';
-import { contactService } from './contactService';
+import { contactService, getContactBaseIds } from './contactService';
 import { isLidIdentifier } from './uazapiSseService';
 import {
   whatsappMediaService,
@@ -38,13 +38,13 @@ export interface RecoveredMessage {
 /** Limites da sincronização (período limitado para não sobrecarregar o celular, a UAZAPI e o sistema). */
 export const SYNC_LIMITS = {
   /** Período máximo selecionável (dias) */
-  maxDays: 30,
+  maxDays: 60,
   /** Até este período a UAZAPI cobre sozinha; acima dele o celular é SEMPRE requisitado */
   apiWindowDays: 7,
   /** Mensagens pedidas ao celular por rodada (máximo da UAZAPI) */
   requestCount: 100,
-  maxRoundsPerChat: 15,
-  maxMessagesPerChat: 1500,
+  maxRoundsPerChat: 30,
+  maxMessagesPerChat: 3000,
   chatTimeBudgetMs: 4 * 60 * 1000,
   /** Conversas seguidas sem resposta do celular antes de desistir da etapa */
   maxConsecutivePhoneFailures: 2,
@@ -380,7 +380,7 @@ export async function applySyncPlan(params: {
   const result: SyncApplyResult = { created: 0, updated: 0, messagesSaved: 0, failed: [], mediaQueue: [], cancelled: false };
 
   // Contatos existentes em lote (sem o teto de 500 do fluxo antigo)
-  const contactByPhone: Map<string, Contact> = await contactService.findByPhones(masterId, chats.map(c => c.phone));
+  const contactByPhone: Map<string, Contact> = await contactService.findByPhones(masterId, chats.map(c => c.phone), await getContactBaseIds([venueId]));
 
   for (let i = 0; i < chats.length; i++) {
     if (signal?.aborted) { result.cancelled = true; break; }
@@ -467,8 +467,10 @@ export async function applySyncPlan(params: {
         onLog?.(`${chat.name}: ${saved} mensagem(ns) nova(s) gravada(s).`);
       } else {
         const first = chat.newMessages[0];
-        const venue = venueId || source?.venueId;
+        // Isolamento: o lead nasce SEMPRE na unidade da própria origem, e a origem tem de ser do Master da sincronização
+        const venue = source?.venueId || venueId;
         if (!venue) throw new Error('Casa (unidade) de destino não definida para criar o lead.');
+        if (source?.masterId && source.masterId !== masterId) throw new Error('Origem de outra conta: sincronização bloqueada.');
         const leadId = await createLeadFromWhatsApp({
           venueId: venue,
           phone: chat.phone,

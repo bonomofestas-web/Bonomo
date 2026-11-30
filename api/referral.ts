@@ -127,16 +127,25 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return fail(res, 409, 'Você já indicou essa amiga.', { duplicate: true });
     }
 
-    // 3. Contato: acha dentro do Master (o mais antigo) ou cria
+    // 3. Contato: acha na BASE DE CONTATOS da unidade (o mais antigo) ou cria. Unidades isoladas não se enxergam.
     // Padrao "%d%d%d..." casa o telefone mesmo formatado ("(11) 98765-4321"); a comparacao final e exata em looseKey.
     const likePattern = `%${key.slice(-8).split('').join('%')}`;
+    const { data: baseRow } = await supabase
+      .from('venue_share_membership')
+      .select('group_id')
+      .eq('venue_id', venueId)
+      .eq('resource', 'contacts')
+      .maybeSingle();
+    const contactBaseId: string | null = baseRow?.group_id || null;
     const findContact = async (): Promise<string | null> => {
-      const { data: candidates } = await supabase
+      let candidatesQuery = supabase
         .from('contacts')
         .select('id, primary_phone, created_at')
         .eq('master_id', masterId)
         .is('deleted_at', null)
-        .ilike('primary_phone', likePattern)
+        .ilike('primary_phone', likePattern);
+      if (contactBaseId) candidatesQuery = candidatesQuery.eq('contact_base_id', contactBaseId);
+      const { data: candidates } = await candidatesQuery
         .order('created_at', { ascending: true })
         .limit(50);
       return (candidates || []).find(c => looseKey(c.primary_phone) === key)?.id || null;
@@ -155,6 +164,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             name,
             primary_phone: `55${key}`,
             relationship_role: 'Indicação',
+            ...(contactBaseId ? { contact_base_id: contactBaseId, owner_venue_id: venueId } : {}),
           })
           .select('id')
           .single();

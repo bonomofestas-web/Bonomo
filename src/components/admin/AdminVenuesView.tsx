@@ -360,7 +360,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
           flexShrink: 0,
           verticalAlign: 'middle',
           opacity: 0.75,
-          transition: 'all 0.15s ease',
+          transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
         }}
         onMouseEnter={e => { e.currentTarget.style.opacity = '1'; }}
         onMouseLeave={e => { e.currentTarget.style.opacity = '0.75'; }}
@@ -450,7 +450,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                 display: 'flex',
                 alignItems: 'center',
                 gap: '6px',
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
             >
               <ArrowLeft size={16} />
@@ -515,7 +515,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                     alignItems: 'center',
                     gap: '7px',
                     boxShadow: selectedVenue.active !== false ? '0 0 14px rgba(16, 185, 129, 0.35)' : 'none',
-                    transition: 'all 0.2s ease',
+                    transition: 'background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease, transform 0.2s ease',
                   }}
                 >
                   <Power size={14} />
@@ -546,7 +546,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                     alignItems: 'center',
                     gap: '6px',
                     boxShadow: '0 4px 14px rgba(0,0,0,0.4)',
-                    transition: 'all 0.15s ease',
+                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                   }}
                 >
                   {uploadingField === 'bannerImageUrl' ? (
@@ -724,7 +724,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                       justifyContent: 'center',
                       cursor: 'pointer',
                       boxShadow: '0 4px 10px rgba(0,0,0,0.6)',
-                      transition: 'all 0.15s ease',
+                      transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                       zIndex: 10,
                     }}
                     onMouseEnter={e => { e.currentTarget.style.transform = 'scale(1.12)'; }}
@@ -1904,7 +1904,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                         justifyContent: 'space-between',
                         gap: '14px',
                         cursor: (source.funnelId && onNavigateToFunnel) ? 'pointer' : 'default',
-                        transition: 'all 0.15s ease',
+                        transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                       }}
                       onMouseEnter={(e) => {
                         if (source.funnelId && onNavigateToFunnel) {
@@ -2051,7 +2051,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '7px',
-                  transition: 'all 0.15s ease',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                 }}
               >
                 <Navigation size={14} color="var(--adm-accent)" />
@@ -2199,7 +2199,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                   cursor: 'pointer',
                   textDecoration: 'underline',
                   opacity: 0.65,
-                  transition: 'all 0.15s ease',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                   padding: '4px 8px',
                 }}
                 onMouseEnter={e => {
@@ -2373,7 +2373,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                   cursor: 'pointer',
                   opacity: isVenueActive ? 1 : 0.7,
                   filter: isVenueActive ? 'none' : 'grayscale(100%)',
-                  transition: 'all 0.25s ease',
+                  transition: 'background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease, box-shadow 0.25s ease, opacity 0.25s ease, transform 0.25s ease',
                 }}
                 onMouseEnter={(e) => {
                   e.currentTarget.style.transform = 'translateY(-4px)';
@@ -2449,7 +2449,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                       cursor: 'pointer',
                       zIndex: 4,
                       boxShadow: isVenueActive ? '0 0 12px rgba(16, 185, 129, 0.35)' : 'none',
-                      transition: 'all 0.2s ease',
+                      transition: 'background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease, transform 0.2s ease',
                     }}
                   >
                     <Power size={16} />
@@ -2531,7 +2531,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                         cursor: 'pointer',
                         marginTop: '6px',
                         width: 'fit-content',
-                        transition: 'all 0.15s ease',
+                        transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                       }}
                       onMouseEnter={(e) => {
                         e.currentTarget.style.background = 'rgba(212, 175, 55, 0.22)';

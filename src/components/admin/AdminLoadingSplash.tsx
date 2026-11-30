@@ -140,7 +140,7 @@ export const AdminLoadingSplash: React.FC<AdminLoadingSplashProps> = ({
           letterSpacing: '0.2px',
           height: '18px',
           textAlign: 'center',
-          transition: 'all 0.2s ease',
+          transition: 'background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease, transform 0.2s ease',
         }}
       >
         {LOADING_STEPS[currentStepIndex]}

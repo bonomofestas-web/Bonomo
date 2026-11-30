@@ -1216,7 +1216,7 @@ export const AdminTaskDetailModal: React.FC<AdminTaskDetailModalProps> = ({
             flexDirection: 'column',
             overflow: 'hidden',
             fontFamily: "'Inter', sans-serif",
-            transition: 'all 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
+            transition: 'background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), transform 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
           }}
         >
           {/* ── TOP HEADER: Actions & Controls ── */}
@@ -1285,7 +1285,7 @@ export const AdminTaskDetailModal: React.FC<AdminTaskDetailModalProps> = ({
                   cursor: 'pointer',
                   padding: '5px 10px',
                   borderRadius: '7px',
-                  transition: 'all 0.15s ease',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                 }}
               >
                 <Printer size={14} />
@@ -1547,7 +1547,7 @@ export const AdminTaskDetailModal: React.FC<AdminTaskDetailModalProps> = ({
                                       textAlign: 'left',
                                       fontSize: '0.8rem',
                                       fontWeight: isSelected ? 700 : 500,
-                                      transition: 'all 0.12s ease',
+                                      transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
                                     }}
                                     onMouseEnter={(e) => {
                                       if (!isSelected && !isDisabled) e.currentTarget.style.background = 'var(--adm-bg-input)';
@@ -2332,7 +2332,7 @@ export const AdminTaskDetailModal: React.FC<AdminTaskDetailModalProps> = ({
                             background: linkMode === 'lead' ? '#0284C7' : 'transparent',
                             color: linkMode === 'lead' ? '#FFFFFF' : 'var(--adm-text-muted)',
                             cursor: 'pointer',
-                            transition: 'all 0.15s ease',
+                            transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                           }}
                         >
                           Lead
@@ -2352,7 +2352,7 @@ export const AdminTaskDetailModal: React.FC<AdminTaskDetailModalProps> = ({
                             background: linkMode === 'client' ? '#7C3AED' : 'transparent',
                             color: linkMode === 'client' ? '#FFFFFF' : 'var(--adm-text-muted)',
                             cursor: 'pointer',
-                            transition: 'all 0.15s ease',
+                            transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                           }}
                         >
                           Cliente
@@ -2936,7 +2936,7 @@ export const AdminTaskDetailModal: React.FC<AdminTaskDetailModalProps> = ({
                           display: 'inline-flex',
                           alignItems: 'center',
                           gap: '8px',
-                          transition: 'all 0.15s ease',
+                          transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                         }}
                       >
                         {customType ? (
@@ -3011,7 +3011,7 @@ export const AdminTaskDetailModal: React.FC<AdminTaskDetailModalProps> = ({
                                 fontWeight: customType === t ? 700 : 500,
                                 cursor: 'pointer',
                                 textAlign: 'left',
-                                transition: 'all 0.12s ease',
+                                transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
                               }}
                               onMouseEnter={(e) => {
                                 if (customType !== t) e.currentTarget.style.background = 'var(--adm-bg-input)';
@@ -3135,7 +3135,7 @@ export const AdminTaskDetailModal: React.FC<AdminTaskDetailModalProps> = ({
                             display: 'inline-flex',
                             alignItems: 'center',
                             gap: '6px',
-                            transition: 'all 0.12s ease',
+                            transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
                           }}
                         >
                           <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: prConfig.color }} />
@@ -3192,7 +3192,7 @@ export const AdminTaskDetailModal: React.FC<AdminTaskDetailModalProps> = ({
                                     textAlign: 'left',
                                     fontSize: '0.8rem',
                                     fontWeight: isSelected ? 700 : 500,
-                                    transition: 'all 0.12s ease',
+                                    transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
                                   }}
                                   onMouseEnter={(e) => {
                                     if (!isSelected) e.currentTarget.style.background = 'var(--adm-bg-input)';
@@ -3949,7 +3949,7 @@ export const AdminTaskDetailModal: React.FC<AdminTaskDetailModalProps> = ({
                 boxShadow: (resolutionHighlight && !resolution.trim() && !allowEmptyResolution)
                   ? '0 0 0 4px rgba(239, 68, 68, 0.15)'
                   : 'none',
-                transition: 'all 0.2s ease',
+                transition: 'background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease, transform 0.2s ease',
                 marginTop: 'auto',
               }}
             >

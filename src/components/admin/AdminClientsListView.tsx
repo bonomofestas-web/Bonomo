@@ -371,7 +371,7 @@ export const AdminClientsListView: React.FC<AdminClientsListViewProps> = ({
               fontSize: '0.74rem',
               fontWeight: 800,
               cursor: 'pointer',
-              transition: 'all 0.15s ease',
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
             }}
           >
             {isMultiSelectMode ? <CheckSquare size={14} /> : <Square size={14} />}
@@ -390,7 +390,7 @@ export const AdminClientsListView: React.FC<AdminClientsListViewProps> = ({
               fontSize: '0.72rem',
               fontWeight: 700,
               cursor: 'pointer',
-              transition: 'all 0.15s ease',
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
             }}
           >
             Todos ({counts.total})
@@ -410,7 +410,7 @@ export const AdminClientsListView: React.FC<AdminClientsListViewProps> = ({
               display: 'flex',
               alignItems: 'center',
               gap: '4px',
-              transition: 'all 0.15s ease',
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
             }}
           >
             <Inbox size={12} />
@@ -428,7 +428,7 @@ export const AdminClientsListView: React.FC<AdminClientsListViewProps> = ({
               fontSize: '0.72rem',
               fontWeight: 700,
               cursor: 'pointer',
-              transition: 'all 0.15s ease',
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
             }}
           >
             Em Planejamento ({counts.inProgress})
@@ -448,7 +448,7 @@ export const AdminClientsListView: React.FC<AdminClientsListViewProps> = ({
               display: 'flex',
               alignItems: 'center',
               gap: '4px',
-              transition: 'all 0.15s ease',
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
             }}
           >
             <CheckCircle2 size={12} />
@@ -469,7 +469,7 @@ export const AdminClientsListView: React.FC<AdminClientsListViewProps> = ({
               display: 'flex',
               alignItems: 'center',
               gap: '4px',
-              transition: 'all 0.15s ease',
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
             }}
           >
             <XCircle size={12} />
@@ -802,7 +802,7 @@ export const AdminClientsListView: React.FC<AdminClientsListViewProps> = ({
                               justifyContent: 'center',
                               cursor: 'pointer',
                               color: hasUnread ? '#25D366' : 'var(--adm-text-muted)',
-                              transition: 'all 0.15s ease',
+                              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                             }}
                           >
                             <WhatsAppBrandIcon size={14} color={hasUnread ? '#25D366' : 'currentColor'} />
@@ -828,7 +828,7 @@ export const AdminClientsListView: React.FC<AdminClientsListViewProps> = ({
                                 justifyContent: 'center',
                                 cursor: 'pointer',
                                 color: '#06B6D4',
-                                transition: 'all 0.15s ease',
+                                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                               }}
                             >
                               <Target size={14} />

@@ -5,6 +5,7 @@ import { isLidIdentifier, sanitizeBrazilianPhone } from '../utils/phoneFormatter
 import { fetchAllRows } from '../utils/fetchAllRows';
 import { chatCache } from '../utils/chatCache';
 import type { Lead, LeadActivity, LeadParticipant } from '../types/admin';
+import { WA_LABEL, documentLabel, isAudioLabel } from '../utils/whatsappMediaLabels';
 
 function mapLeadToDatabase(lead: Partial<Lead>): Record<string, any> {
   const payload: Record<string, any> = {};
@@ -229,20 +230,20 @@ export function formatActivityFromDb(a: any): LeadActivity {
         mediaUrl = foundUrl;
         if (mimetype.includes('image') || rawText.includes('imageMessage')) {
           mediaType = 'image';
-          text = captionText || '📷 Foto';
+          text = captionText || WA_LABEL.image;
         } else if (mimetype.includes('video') || rawText.includes('videoMessage')) {
           mediaType = 'video';
-          text = captionText || '🎥 Vídeo';
+          text = captionText || WA_LABEL.video;
         } else if (mimetype.includes('audio') || parsed.ptt || rawText.includes('ptt') || rawText.includes('audioMessage')) {
           mediaType = 'audio';
-          text = '🎵 Mensagem de voz';
+          text = WA_LABEL.audio;
         } else if (mimetype.includes('document') || mimetype.includes('pdf') || rawText.includes('documentMessage')) {
           mediaType = 'document';
-          text = parsed.fileName ? `📄 Documento: ${parsed.fileName}` : (captionText || '📄 Documento');
+          text = parsed.fileName ? documentLabel(parsed.fileName) : (captionText || WA_LABEL.document);
         } else {
           const inferred = inferMediaTypeFromUrlOrName(foundUrl);
           mediaType = inferred;
-          text = captionText || (inferred === 'image' ? '📷 Foto' : inferred === 'video' ? '🎥 Vídeo' : inferred === 'audio' ? '🎵 Mensagem de voz' : rawText);
+          text = captionText || (inferred === 'image' ? WA_LABEL.image : inferred === 'video' ? WA_LABEL.video : inferred === 'audio' ? WA_LABEL.audio : rawText);
         }
       }
     } catch {
@@ -256,19 +257,19 @@ export function formatActivityFromDb(a: any): LeadActivity {
 
         if (mime.includes('image') || rawText.includes('imageMessage') || /\.(jpg|jpeg|png|webp|gif)/i.test(mediaUrl)) {
           mediaType = 'image';
-          text = caption || '📷 Foto';
+          text = caption || WA_LABEL.image;
         } else if (mime.includes('video') || rawText.includes('videoMessage') || /\.(mp4|mov|webm)/i.test(mediaUrl)) {
           mediaType = 'video';
-          text = caption || '🎥 Vídeo';
+          text = caption || WA_LABEL.video;
         } else if (mime.includes('document') || mime.includes('pdf') || rawText.includes('documentMessage') || /\.(pdf|docx?|xlsx?)/i.test(mediaUrl)) {
           mediaType = 'document';
-          text = caption || '📄 Documento';
+          text = caption || WA_LABEL.document;
         } else if (mime.includes('audio') || rawText.includes('ptt') || rawText.includes('audioMessage') || /\.(ogg|mp3|opus|wav)/i.test(mediaUrl)) {
           mediaType = 'audio';
-          text = '🎵 Mensagem de voz';
+          text = WA_LABEL.audio;
         } else {
           mediaType = inferMediaTypeFromUrlOrName(mediaUrl);
-          text = caption || (mediaType === 'image' ? '📷 Foto' : mediaType === 'video' ? '🎥 Vídeo' : '🎵 Mensagem de voz');
+          text = caption || (mediaType === 'image' ? WA_LABEL.image : mediaType === 'video' ? WA_LABEL.video : WA_LABEL.audio);
         }
       }
     }
@@ -296,7 +297,7 @@ export function formatActivityFromDb(a: any): LeadActivity {
       mediaUrl = rawText.trim();
       mediaType = 'document';
     }
-  } else if (!mediaType && (a.title?.toLowerCase().includes('áudio') || a.title?.toLowerCase().includes('voz') || text.includes('🎵 Mensagem de voz'))) {
+  } else if (!mediaType && (a.title?.toLowerCase().includes('áudio') || a.title?.toLowerCase().includes('voz') || text.includes(WA_LABEL.audio))) {
     mediaType = 'audio';
   }
 
@@ -640,10 +641,10 @@ export const leadService = {
         : (masterId && isUuid(masterId) ? masterId : (payload.master_id && isUuid(payload.master_id) ? payload.master_id : null));
 
       // Resolve master_id, contact_id e custom_field_values do lead existente caso necessário
-      let existingLeadRow: { id?: string; master_id?: string; contact_id?: string; name?: string; custom_field_values?: any } | null = null;
+      let existingLeadRow: { id?: string; master_id?: string; contact_id?: string; name?: string; custom_field_values?: any; venue_id?: string } | null = null;
       if (!effectiveMasterId || updates.phone !== undefined || payload.custom_field_values) {
         try {
-          let checkQ = supabase.from('leads').select('id, master_id, contact_id, name, custom_field_values');
+          let checkQ = supabase.from('leads').select('id, master_id, contact_id, name, custom_field_values, venue_id');
           if (isUuid(id)) {
             checkQ = checkQ.eq('id', id);
           } else {
@@ -680,6 +681,7 @@ export const leadService = {
           try {
             const existingContact = await contactService.findExisting(effectiveMasterId, {
               phones: [cleanDigits, `55${cleanDigits}`],
+              venueId: payload.venue_id || updates.venueId || existingLeadRow?.venue_id,
             });
             if (existingContact) {
               payload.contact_id = existingContact.id;
@@ -727,6 +729,7 @@ export const leadService = {
               if (cleanDigits && effectiveMasterId) {
                 const conflictingContact = await contactService.findExisting(effectiveMasterId, {
                   phones: [cleanDigits, `55${cleanDigits}`],
+                  venueId: payload.venue_id || updates.venueId || existingLeadRow?.venue_id,
                 });
                 if (conflictingContact) {
                   payload.contact_id = conflictingContact.id;
@@ -902,6 +905,7 @@ export const leadService = {
             try {
               const { contact: ensured } = await contactService.findOrCreateContact({
                 masterId: effectiveMasterId,
+                venueId: payload.venue_id && isUuid(payload.venue_id) ? payload.venue_id : undefined,
                 name: payload.name || lead.name || 'Sem nome',
                 primaryPhone: cleanPhone || rawLeadPhone,
                 email: payload.email || lead.email || undefined,
@@ -974,13 +978,15 @@ export const leadService = {
         if (!error && data && data.length > 0) return true;
       }
 
-      // 3. Tenta por telefone dentro do mesmo master/empresa
-      if (lead.phone) {
+      // 3. Tenta por telefone dentro do MESMO FUNIL (e mesmo master/empresa).
+      // O mesmo contato pode ser lead em vários funis: casar fora do funil sobrescrevia o lead de outro funil.
+      if (lead.phone && payload.funnel_id) {
         const cleanPhone = lead.phone.replace(/\D/g, '');
         if (cleanPhone.length >= 8) {
           let checkQuery = supabase
             .from('leads')
             .select('id, venue_id, funnel_id, stage, master_id')
+            .eq('funnel_id', payload.funnel_id)
             .ilike('phone', `%${cleanPhone.slice(-8)}%`);
 
           if (payload.master_id) {
@@ -1486,15 +1492,23 @@ export const leadService = {
     const msgCount = new Map<string, number>();
     const convSets = new Map<string, Set<string>>();
     let truncated = false;
-    for (let page = 0; page < MAX_PAGES; page++) {
-      const { data, error } = await supabase
-        .from('lead_activities')
-        .select('author_id,timestamp,type,lead_id')
-        .in('author_id', authorIds)
-        .gte('timestamp', startISO)
-        .lte('timestamp', endISO)
-        .order('timestamp', { ascending: false })
-        .range(page * PAGE, page * PAGE + PAGE - 1);
+    // Páginas buscadas em ondas de 4 em paralelo (antes era uma por vez, até 60 em série)
+    const WAVE = 4;
+    const fetchPage = (page: number) => supabase
+      .from('lead_activities')
+      .select('author_id,timestamp,type,lead_id')
+      .in('author_id', authorIds)
+      .gte('timestamp', startISO)
+      .lte('timestamp', endISO)
+      .order('timestamp', { ascending: false })
+      .range(page * PAGE, page * PAGE + PAGE - 1);
+    let reachedEnd = false;
+    for (let base = 0; base < MAX_PAGES && !reachedEnd; base += WAVE) {
+      const pages = Array.from({ length: Math.min(WAVE, MAX_PAGES - base) }, (_, k) => base + k);
+      const results = await Promise.all(pages.map(fetchPage));
+      for (let w = 0; w < results.length; w++) {
+      const page = pages[w];
+      const { data, error } = results[w];
       if (error) throw error;
       const rows = data || [];
       rows.forEach(row => {
@@ -1514,8 +1528,9 @@ export const leadService = {
           }
         }
       });
-      if (rows.length < PAGE) break;
+      if (rows.length < PAGE) { reachedEnd = true; break; }
       if (page === MAX_PAGES - 1) truncated = true;
+      }
     }
     perDay.forEach((v, key) => {
       const id = key.split('|')[0];
@@ -1812,6 +1827,12 @@ export const leadService = {
 
           // NUNCA mesclar cliente de Pós-Venda com Lead Comercial
           if (Boolean(existing.isClient) !== Boolean(lead.isClient)) {
+            return false;
+          }
+
+          // NUNCA mesclar card fechado com card aberto: é recompra (cliente voltando a ser lead no mesmo funil)
+          const isClosedStage = (st?: string) => /^(deal_closed|contract_signed|contrato_fechado)$/i.test(st || '');
+          if (isClosedStage(existing.stage) !== isClosedStage(lead.stage)) {
             return false;
           }
 
@@ -2123,6 +2144,15 @@ export function isPhoneMatch(p1?: string, p2?: string): boolean {
   const c2 = p2.replace(/\D/g, '');
   if (!c1 || !c2) return false;
   if (c1 === c2) return true;
+  // Mesma chave do banco (public.phone_match_key): sem DDI 55 e sem o 9 extra do celular → DDD + 8 dígitos.
+  const brKey = (d: string): string => {
+    let x = (d.length === 12 || d.length === 13) && d.startsWith('55') ? d.slice(2) : d;
+    if (x.length === 11 && x[2] === '9') x = x.slice(0, 2) + x.slice(3);
+    return x.length === 10 ? x : '';
+  };
+  const k1 = brKey(c1);
+  const k2 = brKey(c2);
+  if (k1 && k2) return k1 === k2;
   const s1 = c1.slice(-8);
   const s2 = c2.slice(-8);
   if (s1.length === 8 && s2.length === 8 && s1 === s2) {
@@ -2170,8 +2200,8 @@ export function mergeAndSortActivities(acts1: LeadActivity[] = [], acts2: LeadAc
       if (isOptToServerPair && existing.type === act.type) {
         const text1 = (existing.text || existing.title || '').trim().toLowerCase();
         const text2 = (act.text || act.title || '').trim().toLowerCase();
-        const actBothAudio = (existing.mediaType === 'audio' || text1.includes('🎵')) &&
-                             (act.mediaType === 'audio' || text2.includes('🎵'));
+        const actBothAudio = (existing.mediaType === 'audio' || isAudioLabel(text1)) &&
+                             (act.mediaType === 'audio' || isAudioLabel(text2));
         if (text1 === text2 || actBothAudio) {
           const t1 = new Date(existing.timestamp || 0).getTime();
           const t2 = new Date(act.timestamp || 0).getTime();

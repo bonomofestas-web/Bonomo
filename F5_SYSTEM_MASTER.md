@@ -112,9 +112,11 @@ A plataforma já conta com os seguintes módulos ativos e integrados no painel a
   * Valor estimado da oportunidade e tempo na etapa.
 
 ### 5.4. Workspace Integrado de WhatsApp & Ficha do Lead (`AdminWhatsAppWorkspaceView`)
-* Ambiente unificado de atendimento com listagem de conversas e filtros rápidos (*Em Aberto, Meus Leads, Todos*).
+* Ambiente unificado de atendimento com listagem progressiva de conversas (`40` iniciais + `10` sob demanda no scroll, pré-carregando apenas as `20` mensagens mais recentes por conversa visível para economia de cache e egress) e filtros rápidos (*Em Aberto, Meus Leads, Todos*).
+* **Central de Acesso Rápido (`PinnedChatsBar` / `user_pinned_leads`):** barra superior de conversas fixadas pelo usuário (leads e clientes do pós-venda do próprio Master), exibindo até `8` círculos diretos e agrupamento empilhado (`+N`) a partir do 9º item, sem botão textual `"Agrupado"`. Colaboradores padrão só podem fixar conversas sob sua responsabilidade; **Gerência / Master / Dev** podem fixar qualquer conversa do Master. Indicadores visuais (borda verde e contador) só aparecem quando há mensagem realmente aguardando resposta.
 * Drawer lateral instantâneo com a **Ficha Completa do Lead** (`AdminLeadInspector`).
 * Composer multifuncional com abas de envio via WhatsApp, inserção de Anotações Internas e criação rápida de Tarefas.
+* Modo de seleção múltipla discreto (acessível no menu contextual da conversa ou clique direito) com ações em lote, incluindo **Marcar como lido**, mudança de etapa/funil e atribuição de responsável.
 
 ### 5.5. Metas & Indicadores por Unidade (`AdminVenueGoalsModal`)
 * Metas de faturamento mensal e anual segregadas por casa de festa.
@@ -180,18 +182,20 @@ Ao trabalhar neste código, obedeça rigorosamente aos seguintes princípios:
 Com usuários reais ativos na produção, o desenvolvimento de novos recursos deve ocorrer de forma **completamente isolada** da base principal:
 
 ### 8.1. Separação de Ambientes
-* **Produção (`Live`):** Base oficial na nuvem (`https://zwozhktkapedthteckai.supabase.co`). Apenas código testado e aprovado deve se conectar a esta instância.
-* **Ambiente Local / Offline:** 
-  * Orquestrado via Supabase CLI (`supabase/config.toml`).
-  * Conexão via `.env.local` (ignorado pelo Git), apontando para o banco local (`http://127.0.0.1:54321`) ou instância de homologação/staging.
-  * O Vite dá precedência automática para o `.env.local` durante o `npm run dev`.
+* **Produção (`Live`):** Base oficial na nuvem (`https://isclgcnxzkzdztrwfxng.supabase.co`, configurada em `.env` / Vercel). Apenas código testado e aprovado deve se conectar a esta instância.
+* **Ambiente de Staging / Testes (`Dev`):**
+  * **Padrão atual (Nuvem Free, sem Docker no Mac):** Projeto de homologação `f5system-branch` (`https://zwozhktkapedthteckai.supabase.co`), conectado via `.env.local` (ignorado pelo Git, tem precedência automática no `npm run dev`).
+  * **WhatsApp no Staging:** não se testa WhatsApp localmente (apenas testes visuais). Envio e recebimento reais são testados no preview da Vercel com um número da empresa. O restore copia os tokens reais de `sources` e o app não verifica `send_enabled`, portanto um envio pelo composer no staging dispara de verdade (envio mantido aberto por decisão do time). Mídias de teste são isoladas em `local_dev/` no Cloudflare R2.
+  * **Migrações:** aplicadas primeiro no staging (`supabase db push` com a CLI linkada em `zwozhktkapedthteckai`) e só depois em produção, após `npm run backup:db`.
+  * **Alternativa Offline (Docker Local):** Caso necessário testar offline, o projeto também suporta Supabase CLI via Docker (`http://127.0.0.1:54321`, Studio em `http://127.0.0.1:54323`, configurado em `supabase/config.toml`).
 
-### 8.2. Rotina de Backup da Base de Produção
-Antes de qualquer alteração estrutural ou deploy de migrações, execute a rotina de backup:
+### 8.2. Rotina de Backup e Sincronização com Staging
+Antes de qualquer alteração estrutural ou para atualizar o banco de testes com os dados mais recentes de produção, execute:
 ```bash
 npm run backup:db
+npm run restore:local
 ```
-Os snapshots de dados são salvos com timestamp em `supabase/backups/` e são protegidos pelo `.gitignore` para não expor dados de clientes no repositório.
+Os snapshots de dados são salvos com timestamp em `supabase/backups/` (protegidos pelo `.gitignore`). O script `restore:local` possui trava de segurança que **bloqueia gravação em Produção (`isclgcnxzkzdztrwfxng`)**, permitindo restaurar apenas em `127.0.0.1`/`localhost` ou no staging autorizado (`zwozhktkapedthteckai.supabase.co`).
 
 ### 8.3. Isolamento de Mídia no Cloudflare R2
 Para garantir que testes locais não misturem nem apaguem mídias reais de produção (vídeos de casas de festas, fotos de debutantes e logotipos):
@@ -207,7 +211,7 @@ Para garantir que testes locais não misturem nem apaguem mídias reais de produ
 * **Testes manuais pelo usuário:** Todo teste de tela, navegação, validação visual e preenchimento deve ser executado pelo USUÁRIO. O agente de IA não deve abrir navegadores automaticamente ou rodar subagentes de browser autônomos para testes.
 * O agente fornece as instruções (link `http://localhost:5173`, credenciais e passos) e aguarda o feedback do usuário.
 
-Consulte o guia completo em [supabase/LOCAL_DEV_SETUP.md](file:///c:/Users/--/OneDrive/Documents/Codex%20Projetos/Bonomo%20Festas%202/supabase/LOCAL_DEV_SETUP.md) para detalhes de instalação do Docker e comandos da Supabase CLI.
+Consulte o guia completo em [supabase/LOCAL_DEV_SETUP.md](supabase/LOCAL_DEV_SETUP.md) para detalhes de configuração do Staging na nuvem, Docker e comandos da Supabase CLI.
 
 ---
 

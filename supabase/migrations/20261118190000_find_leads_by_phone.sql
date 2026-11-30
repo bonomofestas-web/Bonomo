@@ -1,3 +1,29 @@
+-- Garante colunas adicionadas via script manual na nuvem antes de funcoes dependentes
+ALTER TABLE IF EXISTS public.leads
+  ADD COLUMN IF NOT EXISTS unread_count INTEGER DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS last_message_direction TEXT,
+  ADD COLUMN IF NOT EXISTS last_interaction_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS contract_signed_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS is_client BOOLEAN DEFAULT FALSE,
+  ADD COLUMN IF NOT EXISTS post_sale_step TEXT;
+
+ALTER TABLE IF EXISTS public.collaborators
+  ADD COLUMN IF NOT EXISTS venues JSONB DEFAULT '[]'::jsonb;
+
+ALTER TABLE IF EXISTS public.admin_tasks
+  ADD COLUMN IF NOT EXISTS master_id UUID;
+
+ALTER TABLE IF EXISTS public.venue_agenda_configs
+  ADD COLUMN IF NOT EXISTS closer_distribution_mode TEXT DEFAULT 'round_robin',
+  ADD COLUMN IF NOT EXISTS closer_ids JSONB DEFAULT '[]'::jsonb,
+  ADD COLUMN IF NOT EXISTS closer_next_index INT DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS closer_auto_notify BOOLEAN DEFAULT TRUE;
+
+ALTER TABLE IF EXISTS public.commercial_funnels
+  ADD COLUMN IF NOT EXISTS disabled_venue_ids TEXT[] DEFAULT '{}',
+  ADD COLUMN IF NOT EXISTS closer_ids UUID[] DEFAULT '{}',
+  ADD COLUMN IF NOT EXISTS team_member_ids UUID[] DEFAULT '{}';
+
 -- Busca de lead por telefone para o webhook: telefone principal E contatos do lead (2o/3o numero, mae, pai).
 -- Antes o webhook so olhava leads.phone; mensagem do 2o numero criava um lead duplicado.
 -- Isolada por Master (ou pelas casas do Master). Usa to_jsonb(l) para nao depender de a coluna `contacts` existir. Idempotente.

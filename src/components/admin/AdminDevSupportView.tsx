@@ -254,7 +254,7 @@ export const AdminDevSupportView: React.FC = () => {
           borderRadius: '14px',
           padding: '14px',
           cursor: 'pointer',
-          transition: 'all 0.18s ease',
+          transition: 'background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease, transform 0.18s ease',
           display: 'flex',
           flexDirection: 'column',
           gap: '10px',
@@ -450,7 +450,7 @@ export const AdminDevSupportView: React.FC = () => {
               fontSize: '0.76rem',
               fontWeight: viewMode === 'kanban' ? 800 : 500,
               cursor: 'pointer',
-              transition: 'all 0.15s ease',
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
             }}
           >
             <LayoutGrid size={15} color={viewMode === 'kanban' ? '#14A9D7' : colors.textSubtitle} />
@@ -472,7 +472,7 @@ export const AdminDevSupportView: React.FC = () => {
               fontSize: '0.76rem',
               fontWeight: viewMode === 'list' ? 800 : 500,
               cursor: 'pointer',
-              transition: 'all 0.15s ease',
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
             }}
           >
             <List size={15} color={viewMode === 'list' ? '#14A9D7' : colors.textSubtitle} />
@@ -934,7 +934,7 @@ export const AdminDevSupportView: React.FC = () => {
                                 display: 'inline-flex',
                                 alignItems: 'center',
                                 gap: '5px',
-                                transition: 'all 0.15s',
+                                transition: 'background-color 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.15s, opacity 0.15s, transform 0.15s',
                               }}
                             >
                               <MessageSquare size={12} />

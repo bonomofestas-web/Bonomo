@@ -231,7 +231,7 @@ export const AdminCollabInviteModal: React.FC<AdminCollabInviteModalProps> = ({
                 fontWeight: 800,
                 cursor: 'pointer',
                 flexShrink: 0,
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
             >
               {copied ? <Check size={13} /> : <Copy size={13} />}
@@ -258,7 +258,7 @@ export const AdminCollabInviteModal: React.FC<AdminCollabInviteModalProps> = ({
               fontSize: '0.78rem',
               fontWeight: 800,
               cursor: 'pointer',
-              transition: 'all 0.15s ease',
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
             }}
           >
             <WhatsAppBrandIcon size={16} />

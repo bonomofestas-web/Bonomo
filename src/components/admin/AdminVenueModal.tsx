@@ -7,7 +7,6 @@ import {
 import { useAdminState } from '../../context/AdminStateContext';
 import { maskPhoneInput, formatPhone } from '../../utils/phoneFormatter';
 import { ImageUploadField } from './ImageUploadField';
-import { VideoUploadField } from './VideoUploadField';
 import type { Venue } from '../../types/admin';
 
 interface AdminVenueModalProps {
@@ -39,7 +38,6 @@ export const AdminVenueModal: React.FC<AdminVenueModalProps> = ({
   const [logoUrl, setLogoUrl] = useState('');
   const [bannerImageUrl, setBannerImageUrl] = useState('');
   const [ballroomImageUrl, setBallroomImageUrl] = useState('');
-  const [welcomeVideoUrl, setWelcomeVideoUrl] = useState('');
   const [calendarColor, setCalendarColor] = useState('');
   
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -68,7 +66,6 @@ export const AdminVenueModal: React.FC<AdminVenueModalProps> = ({
       setLogoUrl(venueToEdit.logoUrl || '');
       setBannerImageUrl(venueToEdit.bannerImageUrl || venueToEdit.ballroomImageUrl || '');
       setBallroomImageUrl(venueToEdit.ballroomImageUrl || '');
-      setWelcomeVideoUrl(venueToEdit.welcomeVideoUrl || '');
     } else {
       setName('');
       setCalendarColor('');
@@ -87,7 +84,6 @@ export const AdminVenueModal: React.FC<AdminVenueModalProps> = ({
       setLogoUrl('');
       setBannerImageUrl('https://images.unsplash.com/photo-1519167758481-83f550bb49b3?w=1200&auto=format&fit=crop&q=80');
       setBallroomImageUrl('https://images.unsplash.com/photo-1519167758481-83f550bb49b3?w=1200&auto=format&fit=crop&q=80');
-      setWelcomeVideoUrl('');
     }
   }, [venueToEdit, isOpen]);
 
@@ -130,7 +126,6 @@ export const AdminVenueModal: React.FC<AdminVenueModalProps> = ({
           logoUrl: logoUrl.trim() || undefined,
           bannerImageUrl: effectiveBanner,
           ballroomImageUrl: effectiveBallroom,
-          welcomeVideoUrl: welcomeVideoUrl.trim() || undefined,
           calendarColor: calendarColor || '',
         });
       } else {
@@ -151,7 +146,6 @@ export const AdminVenueModal: React.FC<AdminVenueModalProps> = ({
           logoUrl: logoUrl.trim() || undefined,
           bannerImageUrl: effectiveBanner,
           ballroomImageUrl: effectiveBallroom,
-          welcomeVideoUrl: welcomeVideoUrl.trim() || undefined,
           calendarColor: calendarColor || undefined,
           experienceText: `Mais de ${yearsInBusiness || 15} anos realizando sonhos inesquecíveis.`,
           defaultDressCode: 'Traje Passeio Completo / Gala',
@@ -272,7 +266,7 @@ export const AdminVenueModal: React.FC<AdminVenueModalProps> = ({
               </h2>
               <p style={{ fontSize: '0.78rem', color: 'var(--adm-text-muted, #94a3b8)', margin: '2px 0 0 0' }}>
                 {venueToEdit 
-                  ? `Atualize a identidade, fotos no Cloudflare R2 e canais de ${venueToEdit.name}` 
+                  ? `Atualize a identidade, fotos e canais de ${venueToEdit.name}` 
                   : 'Cadastre uma nova unidade física no ecossistema F5 System'}
               </p>
             </div>
@@ -292,7 +286,7 @@ export const AdminVenueModal: React.FC<AdminVenueModalProps> = ({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              transition: 'all 0.15s ease',
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
             }}
           >
             <X size={18} />
@@ -327,7 +321,7 @@ export const AdminVenueModal: React.FC<AdminVenueModalProps> = ({
 
 
             <div style={{ marginBottom: '14px' }}>
-              <label style={labelStyle}>Cor da casa nos calendários</label>
+              <label style={labelStyle}>Cor da unidade (usada em todo o sistema: conversas, contatos, tarefas, contratos e calendários)</label>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                 {VENUE_CALENDAR_PALETTE.map(c => (
                   <button
@@ -401,7 +395,7 @@ export const AdminVenueModal: React.FC<AdminVenueModalProps> = ({
           <div style={{ borderTop: '1px solid var(--adm-border, rgba(255,255,255,0.08))', paddingTop: '20px' }}>
             <div style={sectionHeaderStyle}>
               <Camera size={15} />
-              <span>2. Mídias & Fotos Oficiais (Cloudflare R2)</span>
+              <span>2. Mídias & Fotos Oficiais</span>
             </div>
 
             <div style={{
@@ -436,7 +430,7 @@ export const AdminVenueModal: React.FC<AdminVenueModalProps> = ({
               />
             </div>
 
-            {/* Logotipo e Vídeo de Indicação */}
+            {/* Logotipo (o vídeo de indicação fica em Diretoria > Aplicativos > App da Aniversariante) */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px' }}>
               <ImageUploadField
                 value={logoUrl}
@@ -444,13 +438,6 @@ export const AdminVenueModal: React.FC<AdminVenueModalProps> = ({
                 label="Logotipo da Casa (Fundo Transparente PNG)"
                 aspectRatio="1:1"
                 folder="venues"
-              />
-
-              <VideoUploadField
-                value={welcomeVideoUrl}
-                onChange={setWelcomeVideoUrl}
-                label="Vídeo de Indicação da Unidade (Stories 9:16)"
-                customKey={venueToEdit?.id ? `video_indicacao_${venueToEdit.id}.mp4` : undefined}
               />
             </div>
           </div>

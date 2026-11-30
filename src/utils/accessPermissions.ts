@@ -179,3 +179,26 @@ export const canViewContractDocument = (user?: Partial<Collaborator> | null): bo
   return sectors.includes('financeiro') || sectors.includes('pos_venda');
 };
 export const canSeeApprovedContracts = canViewContractDocument;
+
+/** Setores do colaborador, normalizados (marketing_tecnologia conta como marketing). */
+const normalizedSectors = (user?: Partial<Collaborator> | null): string[] => {
+  const list = [...(user?.sectors || []), ...(user?.department ? [user.department] : [])];
+  return Array.from(new Set(list.map(s => (s === 'marketing_tecnologia' ? 'marketing' : s))));
+};
+
+/** Colaborador que atua só no Marketing (sem gestão e sem outro setor). */
+export const isMarketingOnlyUser = (user?: Partial<Collaborator> | null): boolean => {
+  if (!user || isUserManager(user)) return false;
+  const sectors = normalizedSectors(user);
+  return sectors.length > 0 && sectors.every(s => s === 'marketing');
+};
+
+/** Comunicação (Mensagens/WhatsApp, Mensagens Rápidas, Contatos, Acesso Rápido): todos, exceto quem é só do Marketing. */
+export const canUseCommunication = (user?: Partial<Collaborator> | null): boolean => !isMarketingOnlyUser(user);
+
+/** OpenTask: setor Marketing e gestão (master, diretoria, admin/gerência, dev). Espelha public.ot_access_role() no banco. */
+export const canUseOpenTask = (user?: Partial<Collaborator> | null): boolean => {
+  if (!user) return false;
+  if (isUserManager(user)) return true;
+  return normalizedSectors(user).includes('marketing');
+};

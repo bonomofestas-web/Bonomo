@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/api/files/:id",
+      "destination": "/api/opentask-drive?action=file&id=:id"
+    },
+    {
       "source": "/api/(.*)",
       "destination": "/api/$1"
     },
@@ -13,6 +17,18 @@
     {
       "path": "/api/r2-cleanup",
       "schedule": "0 6 * * *"
+    },
+    {
+      "path": "/api/whatsapp-replay",
+      "schedule": "*/10 * * * *"
     }
-  ]
+  ],
+  "functions": {
+    "api/whatsapp-webhook.ts": {
+      "maxDuration": 300
+    },
+    "api/whatsapp-replay.ts": {
+      "maxDuration": 300
+    }
+  }
 }

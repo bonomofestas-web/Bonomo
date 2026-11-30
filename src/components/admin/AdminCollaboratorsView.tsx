@@ -1,9 +1,8 @@
 import { Select } from '../ui';
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
-import { HeaderActions } from './HeaderActions';
-import { 
-  Building2, 
-  Mail, Phone, Trash2, 
+import {
+  Building2,
+  Mail, Phone, Trash2,
   UserPlus, ShieldCheck,
   CheckCircle2, Clock, Check, ArrowLeft,
   UserX, AlertTriangle, CheckSquare, Target, X,
@@ -89,13 +88,13 @@ interface AdminCollaboratorsViewProps {
 }
 
 export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ onNavigateTab, headerSwitcher }) => {
-  const { 
-    collaborators, 
-    venues, 
+  const {
+    collaborators,
+    venues,
     clients,
     appointments,
     funnels,
-    deleteCollaborator, 
+    deleteCollaborator,
     addCollaborator,
     updateCollaborator,
     currentUser,
@@ -300,9 +299,9 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
   // Leads atribuídos a este colaborador (para alerta no modal de exclusão)
   const affectedLeads = useMemo(() => {
     if (!collabToDelete) return [];
-    return leads.filter(l => 
-      l.sdrId === collabToDelete.id || 
-      l.closerId === collabToDelete.id || 
+    return leads.filter(l =>
+      l.sdrId === collabToDelete.id ||
+      l.closerId === collabToDelete.id ||
       (collabToDelete.name && l.sdrName === collabToDelete.name) ||
       (collabToDelete.name && l.closerName === collabToDelete.name) ||
       l.assignedTo === collabToDelete.name ||
@@ -313,7 +312,7 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
   // Tarefas com lead ou compartilhadas que envolvem este colaborador
   const affectedTasks = useMemo(() => {
     if (!collabToDelete) return [];
-    return tasks.filter(t => 
+    return tasks.filter(t =>
       (t.assignedToIds && t.assignedToIds.includes(collabToDelete.id)) ||
       (t.createdById === collabToDelete.id && (t.leadId || t.debutanteId))
     );
@@ -610,9 +609,9 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
 
 
   const getCollabLeads = (collab: Collaborator) => {
-    return leads.filter(l => 
-      l.sdrId === collab.id || 
-      l.closerId === collab.id || 
+    return leads.filter(l =>
+      l.sdrId === collab.id ||
+      l.closerId === collab.id ||
       (collab.name && l.sdrName === collab.name) ||
       (collab.name && l.closerName === collab.name) ||
       l.assignedTo === collab.name ||
@@ -621,7 +620,7 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
   };
 
   const getCollabTasks = (collab: Collaborator) => {
-    return tasks.filter(t => 
+    return tasks.filter(t =>
       (t.assignedToIds && t.assignedToIds.includes(collab.id)) ||
       t.createdById === collab.id
     );
@@ -636,7 +635,7 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
   const filteredManagementLeads = useMemo(() => {
     if (!managementSearchQuery.trim()) return collabManagementLeads;
     const q = managementSearchQuery.toLowerCase();
-    return collabManagementLeads.filter(l => 
+    return collabManagementLeads.filter(l =>
       (l.name && l.name.toLowerCase().includes(q)) ||
       (l.phone && l.phone.includes(q)) ||
       (l.code && l.code.toLowerCase().includes(q)) ||
@@ -915,478 +914,478 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
             </div>
           </aside>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '20px' }}>
-          {/* Card 1: Identificação & Cargo */}
-          <div id="ed-dados" className="saas-card" style={{ scrollMarginTop: 96, padding: '24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', borderBottom: '1px solid var(--adm-border)', paddingBottom: '12px' }}>
-              <UserPlus size={18} color="var(--adm-accent)" />
-              <h2 style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--adm-text-title)', margin: 0 }}>
-                1. Dados de Identificação & Cargo
-              </h2>
-            </div>
-
-            <div>
-              <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: 'var(--adm-text-muted)', marginBottom: '6px' }}>
-                Nome Completo *
-              </label>
-              <input
-                type="text"
-                required
-                placeholder="Ex: Amanda Silveira"
-                value={formName}
-                onChange={(e) => setFormName(e.target.value)}
-                aria-invalid={Boolean(nameError)}
-                style={{
-                  width: '100%',
-                  boxSizing: 'border-box',
-                  background: 'var(--adm-bg-input)',
-                  border: `1px solid ${nameError ? '#EF4444' : 'var(--adm-border)'}`,
-                  borderRadius: '10px',
-                  padding: '10px 14px',
-                  color: 'var(--adm-text-title)',
-                  fontSize: '0.86rem',
-                  outline: 'none',
-                }}
-              />
-              {nameError && <div role="alert" style={{ marginTop: 4, fontSize: '0.72rem', fontWeight: 700, color: '#EF4444' }}>{nameError}</div>}
-            </div>
-
-            <div>
-              <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: 'var(--adm-text-muted)', marginBottom: '6px' }}>
-                E-mail Corporativo *
-              </label>
-              <input
-                type="email"
-                required
-                placeholder="amanda@bonomofestas.com.br"
-                value={formEmail}
-                onChange={(e) => setFormEmail(e.target.value)}
-                aria-invalid={Boolean(emailError)}
-                style={{
-                  width: '100%',
-                  boxSizing: 'border-box',
-                  background: 'var(--adm-bg-input)',
-                  border: `1px solid ${emailError ? '#EF4444' : 'var(--adm-border)'}`,
-                  borderRadius: '10px',
-                  padding: '10px 14px',
-                  color: 'var(--adm-text-title)',
-                  fontSize: '0.86rem',
-                  outline: 'none',
-                }}
-              />
-              {emailError && <div role="alert" style={{ marginTop: 4, fontSize: '0.72rem', fontWeight: 700, color: '#EF4444' }}>{emailError}</div>}
-            </div>
-
-            <div>
-              <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: 'var(--adm-text-muted)', marginBottom: '6px' }}>
-                WhatsApp / Telefone
-              </label>
-              <input
-                type="text"
-                placeholder="(21) 99999-9999"
-                value={formPhone}
-                onChange={(e) => setFormPhone(maskPhoneInput(e.target.value))}
-                style={{
-                  width: '100%',
-                  boxSizing: 'border-box',
-                  background: 'var(--adm-bg-input)',
-                  border: '1px solid var(--adm-border)',
-                  borderRadius: '10px',
-                  padding: '10px 14px',
-                  color: 'var(--adm-text-title)',
-                  fontSize: '0.86rem',
-                  outline: 'none',
-                }}
-              />
-            </div>
-
-            {/* Aviso de Primeiro Acesso por E-mail (Sem Senha Provisória) */}
-            <div style={{
-              background: 'rgba(59, 130, 246, 0.08)',
-              border: '1px solid rgba(59, 130, 246, 0.25)',
-              borderRadius: '12px',
-              padding: '12px 14px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '10px',
-            }}>
-              <ShieldCheck size={20} color="var(--adm-accent, #3B82F6)" style={{ flexShrink: 0 }} />
-              <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)', lineHeight: 1.45 }}>
-                <strong style={{ color: 'var(--adm-text-title)' }}>Acesso Seguro por E-mail:</strong> Senhas provisórias foram removidas. O colaborador receberá um convite oficial por e-mail e definirá sua senha pessoal com código de segurança no primeiro acesso.
-              </div>
-            </div>
-
-
-
-            {/* Foto de Perfil */}
-            <div>
-              <ImageUploadField
-                label="Foto de perfil"
-                value={formAvatarUrl}
-                onChange={setFormAvatarUrl}
-                folder="avatars"
-                shape="circle"
-                aspectRatio="1:1"
-                previewHeight="88px"
-                placeholder="Adicionar foto"
-              />
-            </div>
-          </div>
-
-          {/* Card 2: Nível de Acesso por Setores & Casas de Festa */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-            {/* Setores */}
-            <div id="ed-acesso" className="saas-card" style={{ scrollMarginTop: 96, padding: '24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            {/* Card 1: Identificação & Cargo */}
+            <div id="ed-dados" className="saas-card" style={{ scrollMarginTop: 96, padding: '24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', borderBottom: '1px solid var(--adm-border)', paddingBottom: '12px' }}>
-                <ShieldCheck size={18} color="var(--adm-accent)" />
-                <div>
-                  <h2 style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--adm-text-title)', margin: 0 }}>
-                    2. Nível de Acesso por Setores
-                  </h2>
-                  <span style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>
-                    Defina os setores do colaborador. A Diretoria possui acesso total e unificado a toda a operação.
-                  </span>
+                <UserPlus size={18} color="var(--adm-accent)" />
+                <h2 style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--adm-text-title)', margin: 0 }}>
+                  1. Dados de Identificação & Cargo
+                </h2>
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: 'var(--adm-text-muted)', marginBottom: '6px' }}>
+                  Nome Completo *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Ex: Amanda Silveira"
+                  value={formName}
+                  onChange={(e) => setFormName(e.target.value)}
+                  aria-invalid={Boolean(nameError)}
+                  style={{
+                    width: '100%',
+                    boxSizing: 'border-box',
+                    background: 'var(--adm-bg-input)',
+                    border: `1px solid ${nameError ? '#EF4444' : 'var(--adm-border)'}`,
+                    borderRadius: '10px',
+                    padding: '10px 14px',
+                    color: 'var(--adm-text-title)',
+                    fontSize: '0.86rem',
+                    outline: 'none',
+                  }}
+                />
+                {nameError && <div role="alert" style={{ marginTop: 4, fontSize: '0.72rem', fontWeight: 700, color: '#EF4444' }}>{nameError}</div>}
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: 'var(--adm-text-muted)', marginBottom: '6px' }}>
+                  E-mail Corporativo *
+                </label>
+                <input
+                  type="email"
+                  required
+                  placeholder="amanda@bonomofestas.com.br"
+                  value={formEmail}
+                  onChange={(e) => setFormEmail(e.target.value)}
+                  aria-invalid={Boolean(emailError)}
+                  style={{
+                    width: '100%',
+                    boxSizing: 'border-box',
+                    background: 'var(--adm-bg-input)',
+                    border: `1px solid ${emailError ? '#EF4444' : 'var(--adm-border)'}`,
+                    borderRadius: '10px',
+                    padding: '10px 14px',
+                    color: 'var(--adm-text-title)',
+                    fontSize: '0.86rem',
+                    outline: 'none',
+                  }}
+                />
+                {emailError && <div role="alert" style={{ marginTop: 4, fontSize: '0.72rem', fontWeight: 700, color: '#EF4444' }}>{emailError}</div>}
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: 'var(--adm-text-muted)', marginBottom: '6px' }}>
+                  WhatsApp / Telefone
+                </label>
+                <input
+                  type="text"
+                  placeholder="(21) 99999-9999"
+                  value={formPhone}
+                  onChange={(e) => setFormPhone(maskPhoneInput(e.target.value))}
+                  style={{
+                    width: '100%',
+                    boxSizing: 'border-box',
+                    background: 'var(--adm-bg-input)',
+                    border: '1px solid var(--adm-border)',
+                    borderRadius: '10px',
+                    padding: '10px 14px',
+                    color: 'var(--adm-text-title)',
+                    fontSize: '0.86rem',
+                    outline: 'none',
+                  }}
+                />
+              </div>
+
+              {/* Aviso de Primeiro Acesso por E-mail (Sem Senha Provisória) */}
+              <div style={{
+                background: 'rgba(59, 130, 246, 0.08)',
+                border: '1px solid rgba(59, 130, 246, 0.25)',
+                borderRadius: '12px',
+                padding: '12px 14px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '10px',
+              }}>
+                <ShieldCheck size={20} color="var(--adm-accent, #3B82F6)" style={{ flexShrink: 0 }} />
+                <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)', lineHeight: 1.45 }}>
+                  <strong style={{ color: 'var(--adm-text-title)' }}>Acesso Seguro por E-mail:</strong> Senhas provisórias foram removidas. O colaborador receberá um convite oficial por e-mail e definirá sua senha pessoal com código de segurança no primeiro acesso.
                 </div>
               </div>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                {sectors.map((sec) => {
-                  const isSelected = formSectors.includes(sec.id);
-                  const isDiretoriaSelected = formSectors.includes('diretoria');
-                  const isLockedByDiretoria = isDiretoriaSelected && sec.id !== 'diretoria';
-                  const meta = SECTOR_META[sec.id] || { desc: `Acesso operacional às funcionalidades do setor de ${sec.label}.` };
 
-                  const toggleSector = () => {
-                    if (sec.id === 'diretoria') {
-                      if (isSelected) {
-                        setFormSectors(formSectors.filter(s => s !== 'diretoria'));
-                      } else {
-                        // Diretoria inclui todos os setores operacionais
-                        const allSectorIds = Array.from(new Set(['diretoria', ...sectors.map(s => s.id), 'comercial', 'pos_venda', 'financeiro', 'marketing_tecnologia']));
-                        setFormSectors(allSectorIds);
-                        // Se não tem cargo de diretoria, adiciona o apropriado
-                        setFormJobRoles(prev => {
-                          if (prev.some(r => r.startsWith('diretoria:'))) return prev;
-                          return [...prev, collaboratorToEdit?.role === 'master' ? 'diretoria:master' : 'diretoria:diretor'];
-                        });
-                      }
-                    } else {
-                      if (isLockedByDiretoria) return;
-                      if (isSelected) {
-                        setFormSectors(formSectors.filter(s => s !== sec.id));
-                      } else {
-                        setFormSectors(prev => {
-                          const next = [...prev, sec.id];
-                          if (sec.id === 'pos_venda' || sec.id === 'marketing_tecnologia' || sec.id === 'marketing') {
-                            if (!next.includes('comercial')) next.push('comercial');
-                          }
-                          return next;
-                        });
-                      }
-                    }
-                  };
 
-                  return (
-                    <div
-                      key={sec.id}
-                      onClick={toggleSector}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'flex-start',
-                        gap: '12px',
-                        padding: '12px 14px',
-                        borderRadius: '12px',
-                        border: isSelected ? `1.5px solid ${sec.color}` : '1px solid var(--adm-border)',
-                        background: isSelected ? `${sec.color}14` : 'var(--adm-bg-input)',
-                        cursor: isLockedByDiretoria ? 'default' : 'pointer',
-                        transition: 'all 0.15s ease',
-                      }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={isSelected}
-                        disabled={isLockedByDiretoria}
-                        onChange={() => {}}
-                        style={{ marginTop: '3px', cursor: isLockedByDiretoria ? 'default' : 'pointer', accentColor: sec.color }}
-                      />
-                      <div style={{ flex: 1 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                          <span style={{ fontSize: '0.86rem', fontWeight: 800, color: isSelected ? sec.color : 'var(--adm-text-title)' }}>
-                            Setor de {sec.label}
-                          </span>
-                          {meta.badge && (
-                            <span style={{ fontSize: '0.62rem', fontWeight: 700, background: `${meta.badgeColor || sec.color}22`, color: meta.badgeColor || sec.color, padding: '1px 6px', borderRadius: '4px' }}>
-                              {meta.badge}
-                            </span>
-                          )}
-                          {isLockedByDiretoria && (
-                            <span style={{ fontSize: '0.62rem', fontWeight: 700, background: 'rgba(212, 175, 55, 0.18)', color: '#D4AF37', padding: '1px 6px', borderRadius: '4px' }}>
-                              Incluso na Diretoria
-                            </span>
-                          )}
-                        </div>
-                        <p style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)', margin: '3px 0 0 0', lineHeight: 1.35 }}>
-                          {meta.desc}
-                        </p>
-                      </div>
-                    </div>
-                  );
-                })}
+              {/* Foto de Perfil */}
+              <div>
+                <ImageUploadField
+                  label="Foto de perfil"
+                  value={formAvatarUrl}
+                  onChange={setFormAvatarUrl}
+                  folder="avatars"
+                  shape="circle"
+                  aspectRatio="1:1"
+                  previewHeight="88px"
+                  placeholder="Adicionar foto"
+                />
               </div>
             </div>
 
-            {/* Cargo (filtro de quem e SDR, Closer, gerente...): separado do acesso */}
-            <div id="ed-cargo" className="saas-card" style={{ scrollMarginTop: 96, padding: '24px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', borderBottom: '1px solid var(--adm-border)', paddingBottom: '12px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <UserCheck size={18} color="var(--adm-accent)" />
+            {/* Card 2: Nível de Acesso por Setores & Casas de Festa */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+              {/* Setores */}
+              <div id="ed-acesso" className="saas-card" style={{ scrollMarginTop: 96, padding: '24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', borderBottom: '1px solid var(--adm-border)', paddingBottom: '12px' }}>
+                  <ShieldCheck size={18} color="var(--adm-accent)" />
                   <div>
-                    <h2 style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--adm-text-title)', margin: 0 }}>3. Cargo</h2>
+                    <h2 style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--adm-text-title)', margin: 0 }}>
+                      2. Nível de Acesso por Setores
+                    </h2>
                     <span style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>
-                      O acesso define o que a pessoa vê. O cargo define o que ela é: filtra SDR, Especialista, metas, gestores.
+                      Defina os setores do colaborador. A Diretoria possui acesso total e unificado a toda a operação.
                     </span>
                   </div>
                 </div>
-                {canManageRoles && (
-                  <button type="button" onClick={() => setIsRolesModalOpen(true)} style={{ background: 'transparent', border: 'none', color: 'var(--adm-accent)', fontSize: '0.74rem', fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap' }}>
-                    Gerenciar cargos
-                  </button>
-                )}
-              </div>
 
-              {sectors.filter(g => formSectors.includes(g.id as any)).map(g => {
-                const normG = normalizeSector(g.id);
-                const fixed = JOB_ROLE_OPTIONS[normG] || JOB_ROLE_OPTIONS[g.id] || [];
-                const custom = customRoles.filter(r => normalizeSector(r.sector) === normG);
-                const orderedIds = orderedSectorRoleIds(g.id, customRoles, roleOrder);
-                const isEditingMaster = collaboratorToEdit?.role === 'master' || Boolean((collaboratorToEdit as any)?.isMaster);
-                const moveRole = (id: string, dir: -1 | 1) => {
-                  const i = orderedIds.indexOf(id);
-                  const j = i + dir;
-                  if (i < 0 || j < 0 || j >= orderedIds.length) return;
-                  const next = [...orderedIds];
-                  [next[i], next[j]] = [next[j], next[i]];
-                  void reorderRoles(g.id, next);
-                };
-                let rawOptions = [
-                  ...fixed.map(o => ({ id: o.id, label: roleAliases[o.id] || o.label, description: o.description, custom: undefined as CustomJobRole | undefined })),
-                  ...custom.map(o => ({ id: o.id, label: roleAliases[o.id] || o.name, description: 'Cargo personalizado', custom: o })),
-                  // Cargo ainda selecionado mas ja excluido do catalogo: continua visivel ate salvar
-                  ...formJobRoles.filter(id => id.startsWith(`${g.id}:`) && !fixed.some(o => o.id === id) && !custom.some(o => o.id === id))
-                    .map(id => ({ id, label: jobRoleLabel(id, customRoles, roleAliases), description: '', custom: undefined as CustomJobRole | undefined })),
-                ];
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  {sectors.map((sec) => {
+                    const isSelected = formSectors.includes(sec.id);
+                    const isDiretoriaSelected = formSectors.includes('diretoria');
+                    const isLockedByDiretoria = isDiretoriaSelected && sec.id !== 'diretoria';
+                    const meta = SECTOR_META[sec.id] || { desc: `Acesso operacional às funcionalidades do setor de ${sec.label}.` };
 
-                // Regra inviolável: cargo Diretor Master pertence estritamente e exclusivamente ao Master da conta!
-                if (!isEditingMaster) {
-                  rawOptions = rawOptions.filter(o => o.id !== 'diretoria:master');
-                }
+                    const toggleSector = () => {
+                      if (sec.id === 'diretoria') {
+                        if (isSelected) {
+                          setFormSectors(formSectors.filter(s => s !== 'diretoria'));
+                        } else {
+                          // Diretoria inclui todos os setores operacionais
+                          const allSectorIds = Array.from(new Set(['diretoria', ...sectors.map(s => s.id), 'comercial', 'pos_venda', 'financeiro', 'marketing_tecnologia']));
+                          setFormSectors(allSectorIds);
+                          // Se não tem cargo de diretoria, adiciona o apropriado
+                          setFormJobRoles(prev => {
+                            if (prev.some(r => r.startsWith('diretoria:'))) return prev;
+                            return [...prev, collaboratorToEdit?.role === 'master' ? 'diretoria:master' : 'diretoria:diretor'];
+                          });
+                        }
+                      } else {
+                        if (isLockedByDiretoria) return;
+                        if (isSelected) {
+                          setFormSectors(formSectors.filter(s => s !== sec.id));
+                        } else {
+                          setFormSectors(prev => {
+                            const next = [...prev, sec.id];
+                            if (sec.id === 'pos_venda' || sec.id === 'marketing_tecnologia' || sec.id === 'marketing') {
+                              if (!next.includes('comercial')) next.push('comercial');
+                            }
+                            return next;
+                          });
+                        }
+                      }
+                    };
 
-                const rankIn = (id: string) => { const i = orderedIds.indexOf(id); return i < 0 ? 9999 : i; };
-                const options = [...rawOptions].sort((a, b) => rankIn(a.id) - rankIn(b.id));
-                const isAdding = addingRoleSector === g.id;
-                return (
-                  <div key={g.id} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    <span style={{ fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: g.color }}>{g.label}</span>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                      {options.map((opt, optIdx) => {
-                        const active = formJobRoles.includes(opt.id);
-                        const removable = Boolean(opt.custom) && canManageRoles;
-                        const canMove = canManageRoles && orderedIds.includes(opt.id);
-                        const moveBtn = (dir: -1 | 1, disabled: boolean, icon: React.ReactNode) => (
-                          <button
-                            type="button"
-                            aria-label={dir < 0 ? `Mover ${opt.label} para a esquerda` : `Mover ${opt.label} para a direita`}
-                            title={dir < 0 ? 'Subir na hierarquia' : 'Descer na hierarquia'}
-                            disabled={disabled}
-                            onClick={() => moveRole(opt.id, dir)}
-                            style={{ background: 'transparent', border: 'none', color: 'var(--adm-text-muted)', cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.25 : 1, display: 'inline-flex', alignItems: 'center', padding: '0 2px' }}
-                          >{icon}</button>
-                        );
-                        return (
-                          <span key={opt.id} style={{ display: 'inline-flex', alignItems: 'stretch', gap: '2px' }}>
-                            {canMove && moveBtn(-1, optIdx === 0, <ChevronLeft size={14} />)}
-                            <button
-                              type="button"
-                              aria-pressed={active}
-                              title={opt.id === 'diretoria:master' ? 'Cargo exclusivo do Master da conta' : opt.description}
-                              onClick={() => {
-                                if (opt.id === 'diretoria:master' && isEditingMaster) {
-                                  // Master sempre mantém Diretor Master
-                                  return;
-                                }
-                                if (active) {
-                                  setFormJobRoles(formJobRoles.filter(r => r !== opt.id));
-                                } else {
-                                  let next = [...formJobRoles, opt.id];
-                                  if (opt.id === 'diretoria:master') next = next.filter(r => r !== 'diretoria:diretor');
-                                  if (opt.id === 'diretoria:diretor') next = next.filter(r => r !== 'diretoria:master');
-                                  setFormJobRoles(next);
-                                }
-                              }}
-                              style={{
-                                padding: removable ? '8px 10px 8px 14px' : '8px 14px', fontSize: '0.78rem', fontWeight: 800, cursor: (opt.id === 'diretoria:master' && isEditingMaster) ? 'default' : 'pointer',
-                                borderRadius: removable ? '999px 0 0 999px' : '999px',
-                                border: `1.5px solid ${active ? g.color : 'var(--adm-border)'}`, borderRight: removable ? 'none' : undefined,
-                                background: active ? `${g.color}1F` : 'var(--adm-bg-input)',
-                                color: active ? g.color : 'var(--adm-text-title)',
-                              }}
-                            >
-                              {opt.label}
-                            </button>
-                            {removable && opt.custom && (
-                              <button
-                                type="button"
-                                aria-label={`Excluir o cargo ${opt.label}`}
-                                title="Excluir este cargo"
-                                onClick={() => { void deleteRole(opt.custom as CustomJobRole); }}
-                                style={{
-                                  padding: '0 9px 0 6px', borderRadius: '0 999px 999px 0', cursor: 'pointer', display: 'inline-flex', alignItems: 'center',
-                                  border: `1.5px solid ${active ? g.color : 'var(--adm-border)'}`, borderLeft: 'none',
-                                  background: active ? `${g.color}1F` : 'var(--adm-bg-input)', color: '#EF4444',
-                                }}
-                              >
-                                <X size={13} />
-                              </button>
-                            )}
-                            {canMove && moveBtn(1, optIdx >= orderedIds.length - 1, <ChevronRight size={14} />)}
-                          </span>
-                        );
-                      })}
-                      {!isAdding && (
-                        <button type="button" onClick={() => { setAddingRoleSector(g.id); setAddingRoleName(''); }}
-                          style={{ padding: '8px 14px', borderRadius: '999px', fontSize: '0.78rem', fontWeight: 800, cursor: 'pointer', border: '1.5px dashed var(--adm-border)', background: 'transparent', color: 'var(--adm-text-muted)' }}>
-                          + Outro
-                        </button>
-                      )}
-                    </div>
-                    {isAdding && (
-                      <form
-                        onSubmit={async e => {
-                          e.preventDefault();
-                          const role = await createRole(g.id, addingRoleName);
-                          if (role) {
-                            setFormJobRoles(prev => (prev.includes(role.id) ? prev : [...prev, role.id]));
-                            setAddingRoleSector(null);
-                            setAddingRoleName('');
-                          }
+                    return (
+                      <div
+                        key={sec.id}
+                        onClick={toggleSector}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'flex-start',
+                          gap: '12px',
+                          padding: '12px 14px',
+                          borderRadius: '12px',
+                          border: isSelected ? `1.5px solid ${sec.color}` : '1px solid var(--adm-border)',
+                          background: isSelected ? `${sec.color}14` : 'var(--adm-bg-input)',
+                          cursor: isLockedByDiretoria ? 'default' : 'pointer',
+                          transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                         }}
-                        style={{ display: 'flex', gap: '8px', alignItems: 'center' }}
                       >
                         <input
-                          autoFocus className="adm-input" maxLength={60} value={addingRoleName} onChange={e => setAddingRoleName(e.target.value)}
-                          placeholder={`Digite o cargo em ${g.label} (ex.: ${g.id === 'marketing' ? 'Gestor de tráfego' : g.id === 'gerencia' ? 'Coordenador' : 'Analista'})`}
-                          style={{ flex: 1, height: '38px', borderRadius: '10px', padding: '0 12px', fontSize: '0.8rem' }}
+                          type="checkbox"
+                          checked={isSelected}
+                          disabled={isLockedByDiretoria}
+                          onChange={() => { }}
+                          style={{ marginTop: '3px', cursor: isLockedByDiretoria ? 'default' : 'pointer', accentColor: sec.color }}
                         />
-                        <button type="submit" disabled={slugifyRole(addingRoleName).length === 0} className="adm-btn-primary" style={{ height: '38px', padding: '0 16px', borderRadius: '10px', fontWeight: 800, fontSize: '0.76rem' }}>Adicionar</button>
-                        <button type="button" onClick={() => setAddingRoleSector(null)} className="adm-btn-secondary" style={{ height: '38px', padding: '0 14px', borderRadius: '10px', fontWeight: 700, fontSize: '0.76rem' }}>Cancelar</button>
-                      </form>
-                    )}
-                    {g.id === 'comercial' && !formJobRoles.some(r => r.startsWith('comercial:')) && (
-                      <span style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)' }}>
-                        Sem cargo definido: o sistema usa a equipe configurada em cada funil. SDR e Especialista podem ser marcados juntos.
-                      </span>
-                    )}
-                  </div>
-                );
-              })}
-
-              {formSectors.length === 0 && (
-                <span style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>Marque ao menos um setor em "Nível de Acesso" para escolher o cargo.</span>
-              )}
-              {rolesModal}
-            </div>
-
-            {/* Casas de Festas Vinculadas */}
-            <div id="ed-metas" className="saas-card" style={{ scrollMarginTop: 96, padding: '24px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid var(--adm-border)', paddingBottom: '12px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <Building2 size={18} color="var(--adm-accent)" />
-                  <h2 style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--adm-text-title)', margin: 0 }}>
-                    4. Casas de Festas Vinculadas
-                  </h2>
+                        <div style={{ flex: 1 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                            <span style={{ fontSize: '0.86rem', fontWeight: 800, color: isSelected ? sec.color : 'var(--adm-text-title)' }}>
+                              Setor de {sec.label}
+                            </span>
+                            {meta.badge && (
+                              <span style={{ fontSize: '0.62rem', fontWeight: 700, background: `${meta.badgeColor || sec.color}22`, color: meta.badgeColor || sec.color, padding: '1px 6px', borderRadius: '4px' }}>
+                                {meta.badge}
+                              </span>
+                            )}
+                            {isLockedByDiretoria && (
+                              <span style={{ fontSize: '0.62rem', fontWeight: 700, background: 'rgba(212, 175, 55, 0.18)', color: '#D4AF37', padding: '1px 6px', borderRadius: '4px' }}>
+                                Incluso na Diretoria
+                              </span>
+                            )}
+                          </div>
+                          <p style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)', margin: '3px 0 0 0', lineHeight: 1.35 }}>
+                            {meta.desc}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (formSelectedVenueIds.length === venues.length) {
-                      setFormSelectedVenueIds([]);
-                    } else {
-                      setFormSelectedVenueIds(venues.map(v => v.id));
-                    }
-                  }}
-                  style={{
-                    background: 'transparent',
-                    border: 'none',
-                    color: 'var(--adm-accent)',
-                    fontSize: '0.74rem',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                  }}
-                >
-                  {formSelectedVenueIds.length === venues.length ? 'Desmarcar Todas' : 'Selecionar Todas'}
-                </button>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: '10px' }}>
-                {venues.map(venue => {
-                  const isChecked = formSelectedVenueIds.includes(venue.id);
-                  return (
-                    <div
-                      key={venue.id}
-                      onClick={() => {
-                        setFormSelectedVenueIds(prev => 
-                          isChecked ? prev.filter(id => id !== venue.id) : [...prev, venue.id]
-                        );
-                      }}
-                      style={{
-                        padding: '10px 12px',
-                        borderRadius: '10px',
-                        border: isChecked ? '1.5px solid var(--adm-accent)' : '1px solid var(--adm-border)',
-                        background: isChecked ? 'var(--adm-accent-bg)' : 'var(--adm-bg-input)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '8px',
-                        cursor: 'pointer',
-                        transition: 'all 0.15s ease',
-                      }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={isChecked}
-                        onChange={() => {}}
-                        style={{ cursor: 'pointer', accentColor: 'var(--adm-accent)' }}
-                      />
-                      <span style={{ fontSize: '0.80rem', fontWeight: isChecked ? 800 : 500, color: 'var(--adm-text-title)' }}>
-                        {venue.name}
+              {/* Cargo (filtro de quem e SDR, Closer, gerente...): separado do acesso */}
+              <div id="ed-cargo" className="saas-card" style={{ scrollMarginTop: 96, padding: '24px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', borderBottom: '1px solid var(--adm-border)', paddingBottom: '12px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <UserCheck size={18} color="var(--adm-accent)" />
+                    <div>
+                      <h2 style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--adm-text-title)', margin: 0 }}>3. Cargo</h2>
+                      <span style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>
+                        O acesso define o que a pessoa vê. O cargo define o que ela é: filtra SDR, Especialista, metas, gestores.
                       </span>
+                    </div>
+                  </div>
+                  {canManageRoles && (
+                    <button type="button" onClick={() => setIsRolesModalOpen(true)} style={{ background: 'transparent', border: 'none', color: 'var(--adm-accent)', fontSize: '0.74rem', fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap' }}>
+                      Gerenciar cargos
+                    </button>
+                  )}
+                </div>
+
+                {sectors.filter(g => formSectors.includes(g.id as any)).map(g => {
+                  const normG = normalizeSector(g.id);
+                  const fixed = JOB_ROLE_OPTIONS[normG] || JOB_ROLE_OPTIONS[g.id] || [];
+                  const custom = customRoles.filter(r => normalizeSector(r.sector) === normG);
+                  const orderedIds = orderedSectorRoleIds(g.id, customRoles, roleOrder);
+                  const isEditingMaster = collaboratorToEdit?.role === 'master' || Boolean((collaboratorToEdit as any)?.isMaster);
+                  const moveRole = (id: string, dir: -1 | 1) => {
+                    const i = orderedIds.indexOf(id);
+                    const j = i + dir;
+                    if (i < 0 || j < 0 || j >= orderedIds.length) return;
+                    const next = [...orderedIds];
+                    [next[i], next[j]] = [next[j], next[i]];
+                    void reorderRoles(g.id, next);
+                  };
+                  let rawOptions = [
+                    ...fixed.map(o => ({ id: o.id, label: roleAliases[o.id] || o.label, description: o.description, custom: undefined as CustomJobRole | undefined })),
+                    ...custom.map(o => ({ id: o.id, label: roleAliases[o.id] || o.name, description: 'Cargo personalizado', custom: o })),
+                    // Cargo ainda selecionado mas ja excluido do catalogo: continua visivel ate salvar
+                    ...formJobRoles.filter(id => id.startsWith(`${g.id}:`) && !fixed.some(o => o.id === id) && !custom.some(o => o.id === id))
+                      .map(id => ({ id, label: jobRoleLabel(id, customRoles, roleAliases), description: '', custom: undefined as CustomJobRole | undefined })),
+                  ];
+
+                  // Regra inviolável: cargo Diretor Master pertence estritamente e exclusivamente ao Master da conta!
+                  if (!isEditingMaster) {
+                    rawOptions = rawOptions.filter(o => o.id !== 'diretoria:master');
+                  }
+
+                  const rankIn = (id: string) => { const i = orderedIds.indexOf(id); return i < 0 ? 9999 : i; };
+                  const options = [...rawOptions].sort((a, b) => rankIn(a.id) - rankIn(b.id));
+                  const isAdding = addingRoleSector === g.id;
+                  return (
+                    <div key={g.id} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      <span style={{ fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: g.color }}>{g.label}</span>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                        {options.map((opt, optIdx) => {
+                          const active = formJobRoles.includes(opt.id);
+                          const removable = Boolean(opt.custom) && canManageRoles;
+                          const canMove = canManageRoles && orderedIds.includes(opt.id);
+                          const moveBtn = (dir: -1 | 1, disabled: boolean, icon: React.ReactNode) => (
+                            <button
+                              type="button"
+                              aria-label={dir < 0 ? `Mover ${opt.label} para a esquerda` : `Mover ${opt.label} para a direita`}
+                              title={dir < 0 ? 'Subir na hierarquia' : 'Descer na hierarquia'}
+                              disabled={disabled}
+                              onClick={() => moveRole(opt.id, dir)}
+                              style={{ background: 'transparent', border: 'none', color: 'var(--adm-text-muted)', cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.25 : 1, display: 'inline-flex', alignItems: 'center', padding: '0 2px' }}
+                            >{icon}</button>
+                          );
+                          return (
+                            <span key={opt.id} style={{ display: 'inline-flex', alignItems: 'stretch', gap: '2px' }}>
+                              {canMove && moveBtn(-1, optIdx === 0, <ChevronLeft size={14} />)}
+                              <button
+                                type="button"
+                                aria-pressed={active}
+                                title={opt.id === 'diretoria:master' ? 'Cargo exclusivo do Master da conta' : opt.description}
+                                onClick={() => {
+                                  if (opt.id === 'diretoria:master' && isEditingMaster) {
+                                    // Master sempre mantém Diretor Master
+                                    return;
+                                  }
+                                  if (active) {
+                                    setFormJobRoles(formJobRoles.filter(r => r !== opt.id));
+                                  } else {
+                                    let next = [...formJobRoles, opt.id];
+                                    if (opt.id === 'diretoria:master') next = next.filter(r => r !== 'diretoria:diretor');
+                                    if (opt.id === 'diretoria:diretor') next = next.filter(r => r !== 'diretoria:master');
+                                    setFormJobRoles(next);
+                                  }
+                                }}
+                                style={{
+                                  padding: removable ? '8px 10px 8px 14px' : '8px 14px', fontSize: '0.78rem', fontWeight: 800, cursor: (opt.id === 'diretoria:master' && isEditingMaster) ? 'default' : 'pointer',
+                                  borderRadius: removable ? '999px 0 0 999px' : '999px',
+                                  border: `1.5px solid ${active ? g.color : 'var(--adm-border)'}`, borderRight: removable ? 'none' : undefined,
+                                  background: active ? `${g.color}1F` : 'var(--adm-bg-input)',
+                                  color: active ? g.color : 'var(--adm-text-title)',
+                                }}
+                              >
+                                {opt.label}
+                              </button>
+                              {removable && opt.custom && (
+                                <button
+                                  type="button"
+                                  aria-label={`Excluir o cargo ${opt.label}`}
+                                  title="Excluir este cargo"
+                                  onClick={() => { void deleteRole(opt.custom as CustomJobRole); }}
+                                  style={{
+                                    padding: '0 9px 0 6px', borderRadius: '0 999px 999px 0', cursor: 'pointer', display: 'inline-flex', alignItems: 'center',
+                                    border: `1.5px solid ${active ? g.color : 'var(--adm-border)'}`, borderLeft: 'none',
+                                    background: active ? `${g.color}1F` : 'var(--adm-bg-input)', color: '#EF4444',
+                                  }}
+                                >
+                                  <X size={13} />
+                                </button>
+                              )}
+                              {canMove && moveBtn(1, optIdx >= orderedIds.length - 1, <ChevronRight size={14} />)}
+                            </span>
+                          );
+                        })}
+                        {!isAdding && (
+                          <button type="button" onClick={() => { setAddingRoleSector(g.id); setAddingRoleName(''); }}
+                            style={{ padding: '8px 14px', borderRadius: '999px', fontSize: '0.78rem', fontWeight: 800, cursor: 'pointer', border: '1.5px dashed var(--adm-border)', background: 'transparent', color: 'var(--adm-text-muted)' }}>
+                            + Outro
+                          </button>
+                        )}
+                      </div>
+                      {isAdding && (
+                        <form
+                          onSubmit={async e => {
+                            e.preventDefault();
+                            const role = await createRole(g.id, addingRoleName);
+                            if (role) {
+                              setFormJobRoles(prev => (prev.includes(role.id) ? prev : [...prev, role.id]));
+                              setAddingRoleSector(null);
+                              setAddingRoleName('');
+                            }
+                          }}
+                          style={{ display: 'flex', gap: '8px', alignItems: 'center' }}
+                        >
+                          <input
+                            autoFocus className="adm-input" maxLength={60} value={addingRoleName} onChange={e => setAddingRoleName(e.target.value)}
+                            placeholder={`Digite o cargo em ${g.label} (ex.: ${g.id === 'marketing' ? 'Gestor de tráfego' : g.id === 'gerencia' ? 'Coordenador' : 'Analista'})`}
+                            style={{ flex: 1, height: '38px', borderRadius: '10px', padding: '0 12px', fontSize: '0.8rem' }}
+                          />
+                          <button type="submit" disabled={slugifyRole(addingRoleName).length === 0} className="adm-btn-primary" style={{ height: '38px', padding: '0 16px', borderRadius: '10px', fontWeight: 800, fontSize: '0.76rem' }}>Adicionar</button>
+                          <button type="button" onClick={() => setAddingRoleSector(null)} className="adm-btn-secondary" style={{ height: '38px', padding: '0 14px', borderRadius: '10px', fontWeight: 700, fontSize: '0.76rem' }}>Cancelar</button>
+                        </form>
+                      )}
+                      {g.id === 'comercial' && !formJobRoles.some(r => r.startsWith('comercial:')) && (
+                        <span style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)' }}>
+                          Sem cargo definido: o sistema usa a equipe configurada em cada funil. SDR e Especialista podem ser marcados juntos.
+                        </span>
+                      )}
                     </div>
                   );
                 })}
-              </div>
-            </div>
 
-            {/* Status Ativo */}
-            <div id="ed-status" className="saas-card" style={{ scrollMarginTop: 96, padding: '16px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div>
-                <span style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
-                  Acesso Ativo no Sistema
-                </span>
-                <p style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)', margin: '2px 0 0 0' }}>
-                  Quando ativo, o colaborador pode efetuar login e receber atribuições.
-                </p>
+                {formSectors.length === 0 && (
+                  <span style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>Marque ao menos um setor em "Nível de Acesso" para escolher o cargo.</span>
+                )}
+                {rolesModal}
               </div>
-              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  checked={formActive}
-                  onChange={(e) => setFormActive(e.target.checked)}
-                  style={{ width: '18px', height: '18px', accentColor: '#10B981', cursor: 'pointer' }}
-                />
-                <span style={{ fontSize: '0.80rem', fontWeight: 700, color: formActive ? '#10B981' : '#EF4444' }}>
-                  {formActive ? 'Ativo' : 'Inativo'}
-                </span>
-              </label>
+
+              {/* Casas de Festas Vinculadas */}
+              <div id="ed-metas" className="saas-card" style={{ scrollMarginTop: 96, padding: '24px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid var(--adm-border)', paddingBottom: '12px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <Building2 size={18} color="var(--adm-accent)" />
+                    <h2 style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--adm-text-title)', margin: 0 }}>
+                      4. Casas de Festas Vinculadas
+                    </h2>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (formSelectedVenueIds.length === venues.length) {
+                        setFormSelectedVenueIds([]);
+                      } else {
+                        setFormSelectedVenueIds(venues.map(v => v.id));
+                      }
+                    }}
+                    style={{
+                      background: 'transparent',
+                      border: 'none',
+                      color: 'var(--adm-accent)',
+                      fontSize: '0.74rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {formSelectedVenueIds.length === venues.length ? 'Desmarcar Todas' : 'Selecionar Todas'}
+                  </button>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: '10px' }}>
+                  {venues.map(venue => {
+                    const isChecked = formSelectedVenueIds.includes(venue.id);
+                    return (
+                      <div
+                        key={venue.id}
+                        onClick={() => {
+                          setFormSelectedVenueIds(prev =>
+                            isChecked ? prev.filter(id => id !== venue.id) : [...prev, venue.id]
+                          );
+                        }}
+                        style={{
+                          padding: '10px 12px',
+                          borderRadius: '10px',
+                          border: isChecked ? '1.5px solid var(--adm-accent)' : '1px solid var(--adm-border)',
+                          background: isChecked ? 'var(--adm-accent-bg)' : 'var(--adm-bg-input)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '8px',
+                          cursor: 'pointer',
+                          transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() => { }}
+                          style={{ cursor: 'pointer', accentColor: 'var(--adm-accent)' }}
+                        />
+                        <span style={{ fontSize: '0.80rem', fontWeight: isChecked ? 800 : 500, color: 'var(--adm-text-title)' }}>
+                          {venue.name}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Status Ativo */}
+              <div id="ed-status" className="saas-card" style={{ scrollMarginTop: 96, padding: '16px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <div>
+                  <span style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
+                    Acesso Ativo no Sistema
+                  </span>
+                  <p style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)', margin: '2px 0 0 0' }}>
+                    Quando ativo, o colaborador pode efetuar login e receber atribuições.
+                  </p>
+                </div>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={formActive}
+                    onChange={(e) => setFormActive(e.target.checked)}
+                    style={{ width: '18px', height: '18px', accentColor: '#10B981', cursor: 'pointer' }}
+                  />
+                  <span style={{ fontSize: '0.80rem', fontWeight: 700, color: formActive ? '#10B981' : '#EF4444' }}>
+                    {formActive ? 'Ativo' : 'Inativo'}
+                  </span>
+                </label>
+              </div>
             </div>
-          </div>
           </div>
         </div>
       </div>
@@ -1404,9 +1403,13 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
       animation: 'fadeIn 0.25s ease-out',
       fontFamily: "'Plus Jakarta Sans', sans-serif",
     }}>
-      {/* Título no breadcrumb; ação primária no menu superior */}
-      <HeaderActions>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+      {/* Cabeçalho interno da seção de Colaboradores */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
+        <div>
+          <h1 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Colaboradores</h1>
+          <p style={{ margin: '2px 0 0', fontSize: '0.78rem', color: 'var(--adm-text-muted)' }}>Gerencie permissões, cargos e unidades da equipe.</p>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             {canManageRoles && (
               <button
@@ -1414,18 +1417,17 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
                 onClick={() => setIsRolesModalOpen(true)}
                 style={{
                   height: '36px',
-                  padding: '0 16px',
+                  padding: '0 14px',
                   borderRadius: '10px',
-                  fontWeight: 800,
-                  fontSize: '0.82rem',
+                  fontWeight: 700,
+                  fontSize: '0.80rem',
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '6px',
                   whiteSpace: 'nowrap',
-                  // Header preto: botao secundario translucido (a classe adm-btn-secondary e de tema claro)
-                  background: 'rgba(255, 255, 255, 0.08)',
-                  border: '1px solid rgba(255, 255, 255, 0.2)',
-                  color: '#FFFFFF',
+                  background: 'var(--adm-bg-card)',
+                  border: '1px solid var(--adm-border)',
+                  color: 'var(--adm-text-title)',
                   cursor: 'pointer',
                 }}
               >
@@ -1437,1229 +1439,1229 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
               className="adm-btn-primary"
               style={{
                 height: '36px',
-                padding: '0 18px',
+                padding: '0 16px',
                 borderRadius: '10px',
                 fontWeight: 800,
-                fontSize: '0.82rem',
+                fontSize: '0.80rem',
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '6px',
               }}
             >
-              <UserPlus size={16} />
+              <UserPlus size={15} />
               <span>Novo Colaborador</span>
             </button>
           </div>
           {headerSwitcher}
         </div>
-      </HeaderActions>
-      {rolesModal}
+      </div>
+        {rolesModal}
 
-      {/* Time: faixa de resumo, filtros e lista agrupada por setor */}
-      {profileCollab ? (
-        <CollaboratorProfile
-          collaborator={profileCollab}
-          collaborators={collaborators}
-          kind={teamData.kindOf(profileCollab)}
-          perms={permsOf(profileCollab)}
-          jobLabels={teamData.jobLabelsOf(profileCollab)}
-          venues={venues}
-          leads={leads}
-          clients={clients}
-          tasks={tasks}
-          appointments={appointments}
-          funnels={funnels}
-          assets={assetMap}
-          presence={profilePresence}
-          kindOf={teamData.kindOf}
-          actions={teamActions}
-          masterId={masterId}
-          sendingInviteEmail={sendingInviteEmail === profileCollab.email}
-          onBack={() => setProfileCollabId(null)}
-        />
-      ) : (
-        <TeamDirectory
-          collaborators={collaborators}
-          data={teamData}
-          actions={teamActions}
-          sendingInviteEmail={sendingInviteEmail}
-          inviteSentEmail={inviteSentEmail}
-        />
-      )}
+        {/* Time: faixa de resumo, filtros e lista agrupada por setor */}
+        {profileCollab ? (
+          <CollaboratorProfile
+            collaborator={profileCollab}
+            collaborators={collaborators}
+            kind={teamData.kindOf(profileCollab)}
+            perms={permsOf(profileCollab)}
+            jobLabels={teamData.jobLabelsOf(profileCollab)}
+            venues={venues}
+            leads={leads}
+            clients={clients}
+            tasks={tasks}
+            appointments={appointments}
+            funnels={funnels}
+            assets={assetMap}
+            presence={profilePresence}
+            kindOf={teamData.kindOf}
+            actions={teamActions}
+            masterId={masterId}
+            sendingInviteEmail={sendingInviteEmail === profileCollab.email}
+            onBack={() => setProfileCollabId(null)}
+          />
+        ) : (
+          <TeamDirectory
+            collaborators={collaborators}
+            data={teamData}
+            actions={teamActions}
+            sendingInviteEmail={sendingInviteEmail}
+            inviteSentEmail={inviteSentEmail}
+          />
+        )}
 
-      {/* ── MODAL DE REVINCULAÇÃO & EXCLUSÃO DE COLABORADOR ───────────────────── */}
-      {collabToDelete && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          background: 'rgba(0, 0, 0, 0.75)',
-          backdropFilter: 'blur(6px)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 9999,
-          padding: '16px',
-        }}>
+        {/* ── MODAL DE REVINCULAÇÃO & EXCLUSÃO DE COLABORADOR ───────────────────── */}
+        {collabToDelete && (
           <div style={{
-            background: 'var(--adm-bg-card)',
-            border: '1px solid var(--adm-border)',
-            borderRadius: '20px',
-            width: '100%',
-            maxWidth: '520px',
-            boxShadow: '0 24px 48px rgba(0, 0, 0, 0.4)',
-            overflow: 'hidden',
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            background: 'rgba(0, 0, 0, 0.75)',
+            backdropFilter: 'blur(6px)',
             display: 'flex',
-            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 9999,
+            padding: '16px',
           }}>
-            {/* Header */}
             <div style={{
-              padding: '20px 24px 16px 24px',
-              borderBottom: '1px solid var(--adm-border)',
+              background: 'var(--adm-bg-card)',
+              border: '1px solid var(--adm-border)',
+              borderRadius: '20px',
+              width: '100%',
+              maxWidth: '520px',
+              boxShadow: '0 24px 48px rgba(0, 0, 0, 0.4)',
+              overflow: 'hidden',
               display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
+              flexDirection: 'column',
             }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <div style={{
-                  width: '38px',
-                  height: '38px',
-                  borderRadius: '12px',
-                  background: 'rgba(239, 68, 68, 0.12)',
-                  border: '1px solid rgba(239, 68, 68, 0.3)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: '#EF4444',
-                }}>
-                  <UserX size={20} />
-                </div>
-                <div>
-                  <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
-                    Excluir Colaborador
-                  </h3>
-                  <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--adm-text-muted)' }}>
-                    Transferência de responsabilidades e segurança comercial
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setCollabToDelete(null)}
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  color: 'var(--adm-text-muted)',
-                  cursor: 'pointer',
-                  padding: '4px',
-                }}
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            {/* Content */}
-            <div style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: '16px', maxHeight: '70vh', overflowY: 'auto' }}>
-              {/* Card Colaborador */}
+              {/* Header */}
               <div style={{
+                padding: '20px 24px 16px 24px',
+                borderBottom: '1px solid var(--adm-border)',
                 display: 'flex',
                 alignItems: 'center',
-                gap: '12px',
-                padding: '12px 14px',
-                background: 'var(--adm-bg-input)',
-                borderRadius: '12px',
-                border: '1px solid var(--adm-border)',
+                justifyContent: 'space-between',
               }}>
-                <img
-                  src={(collabToDelete.avatarUrl && !collabToDelete.avatarUrl.includes('unsplash.com')) ? collabToDelete.avatarUrl : createMonogramAvatar(collabToDelete.name)}
-                  alt={collabToDelete.name}
-                  style={{ width: '42px', height: '42px', borderRadius: '50%', objectFit: 'cover', border: '1px solid var(--adm-border)' }}
-                />
-                <div>
-                  <div style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>
-                    {collabToDelete.name}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  <div style={{
+                    width: '38px',
+                    height: '38px',
+                    borderRadius: '12px',
+                    background: 'rgba(239, 68, 68, 0.12)',
+                    border: '1px solid rgba(239, 68, 68, 0.3)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: '#EF4444',
+                  }}>
+                    <UserX size={20} />
                   </div>
-                  <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>
-                    {collabToDelete.email} • <span style={{ textTransform: 'capitalize' }}>{collabToDelete.role}</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Impact Metrics */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                <div style={{
-                  padding: '12px',
-                  borderRadius: '12px',
-                  background: 'rgba(20, 169, 215, 0.08)',
-                  border: '1px solid rgba(20, 169, 215, 0.25)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '4px',
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.72rem', color: 'var(--adm-accent)', fontWeight: 700 }}>
-                    <Target size={14} />
-                    <span>Leads Vinculados</span>
-                  </div>
-                  <div style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
-                    {affectedLeads.length}
+                  <div>
+                    <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
+                      Excluir Colaborador
+                    </h3>
+                    <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--adm-text-muted)' }}>
+                      Transferência de responsabilidades e segurança comercial
+                    </p>
                   </div>
                 </div>
-
-                <div style={{
-                  padding: '12px',
-                  borderRadius: '12px',
-                  background: 'rgba(139, 92, 246, 0.08)',
-                  border: '1px solid rgba(139, 92, 246, 0.25)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '4px',
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.72rem', color: '#A78BFA', fontWeight: 700 }}>
-                    <CheckSquare size={14} />
-                    <span>Tarefas Vinculadas</span>
-                  </div>
-                  <div style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
-                    {affectedTasks.length}
-                  </div>
-                </div>
-              </div>
-
-              {affectedOthers > 0 && (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px' }}>
-                  {[
-                    { label: 'Contratos', value: affectedPostSale.contracts },
-                    { label: 'Vendas adicionais', value: affectedPostSale.upsells },
-                    { label: 'Compromissos', value: affectedPostSale.appointments },
-                  ].map(i => (
-                    <div key={i.label} style={{ padding: '10px 12px', borderRadius: '12px', background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)' }}>
-                      <div style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--adm-text-muted)' }}>{i.label}</div>
-                      <div style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{i.value}</div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Reatribuição Options */}
-              {affectedLeads.length > 0 || affectedTasks.length > 0 || affectedOthers > 0 ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  <label style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>
-                    O que fazer com os leads, contratos, compromissos e tarefas em andamento?
-                  </label>
-
-                  {/* Opção A: Reatribuir */}
-                  <div 
-                    onClick={() => setReassignMode('transfer')}
-                    style={{
-                      padding: '12px 14px',
-                      borderRadius: '12px',
-                      border: `1.5px solid ${reassignMode === 'transfer' ? 'var(--adm-accent)' : 'var(--adm-border)'}`,
-                      background: reassignMode === 'transfer' ? 'rgba(20, 169, 215, 0.08)' : 'var(--adm-bg-input)',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '8px',
-                      transition: 'all 0.15s ease',
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <input 
-                        type="radio" 
-                        name="reassignMode" 
-                        checked={reassignMode === 'transfer'} 
-                        onChange={() => setReassignMode('transfer')}
-                        style={{ accentColor: 'var(--adm-accent)', cursor: 'pointer' }}
-                      />
-                      <span style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>
-                        Reatribuir para outro colaborador (Recomendado)
-                      </span>
-                    </div>
-
-                    {reassignMode === 'transfer' && (
-                      <div style={{ paddingLeft: '22px' }}>
-                        {availableAssignees.length > 0 ? (
-                          <Select
-                            value={selectedAssigneeId}
-                            onChange={(e) => setSelectedAssigneeId(e.target.value)}
-                            style={{
-                              width: '100%',
-                              padding: '8px 12px',
-                              borderRadius: '8px',
-                              border: '1px solid var(--adm-border)',
-                              background: 'var(--adm-bg-card)',
-                              color: 'var(--adm-text-title)',
-                              fontSize: '0.82rem',
-                              fontWeight: 600,
-                              outline: 'none',
-                              cursor: 'pointer',
-                            }}
-                          >
-                            {availableAssignees.map(collab => (
-                              <option key={collab.id} value={collab.id}>
-                                {collab.name} ({collab.role.toUpperCase()})
-                              </option>
-                            ))}
-                          </Select>
-                        ) : (
-                          <p style={{ margin: 0, fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>
-                            Nenhum outro colaborador ativo disponível para transferência.
-                          </p>
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Opção B: Deixar em aberto */}
-                  <div 
-                    onClick={() => setReassignMode('open')}
-                    style={{
-                      padding: '12px 14px',
-                      borderRadius: '12px',
-                      border: `1.5px solid ${reassignMode === 'open' ? 'var(--adm-accent)' : 'var(--adm-border)'}`,
-                      background: reassignMode === 'open' ? 'rgba(20, 169, 215, 0.08)' : 'var(--adm-bg-input)',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '4px',
-                      transition: 'all 0.15s ease',
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <input 
-                        type="radio" 
-                        name="reassignMode" 
-                        checked={reassignMode === 'open'} 
-                        onChange={() => setReassignMode('open')}
-                        style={{ accentColor: 'var(--adm-accent)', cursor: 'pointer' }}
-                      />
-                      <span style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>
-                        Deixar em aberto no CRM (Sem responsável)
-                      </span>
-                    </div>
-                    <div style={{ paddingLeft: '22px', fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>
-                      Os leads aparecerão na fila geral do funil para qualquer SDR ou Closer assumir livremente.
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div style={{
-                  padding: '12px',
-                  borderRadius: '10px',
-                  background: 'rgba(16, 185, 129, 0.08)',
-                  border: '1px solid rgba(16, 185, 129, 0.25)',
-                  fontSize: '0.76rem',
-                  color: '#10B981',
-                }}>
-                  ✓ Este colaborador não possui leads nem tarefas pendentes no CRM.
-                </div>
-              )}
-
-              {/* Security Alert */}
-              <div style={{
-                padding: '10px 12px',
-                borderRadius: '10px',
-                background: 'rgba(245, 158, 11, 0.08)',
-                border: '1px solid rgba(245, 158, 11, 0.25)',
-                display: 'flex',
-                alignItems: 'flex-start',
-                gap: '8px',
-                fontSize: '0.72rem',
-                color: '#D97706',
-              }}>
-                <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: '2px' }} />
-                <span>
-                  <strong>Nota de segurança:</strong> Apenas tarefas particulares que o colaborador criou para si mesmo serão excluídas. Histórico comercial e dados de clientes são 100% preservados.
-                </span>
-              </div>
-            </div>
-
-            {/* Footer */}
-            <div style={{
-              padding: '16px 24px',
-              borderTop: '1px solid var(--adm-border)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'flex-end',
-              gap: '10px',
-              background: 'var(--adm-bg-input)',
-            }}>
-              <button
-                type="button"
-                onClick={() => setCollabToDelete(null)}
-                style={{
-                  padding: '8px 16px',
-                  borderRadius: '10px',
-                  border: '1px solid var(--adm-border)',
-                  background: 'transparent',
-                  color: 'var(--adm-text-title)',
-                  fontSize: '0.8rem',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                }}
-              >
-                Cancelar
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  if (collabToDelete) {
-                    const targetReassignId = reassignMode === 'transfer' && selectedAssigneeId ? selectedAssigneeId : null;
-                    deleteCollaborator(collabToDelete.id, targetReassignId);
-                    setCollabToDelete(null);
-                  }
-                }}
-                style={{
-                  padding: '8px 18px',
-                  borderRadius: '10px',
-                  border: 'none',
-                  background: '#EF4444',
-                  color: '#FFFFFF',
-                  fontSize: '0.8rem',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  boxShadow: '0 2px 8px rgba(239, 68, 68, 0.35)',
-                }}
-              >
-                <Trash2 size={14} />
-                <span>Confirmar Exclusão</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Modal de Edição de Perfil do Master (Audio 1) */}
-      {isMasterProfileOpen && (
-        <div style={{
-          position: 'fixed',
-          inset: 0,
-          background: 'rgba(0, 0, 0, 0.85)',
-          backdropFilter: 'blur(8px)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 1200,
-          padding: '20px',
-          animation: 'fadeIn 0.2s ease-out',
-          fontFamily: "'Plus Jakarta Sans', sans-serif",
-        }}>
-          <div style={{
-            background: 'var(--adm-bg-card)',
-            border: '1px solid rgba(212, 175, 55, 0.35)',
-            borderRadius: '20px',
-            maxWidth: '500px',
-            width: '100%',
-            maxHeight: '90vh',
-            overflowY: 'auto',
-            padding: '28px',
-            position: 'relative',
-            boxShadow: '0 24px 64px rgba(0,0,0,0.7)',
-          }}>
-            {/* Fechar */}
-            <button
-              type="button"
-              onClick={() => setIsMasterProfileOpen(false)}
-              style={{
-                position: 'absolute',
-                top: '20px',
-                right: '20px',
-                background: 'var(--adm-bg-elevated)',
-                border: '1px solid var(--adm-border)',
-                borderRadius: '50%',
-                width: '32px',
-                height: '32px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: 'var(--adm-text-muted)',
-                cursor: 'pointer',
-              }}
-            >
-              <X size={16} />
-            </button>
-
-            {/* Header */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '8px' }}>
-              <div style={{
-                width: '40px',
-                height: '40px',
-                borderRadius: '12px',
-                background: 'rgba(212, 175, 55, 0.15)',
-                border: '1px solid rgba(212, 175, 55, 0.35)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: 'var(--adm-gold)',
-              }}>
-                <ShieldCheck size={22} />
-              </div>
-              <div>
-                <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
-                  Meu Perfil Master
-                </h3>
-                <p style={{ margin: 0, fontSize: '0.76rem', color: 'var(--adm-text-muted)' }}>
-                  Diretoria & Gestão Geral da Rede
-                </p>
-              </div>
-            </div>
-
-            <form onSubmit={handleSaveMasterProfile} style={{ display: 'flex', flexDirection: 'column', gap: '16px', marginTop: '16px' }}>
-              {/* Foto de Perfil */}
-              <ImageUploadField
-                label="Foto de perfil"
-                value={masterFormAvatarUrl}
-                onChange={(url) => setMasterFormAvatarUrl(url)}
-                folder="avatars"
-                shape="circle"
-                aspectRatio="1:1"
-                previewHeight="88px"
-                placeholder="Adicionar foto"
-              />
-
-              {/* Nome */}
-              <div>
-                <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: 'var(--adm-text-title)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>
-                  Nome Completo *
-                </label>
-                <div style={{ position: 'relative' }}>
-                  <UserCheck size={16} color="var(--adm-accent)" style={{ position: 'absolute', left: '12px', top: '12px' }} />
-                  <input
-                    type="text"
-                    required
-                    value={masterFormName}
-                    onChange={(e) => setMasterFormName(e.target.value)}
-                    style={{
-                      width: '100%',
-                      background: 'var(--adm-bg-input)',
-                      border: '1px solid var(--adm-border)',
-                      borderRadius: '10px',
-                      padding: '10px 14px 10px 38px',
-                      color: 'var(--adm-text-title)',
-                      fontSize: '0.84rem',
-                      outline: 'none',
-                      boxSizing: 'border-box',
-                    }}
-                  />
-                </div>
-              </div>
-
-              {/* E-mail e Telefone */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '12px' }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: 'var(--adm-text-title)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>
-                    E-mail de Acesso *
-                  </label>
-                  <div style={{ position: 'relative' }}>
-                    <Mail size={16} color="var(--adm-accent)" style={{ position: 'absolute', left: '12px', top: '12px' }} />
-                    <input
-                      type="email"
-                      required
-                      value={masterFormEmail}
-                      onChange={(e) => setMasterFormEmail(e.target.value)}
-                      style={{
-                        width: '100%',
-                        background: 'var(--adm-bg-input)',
-                        border: '1px solid var(--adm-border)',
-                        borderRadius: '10px',
-                        padding: '10px 14px 10px 38px',
-                        color: 'var(--adm-text-title)',
-                        fontSize: '0.84rem',
-                        outline: 'none',
-                        boxSizing: 'border-box',
-                      }}
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: 'var(--adm-text-title)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>
-                    WhatsApp
-                  </label>
-                  <div style={{ position: 'relative' }}>
-                    <Phone size={16} color="var(--adm-accent)" style={{ position: 'absolute', left: '12px', top: '12px' }} />
-                    <input
-                      type="tel"
-                      value={masterFormPhone}
-                      onChange={(e) => setMasterFormPhone(maskPhoneInput(e.target.value))}
-                      placeholder="(21) 99999-9999"
-                      style={{
-                        width: '100%',
-                        background: 'var(--adm-bg-input)',
-                        border: '1px solid var(--adm-border)',
-                        borderRadius: '10px',
-                        padding: '10px 14px 10px 38px',
-                        color: 'var(--adm-text-title)',
-                        fontSize: '0.84rem',
-                        outline: 'none',
-                        boxSizing: 'border-box',
-                      }}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Cargo exibido para a equipe */}
-              <div>
-                <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: 'var(--adm-text-title)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>
-                  Cargo exibido para a equipe
-                </label>
-                <input
-                  type="text"
-                  list="master-job-title-options"
-                  maxLength={60}
-                  value={masterFormJobTitle}
-                  onChange={(e) => setMasterFormJobTitle(e.target.value)}
-                  placeholder="Ex.: Sócio, Sócia diretora, Diretor executivo"
-                  style={{
-                    width: '100%', background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)', borderRadius: '10px',
-                    padding: '10px 14px', color: 'var(--adm-text-title)', fontSize: '0.84rem', outline: 'none', boxSizing: 'border-box',
-                  }}
-                />
-                <datalist id="master-job-title-options">
-                  <option value="Sócio" /><option value="Sócia" /><option value="Sócio diretor" /><option value="Sócia diretora" /><option value="Diretor executivo" /><option value="Diretora executiva" />
-                </datalist>
-                <span style={{ display: 'block', marginTop: 4, fontSize: '0.7rem', color: 'var(--adm-text-muted)' }}>
-                  Só muda o nome mostrado. O Master continua com acesso a todas as telas e setores.
-                </span>
-              </div>
-
-              {/* Senha */}
-              <div>
-                <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: 'var(--adm-text-title)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>
-                  Nova Senha de Acesso (Opcional)
-                </label>
-                <div style={{ position: 'relative' }}>
-                  <Lock size={16} color="var(--adm-accent)" style={{ position: 'absolute', left: '12px', top: '12px' }} />
-                  <input
-                    type="password"
-                    placeholder="Deixe em branco para manter a senha atual"
-                    value={masterFormPassword}
-                    onChange={(e) => setMasterFormPassword(e.target.value)}
-                    style={{
-                      width: '100%',
-                      background: 'var(--adm-bg-input)',
-                      border: '1px solid var(--adm-border)',
-                      borderRadius: '10px',
-                      padding: '10px 14px 10px 38px',
-                      color: 'var(--adm-text-title)',
-                      fontSize: '0.84rem',
-                      outline: 'none',
-                      boxSizing: 'border-box',
-                    }}
-                  />
-                </div>
-              </div>
-
-              {/* Card de Aviso Soberano */}
-              <div style={{
-                padding: '12px 14px',
-                borderRadius: '12px',
-                background: 'rgba(212, 175, 55, 0.08)',
-                border: '1px solid rgba(212, 175, 55, 0.25)',
-                display: 'flex',
-                alignItems: 'flex-start',
-                gap: '10px',
-                fontSize: '0.75rem',
-                color: 'var(--adm-gold)',
-                lineHeight: 1.45,
-              }}>
-                <Shield size={16} style={{ flexShrink: 0, marginTop: '2px' }} />
-                <span>
-                  <strong>Acesso Master Soberano:</strong> Seu perfil possui permissão total e irrestrita a todas as casas de festas, funis, leads e setores do F5 System.
-                </span>
-              </div>
-
-              {/* Ações */}
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '12px' }}>
                 <button
                   type="button"
-                  onClick={() => setIsMasterProfileOpen(false)}
+                  onClick={() => setCollabToDelete(null)}
                   style={{
-                    padding: '9px 18px',
+                    background: 'transparent',
+                    border: 'none',
+                    color: 'var(--adm-text-muted)',
+                    cursor: 'pointer',
+                    padding: '4px',
+                  }}
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              {/* Content */}
+              <div style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: '16px', maxHeight: '70vh', overflowY: 'auto' }}>
+                {/* Card Colaborador */}
+                <div style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '12px',
+                  padding: '12px 14px',
+                  background: 'var(--adm-bg-input)',
+                  borderRadius: '12px',
+                  border: '1px solid var(--adm-border)',
+                }}>
+                  <img
+                    src={(collabToDelete.avatarUrl && !collabToDelete.avatarUrl.includes('unsplash.com')) ? collabToDelete.avatarUrl : createMonogramAvatar(collabToDelete.name)}
+                    alt={collabToDelete.name}
+                    style={{ width: '42px', height: '42px', borderRadius: '50%', objectFit: 'cover', border: '1px solid var(--adm-border)' }}
+                  />
+                  <div>
+                    <div style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>
+                      {collabToDelete.name}
+                    </div>
+                    <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>
+                      {collabToDelete.email} • <span style={{ textTransform: 'capitalize' }}>{collabToDelete.role}</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Impact Metrics */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                  <div style={{
+                    padding: '12px',
+                    borderRadius: '12px',
+                    background: 'rgba(20, 169, 215, 0.08)',
+                    border: '1px solid rgba(20, 169, 215, 0.25)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '4px',
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.72rem', color: 'var(--adm-accent)', fontWeight: 700 }}>
+                      <Target size={14} />
+                      <span>Leads Vinculados</span>
+                    </div>
+                    <div style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
+                      {affectedLeads.length}
+                    </div>
+                  </div>
+
+                  <div style={{
+                    padding: '12px',
+                    borderRadius: '12px',
+                    background: 'rgba(139, 92, 246, 0.08)',
+                    border: '1px solid rgba(139, 92, 246, 0.25)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '4px',
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.72rem', color: '#A78BFA', fontWeight: 700 }}>
+                      <CheckSquare size={14} />
+                      <span>Tarefas Vinculadas</span>
+                    </div>
+                    <div style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
+                      {affectedTasks.length}
+                    </div>
+                  </div>
+                </div>
+
+                {affectedOthers > 0 && (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px' }}>
+                    {[
+                      { label: 'Contratos', value: affectedPostSale.contracts },
+                      { label: 'Vendas adicionais', value: affectedPostSale.upsells },
+                      { label: 'Compromissos', value: affectedPostSale.appointments },
+                    ].map(i => (
+                      <div key={i.label} style={{ padding: '10px 12px', borderRadius: '12px', background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)' }}>
+                        <div style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--adm-text-muted)' }}>{i.label}</div>
+                        <div style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{i.value}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Reatribuição Options */}
+                {affectedLeads.length > 0 || affectedTasks.length > 0 || affectedOthers > 0 ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                    <label style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>
+                      O que fazer com os leads, contratos, compromissos e tarefas em andamento?
+                    </label>
+
+                    {/* Opção A: Reatribuir */}
+                    <div
+                      onClick={() => setReassignMode('transfer')}
+                      style={{
+                        padding: '12px 14px',
+                        borderRadius: '12px',
+                        border: `1.5px solid ${reassignMode === 'transfer' ? 'var(--adm-accent)' : 'var(--adm-border)'}`,
+                        background: reassignMode === 'transfer' ? 'rgba(20, 169, 215, 0.08)' : 'var(--adm-bg-input)',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '8px',
+                        transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <input
+                          type="radio"
+                          name="reassignMode"
+                          checked={reassignMode === 'transfer'}
+                          onChange={() => setReassignMode('transfer')}
+                          style={{ accentColor: 'var(--adm-accent)', cursor: 'pointer' }}
+                        />
+                        <span style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>
+                          Reatribuir para outro colaborador (Recomendado)
+                        </span>
+                      </div>
+
+                      {reassignMode === 'transfer' && (
+                        <div style={{ paddingLeft: '22px' }}>
+                          {availableAssignees.length > 0 ? (
+                            <Select
+                              value={selectedAssigneeId}
+                              onChange={(e) => setSelectedAssigneeId(e.target.value)}
+                              style={{
+                                width: '100%',
+                                padding: '8px 12px',
+                                borderRadius: '8px',
+                                border: '1px solid var(--adm-border)',
+                                background: 'var(--adm-bg-card)',
+                                color: 'var(--adm-text-title)',
+                                fontSize: '0.82rem',
+                                fontWeight: 600,
+                                outline: 'none',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              {availableAssignees.map(collab => (
+                                <option key={collab.id} value={collab.id}>
+                                  {collab.name} ({collab.role.toUpperCase()})
+                                </option>
+                              ))}
+                            </Select>
+                          ) : (
+                            <p style={{ margin: 0, fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>
+                              Nenhum outro colaborador ativo disponível para transferência.
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Opção B: Deixar em aberto */}
+                    <div
+                      onClick={() => setReassignMode('open')}
+                      style={{
+                        padding: '12px 14px',
+                        borderRadius: '12px',
+                        border: `1.5px solid ${reassignMode === 'open' ? 'var(--adm-accent)' : 'var(--adm-border)'}`,
+                        background: reassignMode === 'open' ? 'rgba(20, 169, 215, 0.08)' : 'var(--adm-bg-input)',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '4px',
+                        transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <input
+                          type="radio"
+                          name="reassignMode"
+                          checked={reassignMode === 'open'}
+                          onChange={() => setReassignMode('open')}
+                          style={{ accentColor: 'var(--adm-accent)', cursor: 'pointer' }}
+                        />
+                        <span style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>
+                          Deixar em aberto no CRM (Sem responsável)
+                        </span>
+                      </div>
+                      <div style={{ paddingLeft: '22px', fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>
+                        Os leads aparecerão na fila geral do funil para qualquer SDR ou Closer assumir livremente.
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div style={{
+                    padding: '12px',
+                    borderRadius: '10px',
+                    background: 'rgba(16, 185, 129, 0.08)',
+                    border: '1px solid rgba(16, 185, 129, 0.25)',
+                    fontSize: '0.76rem',
+                    color: '#10B981',
+                  }}>
+                    ✓ Este colaborador não possui leads nem tarefas pendentes no CRM.
+                  </div>
+                )}
+
+                {/* Security Alert */}
+                <div style={{
+                  padding: '10px 12px',
+                  borderRadius: '10px',
+                  background: 'rgba(245, 158, 11, 0.08)',
+                  border: '1px solid rgba(245, 158, 11, 0.25)',
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: '8px',
+                  fontSize: '0.72rem',
+                  color: '#D97706',
+                }}>
+                  <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: '2px' }} />
+                  <span>
+                    <strong>Nota de segurança:</strong> Apenas tarefas particulares que o colaborador criou para si mesmo serão excluídas. Histórico comercial e dados de clientes são 100% preservados.
+                  </span>
+                </div>
+              </div>
+
+              {/* Footer */}
+              <div style={{
+                padding: '16px 24px',
+                borderTop: '1px solid var(--adm-border)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'flex-end',
+                gap: '10px',
+                background: 'var(--adm-bg-input)',
+              }}>
+                <button
+                  type="button"
+                  onClick={() => setCollabToDelete(null)}
+                  style={{
+                    padding: '8px 16px',
                     borderRadius: '10px',
                     border: '1px solid var(--adm-border)',
                     background: 'transparent',
                     color: 'var(--adm-text-title)',
-                    fontSize: '0.82rem',
+                    fontSize: '0.8rem',
                     fontWeight: 600,
                     cursor: 'pointer',
                   }}
                 >
                   Cancelar
                 </button>
+
                 <button
-                  type="submit"
-                  disabled={isSavingMasterProfile}
+                  type="button"
+                  onClick={() => {
+                    if (collabToDelete) {
+                      const targetReassignId = reassignMode === 'transfer' && selectedAssigneeId ? selectedAssigneeId : null;
+                      deleteCollaborator(collabToDelete.id, targetReassignId);
+                      setCollabToDelete(null);
+                    }
+                  }}
                   style={{
-                    padding: '9px 22px',
+                    padding: '8px 18px',
                     borderRadius: '10px',
                     border: 'none',
-                    background: 'linear-gradient(135deg, var(--adm-gold) 0%, #b8860b 100%)',
-                    color: '#000',
-                    fontSize: '0.82rem',
-                    fontWeight: 800,
+                    background: '#EF4444',
+                    color: '#FFFFFF',
+                    fontSize: '0.8rem',
+                    fontWeight: 700,
                     cursor: 'pointer',
-                    boxShadow: '0 4px 12px rgba(212, 175, 55, 0.3)',
-                    opacity: isSavingMasterProfile ? 0.7 : 1,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    boxShadow: '0 2px 8px rgba(239, 68, 68, 0.35)',
                   }}
                 >
-                  {isSavingMasterProfile ? 'Salvando...' : 'Salvar Perfil'}
+                  <Trash2 size={14} />
+                  <span>Confirmar Exclusão</span>
                 </button>
               </div>
-            </form>
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Modal da Central de Super Gestão do Colaborador (Audio 1) */}
-      {collabForManagement && (
-        <div style={{
-          position: 'fixed',
-          inset: 0,
-          background: 'rgba(0, 0, 0, 0.85)',
-          backdropFilter: 'blur(8px)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 1200,
-          padding: '20px',
-          animation: 'fadeIn 0.2s ease-out',
-          fontFamily: "'Plus Jakarta Sans', sans-serif",
-        }}>
+        {/* Modal de Edição de Perfil do Master (Audio 1) */}
+        {isMasterProfileOpen && (
           <div style={{
-            background: 'var(--adm-bg-card)',
-            border: '1px solid var(--adm-border)',
-            borderRadius: '20px',
-            maxWidth: '860px',
-            width: '100%',
-            maxHeight: '90vh',
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0, 0, 0, 0.85)',
+            backdropFilter: 'blur(8px)',
             display: 'flex',
-            flexDirection: 'column',
-            overflow: 'hidden',
-            boxShadow: '0 24px 64px rgba(0,0,0,0.7)',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1200,
+            padding: '20px',
+            animation: 'fadeIn 0.2s ease-out',
+            fontFamily: "'Plus Jakarta Sans', sans-serif",
           }}>
-            {/* Header com dados do Colaborador */}
             <div style={{
-              padding: '20px 24px',
-              borderBottom: '1px solid var(--adm-border)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              background: 'var(--adm-bg-input)',
+              background: 'var(--adm-bg-card)',
+              border: '1px solid rgba(212, 175, 55, 0.35)',
+              borderRadius: '20px',
+              maxWidth: '500px',
+              width: '100%',
+              maxHeight: '90vh',
+              overflowY: 'auto',
+              padding: '28px',
+              position: 'relative',
+              boxShadow: '0 24px 64px rgba(0,0,0,0.7)',
             }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-                <img
-                  src={(collabForManagement.avatarUrl && !collabForManagement.avatarUrl.includes('unsplash.com')) ? collabForManagement.avatarUrl : createMonogramAvatar(collabForManagement.name)}
-                  alt={collabForManagement.name}
-                  style={{ width: '48px', height: '48px', borderRadius: '50%', objectFit: 'cover', border: '2px solid var(--adm-accent)' }}
-                />
+              {/* Fechar */}
+              <button
+                type="button"
+                onClick={() => setIsMasterProfileOpen(false)}
+                style={{
+                  position: 'absolute',
+                  top: '20px',
+                  right: '20px',
+                  background: 'var(--adm-bg-elevated)',
+                  border: '1px solid var(--adm-border)',
+                  borderRadius: '50%',
+                  width: '32px',
+                  height: '32px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: 'var(--adm-text-muted)',
+                  cursor: 'pointer',
+                }}
+              >
+                <X size={16} />
+              </button>
+
+              {/* Header */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '8px' }}>
+                <div style={{
+                  width: '40px',
+                  height: '40px',
+                  borderRadius: '12px',
+                  background: 'rgba(212, 175, 55, 0.15)',
+                  border: '1px solid rgba(212, 175, 55, 0.35)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: 'var(--adm-gold)',
+                }}>
+                  <ShieldCheck size={22} />
+                </div>
                 <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
-                      {collabForManagement.name}
-                    </h3>
-                    <span style={{
-                      fontSize: '0.72rem',
-                      fontWeight: 700,
-                      padding: '2px 8px',
-                      borderRadius: '6px',
-                      background: 'var(--adm-accent-bg)',
-                      color: 'var(--adm-accent)',
-                      border: '1px solid var(--adm-border)',
-                    }}>
-                      {getCollabRoleTitle(collabForManagement)}
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '4px', fontSize: '0.76rem', color: 'var(--adm-text-muted)' }}>
-                    <span>{collabForManagement.email}</span>
-                    {collabForManagement.phone && <span>• {formatPhone(collabForManagement.phone)}</span>}
-                  </div>
+                  <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
+                    Meu Perfil Master
+                  </h3>
+                  <p style={{ margin: 0, fontSize: '0.76rem', color: 'var(--adm-text-muted)' }}>
+                    Diretoria & Gestão Geral da Rede
+                  </p>
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => setCollabForManagement(null)}
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  color: 'var(--adm-text-muted)',
-                  cursor: 'pointer',
-                  padding: '6px',
-                  borderRadius: '8px',
-                }}
-              >
-                <X size={20} />
-              </button>
-            </div>
+              <form onSubmit={handleSaveMasterProfile} style={{ display: 'flex', flexDirection: 'column', gap: '16px', marginTop: '16px' }}>
+                {/* Foto de Perfil */}
+                <ImageUploadField
+                  label="Foto de perfil"
+                  value={masterFormAvatarUrl}
+                  onChange={(url) => setMasterFormAvatarUrl(url)}
+                  folder="avatars"
+                  shape="circle"
+                  aspectRatio="1:1"
+                  previewHeight="88px"
+                  placeholder="Adicionar foto"
+                />
 
-            {/* Abas */}
-            <div style={{
-              display: 'flex',
-              borderBottom: '1px solid var(--adm-border)',
-              background: 'var(--adm-bg-card)',
-              padding: '0 24px',
-              gap: '12px',
-            }}>
-              <button
-                type="button"
-                onClick={() => setManagementTab('leads')}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  padding: '14px 16px',
-                  border: 'none',
-                  background: 'transparent',
-                  borderBottom: managementTab === 'leads' ? '2px solid var(--adm-accent)' : '2px solid transparent',
-                  color: managementTab === 'leads' ? 'var(--adm-accent)' : 'var(--adm-text-muted)',
-                  fontWeight: managementTab === 'leads' ? 800 : 600,
-                  fontSize: '0.84rem',
-                  cursor: 'pointer',
-                }}
-              >
-                <Target size={16} />
-                <span>Leads Atribuídos</span>
-                <span style={{
-                  padding: '1px 7px',
-                  borderRadius: '10px',
-                  background: managementTab === 'leads' ? 'var(--adm-accent-bg)' : 'var(--adm-bg-input)',
-                  fontSize: '0.72rem',
-                }}>
-                  {collabManagementLeads.length}
-                </span>
-              </button>
+                {/* Nome */}
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: 'var(--adm-text-title)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>
+                    Nome Completo *
+                  </label>
+                  <div style={{ position: 'relative' }}>
+                    <UserCheck size={16} color="var(--adm-accent)" style={{ position: 'absolute', left: '12px', top: '12px' }} />
+                    <input
+                      type="text"
+                      required
+                      value={masterFormName}
+                      onChange={(e) => setMasterFormName(e.target.value)}
+                      style={{
+                        width: '100%',
+                        background: 'var(--adm-bg-input)',
+                        border: '1px solid var(--adm-border)',
+                        borderRadius: '10px',
+                        padding: '10px 14px 10px 38px',
+                        color: 'var(--adm-text-title)',
+                        fontSize: '0.84rem',
+                        outline: 'none',
+                        boxSizing: 'border-box',
+                      }}
+                    />
+                  </div>
+                </div>
 
-              <button
-                type="button"
-                onClick={() => setManagementTab('tasks')}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  padding: '14px 16px',
-                  border: 'none',
-                  background: 'transparent',
-                  borderBottom: managementTab === 'tasks' ? '2px solid var(--adm-accent)' : '2px solid transparent',
-                  color: managementTab === 'tasks' ? 'var(--adm-accent)' : 'var(--adm-text-muted)',
-                  fontWeight: managementTab === 'tasks' ? 800 : 600,
-                  fontSize: '0.84rem',
-                  cursor: 'pointer',
-                }}
-              >
-                <CheckSquare size={16} />
-                <span>Tarefas Vinculadas</span>
-                <span style={{
-                  padding: '1px 7px',
-                  borderRadius: '10px',
-                  background: managementTab === 'tasks' ? 'var(--adm-accent-bg)' : 'var(--adm-bg-input)',
-                  fontSize: '0.72rem',
-                }}>
-                  {collabManagementTasks.length}
-                </span>
-              </button>
-            </div>
-
-            {/* Conteúdo das Abas */}
-            <div style={{ padding: '20px 24px', overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              {managementTab === 'leads' ? (
-                <>
-                  {/* Feedback de Transferência Sucesso */}
-                  {transferSuccessMessage && (
-                    <div style={{
-                      padding: '12px 16px',
-                      borderRadius: '12px',
-                      background: 'rgba(16, 185, 129, 0.12)',
-                      border: '1px solid rgba(16, 185, 129, 0.35)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '10px',
-                      fontSize: '0.82rem',
-                      color: '#10B981',
-                      fontWeight: 700,
-                    }}>
-                      <CheckCircle2 size={18} />
-                      <span>{transferSuccessMessage}</span>
-                    </div>
-                  )}
-
-                  {/* Barra de Pesquisa e Filtros */}
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
-                    <div style={{ position: 'relative', flex: 1, minWidth: '220px' }}>
-                      <Search size={15} color="var(--adm-text-muted)" style={{ position: 'absolute', left: '12px', top: '11px' }} />
+                {/* E-mail e Telefone */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '12px' }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: 'var(--adm-text-title)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>
+                      E-mail de Acesso *
+                    </label>
+                    <div style={{ position: 'relative' }}>
+                      <Mail size={16} color="var(--adm-accent)" style={{ position: 'absolute', left: '12px', top: '12px' }} />
                       <input
-                        type="text"
-                        placeholder="Buscar por nome, telefone, código ou origem..."
-                        value={managementSearchQuery}
-                        onChange={(e) => setManagementSearchQuery(e.target.value)}
+                        type="email"
+                        required
+                        value={masterFormEmail}
+                        onChange={(e) => setMasterFormEmail(e.target.value)}
                         style={{
                           width: '100%',
                           background: 'var(--adm-bg-input)',
                           border: '1px solid var(--adm-border)',
                           borderRadius: '10px',
-                          padding: '8px 12px 8px 36px',
+                          padding: '10px 14px 10px 38px',
                           color: 'var(--adm-text-title)',
-                          fontSize: '0.8rem',
+                          fontSize: '0.84rem',
                           outline: 'none',
                           boxSizing: 'border-box',
                         }}
                       />
                     </div>
-
-                    {filteredManagementLeads.length > 0 && (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (selectedLeadIdsForTransfer.length === filteredManagementLeads.length) {
-                              setSelectedLeadIdsForTransfer([]);
-                            } else {
-                              setSelectedLeadIdsForTransfer(filteredManagementLeads.map(l => l.id));
-                            }
-                          }}
-                          style={{
-                            padding: '6px 12px',
-                            borderRadius: '8px',
-                            border: '1px solid var(--adm-border)',
-                            background: 'var(--adm-bg-elevated)',
-                            color: 'var(--adm-text-title)',
-                            fontSize: '0.76rem',
-                            fontWeight: 600,
-                            cursor: 'pointer',
-                          }}
-                        >
-                          {selectedLeadIdsForTransfer.length === filteredManagementLeads.length ? 'Desmarcar Todos' : 'Selecionar Todos'}
-                        </button>
-                        <span style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>
-                          {selectedLeadIdsForTransfer.length} selecionado(s)
-                        </span>
-                      </div>
-                    )}
                   </div>
 
-                  {/* Banner de Ação em Lote (Transferência) */}
-                  {selectedLeadIdsForTransfer.length > 0 && (
-                    <div style={{
-                      padding: '16px',
-                      borderRadius: '14px',
-                      background: 'rgba(20, 169, 215, 0.08)',
-                      border: '1px solid rgba(20, 169, 215, 0.35)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '12px',
-                    }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--adm-accent)', fontSize: '0.82rem', fontWeight: 800 }}>
-                        <ArrowRightLeft size={16} />
-                        <span>Remanejar {selectedLeadIdsForTransfer.length} lead(s) selecionado(s)</span>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: 'var(--adm-text-title)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>
+                      WhatsApp
+                    </label>
+                    <div style={{ position: 'relative' }}>
+                      <Phone size={16} color="var(--adm-accent)" style={{ position: 'absolute', left: '12px', top: '12px' }} />
+                      <input
+                        type="tel"
+                        value={masterFormPhone}
+                        onChange={(e) => setMasterFormPhone(maskPhoneInput(e.target.value))}
+                        placeholder="(21) 99999-9999"
+                        style={{
+                          width: '100%',
+                          background: 'var(--adm-bg-input)',
+                          border: '1px solid var(--adm-border)',
+                          borderRadius: '10px',
+                          padding: '10px 14px 10px 38px',
+                          color: 'var(--adm-text-title)',
+                          fontSize: '0.84rem',
+                          outline: 'none',
+                          boxSizing: 'border-box',
+                        }}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Cargo exibido para a equipe */}
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: 'var(--adm-text-title)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>
+                    Cargo exibido para a equipe
+                  </label>
+                  <input
+                    type="text"
+                    list="master-job-title-options"
+                    maxLength={60}
+                    value={masterFormJobTitle}
+                    onChange={(e) => setMasterFormJobTitle(e.target.value)}
+                    placeholder="Ex.: Sócio, Sócia diretora, Diretor executivo"
+                    style={{
+                      width: '100%', background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)', borderRadius: '10px',
+                      padding: '10px 14px', color: 'var(--adm-text-title)', fontSize: '0.84rem', outline: 'none', boxSizing: 'border-box',
+                    }}
+                  />
+                  <datalist id="master-job-title-options">
+                    <option value="Sócio" /><option value="Sócia" /><option value="Sócio diretor" /><option value="Sócia diretora" /><option value="Diretor executivo" /><option value="Diretora executiva" />
+                  </datalist>
+                  <span style={{ display: 'block', marginTop: 4, fontSize: '0.7rem', color: 'var(--adm-text-muted)' }}>
+                    Só muda o nome mostrado. O Master continua com acesso a todas as telas e setores.
+                  </span>
+                </div>
+
+                {/* Senha */}
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: 'var(--adm-text-title)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>
+                    Nova Senha de Acesso (Opcional)
+                  </label>
+                  <div style={{ position: 'relative' }}>
+                    <Lock size={16} color="var(--adm-accent)" style={{ position: 'absolute', left: '12px', top: '12px' }} />
+                    <input
+                      type="password"
+                      placeholder="Deixe em branco para manter a senha atual"
+                      value={masterFormPassword}
+                      onChange={(e) => setMasterFormPassword(e.target.value)}
+                      style={{
+                        width: '100%',
+                        background: 'var(--adm-bg-input)',
+                        border: '1px solid var(--adm-border)',
+                        borderRadius: '10px',
+                        padding: '10px 14px 10px 38px',
+                        color: 'var(--adm-text-title)',
+                        fontSize: '0.84rem',
+                        outline: 'none',
+                        boxSizing: 'border-box',
+                      }}
+                    />
+                  </div>
+                </div>
+
+                {/* Card de Aviso Soberano */}
+                <div style={{
+                  padding: '12px 14px',
+                  borderRadius: '12px',
+                  background: 'rgba(212, 175, 55, 0.08)',
+                  border: '1px solid rgba(212, 175, 55, 0.25)',
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: '10px',
+                  fontSize: '0.75rem',
+                  color: 'var(--adm-gold)',
+                  lineHeight: 1.45,
+                }}>
+                  <Shield size={16} style={{ flexShrink: 0, marginTop: '2px' }} />
+                  <span>
+                    <strong>Acesso Master Soberano:</strong> Seu perfil possui permissão total e irrestrita a todas as casas de festas, funis, leads e setores do F5 System.
+                  </span>
+                </div>
+
+                {/* Ações */}
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '12px' }}>
+                  <button
+                    type="button"
+                    onClick={() => setIsMasterProfileOpen(false)}
+                    style={{
+                      padding: '9px 18px',
+                      borderRadius: '10px',
+                      border: '1px solid var(--adm-border)',
+                      background: 'transparent',
+                      color: 'var(--adm-text-title)',
+                      fontSize: '0.82rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSavingMasterProfile}
+                    style={{
+                      padding: '9px 22px',
+                      borderRadius: '10px',
+                      border: 'none',
+                      background: 'linear-gradient(135deg, var(--adm-gold) 0%, #b8860b 100%)',
+                      color: '#000',
+                      fontSize: '0.82rem',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                      boxShadow: '0 4px 12px rgba(212, 175, 55, 0.3)',
+                      opacity: isSavingMasterProfile ? 0.7 : 1,
+                    }}
+                  >
+                    {isSavingMasterProfile ? 'Salvando...' : 'Salvar Perfil'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* Modal da Central de Super Gestão do Colaborador (Audio 1) */}
+        {collabForManagement && (
+          <div style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0, 0, 0, 0.85)',
+            backdropFilter: 'blur(8px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1200,
+            padding: '20px',
+            animation: 'fadeIn 0.2s ease-out',
+            fontFamily: "'Plus Jakarta Sans', sans-serif",
+          }}>
+            <div style={{
+              background: 'var(--adm-bg-card)',
+              border: '1px solid var(--adm-border)',
+              borderRadius: '20px',
+              maxWidth: '860px',
+              width: '100%',
+              maxHeight: '90vh',
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+              boxShadow: '0 24px 64px rgba(0,0,0,0.7)',
+            }}>
+              {/* Header com dados do Colaborador */}
+              <div style={{
+                padding: '20px 24px',
+                borderBottom: '1px solid var(--adm-border)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                background: 'var(--adm-bg-input)',
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+                  <img
+                    src={(collabForManagement.avatarUrl && !collabForManagement.avatarUrl.includes('unsplash.com')) ? collabForManagement.avatarUrl : createMonogramAvatar(collabForManagement.name)}
+                    alt={collabForManagement.name}
+                    style={{ width: '48px', height: '48px', borderRadius: '50%', objectFit: 'cover', border: '2px solid var(--adm-accent)' }}
+                  />
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
+                        {collabForManagement.name}
+                      </h3>
+                      <span style={{
+                        fontSize: '0.72rem',
+                        fontWeight: 700,
+                        padding: '2px 8px',
+                        borderRadius: '6px',
+                        background: 'var(--adm-accent-bg)',
+                        color: 'var(--adm-accent)',
+                        border: '1px solid var(--adm-border)',
+                      }}>
+                        {getCollabRoleTitle(collabForManagement)}
+                      </span>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '4px', fontSize: '0.76rem', color: 'var(--adm-text-muted)' }}>
+                      <span>{collabForManagement.email}</span>
+                      {collabForManagement.phone && <span>• {formatPhone(collabForManagement.phone)}</span>}
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setCollabForManagement(null)}
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    color: 'var(--adm-text-muted)',
+                    cursor: 'pointer',
+                    padding: '6px',
+                    borderRadius: '8px',
+                  }}
+                >
+                  <X size={20} />
+                </button>
+              </div>
+
+              {/* Abas */}
+              <div style={{
+                display: 'flex',
+                borderBottom: '1px solid var(--adm-border)',
+                background: 'var(--adm-bg-card)',
+                padding: '0 24px',
+                gap: '12px',
+              }}>
+                <button
+                  type="button"
+                  onClick={() => setManagementTab('leads')}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    padding: '14px 16px',
+                    border: 'none',
+                    background: 'transparent',
+                    borderBottom: managementTab === 'leads' ? '2px solid var(--adm-accent)' : '2px solid transparent',
+                    color: managementTab === 'leads' ? 'var(--adm-accent)' : 'var(--adm-text-muted)',
+                    fontWeight: managementTab === 'leads' ? 800 : 600,
+                    fontSize: '0.84rem',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <Target size={16} />
+                  <span>Leads Atribuídos</span>
+                  <span style={{
+                    padding: '1px 7px',
+                    borderRadius: '10px',
+                    background: managementTab === 'leads' ? 'var(--adm-accent-bg)' : 'var(--adm-bg-input)',
+                    fontSize: '0.72rem',
+                  }}>
+                    {collabManagementLeads.length}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setManagementTab('tasks')}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    padding: '14px 16px',
+                    border: 'none',
+                    background: 'transparent',
+                    borderBottom: managementTab === 'tasks' ? '2px solid var(--adm-accent)' : '2px solid transparent',
+                    color: managementTab === 'tasks' ? 'var(--adm-accent)' : 'var(--adm-text-muted)',
+                    fontWeight: managementTab === 'tasks' ? 800 : 600,
+                    fontSize: '0.84rem',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <CheckSquare size={16} />
+                  <span>Tarefas Vinculadas</span>
+                  <span style={{
+                    padding: '1px 7px',
+                    borderRadius: '10px',
+                    background: managementTab === 'tasks' ? 'var(--adm-accent-bg)' : 'var(--adm-bg-input)',
+                    fontSize: '0.72rem',
+                  }}>
+                    {collabManagementTasks.length}
+                  </span>
+                </button>
+              </div>
+
+              {/* Conteúdo das Abas */}
+              <div style={{ padding: '20px 24px', overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                {managementTab === 'leads' ? (
+                  <>
+                    {/* Feedback de Transferência Sucesso */}
+                    {transferSuccessMessage && (
+                      <div style={{
+                        padding: '12px 16px',
+                        borderRadius: '12px',
+                        background: 'rgba(16, 185, 129, 0.12)',
+                        border: '1px solid rgba(16, 185, 129, 0.35)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '10px',
+                        fontSize: '0.82rem',
+                        color: '#10B981',
+                        fontWeight: 700,
+                      }}>
+                        <CheckCircle2 size={18} />
+                        <span>{transferSuccessMessage}</span>
+                      </div>
+                    )}
+
+                    {/* Barra de Pesquisa e Filtros */}
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
+                      <div style={{ position: 'relative', flex: 1, minWidth: '220px' }}>
+                        <Search size={15} color="var(--adm-text-muted)" style={{ position: 'absolute', left: '12px', top: '11px' }} />
+                        <input
+                          type="text"
+                          placeholder="Buscar por nome, telefone, código ou origem..."
+                          value={managementSearchQuery}
+                          onChange={(e) => setManagementSearchQuery(e.target.value)}
+                          style={{
+                            width: '100%',
+                            background: 'var(--adm-bg-input)',
+                            border: '1px solid var(--adm-border)',
+                            borderRadius: '10px',
+                            padding: '8px 12px 8px 36px',
+                            color: 'var(--adm-text-title)',
+                            fontSize: '0.8rem',
+                            outline: 'none',
+                            boxSizing: 'border-box',
+                          }}
+                        />
                       </div>
 
-                      <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr auto', gap: '10px', alignItems: 'center' }}>
-                        {/* Seletor de Colaborador */}
-                        <div>
-                          <label style={{ display: 'block', fontSize: '0.68rem', fontWeight: 700, color: 'var(--adm-text-muted)', marginBottom: '4px', textTransform: 'uppercase' }}>
-                            Novo Responsável
-                          </label>
-                          <Select
-                            value={transferTargetCollabId}
-                            onChange={(e) => setTransferTargetCollabId(e.target.value)}
-                            style={{
-                              width: '100%',
-                              background: 'var(--adm-bg-card)',
-                              border: '1px solid var(--adm-border)',
-                              borderRadius: '8px',
-                              padding: '8px 10px',
-                              color: 'var(--adm-text-title)',
-                              fontSize: '0.8rem',
-                              outline: 'none',
-                              cursor: 'pointer',
-                            }}
-                          >
-                            <option value="">Selecione o colaborador...</option>
-                            {collaborators
-                              .filter(c => c.id !== collabForManagement.id && c.active && c.role !== 'dev')
-                              .map(c => (
-                                <option key={c.id} value={c.id}>
-                                  {c.name} ({getCollabRoleTitle(c)})
-                                </option>
-                              ))}
-                          </Select>
-                        </div>
-
-                        {/* Seletor de Papel */}
-                        <div>
-                          <label style={{ display: 'block', fontSize: '0.68rem', fontWeight: 700, color: 'var(--adm-text-muted)', marginBottom: '4px', textTransform: 'uppercase' }}>
-                            Atribuir Como
-                          </label>
-                          <Select
-                            value={transferRoleMode}
-                            onChange={(e) => setTransferRoleMode(e.target.value as any)}
-                            style={{
-                              width: '100%',
-                              background: 'var(--adm-bg-card)',
-                              border: '1px solid var(--adm-border)',
-                              borderRadius: '8px',
-                              padding: '8px 10px',
-                              color: 'var(--adm-text-title)',
-                              fontSize: '0.8rem',
-                              outline: 'none',
-                              cursor: 'pointer',
-                            }}
-                          >
-                            <option value="all">Responsabilidade Completa (SDR + Closer)</option>
-                            <option value="sdr">Apenas SDR / Pré-Vendas</option>
-                            <option value="closer">Apenas Closer / Vendas</option>
-                          </Select>
-                        </div>
-
-                        {/* Botão de Transferência */}
-                        <div style={{ display: 'flex', alignItems: 'flex-end', height: '100%' }}>
+                      {filteredManagementLeads.length > 0 && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                           <button
                             type="button"
-                            onClick={handleExecuteLeadTransfer}
-                            disabled={isTransferringLeads || !transferTargetCollabId}
-                            style={{
-                              padding: '9px 18px',
-                              borderRadius: '8px',
-                              border: 'none',
-                              background: 'var(--adm-accent)',
-                              color: '#fff',
-                              fontSize: '0.8rem',
-                              fontWeight: 700,
-                              cursor: 'pointer',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '6px',
-                              opacity: (isTransferringLeads || !transferTargetCollabId) ? 0.6 : 1,
-                            }}
-                          >
-                            <ArrowRightLeft size={14} />
-                            <span>{isTransferringLeads ? 'Transferindo...' : 'Transferir Agora'}</span>
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Lista de Leads */}
-                  {filteredManagementLeads.length === 0 ? (
-                    <div style={{
-                      padding: '36px 20px',
-                      textAlign: 'center',
-                      borderRadius: '12px',
-                      background: 'var(--adm-bg-input)',
-                      border: '1px dashed var(--adm-border)',
-                      color: 'var(--adm-text-muted)',
-                      fontSize: '0.84rem',
-                    }}>
-                      Nenhum lead encontrado para este colaborador.
-                    </div>
-                  ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                      {filteredManagementLeads.map((l) => {
-                        const isChecked = selectedLeadIdsForTransfer.includes(l.id);
-                        const isSdr = l.sdrId === collabForManagement.id || (collabForManagement.name && l.sdrName === collabForManagement.name);
-                        const isCloser = l.closerId === collabForManagement.id || (collabForManagement.name && l.closerName === collabForManagement.name);
-
-                        return (
-                          <div
-                            key={l.id}
                             onClick={() => {
-                              setSelectedLeadIdsForTransfer(prev => 
-                                prev.includes(l.id) ? prev.filter(id => id !== l.id) : [...prev, l.id]
-                              );
+                              if (selectedLeadIdsForTransfer.length === filteredManagementLeads.length) {
+                                setSelectedLeadIdsForTransfer([]);
+                              } else {
+                                setSelectedLeadIdsForTransfer(filteredManagementLeads.map(l => l.id));
+                              }
                             }}
                             style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'space-between',
-                              padding: '12px 14px',
-                              borderRadius: '12px',
-                              background: isChecked ? 'rgba(20, 169, 215, 0.08)' : 'var(--adm-bg-input)',
-                              border: `1px solid ${isChecked ? 'var(--adm-accent)' : 'var(--adm-border)'}`,
+                              padding: '6px 12px',
+                              borderRadius: '8px',
+                              border: '1px solid var(--adm-border)',
+                              background: 'var(--adm-bg-elevated)',
+                              color: 'var(--adm-text-title)',
+                              fontSize: '0.76rem',
+                              fontWeight: 600,
                               cursor: 'pointer',
-                              transition: 'all 0.15s ease',
                             }}
                           >
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                              <input
-                                type="checkbox"
-                                checked={isChecked}
-                                onChange={() => {}} // controlado pelo onClick da div
-                                style={{ width: '16px', height: '16px', cursor: 'pointer', accentColor: 'var(--adm-accent)' }}
-                              />
-                              <div>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                  <span style={{ fontSize: '0.88rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
-                                    {l.name}
-                                  </span>
-                                  {l.code && (
-                                    <span style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)', background: 'var(--adm-bg-card)', padding: '2px 6px', borderRadius: '4px', border: '1px solid var(--adm-border)' }}>
-                                      {l.code}
-                                    </span>
-                                  )}
-                                </div>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '3px', fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>
-                                  {l.phone && <span>{formatPhone(l.phone)}</span>}
-                                  {l.sourceName && <span>• {l.sourceName}</span>}
-                                  {l.venueId && (
-                                    <span>
-                                      • {venues.find(v => v.id === l.venueId)?.name || 'Unidade'}
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-                            </div>
+                            {selectedLeadIdsForTransfer.length === filteredManagementLeads.length ? 'Desmarcar Todos' : 'Selecionar Todos'}
+                          </button>
+                          <span style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>
+                            {selectedLeadIdsForTransfer.length} selecionado(s)
+                          </span>
+                        </div>
+                      )}
+                    </div>
 
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                              <span style={{
-                                fontSize: '0.7rem',
-                                fontWeight: 700,
-                                padding: '3px 8px',
-                                borderRadius: '6px',
+                    {/* Banner de Ação em Lote (Transferência) */}
+                    {selectedLeadIdsForTransfer.length > 0 && (
+                      <div style={{
+                        padding: '16px',
+                        borderRadius: '14px',
+                        background: 'rgba(20, 169, 215, 0.08)',
+                        border: '1px solid rgba(20, 169, 215, 0.35)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '12px',
+                      }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--adm-accent)', fontSize: '0.82rem', fontWeight: 800 }}>
+                          <ArrowRightLeft size={16} />
+                          <span>Remanejar {selectedLeadIdsForTransfer.length} lead(s) selecionado(s)</span>
+                        </div>
+
+                        <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr auto', gap: '10px', alignItems: 'center' }}>
+                          {/* Seletor de Colaborador */}
+                          <div>
+                            <label style={{ display: 'block', fontSize: '0.68rem', fontWeight: 700, color: 'var(--adm-text-muted)', marginBottom: '4px', textTransform: 'uppercase' }}>
+                              Novo Responsável
+                            </label>
+                            <Select
+                              value={transferTargetCollabId}
+                              onChange={(e) => setTransferTargetCollabId(e.target.value)}
+                              style={{
+                                width: '100%',
                                 background: 'var(--adm-bg-card)',
                                 border: '1px solid var(--adm-border)',
+                                borderRadius: '8px',
+                                padding: '8px 10px',
                                 color: 'var(--adm-text-title)',
-                              }}>
-                                {isSdr && isCloser ? 'SDR & Closer' : isSdr ? 'SDR (Pré-Vendas)' : isCloser ? 'Closer (Vendas)' : 'Responsável'}
-                              </span>
-                              {l.stage && (
+                                fontSize: '0.8rem',
+                                outline: 'none',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              <option value="">Selecione o colaborador...</option>
+                              {collaborators
+                                .filter(c => c.id !== collabForManagement.id && c.active && c.role !== 'dev')
+                                .map(c => (
+                                  <option key={c.id} value={c.id}>
+                                    {c.name} ({getCollabRoleTitle(c)})
+                                  </option>
+                                ))}
+                            </Select>
+                          </div>
+
+                          {/* Seletor de Papel */}
+                          <div>
+                            <label style={{ display: 'block', fontSize: '0.68rem', fontWeight: 700, color: 'var(--adm-text-muted)', marginBottom: '4px', textTransform: 'uppercase' }}>
+                              Atribuir Como
+                            </label>
+                            <Select
+                              value={transferRoleMode}
+                              onChange={(e) => setTransferRoleMode(e.target.value as any)}
+                              style={{
+                                width: '100%',
+                                background: 'var(--adm-bg-card)',
+                                border: '1px solid var(--adm-border)',
+                                borderRadius: '8px',
+                                padding: '8px 10px',
+                                color: 'var(--adm-text-title)',
+                                fontSize: '0.8rem',
+                                outline: 'none',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              <option value="all">Responsabilidade Completa (SDR + Closer)</option>
+                              <option value="sdr">Apenas SDR / Pré-Vendas</option>
+                              <option value="closer">Apenas Closer / Vendas</option>
+                            </Select>
+                          </div>
+
+                          {/* Botão de Transferência */}
+                          <div style={{ display: 'flex', alignItems: 'flex-end', height: '100%' }}>
+                            <button
+                              type="button"
+                              onClick={handleExecuteLeadTransfer}
+                              disabled={isTransferringLeads || !transferTargetCollabId}
+                              style={{
+                                padding: '9px 18px',
+                                borderRadius: '8px',
+                                border: 'none',
+                                background: 'var(--adm-accent)',
+                                color: '#fff',
+                                fontSize: '0.8rem',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '6px',
+                                opacity: (isTransferringLeads || !transferTargetCollabId) ? 0.6 : 1,
+                              }}
+                            >
+                              <ArrowRightLeft size={14} />
+                              <span>{isTransferringLeads ? 'Transferindo...' : 'Transferir Agora'}</span>
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Lista de Leads */}
+                    {filteredManagementLeads.length === 0 ? (
+                      <div style={{
+                        padding: '36px 20px',
+                        textAlign: 'center',
+                        borderRadius: '12px',
+                        background: 'var(--adm-bg-input)',
+                        border: '1px dashed var(--adm-border)',
+                        color: 'var(--adm-text-muted)',
+                        fontSize: '0.84rem',
+                      }}>
+                        Nenhum lead encontrado para este colaborador.
+                      </div>
+                    ) : (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                        {filteredManagementLeads.map((l) => {
+                          const isChecked = selectedLeadIdsForTransfer.includes(l.id);
+                          const isSdr = l.sdrId === collabForManagement.id || (collabForManagement.name && l.sdrName === collabForManagement.name);
+                          const isCloser = l.closerId === collabForManagement.id || (collabForManagement.name && l.closerName === collabForManagement.name);
+
+                          return (
+                            <div
+                              key={l.id}
+                              onClick={() => {
+                                setSelectedLeadIdsForTransfer(prev =>
+                                  prev.includes(l.id) ? prev.filter(id => id !== l.id) : [...prev, l.id]
+                                );
+                              }}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                padding: '12px 14px',
+                                borderRadius: '12px',
+                                background: isChecked ? 'rgba(20, 169, 215, 0.08)' : 'var(--adm-bg-input)',
+                                border: `1px solid ${isChecked ? 'var(--adm-accent)' : 'var(--adm-border)'}`,
+                                cursor: 'pointer',
+                                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
+                              }}
+                            >
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                                <input
+                                  type="checkbox"
+                                  checked={isChecked}
+                                  onChange={() => { }} // controlado pelo onClick da div
+                                  style={{ width: '16px', height: '16px', cursor: 'pointer', accentColor: 'var(--adm-accent)' }}
+                                />
+                                <div>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                    <span style={{ fontSize: '0.88rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
+                                      {l.name}
+                                    </span>
+                                    {l.code && (
+                                      <span style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)', background: 'var(--adm-bg-card)', padding: '2px 6px', borderRadius: '4px', border: '1px solid var(--adm-border)' }}>
+                                        {l.code}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '3px', fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>
+                                    {l.phone && <span>{formatPhone(l.phone)}</span>}
+                                    {l.sourceName && <span>• {l.sourceName}</span>}
+                                    {l.venueId && (
+                                      <span>
+                                        • {venues.find(v => v.id === l.venueId)?.name || 'Unidade'}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                                 <span style={{
                                   fontSize: '0.7rem',
                                   fontWeight: 700,
                                   padding: '3px 8px',
                                   borderRadius: '6px',
-                                  background: 'rgba(20, 169, 215, 0.12)',
-                                  color: 'var(--adm-accent)',
+                                  background: 'var(--adm-bg-card)',
+                                  border: '1px solid var(--adm-border)',
+                                  color: 'var(--adm-text-title)',
                                 }}>
-                                  {l.stage}
+                                  {isSdr && isCloser ? 'SDR & Closer' : isSdr ? 'SDR (Pré-Vendas)' : isCloser ? 'Closer (Vendas)' : 'Responsável'}
                                 </span>
-                              )}
+                                {l.stage && (
+                                  <span style={{
+                                    fontSize: '0.7rem',
+                                    fontWeight: 700,
+                                    padding: '3px 8px',
+                                    borderRadius: '6px',
+                                    background: 'rgba(20, 169, 215, 0.12)',
+                                    color: 'var(--adm-accent)',
+                                  }}>
+                                    {l.stage}
+                                  </span>
+                                )}
+                              </div>
                             </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </>
-              ) : (
-                /* Aba de Tarefas */
-                <>
-                  {collabManagementTasks.length === 0 ? (
-                    <div style={{
-                      padding: '36px 20px',
-                      textAlign: 'center',
-                      borderRadius: '12px',
-                      background: 'var(--adm-bg-input)',
-                      border: '1px dashed var(--adm-border)',
-                      color: 'var(--adm-text-muted)',
-                      fontSize: '0.84rem',
-                    }}>
-                      Nenhuma tarefa vinculada a este colaborador.
-                    </div>
-                  ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                      {collabManagementTasks.map((t) => {
-                        const isDone = t.status === 'completed';
-                        return (
-                          <div
-                            key={t.id}
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'space-between',
-                              padding: '12px 14px',
-                              borderRadius: '12px',
-                              background: 'var(--adm-bg-input)',
-                              border: '1px solid var(--adm-border)',
-                            }}
-                          >
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                              <div style={{
-                                width: '28px',
-                                height: '28px',
-                                borderRadius: '8px',
-                                background: isDone ? 'rgba(16, 185, 129, 0.12)' : 'rgba(20, 169, 215, 0.12)',
-                                color: isDone ? '#10B981' : 'var(--adm-accent)',
+                          );
+                        })}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  /* Aba de Tarefas */
+                  <>
+                    {collabManagementTasks.length === 0 ? (
+                      <div style={{
+                        padding: '36px 20px',
+                        textAlign: 'center',
+                        borderRadius: '12px',
+                        background: 'var(--adm-bg-input)',
+                        border: '1px dashed var(--adm-border)',
+                        color: 'var(--adm-text-muted)',
+                        fontSize: '0.84rem',
+                      }}>
+                        Nenhuma tarefa vinculada a este colaborador.
+                      </div>
+                    ) : (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                        {collabManagementTasks.map((t) => {
+                          const isDone = t.status === 'completed';
+                          return (
+                            <div
+                              key={t.id}
+                              style={{
                                 display: 'flex',
                                 alignItems: 'center',
-                                justifyContent: 'center',
+                                justifyContent: 'space-between',
+                                padding: '12px 14px',
+                                borderRadius: '12px',
+                                background: 'var(--adm-bg-input)',
+                                border: '1px solid var(--adm-border)',
+                              }}
+                            >
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                <div style={{
+                                  width: '28px',
+                                  height: '28px',
+                                  borderRadius: '8px',
+                                  background: isDone ? 'rgba(16, 185, 129, 0.12)' : 'rgba(20, 169, 215, 0.12)',
+                                  color: isDone ? '#10B981' : 'var(--adm-accent)',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                }}>
+                                  {isDone ? <Check size={14} /> : <Clock size={14} />}
+                                </div>
+                                <div>
+                                  <div style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--adm-text-title)', textDecoration: isDone ? 'line-through' : 'none' }}>
+                                    {t.title}
+                                  </div>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '2px', fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>
+                                    {t.dueDate && <span>Vence em: {t.dueDate}</span>}
+                                    {t.priority && <span>• Prioridade: {t.priority}</span>}
+                                  </div>
+                                </div>
+                              </div>
+
+                              <span style={{
+                                fontSize: '0.7rem',
+                                fontWeight: 700,
+                                padding: '3px 8px',
+                                borderRadius: '6px',
+                                background: isDone ? 'rgba(16, 185, 129, 0.12)' : 'rgba(245, 158, 11, 0.12)',
+                                color: isDone ? '#10B981' : '#F59E0B',
                               }}>
-                                {isDone ? <Check size={14} /> : <Clock size={14} />}
-                              </div>
-                              <div>
-                                <div style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--adm-text-title)', textDecoration: isDone ? 'line-through' : 'none' }}>
-                                  {t.title}
-                                </div>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '2px', fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>
-                                  {t.dueDate && <span>Vence em: {t.dueDate}</span>}
-                                  {t.priority && <span>• Prioridade: {t.priority}</span>}
-                                </div>
-                              </div>
+                                {isDone ? 'Concluída' : 'Pendente'}
+                              </span>
                             </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
 
-                            <span style={{
-                              fontSize: '0.7rem',
-                              fontWeight: 700,
-                              padding: '3px 8px',
-                              borderRadius: '6px',
-                              background: isDone ? 'rgba(16, 185, 129, 0.12)' : 'rgba(245, 158, 11, 0.12)',
-                              color: isDone ? '#10B981' : '#F59E0B',
-                            }}>
-                              {isDone ? 'Concluída' : 'Pendente'}
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
-
-            {/* Footer */}
-            <div style={{
-              padding: '16px 24px',
-              borderTop: '1px solid var(--adm-border)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'flex-end',
-              background: 'var(--adm-bg-input)',
-            }}>
-              <button
-                type="button"
-                onClick={() => setCollabForManagement(null)}
-                style={{
-                  padding: '8px 20px',
-                  borderRadius: '10px',
-                  border: '1px solid var(--adm-border)',
-                  background: 'var(--adm-bg-card)',
-                  color: 'var(--adm-text-title)',
-                  fontSize: '0.82rem',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                }}
-              >
-                Concluir & Fechar
-              </button>
+              {/* Footer */}
+              <div style={{
+                padding: '16px 24px',
+                borderTop: '1px solid var(--adm-border)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'flex-end',
+                background: 'var(--adm-bg-input)',
+              }}>
+                <button
+                  type="button"
+                  onClick={() => setCollabForManagement(null)}
+                  style={{
+                    padding: '8px 20px',
+                    borderRadius: '10px',
+                    border: '1px solid var(--adm-border)',
+                    background: 'var(--adm-bg-card)',
+                    color: 'var(--adm-text-title)',
+                    fontSize: '0.82rem',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Concluir & Fechar
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Modal de Compartilhamento / Link de Entrada do Colaborador */}
-      {collabForInviteModal && (
-        <AdminCollabInviteModal
-          isOpen={Boolean(collabForInviteModal)}
-          collaborator={collabForInviteModal}
-          isNewUser={Boolean(collabForInviteModal.isFirstAccess)}
-          onClose={() => setCollabForInviteModal(null)}
-        />
-      )}
+        {/* Modal de Compartilhamento / Link de Entrada do Colaborador */}
+        {collabForInviteModal && (
+          <AdminCollabInviteModal
+            isOpen={Boolean(collabForInviteModal)}
+            collaborator={collabForInviteModal}
+            isNewUser={Boolean(collabForInviteModal.isFirstAccess)}
+            onClose={() => setCollabForInviteModal(null)}
+          />
+        )}
     </div>
   );
 };

@@ -208,7 +208,7 @@ export const AdminFilterBar: React.FC<AdminFilterBarProps> = ({
                 fontSize: '0.78rem',
                 fontWeight: 700,
                 cursor: 'pointer',
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
             >
               <Clock size={14} color="var(--adm-accent)" />
@@ -263,7 +263,7 @@ export const AdminFilterBar: React.FC<AdminFilterBarProps> = ({
                         padding: '8px 10px',
                         cursor: 'pointer',
                         textAlign: 'left',
-                        transition: 'all 0.1s ease',
+                        transition: 'background-color 0.1s ease, border-color 0.1s ease, color 0.1s ease, box-shadow 0.1s ease, opacity 0.1s ease, transform 0.1s ease',
                       }}
                     >
                       <div>
@@ -389,7 +389,7 @@ export const AdminFilterBar: React.FC<AdminFilterBarProps> = ({
                   fontSize: '0.78rem',
                   fontWeight: 700,
                   cursor: 'pointer',
-                  transition: 'all 0.15s ease',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                 }}
               >
                 {(() => {
@@ -533,7 +533,7 @@ export const AdminFilterBar: React.FC<AdminFilterBarProps> = ({
                   fontSize: '0.78rem',
                   fontWeight: 700,
                   cursor: 'pointer',
-                  transition: 'all 0.15s ease',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                 }}
               >
                 <UserCheck size={14} color="var(--adm-green)" />
@@ -656,7 +656,7 @@ export const AdminFilterBar: React.FC<AdminFilterBarProps> = ({
                   fontSize: '0.78rem',
                   fontWeight: 700,
                   cursor: 'pointer',
-                  transition: 'all 0.15s ease',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                 }}
               >
                 <Users size={14} color="var(--adm-accent)" />
@@ -855,7 +855,7 @@ export const AdminFilterBar: React.FC<AdminFilterBarProps> = ({
                 fontSize: '0.72rem',
                 fontWeight: 800,
                 cursor: 'pointer',
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
               title="Restaurar visualização padrão"
             >

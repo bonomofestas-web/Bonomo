@@ -170,7 +170,7 @@ export const AdminDevUsersManagerView: React.FC = () => {
             alignItems: 'center',
             gap: '8px',
             boxShadow: '0 6px 20px rgba(20, 169, 215, 0.35)',
-            transition: 'all 0.15s ease',
+            transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
           }}
         >
           <Plus size={17} />
@@ -607,7 +607,7 @@ export const AdminDevUsersManagerView: React.FC = () => {
                           display: 'inline-flex',
                           alignItems: 'center',
                           gap: '6px',
-                          transition: 'all 0.15s ease',
+                          transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                         }}
                       >
                         {master.active ? (

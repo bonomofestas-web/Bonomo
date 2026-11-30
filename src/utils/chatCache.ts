@@ -14,8 +14,9 @@ import type { LeadActivity } from '../types/admin';
 
 const DB_PREFIX = 'f5-chat-cache-v5-';
 const STORE = 'conversations';
-const MAX_LEADS = 60;
-const MAX_PER_LEAD = 120;
+// Acompanha a pré-carga (até 300 conversas por sessão): antes guardava só 60 e baixava o resto de novo a cada sessão
+const MAX_LEADS = 400;
+const MAX_PER_LEAD = 200;
 const FLUSH_DELAY_MS = 800;
 const LEGACY_LS_PREFIX = 'f5_lead_chat_';
 

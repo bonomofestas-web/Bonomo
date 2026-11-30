@@ -3,7 +3,7 @@ import { BarChart3, Copy, ExternalLink, Link2, Loader2, Pencil, Plus, ClipboardL
 import { toast } from 'sonner';
 import { useAdminState } from '../../context/AdminStateContext';
 import { surveyPublicUrl, surveyService, type SurveyListItem } from '../../services/surveyService';
-import { HeaderActions, headerPrimaryButtonStyle } from './HeaderActions';
+import { headerPrimaryButtonStyle } from './HeaderActions';
 import { AdminConfirmModal } from './AdminConfirmModal';
 import { AdminSurveyBuilderView } from './AdminSurveyBuilderView';
 import { AdminSurveyResultsView } from './AdminSurveyResultsView';
@@ -50,15 +50,14 @@ export const AdminSurveysView: React.FC = () => {
 
   return (
     <div style={{ padding: '20px 24px', height: '100%', overflowY: 'auto', background: 'var(--adm-bg-app)' }}>
-      <HeaderActions>
-        <button type="button" onClick={() => setCreating(true)} style={headerPrimaryButtonStyle}><Plus size={15} /> Nova pesquisa</button>
-      </HeaderActions>
-
-      <div style={{ marginBottom: 18 }}>
-        <h1 style={{ margin: 0, fontSize: '1.3rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Pesquisa</h1>
-        <p style={{ margin: '4px 0 0', fontSize: '0.82rem', color: 'var(--adm-text-muted)', maxWidth: 680, lineHeight: 1.45 }}>
-          Crie pesquisas interativas (uma pergunta por tela) com capa personalizada, imagens e vídeos no R2, compartilhe o link público direto e acompanhe gráficos de pizza, barra e evolução das respostas.
-        </p>
+        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', marginBottom: 18 }}>
+          <div>
+            <h1 style={{ margin: 0, fontSize: '1.3rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Pesquisa</h1>
+            <p style={{ margin: '4px 0 0', fontSize: '0.82rem', color: 'var(--adm-text-muted)', maxWidth: 680, lineHeight: 1.45 }}>
+              Crie pesquisas interativas (uma pergunta por tela) com capa personalizada, imagens e vídeos, compartilhe o link público direto e acompanhe gráficos de pizza, barra e evolução das respostas.
+            </p>
+          </div>
+          <button type="button" onClick={() => setCreating(true)} style={headerPrimaryButtonStyle}><Plus size={15} /> Nova pesquisa</button>
       </div>
 
       {loading ? <div style={{ display: 'flex', justifyContent: 'center', padding: 40 }}><Loader2 size={24} className="animate-spin" /></div> : items.length === 0 ? (

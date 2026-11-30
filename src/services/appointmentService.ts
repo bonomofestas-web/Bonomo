@@ -1,6 +1,9 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import type { Appointment } from '../types';
 
+/** Status de compromisso ainda não realizado. */
+export const APPOINTMENT_PENDING_STATUSES = ['scheduled', 'confirmed', 'rescheduled', 'reschedule_target'];
+
 export const appointmentService = {
   async getAll(): Promise<(Appointment & { debutanteId?: string; leadId?: string; venueId?: string })[]> {
     if (!isSupabaseConfigured) return [];
@@ -393,6 +396,23 @@ export const appointmentService = {
       return true;
     } catch (err) {
       console.error('Falha em appointmentService.update:', err);
+      return false;
+    }
+  },
+
+  /** Apaga compromissos ainda não realizados de um lead (lead perdido). Os já realizados ficam no histórico. */
+  async deletePendingByLead(leadId: string): Promise<boolean> {
+    if (!isSupabaseConfigured || !leadId) return false;
+    try {
+      const { error } = await supabase
+        .from('appointments')
+        .delete()
+        .eq('lead_id', leadId)
+        .in('status', APPOINTMENT_PENDING_STATUSES);
+      if (error) throw error;
+      return true;
+    } catch (err) {
+      console.error('Falha ao apagar compromissos pendentes do lead:', err);
       return false;
     }
   },

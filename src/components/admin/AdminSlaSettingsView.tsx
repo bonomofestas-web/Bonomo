@@ -100,7 +100,7 @@ export const AdminSlaSettingsView: React.FC = () => {
               fontWeight: 800,
               cursor: isSaving ? 'not-allowed' : 'pointer',
               boxShadow: '0 4px 14px rgba(20, 169, 215, 0.3)',
-              transition: 'all 0.15s ease',
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
             }}
           >
             <Check size={16} />

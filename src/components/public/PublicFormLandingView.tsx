@@ -5,8 +5,6 @@ import {
   Send, Sparkles
 } from 'lucide-react';
 import { sourceService } from '../../services/sourceService';
-import { leadService } from '../../services/leadService';
-import { generateUuid } from '../../utils/uuid';
 import type { Source } from '../../types/sources';
 
 interface PublicFormLandingViewProps {
@@ -110,36 +108,14 @@ export const PublicFormLandingView: React.FC<PublicFormLandingViewProps> = ({ sl
     setIsSubmitting(true);
 
     try {
-      const leadId = generateUuid();
-      const leadName = formData['name'] || formData['nome'] || 'Novo Contato do Formulário';
-      const leadPhone = formData['phone'] || formData['whatsapp'] || formData['telefone'] || '';
-      const leadEmail = formData['email'] || undefined;
-
-      // 1. Criar o Lead associado à Origem, Casa de Festa e Funil de Destino
-      await leadService.upsert({
-        id: leadId,
-        name: leadName,
-        phone: leadPhone,
-        email: leadEmail,
-        venueId: source.venueId,
-        funnelId: source.funnelId,
-        sourceId: source.id,
-        source: 'outro',
-        stage: 'new_lead',
-        notes: JSON.stringify(formData, null, 2),
+      // O lead é criado no servidor (/api/public-form): visitante sem login não grava direto no banco
+      const resp = await fetch('/api/public-form', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ slug, formData }),
       });
-
-      // 2. Registrar os eventos de submissão e criação de lead
-      await sourceService.recordEvent(source.id, source.venueId, 'form_submit', leadId, {
-        submittedData: formData,
-        slug,
-      });
-
-      await sourceService.recordEvent(source.id, source.venueId, 'lead_created', leadId, {
-        leadName,
-        leadPhone,
-        funnelId: source.funnelId,
-      });
+      const result = await resp.json().catch(() => ({ ok: false }));
+      if (!resp.ok || !result?.ok) throw new Error(result?.error || 'Falha no envio');
 
       setIsSubmitted(true);
     } catch (err: any) {

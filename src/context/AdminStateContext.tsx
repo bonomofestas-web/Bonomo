@@ -45,6 +45,9 @@ import type {
   VenueEvent,
 } from '../types/admin';
 import type { Source } from '../types/sources';
+import type { ShareResource, VenueShareMembership } from '../types/admin';
+import { venueSharingService, expandSharedVenueIds } from '../services/venueSharingService';
+import { venueModuleService, type VenueModule, type VenueModuleId } from '../services/venueModuleService';
 import type {
   Milestone,
   VipReward,
@@ -62,13 +65,14 @@ import { getDefaultPostSaleFunnelId } from '../utils/funnelUtils';
 import { leadService, isPhoneMatch, mergeAndSortActivities, findMatchingLead, isGenericOrFamilyNickname, formatActivityFromDb, formatLeadFromDb, normalizeMessageId } from '../services/leadService';
 import { sourceService } from '../services/sourceService';
 import { debutanteService, taskService } from '../services/debutanteService';
-import { appointmentService } from '../services/appointmentService';
+import { appointmentService, APPOINTMENT_PENDING_STATUSES } from '../services/appointmentService';
+import { TASK_CLOSED_STATUSES } from '../services/taskService';
 import { agendaAvailabilityService } from '../services/agendaAvailabilityService';
 import { venueEventService, STORAGE_KEY_VENUE_EVENTS } from '../services/venueEventService';
 import { catalogService } from '../services/catalogService';
 import { collaboratorService, featureFlagService } from '../services/collaboratorService';
 import { journeyTemplateService } from '../services/journeyTemplateService';
-import { contactService } from '../services/contactService';
+import { contactService, getContactBaseIds, clearContactBaseCache } from '../services/contactService';
 import { quickMessageService } from '../services/quickMessageService';
 import { mqlService } from '../services/mqlService';
 import { supportService } from '../services/supportService';
@@ -86,6 +90,12 @@ import { generateLeadCode, generateClientCode, buildHandoverActivity } from '../
 import { leadCarriedSourceIds } from '../utils/senderResolver';
 
 /** Leads de funil SEM origem (ex.: follow-up) que ja carregam a instancia (origem do lead ou mensagens por ela). */
+/** Endereço onde o webhook de produção NÃO chega (localhost, rede local, preview *.vercel.app). */
+const isNonProductionHostname = (host: string): boolean => !host ||
+  host === 'localhost' || host.endsWith('.localhost') || host === '0.0.0.0' || host === '[::1]' ||
+  /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host) ||
+  host.endsWith('.vercel.app') || host.endsWith('.local');
+
 const originlessCarrierLeads = (pool: Lead[], srcs: Source[], sourceId?: string): Lead[] =>
   !sourceId ? [] : pool.filter(l =>
     l.funnelId &&
@@ -98,6 +108,7 @@ import { logNotif } from '../utils/notificationDiag';
 import { getLeadNotificationRecipientIds } from '../utils/funnelResponsibility';
 import { eventsOnDay, VENUE_DAY_TAKEN } from '../utils/venueEventDay';
 import { buildContractNotifications, buildTaskNotifications, buildAppointmentNotifications } from '../utils/notificationEngine';
+import { WA_LABEL, isAudioLabel } from '../utils/whatsappMediaLabels';
 
 const STORAGE_KEY_USER = 'bonomo_admin_user_v7';
 const STORAGE_KEY_COLLABORATORS = 'bonomo_admin_collaborators_v7';
@@ -107,6 +118,36 @@ const STORAGE_KEY_CLIENTS = 'bonomo_admin_clients_v9';
 const STORAGE_KEY_AGENDA_CONFIGS = 'bonomo_admin_agenda_configs_v1';
 const STORAGE_KEY_APPOINTMENTS = 'bonomo_admin_appointments_v1';
 const STORAGE_KEY_LEADS = 'f5_admin_leads_v11';
+
+/**
+ * Gravação dos leads no navegador com espera e em horário ocioso.
+ * Antes cada mudança serializava TODOS os leads com TODAS as mensagens de forma síncrona (travava cliques).
+ * Agora junta as mudanças, grava no máximo a cada ~2s e guarda só as 20 mensagens mais recentes de cada lead
+ * (as conversas completas ficam no cache local de conversas).
+ */
+let leadsPersistTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingLeadsToPersist: Lead[] | null = null;
+const persistLeadsSoon = (list: Lead[]) => {
+  pendingLeadsToPersist = list;
+  if (leadsPersistTimer !== null) return;
+  leadsPersistTimer = setTimeout(() => {
+    leadsPersistTimer = null;
+    const data = pendingLeadsToPersist;
+    pendingLeadsToPersist = null;
+    if (!data) return;
+    const run = () => {
+      const tsOf = (a: any) => new Date(a?.timestamp || 0).getTime() || 0;
+      const slim = data.map(l => {
+        const acts = l.activities || [];
+        if (acts.length <= 20) return l;
+        return { ...l, activities: [...acts].sort((a, b) => tsOf(b) - tsOf(a)).slice(0, 20) };
+      });
+      safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(slim));
+    };
+    const ric = (globalThis as any).requestIdleCallback as undefined | ((cb: () => void, o?: { timeout: number }) => void);
+    if (ric) ric(run, { timeout: 3000 }); else run();
+  }, 2000);
+};
 
 /**
  * Recargas "leves" de leads trazem só as últimas ~5 atividades por lead. Para não apagar o
@@ -161,6 +202,9 @@ export const purgeAllTenantStorage = () => {
     localStorage.removeItem(STORAGE_KEY_CLIENTS);
     localStorage.removeItem(STORAGE_KEY_AGENDA_CONFIGS);
     localStorage.removeItem(STORAGE_KEY_APPOINTMENTS);
+    // Cancela gravação pendente para não regravar leads de quem saiu
+    if (leadsPersistTimer !== null) { clearTimeout(leadsPersistTimer); leadsPersistTimer = null; }
+    pendingLeadsToPersist = null;
     localStorage.removeItem(STORAGE_KEY_LEADS);
     localStorage.removeItem('bonomo_admin_leads_v7');
     localStorage.removeItem('f5_admin_leads_v8');
@@ -310,6 +354,17 @@ const DEFAULT_DEBUTANTES: DebutanteAccount[] = [];
 export interface AdminContextType {
   currentUser: AdminUser | null;
   scopedMasterId: string | null;
+  /** Compartilhamento entre unidades definido pelo Master (por recurso). */
+  venueShareMembership: VenueShareMembership[];
+  /** Unidades do usuário + unidades que compartilham `resource` com elas. */
+  scopedVenueIdsFor: (resource: ShareResource) => string[];
+  /** Recarrega o compartilhamento (após o Master alterar). */
+  refreshVenueSharing: () => Promise<void>;
+  /** Módulos ativados pelo Master por unidade (Diretoria). */
+  venueModules: VenueModule[];
+  /** Unidades do usuário (scopedVenues) com o módulo ativo. */
+  venueIdsWithModule: (moduleId: VenueModuleId) => string[];
+  refreshVenueModules: () => Promise<void>;
   collaborators: Collaborator[];
   venues: Venue[];
   debutantes: DebutanteAccount[];
@@ -416,6 +471,7 @@ export interface AdminContextType {
   duplicateFunnel: (funnelId: string, targetVenueId?: string) => string;
   reorderFunnels: (orderedFunnels: CommercialFunnel[]) => Promise<void>;
   markLeadAsRead: (leadId: string) => void;
+  markLeadsAsReadBulk: (leadIds: string[]) => Promise<number>;
   loadOlderLeadActivities: (leadId: string, beforeTimestamp: string, limit?: number) => Promise<number>;
   loadLeadConversationDays: (leadId: string, days?: number) => Promise<boolean>;
   /** Pré-carrega as últimas mensagens de várias conversas de uma vez (WhatsApp abre sem "carregando"). */
@@ -796,6 +852,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const venuesRef = React.useRef<Venue[]>([]);
   const funnelsRef = React.useRef<CommercialFunnel[]>([]);
   const collaboratorsRef = React.useRef<Collaborator[]>([]);
+  const recentLiveLeadAlertRef = React.useRef<Map<string, number>>(new Map());
 
   // Gera notificacoes (idempotente por dedupeKey) apenas com dados do Master ativo.
   // So usa refs: seguro dentro dos handlers Realtime registrados uma unica vez.
@@ -831,14 +888,26 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         logNotif('detectar', `${kind === 'message' ? 'Mensagem' : 'Lead novo'} de ${lead.name}: não é para você (${recipients.length} destinatário(s))`);
         return;
       }
+      const now = Date.now();
+      const recentOppAt = recentLiveLeadAlertRef.current.get(lead.id);
+      if (kind === 'new_opportunity') {
+        recentLiveLeadAlertRef.current.set(lead.id, now);
+        if (recentLiveLeadAlertRef.current.size > 200) {
+          recentLiveLeadAlertRef.current.delete(recentLiveLeadAlertRef.current.keys().next().value as string);
+        }
+      }
+      const isFreshOppMessage = kind === 'message' && Boolean(recentOppAt && now - recentOppAt < 6000);
       const preview = (text || '').replace(/^\[media:[^\]]*\]\s*/i, '').replace(/\s+/g, ' ').trim();
+      const title = kind === 'new_opportunity'
+        ? 'Nova oportunidade'
+        : (isFreshOppMessage ? `Nova oportunidade · ${lead.name || 'Contato'}` : (lead.name || 'Nova mensagem'));
       window.dispatchEvent(new CustomEvent('f5:live-alert', {
         detail: {
           id: `live:${key}`,
           masterId,
           recipientId: user.id,
-          type: kind,
-          title: kind === 'message' ? (lead.name || 'Nova mensagem') : 'Nova oportunidade',
+          type: isFreshOppMessage ? 'new_opportunity' : kind,
+          title,
           body: kind === 'message' ? (preview.length > 110 ? `${preview.slice(0, 109)}…` : preview) || 'Mensagem recebida' : [lead.name, lead.sourceName].filter(Boolean).join(' · '),
           entityType: 'lead',
           entityId: lead.id,
@@ -1353,7 +1422,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }, [debutantes]);
 
   useEffect(() => {
-    safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(leads));
+    persistLeadsSoon(leads);
     leadsRef.current = leads;
   }, [leads]);
 
@@ -1612,11 +1681,9 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
               return { ...l, code, name, funnelId, venueId, phone, avatarUrl, isClient, group, tags, sdrId, sdrName, assignedTo };
             });
 
-            // Auto-cura e consolidação de duplicados no Supabase e em memória
-            const { consolidatedLeads, mergedCount } = await leadService.consolidateDuplicatesInDatabase(enrichedLeads);
-            if (mergedCount > 0) {
-              console.log(`[Supabase Sync] ${mergedCount} lead(s) duplicado(s) foram consolidados e apagados com sucesso no banco de dados.`);
-            }
+            // Consolidação automática desligada: rodava a cada carga, no navegador, sobre lista parcial e APAGAVA leads
+            // (inclusive card de recompra no mesmo funil). Duplicados reais se resolvem pelo modal de duplicidade.
+            const consolidatedLeads = enrichedLeads;
             // Refresh manual não pode apagar o histórico já carregado na conversa aberta
             const cu = currentUserRef.current;
             if (cu) await chatCache.init(`${cu.masterId || cu.id}:${cu.id}`);
@@ -1632,7 +1699,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             });
             leadsRef.current = keptLeads;
             setLeads(keptLeads);
-            safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(keptLeads));
+            persistLeadsSoon(keptLeads);
 
             // Auto-cura assíncrona de leads que ainda possuam LID temporário no campo de telefone
             setTimeout(() => {
@@ -1650,7 +1717,6 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
                       const matchedByPhone = current.filter(l => l.id !== lead.id && isPhoneMatch(l.phone, cleanReal));
                       if (matchedByPhone.length > 0) {
                         await leadService.consolidateDuplicatesInDatabase([...matchedByPhone, { ...lead, phone: cleanReal, whatsappLid: lidClean }]);
-                        await consolidateAllDuplicateLeads();
                       } else {
                         updateLeadData(lead.id, {
                           phone: cleanReal,
@@ -1917,19 +1983,34 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       }
     };
 
+    // Usuário da sessão já carregada: login novo (outro usuário ou vindo da tela de login) recarrega os dados,
+    // porque a carga inicial roda antes do login, sem sessão, e as tabelas do painel exigem usuário autenticado.
+    let lastAuthUserId: string | null = null;
+
     // Check and restore Supabase Auth session if active (apenas se NÃO for link de recuperação/convite)
     if (!isRecoveryNavigation) {
       supabase.auth.getSession().then(({ data: { session } }) => {
+        if (session?.user) lastAuthUserId = session.user.id;
         if (isMounted && session?.user) {
           syncUserFromSession(session.user);
+        } else if (isMounted && isSupabaseConfigured) {
+          // Sem sessão válida no Supabase não há acesso aos dados (o banco exige login): pede para entrar de novo
+          // em vez de mostrar o sistema vazio para quem estava "logado" só no navegador.
+          try { localStorage.removeItem(STORAGE_KEY_USER); } catch { }
+          setCurrentUser(null);
         }
       });
     }
 
     const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'SIGNED_OUT') {
+        lastAuthUserId = null;
         if (isMounted) setCurrentUser(null);
       } else if (session?.user && isMounted) {
+        if (event === 'SIGNED_IN' && lastAuthUserId !== session.user.id) {
+          lastAuthUserId = session.user.id;
+          setTimeout(() => { if (isMounted) refreshDataRef.current(); }, 0);
+        }
         if (event === 'PASSWORD_RECOVERY' || isRecoveryNavigation || (typeof window !== 'undefined' && (window.location.hash.includes('type=recovery') || window.location.search.includes('type=recovery')))) {
           console.log('[Auth] Evento de recuperação/convite detectado no onAuthStateChange. Mantendo tela de nova senha ativa.');
           return;
@@ -1951,7 +2032,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     };
 
     const realtimeChannel = supabase
-      .channel('bonomo-admin-realtime-v2')
+      .channel(`bonomo-admin-realtime-v2-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'venues' }, async () => {
         const updated = await venueService.getAll();
         if (isMounted && updated.length > 0) setVenues(updated);
@@ -1981,7 +2062,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
               };
             });
             leadsRef.current = updated;
-            safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(updated));
+            persistLeadsSoon(updated);
             return updated;
           });
           return;
@@ -1991,7 +2072,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           setLeads(prev => {
             const updated = prev.filter(l => l.id !== oldRow.id);
             leadsRef.current = updated;
-            safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(updated));
+            persistLeadsSoon(updated);
             return updated;
           });
           return;
@@ -1999,12 +2080,15 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
         if (eventType === 'INSERT' && newRow?.id) {
           if (deletedLeadIdsRef.current.has(newRow.id)) return;
+          // Isolamento entre Masters: o canal Realtime não é filtrado, então lead novo de outra rede é descartado aqui.
+          const activeMasterForInsert = currentUserRef.current?.masterId || currentUserRef.current?.id;
+          if (activeMasterForInsert && newRow.master_id && newRow.master_id !== activeMasterForInsert) return;
           const freshLead = formatLeadFromDb(newRow);
           setLeads(prev => {
             if (prev.some(l => l.id === freshLead.id)) return prev;
             const updated = [freshLead, ...prev];
             leadsRef.current = updated;
-            safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(updated));
+            persistLeadsSoon(updated);
             return updated;
           });
           // Lead novo que chegou por mensagem do cliente (historico importado nasce com 0 nao lidas e nao notifica)
@@ -2023,7 +2107,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             const merged = mergeLeadsKeepingActivities(filtered, leadsRef.current);
             leadsRef.current = merged;
             setLeads(merged);
-            safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(merged));
+            persistLeadsSoon(merged);
           }
         }, 'leads');
       })
@@ -2051,7 +2135,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             setDebutantes(filteredDebs);
             setLeads(mergedLeads);
             safeLocalStorageSet(STORAGE_KEY_DEBUTANTES, JSON.stringify(filteredDebs));
-            safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(mergedLeads));
+            persistLeadsSoon(mergedLeads);
           }
         }, 'referrals');
       })
@@ -2067,6 +2151,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         });
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'appointments' }, async (payload: any) => {
+        if (!isMounted) return;
         if (payload?.new?.id && (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE')) {
           emitNotifications(ctx => buildAppointmentNotifications(payload.new, ctx));
         }
@@ -2107,6 +2192,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         });
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'admin_tasks' }, async (payload: any) => {
+        if (!isMounted) return;
         if (payload?.new?.id && (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE')) {
           emitNotifications(ctx => buildTaskNotifications(payload.new, ctx));
         }
@@ -2124,6 +2210,11 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         const oldRow = payload.old;
         const targetLeadId = newRow?.lead_id || oldRow?.lead_id;
 
+        // Isolamento: atividade de outro Master nunca entra no estado (além do RLS). Dev vê tudo por suporte.
+        const rowMasterId = newRow?.master_id || oldRow?.master_id;
+        const viewerMasterId = scopedMasterIdRef.current;
+        if (rowMasterId && viewerMasterId && rowMasterId !== viewerMasterId && !currentUserRef.current?.isDev) return;
+
         // Mensagem recebida do cliente. Historico importado tem horario antigo e fica de fora.
         if (eventType === 'INSERT' && newRow && newRow.type === 'contact' && /recebid/i.test(newRow.title || '')) {
           // Mensagem antiga (historico, sincronizacao) nao avisa: so o que acabou de chegar
@@ -2133,8 +2224,9 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             if (!targetLead) {
               logNotif('detectar', 'Mensagem recebida de um lead que não está carregado neste navegador', false);
             } else {
-              const waId = newRow.metadata?.messageId || newRow.metadata?.waId || newRow.message_id;
-              const messageKey = waId ? String(waId).split(':').pop() as string : newRow.id;
+              const rawWaId = newRow.metadata?.messageId || newRow.metadata?.waId || newRow.message_id;
+              const normalizedWaId = normalizeMessageId(rawWaId);
+              const messageKey = normalizedWaId || (rawWaId ? String(rawWaId).split(':').pop() as string : newRow.id);
               emitLiveAlert('message', targetLead, newRow.text || '', `msg:${messageKey}`);
             }
           }
@@ -2155,8 +2247,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
                   const aMsgId = normalizeMessageId(a.messageId || (a.metadata as any)?.messageId);
                   const fMsgId = normalizeMessageId(formatted.messageId || (formatted.metadata as any)?.messageId);
                   if (aMsgId && fMsgId) return aMsgId === fMsgId;
-                  const actBothAudio = (formatted.mediaType === 'audio' || formatted.text?.includes('🎵')) &&
-                    (a.mediaType === 'audio' || a.text?.includes('🎵'));
+                  const actBothAudio = (formatted.mediaType === 'audio' || isAudioLabel(formatted.text)) &&
+                    (a.mediaType === 'audio' || isAudioLabel(a.text));
                   if ((a.text === formatted.text || actBothAudio) &&
                     Math.abs(new Date(a.timestamp).getTime() - new Date(formatted.timestamp).getTime()) < 8000) {
                     return true;
@@ -2196,12 +2288,15 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
               // EGRESS SHIELD: Busca exclusivamente o lead pontual via ID em vez de recarregar todos os leads e 3000 mensagens
               triggerDebouncedSync(async () => {
                 const singleLead = await leadService.getById(targetLeadId);
+                // Só entra no estado lead do Master que está sendo visto
+                const viewMaster = scopedMasterIdRef.current;
+                if (singleLead && viewMaster && singleLead.masterId && singleLead.masterId !== viewMaster && !currentUserRef.current?.isDev) return;
                 if (singleLead && isMounted) {
                   setLeads(current => {
                     if (current.some(l => l.id === singleLead.id)) return current;
                     const merged = [singleLead, ...current];
                     leadsRef.current = merged;
-                    safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(merged));
+                    persistLeadsSoon(merged);
                     return merged;
                   });
                 }
@@ -2228,8 +2323,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
                   const aMsgId = normalizeMessageId(a.messageId || (a.metadata as any)?.messageId);
                   const fMsgId = normalizeMessageId(formatted.messageId || (formatted.metadata as any)?.messageId);
                   if (aMsgId && fMsgId) return aMsgId === fMsgId;
-                  const actBothAudio = (formatted.mediaType === 'audio' || formatted.text?.includes('🎵')) &&
-                    (a.mediaType === 'audio' || a.text?.includes('🎵'));
+                  const actBothAudio = (formatted.mediaType === 'audio' || isAudioLabel(formatted.text)) &&
+                    (a.mediaType === 'audio' || isAudioLabel(a.text));
                   if ((a.text === formatted.text || actBothAudio) &&
                     Math.abs(new Date(a.timestamp).getTime() - new Date(formatted.timestamp).getTime()) < 8000) {
                     return true;
@@ -2298,6 +2393,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         }
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'contracts' }, (payload: any) => {
+        if (!isMounted) return;
         // Tempo real de contratos: telas (Contratos, Dashboard) refazem a busca silenciosamente
         window.dispatchEvent(new CustomEvent('f5:contracts-changed'));
         if (payload?.new?.id && (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE')) {
@@ -2415,7 +2511,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     const handleWindowFocus = () => {
       const now = Date.now();
       // Se o usuário alternou de aba há menos de 5 minutos, NÃO faz download (WebSocket Realtime já cuida de tudo)
-      if (now - lastFocusSyncTime < 5 * 60 * 1000) return;
+      if (now - lastFocusSyncTime < 2 * 60 * 1000) return;
       if (document.visibilityState === 'visible' && isMounted) {
         lastFocusSyncTime = now;
         const activeMaster = currentUserRef.current?.masterId || currentUserRef.current?.id;
@@ -2430,7 +2526,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
               setLeads(prev => {
                 const merged = mergeLeadsKeepingActivities(updatedLeads, prev);
                 leadsRef.current = merged;
-                safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(merged));
+                persistLeadsSoon(merged);
                 return merged;
               });
             }
@@ -2503,17 +2599,53 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
     if (!cleanPass) return false;
 
-    // 1. Localiza o colaborador no estado carregado ou diretamente no Supabase
-    let foundCollab = collaborators.find(c => c.email.toLowerCase() === cleanEmail);
-
-    if (!foundCollab && isSupabaseConfigured) {
+    // 1. Status mínimo do colaborador (função do banco; a tela de login não lê mais a tabela collaborators)
+    let status: { exists?: boolean; active?: boolean; is_first_access?: boolean; has_password?: boolean; role?: string } | null = null;
+    if (isSupabaseConfigured) {
       try {
-        const { data: dbRow } = await supabase
-          .from('collaborators')
-          .select('*')
-          .eq('email', cleanEmail)
-          .maybeSingle();
+        const { data } = await supabase.rpc('collaborator_login_status', { p_email: cleanEmail });
+        status = (data as any) || null;
+      } catch (err) {
+        console.warn('Erro ao consultar status do colaborador:', err);
+      }
+    }
+    if (status && status.exists === false) {
+      throw new Error('Esse e-mail não está cadastrado no nosso sistema. Entre em contato com seu gestor.');
+    }
+    if (status && status.active === false) {
+      throw new Error('Acesso desativado. Entre em contato com o administrador da sua conta.');
+    }
+    if (status && !status.has_password && status.is_first_access && status.role !== 'master') {
+      throw new Error('Sua conta ainda não possui uma senha definitiva cadastrada. Utilize o link oficial de primeiro acesso enviado pela gerência ou acesse "Esqueci minha senha".');
+    }
 
+    // 2. A senha é conferida SÓ pelo Supabase Auth (nunca no navegador). Se a conta do Auth estiver
+    //    dessincronizada, o servidor confere o hash da senha e sincroniza (/api/activate-collaborator).
+    let foundCollab: Collaborator | undefined;
+    if (isSupabaseConfigured) {
+      let { error: authSignErr } = await supabase.auth.signInWithPassword({ email: cleanEmail, password: cleanPass });
+      // Só sincroniza conta que JÁ tem senha (o servidor confere o hash). Conta sem senha nunca é ativada pelo login.
+      if (authSignErr && cleanPass.length >= 6 && status?.has_password) {
+        try {
+          const syncResp = await fetch('/api/activate-collaborator', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email: cleanEmail, password: cleanPass }),
+          });
+          if (syncResp.ok) {
+            const retry = await supabase.auth.signInWithPassword({ email: cleanEmail, password: cleanPass });
+            authSignErr = retry.error;
+          }
+        } catch { /* segue com o erro original */ }
+      }
+      if (authSignErr) {
+        throw new Error('E-mail ou senha incorreta.');
+      }
+
+      // 3. Com a sessão válida, carrega a ficha do colaborador
+      foundCollab = collaborators.find(c => c.email.toLowerCase() === cleanEmail);
+      if (!foundCollab) {
+        const { data: dbRow } = await supabase.from('collaborators').select('*').ilike('email', cleanEmail).maybeSingle();
         if (dbRow) {
           foundCollab = {
             id: dbRow.id,
@@ -2526,97 +2658,28 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             phone: dbRow.phone,
             active: dbRow.active ?? true,
             isFirstAccess: dbRow.is_first_access ?? false,
-            password: dbRow.password,
             masterId: dbRow.master_id || undefined,
             theme: dbRow.theme || 'light',
             createdAt: dbRow.created_at || new Date().toISOString(),
-          };
+          } as Collaborator;
           setCollaborators(prev => [foundCollab!, ...prev.filter(c => c.id !== foundCollab!.id)]);
         }
-      } catch (err) {
-        console.warn('Erro ao consultar colaborador no Supabase:', err);
+      }
+    } else {
+      // Modo sem banco (demonstração local): só aceita colaborador já carregado
+      foundCollab = collaborators.find(c => c.email.toLowerCase() === cleanEmail);
+      if (!foundCollab || !(optUser?.password && optUser.password === cleanPass)) {
+        throw new Error('E-mail ou senha incorreta.');
       }
     }
 
     if (!foundCollab) {
+      await supabase.auth.signOut().catch(() => {});
       throw new Error('Esse e-mail não está cadastrado no nosso sistema. Entre em contato com seu gestor.');
     }
-
-    // 2. Verificação estrita de suspensão/desativação da conta
     if (!foundCollab.active) {
+      await supabase.auth.signOut().catch(() => {});
       throw new Error('Acesso desativado. Entre em contato com o administrador da sua conta.');
-    }
-
-    // 3. Verificação de primeiro acesso: apenas bloqueia se o colaborador ainda não possuir nenhuma senha configurada
-    const hasNoCustomPassword = !foundCollab.password || foundCollab.password.includes('••') || foundCollab.password === '123456';
-    if (hasNoCustomPassword && foundCollab.isFirstAccess && foundCollab.role !== 'master') {
-      throw new Error('Sua conta ainda não possui uma senha definitiva cadastrada. Utilize o link oficial de primeiro acesso enviado pela gerência ou acesse "Esqueci minha senha".');
-    }
-
-    // 4. Validação de senha via hash pgcrypto RPC ou texto plano
-    const storedPass = foundCollab.password || 'Bonomo#2026';
-    const isBcrypt = storedPass.startsWith('$2a$') || storedPass.startsWith('$2b$') || storedPass.startsWith('$2y$');
-
-    let isPasswordValid = false;
-
-    if (optUser?.password && optUser.password === cleanPass) {
-      isPasswordValid = true;
-    } else if (isBcrypt && isSupabaseConfigured) {
-      try {
-        const { data: isMatch } = await supabase.rpc('verify_collaborator_password', {
-          email_input: cleanEmail,
-          password_input: cleanPass,
-        });
-        isPasswordValid = Boolean(isMatch);
-      } catch (rpcErr) {
-        console.warn('Fallback na validação de hash:', rpcErr);
-        isPasswordValid = (cleanPass === storedPass);
-      }
-    } else {
-      isPasswordValid = (cleanPass === storedPass);
-    }
-
-    if (!isPasswordValid) {
-      throw new Error('E-mail ou senha incorreta.');
-    }
-
-    // Se a senha confere, sincroniza sessão no Supabase Auth
-    if (isSupabaseConfigured) {
-      try {
-        const { error: authSignErr } = await supabase.auth.signInWithPassword({
-          email: cleanEmail,
-          password: cleanPass,
-        });
-        if (authSignErr) {
-          // Auto-reparo seguro: a senha já foi validada contra `collaborators`; sincroniza `auth.users` e tenta novamente
-          let synced = false;
-          if (cleanPass.length >= 6) {
-            try {
-              const syncResp = await fetch('/api/activate-collaborator', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ email: cleanEmail, collabId: foundCollab.id, password: cleanPass }),
-              });
-              if (syncResp.ok) {
-                const { error: retryErr } = await supabase.auth.signInWithPassword({
-                  email: cleanEmail,
-                  password: cleanPass,
-                });
-                synced = !retryErr;
-              }
-            } catch { /* ignore */ }
-          }
-          if (!synced) {
-            // Evita manter sessão antiga de outro usuário/master no localStorage
-            const { data: curAuth } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
-            if (curAuth?.user?.email && curAuth.user.email.toLowerCase() !== cleanEmail) {
-              await supabase.auth.signOut().catch(() => {});
-            }
-          }
-        }
-      } catch (authErr) {
-        console.warn('[Login] Sessão Supabase Auth paralela:', authErr);
-      }
     }
 
     // 5. Criação do AdminUser: se logou com sucesso, desativa a flag de primeiro acesso
@@ -2705,7 +2768,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     if (isSupabaseConfigured) {
       supabase.auth.signOut().catch(() => { });
     }
-    window.location.href = window.location.origin + '/?admin=true';
+    window.location.href = window.location.origin + '/';
   };
 
   const switchUserRoleDemo = (_role: AdminRole) => {
@@ -2955,6 +3018,44 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     return assigned.length > 0 ? assigned : masterVenues;
   }, [venues, scopedMasterId, effectiveUser, effectiveViewingAsCollaborator]);
 
+  // ── Compartilhamento entre unidades (definido pelo Master) ─────────────────
+  const [venueShareMembership, setVenueShareMembership] = useState<VenueShareMembership[]>([]);
+  const refreshVenueSharing = useCallback(async () => {
+    clearContactBaseCache();
+    if (!scopedMasterId || !isSupabaseConfigured) {
+      setVenueShareMembership([]);
+      return;
+    }
+    setVenueShareMembership(await venueSharingService.getMembership(scopedMasterId));
+  }, [scopedMasterId]);
+  useEffect(() => {
+    void refreshVenueSharing();
+  }, [refreshVenueSharing]);
+  // ── Módulos por unidade (ativados pelo Master em Diretoria) ─────────────
+  const [venueModules, setVenueModules] = useState<VenueModule[]>([]);
+  const refreshVenueModules = useCallback(async () => {
+    if (!scopedMasterId || !isSupabaseConfigured) {
+      setVenueModules([]);
+      return;
+    }
+    setVenueModules(await venueModuleService.list(scopedMasterId));
+  }, [scopedMasterId]);
+  useEffect(() => {
+    void refreshVenueModules();
+  }, [refreshVenueModules]);
+  const venueIdsWithModule = useCallback(
+    (moduleId: VenueModuleId) => {
+      const on = new Set(venueModules.filter(m => m.moduleId === moduleId && m.enabled).map(m => m.venueId));
+      return scopedVenues.filter(v => on.has(v.id)).map(v => v.id);
+    },
+    [venueModules, scopedVenues]
+  );
+
+  const scopedVenueIdsFor = useCallback(
+    (resource: ShareResource) => expandSharedVenueIds(venueShareMembership, scopedVenues.map(v => v.id), resource),
+    [venueShareMembership, scopedVenues]
+  );
+
   // Auto-ajuste de activeVenueId para o tenant atual (evita vazamento de seleção entre contas)
   useEffect(() => {
     if (scopedVenues.length === 0) return;
@@ -3003,7 +3104,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       });
       if (cleaned.length !== prev.length) {
         console.log(`[Auto-Cura Multi-Tenant] ${prev.length - cleaned.length} lead(s) de outro tenant foram expurgados.`);
-        safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(cleaned));
+        persistLeadsSoon(cleaned);
       }
       return cleaned;
     });
@@ -3310,22 +3411,28 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   // Clientes de Pós-Venda do Tenant Ativo
   const scopedClients = useMemo(() => {
     if (!currentUser || !scopedMasterId) return [];
-    const masterVenueIds = new Set(scopedVenues.map(v => v.id));
+    // Unidades do usuário + as que compartilham Clientes com elas (definido pelo Master)
+    const allowedVenueIds = new Set(scopedVenueIdsFor('clients'));
+    const isNetworkViewer = Boolean(currentUser.isDev || (currentUser.role === 'master' && !viewingAsCollaborator));
     if (activeVenueId && activeVenueId !== 'all') {
-      return clients.filter(c => c.venueId === activeVenueId && (masterVenueIds.has(c.venueId) || (c as any).masterId === scopedMasterId));
+      const activeShared = new Set(expandSharedVenueIds(venueShareMembership, [activeVenueId], 'clients'));
+      return clients.filter(c => Boolean(c.venueId) && activeShared.has(c.venueId) && allowedVenueIds.has(c.venueId));
     }
-    return clients.filter(c => (c.venueId && masterVenueIds.has(c.venueId)) || (c as any).masterId === scopedMasterId);
-  }, [clients, scopedMasterId, scopedVenues, activeVenueId, currentUser]);
+    return clients.filter(c => (c.venueId && allowedVenueIds.has(c.venueId)) || (isNetworkViewer && !c.venueId && (c as any).masterId === scopedMasterId));
+  }, [clients, scopedMasterId, scopedVenueIdsFor, venueShareMembership, activeVenueId, currentUser, viewingAsCollaborator]);
 
   // Origens do Tenant Ativo
   const scopedSources = useMemo(() => {
     if (!currentUser || !scopedMasterId) return [];
-    const masterVenueIds = new Set(scopedVenues.map(v => v.id));
+    // Conexões (WhatsApp, Facebook...): unidades do usuário + as que compartilham Conexões com elas
+    const allowedVenueIds = new Set(scopedVenueIdsFor('connections'));
     if (activeVenueId && activeVenueId !== 'all') {
-      return sources.filter(s => s.venueId === activeVenueId && masterVenueIds.has(s.venueId));
+      const activeShared = new Set(expandSharedVenueIds(venueShareMembership, [activeVenueId], 'connections'));
+      return sources.filter(s => activeShared.has(s.venueId) && allowedVenueIds.has(s.venueId) && (!s.masterId || s.masterId === scopedMasterId));
     }
-    return sources.filter(s => masterVenueIds.has(s.venueId));
-  }, [sources, scopedVenues, activeVenueId, currentUser, scopedMasterId]);
+    // Isolamento: além da unidade, a origem precisa ser do Master aberto (dev enxerga todas pela RLS)
+    return sources.filter(s => allowedVenueIds.has(s.venueId) && (!s.masterId || s.masterId === scopedMasterId));
+  }, [sources, scopedVenueIdsFor, venueShareMembership, activeVenueId, currentUser, scopedMasterId]);
 
   // Perguntas ICP do Tenant Ativo
   const scopedMqlQuestions = useMemo(() => {
@@ -3516,9 +3623,14 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     const finalRedirectTo = `${origin}/?admin=true&type=recovery`;
 
     try {
+      const { data: inviteSession } = await supabase.auth.getSession();
+      const inviteToken = inviteSession?.session?.access_token;
       const response = await fetch('/api/invite-collaborator', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(inviteToken ? { Authorization: `Bearer ${inviteToken}` } : {}),
+        },
         body: JSON.stringify({
           email: cleanEmail,
           name,
@@ -3665,9 +3777,14 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
       // 1. Tenta acionar a API de ativação com Service Role (Vercel ou Dev Server)
       try {
+        const { data: firstAccessSession } = await supabase.auth.getSession();
+        const firstAccessToken = firstAccessSession?.session?.access_token;
         const resp = await fetch('/api/activate-collaborator', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            ...(firstAccessToken ? { Authorization: `Bearer ${firstAccessToken}` } : {}),
+          },
           body: JSON.stringify({
             email: cleanFallback || (cleanTarget.includes('@') ? cleanTarget : ''),
             collabId: !cleanTarget.includes('@') ? cleanTarget : '',
@@ -3966,7 +4083,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         return lead;
       });
 
-      safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(updated));
+      persistLeadsSoon(updated);
       return updated;
     });
 
@@ -4236,7 +4353,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         }
         return lead;
       });
-      safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(updated));
+      persistLeadsSoon(updated);
       return updated;
     });
   };
@@ -4295,7 +4412,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         }
         return l;
       });
-      safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(updated));
+      persistLeadsSoon(updated);
       return updated;
     });
 
@@ -4613,7 +4730,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           return l;
         });
         if (hasChanges) {
-          safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(updated));
+          persistLeadsSoon(updated);
         }
         return updated;
       });
@@ -4766,7 +4883,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         return modifiedLead;
       });
 
-      safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(updated));
+      persistLeadsSoon(updated);
       return updated;
     });
 
@@ -4940,6 +5057,9 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   // Recibos de visualizacao ja reservados (lead|usuario|ciclo): trava imediata contra chamadas em sequencia
   const viewReceiptKeysRef = React.useRef<Set<string>>(new Set());
 
+  // Persistência dos leads com espera (ver persistLeadsSoon no topo do arquivo)
+  const scheduleLeadsPersist = (list: Lead[]) => persistLeadsSoon(list);
+
   const markLeadAsRead = (leadId: string) => {
     const targetLead = leads.find(l => l.id === leadId);
     if (!targetLead) return;
@@ -4961,7 +5081,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       if (hasUnread) {
         setLeads(prev => {
           const updated = prev.map(l => l.id === leadId ? { ...l, unreadCount: 0 } : l);
-          safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(updated));
+          scheduleLeadsPersist(updated);
           return updated;
         });
         if (isSupabaseConfigured) {
@@ -4996,7 +5116,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       if (hasUnread) {
         setLeads(prev => {
           const updated = prev.map(l => l.id === leadId ? { ...l, unreadCount: 0 } : l);
-          safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(updated));
+          scheduleLeadsPersist(updated);
           return updated;
         });
         if (isSupabaseConfigured) {
@@ -5012,7 +5132,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       if (hasUnread) {
         setLeads(prev => {
           const updated = prev.map(l => l.id === leadId ? { ...l, unreadCount: 0 } : l);
-          safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(updated));
+          scheduleLeadsPersist(updated);
           return updated;
         });
         if (isSupabaseConfigured) leadService.update(leadId, { unreadCount: 0 }).catch(() => { });
@@ -5047,7 +5167,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           }
           return l;
         });
-        safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(updated));
+        scheduleLeadsPersist(updated);
         return updated;
       });
       if (isSupabaseConfigured) {
@@ -5075,6 +5195,47 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   /**
+   * Marca múltiplos leads como lidos em lote (zera unread_count em estado local e Supabase sem auditoria nem egress extra)
+   */
+  const markLeadsAsReadBulk = async (leadIds: string[]): Promise<number> => {
+    const cleanIds = Array.from(new Set((leadIds || []).filter(Boolean)));
+    if (cleanIds.length === 0) return 0;
+
+    const idSet = new Set(cleanIds);
+    const leadsToClear = leads
+      .filter(l => idSet.has(l.id) && (l.unreadCount || 0) > 0)
+      .map(l => l.id);
+    if (leadsToClear.length === 0) return 0;
+
+    const clearSet = new Set(leadsToClear);
+    setLeads(prev => {
+      const updated = prev.map(l => (clearSet.has(l.id) ? { ...l, unreadCount: 0 } : l));
+      persistLeadsSoon(updated);
+      return updated;
+    });
+
+    if (isSupabaseConfigured) {
+      try {
+        for (let i = 0; i < leadsToClear.length; i += 100) {
+          const batch = leadsToClear.slice(i, i + 100);
+          let query = supabase
+            .from('leads')
+            .update({ unread_count: 0 })
+            .in('id', batch);
+          if (scopedMasterId) {
+            query = query.eq('master_id', scopedMasterId);
+          }
+          await query;
+        }
+      } catch (err) {
+        console.error('Erro ao marcar leads como lidos em lote:', err);
+      }
+    }
+
+    return leadsToClear.length;
+  };
+
+  /**
    * Carrega mensagens históricas anteriores de um lead específico sob demanda (rolagem para o passado)
    */
   const loadOlderLeadActivities = useCallback(async (
@@ -5087,23 +5248,28 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       const olderActs = await leadService.getOlderActivitiesForLead(leadId, beforeTimestamp, limit);
       if (!olderActs || olderActs.length === 0) return 0;
 
-      setLeads(prev => prev.map(lead => {
-        if (lead.id !== leadId) return lead;
-        const currentActs = lead.activities || [];
+      const mergeOlder = <T extends { id: string; activities?: LeadActivity[] }>(item: T): T => {
+        if (item.id !== leadId) return item;
+        const currentActs = item.activities || [];
         const existingIds = new Set(currentActs.map(a => a.id));
         const newActs = olderActs.filter(a => !existingIds.has(a.id));
-        if (newActs.length === 0) return lead;
-
+        if (newActs.length === 0) return item;
         const merged = [...newActs, ...currentActs].sort(
           (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
         );
-        return {
-          ...lead,
-          activities: merged,
-        };
-      }));
+        return { ...item, activities: merged };
+      };
+      setLeads(prev => prev.map(mergeOlder));
+      // Conversas de cliente (pós-venda) também vêm de `clients`: antes "anteriores" não aparecia nelas
+      setClients(prev => {
+        if (!prev.some(c => c.id === leadId)) return prev;
+        const updated = prev.map(c => mergeOlder(c as any)) as typeof prev;
+        clientsRef.current = updated;
+        return updated;
+      });
 
-      return olderActs.length;
+      // Conta só mensagens/notas (recibos "Mensagem Visualizada" vêm junto e não indicam que há mais)
+      return olderActs.filter(a => a.title !== 'Mensagem Visualizada').length;
     } catch (err) {
       console.error('Erro em loadOlderLeadActivities:', err);
       return 0;
@@ -5144,27 +5310,38 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         // Delta cheio (>= limite): pode haver buraco entre o cache e o novo; usa so o recente e descarta o antigo
         resolved.set(id, delta.length >= perLead ? delta : mergeAndSortActivities(chatCache.get(id), delta, id));
       });
-      setLeads(prev => prev.map(lead => {
-        const fetched = resolved.get(lead.id);
-        if (!fetched) return lead;
-        const current = lead.activities || [];
-        const merged = mergeAndSortActivities(current, fetched, lead.id);
-        chatCache.save(lead.id, merged, startedAt);
-        const existingIds = new Set(current.map(a => a.id));
-        if (!fetched.some(a => !existingIds.has(a.id))) return lead;
-        return { ...lead, activities: merged };
-      }));
+      // Só troca a lista quando algum lead/cliente realmente ganhou mensagem nova: lote sem novidade não redesenha o app
+      setLeads(prev => {
+        let changed = false;
+        const next = prev.map(lead => {
+          const fetched = resolved.get(lead.id);
+          if (!fetched) return lead;
+          const current = lead.activities || [];
+          const merged = mergeAndSortActivities(current, fetched, lead.id);
+          chatCache.save(lead.id, merged, startedAt);
+          const existingIds = new Set(current.map(a => a.id));
+          if (!fetched.some(a => !existingIds.has(a.id))) return lead;
+          changed = true;
+          return { ...lead, activities: merged };
+        });
+        return changed ? next : prev;
+      });
 
-      setClients(prev => prev.map(client => {
-        const fetched = resolved.get(client.id);
-        if (!fetched) return client;
-        const current = (client.activities || []) as unknown as LeadActivity[];
-        const merged = mergeAndSortActivities(current, fetched, client.id);
-        chatCache.save(client.id, merged, startedAt);
-        const existingIds = new Set(current.map(a => a.id));
-        if (!fetched.some(a => !existingIds.has(a.id))) return client;
-        return { ...client, activities: merged as unknown as ClientActivity[] };
-      }));
+      setClients(prev => {
+        let changed = false;
+        const next = prev.map(client => {
+          const fetched = resolved.get(client.id);
+          if (!fetched) return client;
+          const current = (client.activities || []) as unknown as LeadActivity[];
+          const merged = mergeAndSortActivities(current, fetched, client.id);
+          chatCache.save(client.id, merged, startedAt);
+          const existingIds = new Set(current.map(a => a.id));
+          if (!fetched.some(a => !existingIds.has(a.id))) return client;
+          changed = true;
+          return { ...client, activities: merged as unknown as ClientActivity[] };
+        });
+        return changed ? next : prev;
+      });
     }
   }, []);
 
@@ -5294,16 +5471,29 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   useEffect(() => {
     const onPurged = (e: Event) => {
-      const ids: string[] = (e as CustomEvent)?.detail?.deletedLeadIds || [];
-      if (!Array.isArray(ids) || ids.length === 0) return;
+      const detail = (e as CustomEvent)?.detail || {};
+      const ids: string[] = Array.isArray(detail.deletedLeadIds) ? detail.deletedLeadIds : (Array.isArray(detail.leadIds) ? detail.leadIds : []);
+      const clientIds: string[] = Array.isArray(detail.deletedClientIds) ? detail.deletedClientIds : [];
+      const closedIds: string[] = Array.isArray(detail.closedLeadIds) ? detail.closedLeadIds : [];
+      if (closedIds.length > 0) {
+        const closedSet = new Set(closedIds);
+        setTasks(prev => prev.filter(t => !(t.leadId && closedSet.has(t.leadId)) || TASK_CLOSED_STATUSES.includes(String(t.status))));
+        setAppointments(prev => prev.filter(a => !(a.leadId && closedSet.has(a.leadId)) || !APPOINTMENT_PENDING_STATUSES.includes(String(a.status))));
+      }
+      if (ids.length === 0 && clientIds.length === 0) return;
       const idSet = new Set(ids);
-      setLeads(prev => {
-        const next = prev.filter(l => !idSet.has(l.id));
-        leadsRef.current = next;
-        safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(next));
-        return next;
-      });
-      setTasks(prev => prev.filter(t => !t.leadId || !idSet.has(t.leadId)));
+      const clientSet = new Set(clientIds);
+      if (idSet.size > 0) {
+        setLeads(prev => {
+          const next = prev.filter(l => !idSet.has(l.id));
+          leadsRef.current = next;
+          persistLeadsSoon(next);
+          return next;
+        });
+      }
+      if (clientSet.size > 0) setClients(prev => prev.filter(c => !clientSet.has(c.id)));
+      setTasks(prev => prev.filter(t => !(t.leadId && idSet.has(t.leadId)) && !(t.debutanteId && clientSet.has(t.debutanteId))));
+      setAppointments(prev => prev.filter(a => !(a.leadId && idSet.has(a.leadId)) && !(a.debutanteId && clientSet.has(a.debutanteId))));
     };
     window.addEventListener('f5:extra-assets-purged', onPurged);
     return () => window.removeEventListener('f5:extra-assets-purged', onPurged);
@@ -5387,7 +5577,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         activities: [activity, ...(l.activities || [])],
         updatedAt: today,
       } : l);
-      safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(updated));
+      persistLeadsSoon(updated);
       return updated;
     });
 
@@ -5605,7 +5795,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         }
         return l;
       });
-      safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(updated));
+      persistLeadsSoon(updated);
       return updated;
     });
 
@@ -5786,7 +5976,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     });
     setLeads(prev => {
       const updated = prev.filter(l => l.id !== id);
-      safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(updated));
+      persistLeadsSoon(updated);
       return updated;
     });
     clientService.delete(id);
@@ -5815,7 +6005,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     });
     setLeads(prev => {
       const updated = prev.filter(l => !idSet.has(l.id));
-      safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(updated));
+      persistLeadsSoon(updated);
       return updated;
     });
 
@@ -6209,6 +6399,16 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }));
   };
 
+  // Lead perdido/recusado: apaga tarefas e compromissos ainda em aberto (os concluídos ficam como histórico).
+  const purgePendingWorkForLead = (leadId: string) => {
+    setTasks(prev => prev.filter(t => t.leadId !== leadId || TASK_CLOSED_STATUSES.includes(String(t.status))));
+    setAppointments(prev => prev.filter(a => a.leadId !== leadId || !APPOINTMENT_PENDING_STATUSES.includes(String(a.status))));
+    if (isSupabaseConfigured && scopedMasterId) {
+      void taskService.deletePendingByLead(leadId, scopedMasterId);
+      void appointmentService.deletePendingByLead(leadId);
+    }
+  };
+
   const updateLeadStage = (leadId: string, newStage: CrmStage) => {
     const targetLead = leads.find(l => l.id === leadId);
 
@@ -6339,6 +6539,11 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         updatedAt: new Date().toISOString().split('T')[0],
       };
     }));
+
+    const finalStageConfig = (funnels.find(f => f.id === finalFunnelId)?.stages || []).find(s => s.id === finalStage);
+    if (finalStageConfig?.isLoss === true || finalStage === 'lost') {
+      purgePendingWorkForLead(leadId);
+    }
 
     // Sincronização automática com a Debutante e criação do Cliente no Pós-Venda caso seja Ganho (Venda)
     const isWonStageTransition = destStageConfig?.isWon === true || finalStage === 'contract_signed' || (finalStage as string) === 'deal_closed' || (finalStage as string) === 'contrato_fechado' || (finalStage as string) === 'ganho';
@@ -7103,6 +7308,22 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     messageId?: string;
   }): Promise<string> => {
     const cleanPhoneDigits = data.phone.replace(/\D/g, '');
+    // REGRA SUPREMA MULTI-TENANT: nunca criar lead de origem/unidade de outro Master na conta aberta.
+    // (Antes a unidade era trocada pela unidade ativa da tela e o lead mudava de conta: incidente LEAD-WSMKKJ.)
+    {
+      const scopedIds = new Set(scopedVenues.map(v => v.id));
+      const guardSource = data.sourceId ? sources.find(s => s.id === data.sourceId) : null;
+      const guardSourceMaster = guardSource?.masterId || venues.find(v => v.id === guardSource?.venueId)?.masterId;
+      const foreignSource = Boolean(data.sourceId) && (
+        !guardSource || !guardSource.venueId || !scopedIds.has(guardSource.venueId) ||
+        Boolean(guardSourceMaster && scopedMasterId && guardSourceMaster !== scopedMasterId)
+      );
+      const foreignVenue = Boolean(data.venueId) && data.venueId !== 'all' && !scopedIds.has(data.venueId);
+      if (!scopedMasterId || foreignSource || foreignVenue) {
+        console.warn(`[Multi-Tenant Guard] Lead NÃO criado: origem/unidade fora da conta aberta (origem ${data.sourceId || '-'}, unidade ${data.venueId || '-'}).`);
+        return '';
+      }
+    }
     // Hora da mensagem (real) — nunca "agora" quando a mensagem é antiga (sincronização)
     const parsedMsgTime = data.messageTimestamp ? new Date(data.messageTimestamp).getTime() : NaN;
     const msgIso = Number.isFinite(parsedMsgTime) ? new Date(parsedMsgTime).toISOString() : new Date().toISOString();
@@ -7137,10 +7358,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       const lp = (l.phone || '').replace(/\D/g, '');
       if (!lp || !cleanPhoneDigits) return false;
       if (lp === cleanPhoneDigits) return true;
-      if (isPhoneMatch(lp, cleanPhoneDigits)) return true;
-      if (lp.startsWith(cleanPhoneDigits) || cleanPhoneDigits.startsWith(lp)) return true;
-      if (cleanPhoneDigits.length >= 8 && lp.endsWith(cleanPhoneDigits.slice(-8))) return true;
-      return false;
+      // isPhoneMatch já tolera DDI/9º dígito; prefixo/sufixo solto casava números diferentes (outro DDD).
+      return isPhoneMatch(lp, cleanPhoneDigits);
     });
 
     // REGRA SUPREMA DO CRM: Se incomingFunnelId foi informado, a existência é ESTRITAMENTE DENTRO DO FUNIL!
@@ -7255,7 +7474,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         const updates: Partial<Lead> = {
           activities: updatedActivities,
           updatedAt: new Date().toISOString().split('T')[0],
-          unreadCount: data.fromMe ? existing.unreadCount : (existing.unreadCount || 0) + 1,
+          // Mensagem nossa (sistema, celular ou WhatsApp Web) é resposta: tudo antes dela fica visto
+          unreadCount: data.fromMe ? 0 : (existing.unreadCount || 0) + 1,
         };
         // Reativação Automática: se o lead comercial estava perdido ou cancelado e enviou nova mensagem, reabre na esteira
         if (!isPostSaleTarget && !data.fromMe) {
@@ -7323,12 +7543,13 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       }
     ];
 
-    const effectiveMsgText = data.firstMessage?.trim() || (data.mediaUrl ? (data.mediaType === 'audio' ? '🎵 Mensagem de voz' : data.mediaType === 'image' ? '📷 Foto' : data.mediaType === 'video' ? '🎥 Vídeo' : '📄 Mídia') : '');
+    const effectiveMsgText = data.firstMessage?.trim() || (data.mediaUrl ? (data.mediaType === 'audio' ? WA_LABEL.audio : data.mediaType === 'image' ? WA_LABEL.image : data.mediaType === 'video' ? WA_LABEL.video : WA_LABEL.document) : '');
 
     if (effectiveMsgText || data.firstMessage || data.mediaUrl) {
-      const isAudio = data.mediaType === 'audio' || (typeof effectiveMsgText === 'string' && effectiveMsgText.includes('🎵')) || (typeof data.firstMessage === 'string' && data.firstMessage.toLowerCase().includes('voz'));
+      const isAudio = data.mediaType === 'audio' || (typeof effectiveMsgText === 'string' && isAudioLabel(effectiveMsgText)) || (typeof data.firstMessage === 'string' && data.firstMessage.toLowerCase().includes('voz'));
       activities.push({
         id: generateUuid(),
+        messageId: data.messageId || undefined,
         leadId: newLeadId,
         timestamp: msgIso,
         type: 'contact',
@@ -7342,6 +7563,11 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         authorId: data.fromMe ? 'whatsapp_mobile' : 'lead',
         authorAvatarUrl: data.fromMe ? 'whatsapp_brand' : undefined,
         status: data.fromMe ? 'sent' : 'delivered',
+        metadata: {
+          ...(data.messageId ? { messageId: data.messageId } : {}),
+          ...(waSource?.id ? { sourceId: waSource.id, senderSourceId: waSource.id, senderSourceName: waSource.name } : {}),
+          ...(cleanPhoneDigits ? { fromPhone: cleanPhoneDigits } : {}),
+        },
       });
     }
 
@@ -7365,7 +7591,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       || (scopedVenues.length > 0 ? scopedVenues[0].id : null)
       || (currentUser?.venueIds?.[0] || 'all');
 
-    const resolvedMasterId = scopedMasterId || currentUser?.id;
+    // Master do lead = Master da unidade escolhida (nunca o da tela, se forem diferentes)
+    const resolvedMasterId = scopedVenues.find(v => v.id === targetVenueId)?.masterId || scopedMasterId || currentUser?.id;
 
     // Garante que o funil padrão para leads de entrada seja comercial (e não pós-venda) e pertença ao tenant
     const commercialFunnels = scopedFunnels.filter(f => !f.isPostSale && f.category !== 'Pós-Venda' && f.category !== 'pos_venda');
@@ -7391,9 +7618,10 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
     let validFunnelId: string | undefined = undefined;
     if (isTargetPostSale) {
-      validFunnelId = (data.initialFunnelId && isUuid(data.initialFunnelId))
+      // Funil informado só vale se for da conta aberta
+      validFunnelId = (data.initialFunnelId && isUuid(data.initialFunnelId) && scopedFunnels.some(f => f.id === data.initialFunnelId))
         ? data.initialFunnelId
-        : (matchedFunnel?.id || waSource?.funnelId || 'post_sale_default');
+        : (matchedFunnel?.id || (waSource?.funnelId && scopedFunnels.some(f => f.id === waSource.funnelId) ? waSource.funnelId : undefined) || 'post_sale_default');
     } else {
       // Regra Suprema F5: Lead comercial NUNCA pode ter funil de Pós-Venda. Se vier por engano, vira lead sem funil (undefined).
       if (data.initialFunnelId && isUuid(data.initialFunnelId)) {
@@ -7445,7 +7673,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     let matchedExtraContact: { id: string; isSupplier?: boolean; isCollaborator?: boolean; name?: string } | null = null;
     if (isSupabaseConfigured && resolvedMasterId && cleanPhoneDigits && cleanPhoneDigits.length >= 8) {
       try {
-        const phoneMap = await contactService.findByPhones(resolvedMasterId, [cleanPhoneDigits]);
+        const phoneMap = await contactService.findByPhones(resolvedMasterId, [cleanPhoneDigits], await getContactBaseIds([targetVenueId]));
         const foundExtra = Array.from(phoneMap.values()).find((c: any) => Boolean(c.isSupplier || c.isCollaborator)) as any;
         if (foundExtra) {
           matchedExtraContact = { id: foundExtra.id, isSupplier: foundExtra.isSupplier, isCollaborator: foundExtra.isCollaborator, name: foundExtra.name };
@@ -7572,10 +7800,13 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       return;
     }
 
-    const scopedVenueIdSet = new Set(scopedVenues.map(v => v.id));
+    // Unidades do usuário + as que compartilham Conexões com elas (definido pelo Master)
+    const scopedVenueIdSet = new Set(scopedVenueIdsFor('connections'));
     const activeWaSources = sources.filter(s => {
       if (s.type !== 'whatsapp_api' || s.status !== 'active') return false;
-      if (s.venueId && !scopedVenueIdSet.has(s.venueId)) return false;
+      // Só instâncias com unidade do Master aberto (ou compartilhada com ele). Sem unidade: nunca escuta.
+      if (!s.venueId || !scopedVenueIdSet.has(s.venueId)) return false;
+      if (s.masterId && s.masterId !== scopedMasterId) return false;
       return true;
     });
 
@@ -7596,34 +7827,90 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     // Nunca a partir de dev/preview: apontaria a instância real para um endereço que a UAZAPI não alcança
     // (localhost, IP de rede local, preview *.vercel.app) e as mensagens parariam de entrar.
     const envWebhookUrl = String((import.meta as any).env?.VITE_WEBHOOK_PUBLIC_URL || '').trim();
-    const host = typeof window !== 'undefined' ? window.location.hostname : '';
-    const isNonProductionHost = !host ||
-      host === 'localhost' || host.endsWith('.localhost') || host === '0.0.0.0' || host === '[::1]' ||
-      /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host) ||
-      host.endsWith('.vercel.app') || host.endsWith('.local');
+    const isNonProductionHost = isNonProductionHostname(typeof window !== 'undefined' ? window.location.hostname : '');
     if (typeof window !== 'undefined' && activeWaTokens.length > 0 && (envWebhookUrl || !isNonProductionHost)) {
-      const webhookUrl = envWebhookUrl || `${window.location.origin}/api/whatsapp-webhook`;
-      activeWaTokens.forEach(tok => {
-        uazapiService.configureWebhook(tok, {
-          url: webhookUrl,
-          enabled: true,
-          events: ['messages', 'messages_update', 'connection', 'presence'],
-        }).catch(() => { });
-      });
+      // Configurado pelo SERVIDOR (URL com segredo, só origens do próprio Master), uma vez por sessão e conjunto de origens.
+      // Antes cada navegador reenviava POST /webhook para todas as instâncias a cada mudança em `sources`.
+      const sessionKey = `f5_wa_webhook_cfg_${activeWaTokens.length}_${activeWaTokens.map(t => t.slice(-4)).sort().join('')}`;
+      try {
+        if (!sessionStorage.getItem(sessionKey)) {
+          sessionStorage.setItem(sessionKey, '1');
+          uazapiService.configureWebhooksViaServer().catch(() => {
+            try { sessionStorage.removeItem(sessionKey); } catch { /* ignore */ }
+          });
+        }
+      } catch { /* sessionStorage indisponível */ }
     }
-  }, [sources, scopedVenues, scopedMasterId, currentUser]);
+  }, [sources, scopedVenues, scopedVenueIdsFor, scopedMasterId, currentUser]);
 
   const processedMessageIdsRef = React.useRef<Set<string>>(new Set());
+  // Valores atuais para o ouvinte do SSE (registrado uma vez): sem isso ele usava o Master, os funis e as
+  // funções do primeiro render e regravava dados velhos do lead a cada mensagem.
+  const scopedMasterIdRef = React.useRef<string | null>(null);
+  const activeVenueIdRef = React.useRef<string | null>(null);
+  const updateLeadDataRef = React.useRef<((leadId: string, data: Partial<Lead>) => void) | null>(null);
+  const createLeadFromWhatsAppRef = React.useRef<typeof createLeadFromWhatsApp | null>(null);
+  scopedMasterIdRef.current = scopedMasterId;
+  activeVenueIdRef.current = activeVenueId;
+  createLeadFromWhatsAppRef.current = createLeadFromWhatsApp;
 
   // O listener SSE só é registrado UMA vez (deps vazias) e lê estado via refs
   useEffect(() => {
+    // ESCRITOR ÚNICO: em produção o webhook (api/whatsapp-webhook.ts) grava mensagens, leads, não lidas e mídia.
+    // O navegador só atualiza a tela (baixa latência); o valor oficial chega pelo Realtime.
+    // Em localhost/preview o webhook não aponta para cá, então o navegador continua gravando (teste visual local).
+    const browserPersists = isNonProductionHostname(typeof window !== 'undefined' ? window.location.hostname : '');
+    /** Atualiza só a tela (leads e clientes), sem gravar no banco. */
+    const patchLeadLocally = (leadId: string, data: Partial<Lead>) => {
+      setLeads(prev => {
+        let found = false;
+        const updated = prev.map(l => {
+          if (l.id !== leadId) return l;
+          found = true;
+          return { ...l, ...data };
+        });
+        if (found) leadsRef.current = updated;
+        return found ? updated : prev;
+      });
+      setClients(prev => {
+        let found = false;
+        const updated = prev.map(c => {
+          if (c.id !== leadId) return c;
+          found = true;
+          return { ...c, ...(data as any) };
+        });
+        if (found) clientsRef.current = updated;
+        return found ? updated : prev;
+      });
+    };
+    /** Grava só os campos de identificação (nome, foto, telefone, JID/LID): o serviço mescla com a linha atual do banco. */
+    const saveLeadIdentity = (leadId: string, data: Partial<Lead>) => {
+      const identity: Partial<Lead> = {};
+      (['name', 'avatarUrl', 'phone', 'whatsappJid', 'whatsappLid'] as const).forEach(k => {
+        if (data[k] !== undefined) (identity as any)[k] = data[k];
+      });
+      if (Object.keys(identity).length > 0 && isSupabaseConfigured) leadService.update(leadId, identity).catch(() => { });
+    };
+    /** Tela sempre; banco só fora de produção (onde o webhook não chega) e, em produção, só a identificação. */
+    const applyLeadUpdate = (leadId: string, data: Partial<Lead>) => {
+      if (browserPersists) {
+        (updateLeadDataRef.current || patchLeadLocally)(leadId, data);
+      } else {
+        patchLeadLocally(leadId, data);
+        saveLeadIdentity(leadId, data);
+      }
+    };
+
     const unsubscribe = uazapiSseService.onMessage(async (incoming) => {
+      const scopedMasterId = scopedMasterIdRef.current;
+      const funnels = funnelsRef.current;
+      const currentUser = currentUserRef.current;
       // Deduplicação estrita de ID único de mensagem (evita duplicatas da mesma mensagem por reconexões)
       const effectiveMessageId = incoming.messageId || incoming.rawPayload?.key?.id || incoming.rawPayload?.id || (incoming.rawPayload as any)?.messageId;
       if (effectiveMessageId) {
         if (processedMessageIdsRef.current.has(effectiveMessageId)) return;
         processedMessageIdsRef.current.add(effectiveMessageId);
-        if (processedMessageIdsRef.current.size > 1000) {
+        if (processedMessageIdsRef.current.size > 5000) {
           const [first] = processedMessageIdsRef.current;
           processedMessageIdsRef.current.delete(first);
         }
@@ -7690,8 +7977,14 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         }
 
         const sourceVenue = currentVenues.find(v => v.id === matchedSource.venueId);
-        // Se a origem possui venueId mas ele não está entre as casas do Master logado, DESCARTA IMEDIATAMENTE!
-        if (matchedSource.venueId && (!sourceVenue || (scopedMasterId && sourceVenue.masterId && sourceVenue.masterId !== scopedMasterId))) {
+        // A origem TEM de ser de uma unidade do Master aberto. Sem unidade, sem conta aberta ou de outro Master: descarta.
+        if (
+          !scopedMasterId ||
+          !matchedSource.venueId ||
+          !sourceVenue ||
+          (sourceVenue.masterId && sourceVenue.masterId !== scopedMasterId) ||
+          (matchedSource.masterId && matchedSource.masterId !== scopedMasterId)
+        ) {
           console.warn(`[Multi-Tenant Guard] Mensagem de instância (${incoming.instanceToken}) pertence a outro Master. Descartando processamento local.`);
           return;
         }
@@ -7741,7 +8034,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             : null;
 
           if (matchedClient) {
-            const isAudioMsg = incoming.mediaType === 'audio' || incoming.text?.includes('🎵') || incoming.text?.toLowerCase().includes('voz');
+            const isAudioMsg = incoming.mediaType === 'audio' || isAudioLabel(incoming.text) || incoming.text?.toLowerCase().includes('voz');
             const clientAct: LeadActivity = {
               id: generateUuid(),
               messageId: incoming.messageId,
@@ -7779,13 +8072,13 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
                 lastMessageDirection: isFromMe ? 'outgoing' : 'incoming',
                 lastMessageText: (clientAct.text || '').replace(/^\[media:[^\]]*\]\s*/i, '').trim().slice(0, 200),
                 lastMessageAt: clientAct.timestamp,
-                ...(!isFromMe ? { unreadCount: ((matchedClient as any).unreadCount || 0) + 1 } : {}),
+                unreadCount: isFromMe ? 0 : ((matchedClient as any).unreadCount || 0) + 1,
               };
 
-              updateLeadData(matchedClient.id, clientUpdates as Partial<Lead>);
+              applyLeadUpdate(matchedClient.id, clientUpdates as Partial<Lead>);
 
-              // PERSISTÊNCIA OFICIAL NO SUPABASE (para manter o histórico intacto após F5!)
-              if (isSupabaseConfigured) {
+              // Fora de produção o navegador persiste (em produção quem grava é o webhook)
+              if (isSupabaseConfigured && browserPersists) {
                 leadService.addActivity(matchedClient.id, clientAct)
                   .catch(err => console.error('Erro ao salvar mensagem de pós-venda no Supabase:', err));
                 clientService.upsert({
@@ -7866,7 +8159,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
           // Adiciona atividade na timeline
           const newActId = generateUuid();
-          const isAudio = incoming.mediaType === 'audio' || incoming.text?.includes('🎵') || incoming.text?.toLowerCase().includes('voz');
+          const isAudio = incoming.mediaType === 'audio' || isAudioLabel(incoming.text) || incoming.text?.toLowerCase().includes('voz');
           const newAct: LeadActivity = {
             id: newActId,
             messageId: incoming.messageId,
@@ -7911,20 +8204,24 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             leadUpdates.lastMessageAt = leadUpdates.lastInteractionAt;
           }
 
-          if (!isFromMe) {
+          // Não lidas: em produção o valor oficial (somado pelo webhook) chega pelo Realtime
+          if (!isFromMe && browserPersists) {
             leadUpdates.unreadCount = (existingLead.unreadCount || 0) + 1;
+          } else if (isFromMe) {
+            // Mensagem nossa (celular/WhatsApp Web) é resposta: tudo antes dela fica visto
+            leadUpdates.unreadCount = 0;
           }
 
-          updateLeadData(existingLead.id, leadUpdates);
+          applyLeadUpdate(existingLead.id, leadUpdates);
 
-          if (isSupabaseConfigured) {
+          if (isSupabaseConfigured && browserPersists) {
             leadService.addActivity(existingLead.id, newAct)
               .catch(err => console.error('Erro ao salvar mensagem recebida no Supabase:', err));
-            leadService.update(existingLead.id, leadUpdates).catch(() => { });
           }
 
-          // Ingestão assíncrona de mídia transitória recebida (áudios, imagens, docs) para o Cloudflare R2
-          if (incoming.messageId && incoming.instanceToken && incoming.mediaType && incoming.mediaType !== 'text') {
+          // Ingestão assíncrona de mídia transitória recebida (áudios, imagens, docs) para o Cloudflare R2.
+          // Em produção o webhook já salva a mídia (sem limite de peso do navegador).
+          if (browserPersists && incoming.messageId && incoming.instanceToken && incoming.mediaType && incoming.mediaType !== 'text') {
             const sseSourceId = matchedSource?.id;
             const sseMasterId = currentUserRef.current?.masterId || currentUserRef.current?.id;
             whatsappMediaService.ingestTransientMedia({
@@ -8012,17 +8309,16 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
                   liveUpdates.avatarUrl = details.image;
                 }
                 if (Object.keys(liveUpdates).length > 0) {
-                  updateLeadData(existingLead.id, liveUpdates);
-                  if (isSupabaseConfigured) {
-                    leadService.update(existingLead.id, liveUpdates).catch(() => { });
-                  }
+                  patchLeadLocally(existingLead.id, liveUpdates);
+                  saveLeadIdentity(existingLead.id, liveUpdates);
                 }
                 const currentMasterId = scopedMasterId || currentUser?.masterId || currentUser?.id;
                 if (currentMasterId && incoming.instanceToken) {
                   whatsappMediaService.syncContactAvatar({ phone: cleanPhone, name: details.name || effectiveSenderName }, incoming.instanceToken, currentMasterId)
                     .then(res => {
                       if (res.updated && res.avatarUrl) {
-                        updateLeadData(existingLead.id, { avatarUrl: res.avatarUrl });
+                        patchLeadLocally(existingLead.id, { avatarUrl: res.avatarUrl });
+                        saveLeadIdentity(existingLead.id, { avatarUrl: res.avatarUrl });
                       }
                     })
                     .catch(() => { });
@@ -8048,9 +8344,14 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             }
           }
 
+          // Em produção o lead novo é criado pelo webhook (roleta de SDR, unidade da origem) e aparece pelo Realtime
+          if (!browserPersists) return;
+          const createLead = createLeadFromWhatsAppRef.current;
+          if (!createLead) return;
+
           // Cria um novo Lead / Cliente automaticamente com telefone real e nome de contato resolvidos
-          const venueId = matchedSource?.venueId || activeVenueId || currentVenues[0]?.id || 'v1';
-          const newId = await createLeadFromWhatsApp({
+          const venueId = matchedSource?.venueId || activeVenueIdRef.current || currentVenues[0]?.id || 'v1';
+          const newId = await createLead({
             venueId,
             phone: cleanPhone,
             name: isFromMe ? undefined : effectiveSenderName,
@@ -8077,17 +8378,16 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
                 if (details.name) liveUpdates.name = details.name;
                 if (details.image) liveUpdates.avatarUrl = details.image;
                 if (Object.keys(liveUpdates).length > 0) {
-                  updateLeadData(newId, liveUpdates);
-                  if (isSupabaseConfigured) {
-                    leadService.update(newId, liveUpdates).catch(() => { });
-                  }
+                  patchLeadLocally(newId, liveUpdates);
+                  saveLeadIdentity(newId, liveUpdates);
                 }
                 const currentMasterId = scopedMasterId || currentUser?.masterId || currentUser?.id;
                 if (currentMasterId && incoming.instanceToken) {
                   whatsappMediaService.syncContactAvatar({ phone: cleanPhone, name: details.name || effectiveSenderName }, incoming.instanceToken, currentMasterId)
                     .then(res => {
                       if (res.updated && res.avatarUrl) {
-                        updateLeadData(newId, { avatarUrl: res.avatarUrl });
+                        patchLeadLocally(newId, { avatarUrl: res.avatarUrl });
+                        saveLeadIdentity(newId, { avatarUrl: res.avatarUrl });
                       }
                     })
                     .catch(() => { });
@@ -8265,7 +8565,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
         const isFromMe = Boolean(msg.fromMe) || (msg as any).fromMe === 'true' || (msg as any).fromMe === 1 ||
           msg.rawPayload?.fromMe === true || msg.rawPayload?.key?.fromMe === true || msg.rawPayload?.sender === 'me';
-        const isAudio = msg.mediaType === 'audio' || msg.text?.includes('🎵') || msg.text?.toLowerCase().includes('voz');
+        const isAudio = msg.mediaType === 'audio' || isAudioLabel(msg.text) || msg.text?.toLowerCase().includes('voz');
         const isMedia = Boolean((msg.mediaType && msg.mediaType !== 'text') || msg.mediaUrl);
         const newAct: LeadActivity = {
           id: generateUuid(),
@@ -8309,7 +8609,9 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             leadUpdates.phone = cleanPhone;
           }
 
-          if (!existingLead.avatarUrl && msg.profilePicUrl) {
+          // Foto do WhatsApp (pps.whatsapp.net) expira: quando chega uma nova, substitui a antiga
+          const currentAvatarExpires = Boolean(existingLead.avatarUrl && existingLead.avatarUrl.includes('pps.whatsapp.net'));
+          if (msg.profilePicUrl && (!existingLead.avatarUrl || (currentAvatarExpires && msg.profilePicUrl !== existingLead.avatarUrl))) {
             leadUpdates.avatarUrl = msg.profilePicUrl;
           }
           if (
@@ -8347,9 +8649,6 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         }
       });
     }
-
-    // Auto-consolidação final de garantia
-    await consolidateAllDuplicateLeads();
 
     console.log(`[Sync History Gap Concluído]: ${recovered.length} mensagens recuperadas (${newLeadsCount} novos leads, ${updatedLeadsCount} leads atualizados).`);
     return { recoveredCount: recovered.length, newLeadsCount, updatedLeadsCount };
@@ -8544,7 +8843,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
     setLeads(prev => {
       const next = [newLead, ...prev];
-      safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(next));
+      persistLeadsSoon(next);
       return next;
     });
     // Sincroniza o ref imediatamente para o listener de mensagens (SSE / Webhooks) encontrar o lead sem lag
@@ -8635,6 +8934,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         updatedAt: new Date().toISOString().split('T')[0],
       };
     }));
+    purgePendingWorkForLead(leadId);
 
     if (isSupabaseConfigured) {
       leadService.upsert({
@@ -8710,7 +9010,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     deletedLeadIdsRef.current.add(leadId);
     setLeads(prev => {
       const updated = prev.filter(l => l.id !== leadId);
-      safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(updated));
+      persistLeadsSoon(updated);
       return updated;
     });
     setTasks(prev => {
@@ -8889,7 +9189,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     // Atualização atômica instantânea sem piscar ou recarregar
     setLeads(prev => {
       const updated = prev.filter(l => !validIdsToDelete.includes(l.id));
-      safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(updated));
+      persistLeadsSoon(updated);
       return updated;
     });
     setTasks(prev => {
@@ -8987,7 +9287,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     deletedLeadIdsRef.current.add(lead.id);
     setLeads(prev => {
       const next = prev.filter(l => l.id !== lead.id);
-      safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(next));
+      persistLeadsSoon(next);
       return next;
     });
 
@@ -9108,7 +9408,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
     setLeads(prev => {
       const next = [newLead, ...prev.filter(l => l.id !== newLeadId)];
-      safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(next));
+      persistLeadsSoon(next);
       return next;
     });
 
@@ -9160,7 +9460,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         funnelId: undefined,
         activities: [...(l.activities || []), archiveActivity],
       } : l);
-      safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(updated));
+      persistLeadsSoon(updated);
       return updated;
     });
 
@@ -9184,7 +9484,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         funnelId: funnelId || l.funnelId,
         stage: (stageId as CrmStage) || l.stage || 'new_lead',
       } : l);
-      safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(updated));
+      persistLeadsSoon(updated);
       return updated;
     });
 
@@ -9218,7 +9518,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       deletedLeadIdsRef.current.add(secondaryLeadId);
       setLeads(prev => {
         const next = prev.filter(l => l.id !== secondaryLeadId).map(l => l.id === primaryLeadId ? mergedLead : l);
-        safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(next));
+        persistLeadsSoon(next);
         return next;
       });
 
@@ -10435,6 +10735,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
   };
 
+  updateLeadDataRef.current = updateLeadData;
+
   const updateLeadActivity = (leadId: string, activityId: string, updates: Partial<LeadActivity>) => {
     setLeads(prev => {
       const updated = prev.map(lead => {
@@ -10574,7 +10876,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           updatedAt: new Date().toISOString().split('T')[0],
         };
       });
-      safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(updated));
+      persistLeadsSoon(updated);
       return updated;
     });
     // Also remove from general tasks
@@ -10612,7 +10914,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           updatedAt: now.split('T')[0],
         };
       });
-      safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(updated));
+      persistLeadsSoon(updated);
       return updated;
     });
 
@@ -11293,7 +11595,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         }
         return l;
       });
-      safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(next));
+      persistLeadsSoon(next);
       return next;
     });
 
@@ -11448,7 +11750,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         }
         return l;
       });
-      safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(next));
+      persistLeadsSoon(next);
       return next;
     });
 
@@ -11531,7 +11833,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         }
         return l;
       });
-      safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(next));
+      persistLeadsSoon(next);
       return next;
     });
 
@@ -11681,7 +11983,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             updatedAt: new Date().toISOString().split('T')[0],
           };
         });
-        safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(updated));
+        persistLeadsSoon(updated);
         return updated;
       });
 
@@ -11760,7 +12062,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         };
       });
       if (changed) {
-        safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(updated));
+        persistLeadsSoon(updated);
         return updated;
       }
       return prev;
@@ -11780,7 +12082,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         ...lead,
         tasks: (lead.tasks || []).filter(t => t.id !== id),
       }));
-      safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(updated));
+      persistLeadsSoon(updated);
       return updated;
     });
 
@@ -11823,7 +12125,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           } : t),
         };
       });
-      safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(updated));
+      persistLeadsSoon(updated);
       return updated;
     });
   };
@@ -11924,7 +12226,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
               updatedAt: nowIso.split('T')[0],
             };
           });
-          safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(updated));
+          persistLeadsSoon(updated);
           return updated;
         });
 
@@ -11973,7 +12275,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     const { consolidatedLeads, mergedCount } = await leadService.consolidateDuplicatesInDatabase(current);
     if (mergedCount > 0) {
       setLeads(consolidatedLeads);
-      safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(consolidatedLeads));
+      persistLeadsSoon(consolidatedLeads);
     }
     return { mergedCount };
   };
@@ -11984,6 +12286,12 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     <AdminStateContext.Provider value={{
       currentUser,
       scopedMasterId,
+      venueShareMembership,
+      scopedVenueIdsFor,
+      refreshVenueSharing,
+      venueModules,
+      venueIdsWithModule,
+      refreshVenueModules,
       collaborators: scopedCollaborators,
       allCollaborators: collaborators,
       venues: scopedVenues,
@@ -12044,6 +12352,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       duplicateFunnel,
       reorderFunnels,
       markLeadAsRead,
+      markLeadsAsReadBulk,
       loadOlderLeadActivities,
       loadLeadConversationDays,
       prefetchLeadConversations,

@@ -530,7 +530,7 @@ export const AdminUnifiedCalendarView: React.FC<AdminUnifiedCalendarViewProps> =
                 fontSize: '0.76rem',
                 fontWeight: 800,
                 cursor: 'pointer',
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
             >
               Mês
@@ -547,7 +547,7 @@ export const AdminUnifiedCalendarView: React.FC<AdminUnifiedCalendarViewProps> =
                 fontSize: '0.76rem',
                 fontWeight: 800,
                 cursor: 'pointer',
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
             >
               Lista Semanal
@@ -615,12 +615,12 @@ export const AdminUnifiedCalendarView: React.FC<AdminUnifiedCalendarViewProps> =
                 display: 'flex',
                 alignItems: 'center',
                 gap: '6px',
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
             >
               <span>{tab.label}</span>
               <span style={{
-                background: selectedStatusFilter === tab.id ? 'rgba(0,0,0,0.2)' : 'rgba(255,255,255,0.1)',
+                background: selectedStatusFilter === tab.id ? 'rgba(0,0,0,0.2)' : 'var(--adm-bg-input)',
                 padding: '1px 6px',
                 borderRadius: '10px',
                 fontSize: '0.64rem',
@@ -786,7 +786,7 @@ export const AdminUnifiedCalendarView: React.FC<AdminUnifiedCalendarViewProps> =
                     flexDirection: 'column',
                     justifyContent: 'space-between',
                     cursor: 'pointer',
-                    transition: 'all 0.18s ease',
+                    transition: 'background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease, transform 0.18s ease',
                   }}
                   onMouseEnter={e => {
                     e.currentTarget.style.borderColor = 'var(--adm-accent)';
@@ -836,7 +836,7 @@ export const AdminUnifiedCalendarView: React.FC<AdminUnifiedCalendarViewProps> =
                         <span style={{ fontSize: '0.66rem', fontWeight: 800 }}>{count === 1 ? 'ação' : 'ações'}</span>
                       </div>
                     ) : (
-                      <span style={{ fontSize: '0.70rem', color: 'rgba(255,255,255,0.2)' }}>—</span>
+                      <span style={{ fontSize: '0.70rem', color: 'var(--adm-text-muted)' }}>—</span>
                     )}
                   </div>
                 </div>
@@ -918,7 +918,7 @@ export const AdminUnifiedCalendarView: React.FC<AdminUnifiedCalendarViewProps> =
                 fontSize: '0.78rem',
                 fontWeight: 900,
                 cursor: 'pointer',
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
             >
               Hoje
@@ -1032,7 +1032,7 @@ export const AdminUnifiedCalendarView: React.FC<AdminUnifiedCalendarViewProps> =
                             borderRadius: '12px',
                             border: '1px solid var(--adm-border)',
                             background: 'var(--adm-bg-input)',
-                            transition: 'all 0.15s ease',
+                            transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                           }}
                           onMouseEnter={e => e.currentTarget.style.borderColor = config.accentColor}
                           onMouseLeave={e => e.currentTarget.style.borderColor = 'var(--adm-border)'}

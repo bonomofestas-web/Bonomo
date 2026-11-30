@@ -927,7 +927,7 @@ export const AdminSupportWidget: React.FC<AdminSupportWidgetProps> = ({ isOpen, 
                     alignItems: 'center',
                     justifyContent: 'center',
                     cursor: messageDraft.trim() ? 'pointer' : 'default',
-                    transition: 'all 0.15s ease',
+                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                     flexShrink: 0,
                   }}
                 >
@@ -992,7 +992,7 @@ export const AdminSupportWidget: React.FC<AdminSupportWidgetProps> = ({ isOpen, 
                     display: 'flex',
                     flexDirection: 'column',
                     gap: '4px',
-                    transition: 'all 0.15s ease',
+                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                   }}
                   onMouseEnter={(e) => e.currentTarget.style.borderColor = 'rgba(16, 185, 129, 0.4)'}
                   onMouseLeave={(e) => e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.08)'}

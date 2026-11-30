@@ -4,16 +4,16 @@
  */
 
 /**
- * Verifica se um identificador é um LID multi-dispositivo do WhatsApp (@lid ou 14-16 dígitos)
+ * Verifica se um identificador é um LID multi-dispositivo do WhatsApp: marcado com @lid ou com 14+ dígitos.
+ * Regra ÚNICA do app (o serviço SSE reexporta esta; api/whatsapp-webhook.ts tem cópia idêntica, pois roda no servidor).
+ * Número estrangeiro de 11 a 13 dígitos (ex.: Portugal 351 + 9) NÃO é LID: antes "12+ dígitos sem 55" virava LID.
  */
 export const isLidIdentifier = (id?: string | null): boolean => {
   if (!id) return false;
   if (typeof id === 'string' && id.includes('@lid')) return true;
   const digits = String(id).replace(/\D/g, '');
   if (!digits) return false;
-  if (digits.length >= 14) return true;
-  if (digits.length >= 12 && !digits.startsWith('55')) return true;
-  return false;
+  return digits.length >= 14;
 };
 
 /**

@@ -24,7 +24,7 @@ export const WhatsAppDocumentMessage: React.FC<WhatsAppDocumentMessageProps> = (
   isDarkMode = false,
   status = 'read',
 }) => {
-  const cleanName = filename?.replace(/^📄 Documento:\s*/i, '').trim() || 
+  const cleanName = filename?.replace(/^(?:📄\s*)?Documento:\s*/i, '').trim() ||
                     (url ? url.split('/').pop()?.split('?')[0] : '') || 
                     'Documento';
                     

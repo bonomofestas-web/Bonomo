@@ -175,17 +175,11 @@ export const AdminSourceModal: React.FC<AdminSourceModalProps> = ({
       let token = whatsappInstanceId.trim();
 
       // Se ainda não tem token de instância, cria no servidor UAZAPI
-      if (!token && uazapiService.getAdminToken()) {
+      if (!token) {
         const instanceName = `f5_${name.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${Date.now()}`;
         const created = await uazapiService.createInstance(instanceName);
-        if (created.token) {
-          token = created.token;
-          setWhatsappInstanceId(token);
-        }
-      }
-
-      if (!token) {
-        token = `inst_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+        if (!created.token) throw new Error('Não foi possível criar a instância do WhatsApp.');
+        token = created.token;
         setWhatsappInstanceId(token);
       }
 
@@ -536,7 +530,7 @@ export const AdminSourceModal: React.FC<AdminSourceModalProps> = ({
                     display: 'flex',
                     flexDirection: 'column',
                     gap: '6px',
-                    transition: 'all 0.15s ease',
+                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -565,7 +559,7 @@ export const AdminSourceModal: React.FC<AdminSourceModalProps> = ({
                     display: 'flex',
                     flexDirection: 'column',
                     gap: '6px',
-                    transition: 'all 0.15s ease',
+                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>

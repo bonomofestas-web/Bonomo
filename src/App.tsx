@@ -549,7 +549,7 @@ const RootAppRouter: React.FC = () => {
       <AdminCollabInviteView 
         token={routeInfo.inviteToken} 
         onSuccessLogin={() => {
-          window.history.replaceState({}, '', window.location.origin + '?admin=true');
+          window.history.replaceState({}, '', window.location.origin + '/');
           setRouteInfo({ mode: 'admin', slug: '' });
         }} 
       />

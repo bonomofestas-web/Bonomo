@@ -50,6 +50,34 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const cleanName = (name && typeof name === 'string') ? name.trim() : cleanEmail.split('@')[0];
     const inviter = (invitedByName && typeof invitedByName === 'string') ? invitedByName.trim() : 'Administração F5 System';
     const finalRole = role || 'crm';
+
+    // ── Autorização: só convida quem está logado e pertence ao MESMO Master; criar outro Master exige Master/dev.
+    // Antes qualquer pessoa sem login convidava alguém como Master de qualquer rede.
+    const authHeader = String(req.headers.authorization || '');
+    const accessToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    if (!accessToken) return res.status(401).json({ error: 'Autenticação obrigatória.' });
+    const { data: authData, error: authErr } = await supabase.auth.getUser(accessToken);
+    const authUser = authData?.user;
+    if (authErr || !authUser) return res.status(401).json({ error: 'Sessão inválida.' });
+    if (!masterId || typeof masterId !== 'string') return res.status(400).json({ error: 'masterId é obrigatório.' });
+
+    const authEmail = (authUser.email || '').trim().toLowerCase();
+    const { data: callerRows } = await supabase
+      .from('collaborators')
+      .select('id, master_id, role, is_dev, email')
+      .or(`id.eq.${authUser.id}${authEmail ? `,email.eq.${authEmail}` : ''}`)
+      .limit(5);
+    const callers = callerRows || [];
+    const isDevCaller = callers.some((c: any) => c.is_dev === true);
+    const callerInTenant = callers.find((c: any) => c.id === masterId || c.master_id === masterId);
+    if (!isDevCaller && !callerInTenant && authUser.id !== masterId) {
+      return res.status(403).json({ error: 'Sem permissão para convidar colaboradores nesta conta.' });
+    }
+    const callerIsMaster = isDevCaller || authUser.id === masterId || callerInTenant?.role === 'master' || callerInTenant?.id === masterId;
+    if (finalRole === 'master' && !callerIsMaster) {
+      return res.status(403).json({ error: 'Somente o Master pode convidar outro Master.' });
+    }
+
     const effectiveVenueId = (venueId && venueId !== 'all') ? venueId : null;
     const effectiveVenueIds = Array.isArray(venueIds) ? venueIds : (effectiveVenueId ? [effectiveVenueId] : []);
 

@@ -26,6 +26,15 @@ export interface GetContactsParams {
   /** Cadastro entre (YYYY-MM-DD) */
   createdFrom?: string;
   createdTo?: string;
+  /** Unidades cujos fornecedores/colaboradores o usuário pode ver (compartilhamento `suppliers`). */
+  supplierVenueIds?: string[];
+}
+
+/** Fornecedor/colaborador só aparece se a unidade de origem estiver liberada; contato comum passa sempre. */
+function supplierVisibilityFilter(supplierVenueIds: string[]): string {
+  const ids = supplierVenueIds.filter(isUuid);
+  const plain = 'and(is_supplier.not.is.true,is_collaborator.not.is.true)';
+  return ids.length > 0 ? `${plain},owner_venue_id.in.(${ids.join(',')})` : plain;
 }
 
 /**
@@ -78,6 +87,31 @@ export class ContactDuplicateError extends Error {
   }
 }
 
+// ── Bases de contatos (compartilhamento entre unidades) ─────────────────────────────────────────
+// Cada unidade pertence a uma base (grupo do recurso `contacts` em venue_share_membership). Telefone/CPF são
+// únicos por base: a mesma pessoa em unidades isoladas são contatos diferentes, sem dados cruzados.
+const contactBaseByVenue = new Map<string, string | null>();
+
+/** Esquece o cache de bases (chamar após o Master mudar o compartilhamento). */
+export function clearContactBaseCache(): void {
+  contactBaseByVenue.clear();
+}
+
+/** Bases das unidades informadas. Vazio = compartilhamento ainda não migrado (mantém o comportamento por Master). */
+export async function getContactBaseIds(venueIds: Array<string | null | undefined>): Promise<string[]> {
+  const ids = Array.from(new Set(venueIds.filter((v): v is string => Boolean(v) && isUuid(v as string))));
+  if (!isSupabaseConfigured || ids.length === 0) return [];
+  const missing = ids.filter(id => !contactBaseByVenue.has(id));
+  if (missing.length > 0) {
+    // Função do banco (funciona também sem login: formulário público e app da debutante)
+    const { data, error } = await supabase.rpc('contact_base_ids_for_venues', { p_venue_ids: missing });
+    if (error) return [];
+    missing.forEach(id => contactBaseByVenue.set(id, null));
+    (data || []).forEach((r: any) => contactBaseByVenue.set(r.venue_id, r.group_id));
+  }
+  return Array.from(new Set(ids.map(id => contactBaseByVenue.get(id)).filter((b): b is string => Boolean(b))));
+}
+
 export const contactService = {
   /**
    * Busca lista paginada e filtrada de contatos respeitando estritamente o isolamento master_id
@@ -92,6 +126,7 @@ export const contactService = {
     sort = 'recent',
     createdFrom,
     createdTo,
+    supplierVenueIds,
   }: GetContactsParams): Promise<Contact[]> {
     if (!isSupabaseConfigured || !masterId) return [];
 
@@ -114,18 +149,24 @@ export const contactService = {
       const searchFilter = buildContactSearchFilter(search);
       if (searchFilter) query = query.or(searchFilter);
 
-      // Filtro de unidades físicas (Multi-Venues via contact_venue_access)
+      // Filtro por unidade: bases de contatos das unidades (compartilhamento definido pelo Master)
       if (venueIds && venueIds.length > 0) {
-        const { data: accessRows } = await supabase
-          .from('contact_venue_access')
-          .select('contact_id')
-          .eq('master_id', masterId)
-          .in('venue_id', venueIds);
+        const baseIds = await getContactBaseIds(venueIds);
+        if (baseIds.length > 0) {
+          query = query.in('contact_base_id', baseIds);
+          if (supplierVenueIds) query = query.or(supplierVisibilityFilter(supplierVenueIds));
+        } else {
+          const { data: accessRows } = await supabase
+            .from('contact_venue_access')
+            .select('contact_id')
+            .eq('master_id', masterId)
+            .in('venue_id', venueIds);
 
-        const allowedContactIds = (accessRows || []).map(r => r.contact_id);
-        if (allowedContactIds.length === 0) return [];
+          const allowedContactIds = (accessRows || []).map(r => r.contact_id);
+          if (allowedContactIds.length === 0) return [];
 
-        query = query.in('id', allowedContactIds);
+          query = query.in('id', allowedContactIds);
+        }
       }
 
       const { data, error } = await query;
@@ -204,7 +245,8 @@ export const contactService = {
     filter = 'all',
     createdFrom,
     createdTo,
-  }: { masterId: string; venueIds?: string[]; search?: string; filter?: ContactListFilter; createdFrom?: string; createdTo?: string }): Promise<number> {
+    supplierVenueIds,
+  }: { masterId: string; venueIds?: string[]; search?: string; filter?: ContactListFilter; createdFrom?: string; createdTo?: string; supplierVenueIds?: string[] }): Promise<number> {
     if (!isSupabaseConfigured || !masterId) return 0;
 
     try {
@@ -224,14 +266,20 @@ export const contactService = {
       if (searchFilter) query = query.or(searchFilter);
 
       if (venueIds && venueIds.length > 0) {
-        const { data: accessRows } = await supabase
-          .from('contact_venue_access')
-          .select('contact_id')
-          .eq('master_id', masterId)
-          .in('venue_id', venueIds);
-        const allowedContactIds = (accessRows || []).map(r => r.contact_id);
-        if (allowedContactIds.length === 0) return 0;
-        query = query.in('id', allowedContactIds);
+        const baseIds = await getContactBaseIds(venueIds);
+        if (baseIds.length > 0) {
+          query = query.in('contact_base_id', baseIds);
+          if (supplierVenueIds) query = query.or(supplierVisibilityFilter(supplierVenueIds));
+        } else {
+          const { data: accessRows } = await supabase
+            .from('contact_venue_access')
+            .select('contact_id')
+            .eq('master_id', masterId)
+            .in('venue_id', venueIds);
+          const allowedContactIds = (accessRows || []).map(r => r.contact_id);
+          if (allowedContactIds.length === 0) return 0;
+          query = query.in('id', allowedContactIds);
+        }
       }
 
       const { count, error } = await query;
@@ -250,7 +298,7 @@ export const contactService = {
    * Localiza contatos do Master pelos telefones informados, em lotes (sem o teto de 500 contatos da busca geral).
    * Casa por tolerância de telefone (nono dígito/DDI) com `isPhoneMatch`. Retorna mapa telefone(dígitos) -> contato.
    */
-  async findByPhones(masterId: string, phones: string[]): Promise<Map<string, Contact>> {
+  async findByPhones(masterId: string, phones: string[], baseIds?: string[]): Promise<Map<string, Contact>> {
     const found = new Map<string, Contact>();
     if (!isSupabaseConfigured || !masterId || phones.length === 0) return found;
     const { isPhoneMatch } = await import('./leadService');
@@ -262,13 +310,14 @@ export const contactService = {
       const orFilter = chunk
         .flatMap(p => [`primary_phone.ilike.%${p.slice(-4)}%`, `secondary_phone.ilike.%${p.slice(-4)}%`])
         .join(',');
-      const { data, error } = await supabase
+      let phoneQuery = supabase
         .from('contacts')
         .select('*')
         .eq('master_id', masterId)
         .is('deleted_at', null)
-        .or(orFilter)
-        .limit(1000);
+        .or(orFilter);
+      if (baseIds && baseIds.length > 0) phoneQuery = phoneQuery.in('contact_base_id', baseIds);
+      const { data, error } = await phoneQuery.limit(1000);
       if (error) { console.warn('findByPhones:', error.message); continue; }
       const contacts = (data || []).map(mapRowToContact);
       for (const phone of chunk) {
@@ -347,16 +396,16 @@ export const contactService = {
   },
 
   /** "Tem cartao de credito?" fica no CONTATO (custom_fields.hasCreditCard), para valer em todos os contratos e leads da pessoa. */
-  async getHasCreditCard(masterId: string, phone?: string | null): Promise<{ contactId: string; value: boolean | null } | null> {
-    const c = await this.findExisting(masterId, { phones: [phone] });
+  async getHasCreditCard(masterId: string, phone?: string | null, venueId?: string | null): Promise<{ contactId: string; value: boolean | null } | null> {
+    const c = await this.findExisting(masterId, { phones: [phone], venueId });
     if (!c) return null;
     const v = (c.customFields || {}).hasCreditCard;
     return { contactId: c.id, value: typeof v === 'boolean' ? v : null };
   },
 
   /** value null = "nao informado" (remove a marca do contato). */
-  async setHasCreditCard(masterId: string, phone: string | null | undefined, value: boolean | null): Promise<boolean> {
-    const c = await this.findExisting(masterId, { phones: [phone] });
+  async setHasCreditCard(masterId: string, phone: string | null | undefined, value: boolean | null, venueId?: string | null): Promise<boolean> {
+    const c = await this.findExisting(masterId, { phones: [phone], venueId });
     if (!c) return false;
     const fields: Record<string, any> = { ...(c.customFields || {}) };
     if (value === null) delete fields.hasCreditCard; else fields.hasCreditCard = value;
@@ -364,19 +413,25 @@ export const contactService = {
     return Boolean(updated);
   },
 
-  /** Procura contato existente do Master por telefone (principal/secundário, com tolerância) e/ou CPF. */
-  async findExisting(masterId: string, ref: { phones?: Array<string | null | undefined>; cpf?: string | null }): Promise<Contact | null> {
+  /**
+   * Procura contato existente por telefone (principal/secundário, com tolerância) e/ou CPF.
+   * Com `venueId`, procura SÓ na base de contatos da unidade (unidades isoladas nunca enxergam umas às outras).
+   */
+  async findExisting(masterId: string, ref: { phones?: Array<string | null | undefined>; cpf?: string | null; venueId?: string | null }): Promise<Contact | null> {
     if (!isSupabaseConfigured || !masterId) return null;
+    const baseIds = ref.venueId ? await getContactBaseIds([ref.venueId]) : [];
     const phones = (ref.phones || []).map(p => (p || '').replace(/\D/g, '')).filter(p => p.length >= 8);
     if (phones.length) {
-      const map = await this.findByPhones(masterId, phones);
+      const map = await this.findByPhones(masterId, phones, baseIds);
       for (const p of phones) { const c = map.get(p); if (c) return c; }
     }
     const cpfDigits = (ref.cpf || '').replace(/\D/g, '');
     if (cpfDigits.length === 11) {
-      const { data } = await supabase
+      let cpfQuery = supabase
         .from('contacts').select('*')
-        .eq('master_id', masterId).is('deleted_at', null).eq('cpf_digits', cpfDigits).limit(1).maybeSingle();
+        .eq('master_id', masterId).is('deleted_at', null).eq('cpf_digits', cpfDigits);
+      if (baseIds.length > 0) cpfQuery = cpfQuery.in('contact_base_id', baseIds);
+      const { data } = await cpfQuery.limit(1).maybeSingle();
       if (data) return mapRowToContact(data);
     }
     return null;
@@ -388,7 +443,7 @@ export const contactService = {
   async findOrCreateContact(
     data: Partial<Contact> & { masterId: string; venueId?: string }
   ): Promise<{ contact: Contact; created: boolean }> {
-    const existing = await this.findExisting(data.masterId, { phones: [data.primaryPhone, data.secondaryPhone], cpf: data.cpf });
+    const existing = await this.findExisting(data.masterId, { phones: [data.primaryPhone, data.secondaryPhone], cpf: data.cpf, venueId: data.venueId });
     if (existing) {
       const fill: Partial<Contact> = {};
       if (!existing.email && data.email?.trim()) fill.email = data.email.trim();
@@ -426,8 +481,13 @@ export const contactService = {
     }
 
     try {
-      const dup = await this.findExisting(data.masterId, { phones: [data.primaryPhone, data.secondaryPhone], cpf: data.cpf });
+      // Todo contato pertence a uma unidade (base de contatos). Sem unidade o banco recusa.
+      if (!data.venueId || !isUuid(data.venueId)) {
+        throw new Error('Escolha a unidade do contato: todo contato pertence a uma unidade.');
+      }
+      const dup = await this.findExisting(data.masterId, { phones: [data.primaryPhone, data.secondaryPhone], cpf: data.cpf, venueId: data.venueId });
       if (dup) throw new ContactDuplicateError(dup);
+      const [contactBaseId] = await getContactBaseIds([data.venueId]);
 
       const code = data.code || generateBase36Code('CONT', 8);
       const payload: Record<string, any> = {
@@ -452,6 +512,8 @@ export const contactService = {
         relationship_role: data.relationshipRole || 'Titular',
         notes: data.notes || null,
         custom_fields: data.customFields || {},
+        owner_venue_id: data.venueId,
+        ...(contactBaseId ? { contact_base_id: contactBaseId } : {}),
       };
 
       const { data: created, error } = await supabase
@@ -461,7 +523,7 @@ export const contactService = {
         .single();
 
       if (error?.code === '23505') {
-        const again = await this.findExisting(data.masterId, { phones: [data.primaryPhone, data.secondaryPhone], cpf: data.cpf });
+        const again = await this.findExisting(data.masterId, { phones: [data.primaryPhone, data.secondaryPhone], cpf: data.cpf, venueId: data.venueId });
         throw new ContactDuplicateError(again);
       }
       if (error || !created) {
@@ -823,19 +885,28 @@ export const contactService = {
   }): Promise<{ contact: Contact; created: boolean; dependent: ContactDependent | null } | null> {
     if (!isSupabaseConfigured || !params.masterId || !params.parentContactId || !params.name.trim()) return null;
     try {
+      // Familiar pertence à mesma unidade do contato principal quando a tela não informa
+      if (!params.venueId) {
+        const { data: parentRow } = await supabase
+          .from('contacts').select('owner_venue_id').eq('id', params.parentContactId).eq('master_id', params.masterId).maybeSingle();
+        if (parentRow?.owner_venue_id) params = { ...params, venueId: parentRow.owner_venue_id };
+      }
+      const familyBaseIds = await getContactBaseIds([params.venueId]);
       const digits = (params.phone || '').replace(/\D/g, '');
       let contact: Contact | null = null;
 
       if (digits.length >= 8) {
-        const found = await this.findByPhones(params.masterId, [digits]);
+        const found = await this.findByPhones(params.masterId, [digits], familyBaseIds);
         contact = found.get(digits) || Array.from(found.values())[0] || null;
       }
       const cpfRaw = (params.cpf || '').trim();
       if (!contact && cpfRaw) {
         const cpfDigits = cpfRaw.replace(/\D/g, '');
         const variants = Array.from(new Set([cpfRaw, cpfDigits].filter(Boolean)));
-        const { data } = await supabase
-          .from('contacts').select('*').eq('master_id', params.masterId).is('deleted_at', null).in('cpf', variants).limit(1);
+        let familyCpfQuery = supabase
+          .from('contacts').select('*').eq('master_id', params.masterId).is('deleted_at', null).in('cpf', variants);
+        if (familyBaseIds.length > 0) familyCpfQuery = familyCpfQuery.in('contact_base_id', familyBaseIds);
+        const { data } = await familyCpfQuery.limit(1);
         if (data && data.length > 0) contact = mapRowToContact(data[0]);
       }
 
@@ -918,24 +989,117 @@ export const contactService = {
    * os ativos comerciais (leads), tarefas vinculadas (admin_tasks) e clientes sem contrato.
    * Fornecedor e Colaborador NÃO podem manter ativos comerciais (nem em cancelado).
    */
+  async checkExtraRoleEligibility(params: {
+    masterId: string;
+    contactId?: string | null;
+    phone?: string | null;
+  }): Promise<{ eligible: boolean; reason?: string }> {
+    if (!isSupabaseConfigured || !params.masterId) return { eligible: true };
+    try {
+      let contactId = params.contactId || null;
+      const digits = (params.phone || '').replace(/\D/g, '');
+      const last8 = digits.length >= 8 ? digits.slice(-8) : '';
+
+      if (!contactId && last8) {
+        const { data: ct } = await supabase
+          .from('contacts')
+          .select('id')
+          .eq('master_id', params.masterId)
+          .or(`primary_phone_digits.ilike.%${last8}%,secondary_phone_digits.ilike.%${last8}%`)
+          .limit(1)
+          .maybeSingle();
+        if (ct?.id) contactId = ct.id;
+      }
+
+      if (contactId) {
+        const { data: ctContracts } = await supabase
+          .from('contracts')
+          .select('id')
+          .eq('master_id', params.masterId)
+          .eq('contact_id', contactId)
+          .not('approval_status', 'in', '(canceled,cancelled)')
+          .limit(1);
+        if (ctContracts && ctContracts.length > 0) {
+          return { eligible: false, reason: 'Contato possui contrato vinculado.' };
+        }
+      }
+
+      // Verifica propostas ativas vinculadas ao contato ou leads com o mesmo telefone
+      const leadIdsForCheck = new Set<string>();
+      if (contactId) {
+        const { data: cLeads } = await supabase
+          .from('leads')
+          .select('id')
+          .eq('master_id', params.masterId)
+          .eq('contact_id', contactId);
+        (cLeads || []).forEach((r: any) => { if (r.id) leadIdsForCheck.add(r.id); });
+      }
+      if (last8) {
+        const { data: pLeads } = await supabase
+          .from('leads')
+          .select('id')
+          .eq('master_id', params.masterId)
+          .ilike('phone', `%${last8}%`);
+        (pLeads || []).forEach((r: any) => { if (r.id) leadIdsForCheck.add(r.id); });
+      }
+
+      if (contactId) {
+        const { data: ctProps } = await supabase
+          .from('proposals')
+          .select('id')
+          .eq('master_id', params.masterId)
+          .eq('contact_id', contactId)
+          .eq('status', 'active')
+          .limit(1);
+        if (ctProps && ctProps.length > 0) {
+          return { eligible: false, reason: 'Contato possui proposta ativa.' };
+        }
+      }
+
+      const lIds = Array.from(leadIdsForCheck);
+      if (lIds.length > 0) {
+        const { data: lProps } = await supabase
+          .from('proposals')
+          .select('id')
+          .eq('master_id', params.masterId)
+          .in('lead_id', lIds)
+          .eq('status', 'active')
+          .limit(1);
+        if (lProps && lProps.length > 0) {
+          return { eligible: false, reason: 'Contato possui proposta ativa em funil.' };
+        }
+      }
+
+      return { eligible: true };
+    } catch {
+      return { eligible: true };
+    }
+  },
+
   async _purgeAssetsForExtraRole(params: {
     contactId: string;
     masterId: string;
     leadId?: string;
     clientId?: string;
-  }): Promise<{ ok: boolean; message?: string; deletedLeadIds: string[] }> {
-    const { data: ctContracts } = await supabase
-      .from('contracts')
-      .select('id')
+  }): Promise<{ ok: boolean; message?: string; deletedLeadIds: string[]; deletedClientIds: string[] }> {
+    const { data: ctRow } = await supabase
+      .from('contacts')
+      .select('primary_phone_digits')
+      .eq('id', params.contactId)
       .eq('master_id', params.masterId)
-      .eq('contact_id', params.contactId)
-      .limit(1);
+      .maybeSingle();
 
-    if (ctContracts && ctContracts.length > 0) {
+    const elig = await this.checkExtraRoleEligibility({
+      masterId: params.masterId,
+      contactId: params.contactId,
+      phone: ctRow?.primary_phone_digits,
+    });
+    if (!elig.eligible) {
       return {
         ok: false,
-        message: 'Este contato possui contratos ativos vinculados e não pode perder o vínculo de cliente.',
+        message: elig.reason ? `Por regra do sistema, não pode ser convertido: ${elig.reason}` : 'Por regra do sistema, quem tem contrato ou proposta ativa não pode ser convertido.',
         deletedLeadIds: [],
+        deletedClientIds: [],
       };
     }
 
@@ -945,18 +1109,20 @@ export const contactService = {
         .select('id')
         .eq('master_id', params.masterId)
         .eq('client_id', params.clientId)
+        .not('approval_status', 'in', '(canceled,cancelled)')
         .limit(1);
 
       if (clContracts && clContracts.length > 0) {
         return {
           ok: false,
-          message: 'Este cliente possui contratos ativos vinculados.',
+          message: 'Por regra do sistema, quem tem contrato não pode ser convertido.',
           deletedLeadIds: [],
+          deletedClientIds: [],
         };
       }
     }
 
-    // Localiza todos os leads vinculados ao contato (por leadId explícito ou contact_id)
+    // Localiza todos os leads vinculados ao contato (por leadId, contact_id ou telefone)
     const leadIdSet = new Set<string>();
     if (params.leadId && isUuid(params.leadId)) leadIdSet.add(params.leadId);
     const { data: linkedLeads } = await supabase
@@ -966,21 +1132,38 @@ export const contactService = {
       .eq('contact_id', params.contactId);
     (linkedLeads || []).forEach((r: any) => { if (r.id) leadIdSet.add(r.id); });
 
+    const last8 = (ctRow?.primary_phone_digits || '').replace(/\D/g, '').slice(-8);
+    if (last8.length >= 8) {
+      const { data: phoneLeads } = await supabase
+        .from('leads')
+        .select('id')
+        .eq('master_id', params.masterId)
+        .ilike('phone', `%${last8}%`);
+      (phoneLeads || []).forEach((r: any) => { if (r.id) leadIdSet.add(r.id); });
+    }
+
     const deletedLeadIds = Array.from(leadIdSet);
     if (deletedLeadIds.length > 0) {
-      // Apaga todas as tarefas vinculadas aos ativos antes de apagar os leads
       await supabase.from('admin_tasks').delete().eq('master_id', params.masterId).in('lead_id', deletedLeadIds);
+      await supabase.from('appointments').delete().in('lead_id', deletedLeadIds);
       await supabase.from('leads').delete().eq('master_id', params.masterId).in('id', deletedLeadIds);
     }
 
-    // Apaga cliente sem contrato correspondente
+    // Apaga cliente sem contrato correspondente (e as tarefas/compromissos dele, ligados por debutante_id)
+    let clientIds: string[] = [];
     if (params.clientId && isUuid(params.clientId)) {
-      await supabase.from('clients').delete().eq('id', params.clientId).eq('master_id', params.masterId);
+      clientIds = [params.clientId];
     } else {
-      await supabase.from('clients').delete().eq('migrated_to_contact_id', params.contactId).eq('master_id', params.masterId);
+      const { data: migrated } = await supabase.from('clients').select('id').eq('migrated_to_contact_id', params.contactId).eq('master_id', params.masterId);
+      clientIds = (migrated || []).map((r: any) => r.id).filter(Boolean);
+    }
+    if (clientIds.length > 0) {
+      await supabase.from('admin_tasks').delete().eq('master_id', params.masterId).in('debutante_id', clientIds);
+      await supabase.from('appointments').delete().in('debutante_id', clientIds);
+      await supabase.from('clients').delete().in('id', clientIds).eq('master_id', params.masterId);
     }
 
-    return { ok: true, deletedLeadIds };
+    return { ok: true, deletedLeadIds, deletedClientIds: clientIds };
   },
 
   /**
@@ -995,7 +1178,7 @@ export const contactService = {
     category?: string;
     serviceType?: string;
     notes?: string;
-  }): Promise<{ success: boolean; message?: string; deletedLeadIds?: string[] }> {
+  }): Promise<{ success: boolean; message?: string; deletedLeadIds?: string[]; deletedClientIds?: string[] }> {
     if (!isSupabaseConfigured || !params.masterId || !params.contactId) {
       return { success: false, message: 'Parâmetros inválidos.' };
     }
@@ -1024,7 +1207,7 @@ export const contactService = {
         return { success: false, message: 'Erro ao atualizar contato para fornecedor.' };
       }
 
-      return { success: true, deletedLeadIds: purge.deletedLeadIds };
+      return { success: true, deletedLeadIds: purge.deletedLeadIds, deletedClientIds: purge.deletedClientIds };
     } catch (err: any) {
       console.error('Exceção ao converter contato em fornecedor:', err);
       return { success: false, message: err?.message || 'Falha ao converter em fornecedor.' };
@@ -1043,7 +1226,7 @@ export const contactService = {
     collaboratorId?: string | null;
     serviceType?: string;
     notes?: string;
-  }): Promise<{ success: boolean; message?: string; deletedLeadIds?: string[] }> {
+  }): Promise<{ success: boolean; message?: string; deletedLeadIds?: string[]; deletedClientIds?: string[] }> {
     if (!isSupabaseConfigured || !params.masterId || !params.contactId) {
       return { success: false, message: 'Parâmetros inválidos.' };
     }
@@ -1073,7 +1256,7 @@ export const contactService = {
         return { success: false, message: 'Erro ao atualizar contato para colaborador.' };
       }
 
-      return { success: true, deletedLeadIds: purge.deletedLeadIds };
+      return { success: true, deletedLeadIds: purge.deletedLeadIds, deletedClientIds: purge.deletedClientIds };
     } catch (err: any) {
       console.error('Exceção ao converter contato em colaborador:', err);
       return { success: false, message: err?.message || 'Falha ao converter em colaborador.' };
@@ -1086,6 +1269,8 @@ function mapRowToContact(row: any): Contact {
     id: row.id,
     masterId: row.master_id,
     code: row.code,
+    contactBaseId: row.contact_base_id ?? null,
+    ownerVenueId: row.owner_venue_id ?? null,
     name: row.name,
     nickname: row.nickname,
     primaryPhone: row.primary_phone,

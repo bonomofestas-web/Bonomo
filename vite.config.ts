@@ -1,5 +1,6 @@
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
 import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { existsSync, readFileSync } from 'node:fs';
@@ -54,6 +55,37 @@ function r2DevUploadPlugin() {
             await mod.default({ method: req.method, body, query: {} }, vres);
           } catch (err: any) {
             send(500, { ok: false, error: err?.message || 'Erro no endpoint de indicação.' });
+          }
+        });
+      });
+
+      // 0a. Endpoint /api/public-form (formulário público das origens) em desenvolvimento: mesmo handler de api/public-form.ts
+      server.middlewares.use('/api/public-form', async (req: any, res: any) => {
+        const env = loadEnv('development', process.cwd(), '');
+        for (const k of ['VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY']) {
+          if (env[k]) process.env[k] = env[k];
+        }
+        let raw = '';
+        req.on('data', (chunk: any) => { raw += chunk; });
+        req.on('end', async () => {
+          const send = (status: number, payload: unknown) => {
+            res.statusCode = status;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify(payload));
+          };
+          try {
+            let body: any = {};
+            try { body = raw ? JSON.parse(raw) : {}; } catch { return send(400, { ok: false, error: 'JSON inválido.' }); }
+            const vres: any = {
+              setHeader: (k: string, v: string) => res.setHeader(k, v),
+              status: (code: number) => { res.statusCode = code; return vres; },
+              json: (payload: unknown) => { send(res.statusCode || 200, payload); return vres; },
+              end: () => { res.end(); return vres; },
+            };
+            const mod = await server.ssrLoadModule('/api/public-form.ts');
+            await mod.default({ method: req.method, body, query: {}, headers: req.headers, socket: req.socket }, vres);
+          } catch (err: any) {
+            send(500, { ok: false, error: err?.message || 'Erro no formulário público.' });
           }
         });
       });
@@ -612,7 +644,50 @@ function activateDevPlugin() {
   };
 }
 
+// SOMENTE DEV: OpenTask (Google Drive) executa o mesmo handler serverless de api/opentask-drive.ts.
+// /api/files/<id> (endereço gravado nas descrições das tarefas) vira action=file, como no rewrite do vercel.json.
+function openTaskDriveDevPlugin() {
+  return {
+    name: 'opentask-drive-dev-middleware',
+    configureServer(server: any) {
+      const run = async (req: any, res: any, query: Record<string, string>) => {
+        const env = loadEnv('development', process.cwd(), '');
+        for (const k of ['VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'OT_STORAGE_ENCRYPTION_KEY', 'APP_URL', 'OPENTASK_MAX_UPLOAD_MB']) {
+          if (env[k]) process.env[k] = env[k];
+        }
+        let raw = '';
+        req.on('data', (chunk: any) => { raw += chunk; });
+        req.on('end', async () => {
+          try {
+            let body: any = {};
+            try { body = raw ? JSON.parse(raw) : {}; } catch { body = {}; }
+            res.status = (code: number) => { res.statusCode = code; return res; };
+            res.json = (payload: unknown) => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(payload)); return res; };
+            const mod = await server.ssrLoadModule('/api/opentask-drive.ts');
+            req.query = query;
+            req.body = body;
+            await mod.default(req, res);
+          } catch (err: any) {
+            res.statusCode = 500;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ error: err?.message || 'Erro no endpoint do OpenTask.' }));
+          }
+        });
+      };
+      server.middlewares.use('/api/opentask-drive', (req: any, res: any) => {
+        const url = new URL(req.originalUrl || req.url, 'http://localhost');
+        run(req, res, Object.fromEntries(url.searchParams));
+      });
+      server.middlewares.use('/api/files', (req: any, res: any) => {
+        const url = new URL(req.originalUrl || req.url, 'http://localhost');
+        const id = url.pathname.replace(/^\/api\/files\//, '').split('/')[0];
+        run(req, res, { ...Object.fromEntries(url.searchParams), action: 'file', id });
+      });
+    },
+  };
+}
+
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), r2DevUploadPlugin(), inviteDevPlugin(), r2ImageProxyPlugin(), activateDevPlugin()],
+  plugins: [react(), tailwindcss(), r2DevUploadPlugin(), inviteDevPlugin(), r2ImageProxyPlugin(), activateDevPlugin(), openTaskDriveDevPlugin()],
 });

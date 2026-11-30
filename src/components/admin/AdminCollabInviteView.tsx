@@ -104,7 +104,7 @@ export const AdminCollabInviteView: React.FC<AdminCollabInviteViewProps> = ({ to
         const cleanUrl = new URL(window.location.href);
         cleanUrl.searchParams.delete('collab_invite');
         cleanUrl.searchParams.delete('invite_collab');
-        window.history.replaceState({}, '', cleanUrl.pathname + '?admin=true');
+        window.history.replaceState({}, '', cleanUrl.pathname);
       }
 
       // Redireciona diretamente para o app já autenticado
@@ -292,7 +292,7 @@ export const AdminCollabInviteView: React.FC<AdminCollabInviteViewProps> = ({ to
                 justifyContent: 'center',
                 gap: '8px',
                 boxShadow: '0 6px 20px rgba(20, 169, 215, 0.35)',
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
             >
               <span>Confirmar Acesso</span>
@@ -407,7 +407,7 @@ export const AdminCollabInviteView: React.FC<AdminCollabInviteViewProps> = ({ to
                 justifyContent: 'center',
                 gap: '8px',
                 boxShadow: '0 6px 20px rgba(16, 185, 129, 0.35)',
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
             >
               <CheckCircle2 size={16} />

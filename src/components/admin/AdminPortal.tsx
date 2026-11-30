@@ -1,4 +1,3 @@
-import { motion } from 'motion/react';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useAdminState } from '../../context/AdminStateContext';
 import { useNotificationCenter } from '../../hooks/useNotificationCenter';
@@ -50,7 +49,13 @@ import { AdminClientsListView } from './AdminClientsListView';
 import { AdminContactsView } from './AdminContactsView';
 import { AdminContractsView } from './AdminContractsView';
 import { AdminGlobalSearch } from './AdminGlobalSearch';
-import { Menu, X, Eye, Plus, Megaphone, Headset, ChevronDown, Check, Layers } from 'lucide-react';
+import { ProjectsHeaderSearch } from '../opentask/components/shell/header-search';
+import { PinnedChatsBar } from './PinnedChatsBar';
+import { canUseCommunication, canUseOpenTask } from '../../utils/accessPermissions';
+
+const OpenTaskView = React.lazy(() => import('../opentask/OpenTaskView'));
+const AdminAppsView = React.lazy(() => import('./apps/AdminAppsView'));
+import { Menu, X, Eye, Megaphone, Headset, ChevronDown, Check, Layers } from 'lucide-react';
 import { type FeatureFlagId, type SystemAnnouncement } from '../../types/admin';
 
 interface AdminPortalProps {
@@ -64,6 +69,14 @@ const TAB_FEATURE_FLAG: Partial<Record<AdminTabType, FeatureFlagId>> = {
 
 import { useActiveTimeTracker } from '../../hooks/useActiveTimeTracker';
 import { usePresencePublisher } from '../../hooks/usePresence';
+import { createMonogramAvatar } from '../../utils/avatarUtils';
+
+/** Telas que podem vir da URL/navegador. Qualquer outro valor é ignorado (vai para Início). */
+const VALID_TABS = new Set<string>(['home', 'tasks', 'quick-messages', 'team-calendar', 'dashboard', 'crm', 'contacts', 'leads', 'contracts', 'followups', 'whatsapp', 'post-sale-crm', 'post-sale-clients', 'vip-journey', 'post-sale-appointments', 'post-sale-visits-tastings', 'venue-events', 'team', 'sources', 'mql', 'sla-settings', 'debutantes', 'venue-goals', 'surveys', 'finance', 'finance-approval', 'finance-payables', 'finance-cashflow', 'finance-calendar', 'finance-dre', 'finance-settings', 'master-dashboard', 'system-settings', 'venues', 'benefits', 'collaborators', 'templates', 'appointments', 'notifications', 'settings', 'dev-features', 'dev-users', 'dev-announcements', 'dev-support', 'opentask', 'diretoria']);
+const isValidTab = (t: string | null | undefined): t is AdminTabType => Boolean(t && VALID_TABS.has(t));
+/** Ids aceitos na URL: UUID ou código do sistema (LEAD-XXXXXXXX, CTR-AAAA-XXXXXX...). Qualquer outra coisa é descartada. */
+const isSafeEntityId = (v: string | null | undefined): v is string =>
+  Boolean(v && (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v) || /^[A-Z]{2,6}(-[A-Z0-9]{2,12}){1,3}$/.test(v)));
 
 export const AdminPortal: React.FC<AdminPortalProps> = ({
   onOpenDebutanteApp,
@@ -74,6 +87,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     setViewingAsCollaborator,
     theme,
     leads,
+    clients,
     venues,
     collaborators,
     funnels,
@@ -83,26 +97,58 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     markAnnouncementAsRead,
     supportTickets,
     isInitialSyncComplete,
-    updateCollaborator,
     isRefreshing,
     featureFlags,
+    venueIdsWithModule,
+    activeVenueId,
   } = useAdminState();
 
   // Track active focus time for collaborators
   useActiveTimeTracker(currentUser);
+  const accessUser = viewingAsCollaborator || currentUser;
+  const allowCommunication = canUseCommunication(accessUser);
+  // Diretoria: só o Master nativo (não vale no modo "olhar com olhos" de colaborador)
+  const isAccountOwner = Boolean(currentUser && (currentUser.role === 'master' || currentUser.isDev) && !viewingAsCollaborator);
+  // Projetos (OpenTask): Marketing/gestão e ao menos uma unidade do usuário com o módulo ativo (o Master vê para ativar)
+  const projectVenues = React.useMemo(() => {
+    const ids = new Set(venueIdsWithModule('projetos'));
+    return venues.filter(v => ids.has(v.id)).map(v => ({ id: v.id, name: v.name }));
+  }, [venueIdsWithModule, venues]);
+  const allowOpenTask = canUseOpenTask(accessUser) && (projectVenues.length > 0 || isAccountOwner);
+  // Tarefa do OpenTask a abrir (vinda do clique numa notificação)
+  const [openTaskTaskId, setOpenTaskTaskId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<AdminTabType>(() => {
     try {
       if (typeof window !== 'undefined') {
         const params = new URLSearchParams(window.location.search);
         if (params.get('funnel_settings') === 'true') return 'crm';
-        const urlTab = params.get('tab') as AdminTabType | null;
-        if (urlTab) return urlTab;
+        const urlTab = params.get('tab');
+        if (isValidTab(urlTab)) return urlTab;
       }
-      const saved = localStorage.getItem('bonomo_admin_active_tab') as AdminTabType | null;
-      if (saved) return saved;
+      const saved = localStorage.getItem('bonomo_admin_active_tab');
+      if (isValidTab(saved)) return saved;
     } catch { }
     return 'home';
   });
+
+  // Link do OpenTask na URL (?ot=, ex.: volta da conexão com o Google Drive): abre o módulo
+  useEffect(() => {
+    if (!allowOpenTask) return;
+    try {
+      if (new URLSearchParams(window.location.search).get('ot')) setActiveTab('opentask');
+    } catch { /* ignore */ }
+  }, [allowOpenTask]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Fora do OpenTask, o caminho interno dele sai da URL
+  useEffect(() => {
+    if (activeTab === 'opentask') return;
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('ot')) {
+        url.searchParams.delete('ot');
+        window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+      }
+    } catch { /* ignore */ }
+  }, [activeTab]);
 
   // Presenca ao vivo da equipe (sem Realtime; parada pela chave remota team_presence)
   usePresencePublisher({
@@ -118,9 +164,10 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       if (typeof window !== 'undefined') {
         const params = new URLSearchParams(window.location.search);
         const urlFunnel = params.get('funnel_id');
-        if (urlFunnel) return urlFunnel;
+        if (isSafeEntityId(urlFunnel)) return urlFunnel;
       }
-      return localStorage.getItem('f5_active_funnel_id');
+      // Não restaura o último funil aberto: "Funil comercial" sempre começa pela central de funis
+      return null;
     } catch { }
     return null;
   });
@@ -129,9 +176,10 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       if (typeof window !== 'undefined') {
         const params = new URLSearchParams(window.location.search);
         const urlLead = params.get('lead_id');
-        if (urlLead) return urlLead;
+        if (isSafeEntityId(urlLead)) return urlLead;
       }
-      return localStorage.getItem('f5_wa_active_lead_id');
+      const savedLead = localStorage.getItem('f5_wa_active_lead_id');
+      return isSafeEntityId(savedLead) ? savedLead : null;
     } catch { }
     return null;
   });
@@ -141,9 +189,10 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       if (typeof window !== 'undefined') {
         const params = new URLSearchParams(window.location.search);
         const urlLead = params.get('crm_lead_id');
-        if (urlLead) return urlLead;
+        if (isSafeEntityId(urlLead)) return urlLead;
       }
-      return localStorage.getItem('f5_crm_active_lead_id') || undefined;
+      const savedCrmLead = localStorage.getItem('f5_crm_active_lead_id');
+      return isSafeEntityId(savedCrmLead) ? savedCrmLead : undefined;
     } catch { }
     return undefined;
   });
@@ -230,44 +279,55 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   // CRM workspace: open lead directly from task click (declared above with URL persistence)
 
   // Collapsible sidebar state
+  // Em telas até 1536px (notebooks) a sidebar começa recolhida enquanto o usuário não escolheu manualmente.
+  const isNarrowScreenAtLoad = typeof window !== 'undefined' && window.innerWidth <= 1536;
+  const hasManualSidebarPref = (() => {
+    try { return localStorage.getItem('bonomo_admin_sidebar_pref_set') === 'true'; } catch { return false; }
+  })();
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => {
     try {
+      if (!hasManualSidebarPref && isNarrowScreenAtLoad) return true;
       return localStorage.getItem('bonomo_admin_sidebar_collapsed') === 'true';
     } catch {
       return false;
     }
   });
 
-  // Carrega preferência de sidebar do banco de dados para o usuário autenticado
+  // Carrega preferência de sidebar do banco UMA vez por usuário (antes reaplicava a cada atualização da equipe
+  // e desfazia o clique do usuário quando a lista de colaboradores mudava)
+  const sidebarPrefLoadedForRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!currentUser?.id) return;
+    if (!currentUser?.id || sidebarPrefLoadedForRef.current === currentUser.id) return;
     const currentCollab = collaborators.find(c => c.id === currentUser.id);
     if (currentCollab?.permissions && currentCollab.permissions.length > 0) {
+      sidebarPrefLoadedForRef.current = currentUser.id;
       const hasDbCollapsed = Boolean(currentCollab.permissions.includes('ui:sidebar_collapsed'));
-      setIsSidebarCollapsed(hasDbCollapsed);
+      setIsSidebarCollapsed(hasDbCollapsed || (!hasManualSidebarPref && isNarrowScreenAtLoad));
       try { localStorage.setItem('bonomo_admin_sidebar_collapsed', String(hasDbCollapsed)); } catch { }
     }
   }, [currentUser?.id, collaborators]);
 
+  // Recolher/expandir o menu: só estado local na hora (rápido). A preferência vai para o banco depois,
+  // sem atualizar o estado global (antes isso redesenhava o app inteiro no meio da troca e gerava aviso para gerentes).
+  const sidebarPersistTimerRef = useRef<number | null>(null);
   const toggleSidebarCollapse = () => {
-    setIsSidebarCollapsed(prev => {
-      const next = !prev;
-      try { localStorage.setItem('bonomo_admin_sidebar_collapsed', String(next)); } catch { }
-
-      // Persiste no Supabase na coluna permissions
-      if (isSupabaseConfigured && currentUser?.id) {
-        const currentCollab = collaborators.find(c => c.id === currentUser.id);
-        const perms = Array.isArray(currentCollab?.permissions) ? [...currentCollab.permissions] : [];
-        const nextPerms = next
-          ? Array.from(new Set([...perms, 'ui:sidebar_collapsed']))
-          : perms.filter(p => p !== 'ui:sidebar_collapsed');
-        void supabase.from('collaborators').update({ permissions: nextPerms }).eq('id', currentUser.id);
-        if (updateCollaborator) {
-          updateCollaborator(currentUser.id, { permissions: nextPerms });
-        }
-      }
-      return next;
-    });
+    const next = !isSidebarCollapsed;
+    setIsSidebarCollapsed(next);
+    try {
+      localStorage.setItem('bonomo_admin_sidebar_collapsed', String(next));
+      localStorage.setItem('bonomo_admin_sidebar_pref_set', 'true');
+    } catch { }
+    if (sidebarPersistTimerRef.current !== null) window.clearTimeout(sidebarPersistTimerRef.current);
+    sidebarPersistTimerRef.current = window.setTimeout(() => {
+      sidebarPersistTimerRef.current = null;
+      if (!isSupabaseConfigured || !currentUser?.id) return;
+      const currentCollab = collaborators.find(c => c.id === currentUser.id);
+      const perms = Array.isArray(currentCollab?.permissions) ? [...currentCollab.permissions] : [];
+      const nextPerms = next
+        ? Array.from(new Set([...perms, 'ui:sidebar_collapsed']))
+        : perms.filter(p => p !== 'ui:sidebar_collapsed');
+      void supabase.from('collaborators').update({ permissions: nextPerms }).eq('id', currentUser.id);
+    }, 900);
   };
 
   // Abertura direta de contrato (documento) e de contrato na esteira (cliente no funil de pos-venda)
@@ -282,31 +342,31 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       if (typeof window !== 'undefined') {
         const url = new URL(window.location.href);
         url.searchParams.set('tab', tab);
+        // Sem funil escolhido, a URL não guarda funil (senão o próximo F5 abria o último funil em vez da central)
         if ((tab === 'crm' || tab === 'post-sale-crm') && funnelId) {
           url.searchParams.set('funnel_id', funnelId);
-        } else if (tab !== 'crm' && tab !== 'post-sale-crm') {
+        } else {
           url.searchParams.delete('funnel_id');
         }
+        // Parâmetros de entrada/login nunca ficam na barra depois de usados
+        ['admin', 'portal', 'login', 'activate', 'email', 'token', 'mode'].forEach(k => url.searchParams.delete(k));
         if (tab !== 'whatsapp') {
           url.searchParams.delete('lead_id');
         }
         window.history.replaceState({}, '', url.toString());
       }
     } catch { }
-    if (tab === 'crm' || tab === 'post-sale-crm') {
-      setActiveFunnelId(funnelId !== undefined ? funnelId : null);
-      if (funnelId) {
-        try { localStorage.setItem('f5_active_funnel_id', funnelId); } catch { }
-      } else {
-        try { localStorage.removeItem('f5_active_funnel_id'); } catch { }
-      }
-    }
+    // Ao trocar de tela o funil aberto é esquecido; ao entrar no funil sem escolher um, abre a central
+    setActiveFunnelId(tab === 'crm' || tab === 'post-sale-crm' ? (funnelId || null) : null);
+    try { localStorage.removeItem('f5_active_funnel_id'); } catch { }
     if (tab === 'whatsapp') {
       setActiveWhatsAppSearchQuery('');
     }
   };
 
   const handleOpenLeadInWhatsApp = (leadId: string, section?: 'followup' | 'won_missing' | 'tasks') => {
+    // Marketing puro não acessa o WhatsApp: abre o lead no funil
+    if (!allowCommunication) { handleOpenLeadInFunnel(leadId); return; }
     setActiveWhatsAppLeadId(leadId);
     setActiveWhatsAppSearchQuery(''); // Mantém a busca limpa para não travar a lista de conversas em um único lead
     setActiveTab('whatsapp');
@@ -335,8 +395,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
   const handleOpenLeadInFunnel = (leadId: string, funnelId?: string) => {
     const targetLead = leads.find(l => l.id === leadId);
-    const targetFunnelId = funnelId || targetLead?.funnelId || activeFunnelId;
-    const isPostSale = Boolean(targetLead?.isClient || targetLead?.group === 'Pós-Venda');
+    const targetClient = !targetLead ? clients.find(c => c.id === leadId) : undefined;
+    const targetFunnelId = funnelId || targetLead?.funnelId || targetClient?.funnelId || activeFunnelId;
+    const isPostSale = Boolean(targetLead?.isClient || targetLead?.group === 'Pós-Venda' || targetClient);
     if (targetFunnelId) setActiveFunnelId(targetFunnelId);
     setCrmOpenLeadId(leadId);
     handleSelectTab(isPostSale ? 'post-sale-crm' : 'crm', targetFunnelId);
@@ -351,7 +412,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         if (leadId) handleOpenLeadInFunnel(leadId, n.payload?.funnelId);
         break;
       case 'message':
+        if (!allowCommunication) { handleSelectTab('notifications'); break; }
         if (leadId) handleOpenLeadInWhatsApp(leadId);
+        break;
+      case 'opentask':
+        if (n.payload?.taskId) setOpenTaskTaskId(String(n.payload.taskId));
+        handleSelectTab('opentask');
         break;
       case 'contract':
         // A tela de contratos abre o contrato pelo status atual (pendente na mesa de aprovação, aprovado no contrato)
@@ -373,6 +439,44 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     }
   };
   const notif = useNotificationCenter(currentUser?.id, openNotification);
+
+  // Qualquer troca para fora dos funis (inclusive as que não passam por handleSelectTab) esquece o funil aberto
+  useEffect(() => {
+    if (activeTab !== 'crm' && activeTab !== 'post-sale-crm' && activeFunnelId) setActiveFunnelId(null);
+  }, [activeTab]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // URL limpa depois de entrar: remove parâmetros de login/ativação (e-mail, token) e ids que não são do formato do sistema
+  useEffect(() => {
+    if (!currentUser?.id || typeof window === 'undefined') return;
+    try {
+      const url = new URL(window.location.href);
+      let changed = false;
+      ['admin', 'portal', 'login', 'activate', 'email', 'token', 'mode'].forEach(k => { if (url.searchParams.has(k)) { url.searchParams.delete(k); changed = true; } });
+      ['lead_id', 'crm_lead_id', 'funnel_id', 'settings_funnel_id'].forEach(k => {
+        const v = url.searchParams.get(k);
+        if (v !== null && !isSafeEntityId(v)) { url.searchParams.delete(k); changed = true; }
+      });
+      const tabParam = url.searchParams.get('tab');
+      if (tabParam !== null && !isValidTab(tabParam)) { url.searchParams.delete('tab'); changed = true; }
+      if (changed) window.history.replaceState({}, '', url.pathname + (url.searchParams.toString() ? `?${url.searchParams.toString()}` : '') + url.hash);
+    } catch { }
+  }, [currentUser?.id]);
+
+  // Rede de segurança dos avatares: foto que não carrega (link do WhatsApp expirado, arquivo removido)
+  // vira o monograma com as iniciais, em qualquer tela do portal. Só vale para imagens pequenas (avatares/logos).
+  useEffect(() => {
+    const onImgError = (ev: Event) => {
+      const img = ev.target;
+      if (!(img instanceof HTMLImageElement) || img.dataset.f5Fallback === '1') return;
+      const w = img.width || img.clientWidth || 0;
+      const isRound = (el: Element | null) => Boolean(el && getComputedStyle(el).borderRadius.includes('50%'));
+      if (!(isRound(img) || isRound(img.parentElement) || (w > 0 && w <= 96))) return;
+      img.dataset.f5Fallback = '1';
+      img.src = createMonogramAvatar(img.alt || '');
+    };
+    document.addEventListener('error', onImgError, true);
+    return () => document.removeEventListener('error', onImgError, true);
+  }, []);
   useEffect(() => { setUnreadNotifications(notif.unreadCount); }, [notif.unreadCount]);
 
   // Dynamic First Available Tab calculation (Audio 1 & 2)
@@ -431,6 +535,11 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   useEffect(() => {
     const effectiveUser = viewingAsCollaborator || currentUser;
     if (!effectiveUser) return;
+    // Telas de desenvolvedor só para quem é dev (antes o Master abria colando ?tab=dev-... na URL)
+    if (String(activeTab).startsWith('dev-') && !currentUser?.isDev) {
+      handleSelectTab('home');
+      return;
+    }
     const effectiveRole = effectiveUser.role || 'master';
     if (effectiveRole === 'master' || effectiveUser.isDev) return;
 
@@ -601,10 +710,44 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       }
     }
 
+    // Marketing puro não acessa Comunicação (WhatsApp, Mensagens Rápidas, Contatos); OpenTask só Marketing e gestão
+    const blockedForUser =
+      (!allowCommunication && (activeTab === 'whatsapp' || activeTab === 'quick-messages' || activeTab === 'contacts')) ||
+      (activeTab === 'opentask' && !allowOpenTask) ||
+      (activeTab === 'diretoria' && !isAccountOwner);
+    if (blockedForUser) {
+      return (
+        <AdminHomeView
+          onOpenLead={handleOpenLeadFromTask}
+          onNavigateTab={(tab) => handleSelectTab(tab)}
+        />
+      );
+    }
+
     switch (activeTab) {
+      case 'opentask':
+        return (
+          <React.Suspense fallback={<AdminLoadingSplash />}>
+            <OpenTaskView
+              openTaskId={openTaskTaskId}
+              onTaskOpened={() => setOpenTaskTaskId(null)}
+              venues={projectVenues}
+              activeVenueId={activeVenueId}
+              isMaster={isAccountOwner}
+              onOpenDirectorate={() => handleSelectTab('diretoria')}
+            />
+          </React.Suspense>
+        );
+      case 'diretoria':
+        return (
+          <React.Suspense fallback={<AdminLoadingSplash />}>
+            <AdminAppsView />
+          </React.Suspense>
+        );
       case 'home':
         return (
           <AdminHomeView
+            onOpenProjectTask={(taskId) => { setOpenTaskTaskId(taskId); handleSelectTab('opentask'); }}
             onOpenLead={handleOpenLeadFromTask}
             onNavigateTab={(tab) => handleSelectTab(tab)}
           />
@@ -928,14 +1071,24 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       case 'venue-events':
         return <AdminVenueEventsView />;
       case 'settings':
-        return <AdminUserSettingsView onBack={() => handleSelectTab('home')} />;
+        return (
+          <AdminUserSettingsView
+            onBack={() => handleSelectTab('home')}
+            notifPrefs={notif.prefs}
+            onUpdateNotifPrefs={(patch) => { void notif.updatePrefs({ ...notif.prefs, ...patch }, currentUser?.masterId || currentUser?.id || ''); }}
+          />
+        );
       case 'dev-features':
+        if (!currentUser?.isDev) return <AdminHomeView onOpenLead={handleOpenLeadFromTask} onNavigateTab={(tab) => handleSelectTab(tab)} />;
         return <AdminDevFeatureFlagsView />;
       case 'dev-users':
+        if (!currentUser?.isDev) return <AdminHomeView onOpenLead={handleOpenLeadFromTask} onNavigateTab={(tab) => handleSelectTab(tab)} />;
         return <AdminDevUsersManagerView />;
       case 'dev-announcements':
+        if (!currentUser?.isDev) return <AdminHomeView onOpenLead={handleOpenLeadFromTask} onNavigateTab={(tab) => handleSelectTab(tab)} />;
         return <AdminDevAnnouncementsView />;
       case 'dev-support':
+        if (!currentUser?.isDev) return <AdminHomeView onOpenLead={handleOpenLeadFromTask} onNavigateTab={(tab) => handleSelectTab(tab)} />;
         return <AdminDevSupportView />;
       default:
         return (
@@ -1122,6 +1275,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               else if (activeTab === 'post-sale-appointments') { category = 'Pós-Venda'; title = 'Compromissos'; }
               else if (activeTab === 'venue-events') { category = 'Pós-Venda'; title = 'Agenda de Eventos'; }
               else if (activeTab === 'master-dashboard') { category = 'Gerência'; title = 'Dashboard Gerência'; }
+              else if (activeTab === 'opentask') { category = 'Marketing'; title = 'Projetos'; }
+              else if (activeTab === 'diretoria') { category = 'Diretoria'; title = 'Aplicativos'; }
               else if (activeTab === 'system-settings') { category = 'Configurações'; title = 'Unidades e Colaboradores'; }
               else if (activeTab === 'collaborators') { category = 'Configurações'; title = 'Colaboradores'; }
               else if (activeTab === 'venues') { category = 'Configurações'; title = 'Unidades'; }
@@ -1372,6 +1527,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             justifyContent: 'center',
             zIndex: 10,
           }}>
+            {activeTab === 'opentask' ? (
+              <ProjectsHeaderSearch />
+            ) : (
             <AdminGlobalSearch
               activeTab={activeTab}
               activeFunnelId={activeFunnelId}
@@ -1398,11 +1556,11 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 }
               }}
             />
+            )}
           </div>
 
-          {/* Right Header Actions: Priorização das Ações do Funil Ativo */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', justifyContent: 'flex-end', justifySelf: 'end', flexShrink: 0, zIndex: 11 }}>
-            {/* Indicador de Visualização como Colaborador Ativo (com botão de saída rápida) */}
+          {/* Right Header Actions: Conversas Fixadas + Indicador de Espectador */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', justifyContent: 'flex-end', justifySelf: 'end', flexShrink: 0, zIndex: 11 }}>
             {viewingAsCollaborator && (
               <div
                 onClick={() => setViewingAsCollaborator(null)}
@@ -1416,7 +1574,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   padding: '4px 10px',
                   cursor: 'pointer',
                   boxShadow: '0 0 10px rgba(20, 169, 215, 0.3)',
-                  transition: 'all 0.15s ease',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                 }}
                 title={`Visualizando como: ${viewingAsCollaborator.name}. Clique para sair da visão.`}
               >
@@ -1427,149 +1585,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 <X size={12} color="#14A9D7" />
               </div>
             )}
-
-            {/* Ponto de encaixe: as telas injetam aqui suas ações (createPortal) */}
-            <div id="adm-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '10px' }} />
-
-            {/* Ação Primária do Funil Comercial: + Adicionar Lead */}
-            {activeTab === 'crm' && (() => {
-              const activeFunnel = funnels.find(f => f.id === activeFunnelId);
-              return (
-                <button
-                  type="button"
-                  onClick={() => {
-                    window.dispatchEvent(new CustomEvent('f5_crm_open_new_lead'));
-                  }}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    backgroundColor: '#10B981',
-                    color: '#FFFFFF',
-                    border: 'none',
-                    borderRadius: '6px',
-                    padding: '7px 14px',
-                    fontSize: '0.80rem',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    whiteSpace: 'nowrap',
-                    transition: 'background-color 0.15s ease',
-                    boxShadow: '0 2px 8px rgba(16, 185, 129, 0.25)',
-                  }}
-                  onMouseEnter={e => e.currentTarget.style.backgroundColor = '#059669'}
-                  onMouseLeave={e => e.currentTarget.style.backgroundColor = '#10B981'}
-                  title={activeFunnel ? `Adicionar Lead ao ${activeFunnel.name}` : 'Adicionar Lead ao Funil'}
-                >
-                  <Plus size={15} />
-                  <span>Adicionar Lead</span>
-                  {activeFunnel && (
-                    <span style={{ fontSize: '0.70rem', opacity: 0.85, fontWeight: 600 }}>
-                      • {activeFunnel.name}
-                    </span>
-                  )}
-                </button>
-              );
-            })()}
-
-            {/* Ação Primária do Funil de Pós-Venda: + Criar Contrato */}
-            {activeTab === 'post-sale-crm' && (() => {
-              const activeFunnel = funnels.find(f => f.id === activeFunnelId);
-              return (
-                <button
-                  type="button"
-                  onClick={() => {
-                    window.dispatchEvent(new CustomEvent('f5_open_new_client'));
-                  }}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    backgroundColor: '#06B6D4',
-                    color: '#FFFFFF',
-                    border: 'none',
-                    borderRadius: '6px',
-                    padding: '7px 14px',
-                    fontSize: '0.80rem',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    whiteSpace: 'nowrap',
-                    transition: 'background-color 0.15s ease',
-                    boxShadow: '0 2px 8px rgba(6, 182, 212, 0.25)',
-                  }}
-                  onMouseEnter={e => e.currentTarget.style.backgroundColor = '#0891B2'}
-                  onMouseLeave={e => e.currentTarget.style.backgroundColor = '#06B6D4'}
-                  title={activeFunnel ? `Criar Contrato no ${activeFunnel.name}` : 'Criar Contrato no Pós-Venda'}
-                >
-                  <Plus size={15} />
-                  <span>Adicionar Cliente</span>
-                  {activeFunnel && (
-                    <span style={{ fontSize: '0.70rem', opacity: 0.85, fontWeight: 600 }}>
-                      • {activeFunnel.name}
-                    </span>
-                  )}
-                </button>
-              );
-            })()}
-
-            {/* Ação Contextual Rápida: Nova Tarefa */}
-            {(activeTab === 'home' || activeTab === 'tasks') && (
-              <button
-                type="button"
-                onClick={() => {
-                  window.dispatchEvent(new CustomEvent('f5_open_new_task'));
-                }}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  backgroundColor: '#2563EB',
-                  color: '#FFFFFF',
-                  border: 'none',
-                  borderRadius: '6px',
-                  padding: '7px 14px',
-                  fontSize: '0.80rem',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  whiteSpace: 'nowrap',
-                  transition: 'background-color 0.15s ease',
-                }}
-                onMouseEnter={e => e.currentTarget.style.backgroundColor = '#1D4ED8'}
-                onMouseLeave={e => e.currentTarget.style.backgroundColor = '#2563EB'}
-              >
-                <Plus size={15} />
-                <span>Nova Tarefa</span>
-              </button>
-            )}
-
-            {/* Ação Contextual Rápida: Novo Contato */}
-            {activeTab === 'contacts' && (
-              <button
-                type="button"
-                onClick={() => {
-                  window.dispatchEvent(new CustomEvent('f5_open_new_contact'));
-                }}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  backgroundColor: '#2563EB',
-                  color: '#FFFFFF',
-                  border: 'none',
-                  borderRadius: '6px',
-                  padding: '7px 14px',
-                  fontSize: '0.80rem',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  whiteSpace: 'nowrap',
-                  transition: 'background-color 0.15s ease',
-                }}
-                onMouseEnter={e => e.currentTarget.style.backgroundColor = '#1D4ED8'}
-                onMouseLeave={e => e.currentTarget.style.backgroundColor = '#2563EB'}
-              >
-                <Plus size={15} />
-                <span>Novo Contato</span>
-              </button>
-            )}
+            {allowCommunication && <PinnedChatsBar onOpenLead={handleOpenLeadInFunnel} />}
           </div>
         </header>
 
@@ -1579,7 +1595,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
           data-area="area-de-conteudo"
           style={{
             flex: 1,
-            overflowY: (activeTab === 'whatsapp' || activeTab === 'crm') ? 'hidden' : 'auto',
+            overflowY: (activeTab === 'whatsapp' || activeTab === 'crm' || activeTab === 'opentask') ? 'hidden' : 'auto',
             overflowX: 'hidden',
             background: 'var(--adm-bg-app)',
             height: 'calc(100vh - 64px)',
@@ -1589,15 +1605,14 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
           }}
         >
           <AdminErrorBoundary fallbackTab="home" onResetTab={() => setActiveTab('home')}>
-            <motion.div
+            {/* Troca de tela com esmaecimento em CSS puro (antes o framer animava a árvore inteira enquanto ela montava) */}
+            <div
               key={activeTab}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.16, ease: 'easeOut' }}
+              className="f5-fade-in"
               style={{ flex: 1, minHeight: 0, minWidth: 0, display: 'flex', flexDirection: 'column' }}
             >
               {renderContent()}
-            </motion.div>
+            </div>
           </AdminErrorBoundary>
         </div>
       </main>

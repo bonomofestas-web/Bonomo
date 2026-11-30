@@ -62,6 +62,7 @@ export interface SourceConfiguration {
 export interface Source {
   id: string;
   venueId: string; // Casa de Festa obrigatória
+  masterId?: string; // Master dono da origem (isolamento entre contas)
   name: string;
   type: SourceType;
   funnelId?: string; // Funil de destino opcional (se vazio, leads chegam sem funil)

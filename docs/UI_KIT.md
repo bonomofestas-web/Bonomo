@@ -88,3 +88,10 @@ Abre documentos (PDF e imagem) **dentro do sistema**, sem nova aba. Lista os doc
 
 ### `PaymentPlanEditor` (`src/components/admin/finance/PaymentPlanEditor.tsx`)
 Editor do plano de pagamento do contrato (sinal/entrada, parcelas PIX/boleto, cartão com taxa e líquido, pós-evento) com conferência da soma contra o total. Lógica e validação em `src/utils/paymentPlan.ts`. Usado na venda (`CloseDealValueModal`), na aprovação do financeiro e na revisão dos contratos importados.
+
+### Kit do OpenTask (`src/components/opentask/ux-repositorio/`)
+Componentes do módulo **OpenTask** (Marketing), vindos do projeto f5-tasks. Use **só dentro do OpenTask**; no resto do portal valem os componentes acima.
+- `Select`/`MultiSelect`, `DatePicker`, `SchedulePicker` (início + prazo num calendário só, horário opcional), `FieldValue` (14 tipos de campo personalizado), `Menu`, `Popover`, `Modal`/`Drawer`/`ConfirmDialog`, `CommandPalette` (Ctrl+K), `Tabs`, `Tags`, `Tooltip`, `Toast`, `VirtualList`, `Sortable` (dnd-kit).
+- Estilo: Tailwind 4 **só neste módulo** (`opentask.css`, sem preflight, varrendo só a pasta) + `opentask-base.css` (tokens `--ot-*` ligados às variáveis `--adm-*`, então seguem o tema claro/escuro do portal).
+- Camadas: modais e popovers do OpenTask ficam entre `z-[2050]` e `z-[2100]` (acima do cabeçalho do portal, `1000`, e abaixo dos popovers do kit do F5, `5000`).
+- Filtro de data da visão Lista usa o `DateField` do F5. Sem `<select>` ou `<input type="date">` nativos.

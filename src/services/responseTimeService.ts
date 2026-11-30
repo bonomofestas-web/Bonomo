@@ -128,8 +128,11 @@ export const responseTimeService = {
     let truncated = false;
     let pagesUsed = 0;
 
-    for (let i = 0; i < leadIds.length; i += CHUNK) {
-      const chunk = leadIds.slice(i, i + CHUNK);
+    // Lotes de leads buscados em paralelo (até 4 ao mesmo tempo); as páginas de cada lote seguem em ordem
+    const chunks: string[][] = [];
+    for (let i = 0; i < leadIds.length; i += CHUNK) chunks.push(leadIds.slice(i, i + CHUNK));
+    let nextChunk = 0;
+    const runChunk = async (chunk: string[]) => {
       for (let page = 0; page < MAX_PAGES && pagesUsed < MAX_PAGES * 2; page++) {
         pagesUsed += 1;
         const { data, error } = await supabase
@@ -149,7 +152,14 @@ export const responseTimeService = {
         if (!data || data.length < PAGE) break;
         if (page === MAX_PAGES - 1) truncated = true;
       }
-    }
+    };
+    const worker = async () => {
+      while (nextChunk < chunks.length) {
+        const idx = nextChunk++;
+        await runChunk(chunks[idx]);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(4, chunks.length) }, () => worker()));
 
     const pairs: ResponsePair[] = [];
     byLead.forEach((rows, leadId) => {

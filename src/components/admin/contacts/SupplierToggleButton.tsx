@@ -25,9 +25,9 @@ export const SupplierToggleButton: React.FC<Props> = ({ masterId, name, phone, v
     let alive = true;
     setIsSupplier(false); setContactId(null);
     if (!masterId || !phone) return;
-    void contactService.findExisting(masterId, { phones: [phone] }).then(c => { if (alive && c) { setContactId(c.id); setIsSupplier(Boolean(c.isSupplier)); } });
+    void contactService.findExisting(masterId, { phones: [phone], venueId }).then(c => { if (alive && c) { setContactId(c.id); setIsSupplier(Boolean(c.isSupplier)); } });
     return () => { alive = false; };
-  }, [masterId, phone]);
+  }, [masterId, phone, venueId]);
 
   const toggle = async () => {
     if (!phone) { toast.warning('Esta conversa não tem telefone para identificar o contato.'); return; }

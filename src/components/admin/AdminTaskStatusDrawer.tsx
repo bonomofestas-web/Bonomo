@@ -594,7 +594,7 @@ export const AdminTaskStatusDrawer: React.FC<AdminTaskStatusDrawerProps> = ({
                         borderRadius: '6px',
                         background: 'rgba(255,255,255,0.02)',
                         border: '1px solid transparent',
-                        transition: 'all 0.15s ease',
+                        transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                       }}
                       onMouseEnter={(e) => {
                         e.currentTarget.style.background = 'rgba(255,255,255,0.05)';
@@ -731,7 +731,7 @@ export const AdminTaskStatusDrawer: React.FC<AdminTaskStatusDrawerProps> = ({
                         borderRadius: '6px',
                         background: 'rgba(255,255,255,0.02)',
                         border: '1px solid transparent',
-                        transition: 'all 0.15s ease',
+                        transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                       }}
                       onMouseEnter={(e) => {
                         e.currentTarget.style.background = 'rgba(255,255,255,0.05)';
@@ -868,7 +868,7 @@ export const AdminTaskStatusDrawer: React.FC<AdminTaskStatusDrawerProps> = ({
                         borderRadius: '6px',
                         background: 'rgba(255,255,255,0.02)',
                         border: '1px solid transparent',
-                        transition: 'all 0.15s ease',
+                        transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                       }}
                       onMouseEnter={(e) => {
                         e.currentTarget.style.background = 'rgba(255,255,255,0.05)';

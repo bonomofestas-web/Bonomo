@@ -217,13 +217,29 @@ export const AdminWhatsAppConnectModal: React.FC<AdminWhatsAppConnectModalProps>
         setConnectionStatus('connecting');
       }
 
-      // Polling de 2s para verificar quando o usuário escanear
+      // Polling de 2s para verificar quando o usuário escanear.
+      // Trava: uma consulta por vez (callback assíncrono não se sobrepõe) e teto de 3 min (QR expira).
       if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+      const pollDeadline = Date.now() + 3 * 60 * 1000;
+      let pollBusy = false;
+      let pollDone = false;
       pollIntervalRef.current = setInterval(async () => {
+        if (pollBusy || pollDone) return;
+        if (Date.now() > pollDeadline) {
+          clearInterval(pollIntervalRef.current);
+          pollDone = true;
+          setConnectionStatus('disconnected');
+          setQrCodeData(null);
+          setPairingCodeData(null);
+          setErrorMsg('O código expirou. Clique em conectar para gerar um novo.');
+          return;
+        }
+        pollBusy = true;
         try {
           const statusRes = await uazapiService.getInstanceStatus(token);
           if (statusRes.status === 'connected' || statusRes.loggedIn) {
             clearInterval(pollIntervalRef.current);
+            pollDone = true;
             const ownerPhone = statusRes.phone || '';
             const profileName = statusRes.profileName || '';
             const profilePic = statusRes.profilePictureUrl || '';
@@ -283,10 +299,15 @@ export const AdminWhatsAppConnectModal: React.FC<AdminWhatsAppConnectModalProps>
               },
             });
 
+            // Aponta o webhook da instância nova para o servidor (com segredo)
+            uazapiService.configureWebhooksViaServer([src.id]).catch(() => { });
+
             if (onConnected) onConnected();
           }
         } catch {
           // Ignora falhas transitórias
+        } finally {
+          pollBusy = false;
         }
       }, 2000);
 
@@ -663,7 +684,7 @@ export const AdminWhatsAppConnectModal: React.FC<AdminWhatsAppConnectModalProps>
                     fontSize: '0.78rem',
                     fontWeight: 800,
                     cursor: 'pointer',
-                    transition: 'all 0.15s ease',
+                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                   }}
                 >
                   <QrCode size={15} />
@@ -689,7 +710,7 @@ export const AdminWhatsAppConnectModal: React.FC<AdminWhatsAppConnectModalProps>
                     fontSize: '0.78rem',
                     fontWeight: 800,
                     cursor: 'pointer',
-                    transition: 'all 0.15s ease',
+                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                   }}
                 >
                   <Key size={15} />

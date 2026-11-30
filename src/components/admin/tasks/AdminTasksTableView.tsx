@@ -13,6 +13,7 @@ import { getTaskTypeTheme, renderTaskTypeIcon } from '../../../utils/taskColors'
 import { toLocalDateStr } from '../../../utils/dateUtils';
 import { agendaAvailabilityService } from '../../../services/agendaAvailabilityService';
 import { sanitizeTaskTitle } from '../../../utils/taskEmojiUtils';
+import { buildVenueAccentMap } from '../../../utils/venueColors';
 
 interface AdminTasksTableViewProps {
   tasks: AdminTask[];
@@ -70,6 +71,7 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
   hasActiveFilters = false,
 }) => {
   const adminState = useAdminState();
+  const venueAccentMap = useMemo(() => buildVenueAccentMap(adminState?.venues || []), [adminState?.venues]);
   const leads = propsLeads || adminState?.leads || [];
   const clients = propsClients || adminState?.clients || [];
   const debutantes = propsDebutantes || adminState?.debutantes || [];
@@ -664,7 +666,7 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
                 fontSize: '0.74rem',
                 cursor: 'pointer',
                 boxShadow: listPeriodMode === 'week' ? '0 1px 3px rgba(0,0,0,0.06)' : 'none',
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
               title="Visualizar lista organizada por semana"
             >
@@ -688,7 +690,7 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
                 fontSize: '0.74rem',
                 cursor: 'pointer',
                 boxShadow: listPeriodMode === 'month' ? '0 1px 3px rgba(0,0,0,0.06)' : 'none',
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
               title="Visualizar lista organizada por mês"
             >
@@ -723,7 +725,7 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
               display: 'flex',
               alignItems: 'center',
               gap: '4px',
-              transition: 'all 0.15s ease',
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
             }}
             title={listPeriodMode === 'week' ? 'Semana anterior' : 'Mês anterior'}
           >
@@ -751,7 +753,7 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
               padding: '4px 12px',
               borderRadius: '7px',
               background: (listPeriodMode === 'week' ? !weekInfo.isCurrentWeek : !monthInfo.isCurrentMonth) ? 'var(--adm-accent-bg, rgba(2, 132, 199, 0.08))' : 'transparent',
-              transition: 'all 0.15s ease',
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
             }}
           >
             {listPeriodMode === 'week' ? (
@@ -836,7 +838,7 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
               display: 'flex',
               alignItems: 'center',
               gap: '4px',
-              transition: 'all 0.15s ease',
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
             }}
             title={listPeriodMode === 'week' ? 'Próxima semana' : 'Próximo mês'}
           >
@@ -1004,7 +1006,7 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
                                         background: 'rgba(2, 132, 199, 0.08)',
                                         border: '1px solid rgba(2, 132, 199, 0.25)',
                                         cursor: 'pointer',
-                                        transition: 'all 0.15s ease',
+                                        transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                                       }}
                                     >
                                       {av.logoUrl ? (
@@ -1226,7 +1228,7 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
                                   color: 'var(--adm-text-title, #334155)',
                                   cursor: 'pointer',
                                   boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
-                                  transition: 'all 0.15s ease',
+                                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                                 }}
                                 title={`Novo agendamento para ${group.title}`}
                               >
@@ -1415,6 +1417,7 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
                           const venueName = venue?.name || 'Unidade';
                           const venueLogo = venue?.logoUrl || (venue as any)?.logo_url;
                           const initials = venueName.split(' ').map(w => w[0]).filter(Boolean).slice(0, 2).join('').toUpperCase() || 'UN';
+                          const venueColor = vId ? venueAccentMap.get(vId)?.color : undefined;
 
                           return (
                             <td style={{ padding: '10px 8px', textAlign: 'center' }} title={venueName}>
@@ -1422,18 +1425,19 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
                                 width: '30px',
                                 height: '30px',
                                 borderRadius: '8px',
-                                background: 'var(--adm-bg-input, #F1F5F9)',
-                                border: '1px solid var(--adm-border, #CBD5E1)',
+                                background: venueColor ? `${venueColor}1F` : 'var(--adm-bg-input, #F1F5F9)',
+                                border: `2px solid ${venueColor || 'var(--adm-border, #CBD5E1)'}`,
                                 display: 'inline-flex',
                                 alignItems: 'center',
                                 justifyContent: 'center',
                                 overflow: 'hidden',
                                 margin: '0 auto',
+                                boxSizing: 'border-box',
                               }}>
                                 {venueLogo ? (
                                   <img src={venueLogo} alt={venueName} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
                                 ) : (
-                                  <span style={{ fontSize: '0.68rem', fontWeight: 800, color: 'var(--adm-text-title, #0F172A)' }}>
+                                  <span style={{ fontSize: '0.68rem', fontWeight: 800, color: venueColor || 'var(--adm-text-title, #0F172A)' }}>
                                     {initials}
                                   </span>
                                 )}
@@ -1526,7 +1530,7 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
                                 background: 'var(--adm-bg-surface, #F8FAFC)',
                                 border: '1px solid var(--adm-border, #E2E8F0)',
                                 cursor: isMasterOrAdmin ? 'pointer' : 'default',
-                                transition: 'all 0.15s ease',
+                                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                               }}
                               title={isMasterOrAdmin ? 'Clique para reatribuir o colaborador responsável' : `Responsável: ${assignedName}`}
                             >
@@ -1648,7 +1652,7 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
                                   fontSize: '0.68rem',
                                   fontWeight: 700,
                                   cursor: rescheduledToDate ? 'pointer' : 'default',
-                                  transition: 'all 0.15s ease',
+                                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                                 }}
                                 title={rescheduledToDate ? `Clique para ir até a data remarcada: ${formattedRescheduledDate}` : 'Compromisso remarcado'}
                               >
@@ -1818,7 +1822,7 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
                                   fontSize: '0.74rem',
                                   fontWeight: 700,
                                   cursor: 'pointer',
-                                  transition: 'all 0.15s ease',
+                                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                                   boxShadow: '0 1px 2px rgba(0,0,0,0.03)',
                                 }}
                                 onMouseEnter={(e) => {

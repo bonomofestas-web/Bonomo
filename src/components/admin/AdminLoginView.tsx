@@ -70,11 +70,9 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
     const clean = userEmail.toLowerCase().trim();
     if (isSupabaseConfigured) {
       try {
-        const { data: dbRow } = await supabase
-          .from('collaborators')
-          .select('id, name, email, active, is_first_access, role')
-          .ilike('email', clean)
-          .maybeSingle();
+        // Status mínimo pela função do banco (a tela de login não lê mais a tabela collaborators)
+        const { data: statusData } = await supabase.rpc('collaborator_login_status', { p_email: clean });
+        const dbRow: any = (statusData as any)?.exists ? statusData : null;
 
         if (!dbRow || dbRow.active === false) {
           await supabase.auth.signOut().catch(() => {});
@@ -225,7 +223,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
       if (onSuccessLogin) {
         onSuccessLogin();
       } else {
-        window.location.href = window.location.origin + '/?admin=true';
+        window.location.href = window.location.origin + '/';
       }
     } catch (err: any) {
       setError(err?.message || 'E-mail ou senha incorreta.');
@@ -255,11 +253,9 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
       // 2. Se não estiver em memória, consulta diretamente no Supabase em tempo real
       if (!found && isSupabaseConfigured) {
         try {
-          const { data: dbRow } = await supabase
-            .from('collaborators')
-            .select('*')
-            .eq('email', cleanEmail)
-            .maybeSingle();
+          // Status mínimo pela função do banco (sem ler a tabela collaborators sem login)
+          const { data: statusData } = await supabase.rpc('collaborator_login_status', { p_email: cleanEmail });
+          const dbRow: any = (statusData as any)?.exists ? statusData : null;
 
           if (dbRow) {
             found = {
@@ -267,17 +263,13 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
               name: dbRow.name,
               email: dbRow.email,
               role: dbRow.role || 'sdr',
-              venueId: dbRow.venue_id || 'all',
-              venueIds: dbRow.venue_ids || [],
-              avatarUrl: dbRow.avatar_url,
-              phone: dbRow.phone,
+              venueId: 'all',
+              venueIds: [],
               active: dbRow.active ?? true,
               isFirstAccess: dbRow.is_first_access ?? false,
-              password: dbRow.password,
-              masterId: dbRow.master_id || undefined,
-              theme: dbRow.theme || 'light',
-              createdAt: dbRow.created_at || new Date().toISOString(),
-            };
+              theme: 'light',
+              createdAt: new Date().toISOString(),
+            } as any;
           }
         } catch (dbErr) {
           console.warn('Erro ao consultar colaborador no Supabase:', dbErr);
@@ -468,9 +460,14 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
 
       // 1. Atualiza a senha via endpoint dedicado com service_role (tanto no Auth quanto no DB)
       try {
+        const { data: activationSession } = await supabase.auth.getSession();
+        const activationToken = activationSession?.session?.access_token;
         await fetch('/api/activate-collaborator', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            ...(activationToken ? { Authorization: `Bearer ${activationToken}` } : {}),
+          },
           body: JSON.stringify({
             email: cleanEmail,
             password: newPassword,
@@ -512,7 +509,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
 
       // Limpa os fragmentos de hash da URL
       try {
-        window.history.replaceState(null, '', window.location.pathname + '?admin=true');
+        window.history.replaceState(null, '', window.location.pathname);
       } catch {}
 
       // 3. Log in imediato com credenciais validadas preservando isFirstAccess!
@@ -529,7 +526,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
       if (onSuccessLogin) {
         onSuccessLogin();
       } else {
-        window.location.href = window.location.origin + '/?admin=true';
+        window.location.href = window.location.origin + '/';
       }
     } catch (err: any) {
       setError(err?.message || 'Erro ao iniciar acesso. Tente novamente.');
@@ -722,7 +719,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
                   gap: '6px',
                   padding: '6px 12px',
                   borderRadius: '8px',
-                  transition: 'all 0.15s ease',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                   fontFamily: "'Poppins', sans-serif",
                 }}
                 onMouseEnter={(e) => {
@@ -1027,7 +1024,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
                         borderRadius: '8px',
                         outline: 'none',
                         boxSizing: 'border-box',
-                        transition: 'all 0.15s ease',
+                        transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                       }}
                     />
                   ))}
@@ -1144,7 +1141,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
                   width: `${strengthScore}%`,
                   height: '100%',
                   background: strengthMeta.color,
-                  transition: 'all 0.3s ease',
+                  transition: 'background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease, box-shadow 0.3s ease, opacity 0.3s ease, transform 0.3s ease',
                 }} />
               </div>
 

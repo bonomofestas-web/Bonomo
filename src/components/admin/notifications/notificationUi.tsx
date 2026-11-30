@@ -1,6 +1,6 @@
 import React from 'react';
 import { toast } from 'sonner';
-import { Bell, CalendarClock, CalendarCheck2, FileSignature, Headset, ListChecks, Megaphone, MessageCircle, Sparkles, Workflow } from 'lucide-react';
+import { Bell, CalendarClock, CalendarCheck2, FileSignature, Headset, ListChecks, ListTodo, Megaphone, MessageCircle, Sparkles, Workflow } from 'lucide-react';
 import { SafeAvatar } from '../SafeAvatar';
 import type { AdminNotification, NotificationType } from '../../../services/notificationService';
 
@@ -14,6 +14,7 @@ export const NOTIFICATION_META: Record<NotificationType, { label: string; color:
   visit_tasting:   { label: 'Visitas e degustações', color: '#EC4899', Icon: CalendarCheck2 },
   support:         { label: 'Suporte',       color: '#EF4444', Icon: Headset },
   announcement:    { label: 'Comunicados',   color: '#14A9D7', Icon: Megaphone },
+  opentask:        { label: 'OpenTask',      color: '#A78BFA', Icon: ListTodo },
 };
 
 export const timeAgo = (iso: string): string => {
@@ -46,9 +47,10 @@ const shownKeys = new Set<string>();
 
 /** Retorna false (sem exibir) quando este mesmo evento ja foi mostrado. */
 export function showNotificationToast(n: AdminNotification, onOpen: (n: AdminNotification) => void, toastId?: string): boolean {
-  if (n.dedupeKey) {
-    if (shownKeys.has(n.dedupeKey)) return false;
-    shownKeys.add(n.dedupeKey);
+  const dedupeKey = n.dedupeKey || n.id;
+  if (dedupeKey) {
+    if (shownKeys.has(dedupeKey)) return false;
+    shownKeys.add(dedupeKey);
     if (shownKeys.size > 500) shownKeys.delete(shownKeys.values().next().value as string);
   }
   const meta = NOTIFICATION_META[n.type];

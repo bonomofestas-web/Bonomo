@@ -4,6 +4,9 @@
 -- lista fica correta sem baixar histórico (economiza egress no plano Free do Supabase).
 -- Colunas em leads (já escopada por master_id/venue_id); nenhuma tabela nova, nenhuma policy nova.
 
+ALTER TABLE public.lead_activities
+  ADD COLUMN IF NOT EXISTS metadata JSONB DEFAULT '{}'::jsonb;
+
 ALTER TABLE public.leads
   ADD COLUMN IF NOT EXISTS last_message_text TEXT,
   ADD COLUMN IF NOT EXISTS last_message_at TIMESTAMPTZ;

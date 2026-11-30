@@ -2,7 +2,7 @@ import { DateField, Select, Checkbox } from '../ui';
 import { getAppointmentTheme } from '../../utils/appointmentTheme';
 import { usePresenceContext } from '../../hooks/usePresence';
 import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
-import { 
+import {
   ChevronDown, Trash2, Check, Archive,
   ChevronLeft, ChevronRight, Plus,
   Shield, PartyPopper, Users,
@@ -31,6 +31,7 @@ import { ScheduleRequirementsModal } from './ScheduleRequirementsModal';
 import { getScheduleMissing, type ScheduleFieldKey } from '../../utils/scheduleRequirements';
 import { AdminLeadMissingFieldsModal } from './AdminLeadMissingFieldsModal';
 import { toast } from 'sonner';
+import { expandSharedVenueIds } from '../../services/venueSharingService';
 import { isDependentRole, linkDependentFromFicha } from '../../utils/familyLinkSync';
 import { AdminTransferLeadVenueModal } from './AdminTransferLeadVenueModal';
 import { AdminDuplicateLeadModal } from './AdminDuplicateLeadModal';
@@ -42,13 +43,14 @@ import { useAdminState } from '../../context/AdminStateContext';
 import { maskPhoneInput, formatPhone, sanitizeBrazilianPhone } from '../../utils/phoneFormatter';
 import { isPhoneMatch } from '../../services/leadService';
 import { contactService } from '../../services/contactService';
+import { contractService } from '../../services/contractService';
 import { whatsappMediaService } from '../../services/whatsappMediaService';
 import { getLeadPendingWaitingTime, getLeadWaitTimeSla } from '../../utils/leadSorting';
 import { ICP_SITUATION_CONFIG } from '../../types/admin';
 import { generateUuid } from '../../utils/uuid';
-import type { 
-  Lead, 
-  CrmStage, 
+import type {
+  Lead,
+  CrmStage,
   LeadContactRole,
   LeadContact,
   LeadActivity,
@@ -59,6 +61,7 @@ import type {
 } from '../../types/admin';
 import { MQL_BAND_STYLE, buildMqlSnapshot, computeMqlScore, mqlBand, mqlLevelFromScore } from '../../utils/mqlScore';
 import { MqlScoreBar } from './MqlScoreBar';
+import { formatEventType } from '../../utils/roleLabels';
 
 interface AdminLeadInspectorProps {
   lead: Lead;
@@ -83,11 +86,11 @@ const maskCpfInput = (value: string): string => {
 };
 
 const STAGE_CONFIGS: Record<CrmStage, { label: string; color: string; bg: string; border: string }> = {
-  new_lead:          { label: 'Novo Lead',                    color: '#60A5FA', bg: 'rgba(96,165,250,0.12)',  border: '#60A5FA' },
-  in_analysis:       { label: 'Em Análise / Contato',         color: '#FBBF24', bg: 'rgba(251,191,36,0.12)',  border: '#FBBF24' },
-  meeting_scheduled: { label: 'Reunião / Degustação',         color: '#A78BFA', bg: 'rgba(167,139,250,0.12)', border: '#A78BFA' },
-  contract_signed:   { label: 'Ganho',                        color: '#10B981', bg: 'rgba(16,185,129,0.12)',  border: '#10B981' },
-  lost:              { label: 'Perdido',                      color: '#EF4444', bg: 'rgba(239,68,68,0.12)',   border: '#EF4444' },
+  new_lead: { label: 'Novo Lead', color: '#60A5FA', bg: 'rgba(96,165,250,0.12)', border: '#60A5FA' },
+  in_analysis: { label: 'Em Análise / Contato', color: '#FBBF24', bg: 'rgba(251,191,36,0.12)', border: '#FBBF24' },
+  meeting_scheduled: { label: 'Reunião / Degustação', color: '#A78BFA', bg: 'rgba(167,139,250,0.12)', border: '#A78BFA' },
+  contract_signed: { label: 'Ganho', color: '#10B981', bg: 'rgba(16,185,129,0.12)', border: '#10B981' },
+  lost: { label: 'Perdido', color: '#EF4444', bg: 'rgba(239,68,68,0.12)', border: '#EF4444' },
 };
 
 const CONTACT_ROLE_LABELS: Record<string, string> = {
@@ -343,7 +346,7 @@ const SubContactCard: React.FC<SubContactCardProps> = ({
                 fontSize: '0.66rem',
                 fontWeight: 700,
                 cursor: 'pointer',
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                 whiteSpace: 'nowrap',
               }}
               onMouseEnter={(e) => { e.currentTarget.style.borderColor = 'var(--adm-accent)'; }}
@@ -455,7 +458,7 @@ const SubContactCard: React.FC<SubContactCardProps> = ({
                 fontSize: '0.64rem',
                 fontWeight: 700,
                 flexShrink: 0,
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
             >
               <Send size={10} color={selectedRecipientPhone === contact.phone ? '#10B981' : 'var(--adm-text-muted)'} />
@@ -492,7 +495,7 @@ const SubContactCard: React.FC<SubContactCardProps> = ({
               <DateField
                 value={draftBirthday}
                 disabled={effectiveReadOnly}
-                onClick={(e) => { try { (e.target as any).showPicker?.(); } catch {} }}
+                onClick={(e) => { try { (e.target as any).showPicker?.(); } catch { } }}
                 onChange={(e) => setDraftBirthday(e.target.value)}
                 onBlur={commitBirthday}
                 onKeyDown={(e) => { if (e.key === 'Enter') { e.currentTarget.blur(); } }}
@@ -513,7 +516,7 @@ const SubContactCard: React.FC<SubContactCardProps> = ({
               <DateField
                 value={draftEventDate}
                 disabled={effectiveReadOnly}
-                onClick={(e) => { try { (e.target as any).showPicker?.(); } catch {} }}
+                onClick={(e) => { try { (e.target as any).showPicker?.(); } catch { } }}
                 onChange={(e) => setDraftEventDate(e.target.value)}
                 onBlur={commitEventDate}
                 onKeyDown={(e) => { if (e.key === 'Enter') { e.currentTarget.blur(); } }}
@@ -641,17 +644,18 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
   onClose,
   isModal = false,
 }) => {
-  const { 
-    currentUser, 
+  const {
+    currentUser,
     viewingAsCollaborator,
     leads,
-    collaborators, 
+    collaborators,
     venues,
     funnels,
+    venueShareMembership,
     sources,
     mqlQuestions,
     updateLeadStage,
-    updateLeadData, 
+    updateLeadData,
     clients,
     updateClient,
     deleteLead,
@@ -659,7 +663,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
     restoreLeadToFunnel,
     archiveLead,
     unarchiveLead,
-    validateLead, 
+    validateLead,
     assignLeadSdr,
     assignLeadCloser,
     removeLeadSdr,
@@ -719,7 +723,12 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
 
 
   const [isTransferVenueModalOpen, setIsTransferVenueModalOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<'principal' | 'origem' | 'jornada' | 'mql' | 'comercial'>('principal');
+  const [activeTab, setActiveTab] = useState<'principal' | 'origem' | 'jornada' | 'mql' | 'comercial' | 'contratante'>('principal');
+  const [payerInfo, setPayerInfo] = useState<{ contact: any | null; contract: any | null; kinship?: string } | null>(null);
+  const [isContractPreviewOpen, setIsContractPreviewOpen] = useState(false);
+  const [isCommitmentAddOpen, setIsCommitmentAddOpen] = useState(false);
+  const [proposalTrigger, setProposalTrigger] = useState(0);
+  const [extraRoleEligibility, setExtraRoleEligibility] = useState<{ eligible: boolean; reason?: string }>({ eligible: true });
   const [copiedCode, setCopiedCode] = useState(false);
   const [showDeleteConfirmModal, setShowDeleteConfirmModal] = useState(false);
   const [deletePermanently, setDeletePermanently] = useState(false);
@@ -746,7 +755,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
     const venue = venues.find(v => v.id === (commitment.venueId || lead.venueId)) ||
       venues.find(v => (v.name || '').trim().toLowerCase() === (lead.venueName || '').trim().toLowerCase());
     const targetCloserId = commitment.responsibleCollaboratorId || (commitment as any).responsibleId || lead.closerId;
-    const closerObj = collaborators.find(c => 
+    const closerObj = collaborators.find(c =>
       (targetCloserId && c.id === targetCloserId) ||
       (Boolean(commitment.responsibleName) && (c.name || '').trim().toLowerCase() === (commitment.responsibleName || '').trim().toLowerCase())
     ) || (currentUser && ((targetCloserId && currentUser.id === targetCloserId) || (currentUser.name || '').trim().toLowerCase() === (commitment.responsibleName || '').trim().toLowerCase()) ? currentUser : undefined);
@@ -840,6 +849,96 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
   const [contactCreditCard, setContactCreditCard] = useState<boolean | null>(null);
   const creditCardMasterId = (lead as any).masterId || currentUser?.masterId || currentUser?.id || '';
 
+  useEffect(() => {
+    let alive = true;
+    setPayerInfo(null);
+    const mId = (lead as any).masterId || currentUser?.masterId || currentUser?.id || '';
+    if (!mId || (!lead.phone && !(lead as any).contractId && !(lead as any).contactId)) return;
+    (async () => {
+      try {
+        const res = await contractService.findContractByPhoneOrContact({
+          phone: lead.phone || '',
+          masterId: mId,
+          contactId: (lead as any).contactId || (lead as any).contact_id,
+        });
+        if (!alive) return;
+        let ct: any = null;
+        const cId = res?.contract?.contactId || (lead as any).contactId || (lead as any).contact_id;
+        if (cId) {
+          ct = await contactService.getContactById(cId, mId);
+        }
+        if (alive && (res?.contract || ct)) {
+          setPayerInfo({ contact: ct, contract: res?.contract || null, kinship: res?.kinship });
+          // Auto-preenche dados do contato vinculado caso o lead esteja com campos vazios
+          if (ct) {
+            const patch: Record<string, any> = {};
+            if (ct.email && !(lead as any).email) patch.email = ct.email;
+            if (ct.cpf && !(lead as any).cpf) patch.cpf = ct.cpf;
+            if (ct.neighborhood && !(lead as any).neighborhood) patch.neighborhood = ct.neighborhood;
+            if (Object.keys(patch).length > 0 && updateLeadData) {
+              updateLeadData(lead.id, patch);
+            }
+          }
+        }
+      } catch { }
+    })();
+    return () => { alive = false; };
+  }, [lead.id, lead.phone, (lead as any).contractId, (lead as any).contactId]);
+
+  useEffect(() => {
+    if (!isQuickMenuOpen) return;
+    let alive = true;
+    const mId = (lead as any).masterId || currentUser?.masterId || currentUser?.id || '';
+    if (!mId) return;
+    void contactService.checkExtraRoleEligibility({
+      masterId: mId,
+      contactId: (lead as any).contactId || (lead as any).contact_id,
+      phone: lead.phone,
+    }).then(r => { if (alive) setExtraRoleEligibility(r); });
+    return () => { alive = false; };
+  }, [isQuickMenuOpen, lead.id, lead.phone]);
+
+  const handleConvertToCollaborator = async () => {
+    const fichaMasterId = (lead as any).masterId || currentUser?.masterId || currentUser?.id || '';
+    if (!fichaMasterId) return;
+    setIsConvertingSupplier(true);
+    try {
+      let targetContactId = (lead as any)?.contactId || (lead as any)?.contact_id;
+      if (!targetContactId) {
+        const res = await contactService.findOrCreateContact({
+          masterId: fichaMasterId,
+          name: lead.name,
+          primaryPhone: lead.phone,
+          venueId: lead.venueId,
+        });
+        targetContactId = res.contact?.id;
+      }
+      if (!targetContactId) {
+        toast.error('Não foi possível identificar o contato na Central de Contatos.');
+        return;
+      }
+      const res = await contactService.convertToCollaborator({
+        contactId: targetContactId,
+        masterId: fichaMasterId,
+        leadId: lead.id,
+      });
+      if (res.success) {
+        toast.success(`${lead.name} foi transformado em Colaborador. Ativos e tarefas vinculadas foram removidos.`);
+        // Os leads já foram apagados no banco: remove do estado local (leads, clientes, tarefas e compromissos)
+        window.dispatchEvent(new CustomEvent('f5:extra-assets-purged', { detail: { deletedLeadIds: res.deletedLeadIds || [lead.id], deletedClientIds: res.deletedClientIds || [] } }));
+        window.dispatchEvent(new CustomEvent('f5:contacts-changed'));
+        if (onClose) onClose();
+        else if (onToggleCollapse) onToggleCollapse();
+      } else {
+        toast.error(res.message || 'Erro ao transformar em colaborador.');
+      }
+    } catch (err: any) {
+      toast.error(err?.message || 'Falha ao transformar em colaborador.');
+    } finally {
+      setIsConvertingSupplier(false);
+    }
+  };
+
   const handleConvertToSupplier = async (category: string) => {
     const fichaMasterId = (lead as any).masterId || currentUser?.masterId || currentUser?.id || '';
     if (!fichaMasterId) return;
@@ -869,8 +968,9 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
       });
 
       if (res.success) {
-        toast.success(`${lead.name} foi transformado em Fornecedor com sucesso.`);
-        await removeLeadFromFunnel(lead.id, 'Convertido em Fornecedor');
+        toast.success(`${lead.name} foi transformado em Fornecedor. Ativos e tarefas vinculadas foram removidos.`);
+        // Os leads já foram apagados no banco: remove do estado local (leads, clientes, tarefas e compromissos)
+        window.dispatchEvent(new CustomEvent('f5:extra-assets-purged', { detail: { deletedLeadIds: res.deletedLeadIds || [lead.id], deletedClientIds: res.deletedClientIds || [] } }));
         window.dispatchEvent(new CustomEvent('f5:contacts-changed'));
         setIsConvertToSupplierOpen(false);
         if (onClose) onClose();
@@ -888,7 +988,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
     let alive = true;
     setContactCreditCard(null);
     if (!lead.phone || !creditCardMasterId) return;
-    void contactService.getHasCreditCard(creditCardMasterId, lead.phone).then(r => { if (alive && r) setContactCreditCard(r.value); });
+    void contactService.getHasCreditCard(creditCardMasterId, lead.phone, lead.venueId).then(r => { if (alive && r) setContactCreditCard(r.value); });
     return () => { alive = false; };
   }, [lead.id, lead.phone, creditCardMasterId]);
 
@@ -908,7 +1008,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
 
     phonesToCheck.forEach(ph => {
       if (ph.length >= 8) {
-        whatsappMediaService.syncContactAvatar({ phone: ph }, token, mid).catch(() => {});
+        whatsappMediaService.syncContactAvatar({ phone: ph }, token, mid, lead.venueId).catch(() => { });
       }
     });
   }, [lead.id]);
@@ -977,11 +1077,11 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
 
   // Gerentes e Masters de unidades possuem liberdade de gestão para alterar/atribuir Closer manualmente
   const isManagerOrMaster = Boolean(
-    effectiveRole === 'master' || 
-    (effectiveRole === 'admin' && effectiveSectors.includes('gerencia')) || 
+    effectiveRole === 'master' ||
+    (effectiveRole === 'admin' && effectiveSectors.includes('gerencia')) ||
     effectiveRole === 'gerencia' ||
     (effectiveUser as any)?.role === 'gerente' ||
-    (effectiveUser as any)?.department === 'gerencia' || 
+    (effectiveUser as any)?.department === 'gerencia' ||
     (effectiveUser as any)?.department === 'diretoria' ||
     effectiveSectors.includes('gerencia') ||
     effectiveSectors.includes('diretoria') ||
@@ -1079,7 +1179,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
       backgroundColor: 'rgba(239, 68, 68, 0.08)',
       boxShadow: '0 0 0 2px rgba(239, 68, 68, 0.25)',
       padding: '2px 6px',
-      transition: 'all 0.2s ease',
+      transition: 'background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease, transform 0.2s ease',
     };
   };
 
@@ -1124,7 +1224,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
   const sdrCollab = lead.sdrId ? collaborators.find(c => c.id === lead.sdrId) : undefined;
 
   const canAccessPostSale = effectiveUser?.role === 'master' || effectiveUser?.role === 'admin' || effectiveUser?.role === 'pos_venda' || (effectiveUser as any)?.sectors?.includes('pos_venda');
-  
+
   const commercialCollaborators = useMemo(() => {
     return collaborators.filter(c => {
       if (!c.active) return false;
@@ -1246,8 +1346,8 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
     const leadCreatedTime = new Date(lead.createdAt || (lead as any).created_at || lead.updatedAt || Date.now()).getTime();
 
     // 1. Compromissos vinculados (Visita e Degustação)
-    const relatedAppointments = (appointments || []).filter(a => 
-      a.leadId === lead.id || 
+    const relatedAppointments = (appointments || []).filter(a =>
+      a.leadId === lead.id ||
       (a.leadName && a.leadName.toLowerCase() === lead.name.toLowerCase()) ||
       Boolean(lead.phone && (a as any).phone && isPhoneMatch((a as any).phone, lead.phone)) ||
       Boolean(lead.phone && (a as any).leadPhone && isPhoneMatch((a as any).leadPhone, lead.phone))
@@ -1255,8 +1355,8 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
 
     // Visita Comercial Oficial
     const visitAppointment = relatedAppointments.find(a => (a as any).category === 'visit' || (a as any).type === 'visit');
-    const visitTask = (lead.activities || []).find(a => 
-      (a as any).customProperties?.commitmentType === 'visit' || 
+    const visitTask = (lead.activities || []).find(a =>
+      (a as any).customProperties?.commitmentType === 'visit' ||
       a.title?.toLowerCase().includes('visita agendada') ||
       a.text?.toLowerCase().includes('visita comercial')
     );
@@ -1267,8 +1367,8 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
 
     // Degustação Gastronômica Oficial
     const tastingAppointment = relatedAppointments.find(a => (a as any).category === 'tasting' || (a as any).type === 'tasting');
-    const tastingTask = (lead.activities || []).find(a => 
-      (a as any).customProperties?.commitmentType === 'tasting' || 
+    const tastingTask = (lead.activities || []).find(a =>
+      (a as any).customProperties?.commitmentType === 'tasting' ||
       a.title?.toLowerCase().includes('degustação agendada') ||
       a.text?.toLowerCase().includes('degustação')
     );
@@ -1280,7 +1380,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
     // Fechamento Comercial (Venda)
     const isWon = lead.stage === 'contract_signed' || Boolean(lead.isClient) || Boolean((lead as any).status === 'won') || Boolean((lead as any).isWon);
     const isLost = lead.stage === 'lost' || Boolean((lead as any).status === 'lost') || Boolean((lead as any).isLost);
-    const wonActivity = (lead.activities || []).find(a => 
+    const wonActivity = (lead.activities || []).find(a =>
       a.type === 'status_change' && (a.text?.toLowerCase().includes('ganho') || a.title?.toLowerCase().includes('venda'))
     );
     const wonTimestamp = isWon ? (wonActivity ? new Date(wonActivity.timestamp).getTime() : new Date(lead.updatedAt || Date.now()).getTime()) : null;
@@ -1303,8 +1403,8 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
       const remMinutes = totalMinutes % 60;
 
       if (days >= 1) {
-        return remHours > 0 
-          ? `${days} ${days === 1 ? 'dia' : 'dias'} e ${remHours}h` 
+        return remHours > 0
+          ? `${days} ${days === 1 ? 'dia' : 'dias'} e ${remHours}h`
           : `${days} ${days === 1 ? 'dia' : 'dias'}`;
       }
       if (totalHours >= 1) {
@@ -1360,8 +1460,8 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
           }
         }
 
-        const resolvedFunnelName = cur.metadata?.funnelName || 
-          (cur.metadata?.funnelId && (funnels || []).find(f => f.id === cur.metadata?.funnelId)?.name) || 
+        const resolvedFunnelName = cur.metadata?.funnelName ||
+          (cur.metadata?.funnelId && (funnels || []).find(f => f.id === cur.metadata?.funnelId)?.name) ||
           targetFunnel?.name || 'Funil Comercial';
 
         stageItems.push({
@@ -1518,13 +1618,13 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
   // ICP / MQL Questions específicas vinculadas a este Funil + Casa de Festas (Unidade)
   const venueMqlQuestions = useMemo(() => {
     if (!mqlQuestions || mqlQuestions.length === 0) return [];
-    
+
     // Pergunta deve estar vinculada à casa deste lead (ou all) E ao funil deste lead (ou all)
     return mqlQuestions.filter(q => {
       // Funil sem MQL vinculado = sem MQL (nem barra, nem aba): o funil do lead precisa estar no vinculo do formato
       const matchesFunnel = !!lead.funnelId && (q.funnelId === lead.funnelId || !!q.funnelIds?.includes(lead.funnelId));
       const matchesVenue = (q.venueId && (q.venueId === lead.venueId || (q.venueId === 'all' && (!q.venueIds || q.venueIds.length === 0)))) ||
-                           (q.venueIds && q.venueIds.length > 0 && q.venueIds.includes(lead.venueId));
+        (q.venueIds && q.venueIds.length > 0 && q.venueIds.includes(lead.venueId));
       return matchesFunnel && matchesVenue;
     });
   }, [mqlQuestions, lead.funnelId, lead.venueId]);
@@ -1708,10 +1808,23 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
 
     const trimmedPhone = sanitizeBrazilianPhone(newContactPhone);
     if (trimmedPhone) {
-      const conflict = (leads || []).find(l => l.id !== lead.id && (
+      const holdsPhone = (l: Lead) => l.id !== lead.id && (
         (l.phone && isPhoneMatch(l.phone, trimmedPhone)) ||
         (l.contacts || []).some(c => c.phone && isPhoneMatch(c.phone, trimmedPhone))
-      ));
+      );
+      // O mesmo contato pode ser lead em vários funis: só é conflito dentro do MESMO funil.
+      const conflict = (leads || []).find(l => holdsPhone(l) && l.funnelId === lead.funnelId);
+      if (!conflict) {
+        // Só unidades que compartilham Contatos com a deste lead (unidade isolada não revela que o contato existe)
+        const contactSharedVenueIds = lead.venueId ? expandSharedVenueIds(venueShareMembership, [lead.venueId], 'contacts') : [];
+        const otherFunnelNames = Array.from(new Set((leads || [])
+          .filter(l => holdsPhone(l) && l.funnelId !== lead.funnelId && Boolean(l.venueId) && contactSharedVenueIds.includes(l.venueId as string))
+          .map(l => funnels.find(f => f.id === l.funnelId)?.name)
+          .filter(Boolean)));
+        if (otherFunnelNames.length > 0) {
+          toast.info(`Este telefone também está em: ${otherFunnelNames.join(', ')}.`);
+        }
+      }
 
       if (conflict) {
         setDuplicateConflict({
@@ -1864,7 +1977,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
       authorAvatarUrl: authorAvatar,
     };
 
-    handleUpdate({ 
+    handleUpdate({
       contacts: (lead.contacts || []).filter(c => c.id !== contactId),
       activities: [...(lead.activities || []), removeActivity],
     });
@@ -1928,7 +2041,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
               <DateField
                 value={currentValue}
                 onClick={(e) => {
-                  try { (e.target as any).showPicker?.(); } catch {}
+                  try { (e.target as any).showPicker?.(); } catch { }
                 }}
                 onChange={(e) => {
                   const updatedCustom = { ...(lead.customFieldValues || {}), [field.id]: e.target.value };
@@ -2156,7 +2269,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
     outline: 'none',
     boxSizing: 'border-box',
     fontFamily: "'Plus Jakarta Sans', sans-serif",
-    transition: 'all 0.15s ease',
+    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
   };
 
 
@@ -2171,7 +2284,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
       fontFamily: "'Plus Jakarta Sans', sans-serif",
       overflow: 'hidden',
     }}>
-      
+
       {/* ── 1. CABEÇALHO DARK & F5 SYSTEM CIANO (COM ESPAÇAMENTO REFINADO) ──────── */}
       <div style={{
         padding: '12px 14px 10px',
@@ -2254,7 +2367,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                     border: '1px solid rgba(245, 158, 11, 0.40)',
                     color: '#F59E0B',
                     cursor: 'pointer',
-                    transition: 'all 0.15s ease',
+                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                   }}
                   onMouseEnter={(e) => { e.currentTarget.style.filter = 'brightness(1.15)'; }}
                   onMouseLeave={(e) => { e.currentTarget.style.filter = 'none'; }}
@@ -2332,7 +2445,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                     color: '#ffffff',
                     cursor: 'pointer',
                     boxShadow: '0 1px 4px rgba(16, 185, 129, 0.3)',
-                    transition: 'all 0.15s ease',
+                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                   }}
                   onMouseEnter={(e) => { e.currentTarget.style.background = '#059669'; }}
                   onMouseLeave={(e) => { e.currentTarget.style.background = '#10B981'; }}
@@ -2360,7 +2473,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  transition: 'all 0.15s ease',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                 }}
               >
                 <MoreVertical size={14} />
@@ -2393,43 +2506,69 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                       Ações Rápidas
                     </div>
                     {(() => {
-                      const hasActiveContracts = lead.stage === 'contract_signed' || Boolean(lead.isClient);
+                      const blocked = lead.stage === 'contract_signed' || Boolean(lead.isClient) || !extraRoleEligibility.eligible;
+                      const blockReason = !extraRoleEligibility.eligible
+                        ? (extraRoleEligibility.reason || 'Possui contrato ou proposta ativa')
+                        : 'Possui contrato ganho vinculado';
+                      const itemStyle: React.CSSProperties = {
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        padding: '8px 10px',
+                        borderRadius: '6px',
+                        border: 'none',
+                        background: 'transparent',
+                        color: blocked ? 'var(--adm-text-muted, #64748B)' : 'var(--adm-text-title, #FFFFFF)',
+                        opacity: blocked ? 0.5 : 1,
+                        cursor: blocked ? 'not-allowed' : 'pointer',
+                        textAlign: 'left',
+                        fontSize: '0.78rem',
+                        fontWeight: 600,
+                        transition: 'background 0.15s ease',
+                      };
                       return (
-                        <button
-                          type="button"
-                          disabled={hasActiveContracts}
-                          onClick={() => {
-                            setIsQuickMenuOpen(false);
-                            if (!hasActiveContracts) setIsConvertToSupplierOpen(true);
-                          }}
-                          title={hasActiveContracts ? 'Bloqueado: este lead possui contrato ganho/ativo vinculado' : 'Transformar em fornecedor'}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '8px',
-                            padding: '8px 10px',
-                            borderRadius: '6px',
-                            border: 'none',
-                            background: 'transparent',
-                            color: hasActiveContracts ? 'var(--adm-text-muted, #64748B)' : 'var(--adm-text-title, #FFFFFF)',
-                            opacity: hasActiveContracts ? 0.5 : 1,
-                            cursor: hasActiveContracts ? 'not-allowed' : 'pointer',
-                            textAlign: 'left',
-                            fontSize: '0.78rem',
-                            fontWeight: 600,
-                            transition: 'background 0.15s ease',
-                          }}
-                          onMouseEnter={e => { if (!hasActiveContracts) e.currentTarget.style.background = 'rgba(255, 255, 255, 0.08)'; }}
-                          onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}
-                        >
-                          <Truck size={14} color={hasActiveContracts ? 'var(--adm-text-muted)' : '#06B6D4'} />
-                          <div style={{ display: 'flex', flexDirection: 'column' }}>
-                            <span>Transformar em Fornecedor</span>
-                            <span style={{ fontSize: '0.64rem', color: 'var(--adm-text-muted, #94A3B8)', fontWeight: 400 }}>
-                              {hasActiveContracts ? 'Possui contrato ganho vinculado' : 'Move para fornecedores e remove de leads'}
-                            </span>
-                          </div>
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            disabled={blocked}
+                            onClick={() => {
+                              setIsQuickMenuOpen(false);
+                              if (!blocked) setIsConvertToSupplierOpen(true);
+                            }}
+                            title={blocked ? blockReason : 'Transformar em fornecedor'}
+                            style={itemStyle}
+                            onMouseEnter={e => { if (!blocked) e.currentTarget.style.background = 'rgba(255, 255, 255, 0.08)'; }}
+                            onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}
+                          >
+                            <Truck size={14} color={blocked ? 'var(--adm-text-muted)' : '#06B6D4'} />
+                            <div style={{ display: 'flex', flexDirection: 'column' }}>
+                              <span>Transformar em Fornecedor</span>
+                              <span style={{ fontSize: '0.64rem', color: 'var(--adm-text-muted, #94A3B8)', fontWeight: 400 }}>
+                                {blocked ? blockReason : 'Apaga cards de funil e move para Fornecedores'}
+                              </span>
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={blocked}
+                            onClick={() => {
+                              setIsQuickMenuOpen(false);
+                              if (!blocked) void handleConvertToCollaborator();
+                            }}
+                            title={blocked ? blockReason : 'Transformar em colaborador'}
+                            style={itemStyle}
+                            onMouseEnter={e => { if (!blocked) e.currentTarget.style.background = 'rgba(255, 255, 255, 0.08)'; }}
+                            onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}
+                          >
+                            <UserCheck size={14} color={blocked ? 'var(--adm-text-muted)' : '#8B5CF6'} />
+                            <div style={{ display: 'flex', flexDirection: 'column' }}>
+                              <span>Transformar em Colaborador</span>
+                              <span style={{ fontSize: '0.64rem', color: 'var(--adm-text-muted, #94A3B8)', fontWeight: 400 }}>
+                                {blocked ? blockReason : 'Apaga cards de funil e move para Colaboradores'}
+                              </span>
+                            </div>
+                          </button>
+                        </>
                       );
                     })()}
                   </div>
@@ -2453,7 +2592,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  transition: 'all 0.15s ease',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                 }}
                 onMouseEnter={(e) => {
                   e.currentTarget.style.background = 'rgba(239, 68, 68, 0.2)';
@@ -2496,7 +2635,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        transition: 'all 0.15s ease',
+                        transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                       }}
                     >
                       <Archive size={13} />
@@ -2519,7 +2658,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        transition: 'all 0.15s ease',
+                        transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                       }}
                     >
                       <Trash2 size={13} />
@@ -2542,7 +2681,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      transition: 'all 0.15s ease',
+                      transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                     }}
                   >
                     {isCollapsed ? <ChevronRight size={14} /> : <ChevronLeft size={14} />}
@@ -2730,7 +2869,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
               fontSize: '0.74rem',
               fontWeight: 800,
               color: currentStageConfig.color,
-              transition: 'all 0.15s ease',
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               userSelect: 'none',
             }}
           >
@@ -2741,14 +2880,14 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
               </span>
             </div>
             {!readOnly && (
-              <ChevronDown 
-                size={14} 
-                style={{ 
-                  transform: isStageDropdownOpen ? 'rotate(180deg)' : 'rotate(0deg)', 
+              <ChevronDown
+                size={14}
+                style={{
+                  transform: isStageDropdownOpen ? 'rotate(180deg)' : 'rotate(0deg)',
                   transition: 'transform 0.15s ease',
                   flexShrink: 0,
                   opacity: 0.85,
-                }} 
+                }}
               />
             )}
           </div>
@@ -2780,7 +2919,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                     background: isCurrentLost && isLost ? '#EF4444' : isFilled ? color : 'rgba(255,255,255,0.15)',
                     cursor: readOnly || isBlockedEntry ? 'not-allowed' : 'pointer',
                     opacity: isBlockedEntry ? 0.35 : 1,
-                    transition: 'all 0.15s ease',
+                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                   }}
                   onMouseEnter={(e) => {
                     if (!readOnly && !isBlockedEntry) {
@@ -2797,7 +2936,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
 
           {/* Stage Dropdown Menu */}
           {isStageDropdownOpen && (
-            <div 
+            <div
               data-inspector-dropdown="stage-menu"
               onMouseDown={(e) => e.stopPropagation()}
               style={{
@@ -2903,7 +3042,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                       background: isSelected ? `${color}25` : 'transparent',
                       textTransform: 'uppercase',
                       textAlign: 'left',
-                      transition: 'all 0.12s ease',
+                      transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
                       width: '100%',
                       userSelect: 'none',
                     }}
@@ -2998,7 +3137,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                             cursor: 'pointer',
                             fontSize: '0.74rem',
                             fontWeight: 700,
-                            transition: 'all 0.15s ease',
+                            transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                             width: '100%',
                             userSelect: 'none',
                           }}
@@ -3090,7 +3229,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                                     fontWeight: 700,
                                     textTransform: 'uppercase',
                                     textAlign: 'left',
-                                    transition: 'all 0.12s ease',
+                                    transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
                                     width: '100%',
                                     userSelect: 'none',
                                   }}
@@ -3157,7 +3296,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
               gap: '5px',
               flexShrink: 0,
               cursor: canChangeLeadVenue(currentUser) ? 'pointer' : 'default',
-              transition: 'all 0.15s ease',
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
             }}
             title={
               canChangeLeadVenue(currentUser)
@@ -3197,10 +3336,10 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
               fontSize: '0.68rem',
               fontWeight: 800,
               background: isReferralLead
-                ? 'rgba(212, 175, 55, 0.18)' 
+                ? 'rgba(212, 175, 55, 0.18)'
                 : 'rgba(16, 185, 129, 0.18)',
               color: isReferralLead
-                ? '#D4AF37' 
+                ? '#D4AF37'
                 : '#10B981',
               border: `1px solid ${isReferralLead ? 'rgba(212, 175, 55, 0.45)' : 'rgba(16, 185, 129, 0.45)'}`,
               padding: '2px 8px',
@@ -3212,7 +3351,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
             title="Origem do lead (fixa)"
           >
             {isReferralLead
-              ? 'Indicação' 
+              ? 'Indicação'
               : (originTag || 'Origem')}
           </span>
 
@@ -3270,7 +3409,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '3px',
-                  transition: 'all 0.15s ease',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                 }}
               >
                 <Plus size={10} /> Tag
@@ -3426,7 +3565,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 display: 'flex',
                 alignItems: 'center',
                 gap: '4px',
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
             >
               <FileText size={12} color={activeTab === 'principal' ? '#14A9D7' : 'rgba(255,255,255,0.6)'} />
@@ -3448,7 +3587,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 display: 'flex',
                 alignItems: 'center',
                 gap: '4px',
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
             >
               <Shield size={12} color={activeTab === 'comercial' ? '#14A9D7' : 'rgba(255,255,255,0.6)'} />
@@ -3472,7 +3611,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 display: 'flex',
                 alignItems: 'center',
                 gap: '4px',
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
             >
               <FileText size={12} color={activeTab === 'principal' ? '#14A9D7' : 'rgba(255,255,255,0.6)'} />
@@ -3496,7 +3635,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                   display: 'flex',
                   alignItems: 'center',
                   gap: '4px',
-                  transition: 'all 0.15s ease',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                 }}
               >
                 <IcpTargetUserIcon size={13} color={activeTab === 'mql' ? '#14A9D7' : 'rgba(255,255,255,0.6)'} />
@@ -3529,7 +3668,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 display: 'flex',
                 alignItems: 'center',
                 gap: '4px',
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
             >
               <Globe size={12} color={activeTab === 'origem' ? '#14A9D7' : 'rgba(255,255,255,0.6)'} />
@@ -3551,7 +3690,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 display: 'flex',
                 alignItems: 'center',
                 gap: '4px',
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
             >
               <Route size={12} color={activeTab === 'jornada' ? '#14A9D7' : 'rgba(255,255,255,0.6)'} />
@@ -3566,6 +3705,30 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 }} />
               )}
             </button>
+
+            {(payerInfo?.contract || (lead.tags || []).some(t => /contratante|cliente c\/ contrato/i.test(t))) && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('contratante')}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  borderBottom: activeTab === 'contratante' ? '2px solid #10B981' : '2px solid transparent',
+                  padding: '3px 8px',
+                  color: activeTab === 'contratante' ? '#FFFFFF' : 'rgba(255,255,255,0.72)',
+                  fontSize: '0.70rem',
+                  fontWeight: activeTab === 'contratante' ? 800 : 600,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
+                }}
+              >
+                <FileText size={12} color={activeTab === 'contratante' ? '#10B981' : '#34D399'} />
+                <span>Contratante Pagante</span>
+              </button>
+            )}
 
           </div>
         )}
@@ -3585,11 +3748,11 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
           <div style={{
             padding: '6px 10px',
             marginTop: '4px',
-            background: isOutcomeUnlocked 
-              ? 'rgba(245, 158, 11, 0.15)' 
-              : lead.stage === 'contract_signed' 
-              ? 'rgba(16, 185, 129, 0.15)' 
-              : 'rgba(239, 68, 68, 0.15)',
+            background: isOutcomeUnlocked
+              ? 'rgba(245, 158, 11, 0.15)'
+              : lead.stage === 'contract_signed'
+                ? 'rgba(16, 185, 129, 0.15)'
+                : 'rgba(239, 68, 68, 0.15)',
             border: `1px solid ${isOutcomeUnlocked ? 'rgba(245, 158, 11, 0.35)' : lead.stage === 'contract_signed' ? 'rgba(16, 185, 129, 0.35)' : 'rgba(239, 68, 68, 0.35)'}`,
             borderRadius: '6px',
             display: 'flex',
@@ -3604,12 +3767,12 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
               ) : (
                 <Lock size={13} color={lead.stage === 'contract_signed' ? '#10B981' : '#EF4444'} />
               )}
-              <span style={{ 
-                fontWeight: 700, 
-                color: isOutcomeUnlocked ? '#F59E0B' : lead.stage === 'contract_signed' ? '#10B981' : '#EF4444' 
+              <span style={{
+                fontWeight: 700,
+                color: isOutcomeUnlocked ? '#F59E0B' : lead.stage === 'contract_signed' ? '#10B981' : '#EF4444'
               }}>
-                {isOutcomeUnlocked 
-                  ? 'Edição Desbloqueada nesta sessão' 
+                {isOutcomeUnlocked
+                  ? 'Edição Desbloqueada nesta sessão'
                   : `Lead ${lead.stage === 'contract_signed' ? 'Ganho' : 'Perdido'} (Edição Bloqueada)`}
               </span>
             </div>
@@ -4455,7 +4618,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                               handleUpdate({ hasCreditCard: opt.val });
                               setContactCreditCard(opt.val === undefined ? null : opt.val);
                               if (lead.phone && creditCardMasterId) {
-                                void contactService.setHasCreditCard(creditCardMasterId, lead.phone, opt.val === undefined ? null : opt.val);
+                                void contactService.setHasCreditCard(creditCardMasterId, lead.phone, opt.val === undefined ? null : opt.val, lead.venueId);
                               }
                               setIsCreditCardDropdownOpen(false);
                             }}
@@ -4513,7 +4676,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                       fontWeight: 700,
                       color: lead.eventType ? 'var(--adm-text-title)' : 'var(--adm-text-muted)',
                     }}>
-                      {lead.eventType || 'Sem marcação'}
+                      {formatEventType(lead.eventType, 'Sem marcação')}
                     </span>
                     {!readOnly && <ChevronDown size={12} color="var(--adm-text-muted)" />}
                   </div>
@@ -5027,7 +5190,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                           fontWeight: 700,
                           cursor: 'pointer',
                           whiteSpace: 'nowrap',
-                          transition: 'all 0.15s ease',
+                          transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                         }}
                         onMouseEnter={(e) => { e.currentTarget.style.borderColor = 'var(--adm-accent)'; }}
                         onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'var(--adm-border)'; }}
@@ -5125,7 +5288,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                           fontSize: '0.64rem',
                           fontWeight: 700,
                           flexShrink: 0,
-                          transition: 'all 0.15s ease',
+                          transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                         }}
                       >
                         <Send size={10} color={selectedRecipientPhone === lead.phone ? '#10B981' : 'var(--adm-text-muted)'} />
@@ -5146,7 +5309,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                         <DateField
                           value={draftBirthday}
                           disabled={effectiveReadOnly}
-                          onClick={(e) => { try { (e.target as any).showPicker?.(); } catch {} }}
+                          onClick={(e) => { try { (e.target as any).showPicker?.(); } catch { } }}
                           onChange={(e) => {
                             setDraftBirthday(e.target.value);
                             handleUpdate({ birthday: e.target.value, debutanteBirthDate: e.target.value });
@@ -5168,7 +5331,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                         <DateField
                           value={lead.eventDate || lead.partyDate || ''}
                           disabled={effectiveReadOnly}
-                          onClick={(e) => { try { (e.target as any).showPicker?.(); } catch {} }}
+                          onClick={(e) => { try { (e.target as any).showPicker?.(); } catch { } }}
                           onChange={(e) => handleUpdate({ eventDate: e.target.value, partyDate: e.target.value })}
                           style={{
                             ...seamlessInputStyle,
@@ -5297,90 +5460,90 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                       (!draftNeighborhood && !showNeighborhoodField && !isFieldMissing('neighborhood')) ||
                       (!draftAddress && !showAddressField && !isFieldMissing('address'))
                     ) && (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', paddingTop: '6px', marginTop: '2px', borderTop: '1px dashed var(--adm-border)' }}>
-                        <span style={{ fontSize: '0.68rem', color: 'var(--adm-text-muted)', fontWeight: 700 }}>+ Dado adicional:</span>
-                        {!draftEmail && !showEmailField && !isFieldMissing('email') && (
-                          <button
-                            type="button"
-                            onClick={() => setShowEmailField(true)}
-                            style={{
-                              background: 'var(--adm-bg-input)',
-                              border: '1px solid var(--adm-border)',
-                              borderRadius: '6px',
-                              padding: '2px 8px',
-                              fontSize: '0.68rem',
-                              color: 'var(--adm-text-title)',
-                              cursor: 'pointer',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '3px',
-                            }}
-                          >
-                            <Plus size={10} /> E-mail
-                          </button>
-                        )}
-                        {!draftCpf && !showCpfField && !isFieldMissing('cpf') && (
-                          <button
-                            type="button"
-                            onClick={() => setShowCpfField(true)}
-                            style={{
-                              background: 'var(--adm-bg-input)',
-                              border: '1px solid var(--adm-border)',
-                              borderRadius: '6px',
-                              padding: '2px 8px',
-                              fontSize: '0.68rem',
-                              color: 'var(--adm-text-title)',
-                              cursor: 'pointer',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '3px',
-                            }}
-                          >
-                            <Plus size={10} /> CPF
-                          </button>
-                        )}
-                        {!draftNeighborhood && !showNeighborhoodField && !isFieldMissing('neighborhood') && (
-                          <button
-                            type="button"
-                            onClick={() => setShowNeighborhoodField(true)}
-                            style={{
-                              background: 'var(--adm-bg-input)',
-                              border: '1px solid var(--adm-border)',
-                              borderRadius: '6px',
-                              padding: '2px 8px',
-                              fontSize: '0.68rem',
-                              color: 'var(--adm-text-title)',
-                              cursor: 'pointer',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '3px',
-                            }}
-                          >
-                            <Plus size={10} /> Bairro
-                          </button>
-                        )}
-                        {!draftAddress && !showAddressField && !isFieldMissing('address') && (
-                          <button
-                            type="button"
-                            onClick={() => setShowAddressField(true)}
-                            style={{
-                              background: 'var(--adm-bg-input)',
-                              border: '1px solid var(--adm-border)',
-                              borderRadius: '6px',
-                              padding: '2px 8px',
-                              fontSize: '0.68rem',
-                              color: 'var(--adm-text-title)',
-                              cursor: 'pointer',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '3px',
-                            }}
-                          >
-                            <Plus size={10} /> Endereço
-                          </button>
-                        )}
-                      </div>
-                    )}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', paddingTop: '6px', marginTop: '2px', borderTop: '1px dashed var(--adm-border)' }}>
+                          <span style={{ fontSize: '0.68rem', color: 'var(--adm-text-muted)', fontWeight: 700 }}>+ Dado adicional:</span>
+                          {!draftEmail && !showEmailField && !isFieldMissing('email') && (
+                            <button
+                              type="button"
+                              onClick={() => setShowEmailField(true)}
+                              style={{
+                                background: 'var(--adm-bg-input)',
+                                border: '1px solid var(--adm-border)',
+                                borderRadius: '6px',
+                                padding: '2px 8px',
+                                fontSize: '0.68rem',
+                                color: 'var(--adm-text-title)',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '3px',
+                              }}
+                            >
+                              <Plus size={10} /> E-mail
+                            </button>
+                          )}
+                          {!draftCpf && !showCpfField && !isFieldMissing('cpf') && (
+                            <button
+                              type="button"
+                              onClick={() => setShowCpfField(true)}
+                              style={{
+                                background: 'var(--adm-bg-input)',
+                                border: '1px solid var(--adm-border)',
+                                borderRadius: '6px',
+                                padding: '2px 8px',
+                                fontSize: '0.68rem',
+                                color: 'var(--adm-text-title)',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '3px',
+                              }}
+                            >
+                              <Plus size={10} /> CPF
+                            </button>
+                          )}
+                          {!draftNeighborhood && !showNeighborhoodField && !isFieldMissing('neighborhood') && (
+                            <button
+                              type="button"
+                              onClick={() => setShowNeighborhoodField(true)}
+                              style={{
+                                background: 'var(--adm-bg-input)',
+                                border: '1px solid var(--adm-border)',
+                                borderRadius: '6px',
+                                padding: '2px 8px',
+                                fontSize: '0.68rem',
+                                color: 'var(--adm-text-title)',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '3px',
+                              }}
+                            >
+                              <Plus size={10} /> Bairro
+                            </button>
+                          )}
+                          {!draftAddress && !showAddressField && !isFieldMissing('address') && (
+                            <button
+                              type="button"
+                              onClick={() => setShowAddressField(true)}
+                              style={{
+                                background: 'var(--adm-bg-input)',
+                                border: '1px solid var(--adm-border)',
+                                borderRadius: '6px',
+                                padding: '2px 8px',
+                                fontSize: '0.68rem',
+                                color: 'var(--adm-text-title)',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '3px',
+                              }}
+                            >
+                              <Plus size={10} /> Endereço
+                            </button>
+                          )}
+                        </div>
+                      )}
                   </>
                 )}
               </div>
@@ -5429,7 +5592,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                       justifyContent: 'center',
                       cursor: 'pointer',
                       boxShadow: '0 2px 6px rgba(0,0,0,0.1)',
-                      transition: 'all 0.2s ease',
+                      transition: 'background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease, transform 0.2s ease',
                     }}
                     onMouseEnter={(e) => {
                       e.currentTarget.style.background = 'var(--adm-accent)';
@@ -5601,7 +5764,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                           <DateField
                             value={newContactBirthday}
                             onChange={(e) => setNewContactBirthday(e.target.value)}
-                            onClick={(e) => { try { (e.target as any).showPicker?.(); } catch {} }}
+                            onClick={(e) => { try { (e.target as any).showPicker?.(); } catch { } }}
                             style={{
                               width: '100%',
                               boxSizing: 'border-box',
@@ -5622,7 +5785,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                           <DateField
                             value={newContactEventDate}
                             onChange={(e) => setNewContactEventDate(e.target.value)}
-                            onClick={(e) => { try { (e.target as any).showPicker?.(); } catch {} }}
+                            onClick={(e) => { try { (e.target as any).showPicker?.(); } catch { } }}
                             style={{
                               width: '100%',
                               boxSizing: 'border-box',
@@ -5736,17 +5899,131 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
               {renderCustomFieldsForSection('contact')}
             </div>
 
-            {/* ── PROPOSTAS DO LEAD (ativo documental; ao evoluir vira contrato) ── */}
-            <LeadProposalsSection lead={{ id: lead.id, name: lead.name, phone: lead.phone, venueId: (lead as any).venueId, contactId: (lead as any).contactId || (lead as any).contact_id }} />
+            {/* ── SUBSEÇÃO: CONTRATANTE PAGANTE (quando vinculado a contrato na rede) ── */}
+            {payerInfo?.contract && (
+              <div style={{
+                background: 'rgba(16, 185, 129, 0.08)',
+                border: '1px solid rgba(16, 185, 129, 0.30)',
+                borderRadius: '10px',
+                padding: '10px 12px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '6px',
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                  <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#10B981', textTransform: 'uppercase', letterSpacing: '0.4px', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                    <FileText size={13} /> Contratante Pagante
+                  </span>
+                  {payerInfo.kinship && (
+                    <span style={{ fontSize: '0.66rem', fontWeight: 700, padding: '2px 7px', borderRadius: '999px', background: 'rgba(16,185,129,0.16)', color: '#10B981' }}>
+                      {payerInfo.kinship}
+                    </span>
+                  )}
+                </div>
+                <div style={{ fontSize: '0.80rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>
+                  {payerInfo.contract.contractCode || 'Contrato'} · {payerInfo.contract.contractTitle || payerInfo.contract.title}
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    onClick={() => setIsContractPreviewOpen(true)}
+                    style={{ padding: '4px 10px', borderRadius: '6px', border: '1px solid rgba(16,185,129,0.4)', background: 'rgba(16,185,129,0.14)', color: '#10B981', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer' }}
+                  >
+                    Ver preview do contrato
+                  </button>
+                  {payerInfo.contact?.id && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        try { localStorage.setItem('f5_selected_contact_id', payerInfo.contact.id); } catch { }
+                        window.dispatchEvent(new CustomEvent('admin_switch_tab', { detail: { tab: 'contacts', contactId: payerInfo.contact.id } }));
+                      }}
+                      style={{ padding: '4px 10px', borderRadius: '6px', border: '1px solid var(--adm-border)', background: 'transparent', color: 'var(--adm-text-body)', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      Abrir em Contatos
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
 
-            {/* ── SEÇÃO 3: COMPROMISSOS COMERCIAIS (VISITA & DEGUSTAÇÃO) ── */}
-            <div style={{ ...sectionTitleStyle, marginTop: '6px' }}>
-              <CalendarIcon size={13} color="var(--adm-accent)" />
-              <span>Compromissos Comerciais</span>
+            {/* ── SEÇÃO 3: COMPROMISSOS COMERCIAIS (VISITA, DEGUSTAÇÃO & PROPOSTA) ── */}
+            <div style={{ ...sectionTitleStyle, marginTop: '6px', justifyContent: 'space-between', position: 'relative' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <CalendarIcon size={13} color="var(--adm-accent)" />
+                <span>Compromissos Comerciais</span>
+              </div>
+              {!effectiveReadOnly && (
+                <div style={{ position: 'relative' }}>
+                  <button
+                    type="button"
+                    onClick={() => setIsCommitmentAddOpen(prev => !prev)}
+                    title="Registrar Visita, Degustação ou Proposta"
+                    style={{
+                      width: '24px',
+                      height: '24px',
+                      borderRadius: '6px',
+                      border: '1px solid var(--adm-border)',
+                      background: 'var(--adm-bg-card)',
+                      color: 'var(--adm-accent)',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <Plus size={14} />
+                  </button>
+                  {isCommitmentAddOpen && (
+                    <div style={{
+                      position: 'absolute',
+                      right: 0,
+                      top: '28px',
+                      zIndex: 50,
+                      minWidth: '170px',
+                      background: 'var(--adm-bg-card)',
+                      border: '1px solid var(--adm-border)',
+                      borderRadius: '10px',
+                      padding: '4px',
+                      boxShadow: '0 10px 25px rgba(0,0,0,0.28)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '2px',
+                    }}>
+                      <button
+                        type="button"
+                        onClick={() => { setIsCommitmentAddOpen(false); handleRequestSchedule('visit'); }}
+                        style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '7px 10px', borderRadius: '6px', border: 'none', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer', textAlign: 'left' }}
+                      >
+                        <CalendarIcon size={13} color="#3B82F6" /> <span>Registrar Visita</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setIsCommitmentAddOpen(false); handleRequestSchedule('tasting'); }}
+                        style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '7px 10px', borderRadius: '6px', border: 'none', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer', textAlign: 'left' }}
+                      >
+                        <Utensils size={13} color="#A855F7" /> <span>Registrar Degustação</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setIsCommitmentAddOpen(false); setProposalTrigger(n => n + 1); }}
+                        style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '7px 10px', borderRadius: '6px', border: 'none', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer', textAlign: 'left' }}
+                      >
+                        <FileText size={13} color="#0284C7" /> <span>Registrar Proposta</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              {(['visit', 'tasting'] as const).map(kind => {
+              <LeadProposalsSection
+                lead={{ id: lead.id, name: lead.name, phone: lead.phone, venueId: (lead as any).venueId, contactId: (lead as any).contactId || (lead as any).contact_id }}
+                openNewSignal={proposalTrigger}
+                compactWhenEmpty={true}
+              />
+              {(['visit', 'tasting'] as const).filter(k => Boolean(k === 'visit' ? lead.visitCommitment : lead.tastingCommitment)).map(kind => {
                 const kindTheme = getAppointmentTheme(kind);
                 const commitment = kind === 'visit' ? lead.visitCommitment : lead.tastingCommitment;
                 const status = commitment?.status;
@@ -5865,11 +6142,107 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
         )}
 
         {/* ════════════════════════════════════════════════════════════════════ */}
+        {/* ABA CONTRATANTE PAGANTE                                               */}
+        {/* ════════════════════════════════════════════════════════════════════ */}
+        {activeTab === 'contratante' && (
+          <div style={{ padding: '12px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <div style={{
+              background: 'var(--adm-bg-card)',
+              border: '1px solid rgba(16, 185, 129, 0.30)',
+              borderRadius: '10px',
+              padding: '12px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '8px',
+            }}>
+              <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#10B981', textTransform: 'uppercase' }}>
+                Dados do Contratante Pagante
+              </span>
+              <div style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
+                {payerInfo?.contact?.name || lead.name}
+                {payerInfo?.kinship ? ` (${payerInfo.kinship})` : ''}
+              </div>
+              <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-body)', display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                <span><strong>Telefone:</strong> {payerInfo?.contact?.primaryPhone || lead.phone}</span>
+                {payerInfo?.contact?.email && <span><strong>E-mail:</strong> {payerInfo.contact.email}</span>}
+                {payerInfo?.contact?.cpf && <span><strong>CPF:</strong> {payerInfo.contact.cpf}</span>}
+                {payerInfo?.contact?.neighborhood && <span><strong>Bairro:</strong> {payerInfo.contact.neighborhood}</span>}
+              </div>
+              {payerInfo?.contract && (
+                <div style={{ marginTop: '6px', paddingTop: '8px', borderTop: '1px solid var(--adm-border)', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  <span style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--adm-text-muted)', textTransform: 'uppercase' }}>
+                    Contrato Fechado
+                  </span>
+                  <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>
+                    {payerInfo.contract.contractCode || 'CTR'} · {payerInfo.contract.contractTitle || payerInfo.contract.title}
+                  </span>
+                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      onClick={() => setIsContractPreviewOpen(true)}
+                      style={{ padding: '6px 12px', borderRadius: '8px', border: 'none', background: '#10B981', color: '#FFFFFF', fontSize: '0.74rem', fontWeight: 800, cursor: 'pointer' }}
+                    >
+                      Abrir Preview do Contrato
+                    </button>
+                    {payerInfo.contact?.id && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          try { localStorage.setItem('f5_selected_contact_id', payerInfo.contact.id); } catch { }
+                          window.dispatchEvent(new CustomEvent('admin_switch_tab', { detail: { tab: 'contacts', contactId: payerInfo.contact.id } }));
+                        }}
+                        style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid var(--adm-border)', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        Ir para Contatos
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {isContractPreviewOpen && payerInfo?.contract && (
+          <div
+            onClick={() => setIsContractPreviewOpen(false)}
+            style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(0,0,0,0.65)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}
+          >
+            <div
+              onClick={e => e.stopPropagation()}
+              style={{ width: '100%', maxWidth: '520px', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '14px', padding: '18px', display: 'flex', flexDirection: 'column', gap: '10px', boxShadow: '0 24px 60px rgba(0,0,0,0.4)' }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span style={{ fontSize: '0.9rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
+                  Preview do Contrato · {payerInfo.contract.contractCode || ''}
+                </span>
+                <button type="button" onClick={() => setIsContractPreviewOpen(false)} style={{ background: 'transparent', border: 'none', color: 'var(--adm-text-muted)', cursor: 'pointer', fontSize: '0.9rem', fontWeight: 800 }}>
+                  ✕
+                </button>
+              </div>
+              <div style={{ fontSize: '0.82rem', color: 'var(--adm-text-body)', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                <span><strong>Título:</strong> {payerInfo.contract.contractTitle || payerInfo.contract.title}</span>
+                {payerInfo.contract.eventDate && <span><strong>Data do Evento:</strong> {new Date(payerInfo.contract.eventDate + 'T12:00:00').toLocaleDateString('pt-BR')}</span>}
+                {payerInfo.contract.totalAmount !== undefined && (
+                  <span><strong>Valor:</strong> {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(payerInfo.contract.totalAmount || 0))}</span>
+                )}
+                {payerInfo.contract.approvalStatus && <span><strong>Status:</strong> {payerInfo.contract.approvalStatus}</span>}
+              </div>
+              {payerInfo.contract.documentUrl && (
+                <a href={payerInfo.contract.documentUrl} target="_blank" rel="noreferrer" style={{ color: '#0284C7', fontWeight: 800, fontSize: '0.8rem', textDecoration: 'none' }}>
+                  Abrir documento PDF do contrato
+                </a>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ════════════════════════════════════════════════════════════════════ */}
         {/* ABA 2: ORIGEM & RASTREAMENTO                                          */}
         {/* ════════════════════════════════════════════════════════════════════ */}
         {activeTab === 'origem' && (
           <div style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            
+
             {/* Card Principal: Tipo de Origem */}
             <div style={{
               background: 'var(--adm-bg-card)',
@@ -5889,20 +6262,20 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                   fontWeight: 600,
                   padding: '3px 8px',
                   borderRadius: '6px',
-                  background: isReferralLead 
-                    ? 'rgba(212, 175, 55, 0.15)' 
-                    : (lead.source === 'cadastro_interno' || (lead as any).createdBy) 
-                    ? 'rgba(99, 102, 241, 0.12)' 
-                    : (leadSource?.type === 'whatsapp_api' || lead.source === 'whatsapp' || lead.sourceName?.toLowerCase().includes('whatsapp') || leadSource?.name?.toLowerCase().includes('samsung'))
-                    ? 'rgba(37, 211, 102, 0.15)'
-                    : 'rgba(59, 130, 246, 0.15)',
-                  color: isReferralLead 
-                    ? '#D4AF37' 
-                    : (lead.source === 'cadastro_interno' || (lead as any).createdBy) 
-                    ? '#6366F1' 
-                    : (leadSource?.type === 'whatsapp_api' || lead.source === 'whatsapp' || lead.sourceName?.toLowerCase().includes('whatsapp') || leadSource?.name?.toLowerCase().includes('samsung'))
-                    ? '#10B981'
-                    : '#60A5FA',
+                  background: isReferralLead
+                    ? 'rgba(212, 175, 55, 0.15)'
+                    : (lead.source === 'cadastro_interno' || (lead as any).createdBy)
+                      ? 'rgba(99, 102, 241, 0.12)'
+                      : (leadSource?.type === 'whatsapp_api' || lead.source === 'whatsapp' || lead.sourceName?.toLowerCase().includes('whatsapp') || leadSource?.name?.toLowerCase().includes('samsung'))
+                        ? 'rgba(37, 211, 102, 0.15)'
+                        : 'rgba(59, 130, 246, 0.15)',
+                  color: isReferralLead
+                    ? '#D4AF37'
+                    : (lead.source === 'cadastro_interno' || (lead as any).createdBy)
+                      ? '#6366F1'
+                      : (leadSource?.type === 'whatsapp_api' || lead.source === 'whatsapp' || lead.sourceName?.toLowerCase().includes('whatsapp') || leadSource?.name?.toLowerCase().includes('samsung'))
+                        ? '#10B981'
+                        : '#60A5FA',
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '4px',
@@ -5933,12 +6306,12 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 {isReferralLead
                   ? `Lead gerado pelo programa de indicações da anfitriã ${lead.debutanteName}.`
                   : (lead.source === 'cadastro_interno' || (lead as any).createdBy)
-                  ? `Lead cadastrado manualmente no CRM${(lead as any).createdByName ? ` por ${(lead as any).createdByName}` : ''}${lead.sourceName && lead.sourceName !== 'Cadastro Manual' ? ` (Canal informado: ${lead.sourceName})` : ''}.`
-                  : (leadSource?.type === 'whatsapp_api' || lead.source === 'whatsapp' || lead.sourceName?.toLowerCase().includes('whatsapp') || leadSource?.name?.toLowerCase().includes('samsung'))
-                  ? `Lead captado através da origem rastreada "${leadSource?.name || lead.sourceName || 'WhatsApp'}" sendo canal WhatsApp.`
-                  : leadSource
-                  ? `Lead captado através da origem rastreada "${leadSource.name}".`
-                  : 'Lead inserido diretamente pela equipe ou formulário institucional.'}
+                    ? `Lead cadastrado manualmente no CRM${(lead as any).createdByName ? ` por ${(lead as any).createdByName}` : ''}${lead.sourceName && lead.sourceName !== 'Cadastro Manual' ? ` (Canal informado: ${lead.sourceName})` : ''}.`
+                    : (leadSource?.type === 'whatsapp_api' || lead.source === 'whatsapp' || lead.sourceName?.toLowerCase().includes('whatsapp') || leadSource?.name?.toLowerCase().includes('samsung'))
+                      ? `Lead captado através da origem rastreada "${leadSource?.name || lead.sourceName || 'WhatsApp'}" sendo canal WhatsApp.`
+                      : leadSource
+                        ? `Lead captado através da origem rastreada "${leadSource.name}".`
+                        : 'Lead inserido diretamente pela equipe ou formulário institucional.'}
               </div>
 
               {lastSentSource && (
@@ -6085,7 +6458,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 0', background: 'transparent', borderRadius: 0, border: 'none', borderBottom: '1px dashed var(--adm-border)' }}>
                   <span style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>Data de Entrada no Funil:</span>
                   <span style={{ fontSize: '0.80rem', fontWeight: 800, color: '#0284C7' }}>
-                    {lead.funnelEnteredAt || lead.createdAt 
+                    {lead.funnelEnteredAt || lead.createdAt
                       ? new Date(lead.funnelEnteredAt || lead.createdAt).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
                       : 'Não registrada'}
                   </span>
@@ -6248,11 +6621,11 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        window.dispatchEvent(new CustomEvent('admin_switch_tab', { 
-                          detail: { 
-                            tab: 'debutantes', 
-                            debutanteId: lead.debutanteId 
-                          } 
+                        window.dispatchEvent(new CustomEvent('admin_switch_tab', {
+                          detail: {
+                            tab: 'debutantes',
+                            debutanteId: lead.debutanteId
+                          }
                         }));
                       }}
                       title="Acessar Ficha da Debutante"
@@ -6268,7 +6641,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                         justifyContent: 'center',
                         cursor: 'pointer',
                         flexShrink: 0,
-                        transition: 'all 0.18s ease',
+                        transition: 'background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease, transform 0.18s ease',
                       }}
                       onMouseEnter={(e) => {
                         e.currentTarget.style.background = 'linear-gradient(135deg, rgba(212, 175, 55, 0.35) 0%, rgba(212, 175, 55, 0.18) 100%)';
@@ -6460,7 +6833,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px' }}>
-                
+
                 {/* 1. VISITA COMERCIAL */}
                 <div style={{
                   background: 'var(--adm-bg-card)',
@@ -6854,7 +7227,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
         {/* ════════════════════════════════════════════════════════════════════ */}
         {activeTab === 'mql' && (
           <div style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            
+
             {/* Nota do MQL: Indefinido / Ruim / Bom / Muito bom / Incrivel */}
             <div style={{
               background: 'var(--adm-bg-card)',
@@ -6983,7 +7356,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                                 alignItems: 'center',
                                 justifyContent: 'space-between',
                                 gap: '10px',
-                                transition: 'all 0.12s ease',
+                                transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
                               }}
                             >
                               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: 1 }}>

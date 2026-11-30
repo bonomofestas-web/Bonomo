@@ -52,8 +52,8 @@
   --radius-xl:        22px;
 
   /* Transitions */
-  --transition-smooth: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-  --transition-bounce: all 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+  --transition-smooth: background-color 0.25s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.25s cubic-bezier(0.4, 0, 0.2, 1), color 0.25s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.25s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.25s cubic-bezier(0.4, 0, 0.2, 1), transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-bounce: background-color 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
 
   /* Font */
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
@@ -593,6 +593,94 @@ p { margin: 0; }
     max-height: 90vh !important;
     overflow-y: auto !important;
     padding: 24px 18px 36px 18px !important;
+  }
+}
+
+/* Linha que nunca quebra: filhos não encolhem nem quebram (o texto principal usa ellipsis inline) */
+.f5-nowrap-row > * {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* Animações de entrada usadas no portal (fadeIn era referenciado sem existir) */
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* ══════════════════════════════════════════════
+   ANIMAÇÕES LEVES DO PORTAL — REGRAS (não quebrar):
+   1. Só opacidade e translate/scale (a placa de vídeo faz sozinha, sem recalcular a página).
+   2. Só na entrada, curtas (até 220ms).
+   3. NUNCA animar largura/altura/margem, nunca animar elemento com backdrop-filter (blur),
+      nunca usar `transition: all` (anima qualquer mudança de layout).
+══════════════════════════════════════════════ */
+@keyframes f5-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes f5-pop-in {
+  from { opacity: 0; translate: 0 6px; scale: 0.98; }
+  to { opacity: 1; translate: 0 0; scale: 1; }
+}
+@keyframes f5-modal-in {
+  from { opacity: 0; translate: 0 10px; scale: 0.985; }
+  to { opacity: 1; translate: 0 0; scale: 1; }
+}
+@keyframes f5-drawer-in {
+  from { opacity: 0.4; translate: 32px 0; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+.f5-fade-in { animation: f5-fade-in 0.22s ease-out; }
+.f5-pop-in { animation: f5-pop-in 0.16s cubic-bezier(0.16, 1, 0.3, 1); }
+.f5-row-hover { transition: background-color 0.15s ease; }
+.f5-avatar-edit:hover .f5-avatar-edit-btn { opacity: 1 !important; }
+.f5-row-hover:hover { background-color: var(--adm-bg-input) !important; }
+
+/* Modais: sem regra global (seletores por atributo de estilo obrigavam o navegador a re-checar
+   cada mudança de estilo da página). Modal que quiser entrada animada usa a classe .f5-modal-in. */
+.f5-modal-in { animation: f5-modal-in 0.18s cubic-bezier(0.16, 1, 0.3, 1); }
+.f5-drawer-in { animation: f5-drawer-in 0.2s cubic-bezier(0.16, 1, 0.3, 1); }
+
+/* Botões principais: resposta suave ao passar e ao clicar */
+.adm-btn-primary:active,
+.adm-btn-secondary:active {
+  scale: 0.98;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Scroll interno discreto (cards da Home, listas que ocupam a altura do card) */
+.f5-thin-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--adm-border) transparent;
+}
+.f5-thin-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.f5-thin-scroll::-webkit-scrollbar-thumb {
+  background: var(--adm-border);
+  border-radius: 999px;
+}
+
+/* Portal admin: botões e cabeçalhos de tabela nunca quebram em duas linhas */
+.adm-btn-primary,
+.adm-btn-secondary,
+body.admin-theme-dark th,
+body.admin-theme-light th {
+  white-space: nowrap;
+}
+
+/* Escala global para notebooks (ex.: MacBook 1440x900): tudo que usa rem encolhe ~6% */
+@media (max-width: 1536px) {
+  html {
+    font-size: 15px;
   }
 }
 

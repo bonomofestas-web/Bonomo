@@ -1,5 +1,7 @@
 import { uazapiService } from './uazapiService';
 import { isMessagingPaused, onMessagingPauseChange } from '../utils/messagingPause';
+import { isLidIdentifier } from '../utils/phoneFormatter';
+import { WA_LABEL, documentLabel } from '../utils/whatsappMediaLabels';
 
 export interface UazapiIncomingMessageEvent {
   instanceToken: string;
@@ -33,18 +35,8 @@ type MessageHandler = (event: UazapiIncomingMessageEvent) => void;
 type ConnectionHandler = (instanceToken: string, status: string) => void;
 type PresenceHandler = (event: UazapiPresenceEvent) => void;
 
-/**
- * Verifica se um identificador é um LID multi-dispositivo do WhatsApp (@lid ou 14-16 dígitos)
- */
-export function isLidIdentifier(id?: string): boolean {
-  if (!id) return false;
-  if (typeof id === 'string' && id.includes('@lid')) return true;
-  const digits = String(id).replace(/\D/g, '');
-  if (!digits) return false;
-  if (digits.length >= 14) return true;
-  if (digits.length >= 12 && !digits.startsWith('55')) return true;
-  return false;
-}
+// Regra única de LID: ver src/utils/phoneFormatter.ts (reexportada aqui para os módulos que já importam deste serviço)
+export { isLidIdentifier };
 
 /**
  * Extrai dados de mensagem respondida / citada (Quote / Reply) do WhatsApp
@@ -260,6 +252,8 @@ export function extractSenderName(msg: any, payload?: any): string {
   return '';
 }
 
+const MAX_SSE_FAILURES = 10;
+
 class UazapiSseManager {
   private activeStreams: Map<string, EventSource> = new Map();
   private reconnectTimers: Map<string, any> = new Map();
@@ -270,6 +264,8 @@ class UazapiSseManager {
   private isWindowListenerBound = false;
   /** Instancias que devem estar conectadas quando as mensagens nao estiverem pausadas */
   private desiredTokens: Set<string> = new Set();
+  /** Falhas seguidas sem abrir (backoff exponencial; desiste após MAX_SSE_FAILURES até voltar foco/rede) */
+  private failureCounts: Map<string, number> = new Map();
 
   constructor() {
     // Pausa geral de mensagens: fecha todos os streams ao pausar e reabre os desejados ao retomar
@@ -296,6 +292,13 @@ class UazapiSseManager {
    * Verifica a saúde de todos os streams e reconecta os que caíram
    */
   private checkStreamsHealth() {
+    // Instâncias desejadas sem stream (desistiram após falhas seguidas): nova tentativa ao voltar foco/rede
+    for (const token of this.desiredTokens) {
+      if (!this.activeStreams.has(token) && !this.reconnectTimers.has(token)) {
+        this.failureCounts.delete(token);
+        this.connect(token);
+      }
+    }
     for (const [token, stream] of this.activeStreams.entries()) {
       if (stream.readyState === EventSource.CLOSED) {
         console.log(`[UAZAPI SSE] Stream da instância ${token.substring(0, 8)}... estava fechado. Reconectando...`);
@@ -306,7 +309,8 @@ class UazapiSseManager {
   }
 
   private reconnectAll() {
-    const tokens = Array.from(this.activeStreams.keys());
+    const tokens = Array.from(new Set([...this.activeStreams.keys(), ...this.desiredTokens]));
+    this.failureCounts.clear();
     for (const token of tokens) {
       this.disconnect(token);
       this.connect(token);
@@ -349,6 +353,8 @@ class UazapiSseManager {
   connect(instanceToken: string) {
     if (!instanceToken) return;
     if (isMessagingPaused()) return; // pausa geral de mensagens: nao recebe nada
+    // Instância que saiu da lista (troca de unidade/Master ou origem removida) não reconecta
+    if (this.desiredTokens.size > 0 && !this.desiredTokens.has(instanceToken)) return;
 
     // Se já existe e está aberto, não precisa recriar
     const existingStream = this.activeStreams.get(instanceToken);
@@ -380,7 +386,8 @@ class UazapiSseManager {
       const eventSource = new EventSource(sseUrl);
 
       eventSource.onopen = () => {
-        console.log(`[UAZAPI SSE] Conectado e ativo na instância ${instanceToken.substring(0, 8)}...`);
+        this.failureCounts.delete(instanceToken);
+        console.log(`[UAZAPI SSE] Conectado e ativo na instância ***${instanceToken.slice(-4)}`);
         this.connectionListeners.forEach(fn => fn(instanceToken, 'connected'));
       };
 
@@ -395,19 +402,25 @@ class UazapiSseManager {
       };
 
       eventSource.onerror = (err) => {
-        console.warn(`[UAZAPI SSE Error on ${instanceToken.substring(0, 8)}...]:`, err);
-        
         // Fecha e remove o stream HTTP transitório local sem marcar a sessão do WhatsApp como desconectada
         try { eventSource.close(); } catch {}
         this.activeStreams.delete(instanceToken);
 
-        // Agenda reconexão automática do stream em 2.5s
+        // Backoff exponencial (2,5 s → 60 s). Após MAX_SSE_FAILURES falhas seguidas (token inválido, servidor fora)
+        // para de tentar até a aba voltar ao foco ou a rede voltar.
+        const failures = (this.failureCounts.get(instanceToken) || 0) + 1;
+        this.failureCounts.set(instanceToken, failures);
+        if (failures > MAX_SSE_FAILURES) {
+          console.warn(`[UAZAPI SSE] Instância ***${instanceToken.slice(-4)}: ${failures - 1} falhas seguidas. Nova tentativa ao voltar foco/rede.`);
+          return;
+        }
+        console.warn(`[UAZAPI SSE] Erro na instância ***${instanceToken.slice(-4)} (falha ${failures}).`, err);
         if (!this.reconnectTimers.has(instanceToken)) {
+          const delay = Math.min(2500 * 2 ** (failures - 1), 60_000);
           const timer = setTimeout(() => {
             this.reconnectTimers.delete(instanceToken);
-            console.log(`[UAZAPI SSE] Tentando reconectar stream HTTP da instância ${instanceToken.substring(0, 8)}...`);
             this.connect(instanceToken);
-          }, 2500);
+          }, delay);
           this.reconnectTimers.set(instanceToken, timer);
         }
       };
@@ -440,11 +453,11 @@ class UazapiSseManager {
     const desired = new Set(instanceTokens.filter(Boolean));
     this.desiredTokens = desired;
 
-    // Fecha as que não são mais necessárias
-    for (const [token, stream] of this.activeStreams.entries()) {
+    // Fecha as que não são mais necessárias (disconnect também cancela reconexão agendada)
+    for (const token of Array.from(new Set([...this.activeStreams.keys(), ...this.reconnectTimers.keys()]))) {
       if (!desired.has(token)) {
-        stream.close();
-        this.activeStreams.delete(token);
+        this.disconnect(token);
+        this.failureCounts.delete(token);
       }
     }
 
@@ -533,6 +546,11 @@ class UazapiSseManager {
       return;
     }
 
+    // Recibos (entregue/lido) não são mensagens novas: o status chega pelo webhook/Realtime
+    if (eventType.includes('update') || eventType.includes('receipt') || eventType === 'messages_update') {
+      return;
+    }
+
     // 3. Trata evento de mensagens em tempo real
     const isMessageEvent = 
       !eventType ||
@@ -562,7 +580,7 @@ class UazapiSseManager {
           if (this.processedMessageIds.has(msgId)) continue;
           this.processedMessageIds.add(msgId);
           // Limita cache a 1000 mensagens
-          if (this.processedMessageIds.size > 1000) {
+          if (this.processedMessageIds.size > 5000) {
             const [first] = this.processedMessageIds;
             this.processedMessageIds.delete(first);
           }
@@ -612,19 +630,19 @@ class UazapiSseManager {
         // 1. Detecta tipo da mensagem pelo type/messageType
         if (msgType.includes('image')) {
           mediaType = 'image';
-          text = msg.text || msg.caption || '📷 Foto';
+          text = msg.text || msg.caption || WA_LABEL.image;
         } else if (msgType.includes('video') || msgType.includes('ptv')) {
           mediaType = 'video';
-          text = msg.text || msg.caption || '🎥 Vídeo';
+          text = msg.text || msg.caption || WA_LABEL.video;
         } else if (msgType.includes('audio') || msgType.includes('ptt') || msgType.includes('voice')) {
           mediaType = 'audio';
-          text = '🎵 Mensagem de voz';
+          text = WA_LABEL.audio;
         } else if (msgType.includes('document')) {
           mediaType = 'document';
-          text = msg.fileName ? `📄 Documento: ${msg.fileName}` : (msg.text || '📄 Documento');
+          text = msg.fileName ? documentLabel(msg.fileName) : (msg.text || WA_LABEL.document);
         } else if (msgType.includes('sticker')) {
           mediaType = 'image';
-          text = '✨ Figurinha';
+          text = WA_LABEL.sticker;
         }
 
         // 2. Extrai de msg.text, msg.body, msg.content, msg.caption
@@ -658,28 +676,28 @@ class UazapiSseManager {
             text = m.extendedTextMessage.text;
           } else if (m.imageMessage) {
             mediaType = 'image';
-            text = m.imageMessage.caption || text || '📷 Foto';
+            text = m.imageMessage.caption || text || WA_LABEL.image;
             mediaUrl = mediaUrl || m.imageMessage.url || m.imageMessage.directPath;
           } else if (m.videoMessage) {
             mediaType = 'video';
             const isGif = m.videoMessage.gifPlayback === true;
-            text = m.videoMessage.caption || text || (isGif ? '🎬 GIF' : '🎥 Vídeo');
+            text = m.videoMessage.caption || text || (isGif ? WA_LABEL.gif : WA_LABEL.video);
             mediaUrl = mediaUrl || m.videoMessage.url || m.videoMessage.directPath;
           } else if (m.ptvMessage) {
             mediaType = 'video';
-            text = text || '🎥 Vídeo rápido';
+            text = text || WA_LABEL.videoNote;
             mediaUrl = mediaUrl || m.ptvMessage.url || m.ptvMessage.directPath;
           } else if (m.audioMessage) {
             mediaType = 'audio';
-            text = text || '🎵 Mensagem de voz';
+            text = text || WA_LABEL.audio;
             mediaUrl = mediaUrl || m.audioMessage.url || m.audioMessage.directPath;
           } else if (m.documentMessage) {
             mediaType = 'document';
-            text = m.documentMessage.fileName ? `📄 Documento: ${m.documentMessage.fileName}` : (text || '📄 Documento');
+            text = m.documentMessage.fileName ? documentLabel(m.documentMessage.fileName) : (text || WA_LABEL.document);
             mediaUrl = mediaUrl || m.documentMessage.url || m.documentMessage.directPath;
           } else if (m.stickerMessage) {
             mediaType = 'image';
-            text = text || '✨ Figurinha';
+            text = text || WA_LABEL.sticker;
             mediaUrl = mediaUrl || m.stickerMessage.url || m.stickerMessage.directPath;
           }
         }
@@ -694,16 +712,16 @@ class UazapiSseManager {
               mediaUrl = mediaUrl || foundUrl;
               if (mimetype.includes('image') || text.includes('imageMessage')) {
                 mediaType = 'image';
-                text = '📷 Foto';
+                text = WA_LABEL.image;
               } else if (mimetype.includes('video') || text.includes('videoMessage')) {
                 mediaType = 'video';
-                text = '🎥 Vídeo';
+                text = WA_LABEL.video;
               } else if (mimetype.includes('audio') || parsed.ptt || text.includes('ptt') || text.includes('audioMessage')) {
                 mediaType = 'audio';
-                text = '🎵 Mensagem de voz';
+                text = WA_LABEL.audio;
               } else if (mimetype.includes('pdf') || mimetype.includes('document') || text.includes('documentMessage')) {
                 mediaType = 'document';
-                text = '📄 Documento';
+                text = WA_LABEL.document;
               }
             }
           } catch {
@@ -713,16 +731,16 @@ class UazapiSseManager {
               const lowerText = text.toLowerCase();
               if (lowerText.includes('image') || /\.(jpg|jpeg|png|webp|gif)/i.test(mediaUrl)) {
                 mediaType = 'image';
-                text = '📷 Foto';
+                text = WA_LABEL.image;
               } else if (lowerText.includes('video') || /\.(mp4|mov|webm)/i.test(mediaUrl)) {
                 mediaType = 'video';
-                text = '🎥 Vídeo';
+                text = WA_LABEL.video;
               } else if (lowerText.includes('document') || lowerText.includes('pdf') || /\.(pdf|docx?|xlsx?)/i.test(mediaUrl)) {
                 mediaType = 'document';
-                text = '📄 Documento';
+                text = WA_LABEL.document;
               } else if (lowerText.includes('audio') || lowerText.includes('ptt') || /\.(ogg|mp3|opus|wav)/i.test(mediaUrl)) {
                 mediaType = 'audio';
-                text = '🎵 Mensagem de voz';
+                text = WA_LABEL.audio;
               }
             }
           }
@@ -730,10 +748,10 @@ class UazapiSseManager {
 
         // Garante texto padrão caso seja mídia e o texto esteja em branco
         if (!text) {
-          if (mediaType === 'audio') text = '🎵 Mensagem de voz';
-          else if (mediaType === 'image') text = '📷 Foto';
-          else if (mediaType === 'video') text = '🎥 Vídeo';
-          else if (mediaType === 'document') text = '📄 Documento';
+          if (mediaType === 'audio') text = WA_LABEL.audio;
+          else if (mediaType === 'image') text = WA_LABEL.image;
+          else if (mediaType === 'video') text = WA_LABEL.video;
+          else if (mediaType === 'document') text = WA_LABEL.document;
         }
 
         if (!text && !mediaUrl) continue;

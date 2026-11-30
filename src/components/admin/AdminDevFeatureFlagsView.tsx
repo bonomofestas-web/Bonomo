@@ -265,7 +265,7 @@ export const AdminDevFeatureFlagsView: React.FC = () => {
                 flexDirection: 'column',
                 justifyContent: 'space-between',
                 gap: '16px',
-                transition: 'all 0.2s ease',
+                transition: 'background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease, transform 0.2s ease',
               }}
             >
               <div>
@@ -414,7 +414,7 @@ export const AdminDevFeatureFlagsView: React.FC = () => {
                     alignItems: 'center',
                     justifyContent: 'center',
                     gap: '4px',
-                    transition: 'all 0.15s ease',
+                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                   }}
                   title="Liberar funcionalidade para todos"
                 >
@@ -442,7 +442,7 @@ export const AdminDevFeatureFlagsView: React.FC = () => {
                     alignItems: 'center',
                     justifyContent: 'center',
                     gap: '4px',
-                    transition: 'all 0.15s ease',
+                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                   }}
                   title="Exibir badge 'Em Breve' e tela embaçada para os usuários"
                 >
@@ -470,7 +470,7 @@ export const AdminDevFeatureFlagsView: React.FC = () => {
                     alignItems: 'center',
                     justifyContent: 'center',
                     gap: '4px',
-                    transition: 'all 0.15s ease',
+                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                   }}
                   title="Ocultar completamente do menu e do aplicativo para todos abaixo do Dev"
                 >

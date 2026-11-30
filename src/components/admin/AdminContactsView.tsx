@@ -50,6 +50,9 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
     activeVenueId,
     tasks,
     theme,
+    scopedVenueIdsFor,
+    venueShareMembership,
+    allVenues,
   } = useAdminState();
 
   const isLight = theme === 'light';
@@ -167,16 +170,24 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
   const [sortKey, setSortKey] = useState<'recent' | 'oldest' | 'az' | 'za'>('recent');
   const [createdRange, setCreatedRange] = useState<{ start: string; end: string }>({ start: '', end: '' });
   const effectiveVenue = venueFilter !== 'all' ? venueFilter : screenSearch.venueId;
-  const venueIdsFilter = effectiveVenue !== 'all' ? [effectiveVenue] : undefined;
+  // Escopo por unidade: Master vê toda a rede (inclusive contatos sem unidade); colaborador vê só as bases das
+  // suas unidades e das que o Master compartilhou com elas. Fornecedores seguem o compartilhamento `suppliers`.
+  const isNetworkViewer = Boolean(currentUser?.isDev || currentUser?.role === 'master');
+  const contactScopeVenueIds = useMemo(() => scopedVenueIdsFor('contacts'), [scopedVenueIdsFor]);
+  const supplierScopeVenueIds = useMemo(() => (isNetworkViewer ? undefined : scopedVenueIdsFor('suppliers')), [isNetworkViewer, scopedVenueIdsFor]);
+  const venueIdsFilter = effectiveVenue !== 'all'
+    ? [effectiveVenue]
+    : (isNetworkViewer ? undefined : contactScopeVenueIds);
+  const baseScope = { venueIds: isNetworkViewer ? undefined : contactScopeVenueIds, supplierVenueIds: supplierScopeVenueIds };
   const serverMode = Boolean(activeSearchTerm) || listFilter !== 'all' || effectiveVenue !== 'all' || sortKey !== 'recent' || Boolean(createdRange.start);
-  const listParams = { filter: listFilter, venueIds: venueIdsFilter, sort: sortKey, createdFrom: createdRange.start || undefined, createdTo: createdRange.end || undefined };
+  const listParams = { filter: listFilter, venueIds: venueIdsFilter, supplierVenueIds: supplierScopeVenueIds, sort: sortKey, createdFrom: createdRange.start || undefined, createdTo: createdRange.end || undefined };
   const [activeContractIds, setActiveContractIds] = useState<Set<string>>(new Set());
   const [quoteCounts, setQuoteCounts] = useState<Map<string, { total: number; pendente: number; aprovado: number }>>(new Map());
 
   const refreshTotalContacts = useCallback(async () => {
     if (!scopedMasterId) return;
-    setTotalContacts(await contactService.countContacts({ masterId: scopedMasterId }));
-  }, [scopedMasterId]);
+    setTotalContacts(await contactService.countContacts({ masterId: scopedMasterId, ...baseScope }));
+  }, [scopedMasterId, contactScopeVenueIds, supplierScopeVenueIds]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Carrega a próxima página (da lista ou da busca, sempre pelo banco)
   const loadMoreContacts = async () => {
@@ -199,6 +210,7 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
       } else {
         const next = await contactService.getContacts({
           masterId: scopedMasterId,
+          ...baseScope,
           limit: CONTACTS_PAGE_SIZE,
           offset: contacts.length,
         });
@@ -221,7 +233,7 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
     const t = setTimeout(async () => {
       const [res, total] = await Promise.all([
         contactService.getContacts({ masterId: scopedMasterId, search: activeSearchTerm, ...listParams, limit: CONTACTS_PAGE_SIZE }),
-        contactService.countContacts({ masterId: scopedMasterId, search: activeSearchTerm, filter: listFilter, venueIds: venueIdsFilter, createdFrom: listParams.createdFrom, createdTo: listParams.createdTo }),
+        contactService.countContacts({ masterId: scopedMasterId, search: activeSearchTerm, filter: listFilter, venueIds: venueIdsFilter, supplierVenueIds: supplierScopeVenueIds, createdFrom: listParams.createdFrom, createdTo: listParams.createdTo }),
       ]);
       if (cancelled) return;
       setSearchResults(res);
@@ -229,7 +241,7 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
       setSearchLoading(false);
     }, 350);
     return () => { cancelled = true; clearTimeout(t); };
-  }, [activeSearchTerm, listFilter, effectiveVenue, sortKey, createdRange.start, createdRange.end, scopedMasterId]);
+  }, [activeSearchTerm, listFilter, effectiveVenue, sortKey, createdRange.start, createdRange.end, scopedMasterId, contactScopeVenueIds, supplierScopeVenueIds]);
 
   // Tags da lista (Contrato ativo / Fornecedor com orcamentos) dos contatos visiveis
   useEffect(() => {
@@ -249,6 +261,7 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
     try {
       const res = await contactService.getContacts({
         masterId: scopedMasterId,
+        ...baseScope,
         limit: CONTACTS_PAGE_SIZE,
       });
 
@@ -270,11 +283,8 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
         }
       }
 
-      if (res.length > 0 && (!selectedContact || !res.some(c => c.id === selectedContact.id))) {
-        setSelectedContact(res[0]);
-      } else if (res.length === 0) {
-        setSelectedContact(null);
-      }
+      // Nada abre sozinho: o usuário escolhe o contato na lista
+      if (res.length === 0) setSelectedContact(null);
     } catch (err) {
       console.error('[AdminContactsView] Erro ao carregar contatos:', err);
     } finally {
@@ -566,11 +576,6 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
     if (!serverMode) return contacts;
     return searchResults || [];
   }, [contacts, serverMode, searchResults]);
-  // Filtrando: o contato aberto acompanha a lista (abre o primeiro resultado quando o atual saiu)
-  useEffect(() => {
-    if (!serverMode || !searchResults || searchResults.length === 0) return;
-    if (!selectedContact || !searchResults.some(c => c.id === selectedContact.id)) setSelectedContact(searchResults[0]);
-  }, [searchResults]); // eslint-disable-line react-hooks/exhaustive-deps
   const searchHasMore = serverMode && (searchResults?.length || 0) < searchTotal;
 
   // Nome real da etapa do lead
@@ -865,7 +870,7 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                         : 'transparent',
                       borderLeft: isSelected ? '3px solid #2563EB' : '3px solid transparent',
                       cursor: 'pointer',
-                      transition: 'all 0.12s ease',
+                      transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
                       display: 'flex',
                       alignItems: 'center',
                       gap: '10px',
@@ -1071,6 +1076,24 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                           {selectedContact.code}
                         </span>
                       )}
+
+                      {venueShareMembership.length > 0 && (() => {
+                        // Transparência: em quais unidades este contato é visível (base de contatos definida pelo Master)
+                        const baseVenueNames = selectedContact.contactBaseId
+                          ? venueShareMembership
+                            .filter(m => m.resource === 'contacts' && m.groupId === selectedContact.contactBaseId)
+                            .map(m => allVenues.find(v => v.id === m.venueId)?.name)
+                            .filter(Boolean)
+                          : [];
+                        const label = baseVenueNames.length === 0
+                          ? 'Sem unidade'
+                          : baseVenueNames.length > 1 ? `Compartilhado: ${baseVenueNames.join(' + ')}` : `Unidade: ${baseVenueNames[0]}`;
+                        return (
+                          <span title="Unidades que enxergam este contato (definido pelo Master em Compartilhamento)" style={{ fontSize: '0.7rem', fontWeight: 800, padding: '2px 8px', borderRadius: 999, background: baseVenueNames.length > 1 ? 'rgba(34,197,94,0.15)' : 'rgba(100,116,139,0.15)', color: baseVenueNames.length > 1 ? '#16A34A' : (isLight ? '#475569' : '#94A3B8') }}>
+                            {label}
+                          </span>
+                        );
+                      })()}
 
                       {activeContractIds.has(selectedContact.id) && (
                         <span style={{ fontSize: '0.7rem', fontWeight: 800, padding: '2px 8px', borderRadius: 999, background: 'rgba(16,185,129,0.15)', color: '#059669' }}>Contrato ativo</span>
@@ -2233,13 +2256,27 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
               color: isLight ? '#64748B' : '#94A3B8',
               padding: '40px',
             }}>
-              <Users size={48} style={{ opacity: 0.3, marginBottom: '14px' }} />
-              <h3 style={{ margin: '0 0 4px 0', color: isLight ? '#0F172A' : '#FFFFFF', fontSize: '1.05rem' }}>
-                Nenhum contato selecionado
+              <div style={{ width: 64, height: 64, borderRadius: '18px', background: 'var(--adm-accent-bg)', color: 'var(--adm-accent)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '16px' }}>
+                <Users size={30} />
+              </div>
+              <h3 style={{ margin: '0 0 6px 0', color: isLight ? '#0F172A' : '#FFFFFF', fontSize: '1.1rem', fontWeight: 800 }}>
+                Central de Contatos
               </h3>
-              <p style={{ margin: 0, fontSize: '0.82rem' }}>
-                Selecione um contato na lista à esquerda ou busque no topo do sistema.
+              <p style={{ margin: '0 0 18px', fontSize: '0.84rem', maxWidth: 420, textAlign: 'center', lineHeight: 1.5 }}>
+                Selecione um contato na lista para ver tudo o que está ligado a ele, em todas as unidades.
               </p>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px', width: '100%', maxWidth: 520 }}>
+                {[
+                  { title: 'Ativos', text: 'Leads e clientes em cada funil' },
+                  { title: 'Contratos', text: 'Contratos e propostas' },
+                  { title: 'Família', text: 'Dependentes e responsáveis' },
+                ].map(item => (
+                  <div key={item.title} style={{ padding: '12px', borderRadius: '12px', border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input)' }}>
+                    <div style={{ fontSize: '0.8rem', fontWeight: 800, color: isLight ? '#0F172A' : '#FFFFFF' }}>{item.title}</div>
+                    <div style={{ fontSize: '0.74rem', marginTop: '2px' }}>{item.text}</div>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
         </div>

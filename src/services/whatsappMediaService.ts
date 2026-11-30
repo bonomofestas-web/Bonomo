@@ -284,7 +284,7 @@ export const whatsappMediaService = {
       if (r.status === 500) break; // sem sessão ativa: tentar outro id não resolve
     }
     if (!asked && hooks.anchor) {
-      const r = await uazapiService.requestHistorySync(options.instanceToken, { ...hooks.anchor, count: 50 });
+      const r = await uazapiService.requestHistorySync(options.instanceToken, { ...hooks.anchor, count: 100 });
       asked = r.ok && r.status !== 'blocked';
     }
     if (!asked) {
@@ -350,7 +350,9 @@ export const whatsappMediaService = {
   async syncContactAvatar(
     contact: { phone?: string | null; name?: string | null },
     instanceToken: string,
-    masterId: string
+    masterId: string,
+    /** Unidade da conversa: sem ela o contato não é criado (contato pertence à base da unidade). */
+    venueId?: string | null
   ): Promise<{ updated: boolean; avatarUrl: string | null }> {
     const { supabase } = await import('../lib/supabase');
 
@@ -368,12 +370,13 @@ export const whatsappMediaService = {
       .limit(1)
       .maybeSingle();
 
-    if (!row?.id || !row.code) {
+    if ((!row?.id || !row.code) && venueId) {
       try {
         const { contactService } = await import('./contactService');
         const contactName = (contact.name || '').trim() || `Contato ${phone.slice(-4)}`;
         const res = await contactService.findOrCreateContact({
           masterId,
+          venueId,
           name: contactName,
           primaryPhone: phone,
         });
@@ -547,7 +550,7 @@ export const whatsappMediaService = {
    * permitindo que todos os operadores futuros tenham acesso permanente à mídia.
    */
   async syncMediaUrlToR2(url: string, mediaType: string = 'media', phone: string = 'chat', originalFileName?: string): Promise<string> {
-    if (!url || url.includes('r2.cloudflarestorage.com') || url.includes('r2.dev') || url.startsWith('blob:')) {
+    if (!url || url.includes('r2.cloudflarestorage.com') || url.includes('r2.dev') || url.includes('/storage/v1/object/public/media-fallback/') || url.startsWith('blob:')) {
       return url;
     }
     const cleanNumber = phone.replace(/\D/g, '') || 'general';

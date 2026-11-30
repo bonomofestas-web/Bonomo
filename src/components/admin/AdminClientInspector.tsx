@@ -1013,7 +1013,7 @@ export const AdminClientInspector: React.FC<AdminClientInspectorProps> = ({
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '4px',
-                  transition: 'all 0.15s ease',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                 }}
               >
                 <Plus size={11} />
@@ -2849,7 +2849,7 @@ export const AdminClientInspector: React.FC<AdminClientInspectorProps> = ({
                                   fontSize: '0.70rem',
                                   fontWeight: isCurrent ? 800 : 500,
                                   cursor: 'pointer',
-                                  transition: 'all 0.12s ease',
+                                  transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
                                 }}
                               >
                                 {isCurrent && statusKey === 'completed' && <CheckCircle2 size={11} />}

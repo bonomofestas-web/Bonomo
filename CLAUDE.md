@@ -18,8 +18,10 @@ React 19 + TypeScript estrito + Vite 8 + Tailwind, `lucide-react` para ícones (
 
 - `npm run dev -- --host` — dev server na porta 5173 (deve ficar sempre ativo; religar se cair).
 - `npm run build` — `tsc -b && vite build`. **Único gate de validação**; rode antes de dar algo como concluído.
-- `npm run lint` (oxlint), `npm run backup:db` (antes de migrações estruturais), `npm run cleanup:r2` (limpa `local_dev/`).
-- Banco local via Supabase CLI/Docker (`supabase/LOCAL_DEV_SETUP.md`); `.env.local` tem precedência no dev. Produção é a instância cloud: nunca apontar testes para ela.
+- `npm run lint` (oxlint), `npm run backup:db` (exporta produção para `supabase/backups/`), `npm run restore:local` (restaura backup apenas no staging/local, com trava contra produção), `npm run cleanup:r2` (limpa `local_dev/`).
+- Banco de testes/staging no dev: `.env.local` tem precedência e aponta atualmente para o projeto de staging na nuvem **`f5system-branch` (`https://zwozhktkapedthteckai.supabase.co`)** (sem Docker no Mac; ver `supabase/LOCAL_DEV_SETUP.md`). **Produção** é `https://isclgcnxzkzdztrwfxng.supabase.co` (`.env`): nunca apontar testes locais para ela. O ref `zwozhktkapedthteckai` era a produção antiga; hoje é o staging.
+- CLI Supabase linkada ao **staging** por padrão; migração vai primeiro para o staging (`db push`), depois para produção (link temporário), e o link volta ao staging. Conferir `supabase/.temp/project-ref` antes de qualquer `db push`.
+- WhatsApp **não é testado localmente** (só visual). Envio/recebimento reais apenas no preview da Vercel com número da empresa. O staging tem os tokens reais de `sources` e o app **não** checa `send_enabled`: enviar pelo composer local dispara de verdade (envio aberto por decisão do time).
 
 ## 1. Arquitetura de pastas e módulos
 
@@ -30,7 +32,7 @@ api/                      Funções Vercel (rodam no servidor, usam service role
   invite-collaborator.ts activate-collaborator.ts    Convite/ativação de equipe
   debutante.ts save-debutante.ts                     App da debutante
 supabase/
-  migrations/             Fonte de verdade do schema (timestamp_nome.sql, ~50 arquivos)
+  migrations/             Fonte de verdade do schema (timestamp_nome.sql, ~110 arquivos)
   functions/uazapi-webhook/  Edge Function equivalente ao webhook (espelha a lógica de api/)
   schema.sql, FULL_SETUP_NEW_PROJECT.sql, seed.sql   Snapshots/setup (gerados, evitar editar à mão)
 src/
@@ -55,7 +57,8 @@ scripts/                  Utilitários Node (backup, sync, checagens de DB, R2)
 | Módulo | Componente(s) | Serviço(s) / tabelas |
 |---|---|---|
 | **Workspace** (home, tarefas, agenda, follow-ups) | `AdminHomeView`, `AdminTasksWorkspaceView`, `tasks/*`, `AdminFollowUpsView`, `AdminUnifiedCalendarView` | `taskService`, `appointmentService`, `agendaAvailabilityService` |
-| **WhatsApp Workspace** | `AdminWhatsAppWorkspaceView` (**~14k linhas**), `AdminWhatsAppConnectModal`, `AdminWhatsAppSyncModal`, `AdminWhatsAppHistoryTriageModal`, `WhatsApp*Message` | `uazapiService` (REST), `uazapiSseService` (stream), `whatsappMediaService`; tabelas `sources`, `lead_activities`, `leads` |
+| **WhatsApp Workspace** | `AdminWhatsAppWorkspaceView` (**~17k linhas**), `AdminWhatsAppConnectModal`, `AdminWhatsAppSyncModal`, `AdminWhatsAppHistoryTriageModal`, `WhatsApp*Message` | `uazapiService` (REST), `uazapiSseService` (stream), `whatsappMediaService`; tabelas `sources`, `lead_activities`, `leads` |
+| **Acesso Rápido** | `PinnedChatsBar` (topo do portal, até `8` círculos visíveis + pilha `+N` a partir do 9º; leads e clientes; só responsável ou Gerência/Master) | `pinnedLeadService` → `user_pinned_leads` (`master_id`, `user_id`, `lead_id`, `client_id`) |
 | **Mensagens Rápidas** | `AdminQuickMessagesView`, `AdminQuickMessageModal`; uso no composer via `/palavra` (`quickMessages` do contexto) | `quickMessageService` → `quick_messages` (`master_id`, `venue_id`, `keyword`, `message`, `is_active`) |
 | **Contatos** (Central de Contatos) | `AdminContactsView`, `AdminClientInspector`, `AdminClientDrawerInspector` | `contactService` → `contacts` (`CONT-XXXXXXXX`), `contact_dependents`, `contact_venue_access` |
 | **Funil comercial (CRM)** | `AdminCrmWorkspaceView`, `AdminCrmKanbanView`, `AdminLeadInspector`, `AdminLeadsListView`, `AdminFunnelSettingsView` | `leadService`, `funnelService` → `leads` (`LEAD-XXXXXXXX`), `commercial_funnels` (etapas em `stages` JSON), `lead_participants` |
@@ -104,7 +107,7 @@ Modelo de dados em evolução (ver [docs/PLANO_ACAO_CENTRAL_CONTATOS_E_CONTRATOS
 - **UI compartilhada**: dropdown, data e período no portal usam `src/components/ui` (`Select`, `DateField`, `DateRangeField`). Proibido `<select>` e `<input type="date">` nativos nas telas do portal. Antes de criar um componente, procure em `src/components/ui/` e em [docs/UI_KIT.md](docs/UI_KIT.md); se criar, registre lá.
 - Não edite `src/data/changelogData.ts`; acumule notas em `docs/CHANGELOG_STAGING.md` apenas quando solicitado.
 - Migrações: novo arquivo em `supabase/migrations/` com timestamp, idempotente (`IF NOT EXISTS`), com `master_id`. Nunca editar migração já aplicada.
-- Supabase free tier: selecionar só as colunas necessárias (evitar `select('*')` em listas grandes), filtrar canais Realtime, usar cache local, zero Base64 no banco.
+- Economia Supabase (staging em plano Free; produção em Pro): selecionar só as colunas necessárias (evitar `select('*')` em listas grandes), filtrar canais Realtime, usar cache local, zero Base64 no banco.
 - Sem mock data em produção; persistir via `src/services/`. Sem emojis na UI.
 - Validação: `npm run build`. Não commitar/pushar sem pedido explícito.
 

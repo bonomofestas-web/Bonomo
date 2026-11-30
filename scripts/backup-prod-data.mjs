@@ -15,7 +15,7 @@ if (!fs.existsSync(envPath)) {
 
 const envContent = fs.readFileSync(envPath, 'utf8');
 const envVars = {};
-for (const line of envContent.split('\n')) {
+for (const line of envContent.split(/\r?\n/)) {
   const trimmed = line.trim();
   if (trimmed && !trimmed.startsWith('#')) {
     const idx = trimmed.indexOf('=');
@@ -41,29 +41,112 @@ console.log(`📍 URL: ${supabaseUrl}`);
 const supabase = createClient(supabaseUrl, supabaseKey);
 
 const TABLES_TO_BACKUP = [
-  'venues',
+  'system_feature_flags',
+  'system_broadcast_announcements',
+  'system_goals',
+  'job_sectors',
+  'job_roles',
+  'job_role_labels',
+  'job_role_order',
   'collaborators',
-  'commercial_funnels',
-  'contacts',
-  'contracts',
-  'contact_venue_access',
-  'contract_funnel_placements',
-  'family_groups',
-  'contact_dependents',
-  'clients',
-  'leads',
-  'debutantes',
-  'appointments',
-  'guest_groups',
-  'guests',
-  'vip_rewards',
+  'venues',
+  'benefit_catalog_items',
+  'vip_reward_catalog_items',
   'journey_templates',
-  'mql_questions',
   'sources',
+  'mql_questions',
+  'mql_profiles',
+  'quick_messages',
+  'whatsapp_stickers',
+  'commercial_funnels',
+  'mql_profile_funnels',
+  'venue_agenda_configs',
+  'venue_baselines',
   'venue_goals',
+  'team_goals',
+  'collaborator_goals',
+  'collaborator_history',
+  'collaborator_presence',
+  'collaborator_time_logs',
+  'goal_periods',
+  'goal_results',
+  'goal_audit',
+  'task_databases',
+  'task_custom_statuses',
+  'task_custom_types',
+  'task_property_definitions',
+  'family_groups',
+  'debutantes',
+  'source_events',
+  'surveys',
+  'survey_questions',
+  'notification_prefs',
+  'contacts',
+  'contact_dependents',
+  'contact_venue_access',
+  'leads',
+  'lead_activities',
+  'lead_participants',
+  'lead_stage_history',
+  'user_pinned_leads',
+  'appointments',
+  'proposals',
+  'supplier_quotes',
+  'whatsapp_media',
+  'contracts',
+  'clients',
+  'contract_funnel_placements',
+  'contract_card_changes',
+  'venue_events',
+  'event_schedules',
+  'guests',
+  'referrals',
+  'admin_tasks',
+  'task_comments',
   'support_tickets',
-  'system_announcements'
+  'support_ticket_messages',
+  'notifications',
+  'survey_responses',
+  'fin_accounts',
+  'fin_categories',
+  'fin_card_terminals',
+  'fin_budgets',
+  'fin_recurrences',
+  'fin_contract_reviews',
+  'fin_contract_stage_overrides',
+  'fin_contract_cancellations',
+  'fin_receivables',
+  'fin_payables',
+  'fin_payable_allocations',
+  'fin_card_settlements',
+  'fin_revenue_recognition',
+  'fin_transactions',
+  'fin_audit_log',
+  'contact_dedupe_log',
+  'lead_dedupe_log'
 ];
+
+async function fetchAllFromTable(table) {
+  const pageSize = 1000;
+  let from = 0;
+  const rows = [];
+
+  while (true) {
+    const { data, error } = await supabase
+      .from(table)
+      .select('*')
+      .range(from, from + pageSize - 1);
+
+    if (error) return { data: null, error };
+    if (!data || data.length === 0) break;
+
+    rows.push(...data);
+    if (data.length < pageSize) break;
+    from += pageSize;
+  }
+
+  return { data: rows, error: null };
+}
 
 async function runBackup() {
   const backupDir = path.resolve(__dirname, '../supabase/backups');
@@ -83,7 +166,7 @@ async function runBackup() {
 
   for (const table of TABLES_TO_BACKUP) {
     try {
-      const { data, error } = await supabase.from(table).select('*');
+      const { data, error } = await fetchAllFromTable(table);
       if (error) {
         console.warn(`⚠️  Tabela "${table}": ${error.message}`);
         summary.tables[table] = { status: 'error', error: error.message };

@@ -8,6 +8,9 @@ import type {
   TaskComment 
 } from '../types/admin';
 
+/** Status de tarefa que contam como encerrada (não são apagadas na limpeza de lead perdido). */
+export const TASK_CLOSED_STATUSES = ['completed', 'no_result', 'no_show', 'cancelled'];
+
 export const taskService = {
   // ── TASKS CRUD ─────────────────────────────────────────────────────────────
   async getAll(): Promise<AdminTask[]> {
@@ -59,6 +62,7 @@ export const taskService = {
         dueDate: row.due_date,
         dueTime: row.due_time || undefined,
         status: row.status || 'todo',
+        completedAt: row.completed_at || undefined,
         customStatusId: row.custom_status_id || 'st_todo',
         priority: row.priority || 'medium',
         type: row.type || 'general',
@@ -141,6 +145,12 @@ export const taskService = {
       if (task.dueDate !== undefined) payload.due_date = (task.dueDate && task.dueDate.trim() !== '') ? task.dueDate : null;
       if (task.dueTime !== undefined) payload.due_time = task.dueTime || null;
       if (task.status !== undefined) payload.status = task.status;
+      // Data de conclusão (alimenta "Concluídas hoje" e relatórios): grava ao concluir e limpa ao reabrir
+      if (task.status !== undefined) {
+        payload.completed_at = task.status === 'completed' ? (task.completedAt || new Date().toISOString()) : null;
+      } else if (task.completedAt !== undefined) {
+        payload.completed_at = task.completedAt || null;
+      }
       if (task.customStatusId !== undefined) payload.custom_status_id = task.customStatusId;
       if (task.priority !== undefined) payload.priority = (task.priority && task.priority !== 'none') ? task.priority : 'none';
       if (task.type !== undefined) payload.type = task.type;
@@ -193,6 +203,27 @@ export const taskService = {
       return true;
     } catch (err) {
       console.error('Falha em upsert task:', err);
+      return false;
+    }
+  },
+
+  /**
+   * Apaga as tarefas ainda em aberto de um lead (usado quando o lead é dado como perdido).
+   * Tarefas concluídas ficam como histórico real do trabalho feito.
+   */
+  async deletePendingByLead(leadId: string, masterId: string): Promise<boolean> {
+    if (!isSupabaseConfigured || !leadId || !masterId) return false;
+    try {
+      const { error } = await supabase
+        .from('admin_tasks')
+        .delete()
+        .eq('master_id', masterId)
+        .or(`lead_id.eq.${leadId},custom_properties->>leadId.eq.${leadId}`)
+        .not('status', 'in', `(${TASK_CLOSED_STATUSES.join(',')})`);
+      if (error) throw error;
+      return true;
+    } catch (err) {
+      console.error('Falha ao apagar tarefas pendentes do lead:', err);
       return false;
     }
   },

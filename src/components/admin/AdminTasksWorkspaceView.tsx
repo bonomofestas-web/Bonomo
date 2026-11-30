@@ -672,7 +672,7 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
                   alignItems: 'center',
                   gap: '6px',
                   boxShadow: isActive ? '0 1px 3px rgba(0,0,0,0.06)' : 'none',
-                  transition: 'all 0.15s ease',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                 }}
                 title={tab.title}
               >
@@ -715,7 +715,7 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
                   fontSize: '0.72rem',
                   cursor: 'pointer',
                   boxShadow: sectorFilter === sec.id ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
-                  transition: 'all 0.15s ease',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                 }}
               >
                 {sec.label}
@@ -834,7 +834,7 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
                   color: hasActiveFilters ? 'var(--adm-accent, #0284C7)' : 'var(--adm-text-muted, #64748B)',
                   border: `1px solid ${hasActiveFilters ? 'var(--adm-accent, #0284C7)' : 'var(--adm-border, #CBD5E1)'}`,
                   cursor: 'pointer',
-                  transition: 'all 0.15s ease',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                   boxShadow: hasActiveFilters ? '0 1px 4px rgba(2, 132, 199, 0.2)' : 'none',
                 }}
                 title={hasActiveFilters ? 'Filtros ativos. Clique para ajustar.' : 'Filtrar compromissos'}
@@ -864,7 +864,7 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    transition: 'all 0.15s ease',
+                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                   }}
                 >
                   <X size={12} />
@@ -1133,7 +1133,7 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
                 display: 'flex',
                 alignItems: 'center',
                 gap: '6px',
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
               title="Planejamento de calendário e regras de disponibilidade da agenda"
             >
@@ -1213,7 +1213,7 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
               fontSize: '0.76rem',
               fontWeight: (activeVenueId === 'all' || !activeVenueId) ? 800 : 600,
               cursor: 'pointer',
-              transition: 'all 0.15s ease',
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               flexShrink: 0,
               boxShadow: (activeVenueId === 'all' || !activeVenueId) ? '0 2px 6px rgba(2, 132, 199, 0.15)' : 'none',
             }}
@@ -1251,7 +1251,7 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
                   fontSize: '0.76rem',
                   fontWeight: isSelected ? 800 : 600,
                   cursor: 'pointer',
-                  transition: 'all 0.15s ease',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                   flexShrink: 0,
                   boxShadow: isSelected ? '0 2px 6px rgba(2, 132, 199, 0.15)' : 'none',
                 }}
@@ -1453,7 +1453,7 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
                   justifyContent: 'center',
                   cursor: 'pointer',
                   color: 'var(--adm-text-muted, #64748B)',
-                  transition: 'all 0.15s ease',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                 }}
                 onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--adm-border, #E2E8F0)'; e.currentTarget.style.color = 'var(--adm-text-title, #0F172A)'; }}
                 onMouseLeave={(e) => { e.currentTarget.style.background = 'var(--adm-bg-surface, #F1F5F9)'; e.currentTarget.style.color = 'var(--adm-text-muted, #64748B)'; }}
@@ -1480,7 +1480,7 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
                   display: 'flex',
                   flexDirection: 'column',
                   gap: '10px',
-                  transition: 'all 0.18s ease',
+                  transition: 'background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease, transform 0.18s ease',
                   boxShadow: '0 2px 8px rgba(0,0,0,0.03)',
                 }}
                 onMouseEnter={(e) => {
@@ -1543,7 +1543,7 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
                   display: 'flex',
                   flexDirection: 'column',
                   gap: '10px',
-                  transition: 'all 0.18s ease',
+                  transition: 'background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease, transform 0.18s ease',
                   boxShadow: '0 2px 8px rgba(0,0,0,0.03)',
                 }}
                 onMouseEnter={(e) => {
@@ -1606,7 +1606,7 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
                   display: 'flex',
                   flexDirection: 'column',
                   gap: '10px',
-                  transition: 'all 0.18s ease',
+                  transition: 'background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease, transform 0.18s ease',
                   boxShadow: '0 2px 8px rgba(0,0,0,0.03)',
                 }}
                 onMouseEnter={(e) => {
@@ -1669,7 +1669,7 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
                   display: 'flex',
                   flexDirection: 'column',
                   gap: '10px',
-                  transition: 'all 0.18s ease',
+                  transition: 'background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease, transform 0.18s ease',
                   boxShadow: '0 2px 8px rgba(0,0,0,0.03)',
                 }}
                 onMouseEnter={(e) => {
@@ -1841,7 +1841,7 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
                   display: 'flex',
                   alignItems: 'center',
                   gap: '16px',
-                  transition: 'all 0.18s ease',
+                  transition: 'background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease, transform 0.18s ease',
                 }}
                 onMouseEnter={(e) => {
                   e.currentTarget.style.borderColor = '#10B981';
@@ -1894,7 +1894,7 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
                   display: 'flex',
                   alignItems: 'center',
                   gap: '16px',
-                  transition: 'all 0.18s ease',
+                  transition: 'background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease, transform 0.18s ease',
                 }}
                 onMouseEnter={(e) => {
                   e.currentTarget.style.borderColor = '#D97706';

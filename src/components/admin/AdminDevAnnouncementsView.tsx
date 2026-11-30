@@ -180,7 +180,7 @@ export const AdminDevAnnouncementsView: React.FC = () => {
             Broadcast
           </h1>
           <p style={{ fontSize: '0.84rem', color: 'var(--adm-text-muted)', margin: 0 }}>
-            Envie comunicados instantâneos com vídeos incorporados do YouTube, imagens no Cloudflare R2 e segmentação estrita por hierarquias de acesso.
+            Envie comunicados instantâneos com vídeos incorporados do YouTube, imagens e segmentação estrita por hierarquias de acesso.
           </p>
         </div>
 
@@ -201,7 +201,7 @@ export const AdminDevAnnouncementsView: React.FC = () => {
             alignItems: 'center',
             gap: '8px',
             boxShadow: '0 6px 20px rgba(20, 169, 215, 0.35)',
-            transition: 'all 0.15s ease',
+            transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
           }}
         >
           <Plus size={17} />
@@ -405,7 +405,7 @@ export const AdminDevAnnouncementsView: React.FC = () => {
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: '6px',
-                        transition: 'all 0.15s ease',
+                        transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                       }}
                       onMouseEnter={(e) => e.currentTarget.style.borderColor = 'var(--adm-accent)'}
                       onMouseLeave={(e) => e.currentTarget.style.borderColor = 'var(--adm-border)'}
@@ -720,7 +720,7 @@ export const AdminDevAnnouncementsView: React.FC = () => {
                           borderRadius: '10px',
                           padding: '8px 12px',
                           cursor: 'pointer',
-                          transition: 'all 0.15s ease',
+                          transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                         }}
                       >
                         <div>

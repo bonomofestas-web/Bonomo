@@ -1,107 +1,122 @@
-# F5 System • Guia de Configuração de Ambiente Local & Offline (Supabase)
+# F5 System • Guia de Ambiente de Desenvolvimento (Supabase)
 
-Este guia orienta como configurar um ambiente de desenvolvimento **isolado e offline**, impedindo que testes ou alterações de código afetem a base de dados de **Produção** com usuários reais.
+Este guia orienta como desenvolver e testar **sem afetar a base de Produção** com usuários reais.
 
 ---
 
 ## 🎯 Objetivo
-- **Produção Protegida:** A base de produção (`https://zwozhktkapedthteckai.supabase.co`) fica 100% preservada de testes, deleções acidentais e poluição de dados.
-- **Desenvolvimento Offline/Local:** Todo o trabalho diário roda localmente na sua máquina (`http://127.0.0.1:54321`) com o Supabase Studio local em `http://127.0.0.1:54323`.
-- **Rotina de Deploy:** Ao final do dia ou término de uma sprint, você executa as migrações validadas para a produção e realiza os commits.
+- **Produção Protegida:** A base de produção (`https://isclgcnxzkzdztrwfxng.supabase.co`, plano Pro, configurada em `.env` / Vercel) fica preservada de testes, deleções acidentais e poluição de dados.
+- **Desenvolvimento no Staging (padrão atual):** O trabalho diário roda contra o projeto de staging na nuvem **`f5system-branch`** (`https://zwozhktkapedthteckai.supabase.co`, conta Free separada), sem Docker no Mac.
+- **Rotina de Deploy:** Migrações são aplicadas primeiro no staging, validadas, e só então aplicadas em produção.
+
+> **Histórico:** o ref `zwozhktkapedthteckai` era a produção antiga e hoje é o staging. A produção atual é `isclgcnxzkzdztrwfxng`. Documentos antigos podem citar os refs na função anterior.
 
 ---
 
-## 🏗️ Opção 1: Supabase CLI Local com Docker (100% Offline)
+## ☁️ Opção 1 (Padrão): Projeto de Staging na Nuvem — Sem Docker
 
-A Supabase CLI necessita do **Docker Desktop** rodando para orquestrar os containers locais do PostgreSQL, Auth (GoTrue), Storage, PostgREST e Studio.
+### Passo 1: Pré-requisitos no macOS
+1. `node` (v22+ LTS), `npm` e `supabase` CLI no `PATH` (`~/.local/node/bin` e `~/.local/bin`, ou via Homebrew `brew install node@22 supabase/tap/supabase`).
+2. Na primeira execução no macOS (ou após migrar do Windows), reinstale as dependências nativas:
+   ```bash
+   rm -rf node_modules && npm install
+   ```
 
-### Passo 1: Instalar o Docker Desktop
-1. Baixe e instale o [Docker Desktop para Windows](https://www.docker.com/products/docker-desktop/).
-2. Certifique-se de que a opção **WSL 2 Backend** está habilitada durante a instalação.
-3. Abra o Docker Desktop e deixe-o rodando.
-
-### Passo 2: Login e Link do Projeto na Supabase CLI
-No terminal do projeto:
-
-```bash
-# 1. Autenticar na sua conta Supabase (abrirá o navegador para autorizar)
-npx supabase login
-
-# 2. Vincular o repositório ao seu projeto de produção
-npx supabase link --project-ref zwozhktkapedthteckai
-```
-
-### Passo 3: Fazer o Backup (Dump) de Produção
-Antes de rodar localmente, extraia o esquema e os dados atuais de produção:
-
-```bash
-# Exportar esquema atual da produção
-npx supabase db dump -f supabase/backup_production_schema.sql
-
-# Exportar os dados atuais da produção
-npx supabase db dump --data-only -f supabase/backup_production_data.sql
-```
-
-### Passo 4: Iniciar os Serviços Locais
-```bash
-npx supabase start
-```
-Após inicializar, o terminal exibirá:
-- **API URL:** `http://127.0.0.1:54321`
-- **GraphQL URL:** `http://127.0.0.1:54321/graphql/v1`
-- **DB URL:** `postgresql://postgres:postgres@127.0.0.1:54322/postgres`
-- **Studio URL:** `http://127.0.0.1:54323` *(Seu painel web idêntico ao Supabase Cloud)*
-- **anon key:** `eyJhbGciOi...` *(Chave pública local)*
-- **service_role key:** `eyJhbGciOi...` *(Chave privada local)*
-
-### Passo 5: Configurar o `.env.local`
-O Vite dá prioridade automática para o arquivo `.env.local` (que já está listado no `.gitignore` para nunca ir ao GitHub).
-
-Crie o arquivo `.env.local` na raiz do projeto com os dados locais informados no passo anterior:
+### Passo 2: Configurar o `.env.local`
+O Vite dá prioridade automática ao `.env.local` (ignorado pelo Git) durante o `npm run dev`. O `.env` continua apontando para produção e é usado pelo `backup:db`.
 
 ```env
-# AMBIENTE LOCAL (DESENVOLVIMENTO ISOLADO)
-VITE_SUPABASE_URL=http://127.0.0.1:54321
-VITE_SUPABASE_ANON_KEY=<COLE_AQUI_A_ANON_KEY_LOCAL>
+VITE_SUPABASE_URL=https://zwozhktkapedthteckai.supabase.co
+VITE_SUPABASE_ANON_KEY=<anon-key-de-staging>
+SUPABASE_SERVICE_ROLE_KEY=<service-role-key-de-staging>
 VITE_CLOUDFLARE_R2_PUBLIC_URL=https://pub-dfdef15994014f9c933c40b4ccde124b.r2.dev
 ```
 
-Ao rodar `npm run dev`, o app agora conversará **apenas com a sua máquina**.
+Depois: `npm run dev -- --host` (porta 5173).
 
-### Comandos Úteis do Dia a Dia (Local):
-- `npx supabase status`: Mostra as URLs e chaves ativas do ambiente local.
-- `npx supabase stop`: Pausa os containers locais para economizar memória quando não estiver programando.
-- `npx supabase db reset`: Reseta o banco local e reaplica todas as migrações de `supabase/migrations/`.
+### Passo 3: Atualizar os dados do Staging a partir de Produção
+```bash
+npm run backup:db      # lê produção via .env e salva JSON em supabase/backups/ (ignorado pelo Git)
+npm run restore:local  # grava o último backup no staging via .env.local
+```
+- O `restore:local` tem trava: **recusa gravar em produção** (`isclgcnxzkzdztrwfxng`) e só aceita `127.0.0.1`, `localhost` ou `zwozhktkapedthteckai.supabase.co`.
+- O restore copia as tabelas do schema `public`. **Não copia `auth.users`.**
+- O schema do staging precisa estar com as mesmas migrações de produção antes do restore (ver "Como Subir Alterações").
 
----
+### Passo 4: Login no Staging
+- O login do portal valida e-mail e senha na tabela `collaborators` (copiada pelo restore), então as credenciais de produção funcionam no staging.
+- A sessão do Supabase Auth depende de o usuário existir em `auth.users` do staging. O auto-reparo do login chama `/api/activate-collaborator`, que **não tem middleware no Vite dev**. Se precisar de sessão Auth real no staging, crie o usuário em *Authentication > Users* no dashboard do `f5system-branch` com o mesmo e-mail e senha.
 
-## ☁️ Opção 2: Projeto de Staging / Homologação na Nuvem (Sem necessidade de Docker)
+### WhatsApp no Staging (regra)
+- **Não se testa WhatsApp localmente.** No staging fazemos apenas testes visuais (como a mensagem aparece na caixa, textos, layout).
+- Testes reais de envio e recebimento são feitos no **preview da Vercel**, com um WhatsApp **da empresa** conectado, nunca o número de cliente.
+- **Atenção:** o restore copia a tabela `sources` com os **tokens reais das instâncias UAZAPI**, e o app **não** verifica a coluna `send_enabled`. O envio fica aberto de propósito (decisão do time), então **um envio pelo composer no staging sai pelo WhatsApp real**. O webhook da UAZAPI não aponta para o local, então nada é recebido no staging.
 
-Caso não queira ou não possa instalar o Docker Desktop de imediato na sua máquina:
-
-1. Acesse [supabase.com/dashboard](https://supabase.com/dashboard) e crie um novo projeto gratuito chamado `f5-system-staging`.
-2. No SQL Editor do projeto de Staging, cole e execute as migrações da pasta `supabase/migrations/` e o backup de dados.
-3. No arquivo `.env.local`, aponte para esse novo projeto de staging:
-   ```env
-   VITE_SUPABASE_URL=https://<seu-staging-id>.supabase.co
-   VITE_SUPABASE_ANON_KEY=<sua-anon-key-de-staging>
-   ```
-4. Dessa forma, você desenvolve isoladamente na nuvem sem consumir memória do seu PC com containers Docker e sem afetar a produção.
+### Plano Free do Staging
+- 500 MB de banco (o backup completo hoje tem ~17 MB), 5 GB de egress.
+- **O projeto pausa após 7 dias sem uso**; reative pelo dashboard antes de trabalhar.
 
 ---
 
 ## 🚀 Como Subir Alterações para Produção
 
-Quando você validar uma nova funcionalidade que requer alteração no banco de dados:
+A CLI deve ficar **linkada ao staging por padrão**. Linke em produção apenas no momento do deploy e volte ao staging logo depois.
 
-1. Gere uma nova migração versionada:
+1. Gere a migração versionada (idempotente, com `master_id`):
    ```bash
-   npx supabase migration new nome_da_sua_alteracao
+   supabase migration new nome_da_sua_alteracao
    ```
-2. Escreva o SQL dentro do arquivo criado em `supabase/migrations/`.
-3. Teste localmente com `npx supabase db reset`.
-4. Quando estiver aprovado, aplique em produção com:
+2. Escreva o SQL no arquivo criado em `supabase/migrations/`.
+3. Aplique e valide no **staging**:
    ```bash
-   npx supabase db push
+   supabase link --project-ref zwozhktkapedthteckai
+   supabase db push
    ```
-5. Faça o commit e push do código no Git normalmente.
+   Teste no app (`npm run dev -- --host`) e rode `npm run build`.
+4. Antes de aplicar em produção, faça backup:
+   ```bash
+   npm run backup:db
+   ```
+5. Aplique em **produção** e volte o link para o staging:
+   ```bash
+   supabase link --project-ref isclgcnxzkzdztrwfxng
+   supabase db push
+   supabase link --project-ref zwozhktkapedthteckai
+   ```
+6. Faça o commit e push do código no Git normalmente (apenas quando solicitado).
+
+> Antes de qualquer `supabase db push`, confira o projeto linkado com `cat supabase/.temp/project-ref`.
+
+---
+
+## 🐳 Opção 2 (Alternativa Offline): Supabase CLI Local com Docker
+
+Use apenas se precisar trabalhar offline. Exige **Docker Desktop** rodando (pesado no Mac). Os serviços `studio`, `storage`, `edge_runtime`, `analytics` e `local_smtp` estão desligados no `supabase/config.toml` para economizar memória; reative-os lá se precisar.
+
+1. Inicie os serviços locais sem os dados fictícios de `supabase/seed.sql`:
+   ```bash
+   supabase start
+   supabase db reset --no-seed
+   ```
+   O terminal exibirá a API URL (`http://127.0.0.1:54321`), a DB URL (`postgresql://postgres:postgres@127.0.0.1:54322/postgres`) e as chaves locais (anon/publishable e service_role/secret).
+2. Aponte o `.env.local` para o local:
+   ```env
+   VITE_SUPABASE_URL=http://127.0.0.1:54321
+   VITE_SUPABASE_ANON_KEY=<anon-key-local>
+   SUPABASE_SERVICE_ROLE_KEY=<service-role-key-local>
+   VITE_CLOUDFLARE_R2_PUBLIC_URL=https://pub-dfdef15994014f9c933c40b4ccde124b.r2.dev
+   ```
+3. Popule com dados de produção: `npm run backup:db` e `npm run restore:local`.
+
+Comandos úteis:
+- `supabase status`: URLs e chaves do ambiente local.
+- `supabase stop`: pausa os containers.
+- `supabase db reset --no-seed`: reaplica todas as migrações de `supabase/migrations/`.
+
+---
+
+## 📝 Observações sobre Scripts
+
+- Scripts que leem `.env` (ex.: `backup-prod-data.mjs`, `check-*.mjs`, `*_prod.mjs`) operam em **produção**.
+- Scripts que leem `.env.local` (ex.: `import_local.mjs`, `seed_reviews.mjs`, `simulacao_financeiro.mjs`, `purgeBase64Photos.mjs`) agora operam no **staging na nuvem** (antes, no Docker local).
+- `npm run sync:local` (`sync-cloud-to-local.mjs`) está obsoleto: foi feito para o Docker e, sem variáveis de ambiente, aponta para `127.0.0.1`. Use `backup:db` + `restore:local`.

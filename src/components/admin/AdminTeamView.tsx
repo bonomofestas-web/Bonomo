@@ -1,10 +1,9 @@
 import { Select } from '../ui';
 import { useJobRoleCatalog } from '../../hooks/useJobRoleCatalog';
 import { animateList } from '../../utils/animateList';
-import { HeaderActions } from './HeaderActions';
 import React, { useState, useMemo } from 'react';
-import { 
-  Users, Crown, ShieldCheck, PhoneCall, Handshake, 
+import {
+  Users, Crown, ShieldCheck, PhoneCall, Handshake,
   Building2, Sparkles, Compass, KeyRound
 } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
@@ -15,8 +14,8 @@ import type { Collaborator } from '../../types/admin';
 // WhatsApp Brand SVG Icon
 const WhatsAppBrandIcon: React.FC<{ size?: number; color?: string }> = ({ size = 14, color = '#25D366' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill={color} style={{ flexShrink: 0 }}>
-    <path d="M17.472 14.382c-.301-.15-1.78-.878-2.056-.978-.276-.1-.477-.15-.678.15-.2.301-.778.978-.954 1.179-.176.2-.351.226-.652.075-1.781-.892-2.946-1.597-4.108-3.593-.306-.527.306-.489.876-1.629.096-.192.048-.36-.024-.51-.072-.15-.678-1.636-.93-2.242-.244-.588-.493-.509-.678-.518-.176-.008-.377-.01-.578-.01s-.527.075-.803.376c-.276.301-1.055 1.03-1.055 2.511s1.08 2.913 1.231 3.114c.151.2 2.126 3.246 5.15 4.553.719.311 1.28.497 1.718.636.723.23 1.381.198 1.901.12.58-.087 1.78-.728 2.032-1.431.252-.703.252-1.305.176-1.431-.076-.126-.276-.201-.577-.351z"/>
-    <path d="M12 2C6.477 2 2 6.477 2 12c0 1.92.545 3.715 1.488 5.237L2.05 21.95l4.857-1.39A9.957 9.957 0 0 0 12 22c5.523 0 10-4.477 10-10S17.523 2 12 2zm0 18.2c-1.634 0-3.175-.483-4.472-1.314l-.321-.205-2.887.826.837-2.822-.218-.337A8.17 8.17 0 0 1 3.8 12c0-4.522 3.678-8.2 8.2-8.2 4.522 0 8.2 3.678 8.2 8.2 0 4.522-3.678 8.2-8.2 8.2z"/>
+    <path d="M17.472 14.382c-.301-.15-1.78-.878-2.056-.978-.276-.1-.477-.15-.678.15-.2.301-.778.978-.954 1.179-.176.2-.351.226-.652.075-1.781-.892-2.946-1.597-4.108-3.593-.306-.527.306-.489.876-1.629.096-.192.048-.36-.024-.51-.072-.15-.678-1.636-.93-2.242-.244-.588-.493-.509-.678-.518-.176-.008-.377-.01-.578-.01s-.527.075-.803.376c-.276.301-1.055 1.03-1.055 2.511s1.08 2.913 1.231 3.114c.151.2 2.126 3.246 5.15 4.553.719.311 1.28.497 1.718.636.723.23 1.381.198 1.901.12.58-.087 1.78-.728 2.032-1.431.252-.703.252-1.305.176-1.431-.076-.126-.276-.201-.577-.351z" />
+    <path d="M12 2C6.477 2 2 6.477 2 12c0 1.92.545 3.715 1.488 5.237L2.05 21.95l4.857-1.39A9.957 9.957 0 0 0 12 22c5.523 0 10-4.477 10-10S17.523 2 12 2zm0 18.2c-1.634 0-3.175-.483-4.472-1.314l-.321-.205-2.887.826.837-2.822-.218-.337A8.17 8.17 0 0 1 3.8 12c0-4.522 3.678-8.2 8.2-8.2 4.522 0 8.2 3.678 8.2 8.2 0 4.522-3.678 8.2-8.2 8.2z" />
   </svg>
 );
 
@@ -97,21 +96,24 @@ export const AdminTeamView: React.FC = () => {
       animation: 'fadeIn 0.25s ease-out',
       fontFamily: "'Inter', sans-serif",
     }}>
-      {/* Título no breadcrumb; contagem e filtro no menu superior */}
-      <HeaderActions>
-        <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#14A9D7', background: 'rgba(20, 169, 215, 0.12)', border: '1px solid rgba(20, 169, 215, 0.3)', padding: '3px 10px', borderRadius: '20px', whiteSpace: 'nowrap' }}>
-          {sortedCollaborators.length} membros
-        </span>
+      {/* Cabeçalho interno da seção de Equipe */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <h1 style={{ margin: 0, fontSize: '1.3rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Equipe</h1>
+          <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#14A9D7', background: 'rgba(20, 169, 215, 0.12)', border: '1px solid rgba(20, 169, 215, 0.3)', padding: '3px 10px', borderRadius: '20px', whiteSpace: 'nowrap' }}>
+            {sortedCollaborators.length} membros
+          </span>
+        </div>
         {venues.length > 1 && (
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Building2 size={15} color="#94A3B8" />
+            <Building2 size={15} color="var(--adm-text-muted)" />
             <Select
               value={selectedVenueFilter}
               onChange={(e) => setSelectedVenueFilter(e.target.value)}
               style={{
-                background: 'rgba(255,255,255,0.08)',
-                border: '1px solid rgba(255,255,255,0.14)',
-                color: '#E2E8F0',
+                background: 'var(--adm-bg-card)',
+                border: '1px solid var(--adm-border)',
+                color: 'var(--adm-text-title)',
                 borderRadius: '10px',
                 padding: '7px 12px',
                 fontSize: '0.8rem',
@@ -126,7 +128,7 @@ export const AdminTeamView: React.FC = () => {
             </Select>
           </div>
         )}
-      </HeaderActions>
+      </div>
 
       {/* Grid of Clean Cards (5 per row on desktop) */}
       <div ref={animateList} style={{
@@ -274,103 +276,105 @@ export const AdminTeamView: React.FC = () => {
                 </div>
               )}
 
-                {/* WhatsApp Button (wa.me) */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', width: '100%' }}>
-                  {cleanPhone ? (
-                    <a
-                      href={`https://wa.me/${cleanPhone}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: '6px',
-                        width: '100%',
-                        padding: '6px 10px',
-                        borderRadius: '8px',
-                        background: 'rgba(37, 211, 102, 0.12)',
-                        border: '1px solid rgba(37, 211, 102, 0.35)',
-                        color: '#25D366',
-                        fontSize: '0.72rem',
-                        fontWeight: 700,
-                        textDecoration: 'none',
-                        transition: 'all 0.15s ease',
-                        boxSizing: 'border-box',
-                      }}
-                      onMouseEnter={(e) => {
-                        e.currentTarget.style.background = 'rgba(37, 211, 102, 0.22)';
-                        e.currentTarget.style.borderColor = '#25D366';
-                      }}
-                      onMouseLeave={(e) => {
-                        e.currentTarget.style.background = 'rgba(37, 211, 102, 0.12)';
-                        e.currentTarget.style.borderColor = 'rgba(37, 211, 102, 0.35)';
-                      }}
-                    >
-                      <WhatsAppBrandIcon size={13} color="#25D366" />
-                      <span>{formatPhone(collab.phone || '')}</span>
-                    </a>
-                  ) : (
-                    <span style={{
-                      fontSize: '0.66rem',
-                      color: 'var(--adm-text-muted)',
-                      fontStyle: 'italic',
-                      padding: '4px 0',
-                      display: 'block',
-                    }}>
-                      Sem WhatsApp
-                    </span>
-                  )}
+              {/* WhatsApp Button (wa.me) */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', width: '100%' }}>
+                {cleanPhone ? (
+                  <a
+                    href={`https://wa.me/${cleanPhone}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '6px',
+                      width: '100%',
+                      padding: '6px 10px',
+                      borderRadius: '8px',
+                      background: 'rgba(37, 211, 102, 0.12)',
+                      border: '1px solid rgba(37, 211, 102, 0.35)',
+                      color: '#25D366',
+                      fontSize: '0.72rem',
+                      fontWeight: 700,
+                      textDecoration: 'none',
+                      transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
+                      boxSizing: 'border-box',
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.background = 'rgba(37, 211, 102, 0.22)';
+                      e.currentTarget.style.borderColor = '#25D366';
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.background = 'rgba(37, 211, 102, 0.12)';
+                      e.currentTarget.style.borderColor = 'rgba(37, 211, 102, 0.35)';
+                    }}
+                  >
+                    <WhatsAppBrandIcon size={13} color="#25D366" />
+                    <span>{formatPhone(collab.phone || '')}</span>
+                  </a>
+                ) : (
+                  <span style={{
+                    fontSize: '0.66rem',
+                    color: 'var(--adm-text-muted)',
+                    fontStyle: 'italic',
+                    padding: '4px 0',
+                    display: 'block',
+                  }}>
+                    Sem WhatsApp
+                  </span>
+                )}
 
-                  {isMasterOrManager && collab.role !== 'master' && Boolean(collab.isFirstAccess) && !collab.activatedAt && !collab.lastLoginAt && (
-                    <button
-                      type="button"
-                      onClick={() => setCollabForInviteModal(collab)}
-                      title="Gerar / Copiar Link de Entrada (Primeiro Acesso) do colaborador"
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: '5px',
-                        width: '100%',
-                        padding: '5px 8px',
-                        borderRadius: '8px',
-                        background: 'rgba(212, 175, 55, 0.12)',
-                        border: '1px solid rgba(212, 175, 55, 0.35)',
-                        color: 'var(--adm-gold, #D4AF37)',
-                        fontSize: '0.68rem',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        transition: 'all 0.15s ease',
-                        boxSizing: 'border-box',
-                      }}
-                      onMouseEnter={(e) => {
-                        e.currentTarget.style.background = 'rgba(212, 175, 55, 0.22)';
-                        e.currentTarget.style.borderColor = 'var(--adm-gold, #D4AF37)';
-                      }}
-                      onMouseLeave={(e) => {
-                        e.currentTarget.style.background = 'rgba(212, 175, 55, 0.12)';
-                        e.currentTarget.style.borderColor = 'rgba(212, 175, 55, 0.35)';
-                      }}
-                    >
-                      <KeyRound size={11} />
-                      <span>Link de Entrada</span>
-                    </button>
-                  )}
-                </div>
+                {isMasterOrManager && collab.role !== 'master' && Boolean(collab.isFirstAccess) && !collab.activatedAt && !collab.lastLoginAt && (
+                  <button
+                    type="button"
+                    onClick={() => setCollabForInviteModal(collab)}
+                    title="Gerar / Copiar Link de Entrada (Primeiro Acesso) do colaborador"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '5px',
+                      width: '100%',
+                      padding: '5px 8px',
+                      borderRadius: '8px',
+                      background: 'rgba(212, 175, 55, 0.12)',
+                      border: '1px solid rgba(212, 175, 55, 0.35)',
+                      color: 'var(--adm-gold, #D4AF37)',
+                      fontSize: '0.68rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
+                      boxSizing: 'border-box',
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.background = 'rgba(212, 175, 55, 0.22)';
+                      e.currentTarget.style.borderColor = 'var(--adm-gold, #D4AF37)';
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.background = 'rgba(212, 175, 55, 0.12)';
+                      e.currentTarget.style.borderColor = 'rgba(212, 175, 55, 0.35)';
+                    }}
+                  >
+                    <KeyRound size={11} />
+                    <span>Link de Entrada</span>
+                  </button>
+                )}
+              </div>
             </div>
           );
         })}
       </div>
 
-      {collabForInviteModal && (
-        <AdminCollabInviteModal
-          isOpen={Boolean(collabForInviteModal)}
-          collaborator={collabForInviteModal}
-          isNewUser={Boolean(collabForInviteModal.isFirstAccess)}
-          onClose={() => setCollabForInviteModal(null)}
-        />
-      )}
-    </div>
+      {
+        collabForInviteModal && (
+          <AdminCollabInviteModal
+            isOpen={Boolean(collabForInviteModal)}
+            collaborator={collabForInviteModal}
+            isNewUser={Boolean(collabForInviteModal.isFirstAccess)}
+            onClose={() => setCollabForInviteModal(null)}
+          />
+        )
+      }
+    </div >
   );
 };

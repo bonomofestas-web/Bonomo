@@ -121,8 +121,12 @@ export function getLeadPendingWaitingTime(lead: Lead, collaboratorIdSet?: Set<st
     isSessionEnd ||
     title.includes('enviad') ||
     title.includes('outbound') ||
+    title.includes('contato compartilhado') ||
     authorId === 'whatsapp_mobile' ||
     metadata?.fromMe === true ||
+    metadata?.sentFromApp === true ||
+    metadata?.isAppSender === true ||
+    metadata?.isContactCard === true ||
     (collaboratorIdSet && lastMsg.authorId && collaboratorIdSet.has(lastMsg.authorId)) ||
     authorName.includes('equipe') ||
     authorName.includes('comercial') ||

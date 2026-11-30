@@ -1,0 +1,57 @@
+import { PanelLeftOpen } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { IconButton } from "../../ux-repositorio/button";
+import { useHotkey } from "../../ux-repositorio/hotkeys";
+import { Sidebar, type SidebarProps } from "./sidebar";
+
+export function AppShell({
+  children,
+  spaces,
+  overlay,
+  ...sidebar
+}: Omit<SidebarProps, "onCollapse"> & { children: ReactNode; spaces?: ReactNode; overlay?: ReactNode }) {
+  const [open, setOpen] = useState(true);
+  useHotkey("[", () => setOpen((o) => !o));
+  useEffect(() => {
+    // Telas estreitas começam com o menu recolhido.
+    if (window.matchMedia("(max-width: 767px)").matches) setOpen(false); // eslint-disable-line react-hooks/set-state-in-effect
+  }, []);
+
+  return (
+    <div className="flex h-full overflow-hidden bg-app">
+      {open && <Sidebar {...sidebar} onCollapse={() => setOpen(false)} spaces={spaces} />}
+      <div className="relative flex min-w-0 flex-1 flex-col">
+        {!open && (
+          <IconButton
+            label="Abrir menu lateral ( [ )"
+            variant="secondary"
+            className="absolute top-2.5 left-2.5 z-20"
+            onClick={() => setOpen(true)}
+          >
+            <PanelLeftOpen size={16} />
+          </IconButton>
+        )}
+        <main className="min-h-0 flex-1 overflow-auto">{children}</main>
+      </div>
+      {overlay}
+    </div>
+  );
+}
+
+/** Esqueleto mostrado enquanto o workspace carrega. */
+export function ShellSkeleton() {
+  return (
+    <div className="flex h-full bg-app">
+      <aside className="hidden w-64 shrink-0 space-y-3 border-r border-line bg-surface p-3 md:block">
+        <div className="h-9 animate-pulse rounded-lg bg-surface-3" />
+        <div className="h-8 animate-pulse rounded-lg bg-surface-2" />
+        {Array.from({ length: 6 }, (_, i) => (
+          <div key={i} className="h-7 animate-pulse rounded-md bg-surface-2" />
+        ))}
+      </aside>
+      <div className="flex-1 p-6">
+        <div className="h-8 w-56 animate-pulse rounded-md bg-surface-3" />
+      </div>
+    </div>
+  );
+}

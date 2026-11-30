@@ -473,7 +473,7 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
               justifyContent: 'center',
               color: 'var(--adm-text-title)',
               cursor: 'pointer',
-              transition: 'all 0.15s ease',
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               boxShadow: '0 2px 8px rgba(0,0,0,0.06)',
             }}
             title="Voltar para a Lista de Origens"
@@ -665,7 +665,7 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
                 display: 'flex',
                 alignItems: 'flex-start',
                 gap: '14px',
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
             >
               <div style={{
@@ -703,7 +703,7 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
                 display: 'flex',
                 alignItems: 'flex-start',
                 gap: '14px',
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
             >
               <div style={{
@@ -891,7 +891,7 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
-                        transition: 'all 0.12s ease',
+                        transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
                       }}
                       onMouseEnter={(e) => {
                         if (!isSelected) e.currentTarget.style.background = 'var(--adm-bg-input)';
@@ -1122,7 +1122,7 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'space-between',
-                          transition: 'all 0.12s ease',
+                          transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
                         }}
                         onMouseEnter={(e) => {
                           if (funnelId) e.currentTarget.style.background = 'var(--adm-bg-input)';
@@ -1178,7 +1178,7 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
                               display: 'flex',
                               alignItems: 'center',
                               justifyContent: 'space-between',
-                              transition: 'all 0.12s ease',
+                              transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
                             }}
                             onMouseEnter={(e) => {
                               if (!isSelected) e.currentTarget.style.background = 'var(--adm-bg-input)';
@@ -1276,7 +1276,7 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'space-between',
-                                transition: 'all 0.12s ease',
+                                transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
                               }}
                               onMouseEnter={(e) => {
                                 if (!isSelected) e.currentTarget.style.background = 'var(--adm-bg-input)';
@@ -1491,7 +1491,7 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
                   alignItems: 'center',
                   gap: '6px',
                   boxShadow: '0 2px 6px rgba(0,0,0,0.06)',
-                  transition: 'all 0.15s ease',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                 }}
               >
                 <Plus size={14} />
@@ -1987,7 +1987,7 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
                     fontWeight: 800,
                     cursor: isMigrating ? 'not-allowed' : 'pointer',
                     boxShadow: '0 2px 8px rgba(16, 185, 129, 0.25)',
-                    transition: 'all 0.15s ease',
+                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                   }}
                 >
                   <Target size={14} />
@@ -2100,7 +2100,7 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
                 fontWeight: 800,
                 cursor: isDeleting ? 'not-allowed' : 'pointer',
                 opacity: isDeleting ? 0.6 : 1,
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
               onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(239, 68, 68, 0.18)'}
               onMouseLeave={(e) => e.currentTarget.style.background = 'rgba(239, 68, 68, 0.1)'}

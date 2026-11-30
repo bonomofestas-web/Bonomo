@@ -1,6 +1,22 @@
 import { isLidIdentifier } from './uazapiSseService';
 import { normalizeWhatsAppNumber } from '../utils/phoneFormatter';
 import { ensureMessagingEnabled, isMessagingPaused } from '../utils/messagingPause';
+import { supabase } from '../lib/supabase';
+
+/** Chama /api/uazapi-admin (operações que exigem o token admin, que só existe no servidor). */
+async function uazapiAdminApi<T>(action: string, payload: Record<string, unknown> = {}): Promise<T> {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error('Sessão expirada. Entre novamente.');
+  const res = await fetch(`/api/uazapi-admin?action=${encodeURIComponent(action)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', authorization: `Bearer ${token}` },
+    body: JSON.stringify(payload),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error((body as any).error || `Erro HTTP ${res.status}`);
+  return body as T;
+}
 import type {
   UazapiConnectOptions,
   UazapiConnectResponse,
@@ -15,6 +31,7 @@ import type {
   UazapiWebhookConfig,
   UazapiGlobalWebhookConfig,
 } from '../types/uazapi';
+import { WA_LABEL, documentLabel } from '../utils/whatsappMediaLabels';
 
 /** Erro de rede no envio: o servidor do WhatsApp não respondeu, então a mensagem PODE ter saído. */
 export class UazapiNetworkError extends Error {
@@ -145,26 +162,14 @@ export const uazapiService = {
   },
 
   /**
-   * Obtém o Admin Token configurado (Prioridade: LocalStorage > .env)
+   * Salva a URL do servidor localmente (testes). O token admin NÃO fica mais no navegador:
+   * as operações admin rodam em /api/uazapi-admin.
    */
-  getAdminToken(): string {
-    const fromStorage = typeof window !== 'undefined' ? localStorage.getItem(STORAGE_KEYS.ADMIN_TOKEN) : null;
-    const fromEnv = (import.meta as any).env?.UAZAPI_ADMIN_TOKEN || (import.meta as any).env?.VITE_UAZAPI_ADMIN_TOKEN;
-    return (fromStorage || fromEnv || '').trim();
-  },
-
-  /**
-   * Salva configurações de servidor e token localmente para testes rápidos no navegador
-   */
-  saveConfig(serverUrl: string, adminToken?: string) {
+  saveConfig(serverUrl: string, _adminToken?: string) {
     if (typeof window !== 'undefined') {
       if (serverUrl) localStorage.setItem(STORAGE_KEYS.SERVER_URL, serverUrl.trim().replace(/\/$/, ''));
       else localStorage.removeItem(STORAGE_KEYS.SERVER_URL);
-
-      if (adminToken !== undefined) {
-        if (adminToken) localStorage.setItem(STORAGE_KEYS.ADMIN_TOKEN, adminToken.trim());
-        else localStorage.removeItem(STORAGE_KEYS.ADMIN_TOKEN);
-      }
+      localStorage.removeItem(STORAGE_KEYS.ADMIN_TOKEN);
     }
   },
 
@@ -180,22 +185,10 @@ export const uazapiService = {
    */
   async pingServer(): Promise<{ ok: boolean; message: string }> {
     const baseUrl = this.getServerUrl();
-    const adminToken = this.getAdminToken();
     if (!baseUrl) {
       return { ok: false, message: 'URL do servidor UAZAPI não configurada.' };
     }
     try {
-      if (adminToken) {
-        const res = await fetch(`${baseUrl}/instance/all`, {
-          method: 'GET',
-          headers: { admintoken: adminToken }
-        });
-        if (res.ok) {
-          const instances = await res.json().catch(() => []);
-          const count = Array.isArray(instances) ? instances.length : 0;
-          return { ok: true, message: `Conectado à Uazapi! (${count} instâncias encontradas)` };
-        }
-      }
       const res = await fetch(`${baseUrl}/`, { method: 'GET' });
       return { ok: res.status < 500, message: `Servidor acessível (HTTP ${res.status})` };
     } catch (err: any) {
@@ -204,55 +197,18 @@ export const uazapiService = {
   },
 
   /**
-   * Lista todas as instâncias existentes no servidor UAZAPI (Requer Admin Token)
+   * Lista de instâncias do servidor: exige o token admin, que não fica mais no navegador.
    */
   async listInstances(): Promise<UazapiInstance[]> {
-    const baseUrl = this.getServerUrl();
-    const adminToken = this.getAdminToken();
-    if (!baseUrl || !adminToken) return [];
-
-    try {
-      const res = await fetch(`${baseUrl}/instance/all`, {
-        method: 'GET',
-        headers: { admintoken: adminToken }
-      });
-      if (!res.ok) return [];
-      const data = await res.json();
-      return Array.isArray(data) ? data : [];
-    } catch {
-      return [];
-    }
+    return [];
   },
 
   /**
-   * Cria uma nova instância no servidor UAZAPI (Requer Admin Token)
+   * Cria uma nova instância no servidor UAZAPI (no servidor do F5, que guarda o token admin).
    */
   async createInstance(name: string): Promise<{ success: boolean; token?: string; error?: string }> {
-    const baseUrl = this.getServerUrl();
-    const adminToken = this.getAdminToken();
-
-    if (!baseUrl) throw new Error('URL do servidor UAZAPI não configurada.');
-    if (!adminToken) throw new Error('Admin Token da UAZAPI não configurado.');
-
-    const res = await fetch(`${baseUrl}/instance/create`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'admintoken': adminToken,
-      },
-      body: JSON.stringify({ name }),
-    });
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || err.error || `Erro HTTP ${res.status} ao criar instância.`);
-    }
-
-    const data = await res.json();
-    return {
-      success: true,
-      token: data.token || data.instance?.token || data.key || data.id,
-    };
+    const r = await uazapiAdminApi<{ success: boolean; token?: string }>('create-instance', { name });
+    return { success: Boolean(r.token), token: r.token };
   },
 
   /**
@@ -262,29 +218,18 @@ export const uazapiService = {
     if (preferredToken && preferredToken.trim()) {
       return { token: preferredToken.trim(), isNew: false };
     }
+    const sanitizedName = name.toLowerCase().replace(/[^a-z0-9]/g, '_').substring(0, 16);
+    const uniqueSuffix = `${Date.now().toString(36)}_${Math.random().toString(36).substring(2, 6)}`;
+    const created = await this.createInstance(`f5_${sanitizedName}_${uniqueSuffix}`);
+    if (!created.token) throw new Error('Não foi possível criar a instância do WhatsApp.');
+    return { token: created.token, isNew: true };
+  },
 
-    const adminToken = this.getAdminToken();
-    if (!adminToken) {
-      const fallbackToken = `inst_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-      return { token: fallbackToken, isNew: true };
-    }
-
-    // Tenta criar uma nova instância isolada para esta origem específica
-    try {
-      const sanitizedName = name.toLowerCase().replace(/[^a-z0-9]/g, '_').substring(0, 16);
-      const uniqueSuffix = `${Date.now().toString(36)}_${Math.random().toString(36).substring(2, 6)}`;
-      const instanceName = `f5_${sanitizedName}_${uniqueSuffix}`;
-      const created = await this.createInstance(instanceName);
-      if (created.token) {
-        return { token: created.token, isNew: true };
-      }
-    } catch (err: any) {
-      console.warn('[UAZAPI createInstance Warning]:', err);
-      throw err;
-    }
-
-    const fallbackToken = `inst_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-    return { token: fallbackToken, isNew: true };
+  /**
+   * Aponta o webhook das instâncias do Master para o servidor (com segredo). Roda no servidor do F5.
+   */
+  async configureWebhooksViaServer(sourceIds?: string[]): Promise<{ configured: number; total: number; secured: boolean }> {
+    return uazapiAdminApi('configure-webhooks', sourceIds ? { sourceIds } : {});
   },
 
   /**
@@ -292,20 +237,25 @@ export const uazapiService = {
    */
   async deleteInstance(instanceToken: string): Promise<boolean> {
     const baseUrl = this.getServerUrl();
-    const adminToken = this.getAdminToken();
     if (!baseUrl || !instanceToken) return false;
 
     try {
-      const res = await fetch(`${baseUrl}/instance/delete`, {
+      // Rota oficial (doc UAZAPI): DELETE /instance. A antiga /instance/delete fica só como reserva.
+      const res = await fetch(`${baseUrl}/instance`, {
+        method: 'DELETE',
+        headers: { 'token': instanceToken },
+      });
+      if (res.ok) return true;
+      if (res.status !== 404 && res.status !== 405) return false;
+      const old = await fetch(`${baseUrl}/instance/delete`, {
         method: 'DELETE',
         headers: {
           'Content-Type': 'application/json',
           'token': instanceToken,
-          ...(adminToken ? { 'admintoken': adminToken } : {}),
         },
         body: JSON.stringify({ token: instanceToken }),
       });
-      return res.ok;
+      return old.ok;
     } catch {
       return false;
     }
@@ -606,33 +556,26 @@ export const uazapiService = {
 
     let finalNumber = normalizeWhatsAppNumber(payload.number.trim());
 
+    // 1. Rota oficial (doc UAZAPI): /send/media com type 'sticker'
     try {
-      // 1. Tenta rota dedicada /send/sticker
-      const res = await fetch(`${baseUrl}/send/sticker`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'token': instanceToken,
-        },
-        body: JSON.stringify({
-          number: finalNumber,
-          file: payload.file,
-          delay: payload.delay,
-        }),
+      return await this.sendMedia(instanceToken, {
+        number: finalNumber,
+        file: payload.file,
+        type: 'sticker' as any,
+        delay: payload.delay,
       });
-
-      if (res.ok) {
-        return await res.json();
-      }
-    } catch {}
-
-    // 2. Fallback para /send/media com type: 'sticker'
-    return this.sendMedia(instanceToken, {
-      number: finalNumber,
-      file: payload.file,
-      type: 'sticker' as any,
-      delay: payload.delay,
-    });
+    } catch (officialErr) {
+      // 2. Reserva: rota antiga /send/sticker (servidores UAZAPI mais velhos)
+      try {
+        const res = await fetch(`${baseUrl}/send/sticker`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'token': instanceToken },
+          body: JSON.stringify({ number: finalNumber, file: payload.file, delay: payload.delay }),
+        });
+        if (res.ok) return await res.json();
+      } catch { /* mantém o erro da rota oficial */ }
+      throw officialErr;
+    }
   },
 
   /**
@@ -716,7 +659,7 @@ export const uazapiService = {
     // 2. Fallback: Envia mensagem de texto estruturada com link do WhatsApp
     return this.sendText(instanceToken, {
       number: finalNumber,
-      text: `👤 *Contato Compartilhado:*\n*Nome:* ${contactName}\n*WhatsApp:* https://wa.me/${cleanContactPhone}`,
+      text: `*Contato compartilhado:*\n*Nome:* ${contactName}\n*WhatsApp:* https://wa.me/${cleanContactPhone}`,
       delay: payload.delay,
       replyid: payload.replyid,
     });
@@ -786,7 +729,7 @@ export const uazapiService = {
       const res = await fetch(`${baseUrl}/message/history-sync`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', token: instanceToken },
-        body: JSON.stringify({ count: 50, sync: true, timeoutMs: 25000, ...params }),
+        body: JSON.stringify({ count: 100, sync: true, timeoutMs: 25000, ...params }),
       });
       const body: any = await res.json().catch(() => ({}));
       // 200 = resposta final/pending; 202 = sem resposta no prazo; demais = falha
@@ -904,34 +847,8 @@ export const uazapiService = {
   /**
    * Configura webhook global no servidor UAZAPI (Requer Admin Token)
    */
-  async setGlobalWebhook(config: UazapiGlobalWebhookConfig): Promise<{ success: boolean; data?: any; error?: string }> {
-    const baseUrl = this.getServerUrl();
-    const adminToken = this.getAdminToken();
-    if (!baseUrl) throw new Error('URL do servidor UAZAPI não configurada.');
-    if (!adminToken) throw new Error('Admin Token da UAZAPI não configurado.');
-
-    const res = await fetch(`${baseUrl}/globalwebhook`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'admintoken': adminToken,
-      },
-      body: JSON.stringify({
-        url: config.url,
-        events: config.events || ['messages', 'connection', 'messages_update'],
-        excludeMessages: config.excludeMessages || ['wasSentByApi'],
-        addUrlEvents: config.addUrlEvents ?? false,
-        addUrlTypesMessages: config.addUrlTypesMessages ?? false,
-      }),
-    });
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || err.error || `Erro HTTP ${res.status} ao configurar webhook global.`);
-    }
-
-    const data = await res.json();
-    return { success: true, data };
+  async setGlobalWebhook(_config: UazapiGlobalWebhookConfig): Promise<{ success: boolean; data?: any; error?: string }> {
+    return { success: false, error: 'Webhook global exige o token admin, que só existe no servidor.' };
   },
 
   /**
@@ -1113,7 +1030,7 @@ export const uazapiService = {
     while (out.length < max) {
       if (opts.signal?.aborted) break;
       let res: Response | null = null;
-      for (let attempt = 0; attempt < 2; attempt++) {
+      for (let attempt = 0; attempt < 4; attempt++) {
         res = await fetch(`${baseUrl}/chat/find`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', token: instanceToken },
@@ -1121,7 +1038,10 @@ export const uazapiService = {
           signal: opts.signal,
         });
         if (res.status !== 429) break;
-        await new Promise(r => setTimeout(r, 1200)); // rate limit: espera e tenta de novo
+        // Rate limit: respeita Retry-After (segundos) ou espera crescente (1,2 s, 2,4 s, 4,8 s)
+        const retryAfter = Number(res.headers.get('retry-after'));
+        const waitMs = Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(retryAfter * 1000, 30_000) : 1200 * 2 ** attempt;
+        await new Promise(r => setTimeout(r, waitMs));
       }
       if (!res || !res.ok) {
         // Primeira página falhou: cai no formato antigo (até 100) em vez de falhar a sincronização
@@ -1374,10 +1294,10 @@ export const uazapiService = {
 
           // Texto amigável de fallback para mídias sem legenda
           if (!text) {
-            if (hasAudio) text = '🎵 Mensagem de voz';
-            else if (hasImage) text = '📷 Foto';
-            else if (hasVideo) text = '🎥 Vídeo';
-            else if (hasDocument) text = msg.fileName ? `📄 Documento: ${msg.fileName}` : '📄 Documento';
+            if (hasAudio) text = WA_LABEL.audio;
+            else if (hasImage) text = WA_LABEL.image;
+            else if (hasVideo) text = WA_LABEL.video;
+            else if (hasDocument) text = msg.fileName ? documentLabel(msg.fileName) : WA_LABEL.document;
           }
 
           if (!text && !mediaUrl) continue;
@@ -1467,7 +1387,7 @@ export const uazapiService = {
       const payload = {
         enabled: options.enabled ?? true,
         url: options.url,
-        events: options.events || ['messages', 'messages_update', 'connection', 'presence'],
+        events: options.events || ['messages', 'messages_update', 'connection'],
         excludeMessages: options.excludeMessages || ['wasSentByApi'],
         addUrlEvents: options.addUrlEvents ?? false,
         addUrlTypesMessages: options.addUrlTypesMessages ?? false,
@@ -1536,21 +1456,16 @@ export const uazapiService = {
     }
 
     try {
-      // Tenta DELETE primeiro
+      // Rota oficial (doc UAZAPI): POST /webhook com enabled: false
+      const off = await this.configureWebhook(instanceToken, { url: '', enabled: false });
+      if (off.success) return off;
+
+      // Reserva: DELETE /webhook (servidores mais velhos)
       const res = await fetch(`${baseUrl}/webhook`, {
         method: 'DELETE',
-        headers: {
-          token: instanceToken,
-        },
+        headers: { token: instanceToken },
       });
-
-      if (res.ok) return { success: true };
-
-      // Fallback: POST com enabled: false
-      return await this.configureWebhook(instanceToken, {
-        url: '',
-        enabled: false,
-      });
+      return res.ok ? { success: true } : off;
     } catch (err: any) {
       return { success: false, error: err.message || 'Falha ao remover webhook.' };
     }
@@ -1561,45 +1476,13 @@ export const uazapiService = {
    * Endpoint: POST /globalwebhook
    * Header: admintoken: $ADMIN_TOKEN
    */
-  async configureGlobalWebhook(options: {
+  async configureGlobalWebhook(_options: {
     url: string;
     enabled?: boolean;
     events?: string[];
     excludeMessages?: string[];
   }): Promise<{ success: boolean; data?: any; error?: string }> {
-    const baseUrl = this.getServerUrl();
-    const adminToken = this.getAdminToken();
-    if (!baseUrl || !adminToken) {
-      return { success: false, error: 'Server URL ou Admin Token não configurados.' };
-    }
-
-    try {
-      const payload = {
-        enabled: options.enabled ?? true,
-        url: options.url,
-        events: options.events || ['messages', 'messages_update', 'connection', 'presence'],
-        excludeMessages: options.excludeMessages || ['wasSentByApi'],
-      };
-
-      const res = await fetch(`${baseUrl}/globalwebhook`, {
-        method: 'POST',
-        headers: {
-          admintoken: adminToken,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(payload),
-      });
-
-      if (!res.ok) {
-        const errText = await res.text();
-        return { success: false, error: `Erro HTTP ${res.status}: ${errText}` };
-      }
-
-      const data = await res.json().catch(() => ({}));
-      return { success: true, data };
-    } catch (err: any) {
-      return { success: false, error: err.message || 'Falha ao configurar webhook global.' };
-    }
+    return { success: false, error: 'Webhook global exige o token admin, que só existe no servidor.' };
   },
 
   /**
@@ -1608,35 +1491,12 @@ export const uazapiService = {
    * Header: admintoken: $ADMIN_TOKEN
    */
   async getGlobalWebhook(): Promise<{ success: boolean; data?: any; error?: string }> {
-    const baseUrl = this.getServerUrl();
-    const adminToken = this.getAdminToken();
-    if (!baseUrl || !adminToken) {
-      return { success: false, error: 'Server URL ou Admin Token não configurados.' };
-    }
-
-    try {
-      const res = await fetch(`${baseUrl}/globalwebhook`, {
-        method: 'GET',
-        headers: {
-          admintoken: adminToken,
-        },
-      });
-
-      if (!res.ok) {
-        const errText = await res.text();
-        return { success: false, error: `Erro HTTP ${res.status}: ${errText}` };
-      }
-
-      const data = await res.json();
-      return { success: true, data };
-    } catch (err: any) {
-      return { success: false, error: err.message || 'Falha ao consultar webhook global.' };
-    }
+    return { success: false, error: 'Webhook global exige o token admin, que só existe no servidor.' };
   },
 
   /**
    * Obtém a URL de foto de perfil de um contato do WhatsApp via UAZAPI.
-   * Endpoint: GET /chat/profilePicture?phone={phone}
+   * Endpoint oficial: POST /chat/details (reserva: GET /chat/profilePicture?phone={phone})
    * Header: token: $INSTANCE_TOKEN
    * Retorna a URL da foto ou null se o contato não tiver foto ou for privado.
    */
@@ -1647,6 +1507,9 @@ export const uazapiService = {
     if (!cleanPhone) return null;
 
     try {
+      // Rota oficial (doc UAZAPI): /chat/details traz a foto; /chat/profilePicture fica como reserva
+      const details = await this.fetchChatDetails(instanceToken, cleanPhone).catch(() => null);
+      if (details?.image) return details.image;
       const res = await fetch(`${baseUrl}/chat/profilePicture?phone=${encodeURIComponent(cleanPhone)}`, {
         method: 'GET',
         headers: { token: instanceToken },

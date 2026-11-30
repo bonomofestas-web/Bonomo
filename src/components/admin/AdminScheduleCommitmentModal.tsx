@@ -1080,7 +1080,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'space-between',
-                                transition: 'all 0.12s ease',
+                                transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
                               }}
                               onMouseEnter={(e) => e.currentTarget.style.background = '#F8FAFC'}
                               onMouseLeave={(e) => e.currentTarget.style.background = '#FFFFFF'}
@@ -1733,7 +1733,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
                             gap: '10px',
                             cursor: 'pointer',
                             boxShadow: isSelected ? `0 2px 8px ${themeColor}22` : 'none',
-                            transition: 'all 0.15s ease',
+                            transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                           }}
                         >
                           <div style={{

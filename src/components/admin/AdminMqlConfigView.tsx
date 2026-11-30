@@ -658,7 +658,7 @@ export const AdminMqlConfigView: React.FC = () => {
                     flexDirection: 'column',
                     justifyContent: 'space-between',
                     gap: '16px',
-                    transition: 'all 0.2s ease',
+                    transition: 'background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease, transform 0.2s ease',
                     boxShadow: '0 4px 16px rgba(0, 0, 0, 0.1)',
                   }}
                   onMouseEnter={(e) => {
@@ -930,7 +930,7 @@ export const AdminMqlConfigView: React.FC = () => {
                             border: `1px solid ${isSelected ? '#14A9D7' : 'var(--adm-border, #E2E8F0)'}`,
                             cursor: isBlocked ? 'not-allowed' : 'pointer',
                             opacity: isBlocked ? 0.65 : 1,
-                            transition: 'all 0.15s ease',
+                            transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                           }}
                         >
                           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -1379,7 +1379,7 @@ export const AdminMqlConfigView: React.FC = () => {
                   display: 'flex',
                   flexDirection: 'column',
                   gap: '12px',
-                  transition: 'all 0.2s ease',
+                  transition: 'background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease, transform 0.2s ease',
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '16px' }}>

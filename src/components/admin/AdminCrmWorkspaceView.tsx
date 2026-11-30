@@ -357,7 +357,7 @@ export const AdminCrmWorkspaceView: React.FC<AdminCrmWorkspaceViewProps> = ({
                     display: 'flex',
                     flexDirection: 'column',
                     gap: '4px',
-                    transition: 'all 0.15s ease',
+                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                   }}
                   onMouseEnter={(e) => {
                     if (!isSelected) {
@@ -622,7 +622,7 @@ export const AdminCrmWorkspaceView: React.FC<AdminCrmWorkspaceViewProps> = ({
                         fontSize: '0.76rem',
                         fontWeight: activeTabCol3 === tab.id ? 800 : 600,
                         cursor: 'pointer',
-                        transition: 'all 0.15s ease',
+                        transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                       }}
                     >
                       {tab.label}
@@ -851,7 +851,7 @@ export const AdminCrmWorkspaceView: React.FC<AdminCrmWorkspaceViewProps> = ({
                             display: 'flex',
                             flexDirection: 'column',
                             gap: '8px',
-                            transition: 'all 0.15s ease',
+                            transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                           }}
                         >
                           <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '10px' }}>
@@ -877,7 +877,7 @@ export const AdminCrmWorkspaceView: React.FC<AdminCrmWorkspaceViewProps> = ({
                                   justifyContent: 'center',
                                   cursor: 'pointer',
                                   flexShrink: 0,
-                                  transition: 'all 0.15s ease',
+                                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                                 }}
                               >
                                 {isCompleted && <CheckCircle2 size={13} color="#FFF" />}
@@ -962,7 +962,7 @@ export const AdminCrmWorkspaceView: React.FC<AdminCrmWorkspaceViewProps> = ({
                                   fontSize: '0.67rem',
                                   fontWeight: (t.status === 'todo' || !t.status) ? 800 : 600,
                                   cursor: 'pointer',
-                                  transition: 'all 0.12s ease',
+                                  transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
                                 }}
                               >
                                 Não Iniciada
@@ -979,7 +979,7 @@ export const AdminCrmWorkspaceView: React.FC<AdminCrmWorkspaceViewProps> = ({
                                   fontSize: '0.67rem',
                                   fontWeight: t.status === 'in_progress' ? 800 : 600,
                                   cursor: 'pointer',
-                                  transition: 'all 0.12s ease',
+                                  transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
                                 }}
                               >
                                 Em Execução
@@ -996,7 +996,7 @@ export const AdminCrmWorkspaceView: React.FC<AdminCrmWorkspaceViewProps> = ({
                                   fontSize: '0.67rem',
                                   fontWeight: t.status === 'completed' ? 800 : 600,
                                   cursor: 'pointer',
-                                  transition: 'all 0.12s ease',
+                                  transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
                                   display: 'flex',
                                   alignItems: 'center',
                                   gap: '3px',

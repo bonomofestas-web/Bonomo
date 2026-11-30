@@ -93,6 +93,7 @@ export const sourceService = {
         return {
           id: row.id,
           venueId: row.venue_id,
+          masterId: row.master_id || undefined,
           name: row.name,
           type: (isSystemReferral ? 'referral' : row.type) as Source['type'],
           funnelId: row.funnel_id,
@@ -121,13 +122,9 @@ export const sourceService = {
   async getBySlug(slug: string): Promise<Source | null> {
     if (!isSupabaseConfigured || !slug) return null;
     try {
-      const { data, error } = await supabase
-        .from('sources')
-        .select('*')
-        .eq('slug', slug.trim().toLowerCase())
-        .eq('status', 'active')
-        .single();
-
+      // Visitante sem login: só pela função pública, que devolve a origem sem token nem configuração sensível
+      const { data: rows, error } = await supabase.rpc('public_source_by_slug', { p_slug: slug.trim().toLowerCase() });
+      const data = Array.isArray(rows) ? rows[0] : rows;
       if (error || !data) return null;
 
       return {
@@ -136,12 +133,11 @@ export const sourceService = {
         name: data.name,
         type: data.type,
         funnelId: data.funnel_id,
-        whatsappInstanceId: data.whatsapp_instance_id || undefined,
         status: data.status,
         slug: data.slug,
         configuration: data.configuration || {},
-        createdAt: data.created_at,
-        updatedAt: data.updated_at,
+        createdAt: '',
+        updatedAt: '',
       };
     } catch (err) {
       console.error('Falha ao buscar origem por slug:', err);

@@ -9,6 +9,24 @@ import { logNotif, setNotifChannelStatus } from '../utils/notificationDiag';
 import { showNotificationToast } from '../components/admin/notifications/notificationUi';
 
 const DEFAULT_PREFS: NotificationPrefs = { mutedTypes: [], soundEnabled: true, pushEnabled: false };
+const TAB_INSTANCE_ID = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+/** Evita eco/som duplo entre abas abertas ou disparos repetidos em janela curta (1,5s). */
+function acquireSoundLock(userId: string, soundKey: string, ttlMs = 1500): boolean {
+  try {
+    const storageKey = `f5_notif_sound_lock:${userId}:${soundKey}`;
+    const now = Date.now();
+    const raw = localStorage.getItem(storageKey);
+    if (raw) {
+      const prev = JSON.parse(raw) as { at?: number };
+      if (prev?.at && now - prev.at < ttlMs) return false;
+    }
+    localStorage.setItem(storageKey, JSON.stringify({ at: now, tab: TAB_INSTANCE_ID }));
+    return true;
+  } catch {
+    return true;
+  }
+}
 
 /**
  * Central de notificacoes do usuario logado.
@@ -27,21 +45,30 @@ export function useNotificationCenter(
   const onOpenRef = useRef(onOpen);
   onOpenRef.current = onOpen;
   const seenRef = useRef<Set<string>>(new Set());
+  const inFlightDeliverIdsRef = useRef<Set<string>>(new Set());
+  const inFlightReloadRef = useRef(false);
+  const queuedReloadRef = useRef(false);
+  const channelSeqRef = useRef(0);
 
   // Pop-up + som respeitando as preferencias; depois de exibido, a notificacao passa de "pendente" para "entregue"
   const deliver = useCallback((n: AdminNotification) => {
+    if (inFlightDeliverIdsRef.current.has(n.id)) return;
+    inFlightDeliverIdsRef.current.add(n.id);
     const p = prefsRef.current;
     if (p.mutedTypes.includes(n.type)) {
       logNotif('exibir', `Tipo "${n.type}" silenciado nas preferências (marcada como entregue)`);
     } else {
-      const shown = showNotificationToast(n, x => onOpenRef.current(x));
-      if (shown && p.soundEnabled) playNotificationTone(n.type);
+      const shown = showNotificationToast(n, x => onOpenRef.current(x), `db-${n.id}`);
+      const soundKey = n.dedupeKey || n.id;
+      if (shown && p.soundEnabled && (!userId || acquireSoundLock(userId, soundKey))) {
+        playNotificationTone(n.type);
+      }
       logNotif('exibir', `Pop-up ${shown ? 'exibido' : 'já exibido antes'}${shown && p.soundEnabled ? ' com som' : ''} (${n.type})`);
     }
     const now = new Date().toISOString();
     setItems(prev => prev.map(x => (x.id === n.id ? { ...x, deliveryStatus: 'delivered', deliveredAt: now } : x)));
     void notificationService.markDelivered([n.id]);
-  }, []);
+  }, [userId]);
 
   // Avisos ao vivo (mensagem do WhatsApp, lead novo): pop-up + som, sem passar pelo banco.
   // Varias mensagens do mesmo lead atualizam o mesmo pop-up em vez de empilhar.
@@ -52,9 +79,15 @@ export function useNotificationCenter(
       if (!n || n.recipientId !== userId) return;
       const p = prefsRef.current;
       if (p.mutedTypes.includes(n.type)) return;
-      const toastId = `live-${n.type}-${n.entityId || n.id}`;
+      // Mesmo toastId por lead para unificar alertas próximos do mesmo contato
+      const toastId = n.entityType === 'lead' && n.entityId
+        ? `live-lead-${n.entityId}`
+        : `live-${n.type}-${n.entityId || n.id}`;
       const shown = showNotificationToast(n, x => onOpenRef.current(x), toastId);
-      if (shown && p.soundEnabled) playNotificationTone(n.type);
+      const soundKey = n.entityId ? `live:${n.entityType || n.type}:${n.entityId}` : (n.dedupeKey || n.id);
+      if (shown && p.soundEnabled && acquireSoundLock(userId, soundKey)) {
+        playNotificationTone(n.type);
+      }
       logNotif('exibir', `Aviso ao vivo ${shown ? 'exibido' : 'já exibido'} (${n.type}): ${n.title}`);
     };
     window.addEventListener('f5:live-alert', onLive);
@@ -64,25 +97,44 @@ export function useNotificationCenter(
   // Carrega a caixa de entrada. O que caiu enquanto o usuario estava fora (pendente) vira UM aviso resumido e e marcado como entregue.
   const reload = useCallback(async () => {
     if (!userId) return;
-    const list = await notificationService.list(userId);
-    const fresh = list.filter(n => n.deliveryStatus === 'pending' && !seenRef.current.has(n.id));
-    list.forEach(n => seenRef.current.add(n.id));
-    setItems(list);
-    if (fresh.length === 1) {
-      deliver(fresh[0]);
-    } else if (fresh.length > 1) {
-      const p = prefsRef.current;
-      const shown = showNotificationToast({
-        id: `summary-${Date.now()}`, masterId: fresh[0].masterId, recipientId: userId, type: 'announcement',
-        title: `${fresh.length} notificações novas`, body: 'Chegaram enquanto você estava fora. Abra a central para ver.',
-        payload: {}, deliveryStatus: 'delivered', createdAt: new Date().toISOString(), dedupeKey: `summary:${Date.now()}`,
-      }, x => onOpenRef.current(x));
-      if (shown && p.soundEnabled) playNotificationTone('announcement');
-      const now = new Date().toISOString();
-      const ids = fresh.map(n => n.id);
-      setItems(prev => prev.map(x => (ids.includes(x.id) ? { ...x, deliveryStatus: 'delivered', deliveredAt: now } : x)));
-      void notificationService.markDelivered(ids);
-      logNotif('exibir', `${fresh.length} notificações pendentes entregues em um aviso resumido`);
+    if (inFlightReloadRef.current) {
+      queuedReloadRef.current = true;
+      return;
+    }
+    inFlightReloadRef.current = true;
+    try {
+      const list = await notificationService.list(userId);
+      const fresh = list.filter(
+        n => n.deliveryStatus === 'pending' && !seenRef.current.has(n.id) && !inFlightDeliverIdsRef.current.has(n.id),
+      );
+      list.forEach(n => seenRef.current.add(n.id));
+      setItems(list);
+      if (fresh.length === 1) {
+        deliver(fresh[0]);
+      } else if (fresh.length > 1) {
+        const ids = fresh.map(n => n.id);
+        ids.forEach(id => inFlightDeliverIdsRef.current.add(id));
+        const sortedIdsKey = ids.slice().sort().join(',');
+        const p = prefsRef.current;
+        const shown = showNotificationToast({
+          id: `summary-${sortedIdsKey}`, masterId: fresh[0].masterId, recipientId: userId, type: 'announcement',
+          title: `${fresh.length} notificações novas`, body: 'Chegaram enquanto você estava fora. Abra a central para ver.',
+          payload: {}, deliveryStatus: 'delivered', createdAt: new Date().toISOString(), dedupeKey: `summary:${sortedIdsKey}`,
+        }, x => onOpenRef.current(x), 'f5-notif-summary');
+        if (shown && p.soundEnabled && acquireSoundLock(userId, `summary:${sortedIdsKey}`)) {
+          playNotificationTone('announcement');
+        }
+        const now = new Date().toISOString();
+        setItems(prev => prev.map(x => (ids.includes(x.id) ? { ...x, deliveryStatus: 'delivered', deliveredAt: now } : x)));
+        void notificationService.markDelivered(ids);
+        logNotif('exibir', `${fresh.length} notificações pendentes entregues em um aviso resumido`);
+      }
+    } finally {
+      inFlightReloadRef.current = false;
+      if (queuedReloadRef.current) {
+        queuedReloadRef.current = false;
+        void reload();
+      }
     }
   }, [userId, deliver]);
 
@@ -90,18 +142,24 @@ export function useNotificationCenter(
     if (!userId) { setItems([]); setNotifChannelStatus('sem usuário'); return; }
     let cancelled = false;
     seenRef.current = new Set();
+    inFlightDeliverIdsRef.current = new Set();
+    inFlightReloadRef.current = false;
+    queuedReloadRef.current = false;
     void reload();
     notificationService.getPrefs(userId).then(p => { if (!cancelled) setPrefs(p); });
 
     if (!isSupabaseConfigured) { setNotifChannelStatus('Supabase não configurado'); return () => { cancelled = true; }; }
 
+    channelSeqRef.current += 1;
+    const channelName = `f5-notifications-${userId}-${channelSeqRef.current}`;
     const channel = supabase
-      .channel(`f5-notifications-${userId}`)
+      .channel(channelName)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications', filter: `recipient_id=eq.${userId}` }, (payload: any) => {
+        if (cancelled) return;
         if (payload.eventType === 'INSERT' && payload.new?.id) {
           const n = mapNotification(payload.new);
           logNotif('receber', `Notificação recebida em tempo real (${n.type}): ${n.title}`);
-          if (seenRef.current.has(n.id)) return;
+          if (seenRef.current.has(n.id) || inFlightDeliverIdsRef.current.has(n.id)) return;
           seenRef.current.add(n.id);
           setItems(prev => [n, ...prev.filter(p => p.id !== n.id)]);
           deliver(n);
@@ -113,18 +171,28 @@ export function useNotificationCenter(
         }
       })
       .subscribe((status: string, err?: Error) => {
+        if (cancelled) return;
         setNotifChannelStatus(status);
         logNotif('canal', `Canal em tempo real: ${status}${err?.message ? ` (${err.message})` : ''}`, status === 'SUBSCRIBED');
         // Ao (re)conectar, busca o que chegou enquanto o canal estava fora
         if (status === 'SUBSCRIBED') void reload();
       });
 
-    const onFocus = () => { if (document.visibilityState === 'visible') void reload(); };
+    let focusTimer: ReturnType<typeof setTimeout> | null = null;
+    const onFocus = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (focusTimer) clearTimeout(focusTimer);
+      focusTimer = setTimeout(() => {
+        focusTimer = null;
+        if (!cancelled && document.visibilityState === 'visible') void reload();
+      }, 250);
+    };
     window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', onFocus);
 
     return () => {
       cancelled = true;
+      if (focusTimer) clearTimeout(focusTimer);
       window.removeEventListener('focus', onFocus);
       document.removeEventListener('visibilitychange', onFocus);
       supabase.removeChannel(channel);

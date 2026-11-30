@@ -91,8 +91,8 @@ export const AdminVenueBaselineCard: React.FC<Props> = ({ masterId, venueId, use
 
   return (
     <div style={{
-      background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '24px',
-      padding: '28px 32px', display: 'flex', flexDirection: 'column', gap: '22px', boxShadow: '0 12px 36px rgba(0,0,0,0.25)',
+      background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '16px',
+      padding: '24px', display: 'flex', flexDirection: 'column', gap: '22px', boxShadow: 'var(--adm-shadow)',
     }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -128,10 +128,10 @@ export const AdminVenueBaselineCard: React.FC<Props> = ({ masterId, venueId, use
           <span style={{ fontSize: '0.68rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--adm-text-muted)' }}>
             {group.title}
           </span>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '12px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '14px 16px' }}>
             {group.fields.map(f => (
               <label key={f.key} style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
-                <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>{f.label}</span>
+                <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--adm-text-title)', fontFamily: 'inherit' }}>{f.label}</span>
                 <div style={{ position: 'relative' }}>
                   <input
                     className="adm-input"
@@ -139,8 +139,11 @@ export const AdminVenueBaselineCard: React.FC<Props> = ({ masterId, venueId, use
                     disabled={!canEdit || loading}
                     value={values[f.key] === null ? '' : String(values[f.key])}
                     onChange={e => setField(f.key, e.target.value)}
-                    placeholder="Opcional"
-                    style={{ width: '100%', boxSizing: 'border-box', height: '38px', borderRadius: '10px', paddingRight: '64px' }}
+                    placeholder="-"
+                    style={{
+                      width: '100%', boxSizing: 'border-box', height: '38px', borderRadius: '10px',
+                      padding: '0 72px 0 12px', fontSize: '0.86rem', fontFamily: 'inherit',
+                    }}
                   />
                   <span style={{
                     position: 'absolute', right: '12px', top: '50%', transform: 'translateY(-50%)',

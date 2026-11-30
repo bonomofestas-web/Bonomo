@@ -26,6 +26,7 @@ import { contractService } from '../../services/contractService';
 import { AdminLinkContractorModal } from './AdminLinkContractorModal';
 import { toast } from 'sonner';
 import type { Client, ClientStage, CommercialFunnel } from '../../types/admin';
+import { formatEventType } from '../../utils/roleLabels';
 
 interface AdminPostSaleKanbanViewProps {
   initialClientId?: string | null;
@@ -147,7 +148,7 @@ const AdminFilterDropdown: React.FC<AdminFilterDropdownProps> = ({
           whiteSpace: 'nowrap',
           overflow: 'hidden',
           textOverflow: 'ellipsis',
-          transition: 'all 0.12s ease',
+          transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
         }}
       >
         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -531,7 +532,8 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
         width: `${boxSize}px`,
         height: `${boxSize}px`,
         borderRadius: '10px',
-        backgroundColor: `${funnel.badgeColor || '#06B6D4'}22`,
+        // Fundo escuro fixo para o ícone/logo do funil ficar legível nos dois temas
+        backgroundColor: '#0F172A',
         border: `1.5px solid ${funnel.badgeColor || '#06B6D4'}55`,
         display: 'flex',
         alignItems: 'center',
@@ -570,52 +572,40 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
       funnels: typeof displayedFunnels 
     }[] = [];
 
-    // 1. Funis Multi-Unidades (Rede Geral ou vinculados a mais de 1 casa)
-    const multiVenueFunnels = displayedFunnels.filter(f => {
-      if (!f.venueId || f.venueId === 'all') return true;
-      const linked = getLinkedVenuesForFunnel(f);
-      return linked.length > 1;
-    });
-
-    if (multiVenueFunnels.length > 0) {
-      groups.push({
-        venueName: 'Multi-Unidades (Rede Geral)',
-        venueId: 'multi',
-        isMultiVenue: true,
-        funnels: multiVenueFunnels,
-      });
-    }
-
-    // 2. Por Unidade física cadastrada (Apenas funis EXCLUSIVOS desta unidade)
+    // Mesmo agrupamento do comercial: exclusivos por unidade, compartilhados pelas unidades em que estão,
+    // "Rede geral" só quando está em TODAS as unidades, e sem unidade por último.
+    const venueOrder = new Map(venues.map((v, i) => [v.id, i]));
+    const linkedOf = new Map(displayedFunnels.map(f => [f.id, getLinkedVenuesForFunnel(f)]));
     venues.forEach(v => {
       const exclusiveFunnels = displayedFunnels.filter(f => {
-        if (multiVenueFunnels.includes(f)) return false;
-        const linked = getLinkedVenuesForFunnel(f);
-        if (linked.length === 1 && linked[0].id === v.id) return true;
-        return f.venueId === v.id;
+        const linked = linkedOf.get(f.id) || [];
+        if (f.venueId === 'all') return false;
+        if (linked.length === 1) return linked[0].id === v.id;
+        return linked.length === 0 && f.venueId === v.id;
       });
-
       if (exclusiveFunnels.length > 0) {
-        groups.push({
-          venueName: v.name,
-          venueId: v.id,
-          logoUrl: v.logoUrl,
-          isMultiVenue: false,
-          funnels: exclusiveFunnels,
-        });
+        groups.push({ venueName: v.name, venueId: v.id, logoUrl: v.logoUrl, isMultiVenue: false, funnels: exclusiveFunnels });
       }
     });
-
-    // 3. Fallback se não foi agrupado
+    const sharedBuckets = new Map<string, { label: string; funnels: typeof displayedFunnels }>();
+    displayedFunnels.forEach(f => {
+      const linked = linkedOf.get(f.id) || [];
+      if (!(f.venueId === 'all' || linked.length > 1)) return;
+      if (f.venueId === 'all' || linked.length >= venues.length) {
+        const b = sharedBuckets.get('all') || { label: venues.length > 1 ? 'Rede geral (todas as unidades)' : 'Todas as unidades', funnels: [] as typeof displayedFunnels };
+        b.funnels.push(f); sharedBuckets.set('all', b);
+        return;
+      }
+      const sorted = [...linked].sort((a, b) => (venueOrder.get(a.id) ?? 0) - (venueOrder.get(b.id) ?? 0));
+      const key = sorted.map(v => v.id).join('|');
+      const b = sharedBuckets.get(key) || { label: `Compartilhado: ${sorted.map(v => v.name).join(' + ')}`, funnels: [] as typeof displayedFunnels };
+      b.funnels.push(f); sharedBuckets.set(key, b);
+    });
+    sharedBuckets.forEach((b, key) => groups.push({ venueName: b.label, venueId: `shared:${key}`, isMultiVenue: true, funnels: b.funnels }));
     const groupedIds = new Set(groups.flatMap(g => g.funnels.map(f => f.id)));
     const remaining = displayedFunnels.filter(f => !groupedIds.has(f.id));
     if (remaining.length > 0) {
-      groups.push({
-        venueName: 'Outras Unidades',
-        venueId: 'other',
-        isMultiVenue: true,
-        funnels: remaining,
-      });
+      groups.push({ venueName: 'Sem unidade definida', venueId: 'other', isMultiVenue: true, funnels: remaining });
     }
 
     return groups;
@@ -1337,7 +1327,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                 color: funnelViewMode === 'list' ? '#06B6D4' : 'var(--adm-text-muted)',
                 cursor: 'pointer',
                 boxShadow: 'none',
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
             >
               <List size={16} />
@@ -1358,7 +1348,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                 color: funnelViewMode === 'cards' ? '#06B6D4' : 'var(--adm-text-muted)',
                 cursor: 'pointer',
                 boxShadow: 'none',
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
             >
               <LayoutGrid size={16} />
@@ -1412,8 +1402,8 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                         width: '32px',
                         height: '32px',
                         borderRadius: '8px',
-                        background: 'var(--adm-bg-input)',
-                        border: '1px solid var(--adm-border)',
+                        background: '#0F172A',
+                        border: '1px solid #0F172A',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
@@ -1451,7 +1441,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                       </span>
                     </div>
                   </div>
-                  {canConfigurePostSale && group.venueId !== 'multi' && group.venueId !== 'other' && (
+                  {canConfigurePostSale && !group.isMultiVenue && group.venueId !== 'other' && (
                     <button
                       type="button"
                       onClick={() => setIsCreateModalOpen(true)}
@@ -1769,7 +1759,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                             gap: '3px',
                             fontSize: '0.64rem',
                             fontWeight: 700,
-                            transition: 'all 0.15s ease',
+                            transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                           }}
                         >
                           <Pin size={10} style={{ transform: isPinned ? 'rotate(45deg)' : 'none' }} />
@@ -1792,7 +1782,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'center',
-                                transition: 'all 0.15s ease',
+                                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                               }}
                             >
                               <Copy size={12} />
@@ -1812,7 +1802,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'center',
-                                transition: 'all 0.15s ease',
+                                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                               }}
                             >
                               <Settings size={12} />
@@ -2002,7 +1992,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                 display: 'flex',
                 alignItems: 'center',
                 gap: '5px',
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                 flexShrink: 0,
               }}
             >
@@ -2132,7 +2122,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                 fontSize: '0.72rem',
                 fontWeight: clientOwnershipFilter === 'all' ? 700 : 500,
                 cursor: 'pointer',
-                transition: 'all 0.12s ease',
+                transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
               }}
             >
               Todos
@@ -2149,7 +2139,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                 fontSize: '0.72rem',
                 fontWeight: clientOwnershipFilter === 'open' ? 700 : 500,
                 cursor: 'pointer',
-                transition: 'all 0.12s ease',
+                transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
               }}
             >
               Em Aberto
@@ -2166,7 +2156,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                 fontSize: '0.72rem',
                 fontWeight: clientOwnershipFilter === 'mine' ? 700 : 500,
                 cursor: 'pointer',
-                transition: 'all 0.12s ease',
+                transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
               }}
             >
               Meus Clientes
@@ -2176,6 +2166,28 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
 
         {/* Right Side: Adicionar Cliente + Seletor de Modo + Configurar */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent('f5_open_new_client'))}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '5px',
+              backgroundColor: '#06B6D4',
+              color: '#FFFFFF',
+              border: 'none',
+              borderRadius: '6px',
+              padding: '5px 11px',
+              fontSize: '0.74rem',
+              fontWeight: 700,
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+            }}
+            title="Adicionar novo cliente"
+          >
+            <Plus size={13} />
+            <span>Adicionar Cliente</span>
+          </button>
           
 
           {/* Seletor de Modo Minimalista (Apenas Ícones) */}
@@ -2201,7 +2213,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
             >
               <Kanban size={14} />
@@ -2224,7 +2236,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
             >
               <MessageSquare size={14} />
@@ -2244,7 +2256,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
             >
               <List size={14} />
@@ -2267,7 +2279,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                   gap: '5px',
                   fontSize: '0.74rem',
                   fontWeight: 700,
-                  transition: 'all 0.15s ease',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                 }}
                 onMouseEnter={(e) => {
                   e.currentTarget.style.color = 'var(--adm-accent)';
@@ -2300,7 +2312,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                   justifyContent: 'center',
                   fontSize: '0.74rem',
                   fontWeight: 700,
-                  transition: 'all 0.15s ease',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                   position: 'relative',
                 }}
               >
@@ -2534,7 +2546,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                       cursor: 'pointer',
                       boxShadow: 'none',
                       gap: '10px',
-                      transition: 'all 0.22s cubic-bezier(0.4, 0, 0.2, 1)',
+                      transition: 'background-color 0.22s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.22s cubic-bezier(0.4, 0, 0.2, 1), color 0.22s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.22s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.22s cubic-bezier(0.4, 0, 0.2, 1), transform 0.22s cubic-bezier(0.4, 0, 0.2, 1)',
                       animation: 'fadeIn 0.18s ease-out',
                       userSelect: 'none',
                       minHeight: '340px',
@@ -2814,7 +2826,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                           padding: '24px 10px',
                           margin: '4px 0',
                           background: 'rgba(255, 255, 255, 0.01)',
-                          transition: 'all 0.15s ease',
+                          transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                         }}
                       >
                         <Layers size={15} strokeWidth={1.5} style={{ opacity: 0.35 }} />
@@ -2913,7 +2925,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                               {client.birthdayPersonName || client.name}
                             </strong>
                             <span style={{ fontSize: '11px', color: 'var(--adm-text-muted)' }}>
-                              {client.birthdayPersonAge ? `${client.birthdayPersonAge} Anos` : ((client as any).eventType || 'Sem marcação')}
+                              {client.birthdayPersonAge ? `${client.birthdayPersonAge} Anos` : formatEventType((client as any).eventType, 'Sem marcação')}
                             </span>
                           </div>
                         </div>

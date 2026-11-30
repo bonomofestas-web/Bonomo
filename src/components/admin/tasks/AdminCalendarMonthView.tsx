@@ -341,7 +341,7 @@ export const AdminCalendarMonthView: React.FC<AdminCalendarMonthViewProps> = ({
                         padding: '5px 8px',
                         borderRadius: '6px',
                         fontSize: '0.70rem',
-                        transition: 'all 0.15s ease',
+                        transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                         border: accent
                           ? `1px solid ${accent.color}55`
                           : isOverdue 

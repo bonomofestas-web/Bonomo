@@ -489,7 +489,7 @@ export const AdminMergeLeadModal: React.FC<AdminMergeLeadModalProps> = ({
               fontWeight: 800,
               cursor: targetLead ? 'pointer' : 'not-allowed',
               boxShadow: targetLead ? '0 2px 10px rgba(16, 185, 129, 0.3)' : 'none',
-              transition: 'all 0.15s ease',
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
             }}
           >
             <Merge size={14} />

@@ -3,10 +3,10 @@ import { logNotif } from '../utils/notificationDiag';
 
 export type NotificationType =
   | 'new_opportunity' | 'message' | 'task' | 'contract' | 'post_sale'
-  | 'appointment' | 'visit_tasting' | 'support' | 'announcement';
+  | 'appointment' | 'visit_tasting' | 'support' | 'announcement' | 'opentask';
 
 export type NotificationEntityType =
-  'lead' | 'contract' | 'task' | 'appointment' | 'placement' | 'ticket' | 'announcement';
+  'lead' | 'contract' | 'task' | 'appointment' | 'placement' | 'ticket' | 'announcement' | 'ot_task';
 
 export interface AdminNotification {
   id: string;

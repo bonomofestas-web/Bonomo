@@ -17,6 +17,18 @@ const cleanDate = (d?: string | null): string | null => {
 };
 
 export const clientService = {
+  /** Total de clientes do Master (só a contagem, sem baixar linhas). Usado no resumo de uso da conta. */
+  async countClients(masterId: string): Promise<number> {
+    if (!isSupabaseConfigured || !masterId) return 0;
+    try {
+      const { count, error } = await supabase.from('clients').select('id', { count: 'exact', head: true }).eq('master_id', masterId);
+      if (error) return 0;
+      return count ?? 0;
+    } catch {
+      return 0;
+    }
+  },
+
   async getAll(masterId?: string): Promise<Client[]> {
     if (!isSupabaseConfigured) return [];
     try {
@@ -420,6 +432,7 @@ export const clientService = {
             try {
               const { contact: ensured } = await contactService.findOrCreateContact({
                 masterId: effectiveMasterId,
+                venueId: client.venueId && isUuid(client.venueId) ? client.venueId : undefined,
                 name: contactName || 'Contratante / Decisor',
                 primaryPhone: cleanPhone || 'Não informado',
                 email: client.payerEmail || undefined,

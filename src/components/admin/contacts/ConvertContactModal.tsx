@@ -38,8 +38,8 @@ export const ConvertContactModal: React.FC<Props> = ({ masterId, contact, target
     const res = await contactConversionService.convert({ masterId, contactId: contact.id, contactPhone: contact.primaryPhone, whatsappPhone: contact.whatsappPhone, target, by });
     setBusy(false);
     if (!res.success) { toast.error(res.message || 'Não foi possível transformar o contato.'); return; }
-    if (res.deletedLeadIds && res.deletedLeadIds.length > 0) {
-      window.dispatchEvent(new CustomEvent('f5:extra-assets-purged', { detail: { leadIds: res.deletedLeadIds } }));
+    if ((res.deletedLeadIds?.length || 0) + (res.deletedClientIds?.length || 0) + (res.closedLeadIds?.length || 0) > 0) {
+      window.dispatchEvent(new CustomEvent('f5:extra-assets-purged', { detail: { deletedLeadIds: res.deletedLeadIds || [], deletedClientIds: res.deletedClientIds || [], closedLeadIds: res.closedLeadIds || [] } }));
     }
     toast.success(`Contato transformado em ${label}.${res.lostLeads || res.lostClients ? ` ${(res.lostLeads || 0) + (res.lostClients || 0)} ativo(s) e tarefas vinculadas removidos.` : ''}`);
     onDone(target);
@@ -63,7 +63,7 @@ export const ConvertContactModal: React.FC<Props> = ({ masterId, contact, target
         {blocked && impact && (
           <div style={box('#E11D48', 'rgba(225,29,72,0.07)')}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, color: '#E11D48', fontSize: '0.84rem' }}><ShieldAlert size={16} /> Não é possível transformar</div>
-            <div style={{ fontSize: '0.78rem', color: 'var(--adm-text-title)' }}>Quem tem contrato registrado não pode virar {label}. Contratos deste contato:</div>
+            <div style={{ fontSize: '0.78rem', color: 'var(--adm-text-title)' }}>Por regra do sistema, quem tem contrato não pode virar {label}. Contratos deste contato:</div>
             {impact.contracts.map(c => (
               <div key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.76rem', color: 'var(--adm-text-title)' }}><FileText size={13} /> <strong>{c.code}</strong> · {c.title}{c.venueName ? ` · ${c.venueName}` : ''}</div>
             ))}

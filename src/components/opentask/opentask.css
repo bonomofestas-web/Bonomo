@@ -1,0 +1,61 @@
+/* OpenTask no F5: Tailwind 4 só com tema e utilitários (SEM preflight, para não mexer no CSS do portal) e
+   varrendo só esta pasta. Sem @layer: os utilitários valem pela especificidade normal e vencem as regras de
+   elemento do portal. A base (tokens, reset e editor) está em opentask-base.css, carregado antes. */
+@import "tailwindcss/theme.css" source(none);
+@import "tailwindcss/utilities.css" source(none);
+@source "./";
+
+@theme inline {
+  --color-app: var(--ot-bg);
+  --color-surface: var(--ot-surface);
+  --color-surface-2: var(--ot-surface-2);
+  --color-surface-3: var(--ot-surface-3);
+  --color-line: var(--ot-line);
+  --color-line-strong: var(--ot-line-strong);
+  --color-ink: var(--ot-ink);
+  --color-ink-2: var(--ot-ink-2);
+  --color-ink-3: var(--ot-ink-3);
+  --color-accent: var(--ot-accent);
+  --color-accent-hover: var(--ot-accent-hover);
+  --color-accent-soft: var(--ot-accent-soft);
+  --color-accent-ink: var(--ot-accent-ink);
+  --color-danger: var(--ot-danger);
+  --color-danger-soft: var(--ot-danger-soft);
+  --color-success: var(--ot-success);
+  --color-success-soft: var(--ot-success-soft);
+  --color-warning: var(--ot-warning);
+  --color-warning-soft: var(--ot-warning-soft);
+
+  /* F5: escala de raios do portal (cantos mais arredondados que o original) */
+  --radius-ui: 12px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+  --radius-2xl: 20px;
+  --shadow-pop: 0 10px 30px rgba(0, 0, 0, 0.28), 0 0 0 1px rgba(127, 127, 140, 0.18);
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.08);
+
+  --animate-pop: pop 120ms ease-out;
+  --animate-fade: fade 120ms ease-out;
+  --animate-slide-in: slide-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-toast: toast-in 180ms ease-out;
+
+  @keyframes pop {
+    from { opacity: 0; transform: scale(0.97) translateY(-2px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes slide-in {
+    from { transform: translateX(24px); opacity: 0; }
+    to { transform: none; opacity: 1; }
+  }
+  @keyframes toast-in {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: none; }
+  }
+}
+

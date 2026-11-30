@@ -83,6 +83,7 @@ export const PopoverPanel: React.FC<PopoverPanelProps> = ({
     <div
       ref={panelRef}
       role="presentation"
+      className="f5-pop-in"
       style={{
         position: 'fixed', top: pos?.top ?? -9999, left: pos?.left ?? -9999, width: pos?.width, maxHeight: pos?.maxHeight,
         zIndex: 5000, background: 'var(--adm-bg-card, #FFFFFF)', border: '1px solid var(--adm-border, #CBD5E1)',

@@ -3,8 +3,9 @@ import { createPortal } from 'react-dom';
 import { usePresenceContext } from '../../hooks/usePresence';
 import { animateList } from '../../utils/animateList';
 import { toast } from 'sonner';
+import { expandSharedVenueIds } from '../../services/venueSharingService';
 import { formatMonthYear } from '../ui';
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, useSyncExternalStore } from 'react';
 import {
   MessageSquare, Search, SlidersHorizontal, Send, Mic,
   FileText, ChevronRight, ChevronLeft, ChevronDown, Calendar,
@@ -14,14 +15,17 @@ import {
   History, RefreshCw, MoreVertical, CheckCheck, DollarSign, TrendingUp, Folder,
   ExternalLink, ShieldCheck, Sparkles, ShoppingBag, Video, Download, Loader2, Camera,
   Target, Lock, RotateCcw, XCircle, Flame, ArrowUpDown, ArrowUp, ArrowDown, BadgeCheck, UserCheck, Smartphone, QrCode,
-  Reply, ArrowRightLeft, Link2, Forward, Filter, BookmarkPlus
+  Reply, ArrowRightLeft, Link2, Forward, Filter, BookmarkPlus, MailOpen
 } from 'lucide-react';
+import { setListPresence, getListPresence, subscribeListPresence, clearListPresence } from '../../utils/waListPresenceStore';
+import { WA_LABEL, documentLabel, labelKind, isAudioLabel, isStickerLabel, isDefaultMediaCaption, stripLabelEmoji } from '../../utils/whatsappMediaLabels';
 import { stickerService, type WhatsappSticker } from '../../services/stickerService';
+import { pinnedLeadService } from '../../services/pinnedLeadService';
 import { IcpTargetUserIcon } from './IcpTargetUserIcon';
 import { isFinanceSource } from '../../utils/financeSource';
 import { getUserTaskSectors } from '../../utils/taskSector';
 import { isCollaboratorAssignedToLead } from '../../utils/funnelResponsibility';
-import { SupplierToggleButton } from './contacts/SupplierToggleButton';
+// SupplierToggleButton movido para o menu de 3 pontinhos da ficha
 import { contactService } from '../../services/contactService';
 import { mqlBadge } from '../../utils/mqlScore';
 import { WhatsAppBrandIcon } from './WhatsAppBrandIcon';
@@ -96,6 +100,7 @@ import { findCollaboratorMatch } from '../../utils/collaboratorAssets';
 import { getLeadPendingWaitingTime, getLeadWaitTimeSla, getLeadConversationTime } from '../../utils/leadSorting';
 import { renderFunnelOrStageIcon } from '../../utils/funnelIconLibrary';
 import { getDefaultPostSaleFunnelId, filterExtraPostSaleLeads } from '../../utils/funnelUtils';
+import { buildVenueAccentMap } from '../../utils/venueColors';
 import type { Lead, LeadActivity, CrmStage, ClientStage, AdminTask, TaskStatus, ClientUpsellSale, ClientDocument, PostSaleChannelConfig, LeadEventType } from '../../types/admin';
 
 export const formatWhatsAppDateDivider = (timestamp?: string | number | Date): string => {
@@ -844,7 +849,7 @@ ${d.text}` : d.text);
                     display: 'flex',
                     flexDirection: 'column',
                     gap: '2px',
-                    transition: 'all 0.1s ease',
+                    transition: 'background-color 0.1s ease, border-color 0.1s ease, color 0.1s ease, box-shadow 0.1s ease, opacity 0.1s ease, transform 0.1s ease',
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -973,6 +978,35 @@ ${d.text}` : d.text);
   );
 });
 
+/** Prévia da conversa na lista: mostra "digitando..."/"gravando áudio..." só redesenhando esta linha. */
+const ListPresencePreview = React.memo(function ListPresencePreview({ phoneKey, fallback }: { phoneKey: string; fallback: React.ReactNode }) {
+  const pres = useSyncExternalStore(
+    useCallback((cb: () => void) => subscribeListPresence(phoneKey, cb), [phoneKey]),
+    () => getListPresence(phoneKey),
+  );
+  if (pres === 'composing') return <span style={{ color: '#00a884', fontWeight: 700, animation: 'pulse 1.2s infinite' }}>digitando...</span>;
+  if (pres === 'recording') return <span style={{ color: '#00a884', fontWeight: 700, animation: 'pulse 1.2s infinite', display: 'inline-flex', alignItems: 'center', gap: '4px' }}><Mic size={11} color="#00a884" />gravando áudio...</span>;
+  return <>{fallback}</>;
+});
+
+/** Status de envio exibido no balão: entregue e lido vêm dos recibos gravados pelo webhook. */
+const tickStatusOf = (status: string | undefined, failed: boolean): 'sent' | 'delivered' | 'read' | 'failed' => {
+  if (failed || status === 'failed') return 'failed';
+  if (status === 'read' || status === 'played') return 'read';
+  if (status === 'delivered') return 'delivered';
+  return 'sent';
+};
+
+/** Ícone de status do balão enviado: relógio (enviando), ✓ (enviada), ✓✓ cinza (entregue), ✓✓ azul (lida), alerta (falha). */
+const renderSendTick = (status: string | undefined, failed: boolean, size: number) => {
+  if (status === 'sending' || status === 'pending') return <Clock size={size - 2} color="#8696a0" aria-label="Enviando" />;
+  const t = tickStatusOf(status, failed);
+  if (t === 'failed') return <AlertCircle size={size} color="#EF4444" aria-label="Falhou" />;
+  if (t === 'read') return <CheckCheck size={size} color="#53bdeb" aria-label="Lida" />;
+  if (t === 'delivered') return <CheckCheck size={size} color="#8696a0" aria-label="Entregue" />;
+  return <Check size={size} color="#8696a0" aria-label="Enviada" />;
+};
+
 export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProps> = ({
   initialLeadId,
   onLeadOpened,
@@ -1028,11 +1062,13 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     updateFunnel,
     addLeadActivity,
     markLeadAsRead,
+    markLeadsAsReadBulk,
     loadOlderLeadActivities,
     loadLeadConversationDays,
     prefetchLeadConversations,
     syncWhatsAppHistoryGap,
     systemSlaConfig,
+    venueShareMembership,
   } = useAdminState();
 
   const hasIcpConfigured = (targetLead: Lead) => {
@@ -1298,8 +1334,36 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
   // Acordeões do seletor de funis no Modo Mensagens (sempre iniciam fechados)
   const [expandedFunnelGroup, setExpandedFunnelGroup] = useState<'commercial' | 'post_sale' | 'extras' | null>(null);
+  const [showLostLeads, setShowLostLeads] = useState(false);
+  const [pinnedLeadIds, setPinnedLeadIds] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    const mId = scopedMasterId || currentUser?.masterId || currentUser?.id;
+    const uId = currentUser?.id;
+    if (!mId || !uId) return;
+    let alive = true;
+    const loadPins = () => {
+      void pinnedLeadService.listPinned(mId, uId).then(rows => {
+        if (alive) setPinnedLeadIds(new Set(rows.map(r => r.targetId).filter(Boolean)));
+      });
+    };
+    loadPins();
+    window.addEventListener('f5:pinned-leads-changed', loadPins);
+    return () => { alive = false; window.removeEventListener('f5:pinned-leads-changed', loadPins); };
+  }, [scopedMasterId, currentUser?.id, currentUser?.masterId]);
+
+  useEffect(() => {
+    const onOpenLead = (e: Event) => {
+      const lid = (e as CustomEvent<{ leadId?: string }>).detail?.leadId;
+      if (lid) setSelectedLeadId(lid);
+    };
+    window.addEventListener('f5:open-lead-in-workspace', onOpenLead);
+    return () => window.removeEventListener('f5:open-lead-in-workspace', onOpenLead);
+  }, []);
 
   // Contatos Extras (Fornecedores e Colaboradores) para "Mensagens Extras" e exibição na Caixa de Entrada dos funis
+  // Cor de cada unidade (configurada na unidade): identifica de que casa é cada conversa
+  const venueAccentMap = useMemo(() => buildVenueAccentMap(venues || []), [venues]);
   const [supplierPhoneKeys, setSupplierPhoneKeys] = useState<Set<string>>(new Set());
   const [collaboratorPhoneKeys, setCollaboratorPhoneKeys] = useState<Set<string>>(new Set());
   const phoneKey = (p?: string | null) => String(p || '').replace(/\D/g, '').slice(-8);
@@ -1367,6 +1431,27 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       setIsInspectorOpen(true);
     }
   }, [selectedLeadId, isOpenedFromCrmOrKanban]);
+
+  // Revezamento ficha <-> lista (conforto em telas menores): abrir a ficha recolhe a lista de conversas;
+  // fechar a ficha reabre a lista, mas só se fomos nós que a recolhemos (escolha manual do usuário é respeitada).
+  // Na caixa de entrada do CRM/Kanban o "modo foco" recolhe a lista junto com a ficha, então ao fechar a ficha a lista sempre volta.
+  const listAutoCollapsedRef = useRef(false);
+  const prevInspectorOpenRef = useRef(isInspectorOpen);
+  // useLayoutEffect: a lista recolhe/abre no MESMO quadro em que a ficha muda (antes eram dois desenhos seguidos)
+  useLayoutEffect(() => {
+    const wasOpen = prevInspectorOpenRef.current;
+    prevInspectorOpenRef.current = isInspectorOpen;
+    if (chatOnly || hideConversationList || wasOpen === isInspectorOpen) return;
+    if (isInspectorOpen) {
+      if (!isConversationsCollapsed) {
+        setIsConversationsCollapsed(true);
+        listAutoCollapsedRef.current = true;
+      }
+    } else if (listAutoCollapsedRef.current || isOpenedFromCrmOrKanban) {
+      listAutoCollapsedRef.current = false;
+      setIsConversationsCollapsed(false);
+    }
+  }, [isInspectorOpen, isConversationsCollapsed, chatOnly, hideConversationList, isOpenedFromCrmOrKanban]);
 
   // Detailed Filters State
   const [filterVenueId, setFilterVenueId] = useState<string>('all');
@@ -1943,6 +2028,26 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     }
   };
 
+  const handleBulkMarkAsRead = async () => {
+    if (selectedLeadIds.length === 0) return;
+    const selectedSet = new Set(selectedLeadIds);
+    const resolvedLeadIds = Array.from(new Set(
+      filteredLeads
+        .filter(l => selectedSet.has(l.id))
+        .map(l => (l as any).commercialLeadId || l.id)
+        .filter(Boolean)
+    ));
+    const cleared = await markLeadsAsReadBulk(resolvedLeadIds.length > 0 ? resolvedLeadIds : selectedLeadIds);
+    toast.success(
+      cleared > 0
+        ? `${cleared} conversa(s) marcada(s) como lida(s).`
+        : 'As conversas selecionadas já estavam lidas.'
+    );
+    setSelectedLeadIds([]);
+    setIsMultiSelectMode(false);
+    onToggleMultiSelect?.(false);
+  };
+
   const chatBottomRef = useRef<HTMLDivElement>(null);
 
   // Close filter dropdown on click outside
@@ -2416,9 +2521,31 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
         if (lead.id !== selectedLeadId && lead.id !== initialLeadId) return false;
       }
 
-      // 4. Stage filter
-      if (filterStage !== 'all' && lead.stage !== filterStage) {
+      // 4a. Oculta leads perdidos por padrão (a menos que o usuário habilite "Ver perdidos")
+      const stageLower = String(lead.stage || '').toLowerCase();
+      const isLostStage = stageLower === 'lost' || stageLower === 'cancelado';
+      if (!showLostLeads && isLostStage && filterStage !== 'lost' && filterStage !== 'cancelado') {
         if (lead.id !== selectedLeadId && lead.id !== initialLeadId) return false;
+      }
+
+      // 4b. Stage / Extras filter
+      if (filterStage !== 'all') {
+        if (filterStage === 'extras') {
+          const pk = phoneKey(lead.phone);
+          const isExtra = lead.group === 'Fornecedor' || lead.group === 'Colaborador' ||
+            (pk.length === 8 && (supplierPhoneKeys.has(pk) || collaboratorPhoneKeys.has(pk)));
+          if (!isExtra && lead.id !== selectedLeadId && lead.id !== initialLeadId) return false;
+        } else if (filterStage === '__group_new__') {
+          if (stageLower !== 'new_lead' && lead.id !== selectedLeadId && lead.id !== initialLeadId) return false;
+        } else if (filterStage === '__group_won__') {
+          const isWon = stageLower === 'deal_closed' || stageLower === 'contract_signed' || stageLower === 'contrato_fechado';
+          if (!isWon && lead.id !== selectedLeadId && lead.id !== initialLeadId) return false;
+        } else if (filterStage === '__group_progress__') {
+          const isTerminal = stageLower === 'new_lead' || stageLower === 'deal_closed' || stageLower === 'contract_signed' || stageLower === 'contrato_fechado' || isLostStage;
+          if (isTerminal && lead.id !== selectedLeadId && lead.id !== initialLeadId) return false;
+        } else if (lead.stage !== filterStage) {
+          if (lead.id !== selectedLeadId && lead.id !== initialLeadId) return false;
+        }
       }
 
       // 5. Collaborator filter
@@ -2504,10 +2631,10 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     });
   }, [canSeeAllConversations, canAccessCommercial, canAccessPostSale, sourceLeads, activeFunnel, selectedFunnelId, postSaleFunnels, funnels, activeVenueId, isPostSaleFunnel, quickFilter, sortBy, localSortBy, filterVenueId, filterStage, filterCollaboratorId, filterTemperature, searchTerm, searchQuery, currentUser, effectiveUser, viewingAsCollaborator, selectedLeadId, initialLeadId, isEmbeddedInFunnel, collabIds, supplierPhoneKeys, collaboratorPhoneKeys]);
 
-  // ── Janela da caixa de entrada (como o WhatsApp Web): 40 conversas e +10 a cada rolagem ──────────────
-  // As 20 ultimas mensagens de cada conversa visivel (e das proximas 10) sao pre-carregadas em lote para abrir sem "carregando".
-  const INBOX_INITIAL = 40;
-  const INBOX_STEP = 10;
+  // ── Janela da caixa de entrada (como o WhatsApp Web): 80 conversas e +30 a cada rolagem ──────────────
+  // As 40 ultimas mensagens de cada conversa visivel (e das proximas 10) sao pre-carregadas em lote para abrir sem "carregando".
+  const INBOX_INITIAL = 80;
+  const INBOX_STEP = 30;
   const [visibleCount, setVisibleCount] = useState(INBOX_INITIAL);
   const inboxSentinelRef = useRef<HTMLDivElement>(null);
   const inboxFilterSignature = `${quickFilter}|${filterVenueId}|${filterCollaboratorId}|${filterTemperature}|${filterStage}|${searchTerm}|${searchQuery}|${localSortBy}|${selectedFunnelId}`;
@@ -2520,7 +2647,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   }, [selectedLeadId, filteredLeads]); // eslint-disable-line react-hooks/exhaustive-deps
   const visibleLeads = useMemo(() => filteredLeads.slice(0, visibleCount), [filteredLeads, visibleCount]);
   useEffect(() => {
-    void prefetchLeadConversations(filteredLeads.slice(0, visibleCount + INBOX_STEP).map(l => l.id), 20);
+    void prefetchLeadConversations(filteredLeads.slice(0, visibleCount + INBOX_STEP).map(l => l.id), 40);
   }, [filteredLeads, visibleCount, prefetchLeadConversations]);
 
   useEffect(() => {
@@ -2594,7 +2721,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     const currentActs = selectedLead?.activities || [];
     const hasChat = currentActs.some(a => a.type === 'contact' || (a as any).type === 'whatsapp');
     if (!hasChat) {
-      void prefetchLeadConversations([selectedLeadId], 40);
+      void prefetchLeadConversations([selectedLeadId], 80);
     }
   }, [selectedLeadId, selectedLead?.activities, prefetchLeadConversations]);
 
@@ -3451,7 +3578,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     };
 
     checkStatuses();
-    const interval = setInterval(checkStatuses, 45000);
+    // Fallback: o status principal chega por push (webhook de conexão → sources via Realtime).
+    const interval = setInterval(checkStatuses, 60000);
     return () => {
       isMounted = false;
       clearInterval(interval);
@@ -3590,18 +3718,18 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
         Boolean(getSourceInstanceToken(s) || (s.configuration as any)?.connectedPhone)
     );
 
-    // Isolamento por unidade continua valendo (vazamento zero entre unidades)
+    // Isolamento por unidade continua valendo: só a unidade do lead e as que o Master liberou em Conexões
     const leadVenueId = selectedLead?.venueId;
     const byVenue = allWhatsappSources.filter(s => {
-      if (leadVenueId && leadVenueId !== 'all' && leadVenueId !== 'multi') return s.venueId === leadVenueId;
-      if (activeVenueId && activeVenueId !== 'all' && activeVenueId !== 'multi') return s.venueId === activeVenueId;
+      if (leadVenueId && leadVenueId !== 'all' && leadVenueId !== 'multi') return expandSharedVenueIds(venueShareMembership, [leadVenueId], 'connections').includes(s.venueId);
+      if (activeVenueId && activeVenueId !== 'all' && activeVenueId !== 'multi') return expandSharedVenueIds(venueShareMembership, [activeVenueId], 'connections').includes(s.venueId);
       return true;
     });
 
     // Lead sem funil (funil e opcional): vale a regra por casa
     if (!senderFunnelId) return byVenue;
     return funnelSenders(byVenue, funnels.find(f => f.id === senderFunnelId) || { id: senderFunnelId }, () => true, leadCarriedSourceIds(selectedLead as any, (selectedLead as any)?.activities));
-  }, [sources, funnels, selectedLead, selectedLead?.venueId, senderFunnelId, activeVenueId, getSourceInstanceToken]);
+  }, [sources, funnels, selectedLead, selectedLead?.venueId, senderFunnelId, activeVenueId, getSourceInstanceToken, venueShareMembership]);
 
   const [selectedSenderSourceId, setSelectedSenderSourceId] = useState<string>('');
   const manuallySelectedSenderLeadIdRef = useRef<string | null>(null);
@@ -3771,27 +3899,17 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   const presenceTimerRef = useRef<any>(null);
   const currentLeadPhoneRef = useRef<string>('');
 
-  // Presenca na lista de conversas: "digitando..." / "gravando audio..." ao lado de cada lead (chave = ultimos 8 digitos)
-  const [listPresence, setListPresence] = useState<Record<string, 'composing' | 'recording'>>({});
-  const listPresenceTimersRef = useRef<Record<string, any>>({});
+  // Presenca na lista de conversas: "digitando..." / "gravando audio..." ao lado de cada lead (chave = ultimos 8 digitos).
+  // Fica num store externo (waListPresenceStore): só a linha do contato redesenha, não esta tela inteira.
   useEffect(() => {
     const unsub = uazapiSseService.onPresence((evt) => {
       const key = (evt.phone || '').replace(/\D/g, '').slice(-8);
       if (key.length < 8) return;
-      clearTimeout(listPresenceTimersRef.current[key]);
-      if (evt.presence === 'composing' || evt.presence === 'recording') {
-        const kind = evt.presence;
-        setListPresence(prev => ({ ...prev, [key]: kind }));
-        listPresenceTimersRef.current[key] = setTimeout(() => {
-          setListPresence(prev => { const n = { ...prev }; delete n[key]; return n; });
-        }, kind === 'recording' ? 15000 : 10000);
-      } else {
-        setListPresence(prev => { if (!prev[key]) return prev; const n = { ...prev }; delete n[key]; return n; });
-      }
+      setListPresence(key, evt.presence === 'composing' || evt.presence === 'recording' ? evt.presence : null);
     });
     return () => {
       unsub();
-      Object.values(listPresenceTimersRef.current).forEach(t => clearTimeout(t));
+      clearListPresence();
     };
   }, []);
 
@@ -3817,12 +3935,12 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
         if (customerPresenceTimerRef.current) clearTimeout(customerPresenceTimerRef.current);
 
         if (evt.presence === 'composing') {
-          setCustomerPresence({ isTyping: true, isRecording: false });
+          setCustomerPresence(prev => (prev.isTyping && !prev.isRecording) ? prev : { isTyping: true, isRecording: false });
           customerPresenceTimerRef.current = setTimeout(() => {
             setCustomerPresence({ isTyping: false, isRecording: false });
           }, 10000);
         } else if (evt.presence === 'recording') {
-          setCustomerPresence({ isTyping: false, isRecording: true });
+          setCustomerPresence(prev => (prev.isRecording && !prev.isTyping) ? prev : { isTyping: false, isRecording: true });
           customerPresenceTimerRef.current = setTimeout(() => {
             setCustomerPresence({ isTyping: false, isRecording: false });
           }, 15000);
@@ -4173,12 +4291,12 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
             ...newActivity,
             status: 'sent',
             errorMessage: undefined,
-            messageId: returnedMessageId || newActivity.id,
+            messageId: returnedMessageId || undefined,
           };
           updateLeadActivity(selectedLead.id, newActivity.id, {
             status: 'sent',
             errorMessage: undefined,
-            messageId: returnedMessageId || newActivity.id,
+            messageId: returnedMessageId || undefined,
           });
 
           if (isSupabaseConfigured) {
@@ -4197,7 +4315,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
         // Sincroniza foto de perfil na Central de Contatos (TTL de 7 dias com propagação automática)
         const currentMasterId = effectiveUser?.masterId || currentUser?.masterId || effectiveUser?.id || currentUser?.id;
         if (currentMasterId && activeSenderToken && targetPhone) {
-          whatsappMediaService.syncContactAvatar({ phone: targetPhone, name: selectedLead.name }, activeSenderToken, currentMasterId)
+          whatsappMediaService.syncContactAvatar({ phone: targetPhone, name: selectedLead.name }, activeSenderToken, currentMasterId, selectedLead.venueId)
             .then(res => {
               if (res.updated && res.avatarUrl) {
                 if (targetPhone === selectedLead.phone) {
@@ -4292,6 +4410,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
     setRetryingMessageId(activity.id);
 
+    let resentId: string | undefined;
     try {
       const isMediaRetry = Boolean(activity.mediaUrl && activity.mediaType && activity.mediaType !== 'text');
       // A tentativa anterior pode ter saído sem resposta do servidor: se já está no chat, só marca como enviada
@@ -4302,17 +4421,18 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
         // segue para o bloco de sucesso abaixo sem reenviar
       } else if (isMediaRetry) {
         // Reenvia mídia
-        await uazapiService.sendMedia(retryToken, {
+        const mediaRes: any = await uazapiService.sendMedia(retryToken, {
           number: targetPhone,
           file: activity.mediaUrl as string,
           type: activity.mediaType as any,
           caption: activity.text,
           ptt: activity.mediaType === 'audio',
         });
+        resentId = mediaRes?.messageId || mediaRes?.key?.id || mediaRes?.id;
       } else {
         // Reenvia texto
         const textContent = activity.text || activity.title || '';
-        const res = await uazapiService.sendText(retryToken, {
+        const res: any = await uazapiService.sendText(retryToken, {
           number: targetPhone,
           text: textContent,
           linkPreview: /(?:https?:\/\/|www\.|\bwa\.me\/|(?:[a-zA-Z0-9-]+\.)+(?:com\.br|com|br|net|org|io|app|co|me|ai|ly|gl))\b/i.test(textContent),
@@ -4320,47 +4440,25 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
           track_source: 'f5_system',
           track_id: `retry_${Date.now()}`,
         });
-        if ((res as any)?.error || (res as any)?.status === 'error') {
-          throw new Error((res as any)?.message || (res as any)?.error || 'Erro na API do WhatsApp');
+        if (res?.error || res?.status === 'error') {
+          throw new Error(res?.message || res?.error || 'Erro na API do WhatsApp');
         }
+        resentId = res?.messageId || res?.key?.id || res?.id;
       }
 
-      // Sucesso: remove o status de erro e marca como enviado
-      const updatedActivity: LeadActivity = {
-        ...activity,
+      // Sucesso: atualiza SÓ esta mensagem sobre o estado atual (antes a lista inteira era reescrita a partir de um
+      // retrato tirado antes do envio e mensagens que chegaram nesse meio-tempo sumiam). Grava também o id real.
+      const confirmedId = alreadySentId || resentId;
+      updateLeadActivity(selectedLead.id, activity.id, {
         status: 'sent',
         errorMessage: undefined,
         instanceId: retrySource?.id || activity.instanceId,
-        ...(alreadySentId ? { messageId: alreadySentId } : {}),
-      };
-
-      const updatedActivities = (selectedLead.activities || []).map(a =>
-        a.id === activity.id ? updatedActivity : a
-      );
-
-      updateLeadData(selectedLead.id, { activities: updatedActivities });
-
-      if (isSupabaseConfigured) {
-        leadService.updateActivity(activity.id, { status: 'sent', errorMessage: undefined as any }).catch(() => { });
-      }
+        ...(confirmedId ? { messageId: confirmedId, metadata: { ...(activity.metadata || {}), messageId: confirmedId } } : {}),
+      });
     } catch (err: any) {
       console.error('Falha ao reenviar mensagem:', err);
       const errMsg = err?.message || 'Falha ao conectar com o WhatsApp via UAZAPI';
-      const updatedActivity: LeadActivity = {
-        ...activity,
-        status: 'failed',
-        errorMessage: errMsg,
-      };
-
-      const updatedActivities = (selectedLead.activities || []).map(a =>
-        a.id === activity.id ? updatedActivity : a
-      );
-
-      updateLeadData(selectedLead.id, { activities: updatedActivities });
-
-      if (isSupabaseConfigured) {
-        leadService.updateActivity(activity.id, { status: 'failed', errorMessage: errMsg }).catch(() => { });
-      }
+      updateLeadActivity(selectedLead.id, activity.id, { status: 'failed', errorMessage: errMsg });
     } finally {
       setRetryingMessageId(null);
     }
@@ -4443,13 +4541,15 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     updateLeadData(targetLead.id, {
       activities: updatedActivities,
       updatedAt: finalTimestampIso,
+      unreadCount: 0,
+      lastMessageDirection: 'outgoing',
     });
 
     if (isSupabaseConfigured) {
       leadService.addActivity(targetLead.id, endSessionActivity).catch(err => {
         console.error('Erro ao persistir encerramento de conversa no Supabase:', err);
       });
-      leadService.update(targetLead.id, { updatedAt: finalTimestampIso }).catch(() => { });
+      leadService.update(targetLead.id, { updatedAt: finalTimestampIso, unreadCount: 0, lastMessageDirection: 'outgoing' }).catch(() => { });
     }
   };
 
@@ -4767,10 +4867,10 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     setReplyingToMessage(null);
 
     const fallbackText = caption || (
-      mediaItem.category === 'audio' ? `🎵 ${mediaItem.fileName}` :
+      mediaItem.category === 'audio' ? `Áudio: ${mediaItem.fileName}` :
       mediaItem.category === 'document' ? mediaItem.fileName :
-      mediaItem.category === 'video' ? '🎥 Vídeo' :
-      mediaItem.category === 'image' ? '📷 Foto' :
+      mediaItem.category === 'video' ? WA_LABEL.video :
+      mediaItem.category === 'image' ? WA_LABEL.image :
       mediaItem.fileName
     );
 
@@ -4917,6 +5017,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       lastMessageDirection: 'outgoing',
       lastMessageText: `Contato: ${name}`,
       lastMessageAt: finalTimestampIso,
+      unreadCount: 0,
     });
 
     setIsShareContactModalOpen(false);
@@ -4952,6 +5053,12 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
           status: 'sent',
           messageId: messageId || undefined,
         }).catch(err => console.error('Erro ao salvar contato no Supabase:', err));
+        leadService.update(selectedLead.id, {
+          unreadCount: 0,
+          lastMessageDirection: 'outgoing',
+          lastMessageText: `Contato: ${name}`,
+          lastMessageAt: finalTimestampIso,
+        }).catch(() => { });
       }
 
       toast.success(`Cartão de contato de "${name}" enviado com sucesso!`);
@@ -5117,22 +5224,14 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       return;
     }
     try {
-      const { supabase } = await import('../../lib/supabase');
-      const { data: existing } = await supabase
-        .from('contacts')
-        .select('id, full_name')
-        .eq('master_id', masterId)
-        .or(`primary_phone.ilike.%${cleanPhone.slice(-8)}%,secondary_phone.ilike.%${cleanPhone.slice(-8)}%`)
-        .maybeSingle();
-
-      if (!existing) {
-        await supabase.from('contacts').insert([{
-          master_id: masterId,
-          full_name: name || 'Novo Contato',
-          primary_phone: cleanPhone,
-          notes: `Salvo via WhatsApp a partir de contato recebido no chat do lead ${selectedLead?.name || ''}.`,
-        }]);
-      }
+      // Salva na base de contatos da unidade do lead (unidades isoladas não enxergam o contato)
+      await contactService.findOrCreateContact({
+        masterId,
+        venueId: selectedLead?.venueId,
+        name: name || 'Novo Contato',
+        primaryPhone: cleanPhone,
+        notes: `Salvo via WhatsApp a partir de contato recebido no chat do lead ${selectedLead?.name || ''}.`,
+      });
 
       window.dispatchEvent(new CustomEvent('f5:contacts-changed'));
       toast.success(`Contato "${name}" salvo! Redirecionando para Central de Contatos...`);
@@ -5166,7 +5265,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       timestamp: finalTimestampIso,
       type: 'contact',
       title: 'Figurinha enviada via WhatsApp',
-      text: '✨ Figurinha',
+      text: WA_LABEL.sticker,
       mediaUrl: stickerUrl,
       mediaType: 'image',
       authorName: currentUser?.name || author,
@@ -5350,7 +5449,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
         timestamp: finalTimestampIso,
         type: 'contact',
         title: `Mensagem de voz enviada (${durationStr})`,
-        text: `🎵 Mensagem de voz (${durationStr})`,
+        text: `${WA_LABEL.audio} (${durationStr})`,
         mediaUrl: base64Audio,
         mediaType: 'audio',
         authorName: currentUser?.name || author,
@@ -5908,6 +6007,12 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     return deduped;
   }, [effectiveLeadActivities, isPostSaleChat, activePostSaleChannelId, availableRecipients, activeRecipient, activeSenderSource?.id, venueSenderSources, sources, selectedLead?.sourceId, forcedSource]);
 
+  // Abertura rápida da conversa: desenha só as últimas mensagens; as anteriores aparecem ao rolar para cima
+  const TIMELINE_RENDER_STEP = 60;
+  const [timelineRenderLimit, setTimelineRenderLimit] = useState(TIMELINE_RENDER_STEP);
+  useEffect(() => { setTimelineRenderLimit(TIMELINE_RENDER_STEP); }, [selectedLeadId]);
+  const timelineHiddenCount = Math.max(0, timelineActivities.length - timelineRenderLimit);
+
   // Auto-scroll robusto: garante que ao abrir qualquer conversa ou ao carregar mensagens, ela SEMPRE abre no final!
   useEffect(() => {
     if (!selectedLeadId || (composerTab !== 'whatsapp' && composerTab !== 'notes')) {
@@ -5927,16 +6032,13 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       isUserScrolledUpRef.current = false;
       isManualUserScrollRef.current = false;
       
+      // Um ajuste logo após o desenho e outro quando imagens/áudios terminam de ocupar espaço
       scrollToBottom('auto');
-      const t1 = setTimeout(() => scrollToBottom('auto'), 50);
-      const t2 = setTimeout(() => scrollToBottom('auto'), 150);
-      const t3 = setTimeout(() => scrollToBottom('auto'), 350);
-      const t4 = setTimeout(() => scrollToBottom('auto'), 700);
+      const raf = requestAnimationFrame(() => scrollToBottom('auto'));
+      const t1 = setTimeout(() => scrollToBottom('auto'), 400);
       return () => {
+        cancelAnimationFrame(raf);
         clearTimeout(t1);
-        clearTimeout(t2);
-        clearTimeout(t3);
-        clearTimeout(t4);
       };
     }
 
@@ -5997,6 +6099,18 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       return;
     }
 
+    // Primeiro revela as mensagens já carregadas que ainda não foram desenhadas (mantendo a posição de leitura)
+    if (timelineHiddenCount > 0) {
+      const box = timelineContainerRef.current;
+      const prevH = box ? box.scrollHeight : 0;
+      const prevT = box ? box.scrollTop : 0;
+      setTimelineRenderLimit(n => n + TIMELINE_RENDER_STEP);
+      requestAnimationFrame(() => {
+        if (timelineContainerRef.current) timelineContainerRef.current.scrollTop = prevT + (timelineContainerRef.current.scrollHeight - prevH);
+      });
+      return;
+    }
+
     isFetchingOlderRef.current = true;
     setIsLoadingOlder(true);
 
@@ -6005,13 +6119,17 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     const prevScrollTop = container ? container.scrollTop : 0;
 
     try {
-      // Pega o timestamp da mensagem mais antiga atualmente visível no chat
-      const oldestAct = timelineActivities[0];
-      const beforeTimestamp = oldestAct?.timestamp || new Date().toISOString();
+      // Cursor = mensagem mais antiga JÁ CARREGADA da conversa (não a da lista filtrada por chip/canal:
+      // se as 40 trazidas fossem de outro chip, o cursor não andava e a mesma consulta se repetia)
+      const loadedTimes = (selectedLead?.activities || []).map(a => new Date(a.timestamp).getTime()).filter(t => Number.isFinite(t));
+      const oldestMs = loadedTimes.length ? Math.min(...loadedTimes) : NaN;
+      const beforeTimestamp = Number.isFinite(oldestMs)
+        ? new Date(oldestMs).toISOString()
+        : (timelineActivities[0]?.timestamp || new Date().toISOString());
 
-      const count = await loadOlderLeadActivities(selectedLeadId, beforeTimestamp, 40);
+      const count = await loadOlderLeadActivities(selectedLeadId, beforeTimestamp, 80);
 
-      if (count < 40) {
+      if (count < 80) {
         setReachedBeginningMap(prev => ({ ...prev, [selectedLeadId]: true }));
       }
 
@@ -6030,7 +6148,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       setIsLoadingOlder(false);
       isFetchingOlderRef.current = false;
     }
-  }, [selectedLeadId, timelineActivities, reachedBeginningMap, loadOlderLeadActivities]);
+  }, [selectedLeadId, selectedLead?.activities, timelineActivities, reachedBeginningMap, loadOlderLeadActivities, timelineHiddenCount]);
 
   // Mantém a ref sincronizada para acionamento durante a rolagem rápida
   useEffect(() => {
@@ -6202,13 +6320,19 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       {/* ── COLUNA 1: TRILHO COMPACTO OU LISTA DE CONVERSAS ─────────────── */}
       {chatOnly || hideConversationList ? null : isConversationsCollapsed ? (
         <div 
-          onClick={() => setIsConversationsCollapsed(false)}
+          onClick={() => {
+            setIsConversationsCollapsed(false);
+            listAutoCollapsedRef.current = false;
+            // Revezamento: reabrir a lista recolhe a ficha para manter a conversa confortável
+            setIsInspectorOpen(false);
+          }}
           title="Expandir Conversas / Contratos"
           style={{
             order: 1,
             width: '44px',
             minWidth: '44px',
             maxWidth: '44px',
+            animation: 'fadeIn 0.2s ease-out',
             borderRight: '1px solid var(--adm-border)',
             display: 'flex',
             flexDirection: 'column',
@@ -6256,9 +6380,12 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
         <div style={{
           order: 1,
           display: 'flex',
-          width: '340px',
-          minWidth: '300px',
+          width: 'clamp(290px, 23vw, 340px)',
+          minWidth: '280px',
           maxWidth: '360px',
+          flexShrink: 0,
+          overflow: 'hidden',
+          animation: 'fadeIn 0.18s ease-out',
           borderRight: '1px solid var(--adm-border)',
           flexDirection: 'column',
           background: 'var(--adm-bg-card)',
@@ -6359,7 +6486,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      transition: 'all 0.15s ease',
+                      transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                     }}
                     onMouseEnter={(e) => {
                       e.currentTarget.style.color = 'var(--adm-accent)';
@@ -6409,7 +6536,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                   fontSize: '0.75rem',
                   fontWeight: 700,
                   cursor: 'pointer',
-                  transition: 'all 0.15s ease',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -6466,32 +6593,48 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                   {/* ── ACCORDION 1: FUNIS COMERCIAIS ── */}
                   {canAccessCommercial && (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                      <button
-                        type="button"
-                        onClick={() => setExpandedFunnelGroup(prev => prev === 'commercial' ? null : 'commercial')}
+                      <div
                         style={{
                           width: '100%',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'space-between',
-                          padding: '7px 10px',
                           borderRadius: '7px',
-                          background: expandedFunnelGroup === 'commercial' ? 'var(--adm-bg-hover)' : 'transparent',
-                          border: 'none',
-                          color: 'var(--adm-text-title)',
-                          fontSize: '0.72rem',
-                          fontWeight: 800,
-                          textTransform: 'uppercase',
-                          letterSpacing: '0.5px',
-                          cursor: 'pointer',
+                          background: (selectedFunnelId === 'all' || selectedFunnelId === 'all_commercial') ? 'var(--adm-accent-bg)' : (expandedFunnelGroup === 'commercial' ? 'var(--adm-bg-hover)' : 'transparent'),
                         }}
                       >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectFunnel('all')}
+                          style={{
+                            flex: 1,
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '8px',
+                            padding: '7px 10px',
+                            background: 'transparent',
+                            border: 'none',
+                            color: (selectedFunnelId === 'all' || selectedFunnelId === 'all_commercial') ? 'var(--adm-accent)' : 'var(--adm-text-title)',
+                            fontSize: '0.72rem',
+                            fontWeight: 800,
+                            textTransform: 'uppercase',
+                            letterSpacing: '0.5px',
+                            cursor: 'pointer',
+                            textAlign: 'left',
+                          }}
+                        >
                           <Target size={13} color="var(--adm-accent)" />
                           <span>Funis Comerciais</span>
-                        </div>
-                        <ChevronRight size={13} style={{ transform: expandedFunnelGroup === 'commercial' ? 'rotate(90deg)' : 'none', transition: 'transform 0.15s ease' }} />
-                      </button>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => { e.stopPropagation(); setExpandedFunnelGroup(prev => prev === 'commercial' ? null : 'commercial'); }}
+                          title="Expandir funis comerciais"
+                          style={{ padding: '7px 10px', background: 'transparent', border: 'none', color: 'var(--adm-text-muted)', cursor: 'pointer', display: 'flex', alignItems: 'center' }}
+                        >
+                          <ChevronRight size={13} style={{ transform: expandedFunnelGroup === 'commercial' ? 'rotate(90deg)' : 'none', transition: 'transform 0.15s ease' }} />
+                        </button>
+                      </div>
 
                       {expandedFunnelGroup === 'commercial' && (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', paddingLeft: '8px' }}>
@@ -6572,32 +6715,48 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                   {/* ── ACCORDION 2: PÓS-VENDA ── */}
                   {canAccessPostSale && (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', borderTop: canAccessCommercial ? '1px solid var(--adm-border)' : 'none', paddingTop: canAccessCommercial ? '4px' : 0 }}>
-                      <button
-                        type="button"
-                        onClick={() => setExpandedFunnelGroup(prev => prev === 'post_sale' ? null : 'post_sale')}
+                      <div
                         style={{
                           width: '100%',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'space-between',
-                          padding: '7px 10px',
                           borderRadius: '7px',
-                          background: expandedFunnelGroup === 'post_sale' ? 'rgba(6, 182, 212, 0.08)' : 'transparent',
-                          border: 'none',
-                          color: '#06B6D4',
-                          fontSize: '0.72rem',
-                          fontWeight: 800,
-                          textTransform: 'uppercase',
-                          letterSpacing: '0.5px',
-                          cursor: 'pointer',
+                          background: selectedFunnelId === 'all_post_sale' ? 'rgba(6, 182, 212, 0.14)' : (expandedFunnelGroup === 'post_sale' ? 'rgba(6, 182, 212, 0.08)' : 'transparent'),
                         }}
                       >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectFunnel('all_post_sale')}
+                          style={{
+                            flex: 1,
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '8px',
+                            padding: '7px 10px',
+                            background: 'transparent',
+                            border: 'none',
+                            color: '#06B6D4',
+                            fontSize: '0.72rem',
+                            fontWeight: 800,
+                            textTransform: 'uppercase',
+                            letterSpacing: '0.5px',
+                            cursor: 'pointer',
+                            textAlign: 'left',
+                          }}
+                        >
                           <Users size={13} color="#06B6D4" />
                           <span>Pós-Venda</span>
-                        </div>
-                        <ChevronRight size={13} style={{ transform: expandedFunnelGroup === 'post_sale' ? 'rotate(90deg)' : 'none', transition: 'transform 0.15s ease' }} />
-                      </button>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => { e.stopPropagation(); setExpandedFunnelGroup(prev => prev === 'post_sale' ? null : 'post_sale'); }}
+                          title="Expandir funis de pós-venda"
+                          style={{ padding: '7px 10px', background: 'transparent', border: 'none', color: '#06B6D4', cursor: 'pointer', display: 'flex', alignItems: 'center' }}
+                        >
+                          <ChevronRight size={13} style={{ transform: expandedFunnelGroup === 'post_sale' ? 'rotate(90deg)' : 'none', transition: 'transform 0.15s ease' }} />
+                        </button>
+                      </div>
 
                       {expandedFunnelGroup === 'post_sale' && (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', paddingLeft: '8px' }}>
@@ -6704,32 +6863,48 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
                   {/* ── ACCORDION 3: MENSAGENS EXTRAS ── */}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', borderTop: '1px solid var(--adm-border)', paddingTop: '4px' }}>
-                    <button
-                      type="button"
-                      onClick={() => setExpandedFunnelGroup(prev => prev === 'extras' ? null : 'extras')}
+                    <div
                       style={{
                         width: '100%',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
-                        padding: '7px 10px',
                         borderRadius: '7px',
-                        background: expandedFunnelGroup === 'extras' ? 'rgba(245, 158, 11, 0.08)' : 'transparent',
-                        border: 'none',
-                        color: '#F59E0B',
-                        fontSize: '0.72rem',
-                        fontWeight: 800,
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.5px',
-                        cursor: 'pointer',
+                        background: selectedFunnelId === 'all_extras' ? 'rgba(245, 158, 11, 0.14)' : (expandedFunnelGroup === 'extras' ? 'rgba(245, 158, 11, 0.08)' : 'transparent'),
                       }}
                     >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectFunnel('all_extras')}
+                        style={{
+                          flex: 1,
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '8px',
+                          padding: '7px 10px',
+                          background: 'transparent',
+                          border: 'none',
+                          color: '#F59E0B',
+                          fontSize: '0.72rem',
+                          fontWeight: 800,
+                          textTransform: 'uppercase',
+                          letterSpacing: '0.5px',
+                          cursor: 'pointer',
+                          textAlign: 'left',
+                        }}
+                      >
                         <Users size={13} color="#F59E0B" />
                         <span>Mensagens Extras</span>
-                      </div>
-                      <ChevronRight size={13} style={{ transform: expandedFunnelGroup === 'extras' ? 'rotate(90deg)' : 'none', transition: 'transform 0.15s ease' }} />
-                    </button>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); setExpandedFunnelGroup(prev => prev === 'extras' ? null : 'extras'); }}
+                        title="Expandir mensagens extras"
+                        style={{ padding: '7px 10px', background: 'transparent', border: 'none', color: '#F59E0B', cursor: 'pointer', display: 'flex', alignItems: 'center' }}
+                      >
+                        <ChevronRight size={13} style={{ transform: expandedFunnelGroup === 'extras' ? 'rotate(90deg)' : 'none', transition: 'transform 0.15s ease' }} />
+                      </button>
+                    </div>
 
                     {expandedFunnelGroup === 'extras' && (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', paddingLeft: '8px' }}>
@@ -6795,7 +6970,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     fontSize: '0.72rem',
                     fontWeight: quickFilter === 'open' ? 800 : 600,
                     cursor: 'pointer',
-                    transition: 'all 0.15s ease',
+                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                   }}
                 >
                   Em aberto
@@ -6813,7 +6988,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     fontSize: '0.72rem',
                     fontWeight: quickFilter === 'my' ? 800 : 600,
                     cursor: 'pointer',
-                    transition: 'all 0.15s ease',
+                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                   }}
                 >
                   Meus
@@ -6832,13 +7007,73 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     fontSize: '0.72rem',
                     fontWeight: quickFilter === 'all' ? 800 : 600,
                     cursor: 'pointer',
-                    transition: 'all 0.15s ease',
+                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                   }}
                 >
                   Todos
                 </button>
                 )}
               </div>
+
+              {/* Filtro de Etapa + Ver leads perdidos */}
+              {!isExtrasSelection && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <select
+                    value={filterStage}
+                    onChange={(e) => setFilterStage(e.target.value)}
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      height: '30px',
+                      borderRadius: '8px',
+                      border: '1px solid var(--adm-border)',
+                      background: 'var(--adm-bg-input)',
+                      color: 'var(--adm-text-title)',
+                      fontSize: '0.72rem',
+                      fontWeight: 600,
+                      padding: '0 8px',
+                      outline: 'none',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <option value="all">Todas as etapas</option>
+                    {activeFunnel && activeFunnel.stages && activeFunnel.stages.length > 0 ? (
+                      activeFunnel.stages
+                        .filter(st => showLostLeads || !st.isLoss)
+                        .map(st => (
+                          <option key={st.id} value={st.id}>{st.name}</option>
+                        ))
+                    ) : (
+                      <>
+                        <option value="__group_new__">Novo Lead</option>
+                        <option value="__group_progress__">Em Andamento</option>
+                        <option value="__group_won__">Ganho</option>
+                      </>
+                    )}
+                    <option value="extras">Fornecedores e Colaboradores</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => setShowLostLeads(prev => !prev)}
+                    title="Mostrar ou ocultar leads perdidos"
+                    style={{
+                      height: '30px',
+                      padding: '0 8px',
+                      borderRadius: '8px',
+                      border: showLostLeads ? '1px solid rgba(239, 68, 68, 0.45)' : '1px solid var(--adm-border)',
+                      background: showLostLeads ? 'rgba(239, 68, 68, 0.12)' : 'var(--adm-bg-input)',
+                      color: showLostLeads ? '#EF4444' : 'var(--adm-text-muted)',
+                      fontSize: '0.68rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                      flexShrink: 0,
+                    }}
+                  >
+                    {showLostLeads ? 'Ocultar perdidos' : 'Ver perdidos'}
+                  </button>
+                </div>
+              )}
 
               {/* Busca compacta com Ordenar e Filtros integrados */}
               <div style={{
@@ -6905,7 +7140,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       border: isSortDropdownOpen ? '1px solid var(--adm-accent)' : '1px solid transparent',
                       background: isSortDropdownOpen ? 'var(--adm-accent-bg)' : 'transparent',
                       color: isSortDropdownOpen ? 'var(--adm-accent)' : 'var(--adm-text-muted)',
-                      display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', transition: 'all 0.15s ease',
+                      display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                     }}
                   >
                     <ArrowUpDown size={14} />
@@ -6964,7 +7199,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       alignItems: 'center',
                       justifyContent: 'center',
                       cursor: 'pointer',
-                      transition: 'all 0.15s ease',
+                      transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                     }}
                   >
                     <SlidersHorizontal size={14} />
@@ -7077,7 +7312,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
               const hasExplicitImage = explicitMediaType === 'image' ||
                 cleanedText.toLowerCase().includes('[imagem]') ||
                 cleanedText.toLowerCase().includes('[foto]') ||
-                cleanedText.includes('📷') ||
+                cleanedText.includes('📷') || labelKind(cleanedText) === 'image' ||
                 cleanedText.startsWith('data:image') ||
                 cleanedText.includes('imageMessage') ||
                 /\.(jpg|jpeg|png|webp|gif)(\?.*)?$/i.test(cleanedText);
@@ -7086,7 +7321,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                 cleanedText.toLowerCase().includes('[vídeo]') ||
                 cleanedText.toLowerCase().includes('[video]') ||
                 cleanedText.includes('🎥') ||
-                cleanedText.includes('🎬') ||
+                cleanedText.includes('🎬') || labelKind(cleanedText) === 'video' ||
                 cleanedText.startsWith('data:video') ||
                 cleanedText.includes('videoMessage') ||
                 /\.(mp4|mov|avi|webm)(\?.*)?$/i.test(cleanedText);
@@ -7094,7 +7329,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
               const hasExplicitDoc = explicitMediaType === 'document' ||
                 cleanedText.toLowerCase().includes('[documento]') ||
                 cleanedText.toLowerCase().includes('[arquivo]') ||
-                cleanedText.includes('📄') ||
+                cleanedText.includes('📄') || labelKind(cleanedText) === 'document' ||
                 cleanedText.includes('documentMessage') ||
                 /\.(pdf|docx?|xlsx?|pptx?|txt|zip)(\?.*)?$/i.test(cleanedText);
 
@@ -7102,7 +7337,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                 explicitMediaType === 'audio' ||
                 cleanedText.toLowerCase().includes('[áudio]') ||
                 cleanedText.toLowerCase().includes('[audio]') ||
-                cleanedText.includes('🎵') ||
+                isAudioLabel(cleanedText) ||
                 cleanedText.startsWith('data:audio') ||
                 cleanedText.includes('.mp3') ||
                 cleanedText.includes('.ogg') ||
@@ -7116,7 +7351,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
               const isContactMsg = (explicitMediaType as any) === 'vcard' ||
                 cleanedText.toLowerCase().includes('[contato]') ||
                 cleanedText.includes('BEGIN:VCARD') ||
-                cleanedText.startsWith('👤 Contato:') ||
+                labelKind(cleanedText) === 'contact' ||
                 cleanedText.startsWith('Contato:') ||
                 /(?:^|\n)(?:Phone|Telefone|Tel|Celular)(?:\s*\([^)]*\))?\s*:\s*\+?\d+/i.test(cleanedText);
 
@@ -7135,13 +7370,13 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                 const cParsed = parseContactMessageInfo({ text: cleanedText, metadata: lastMessageActivity?.metadata });
                 cleanPreviewText = cParsed.name ? `Contato: ${cParsed.name}` : 'Contato';
               } else if (isImageMsg) {
-                const caption = cleanedText.replace(/\[(imagem|foto)\]/gi, '').replace(/📷/g, '').trim();
-                cleanPreviewText = (caption && caption !== 'Foto') ? `Foto: ${caption}` : 'Foto';
+                const caption = stripLabelEmoji(cleanedText.replace(/\[(imagem|foto)\]/gi, '')).trim();
+                cleanPreviewText = (caption && !isDefaultMediaCaption(caption)) ? `Foto: ${caption}` : 'Foto';
               } else if (isVideoMsg) {
-                const caption = cleanedText.replace(/\[(vídeo|video)\]/gi, '').replace(/[🎥🎬]/g, '').trim();
-                cleanPreviewText = (caption && caption !== 'Vídeo') ? `Vídeo: ${caption}` : 'Vídeo';
+                const caption = stripLabelEmoji(cleanedText.replace(/\[(vídeo|video)\]/gi, '')).trim();
+                cleanPreviewText = (caption && !isDefaultMediaCaption(caption)) ? `Vídeo: ${caption}` : 'Vídeo';
               } else if (isDocMsg) {
-                const docName = cleanedText.replace(/\[(documento|arquivo)\]/gi, '').replace(/📄\s*(Documento:?)?/g, '').trim();
+                const docName = stripLabelEmoji(cleanedText.replace(/\[(documento|arquivo)\]/gi, '')).replace(/^Documento:?\s*/i, '').trim();
                 cleanPreviewText = docName ? `Documento: ${docName}` : 'Documento';
               } else {
                 cleanPreviewText = cleanedText || 'Nenhuma mensagem recente';
@@ -7199,15 +7434,20 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
               return (
                 <div
                   key={lead.id}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setActiveLeadMenuId(null);
+                    setIsMultiSelectMode(true);
+                    onToggleMultiSelect?.(true);
+                    setSelectedLeadIds(prev => (prev.includes(lead.id) ? prev : [...prev, lead.id]));
+                  }}
                   onClick={() => {
                     isChatClosedByUserRef.current = false;
                     if (isMultiSelectMode) {
                       toggleLeadSelection(lead.id);
                       return;
                     }
-                    if (lead.unreadCount && lead.unreadCount > 0) {
-                      markLeadAsRead(lead.id);
-                    }
+                    // Abre a conversa primeiro; marcar como lida (recibo, contador) acontece no efeito de abertura, depois do desenho
                     setSelectedLeadId(lead.id);
                     if (isOpenedFromCrmOrKanban) {
                       setIsInspectorOpen(true);
@@ -7225,7 +7465,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     display: 'flex',
                     alignItems: 'flex-start',
                     gap: '10px',
-                    transition: 'all 0.15s ease',
+                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                   }}
                   onMouseEnter={(e) => {
                     if (!isSelected && !(isMultiSelectMode && isLeadSelectedInMulti)) {
@@ -7304,7 +7544,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                               display: 'flex',
                               alignItems: 'center',
                               justifyContent: 'center',
-                              transition: 'all 0.15s ease',
+                              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                             }}
                             onMouseEnter={(e) => e.currentTarget.style.color = 'var(--adm-text-title)'}
                             onMouseLeave={(e) => e.currentTarget.style.color = 'var(--adm-text-muted)'}
@@ -7627,12 +7867,10 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                           overflow: 'hidden',
                           textOverflow: 'ellipsis',
                         }}>
-                          {(() => {
-                            const pres = listPresence[(lead.phone || '').replace(/\D/g, '').slice(-8)];
-                            if (pres === 'composing') return <span style={{ color: '#00a884', fontWeight: 700, animation: 'pulse 1.2s infinite' }}>digitando...</span>;
-                            if (pres === 'recording') return <span style={{ color: '#00a884', fontWeight: 700, animation: 'pulse 1.2s infinite', display: 'inline-flex', alignItems: 'center', gap: '4px' }}><Mic size={11} color="#00a884" />gravando áudio...</span>;
-                            return cleanPreviewText || (lastActivity?.title || 'Sem mensagens recentes');
-                          })()}
+                          <ListPresencePreview
+                            phoneKey={(lead.phone || '').replace(/\D/g, '').slice(-8)}
+                            fallback={cleanPreviewText || (lastActivity?.title || 'Sem mensagens recentes')}
+                          />
                         </span>
                         {(() => {
                           // Lead com mensagens de 2+ numeros: mostra por qual numero foi a ultima mensagem
@@ -7673,7 +7911,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
                     {/* 3. Linha Inferior: Funil na Frente (com Logo) + Unidade com Ícone (Mesma Altura Uniforme) */}
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', marginTop: '2px' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap', flex: 1, minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'nowrap', overflow: 'hidden', flex: 1, minWidth: 0 }}>
                         {/* 1º Badge: Funil (com Logo ou Ícone na Frente) */}
                         {(() => {
                           const leadFunnel = funnels.find(f => f.id === lead.funnelId) || activeFunnel;
@@ -7760,6 +7998,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                             );
                           }
                           if (!venue) return null;
+                          const venueColor = venueAccentMap.get(venue.id)?.color || '#3B82F6';
                           return (
                           <span 
                             title={`Unidade: ${venue.name}`}
@@ -7770,9 +8009,9 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                               fontWeight: 700,
                               padding: '0 6px',
                               borderRadius: '4px',
-                              background: 'rgba(59, 130, 246, 0.12)',
-                              color: '#3B82F6',
-                              border: '1px solid rgba(59, 130, 246, 0.35)',
+                              background: `${venueColor}1F`,
+                              color: venueColor,
+                              border: `1px solid ${venueColor}59`,
                               display: 'inline-flex',
                               alignItems: 'center',
                               gap: '3px',
@@ -7780,7 +8019,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                               flexShrink: 0,
                             }}
                           >
-                            <Building2 size={10} color="#3B82F6" style={{ flexShrink: 0 }} />
+                            <Building2 size={10} color={venueColor} style={{ flexShrink: 0 }} />
                             <span style={{ maxWidth: '110px', overflow: 'hidden', textOverflow: 'ellipsis' }}>{venue.name}</span>
                           </span>
                           );
@@ -7952,16 +8191,17 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       {!chatOnly && isInspectorOpen && selectedLead ? (
         <div style={{
           order: 2,
-          width: '390px',
-          minWidth: '350px',
+          width: 'clamp(340px, 26vw, 390px)',
+          minWidth: '320px',
           maxWidth: '430px',
+          flexShrink: 0,
           borderRight: '1px solid var(--adm-border)',
           borderLeft: 'none',
           background: 'var(--adm-bg-card)',
           display: 'flex',
           flexDirection: 'column',
           overflowY: 'auto',
-          animation: 'fadeIn 0.15s ease-out',
+          animation: 'fadeIn 0.18s ease-out',
         }}>
           {isSelectedLeadPostSale ? (
             <AdminClientDrawerInspector
@@ -8002,7 +8242,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
         display: 'flex',
         flexDirection: 'column',
         background: 'var(--adm-bg-card)',
-        minWidth: '380px',
+        minWidth: '360px',
       }}>
         {selectedLead ? (
           <>
@@ -8036,7 +8276,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       border: '1.5px solid var(--adm-border)',
                       color: 'var(--adm-text-title)',
                       cursor: 'pointer',
-                      transition: 'all 0.15s ease',
+                      transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                     }}
                   >
                     <ChevronRight size={16} />
@@ -8058,8 +8298,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       : (chatPeer.name || baseDisplayName);
 
                     return (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                        <h3 style={{ fontSize: '0.96rem', fontWeight: 700, color: 'var(--adm-text-title)', margin: 0 }}>
+                      <div className="f5-nowrap-row" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'nowrap', minWidth: 0 }}>
+                        <h3 title={headerDisplayName} style={{ fontSize: '0.96rem', fontWeight: 700, color: 'var(--adm-text-title)', margin: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0, flexShrink: 1 }}>
                           {headerDisplayName}
                         </h3>
 
@@ -8163,7 +8403,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                 border: '1px solid rgba(245, 158, 11, 0.40)',
                                 color: '#F59E0B',
                                 cursor: 'pointer',
-                                transition: 'all 0.15s ease',
+                                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                               }}
                               onMouseEnter={(e) => { e.currentTarget.style.filter = 'brightness(1.15)'; }}
                               onMouseLeave={(e) => { e.currentTarget.style.filter = 'none'; }}
@@ -8205,7 +8445,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       </div>
                     );
                   })()}
-                  <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>
                     {customerPresence.isTyping ? (
                       <span style={{ color: '#00a884', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
                         <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: '#00a884', display: 'inline-block', boxShadow: '0 0 6px #00a884' }} />
@@ -8252,7 +8492,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       fontSize: '0.74rem',
                       fontWeight: 700,
                       cursor: 'pointer',
-                      transition: 'all 0.15s ease',
+                      transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                     }}
                     onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(2, 132, 199, 0.20)'; }}
                     onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(2, 132, 199, 0.12)'; }}
@@ -8261,33 +8501,77 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     <span>Vincular Contrato</span>
                   </button>
                 )}
-                {!isLeadSpectator && selectedLead?.phone && !(isPostSaleWorkspace || (selectedLead as any).contractId || (selectedLead as any).associated_contract_id || (targetContractClient && (targetContractClient as any).contractNumber)) && (
-                  <SupplierToggleButton masterId={effectiveUser?.masterId || currentUser?.masterId || effectiveUser?.id || currentUser?.id || ''} name={selectedLead.name} phone={selectedLead.phone} venueId={selectedLead.venueId} />
-                )}
+                {selectedLead && (() => {
+                  const isPinned = pinnedLeadIds.has(selectedLead.id);
+                  const canPin = isManagerOrMaster || !isLeadSpectator;
+                  if (!canPin) return null;
+                  const targetEntityType = (selectedLead.isClient || clients.some(c => c.id === selectedLead.id)) ? 'client' : 'lead';
+                  return (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const mId = scopedMasterId || currentUser?.masterId || currentUser?.id;
+                        const uId = currentUser?.id;
+                        if (!mId || !uId) return;
+                        try {
+                          if (isPinned) {
+                            await pinnedLeadService.unpinItem(mId, uId, selectedLead.id, targetEntityType);
+                            toast.success('Removido do Acesso Rápido.');
+                          } else {
+                            await pinnedLeadService.pinItem(mId, uId, selectedLead.id, targetEntityType);
+                            toast.success('Adicionado ao Acesso Rápido!');
+                          }
+                          window.dispatchEvent(new CustomEvent('f5:pinned-leads-changed'));
+                        } catch (err: any) {
+                          toast.error(err?.message || 'Erro ao atualizar Acesso Rápido.');
+                        }
+                      }}
+                      title={isPinned ? 'Acesso Rápido ativo (clique para remover)' : 'Adicionar ao Acesso Rápido'}
+                      aria-label={isPinned ? 'Remover do Acesso Rápido' : 'Adicionar ao Acesso Rápido'}
+                      style={{
+                        width: '30px',
+                        height: '30px',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        padding: 0,
+                        borderRadius: '8px',
+                        background: isPinned ? 'var(--adm-accent-bg)' : 'var(--adm-bg-input)',
+                        border: isPinned ? '1px solid var(--adm-accent)' : '1px solid var(--adm-border)',
+                        color: isPinned ? 'var(--adm-accent)' : 'var(--adm-text-title)',
+                        cursor: 'pointer',
+                        transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
+                      }}
+                    >
+                      <Zap size={14} fill={isPinned ? 'currentColor' : 'none'} />
+                    </button>
+                  );
+                })()}
                 {!isLeadSpectator && (
                   <button
                     type="button"
                     disabled={isConversationClosed}
                     onClick={() => !isConversationClosed && handleEndConversation()}
-                    title={isConversationClosed ? "Conversa já encerrada. Aguardando nova mensagem para reabrir." : "Encerrar conversa e finalizar tempo de atendimento (Zera pendência de SLA)"}
+                    title={isConversationClosed ? "Conversa já encerrada. Aguardando nova mensagem para reabrir." : "Encerrar conversa (marca como respondida sem enviar mensagem ao cliente)"}
+                    aria-label={isConversationClosed ? 'Conversa encerrada' : 'Encerrar conversa'}
                     style={{
+                      width: '30px',
+                      height: '30px',
                       display: 'inline-flex',
                       alignItems: 'center',
-                      gap: '6px',
-                      padding: '7px 12px',
+                      justifyContent: 'center',
+                      padding: 0,
                       borderRadius: '8px',
-                      background: isConversationClosed 
-                        ? (isDarkMode ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.05)') 
+                      background: isConversationClosed
+                        ? (isDarkMode ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.05)')
                         : 'rgba(16, 185, 129, 0.12)',
-                      border: isConversationClosed 
-                        ? (isDarkMode ? '1px solid rgba(255, 255, 255, 0.1)' : '1px solid rgba(0, 0, 0, 0.1)') 
+                      border: isConversationClosed
+                        ? (isDarkMode ? '1px solid rgba(255, 255, 255, 0.1)' : '1px solid rgba(0, 0, 0, 0.1)')
                         : '1px solid rgba(16, 185, 129, 0.35)',
                       color: isConversationClosed ? 'var(--adm-text-muted)' : '#10B981',
-                      fontSize: '0.74rem',
-                      fontWeight: 700,
                       cursor: isConversationClosed ? 'not-allowed' : 'pointer',
                       opacity: isConversationClosed ? 0.6 : 1,
-                      transition: 'all 0.15s ease',
+                      transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                       boxShadow: isConversationClosed ? 'none' : '0 1px 3px rgba(16, 185, 129, 0.08)',
                     }}
                     onMouseEnter={(e) => {
@@ -8298,7 +8582,6 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     }}
                   >
                     <CheckCheck size={14} />
-                    <span>{isConversationClosed ? 'Conversa Encerrada' : 'Encerrar Conversa'}</span>
                   </button>
                 )}
 
@@ -8318,7 +8601,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     border: '1px solid var(--adm-border)',
                     color: 'var(--adm-text-muted)',
                     cursor: 'pointer',
-                    transition: 'all 0.15s ease',
+                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                   }}
                   onMouseEnter={(e) => {
                     e.currentTarget.style.color = '#EF4444';
@@ -8446,7 +8729,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                           fontSize: '0.74rem',
                           fontWeight: isSelected ? 800 : 600,
                           cursor: 'pointer',
-                          transition: 'all 0.15s ease',
+                          transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                           flexShrink: 0,
                           fontFamily: "'Inter', sans-serif",
                           border: isSelected
@@ -8580,7 +8863,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                             fontSize: '0.76rem',
                             fontWeight: 700,
                             cursor: 'pointer',
-                            transition: 'all 0.15s ease',
+                            transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                             border: isSelected
                               ? `1.5px solid ${channelColor}`
                               : '1px solid var(--adm-border)',
@@ -8657,7 +8940,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         fontSize: '0.74rem',
                         fontWeight: 700,
                         cursor: 'pointer',
-                        transition: 'all 0.15s ease',
+                        transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                         flexShrink: 0,
                       }}
                     >
@@ -8723,7 +9006,6 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                           padding: '3px 10px 3px 5px',
                           borderRadius: '20px',
                           background: isDarkMode ? 'rgba(30, 41, 59, 0.90)' : 'rgba(255, 255, 255, 0.94)',
-                          backdropFilter: 'blur(8px)',
                           WebkitBackdropFilter: 'blur(8px)',
                           border: isDarkMode ? '1px solid rgba(255, 255, 255, 0.12)' : '1px solid rgba(0, 0, 0, 0.08)',
                           boxShadow: '0 2px 8px rgba(0, 0, 0, 0.08)',
@@ -8816,7 +9098,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                           fontWeight: 600,
                           cursor: 'pointer',
                           boxShadow: '0 1px 3px rgba(0,0,0,0.08)',
-                          transition: 'all 0.15s ease',
+                          transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                         }}
                         onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--adm-accent-bg)'; e.currentTarget.style.color = 'var(--adm-accent)'; }}
                         onMouseLeave={(e) => { e.currentTarget.style.background = isDarkMode ? '#1e293b' : '#ffffff'; e.currentTarget.style.color = 'var(--adm-text-title)'; }}
@@ -8854,6 +9136,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     )
                   ) : (
                     timelineActivities.map((act, idx) => {
+                      if (idx < timelineHiddenCount) return null;
                       const isIncoming = act.authorId === 'lead' ||
                         act.authorName?.toLowerCase().includes('lead') ||
                         act.authorName?.toLowerCase().includes('cliente') ||
@@ -9140,16 +9423,16 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                             effectiveMediaUrl = effectiveMediaUrl || parsedUrl;
                             if (mimetype.includes('image') || effectiveText.includes('imageMessage')) {
                               effectiveMediaType = 'image';
-                              effectiveText = parsed.caption || parsed.text || '📷 Foto';
+                              effectiveText = parsed.caption || parsed.text || WA_LABEL.image;
                             } else if (mimetype.includes('video') || effectiveText.includes('videoMessage')) {
                               effectiveMediaType = 'video';
-                              effectiveText = parsed.caption || parsed.text || '🎥 Vídeo';
+                              effectiveText = parsed.caption || parsed.text || WA_LABEL.video;
                             } else if (mimetype.includes('audio') || parsed.ptt || effectiveText.includes('ptt') || effectiveText.includes('audioMessage')) {
                               effectiveMediaType = 'audio';
-                              effectiveText = '🎵 Mensagem de voz';
+                              effectiveText = WA_LABEL.audio;
                             } else if (mimetype.includes('pdf') || mimetype.includes('document') || effectiveText.includes('documentMessage')) {
                               effectiveMediaType = 'document';
-                              effectiveText = parsed.fileName ? `📄 Documento: ${parsed.fileName}` : (parsed.caption || parsed.text || '📄 Documento');
+                              effectiveText = parsed.fileName ? documentLabel(parsed.fileName) : (parsed.caption || parsed.text || WA_LABEL.document);
                             }
                           }
                         } catch {
@@ -9162,16 +9445,16 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
                             if (lowerText.includes('image') || /\.(jpg|jpeg|png|webp|gif)/i.test(effectiveMediaUrl)) {
                               effectiveMediaType = 'image';
-                              effectiveText = parsedCaption || '📷 Foto';
+                              effectiveText = parsedCaption || WA_LABEL.image;
                             } else if (lowerText.includes('video') || /\.(mp4|mov|webm)/i.test(effectiveMediaUrl)) {
                               effectiveMediaType = 'video';
-                              effectiveText = parsedCaption || '🎥 Vídeo';
+                              effectiveText = parsedCaption || WA_LABEL.video;
                             } else if (lowerText.includes('document') || lowerText.includes('pdf') || /\.(pdf|docx?|xlsx?)/i.test(effectiveMediaUrl)) {
                               effectiveMediaType = 'document';
-                              effectiveText = parsedCaption || '📄 Documento';
+                              effectiveText = parsedCaption || WA_LABEL.document;
                             } else if (lowerText.includes('audio') || lowerText.includes('ptt') || /\.(ogg|mp3|opus|wav)/i.test(effectiveMediaUrl)) {
                               effectiveMediaType = 'audio';
-                              effectiveText = '🎵 Mensagem de voz';
+                              effectiveText = WA_LABEL.audio;
                             }
                           }
                         }
@@ -9188,7 +9471,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         }
                       }
 
-                      const isSticker = effectiveMediaType === 'sticker' || effectiveText?.includes('✨ Figurinha');
+                      const isSticker = effectiveMediaType === 'sticker' || isStickerLabel(effectiveText);
                       const msgRawContent = effectiveMediaUrl || effectiveText || '';
                       const isInstagramMsg = Boolean(msgRawContent && /https?:\/\/(www\.)?instagram\.com/i.test(msgRawContent));
                       const instagramMsgUrl = msgRawContent.match(/https?:\/\/(?:www\.)?instagram\.com[^\s]*/i)?.[0] || msgRawContent;
@@ -9196,7 +9479,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       const isTitleOrTextAudio = Boolean(
                         act.title?.toLowerCase().includes('voz') ||
                         act.title?.toLowerCase().includes('áudio') ||
-                        effectiveText?.includes('🎵') ||
+                        isAudioLabel(effectiveText) ||
                         effectiveMediaType === 'audio' ||
                         act.mediaType === 'audio'
                       );
@@ -9223,7 +9506,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                           effectiveMediaUrl.startsWith('data:audio') ||
                           (/\.(ogg|mp3|opus|wav|m4a|aac|bin)(\?.*)?$/i.test(effectiveMediaUrl) && isTitleOrTextAudio) ||
                           /\.(ogg|mp3|opus|wav|m4a|aac)(\?.*)?$/i.test(effectiveMediaUrl) ||
-                          (effectiveMediaUrl.includes('mmg.whatsapp.net') && (effectiveText.includes('🎵') || effectiveText.toLowerCase().includes('voz') || effectiveText.toLowerCase().includes('áudio')))
+                          (effectiveMediaUrl.includes('mmg.whatsapp.net') && (isAudioLabel(effectiveText) || effectiveText.toLowerCase().includes('voz') || effectiveText.toLowerCase().includes('áudio')))
                         ))
                       )));
 
@@ -9567,7 +9850,6 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                           padding: '2px 7px',
                                           borderRadius: '10px',
                                           background: 'rgba(0, 0, 0, 0.45)',
-                                          backdropFilter: 'blur(4px)',
                                           display: 'flex',
                                           alignItems: 'center',
                                           gap: '4px',
@@ -9578,7 +9860,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                           <span>{formattedTime}</span>
                                         </div>
                                       </div>
-                                      {act.text && act.text !== '📷 Foto' && (
+                                      {act.text && !isDefaultMediaCaption(act.text) && (
                                         <div style={{ fontSize: '0.84rem', lineHeight: 1.4, color: isDarkMode ? '#e9edef' : '#111b21', padding: '2px 4px' }}>
                                           {renderFormattedTextWithLinks(act.text, isDarkMode)}
                                         </div>
@@ -9592,7 +9874,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                       >
                                         <video src={act.mediaUrl} style={{ width: '100%', maxHeight: '240px', objectFit: 'cover', display: 'block' }} />
                                         <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.3)' }}>
-                                          <div style={{ width: '44px', height: '44px', borderRadius: '50%', background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', boxShadow: '0 4px 12px rgba(0,0,0,0.4)' }}>
+                                          <div style={{ width: '44px', height: '44px', borderRadius: '50%', background: 'rgba(0,0,0,0.65)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', boxShadow: '0 4px 12px rgba(0,0,0,0.4)' }}>
                                             <Play size={20} style={{ marginLeft: '3px' }} fill="#fff" />
                                           </div>
                                         </div>
@@ -9604,7 +9886,6 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                           padding: '2px 7px',
                                           borderRadius: '10px',
                                           background: 'rgba(0, 0, 0, 0.45)',
-                                          backdropFilter: 'blur(4px)',
                                           display: 'flex',
                                           alignItems: 'center',
                                           gap: '4px',
@@ -9615,7 +9896,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                           <span>{formattedTime}</span>
                                         </div>
                                       </div>
-                                      {act.text && act.text !== '🎥 Vídeo' && (
+                                      {act.text && !isDefaultMediaCaption(act.text) && (
                                         <div style={{ fontSize: '0.84rem', lineHeight: 1.4, color: isDarkMode ? '#e9edef' : '#111b21', padding: '2px 4px' }}>
                                           {renderFormattedTextWithLinks(act.text, isDarkMode)}
                                         </div>
@@ -9714,7 +9995,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                     color: isDarkMode ? '#8696a0' : '#54656f',
                                     flexShrink: 0,
                                     marginBottom: '4px',
-                                    transition: 'all 0.15s ease',
+                                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                                   }}
                                   onMouseEnter={(e) => {
                                     e.currentTarget.style.color = '#25d366';
@@ -9874,7 +10155,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                   cursor: 'pointer',
                                   color: isDarkMode ? '#8696a0' : '#54656f',
                                   flexShrink: 0,
-                                  transition: 'all 0.15s ease',
+                                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                                 }}
                                 onMouseEnter={(e) => {
                                   e.currentTarget.style.color = '#25d366';
@@ -9932,7 +10213,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                 })()}
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                                   <span style={{ fontSize: '0.62rem', color: isDarkMode ? '#8696a0' : '#667781' }}>{formattedTime}</span>
-                                  <CheckCircle2 size={11} color="#53bdeb" />
+                                  {renderSendTick(act.status, isFailedMsg, 13)}
                                 </div>
                               </div>
                             ) : isContactMsg ? (
@@ -9943,7 +10224,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                 isIncoming={false}
                                 formattedTime={formattedTime}
                                 isDarkMode={isDarkMode}
-                                status={act.status === 'failed' ? 'failed' : 'read'}
+                                status={tickStatusOf(act.status, isFailedMsg)}
                                 isPostSale={isPostSaleFunnel}
                                 onSaveContact={() => handleSaveContactFromCard(contactInfo.name, contactInfo.phone)}
                                 onPullToFunnel={() => handlePullContactToFunnel(contactInfo.name, contactInfo.phone)}
@@ -10015,11 +10296,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                       <span style={{ fontSize: '0.62rem', color: isFailedMsg ? '#EF4444' : (isDarkMode ? '#8696a0' : '#667781') }}>
                                         {formattedTime}
                                       </span>
-                                      {isFailedMsg ? (
-                                        <AlertCircle size={13} color="#EF4444" />
-                                      ) : (
-                                        <CheckCircle2 size={11} color="#53bdeb" />
-                                      )}
+                                      {renderSendTick(act.status, isFailedMsg, 13)}
                                     </div>
                                   </div>
                                 )}
@@ -10132,7 +10409,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                     </div>
                                     <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '4px', paddingRight: '2px' }}>
                                       <span style={{ fontSize: '0.62rem', color: isDarkMode ? '#8696a0' : '#667781' }}>{formattedTime}</span>
-                                      <CheckCircle2 size={11} color="#53bdeb" />
+                                      {renderSendTick(act.status, isFailedMsg, 13)}
                                     </div>
                                   </div>
                                 ) : isInstagramMsg ? (
@@ -10180,11 +10457,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                     </a>
                                     <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '4px', paddingRight: '2px' }}>
                                       <span style={{ fontSize: '0.62rem', color: isDarkMode ? '#8696a0' : '#667781' }}>{formattedTime}</span>
-                                      {isFailedMsg ? (
-                                        <AlertCircle size={13} color="#EF4444" />
-                                      ) : (
-                                        <CheckCircle2 size={11} color="#53bdeb" />
-                                      )}
+                                      {renderSendTick(act.status, isFailedMsg, 13)}
                                     </div>
                                   </div>
                                 ) : isAudioMsg ? (
@@ -10197,7 +10470,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                     avatarUrl={authorAvatar}
                                     formattedTime={formattedTime}
                                     isDarkMode={isDarkMode}
-                                    status={act.status === 'failed' ? 'failed' : 'read'}
+                                    status={tickStatusOf(act.status, isFailedMsg)}
                                   />
                                 ) : (act.mediaType === 'image' || effectiveMediaType === 'image') && (act.mediaUrl || effectiveMediaUrl) ? (
                                   <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
@@ -10227,7 +10500,6 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                         padding: '2px 7px',
                                         borderRadius: '10px',
                                         background: 'rgba(0, 0, 0, 0.45)',
-                                        backdropFilter: 'blur(4px)',
                                         display: 'flex',
                                         alignItems: 'center',
                                         gap: '4px',
@@ -10239,7 +10511,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                         <CheckCircle2 size={11} color="#53bdeb" />
                                       </div>
                                     </div>
-                                    {act.text && act.text !== '📷 Foto' && (
+                                    {act.text && !isDefaultMediaCaption(act.text) && (
                                       <div style={{ fontSize: '0.84rem', lineHeight: 1.4, color: isDarkMode ? '#e9edef' : '#111b21', padding: '2px 4px' }}>
                                         {renderFormattedTextWithLinks(act.text, isDarkMode)}
                                       </div>
@@ -10253,7 +10525,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                     >
                                       <video src={act.mediaUrl} style={{ width: '100%', maxHeight: '240px', objectFit: 'cover', display: 'block' }} />
                                       <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.3)' }}>
-                                        <div style={{ width: '44px', height: '44px', borderRadius: '50%', background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', boxShadow: '0 4px 12px rgba(0,0,0,0.4)' }}>
+                                        <div style={{ width: '44px', height: '44px', borderRadius: '50%', background: 'rgba(0,0,0,0.65)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', boxShadow: '0 4px 12px rgba(0,0,0,0.4)' }}>
                                           <Play size={20} style={{ marginLeft: '3px' }} fill="#fff" />
                                         </div>
                                       </div>
@@ -10265,7 +10537,6 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                         padding: '2px 7px',
                                         borderRadius: '10px',
                                         background: 'rgba(0, 0, 0, 0.45)',
-                                        backdropFilter: 'blur(4px)',
                                         display: 'flex',
                                         alignItems: 'center',
                                         gap: '4px',
@@ -10277,7 +10548,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                         <CheckCircle2 size={11} color="#53bdeb" />
                                       </div>
                                     </div>
-                                    {act.text && act.text !== '🎥 Vídeo' && (
+                                    {act.text && !isDefaultMediaCaption(act.text) && (
                                       <div style={{ fontSize: '0.84rem', lineHeight: 1.4, color: isDarkMode ? '#e9edef' : '#111b21', padding: '2px 4px' }}>
                                         {renderFormattedTextWithLinks(act.text, isDarkMode)}
                                       </div>
@@ -10290,7 +10561,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                     isIncoming={false}
                                     formattedTime={formattedTime}
                                     isDarkMode={isDarkMode}
-                                    status={act.status === 'failed' ? 'failed' : 'read'}
+                                    status={tickStatusOf(act.status, isFailedMsg)}
                                   />
                                 ) : (
                                   <div style={{ fontSize: '0.84rem', lineHeight: 1.45, whiteSpace: 'pre-wrap', color: isDarkMode ? '#e9edef' : '#111b21', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: '8px' }}>
@@ -10348,11 +10619,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                     {isSameAsPrev && (
                                       <div style={{ display: 'flex', alignItems: 'center', gap: '3px', flexShrink: 0 }}>
                                         <span style={{ fontSize: '0.60rem', color: isFailedMsg ? '#EF4444' : (isDarkMode ? '#8696a0' : '#667781') }}>{formattedTime}</span>
-                                        {isFailedMsg ? (
-                                          <AlertCircle size={10} color="#EF4444" />
-                                        ) : (
-                                          <CheckCircle2 size={10} color="#53bdeb" />
-                                        )}
+                                        {renderSendTick(act.status, isFailedMsg, 10)}
                                       </div>
                                     )}
                                   </div>
@@ -10433,7 +10700,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                         gap: '6px',
                                         boxShadow: '0 2px 4px rgba(239, 68, 68, 0.35)',
                                         opacity: retryingMessageId === act.id ? 0.7 : 1,
-                                        transition: 'all 0.15s ease',
+                                        transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                                       }}
                                     >
                                       <RefreshCw size={11} className={retryingMessageId === act.id ? 'animate-spin' : ''} />
@@ -10854,7 +11121,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                       fontSize: '0.62rem',
                                       fontWeight: 700,
                                       cursor: 'pointer',
-                                      transition: 'all 0.15s ease',
+                                      transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                                     }}
                                     onMouseEnter={(e) => (e.currentTarget.style.background = 'rgba(245, 158, 11, 0.28)')}
                                     onMouseLeave={(e) => (e.currentTarget.style.background = 'rgba(245, 158, 11, 0.18)')}
@@ -11113,7 +11380,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                           display: 'inline-flex',
                                           alignItems: 'center',
                                           gap: '5px',
-                                          transition: 'all 0.12s ease',
+                                          transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
                                         }}
                                       >
                                         <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: prioConfig.color }} />
@@ -11463,7 +11730,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                           fontSize: '0.70rem',
                                           fontWeight: task.status === 'in_progress' ? 800 : 600,
                                           cursor: 'pointer',
-                                          transition: 'all 0.12s ease',
+                                          transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
                                         }}
                                       >
                                         <span>Em Execução</span>
@@ -11492,7 +11759,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                           fontSize: '0.70rem',
                                           fontWeight: 700,
                                           cursor: 'pointer',
-                                          transition: 'all 0.12s ease',
+                                          transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
                                         }}
                                         title="Concluir follow-up com sucesso"
                                       >
@@ -11523,7 +11790,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                           fontSize: '0.70rem',
                                           fontWeight: 700,
                                           cursor: 'pointer',
-                                          transition: 'all 0.12s ease',
+                                          transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
                                         }}
                                         title="Concluir follow-up sem sucesso (sem contato, recusa, etc)"
                                       >
@@ -12707,7 +12974,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       alignItems: 'center',
                       gap: '5px',
                       whiteSpace: 'nowrap',
-                      transition: 'all 0.15s ease',
+                      transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                     }}
                   >
                     <MessageSquare size={13} />
@@ -12731,7 +12998,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       alignItems: 'center',
                       gap: '5px',
                       whiteSpace: 'nowrap',
-                      transition: 'all 0.15s ease',
+                      transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                     }}
                   >
                     <FileText size={13} />
@@ -12765,7 +13032,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       alignItems: 'center',
                       gap: '5px',
                       whiteSpace: 'nowrap',
-                      transition: 'all 0.15s ease',
+                      transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                     }}
                   >
                     <CheckSquare size={13} />
@@ -12800,7 +13067,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         alignItems: 'center',
                         gap: '5px',
                         whiteSpace: 'nowrap',
-                        transition: 'all 0.15s ease',
+                        transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                       }}
                     >
                       <Calendar size={13} />
@@ -12836,7 +13103,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         alignItems: 'center',
                         gap: '5px',
                         whiteSpace: 'nowrap',
-                        transition: 'all 0.15s ease',
+                        transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                       }}
                     >
                       <DollarSign size={13} />
@@ -12872,7 +13139,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         alignItems: 'center',
                         gap: '5px',
                         whiteSpace: 'nowrap',
-                        transition: 'all 0.15s ease',
+                        transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                       }}
                     >
                       <Folder size={13} />
@@ -13011,7 +13278,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                 display: 'inline-flex',
                                 alignItems: 'center',
                                 gap: '7px',
-                                transition: 'all 0.15s ease',
+                                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                               }}
                               title="Alterar tipo de follow-up"
                             >
@@ -13159,7 +13426,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                               alignItems: 'center',
                               gap: '7px',
                               cursor: 'pointer',
-                              transition: 'all 0.15s ease',
+                              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                             }}
                             title="Escolher data e horário do follow-up"
                           >
@@ -13834,7 +14101,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                 ? '1px solid #10B981' 
                                 : '1px solid var(--adm-border)',
                               cursor: channelExclusiveSource ? 'default' : 'pointer',
-                              transition: 'all 0.15s ease',
+                              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                               boxShadow: '0 1px 2px rgba(0,0,0,0.04)',
                             }}
                           >
@@ -14007,7 +14274,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                         : !isOnline
                                           ? '1.5px solid rgba(239, 68, 68, 0.35)'
                                           : '1px solid transparent',
-                                      transition: 'all 0.15s ease',
+                                      transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                                     }}
                                     onMouseEnter={(e) => {
                                       if (isOnline && !isSelected) e.currentTarget.style.background = 'var(--adm-bg-input)';
@@ -14156,7 +14423,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                     borderRadius: '8px',
                                     border: isRecipientDropdownOpen ? '1px solid #10B981' : '1px solid var(--adm-border)',
                                     cursor: 'pointer',
-                                    transition: 'all 0.15s ease',
+                                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                                     boxShadow: '0 1px 2px rgba(0,0,0,0.04)',
                                   }}
                                 >
@@ -14282,7 +14549,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                             border: isSelected
                                               ? '1.5px solid rgba(16, 185, 129, 0.5)'
                                               : '1px solid transparent',
-                                            transition: 'all 0.15s ease',
+                                            transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                                           }}
                                           onMouseEnter={(e) => {
                                             if (!isSelected) e.currentTarget.style.background = 'var(--adm-bg-input)';
@@ -14382,7 +14649,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                   alignItems: 'center',
                                   gap: '5px',
                                   boxShadow: '0 2px 6px rgba(20, 169, 215, 0.35)',
-                                  transition: 'all 0.15s ease',
+                                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                                 }}
                               >
                                 <QrCode size={13} />
@@ -14628,7 +14895,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                 gap: '5px',
                               }}
                             >
-                              <span>✨ Figurinhas</span>
+                              <span>Figurinhas</span>
                             </button>
                           </div>
 
@@ -14811,7 +15078,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                 boxShadow: '0 2px 6px rgba(0,0,0,0.1)',
                                 cursor: 'pointer',
                                 position: 'relative',
-                                transition: 'all 0.15s ease',
+                                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                               }}
                               onMouseEnter={(e) => e.currentTarget.style.transform = 'scale(1.05)'}
                               onMouseLeave={(e) => e.currentTarget.style.transform = 'scale(1)'}
@@ -14875,7 +15142,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                 justifyContent: 'center',
                                 color: isDarkMode ? '#8696a0' : '#54656f',
                                 cursor: 'pointer',
-                                transition: 'all 0.15s ease',
+                                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                               }}
                               title="Remover comprovante do chat"
                               onMouseEnter={(e) => {
@@ -14939,7 +15206,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                 justifyContent: 'center',
                                 color: '#ffffff',
                                 cursor: 'pointer',
-                                transition: 'all 0.15s ease',
+                                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                               }}
                               title="Fechar visualização"
                             >
@@ -15315,7 +15582,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                 fontWeight: 800,
                 cursor: 'pointer',
                 boxShadow: '0 4px 16px rgba(20, 169, 215, 0.35)',
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
               onMouseEnter={(e) => {
                 e.currentTarget.style.transform = 'translateY(-1px)';
@@ -15351,17 +15618,19 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
           gap: '12px',
           backdropFilter: 'blur(8px)',
         }}>
-          <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--adm-text-title, #FFFFFF)' }}>
-            <span style={{ color: 'var(--adm-accent, #6366F1)' }}>{selectedLeadIds.length}</span> de {filteredLeads.length} selecionado(s)
+          <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--adm-text-title, #FFFFFF)', whiteSpace: 'nowrap' }}>
+            <span style={{ color: 'var(--adm-accent, #6366F1)' }}>{selectedLeadIds.length}</span> de {visibleLeads.length}
+            {filteredLeads.length > visibleLeads.length ? ` (${filteredLeads.length} no filtro)` : ''} selecionado(s)
           </div>
 
           <button
             type="button"
             onClick={() => {
-              if (selectedLeadIds.length === filteredLeads.length) {
+              const allVisibleSelected = visibleLeads.length > 0 && visibleLeads.every(l => selectedLeadIds.includes(l.id));
+              if (allVisibleSelected) {
                 setSelectedLeadIds([]);
               } else {
-                setSelectedLeadIds(filteredLeads.map(l => l.id));
+                setSelectedLeadIds(visibleLeads.map(l => l.id));
               }
             }}
             style={{
@@ -15373,12 +15642,40 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
               fontSize: '0.72rem',
               fontWeight: 600,
               cursor: 'pointer',
+              whiteSpace: 'nowrap',
             }}
           >
-            {selectedLeadIds.length === filteredLeads.length ? 'Desmarcar Todos' : 'Selecionar Todos'}
+            {visibleLeads.length > 0 && visibleLeads.every(l => selectedLeadIds.includes(l.id))
+              ? 'Desmarcar Todos'
+              : 'Selecionar Todos'}
           </button>
 
           <div style={{ height: '18px', width: '1px', background: 'var(--adm-border, #334155)' }} />
+
+          {/* Ação: Marcar como lido */}
+          <button
+            type="button"
+            disabled={selectedLeadIds.length === 0}
+            onClick={() => void handleBulkMarkAsRead()}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '6px 12px',
+              borderRadius: '6px',
+              background: selectedLeadIds.length > 0 ? 'rgba(16, 185, 129, 0.14)' : 'transparent',
+              border: '1px solid rgba(16, 185, 129, 0.35)',
+              color: selectedLeadIds.length > 0 ? '#10B981' : 'var(--adm-text-muted, #64748B)',
+              fontSize: '0.76rem',
+              fontWeight: 700,
+              cursor: selectedLeadIds.length > 0 ? 'pointer' : 'not-allowed',
+              opacity: selectedLeadIds.length > 0 ? 1 : 0.5,
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <MailOpen size={13} color="#10B981" />
+            <span>Marcar como lido</span>
+          </button>
 
           {/* Ação 0: Mudar Funil */}
           <button
@@ -15700,7 +15997,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                           fontSize: '0.76rem',
                           fontWeight: isSelected ? 800 : 600,
                           cursor: isSyncingHistory ? 'not-allowed' : 'pointer',
-                          transition: 'all 0.15s ease',
+                          transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                           textAlign: 'center',
                         }}
                       >

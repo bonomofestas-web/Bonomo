@@ -196,7 +196,7 @@ export const AdminCollaboratorModal: React.FC<AdminCollaboratorModalProps> = ({
             justifyContent: 'center',
             color: 'var(--adm-text-muted)',
             cursor: 'pointer',
-            transition: 'all 0.15s ease',
+            transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
           }}
         >
           <X size={16} />
@@ -393,7 +393,7 @@ export const AdminCollaboratorModal: React.FC<AdminCollaboratorModalProps> = ({
                     borderRadius: '12px',
                     padding: '10px',
                     cursor: 'pointer',
-                    transition: 'all 0.15s ease',
+                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                   }}
                 >
                   <div style={{ fontSize: '0.82rem', fontWeight: 800, color: role === opt.id ? 'var(--adm-accent)' : 'var(--adm-text-title)' }}>
@@ -482,7 +482,7 @@ export const AdminCollaboratorModal: React.FC<AdminCollaboratorModalProps> = ({
                           background: isSelected ? 'var(--adm-accent-bg)' : 'transparent',
                           border: `1px solid ${isSelected ? 'var(--adm-accent)' : 'transparent'}`,
                           cursor: 'pointer',
-                          transition: 'all 0.15s ease',
+                          transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                         }}
                       >
                         <input

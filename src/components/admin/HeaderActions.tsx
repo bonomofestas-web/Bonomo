@@ -1,17 +1,14 @@
-import React, { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
+import React from 'react';
 
 /**
- * Renderiza seus filhos no espaço livre à direita do menu superior do portal
- * (div#adm-header-actions em AdminPortal). Cada tela injeta aqui suas ações
- * primárias e controles de visualização, sem repetir o título na própria tela.
+ * Container inline para ações primárias dentro do cabeçalho/toolbar da própria seção.
  */
 export const HeaderActions: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [slot, setSlot] = useState<HTMLElement | null>(() => document.getElementById('adm-header-actions'));
-  useEffect(() => {
-    setSlot(document.getElementById('adm-header-actions'));
-  }, []);
-  return slot ? createPortal(children, slot) : null;
+  return (
+    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+      {children}
+    </div>
+  );
 };
 
 /** Botão primário padrão do cabeçalho (fundo escuro). */

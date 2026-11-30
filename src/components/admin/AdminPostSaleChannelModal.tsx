@@ -252,7 +252,7 @@ export const AdminPostSaleChannelModal: React.FC<AdminPostSaleChannelModalProps>
                   fontWeight: 800,
                   cursor: 'pointer',
                   flexShrink: 0,
-                  transition: 'all 0.15s ease',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                 }}
               >
                 {hideGeneralChannel ? 'Desabilitada' : 'Ativa'}
@@ -357,7 +357,7 @@ export const AdminPostSaleChannelModal: React.FC<AdminPostSaleChannelModalProps>
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        transition: 'all 0.15s ease',
+                        transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                       }}
                     >
                       <IconComp size={16} />
@@ -464,7 +464,7 @@ export const AdminPostSaleChannelModal: React.FC<AdminPostSaleChannelModalProps>
                       cursor: 'pointer',
                       fontSize: '0.82rem',
                       color: isSelected ? 'var(--adm-accent)' : 'var(--adm-text-title)',
-                      transition: 'all 0.1s ease',
+                      transition: 'background-color 0.1s ease, border-color 0.1s ease, color 0.1s ease, box-shadow 0.1s ease, opacity 0.1s ease, transform 0.1s ease',
                     }}
                   >
                     <input

@@ -13,7 +13,7 @@ interface ImageUploadFieldProps {
   aspectRatio?: '1:1' | '16:9' | '9:16' | '4:3';
   previewHeight?: string;
   folder?: string;
-  /** 'circle' = foto de perfil: preview redondo, sem entrada por link. */
+  /** 'circle' = foto de perfil: preview redondo. */
   shape?: 'rect' | 'circle';
 }
 
@@ -33,8 +33,6 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
-  const [showUrlInput, setShowUrlInput] = useState(false);
-  const [urlDraft, setUrlDraft] = useState('');
   const [uploadSuccess, setUploadSuccess] = useState(false);
 
   const [localPreview, setLocalPreview] = useState<string>('');
@@ -136,11 +134,11 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
         setUploadSuccess(true);
         setTimeout(() => setUploadSuccess(false), 2500);
       } else {
-        throw new Error('Servidor não retornou uma URL válida do R2.');
+        throw new Error('Servidor não retornou uma URL válida.');
       }
     } catch (err: any) {
       console.error('[ImageUploadField] Falha no upload R2:', err);
-      setUploadError(err?.message || 'Erro ao enviar imagem para o R2.');
+      setUploadError('Erro ao enviar imagem. Tente novamente.');
       setLocalPreview('');
     } finally {
       setUploadingState(false);
@@ -161,14 +159,6 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
     }
   };
 
-  const handleApplyUrl = () => {
-    if (urlDraft.trim()) {
-      onChange(urlDraft.trim());
-      setShowUrlInput(false);
-      setUrlDraft('');
-    }
-  };
-
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontFamily: "'Poppins', sans-serif" }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -182,60 +172,7 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
           {label}
         </label>
         
-        {!isCircle && <button
-          type="button"
-          onClick={() => setShowUrlInput(!showUrlInput)}
-          style={{
-            background: 'transparent',
-            border: 'none',
-            color: 'var(--adm-accent)',
-            fontSize: '0.72rem',
-            fontWeight: 600,
-            cursor: 'pointer',
-            textDecoration: 'underline',
-            padding: 0,
-          }}
-        >
-          {showUrlInput ? 'Ocultar URL manual' : 'Inserir por Link/URL'}
-        </button>}
       </div>
-
-      {showUrlInput && !isCircle && (
-        <div style={{ display: 'flex', gap: '6px', marginBottom: '4px' }}>
-          <input
-            type="url"
-            placeholder="https://..."
-            value={urlDraft}
-            onChange={(e) => setUrlDraft(e.target.value)}
-            style={{
-              flex: 1,
-              background: 'var(--adm-bg-input)',
-              border: '1px solid var(--adm-border)',
-              borderRadius: '8px',
-              padding: '8px 12px',
-              color: 'var(--adm-text-title)',
-              fontSize: '0.8rem',
-              outline: 'none',
-            }}
-          />
-          <button
-            type="button"
-            onClick={handleApplyUrl}
-            style={{
-              background: 'var(--adm-accent)',
-              color: '#FFF',
-              border: 'none',
-              borderRadius: '8px',
-              padding: '8px 14px',
-              fontSize: '0.76rem',
-              fontWeight: 600,
-              cursor: 'pointer',
-            }}
-          >
-            Aplicar
-          </button>
-        </div>
-      )}
 
       {uploadError && (
         <div style={{
@@ -351,7 +288,7 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
             textAlign: 'center',
             cursor: isUploading ? 'wait' : 'pointer',
             background: isDragging ? 'var(--adm-accent-bg)' : 'var(--adm-bg-input)',
-            transition: 'all 0.15s ease',
+            transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',

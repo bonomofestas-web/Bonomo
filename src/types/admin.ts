@@ -1455,7 +1455,34 @@ export interface SupplierQuote {
 
 export type ContactListFilter = 'all' | 'active_contract' | 'extras' | 'supplier' | 'collaborator';
 
+/** Tipos de dado que o Master pode compartilhar entre unidades (ordem = ordem de dependência). */
+export type ShareResource = 'contacts' | 'clients' | 'suppliers' | 'contracts' | 'connections';
+
+/** Unidade -> grupo de compartilhamento de um recurso. Unidades no mesmo grupo compartilham aquele recurso. */
+export interface VenueShareMembership {
+  masterId: string;
+  venueId: string;
+  resource: ShareResource;
+  groupId: string;
+}
+
+/** Registro de auditoria de mudanças de compartilhamento. */
+export interface VenueShareChange {
+  id: string;
+  resource: ShareResource;
+  venueId: string;
+  action: 'share' | 'isolate' | 'isolate_cascade' | string;
+  affectedCount: number;
+  details?: Record<string, any> | null;
+  changedBy?: string | null;
+  changedAt: string;
+}
+
 export interface Contact {
+  /** Base de contatos (grupo do recurso `contacts`); null = sem unidade (só o Master vê) */
+  contactBaseId?: string | null;
+  /** Unidade de origem do contato (filtra fornecedores/colaboradores pelo compartilhamento de `suppliers`) */
+  ownerVenueId?: string | null;
   /** Marcado como fornecedor (vale para quem veio do comercial ou do pos-venda) */
   isSupplier?: boolean;
   supplierProfile?: SupplierProfile;
@@ -1697,7 +1724,9 @@ export type AdminTabType =
   | 'dev-features'
   | 'dev-users'
   | 'dev-announcements'
-  | 'dev-support';
+  | 'dev-support'
+  | 'opentask'
+  | 'diretoria';
 
 
 

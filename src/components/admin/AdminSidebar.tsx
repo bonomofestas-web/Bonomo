@@ -1,5 +1,5 @@
-import { canAccessFinance, isUserDirector } from '../../utils/accessPermissions';
-import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { canAccessFinance, isUserDirector, canUseCommunication, canUseOpenTask } from '../../utils/accessPermissions';
+import React, { useLayoutEffect, useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { useJobRoleCatalog } from '../../hooks/useJobRoleCatalog';
 import { motion } from 'motion/react';
 import {
@@ -11,7 +11,7 @@ import {
   ShieldCheck, Star, X, AlertTriangle, Sliders, Headset, Settings,
   Gift, Calendar, CalendarCheck2, GripVertical, UserCheck, Zap,
   Contact as ContactIcon, FileCheck2, LogOut, MessageSquare, Wallet, ArrowDownCircle, TrendingUp, BarChart3,
-  CalendarDays,
+  CalendarDays, KanbanSquare, LayoutGrid,
 } from 'lucide-react';
 import { SafeAvatar } from './SafeAvatar';
 import { NotificationBell } from './notifications/NotificationBell';
@@ -65,7 +65,9 @@ export type AdminTabType =
   | 'dev-features'
   | 'dev-users'
   | 'dev-announcements'
-  | 'dev-support';
+  | 'dev-support'
+  | 'opentask'
+  | 'diretoria';
 
 interface AdminSidebarProps {
   activeTab: AdminTabType;
@@ -106,7 +108,11 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     userPinnedFunnelIds,
     reorderPinnedFunnels,
     announcements,
+    venueIdsWithModule,
   } = useAdminState();
+  // Diretoria: só o Master nativo (ou dev), fora do modo "olhar com olhos" de colaborador
+  const isAccountOwner = Boolean(currentUser && (currentUser.role === 'master' || currentUser.isDev) && !viewingAsCollaborator);
+  const hasProjectVenues = venueIdsWithModule('projetos').length > 0;
   const { titleOf: roleTitleOf } = useJobRoleCatalog(currentUser?.masterId || currentUser?.id);
 
   const [isRefreshingLogo, setIsRefreshingLogo] = useState(false);
@@ -176,13 +182,25 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     }));
   };
 
-  const handleSectorButtonTrigger = (e: React.MouseEvent, sector: 'comercial' | 'pos_venda' | 'gerencia') => {
+  const handleSectorButtonTrigger = (e: React.MouseEvent, sector: 'comercial' | 'pos_venda' | 'gerencia', mode: 'open' | 'toggle' = 'toggle') => {
     if (flyoutCloseTimerRef.current) clearTimeout(flyoutCloseTimerRef.current);
     setCustomTooltip(null);
     const rect = e.currentTarget.getBoundingClientRect();
     setFlyoutPosition({ top: Math.max(12, rect.top - 6), left: rect.right + 8 });
-    setCollapsedSectorFlyout(prev => prev === sector ? null : sector);
+    // Passar o mouse sempre ABRE; só o clique alterna (antes o hover também alternava e fechava o menu sozinho)
+    setCollapsedSectorFlyout(prev => (mode === 'open' ? sector : (prev === sector ? null : sector)));
   };
+
+  // Submenu sempre dentro da tela: mede a altura depois de abrir e sobe o quanto for preciso
+  const flyoutRef = useRef<HTMLDivElement | null>(null);
+  const [flyoutTopAdjusted, setFlyoutTopAdjusted] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    if (!collapsedSectorFlyout || !flyoutPosition || !flyoutRef.current) { setFlyoutTopAdjusted(null); return; }
+    const h = flyoutRef.current.offsetHeight;
+    const maxTop = Math.max(12, window.innerHeight - h - 12);
+    setFlyoutTopAdjusted(Math.min(flyoutPosition.top, maxTop));
+  }, [collapsedSectorFlyout, flyoutPosition]);
+
 
   const handleSectorFlyoutMouseEnter = () => {
     if (flyoutCloseTimerRef.current) clearTimeout(flyoutCloseTimerRef.current);
@@ -312,6 +330,16 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     { id: 'master-dashboard', label: 'Dashboard Gerência', icon: <LayoutDashboard size={15} />, roles: ['master', 'admin'] },
   ];
 
+  // 6. Marketing: Projetos (OpenTask: gerenciador de tarefas e planejamento do marketing, separado da Central de Tarefas)
+  const marketingItems: { id: AdminTabType; label: string; icon: React.ReactNode; roles: string[] }[] = [
+    { id: 'opentask', label: 'Projetos', icon: <KanbanSquare size={15} />, roles: ['master', 'admin'] },
+  ];
+
+  // 7. Diretoria: central de Aplicativos (ativar e configurar apps por unidade). Só o Master.
+  const directorateItems: { id: AdminTabType; label: string; icon: React.ReactNode; roles: string[] }[] = [
+    { id: 'diretoria', label: 'Aplicativos', icon: <LayoutGrid size={15} />, roles: ['master'] },
+  ];
+
   const allowedVenues = useMemo(() => {
     if (userRole === 'master') return venues;
     const targetVenueIds = effectiveUser?.venueIds;
@@ -393,7 +421,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             border: isFunnelActive ? `1.5px solid ${funnelColor}` : '1px solid transparent',
             color: isFunnelActive ? funnelColor : '#8096A8',
             cursor: 'pointer',
-            transition: 'all 0.15s ease',
+            transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
             position: 'relative',
           }}
         >
@@ -462,7 +490,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           fontWeight: isFunnelActive ? 700 : 500,
           cursor: 'pointer',
           textAlign: 'left',
-          transition: 'all 0.15s ease',
+          transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
           opacity: isDraggingThis ? 0.35 : 1,
         }}
         onMouseEnter={(e) => {
@@ -524,13 +552,16 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
 
     return (
       <div
+        ref={flyoutRef}
         data-sector-flyout="true"
         onMouseEnter={handleSectorFlyoutMouseEnter}
         onMouseLeave={handleSectorFlyoutMouseLeave}
         style={{
           position: 'fixed',
           left: `${flyoutPosition.left}px`,
-          top: `${flyoutPosition.top}px`,
+          top: `${flyoutTopAdjusted ?? flyoutPosition.top}px`,
+          maxHeight: 'calc(100vh - 24px)',
+          overflowY: 'auto',
           minWidth: '220px',
           maxWidth: '260px',
           background: '#141118',
@@ -584,7 +615,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                   fontWeight: isActive ? 800 : 600,
                   cursor: 'pointer',
                   textAlign: 'left',
-                  transition: 'all 0.15s ease',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                   width: '100%',
                 }}
                 onMouseEnter={(e) => {
@@ -604,6 +635,35 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             );
           })}
         </div>
+
+        {/* Funis fixados do setor: no menu recolhido aparecem aqui, não como ícones soltos */}
+        {sector !== 'gerencia' && (sector === 'comercial' ? pinnedCommercialFunnels : pinnedPostSaleFunnels).length > 0 && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', borderTop: '1px solid rgba(255, 255, 255, 0.08)', paddingTop: '6px', marginTop: '2px' }}>
+            <div style={{ fontSize: '0.58rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.6px', color: '#8096A8', padding: '2px 8px' }}>Fixados</div>
+            {(sector === 'comercial' ? pinnedCommercialFunnels : pinnedPostSaleFunnels).map(f => {
+              const tab: AdminTabType = sector === 'comercial' ? 'crm' : 'post-sale-crm';
+              const isActive = activeTab === tab && activeFunnelId === f.id;
+              const color = (f as any).badgeColor || accentColor;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => { setCollapsedSectorFlyout(null); handleTabClick(tab, f.id); }}
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: '8px', padding: '7px 10px', borderRadius: '8px', width: '100%', textAlign: 'left', cursor: 'pointer',
+                    background: isActive ? `${accentColor}22` : 'transparent', border: isActive ? `1px solid ${accentColor}88` : '1px solid transparent',
+                    color: isActive ? accentColor : '#E2E8F0', fontSize: '0.74rem', fontWeight: isActive ? 800 : 600,
+                  }}
+                  onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = 'rgba(255, 255, 255, 0.06)'; }}
+                  onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.background = 'transparent'; }}
+                >
+                  <span style={{ width: 8, height: 8, borderRadius: '50%', background: color, flexShrink: 0 }} />
+                  <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
     );
   };
@@ -619,7 +679,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
 
     if (sector === 'comercial') {
       accentColor = '#14A9D7';
-      isSectorActive = !isPinnedCommercialActive && ['dashboard', 'crm', 'contacts', 'leads', 'post-sale-visits-tastings'].includes(activeTab);
+      isSectorActive = isPinnedCommercialActive || ['dashboard', 'crm', 'contacts', 'leads', 'post-sale-visits-tastings'].includes(activeTab);
       // Ícone dinâmico do Comercial
       switch (activeTab) {
         case 'dashboard':
@@ -643,7 +703,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
       }
     } else if (sector === 'pos_venda') {
       accentColor = '#06B6D4';
-      isSectorActive = !isPinnedPostSaleActive && ['post-sale-crm', 'contracts', 'post-sale-clients', 'debutantes', 'post-sale-appointments', 'venue-events'].includes(activeTab);
+      isSectorActive = isPinnedPostSaleActive || ['post-sale-crm', 'contracts', 'post-sale-clients', 'debutantes', 'post-sale-appointments', 'venue-events'].includes(activeTab);
       // Ícone dinâmico do Pós-Venda
       switch (activeTab) {
         case 'post-sale-crm':
@@ -710,9 +770,9 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         <button
           data-sector-btn="true"
           type="button"
-          onClick={(e) => handleSectorButtonTrigger(e, sector)}
+          onClick={(e) => handleSectorButtonTrigger(e, sector, 'toggle')}
           onMouseEnter={(e) => {
-            handleSectorButtonTrigger(e, sector);
+            handleSectorButtonTrigger(e, sector, 'open');
             if (!isSectorActive && !isFlyoutOpen) {
               e.currentTarget.style.color = '#FFFFFF';
               e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.2)';
@@ -737,7 +797,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             border: isSectorActive || isFlyoutOpen ? `1.5px solid ${accentColor}` : '1px solid transparent',
             color: isSectorActive || isFlyoutOpen ? accentColor : '#8096A8',
             cursor: 'pointer',
-            transition: 'all 0.15s ease',
+            transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
             position: 'relative',
           }}
         >
@@ -779,7 +839,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           justifyContent: 'space-between',
           cursor: 'pointer',
           borderRadius: '6px',
-          transition: 'all 0.15s ease',
+          transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
           userSelect: 'none',
           marginBottom: '2px',
         }}
@@ -896,6 +956,18 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
       return null;
     }
 
+    // Comunicação (WhatsApp, Mensagens Rápidas, Contatos) não aparece para quem é só do Marketing
+    if (['whatsapp', 'quick-messages', 'contacts'].includes(item.id) && !canUseCommunication(effectiveUser)) {
+      return null;
+    }
+    // Projetos (OpenTask): setor Marketing e gestão, com o módulo ativo em alguma unidade (o Master vê para ativar)
+    if (item.id === 'opentask' && (!canUseOpenTask(effectiveUser) || (!hasProjectVenues && !isAccountOwner))) {
+      return null;
+    }
+    if (item.id === 'diretoria' && !isAccountOwner) {
+      return null;
+    }
+
     // Check Role & Sector Access for this item
     const itemRoles = (item as any).roles as string[] | undefined;
     const isExecutiveUser = isDevUser || userRole === 'master' || userRole === 'diretor' || userRole === 'diretoria' || isUserDirector(effectiveUser);
@@ -904,7 +976,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
       const hasSectorMatch = (
         (effectiveSectors.includes('comercial') && (itemRoles.includes('crm') || itemRoles.includes('sdr') || itemRoles.includes('closer') || item.id === 'post-sale-visits-tastings')) ||
         // Marketing consulta o Comercial (dashboard, funil e visitas); o modulo proprio de marketing ainda sera desenvolvido
-        (effectiveSectors.includes('marketing') && ['dashboard', 'crm', 'post-sale-visits-tastings'].includes(item.id)) ||
+        (effectiveSectors.includes('marketing') && ['home', 'notifications', 'team', 'dashboard', 'crm', 'post-sale-visits-tastings', 'opentask'].includes(item.id)) ||
         (effectiveSectors.includes('pos_venda') && itemRoles.includes('pos_venda')) ||
         (effectiveSectors.includes('gerencia') && (itemRoles.includes('admin') || itemRoles.includes('master')))
       );
@@ -947,7 +1019,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               : (isActive ? '1px solid #14A9D7' : '1px solid transparent'),
             color: isDev ? (isActive ? '#38BDF8' : '#7DD3FC') : (isActive ? '#14A9D7' : '#8096A8'),
             cursor: 'pointer',
-            transition: 'all 0.15s ease',
+            transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
             position: 'relative',
             boxShadow: isDev && isActive ? '0 0 10px rgba(56, 189, 248, 0.4)' : 'none',
           }}
@@ -1047,7 +1119,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           fontSize: isSubItem ? '0.70rem' : '0.75rem',
           cursor: 'pointer',
           textAlign: 'left',
-          transition: 'all 0.15s ease',
+          transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
           boxShadow: isDev && isActive ? '0 0 12px rgba(56, 189, 248, 0.35)' : 'none',
         }}
       >
@@ -1088,7 +1160,6 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 alignItems: 'center',
                 justifyContent: 'center',
                 color: '#EF4444',
-                animation: 'pulse 1.5s infinite ease-in-out',
                 flexShrink: 0,
               }}
             >
@@ -1110,7 +1181,6 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 fontSize: '0.62rem',
                 fontWeight: 800,
                 flexShrink: 0,
-                animation: 'pulse 2s infinite ease-in-out',
               }}
             >
               <AlertTriangle size={11} />
@@ -1174,7 +1244,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         zIndex: isMobileOverlay ? 9999 : 50,
         fontFamily: "'Poppins', sans-serif",
         color: '#FFFFFF',
-        transition: 'width 0.2s cubic-bezier(0.4, 0, 0.2, 1), min-width 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
+        // Sem transição de largura: animar largura recalcula a tela inteira a cada quadro (travava ao recolher)
       }}>
       {/* 🔒 Topo Fixo: Brand Header & Seletor de Unidades (Sempre Visível) */}
       <div style={{
@@ -1277,7 +1347,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 alignItems: 'center',
                 justifyContent: 'center',
                 cursor: 'pointer',
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
               onMouseEnter={(e) => {
                 e.currentTarget.style.background = 'rgba(20, 169, 215, 0.2)';
@@ -1338,7 +1408,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     transform: isRefreshingLogo ? 'scale(0.96)' : 'none',
                     opacity: isRefreshingLogo ? 0.75 : 1,
                     filter: isRefreshingLogo ? 'drop-shadow(0 0 8px rgba(20, 169, 215, 0.6))' : 'none',
-                    transition: 'all 0.25s ease',
+                    transition: 'background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease, box-shadow 0.25s ease, opacity 0.25s ease, transform 0.25s ease',
                   }}
                 />
                 <div
@@ -1393,7 +1463,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     alignItems: 'center',
                     justifyContent: 'center',
                     cursor: 'pointer',
-                    transition: 'all 0.15s ease',
+                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                     zIndex: 2,
                   }}
                   onMouseEnter={(e) => {
@@ -1540,7 +1610,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 alignItems: 'center',
                 justifyContent: 'center',
                 cursor: 'pointer',
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
             >
               {activeVenue ? renderVenueIconBadge(activeVenue, 28) : <Globe size={18} color="#14A9D7" />}
@@ -1560,7 +1630,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 gap: '6px',
                 cursor: 'pointer',
                 textAlign: 'left',
-                transition: 'all 0.2s ease',
+                transition: 'background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease, transform 0.2s ease',
                 boxSizing: 'border-box',
               }}
             >
@@ -1792,7 +1862,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                   justifyContent: 'center',
                   cursor: 'pointer',
                   flexShrink: 0,
-                  transition: 'all 0.15s ease',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                   padding: 0,
                 }}
                 onMouseEnter={(e) => {
@@ -2030,7 +2100,6 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             isCollapsed && !isMobileOverlay ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', width: '100%' }}>
                 {renderCollapsedSectorButton('comercial')}
-                {pinnedCommercialFunnels.map(f => renderPinnedFunnelButton(f))}
               </div>
             ) : (
               <div>
@@ -2062,7 +2131,6 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             isCollapsed && !isMobileOverlay ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', width: '100%' }}>
                 {renderCollapsedSectorButton('pos_venda')}
-                {pinnedPostSaleFunnels.map(f => renderPinnedFunnelButton(f))}
               </div>
             ) : (
               <div>
@@ -2190,24 +2258,40 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             )
           )}
 
-          {/* 6. Setor Marketing (Em Breve) */}
-          {!isCollapsed && effectiveSectors.includes('marketing') && (
+          {/* 6. Setor Marketing: Projetos (planejamento e tarefas do marketing) */}
+          {canUseOpenTask(effectiveUser) && (hasProjectVenues || isAccountOwner) && (
             <div>
-              <div style={{
+              {!isCollapsed && <div style={{
                 fontSize: '0.56rem',
                 fontWeight: 800,
                 textTransform: 'uppercase',
                 color: '#8096A8',
                 letterSpacing: '0.6px',
                 padding: '4px 6px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
               }}>
                 <span>Marketing</span>
-                <span style={{ fontSize: '0.48rem', background: 'rgba(148, 163, 184, 0.12)', color: 'var(--adm-text-muted)', padding: '1px 4px', borderRadius: '3px' }}>
-                  Em Breve
-                </span>
+              </div>}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                {marketingItems.map(item => renderNavButton(item))}
+              </div>
+            </div>
+          )}
+
+          {/* 7. Diretoria: Aplicativos (só o Master) */}
+          {isAccountOwner && (
+            <div>
+              {!isCollapsed && <div style={{
+                fontSize: '0.56rem',
+                fontWeight: 800,
+                textTransform: 'uppercase',
+                color: '#8096A8',
+                letterSpacing: '0.6px',
+                padding: '4px 6px',
+              }}>
+                <span>Diretoria</span>
+              </div>}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                {directorateItems.map(item => renderNavButton(item))}
               </div>
             </div>
           )}
@@ -2221,8 +2305,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         <div style={{
           padding: isCollapsed ? '10px 4px' : '10px 12px',
           borderTop: '1px solid rgba(255, 255, 255, 0.08)',
-          backgroundColor: 'rgba(10, 8, 14, 0.95)',
-          backdropFilter: 'blur(10px)',
+          backgroundColor: 'rgb(10, 8, 14)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: isCollapsed ? 'center' : 'space-between',
@@ -2315,7 +2398,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
               onMouseEnter={(e) => {
                 e.currentTarget.style.color = '#EF4444';

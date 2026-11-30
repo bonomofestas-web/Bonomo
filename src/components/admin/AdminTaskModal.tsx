@@ -320,7 +320,7 @@ export const AdminTaskModal: React.FC<AdminTaskModalProps> = ({
                       fontSize: '0.7rem',
                       fontWeight: 700,
                       cursor: 'pointer',
-                      transition: 'all 0.15s ease',
+                      transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                     }}
                   >
                     {t.icon}
@@ -357,7 +357,7 @@ export const AdminTaskModal: React.FC<AdminTaskModalProps> = ({
                       alignItems: 'center',
                       justifyContent: 'center',
                       gap: '6px',
-                      transition: 'all 0.15s ease',
+                      transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                     }}
                   >
                     <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: p.color, display: 'inline-block' }} />
@@ -499,7 +499,7 @@ export const AdminTaskModal: React.FC<AdminTaskModalProps> = ({
                       alignItems: 'center',
                       justifyContent: 'space-between',
                       cursor: 'pointer',
-                      transition: 'all 0.15s ease',
+                      transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                     }}
                   >
                     <span style={{ fontSize: '0.78rem', color: selectedLead ? 'var(--adm-text-title)' : 'var(--adm-text-muted)', fontWeight: selectedLead ? 600 : 500 }}>
@@ -594,7 +594,7 @@ export const AdminTaskModal: React.FC<AdminTaskModalProps> = ({
                               justifyContent: 'space-between',
                               background: selectedLeadId === l.id ? 'var(--adm-accent-bg)' : 'transparent',
                               border: selectedLeadId === l.id ? '1px solid var(--adm-accent)' : '1px solid transparent',
-                              transition: 'all 0.12s ease',
+                              transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
                             }}
                           >
                             <div style={{ display: 'flex', flexDirection: 'column' }}>
@@ -632,7 +632,7 @@ export const AdminTaskModal: React.FC<AdminTaskModalProps> = ({
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   cursor: 'pointer',
-                  transition: 'all 0.15s ease',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                 }}
               >
                 <span style={{ fontSize: '0.78rem', color: selectedDebutante ? 'var(--adm-text-title)' : 'var(--adm-text-muted)', fontWeight: selectedDebutante ? 600 : 500 }}>

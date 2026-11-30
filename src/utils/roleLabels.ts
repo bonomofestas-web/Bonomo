@@ -44,3 +44,19 @@ export function eventTypeLabels(eventType?: string | null): EventTypeLabels {
   }
   return { kind: 'debutante', tag: 'Debutante', personLabel: 'Debutante:', personPlaceholder: 'Nome da debutante...', personTitle: 'Clique para editar o nome da debutante' };
 }
+
+/** Rótulos dos tipos de evento gravados no banco (ex.: '15_anos' -> '15 Anos'). */
+const EVENT_TYPE_LABELS: Record<string, string> = {
+  '15_anos': '15 Anos', '15 anos': '15 Anos', debutante: '15 Anos', casamento: 'Casamento', aniversario: 'Aniversário',
+  infantil: 'Infantil', bodas: 'Bodas', corporativo: 'Corporativo', formatura: 'Formatura', outro: 'Outro',
+};
+
+/** Tipo de evento para exibir na tela: usa o rótulo conhecido ou troca "_" por espaço e capitaliza. */
+export function formatEventType(value?: string | null, fallback = ''): string {
+  const raw = String(value || '').trim();
+  if (!raw) return fallback;
+  const known = EVENT_TYPE_LABELS[raw.toLowerCase()];
+  if (known) return known;
+  if (!raw.includes('_') && raw !== raw.toLowerCase()) return raw;
+  return raw.replace(/_/g, ' ').replace(/\s+/g, ' ').replace(/(^|\s)(\p{L})/gu, (_m, sp, ch) => sp + ch.toUpperCase());
+}

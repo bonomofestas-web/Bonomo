@@ -391,7 +391,7 @@ export const AdminForgotPasswordModal: React.FC<AdminForgotPasswordModalProps> =
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            transition: 'all 0.15s ease',
+            transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
           }}
           onMouseEnter={(e) => { e.currentTarget.style.color = '#FFF'; e.currentTarget.style.background = 'rgba(255,255,255,0.12)'; }}
           onMouseLeave={(e) => { e.currentTarget.style.color = '#8096A8'; e.currentTarget.style.background = 'rgba(255,255,255,0.06)'; }}
@@ -593,7 +593,7 @@ export const AdminForgotPasswordModal: React.FC<AdminForgotPasswordModalProps> =
                       borderRadius: '10px',
                       outline: 'none',
                       boxSizing: 'border-box',
-                      transition: 'all 0.15s ease',
+                      transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                       boxShadow: digit ? '0 0 12px rgba(20, 169, 215, 0.25)' : 'none',
                     }}
                     onFocus={(e) => e.target.style.borderColor = '#14A9D7'}
@@ -778,7 +778,7 @@ export const AdminForgotPasswordModal: React.FC<AdminForgotPasswordModalProps> =
                   width: `${strengthScore}%`,
                   height: '100%',
                   background: strengthMeta.color,
-                  transition: 'all 0.3s ease',
+                  transition: 'background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease, box-shadow 0.3s ease, opacity 0.3s ease, transform 0.3s ease',
                 }} />
               </div>
 

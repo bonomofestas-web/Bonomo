@@ -488,7 +488,7 @@ export const AdminAppointmentReceiptModal: React.FC<AdminAppointmentReceiptModal
             justifyContent: 'center',
             color: '#64748B',
             cursor: 'pointer',
-            transition: 'all 0.15s ease',
+            transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
             zIndex: 10,
           }}
           title="Fechar comprovante"
@@ -819,7 +819,7 @@ export const AdminAppointmentReceiptModal: React.FC<AdminAppointmentReceiptModal
               cursor: 'pointer',
               flexShrink: 0,
               whiteSpace: 'nowrap',
-              transition: 'all 0.15s ease',
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
             }}
           >
             Fechar
@@ -845,7 +845,7 @@ export const AdminAppointmentReceiptModal: React.FC<AdminAppointmentReceiptModal
                 cursor: 'pointer',
                 whiteSpace: 'nowrap',
                 flexShrink: 0,
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
               title="Acompanhar tarefas de Confirmação 1 (dias antes) e Confirmação 2 (horas antes)"
             >
@@ -875,7 +875,7 @@ export const AdminAppointmentReceiptModal: React.FC<AdminAppointmentReceiptModal
                 opacity: (isDownloading || isSharing) ? 0.7 : 1,
                 whiteSpace: 'nowrap',
                 flexShrink: 0,
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
               title="Baixar comprovante oficial em imagem PNG exatamente igual ao que vê na tela"
             >
@@ -905,7 +905,7 @@ export const AdminAppointmentReceiptModal: React.FC<AdminAppointmentReceiptModal
                 boxShadow: '0 4px 14px rgba(16,185,129,0.3)',
                 whiteSpace: 'nowrap',
                 flexShrink: 0,
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
               title="Anexar a foto do comprovante no chat para enviar ao lead dentro do sistema"
             >

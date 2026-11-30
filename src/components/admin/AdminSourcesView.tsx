@@ -8,7 +8,6 @@ import { AdminSourceEditorView } from './AdminSourceEditorView';
 import { AdminSourceDetailView } from './AdminSourceDetailView';
 import { SourceSparkline } from './SourceSparkline';
 import { FunnelKindIcon, isPostSaleFunnel } from './FunnelKindIcon';
-import { HeaderActions } from './HeaderActions';
 import { AdminSourceEmbedModal } from './AdminSourceEmbedModal';
 import { AdminWhatsAppConnectModal } from './AdminWhatsAppConnectModal';
 import { isFinanceSource } from '../../utils/financeSource';
@@ -52,7 +51,7 @@ export const AdminSourcesView: React.FC = () => {
     setDisconnectingId(source.id);
     try {
       if (token) {
-        await uazapiService.disconnectInstance(token).catch(() => {});
+        await uazapiService.disconnectInstance(token).catch(() => { });
       }
     } catch (err) {
       console.warn('Erro ao desconectar instância:', err);
@@ -130,7 +129,7 @@ export const AdminSourcesView: React.FC = () => {
                 connectedProfileName: res.profileName || config.connectedProfileName,
                 connectedAvatar: res.profilePictureUrl || config.connectedAvatar,
               }
-            }).catch(() => {});
+            }).catch(() => { });
           }
         } catch (err) {
           console.warn(`[AdminSourcesView] Falha transitória ao consultar status da instância ${src.name}:`, err);
@@ -146,7 +145,7 @@ export const AdminSourcesView: React.FC = () => {
   // Sem polling contínuo (limites do Supabase/API). Checagem pontual na montagem; o resto chega por webhook.
   useEffect(() => {
     checkAllWhatsAppInstances();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Filter sources by active venue (from global switcher) or specific selection
@@ -304,19 +303,7 @@ export const AdminSourcesView: React.FC = () => {
     }}>
       <SourcesHealthPanel />
 
-      <HeaderActions>
-        <button
-          type="button"
-          onClick={() => openEditor(null)}
-          className="adm-btn-primary"
-          style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 18px', borderRadius: '12px', fontSize: '0.82rem', fontWeight: 800 }}
-        >
-          <Plus size={16} />
-          <span>Nova origem</span>
-        </button>
-      </HeaderActions>
-
-      {/* Resumo em uma linha */}
+      {/* Resumo e ações em uma linha */}
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
         <div style={{ fontSize: '0.84rem', color: 'var(--adm-text-muted)', fontWeight: 600 }}>
           <strong style={{ color: 'var(--adm-text-title)' }}>{filteredSources.length}</strong> {filteredSources.length === 1 ? 'origem' : 'origens'}
@@ -335,6 +322,15 @@ export const AdminSourcesView: React.FC = () => {
               style={{ width: '260px', paddingLeft: '34px', height: '36px', borderRadius: '10px', fontSize: '0.8rem' }}
             />
           </div>
+          <button
+            type="button"
+            onClick={() => openEditor(null)}
+            className="adm-btn-primary"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 14px', borderRadius: '10px', fontSize: '0.80rem', fontWeight: 800, height: '36px' }}
+          >
+            <Plus size={15} />
+            <span>Nova origem</span>
+          </button>
           {[{ id: 'all', label: 'Todas' }, { id: 'whatsapp_api', label: 'WhatsApp' }, { id: 'form', label: 'Formulários' }, { id: 'referral', label: 'Indicações' }].map(f => (
             <button
               key={f.id}

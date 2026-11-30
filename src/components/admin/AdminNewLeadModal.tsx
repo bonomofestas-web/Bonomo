@@ -550,7 +550,7 @@ export const AdminNewLeadModal: React.FC<AdminNewLeadModalProps> = ({
                       fontWeight: 800,
                       cursor: 'pointer',
                       boxShadow: '0 2px 6px rgba(245, 158, 11, 0.25)',
-                      transition: 'all 0.15s ease',
+                      transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                     }}
                   >
                     <span>Acessar Lead</span>
@@ -646,7 +646,7 @@ export const AdminNewLeadModal: React.FC<AdminNewLeadModalProps> = ({
                 alignItems: 'center',
                 gap: '7px',
                 boxShadow: '0 2px 8px rgba(16, 185, 129, 0.35)',
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
             >
               {isSubmitting ? (

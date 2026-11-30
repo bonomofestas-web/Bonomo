@@ -9,7 +9,7 @@ import {
   Gift, Award, Star,
   UserPlus, CheckCircle2, Eye, X, Building2,
   ChevronLeft, Workflow, Archive, Link2, User, MoreVertical, Truck,
-  ArrowRightLeft, Globe
+  ArrowRightLeft, Globe, UserCheck
 } from 'lucide-react';
 import { AdminConvertToSupplierModal } from './AdminConvertToSupplierModal';
 import { AdminTransferLeadVenueModal } from './AdminTransferLeadVenueModal';
@@ -341,7 +341,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
 
     phonesToCheck.forEach(ph => {
       if (ph.length >= 8) {
-        whatsappMediaService.syncContactAvatar({ phone: ph }, token, mid).catch(() => {});
+        whatsappMediaService.syncContactAvatar({ phone: ph }, token, mid, client?.venueId || lead.venueId).catch(() => {});
       }
     });
   }, [lead?.id]);
@@ -630,6 +630,46 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
     }
   };
 
+  const handleConvertToCollaborator = async () => {
+    const fichaMasterId = (client as any)?.masterId || (lead as any)?.masterId || currentUser?.masterId || currentUser?.id || '';
+    if (!fichaMasterId) return;
+    setIsConvertingSupplier(true);
+    try {
+      let targetContactId = (client as any)?.contactId || (lead as any)?.contactId || (lead as any)?.contact_id;
+      if (!targetContactId) {
+        const res = await contactService.findOrCreateContact({
+          masterId: fichaMasterId,
+          name: client?.name || lead.name,
+          primaryPhone: client?.payerPhone || lead.phone,
+          venueId: client?.venueId || lead.venueId,
+        });
+        targetContactId = res.contact?.id;
+      }
+      if (!targetContactId) {
+        toast.error('Não foi possível identificar o contato na Central de Contatos.');
+        return;
+      }
+      const res = await contactService.convertToCollaborator({
+        contactId: targetContactId,
+        masterId: fichaMasterId,
+        clientId: client?.id,
+        leadId: lead.id,
+      });
+      if (res.success) {
+        toast.success(`${client?.name || lead.name} foi transformado em Colaborador com sucesso.`);
+        if (client?.id) deleteClient(client.id);
+        window.dispatchEvent(new CustomEvent('f5:contacts-changed'));
+        onToggleCollapse?.();
+      } else {
+        toast.error(res.message || 'Erro ao transformar em colaborador.');
+      }
+    } catch (err: any) {
+      toast.error(err?.message || 'Falha ao transformar em colaborador.');
+    } finally {
+      setIsConvertingSupplier(false);
+    }
+  };
+
   // Cartao de credito vem do CONTATO (acompanha a pessoa em qualquer contrato); se o contato ainda nao tem, usa o que veio do comercial
   const cardPhone = client?.payerPhone || lead.phone || '';
   const [creditCard, setCreditCard] = useState<boolean | null>(null);
@@ -638,12 +678,12 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
     const fallback = (client as any)?.hasCreditCard ?? (lead as any)?.hasCreditCard ?? null;
     setCreditCard(typeof fallback === 'boolean' ? fallback : null);
     if (!cardPhone || !fichaMasterId) return;
-    void contactService.getHasCreditCard(fichaMasterId, cardPhone).then(r => { if (alive && r && r.value !== null) setCreditCard(r.value); });
+    void contactService.getHasCreditCard(fichaMasterId, cardPhone, client?.venueId || lead.venueId).then(r => { if (alive && r && r.value !== null) setCreditCard(r.value); });
     return () => { alive = false; };
   }, [cardPhone, fichaMasterId, client?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const saveCreditCard = async (v: boolean) => {
     setCreditCard(v);
-    const ok = await contactService.setHasCreditCard(fichaMasterId, cardPhone, v);
+    const ok = await contactService.setHasCreditCard(fichaMasterId, cardPhone, v, client?.venueId || lead.venueId);
     if (!ok) toast.warning('Cartão marcado, mas o contato desta pessoa não foi encontrado para guardar a informação.');
   };
 
@@ -868,7 +908,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
     fontSize: '0.80rem',
     fontWeight: 600,
     outline: 'none',
-    transition: 'all 0.15s ease',
+    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
   };
 
   const sectionTitleStyle: React.CSSProperties = {
@@ -947,7 +987,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  transition: 'all 0.15s ease',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                 }}
               >
                 <MoreVertical size={14} />
@@ -1014,6 +1054,41 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
                         </span>
                       </div>
                     </button>
+                    <button
+                      type="button"
+                      disabled={Boolean(linkedContract)}
+                      onClick={() => {
+                        setIsQuickMenuOpen(false);
+                        if (!linkedContract) void handleConvertToCollaborator();
+                      }}
+                      title={linkedContract ? 'Bloqueado: este contato possui contratos vinculados' : 'Transformar em colaborador'}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        padding: '8px 10px',
+                        borderRadius: '6px',
+                        border: 'none',
+                        background: 'transparent',
+                        color: linkedContract ? 'var(--adm-text-muted, #64748B)' : 'var(--adm-text-title, #FFFFFF)',
+                        opacity: linkedContract ? 0.5 : 1,
+                        cursor: linkedContract ? 'not-allowed' : 'pointer',
+                        textAlign: 'left',
+                        fontSize: '0.78rem',
+                        fontWeight: 600,
+                        transition: 'background 0.15s ease',
+                      }}
+                      onMouseEnter={e => { if (!linkedContract) e.currentTarget.style.background = 'rgba(255, 255, 255, 0.08)'; }}
+                      onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}
+                    >
+                      <UserCheck size={14} color={linkedContract ? 'var(--adm-text-muted)' : '#8B5CF6'} />
+                      <div style={{ display: 'flex', flexDirection: 'column' }}>
+                        <span>Transformar em Colaborador</span>
+                        <span style={{ fontSize: '0.64rem', color: 'var(--adm-text-muted, #94A3B8)', fontWeight: 400 }}>
+                          {linkedContract ? 'Possui contrato ativo vinculado' : 'Move para colaboradores e remove de clientes'}
+                        </span>
+                      </div>
+                    </button>
                   </div>
                 </>
               )}
@@ -1043,7 +1118,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  transition: 'all 0.15s ease',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                 }}
               >
                 <Archive size={13} />
@@ -1065,7 +1140,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  transition: 'all 0.15s ease',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                 }}
               >
                 <Trash2 size={13} />
@@ -1087,7 +1162,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  transition: 'all 0.15s ease',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                 }}
               >
                 <ChevronLeft size={14} />
@@ -1157,7 +1232,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
               fontSize: '0.74rem',
               fontWeight: 800,
               color: currentStageConfig.color,
-              transition: 'all 0.15s ease',
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               userSelect: 'none',
             }}
           >
@@ -1202,7 +1277,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
                     borderRadius: '3px',
                     background: isFilled ? stg.color : 'rgba(255,255,255,0.15)',
                     cursor: readOnly ? 'default' : 'pointer',
-                    transition: 'all 0.15s ease',
+                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                   }}
                   onMouseEnter={(e) => {
                     if (!readOnly) e.currentTarget.style.transform = 'scaleY(1.3)';
@@ -1280,7 +1355,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
                       color: isSelected ? stg.color : '#E2E8F0',
                       background: isSelected ? stg.bg : 'transparent',
                       border: isSelected ? `1px solid ${stg.border}` : '1px solid transparent',
-                      transition: 'all 0.12s ease',
+                      transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
                       width: '100%',
                       textAlign: 'left',
                     }}
@@ -1358,7 +1433,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
                             cursor: 'pointer',
                             fontSize: '0.74rem',
                             fontWeight: 700,
-                            transition: 'all 0.15s ease',
+                            transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                             width: '100%',
                           }}
                         >
@@ -1425,7 +1500,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
                                     color: '#E2E8F0',
                                     background: 'transparent',
                                     border: 'none',
-                                    transition: 'all 0.12s ease',
+                                    transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
                                     width: '100%',
                                     textAlign: 'left',
                                   }}
@@ -1488,7 +1563,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
               gap: '5px',
               flexShrink: 0,
               cursor: canChangeLeadVenue(currentUser) ? 'pointer' : 'default',
-              transition: 'all 0.15s ease',
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
             }}
             title={
               canChangeLeadVenue(currentUser)
@@ -1539,7 +1614,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
                 alignItems: 'center',
                 gap: '4px',
                 boxShadow: '0 1px 3px rgba(2, 132, 199, 0.35)',
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                 flexShrink: 0,
               }}
               onMouseEnter={(e) => { e.currentTarget.style.background = '#0369A1'; }}
@@ -1603,7 +1678,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
                   alignItems: 'center',
                   gap: '4px',
                   cursor: 'pointer',
-                  transition: 'all 0.15s ease',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                 }}
                 onMouseEnter={(e) => {
                   e.currentTarget.style.borderColor = '#14A9D7';
@@ -1758,7 +1833,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
               display: 'flex',
               alignItems: 'center',
               gap: '4px',
-              transition: 'all 0.15s ease',
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
             }}
           >
             <FileText size={12} color={activeTab === 'ficha' ? '#14A9D7' : 'rgba(255, 255, 255, 0.6)'} />
@@ -1780,7 +1855,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
               display: 'flex',
               alignItems: 'center',
               gap: '4px',
-              transition: 'all 0.15s ease',
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
             }}
           >
             <Sparkles size={12} color={activeTab === 'debutante' ? '#EC4899' : 'rgba(255, 255, 255, 0.6)'} />
@@ -1802,7 +1877,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
               display: 'flex',
               alignItems: 'center',
               gap: '4px',
-              transition: 'all 0.15s ease',
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
             }}
           >
             <Globe size={12} color={activeTab === 'comercial' ? '#14A9D7' : 'rgba(255, 255, 255, 0.6)'} />
@@ -1986,7 +2061,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
                       alignItems: 'center',
                       justifyContent: 'space-between',
                       padding: '8px 12px',
-                      transition: 'all 0.15s ease',
+                      transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                     }}
                     onMouseEnter={(e) => { e.currentTarget.style.borderColor = 'var(--adm-accent)'; }}
                     onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'var(--adm-border)'; }}
@@ -2360,7 +2435,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
                       justifyContent: 'space-between',
                       gap: '10px',
                       cursor: 'pointer',
-                      transition: 'all 0.15s ease',
+                      transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                     }}
                     onMouseEnter={(e) => { e.currentTarget.style.borderColor = 'var(--adm-accent)'; }}
                     onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'var(--adm-border)'; }}
@@ -2532,7 +2607,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
                   style={{
                     width: '34px', height: '34px', borderRadius: '50%', border: '1.5px dashed var(--adm-accent)',
                     background: 'var(--adm-bg-card)', color: 'var(--adm-accent)', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    cursor: 'pointer', boxShadow: '0 2px 6px rgba(0,0,0,0.1)', transition: 'all 0.2s ease',
+                    cursor: 'pointer', boxShadow: '0 2px 6px rgba(0,0,0,0.1)', transition: 'background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease, transform 0.2s ease',
                   }}
                   onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--adm-accent)'; e.currentTarget.style.color = '#FFFFFF'; }}
                   onMouseLeave={(e) => { e.currentTarget.style.background = 'var(--adm-bg-card)'; e.currentTarget.style.color = 'var(--adm-accent)'; }}
@@ -2609,7 +2684,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
                     fontSize: '0.74rem',
                     cursor: 'pointer',
                     boxShadow: '0 1px 3px rgba(2, 132, 199, 0.25)',
-                    transition: 'all 0.15s ease',
+                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                   }}
                   onMouseEnter={(e) => { e.currentTarget.style.background = '#0369A1'; }}
                   onMouseLeave={(e) => { e.currentTarget.style.background = '#0284C7'; }}
@@ -3085,7 +3160,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
                       alignItems: 'center',
                       gap: '5px',
                       flexShrink: 0,
-                      transition: 'all 0.15s ease',
+                      transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                     }}
                   >
                     <Eye size={12} />

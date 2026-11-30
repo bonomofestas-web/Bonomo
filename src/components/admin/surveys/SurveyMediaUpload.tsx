@@ -20,7 +20,7 @@ const isVideoUrl = (url: string): boolean => {
 
 /**
  * Campo de mídia para Pesquisas com upload direto para o Cloudflare R2 (zero Base64 no banco)
- * e opção de colar URL externa (ex.: YouTube, Vimeo ou link direto).
+ * e, para vídeo, opção de colar link do YouTube/Vimeo. Imagem é só upload.
  */
 export const SurveyMediaUpload: React.FC<Props> = ({ label, value, kind, folder, placeholder, hint, onChange }) => {
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -44,9 +44,9 @@ export const SurveyMediaUpload: React.FC<Props> = ({ label, value, kind, folder,
     try {
       const publicUrl = await cloudflareR2Service.uploadFile(file, folder, p => setProgress(p.percentage));
       onChange(publicUrl);
-      toast.success('Mídia enviada para o R2 com sucesso.');
+      toast.success('Mídia enviada.');
     } catch (err: any) {
-      toast.error(err?.message || 'Erro ao enviar arquivo para o R2.');
+      toast.error('Erro ao enviar arquivo. Tente novamente.');
     } finally {
       setUploading(false);
       setProgress(0);
@@ -62,13 +62,13 @@ export const SurveyMediaUpload: React.FC<Props> = ({ label, value, kind, folder,
         <span style={{ fontSize: '0.68rem', fontWeight: 800, color: 'var(--adm-text-muted)', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
           {label}
         </span>
-        <button
+        {kind !== 'image' && <button
           type="button"
           onClick={() => setShowUrlInput(v => !v)}
           style={{ display: 'inline-flex', alignItems: 'center', gap: 4, border: 'none', background: 'transparent', color: '#0284C7', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer', padding: 0 }}
         >
-          <Link2 size={11} /> {showUrlInput ? 'Ocultar link' : 'Colar link'}
-        </button>
+          <Link2 size={11} /> {showUrlInput ? 'Ocultar link' : 'Colar link de vídeo'}
+        </button>}
       </div>
 
       <input ref={fileRef} type="file" accept={accept} onChange={handleFile} style={{ display: 'none' }} />
@@ -94,7 +94,7 @@ export const SurveyMediaUpload: React.FC<Props> = ({ label, value, kind, folder,
               onClick={() => fileRef.current?.click()}
               style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '4px 10px', borderRadius: 6, border: '1px solid var(--adm-border)', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}
             >
-              <UploadCloud size={12} /> Trocar no R2
+              <UploadCloud size={12} /> Trocar
             </button>
             <button
               type="button"
@@ -117,21 +117,21 @@ export const SurveyMediaUpload: React.FC<Props> = ({ label, value, kind, folder,
           }}
         >
           {uploading ? (
-            <><Loader2 size={15} className="animate-spin" color="#0284C7" /> Enviando para o R2... {progress}%</>
+            <><Loader2 size={15} className="animate-spin" color="#0284C7" /> Enviando... {progress}%</>
           ) : (
             <>
               {kind === 'video' ? <Film size={15} color="#0284C7" /> : <ImageIcon size={15} color="#0284C7" />}
-              <span>{kind === 'video' ? 'Enviar vídeo para o R2 (MP4/WebM)' : kind === 'image' ? 'Enviar imagem para o R2' : 'Enviar imagem ou vídeo para o R2'}</span>
+              <span>{kind === 'video' ? 'Enviar vídeo (MP4/WebM)' : kind === 'image' ? 'Enviar imagem' : 'Enviar imagem ou vídeo'}</span>
             </>
           )}
         </button>
       )}
 
-      {showUrlInput && (
+      {showUrlInput && kind !== 'image' && (
         <input
           value={value || ''}
           onChange={e => onChange(e.target.value)}
-          placeholder={placeholder || (kind === 'video' ? 'https://... (R2, YouTube ou Vimeo)' : 'https://... (URL da imagem)')}
+          placeholder={placeholder || 'Link do YouTube ou Vimeo'}
           style={{
             width: '100%', boxSizing: 'border-box', padding: '7px 10px', borderRadius: 8,
             border: '1px solid var(--adm-border, #CBD5E1)', background: 'var(--adm-bg-input, #fff)',

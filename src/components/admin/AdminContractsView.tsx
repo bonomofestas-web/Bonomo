@@ -27,6 +27,8 @@ import { leadService } from '../../services/leadService';
 import { formatPhone } from '../../utils/phoneFormatter';
 import { SafeAvatar } from './SafeAvatar';
 import type { Contract, AdminTabType, ContractFunnelPlacement, Proposal, ContractApprovalStatus } from '../../types/admin';
+import { formatEventType } from '../../utils/roleLabels';
+import { buildVenueAccentMap } from '../../utils/venueColors';
 
 
 // Cache em memoria por (master|aba|unidade|busca): evita lista vazia ao voltar para a tela
@@ -51,6 +53,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
 }) => {
   const {
     currentUser,
+    scopedVenueIdsFor,
     venues,
     funnels,
     theme,
@@ -66,6 +69,8 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
 
   const isLight = theme === 'light';
   // Responsaveis para o filtro: quem pode ser Especialista ou SDR (equipe comercial; se ninguem marcado, todos os ativos)
+  const venueAccentMap = useMemo(() => buildVenueAccentMap(venues || []), [venues]);
+
   const responsibleOptions = useMemo(() => {
     const active = collaborators.filter(c => c.active !== false);
     const commercial = active.filter(c => (c.sectors || []).includes('comercial') || (c.jobRoles || []).some(j => j.startsWith('comercial:')));
@@ -177,7 +182,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
     else { setContracts([]); setLoading(true); }
     try {
       const venueIds = selectedVenueFilter === 'all'
-        ? (currentUser?.role === 'master' ? undefined : currentUser?.venueIds)
+        ? (currentUser?.role === 'master' ? undefined : scopedVenueIdsFor('contracts'))
         : [selectedVenueFilter];
 
       const search = searchQuery.trim() || undefined;
@@ -216,7 +221,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
     const all = await proposalService.list({ masterId: scopedMasterId, status: 'active' });
     // Mesmo escopo de unidades da lista de contratos
     const venueIds = selectedVenueFilter === 'all'
-      ? (currentUser?.role === 'master' ? undefined : currentUser?.venueIds)
+      ? (currentUser?.role === 'master' ? undefined : scopedVenueIdsFor('contracts'))
       : [selectedVenueFilter];
     setProposals(venueIds && venueIds.length ? all.filter(p => !p.venueId || venueIds.includes(p.venueId)) : all);
   }, [scopedMasterId, selectedVenueFilter, currentUser]);
@@ -232,7 +237,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
     setLoadingMore(true);
     try {
       const venueIds = selectedVenueFilter === 'all'
-        ? (currentUser?.role === 'master' ? undefined : currentUser?.venueIds)
+        ? (currentUser?.role === 'master' ? undefined : scopedVenueIdsFor('contracts'))
         : [selectedVenueFilter];
       const next = await contractService.getContracts({
         masterId: scopedMasterId,
@@ -541,7 +546,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
                 display: 'flex',
                 alignItems: 'center',
                 gap: '7px',
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
             >
               <Clock size={14} />
@@ -572,7 +577,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
                 display: 'flex',
                 alignItems: 'center',
                 gap: '7px',
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
             >
               <CheckCircle2 size={14} />
@@ -812,6 +817,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
                   const totalAmount = ctr.totalAmount || ctr.contractValue || 0;
                   const venueObj = venues.find(v => v.id === ctr.venueId);
                   const venueTitle = ctr.venueName || venueObj?.name || 'Unidade';
+                  const venueColor = (ctr.venueId && venueAccentMap.get(ctr.venueId)?.color) || colors.textMuted;
 
                   return (
                     <tr
@@ -853,8 +859,12 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
                         <strong style={{ color: colors.textTitle, display: 'block' }}>
                           {(ctr.contractTitle || ctr.title || clientName || 'Contrato').replace(/\?{2,}/g, ' - ').replace(/\?/g, '').trim()}
                         </strong>
-                        <span style={{ fontSize: '0.72rem', color: colors.textMuted }}>
-                          {(ctr.contractTitle || ctr.title) ? `${(clientName || '').replace(/\?{2,}/g, ' - ').replace(/\?/g, '').trim()} • ${venueTitle}` : venueTitle}
+                        <span style={{ fontSize: '0.72rem', color: colors.textMuted, display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                          {(ctr.contractTitle || ctr.title) && <span>{(clientName || '').replace(/\?{2,}/g, ' - ').replace(/\?/g, '').trim()} •</span>}
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: venueColor, fontWeight: 700 }}>
+                            <span style={{ width: 8, height: 8, borderRadius: '50%', background: venueColor, flexShrink: 0 }} />
+                            {venueTitle}
+                          </span>
                         </span>
                       </td>
 
@@ -1089,7 +1099,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
                 const money = (v?: number) => `R$ ${(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
                 const saldo = c.balanceAmount ?? Math.max(0, (c.totalAmount || 0) - (c.entryAmount || 0) - (c.signalAmount || 0));
                 const fmt = (d?: string | null) => (d ? new Date(`${String(d).split('T')[0]}T12:00:00`).toLocaleDateString('pt-BR') : 'a definir');
-                const tipo = c.eventType === '15_anos' ? 'Festa de 15 anos' : (c.eventType || 'Evento');
+                const tipo = c.eventType === '15_anos' ? 'Festa de 15 anos' : formatEventType(c.eventType, 'Evento');
                 const lines = paymentTextLines(c.paymentSummary);
                 const facts: Array<[string, string]> = [
                   ['Tipo do evento', tipo], ['Data da festa', fmt(c.eventDate)], ['Convidados', String(c.guestCount || 0)],

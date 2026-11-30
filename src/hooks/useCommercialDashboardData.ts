@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useDeferredValue } from 'react';
 import { responseTimeService, summarizeResponsePairs, type ResponsePair } from '../services/responseTimeService';
 import { useAdminState } from '../context/AdminStateContext';
 import { goalsService, type VenueBaseline, type VenueGoalRecord } from '../services/goalsService';
@@ -296,7 +296,11 @@ const clientLeadKey =(c: Client): string | undefined => c.commercialLeadId || c.
 /* ───────────── Hook ───────────── */
 
 export const useCommercialDashboardData = (selection: PeriodSelection, venueScope: string = 'all'): CommercialDashboardData => {
-  const { leads, clients, collaborators, funnels, venues, activeVenueId, currentUser } = useAdminState();
+  const { leads: liveLeads, clients: liveClients, collaborators, funnels, venues, activeVenueId, currentUser } = useAdminState();
+  // Cálculos pesados com prioridade baixa: o carregamento das conversas em segundo plano (que atualiza leads a cada lote)
+  // não trava mais a tela do Dashboard; ela recalcula quando o navegador está livre.
+  const leads = useDeferredValue(liveLeads);
+  const clients = useDeferredValue(liveClients);
   const masterId = currentUser?.masterId || currentUser?.id || '';
 
   // Venues no escopo: dados de `venues` ja vem isolados por Master no contexto.

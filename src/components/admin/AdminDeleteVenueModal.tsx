@@ -160,7 +160,7 @@ export const AdminDeleteVenueModal: React.FC<AdminDeleteVenueModalProps> = ({
               cursor: 'pointer',
               padding: '6px',
               borderRadius: '10px',
-              transition: 'all 0.15s ease',
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
             }}
           >
             <X size={16} />
@@ -299,7 +299,7 @@ export const AdminDeleteVenueModal: React.FC<AdminDeleteVenueModalProps> = ({
                     fontWeight: 700,
                     outline: 'none',
                     boxSizing: 'border-box',
-                    transition: 'all 0.15s ease',
+                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                   }}
                 />
               </div>
@@ -345,7 +345,7 @@ export const AdminDeleteVenueModal: React.FC<AdminDeleteVenueModalProps> = ({
               fontSize: '0.84rem',
               fontWeight: 700,
               cursor: 'pointer',
-              transition: 'all 0.15s ease',
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
             }}
           >
             {isBlocked ? 'Entendido / Fechar' : 'Cancelar'}
@@ -369,7 +369,7 @@ export const AdminDeleteVenueModal: React.FC<AdminDeleteVenueModalProps> = ({
                 alignItems: 'center',
                 gap: '8px',
                 boxShadow: isNameConfirmed ? '0 4px 16px rgba(239, 68, 68, 0.35)' : 'none',
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
             >
               <Trash2 size={15} />

@@ -1,4 +1,4 @@
-import { contactService } from '../services/contactService';
+import { contactService, getContactBaseIds } from '../services/contactService';
 import type { LeadContact } from '../types/admin';
 
 /**
@@ -28,7 +28,7 @@ export async function linkDependentFromFicha(params: {
   if (!parentId && params.parentPhone) {
     const digits = params.parentPhone.replace(/\D/g, '');
     if (digits.length >= 8) {
-      const found = await contactService.findByPhones(masterId, [digits]);
+      const found = await contactService.findByPhones(masterId, [digits], await getContactBaseIds([params.venueId]));
       parentId = (found.get(digits) || Array.from(found.values())[0])?.id;
     }
   }

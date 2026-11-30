@@ -41,6 +41,10 @@ export const SafeAvatar: React.FC<SafeAvatarProps> = ({
 
   const isInvalidUrl = !src || src.trim() === '' || hasError;
 
+  // Cor estável por nome: a mesma pessoa sempre tem a mesma cor de monograma
+  const MONO_PALETTE = ['#2563EB', '#059669', '#EA580C', '#9333EA', '#DB2777', '#0891B2', '#CA8A04', '#4F46E5'];
+  const monoColor = MONO_PALETTE[Array.from(name || 'L').reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) >>> 0, 7) % MONO_PALETTE.length];
+
   if (isInvalidUrl) {
     return (
       <div
@@ -49,20 +53,20 @@ export const SafeAvatar: React.FC<SafeAvatarProps> = ({
           width: `${size}px`,
           height: `${size}px`,
           borderRadius,
-          background: 'var(--adm-bg-input, rgba(148, 163, 184, 0.10))',
-          color: 'var(--adm-text-muted, #64748B)',
-          fontWeight: 700,
+          background: `${monoColor}1F`,
+          color: monoColor,
+          fontWeight: 800,
           fontSize: `${Math.max(size * 0.36, 10)}px`,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
           flexShrink: 0,
-          border: '1.5px dashed var(--adm-border, #94A3B8)',
+          border: `1.5px solid ${monoColor}40`,
           userSelect: 'none',
           letterSpacing: '0.5px',
           ...style,
         }}
-        title={`${name} (sem foto)`}
+        title={name}
       >
         {getInitials(name)}
       </div>

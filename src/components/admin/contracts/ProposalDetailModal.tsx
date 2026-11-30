@@ -4,10 +4,10 @@ import { toast } from 'sonner';
 import { useAdminState } from '../../../context/AdminStateContext';
 import { proposalService } from '../../../services/proposalService';
 import type { Proposal } from '../../../types/admin';
+import { formatEventType } from '../../../utils/roleLabels';
 
 const money = (v: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v || 0);
 const fmtDate = (d?: string | null) => { if (!d) return 'sem data'; const [y, m, day] = d.split('T')[0].split('-'); return `${day}/${m}/${y}`; };
-const EVENT_LABEL: Record<string, string> = { '15_anos': '15 Anos', casamento: 'Casamento', aniversario: 'Aniversário', bodas: 'Bodas', corporativo: 'Corporativo', outro: 'Outro' };
 
 interface Props {
   proposal: Proposal;
@@ -63,7 +63,7 @@ export const ProposalDetailModal: React.FC<Props> = ({ proposal, masterId, canEd
           <Row label="Unidade" value={venue} />
           <Row label="Contratante" value={snap.payerName || snap.name} />
           <Row label="Telefone" value={snap.phone} />
-          <Row label="Tipo de evento" value={EVENT_LABEL[proposal.eventType] || proposal.eventType} />
+          <Row label="Tipo de evento" value={formatEventType(proposal.eventType)} />
           <Row label="Data da festa" value={fmtDate(proposal.eventDate)} />
           <Row label="Convidados" value={proposal.guestCount || undefined} />
           <Row label="Pacote" value={proposal.packageName} />

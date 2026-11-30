@@ -165,7 +165,7 @@ export const MetricPickerCard: React.FC<{
       position: 'relative', display: 'flex', alignItems: 'flex-start', gap: '12px', textAlign: 'left', padding: '12px 14px', borderRadius: '14px',
       cursor: disabled ? 'not-allowed' : 'pointer', opacity: disabled ? 0.55 : 1,
       border: `1.5px solid ${selected ? METRIC_COLOR[def.key] : 'var(--adm-border)'}`,
-      background: selected ? `${METRIC_COLOR[def.key]}14` : 'var(--adm-bg-input)', transition: 'all 0.12s ease',
+      background: selected ? `${METRIC_COLOR[def.key]}14` : 'var(--adm-bg-input)', transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
     }}
   >
     <MetricChip metric={def.key} />

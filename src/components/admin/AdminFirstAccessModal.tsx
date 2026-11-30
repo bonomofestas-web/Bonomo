@@ -276,11 +276,11 @@ export const AdminFirstAccessModal: React.FC<AdminFirstAccessModalProps> = ({
         setUploadSuccess(true);
         setTimeout(() => setUploadSuccess(false), 3000);
       } else {
-        throw new Error('Servidor não retornou uma URL válida do R2.');
+        throw new Error('Servidor não retornou uma URL válida.');
       }
     } catch (err: any) {
       console.error('[AdminFirstAccessModal] Falha no upload R2:', err);
-      setErrorMessage(err?.message || 'Falha ao enviar foto para o Cloudflare R2. Tente novamente.');
+      setErrorMessage('Falha ao enviar a foto. Tente novamente.');
       setAvatarUrl('');
     } finally {
       setIsUploadingPhoto(false);
@@ -290,7 +290,7 @@ export const AdminFirstAccessModal: React.FC<AdminFirstAccessModalProps> = ({
   // Final Complete Step: saves password, avatar, sets isFirstAccess: false, and logs in
   const handleFinalizeActivation = async () => {
     if (avatarUrl.startsWith('data:') || isUploadingPhoto) {
-      setErrorMessage('Aguarde a conclusão do envio da foto para o Cloudflare R2.');
+      setErrorMessage('Aguarde o envio da foto terminar.');
       return;
     }
 
@@ -525,7 +525,7 @@ export const AdminFirstAccessModal: React.FC<AdminFirstAccessModalProps> = ({
                       borderRadius: '12px',
                       outline: 'none',
                       boxSizing: 'border-box',
-                      transition: 'all 0.15s ease',
+                      transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                       boxShadow: digit ? '0 0 12px rgba(20, 169, 215, 0.25)' : 'none',
                     }}
                   />
@@ -669,7 +669,7 @@ export const AdminFirstAccessModal: React.FC<AdminFirstAccessModalProps> = ({
                   width: `${strengthScore}%`,
                   height: '100%',
                   background: strengthMeta.color,
-                  transition: 'all 0.3s ease',
+                  transition: 'background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease, box-shadow 0.3s ease, opacity 0.3s ease, transform 0.3s ease',
                 }} />
               </div>
 
@@ -798,7 +798,7 @@ export const AdminFirstAccessModal: React.FC<AdminFirstAccessModalProps> = ({
                 {isUploadingPhoto ? (
                   <>
                     <Loader2 size={15} className="animate-spin" />
-                    <span>Enviando para o R2...</span>
+                    <span>Enviando...</span>
                   </>
                 ) : (
                   <>
@@ -809,11 +809,11 @@ export const AdminFirstAccessModal: React.FC<AdminFirstAccessModalProps> = ({
               </button>
               <div style={{ fontSize: '0.7rem', color: uploadSuccess || (avatarUrl && !avatarUrl.startsWith('data:')) ? '#10B981' : isUploadingPhoto ? '#14A9D7' : '#8096A8', marginTop: '6px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
                 {isUploadingPhoto ? (
-                  <span>Otimizando & enviando para o Cloudflare R2...</span>
+                  <span>Enviando foto...</span>
                 ) : uploadSuccess || (avatarUrl && !avatarUrl.startsWith('data:')) ? (
                   <>
                     <Check size={12} />
-                    <span>Foto salva no Cloudflare R2</span>
+                    <span>Foto salva</span>
                   </>
                 ) : (
                   <span>Opcional • Você pode definir ou alterar sua foto a qualquer momento no perfil.</span>

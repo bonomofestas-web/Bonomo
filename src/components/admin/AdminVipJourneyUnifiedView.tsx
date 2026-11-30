@@ -126,7 +126,7 @@ export const AdminVipJourneyUnifiedView: React.FC<AdminVipJourneyUnifiedViewProp
               display: 'flex',
               alignItems: 'center',
               gap: '6px',
-              transition: 'all 0.15s ease',
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
             }}
           >
             <UserPlus size={14} />
@@ -159,7 +159,7 @@ export const AdminVipJourneyUnifiedView: React.FC<AdminVipJourneyUnifiedViewProp
               display: 'flex',
               alignItems: 'center',
               gap: '6px',
-              transition: 'all 0.15s ease',
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
             }}
           >
             <Gift size={14} />
@@ -184,7 +184,7 @@ export const AdminVipJourneyUnifiedView: React.FC<AdminVipJourneyUnifiedViewProp
               display: 'flex',
               alignItems: 'center',
               gap: '6px',
-              transition: 'all 0.15s ease',
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
             }}
           >
             <Target size={14} />
@@ -215,7 +215,7 @@ export const AdminVipJourneyUnifiedView: React.FC<AdminVipJourneyUnifiedViewProp
                   display: 'flex',
                   alignItems: 'center',
                   gap: '8px',
-                  transition: 'all 0.15s ease',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                 }}
               >
                 <ArrowLeft size={16} />
@@ -824,7 +824,7 @@ export const AdminVipJourneyUnifiedView: React.FC<AdminVipJourneyUnifiedViewProp
                         padding: '18px',
                         border: '1.5px solid var(--adm-border)',
                         background: 'var(--adm-bg-card)',
-                        transition: 'all 0.18s ease',
+                        transition: 'background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease, transform 0.18s ease',
                       }}
                     >
                       {/* Header do Card */}
@@ -938,7 +938,7 @@ export const AdminVipJourneyUnifiedView: React.FC<AdminVipJourneyUnifiedViewProp
                             alignItems: 'center',
                             justifyContent: 'center',
                             gap: '6px',
-                            transition: 'all 0.15s ease',
+                            transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                           }}
                         >
                           <Crown size={13} />

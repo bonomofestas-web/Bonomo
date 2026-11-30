@@ -1,0 +1,85 @@
+import { useCallback, useEffect, useState } from 'react';
+import { supabase, isSupabaseConfigured } from '../lib/supabase';
+
+/** Tarefa do módulo Projetos (OpenTask) atribuída ao usuário, resumida para a Home. */
+export interface MyProjectTask {
+  id: string;
+  title: string;
+  /** ISO; em tarefas "dia inteiro" representa a data. */
+  dueAt: string | null;
+  allDay: boolean;
+  listName: string;
+  spaceName: string;
+  venueId: string | null;
+}
+
+/** Data local (AAAA-MM-DD) do prazo da tarefa. */
+export const projectTaskDueDate = (t: MyProjectTask): string | null => {
+  if (!t.dueAt) return null;
+  if (t.allDay) return t.dueAt.slice(0, 10);
+  const d = new Date(t.dueAt);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+/** Hora local (HH:MM) de tarefas com horário. */
+export const projectTaskDueTime = (t: MyProjectTask): string | null => {
+  if (!t.dueAt || t.allDay) return null;
+  const d = new Date(t.dueAt);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};
+
+export const projectTaskService = {
+  /**
+   * Tarefas abertas atribuídas ao usuário logado. A RLS já limita ao Master e às unidades do usuário
+   * com Projetos ativo; tarefas arquivadas e listas arquivadas ficam de fora.
+   */
+  async listMine(): Promise<MyProjectTask[]> {
+    if (!isSupabaseConfigured) return [];
+    const { data: uid } = await supabase.rpc('ot_uid');
+    if (!uid) return [];
+    const { data, error } = await supabase
+      .from('ot_task_assignees')
+      .select('task_id, tasks:ot_tasks!inner(id, title, due_at, all_day, completed_at, lists:ot_lists!inner(name, archived_at, spaces:ot_spaces!inner(name, venue_id)))')
+      .eq('user_id', String(uid))
+      .is('tasks.completed_at', null)
+      .is('tasks.lists.archived_at', null)
+      .limit(500);
+    if (error) {
+      console.error('[projectTaskService] listMine:', error.message);
+      return [];
+    }
+    type Row = { tasks: { id: string; title: string; due_at: string | null; all_day: boolean | null; lists: { name: string; spaces: { name: string; venue_id: string | null } } } };
+    return ((data ?? []) as unknown as Row[]).map(({ tasks: t }) => ({
+      id: t.id,
+      title: t.title,
+      dueAt: t.due_at,
+      allDay: Boolean(t.all_day),
+      listName: t.lists?.name ?? '',
+      spaceName: t.lists?.spaces?.name ?? '',
+      venueId: t.lists?.spaces?.venue_id ?? null,
+    }));
+  },
+};
+
+/** Carrega as tarefas de Projetos do usuário quando `enabled` (sem Realtime: recarrega ao focar a janela). */
+export function useMyProjectTasks(enabled: boolean) {
+  const [tasks, setTasks] = useState<MyProjectTask[]>([]);
+  const [loading, setLoading] = useState(false);
+  const reload = useCallback(async () => {
+    if (!enabled) return;
+    setLoading(true);
+    setTasks(await projectTaskService.listMine());
+    setLoading(false);
+  }, [enabled]);
+  useEffect(() => {
+    if (!enabled) {
+      setTasks([]);
+      return;
+    }
+    void reload();
+    const onFocus = () => void reload();
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [enabled, reload]);
+  return { tasks, loading, reload };
+}

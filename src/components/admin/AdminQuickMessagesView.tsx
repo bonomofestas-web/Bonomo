@@ -1,5 +1,4 @@
 import React, { useState, useMemo } from 'react';
-import { HeaderActions } from './HeaderActions';
 import {
   Plus, Search, Edit3, Trash2, CheckCircle2,
   XCircle, User, Calendar, MessageSquare, LayoutGrid, List as ListIcon, CheckCheck
@@ -84,33 +83,6 @@ export const AdminQuickMessagesView: React.FC = () => {
         gap: '20px',
       }}
     >
-      <HeaderActions>
-        <button
-          type="button"
-          onClick={handleOpenNewModal}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '8px',
-            padding: '10px 18px',
-            borderRadius: '9px',
-            background: '#14A9D7',
-            border: 'none',
-            color: '#ffffff',
-            fontWeight: 600,
-            fontSize: '0.84rem',
-            cursor: 'pointer',
-            transition: 'background 0.15s ease',
-            boxShadow: '0 2px 8px rgba(20, 169, 215, 0.3)',
-          }}
-          onMouseEnter={(e) => (e.currentTarget.style.background = '#1091b9')}
-          onMouseLeave={(e) => (e.currentTarget.style.background = '#14A9D7')}
-        >
-          <Plus size={16} />
-          <span>Nova Mensagem Rápida</span>
-        </button>
-      </HeaderActions>
-
       {/* ── BARRA DE BUSCA E FILTROS ── */}
       <div
         style={{
@@ -182,7 +154,7 @@ export const AdminQuickMessagesView: React.FC = () => {
               fontSize: '0.78rem',
               fontWeight: 600,
               cursor: 'pointer',
-              transition: 'all 0.12s ease',
+              transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
             }}
           >
             Todas ({quickMessages.length})
@@ -199,7 +171,7 @@ export const AdminQuickMessagesView: React.FC = () => {
               fontSize: '0.78rem',
               fontWeight: 600,
               cursor: 'pointer',
-              transition: 'all 0.12s ease',
+              transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
             }}
           >
             Ativas ({quickMessages.filter(m => m.isActive).length})
@@ -216,7 +188,7 @@ export const AdminQuickMessagesView: React.FC = () => {
               fontSize: '0.78rem',
               fontWeight: 600,
               cursor: 'pointer',
-              transition: 'all 0.12s ease',
+              transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
             }}
           >
             Inativas ({quickMessages.filter(m => !m.isActive).length})
@@ -251,7 +223,7 @@ export const AdminQuickMessagesView: React.FC = () => {
               gap: '6px',
               fontSize: '0.78rem',
               fontWeight: 600,
-              transition: 'all 0.12s ease',
+              transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
             }}
           >
             <LayoutGrid size={14} /> Cards
@@ -272,12 +244,37 @@ export const AdminQuickMessagesView: React.FC = () => {
               gap: '6px',
               fontSize: '0.78rem',
               fontWeight: 600,
-              transition: 'all 0.12s ease',
+              transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
             }}
           >
             <ListIcon size={14} /> Lista
           </button>
         </div>
+
+        <button
+          type="button"
+          onClick={handleOpenNewModal}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '6px',
+            padding: '8px 14px',
+            borderRadius: '9px',
+            background: '#14A9D7',
+            border: 'none',
+            color: '#ffffff',
+            fontWeight: 700,
+            fontSize: '0.80rem',
+            cursor: 'pointer',
+            transition: 'background 0.15s ease',
+            whiteSpace: 'nowrap',
+          }}
+          onMouseEnter={(e) => (e.currentTarget.style.background = '#1091b9')}
+          onMouseLeave={(e) => (e.currentTarget.style.background = '#14A9D7')}
+        >
+          <Plus size={15} />
+          <span>Nova Mensagem Rápida</span>
+        </button>
       </div>
 
       {/* ── LISTAGEM DE MENSAGENS RÁPIDAS ── */}
@@ -515,7 +512,7 @@ export const AdminQuickMessagesView: React.FC = () => {
                 flexDirection: 'column',
                 gap: '12px',
                 opacity: msg.isActive ? 1 : 0.65,
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
             >
               {/* Header do Card: Atalho e Ações */}

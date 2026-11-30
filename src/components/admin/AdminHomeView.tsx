@@ -3,7 +3,8 @@ import {
   CheckSquare, Calendar, Clock, Plus, Check, 
   Phone, Users, Utensils, MessageSquare, Briefcase, 
   ChevronLeft, ChevronRight, ExternalLink, ArrowRight,
-  Target, MapPin, User, Flag, Paperclip, AlertTriangle
+  Target, MapPin, Flag, Paperclip, AlertTriangle,
+  Maximize2, Minimize2, PanelRightClose, GitBranch, KanbanSquare
 } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
 import { AdminTaskDetailModal } from './AdminTaskDetailModal';
@@ -14,15 +15,100 @@ import type { AdminTask } from '../../types/admin';
 import type { Appointment } from '../../types';
 import { openClientFromTask } from '../../utils/taskSector';
 import { getTaskPriorityConfig, isTaskOverdue } from '../../utils/taskColors';
+import { toLocalDateStr } from '../../utils/dateUtils';
+import { SafeAvatar } from './SafeAvatar';
+import { VenueChip } from './contacts/VenueChip';
+import { createPortal } from 'react-dom';
+import { formatPhone } from '../../utils/phoneFormatter';
+import { getLeadPendingWaitingTime } from '../../utils/leadSorting';
+import { collaboratorSectors } from '../../utils/collaboratorAssets';
+import { canUseOpenTask } from '../../utils/accessPermissions';
+import { useMyProjectTasks, projectTaskDueDate, projectTaskDueTime } from '../../services/projectTaskService';
+import { AdminHomeProjectTasks } from './AdminHomeProjectTasks';
+
+/**
+ * Nome do vinculado para exibir: os cadastros importados de contrato vêm com o título do contrato
+ * (ex.: "Giovana100p Mota 15 anos", "Ana Cristina - 60 Anos"). Mostra só o nome; o original fica no tooltip.
+ */
+const cleanLinkedName = (raw?: string): string => {
+  const n = String(raw || '').trim();
+  if (!n) return '';
+  const cleaned = n
+    .replace(/(\d+)\s*p\b/gi, ' ')
+    .replace(/\s*[-–]?\s*\b\d{1,3}\s*anos\b\s*$/i, '')
+    .replace(/\s*[-–]\s*(casamento|anivers[aá]rio|bodas|corporativo|formatura|infantil|debutante)\s*$/i, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  return cleaned || n;
+};
+
+/** Título da tarefa sem repetir o nome do vinculado (ex.: "LETICIA • Follow-up WhatsApp" -> "Follow-up WhatsApp"). */
+const cleanTaskTitle = (title?: string, linkedName?: string): string => {
+  const t = String(title || '').trim();
+  const name = String(linkedName || '').trim().toLowerCase();
+  if (!t || !name) return t;
+  if (t.includes(' • ')) {
+    const parts = t.split(' • ').filter(p => p.trim().toLowerCase() !== name);
+    if (parts.length > 0 && parts.length < t.split(' • ').length) return parts.join(' • ');
+  }
+  const m = t.match(/^(.+?):\s*(.+)$/);
+  if (m && m[2].toLowerCase().startsWith(name)) return m[1].trim();
+  return t;
+};
+
+/** Cartão de detalhes do vinculado (lead/cliente) ao passar o mouse: foto, nome, telefone, funil, etapa e unidade. */
+const LinkedHoverCard: React.FC<{
+  anchor: DOMRect;
+  name: string;
+  avatarUrl?: string;
+  phone?: string;
+  funnelName?: string;
+  stageName?: string;
+  venueId?: string;
+}> = ({ anchor, name, avatarUrl, phone, funnelName, stageName, venueId }) => {
+  const width = 240;
+  const left = Math.min(Math.max(8, anchor.left + anchor.width / 2 - width / 2), window.innerWidth - width - 8);
+  const below = anchor.bottom + 170 < window.innerHeight;
+  const top = below ? anchor.bottom + 8 : anchor.top - 8;
+  return createPortal(
+    <div
+      className="f5-pop-in"
+      style={{
+        position: 'fixed', left, top, width, transform: below ? undefined : 'translateY(-100%)', zIndex: 4000, pointerEvents: 'none',
+        background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '12px', padding: '12px',
+        boxShadow: '0 12px 32px rgba(0,0,0,0.18)', display: 'flex', flexDirection: 'column', gap: '8px', boxSizing: 'border-box',
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+        <SafeAvatar src={avatarUrl} name={name} size={38} />
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--adm-text-title)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{name}</div>
+          {phone && <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>{formatPhone(phone)}</div>}
+        </div>
+      </div>
+      {(funnelName || stageName) && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '0.72rem', color: 'var(--adm-accent)', fontWeight: 700, minWidth: 0 }}>
+          <GitBranch size={12} style={{ flexShrink: 0 }} />
+          <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{[funnelName, stageName].filter(Boolean).join(' • ')}</span>
+        </div>
+      )}
+      {venueId && <div><VenueChip venueId={venueId} /></div>}
+    </div>,
+    document.body
+  );
+};
 
 interface AdminHomeViewProps {
   onOpenLead: (leadId: string) => void;
   onNavigateTab: (tab: any) => void;
+  /** Abre uma tarefa do módulo Projetos (OpenTask). */
+  onOpenProjectTask?: (taskId: string) => void;
 }
 
 export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
   onOpenLead,
   onNavigateTab,
+  onOpenProjectTask,
 }) => {
   const { 
     currentUser, 
@@ -33,9 +119,13 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
     leads = [],
     clients = [],
     activeVenueId,
+    funnels = [],
+    collaborators = [],
     addTask,
     deleteTask, 
-    toggleTaskStatus 
+    toggleTaskStatus,
+    completeTaskWithFeedback,
+    venueIdsWithModule,
   } = useAdminState();
 
   // Effective user for scoping (prioritizes spectator mode collaborator)
@@ -87,6 +177,8 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
 
   // Painel "ficha + WhatsApp" aberto sobre a tela inicial (sem sair dela); a fila segue a ordem da lista de tarefas
   const [workspace, setWorkspace] = useState<{ items: WorkspaceItem[]; index: number } | null>(null);
+  // Conversa aberta pela caixa de entrada da Home: abre aqui mesmo, num painel sobre a tela (sem sair da Home)
+  const [leadWorkspace, setLeadWorkspace] = useState<{ items: WorkspaceItem[]; index: number } | null>(null);
 
   /** Lead da tarefa: ligado direto, pela propriedade da tarefa ou pelo lead da debutante */
   const resolveTaskLeadId = (task: AdminTask): string | undefined => {
@@ -110,7 +202,8 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
         return {
           key: t.id, leadId: lid, funnelId: lead?.funnelId,
           title: t.title,
-          subtitle: [lead?.name, t.dueDate ? `prazo ${t.dueDate.split('-').reverse().join('/')}${t.dueTime ? ` às ${t.dueTime}` : ''}` : '', t.description].filter(Boolean).join(' · '),
+          subtitle: [cleanLinkedName(lead?.name), t.dueDate ? `prazo ${t.dueDate.split('-').reverse().join('/')}${t.dueTime ? ` às ${t.dueTime}` : ''}` : ''].filter(Boolean).join(' · '),
+          description: (t.description || '').trim() || undefined,
           done: t.status === 'completed',
         };
       });
@@ -126,14 +219,23 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
   const [scopeFilter, setScopeFilter] = useState<'my' | 'all'>('my');
 
   // Selected Date for Right Column (Daily Calendar Time Grid)
-  const [selectedCalendarDate, setSelectedCalendarDate] = useState(() => new Date().toISOString().split('T')[0]);
+  // Datas no fuso local (antes usava UTC: depois das 21h a Home já achava que era o dia seguinte)
+  const [selectedCalendarDate, setSelectedCalendarDate] = useState(() => toLocalDateStr(new Date()));
 
-  const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
+  // "Hoje" acompanha o relógio: à meia-noite a Home vira o dia sozinha
+  const todayStr = toLocalDateStr(currentTime);
   const tomorrowStr = useMemo(() => {
-    const d = new Date();
+    const d = new Date(todayStr + 'T12:00:00');
     d.setDate(d.getDate() + 1);
-    return d.toISOString().split('T')[0];
-  }, []);
+    return toLocalDateStr(d);
+  }, [todayStr]);
+  const prevTodayRef = useRef(todayStr);
+  useEffect(() => {
+    if (prevTodayRef.current === todayStr) return;
+    // quem estava olhando o dia que acabou passa para o novo dia
+    setSelectedCalendarDate(cur => (cur === prevTodayRef.current ? todayStr : cur));
+    prevTodayRef.current = todayStr;
+  }, [todayStr]);
 
   const effectiveUserId = effectiveUser?.id;
 
@@ -186,6 +288,20 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
     }
   }, [tabCounts.overdue]);
 
+  // Rótulo curto da agenda: "Hoje · 30/11/26", "Amanhã · 01/12/26", "Qua · 02/12/26"
+  const shortCalendarLabel = useMemo(() => {
+    const [y, m, d] = selectedCalendarDate.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    const date = `${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}/${String(y).slice(-2)}`;
+    const yesterday = new Date(todayStr + 'T12:00:00');
+    yesterday.setDate(yesterday.getDate() - 1);
+    const rel = selectedCalendarDate === todayStr ? 'Hoje'
+      : selectedCalendarDate === tomorrowStr ? 'Amanhã'
+      : selectedCalendarDate === toLocalDateStr(yesterday) ? 'Ontem'
+      : ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'][dt.getDay()];
+    return { rel, date };
+  }, [selectedCalendarDate, todayStr, tomorrowStr]);
+
   // Formatted calendar date for daily agenda header
   const formattedCalendarDate = useMemo(() => {
     if (!selectedCalendarDate) return '';
@@ -197,29 +313,224 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
   }, [selectedCalendarDate]);
 
   // Hours list for Day Time Grid (07:00 to 23:59 for night events)
-  const timeSlots = [
-    '07:00', '08:00', '09:00', '10:00', '11:00', '12:00', '13:00',
-    '14:00', '15:00', '16:00', '17:00', '18:00', '19:00', '20:00', '21:00', '22:00', '23:00', '23:59'
-  ];
+  // Dia inteiro (00h a 23h); a agenda abre centralizada na hora atual e dá para rolar livremente
+  const timeSlots = Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, '0')}:00`);
 
   // Ref to center auto-scroll on current hour in timeline
   const currentHourRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => {
-    if (selectedCalendarDate === todayStr && currentHourRef.current) {
-      currentHourRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
-  }, [selectedCalendarDate, todayStr]);
 
   // Formatted greeting date
   const formattedToday = useMemo(() => {
-    const d = new Date();
+    const d = new Date(todayStr + 'T12:00:00');
     const options: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' };
     const str = d.toLocaleDateString('pt-BR', options);
     return str.charAt(0).toUpperCase() + str.slice(1);
-  }, []);
+  }, [todayStr]);
 
   // Filtered Tasks based on Active Tab and Scope
+  // ── Agenda do dia em 3 níveis: aberta (larga), compacta (estreita) e recolhida na lateral. Sempre o dia inteiro (00h–23h). ──
+  type AgendaMode = 'full' | 'compact' | 'hidden';
+  const [agendaMode, setAgendaModeState] = useState<AgendaMode>(() => {
+    try {
+      const v = localStorage.getItem('f5_home_agenda_mode');
+      return v === 'compact' || v === 'hidden' ? v : 'full';
+    } catch { return 'full'; }
+  });
+  const setAgendaMode = (m: AgendaMode) => {
+    setAgendaModeState(m);
+    try { localStorage.setItem('f5_home_agenda_mode', m); } catch { }
+  };
+  const AGENDA_WIDTH: Record<AgendaMode, string> = { full: '460px', compact: '360px', hidden: '56px' };
+
+  // A hora atual fica no topo da agenda (o resto do dia aparece rolando; sem rolar a página inteira)
+  const agendaScrollRef = useRef<HTMLDivElement | null>(null);
+  const currentHourNum = currentTime.getHours();
+  // espaço no fim da grade para que até 23h possa ficar no topo
+  const [agendaTailSpace, setAgendaTailSpace] = useState(0);
+  // Rolagem contínua entre dias: passar do fim (23h) vai para o dia seguinte; passar do começo (00h) volta um dia
+  const agendaEdgeRef = useRef<'top' | 'bottom' | null>(null);
+  const agendaWheelAcc = useRef(0);
+  const agendaWheelLock = useRef(0);
+  const onAgendaWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    const box = e.currentTarget;
+    const atBottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 2;
+    const atTop = box.scrollTop <= 0;
+    if ((e.deltaY > 0 && !atBottom) || (e.deltaY < 0 && !atTop) || e.deltaY === 0) {
+      agendaWheelAcc.current = 0;
+      return;
+    }
+    if (Date.now() < agendaWheelLock.current) return;
+    // pede um "empurrão" a mais na borda para não trocar de dia sem querer
+    agendaWheelAcc.current += e.deltaY;
+    if (Math.abs(agendaWheelAcc.current) < 160) return;
+    const dir = agendaWheelAcc.current > 0 ? 1 : -1;
+    agendaWheelAcc.current = 0;
+    agendaWheelLock.current = Date.now() + 450;
+    agendaEdgeRef.current = dir > 0 ? 'top' : 'bottom';
+    setSelectedCalendarDate(cur => {
+      const d = new Date(cur + 'T12:00:00');
+      d.setDate(d.getDate() + dir);
+      return toLocalDateStr(d);
+    });
+  };
+  useEffect(() => {
+    const box = agendaScrollRef.current;
+    const slot = currentHourRef.current;
+    if (!box) return;
+    setAgendaTailSpace(box.clientHeight);
+    // Troca de dia pela rolagem: descendo abre no 00h do dia seguinte; subindo abre no fim do dia anterior
+    const edge = agendaEdgeRef.current;
+    agendaEdgeRef.current = null;
+    if (edge === 'top') {
+      box.scrollTop = 0;
+      return;
+    }
+    if (edge === 'bottom') {
+      box.scrollTop = box.scrollHeight;
+      return;
+    }
+    if (selectedCalendarDate === todayStr && slot) {
+      box.scrollTop = Math.max(0, slot.offsetTop - 4);
+    } else {
+      // Outro dia: começa no horário comercial (08h)
+      const first = box.querySelector('[data-hour="08:00"]') as HTMLElement | null;
+      box.scrollTop = first ? first.offsetTop : 0;
+    }
+  }, [selectedCalendarDate, todayStr, agendaMode, currentHourNum]);
+
+  const [linkedHover, setLinkedHover] = useState<{ taskId: string; rect: DOMRect } | null>(null);
+
+  // Tarefas sem scroll interno: cada grupo mostra 10 e cresce com "Ver mais"
+  const TASK_GROUP_PAGE = 10;
+  const [taskGroupLimits, setTaskGroupLimits] = useState<Record<string, number>>({});
+
+  // ── Meus leads: conversas do usuário, mais recentes primeiro ─────────────
+  const MY_LEADS_PAGE = 10;
+  const myLeads = useMemo(() => {
+    const uid = effectiveUser?.id;
+    const uname = (effectiveUser?.name || '').trim().toLowerCase();
+    if (!uid && !uname) return [];
+    const sameName = (stored?: string) => {
+      if (!stored || !uname) return false;
+      const v = stored.trim().toLowerCase();
+      return v === uname || (v.length >= 3 && uname.split(' ')[0] === v.split(' ')[0] && (uname.includes(v) || v.includes(uname)));
+    };
+    const lossStages = new Set<string>();
+    funnels.forEach(f => (f.stages || []).forEach(st => { if (st.isLoss) lossStages.add(st.id); }));
+    return leads
+      .filter(l => {
+        if (l.isRemovedFromFunnel || l.stage === 'lost' || lossStages.has(String(l.stage))) return false;
+        if (activeVenueId && l.venueId !== activeVenueId) return false;
+        if (userAllowedVenueIds !== null && l.venueId && !userAllowedVenueIds.includes(l.venueId)) return false;
+        return Boolean(uid && (l.sdrId === uid || l.closerId === uid))
+          || sameName(l.sdrName) || sameName(l.closerName) || sameName(l.assignedTo)
+          || Boolean(uid && (l.participants || []).some(p => p.collaboratorId === uid));
+      })
+      .sort((a, b) => {
+        const ua = (a.unreadCount || 0) > 0 ? 1 : 0;
+        const ub = (b.unreadCount || 0) > 0 ? 1 : 0;
+        if (ua !== ub) return ub - ua;
+        return new Date(b.lastMessageAt || b.lastInteractionAt || 0).getTime() - new Date(a.lastMessageAt || a.lastInteractionAt || 0).getTime();
+      });
+  }, [leads, funnels, effectiveUser, activeVenueId, userAllowedVenueIds]);
+
+  // Tempo que cada conversa espera resposta da equipe (0 = ninguém esperando)
+  const myLeadsWaiting = useMemo(() => {
+    const map = new Map<string, number>();
+    myLeads.forEach(l => {
+      const w = getLeadPendingWaitingTime(l);
+      map.set(l.id, w > 0 ? w : 0);
+    });
+    return map;
+  }, [myLeads]);
+
+  const formatWait = (ms: number): string => {
+    if (ms <= 0) return '';
+    const min = Math.floor(ms / 60000);
+    if (min < 60) return `${Math.max(1, min)} min`;
+    const h = Math.floor(min / 60);
+    if (h < 24) return `${h} h ${min % 60 ? `${min % 60} min` : ''}`.trim();
+    return `${Math.floor(h / 24)} d ${h % 24 ? `${h % 24} h` : ''}`.trim();
+  };
+
+  // Setores do usuário: definem quais caixas de entrada aparecem (comercial, pós-venda, financeiro)
+  const userSectors = useMemo(() => (effectiveUser ? collaboratorSectors(effectiveUser as any) : []), [effectiveUser]);
+  const isPostSaleLead = (l: any): boolean => {
+    const f = funnels.find(x => x.id === l.funnelId);
+    return Boolean(l.isClient || l.group === 'Pós-Venda' || f?.isPostSale);
+  };
+  const showCommercialInbox = userSectors.includes('comercial') || userSectors.includes('gerencia') || userSectors.includes('diretoria');
+  // Seção Projetos (OpenTask): quem participa do módulo vê as próprias tarefas de Projetos num bloco à parte
+  const projectVenueIds = venueIdsWithModule('projetos');
+  const canSeeProjects = Boolean(effectiveUser && canUseOpenTask(effectiveUser as any)) && projectVenueIds.length > 0;
+  const { tasks: projectTasksAll, loading: projectTasksLoading } = useMyProjectTasks(canSeeProjects);
+  const projectTasks = useMemo(() => {
+    const allowed = new Set(projectVenueIds);
+    const onlyActive = activeVenueId && activeVenueId !== 'all' && activeVenueId !== 'multi' ? activeVenueId : null;
+    return projectTasksAll.filter(t => t.venueId && allowed.has(t.venueId) && (!onlyActive || t.venueId === onlyActive));
+  }, [projectTasksAll, projectVenueIds, activeVenueId]);
+  const projectVenueName = (id: string | null) => venues.find(v => v.id === id)?.name ?? 'Unidade';
+  const showPostSaleInbox = userSectors.includes('pos_venda');
+  const showFinanceSection = userSectors.includes('financeiro') && !showCommercialInbox && !showPostSaleInbox;
+  const commercialInbox = useMemo(() => myLeads.filter(l => !isPostSaleLead(l)), [myLeads, funnels]); // eslint-disable-line react-hooks/exhaustive-deps
+  const postSaleInbox = useMemo(() => myLeads.filter(l => isPostSaleLead(l)), [myLeads, funnels]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [inboxLimits, setInboxLimits] = useState<Record<string, number>>({});
+
+  // Indicadores do usuário em cada caixa: mensagens enviadas hoje e tempo médio de resposta.
+  // O tempo de resposta usa só as 30 conversas mais recentes (dados já carregados na tela, sem consultar o banco).
+  const collabIdSetHome = useMemo(() => new Set((collaborators || []).map((c: any) => c.id)), [collaborators]);
+  const inboxUserStats = (list: any[]) => {
+    const uid = effectiveUserId;
+    let sentToday = 0;
+    const deltas: number[] = [];
+    const tsOf = (a: any) => new Date(a.timestamp || 0).getTime() || 0;
+    const isTeamMsg = (a: any) => {
+      const t = (a.title || '').toLowerCase();
+      const md = a.metadata || {};
+      return t.includes('enviad') || md.fromMe === true || md.sentFromApp === true || a.authorId === 'whatsapp_mobile' || (a.authorId && collabIdSetHome.has(a.authorId));
+    };
+    const isChat = (a: any) => a.type === 'contact' && !(a.metadata?.isViewAudit) && Boolean((a.text || '').trim() || a.mediaUrl);
+    list.forEach((l, idx) => {
+      const acts = (l.activities || []).filter(isChat);
+      acts.forEach((a: any) => { if (uid && a.authorId === uid && toLocalDateStr(new Date(tsOf(a))) === todayStr) sentToday += 1; });
+      if (idx >= 30 || !uid) return;
+      const sorted = [...acts].sort((a: any, b: any) => tsOf(a) - tsOf(b));
+      let waitingSince = 0;
+      for (const a of sorted) {
+        if (!isTeamMsg(a) && a.authorId !== 'system_bot') { if (!waitingSince) waitingSince = tsOf(a); continue; }
+        if (waitingSince && a.authorId === uid) deltas.push(tsOf(a) - waitingSince);
+        waitingSince = 0;
+      }
+    });
+    const avg = deltas.length ? deltas.reduce((x, y) => x + y, 0) / deltas.length : 0;
+    return { sentToday, avgResponse: avg, samples: deltas.length };
+  };
+
+  const openLeadHere = (list: any[], index: number) => {
+    setLeadWorkspace({
+      items: list.map(l => ({ key: l.id, leadId: l.id, funnelId: l.funnelId, title: l.name, subtitle: stageNameOf(l) || undefined, done: true })),
+      index,
+    });
+  };
+
+  const stageNameOf = (lead: any): string => {
+    const f = funnels.find(x => x.id === lead.funnelId);
+    return f?.stages?.find(st => st.id === lead.stage)?.name || '';
+  };
+
+  const timeSince = (iso?: string): string => {
+    if (!iso) return '';
+    const diff = Math.max(0, Date.now() - new Date(iso).getTime());
+    const min = Math.floor(diff / 60000);
+    if (min < 1) return 'agora';
+    if (min < 60) return `${min} min`;
+    const h = Math.floor(min / 60);
+    if (h < 24) return `${h} h`;
+    const d = Math.floor(h / 24);
+    return d === 1 ? 'ontem' : `${d} dias`;
+  };
+
   const filteredTasks = useMemo(() => {
     return scopedTasks.filter(task => {
       // Scope filter: My tasks vs All team tasks (scoped to effectiveUser)
@@ -263,13 +574,20 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
   }, [scopedTasks, scopeFilter, taskTab, effectiveUserId, todayStr]);
 
   // Tasks due today count
+  // Contadores do topo: respeitam o escopo escolhido (Minhas tarefas / Toda a equipe)
+  const scopeTasks = useMemo(() => scopedTasks.filter(task => {
+    if (scopeFilter === 'my' && effectiveUserId) return task.assignedToIds?.includes(effectiveUserId) || task.createdById === effectiveUserId;
+    return true;
+  }), [scopedTasks, scopeFilter, effectiveUserId]);
+
+  // Pendentes = atrasadas + para hoje (não conta as sem data espalhadas pela equipe)
   const todayTasksCount = useMemo(() => {
-    return scopedTasks.filter(t => (!t.dueDate || t.dueDate === todayStr) && !isTaskOverdue(t) && t.status !== 'completed').length;
-  }, [scopedTasks, todayStr]);
+    return scopeTasks.filter(t => t.status !== 'completed' && (isTaskOverdue(t) || t.dueDate === todayStr)).length;
+  }, [scopeTasks, todayStr]);
 
   const completedTodayCount = useMemo(() => {
-    return scopedTasks.filter(t => t.status === 'completed' && (t.completedAt || '').startsWith(todayStr)).length;
-  }, [scopedTasks, todayStr]);
+    return scopeTasks.filter(t => t.status === 'completed' && t.completedAt && toLocalDateStr(new Date(t.completedAt)) === todayStr).length;
+  }, [scopeTasks, todayStr]);
 
   // Aggregate All Appointments for the selected calendar date
   const dayAppointments = useMemo(() => {
@@ -294,12 +612,40 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
   const dayTasks = useMemo(() => {
     return scopedTasks.filter(t => t.dueDate === selectedCalendarDate);
   }, [scopedTasks, selectedCalendarDate]);
+  // Tarefas de Projetos (OpenTask) atribuídas ao usuário com prazo no dia selecionado
+  const dayProjectTasks = useMemo(
+    () => projectTasks.filter(t => projectTaskDueDate(t) === selectedCalendarDate).sort((a, b) => String(a.dueAt).localeCompare(String(b.dueAt))),
+    [projectTasks, selectedCalendarDate]
+  );
+
+  // Depois das 22h, a agenda de hoje continua pela madrugada do dia seguinte (00h a 06h)
+  const nextDayStr = useMemo(() => {
+    const d = new Date(selectedCalendarDate + 'T12:00:00');
+    d.setDate(d.getDate() + 1);
+    return toLocalDateStr(d);
+  }, [selectedCalendarDate]);
+  // A rolagem contínua troca de dia (ver onAgendaWheel); o "rabicho" da madrugada seguinte não é mais necessário
+  const showNextDayTail = false;
+  const nextDayAppointments = useMemo(() => {
+    if (!showNextDayTail) return [];
+    const list: any[] = [];
+    for (const deb of scopedDebutantes) {
+      for (const app of (deb.appointments || [])) if (app.date === nextDayStr) list.push({ ...app, debutanteName: deb.name, debutanteSlug: deb.slug, venueName: venues.find(v => v.id === deb.venueId)?.name || '' });
+    }
+    return list;
+  }, [showNextDayTail, scopedDebutantes, venues, nextDayStr]);
+  const nextDayTasks = useMemo(() => (showNextDayTail ? scopedTasks.filter(t => t.dueDate === nextDayStr) : []), [showNextDayTail, scopedTasks, nextDayStr]);
+  const slotDefs = useMemo(() => {
+    const base = timeSlots.map(hour => ({ hour, nextDay: false }));
+    if (!showNextDayTail) return base;
+    return [...base, ...Array.from({ length: 7 }, (_, h) => ({ hour: `${String(h).padStart(2, '0')}:00`, nextDay: true }))];
+  }, [showNextDayTail]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Navigate calendar date
   const handleShiftDate = (days: number) => {
     const d = new Date(selectedCalendarDate + 'T12:00:00');
     d.setDate(d.getDate() + days);
-    setSelectedCalendarDate(d.toISOString().split('T')[0]);
+    setSelectedCalendarDate(toLocalDateStr(d));
   };
 
   const handleOpenNewTask = () => {
@@ -493,7 +839,7 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
             boxSizing: 'border-box',
           }}>
             <span style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)', fontWeight: 500 }}>
-              Pendentes:
+              Pendentes hoje:
             </span>
             <span style={{ fontSize: '0.9rem', fontWeight: 600, color: todayTasksCount > 0 ? '#D97706' : 'var(--adm-text-title)' }}>
               {todayTasksCount}
@@ -512,46 +858,27 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
             boxSizing: 'border-box',
           }}>
             <span style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)', fontWeight: 500 }}>
-              Concluídas:
+              Concluídas hoje:
             </span>
             <span style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--adm-green)' }}>
               {completedTodayCount}
             </span>
           </div>
 
-          <button
-            onClick={handleOpenNewTask}
-            type="button"
-            className="admin-home-desktop-new-task"
-            style={{
-              height: '38px',
-              padding: '0 16px',
-              borderRadius: '8px',
-              fontWeight: 600,
-              fontSize: '0.8rem',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              boxSizing: 'border-box',
-              background: 'var(--adm-accent)',
-              color: '#FFFFFF',
-              border: 'none',
-              cursor: 'pointer',
-              transition: 'background-color 0.15s ease',
-            }}
-          >
-            <Plus size={15} />
-            <span>Criar Nova Tarefa</span>
-          </button>
         </div>
       </div>
+
+      <div className="admin-home-section-title"><span>Meus afazeres</span></div>
 
       {/* ── 2-COLUMN MAIN WORKSPACE: TASKS (LEFT) & DAY AGENDA (RIGHT) ── */}
       <div className="admin-home-grid" style={{
         display: 'grid',
-        gridTemplateColumns: 'minmax(0, 1.85fr) minmax(320px, 0.95fr)',
-        gap: '24px',
-        alignItems: 'start',
+        // Tarefas ocupam o espaço principal; a agenda é um resumo do dia (aberta, compacta ou recolhida)
+        gridTemplateColumns: `minmax(0, 1fr) ${AGENDA_WIDTH[agendaMode]}`,
+        gap: agendaMode === 'hidden' ? '14px' : '24px',
+        alignItems: 'stretch',
+        // Primeira dobra: tarefas e agenda ocupam a tela, deixando a caixa de entrada aparecer logo abaixo
+        height: 'max(520px, calc(100vh - 250px))',
       }}>
         
         {/* ══════════════════════════════════════════════════════════════════════
@@ -568,6 +895,7 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
           boxShadow: '0 1px 3px rgba(0, 0, 0, 0.04)',
           boxSizing: 'border-box',
           overflow: 'hidden',
+          minHeight: 0,
         }}>
           {/* Column Header & Scope Toggle */}
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
@@ -585,7 +913,7 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
                 <CheckSquare size={16} />
               </div>
               <h2 style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--adm-text-title)', margin: 0 }}>
-                Minhas Tarefas & Afazeres
+                Minhas tarefas
               </h2>
 
               <button
@@ -701,7 +1029,7 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
                     alignItems: 'center',
                     gap: '6px',
                     whiteSpace: 'nowrap',
-                    transition: 'all 0.15s ease',
+                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                   }}
                 >
                   {isAlert && <AlertTriangle size={13} style={{ color: '#EF4444' }} />}
@@ -722,9 +1050,9 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
           </div>
 
           {/* Task Table View Grouped by Status */}
-          <div style={{
+          <div className="f5-thin-scroll" style={{
             flex: 1,
-            maxHeight: '560px',
+            minHeight: 0,
             overflowY: 'auto',
             borderRadius: '12px',
             border: '1px solid var(--adm-border)',
@@ -791,9 +1119,9 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
                     letterSpacing: '0.04em',
                   }}>
                     <th style={{ width: '36px', padding: '10px 8px', textAlign: 'center' }}></th>
-                    <th style={{ padding: '10px 12px' }}>Nome da Tarefa</th>
-                    <th style={{ padding: '10px 10px' }}>Tipo</th>
+                    <th style={{ padding: '10px 12px' }}>Tarefa</th>
                     <th style={{ padding: '10px 10px' }}>Vinculado</th>
+                    {scopeFilter !== 'my' && <th style={{ padding: '10px 10px' }}>Colaborador</th>}
                     <th style={{ padding: '10px 12px' }}>Prazo / Horário</th>
                     <th style={{ width: '42px', padding: '10px 8px', textAlign: 'center' }}>Prioridade</th>
                   </tr>
@@ -869,7 +1197,7 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
                     return (
                       <React.Fragment key={group.id}>
                         <tr style={{ background: group.bg, borderTop: `1px solid ${group.border}`, borderBottom: `1px solid ${group.border}` }}>
-                          <td colSpan={6} style={{ padding: '6px 12px' }}>
+                          <td colSpan={scopeFilter !== 'my' ? 6 : 5} style={{ padding: '6px 12px' }}>
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                                 {group.icon}
@@ -883,7 +1211,7 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
                             </div>
                           </td>
                         </tr>
-                        {groupTasks.map((task) => {
+                        {groupTasks.slice(0, taskGroupLimits[group.id] || TASK_GROUP_PAGE).map((task) => {
                           const isDone = task.status === 'completed';
                           const isOverdue = isTaskOverdue(task);
                           const isDueToday = !isDone && !isOverdue && (!task.dueDate || task.dueDate === todayStr);
@@ -942,7 +1270,7 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
                                     justifyContent: 'center',
                                     cursor: 'pointer',
                                     padding: 0,
-                                    transition: 'all 0.15s ease',
+                                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                                   }}
                                   title={isDone ? 'Mover para pendentes' : 'Marcar como concluída'}
                                 >
@@ -951,13 +1279,16 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
                               </td>
 
                               {/* Task Title (Cor temática do status com excelente contraste) */}
-                              <td style={{ padding: '9px 12px', maxWidth: '320px' }}>
+                              <td style={{ padding: '12px 12px', maxWidth: '360px' }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                                  <span title={typeConfig.label} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 22, height: 22, borderRadius: 6, background: typeConfig.bg, color: typeConfig.color, flexShrink: 0 }}>
+                                    {typeConfig.icon}
+                                  </span>
                                   <span style={{
                                     fontWeight: 700,
                                     color: isDone ? 'var(--adm-text-muted)' : group.titleColor,
                                     textDecoration: isDone ? 'line-through' : 'none',
-                                    fontSize: '0.80rem',
+                                    fontSize: '0.82rem',
                                     whiteSpace: 'nowrap',
                                     overflow: 'hidden',
                                     textOverflow: 'ellipsis',
@@ -965,7 +1296,7 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
                                   }}
                                     title={task.title}
                                   >
-                                    {task.title}
+                                    {cleanTaskTitle(task.title, resolvedName) || task.title}
                                   </span>
 
                                   {/* Ícones de anotações e anexos estilo ClickUp */}
@@ -981,27 +1312,13 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
                                     </span>
                                   )}
                                 </div>
+                                {(task.description || '').trim() && (
+                                  <div style={{ marginTop: '3px', paddingLeft: '30px', fontSize: '0.72rem', color: 'var(--adm-text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={task.description}>
+                                    {(task.description || '').replace(/\s+/g, ' ').trim()}
+                                  </div>
+                                )}
                               </td>
 
-                              {/* Task Type Badge - Formato Pill Suave */}
-                              <td style={{ padding: '9px 10px', whiteSpace: 'nowrap' }}>
-                                <span style={{
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: '5px',
-                                  background: typeConfig.bg,
-                                  border: `1px solid ${typeConfig.border}`,
-                                  color: typeConfig.color,
-                                  borderRadius: '16px',
-                                  padding: '3px 10px',
-                                  fontSize: '0.69rem',
-                                  fontWeight: 700,
-                                  letterSpacing: '0.01em',
-                                }}>
-                                  {typeConfig.icon}
-                                  <span>{typeConfig.label}</span>
-                                </span>
-                              </td>
 
                               {/* Linked Lead / Client - Formato Pill Suave com User Icon */}
                               <td style={{ padding: '9px 10px', whiteSpace: 'nowrap', maxWidth: '170px' }}>
@@ -1012,6 +1329,8 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
                                       e.stopPropagation();
                                       if (task.leadId) onOpenLead(task.leadId);
                                     }}
+                                    onMouseEnter={(e) => setLinkedHover({ taskId: task.id, rect: e.currentTarget.getBoundingClientRect() })}
+                                    onMouseLeave={() => setLinkedHover(prev => (prev?.taskId === task.id ? null : prev))}
                                     style={{
                                       display: 'inline-flex',
                                       alignItems: 'center',
@@ -1027,18 +1346,53 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
                                       maxWidth: '100%',
                                       overflow: 'hidden',
                                       textOverflow: 'ellipsis',
-                                      transition: 'all 0.15s ease',
+                                      transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                                     }}
                                   >
-                                    <User size={11} style={{ flexShrink: 0 }} />
-                                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                      {resolvedName}
+                                    <SafeAvatar src={resolvedLead?.avatarUrl || (resolvedClient as any)?.avatarUrl} name={resolvedName} size={16} border="none" />
+                                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={resolvedName}>
+                                      {cleanLinkedName(resolvedName)}
                                     </span>
                                   </button>
                                 ) : (
                                   <span style={{ color: 'var(--adm-text-muted)', fontSize: '0.70rem', paddingLeft: '8px' }}>—</span>
                                 )}
+                                {linkedHover?.taskId === task.id && resolvedName && (() => {
+                                  const entity: any = resolvedLead || resolvedClient || null;
+                                  const f = entity?.funnelId ? funnels.find(x => x.id === entity.funnelId) : undefined;
+                                  return (
+                                    <LinkedHoverCard
+                                      anchor={linkedHover.rect}
+                                      name={cleanLinkedName(resolvedName)}
+                                      avatarUrl={entity?.avatarUrl}
+                                      phone={entity?.phone || entity?.payerPhone}
+                                      funnelName={f?.name}
+                                      stageName={f?.stages?.find(st => st.id === entity?.stage)?.name}
+                                      venueId={entity?.venueId || task.venueId}
+                                    />
+                                  );
+                                })()}
                               </td>
+
+                              {/* Colaborador responsável (só na visão de toda a equipe) */}
+                              {scopeFilter !== 'my' && (() => {
+                                const owner: any = (collaborators || []).find((c: any) => task.assignedToIds?.includes(c.id))
+                                  || (collaborators || []).find((c: any) => c.id === task.createdById);
+                                const ownerName = owner?.name || task.createdByName || '';
+                                return (
+                                  <td style={{ padding: '9px 10px', whiteSpace: 'nowrap', maxWidth: '160px' }}>
+                                    {ownerName ? (
+                                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', minWidth: 0, maxWidth: '100%' }} title={ownerName}>
+                                        <SafeAvatar src={owner?.avatarUrl} name={ownerName} size={20} />
+                                        <span style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--adm-text-title)', overflow: 'hidden', textOverflow: 'ellipsis' }}>{ownerName.split(' ')[0]}</span>
+                                        {(task.assignedToIds?.length || 0) > 1 && <span style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)', fontWeight: 700 }}>+{(task.assignedToIds?.length || 1) - 1}</span>}
+                                      </span>
+                                    ) : (
+                                      <span style={{ color: 'var(--adm-text-muted)', fontSize: '0.7rem' }}>Sem responsável</span>
+                                    )}
+                                  </td>
+                                );
+                              })()}
 
                               {/* Due Date & Time */}
                               <td style={{ padding: '9px 12px', whiteSpace: 'nowrap' }}>
@@ -1073,6 +1427,19 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
                             </tr>
                           );
                         })}
+                        {groupTasks.length > (taskGroupLimits[group.id] || TASK_GROUP_PAGE) && (
+                          <tr>
+                            <td colSpan={scopeFilter !== 'my' ? 6 : 5} style={{ padding: '6px 12px 10px', textAlign: 'center' }}>
+                              <button
+                                type="button"
+                                onClick={() => setTaskGroupLimits(prev => ({ ...prev, [group.id]: (prev[group.id] || TASK_GROUP_PAGE) + TASK_GROUP_PAGE }))}
+                                style={{ background: 'transparent', border: 'none', color: group.color, fontSize: '0.74rem', fontWeight: 800, cursor: 'pointer', padding: '4px 10px' }}
+                              >
+                                Ver mais {Math.min(TASK_GROUP_PAGE, groupTasks.length - (taskGroupLimits[group.id] || TASK_GROUP_PAGE))} de {groupTasks.length - (taskGroupLimits[group.id] || TASK_GROUP_PAGE)} restantes
+                              </button>
+                            </td>
+                          </tr>
+                        )}
                       </React.Fragment>
                     );
                   })}
@@ -1085,111 +1452,138 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
         {/* ══════════════════════════════════════════════════════════════════════
             COLUMN 2: DAILY CALENDAR TIME GRID (RIGHT) — GOOGLE AGENDA STYLE
         ══════════════════════════════════════════════════════════════════════ */}
-        <div style={{
+        {agendaMode === 'hidden' ? (
+          <button
+            type="button"
+            onClick={() => setAgendaMode('compact')}
+            title="Abrir a agenda do dia"
+            className="f5-fade-in"
+            style={{
+              height: '100%', width: '100%',
+              background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '18px',
+              display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', padding: '14px 0',
+              cursor: 'pointer', color: 'var(--adm-text-title)', fontFamily: 'inherit', boxSizing: 'border-box',
+            }}
+          >
+            <div style={{ width: 30, height: 30, borderRadius: '8px', background: 'rgba(99, 102, 241, 0.15)', color: '#818cf8', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <Calendar size={16} />
+            </div>
+            {(dayAppointments.length + dayTasks.length) > 0 && (
+              <span style={{ minWidth: 22, height: 22, borderRadius: 999, background: 'var(--adm-accent)', color: '#FFFFFF', fontSize: '0.7rem', fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: '0 6px', boxSizing: 'border-box' }}>
+                {dayAppointments.length + dayTasks.length}
+              </span>
+            )}
+            <span style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)', fontSize: '0.76rem', fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--adm-text-muted)' }}>
+              Agenda do dia
+            </span>
+          </button>
+        ) : (
+        <div className="f5-fade-in" style={{
           background: 'var(--adm-bg-card)',
           border: '1px solid var(--adm-border)',
           borderRadius: '18px',
-          padding: '20px',
+          padding: '18px',
           display: 'flex',
           flexDirection: 'column',
-          gap: '16px',
+          gap: '14px',
           boxShadow: '0 1px 3px rgba(0, 0, 0, 0.04)',
+          boxSizing: 'border-box',
+          overflow: 'hidden',
+          minHeight: 0,
         }}>
-          {/* Calendar Header & Date Navigator */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <div style={{
-                width: 30,
-                height: 30,
-                borderRadius: '8px',
-                background: 'rgba(99, 102, 241, 0.15)',
-                color: '#818cf8',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}>
-                <Calendar size={16} />
-              </div>
-              <div>
-                <h2 style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--adm-text-title)', margin: 0 }}>
-                  Agenda do Dia
-                </h2>
-                <div style={{ fontSize: '0.68rem', color: 'var(--adm-text-muted)' }}>
-                  Degustações, Reuniões e Compromissos
+          {/* Cabeçalho da agenda em dois andares: título e tamanho em cima; navegação de datas embaixo */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', paddingBottom: '12px', borderBottom: '1px solid var(--adm-border)' }}>
+            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '10px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                <div style={{ width: 32, height: 32, borderRadius: '9px', background: 'rgba(99, 102, 241, 0.15)', color: '#818cf8', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  <Calendar size={16} />
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <h2 style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--adm-text-title)', margin: 0, whiteSpace: 'nowrap' }}>Agenda do dia</h2>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {dayAppointments.length} compromisso{dayAppointments.length !== 1 ? 's' : ''} • {dayTasks.length} afazer{dayTasks.length !== 1 ? 'es' : ''}
+                  </div>
                 </div>
               </div>
+              <div style={{ display: 'inline-flex', padding: '2px', borderRadius: '8px', background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)', flexShrink: 0 }}>
+                {([
+                  { id: 'full' as const, title: 'Agenda aberta (todos os horários)', icon: <Maximize2 size={12} /> },
+                  { id: 'compact' as const, title: 'Agenda compacta (mais estreita)', icon: <Minimize2 size={12} /> },
+                  { id: 'hidden' as const, title: 'Recolher a agenda na lateral', icon: <PanelRightClose size={12} /> },
+                ]).map(opt => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setAgendaMode(opt.id)}
+                    title={opt.title}
+                    aria-label={opt.title}
+                    style={{
+                      width: 26, height: 24, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', borderRadius: '6px', border: 'none', cursor: 'pointer',
+                      background: agendaMode === opt.id ? 'var(--adm-bg-card)' : 'transparent',
+                      color: agendaMode === opt.id ? 'var(--adm-accent)' : 'var(--adm-text-muted)',
+                      boxShadow: agendaMode === opt.id ? 'var(--adm-shadow)' : 'none',
+                    }}
+                  >
+                    {opt.icon}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            {/* Date Navigator (< Ontem | Hoje | Amanhã >) */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <button
-                type="button"
-                onClick={() => handleShiftDate(-1)}
-                style={{
-                  background: 'var(--adm-bg-input)',
-                  border: '1px solid var(--adm-border)',
-                  color: 'var(--adm-text-title)',
-                  borderRadius: '8px',
-                  padding: '5px 8px',
-                  cursor: 'pointer',
-                }}
-                title="Dia Anterior"
-              >
+              <button type="button" onClick={() => handleShiftDate(-1)} title="Dia anterior" aria-label="Dia anterior"
+                style={{ width: 30, height: 30, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)', color: 'var(--adm-text-title)', borderRadius: '8px', cursor: 'pointer', flexShrink: 0 }}>
                 <ChevronLeft size={14} />
               </button>
-
-              <button
-                type="button"
-                onClick={() => setSelectedCalendarDate(todayStr)}
-                style={{
-                  background: selectedCalendarDate === todayStr ? 'var(--adm-accent-bg)' : 'var(--adm-bg-input)',
-                  border: `1px solid ${selectedCalendarDate === todayStr ? 'var(--adm-accent)' : 'var(--adm-border)'}`,
-                  color: selectedCalendarDate === todayStr ? 'var(--adm-accent)' : 'var(--adm-text-title)',
-                  borderRadius: '8px',
-                  padding: '5px 12px',
-                  fontSize: '0.74rem',
-                  fontWeight: 800,
-                  cursor: 'pointer',
-                }}
-              >
-                Hoje
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleShiftDate(1)}
-                style={{
-                  background: 'var(--adm-bg-input)',
-                  border: '1px solid var(--adm-border)',
-                  color: 'var(--adm-text-title)',
-                  borderRadius: '8px',
-                  padding: '5px 8px',
-                  cursor: 'pointer',
-                }}
-                title="Próximo Dia"
-              >
+              <div style={{ flex: 1, minWidth: 0, textAlign: 'center', fontSize: '0.8rem', fontWeight: 800, color: selectedCalendarDate === todayStr ? 'var(--adm-accent)' : 'var(--adm-text-title)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+                title={formattedCalendarDate}>
+                {shortCalendarLabel.rel}
+                <span style={{ marginLeft: 6, fontSize: '0.72rem', fontWeight: 600, color: 'var(--adm-text-muted)' }}>{shortCalendarLabel.date}</span>
+              </div>
+              <button type="button" onClick={() => handleShiftDate(1)} title="Próximo dia" aria-label="Próximo dia"
+                style={{ width: 30, height: 30, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)', color: 'var(--adm-text-title)', borderRadius: '8px', cursor: 'pointer', flexShrink: 0 }}>
                 <ChevronRight size={14} />
               </button>
+              {selectedCalendarDate !== todayStr && (
+                <button type="button" onClick={() => setSelectedCalendarDate(todayStr)}
+                  style={{ height: 30, padding: '0 12px', background: 'var(--adm-accent-bg)', border: '1px solid var(--adm-accent)', color: 'var(--adm-accent)', borderRadius: '8px', fontSize: '0.74rem', fontWeight: 800, cursor: 'pointer', flexShrink: 0 }}>
+                  Hoje
+                </button>
+              )}
             </div>
           </div>
 
-          {/* Date Indicator Bar (Clean Agenda Header - não parece card de tarefa) */}
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            padding: '4px 2px 8px 2px',
-            borderBottom: '1px solid var(--adm-border)',
-            fontSize: '0.78rem',
-          }}>
-            <div style={{ fontWeight: 800, color: 'var(--adm-text-title)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Calendar size={15} color="var(--adm-accent, #0284C7)" />
-              <span>{formattedCalendarDate || selectedCalendarDate.split('-').reverse().join('/')}</span>
+          {/* Tarefas do módulo Projetos com prazo no dia selecionado */}
+          {dayProjectTasks.length > 0 && (
+            <div style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '6px',
+              background: 'var(--adm-bg-input)',
+              border: '1px solid var(--adm-border)',
+              borderRadius: '12px',
+              padding: '8px 10px',
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: '0.66rem', fontWeight: 800, color: 'var(--adm-text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                <KanbanSquare size={11} /> Projetos ({dayProjectTasks.length})
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                {dayProjectTasks.map(t => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => (onOpenProjectTask ? onOpenProjectTask(t.id) : onNavigateTab('opentask'))}
+                    title={`${t.spaceName} / ${t.listName}`}
+                    style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', textAlign: 'left', border: 'none', background: 'transparent', padding: '2px 0', cursor: 'pointer' }}
+                  >
+                    <span style={{ width: 6, height: 6, borderRadius: 999, background: 'var(--adm-accent)', flexShrink: 0 }} />
+                    <span style={{ flex: 1, minWidth: 0, fontSize: '0.76rem', fontWeight: 600, color: 'var(--adm-text-title)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.title}</span>
+                    {projectTaskDueTime(t) && <span style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)' }}>{projectTaskDueTime(t)}</span>}
+                  </button>
+                ))}
+              </div>
             </div>
-            <div style={{ color: 'var(--adm-text-muted)', fontSize: '0.72rem', fontWeight: 600 }}>
-              {dayAppointments.length} compromisso{dayAppointments.length !== 1 ? 's' : ''} • {dayTasks.length} afazer{dayTasks.length !== 1 ? 'es' : ''}
-            </div>
-          </div>
+          )}
 
           {/* All-Day Tasks / Dia Inteiro com Nome do Lead ao Lado e cores temáticas */}
           {dayTasks.filter(t => !t.dueTime || !t.dueTime.trim()).length > 0 && (
@@ -1245,30 +1639,39 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
             </div>
           )}
 
-          {/* Google Calendar Style Time Grid (07:00 to 23:59) */}
-          <div style={{
+          {/* Grade do dia inteiro (00:00 a 23:59); a hora atual abre no topo */}
+          <div ref={agendaScrollRef} onWheel={onAgendaWheel} className="f5-thin-scroll" style={{
+            position: 'relative',
             display: 'flex',
             flexDirection: 'column',
             gap: '8px',
-            maxHeight: '520px',
+            flex: 1,
+            minHeight: 0,
             overflowY: 'auto',
             paddingRight: '4px',
           }}>
-            {timeSlots.map(hour => {
+            {slotDefs.map(({ hour, nextDay }) => {
               // Find appointments starting near this hour
               const hourPrefix = hour.split(':')[0];
-              const matchedApps = dayAppointments.filter(a => (a.time || '').startsWith(hourPrefix));
-              const matchedTasks = dayTasks.filter(t => (t.dueTime || '').startsWith(hourPrefix));
+              const matchedApps = (nextDay ? nextDayAppointments : dayAppointments).filter(a => (a.time || '').startsWith(hourPrefix));
+              const matchedTasks = (nextDay ? nextDayTasks : dayTasks).filter(t => (t.dueTime || '').startsWith(hourPrefix));
 
               const totalItems = matchedApps.length + matchedTasks.length;
               const hasItems = totalItems > 0;
               const slotHour = parseInt(hourPrefix, 10);
-              const isCurrentHourSlot = selectedCalendarDate === todayStr && currentTime.getHours() === slotHour;
+              const isCurrentHourSlot = !nextDay && selectedCalendarDate === todayStr && currentTime.getHours() === slotHour;
               const currentMinute = currentTime.getMinutes();
 
               return (
+                <React.Fragment key={`${nextDay ? 'n' : 'd'}-${hour}`}>
+                {nextDay && hour === '00:00' && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.66rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--adm-accent)', padding: '6px 0 2px' }}>
+                    <span>Amanhã</span>
+                    <span style={{ flex: 1, height: 1, background: 'var(--adm-accent)', opacity: 0.35 }} />
+                  </div>
+                )}
                 <div
-                  key={hour}
+                  data-hour={nextDay ? undefined : hour}
                   ref={isCurrentHourSlot ? currentHourRef : undefined}
                   style={{
                     position: 'relative',
@@ -1430,7 +1833,7 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
                             gap: '6px',
                             cursor: 'pointer',
                             minWidth: 0,
-                            transition: 'all 0.15s ease',
+                            transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                           }}
                         >
                           <div style={{ display: 'flex', alignItems: 'center', gap: '5px', minWidth: 0, flex: 1 }}>
@@ -1480,18 +1883,173 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
                     })}
                   </div>
                 </div>
+                </React.Fragment>
               );
             })}
+            {selectedCalendarDate === todayStr && agendaTailSpace > 60 && <div aria-hidden style={{ flexShrink: 0, height: agendaTailSpace - 60 }} />}
+            <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 8, padding: '6px 0 10px', fontSize: '0.66rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--adm-text-muted)' }}>
+              <span style={{ flex: 1, height: 1, background: 'var(--adm-border)' }} />
+              <span>Continue rolando para o próximo dia</span>
+              <span style={{ flex: 1, height: 1, background: 'var(--adm-border)' }} />
+            </div>
           </div>
         </div>
+        )}
       </div>
+
+      {/* ── PROJETOS (OpenTask): tarefas do usuário nos projetos das unidades com o módulo ativo ── */}
+      {canSeeProjects && (
+        <>
+          <div className="admin-home-section-title"><span>Projetos</span></div>
+          <div style={{ height: 'min(520px, max(320px, calc(100vh - 320px)))', display: 'flex', flexDirection: 'column' }}>
+            <AdminHomeProjectTasks
+              tasks={projectTasks}
+              loading={projectTasksLoading}
+              todayStr={todayStr}
+              venueName={projectVenueName}
+              showVenue={projectVenueIds.length > 1}
+              onOpenTask={id => (onOpenProjectTask ? onOpenProjectTask(id) : onNavigateTab('opentask'))}
+              onOpenModule={() => onNavigateTab('opentask')}
+            />
+          </div>
+        </>
+      )}
+
+      {/* ── CAIXAS DE ENTRADA POR SETOR (comercial, pós-venda, financeiro) ── */}
+      {(showCommercialInbox || showPostSaleInbox || showFinanceSection) && (
+        <div className="admin-home-inboxes" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '24px', alignItems: 'start' }}>
+          {([
+            showCommercialInbox ? { id: 'comercial', title: 'Comercial', subtitle: 'Caixa de entrada comercial', list: commercialInbox, empty: 'Nenhuma conversa comercial atribuída a você.' } : null,
+            showPostSaleInbox ? { id: 'pos_venda', title: 'Pós-venda', subtitle: 'Caixa de entrada do pós-venda', list: postSaleInbox, empty: 'Nenhum cliente de pós-venda com conversa atribuída a você.' } : null,
+          ].filter(Boolean) as Array<{ id: string; title: string; subtitle: string; list: any[]; empty: string }>).map(box => {
+            const limit = inboxLimits[box.id] || MY_LEADS_PAGE;
+            const waitingCount = box.list.filter(l => (myLeadsWaiting.get(l.id) || 0) > 0).length;
+            const unreadCount = box.list.filter(l => (l.unreadCount || 0) > 0).length;
+            const uStats = inboxUserStats(box.list);
+            return (
+              <div key={box.id} style={{ display: 'flex', flexDirection: 'column', gap: '10px', minWidth: 0 }}>
+                <div className="admin-home-section-title"><span>{box.title}</span></div>
+                <div style={{ background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '18px', overflow: 'hidden', boxShadow: '0 1px 3px rgba(0, 0, 0, 0.04)' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', padding: '14px 16px', borderBottom: '1px solid var(--adm-border)' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                      <div style={{ width: 28, height: 28, borderRadius: '8px', background: 'var(--adm-accent-bg)', color: 'var(--adm-accent)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                        <MessageSquare size={15} />
+                      </div>
+                      <span style={{ fontSize: '0.92rem', fontWeight: 800, color: 'var(--adm-text-title)', whiteSpace: 'nowrap' }}>{box.subtitle}</span>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                      <span title="Conversas atribuídas a você" style={{ fontSize: '0.68rem', fontWeight: 800, padding: '2px 8px', borderRadius: 999, background: 'var(--adm-bg-input)', color: 'var(--adm-text-muted)', whiteSpace: 'nowrap' }}>{box.list.length} conversas</span>
+                      {waitingCount > 0 && <span title="Aguardando sua resposta" style={{ fontSize: '0.68rem', fontWeight: 800, padding: '2px 8px', borderRadius: 999, background: 'rgba(245,158,11,0.14)', color: '#D97706', whiteSpace: 'nowrap' }}>{waitingCount} aguardando</span>}
+                      {unreadCount > 0 && <span title="Com mensagem nova" style={{ fontSize: '0.68rem', fontWeight: 800, padding: '2px 8px', borderRadius: 999, background: 'var(--adm-accent-bg)', color: 'var(--adm-accent)', whiteSpace: 'nowrap' }}>{unreadCount} novas</span>}
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', borderBottom: '1px solid var(--adm-border)' }}>
+                    {[
+                      { label: 'Enviadas por você hoje', value: String(uStats.sentToday) },
+                      { label: 'Seu tempo médio de resposta', value: uStats.samples ? formatWait(uStats.avgResponse) : '—', hint: uStats.samples ? `Base: ${uStats.samples} respostas nas últimas 30 conversas` : 'Sem respostas suas nas últimas 30 conversas' },
+                      { label: 'Aguardando resposta', value: String(waitingCount) },
+                    ].map((k, ki) => (
+                      <div key={k.label} title={(k as any).hint || k.label} style={{ padding: '10px 14px', borderLeft: ki === 0 ? 'none' : '1px solid var(--adm-border)', minWidth: 0 }}>
+                        <div style={{ fontSize: '0.64rem', fontWeight: 700, color: 'var(--adm-text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{k.label}</div>
+                        <div style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--adm-text-title)', whiteSpace: 'nowrap' }}>{k.value}</div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {box.list.length === 0 ? (
+                    <div style={{ padding: '28px 16px', textAlign: 'center', fontSize: '0.8rem', color: 'var(--adm-text-muted)' }}>{box.empty}</div>
+                  ) : (
+                    <div>
+                      {box.list.slice(0, limit).map((lead, i) => {
+                        const unread = lead.unreadCount || 0;
+                        const incoming = lead.lastMessageDirection === 'incoming';
+                        const wait = myLeadsWaiting.get(lead.id) || 0;
+                        const waitColor = wait <= 0 ? '' : wait <= 15 * 60000 ? '#10B981' : wait <= 3600000 ? '#84CC16' : wait <= 4 * 3600000 ? '#F59E0B' : wait <= 86400000 ? '#F97316' : '#EF4444';
+                        const funnel = funnels.find(f => f.id === lead.funnelId);
+                        const funnelColor = (funnel as any)?.badgeColor || '#6366F1';
+                        return (
+                          <button
+                            key={lead.id}
+                            type="button"
+                            onClick={() => openLeadHere(box.list, i)}
+                            className="f5-row-hover"
+                            style={{
+                              display: 'flex', alignItems: 'flex-start', gap: '10px', width: '100%', textAlign: 'left', padding: '11px 16px',
+                              border: 'none', borderTop: i === 0 ? 'none' : '1px solid var(--adm-border)',
+                              background: unread > 0 ? 'var(--adm-accent-bg)' : 'transparent', cursor: 'pointer', fontFamily: 'inherit', boxSizing: 'border-box',
+                            }}
+                          >
+                            <SafeAvatar src={lead.avatarUrl} name={lead.name} size={38} />
+                            <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
+                                <span style={{ flex: 1, minWidth: 0, fontSize: '0.84rem', fontWeight: 800, color: 'var(--adm-text-title)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={lead.name}>{lead.name}</span>
+                                {wait > 0 && (
+                                  <span title="Aguardando resposta" style={{ fontSize: '0.64rem', fontWeight: 800, padding: '1px 7px', borderRadius: 999, background: `${waitColor}1F`, color: waitColor, whiteSpace: 'nowrap', flexShrink: 0 }}>{formatWait(wait)}</span>
+                                )}
+                                <span style={{ fontSize: '0.66rem', color: unread > 0 ? 'var(--adm-accent)' : 'var(--adm-text-muted)', fontWeight: 700, whiteSpace: 'nowrap', flexShrink: 0 }}>{timeSince(lead.lastMessageAt || lead.lastInteractionAt)}</span>
+                              </div>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
+                                <span style={{ flex: 1, minWidth: 0, fontSize: '0.76rem', color: unread > 0 ? 'var(--adm-text-title)' : 'var(--adm-text-muted)', fontWeight: unread > 0 ? 700 : 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={lead.lastMessageText || ''}>
+                                  {lead.lastMessageText ? `${incoming ? '' : 'Você: '}${lead.lastMessageText}` : 'Sem mensagens ainda'}
+                                </span>
+                                {unread > 0 && (
+                                  <span style={{ minWidth: 18, height: 18, padding: '0 5px', borderRadius: 999, background: 'var(--adm-accent)', color: '#FFFFFF', fontSize: '0.64rem', fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, boxSizing: 'border-box' }}>{unread > 99 ? '99+' : unread}</span>
+                                )}
+                              </div>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '5px', minWidth: 0, overflow: 'hidden' }}>
+                                {funnel?.name && (
+                                  <span title={`Funil: ${funnel.name}`} style={{ fontSize: '0.62rem', fontWeight: 800, padding: '1px 7px', borderRadius: 4, background: `${funnelColor}18`, color: funnelColor, border: `1px solid ${funnelColor}45`, whiteSpace: 'nowrap', flexShrink: 0, maxWidth: 140, overflow: 'hidden', textOverflow: 'ellipsis' }}>{funnel.name}</span>
+                                )}
+                                <VenueChip venueId={lead.venueId} />
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {box.list.length > limit && (
+                    <button
+                      type="button"
+                      onClick={() => setInboxLimits(prev => ({ ...prev, [box.id]: limit + MY_LEADS_PAGE }))}
+                      style={{ width: '100%', padding: '10px', border: 'none', borderTop: '1px solid var(--adm-border)', background: 'transparent', color: 'var(--adm-accent)', fontSize: '0.78rem', fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}
+                    >
+                      Carregar mais {Math.min(MY_LEADS_PAGE, box.list.length - limit)} de {box.list.length - limit}
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+
+          {showFinanceSection && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', minWidth: 0 }}>
+              <div className="admin-home-section-title"><span>Financeiro</span></div>
+              <div style={{ background: 'var(--adm-bg-card)', border: '1px dashed var(--adm-border)', borderRadius: '18px', padding: '28px 16px', textAlign: 'center', fontSize: '0.8rem', color: 'var(--adm-text-muted)' }}>
+                Resumo do financeiro (recebimentos do dia, inadimplência e pendências) em desenvolvimento.
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {leadWorkspace && (
+        <LeadWorkspaceModal
+          items={leadWorkspace.items}
+          startIndex={leadWorkspace.index}
+          onClose={() => setLeadWorkspace(null)}
+        />
+      )}
 
       {workspace && (
         <LeadWorkspaceModal
           items={workspace.items}
           startIndex={workspace.index}
           onClose={() => setWorkspace(null)}
-          onComplete={(item) => { const t = tasks.find(x => x.id === item.key); if (t && t.status !== 'completed') toggleTaskStatus(t.id); }}
+          requireFeedback
+          onComplete={(item, feedback) => { const t = tasks.find(x => x.id === item.key); if (t && t.status !== 'completed') completeTaskWithFeedback(t.id, feedback || ''); }}
         />
       )}
 
@@ -1523,6 +2081,23 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
       />
 
       <style>{`
+        .admin-home-section-title {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          font-size: 0.7rem;
+          font-weight: 800;
+          letter-spacing: 0.08em;
+          text-transform: uppercase;
+          color: var(--adm-text-muted);
+          margin: 2px 0 -8px;
+        }
+        .admin-home-section-title::after {
+          content: '';
+          flex: 1;
+          height: 1px;
+          background: var(--adm-border);
+        }
         .admin-task-card {
           transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.18s ease, box-shadow 0.18s ease !important;
           will-change: transform;
@@ -1561,9 +2136,13 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
           .admin-home-desktop-new-task {
             display: none !important;
           }
+          .admin-home-inboxes {
+            grid-template-columns: 1fr !important;
+          }
           .admin-home-grid {
             grid-template-columns: 1fr !important;
             gap: 16px !important;
+            height: auto !important;
           }
         }
       `}</style>

@@ -90,9 +90,15 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
     leads,
     collaborators,
     theme,
+    scopedVenueIdsFor,
   } = useAdminState();
 
   const isLight = theme === 'light';
+  // Master vê a rede toda; colaborador só as unidades dele + as compartilhadas pelo Master
+  const isNetworkViewer = Boolean(currentUser?.isDev || currentUser?.role === 'master');
+  const searchContactVenueIds = isNetworkViewer ? undefined : scopedVenueIdsFor('contacts');
+  const searchSupplierVenueIds = isNetworkViewer ? undefined : scopedVenueIdsFor('suppliers');
+  const searchContractVenueIds = isNetworkViewer ? undefined : scopedVenueIdsFor('contracts');
 
   const [searchQuery, setSearchQuery] = useState('');
   // Enter confirma o texto: ele vira uma tag (com engrenagem) que continua filtrando a tela
@@ -196,16 +202,19 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
           contactService.getContacts({
             masterId: scopedMasterId,
             search: searchQuery.trim(),
+            venueIds: searchContactVenueIds,
+            supplierVenueIds: searchSupplierVenueIds,
             limit: 20,
           }),
           contractService.getContracts({
             masterId: scopedMasterId,
             search: searchQuery.trim(),
+            venueIds: searchContractVenueIds,
             limit: 20,
           }),
           // Totais REAIS no banco (a lista do painel mostra só as primeiras 20)
-          contactService.countContacts({ masterId: scopedMasterId, search: searchQuery.trim() }),
-          contractService.countContracts({ masterId: scopedMasterId, search: searchQuery.trim() }),
+          contactService.countContacts({ masterId: scopedMasterId, search: searchQuery.trim(), venueIds: searchContactVenueIds, supplierVenueIds: searchSupplierVenueIds }),
+          contractService.countContracts({ masterId: scopedMasterId, search: searchQuery.trim(), venueIds: searchContractVenueIds }),
         ]);
 
         setContactsResults(cList);
@@ -376,7 +385,7 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
           width: '100%',
           boxSizing: 'border-box',
           boxShadow: isOpen ? '0 0 12px rgba(20, 169, 215, 0.25)' : 'none',
-          transition: 'all 0.15s ease',
+          transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
           flexWrap: 'nowrap',
           overflow: 'hidden',
         }}
@@ -833,7 +842,7 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
                               alignItems: 'center',
                               justifyContent: 'space-between',
                               gap: '12px',
-                              transition: 'all 0.15s ease',
+                              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                             }}
                             onMouseEnter={e => {
                               e.currentTarget.style.backgroundColor = isLight ? '#EDF2F7' : 'rgba(59, 130, 246, 0.12)';
@@ -959,7 +968,7 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
                               alignItems: 'center',
                               justifyContent: 'space-between',
                               gap: '12px',
-                              transition: 'all 0.15s ease',
+                              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                             }}
                             onMouseEnter={e => {
                               e.currentTarget.style.backgroundColor = isLight ? '#EDF2F7' : 'rgba(16, 185, 129, 0.12)';
@@ -1082,7 +1091,7 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
                               alignItems: 'center',
                               justifyContent: 'space-between',
                               gap: '12px',
-                              transition: 'all 0.15s ease',
+                              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                             }}
                             onMouseEnter={e => {
                               e.currentTarget.style.backgroundColor = isLight ? '#EDF2F7' : 'rgba(59, 130, 246, 0.12)';
@@ -1201,7 +1210,7 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
                             alignItems: 'center',
                             justifyContent: 'space-between',
                             gap: '12px',
-                            transition: 'all 0.15s ease',
+                            transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                           }}
                           onMouseEnter={e => {
                             e.currentTarget.style.backgroundColor = isLight ? '#EDF2F7' : 'rgba(212, 175, 55, 0.12)';

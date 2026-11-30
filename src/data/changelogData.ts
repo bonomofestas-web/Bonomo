@@ -15,6 +15,47 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-11-30-projetos-aplicativos-isolamento',
+    version: 'v2.10.0',
+    date: '30 de Novembro de 2026',
+    title: 'Projetos do Marketing, Central de Aplicativos, Agenda do Dia Contínua e Blindagem entre Contas',
+    type: 'major',
+    badge: 'Grande Atualização',
+    summary: 'Novo módulo Projetos para o Marketing com espaços por unidade, central de Aplicativos na Diretoria, agenda do dia completa com rolagem contínua entre dias, Acesso Rápido às conversas, compartilhamento entre unidades e uma revisão completa de segurança que impede qualquer dado de uma conta aparecer em outra.',
+    features: [
+      {
+        name: 'Projetos (Marketing)',
+        description: 'Planejamento e tarefas do Marketing dentro do sistema, com espaços separados por unidade, busca própria na barra do topo, níveis de acesso (gestores e permissões dos membros) e anexos no Google Drive da unidade. Imagens aparecem na hora e sobem em segundo plano.',
+        status: 'new',
+      },
+      {
+        name: 'Central de Aplicativos (Diretoria)',
+        description: 'Um lugar só para ativar e configurar os aplicativos de cada unidade: Projetos com contas do Google Drive por unidade e App da Aniversariante com o vídeo de indicação. Meta Ads, Google Ads, Instagram e Facebook já aparecem como próximos aplicativos.',
+        status: 'new',
+      },
+      {
+        name: 'Início: Agenda do Dia e Seção Projetos',
+        description: 'A agenda mostra o dia inteiro a partir da hora atual, troca de dia ao rolar além da meia-noite e usa um rótulo de data mais curto. Quem participa de Projetos ganha uma seção própria com as suas tarefas.',
+        status: 'improved',
+      },
+      {
+        name: 'WhatsApp: respostas pelo celular e WhatsApp Web',
+        description: 'Mensagens enviadas pelo celular ou pelo WhatsApp Web agora contam como resposta e marcam como visto tudo o que veio antes, sem deixar conversas falsamente pendentes.',
+        status: 'improved',
+      },
+      {
+        name: 'Acesso Rápido e Compartilhamento entre Unidades',
+        description: 'Conversas fixadas no topo do portal (leads e clientes) e compartilhamento de contatos, clientes, contratos e conexões entre unidades da mesma rede, definido pelo Master.',
+        status: 'new',
+      },
+      {
+        name: 'Blindagem entre Contas',
+        description: 'Revisão completa do isolamento entre contas: o banco passa a recusar qualquer lead, origem, funil ou mensagem ligado a outra conta, as instâncias do WhatsApp só são processadas pela conta dona e os dados das origens deixam de ser públicos.',
+        status: 'improved',
+      },
+    ],
+  },
+  {
     id: 'deploy-2026-11-24-funis-duplicados-roteamento-links-whatsapp',
     version: 'v2.9.1',
     date: '24 de Novembro de 2026',

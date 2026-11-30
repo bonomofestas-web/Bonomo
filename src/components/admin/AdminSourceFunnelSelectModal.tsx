@@ -127,7 +127,7 @@ export const AdminSourceFunnelSelectModal: React.FC<AdminSourceFunnelSelectModal
               justifyContent: 'center',
               color: 'var(--adm-text-muted)',
               cursor: 'pointer',
-              transition: 'all 0.15s ease',
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
             }}
           >
             <X size={16} />
@@ -159,7 +159,7 @@ export const AdminSourceFunnelSelectModal: React.FC<AdminSourceFunnelSelectModal
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 cursor: 'pointer',
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
@@ -245,7 +245,7 @@ export const AdminSourceFunnelSelectModal: React.FC<AdminSourceFunnelSelectModal
                       border: isSelected ? `2px solid ${fColor}` : '1px solid var(--adm-border)',
                       background: isSelected ? `${fColor}12` : 'var(--adm-bg-input)',
                       cursor: 'pointer',
-                      transition: 'all 0.15s ease',
+                      transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                       display: 'flex',
                       flexDirection: 'column',
                       gap: '10px',
@@ -334,7 +334,7 @@ export const AdminSourceFunnelSelectModal: React.FC<AdminSourceFunnelSelectModal
                       border: isSelected ? '2px solid #8B5CF6' : '1px solid rgba(139, 92, 246, 0.3)',
                       background: isSelected ? 'rgba(139, 92, 246, 0.14)' : 'linear-gradient(135deg, rgba(139, 92, 246, 0.06) 0%, var(--adm-bg-input) 100%)',
                       cursor: 'pointer',
-                      transition: 'all 0.15s ease',
+                      transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                       display: 'flex',
                       flexDirection: 'column',
                       gap: '10px',
@@ -504,7 +504,7 @@ export const AdminSourceFunnelSelectModal: React.FC<AdminSourceFunnelSelectModal
               borderRadius: '12px',
               background: postSaleConfirmed ? 'rgba(139, 92, 246, 0.12)' : 'var(--adm-bg-input)',
               border: postSaleConfirmed ? '1.5px solid #8B5CF6' : '1px solid var(--adm-border)',
-              transition: 'all 0.15s ease',
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
             }}>
               <input
                 type="checkbox"
@@ -566,7 +566,7 @@ export const AdminSourceFunnelSelectModal: React.FC<AdminSourceFunnelSelectModal
                   justifyContent: 'center',
                   gap: '8px',
                   boxShadow: postSaleConfirmed ? '0 4px 16px rgba(139, 92, 246, 0.4)' : 'none',
-                  transition: 'all 0.15s ease',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                 }}
               >
                 <Check size={16} />

@@ -263,7 +263,7 @@ export const AdminSupportModal: React.FC<AdminSupportModalProps> = ({ isOpen, on
               alignItems: 'center',
               justifyContent: 'center',
               cursor: 'pointer',
-              transition: 'all 0.15s ease',
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
             }}
             onMouseEnter={(e) => { e.currentTarget.style.color = '#FFFFFF'; e.currentTarget.style.background = 'rgba(255,255,255,0.12)'; }}
             onMouseLeave={(e) => { e.currentTarget.style.color = '#8096A8'; e.currentTarget.style.background = 'rgba(255,255,255,0.06)'; }}
@@ -296,7 +296,7 @@ export const AdminSupportModal: React.FC<AdminSupportModalProps> = ({ isOpen, on
                 display: 'flex',
                 alignItems: 'center',
                 gap: '8px',
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
             >
               <MessageSquare size={15} />
@@ -318,7 +318,7 @@ export const AdminSupportModal: React.FC<AdminSupportModalProps> = ({ isOpen, on
                 display: 'flex',
                 alignItems: 'center',
                 gap: '8px',
-                transition: 'all 0.15s ease',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
             >
               <Plus size={15} />
@@ -578,7 +578,7 @@ export const AdminSupportModal: React.FC<AdminSupportModalProps> = ({ isOpen, on
                           display: 'flex',
                           alignItems: 'center',
                           gap: '8px',
-                          transition: 'all 0.12s ease',
+                          transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
                         }}
                       >
                         <m.icon size={16} />
@@ -787,7 +787,7 @@ export const AdminSupportModal: React.FC<AdminSupportModalProps> = ({ isOpen, on
                         background: 'rgba(255, 255, 255, 0.04)',
                         border: '1px solid rgba(255, 255, 255, 0.08)',
                         cursor: 'pointer',
-                        transition: 'all 0.15s ease',
+                        transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                         display: 'flex',
                         flexDirection: 'column',
                         gap: '6px',

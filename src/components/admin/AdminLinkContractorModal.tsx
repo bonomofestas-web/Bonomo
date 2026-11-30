@@ -481,7 +481,7 @@ export const AdminLinkContractorModal: React.FC<Props> = ({ leadId, venueId, onC
                       border: '1px solid var(--adm-border)',
                       background: 'var(--adm-bg-surface, #F8FAFC)',
                       cursor: 'pointer',
-                      transition: 'all 0.15s ease',
+                      transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',

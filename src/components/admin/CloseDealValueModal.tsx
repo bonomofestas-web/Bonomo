@@ -7,6 +7,7 @@ import { X, DollarSign, Package, FileText, UserCheck, User, ChevronDown, Chevron
 import { useAdminState } from '../../context/AdminStateContext';
 import type { Lead } from '../../types/admin';
 import { samePhone } from '../../utils/phoneDuplicates';
+import { formatEventType } from '../../utils/roleLabels';
 
 interface CloseDealValueModalProps {
   isOpen: boolean;
@@ -223,7 +224,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
 
       const pName = pDecisor?.name?.trim() || (lead as any).decisionMakerName?.trim() || (lead as any).payerName?.trim() || (lead.primaryContactRole !== 'debutante' ? lead.name?.trim() : '') || '';
       const payer = pName || 'Contratante';
-      const eventType = (lead.eventType || '15 Anos').replace(/^15_anos$/i, '15 Anos');
+      const eventType = formatEventType(lead.eventType, '15 Anos');
       const defaultContractTitle = bName && bName.toLowerCase() !== payer.toLowerCase()
         ? `${payer} – ${bName} ${eventType}`
         : `${payer} – ${eventType}`;

@@ -883,7 +883,7 @@ export const AdminAddTagModal: React.FC<AdminAddTagModalProps> = ({
                         background: isAlreadyPresent ? 'rgba(16, 185, 129, 0.12)' : 'var(--adm-bg-input, #F8FAFC)',
                         color: isAlreadyPresent ? '#047857' : 'var(--adm-text-title, #0F172A)',
                         cursor: 'pointer',
-                        transition: 'all 0.15s ease',
+                        transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                       }}
                     >
                       {isAlreadyPresent ? (
@@ -1050,7 +1050,7 @@ export const AdminBulkMoveStageModal: React.FC<AdminBulkMoveStageModalProps> = (
                       border: isSelected ? '1.5px solid #3B82F6' : '1px solid var(--adm-border, #E2E8F0)',
                       background: isSelected ? 'rgba(59, 130, 246, 0.08)' : 'var(--adm-bg-card, #ffffff)',
                       cursor: 'pointer',
-                      transition: 'all 0.12s ease',
+                      transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -1201,7 +1201,7 @@ export const AdminBulkAssignModal: React.FC<AdminBulkAssignModalProps> = ({
                     border: isSelected ? '1.5px solid #10B981' : '1px solid var(--adm-border, #E2E8F0)',
                     background: isSelected ? 'rgba(16, 185, 129, 0.08)' : 'var(--adm-bg-card, #ffffff)',
                     cursor: 'pointer',
-                    transition: 'all 0.12s ease',
+                    transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>

@@ -1,14 +1,18 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { TASK_CLOSED_STATUSES } from './taskService';
+import { APPOINTMENT_PENDING_STATUSES } from './appointmentService';
 
 export type ConversionTarget = 'supplier' | 'collaborator';
 
 export interface ConversionImpact {
   /** Contratos registrados (pendentes, aprovados ou concluidos): bloqueiam a transicao */
   contracts: Array<{ id: string; code: string; title: string; status: string; venueName?: string }>;
-  /** Leads comerciais em andamento: serao marcados como perdidos */
+  /** Leads comerciais em andamento: serao apagados (com tarefas e compromissos) */
   leads: Array<{ id: string; name: string; code?: string; funnelName?: string; stageName?: string; venueId?: string }>;
-  /** Clientes de pos-venda SEM contrato vinculado: serao marcados como perdidos */
+  /** Clientes de pos-venda SEM contrato vinculado: serao apagados (com tarefas e compromissos) */
   clients: Array<{ id: string; name: string; code?: string; funnelName?: string }>;
+  /** Leads ja encerrados (perdidos/ganhos): ficam como historico, mas perdem tarefas/compromissos em aberto */
+  closedLeadIds: string[];
 }
 
 const last8 = (p?: string | null) => String(p || '').replace(/\D/g, '').slice(-8);
@@ -24,7 +28,7 @@ const CLIENT_DONE = new Set(['completed', 'lost', 'archived', 'festa_realizada',
  */
 export const contactConversionService = {
   async getImpact(masterId: string, contact: { id: string; primaryPhone?: string | null; whatsappPhone?: string | null }): Promise<ConversionImpact> {
-    const empty: ConversionImpact = { contracts: [], leads: [], clients: [] };
+    const empty: ConversionImpact = { contracts: [], leads: [], clients: [], closedLeadIds: [] };
     if (!isSupabaseConfigured || !masterId || !contact.id) return empty;
 
     const { data: ctr } = await supabase.from('contracts')
@@ -44,11 +48,12 @@ export const contactConversionService = {
       (fs || []).forEach((f: any) => funnels.set(f.id, f));
     }
     const leads: ConversionImpact['leads'] = [];
+    const closedLeadIds: string[] = [];
     for (const l of leadRows || []) {
       const f = funnels.get(l.funnel_id);
       const st = Array.isArray(f?.stages) ? f.stages.find((x: any) => x.id === l.stage) : undefined;
       const closed = LOST_IDS.has(l.stage) || WON_IDS.has(l.stage) || st?.isLoss || st?.isWon;
-      if (closed || f?.is_post_sale) continue;
+      if (closed || f?.is_post_sale) { closedLeadIds.push(l.id); continue; }
       leads.push({ id: l.id, name: l.name, code: l.code, funnelName: f?.name, stageName: st?.name, venueId: l.venue_id });
     }
 
@@ -64,11 +69,11 @@ export const contactConversionService = {
         clients.push({ id: c.id, name: c.name, code: c.code, funnelName: funnels.get(c.funnel_id)?.name });
       }
     }
-    return { contracts, leads, clients };
+    return { contracts, leads, clients, closedLeadIds };
   },
 
   /** Executa a transicao (so se nao houver contrato). Apaga os ativos sem contrato e tarefas vinculadas. */
-  async convert(params: { masterId: string; contactId: string; contactPhone?: string | null; whatsappPhone?: string | null; target: ConversionTarget; by: { id?: string; name?: string } }): Promise<{ success: boolean; message?: string; lostLeads?: number; lostClients?: number; deletedLeadIds?: string[] }> {
+  async convert(params: { masterId: string; contactId: string; contactPhone?: string | null; whatsappPhone?: string | null; target: ConversionTarget; by: { id?: string; name?: string } }): Promise<{ success: boolean; message?: string; lostLeads?: number; lostClients?: number; deletedLeadIds?: string[]; deletedClientIds?: string[]; closedLeadIds?: string[] }> {
     if (!isSupabaseConfigured) return { success: false, message: 'Sem conexão com o banco.' };
     const impact = await this.getImpact(params.masterId, { id: params.contactId, primaryPhone: params.contactPhone, whatsappPhone: params.whatsappPhone });
     if (impact.contracts.length > 0) return { success: false, message: 'Este contato tem contrato registrado e não pode ser transformado.' };
@@ -77,14 +82,25 @@ export const contactConversionService = {
     const deletedLeadIds = impact.leads.map(l => l.id);
     const deletedClientIds = impact.clients.map(c => c.id);
 
-    // Apaga tarefas vinculadas e leads comerciais em andamento (sem jogar para perdido/cancelado)
+    // Apaga tarefas/compromissos vinculados e leads comerciais em andamento (sem jogar para perdido/cancelado)
     if (deletedLeadIds.length > 0) {
       await supabase.from('admin_tasks').delete().eq('master_id', params.masterId).in('lead_id', deletedLeadIds);
+      await supabase.from('appointments').delete().in('lead_id', deletedLeadIds);
       await supabase.from('leads').delete().eq('master_id', params.masterId).in('id', deletedLeadIds);
     }
-    // Apaga clientes de pos-venda sem contrato
+    // Leads já encerrados (perdidos/ganhos) ficam como histórico, mas sem tarefas/compromissos em aberto
+    if (impact.closedLeadIds.length > 0) {
+      await supabase.from('admin_tasks').delete().eq('master_id', params.masterId).in('lead_id', impact.closedLeadIds)
+        .not('status', 'in', `(${TASK_CLOSED_STATUSES.join(',')})`);
+      await supabase.from('appointments').delete().in('lead_id', impact.closedLeadIds).in('status', APPOINTMENT_PENDING_STATUSES);
+    }
+    // Apaga clientes de pos-venda sem contrato (tarefas de cliente ficam em debutante_id / custom_properties.clientId)
     if (deletedClientIds.length > 0) {
-      await supabase.from('admin_tasks').delete().eq('master_id', params.masterId).in('lead_id', deletedClientIds);
+      await supabase.from('admin_tasks').delete().eq('master_id', params.masterId).in('debutante_id', deletedClientIds);
+      for (const cid of deletedClientIds) {
+        await supabase.from('admin_tasks').delete().eq('master_id', params.masterId).eq('custom_properties->>clientId', cid);
+      }
+      await supabase.from('appointments').delete().in('debutante_id', deletedClientIds);
       await supabase.from('clients').delete().eq('master_id', params.masterId).in('id', deletedClientIds);
     }
 
@@ -92,6 +108,6 @@ export const contactConversionService = {
     if (params.target === 'supplier') patch.is_supplier = true; else patch.is_collaborator = true;
     const { error } = await supabase.from('contacts').update(patch).eq('id', params.contactId).eq('master_id', params.masterId);
     if (error) return { success: false, message: error.message };
-    return { success: true, lostLeads: deletedLeadIds.length, lostClients: deletedClientIds.length, deletedLeadIds };
+    return { success: true, lostLeads: deletedLeadIds.length, lostClients: deletedClientIds.length, deletedLeadIds, deletedClientIds, closedLeadIds: impact.closedLeadIds };
   },
 };

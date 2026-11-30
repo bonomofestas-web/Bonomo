@@ -231,7 +231,7 @@ export const AdminSettingsModal: React.FC<AdminSettingsModalProps> = ({
                   display: 'flex',
                   alignItems: 'center',
                   gap: '10px',
-                  transition: 'all 0.15s ease',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                   boxShadow: selectedTheme === 'dark' ? '0 0 12px rgba(212, 175, 55, 0.3)' : 'none',
                 }}
               >
@@ -257,7 +257,7 @@ export const AdminSettingsModal: React.FC<AdminSettingsModalProps> = ({
                   display: 'flex',
                   alignItems: 'center',
                   gap: '10px',
-                  transition: 'all 0.15s ease',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                   boxShadow: selectedTheme === 'light' ? '0 0 12px rgba(212, 175, 55, 0.3)' : 'none',
                 }}
               >
