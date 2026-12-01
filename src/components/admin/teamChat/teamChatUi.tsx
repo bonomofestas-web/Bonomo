@@ -1,6 +1,6 @@
 import React from 'react';
 import { CheckCheck, Eye, Heart, Laugh, PartyPopper, ThumbsUp, Users } from 'lucide-react';
-import type { Collaborator } from '../../../types/admin';
+import type { Collaborator, Venue } from '../../../types/admin';
 import type { TeamConversation, TeamReactionKey } from '../../../types/teamChat';
 
 export const REACTION_META: Record<TeamReactionKey, { icon: React.ComponentType<{ size?: number; color?: string }>; label: string; color: string }> = {
@@ -111,4 +111,20 @@ export const ghostButtonStyle: React.CSSProperties = {
   display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
   padding: '8px 14px', borderRadius: 10, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input)',
   color: 'var(--adm-text-title)', fontWeight: 600, fontSize: '0.8rem', cursor: 'pointer',
+};
+
+const ROLE_FALLBACK: Record<string, string> = {
+  master: 'Diretoria', diretor: 'Diretor', admin: 'Gerente', closer: 'Closer', sdr: 'SDR', pos_venda: 'Pós-venda', crm: 'Comercial', dev: 'Desenvolvedor',
+};
+
+/** Cargo exibido: cargo cadastrado (catálogo) ou o nível de acesso */
+export const roleLabelOf = (c: Collaborator, titleOf?: (c: Collaborator) => string | undefined): string =>
+  (titleOf?.(c) || '').trim() || ROLE_FALLBACK[String(c.role || '').toLowerCase()] || 'Colaborador';
+
+/** Unidades da pessoa: "Todas as unidades" quando está em todas (ou é Master), senão a lista */
+export const venueTagsOf = (c: Collaborator, venues: Venue[]): string[] => {
+  const ids = new Set<string>(c.venueIds || []);
+  if (c.venueId && c.venueId !== 'all') ids.add(c.venueId);
+  if (String(c.role) === 'master' || (venues.length > 1 && venues.every(v => ids.has(v.id)))) return ['Todas as unidades'];
+  return venues.filter(v => ids.has(v.id)).map(v => v.name);
 };

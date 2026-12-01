@@ -6,6 +6,7 @@ import { isCollaboratorAssignedToLead, isManagerLike } from '../../utils/funnelR
 import { getLeadPendingWaitingTime } from '../../utils/leadSorting';
 import type { Client, Lead } from '../../types/admin';
 import { toast } from 'sonner';
+import { QuickLeadChat } from './QuickLeadChat';
 
 interface PinnedChatsBarProps {
   onOpenLead: (leadId: string, funnelId?: string) => void;
@@ -78,6 +79,15 @@ export const PinnedChatsBar: React.FC<PinnedChatsBarProps> = ({ onOpenLead }) =>
   const [prefetchedIds, setPrefetchedIds] = useState<Set<string>>(new Set());
   const [hoveredItemId, setHoveredItemId] = useState<string | null>(null);
   const [ctxMenu, setCtxMenu] = useState<{ itemId: string; x: number; y: number } | null>(null);
+  // Resposta rápida: pop-up da conversa do lead ancorado no círculo; fecha ao tirar o mouse
+  const [quick, setQuick] = useState<{ item: PinnedDisplayItem; leadId: string; anchor: DOMRect } | null>(null);
+  const quickCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelQuickClose = () => { if (quickCloseTimer.current) { clearTimeout(quickCloseTimer.current); quickCloseTimer.current = null; } };
+  const scheduleQuickClose = () => {
+    cancelQuickClose();
+    quickCloseTimer.current = setTimeout(() => setQuick(null), 450);
+  };
+  useEffect(() => () => cancelQuickClose(), []);
   const requestedPrefetchRef = useRef<Set<string>>(new Set());
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -224,7 +234,15 @@ export const PinnedChatsBar: React.FC<PinnedChatsBarProps> = ({ onOpenLead }) =>
         sourceLead: l,
       });
     }
-    return result;
+    // Conversa com mensagem mais recente primeiro (a ordem acompanha as mensagens que chegam)
+    const lastAt = (i: PinnedDisplayItem) => {
+      const l = i.sourceLead as any;
+      return new Date(l?.lastMessageAt || l?.lastInteractionAt || 0).getTime() || 0;
+    };
+    return result
+      .map((item, idx) => ({ item, idx }))
+      .sort((a, b) => (lastAt(b.item) - lastAt(a.item)) || (a.idx - b.idx))
+      .map(x => x.item);
   }, [pins, leads, clients, mId, prefetchedIds, collaboratorIdSet, funnelsById]);
 
   // Exibe popup discreto apenas quando algum item do Acesso Rápido tiver mensagem realmente pendente
@@ -312,7 +330,20 @@ export const PinnedChatsBar: React.FC<PinnedChatsBarProps> = ({ onOpenLead }) =>
     return [...leadCandidates, ...clientCandidates].slice(0, 24);
   }, [leads, clients, pins, searchQuery, mId, isManagerOrMaster, effectiveUser, currentUser, funnelsById]);
 
+  /** Clique no círculo: abre a resposta rápida (lead com conversa); sem lead vinculado, abre a tela completa */
+  const handleQuickOpen = (item: PinnedDisplayItem, el: HTMLElement) => {
+    const leadId = item.sourceLead?.id || (item.entityType === 'lead' ? item.id : undefined);
+    if (!leadId) { handleOpen(item); return; }
+    cancelQuickClose();
+    setIsGroupOpen(false);
+    setIsAddOpen(false);
+    setActiveAlertItemId(null);
+    setHoveredItemId(null);
+    setQuick(prev => (prev && prev.leadId === leadId ? null : { item, leadId, anchor: el.getBoundingClientRect() }));
+  };
+
   const handleOpen = (item: PinnedDisplayItem) => {
+    setQuick(null);
     setIsGroupOpen(false);
     setIsAddOpen(false);
     setActiveAlertItemId(null);
@@ -376,7 +407,7 @@ export const PinnedChatsBar: React.FC<PinnedChatsBarProps> = ({ onOpenLead }) =>
           <div key={circleKey} style={{ position: 'relative' }}>
             <button
               type="button"
-              onClick={() => handleOpen(item)}
+              onClick={(e) => handleQuickOpen(item, e.currentTarget)}
               onContextMenu={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
@@ -390,6 +421,7 @@ export const PinnedChatsBar: React.FC<PinnedChatsBarProps> = ({ onOpenLead }) =>
               onMouseLeave={e => {
                 e.currentTarget.style.transform = 'scale(1)';
                 setHoveredItemId(null);
+                if (quick) scheduleQuickClose();
               }}
               style={{
                 width: '30px',
@@ -438,7 +470,7 @@ export const PinnedChatsBar: React.FC<PinnedChatsBarProps> = ({ onOpenLead }) =>
               </span>
             )}
             {/* Tooltip no hover */}
-            {isHovered && !isAddOpen && !isGroupOpen && !ctxMenu && (
+            {isHovered && !isAddOpen && !isGroupOpen && !ctxMenu && !quick && (
               <div
                 style={{
                   position: 'absolute',
@@ -587,10 +619,11 @@ export const PinnedChatsBar: React.FC<PinnedChatsBarProps> = ({ onOpenLead }) =>
       </button>
 
       {/* Pop-up discreto de prévia quando há mensagem realmente pendente */}
-      {alertItem && !isAddOpen && !isGroupOpen && (
+      {alertItem && !isAddOpen && !isGroupOpen && !quick && (
         <button
           type="button"
-          onClick={() => handleOpen(alertItem)}
+          title="Responder aqui"
+          onClick={(e) => handleQuickOpen(alertItem, e.currentTarget)}
           style={{
             position: 'absolute',
             top: '38px',
@@ -617,6 +650,22 @@ export const PinnedChatsBar: React.FC<PinnedChatsBarProps> = ({ onOpenLead }) =>
           </span>
         </button>
       )}
+
+      {quick && (() => {
+        const qLead = (leads || []).find(l => l.id === quick.leadId);
+        if (!qLead) return null;
+        return (
+          <QuickLeadChat
+            key={qLead.id}
+            lead={qLead}
+            anchor={quick.anchor}
+            onClose={() => setQuick(null)}
+            onOpenFull={() => handleOpen(quick.item)}
+            onMouseEnter={cancelQuickClose}
+            onMouseLeave={scheduleQuickClose}
+          />
+        );
+      })()}
 
       {/* Popover + : Buscar e adicionar ao Acesso Rápido */}
       {isAddOpen && (

@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from 'react';
 import type { RealtimeChannel } from '@supabase/supabase-js';
+import { toast } from 'sonner';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { playNotificationSound } from '../utils/notificationSound';
 import { teamChatService, mapMessage } from './teamChatService';
 import type { Collaborator } from '../types/admin';
 import type {
@@ -62,6 +64,15 @@ const FLOATING_KEY = 'f5_team_floating';
 const MAX_FLOATING_OPEN = 3;
 let lastTypingSentAt = 0;
 let startGeneration = 0;
+// Central de Mensagens aberta na tela: mensagens novas não viram bolinha flutuante
+let centralOpen = false;
+
+/** Mensagem nova fora da Central: a conversa entra minimizada no canto (se ainda não estiver lá) */
+const autoMinimize = (conversationId: string) => {
+  if (centralOpen || state.floating.some(f => f.id === conversationId)) return;
+  setState(s => ({ floating: [...s.floating, { id: conversationId, minimized: true }].slice(-8) }));
+  persistFloating();
+};
 let nameResolver: (id: string | null) => string = () => 'Equipe';
 
 const emit = () => listeners.forEach(l => l());
@@ -121,12 +132,25 @@ const persistFloating = () => {
 // Notificações do navegador
 // ---------------------------------------------------------------------------
 const notifyBrowser = (conv: TeamConversation | undefined, msg: TeamMessage) => {
-  if (typeof window === 'undefined' || !('Notification' in window)) return;
-  if (Notification.permission !== 'granted') return;
+  if (typeof window === 'undefined') return;
   if (conv?.muted) return;
   const sender = nameResolver(msg.senderId);
   const title = conv?.kind === 'group' ? `${conv.title || 'Grupo'}` : sender;
   const body = (conv?.kind === 'group' ? `${sender}: ` : '') + previewOf(msg.kind, msg.body);
+
+  // Aviso dentro do sistema: som + cartão com "Responder aqui" (janela flutuante) ou "Abrir" (Central)
+  playNotificationSound('team');
+  toast(title, {
+    id: `team-chat-${msg.conversationId}`,
+    description: body,
+    duration: 7000,
+    action: { label: 'Responder aqui', onClick: () => { void teamChatStore.openFloating(msg.conversationId); } },
+    cancel: { label: 'Abrir', onClick: () => teamChatStore.requestOpen({ conversationId: msg.conversationId }) },
+  });
+
+  // Aviso do navegador só com a aba em segundo plano (com a aba à vista, o cartão acima basta)
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  if (document.visibilityState === 'visible') return;
   try {
     const n = new Notification(title, { body, tag: `team-chat-${msg.conversationId}`, silent: false });
     n.onclick = () => {
@@ -150,7 +174,10 @@ const handleIncomingMessage = async (raw: any) => {
     try {
       const [fresh] = await teamChatService.inbox(msg.conversationId);
       if (fresh) upsertConversation(fresh);
-      if (fresh && msg.senderId !== state.myId && msg.kind !== 'system') notifyBrowser(fresh, msg);
+      if (fresh && msg.senderId !== state.myId && msg.kind !== 'system') {
+        notifyBrowser(fresh, msg);
+        if (!fresh.muted) autoMinimize(fresh.id);
+      }
     } catch { /* recarrega no próximo inbox */ }
     return;
   }
@@ -186,7 +213,10 @@ const handleIncomingMessage = async (raw: any) => {
       return { typing: { ...s.typing, [conv.id]: map } };
     });
     if (viewing) scheduleMarkRead(conv.id);
-    else notifyBrowser(conv, msg);
+    else {
+      notifyBrowser(conv, msg);
+      if (!conv.muted) autoMinimize(conv.id);
+    }
   }
 };
 
@@ -639,6 +669,10 @@ export const teamChatStore = {
     setState(s => ({ floating: s.floating.filter(x => x.id !== conversationId) }));
     persistFloating();
     syncConversationChannels();
+  },
+
+  setCentralOpen(open: boolean) {
+    centralOpen = open;
   },
 
   requestOpen(req: OpenRequest) {

@@ -3,9 +3,11 @@ import { ArrowDown, ArrowLeft, BellOff, Bell, Loader2, Maximize2, Minus, Picture
 import type { Collaborator } from '../../../types/admin';
 import type { TeamConversation, TeamMessage } from '../../../types/teamChat';
 import { teamChatStore, useTeamChat } from '../../../services/teamChatStore';
+import { useAdminState } from '../../../context/AdminStateContext';
+import { useJobRoleCatalog } from '../../../hooks/useJobRoleCatalog';
 import { MessageBubble } from './MessageBubble';
 import { Composer, type ComposerHandle } from './Composer';
-import { TeamAvatar, conversationTitle, formatDayDivider, iconButtonStyle, otherMemberOf, primaryButtonStyle, ghostButtonStyle } from './teamChatUi';
+import { TeamAvatar, roleLabelOf, venueTagsOf, conversationTitle, formatDayDivider, iconButtonStyle, otherMemberOf, primaryButtonStyle, ghostButtonStyle } from './teamChatUi';
 
 interface Props {
   conversation: TeamConversation;
@@ -31,6 +33,8 @@ export const ConversationPane: React.FC<Props> = ({
   variant = 'full', onMinimize, onClose, onExpand, onPopOut,
 }) => {
   const floating = variant === 'floating';
+  const { venues } = useAdminState();
+  const { titleOf } = useJobRoleCatalog(masterId);
   const chat = useTeamChat();
   const thread = chat.threads[conversation.id];
   const items = useMemo(() => thread?.items || [], [thread]);
@@ -129,6 +133,19 @@ export const ConversationPane: React.FC<Props> = ({
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontWeight: 800, fontSize: '0.92rem', color: 'var(--adm-text-title)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</div>
           <div style={{ fontSize: '0.72rem', color: typingIds.length ? 'var(--adm-accent)' : 'var(--adm-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{subtitle}</div>
+          {other && (
+            // Cargo e unidades da pessoa: deixa claro com quem e de qual setor se está falando
+            <div style={{ display: 'flex', gap: 4, marginTop: 3, flexWrap: floating ? 'nowrap' : 'wrap', overflow: 'hidden' }}>
+              <span style={{ flexShrink: 0, padding: '1px 7px', borderRadius: 999, fontSize: '0.62rem', fontWeight: 700, background: 'var(--adm-accent-bg)', color: 'var(--adm-accent)', border: '1px solid var(--adm-accent)', whiteSpace: 'nowrap' }}>
+                {roleLabelOf(other, titleOf)}
+              </span>
+              {venueTagsOf(other, venues).map(v => (
+                <span key={v} style={{ padding: '1px 7px', borderRadius: 999, fontSize: '0.62rem', fontWeight: 600, background: 'var(--adm-bg-input)', color: 'var(--adm-text-muted)', border: '1px solid var(--adm-border)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 160 }}>
+                  {v}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
         {floating ? (
           <>

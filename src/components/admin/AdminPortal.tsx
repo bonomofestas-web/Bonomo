@@ -1715,7 +1715,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       `}</style>
     </div>
     {isPlatformAdmin && <PlatformTestsBar onBack={() => setPlatformMode('console')} />}
-    <FloatingChatDock />
+    <FloatingChatDock autoHide={['whatsapp', 'crm', 'post-sale-crm', 'opentask'].includes(String(activeTab))} />
     </>
   );
 };

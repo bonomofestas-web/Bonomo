@@ -88,7 +88,10 @@ export const TeamChatView: React.FC = () => {
   }); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Saindo da tela, nenhuma conversa fica "aberta" (as não lidas voltam a contar)
-  useEffect(() => () => { void teamChatStore.setActive(null); }, []);
+  useEffect(() => {
+    teamChatStore.setCentralOpen(true);
+    return () => { teamChatStore.setCentralOpen(false); void teamChatStore.setActive(null); };
+  }, []);
 
   useEffect(() => {
     if (!toast) return;

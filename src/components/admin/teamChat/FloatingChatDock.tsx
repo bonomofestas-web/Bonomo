@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { MessagesSquare, X } from 'lucide-react';
 import { useAdminState } from '../../../context/AdminStateContext';
 import { teamChatStore, useTeamChat } from '../../../services/teamChatStore';
 import { ConversationPane } from './ConversationPane';
@@ -13,12 +13,22 @@ const EMPTY_SET = new Set<string>();
  * Conversas flutuantes da equipe (canto inferior direito, estilo Messenger).
  * Abertas: janelas lado a lado. Minimizadas: bolinhas empilhadas com contador de não lidas.
  */
-export const FloatingChatDock: React.FC = () => {
+export const FloatingChatDock: React.FC<{ autoHide?: boolean }> = ({ autoHide = false }) => {
   const { collaborators, currentUser } = useAdminState();
   const chat = useTeamChat();
   const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.innerWidth < 720);
   const [toast, setToast] = useState<string | null>(null);
   const [hoverBubble, setHoverBubble] = useState<string | null>(null);
+  // Telas com botões no canto (WhatsApp, funis): o dock sai de cena e volta com o mouse na borda direita
+  const [revealed, setRevealed] = useState(false);
+  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const reveal = () => { if (hideTimer.current) clearTimeout(hideTimer.current); hideTimer.current = null; setRevealed(true); };
+  const scheduleHide = () => {
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+    hideTimer.current = setTimeout(() => setRevealed(false), 700);
+  };
+  useEffect(() => { setRevealed(false); }, [autoHide]);
+  useEffect(() => () => { if (hideTimer.current) clearTimeout(hideTimer.current); }, []);
 
   useEffect(() => {
     const onResize = () => setNarrow(window.innerWidth < 720);
@@ -44,6 +54,16 @@ export const FloatingChatDock: React.FC = () => {
 
   if (!chat.started || items.length === 0 || narrow) return null;
 
+  const hidden = autoHide && !revealed;
+  const hiddenUnread = items.reduce((n, f) => n + (f.conv.muted ? 0 : f.conv.unreadCount), 0);
+  const slide: React.CSSProperties = {
+    transition: 'transform 0.25s ease, opacity 0.25s ease',
+    transform: hidden ? 'translateX(calc(100% + 120px))' : 'translateX(0)',
+    opacity: hidden ? 0 : 1,
+    pointerEvents: hidden ? 'none' : undefined,
+  };
+  const hoverHandlers = autoHide ? { onMouseEnter: reveal, onMouseLeave: scheduleHide } : {};
+
   const expand = (id: string) => {
     teamChatStore.closeFloating(id);
     teamChatStore.requestOpen({ conversationId: id });
@@ -52,7 +72,25 @@ export const FloatingChatDock: React.FC = () => {
   return (
     <>
       {/* Janelas abertas: a mais nova fica mais perto do canto */}
-      <div style={{ position: 'fixed', right: minimized.length ? 84 : 20, bottom: 0, zIndex: 900, display: 'flex', flexDirection: 'row-reverse', alignItems: 'flex-end', gap: 12, pointerEvents: 'none' }}>
+      {autoHide && hidden && (
+        // Faixa sensível na borda direita + aba discreta mostrando que há conversas guardadas
+        <div
+          onMouseEnter={reveal}
+          style={{ position: 'fixed', right: 0, top: '30vh', bottom: 0, width: 14, zIndex: 902, display: 'flex', alignItems: 'flex-end', justifyContent: 'flex-end', paddingBottom: 90 }}
+        >
+          <div
+            title="Mensagens da equipe (passe o mouse para mostrar)"
+            style={{
+              width: 10, height: 56, borderRadius: '8px 0 0 8px', background: hiddenUnread > 0 ? '#14A9D7' : 'rgba(148,163,184,0.55)',
+              boxShadow: '0 4px 14px rgba(0,0,0,0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center',
+            }}
+          >
+            <MessagesSquare size={8} color="#FFF" />
+          </div>
+        </div>
+      )}
+
+      <div {...hoverHandlers} style={{ position: 'fixed', right: minimized.length ? 84 : 20, bottom: 0, zIndex: 900, display: 'flex', flexDirection: 'row-reverse', alignItems: 'flex-end', gap: 12, pointerEvents: 'none', ...slide }}>
         {[...open].reverse().map(f => (
           <div
             key={f.id}
@@ -80,7 +118,7 @@ export const FloatingChatDock: React.FC = () => {
 
       {/* Minimizadas: bolinhas empilhadas */}
       {minimized.length > 0 && (
-        <div style={{ position: 'fixed', right: 20, bottom: 20, zIndex: 901, display: 'flex', flexDirection: 'column-reverse', gap: 10 }}>
+        <div {...hoverHandlers} style={{ position: 'fixed', right: 20, bottom: 20, zIndex: 901, display: 'flex', flexDirection: 'column-reverse', gap: 10, ...slide }}>
           {minimized.map(f => {
             const other = otherMemberOf(f.conv, myId, byId);
             const title = conversationTitle(f.conv, myId, byId);
