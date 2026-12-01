@@ -38,9 +38,9 @@ export function MonthView({
           </div>
         ))}
       </div>
-      <div className="grid min-h-0 flex-1 grid-rows-6 overflow-auto bg-surface" style={{ scrollbarGutter: 'stable' }}>
+      <div className="grid min-h-0 flex-1 grid-rows-[repeat(6,minmax(104px,1fr))] overflow-auto bg-surface" style={{ scrollbarGutter: 'stable' }}>
         {weeks.map((week, wi) => (
-          <div key={wi} className="grid min-h-[104px] grid-cols-7">
+          <div key={wi} className="grid grid-cols-7">
             {week.map((day) => {
               const key = format(day, "yyyy-MM-dd");
               const dayItems = items.filter((i) => occursOn(i.ev, day)).sort((a, b) => Number(b.ev.allDay) - Number(a.ev.allDay) || a.ev.start.getTime() - b.ev.start.getTime());
