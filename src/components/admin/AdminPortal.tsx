@@ -59,8 +59,20 @@ import { ProjectsHeaderSearch } from '../opentask/components/shell/header-search
 import { PinnedChatsBar } from './PinnedChatsBar';
 import { canUseCommunication, canUseOpenTask } from '../../utils/accessPermissions';
 
-const OpenTaskView = React.lazy(() => import('../opentask/OpenTaskView'));
-const AdminAppsView = React.lazy(() => import('./apps/AdminAppsView'));
+// Tela sob demanda: se o arquivo for de uma versão anterior (deploy novo), recarrega a página uma vez
+const lazyWithReload = <T extends React.ComponentType<any>>(load: () => Promise<{ default: T }>) =>
+  React.lazy(() => load().catch((err) => {
+    const key = 'f5_chunk_reload_at';
+    const last = Number(sessionStorage.getItem(key) || 0);
+    if (Date.now() - last > 30000) {
+      sessionStorage.setItem(key, String(Date.now()));
+      window.location.reload();
+      return new Promise<{ default: T }>(() => { /* aguarda o recarregamento */ });
+    }
+    throw err;
+  }));
+const OpenTaskView = lazyWithReload(() => import('../opentask/OpenTaskView'));
+const AdminAppsView = lazyWithReload(() => import('./apps/AdminAppsView'));
 import { Menu, X, Eye, Megaphone, Headset, ChevronDown, Check, Layers, Building2 } from 'lucide-react';
 import { groupFunnelsByVenue } from '../../utils/funnelUtils';
 import { type FeatureFlagId, type SystemAnnouncement } from '../../types/admin';
