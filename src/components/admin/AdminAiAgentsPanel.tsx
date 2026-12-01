@@ -26,6 +26,10 @@ const btn: React.CSSProperties = {
   height: 32, padding: '0 12px', borderRadius: 8, fontWeight: 700, fontSize: '0.76rem', display: 'inline-flex', alignItems: 'center', gap: 6,
   background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', color: 'var(--adm-text-title)', cursor: 'pointer', whiteSpace: 'nowrap',
 };
+// Botão principal: fundo, cor e borda vêm da classe adm-btn-primary (gradiente + texto branco)
+const btnPrimary: React.CSSProperties = {
+  height: 32, padding: '0 14px', borderRadius: 8, fontSize: '0.76rem', display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap',
+};
 const muted: React.CSSProperties = { fontSize: '0.74rem', color: 'var(--adm-text-muted)' };
 const fmt = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : 'nunca');
 
@@ -89,7 +93,7 @@ export const AdminAiAgentsPanel: React.FC = () => {
           </h2>
           <p style={{ ...muted, margin: '2px 0 0' }}>Colaboradores de IA com 1 funil e permissões próprias. Conectam por MCP com uma chave do F5.</p>
         </div>
-        <button type="button" className="adm-btn-primary" style={{ ...btn, border: 'none' }} onClick={() => setCreating(v => !v)}>
+        <button type="button" className="adm-btn-primary" style={btnPrimary} onClick={() => setCreating(v => !v)}>
           {creating ? <X size={14} /> : <Plus size={14} />} {creating ? 'Cancelar' : 'Novo agente de IA'}
         </button>
       </div>
@@ -124,7 +128,7 @@ export const AdminAiAgentsPanel: React.FC = () => {
               onChange={e => setForm(f => ({ ...f, instructions: e.target.value }))} />
           </div>
           <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'flex-end' }}>
-            <button type="button" className="adm-btn-primary" style={{ ...btn, border: 'none' }} disabled={busy} onClick={createAgent}>
+            <button type="button" className="adm-btn-primary" style={btnPrimary} disabled={busy} onClick={createAgent}>
               <Bot size={14} /> Criar agente
             </button>
           </div>
@@ -247,7 +251,7 @@ const AgentCard: React.FC<{
             </div>
             <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
               <input style={{ ...input, maxWidth: 260 }} placeholder="Nome da chave (ex.: OpenBot)" maxLength={60} value={keyName} onChange={e => setKeyName(e.target.value)} />
-              <button type="button" className="adm-btn-primary" style={{ ...btn, border: 'none' }} disabled={busy || scopes.length === 0}
+              <button type="button" className="adm-btn-primary" style={btnPrimary} disabled={busy || scopes.length === 0}
                 onClick={() => run(async () => {
                   const r = await agentService.createKey({ agentId: agent.id, name: keyName || 'Chave', scopes });
                   setKeyName('');
@@ -345,7 +349,7 @@ const KeyRevealModal: React.FC<{ apiKey: string; mcpUrl: string; onClose: () => 
           <button type="button" style={btn} onClick={() => copy(jsonCfg)}><Copy size={13} /></button>
         </div>
         <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-          <button type="button" className="adm-btn-primary" style={{ ...btn, border: 'none' }} onClick={onClose}>Já copiei, fechar</button>
+          <button type="button" className="adm-btn-primary" style={btnPrimary} onClick={onClose}>Já copiei, fechar</button>
         </div>
       </div>
     </div>
