@@ -134,6 +134,10 @@ export const AdminTeamView: React.FC<{ embedded?: boolean }> = ({ embedded = fal
           const assignedVenues = (collab.venueIds || [])
             .map(id => venues.find(v => v.id === id)?.name)
             .filter(Boolean);
+          // Quem está em todas as unidades da conta (ou é Master) aparece com uma etiqueta só
+          const hasAllVenues = collab.role === 'master'
+            || (venues.length > 1 && venues.every(v => (collab.venueIds || []).includes(v.id)));
+          const venueTags = hasAllVenues ? ['Todas as unidades'] : assignedVenues;
 
           return (
             <div
@@ -147,8 +151,9 @@ export const AdminTeamView: React.FC<{ embedded?: boolean }> = ({ embedded = fal
                 flexDirection: 'column',
                 alignItems: 'center',
                 textAlign: 'center',
+                justifyContent: 'center',
                 gap: '10px',
-                height: '300px',
+                minHeight: '250px',
                 boxSizing: 'border-box',
                 position: 'relative',
                 boxShadow: isMe ? '0 4px 16px rgba(20, 169, 215, 0.15)' : '0 2px 8px rgba(0,0,0,0.06)',
@@ -282,11 +287,8 @@ export const AdminTeamView: React.FC<{ embedded?: boolean }> = ({ embedded = fal
                 alignItems: 'center',
                 gap: '4px',
                 width: '100%',
-                flex: 1,
-                minHeight: 0,
-                overflowY: 'auto',
               }}>
-                {assignedVenues.map(name => (
+                {venueTags.map(name => (
                   <span key={name} style={{
                     display: 'inline-flex',
                     alignItems: 'center',
@@ -307,8 +309,8 @@ export const AdminTeamView: React.FC<{ embedded?: boolean }> = ({ embedded = fal
                 ))}
               </div>
 
-              {/* Link de entrada (primeiro acesso) */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', width: '100%' }}>
+              {/* Link de entrada (primeiro acesso); sem conteúdo não ocupa espaço no card */}
+              <div style={{ display: 'contents' }}>
                 {isMasterOrManager && collab.role !== 'master' && Boolean(collab.isFirstAccess) && !collab.activatedAt && !collab.lastLoginAt && (
                   <button
                     type="button"
