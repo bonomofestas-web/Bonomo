@@ -107,7 +107,9 @@ async function resolveSafe(rawUrl: string): Promise<SafeTarget> {
   try { addrs = await dnsLookup(host, { all: true }); } catch { throw new Error('Não foi possível resolver o endereço.'); }
   if (addrs.length === 0) throw new Error('Não foi possível resolver o endereço.');
   if (!local && addrs.some(a => isBlockedIp(a.address))) throw new Error('Endereço interno não é permitido.');
-  return { url, address: addrs[0].address, family: addrs[0].family === 6 ? 6 : 4 };
+  // Todos os endereços já foram validados acima; prefere IPv4 quando o nome tem os dois
+  const pick = addrs.find(a => a.family === 4) || addrs[0];
+  return { url, address: pick.address, family: pick.family === 6 ? 6 : 4 };
 }
 
 /** Para a tela ao salvar: null = ok, senão a mensagem de erro. */
@@ -129,7 +131,9 @@ function post(target: SafeTarget, body: string, headers: Record<string, string>)
       method: 'POST',
       headers: { ...headers, 'Content-Length': Buffer.byteLength(body).toString() },
       // Conexão fixada no IP já validado (a resolução de nome não roda de novo)
-      lookup: (_h: string, _o: unknown, cb: (...a: any[]) => void) => cb(null, target.address, target.family),
+      // No Node 20+ o lookup pode vir com { all: true } e então espera uma LISTA de endereços
+      lookup: (_h: string, opts: { all?: boolean } | undefined, cb: (...a: any[]) => void) =>
+        (opts && opts.all ? cb(null, [{ address: target.address, family: target.family }]) : cb(null, target.address, target.family)),
       ...(isHttps ? { servername: target.url.hostname } : {}),
     } as any, res => {
       res.resume();

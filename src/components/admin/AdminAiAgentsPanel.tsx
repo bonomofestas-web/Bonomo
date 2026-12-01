@@ -37,6 +37,7 @@ export const AdminAiAgentsPanel: React.FC = () => {
   const { funnels, venues } = useAdminState();
   const [agents, setAgents] = useState<AiAgent[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -50,8 +51,10 @@ export const AdminAiAgentsPanel: React.FC = () => {
     try {
       const r = await agentService.list();
       setAgents(r.agents);
+      setLoadError(null);
     } catch (e: any) {
-      toast.error(e.message || 'Falha ao carregar agentes.');
+      // Erro fica visível na tela (não confundir com "nenhum agente"); os agentes já carregados são mantidos
+      setLoadError(e.message || 'Falha ao carregar agentes.');
     } finally {
       setLoading(false);
     }
@@ -136,10 +139,17 @@ export const AdminAiAgentsPanel: React.FC = () => {
         </div>
       )}
 
+      {loadError && (
+        <div style={{ ...card, borderColor: '#EF4444', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <span style={{ fontSize: '0.8rem', color: '#EF4444', fontWeight: 700, flex: 1 }}>Não foi possível carregar os agentes: {loadError}</span>
+          <button type="button" style={btn} onClick={() => { setLoading(true); void reload(); }}>Tentar de novo</button>
+        </div>
+      )}
+
       {loading ? (
         <p style={muted}>Carregando agentes...</p>
       ) : agents.length === 0 ? (
-        !creating && <p style={muted}>Nenhum agente de IA ainda.</p>
+        !creating && !loadError && <p style={muted}>Nenhum agente de IA ainda.</p>
       ) : (
         agents.map(a => (
           <AgentCard

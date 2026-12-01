@@ -124,6 +124,12 @@ async function main() {
     check('cabeçalhos X-F5-Event e X-F5-Delivery', h.headers['x-f5-event'] === 'message.received' && h.headers['x-f5-delivery'] === JSON.parse(h.body).delivery_id);
   }
 
+  // ── Endereço com NOME (não IP): passa pela resolução de DNS fixada no IP validado
+  await reset({ url: `http://localhost:${port}/hook-nome` });
+  await notifyAgents({ masterId: MASTER, leadId: L_A1, activityId: await act(L_A1) });
+  check('entrega para URL com nome de domínio (localhost) funciona', hits.length === 1 && hits[0].path === '/hook-nome', JSON.stringify(hits.map(x => x.path)));
+  await reset();
+
   // ── Isolamento
   hits = [];
   await notifyAgents({ masterId: MASTER, leadId: L_B1, activityId: await act(L_B1, { text: 'SEGREDO FUNIL B' }) });
