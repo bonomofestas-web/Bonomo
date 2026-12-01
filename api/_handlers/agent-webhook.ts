@@ -14,7 +14,9 @@ import { decryptSecret } from './agent-crypto.js';
  *    link-local/metadata, CGNAT...). O IP é validado NA HORA do envio e a conexão é fixada nele (contra DNS rebinding);
  *    sem seguir redirecionamento.
  *  - Isolamento: só recebe o agente cujo agent_funnel_id é o funil do lead e que é do mesmo master_id do lead.
- *  - Assinatura: X-F5-Signature: t=<unix>,v1=<hmac_sha256(segredo, "<t>.<corpo>")>.
+ *  - Assinatura no padrão Standard Webhooks: cabeçalhos webhook-id, webhook-timestamp (unix em segundos) e
+ *    webhook-signature = "v1," + base64(HMAC-SHA256(chave, "<id>.<timestamp>.<corpo>")), com chave = o segredo whsec_...
+ *    sem o prefixo e decodificado de base64. Assina exatamente os mesmos bytes enviados no corpo.
  * Gasto: cache em memória (30 s) dos webhooks ativos por master (conta sem webhook = nenhuma consulta extra); disjuntor
  * após 5 falhas seguidas; gravações limitadas (falhas, ping e no máximo 1 atualização de sucesso por minuto por webhook).
  */
@@ -117,7 +119,8 @@ export async function validateWebhookUrl(rawUrl: string): Promise<string | null>
   try { await resolveSafe(rawUrl); return null; } catch (e: any) { return e.message || 'URL inválida.'; }
 }
 
-export const generateWebhookSecret = () => `whsec_${randomBytes(32).toString('base64url')}`;
+/** Segredo no formato Standard Webhooks: whsec_ + base64 (padrão, não url-safe) de 32 bytes. */
+export const generateWebhookSecret = () => `whsec_${randomBytes(32).toString('base64')}`;
 
 /* ───────────────────────────── Envio ───────────────────────────── */
 
@@ -147,8 +150,15 @@ function post(target: SafeTarget, body: string, headers: Record<string, string>)
   });
 }
 
-export const signPayload = (secret: string, ts: number, body: string) =>
-  `t=${ts},v1=${createHmac('sha256', secret).update(`${ts}.${body}`).digest('hex')}`;
+/** Chave HMAC: o segredo sem o prefixo "whsec_", decodificado de base64 (o Node também aceita a forma url-safe dos segredos antigos). */
+const keyFromSecret = (secret: string) => Buffer.from(secret.replace(/^whsec_/, ''), 'base64');
+
+/** Valor do cabeçalho webhook-signature: "v1," + base64(HMAC-SHA256(chave, `${id}.${timestamp}.${corpo}`)). */
+export const signWebhook = (secret: string, id: string, ts: number | string, body: string) =>
+  `v1,${createHmac('sha256', keyFromSecret(secret)).update(`${id}.${ts}.${body}`).digest('base64')}`;
+
+/** Tenta de novo só o que pode passar sozinho: falha de rede/tempo, 408, 425, 429 e 5xx. 4xx (ex.: 401 assinatura, 400 corpo) não adianta repetir. */
+const retryable = (status: number) => status === 0 || status === 408 || status === 425 || status === 429 || status >= 500;
 
 interface HookRow {
   id: string; master_id: string; collaborator_id: string; url: string; secret_ciphertext: string;
@@ -158,7 +168,8 @@ interface HookRow {
 /** Entrega com até 2 tentativas. Retorna o resultado final (nunca lança). */
 async function attempt(hook: HookRow, event: string, payload: Record<string, unknown>): Promise<{ ok: boolean; status: number; error?: string }> {
   const deliveryId = randomUUID();
-  const body = JSON.stringify({ event, delivery_id: deliveryId, occurred_at: new Date().toISOString(), ...payload });
+  // "type" na raiz (Standard Webhooks). O mesmo texto é assinado e enviado: nunca reserializar depois de assinar.
+  const body = JSON.stringify({ type: event, delivery_id: deliveryId, occurred_at: new Date().toISOString(), ...payload });
   let secret: string;
   try { secret = decryptSecret(hook.secret_ciphertext); } catch { return { ok: false, status: 0, error: 'Segredo ilegível no servidor.' }; }
   let last: { ok: boolean; status: number; error?: string } = { ok: false, status: 0, error: 'Sem tentativa.' };
@@ -166,18 +177,21 @@ async function attempt(hook: HookRow, event: string, payload: Record<string, unk
     if (i > 0) await new Promise(r => setTimeout(r, RETRY_WAIT_MS));
     try {
       const target = await resolveSafe(hook.url); // revalida o IP a cada envio
-      const ts = Math.floor(Date.now() / 1000);
+      const ts = Math.floor(Date.now() / 1000); // segundos, não milissegundos
       const status = await post(target, body, {
         'Content-Type': 'application/json',
         'User-Agent': 'F5-System-Webhook/1',
         'X-F5-Event': event,
-        'X-F5-Delivery': deliveryId,
-        'X-F5-Signature': signPayload(secret, ts, body),
+        'webhook-id': deliveryId,
+        'webhook-timestamp': String(ts),
+        'webhook-signature': signWebhook(secret, deliveryId, ts, body),
       });
-      if (status >= 200 && status < 300) return { ok: true, status };
+      if (status >= 200 && status < 300) return { ok: true, status }; // 202 = aceito, 200 = duplicado
       last = { ok: false, status, error: `O servidor respondeu HTTP ${status}.` };
+      if (!retryable(status)) break;
     } catch (e: any) {
       last = { ok: false, status: 0, error: String(e?.message || 'Falha de conexão.').slice(0, 200) };
+      if (/não é permitido|precisa ser https|inválida|resolver/i.test(last.error || '')) break; // URL recusada pela proteção: não repete
     }
   }
   return last;

@@ -2,7 +2,7 @@
  * Checagem do webhook de "mensagem recebida" dos agentes de IA. Roda SÓ contra o staging.
  *   npx tsx scripts/check-agent-webhook.ts
  * Pré-requisito: os dados de teste criados por scripts/check-agent-isolation.ts (funis "Teste IA A/B/Pós", agentes de teste).
- * Sobe um servidor local de captura (http só é aceito fora da Vercel) e confere: assinatura HMAC, isolamento por funil/Master,
+ * Sobe um servidor local de captura (http só é aceito fora da Vercel) e confere: assinatura Standard Webhooks, isolamento por funil/Master,
  * mensagens que NÃO devem disparar, anti-SSRF, redirecionamento, tentativas, disjuntor e cache (conta sem webhook = 0 consultas).
  */
 import fs from 'node:fs';
@@ -37,7 +37,7 @@ const L_A1 = 'aa000000-0000-4000-8000-00000000a001';
 const L_B1 = 'aa000000-0000-4000-8000-00000000b001';
 const L_C1 = 'aa000000-0000-4000-8000-00000000c001';
 const AG_COM = 'aa000000-0000-4000-8000-0000000a9e01';
-const SECRET = 'whsec_teste_isolamento';
+let SECRET = '';
 
 let failures = 0;
 const check = (label: string, ok: boolean, info = '') => {
@@ -48,14 +48,14 @@ const check = (label: string, ok: boolean, info = '') => {
 /* Servidor de captura */
 interface Hit { path: string; headers: http.IncomingHttpHeaders; body: string }
 let hits: Hit[] = [];
-let mode: '200' | '500' | 'redirect' = '200';
+let mode: '200' | '202' | '500' | '503' | '401' | 'redirect' = '200';
 const server = http.createServer((req, res) => {
   let body = '';
   req.on('data', c => { body += c; });
   req.on('end', () => {
     hits.push({ path: req.url || '', headers: req.headers, body });
     if (mode === 'redirect') { res.statusCode = 302; res.setHeader('Location', '/seguiu'); res.end(); return; }
-    res.statusCode = mode === '500' ? 500 : 200;
+    res.statusCode = Number(mode);
     res.end('ok');
   });
 });
@@ -76,7 +76,7 @@ async function main() {
   const { data: agent } = await db.from('collaborators').select('id').eq('id', AG_COM).eq('is_agent', true).maybeSingle();
   if (!agent) { console.error('Dados de teste ausentes. Rode antes: npx tsx scripts/check-agent-isolation.ts'); process.exit(1); }
 
-  const { notifyAgents, validateWebhookUrl, sendPing, clearWebhookCache, signPayload } = await import('../api/_handlers/agent-webhook.ts');
+  const { notifyAgents, validateWebhookUrl, sendPing, clearWebhookCache, generateWebhookSecret } = await import('../api/_handlers/agent-webhook.ts');
   const { encryptSecret } = await import('../api/_handlers/agent-crypto.ts');
 
   await new Promise<void>(r => server.listen(0, '127.0.0.1', r));
@@ -88,6 +88,10 @@ async function main() {
     await db.from('agent_webhooks').update({ enabled: true, consecutive_failures: 0, last_error: null, url, ...patch }).eq('collaborator_id', AG_COM);
     clearWebhookCache(); hits = []; mode = '200';
   };
+
+  // Segredo no formato Standard Webhooks: whsec_ + base64 padrão de 32 bytes
+  SECRET = generateWebhookSecret();
+  check('segredo gerado: whsec_ + base64 padrão de 32 bytes', /^whsec_[A-Za-z0-9+/]{43}=$/.test(SECRET) && Buffer.from(SECRET.replace(/^whsec_/, ''), 'base64').length === 32, SECRET);
 
   await db.from('agent_webhooks').delete().eq('collaborator_id', AG_COM);
   await db.from('agent_webhooks').insert({ master_id: MASTER, collaborator_id: AG_COM, url, secret_ciphertext: encryptSecret(SECRET), secret_last4: SECRET.slice(-4) });
@@ -112,16 +116,19 @@ async function main() {
   check('mensagem no funil do agente → 1 chamada', hits.length === 1, String(hits.length));
   const h = hits[0];
   if (h) {
-    const sig = String(h.headers['x-f5-signature'] || '');
-    const t = Number(/t=(\d+)/.exec(sig)?.[1]);
-    const v1 = /v1=([0-9a-f]+)/.exec(sig)?.[1];
-    const expected = createHmac('sha256', SECRET).update(`${t}.${h.body}`).digest('hex');
-    check('assinatura HMAC válida', v1 === expected && Math.abs(Date.now() / 1000 - t) < 30);
-    check('signPayload confere com o recebido', signPayload(SECRET, t, h.body) === sig);
+    // Verificação independente, igual ao exemplo do OpenBot (Standard Webhooks)
+    const id = String(h.headers['webhook-id'] || '');
+    const ts = String(h.headers['webhook-timestamp'] || '');
+    const sigHeader = String(h.headers['webhook-signature'] || '');
+    const key = Buffer.from(SECRET.replace(/^whsec_/, ''), 'base64');
+    const expected = `v1,${createHmac('sha256', key).update(`${id}.${ts}.${h.body}`).digest('base64')}`;
     const p = JSON.parse(h.body);
-    check('payload: evento, lead e mensagem', p.event === 'message.received' && p.lead?.id === L_A1 && p.message?.id === a1 && p.message?.text?.includes('pacote') && p.agent?.id === AG_COM && !!p.delivery_id, h.body);
+    check('webhook-signature = "v1," + base64(HMAC-SHA256(chave decodificada, id.ts.corpo))', sigHeader === expected, sigHeader);
+    check('webhook-timestamp em SEGUNDOS (10 dígitos, até 5 min do relógio)', /^\d{10}$/.test(ts) && Math.abs(Date.now() / 1000 - Number(ts)) < 300, ts);
+    check('webhook-id = delivery_id do corpo', id === p.delivery_id && /^[0-9a-f-]{36}$/.test(id), id);
+    check('content-type application/json e sem X-F5-Signature', String(h.headers['content-type']).startsWith('application/json') && !('x-f5-signature' in h.headers));
+    check('corpo: "type" na raiz (sem "event"), lead e message mantidos', p.type === 'message.received' && !('event' in p) && p.lead?.id === L_A1 && p.message?.id === a1 && p.message?.type === 'text' && p.message?.text?.includes('pacote') && p.agent?.id === AG_COM && !!p.delivery_id && !!p.occurred_at && p.lead?.unread_count !== undefined, h.body);
     check('payload sem telefone', !/phone|5511900000001/.test(h.body), h.body);
-    check('cabeçalhos X-F5-Event e X-F5-Delivery', h.headers['x-f5-event'] === 'message.received' && h.headers['x-f5-delivery'] === JSON.parse(h.body).delivery_id);
   }
 
   // ── Endereço com NOME (não IP): passa pela resolução de DNS fixada no IP validado
@@ -169,12 +176,24 @@ async function main() {
   await reset(); mode = '500';
   await notifyAgents({ masterId: MASTER, leadId: L_A1, activityId: await act(L_A1) });
   check('servidor com erro 500 → 2 tentativas', hits.length === 2, String(hits.length));
+  check('tentativas repetem o MESMO webhook-id e o mesmo corpo (idempotência)', hits.length === 2 && hits[0].headers['webhook-id'] === hits[1].headers['webhook-id'] && hits[0].body === hits[1].body);
   let { data: w } = await db.from('agent_webhooks').select('consecutive_failures, enabled, last_status').eq('collaborator_id', AG_COM).single();
   check('falha registrada (1 seguida, ainda ativo)', w?.consecutive_failures === 1 && w?.enabled === true && w?.last_status === 500, JSON.stringify(w));
 
+  await reset(); mode = '503';
+  await notifyAgents({ masterId: MASTER, leadId: L_A1, activityId: await act(L_A1) });
+  check('503 → tenta de novo (2 tentativas)', hits.length === 2, String(hits.length));
+  await reset(); mode = '401';
+  await notifyAgents({ masterId: MASTER, leadId: L_A1, activityId: await act(L_A1) });
+  check('401 (assinatura recusada) → NÃO repete (1 tentativa)', hits.length === 1, String(hits.length));
+  await reset(); mode = '202';
+  await notifyAgents({ masterId: MASTER, leadId: L_A1, activityId: await act(L_A1) });
+  ({ data: w } = await db.from('agent_webhooks').select('consecutive_failures, enabled').eq('collaborator_id', AG_COM).single());
+  check('202 (aceito) conta como entregue', hits.length === 1 && w?.consecutive_failures === 0 && w?.enabled === true, JSON.stringify(w));
+
   await reset(); mode = 'redirect';
   await notifyAgents({ masterId: MASTER, leadId: L_A1, activityId: await act(L_A1) });
-  check('redirecionamento (302) NÃO é seguido', hits.length === 2 && hits.every(x => x.path === '/hook'), JSON.stringify(hits.map(x => x.path)));
+  check('redirecionamento (302) NÃO é seguido nem repetido', hits.length === 1 && hits[0].path === '/hook', JSON.stringify(hits.map(x => x.path)));
 
   await reset(); mode = '500';
   for (let i = 0; i < 5; i++) await notifyAgents({ masterId: MASTER, leadId: L_A1, activityId: await act(L_A1) });
@@ -189,7 +208,7 @@ async function main() {
   // ── Ping (botão Testar)
   await reset();
   const ping = await sendPing(MASTER, AG_COM);
-  check('ping devolve ok e chega com event=ping', ping.ok && hits.length === 1 && JSON.parse(hits[0].body).event === 'ping', JSON.stringify(ping));
+  check('ping devolve ok e chega com type=ping', ping.ok && hits.length === 1 && JSON.parse(hits[0].body).type === 'ping', JSON.stringify(ping));
   const bad2 = await sendPing(OTHER_MASTER, AG_COM);
   check('ping pelo Master errado → webhook não encontrado', !bad2.ok && /não cadastrado/i.test(String(bad2.error)));
 

@@ -420,16 +420,24 @@ const KeyRevealModal: React.FC<{ apiKey: string; mcpUrl: string; onClose: () => 
 const WebhookSecretModal: React.FC<{ secret: string; onClose: () => void }> = ({ secret, onClose }) => {
   const copy = (t: string) => { void navigator.clipboard.writeText(t).then(() => toast.success('Copiado.')); };
   const block: React.CSSProperties = { ...input, fontFamily: 'monospace', fontSize: '0.74rem', whiteSpace: 'pre-wrap', wordBreak: 'break-all', margin: 0 };
-  const verify = `// Node.js: validar a assinatura (X-F5-Signature: t=<unix>,v1=<hex>)
+  const verify = `// Node.js: validar a assinatura (padrão Standard Webhooks)
 import { createHmac, timingSafeEqual } from 'node:crypto';
-function valid(rawBody, header, secret) {
-  const t = /t=(\\d+)/.exec(header)?.[1], v1 = /v1=([0-9a-f]+)/.exec(header)?.[1];
-  if (!t || !v1 || Math.abs(Date.now() / 1000 - Number(t)) > 300) return false;
-  const exp = createHmac('sha256', secret).update(t + '.' + rawBody).digest('hex');
-  return exp.length === v1.length && timingSafeEqual(Buffer.from(exp), Buffer.from(v1));
+function valid(rawBody, headers, secret) {
+  const id = headers['webhook-id'], ts = headers['webhook-timestamp'], sig = headers['webhook-signature'];
+  if (!id || !ts || !sig || Math.abs(Date.now() / 1000 - Number(ts)) > 300) return false;
+  const key = Buffer.from(secret.replace(/^whsec_/, ''), 'base64');
+  const exp = createHmac('sha256', key).update(id + '.' + ts + '.' + rawBody).digest('base64');
+  return sig.split(' ').some(part => {
+    const v = part.replace(/^v1,/, '');
+    return v.length === exp.length && timingSafeEqual(Buffer.from(v), Buffer.from(exp));
+  });
 }`;
+  const headersDoc = `content-type: application/json
+webhook-id: <delivery_id, único por evento>
+webhook-timestamp: <unix em SEGUNDOS>
+webhook-signature: v1,<base64(HMAC-SHA256(chave, "<id>.<timestamp>.<corpo>"))>`;
   const payload = `{
-  "event": "message.received",
+  "type": "message.received",
   "delivery_id": "uuid",
   "occurred_at": "2026-12-01T12:00:00Z",
   "agent": { "id": "uuid", "name": "Atendente" },
@@ -449,14 +457,17 @@ function valid(rawBody, header, secret) {
         </div>
         <span style={label}>O que o seu agente recebe (POST, JSON)</span>
         <pre style={block}>{payload}</pre>
-        <span style={label}>Como validar a assinatura</span>
+        <span style={label}>Cabeçalhos enviados</span>
+        <pre style={block}>{headersDoc}</pre>
+        <span style={label}>Como validar a assinatura (a chave é este segredo sem o "whsec_", decodificado de base64)</span>
         <div style={{ display: 'flex', gap: 8 }}>
           <pre style={{ ...block, flex: 1 }}>{verify}</pre>
           <button type="button" style={btn} onClick={() => copy(verify)}><Copy size={13} /></button>
         </div>
         <p style={{ ...muted, margin: 0 }}>
-          Responda 2xx em até 3 s. Há 1 nova tentativa em caso de erro, e o webhook pausa após 5 falhas seguidas. Entrega ao menos uma vez:
-          deduplique por delivery_id. Se o seu serviço ficar fora do ar, recupere o que perdeu com a ferramenta list_leads (unread_only).
+          Responda 2xx (202 aceito, 200 duplicado) em até 3 s. Só erro temporário (5xx, 429, falha de rede) tem 1 nova tentativa, com o mesmo webhook-id;
+          4xx como 401 não é repetido. O webhook pausa após 5 falhas seguidas. Entrega ao menos uma vez: deduplique por webhook-id.
+          Se o seu serviço ficar fora do ar, recupere o que perdeu com a ferramenta list_leads (unread_only).
         </p>
         <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
           <button type="button" className="adm-btn-primary" style={btnPrimary} onClick={onClose}>Já copiei, fechar</button>
