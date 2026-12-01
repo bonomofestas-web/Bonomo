@@ -38,9 +38,9 @@ export function MonthView({
           </div>
         ))}
       </div>
-      <div className="grid min-h-0 flex-1 grid-rows-[repeat(6,minmax(104px,1fr))] overflow-auto bg-surface" style={{ scrollbarGutter: 'stable' }}>
+      <div className="grid min-h-0 flex-1 grid-rows-[repeat(6,minmax(120px,1fr))] overflow-auto bg-surface" style={{ scrollbarGutter: 'stable' }}>
         {weeks.map((week, wi) => (
-          <div key={wi} className="grid grid-cols-7">
+          <div key={wi} className="grid min-h-0 grid-cols-7 grid-rows-[minmax(0,1fr)]">
             {week.map((day) => {
               const key = format(day, "yyyy-MM-dd");
               const dayItems = items.filter((i) => occursOn(i.ev, day)).sort((a, b) => Number(b.ev.allDay) - Number(a.ev.allDay) || a.ev.start.getTime() - b.ev.start.getTime());
@@ -54,7 +54,7 @@ export function MonthView({
                   data-cal-day={key}
                   data-testid="cal-day"
                   onClick={() => editable && onDraft(key)}
-                  className={cn("group/day relative flex min-w-0 flex-col gap-1 border-r border-b border-line p-1.5", !inMonth && "bg-surface-2/50", editable && "cursor-cell")}
+                  className={cn("group/day relative flex min-h-0 min-w-0 flex-col overflow-hidden gap-1 border-r border-b border-line p-1.5", !inMonth && "bg-surface-2/50", editable && "cursor-cell")}
                 >
                   <div className="flex items-center justify-between">
                     <span
