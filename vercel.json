@@ -29,6 +29,10 @@
       "destination": "/api/hub?__fn=platform"
     },
     {
+      "source": "/api/mcp",
+      "destination": "/api/hub?__fn=mcp"
+    },
+    {
       "source": "/api/(.*)",
       "destination": "/api/$1"
     },

@@ -1,0 +1,281 @@
+import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'crypto';
+import { ALL_SCOPES, hashKey, isUuid } from './mcp-scope.js';
+
+/**
+ * /api/mcp?action=admin — gestão dos agentes de IA pela tela de Equipe (login do usuário, só Gerência/Master/Diretoria).
+ * - A chave do F5 (f5_sk_...) é devolvida UMA única vez, na criação. O banco guarda só o hash.
+ * - A chave de IA do cliente é cifrada aqui (AES-256-GCM, AI_KEYS_ENCRYPTION_KEY) e nunca volta ao navegador (só os 4 últimos).
+ * - Tudo escopado pelo Master de quem chama.
+ */
+
+const SUPABASE_URL = process.env.VITE_SUPABASE_URL || '';
+const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+const MANAGER_ROLES = ['master', 'diretor', 'admin', 'gerencia'];
+const AREAS = ['comercial', 'pos_venda'] as const;
+const PROVIDERS = ['anthropic', 'openai', 'google'] as const;
+
+const send = (res: VercelResponse, status: number, body: unknown) => {
+  res.statusCode = status;
+  res.setHeader('Content-Type', 'application/json');
+  res.setHeader('Cache-Control', 'no-store');
+  res.end(JSON.stringify(body));
+};
+
+let client: SupabaseClient | null = null;
+const db = (): SupabaseClient => {
+  if (!client) client = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+  return client;
+};
+
+/* ───────────── Criptografia da chave de IA (mesmo formato de opentask-drive) ───────────── */
+function encKey(): Buffer {
+  const raw = process.env.AI_KEYS_ENCRYPTION_KEY || '';
+  if (!raw) throw new Error('AI_KEYS_ENCRYPTION_KEY não configurada no servidor (32 bytes em hexadecimal ou base64).');
+  const buf = /^[0-9a-fA-F]{64}$/.test(raw) ? Buffer.from(raw, 'hex') : Buffer.from(raw, 'base64');
+  if (buf.length !== 32) throw new Error('AI_KEYS_ENCRYPTION_KEY precisa ter 32 bytes.');
+  return buf;
+}
+function encryptSecret(plain: string): string {
+  const iv = randomBytes(12);
+  const c = createCipheriv('aes-256-gcm', encKey(), iv);
+  const data = Buffer.concat([c.update(plain, 'utf8'), c.final()]);
+  return ['v1', iv.toString('base64url'), c.getAuthTag().toString('base64url'), data.toString('base64url')].join('.');
+}
+export function decryptSecret(token: string): string {
+  const [v, iv, tag, data] = token.split('.');
+  if (v !== 'v1' || !iv || !tag || !data) throw new Error('Segredo em formato inválido');
+  const d = createDecipheriv('aes-256-gcm', encKey(), Buffer.from(iv, 'base64url'));
+  d.setAuthTag(Buffer.from(tag, 'base64url'));
+  return Buffer.concat([d.update(Buffer.from(data, 'base64url')), d.final()]).toString('utf8');
+}
+
+/* ───────────── Quem chama ───────────── */
+async function resolveCaller(req: VercelRequest): Promise<{ id: string; name: string; masterId: string } | null> {
+  const header = String(req.headers.authorization || '');
+  const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+  if (!token || token.startsWith('f5_sk_')) return null;
+  const { data: auth } = await db().auth.getUser(token);
+  const user = auth?.user;
+  if (!user) return null;
+  const email = (user.email || '').trim().toLowerCase();
+  const { data: rows } = await db().from('collaborators')
+    .select('id, name, role, master_id, is_dev, active, is_agent')
+    .or(`id.eq.${user.id}${email ? `,email.eq.${email}` : ''}`)
+    .limit(5);
+  const me = (rows || []).find((r: any) => !r.is_agent && r.active !== false && (MANAGER_ROLES.includes(String(r.role)) || r.is_dev));
+  if (!me) return null;
+  const masterId = me.master_id || me.id;
+  if (!isUuid(masterId)) return null;
+  return { id: me.id, name: me.name, masterId };
+}
+
+async function loadFunnel(masterId: string, funnelId: string) {
+  if (!isUuid(funnelId)) return null;
+  const { data } = await db().from('commercial_funnels')
+    .select('id, name, venue_id, is_post_sale, allowed_collaborator_ids')
+    .eq('id', funnelId).eq('master_id', masterId).maybeSingle();
+  return data;
+}
+
+async function loadAgent(masterId: string, agentId: string) {
+  if (!isUuid(agentId)) return null;
+  const { data } = await db().from('collaborators')
+    .select('id, name, role, agent_funnel_id, agent_config, active')
+    .eq('id', agentId).eq('master_id', masterId).eq('is_agent', true).maybeSingle();
+  return data;
+}
+
+/** Mantém o agente em exatamente 1 funil: sai de todos os allowed_collaborator_ids da conta e entra só no novo. */
+async function syncFunnelMembership(masterId: string, agentId: string, funnelId: string) {
+  const { data: funnels } = await db().from('commercial_funnels').select('id, allowed_collaborator_ids')
+    .eq('master_id', masterId).contains('allowed_collaborator_ids', [agentId]);
+  for (const f of funnels || []) {
+    if (f.id === funnelId) continue;
+    await db().from('commercial_funnels')
+      .update({ allowed_collaborator_ids: (f.allowed_collaborator_ids || []).filter((id: string) => id !== agentId) })
+      .eq('id', f.id).eq('master_id', masterId);
+  }
+  const target = await loadFunnel(masterId, funnelId);
+  if (target && !(target.allowed_collaborator_ids || []).includes(agentId)) {
+    await db().from('commercial_funnels')
+      .update({ allowed_collaborator_ids: [...(target.allowed_collaborator_ids || []), agentId] })
+      .eq('id', funnelId).eq('master_id', masterId);
+  }
+}
+
+const cleanConfig = (b: any, prev: any = {}) => ({
+  ...prev,
+  ...(b.instructions !== undefined ? { instructions: String(b.instructions || '').slice(0, 8000) } : {}),
+  ...(b.maxMessagesPerHour !== undefined ? { max_messages_per_hour: Math.min(Math.max(Number(b.maxMessagesPerHour) || 30, 1), 500) } : {}),
+});
+
+export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'POST') return send(res, 405, { error: 'Use POST.' });
+  if (!SUPABASE_URL || !SERVICE_KEY) return send(res, 500, { error: 'Servidor sem configuração do banco.' });
+  const caller = await resolveCaller(req);
+  if (!caller) return send(res, 403, { error: 'Somente Gerência, Diretoria ou Master gerenciam agentes de IA.' });
+  const m = caller.masterId;
+  const b: any = (typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body) || {};
+
+  try {
+    switch (String(b.op || '')) {
+      case 'list': {
+        const { data: agents } = await db().from('collaborators')
+          .select('id, name, role, active, agent_funnel_id, agent_config, created_at')
+          .eq('master_id', m).eq('is_agent', true).order('created_at', { ascending: true });
+        const ids = (agents || []).map((a: any) => a.id);
+        const [{ data: keys }, { data: creds }] = ids.length ? await Promise.all([
+          db().from('collaborator_api_keys').select('id, collaborator_id, name, key_prefix, scopes, created_at, last_used_at, revoked_at')
+            .eq('master_id', m).in('collaborator_id', ids).order('created_at', { ascending: false }),
+          db().from('agent_ai_credentials').select('id, collaborator_id, provider, model, key_last4, created_at')
+            .eq('master_id', m).in('collaborator_id', ids).is('revoked_at', null),
+        ]) : [{ data: [] }, { data: [] }] as any;
+        return send(res, 200, {
+          scopes: ALL_SCOPES,
+          agents: (agents || []).map((a: any) => ({
+            ...a,
+            keys: (keys || []).filter((k: any) => k.collaborator_id === a.id),
+            aiCredential: (creds || []).find((c: any) => c.collaborator_id === a.id) || null,
+          })),
+        });
+      }
+
+      case 'create_agent': {
+        const name = String(b.name || '').trim().slice(0, 80);
+        const area = String(b.area || '');
+        if (!name) return send(res, 400, { error: 'Informe o nome do agente.' });
+        if (!AREAS.includes(area as any)) return send(res, 400, { error: 'Área deve ser Comercial ou Pós-venda.' });
+        const funnel = await loadFunnel(m, b.funnelId);
+        if (!funnel) return send(res, 400, { error: 'Funil não encontrado nesta conta.' });
+        if ((area === 'pos_venda') !== Boolean(funnel.is_post_sale)) return send(res, 400, { error: 'O funil escolhido não é da área do agente.' });
+        const id = randomUUID();
+        const { error } = await db().from('collaborators').insert({
+          id,
+          email: `agente-${id}@agentes.f5system.local`,
+          name,
+          role: area,
+          master_id: m,
+          venue_id: funnel.venue_id || null,
+          venue_ids: funnel.venue_id ? [funnel.venue_id] : [],
+          active: true,
+          is_first_access: false,
+          is_agent: true,
+          agent_funnel_id: funnel.id,
+          agent_config: cleanConfig(b),
+          permissions: [`dept:${area}`, `sector:${area}`],
+          department: area,
+        });
+        if (error) return send(res, 400, { error: `Não foi possível criar o agente: ${error.message}` });
+        await syncFunnelMembership(m, id, funnel.id);
+        return send(res, 200, { id });
+      }
+
+      case 'update_agent': {
+        const agent = await loadAgent(m, b.agentId);
+        if (!agent) return send(res, 404, { error: 'Agente não encontrado.' });
+        const patch: Record<string, unknown> = { agent_config: cleanConfig(b, agent.agent_config || {}), updated_at: new Date().toISOString() };
+        if (b.name !== undefined && String(b.name).trim()) patch.name = String(b.name).trim().slice(0, 80);
+        if (b.active !== undefined) patch.active = Boolean(b.active);
+        if (b.funnelId !== undefined && b.funnelId !== agent.agent_funnel_id) {
+          const funnel = await loadFunnel(m, b.funnelId);
+          if (!funnel) return send(res, 400, { error: 'Funil não encontrado nesta conta.' });
+          if ((agent.role === 'pos_venda') !== Boolean(funnel.is_post_sale)) return send(res, 400, { error: 'O funil escolhido não é da área do agente.' });
+          patch.agent_funnel_id = funnel.id;
+          patch.venue_id = funnel.venue_id || null;
+          patch.venue_ids = funnel.venue_id ? [funnel.venue_id] : [];
+        }
+        const { error } = await db().from('collaborators').update(patch).eq('id', agent.id).eq('master_id', m).eq('is_agent', true);
+        if (error) return send(res, 400, { error: error.message });
+        if (patch.agent_funnel_id) await syncFunnelMembership(m, agent.id, String(patch.agent_funnel_id));
+        return send(res, 200, { ok: true });
+      }
+
+      case 'create_key': {
+        const agent = await loadAgent(m, b.agentId);
+        if (!agent) return send(res, 404, { error: 'Agente não encontrado.' });
+        const scopes = (Array.isArray(b.scopes) ? b.scopes : []).filter((s: string) => (ALL_SCOPES as readonly string[]).includes(s));
+        if (scopes.length === 0) return send(res, 400, { error: 'Escolha ao menos uma permissão.' });
+        const raw = `f5_sk_${randomBytes(32).toString('base64url')}`;
+        const { data, error } = await db().from('collaborator_api_keys').insert({
+          master_id: m,
+          collaborator_id: agent.id,
+          name: String(b.name || 'Chave').trim().slice(0, 60) || 'Chave',
+          key_prefix: raw.slice(0, 12),
+          key_hash: hashKey(raw),
+          scopes,
+          created_by: caller.id,
+          expires_at: b.expiresAt && !Number.isNaN(Date.parse(b.expiresAt)) ? new Date(b.expiresAt).toISOString() : null,
+        }).select('id').single();
+        if (error) return send(res, 400, { error: error.message });
+        // Única vez em que a chave em claro sai do servidor
+        return send(res, 200, { id: data.id, key: raw });
+      }
+
+      case 'revoke_key': {
+        if (!isUuid(b.keyId)) return send(res, 400, { error: 'Chave inválida.' });
+        const { error } = await db().from('collaborator_api_keys').update({ revoked_at: new Date().toISOString() })
+          .eq('id', b.keyId).eq('master_id', m).is('revoked_at', null);
+        if (error) return send(res, 400, { error: error.message });
+        return send(res, 200, { ok: true });
+      }
+
+      case 'save_ai_credential': {
+        const agent = await loadAgent(m, b.agentId);
+        if (!agent) return send(res, 404, { error: 'Agente não encontrado.' });
+        const provider = String(b.provider || '');
+        const apiKey = String(b.apiKey || '').trim();
+        if (!PROVIDERS.includes(provider as any)) return send(res, 400, { error: 'Provedor inválido.' });
+        if (apiKey.length < 20 || apiKey.length > 400) return send(res, 400, { error: 'Chave de IA inválida.' });
+        const ciphertext = encryptSecret(apiKey);
+        await db().from('agent_ai_credentials').update({ revoked_at: new Date().toISOString() })
+          .eq('master_id', m).eq('collaborator_id', agent.id).is('revoked_at', null);
+        const { error } = await db().from('agent_ai_credentials').insert({
+          master_id: m, collaborator_id: agent.id, provider, model: String(b.model || '').slice(0, 80) || null,
+          key_ciphertext: ciphertext, key_last4: apiKey.slice(-4), created_by: caller.id,
+        });
+        if (error) return send(res, 400, { error: error.message });
+        return send(res, 200, { ok: true, key_last4: apiKey.slice(-4) });
+      }
+
+      case 'revoke_ai_credential': {
+        const agent = await loadAgent(m, b.agentId);
+        if (!agent) return send(res, 404, { error: 'Agente não encontrado.' });
+        await db().from('agent_ai_credentials').update({ revoked_at: new Date().toISOString() })
+          .eq('master_id', m).eq('collaborator_id', agent.id).is('revoked_at', null);
+        return send(res, 200, { ok: true });
+      }
+
+      case 'test_ai_credential': {
+        const agent = await loadAgent(m, b.agentId);
+        if (!agent) return send(res, 404, { error: 'Agente não encontrado.' });
+        const { data: cred } = await db().from('agent_ai_credentials').select('provider, key_ciphertext')
+          .eq('master_id', m).eq('collaborator_id', agent.id).is('revoked_at', null).maybeSingle();
+        if (!cred) return send(res, 404, { error: 'Nenhuma chave de IA cadastrada.' });
+        const key = decryptSecret(cred.key_ciphertext);
+        // Chamada mínima e sem custo de geração: lista de modelos do provedor
+        const probe = cred.provider === 'anthropic'
+          ? await fetch('https://api.anthropic.com/v1/models?limit=1', { headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' } })
+          : cred.provider === 'openai'
+            ? await fetch('https://api.openai.com/v1/models', { headers: { Authorization: `Bearer ${key}` } })
+            : await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', { headers: { 'x-goog-api-key': key } });
+        return send(res, 200, { ok: probe.ok, status: probe.status });
+      }
+
+      case 'audit': {
+        const agent = await loadAgent(m, b.agentId);
+        if (!agent) return send(res, 404, { error: 'Agente não encontrado.' });
+        const { data } = await db().from('agent_audit_log').select('tool, result_status, error, lead_id, created_at')
+          .eq('master_id', m).eq('collaborator_id', agent.id).order('created_at', { ascending: false }).limit(100);
+        return send(res, 200, { items: data || [] });
+      }
+
+      default:
+        return send(res, 400, { error: 'Operação desconhecida.' });
+    }
+  } catch (err: any) {
+    // Nunca devolve detalhes de segredo
+    return send(res, 500, { error: String(err?.message || 'Erro interno.').slice(0, 200) });
+  }
+}

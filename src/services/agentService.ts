@@ -1,0 +1,72 @@
+import { supabase } from '../lib/supabase';
+
+/**
+ * Agentes de IA (colaboradores is_agent). Toda gestão passa por /api/mcp?action=admin (servidor, service role),
+ * porque as tabelas de chaves e credenciais não têm acesso pelo navegador.
+ * A chave do F5 só é devolvida em createKey (uma única vez). A chave de IA do cliente nunca volta: só os 4 últimos.
+ */
+
+export type AgentArea = 'comercial' | 'pos_venda';
+export type AiProvider = 'anthropic' | 'openai' | 'google';
+
+export interface AgentApiKey {
+  id: string;
+  name: string;
+  key_prefix: string;
+  scopes: string[];
+  created_at: string;
+  last_used_at: string | null;
+  revoked_at: string | null;
+}
+
+export interface AiAgent {
+  id: string;
+  name: string;
+  role: AgentArea;
+  active: boolean;
+  agent_funnel_id: string | null;
+  agent_config: { instructions?: string; max_messages_per_hour?: number };
+  created_at: string;
+  keys: AgentApiKey[];
+  aiCredential: { id: string; provider: AiProvider; model: string | null; key_last4: string; created_at: string } | null;
+}
+
+export interface AgentAuditItem { tool: string; result_status: string; error: string | null; lead_id: string | null; created_at: string }
+
+async function call<T>(op: string, payload: Record<string, unknown> = {}): Promise<T> {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error('Sessão expirada. Entre novamente.');
+  const res = await fetch('/api/mcp?action=admin', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', authorization: `Bearer ${token}` },
+    body: JSON.stringify({ op, ...payload }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body?.error || `Falha (HTTP ${res.status}).`);
+  return body as T;
+}
+
+export const SCOPE_LABELS: Record<string, string> = {
+  'leads:read': 'Ver leads do funil',
+  'leads:write': 'Preencher dados e mover etapa',
+  'activities:write': 'Registrar notas no histórico',
+  'tasks:write': 'Criar tarefas',
+  'whatsapp:read': 'Ler conversas de WhatsApp',
+  'whatsapp:send': 'Enviar mensagens de WhatsApp (real)',
+};
+
+export const agentService = {
+  list: () => call<{ scopes: string[]; agents: AiAgent[] }>('list'),
+  create: (p: { name: string; area: AgentArea; funnelId: string; instructions?: string; maxMessagesPerHour?: number }) =>
+    call<{ id: string }>('create_agent', p),
+  update: (p: { agentId: string; name?: string; funnelId?: string; instructions?: string; maxMessagesPerHour?: number; active?: boolean }) =>
+    call<{ ok: true }>('update_agent', p),
+  createKey: (p: { agentId: string; name: string; scopes: string[] }) => call<{ id: string; key: string }>('create_key', p),
+  revokeKey: (keyId: string) => call<{ ok: true }>('revoke_key', { keyId }),
+  saveAiCredential: (p: { agentId: string; provider: AiProvider; model?: string; apiKey: string }) =>
+    call<{ ok: true; key_last4: string }>('save_ai_credential', p),
+  revokeAiCredential: (agentId: string) => call<{ ok: true }>('revoke_ai_credential', { agentId }),
+  testAiCredential: (agentId: string) => call<{ ok: boolean; status: number }>('test_ai_credential', { agentId }),
+  audit: (agentId: string) => call<{ items: AgentAuditItem[] }>('audit', { agentId }),
+};

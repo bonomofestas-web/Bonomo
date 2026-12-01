@@ -90,6 +90,29 @@ function r2DevUploadPlugin() {
         });
       });
 
+      // 0a2. Endpoint /api/mcp (agentes de IA via MCP + gestão ?action=admin) em desenvolvimento: mesmo handler de api/_handlers/mcp.ts
+      server.middlewares.use('/api/mcp', async (req: any, res: any) => {
+        const env = loadEnv('development', process.cwd(), '');
+        for (const k of ['VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'UAZAPI_SERVER_URL', 'VITE_UAZAPI_SERVER_URL', 'AI_KEYS_ENCRYPTION_KEY']) {
+          if (env[k]) process.env[k] = env[k];
+        }
+        let raw = '';
+        req.on('data', (chunk: any) => { raw += chunk; });
+        req.on('end', async () => {
+          try {
+            let body: any = undefined;
+            if (raw) { try { body = JSON.parse(raw); } catch { body = raw; } }
+            const query = Object.fromEntries(new URL(req.originalUrl || req.url, 'http://localhost').searchParams);
+            const mod = await server.ssrLoadModule('/api/_handlers/mcp.ts');
+            await mod.default({ method: req.method, body, query, headers: req.headers, socket: req.socket }, res);
+          } catch (err: any) {
+            res.statusCode = 500;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ error: err?.message || 'Erro no MCP.' }));
+          }
+        });
+      });
+
       // 0b. Endpoint /api/survey (pesquisas publicas) em desenvolvimento: mesmo handler serverless de api/survey.ts
       server.middlewares.use('/api/survey', async (req: any, res: any) => {
         const env = loadEnv('development', process.cwd(), '');

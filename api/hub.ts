@@ -5,6 +5,7 @@ import opentaskDrive from './_handlers/opentask-drive.js';
 import whatsappReplay from './_handlers/whatsapp-replay.js';
 import r2Cleanup from './_handlers/r2-cleanup.js';
 import platform from './_handlers/platform.js';
+import mcp from './_handlers/mcp.js';
 
 /**
  * Uma função serverless para várias rotas: o plano Hobby da Vercel aceita no máximo 12 funções por deploy.
@@ -18,6 +19,7 @@ const ROUTES: Record<string, (req: VercelRequest, res: VercelResponse) => unknow
   'whatsapp-replay': whatsappReplay,
   'r2-cleanup': r2Cleanup,
   platform,
+  mcp,
 };
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {

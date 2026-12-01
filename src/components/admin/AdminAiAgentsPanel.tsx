@@ -1,0 +1,353 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Bot, KeyRound, Copy, Plus, X, ChevronDown, ChevronRight, ShieldCheck, Activity, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
+import { Select, Checkbox, Switch } from '../ui';
+import { useAdminState } from '../../context/AdminStateContext';
+import { agentService, SCOPE_LABELS, type AiAgent, type AgentArea, type AiProvider, type AgentAuditItem } from '../../services/agentService';
+
+/**
+ * Agentes de IA na tela de Equipe (só Gerência/Diretoria/Master).
+ * Cada agente: 1 área (Comercial OU Pós-venda) e exatamente 1 funil. Acesso externo por chave do F5 via MCP (/api/mcp).
+ * A chave do F5 aparece uma única vez, no modal logo após gerar. A chave de IA do cliente é enviada ao servidor e
+ * nunca volta (só os 4 últimos dígitos).
+ */
+
+const AREA_LABEL: Record<AgentArea, string> = { comercial: 'Comercial', pos_venda: 'Pós-venda' };
+const PROVIDER_LABEL: Record<AiProvider, string> = { anthropic: 'Anthropic (Claude)', openai: 'OpenAI', google: 'Google (Gemini)' };
+const DEFAULT_SCOPES = ['leads:read', 'leads:write', 'activities:write', 'tasks:write', 'whatsapp:read'];
+
+const card: React.CSSProperties = { background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 14, padding: 16 };
+const input: React.CSSProperties = {
+  width: '100%', boxSizing: 'border-box', padding: '8px 12px', borderRadius: 8, border: '1px solid var(--adm-border)',
+  background: 'var(--adm-bg-card)', color: 'var(--adm-text-title)', fontSize: '0.82rem', outline: 'none', fontFamily: 'inherit',
+};
+const label: React.CSSProperties = { fontSize: '0.72rem', fontWeight: 700, color: 'var(--adm-text-muted)', marginBottom: 4, display: 'block' };
+const btn: React.CSSProperties = {
+  height: 32, padding: '0 12px', borderRadius: 8, fontWeight: 700, fontSize: '0.76rem', display: 'inline-flex', alignItems: 'center', gap: 6,
+  background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', color: 'var(--adm-text-title)', cursor: 'pointer', whiteSpace: 'nowrap',
+};
+const muted: React.CSSProperties = { fontSize: '0.74rem', color: 'var(--adm-text-muted)' };
+const fmt = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : 'nunca');
+
+export const AdminAiAgentsPanel: React.FC = () => {
+  const { funnels, venues } = useAdminState();
+  const [agents, setAgents] = useState<AiAgent[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [form, setForm] = useState({ name: '', area: 'comercial' as AgentArea, funnelId: '', instructions: '', maxMessagesPerHour: 30 });
+  const [revealedKey, setRevealedKey] = useState<string | null>(null);
+
+  const mcpUrl = `${window.location.origin}/api/mcp`;
+
+  const reload = useCallback(async () => {
+    try {
+      const r = await agentService.list();
+      setAgents(r.agents);
+    } catch (e: any) {
+      toast.error(e.message || 'Falha ao carregar agentes.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+  useEffect(() => { void reload(); }, [reload]);
+
+  const venueName = useCallback((id?: string) => venues.find(v => v.id === id)?.name || '', [venues]);
+  const funnelsFor = useCallback((area: AgentArea) =>
+    funnels.filter(f => Boolean(f.isPostSale) === (area === 'pos_venda')), [funnels]);
+  const funnelLabel = useCallback((id?: string | null) => {
+    const f = funnels.find(x => x.id === id);
+    if (!f) return 'Funil indisponível';
+    const v = venueName(f.venueId);
+    return v ? `${f.name} · ${v}` : f.name;
+  }, [funnels, venueName]);
+
+  const createAgent = async () => {
+    if (!form.name.trim() || !form.funnelId) { toast.warning('Informe nome e funil.'); return; }
+    setBusy(true);
+    try {
+      const r = await agentService.create({ ...form, name: form.name.trim() });
+      toast.success('Agente criado.');
+      setCreating(false);
+      setForm({ name: '', area: 'comercial', funnelId: '', instructions: '', maxMessagesPerHour: 30 });
+      await reload();
+      setOpenId(r.id);
+    } catch (e: any) {
+      toast.error(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+        <div>
+          <h2 style={{ margin: 0, fontSize: '1rem', fontWeight: 800, color: 'var(--adm-text-title)', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Bot size={18} /> Agentes de IA
+          </h2>
+          <p style={{ ...muted, margin: '2px 0 0' }}>Colaboradores de IA com 1 funil e permissões próprias. Conectam por MCP com uma chave do F5.</p>
+        </div>
+        <button type="button" className="adm-btn-primary" style={{ ...btn, border: 'none' }} onClick={() => setCreating(v => !v)}>
+          {creating ? <X size={14} /> : <Plus size={14} />} {creating ? 'Cancelar' : 'Novo agente de IA'}
+        </button>
+      </div>
+
+      {creating && (
+        <div style={{ ...card, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+          <div>
+            <span style={label}>Nome</span>
+            <input style={input} value={form.name} maxLength={80} placeholder="Ex.: Atendente Ana (IA)" onChange={e => setForm(f => ({ ...f, name: e.target.value }))} />
+          </div>
+          <div>
+            <span style={label}>Área (só uma)</span>
+            <Select value={form.area} style={input} onChange={e => setForm(f => ({ ...f, area: e.target.value as AgentArea, funnelId: '' }))}>
+              <option value="comercial">Comercial</option>
+              <option value="pos_venda">Pós-venda</option>
+            </Select>
+          </div>
+          <div>
+            <span style={label}>Funil (exatamente 1)</span>
+            <Select value={form.funnelId} placeholder="Escolha o funil" style={input} onChange={e => setForm(f => ({ ...f, funnelId: e.target.value }))}>
+              {funnelsFor(form.area).map(f => <option key={f.id} value={f.id}>{funnelLabel(f.id)}</option>)}
+            </Select>
+          </div>
+          <div>
+            <span style={label}>Máx. mensagens WhatsApp por hora</span>
+            <input style={input} type="number" min={1} max={500} value={form.maxMessagesPerHour} onChange={e => setForm(f => ({ ...f, maxMessagesPerHour: Number(e.target.value) }))} />
+          </div>
+          <div style={{ gridColumn: '1 / -1' }}>
+            <span style={label}>Instruções da empresa para o agente</span>
+            <textarea style={{ ...input, minHeight: 80, resize: 'vertical' }} maxLength={8000} value={form.instructions}
+              placeholder="Tom de voz, o que pode prometer, quando passar para um humano..."
+              onChange={e => setForm(f => ({ ...f, instructions: e.target.value }))} />
+          </div>
+          <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'flex-end' }}>
+            <button type="button" className="adm-btn-primary" style={{ ...btn, border: 'none' }} disabled={busy} onClick={createAgent}>
+              <Bot size={14} /> Criar agente
+            </button>
+          </div>
+        </div>
+      )}
+
+      {loading ? (
+        <p style={muted}>Carregando agentes...</p>
+      ) : agents.length === 0 ? (
+        !creating && <p style={muted}>Nenhum agente de IA ainda.</p>
+      ) : (
+        agents.map(a => (
+          <AgentCard
+            key={a.id}
+            agent={a}
+            open={openId === a.id}
+            onToggle={() => setOpenId(id => (id === a.id ? null : a.id))}
+            funnelOptions={funnelsFor(a.role)}
+            funnelLabel={funnelLabel}
+            onChanged={reload}
+            onKeyCreated={setRevealedKey}
+          />
+        ))
+      )}
+
+      {revealedKey && <KeyRevealModal apiKey={revealedKey} mcpUrl={mcpUrl} onClose={() => setRevealedKey(null)} />}
+    </div>
+  );
+};
+
+const AgentCard: React.FC<{
+  agent: AiAgent;
+  open: boolean;
+  onToggle: () => void;
+  funnelOptions: Array<{ id: string }>;
+  funnelLabel: (id?: string | null) => string;
+  onChanged: () => Promise<void>;
+  onKeyCreated: (key: string) => void;
+}> = ({ agent, open, onToggle, funnelOptions, funnelLabel, onChanged, onKeyCreated }) => {
+  const [edit, setEdit] = useState({ funnelId: agent.agent_funnel_id || '', instructions: agent.agent_config.instructions || '', max: agent.agent_config.max_messages_per_hour || 30 });
+  const [scopes, setScopes] = useState<string[]>(DEFAULT_SCOPES);
+  const [keyName, setKeyName] = useState('');
+  const [cred, setCred] = useState({ provider: 'anthropic' as AiProvider, model: '', apiKey: '' });
+  const [audit, setAudit] = useState<AgentAuditItem[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const activeKeys = useMemo(() => agent.keys.filter(k => !k.revoked_at), [agent.keys]);
+
+  const run = async (fn: () => Promise<unknown>, ok?: string) => {
+    setBusy(true);
+    try { await fn(); if (ok) toast.success(ok); await onChanged(); } catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
+  };
+
+  return (
+    <div style={card}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }} onClick={onToggle}>
+        {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+        <div style={{ width: 32, height: 32, borderRadius: 10, display: 'grid', placeItems: 'center', background: 'var(--adm-bg-hover, rgba(127,127,127,0.12))' }}><Bot size={16} /></div>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontWeight: 800, fontSize: '0.86rem', color: 'var(--adm-text-title)', display: 'flex', alignItems: 'center', gap: 8 }}>
+            {agent.name}
+            <span style={{ fontSize: '0.64rem', fontWeight: 800, padding: '2px 6px', borderRadius: 6, border: '1px solid var(--adm-border)' }}>IA</span>
+            <span style={{ fontSize: '0.64rem', fontWeight: 700, padding: '2px 6px', borderRadius: 6, border: '1px solid var(--adm-border)' }}>{AREA_LABEL[agent.role]}</span>
+          </div>
+          <div style={muted}>{funnelLabel(agent.agent_funnel_id)} · {activeKeys.length} chave(s) ativa(s)</div>
+        </div>
+        <div onClick={e => e.stopPropagation()} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <span style={muted}>{agent.active ? 'Ativo' : 'Pausado'}</span>
+          <Switch checked={agent.active} disabled={busy} onChange={e => run(() => agentService.update({ agentId: agent.id, active: e.target.checked }))} />
+        </div>
+      </div>
+
+      {open && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16, marginTop: 14 }}>
+          {/* Configuração */}
+          <section style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+            <div>
+              <span style={label}>Funil ({AREA_LABEL[agent.role]})</span>
+              <Select value={edit.funnelId} style={input} onChange={e => setEdit(s => ({ ...s, funnelId: e.target.value }))}>
+                {funnelOptions.map(f => <option key={f.id} value={f.id}>{funnelLabel(f.id)}</option>)}
+              </Select>
+            </div>
+            <div>
+              <span style={label}>Máx. mensagens WhatsApp por hora</span>
+              <input style={input} type="number" min={1} max={500} value={edit.max} onChange={e => setEdit(s => ({ ...s, max: Number(e.target.value) }))} />
+            </div>
+            <div style={{ gridColumn: '1 / -1' }}>
+              <span style={label}>Instruções da empresa</span>
+              <textarea style={{ ...input, minHeight: 70, resize: 'vertical' }} maxLength={8000} value={edit.instructions} onChange={e => setEdit(s => ({ ...s, instructions: e.target.value }))} />
+            </div>
+            <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'flex-end' }}>
+              <button type="button" style={btn} disabled={busy}
+                onClick={() => run(() => agentService.update({ agentId: agent.id, funnelId: edit.funnelId, instructions: edit.instructions, maxMessagesPerHour: edit.max }), 'Agente atualizado.')}>
+                Salvar configuração
+              </button>
+            </div>
+          </section>
+
+          {/* Chaves do F5 */}
+          <section>
+            <div style={{ fontWeight: 800, fontSize: '0.8rem', color: 'var(--adm-text-title)', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+              <KeyRound size={14} /> Chaves de API do F5 (MCP)
+            </div>
+            {agent.keys.length === 0 && <p style={muted}>Nenhuma chave gerada.</p>}
+            {agent.keys.map(k => (
+              <div key={k.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0', borderBottom: '1px solid var(--adm-border)', opacity: k.revoked_at ? 0.5 : 1 }}>
+                <code style={{ fontSize: '0.76rem' }}>{k.key_prefix}...</code>
+                <span style={{ ...muted, flex: 1 }}>{k.name} · último uso: {fmt(k.last_used_at)} · {k.scopes.length} permissões</span>
+                {k.revoked_at ? <span style={muted}>Revogada</span> : (
+                  <button type="button" style={btn} disabled={busy} onClick={() => run(() => agentService.revokeKey(k.id), 'Chave revogada.')}>
+                    <Trash2 size={13} /> Revogar
+                  </button>
+                )}
+              </div>
+            ))}
+            <div style={{ marginTop: 10, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 6 }}>
+              {Object.entries(SCOPE_LABELS).map(([s, l]) => (
+                <Checkbox key={s} size={14} checked={scopes.includes(s)} label={<span style={{ fontSize: '0.76rem' }}>{l}</span>}
+                  onChange={e => setScopes(prev => (e.target.checked ? [...prev, s] : prev.filter(x => x !== s)))} />
+              ))}
+            </div>
+            <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+              <input style={{ ...input, maxWidth: 260 }} placeholder="Nome da chave (ex.: OpenBot)" maxLength={60} value={keyName} onChange={e => setKeyName(e.target.value)} />
+              <button type="button" className="adm-btn-primary" style={{ ...btn, border: 'none' }} disabled={busy || scopes.length === 0}
+                onClick={() => run(async () => {
+                  const r = await agentService.createKey({ agentId: agent.id, name: keyName || 'Chave', scopes });
+                  setKeyName('');
+                  onKeyCreated(r.key);
+                })}>
+                <KeyRound size={13} /> Gerar chave
+              </button>
+            </div>
+          </section>
+
+          {/* Chave de IA do cliente */}
+          <section>
+            <div style={{ fontWeight: 800, fontSize: '0.8rem', color: 'var(--adm-text-title)', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+              <ShieldCheck size={14} /> Chave da IA (guardada criptografada)
+            </div>
+            {agent.aiCredential ? (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <span style={muted}>{PROVIDER_LABEL[agent.aiCredential.provider]} {agent.aiCredential.model ? `· ${agent.aiCredential.model}` : ''} · termina em {agent.aiCredential.key_last4}</span>
+                <button type="button" style={btn} disabled={busy} onClick={() => run(async () => {
+                  const r = await agentService.testAiCredential(agent.id);
+                  if (r.ok) toast.success('Chave válida no provedor.'); else toast.error(`O provedor recusou a chave (HTTP ${r.status}).`);
+                })}>Testar chave</button>
+                <button type="button" style={btn} disabled={busy} onClick={() => run(() => agentService.revokeAiCredential(agent.id), 'Chave de IA removida.')}>
+                  <Trash2 size={13} /> Remover
+                </button>
+              </div>
+            ) : <p style={muted}>Nenhuma chave de IA cadastrada. Opcional: usada quando o agente rodar dentro do F5.</p>}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 8, marginTop: 8 }}>
+              <Select value={cred.provider} style={input} onChange={e => setCred(c => ({ ...c, provider: e.target.value as AiProvider }))}>
+                {(Object.keys(PROVIDER_LABEL) as AiProvider[]).map(p => <option key={p} value={p}>{PROVIDER_LABEL[p]}</option>)}
+              </Select>
+              <input style={input} placeholder="Modelo (opcional)" value={cred.model} maxLength={80} onChange={e => setCred(c => ({ ...c, model: e.target.value }))} />
+              <input style={input} type="password" autoComplete="off" placeholder="Chave da API do provedor" value={cred.apiKey} onChange={e => setCred(c => ({ ...c, apiKey: e.target.value }))} />
+              <button type="button" style={btn} disabled={busy || cred.apiKey.trim().length < 20}
+                onClick={() => run(async () => {
+                  await agentService.saveAiCredential({ agentId: agent.id, provider: cred.provider, model: cred.model, apiKey: cred.apiKey.trim() });
+                  setCred(c => ({ ...c, apiKey: '' }));
+                }, 'Chave de IA salva criptografada.')}>
+                Salvar chave de IA
+              </button>
+            </div>
+          </section>
+
+          {/* Auditoria */}
+          <section>
+            <button type="button" style={btn} onClick={async () => {
+              if (audit) { setAudit(null); return; }
+              try { setAudit((await agentService.audit(agent.id)).items); } catch (e: any) { toast.error(e.message); }
+            }}>
+              <Activity size={13} /> {audit ? 'Ocultar atividade' : 'Ver atividade do agente'}
+            </button>
+            {audit && (
+              <div style={{ marginTop: 8, maxHeight: 260, overflowY: 'auto' }}>
+                {audit.length === 0 && <p style={muted}>Sem atividade.</p>}
+                {audit.map((i, idx) => (
+                  <div key={idx} style={{ ...muted, padding: '4px 0', borderBottom: '1px solid var(--adm-border)' }}>
+                    {fmt(i.created_at)} · <strong>{i.tool}</strong> · {i.result_status === 'ok' ? 'ok' : `${i.result_status}: ${i.error || ''}`}
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+    </div>
+  );
+};
+
+const KeyRevealModal: React.FC<{ apiKey: string; mcpUrl: string; onClose: () => void }> = ({ apiKey, mcpUrl, onClose }) => {
+  const claudeCmd = `claude mcp add --transport http f5 ${mcpUrl} --header "Authorization: Bearer ${apiKey}"`;
+  const jsonCfg = JSON.stringify({ mcpServers: { f5: { type: 'http', url: mcpUrl, headers: { Authorization: `Bearer ${apiKey}` } } } }, null, 2);
+  const copy = (t: string) => { void navigator.clipboard.writeText(t).then(() => toast.success('Copiado.')); };
+  const block: React.CSSProperties = { ...input, fontFamily: 'monospace', fontSize: '0.74rem', whiteSpace: 'pre-wrap', wordBreak: 'break-all', margin: 0 };
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', zIndex: 1000, display: 'grid', placeItems: 'center', padding: 16 }}>
+      <div style={{ ...card, width: 'min(640px, 100%)', display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={{ fontWeight: 800, fontSize: '0.95rem', color: 'var(--adm-text-title)', display: 'flex', alignItems: 'center', gap: 8 }}>
+          <KeyRound size={16} /> Chave gerada
+        </div>
+        <p style={{ ...muted, margin: 0, fontWeight: 700 }}>
+          Copie agora. Esta chave não será exibida novamente. Se perder, revogue e gere outra.
+        </p>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <pre style={{ ...block, flex: 1 }}>{apiKey}</pre>
+          <button type="button" style={btn} onClick={() => copy(apiKey)}><Copy size={13} /> Copiar</button>
+        </div>
+        <span style={label}>Claude Code / IDE</span>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <pre style={{ ...block, flex: 1 }}>{claudeCmd}</pre>
+          <button type="button" style={btn} onClick={() => copy(claudeCmd)}><Copy size={13} /></button>
+        </div>
+        <span style={label}>Outros clientes MCP (JSON)</span>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <pre style={{ ...block, flex: 1 }}>{jsonCfg}</pre>
+          <button type="button" style={btn} onClick={() => copy(jsonCfg)}><Copy size={13} /></button>
+        </div>
+        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <button type="button" className="adm-btn-primary" style={{ ...btn, border: 'none' }} onClick={onClose}>Já copiei, fechar</button>
+        </div>
+      </div>
+    </div>
+  );
+};
