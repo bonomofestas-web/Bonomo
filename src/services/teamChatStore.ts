@@ -516,6 +516,7 @@ export const teamChatStore = {
     body: string;
     attachments?: TeamAttachment[];
     replyToId?: string | null;
+    forwarded?: boolean;
   }) {
     if (!state.myId) return;
     const id = crypto.randomUUID();
@@ -531,6 +532,7 @@ export const teamChatStore = {
       deletedAt: null,
       createdAt: new Date().toISOString(),
       reactions: [],
+      forwarded: Boolean(input.forwarded),
       pending: true,
     };
     patchThread(conversationId, t => ({ ...t, items: [...t.items, optimistic] }));
@@ -612,6 +614,27 @@ export const teamChatStore = {
         reaction,
       });
     }
+  },
+
+  /** Encaminha uma mensagem (texto e anexos) para conversas existentes e/ou pessoas (abre a DM se precisar) */
+  async forward(message: TeamMessage, target: { conversationIds: string[]; collaboratorIds: string[] }): Promise<number> {
+    const ids = new Set(target.conversationIds);
+    for (const collaboratorId of target.collaboratorIds) {
+      const existing = state.conversations.find(c =>
+        c.kind === 'direct' && c.members.some(m => m.collaboratorId === collaboratorId));
+      if (existing) { ids.add(existing.id); continue; }
+      const id = await teamChatService.openDirect(collaboratorId);
+      const [fresh] = await teamChatService.inbox(id);
+      if (fresh) upsertConversation(fresh);
+      ids.add(id);
+    }
+    const kind = message.kind === 'system' ? 'text' : message.kind;
+    for (const conversationId of ids) {
+      await teamChatStore.send(conversationId, {
+        kind, body: message.body, attachments: message.attachments, forwarded: true,
+      });
+    }
+    return ids.size;
   },
 
   /** "Digitando": no máximo 1 aviso a cada 3 s, sem gravar no banco */

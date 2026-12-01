@@ -7,6 +7,7 @@ import { useAdminState } from '../../../context/AdminStateContext';
 import { useJobRoleCatalog } from '../../../hooks/useJobRoleCatalog';
 import { MessageBubble } from './MessageBubble';
 import { Composer, type ComposerHandle } from './Composer';
+import { ForwardModal } from './ForwardModal';
 import { TeamAvatar, roleLabelOf, venueTagsOf, conversationTitle, formatDayDivider, iconButtonStyle, otherMemberOf, primaryButtonStyle, ghostButtonStyle } from './teamChatUi';
 
 interface Props {
@@ -47,6 +48,7 @@ export const ConversationPane: React.FC<Props> = ({
   const [editing, setEditing] = useState<TeamMessage | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<TeamMessage | null>(null);
   const [lightbox, setLightbox] = useState<string | null>(null);
+  const [forwarding, setForwarding] = useState<TeamMessage | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [showJump, setShowJump] = useState(false);
   // Marca de "novas mensagens" fixada ao abrir a conversa
@@ -233,6 +235,8 @@ export const ConversationPane: React.FC<Props> = ({
                 onDiscard={msg => teamChatStore.discardFailed(msg)}
                 onJumpTo={jumpTo}
                 onOpenImage={setLightbox}
+                onForward={setForwarding}
+                onCopied={() => onError('Mensagem copiada')}
               />
             </React.Fragment>
           );
@@ -289,6 +293,16 @@ export const ConversationPane: React.FC<Props> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {forwarding && (
+        <ForwardModal
+          message={forwarding}
+          myId={myId}
+          onClose={() => setForwarding(null)}
+          onDone={n => { setForwarding(null); onError(n === 1 ? 'Mensagem encaminhada' : `Mensagem encaminhada para ${n} conversas`); }}
+          onError={onError}
+        />
       )}
 
       {lightbox && (

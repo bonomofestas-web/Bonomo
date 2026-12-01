@@ -10,7 +10,7 @@ import type {
  */
 
 export const TEAM_CHAT_PAGE_SIZE = 50;
-const MESSAGE_COLUMNS = 'id, conversation_id, sender_id, kind, body, attachments, reply_to_id, edited_at, deleted_at, created_at';
+const MESSAGE_COLUMNS = 'id, conversation_id, sender_id, kind, body, attachments, reply_to_id, edited_at, deleted_at, created_at, forwarded';
 
 const asArray = <T,>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
 
@@ -48,6 +48,7 @@ export const mapMessage = (r: any, reactions: TeamReaction[] = []): TeamMessage 
   deletedAt: r.deleted_at ?? null,
   createdAt: r.created_at,
   reactions,
+  forwarded: Boolean(r.forwarded),
 });
 
 const fail = (error: { message?: string } | null, fallback: string): never => {
@@ -138,6 +139,7 @@ export const teamChatService = {
     body: string;
     attachments?: TeamAttachment[];
     replyToId?: string | null;
+    forwarded?: boolean;
   }): Promise<TeamMessage> {
     const { data, error } = await supabase
       .from('team_messages')
@@ -149,6 +151,7 @@ export const teamChatService = {
         body: params.body,
         attachments: params.attachments || [],
         reply_to_id: params.replyToId || null,
+        ...(params.forwarded ? { forwarded: true } : {}),
       })
       .select(MESSAGE_COLUMNS)
       .single();
@@ -164,13 +167,7 @@ export const teamChatService = {
   async deleteMessage(message: TeamMessage): Promise<void> {
     const { error } = await supabase.from('team_messages').update({ deleted_at: new Date().toISOString() }).eq('id', message.id);
     if (error) fail(error, 'Não foi possível apagar');
-    // Arquivos saem do R2 junto (melhor esforço)
-    for (const a of message.attachments) {
-      const idx = a.url.indexOf('team-chat/');
-      if (idx < 0 || a.url.includes('/storage/v1/')) continue; // só objetos do R2 deste chat
-      const key = decodeURIComponent(a.url.slice(idx).split('?')[0]);
-      void cloudflareR2Service.deleteFile(key).catch(() => undefined);
-    }
+    // Os arquivos ficam no R2: cópias encaminhadas para outras conversas usam o mesmo arquivo
   },
 
   async toggleReaction(messageId: string, reaction: TeamReactionKey, mine: boolean, myId: string): Promise<void> {

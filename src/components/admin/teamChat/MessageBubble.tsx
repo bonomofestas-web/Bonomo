@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AlertCircle, Check, CheckCheck, Clock, CornerUpLeft, Download, FileText, Pencil, RotateCcw, SmilePlus, Trash2, X } from 'lucide-react';
+import { AlertCircle, Check, CheckCheck, ChevronDown, Clock, Copy, CornerUpLeft, Download, FileText, Forward, Pencil, RotateCcw, SmilePlus, Trash2, X } from 'lucide-react';
 import type { Collaborator } from '../../../types/admin';
 import type { TeamConversation, TeamMessage, TeamReactionKey } from '../../../types/teamChat';
 import { TEAM_REACTION_KEYS } from '../../../types/teamChat';
@@ -20,6 +20,8 @@ interface Props {
   onDiscard: (m: TeamMessage) => void;
   onJumpTo: (id: string) => void;
   onOpenImage: (url: string) => void;
+  onForward: (m: TeamMessage) => void;
+  onCopied?: () => void;
 }
 
 const linkify = (text: string): React.ReactNode[] => {
@@ -31,8 +33,9 @@ const linkify = (text: string): React.ReactNode[] => {
 
 export const MessageBubble: React.FC<Props> = ({
   message, conversation, myId, byId, replyTo, showAuthor,
-  onReply, onEdit, onDelete, onReact, onRetry, onDiscard, onJumpTo, onOpenImage,
+  onReply, onEdit, onDelete, onReact, onRetry, onDiscard, onJumpTo, onOpenImage, onForward, onCopied,
 }) => {
+  const [menuOpen, setMenuOpen] = useState(false);
   const [hover, setHover] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [readersOpen, setReadersOpen] = useState(false);
@@ -78,7 +81,7 @@ export const MessageBubble: React.FC<Props> = ({
     <div
       id={`team-msg-${message.id}`}
       onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => { setHover(false); setPickerOpen(false); setReadersOpen(false); }}
+      onMouseLeave={() => { setHover(false); setPickerOpen(false); setReadersOpen(false); setMenuOpen(false); }}
       style={{ display: 'flex', flexDirection: mine ? 'row-reverse' : 'row', alignItems: 'flex-end', gap: 8, margin: showAuthor ? '10px 0 2px' : '2px 0', position: 'relative' }}
     >
       {!mine && conversation.kind === 'group' && (
@@ -104,6 +107,11 @@ export const MessageBubble: React.FC<Props> = ({
             <span style={{ fontStyle: 'italic', fontSize: '0.8rem' }}>Mensagem apagada</span>
           ) : (
             <>
+              {message.forwarded && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: '0.68rem', fontStyle: 'italic', opacity: 0.8, marginBottom: 3 }}>
+                  <Forward size={11} /> Encaminhada
+                </div>
+              )}
               {replyTo && (
                 <button
                   type="button"
@@ -235,13 +243,40 @@ export const MessageBubble: React.FC<Props> = ({
 
       {hover && !deleted && !message.pending && !message.failed && (
         <div style={{ display: 'flex', gap: 4, alignSelf: 'center', position: 'relative' }}>
-          <button type="button" style={actionBtn} title="Reagir" onClick={() => setPickerOpen(o => !o)}><SmilePlus size={13} /></button>
-          <button type="button" style={actionBtn} title="Responder" onClick={() => onReply(message)}><CornerUpLeft size={13} /></button>
-          {mine && message.kind === 'text' && (
-            <button type="button" style={actionBtn} title="Editar" onClick={() => onEdit(message)}><Pencil size={13} /></button>
-          )}
-          {mine && (
-            <button type="button" style={actionBtn} title="Apagar" onClick={() => onDelete(message)}><Trash2 size={13} /></button>
+          <button type="button" style={actionBtn} title="Reagir" onClick={() => { setMenuOpen(false); setPickerOpen(o => !o); }}><SmilePlus size={13} /></button>
+          <button type="button" style={actionBtn} title="Mais opções" onClick={() => { setPickerOpen(false); setMenuOpen(o => !o); }}><ChevronDown size={14} /></button>
+          {menuOpen && (
+            <div style={{
+              position: 'absolute', top: 30, [mine ? 'right' : 'left']: 0, zIndex: 25, minWidth: 170, padding: 4, borderRadius: 12,
+              background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', boxShadow: '0 10px 28px rgba(0,0,0,0.25)',
+            }}>
+              {[
+                { key: 'reply', label: 'Responder', icon: CornerUpLeft, show: true, run: () => onReply(message) },
+                { key: 'copy', label: 'Copiar', icon: Copy, show: Boolean(message.body), run: () => { void navigator.clipboard?.writeText(message.body).then(() => onCopied?.()); } },
+                { key: 'react', label: 'Reagir', icon: SmilePlus, show: true, run: () => setPickerOpen(true) },
+                { key: 'forward', label: 'Encaminhar', icon: Forward, show: true, run: () => onForward(message) },
+                { key: 'edit', label: 'Editar', icon: Pencil, show: mine && message.kind === 'text', run: () => onEdit(message) },
+                { key: 'delete', label: 'Apagar', icon: Trash2, show: mine, run: () => onDelete(message), danger: true },
+              ].filter(o => o.show).map(o => {
+                const Icon = o.icon;
+                return (
+                  <button
+                    key={o.key}
+                    type="button"
+                    onClick={() => { setMenuOpen(false); o.run(); }}
+                    style={{
+                      display: 'flex', alignItems: 'center', gap: 10, width: '100%', padding: '7px 10px', border: 'none', borderRadius: 8,
+                      background: 'transparent', cursor: 'pointer', fontSize: '0.8rem', textAlign: 'left',
+                      color: (o as { danger?: boolean }).danger ? '#EF4444' : 'var(--adm-text-title)',
+                    }}
+                    onMouseEnter={e => { e.currentTarget.style.background = 'var(--adm-bg-input)'; }}
+                    onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}
+                  >
+                    <Icon size={15} /> {o.label}
+                  </button>
+                );
+              })}
+            </div>
           )}
           {pickerOpen && (
             <div style={{

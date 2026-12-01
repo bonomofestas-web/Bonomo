@@ -58,6 +58,8 @@ export interface TeamMessage {
   deletedAt: string | null;
   createdAt: string;
   reactions: TeamReaction[];
+  /** Encaminhada de outra conversa */
+  forwarded?: boolean;
   /** Mensagem local ainda não confirmada pelo banco */
   pending?: boolean;
   failed?: boolean;
