@@ -14,7 +14,6 @@ import { ImageUploadField } from './ImageUploadField';
 import { createMonogramAvatar } from '../../utils/avatarUtils';
 import { formatPhone, maskPhoneInput } from '../../utils/phoneFormatter';
 import { AdminCollabInviteModal } from './AdminCollabInviteModal';
-import { AdminAiAgentsPanel } from './AdminAiAgentsPanel';
 import type { Collaborator, AdminRole, LeadActivity, Lead } from '../../types/admin';
 import type { AdminTabType } from './AdminSidebar';
 import { GOALS_COLLAB_KEY } from './AdminVenueGoalsView';
@@ -1458,9 +1457,6 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
         </div>
       </div>
         {rolesModal}
-
-        {/* Agentes de IA: só Gerência, Diretoria e Master */}
-        {canManageRoles && !profileCollab && <AdminAiAgentsPanel />}
 
         {/* Time: faixa de resumo, filtros e lista agrupada por setor */}
         {profileCollab ? (

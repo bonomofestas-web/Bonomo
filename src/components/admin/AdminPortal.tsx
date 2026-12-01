@@ -73,6 +73,7 @@ const lazyWithReload = <T extends React.ComponentType<any>>(load: () => Promise<
   }));
 const OpenTaskView = lazyWithReload(() => import('../opentask/OpenTaskView'));
 const AdminAppsView = lazyWithReload(() => import('./apps/AdminAppsView'));
+const AdminAiAgentsPanel = lazyWithReload(() => import('./AdminAiAgentsPanel').then(m => ({ default: m.AdminAiAgentsPanel })));
 import { Menu, X, Eye, Megaphone, Headset, ChevronDown, Check, Layers, Building2 } from 'lucide-react';
 import { groupFunnelsByVenue } from '../../utils/funnelUtils';
 import { type FeatureFlagId, type SystemAnnouncement } from '../../types/admin';
@@ -91,7 +92,7 @@ import { usePresencePublisher } from '../../hooks/usePresence';
 import { createMonogramAvatar } from '../../utils/avatarUtils';
 
 /** Telas que podem vir da URL/navegador. Qualquer outro valor é ignorado (vai para Início). */
-const VALID_TABS = new Set<string>(['home', 'tasks', 'quick-messages', 'team-calendar', 'dashboard', 'crm', 'contacts', 'leads', 'contracts', 'followups', 'whatsapp', 'post-sale-crm', 'post-sale-clients', 'vip-journey', 'post-sale-appointments', 'post-sale-visits-tastings', 'venue-events', 'team', 'sources', 'mql', 'sla-settings', 'debutantes', 'venue-goals', 'surveys', 'finance', 'finance-approval', 'finance-payables', 'finance-cashflow', 'finance-calendar', 'finance-dre', 'finance-settings', 'master-dashboard', 'system-settings', 'venues', 'benefits', 'collaborators', 'templates', 'appointments', 'notifications', 'settings', 'dev-features', 'dev-users', 'dev-announcements', 'dev-support', 'opentask', 'diretoria', 'my-goals']);
+const VALID_TABS = new Set<string>(['home', 'tasks', 'quick-messages', 'team-calendar', 'dashboard', 'crm', 'contacts', 'leads', 'contracts', 'followups', 'whatsapp', 'post-sale-crm', 'post-sale-clients', 'vip-journey', 'post-sale-appointments', 'post-sale-visits-tastings', 'venue-events', 'team', 'sources', 'mql', 'sla-settings', 'debutantes', 'venue-goals', 'surveys', 'finance', 'finance-approval', 'finance-payables', 'finance-cashflow', 'finance-calendar', 'finance-dre', 'finance-settings', 'master-dashboard', 'system-settings', 'venues', 'benefits', 'collaborators', 'templates', 'appointments', 'notifications', 'settings', 'dev-features', 'dev-users', 'dev-announcements', 'dev-support', 'opentask', 'diretoria', 'agentes-ia', 'my-goals']);
 const isValidTab = (t: string | null | undefined): t is AdminTabType => Boolean(t && VALID_TABS.has(t));
 /** Ids aceitos na URL: UUID ou código do sistema (LEAD-XXXXXXXX, CTR-AAAA-XXXXXX...). Qualquer outra coisa é descartada. */
 const isSafeEntityId = (v: string | null | undefined): v is string =>
@@ -762,7 +763,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     const blockedForUser =
       (!allowCommunication && (activeTab === 'whatsapp' || activeTab === 'quick-messages' || activeTab === 'contacts')) ||
       (activeTab === 'opentask' && !allowOpenTask) ||
-      (activeTab === 'diretoria' && !isAccountOwner);
+      ((activeTab === 'diretoria' || activeTab === 'agentes-ia') && !isAccountOwner);
     if (blockedForUser) {
       return (
         <AdminHomeView
@@ -792,6 +793,14 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         return (
           <React.Suspense fallback={<AdminLoadingSplash />}>
             <AdminAppsView />
+          </React.Suspense>
+        );
+      case 'agentes-ia':
+        return (
+          <React.Suspense fallback={<AdminLoadingSplash />}>
+            <div style={{ padding: '24px 32px 60px 32px', width: '100%', boxSizing: 'border-box' }}>
+              <AdminAiAgentsPanel />
+            </div>
           </React.Suspense>
         );
       case 'home':
@@ -1328,6 +1337,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               else if (activeTab === 'master-dashboard') { category = 'Gerência'; title = 'Dashboard Gerência'; }
               else if (activeTab === 'opentask') { category = 'Marketing'; title = 'Projetos'; }
               else if (activeTab === 'diretoria') { category = 'Diretoria'; title = 'Aplicativos'; }
+              else if (activeTab === 'agentes-ia') { category = 'Diretoria'; title = 'Agentes de IA'; }
               else if (activeTab === 'system-settings') { category = 'Configurações'; title = 'Unidades e Colaboradores'; }
               else if (activeTab === 'collaborators') { category = 'Configurações'; title = 'Colaboradores'; }
               else if (activeTab === 'venues') { category = 'Configurações'; title = 'Unidades'; }

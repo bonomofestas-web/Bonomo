@@ -11,7 +11,7 @@ import {
   ShieldCheck, Star, X, AlertTriangle, Sliders, Headset, Settings,
   Gift, Calendar, CalendarCheck2, GripVertical, UserCheck, Zap,
   Contact as ContactIcon, FileCheck2, LogOut, MessageSquare, Wallet, ArrowDownCircle, TrendingUp, BarChart3,
-  CalendarDays, KanbanSquare, LayoutGrid,
+  CalendarDays, KanbanSquare, LayoutGrid, Bot,
 } from 'lucide-react';
 import { useTeamChatUnreadTotal } from '../../services/teamChatStore';
 import { SafeAvatar } from './SafeAvatar';
@@ -72,7 +72,8 @@ export type AdminTabType =
   | 'dev-support'
   | 'opentask'
   | 'my-goals'
-  | 'diretoria';
+  | 'diretoria'
+  | 'agentes-ia';
 
 interface AdminSidebarProps {
   activeTab: AdminTabType;
@@ -356,6 +357,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   // 7. Diretoria: central de Aplicativos (ativar e configurar apps por unidade). Só o Master.
   const directorateItems: { id: AdminTabType; label: string; icon: React.ReactNode; roles: string[] }[] = [
     { id: 'diretoria', label: 'Aplicativos', icon: <LayoutGrid size={15} />, roles: ['master'] },
+    { id: 'agentes-ia', label: 'Agentes de IA', icon: <Bot size={15} />, roles: ['master'] },
   ];
 
   const allowedVenues = useMemo(() => {
@@ -982,7 +984,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     if (item.id === 'opentask' && (!canUseOpenTask(effectiveUser) || (!hasProjectVenues && !isAccountOwner))) {
       return null;
     }
-    if (item.id === 'diretoria' && !isAccountOwner) {
+    if ((item.id === 'diretoria' || item.id === 'agentes-ia') && !isAccountOwner) {
       return null;
     }
 

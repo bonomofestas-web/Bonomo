@@ -1738,7 +1738,8 @@ export type AdminTabType =
   | 'dev-support'
   | 'opentask'
   | 'my-goals'
-  | 'diretoria';
+  | 'diretoria'
+  | 'agentes-ia';
 
 
 
