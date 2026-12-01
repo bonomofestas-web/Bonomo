@@ -1,3 +1,6 @@
+import { useFunnelViews, applyFunnelView } from './funnelViews/useFunnelViews';
+import { FunnelViewTabs } from './funnelViews/FunnelViewTabs';
+import { isUserDirector, isUserManager } from '../../utils/accessPermissions';
 import { Select } from '../ui';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { 
@@ -713,7 +716,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
   };
 
   // Colunas Ativas (dinâmicas conforme as etapas reais configuradas no funil)
-  const activeStageColumns = useMemo(() => {
+  const baseStageColumns = useMemo(() => {
     const customNames = currentFunnel?.postSaleCustomStageNames;
     const formatFallbackTitle = (id: string, defaultTitle: string) => {
       if (id === 'completed' && customNames?.won) return customNames.won.toUpperCase();
@@ -782,6 +785,11 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
 
     return rawCols;
   }, [currentFunnel]);
+
+  // Visualizações personalizadas do Kanban (mesmas do comercial): só filtram/ordenam as colunas
+  const funnelViews = useFunnelViews(currentFunnel?.id, currentUser?.id, currentUser?.masterId || currentUser?.id,
+    Boolean(currentUser && (isUserDirector(currentUser as any) || isUserManager(currentUser as any))));
+  const activeStageColumns = useMemo(() => applyFunnelView(baseStageColumns as any[], funnelViews.active) as typeof baseStageColumns, [baseStageColumns, funnelViews.active]);
 
   const handleOpenSettings = async (targetFunnelId?: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
@@ -1922,6 +1930,9 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
       overflow: 'hidden',
       fontFamily: "'Plus Jakarta Sans', sans-serif",
     }}>
+      {currentFunnel && (
+        <FunnelViewTabs state={funnelViews} stages={(baseStageColumns as any[]).map(c => ({ id: String(c.id), title: c.title, color: c.color || c.headerColor }))} />
+      )}
       {isPostSaleViewOnly && (
         <div style={{ background: 'rgba(6, 182, 212, 0.1)', borderBottom: '1px solid rgba(6, 182, 212, 0.35)', padding: '8px 16px', display: 'flex', alignItems: 'center', gap: '10px', color: '#06B6D4' }}>
           <ShieldCheck size={18} style={{ flexShrink: 0 }} />

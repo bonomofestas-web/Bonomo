@@ -4,20 +4,12 @@ import { animateList } from '../../utils/animateList';
 import React, { useState, useMemo } from 'react';
 import {
   Users, Crown, ShieldCheck, PhoneCall, Handshake,
-  Building2, Sparkles, Compass, KeyRound
+  Building2, Sparkles, Compass, KeyRound, MessageSquare
 } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
-import { formatPhone } from '../../utils/phoneFormatter';
+import { canTeamChatReach, teamChatStore } from '../../services/teamChatStore';
 import { AdminCollabInviteModal } from './AdminCollabInviteModal';
 import type { Collaborator } from '../../types/admin';
-
-// WhatsApp Brand SVG Icon
-const WhatsAppBrandIcon: React.FC<{ size?: number; color?: string }> = ({ size = 14, color = '#25D366' }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill={color} style={{ flexShrink: 0 }}>
-    <path d="M17.472 14.382c-.301-.15-1.78-.878-2.056-.978-.276-.1-.477-.15-.678.15-.2.301-.778.978-.954 1.179-.176.2-.351.226-.652.075-1.781-.892-2.946-1.597-4.108-3.593-.306-.527.306-.489.876-1.629.096-.192.048-.36-.024-.51-.072-.15-.678-1.636-.93-2.242-.244-.588-.493-.509-.678-.518-.176-.008-.377-.01-.578-.01s-.527.075-.803.376c-.276.301-1.055 1.03-1.055 2.511s1.08 2.913 1.231 3.114c.151.2 2.126 3.246 5.15 4.553.719.311 1.28.497 1.718.636.723.23 1.381.198 1.901.12.58-.087 1.78-.728 2.032-1.431.252-.703.252-1.305.176-1.431-.076-.126-.276-.201-.577-.351z" />
-    <path d="M12 2C6.477 2 2 6.477 2 12c0 1.92.545 3.715 1.488 5.237L2.05 21.95l4.857-1.39A9.957 9.957 0 0 0 12 22c5.523 0 10-4.477 10-10S17.523 2 12 2zm0 18.2c-1.634 0-3.175-.483-4.472-1.314l-.321-.205-2.887.826.837-2.822-.218-.337A8.17 8.17 0 0 1 3.8 12c0-4.522 3.678-8.2 8.2-8.2 4.522 0 8.2 3.678 8.2 8.2 0 4.522-3.678 8.2-8.2 8.2z" />
-  </svg>
-);
 
 const HIERARCHY_ORDER: Record<string, number> = {
   master: 1,
@@ -29,8 +21,9 @@ const HIERARCHY_ORDER: Record<string, number> = {
   crm: 6,
 };
 
-export const AdminTeamView: React.FC = () => {
+export const AdminTeamView: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const { collaborators, venues, currentUser, activeVenueId } = useAdminState();
+  const meCollab = useMemo(() => collaborators.find(c => c.id === currentUser?.id), [collaborators, currentUser?.id]);
   const { titleOf: roleTitleOf } = useJobRoleCatalog(currentUser?.masterId || currentUser?.id);
   const [selectedVenueFilter, setSelectedVenueFilter] = useState<string>(activeVenueId || 'all');
   const [collabForInviteModal, setCollabForInviteModal] = useState<Collaborator | null>(null);
@@ -78,13 +71,6 @@ export const AdminTeamView: React.FC = () => {
     }
   };
 
-  const cleanWhatsappNumber = (phone?: string) => {
-    if (!phone) return '';
-    const digits = phone.replace(/\D/g, '');
-    if (digits.startsWith('55')) return digits;
-    return `55${digits}`;
-  };
-
   return (
     <div style={{
       display: 'flex',
@@ -99,7 +85,7 @@ export const AdminTeamView: React.FC = () => {
       {/* Cabeçalho interno da seção de Equipe */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <h1 style={{ margin: 0, fontSize: '1.3rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Equipe</h1>
+          {!embedded && <h1 style={{ margin: 0, fontSize: '1.3rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Equipe</h1>}
           <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#14A9D7', background: 'rgba(20, 169, 215, 0.12)', border: '1px solid rgba(20, 169, 215, 0.3)', padding: '3px 10px', borderRadius: '20px', whiteSpace: 'nowrap' }}>
             {sortedCollaborators.length} membros
           </span>
@@ -133,7 +119,7 @@ export const AdminTeamView: React.FC = () => {
       {/* Grid of Clean Cards (5 per row on desktop) */}
       <div ref={animateList} style={{
         display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+        gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))',
         gap: '16px',
       }}>
         {sortedCollaborators.length === 0 && (
@@ -144,7 +130,6 @@ export const AdminTeamView: React.FC = () => {
         {sortedCollaborators.map(collab => {
           const isMe = Boolean(currentUser && (collab.id === currentUser.id || collab.email === currentUser.email));
           const roleConfig = getRoleBadge(collab.role);
-          const cleanPhone = cleanWhatsappNumber(collab.phone);
 
           const assignedVenues = (collab.venueIds || [])
             .map(id => venues.find(v => v.id === id)?.name)
@@ -157,12 +142,14 @@ export const AdminTeamView: React.FC = () => {
                 background: isMe ? 'var(--adm-accent-bg)' : 'var(--adm-bg-card)',
                 border: isMe ? '1.5px solid var(--adm-accent)' : '1px solid var(--adm-border)',
                 borderRadius: '16px',
-                padding: '18px 14px',
+                padding: '20px 16px 16px',
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
                 textAlign: 'center',
                 gap: '10px',
+                height: '300px',
+                boxSizing: 'border-box',
                 position: 'relative',
                 boxShadow: isMe ? '0 4px 16px rgba(20, 169, 215, 0.15)' : '0 2px 8px rgba(0,0,0,0.06)',
                 transition: 'transform 0.15s ease, box-shadow 0.15s ease',
@@ -176,6 +163,36 @@ export const AdminTeamView: React.FC = () => {
                 e.currentTarget.style.boxShadow = isMe ? '0 4px 16px rgba(20, 169, 215, 0.15)' : '0 2px 8px rgba(0,0,0,0.06)';
               }}
             >
+              {/* Conversar no chat da equipe */}
+              {!isMe && canTeamChatReach(meCollab, collab) && (
+                <button
+                  type="button"
+                  onClick={() => teamChatStore.requestOpen({ collaboratorId: collab.id })}
+                  title={`Enviar mensagem para ${collab.name}`}
+                  aria-label={`Enviar mensagem para ${collab.name}`}
+                  style={{
+                    position: 'absolute',
+                    top: '10px',
+                    right: '10px',
+                    width: '34px',
+                    height: '34px',
+                    borderRadius: '50%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    background: 'var(--adm-accent-bg)',
+                    border: '1px solid var(--adm-accent)',
+                    color: 'var(--adm-accent)',
+                    cursor: 'pointer',
+                    transition: 'transform 0.15s ease',
+                  }}
+                  onMouseEnter={(e) => { e.currentTarget.style.transform = 'scale(1.08)'; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.transform = 'scale(1)'; }}
+                >
+                  <MessageSquare size={15} />
+                </button>
+              )}
+
               {/* "Você" Indicator */}
               {isMe && (
                 <div style={{
@@ -258,72 +275,40 @@ export const AdminTeamView: React.FC = () => {
                 </div>
               </div>
 
-              {/* Assigned Venues */}
-              {assignedVenues.length > 0 && (
-                <div style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '4px',
-                  flexWrap: 'wrap',
-                  fontSize: '0.62rem',
-                  color: 'var(--adm-text-muted)',
-                }}>
-                  <Building2 size={10} />
-                  <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '160px' }}>
-                    {assignedVenues.join(', ')}
-                  </span>
-                </div>
-              )}
-
-              {/* WhatsApp Button (wa.me) */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', width: '100%' }}>
-                {cleanPhone ? (
-                  <a
-                    href={`https://wa.me/${cleanPhone}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: '6px',
-                      width: '100%',
-                      padding: '6px 10px',
-                      borderRadius: '8px',
-                      background: 'rgba(37, 211, 102, 0.12)',
-                      border: '1px solid rgba(37, 211, 102, 0.35)',
-                      color: '#25D366',
-                      fontSize: '0.72rem',
-                      fontWeight: 700,
-                      textDecoration: 'none',
-                      transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-                      boxSizing: 'border-box',
-                    }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.background = 'rgba(37, 211, 102, 0.22)';
-                      e.currentTarget.style.borderColor = '#25D366';
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.background = 'rgba(37, 211, 102, 0.12)';
-                      e.currentTarget.style.borderColor = 'rgba(37, 211, 102, 0.35)';
-                    }}
-                  >
-                    <WhatsAppBrandIcon size={13} color="#25D366" />
-                    <span>{formatPhone(collab.phone || '')}</span>
-                  </a>
-                ) : (
-                  <span style={{
-                    fontSize: '0.66rem',
+              {/* Unidades: uma etiqueta por linha (rola se passar do card) */}
+              <div style={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: '4px',
+                width: '100%',
+                flex: 1,
+                minHeight: 0,
+                overflowY: 'auto',
+              }}>
+                {assignedVenues.map(name => (
+                  <span key={name} style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    maxWidth: '100%',
+                    padding: '3px 9px',
+                    borderRadius: '999px',
+                    background: 'var(--adm-bg-input)',
+                    border: '1px solid var(--adm-border)',
                     color: 'var(--adm-text-muted)',
-                    fontStyle: 'italic',
-                    padding: '4px 0',
-                    display: 'block',
+                    fontSize: '0.66rem',
+                    fontWeight: 600,
+                    boxSizing: 'border-box',
                   }}>
-                    Sem WhatsApp
+                    <Building2 size={10} style={{ flexShrink: 0 }} />
+                    <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{name}</span>
                   </span>
-                )}
+                ))}
+              </div>
 
+              {/* Link de entrada (primeiro acesso) */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', width: '100%' }}>
                 {isMasterOrManager && collab.role !== 'master' && Boolean(collab.isFirstAccess) && !collab.activatedAt && !collab.lastLoginAt && (
                   <button
                     type="button"

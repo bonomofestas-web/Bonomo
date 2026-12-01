@@ -45,7 +45,7 @@ class RouteBoundary extends Component<{ children: ReactNode; onRedirect: (href: 
         <span className="grid size-12 place-items-center rounded-2xl bg-surface-2 text-ink-3"><SearchX size={22} /></span>
         <h2 className="text-lg font-semibold">{notFound ? 'Não encontramos esta página' : 'Algo deu errado'}</h2>
         <p className="text-sm text-ink-2">
-          {notFound ? 'O item pode ter sido arquivado, excluído ou não pertence a este workspace.' : 'Tente de novo. Se continuar, avise o suporte.'}
+          {notFound ? 'O item pode ter sido arquivado, excluído ou não pertence às suas unidades.' : 'Tente de novo. Se continuar, avise o suporte.'}
         </p>
       </div>
     );

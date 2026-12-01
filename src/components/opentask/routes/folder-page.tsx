@@ -8,7 +8,7 @@ import { getTree } from "../lib/tree";
 import { requireWorkspace } from "../lib/workspace";
 import { Skeleton } from "../ux-repositorio/display";
 
-export const metadata = { title: "Pasta · OpenTask" };
+export const metadata = { title: "Pasta · Projetos" };
 type Props = { params: Promise<{ workspaceId: string; folderId: string }> };
 
 async function Content({ params }: Props) {

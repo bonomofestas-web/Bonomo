@@ -72,16 +72,15 @@ const TEXT_COLORS = [
   { id: "gray", label: "Cinza", value: "#7a7a8c" },
 ];
 const SOFT = [
-  { id: "red", label: "vermelho", bg: "#fde8e8", strong: "#dc3b41" },
-  { id: "orange", label: "laranja", bg: "#fdeedb", strong: "#ec7a1c" },
-  { id: "yellow", label: "amarelo", bg: "#fbf1c7", strong: "#d9a406" },
-  { id: "blue", label: "azul", bg: "#e2edfd", strong: "#2f6fe0" },
-  { id: "purple", label: "roxo", bg: "#f1e5fa", strong: "#7c4ddb" },
-  { id: "pink", label: "rosa", bg: "#fce6f0", strong: "#d9467f" },
-  { id: "green", label: "verde", bg: "#e0f4e8", strong: "#25915a" },
-  { id: "gray", label: "cinza", bg: "#ececf0", strong: "#7a7a8c" },
+  { id: "red", label: "vermelho", bg: "rgba(220, 59, 65, 0.24)", strong: "#dc3b41" },
+  { id: "orange", label: "laranja", bg: "rgba(236, 122, 28, 0.24)", strong: "#ec7a1c" },
+  { id: "yellow", label: "amarelo", bg: "rgba(217, 164, 6, 0.24)", strong: "#d9a406" },
+  { id: "blue", label: "azul", bg: "rgba(47, 111, 224, 0.24)", strong: "#2f6fe0" },
+  { id: "purple", label: "roxo", bg: "rgba(124, 77, 219, 0.24)", strong: "#7c4ddb" },
+  { id: "pink", label: "rosa", bg: "rgba(217, 70, 127, 0.24)", strong: "#d9467f" },
+  { id: "green", label: "verde", bg: "rgba(37, 145, 90, 0.24)", strong: "#25915a" },
+  { id: "gray", label: "cinza", bg: "rgba(122, 122, 140, 0.24)", strong: "#7a7a8c" },
 ];
-const DARK_TEXT = "#2b2b36";
 const SwatchA = ({ color, bg }: { color?: string; bg?: string }) => (
   <span className="grid size-4 place-items-center rounded text-[11px] font-bold leading-none" style={{ color: color ?? "inherit", backgroundColor: bg }}>
     A
@@ -100,7 +99,7 @@ function buildCommands(hasImage: boolean): Cmd[] {
       { id: "h1", label: "Cabeçalho 1", keywords: "titulo h1 heading cabecalho grande", icon: ic(Heading1), run: (e) => e.chain().focus().toggleHeading({ level: 1 }).run() },
       { id: "ul", label: "Lista com marcadores", keywords: "lista marcadores bullet", icon: ic(List), run: (e) => e.chain().focus().toggleBulletList().run() },
       { id: "h2", label: "Cabeçalho 2", keywords: "titulo h2 heading cabecalho medio", icon: ic(Heading2), run: (e) => e.chain().focus().toggleHeading({ level: 2 }).run() },
-      { id: "todo", label: "Checklist", keywords: "checklist tarefas todo caixinha", icon: ic(ListChecks), run: (e) => e.chain().focus().toggleTaskList().run() },
+      { id: "todo", label: "Lista de verificação", keywords: "lista verificação checklist tarefas todo caixinha", icon: ic(ListChecks), run: (e) => e.chain().focus().toggleTaskList().run() },
       { id: "h3", label: "Cabeçalho 3", keywords: "titulo h3 heading cabecalho pequeno", icon: ic(Heading3), run: (e) => e.chain().focus().toggleHeading({ level: 3 }).run() },
       { id: "code", label: "Bloco de código", keywords: "codigo code bloco", icon: ic(Code2), run: (e) => e.chain().focus().toggleCodeBlock().run() },
       { id: "h4", label: "Cabeçalho 4", keywords: "titulo h4 heading cabecalho", icon: ic(Heading4), run: (e) => e.chain().focus().toggleHeading({ level: 4 }).run() },
@@ -134,8 +133,8 @@ function buildCommands(hasImage: boolean): Cmd[] {
         id: `hl-${c.id}`,
         label: `Realce ${c.label}`,
         keywords: `destaque realce marca-texto ${c.label}`,
-        icon: <SwatchA bg={c.bg} color={DARK_TEXT} />,
-        run: (e: Editor) => e.chain().focus().setHighlight({ color: c.bg }).setColor(DARK_TEXT).run(),
+        icon: <SwatchA bg={c.bg} />,
+        run: (e: Editor) => e.chain().focus().setHighlight({ color: c.bg }).run(),
       })),
     ]),
     ...g("SELOS", [
@@ -584,8 +583,8 @@ export function RichEditor({
                     <Eraser size={13} />
                   </button>
                   {SOFT.map((c) => (
-                    <button key={c.id} type="button" aria-label={`Realce ${c.label}`} title={`Realce ${c.label}`} onClick={() => { editor.chain().focus().setHighlight({ color: c.bg }).setColor(DARK_TEXT).run(); close(); }} className="grid size-7 place-items-center rounded-md border border-line hover:opacity-80" style={{ backgroundColor: c.bg }}>
-                      <SwatchA color={DARK_TEXT} />
+                    <button key={c.id} type="button" aria-label={`Realce ${c.label}`} title={`Realce ${c.label}`} onClick={() => { editor.chain().focus().setHighlight({ color: c.bg }).run(); close(); }} className="grid size-7 place-items-center rounded-md border border-line hover:opacity-80" style={{ backgroundColor: c.bg }}>
+                      <SwatchA />
                     </button>
                   ))}
                 </div>

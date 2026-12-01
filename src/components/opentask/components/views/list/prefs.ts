@@ -9,12 +9,12 @@ export const isFieldColumn = (c: ColumnId): c is `f:${string}` => c.startsWith("
 export const columnWidth = (c: ColumnId) => (isFieldColumn(c) ? "150px" : COLUMNS[c].width);
 
 export const COLUMNS: Record<BuiltinColumn, { label: string; width: string }> = {
-  status: { label: "Status", width: "132px" },
+  status: { label: "Etapa", width: "132px" },
   assignees: { label: "Responsável", width: "112px" },
   start: { label: "Início", width: "100px" },
   due: { label: "Prazo", width: "116px" },
   priority: { label: "Prioridade", width: "124px" },
-  tags: { label: "Tags", width: "190px" },
+  tags: { label: "Etiquetas", width: "190px" },
   estimate: { label: "Estimativa", width: "96px" },
   created: { label: "Criada em", width: "110px" },
   closed: { label: "Concluída em", width: "120px" },
@@ -85,7 +85,7 @@ export const DEFAULT_PREFS: ViewPrefs = {
 };
 
 export const GROUP_LABEL: Record<string, string> = {
-  status: "Status",
+  status: "Etapa",
   priority: "Prioridade",
   assignee: "Responsável",
   tag: "Etiqueta",

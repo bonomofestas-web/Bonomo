@@ -6,7 +6,7 @@ import { requireWorkspace } from "../../lib/workspace";
 import { Skeleton } from "../../ux-repositorio/display";
 import { ArchiveView } from "./archive-view";
 
-export const metadata = { title: "Arquivados · OpenTask" };
+export const metadata = { title: "Arquivados · Projetos" };
 type Props = { params: Promise<{ workspaceId: string }> };
 
 async function Content({ params }: Props) {

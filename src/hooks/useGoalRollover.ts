@@ -68,6 +68,26 @@ export const useGoalRollover = (onClosed?: () => void): void => {
                 outcome: goalMet(g.metric, g.targetValue, actual) ? 'met' as const : 'missed' as const,
               };
             }),
+            // Taxas da unidade herdadas pelo cargo (SDR: agendamento/comparecimento; Closer: fechamento; todos: tempos)
+            ...Array.from(new Set(myGoals.map(g => g.collaboratorId))).flatMap(cid => {
+              const c: any = collaborators.find(x => x.id === cid);
+              const jobs: string[] = c?.jobRoles || [];
+              const sdr = jobs.includes('comercial:sdr') || c?.role === 'sdr';
+              const closer = jobs.includes('comercial:closer') || c?.role === 'closer';
+              return GOAL_METRICS.filter(m => !m.additive && (m.group === 'service' ? (sdr || closer) : (m.group === 'sdr' && sdr) || (m.group === 'closer' && closer)))
+                .filter(m => periodTarget(period, m.key) > 0 && !myGoals.some(g => g.collaboratorId === cid && g.metric === m.key))
+                .map(m => {
+                  const target = periodTarget(period, m.key);
+                  const actual = collaboratorActual(actuals, cid, m.key);
+                  return {
+                    venueId: period.venueId, periodId: period.id, scope: 'collaborator' as const,
+                    collaboratorId: cid, collaboratorName: nameOf.get(cid),
+                    metric: m.key, startsOn: period.startsOn, endsOn: period.endsOn, targetValue: target,
+                    actualValue: actual ?? 0, pct: goalPct(m.key, target, actual),
+                    outcome: goalMet(m.key, target, actual) ? 'met' as const : 'missed' as const,
+                  };
+                });
+            }),
           ];
 
           // 1. Resultado primeiro (imutavel); so depois fecha e abre o proximo

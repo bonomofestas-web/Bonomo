@@ -24,7 +24,7 @@ function NavLink({ href, icon, children, exact }: { href: string; icon: ReactNod
       aria-current={active ? "page" : undefined}
       className={cn(
         "flex h-8 items-center gap-2.5 rounded-lg px-2 text-sm transition-colors",
-        active ? "bg-surface-3 font-medium text-ink" : "text-ink-2 hover:bg-surface-2 hover:text-ink",
+        active ? "bg-accent-soft font-bold text-accent" : "font-medium text-ink-2 hover:bg-surface-2 hover:text-ink",
       )}
     >
       <span className="grid size-4 place-items-center">{icon}</span>
@@ -36,17 +36,22 @@ function NavLink({ href, icon, children, exact }: { href: string; icon: ReactNod
 // F5 (Projetos): um workspace por Master com espaços por unidade. Início, Meu dia e Minhas tarefas vivem na Home
 // do portal ("Meus afazeres" > Marketing); notificações na central do portal; usuário no menu do portal; contas do
 // Google Drive em Diretoria (Master).
-export function Sidebar({ workspace, onCollapse, spaces }: SidebarProps) {
+export function Sidebar({ workspace, onCollapse, spaces, width = 360, floating = false }: SidebarProps & { width?: number; floating?: boolean }) {
   const base = `/w/${workspace.id}`;
 
   return (
-    <aside className="flex w-64 shrink-0 flex-col border-r border-line bg-surface">
+    <aside
+      className="flex shrink-0 flex-col border-r border-line bg-surface"
+      style={floating
+        ? { width, position: 'absolute', top: 0, bottom: 0, left: 0, zIndex: 40, boxShadow: 'var(--shadow-pop)', borderRadius: '0 18px 18px 0' }
+        : { width }}
+    >
       <div className="flex items-center gap-1 p-2">
         <Link href={base} className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-xl px-1.5 hover:bg-surface-2" title="Visão geral de Projetos">
           <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent">
             <KanbanSquare size={15} />
           </span>
-          <span className="min-w-0 flex-1 truncate text-sm font-semibold">Projetos</span>
+          <span className="min-w-0 flex-1 truncate text-[15px] font-black tracking-[-0.01em]">Projetos</span>
         </Link>
         <IconButton label="Recolher menu ( [ )" size="sm" onClick={onCollapse}>
           <PanelLeftClose size={16} />

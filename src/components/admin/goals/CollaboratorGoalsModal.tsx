@@ -2,10 +2,13 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { Check, Search, Sparkles } from 'lucide-react';
 import { GOAL_GROUPS, GOAL_METRICS, periodTarget, suggestedMetrics, type CollaboratorGoal, type GoalPeriod } from '../../../services/goalPlanService';
-import type { GoalMetricKey } from '../../../utils/goalActuals';
+import { computeGoalActuals, collaboratorActual, type GoalMetricKey } from '../../../utils/goalActuals';
+import { useAdminState } from '../../../context/AdminStateContext';
+import { toISO } from '../../../services/goalPlanService';
 import type { Collaborator, Venue } from '../../../types/admin';
 import type { FunnelMemberRoles } from '../../../utils/funnelResponsibility';
 import { MetricChip, Modal, Toggle, UnitBadge, eyebrow, formatMetricValue, unitSuffix, METRIC_COLOR } from './GoalUi';
+import { RewardRuleEditor } from './RewardRuleEditor';
 
 interface Props {
   venue?: Venue;
@@ -17,6 +20,9 @@ interface Props {
   onClose: () => void;
   onSave: (collaboratorId: string, rows: { metric: GoalMetricKey; value: number }[], isRecurring: boolean, activateNow: boolean) => Promise<void>;
 }
+
+/** Metas individuais são só de volume; taxas e tempos são da unidade e valem para todos. */
+const VOLUME_KEYS: GoalMetricKey[] = ['revenue', 'closings', 'appointments'];
 
 interface Row { checked: boolean; value: string }
 const emptyRows = (): Record<GoalMetricKey, Row> => Object.fromEntries(GOAL_METRICS.map(m => [m.key, { checked: false, value: '' }])) as Record<GoalMetricKey, Row>;
@@ -38,8 +44,9 @@ export const CollaboratorGoalsModal: React.FC<Props> = ({ venue, collaborators, 
     if (!collab) return;
     const mine = goals.filter(g => g.collaboratorId === collab.id && g.periodId === period.id);
     const next = emptyRows();
+    // Individual = só volume (faturamento, contratos, agendamentos). Taxas e tempos vêm da meta da unidade.
     mine.forEach(g => { next[g.metric] = { checked: true, value: String(g.targetValue) }; });
-    if (mine.length === 0) suggestedMetrics(rolesById[collab.id] || {}).forEach(k => { next[k].checked = true; });
+    if (mine.length === 0) suggestedMetrics(rolesById[collab.id] || {}).filter(k => VOLUME_KEYS.includes(k)).forEach(k => { next[k].checked = true; });
     else setIsRecurring(mine.every(g => g.isRecurring));
     setRows(next);
   }, [collab, goals, period.id, rolesById]);
@@ -58,6 +65,29 @@ export const CollaboratorGoalsModal: React.FC<Props> = ({ venue, collaborators, 
   const checkedCount = GOAL_METRICS.filter(m => rows[m.key].checked).length;
   const allChecked = checkedCount === GOAL_METRICS.length;
 
+  // Histórico da pessoa (3 meses fechados antes do período): base para a conta de viabilidade
+  const { leads = [], clients = [], funnels = [], collaborators: allCollabs = [] } = useAdminState();
+  const history = useMemo(() => {
+    if (!collab || !period.venueId) return null;
+    const start = new Date(`${period.startsOn}T12:00:00`);
+    const a = new Date(start.getFullYear(), start.getMonth() - 3, 1);
+    const b = new Date(start.getFullYear(), start.getMonth(), 0);
+    const act = computeGoalActuals({ leads, clients, funnels, collaborators: allCollabs }, period.venueId, toISO(a), toISO(b));
+    const unit = act.venue;
+    const rev = collaboratorActual(act, collab.id, 'revenue') || 0;
+    const clo = collaboratorActual(act, collab.id, 'closings') || 0;
+    const att = collaboratorActual(act, collab.id, 'appointments') || 0;
+    return {
+      avgTicket: clo ? rev / clo : (unit.closings ? unit.revenue / unit.closings : 0),
+      attendancesPerMonth: att / 3,
+      unitAttendancesPerMonth: unit.appointments / 3,
+    };
+  }, [collab, period.venueId, period.startsOn, leads, clients, funnels, allCollabs]);
+  const roles: FunnelMemberRoles = collab ? (rolesById[collab.id] || {} as FunnelMemberRoles) : ({} as FunnelMemberRoles);
+  const inheritedRates = GOAL_METRICS.filter(m => !m.additive && (
+    m.group === 'service' || (m.group === 'sdr' && roles.sdr) || (m.group === 'closer' && roles.closer)
+  )).filter(m => !rows[m.key].checked).map(m => ({ m, target: periodTarget(period, m.key) }));
+
   const submit = async () => {
     if (!collab) return;
     const out: { metric: GoalMetricKey; value: number }[] = [];
@@ -66,11 +96,7 @@ export const CollaboratorGoalsModal: React.FC<Props> = ({ venue, collaborators, 
       const v = Number(rows[m.key].value);
       if (!Number.isFinite(v) || v <= 0) { toast.warning(`${m.label}: informe um valor maior que zero.`); return; }
       if (m.unit === 'percent' && v > 100) { toast.warning(`${m.label}: a taxa não pode passar de 100%.`); return; }
-      const cap = available(m.key);
-      if (cap !== null && v > cap) {
-        toast.error(`${m.label}: o máximo disponível é ${formatMetricValue(m.key, cap)} (meta da unidade menos o já distribuído).`);
-        return;
-      }
+      // Passar do saldo da unidade não bloqueia: quem salva decide se aumenta a meta da unidade
       out.push({ metric: m.key, value: v });
     }
     setSaving(true);
@@ -136,7 +162,7 @@ export const CollaboratorGoalsModal: React.FC<Props> = ({ venue, collaborators, 
       ) : (
         <>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: '0.8rem', color: 'var(--adm-text-muted)' }}>Marque só as metas que quer para {collab.name.split(' ')[0]}.</span>
+            <span style={{ fontSize: '0.8rem', color: 'var(--adm-text-muted)' }}>Taxa sem meta própria usa a da unidade. Taxa individual pode ser menor (ex.: quem está começando); a régua da unidade é a média da equipe.</span>
             <button type="button" onClick={() => setRows(prev => Object.fromEntries(GOAL_METRICS.map(m => [m.key, { ...prev[m.key], checked: !allChecked }])) as Record<GoalMetricKey, Row>)} style={{
               display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '6px 12px', borderRadius: '999px', fontSize: '0.74rem', fontWeight: 800, cursor: 'pointer',
               border: '1px solid var(--adm-accent)', background: allChecked ? 'var(--adm-accent)' : 'var(--adm-accent-bg)', color: allChecked ? '#0B111A' : 'var(--adm-text-title)',
@@ -156,7 +182,10 @@ export const CollaboratorGoalsModal: React.FC<Props> = ({ venue, collaborators, 
               const row = rows[m.key];
               const cap = available(m.key);
               const unitTarget = periodTarget(period, m.key);
-              const blocked = m.additive && unitTarget <= 0;
+              // Sem meta da unidade dá para começar pela individual (a unidade passa a ser a soma)
+              const blocked = false;
+              const typed = Number(row.value) || 0;
+              const exceeds = row.checked && cap !== null && unitTarget > 0 && typed > cap;
               const color = METRIC_COLOR[m.key];
               return (
                 <div key={m.key} style={{
@@ -181,7 +210,10 @@ export const CollaboratorGoalsModal: React.FC<Props> = ({ venue, collaborators, 
                           ? `Disponível na unidade: ${formatMetricValue(m.key, cap)}`
                           : unitTarget > 0
                             ? `Meta da unidade: ${formatMetricValue(m.key, unitTarget)}`
-                            : m.lowerIsBetter ? 'Menor é melhor' : 'Meta individual'}
+                            : !m.additive ? 'Sem meta da unidade: ela passa a ser a média da equipe'
+                              : 'Sem meta da unidade: ela passa a ser a soma das individuais'}
+                      {!m.additive && unitTarget > 0 && !row.checked && <span style={{ display: 'block' }}>Usando a da unidade: {formatMetricValue(m.key, unitTarget)}</span>}
+                      {exceeds && <span style={{ display: 'block', color: '#F59E0B', fontWeight: 700 }}>Passa do saldo: ao salvar, você decide se aumenta a meta da unidade.</span>}
                     </div>
                   </div>
                   {row.checked && (
@@ -199,9 +231,57 @@ export const CollaboratorGoalsModal: React.FC<Props> = ({ venue, collaborators, 
             ))}
           </div>
 
+          {/* Viabilidade: o faturamento individual pode exigir taxa maior que a da unidade (só informativo) */}
+          {history && (() => {
+            const revenueTarget = rows.revenue.checked ? Number(rows.revenue.value) || 0 : 0;
+            const apptTarget = rows.appointments.checked ? Number(rows.appointments.value) || 0 : 0;
+            const unitClosing = periodTarget(period, 'closing_rate');
+            const unitAttendance = periodTarget(period, 'attendance_rate');
+            const lines: React.ReactNode[] = [];
+            if (revenueTarget > 0 && history.avgTicket > 0) {
+              const contracts = Math.ceil(revenueTarget / history.avgTicket);
+              const attendances = history.attendancesPerMonth || history.unitAttendancesPerMonth;
+              const needRate = attendances > 0 ? (contracts / attendances) * 100 : null;
+              lines.push(<span key="rev">Para {formatMetricValue('revenue', revenueTarget)}: ≈ <strong>{contracts} contratos</strong> no ticket médio de {formatMetricValue('revenue', history.avgTicket)}.</span>);
+              if (needRate !== null) lines.push(
+                <span key="rate">Com ~{Math.round(attendances)} comparecimentos/mês{history.attendancesPerMonth ? ' (média dele)' : ' (média da unidade)'}, a taxa de fechamento necessária é ~<strong>{Math.round(needRate)}%</strong>
+                  {unitClosing > 0 && needRate > unitClosing ? <span style={{ color: '#F59E0B', fontWeight: 700 }}> · acima da taxa da unidade ({unitClosing}%)</span> : null}.
+                </span>);
+            }
+            if (apptTarget > 0 && unitAttendance > 0) lines.push(<span key="appt">{apptTarget} agendamentos na taxa de comparecimento da unidade ({unitAttendance}%) ≈ <strong>{Math.round(apptTarget * unitAttendance / 100)} comparecimentos</strong>.</span>);
+            return lines.length ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '10px 12px', borderRadius: 12, background: 'var(--adm-accent-bg)', fontSize: '0.74rem', color: 'var(--adm-text-body)', lineHeight: 1.5 }}>
+                <span style={eyebrow}>O que essa meta exige</span>
+                {lines}
+              </div>
+            ) : null;
+          })()}
+
+          {/* Taxas herdadas da unidade (mesma régua para todo SDR/Closer) */}
+          {inheritedRates.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+                <span style={eyebrow}>Usando a taxa da unidade</span>
+                <span style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)' }}>Marque a taxa acima para dar uma meta própria a {collab.name.split(' ')[0]}</span>
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {inheritedRates.map(({ m, target }) => (
+                  <span key={m.key} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 10px', borderRadius: 10, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input)', fontSize: '0.74rem' }}>
+                    <MetricChip metric={m.key} size={20} />
+                    <span style={{ color: 'var(--adm-text-body)' }}>{m.label}</span>
+                    <strong style={{ color: 'var(--adm-text-title)' }}>{target > 0 ? formatMetricValue(m.key, target) : 'sem meta'}</strong>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
           <Toggle checked={isRecurring} onChange={setIsRecurring} label="Repetir todo período"
             hint="Na virada o resultado é salvo e a meta continua ativa. Desligado, ela fica pendente para você reconfigurar." />
           <Toggle checked={activateNow} onChange={setActivateNow} label="Ativar agora" hint="Desligado, as metas ficam pendentes até você ativar." />
+
+          {/* Ganhos ao atingir (só Diretoria/Master vê; o banco também recusa os demais) */}
+          <RewardRuleEditor collaboratorId={collab.id} collaboratorName={collab.name} jobRoles={(collab as any).jobRoles || []} role={collab.role || ''} periodId={period.id} />
         </>
       )}
     </Modal>

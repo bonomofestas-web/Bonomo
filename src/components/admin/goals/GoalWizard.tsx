@@ -5,7 +5,8 @@ import { Building2, CalendarRange, Check, ChevronRight, Sparkles } from 'lucide-
 import {
   GOAL_GROUPS, GOAL_METRICS, GOAL_METRIC_LABEL, endForKind, fromISO, periodTarget, toISO, type GoalMetricDef, type GoalPeriod, type GoalPeriodKind,
 } from '../../../services/goalPlanService';
-import type { GoalMetricKey } from '../../../utils/goalActuals';
+import { computeGoalActuals, venueActual, type GoalMetricKey } from '../../../utils/goalActuals';
+import { useAdminState } from '../../../context/AdminStateContext';
 import type { Venue } from '../../../types/admin';
 import {
   MetricChip, MetricPickerCard, Modal, Toggle, UnitBadge, eyebrow, formatMetricValue, unitSuffix,
@@ -30,6 +31,8 @@ interface Props {
   editing?: GoalPeriod;
   /** Quanto ja foi distribuido aos colaboradores (a meta da unidade nao pode ficar abaixo). */
   distributed?: Partial<Record<GoalMetricKey, number>>;
+  /** Período ao qual o `distributed` se refere (vale só se o assistente estiver nesse mesmo período). */
+  distributedFor?: { venueId: string; startsOn: string; endsOn: string };
   onClose: () => void;
   onSubmit: (r: WizardResult) => Promise<void>;
 }
@@ -54,7 +57,7 @@ const describePeriod = (kind: GoalPeriodKind, startsOn: string, endsOn: string):
   return `${fmtBR(startsOn)} a ${fmtBR(endsOn)}`;
 };
 
-export const GoalWizard: React.FC<Props> = ({ venues, lockedVenueId, editing, distributed = {}, onClose, onSubmit }) => {
+export const GoalWizard: React.FC<Props> = ({ venues, lockedVenueId, editing, distributed: distributedAll = {}, distributedFor, onClose, onSubmit }) => {
   const isEdit = Boolean(editing);
   const [step, setStep] = useState<1 | 2 | 3>(isEdit ? 2 : 1);
   const [venueId, setVenueId] = useState(editing?.venueId || lockedVenueId || '');
@@ -75,6 +78,7 @@ export const GoalWizard: React.FC<Props> = ({ venues, lockedVenueId, editing, di
   const [saving, setSaving] = useState(false);
 
   const venue = venues.find(v => v.id === venueId);
+  const { leads = [], clients = [], funnels = [], collaborators = [] } = useAdminState();
 
   const period = useMemo(() => {
     if (editing) return { kind: editing.kind, startsOn: editing.startsOn, endsOn: editing.endsOn };
@@ -83,6 +87,32 @@ export const GoalWizard: React.FC<Props> = ({ venues, lockedVenueId, editing, di
     const startsOn = def.start();
     return { kind: def.kind, startsOn, endsOn: endForKind(startsOn, def.kind) };
   }, [editing, preset, customStart, customEnd]);
+
+  // Referência: resultado da unidade nos 3 meses fechados antes do período (média e melhor mês)
+  const reference = useMemo(() => {
+    if (!venueId) return null;
+    const start = fromISO(period.startsOn);
+    const months = [1, 2, 3].map(i => {
+      const a = new Date(start.getFullYear(), start.getMonth() - i, 1);
+      const b = new Date(start.getFullYear(), start.getMonth() - i + 1, 0);
+      return computeGoalActuals({ leads, clients, funnels, collaborators }, venueId, toISO(a), toISO(b));
+    });
+    const out: Partial<Record<GoalMetricKey, { avg: number; best: number; n: number }>> = {};
+    GOAL_METRICS.forEach(m => {
+      const vals = months.map(a => venueActual(a, m.key)).filter((v): v is number => v !== null && Number.isFinite(v) && (m.additive ? true : v > 0));
+      if (!vals.length) return;
+      const avg = vals.reduce((x, y) => x + y, 0) / vals.length;
+      const best = m.lowerIsBetter ? Math.min(...vals) : Math.max(...vals);
+      out[m.key] = { avg, best, n: vals.length };
+    });
+    const closings = months.reduce((x, a) => x + a.venue.closings, 0);
+    const revenue = months.reduce((x, a) => x + a.venue.revenue, 0);
+    return { byMetric: out, avgTicket: closings ? revenue / closings : 0 };
+  }, [venueId, period.startsOn, leads, clients, funnels, collaborators]);
+
+  // Mínimo da unidade = soma das metas individuais já definidas no MESMO período (processo inverso)
+  const distributed: Partial<Record<GoalMetricKey, number>> = (editing || (distributedFor && distributedFor.venueId === venueId && distributedFor.startsOn === period.startsOn && distributedFor.endsOn === period.endsOn))
+    ? distributedAll : {};
 
   const toggle = (key: GoalMetricKey) => setSelected(prev => {
     const next = new Set(prev);
@@ -100,6 +130,12 @@ export const GoalWizard: React.FC<Props> = ({ venues, lockedVenueId, editing, di
     }
     if (step === 2) {
       if (selected.size === 0 && !isEdit) { toast.warning('Escolha ao menos uma meta.'); return; }
+      // Já traz o mínimo (soma das individuais) nas metas de volume ainda vazias
+      setValues(prev => {
+        const next = { ...prev };
+        selected.forEach(k => { const min = distributed[k] || 0; if (min > 0 && !(Number(next[k]) > 0)) next[k] = String(min); });
+        return next;
+      });
       setStep(3);
     }
   };
@@ -279,41 +315,87 @@ export const GoalWizard: React.FC<Props> = ({ venues, lockedVenueId, editing, di
           {selectedDefs.length === 0 ? (
             <div style={{ fontSize: '0.8rem', color: 'var(--adm-text-muted)' }}>Nenhuma meta selecionada: as metas atuais da unidade serão zeradas.</div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              {selectedDefs.map(m => {
-                const dist = distributed[m.key] || 0;
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              {GOAL_GROUPS.map(g => {
+                const defs = selectedDefs.filter(m => m.group === g.id);
+                if (!defs.length) return null;
                 return (
-                  <label key={m.key} style={{
-                    display: 'flex', alignItems: 'center', gap: '12px', padding: '10px 12px', borderRadius: '12px',
-                    border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input)',
-                  }}>
-                    <MetricChip metric={m.key} />
-                    <span style={{ flex: 1, minWidth: 0 }}>
-                      <span style={{ display: 'block', fontSize: '0.82rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{m.label}</span>
-                      <span style={{ display: 'block', fontSize: '0.66rem', color: 'var(--adm-text-muted)' }}>
-                        {m.lowerIsBetter ? 'Menor é melhor. Defina o tempo máximo.' : m.additive ? 'Soma das metas dos colaboradores não passa daqui.' : 'Meta de taxa, individual por colaborador.'}
-                        {isEdit && dist > 0 ? ` Já distribuído: ${formatMetricValue(m.key, dist)}.` : ''}
-                      </span>
-                    </span>
-                    <span style={{ position: 'relative', width: '150px', flexShrink: 0 }}>
-                      <input
-                        className="adm-input" type="number" min={0} step="any" inputMode="decimal"
-                        value={values[m.key] ?? ''} onChange={e => setValues(prev => ({ ...prev, [m.key]: e.target.value }))}
-                        style={{ width: '100%', boxSizing: 'border-box', height: '38px', borderRadius: '10px', paddingRight: '44px' }}
-                      />
-                      <span style={{ position: 'absolute', right: '12px', top: '50%', transform: 'translateY(-50%)', fontSize: '0.7rem', fontWeight: 700, color: 'var(--adm-text-muted)', pointerEvents: 'none' }}>
-                        {unitSuffix(m.unit)}
-                      </span>
-                    </span>
-                  </label>
+                  <div key={g.id} style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+                      <span style={eyebrow}>{g.label}</span>
+                      <span style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)' }}>{g.hint}</span>
+                    </div>
+                    <div style={{ border: '1px solid var(--adm-border)', borderRadius: 14, overflow: 'hidden' }}>
+                      {defs.map((m, idx) => {
+                        const dist = distributed[m.key] || 0;
+                        const ref = reference?.byMetric[m.key];
+                        const raw = values[m.key] ?? '';
+                        const isMoney = m.unit === 'money';
+                        const shown = isMoney && raw !== '' ? Number(raw).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) : raw;
+                        const setVal = (v: number) => setValues(prev => ({ ...prev, [m.key]: String(m.unit === 'percent' ? Math.min(100, Math.round(v)) : m.unit === 'money' ? Math.round(v / 1000) * 1000 : Math.round(v)) }));
+                        const target = Number(raw) || 0;
+                        return (
+                          <div key={m.key} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '10px 12px', background: 'var(--adm-bg-card)', borderTop: idx ? '1px solid var(--adm-border)' : 'none' }}>
+                            <MetricChip metric={m.key} />
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{m.label}</div>
+                              <div style={{ fontSize: '0.68rem', color: 'var(--adm-text-muted)', marginTop: 1 }}>
+                                {ref
+                                  ? <>Últimos {ref.n} meses: média <strong>{formatMetricValue(m.key, ref.avg)}</strong> · {m.lowerIsBetter ? 'melhor' : 'recorde'} <strong>{formatMetricValue(m.key, ref.best)}</strong></>
+                                  : (m.lowerIsBetter ? 'Menor é melhor: tempo máximo.' : m.additive ? 'A soma das metas da equipe não passa daqui.' : 'Taxa individual de cada colaborador.')}
+                                {dist > 0 ? <span style={{ color: 'var(--adm-accent)', fontWeight: 700 }}> · Mínimo: {formatMetricValue(m.key, dist)} (soma das metas individuais)</span> : null}
+                              </div>
+                              {ref && (
+                                <div style={{ display: 'flex', gap: 6, marginTop: 5, flexWrap: 'wrap' }}>
+                                  {(m.lowerIsBetter
+                                    ? [{ l: 'Manter a média', v: ref.avg }, { l: '10% mais rápido', v: ref.avg * 0.9 }]
+                                    : [{ l: 'Média', v: ref.avg }, { l: 'Média +10%', v: ref.avg * 1.1 }, { l: 'Bater o recorde', v: ref.best * (m.unit === 'percent' ? 1 : 1.05) }]
+                                  ).filter(o => o.v > 0).map(o => (
+                                    <button key={o.l} type="button" onClick={() => setVal(o.v)} style={{ padding: '2px 8px', borderRadius: 999, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input)', color: 'var(--adm-text-body)', fontSize: '0.66rem', fontWeight: 700, cursor: 'pointer' }}>
+                                      {o.l}: {formatMetricValue(m.key, o.v)}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                              {m.key === 'revenue' && target > 0 && (reference?.avgTicket || 0) > 0 && (
+                                <div style={{ fontSize: '0.66rem', color: 'var(--adm-accent)', marginTop: 4, fontWeight: 600 }}>
+                                  ≈ {Math.ceil(target / (reference!.avgTicket))} contratos no ticket médio de {formatMetricValue('revenue', reference!.avgTicket)}
+                                </div>
+                              )}
+                            </div>
+                            <span style={{ position: 'relative', width: isMoney ? '170px' : '120px', flexShrink: 0 }}>
+                              {isMoney && <span style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', fontSize: '0.74rem', fontWeight: 700, color: 'var(--adm-text-muted)', pointerEvents: 'none' }}>R$</span>}
+                              <input
+                                className="adm-input" type="text" inputMode={isMoney ? 'numeric' : 'decimal'}
+                                value={shown}
+                                onChange={e => {
+                                  const clean = isMoney ? e.target.value.replace(/\D/g, '') : e.target.value.replace(',', '.').replace(/[^\d.]/g, '');
+                                  setValues(prev => ({ ...prev, [m.key]: clean }));
+                                }}
+                                style={{ width: '100%', boxSizing: 'border-box', height: '38px', borderRadius: '10px', paddingLeft: isMoney ? '36px' : undefined, paddingRight: isMoney ? '12px' : '44px', textAlign: 'right', fontWeight: 700 }}
+                              />
+                              {!isMoney && (
+                                <span style={{ position: 'absolute', right: '12px', top: '50%', transform: 'translateY(-50%)', fontSize: '0.7rem', fontWeight: 700, color: 'var(--adm-text-muted)', pointerEvents: 'none' }}>
+                                  {unitSuffix(m.unit)}
+                                </span>
+                              )}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
                 );
               })}
             </div>
           )}
 
-          <Toggle checked={isRecurring} onChange={setIsRecurring} label="Repetir todo período"
-            hint="Na virada o resultado é salvo e o próximo período começa com as mesmas metas. Desligado, o próximo fica pendente para você reconfigurar." />
-          {!isEdit && <Toggle checked={activateNow} onChange={setActivateNow} label="Ativar agora" hint="Desligado, as metas ficam pendentes até você ativar." />}
+
+          <div style={{ display: 'grid', gridTemplateColumns: isEdit ? '1fr' : '1fr 1fr', gap: 10 }}>
+            <Toggle checked={isRecurring} onChange={setIsRecurring} label="Repetir todo período"
+              hint="Na virada, o resultado é salvo e o próximo período começa com as mesmas metas." />
+            {!isEdit && <Toggle checked={activateNow} onChange={setActivateNow} label="Ativar agora" hint="Desligado, ficam pendentes até você ativar." />}
+          </div>
         </>
       )}
     </Modal>

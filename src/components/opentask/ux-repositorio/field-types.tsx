@@ -28,7 +28,7 @@ export const FIELD_TYPES: Array<{ type: FieldType; label: string; description: s
   { type: "money", label: "Dinheiro (R$)", description: "Valores em reais.", icon: CircleDollarSign },
   { type: "checkbox", label: "Caixa de seleção", description: "Sim ou não (ex.: Aprovado).", icon: SquareCheck },
   { type: "date", label: "Data", description: "Uma data (ex.: Data de entrega final).", icon: CalendarDays },
-  { type: "people", label: "Pessoas", description: "Uma ou mais pessoas do workspace.", icon: Users },
+  { type: "people", label: "Pessoas", description: "Uma ou mais pessoas da equipe.", icon: Users },
   { type: "rating", label: "Avaliação", description: "Nota em estrelas.", icon: Star },
   { type: "progress", label: "Progresso", description: "Percentual de 0 a 100%.", icon: Gauge },
   { type: "relation", label: "Vínculo com tarefas", description: "Liga esta tarefa a tarefas de outras listas do mesmo Espaço (ex.: bug → funcionalidade).", icon: Waypoints },

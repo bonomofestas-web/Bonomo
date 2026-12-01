@@ -8,7 +8,9 @@
   --ot-surface-2: var(--adm-bg-surface-subtle);
   --ot-surface-3: var(--adm-bg-elevated);
   --ot-line: var(--adm-border);
-  --ot-line-strong: color-mix(in srgb, var(--adm-text-muted) 45%, transparent);
+  --ot-line-strong: var(--adm-border);
+  --ot-overlay: rgba(0, 0, 0, 0.6);
+  --ot-tooltip-bg: var(--adm-bg-elevated);
   --ot-ink: var(--adm-text-title);
   --ot-ink-2: var(--adm-text-body);
   --ot-ink-3: var(--adm-text-muted);
@@ -26,6 +28,7 @@
 
 .ot-root, [data-floating-ui-portal] {
   color: var(--ot-ink);
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-size: 14px;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
@@ -60,7 +63,7 @@
   outline: 2px solid var(--ot-accent);
   outline-offset: 1px;
 }
-:is(.ot-root, [data-floating-ui-portal]) * { scrollbar-width: thin; scrollbar-color: var(--ot-line-strong) transparent; }
+:is(.ot-root, [data-floating-ui-portal]) * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--adm-text-muted) 40%, transparent) transparent; }
 
 @media (prefers-reduced-motion: reduce) {
   :is(.ot-root, [data-floating-ui-portal]) *, :is(.ot-root, [data-floating-ui-portal]) *::before, :is(.ot-root, [data-floating-ui-portal]) *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }

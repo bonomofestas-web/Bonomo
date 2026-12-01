@@ -34,7 +34,7 @@ function Row({ task, workspaceId }: { task: MyTask; workspaceId: string }) {
   return (
     <div data-testid="my-task" data-task-id={task.id} className={cn(GRID, "border-b border-line/70 bg-surface px-6 py-2 hover:bg-surface-2/60")}>
       <div className="flex min-w-0 items-center gap-3">
-        <StatusCircle done={done} color={st?.color ?? "#8a8a99"} label={task.title} onToggle={() => my.toggleDone(task)} />
+        <StatusCircle done={done} color={st?.color ?? "#64748B"} label={task.title} onToggle={() => my.toggleDone(task)} />
         <div className="min-w-0">
           <Link href={`/w/${workspaceId}/l/${task.listId}?task=${task.id}`} className={cn("block truncate text-sm font-medium hover:text-accent", done && "text-ink-3 line-through")}>
             {task.title}
@@ -106,7 +106,7 @@ export function MyTasksPage({ workspaceId }: { workspaceId: string }) {
       <header className="space-y-3 border-b border-line bg-surface px-6 pt-5 pb-3">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h1 className="text-xl font-semibold tracking-tight">Minhas tarefas</h1>
+            <h1 className="text-[1.3rem] font-black tracking-[-0.02em]">Minhas tarefas</h1>
             <p className="text-sm text-ink-2" data-testid="my-summary">
               {open} {open === 1 ? "tarefa aberta" : "tarefas abertas"}
               {overdueN > 0 && <span className="font-medium text-danger"> · {overdueN} {overdueN === 1 ? "atrasada" : "atrasadas"}</span>}
@@ -135,7 +135,7 @@ export function MyTasksPage({ workspaceId }: { workspaceId: string }) {
         <div className="min-w-[760px]">
           <div className={cn(GRID, "sticky top-0 z-20 border-b border-line bg-surface px-6 py-2 text-[11px] font-semibold tracking-wide text-ink-3 uppercase")}>
             <span>Tarefa</span>
-            <span>Status</span>
+            <span>Etapa</span>
             <span>Prazo</span>
             <span>Prioridade</span>
           </div>

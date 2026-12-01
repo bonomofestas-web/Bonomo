@@ -158,10 +158,13 @@ export const canEditContractTeam = (user?: Partial<Collaborator> | null): boolea
   return canChangeEventType(user) || hasJobRole(user as any, 'comercial:gerente');
 };
 
-/** Financeiro: master, diretor, gerencia e quem atua no setor financeiro. Comercial e pos-venda nao enxergam. */
+/**
+ * Financeiro: só Master, Diretoria e quem tem o setor/papel Financeiro.
+ * Gerência, comercial e pós-venda NÃO enxergam valores do financeiro.
+ */
 export const canAccessFinance = (user?: Partial<Collaborator> | null): boolean => {
   if (!user) return false;
-  if (isUserMaster(user) || isUserDirector(user) || isUserManager(user)) return true;
+  if (isUserMaster(user) || isUserDirector(user)) return true;
   if ((user.role || '').toLowerCase() === 'financeiro') return true;
   return Boolean(user.sectors && user.sectors.includes('financeiro'));
 };
@@ -239,6 +242,8 @@ export const sectorAccess = (user: Partial<Collaborator> | null | undefined, sec
   if (isUserDirector(user)) return 'act';
   const role = (user.role || '').toLowerCase();
   const jobs = ((user as any).jobRoles || []) as string[];
+  // Financeiro é setor fechado: gerência não entra por ser gerência (só com o setor/papel Financeiro)
+  if (sector === 'financeiro') return canAccessFinance(user) ? (jobs.some(j => jobSector(j) === 'financeiro') || role === 'financeiro' || jobs.length === 0 ? 'act' : 'view') : 'none';
   if (role === 'admin' || role === 'gerencia' || jobs.some(j => jobSector(j) === 'gerencia')) return 'act';
   if (!accessSectorsOf(user).includes(sector)) return 'none';
   if (jobs.some(j => jobSector(j) === sector)) return 'act';

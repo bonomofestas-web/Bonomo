@@ -44,7 +44,7 @@ export function MenuList({ items, onDone }: { items: MenuItem[]; onDone: () => v
   }
 
   return (
-    <div role="menu" onKeyDown={onKeyDown} className="min-w-48 p-1">
+    <div role="menu" onKeyDown={onKeyDown} className="min-w-48 p-1.5">
       {items.map((it) =>
         "type" in it ? (
           <div key={it.id} role="separator" className="my-1 h-px bg-line" />
@@ -59,9 +59,9 @@ export function MenuList({ items, onDone }: { items: MenuItem[]; onDone: () => v
               onDone();
             }}
             className={cn(
-              "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none transition-colors",
-              "focus-visible:bg-surface-2 hover:bg-surface-2 disabled:opacity-40",
-              it.danger ? "text-danger" : "text-ink",
+              "flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] font-semibold outline-none transition-colors",
+              "disabled:opacity-40",
+              it.danger ? "text-danger hover:bg-danger-soft focus-visible:bg-danger-soft" : "text-ink hover:bg-accent-soft focus-visible:bg-accent-soft",
             )}
           >
             {it.icon && <span className="grid size-4 place-items-center text-ink-3">{it.icon}</span>}

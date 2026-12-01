@@ -23,7 +23,7 @@ import { ViewsContext, type ViewsApi } from "./views-context";
 const TYPES: Array<{ id: ViewId; label: string; icon: React.ReactNode }> = [
   { id: "list", label: "Lista", icon: <ListIcon size={14} /> },
   { id: "board", label: "Quadro", icon: <Kanban size={14} /> },
-  { id: "timeline", label: "Timeline", icon: <GanttChart size={14} /> },
+  { id: "timeline", label: "Cronograma", icon: <GanttChart size={14} /> },
   { id: "calendar", label: "Calendário", icon: <CalendarDays size={14} /> },
 ];
 

@@ -2,7 +2,6 @@ import type { ComponentProps, ReactNode } from "react";
 import { cn } from "./cn";
 
 /* ───────────── Avatar ───────────── */
-const AVATAR_COLORS = ["#5b5bd6", "#2a9d63", "#d98a0b", "#dc3b41", "#0e8aa8", "#a548c9", "#e0689b", "#5c7a29"];
 
 function hash(s: string) {
   let h = 0;
@@ -27,16 +26,16 @@ export type AvatarProps = {
 };
 
 export function Avatar({ name, src, size = "sm", className }: AvatarProps) {
-  const color = AVATAR_COLORS[hash(name) % AVATAR_COLORS.length];
+  const h = hash(name) % 360;
   return (
     <span
       title={name}
       className={cn(
-        "inline-grid shrink-0 place-items-center overflow-hidden rounded-full font-semibold text-white ring-2 ring-surface",
+        "inline-grid shrink-0 place-items-center overflow-hidden rounded-full font-extrabold ring-2 ring-surface",
         AVATAR_SIZES[size],
         className,
       )}
-      style={{ backgroundColor: color }}
+      style={{ backgroundColor: `hsl(${h} 70% 92%)`, color: `hsl(${h} 55% 35%)` }}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {src ? <img src={src} alt={name} className="size-full object-cover" /> : initials(name)}
@@ -63,7 +62,7 @@ export function AvatarGroup({
       {extra > 0 && (
         <span
           className={cn(
-            "inline-grid place-items-center rounded-full bg-surface-3 font-semibold text-ink-2 ring-2 ring-surface",
+            "inline-grid place-items-center rounded-full bg-surface-3 font-extrabold text-ink-2 ring-2 ring-surface",
             AVATAR_SIZES[size],
           )}
         >
@@ -87,7 +86,7 @@ const TONES: Record<Tone, string> = {
 export function Badge({ tone = "neutral", className, ...rest }: ComponentProps<"span"> & { tone?: Tone }) {
   return (
     <span
-      className={cn("inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium", TONES[tone], className)}
+      className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-extrabold", TONES[tone], className)}
       {...rest}
     />
   );
@@ -114,10 +113,10 @@ export function EmptyState({
 }) {
   return (
     <div className={cn("flex flex-col items-center justify-center gap-3 px-6 py-14 text-center", className)}>
-      {icon && <div className="grid size-12 place-items-center rounded-2xl bg-surface-2 text-ink-3">{icon}</div>}
+      {icon && <div className="grid size-12 place-items-center rounded-xl bg-accent-soft text-accent">{icon}</div>}
       <div className="space-y-1">
-        <p className="font-semibold text-ink">{title}</p>
-        {description && <p className="mx-auto max-w-sm text-sm text-ink-2">{description}</p>}
+        <p className="text-[14px] font-extrabold text-ink">{title}</p>
+        {description && <p className="mx-auto max-w-sm text-[12.5px] text-ink-3">{description}</p>}
       </div>
       {action}
     </div>

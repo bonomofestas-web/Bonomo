@@ -4,7 +4,8 @@ import {
   Phone, Users, Utensils, MessageSquare, Briefcase, 
   ChevronLeft, ChevronRight, ExternalLink, ArrowRight,
   Target, MapPin, Flag, Paperclip, AlertTriangle,
-  Maximize2, Minimize2, PanelRightClose, GitBranch, KanbanSquare
+  Maximize2, Minimize2, PanelRightClose, GitBranch, KanbanSquare,
+  PartyPopper,
 } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
 import { AdminTaskDetailModal } from './AdminTaskDetailModal';
@@ -25,6 +26,20 @@ import { collaboratorSectors } from '../../utils/collaboratorAssets';
 import { canUseOpenTask } from '../../utils/accessPermissions';
 import { useMyProjectTasks, projectTaskDueDate, projectTaskDueTime } from '../../services/projectTaskService';
 import { AdminHomeProjectTasks } from './AdminHomeProjectTasks';
+import { useActiveMenuSections, useActiveMenuPresetId } from '../../hooks/useMenuPreset';
+import { accessSectorsOf, canAccessFinance, isUserManager } from '../../utils/accessPermissions';
+import { useHomeFinance } from '../../hooks/useHomeFinance';
+import { useHomeLayout } from './home/useHomeLayout';
+import { HOME_KIND_LABELS } from './home/homeLayouts';
+import { HomeParties, usePartiesInRange } from './home/HomeParties';
+import { HomeTeamNow, useTeamPresence } from './home/HomeTeamNow';
+import { HomeCommercialToday, useCommercialToday } from './home/HomeCommercialToday';
+import { HomePostSaleToday, usePostSaleToday } from './home/HomePostSaleToday';
+import { HomeFinance, HomeFinanceSoon, summarizeFinance, HOME_FINANCE_READY } from './home/HomeFinance';
+import { HomeNetworkSummary } from './home/HomeNetworkSummary';
+import { HomeCustomizeModal } from './home/HomeCustomizeModal';
+import { HomeAreaSummary, AREA_ICONS, type AreaSummaryItem } from './home/HomeAreaSummary';
+import { brl, isoDay as homeIsoDay, addDays as homeAddDays } from './home/HomeCard';
 
 /**
  * Nome do vinculado para exibir: os cadastros importados de contrato vêm com o título do contrato
@@ -460,10 +475,14 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
     const f = funnels.find(x => x.id === l.funnelId);
     return Boolean(l.isClient || l.group === 'Pós-Venda' || f?.isPostSale);
   };
-  const showCommercialInbox = userSectors.includes('comercial') || userSectors.includes('gerencia') || userSectors.includes('diretoria');
+  // Preset do menu (Geral, Comercial, Pós-venda, Marketing ou pessoal): o Início mostra só os blocos das seções escolhidas
+  const menuSections = useActiveMenuSections(currentUser?.id);
+  const presetHas = (s: 'comercial' | 'pos_venda' | 'financeiro' | 'marketing') => menuSections.includes(s);
+  const showCommercialInbox = (userSectors.includes('comercial') || userSectors.includes('gerencia') || userSectors.includes('diretoria')) && presetHas('comercial');
   // Seção Projetos (OpenTask): quem participa do módulo vê as próprias tarefas de Projetos num bloco à parte
   const projectVenueIds = venueIdsWithModule('projetos');
-  const canSeeProjects = Boolean(effectiveUser && canUseOpenTask(effectiveUser as any)) && projectVenueIds.length > 0;
+  const canSeeProjectsRaw = Boolean(effectiveUser && canUseOpenTask(effectiveUser as any)) && projectVenueIds.length > 0;
+  const canSeeProjects = canSeeProjectsRaw && presetHas('marketing');
   const { tasks: projectTasksAll, loading: projectTasksLoading } = useMyProjectTasks(canSeeProjects);
   const projectTasks = useMemo(() => {
     const allowed = new Set(projectVenueIds);
@@ -471,8 +490,110 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
     return projectTasksAll.filter(t => t.venueId && allowed.has(t.venueId) && (!onlyActive || t.venueId === onlyActive));
   }, [projectTasksAll, projectVenueIds, activeVenueId]);
   const projectVenueName = (id: string | null) => venues.find(v => v.id === id)?.name ?? 'Unidade';
-  const showPostSaleInbox = userSectors.includes('pos_venda');
-  const showFinanceSection = userSectors.includes('financeiro') && !showCommercialInbox && !showPostSaleInbox;
+  const showPostSaleInbox = userSectors.includes('pos_venda') && presetHas('pos_venda');
+  const showFinanceSection = userSectors.includes('financeiro') && presetHas('financeiro') && !showCommercialInbox && !showPostSaleInbox;
+
+  // ── Início por setor: tipo pelo preset do menu, blocos conforme o acesso da pessoa (nunca libera dado novo) ──
+  const menuPresetId = useActiveMenuPresetId(currentUser?.id);
+  const homeVenueIds = useMemo(() => (
+    activeVenueId && activeVenueId !== 'all' && activeVenueId !== 'multi'
+      ? [activeVenueId]
+      : (userAllowedVenueIds && userAllowedVenueIds.length > 0 ? userAllowedVenueIds : venues.map(v => v.id))
+  ), [activeVenueId, userAllowedVenueIds, venues]);
+  const accessSectors = accessSectorsOf(effectiveUser as any);
+  const isHomeManager = isUserManager(effectiveUser as any);
+  const homeAccess = {
+    tasks: true,
+    parties: isHomeManager || accessSectors.includes('pos_venda') || accessSectors.includes('financeiro'),
+    team: isHomeManager,
+    commercial: accessSectors.includes('comercial'),
+    post_sale: accessSectors.includes('pos_venda'),
+    finance: canAccessFinance(effectiveUser as any),
+    network: isHomeManager && homeVenueIds.length > 1,
+    projects: canSeeProjectsRaw,
+    inboxes: userSectors.includes('comercial') || userSectors.includes('gerencia') || userSectors.includes('diretoria') || userSectors.includes('pos_venda'),
+  };
+  const home = useHomeLayout(currentUser?.id, menuPresetId, menuSections, homeAccess);
+  const homeMain = home.layout.main;
+  const homeWidgets = home.layout.widgets;
+  const projectsOnlyHome = homeMain === 'projects';
+  const [isCustomizingHome, setIsCustomizingHome] = useState(false);
+
+  // Dados dos blocos (estado global; presença e financeiro só para quem tem acesso)
+  const scopedMasterIdHome = (effectiveUser as any)?.masterId || currentUser?.masterId || currentUser?.id;
+  // Financeiro ainda não está pronto: no Início só o aviso "em breve" (sem consultar valores)
+  const needsFinance = HOME_FINANCE_READY && homeAccess.finance && (homeMain === 'finance' || homeWidgets.includes('finance') || homeWidgets.includes('network') || home.kind === 'financeiro' || home.kind === 'gerencia' || home.kind === 'geral');
+  const { data: homeFinanceData, loading: homeFinanceLoading } = useHomeFinance(needsFinance, scopedMasterIdHome, homeVenueIds);
+  const financeSummary = useMemo(() => summarizeFinance(homeFinanceData), [homeFinanceData]);
+  const teamPresence = useTeamPresence(scopedMasterIdHome, homeAccess.team && (home.kind === 'geral' || home.kind === 'gerencia'));
+  const commercialToday = useCommercialToday(homeVenueIds);
+  const postSaleToday = usePostSaleToday(homeVenueIds);
+  const partiesToday = usePartiesInRange(homeVenueIds, homeIsoDay(new Date()), homeIsoDay(new Date()));
+  const partiesWeek = usePartiesInRange(homeVenueIds, homeIsoDay(new Date()), homeIsoDay(homeAddDays(new Date(), 6)));
+  const onlineNow = teamPresence.filter(p => p.state !== 'offline' && collaborators.some(c => c.id === p.collaboratorId && c.role !== 'master')).length;
+  const contractsThisMonth = useMemo(() => {
+    const m = homeIsoDay(new Date()).slice(0, 7);
+    return (clients as any[]).filter(c => homeVenueIds.includes(c.venueId) && String(c.contractSignedAt || c.createdAt || '').slice(0, 7) === m).length;
+  }, [clients, homeVenueIds]);
+
+  // Geral adaptado a cada pessoa: um cartão por área que ela acessa
+  const areaSummary: AreaSummaryItem[] = [
+    ...(homeAccess.parties ? [{ id: 'parties', title: 'Festas', icon: AREA_ICONS.parties, color: '#EC4899', tab: 'venue-events', metrics: [
+      { label: 'hoje', value: partiesToday.length }, { label: 'em 7 dias', value: partiesWeek.length }] }] : []),
+    ...(homeAccess.team ? [{ id: 'team', title: 'Equipe', icon: AREA_ICONS.team, color: '#10B981', tab: 'team', metrics: [
+      { label: 'online agora', value: onlineNow, tone: onlineNow ? '#10B981' : undefined }, { label: 'na equipe', value: collaborators.filter(c => c.active !== false && c.role !== 'master').length }] }] : []),
+    ...(homeAccess.commercial ? [{ id: 'commercial', title: 'Comercial', icon: AREA_ICONS.commercial, color: '#14A9D7', tab: 'crm', metrics: [
+      { label: 'novos hoje', value: commercialToday.newToday.length, tone: commercialToday.newToday.length ? '#14A9D7' : undefined },
+      { label: 'sem resposta', value: commercialToday.unanswered.length, tone: commercialToday.unanswered.length > 10 ? '#F59E0B' : undefined },
+      { label: 'visitas hoje', value: commercialToday.visits.length + commercialToday.tastings.length }] }] : []),
+    ...(homeAccess.post_sale ? [{ id: 'post_sale', title: 'Pós-venda', icon: AREA_ICONS.post_sale, color: '#06B6D4', tab: 'post-sale-crm', metrics: [
+      { label: 'em andamento', value: postSaleToday.active.length }, { label: 'compromissos', value: postSaleToday.todayAppointments.length },
+      { label: 'sem app', value: postSaleToday.noApp.length, tone: postSaleToday.noApp.length ? '#F59E0B' : undefined }] }] : []),
+    ...(homeAccess.finance && !HOME_FINANCE_READY ? [{ id: 'finance', title: 'Financeiro', icon: AREA_ICONS.finance, color: '#8B5CF6', tab: 'finance', metrics: [
+      { label: 'em breve', value: '—' }] }] : []),
+    ...(HOME_FINANCE_READY && homeAccess.finance && financeSummary ? [{ id: 'finance', title: 'Financeiro', icon: AREA_ICONS.finance, color: '#8B5CF6', tab: 'finance', metrics: [
+      { label: 'a receber hoje', value: brl(financeSummary.receivableToday), tone: '#10B981' },
+      { label: 'em atraso', value: brl(financeSummary.overdueAmount), tone: financeSummary.overdueAmount ? '#EF4444' : undefined }] }] : []),
+  ];
+
+  type HomeStat = { label: string; value: React.ReactNode; tone?: string; onClick?: () => void };
+  const homeStats: HomeStat[] = (() => {
+    const fin = financeSummary;
+    const finOk = HOME_FINANCE_READY && homeAccess.finance && fin;
+    switch (home.kind) {
+      case 'gerencia': return [
+        { label: 'Festas hoje', value: partiesToday.length, onClick: () => onNavigateTab('venue-events') },
+        { label: 'Festas em 7 dias', value: partiesWeek.length, onClick: () => onNavigateTab('venue-events') },
+        { label: 'Equipe online', value: onlineNow, tone: onlineNow ? '#10B981' : undefined, onClick: () => onNavigateTab('team') },
+        finOk ? { label: 'Em atraso', value: brl(fin!.overdueAmount), tone: fin!.overdueAmount ? '#EF4444' : undefined, onClick: () => onNavigateTab('finance') } : { label: 'Contratos no mês', value: contractsThisMonth },
+      ];
+      case 'comercial': return [
+        { label: 'Leads novos hoje', value: commercialToday.newToday.length, tone: '#14A9D7' },
+        { label: 'Sem resposta', value: commercialToday.unanswered.length, tone: commercialToday.unanswered.length > 10 ? '#F59E0B' : undefined, onClick: () => onNavigateTab('whatsapp') },
+        { label: 'Visitas hoje', value: commercialToday.visits.length, onClick: () => onNavigateTab('post-sale-visits-tastings') },
+        { label: 'Degustações hoje', value: commercialToday.tastings.length, onClick: () => onNavigateTab('post-sale-visits-tastings') },
+      ];
+      case 'pos_venda': return [
+        { label: 'Festas em 7 dias', value: partiesWeek.length, onClick: () => onNavigateTab('venue-events') },
+        { label: 'Compromissos hoje', value: postSaleToday.todayAppointments.length, onClick: () => onNavigateTab('post-sale-appointments') },
+        { label: 'Clientes sem app', value: postSaleToday.noApp.length, tone: postSaleToday.noApp.length ? '#F59E0B' : undefined, onClick: () => onNavigateTab('debutantes') },
+        { label: 'Conversas aguardando', value: myLeads.filter(l => isPostSaleLead(l) && (myLeadsWaiting.get(l.id) || 0) > 0).length },
+      ];
+      case 'financeiro': return !HOME_FINANCE_READY ? [{ label: 'Financeiro', value: 'Em breve', tone: 'var(--adm-text-muted)' }] : finOk ? [
+        { label: 'A receber hoje', value: brl(fin!.receivableToday), tone: '#10B981' },
+        { label: 'A pagar hoje', value: brl(fin!.payableToday), tone: '#EF4444' },
+        { label: 'Em atraso', value: brl(fin!.overdueAmount), tone: fin!.overdueAmount ? '#EF4444' : undefined, onClick: () => onNavigateTab('finance') },
+        { label: 'Aguardando aprovação', value: fin!.pendingReviews, tone: fin!.pendingReviews ? '#F59E0B' : undefined, onClick: () => onNavigateTab('finance-approval') },
+      ] : [];
+      case 'marketing': return [];
+      default: return [
+        ...(homeAccess.parties ? [{ label: 'Festas hoje', value: partiesToday.length, onClick: () => onNavigateTab('venue-events') }] : []),
+        ...(homeAccess.team ? [{ label: 'Equipe online', value: onlineNow, tone: onlineNow ? '#10B981' : undefined, onClick: () => onNavigateTab('team') }] : []),
+        ...(homeAccess.commercial ? [{ label: 'Leads novos hoje', value: commercialToday.newToday.length, tone: '#14A9D7' }] : []),
+        ...(finOk ? [{ label: 'A receber hoje', value: brl(fin!.receivableToday), tone: '#10B981' }] : []),
+      ].slice(0, 4);
+    }
+  })();
   const commercialInbox = useMemo(() => myLeads.filter(l => !isPostSaleLead(l)), [myLeads, funnels]); // eslint-disable-line react-hooks/exhaustive-deps
   const postSaleInbox = useMemo(() => myLeads.filter(l => isPostSaleLead(l)), [myLeads, funnels]); // eslint-disable-line react-hooks/exhaustive-deps
   const [inboxLimits, setInboxLimits] = useState<Record<string, number>>({});
@@ -613,6 +734,7 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
     return scopedTasks.filter(t => t.dueDate === selectedCalendarDate);
   }, [scopedTasks, selectedCalendarDate]);
   // Tarefas de Projetos (OpenTask) atribuídas ao usuário com prazo no dia selecionado
+  const dayParties = usePartiesInRange(homeVenueIds, selectedCalendarDate, selectedCalendarDate);
   const dayProjectTasks = useMemo(
     () => projectTasks.filter(t => projectTaskDueDate(t) === selectedCalendarDate).sort((a, b) => String(a.dueAt).localeCompare(String(b.dueAt))),
     [projectTasks, selectedCalendarDate]
@@ -868,7 +990,24 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
         </div>
       </div>
 
-      <div className="admin-home-section-title"><span>Meus afazeres</span></div>
+      {/* Geral: resumo por área (adapta-se ao que a pessoa acessa). Setores: 4 números do setor. */}
+      {home.kind === 'geral' && <HomeAreaSummary items={areaSummary} onNavigateTab={onNavigateTab} />}
+      {home.kind !== 'geral' && homeStats.length > 0 && <div style={{ display: 'flex', alignItems: 'stretch', gap: 12, flexWrap: 'wrap' }}>
+        {homeStats.map(st => (
+          <div key={st.label} onClick={st.onClick} style={{ flex: '1 1 150px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 14, padding: '10px 14px', cursor: st.onClick ? 'pointer' : 'default', boxShadow: '0 1px 2px rgba(0,0,0,0.03)' }}>
+            <div style={{ fontSize: '0.64rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--adm-text-muted)', lineHeight: 1.3 }}>{st.label}</div>
+            <div style={{ fontSize: '1.15rem', fontWeight: 800, color: st.tone || 'var(--adm-text-title)', whiteSpace: 'nowrap' }}>{st.value}</div>
+          </div>
+        ))}
+      </div>}
+
+      <div className="admin-home-section-title" style={{ display: 'flex', alignItems: 'center' }}>
+        <span>{homeMain === 'projects' ? 'Meus projetos' : homeMain === 'parties' ? 'Festas' : homeMain === 'finance' ? 'Financeiro' : 'Meus afazeres'}</span>
+        <button type="button" onClick={() => setIsCustomizingHome(true)} title={`Personalizar o Início ${HOME_KIND_LABELS[home.kind]}`}
+          style={{ marginLeft: 'auto', background: 'none', border: 'none', cursor: 'pointer', fontSize: '0.7rem', fontWeight: 600, color: 'var(--adm-text-muted)', padding: '2px 4px', textTransform: 'none', letterSpacing: 0 }}>
+          Personalizar início
+        </button>
+      </div>
 
       {/* ── 2-COLUMN MAIN WORKSPACE: TASKS (LEFT) & DAY AGENDA (RIGHT) ── */}
       <div className="admin-home-grid" style={{
@@ -878,12 +1017,33 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
         gap: agendaMode === 'hidden' ? '14px' : '24px',
         alignItems: 'stretch',
         // Primeira dobra: tarefas e agenda ocupam a tela, deixando a caixa de entrada aparecer logo abaixo
-        height: 'max(520px, calc(100vh - 250px))',
+        height: homeMain === 'tasks' ? 'max(520px, calc(100vh - 250px))' : 'min(560px, max(420px, calc(100vh - 360px)))',
       }}>
         
         {/* ══════════════════════════════════════════════════════════════════════
             COLUMN 1: TASK MANAGER & TO-DO LIST (LEFT)
         ══════════════════════════════════════════════════════════════════════ */}
+        {homeMain === 'parties' ? (
+          <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0, height: '100%' }}>
+            <HomeParties venueIds={homeVenueIds} onNavigateTab={onNavigateTab} tall />
+          </div>
+        ) : homeMain === 'finance' ? (
+          <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0, height: '100%' }}>
+            {HOME_FINANCE_READY ? <HomeFinance data={homeFinanceData} loading={homeFinanceLoading} onNavigateTab={onNavigateTab} tall /> : <HomeFinanceSoon tall />}
+          </div>
+        ) : projectsOnlyHome ? (
+          <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0, height: '100%' }}>
+            <AdminHomeProjectTasks
+              tasks={projectTasks}
+              loading={projectTasksLoading}
+              todayStr={todayStr}
+              venueName={projectVenueName}
+              showVenue={projectVenueIds.length > 1}
+              onOpenTask={id => (onOpenProjectTask ? onOpenProjectTask(id) : onNavigateTab('opentask'))}
+              onOpenModule={() => onNavigateTab('opentask')}
+            />
+          </div>
+        ) : (
         <div style={{
           background: 'var(--adm-bg-card)',
           border: '1px solid var(--adm-border)',
@@ -1448,6 +1608,7 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
             )}
           </div>
         </div>
+        )}
 
         {/* ══════════════════════════════════════════════════════════════════════
             COLUMN 2: DAILY CALENDAR TIME GRID (RIGHT) — GOOGLE AGENDA STYLE
@@ -1552,6 +1713,25 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
               )}
             </div>
           </div>
+
+          {/* Festas do dia selecionado (agenda de eventos + contratos), para quem acompanha festas */}
+          {homeAccess.parties && dayParties.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', background: 'rgba(236, 72, 153, 0.06)', border: '1px solid rgba(236, 72, 153, 0.25)', borderRadius: '12px', padding: '8px 10px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: '0.66rem', fontWeight: 800, color: '#EC4899', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                <PartyPopper size={11} /> Festas ({dayParties.length})
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                {dayParties.map(p => (
+                  <button key={p.id} type="button" onClick={() => onNavigateTab('venue-events')} title={p.venueName || ''}
+                    style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', textAlign: 'left', border: 'none', background: 'transparent', padding: '2px 0', cursor: 'pointer' }}>
+                    <span style={{ width: 6, height: 6, borderRadius: 999, background: '#EC4899', flexShrink: 0 }} />
+                    <span style={{ flex: 1, minWidth: 0, fontSize: '0.76rem', fontWeight: 600, color: 'var(--adm-text-title)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.clientName || p.title}</span>
+                    {p.startTime && <span style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)' }}>{p.startTime}</span>}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Tarefas do módulo Projetos com prazo no dia selecionado */}
           {dayProjectTasks.length > 0 && (
@@ -1897,8 +2077,29 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
         )}
       </div>
 
+      {/* ── BLOCOS DO SETOR (conforme o preset do menu e o acesso da pessoa) ── */}
+      {homeWidgets.some(w => ['network', 'parties', 'team', 'commercial', 'post_sale', 'finance'].includes(w)) && (
+        <div className="admin-home-widgets" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 24, alignItems: 'stretch' }}>
+          <style>{'@media (max-width: 1100px){.admin-home-widgets{grid-template-columns:1fr!important}}'}</style>
+          {homeWidgets.map(w => {
+            if (w === 'network') return <div key={w} style={{ gridColumn: '1 / -1' }}><HomeNetworkSummary venueIds={homeVenueIds} finance={homeFinanceData} showFinance={HOME_FINANCE_READY && homeAccess.finance} /></div>;
+            if (w === 'parties') return <HomeParties key={w} venueIds={homeVenueIds} onNavigateTab={onNavigateTab} />;
+            if (w === 'team') return <HomeTeamNow key={w} venueIds={homeVenueIds} masterId={scopedMasterIdHome} onNavigateTab={onNavigateTab} />;
+            if (w === 'commercial') return <HomeCommercialToday key={w} venueIds={homeVenueIds} onOpenLead={onOpenLead} onNavigateTab={onNavigateTab} />;
+            if (w === 'post_sale') return <HomePostSaleToday key={w} venueIds={homeVenueIds} onNavigateTab={onNavigateTab} />;
+            if (w === 'finance') return HOME_FINANCE_READY ? <HomeFinance key={w} data={homeFinanceData} loading={homeFinanceLoading} onNavigateTab={onNavigateTab} /> : <HomeFinanceSoon key={w} />;
+            return null;
+          })}
+        </div>
+      )}
+
+      {isCustomizingHome && (
+        <HomeCustomizeModal kind={home.kind} layout={home.layout} available={home.available} mainOptions={home.mainOptions}
+          onSave={home.save} onReset={home.reset} onClose={() => setIsCustomizingHome(false)} />
+      )}
+
       {/* ── PROJETOS (OpenTask): tarefas do usuário nos projetos das unidades com o módulo ativo ── */}
-      {canSeeProjects && (
+      {canSeeProjectsRaw && homeWidgets.includes('projects') && !projectsOnlyHome && (
         <>
           <div className="admin-home-section-title"><span>Projetos</span></div>
           <div style={{ height: 'min(520px, max(320px, calc(100vh - 320px)))', display: 'flex', flexDirection: 'column' }}>
@@ -1916,7 +2117,7 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
       )}
 
       {/* ── CAIXAS DE ENTRADA POR SETOR (comercial, pós-venda, financeiro) ── */}
-      {(showCommercialInbox || showPostSaleInbox || showFinanceSection) && (
+      {homeWidgets.includes('inboxes') && (showCommercialInbox || showPostSaleInbox || showFinanceSection) && (
         <div className="admin-home-inboxes" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '24px', alignItems: 'start' }}>
           {([
             showCommercialInbox ? { id: 'comercial', title: 'Comercial', subtitle: 'Caixa de entrada comercial', list: commercialInbox, empty: 'Nenhuma conversa comercial atribuída a você.' } : null,

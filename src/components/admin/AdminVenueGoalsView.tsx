@@ -33,7 +33,6 @@ const firstOfMonth = () => { const n = new Date(); return toISO(new Date(n.getFu
 type Tab = 'unidade' | 'equipe' | 'sla' | 'historico';
 const TABS: { id: Tab; label: string; Icon: typeof Target }[] = [
   { id: 'unidade', label: 'Unidade', Icon: Target },
-  { id: 'equipe', label: 'Equipe', Icon: Users },
   { id: 'sla', label: 'Tempo de Resposta', Icon: Clock },
   { id: 'historico', label: 'Histórico', Icon: History },
 ];
@@ -151,7 +150,7 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
     if (!c) return;
     const target = venues.find(v => v.id === c.venueId) || venues.find(v => (c.venueIds || []).includes(v.id)) || venues[0];
     if (target) setVenueId(target.id);
-    setTab('equipe');
+    setTab('unidade');
     setGoalsModal({ open: true, collaboratorId: c.id });
   }, [venues, collaborators]);
 
@@ -252,6 +251,65 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
   const saveCollaboratorGoals = async (collaboratorId: string, rows: { metric: GoalMetricKey; value: number }[], isRecurring: boolean, activateNow: boolean) => {
     if (!period) return;
     const existing = goals.filter(g => g.periodId === period.id && g.collaboratorId === collaboratorId);
+
+    // Metas de volume que passam da meta da unidade:
+    // - unidade sem meta, ou meta da unidade = soma das individuais → a unidade acompanha a soma sozinha;
+    // - unidade com meta própria → pergunta se quer aumentar (se não, nada é salvo).
+    const raises: Partial<Record<GoalMetricKey, number>> = {};
+    for (const r of rows) {
+      if (!['revenue', 'closings', 'appointments'].includes(r.metric)) continue;
+      const unitTarget = periodTarget(period, r.metric);
+      const periodGoals = goals.filter(g => g.periodId === period.id && g.metric === r.metric && g.status !== 'closed');
+      const others = periodGoals.filter(g => g.collaboratorId !== collaboratorId).reduce((a, g) => a + g.targetValue, 0);
+      const distributedNow = periodGoals.reduce((a, g) => a + g.targetValue, 0);
+      const needed = others + r.value;
+      const derived = unitTarget <= 0 || Math.abs(unitTarget - distributedNow) < 0.0001;
+      // Meta da unidade "somada": acompanha a soma também quando diminui
+      if (derived) { if (Math.abs(needed - unitTarget) > 0.0001) raises[r.metric] = needed; continue; }
+      if (needed <= unitTarget) continue;
+      {
+        const ok = window.confirm(
+          `${GOAL_METRIC_LABEL[r.metric]}: com esta meta, a soma da equipe fica em ${formatMetricValue(r.metric, needed)}, acima da meta da unidade (${formatMetricValue(r.metric, unitTarget)}).\n\nQuer aumentar a meta da unidade para ${formatMetricValue(r.metric, needed)}?`,
+        );
+        if (!ok) { toast.info('Nada foi salvo. Ajuste o valor ou aumente a meta da unidade.'); return; }
+      }
+      raises[r.metric] = needed;
+    }
+    // Taxas e tempos: a régua da unidade é a MÉDIA da equipe do cargo. Individual pode ser mais baixa (quem está começando);
+    // se a média passar da meta da unidade, pergunta se ajusta. Sem meta da unidade, ela passa a ser a média.
+    for (const r of rows) {
+      const def = GOAL_METRICS.find(m => m.key === r.metric);
+      if (!def || def.additive) continue;
+      const roleOk = (cid: string) => {
+        const ro = rolesById[cid] || {};
+        return def.group === 'service' ? Boolean(ro.sdr || ro.closer) : def.group === 'sdr' ? Boolean(ro.sdr) : Boolean(ro.closer);
+      };
+      const unitTarget = periodTarget(period, r.metric);
+      const members = eligible.filter(c => roleOk(c.id) || c.id === collaboratorId);
+      const vals = members.map(c => {
+        if (c.id === collaboratorId) return r.value;
+        const own = goals.find(g => g.periodId === period.id && g.collaboratorId === c.id && g.metric === r.metric && g.status !== 'closed');
+        return own ? own.targetValue : unitTarget > 0 ? unitTarget : null;
+      }).filter((v): v is number => v !== null);
+      if (!vals.length) continue;
+      const avg = Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 10) / 10;
+      if (unitTarget <= 0) { raises[r.metric] = avg; continue; }
+      const stricter = def.lowerIsBetter ? avg < unitTarget : avg > unitTarget;
+      if (!stricter) continue;
+      const ok = window.confirm(
+        `${GOAL_METRIC_LABEL[r.metric]}: com esta meta, a média da equipe fica em ${formatMetricValue(r.metric, avg)}, ${def.lowerIsBetter ? 'mais exigente que a' : 'acima da'} meta da unidade (${formatMetricValue(r.metric, unitTarget)}).\n\nQuer ajustar a meta da unidade para ${formatMetricValue(r.metric, avg)}?`,
+      );
+      if (!ok) { toast.info('Nada foi salvo: a média da equipe não pode passar da meta da unidade. Ajuste o valor ou a meta da unidade.'); return; }
+      raises[r.metric] = avg;
+    }
+
+    if (Object.keys(raises).length) {
+      const input: any = { ...period };
+      Object.entries(raises).forEach(([k, v]) => { input[PERIOD_FIELD[k as GoalMetricKey]] = v; });
+      const res = await goalPlanService.savePeriod(masterId, input, actor, period);
+      if (!res.ok) { toast.error('Não foi possível ajustar a meta da unidade.'); return; }
+      toast.success(`Meta da unidade ajustada: ${Object.entries(raises).map(([k, v]) => `${GOAL_METRIC_LABEL[k as GoalMetricKey]} ${formatMetricValue(k as GoalMetricKey, v as number)}`).join(' · ')}`);
+    }
     for (const g of existing) {
       if (!rows.some(r => r.metric === g.metric)) await goalPlanService.deleteCollaboratorGoal(masterId, g.id);
     }
@@ -364,30 +422,28 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
     </button>
   );
 
-  /** Botao do topo "Meta de colaborador": precisa de uma unidade escolhida e de metas da unidade no periodo. */
-  function openCollaboratorGoals() {
-    if (scopeAll) { toast.info('Escolha uma unidade no seletor para definir metas de colaboradores.'); return; }
-    setTab('equipe');
-    if (!period) { toast.info('Defina primeiro as metas da unidade; depois distribua para o colaborador.'); return; }
+  /** Processo inverso: sem meta da unidade, cria o período do mês (metas zeradas) e abre as metas individuais.
+   *  A meta da unidade passa a ser a soma das individuais até alguém definir uma meta própria. */
+  async function startFromIndividuals() {
+    const startsOn = firstOfMonth();
+    const res = await goalPlanService.savePeriod(masterId, {
+      venueId, kind: 'monthly', startsOn, endsOn: endForKind(startsOn, 'monthly'), status: 'active', isRecurring: true,
+      revenueTarget: 0, closingsTarget: 0, appointmentsTarget: 0, schedulingRateTarget: 0, attendanceRateTarget: 0,
+      closingRateTarget: 0, responseTimeTargetMinutes: 0, avgResponseTargetMinutes: 0,
+    }, actor);
+    if (!res.ok) { toast.error('Não foi possível iniciar o período de metas.'); return; }
+    toast.info('Começando pelas metas individuais: a meta da unidade será a soma delas.');
+    setSelectedPeriodId(res.data.id);
+    await load();
     setGoalsModal({ open: true });
   }
 
-  /** Equipe/Historico em "Todas as unidades": pede para escolher a unidade (cartoes com logo). */
-  function renderPickVenue() {
-    return (
-      <div style={{ ...card }}>
-        <div style={{ fontSize: '0.95rem', fontWeight: 800, color: 'var(--adm-text-title)', marginBottom: '4px' }}>Escolha uma unidade</div>
-        <div style={{ fontSize: '0.78rem', color: 'var(--adm-text-muted)', marginBottom: '14px' }}>As metas de colaboradores são definidas dentro de cada unidade.</div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: '10px' }}>
-          {venues.map(v => (
-            <button key={v.id} type="button" onClick={() => setVenueId(v.id)} style={{
-              display: 'flex', alignItems: 'center', padding: '12px 14px', borderRadius: '12px', cursor: 'pointer', textAlign: 'left',
-              border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input)',
-            }}><UnitBadge venue={v} /></button>
-          ))}
-        </div>
-      </div>
-    );
+  /** Botao do topo "Meta de colaborador": precisa de uma unidade escolhida e de metas da unidade no periodo. */
+  function openCollaboratorGoals() {
+    if (scopeAll) { toast.info('Escolha uma unidade no seletor para definir metas de colaboradores.'); return; }
+    setTab('unidade');
+    if (!period) { void startFromIndividuals(); return; }
+    setGoalsModal({ open: true });
   }
 
   /** "Todas as unidades": metas e realizado somados e a divisao entre as unidades. */
@@ -884,7 +940,7 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
               }}>
                 {venue?.logoUrl ? <img src={venue.logoUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Building2 size={18} />}
               </span>
-              <Select className="adm-input" value={venueId} onChange={e => { setVenueId(e.target.value); if (e.target.value === 'all' && tab === 'equipe') setTab('unidade'); }} aria-label="Unidade"
+              <Select className="adm-input" value={venueId} onChange={e => { setVenueId(e.target.value);  }} aria-label="Unidade"
                 style={{ height: '38px', borderRadius: '10px', fontSize: '0.82rem', fontWeight: 800, padding: '0 12px', minWidth: '220px' }}>
                 {venues.length > 1 && <option value="all">Todas as unidades</option>}
                 {venues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
@@ -896,7 +952,7 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
                   display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '7px 16px', borderRadius: '9px', border: 'none', cursor: 'pointer',
                   fontSize: '0.78rem', fontWeight: 800, background: tab === id ? 'var(--adm-bg-card)' : 'transparent', color: tab === id ? 'var(--adm-text-title)' : 'var(--adm-text-muted)',
                   boxShadow: tab === id ? '0 1px 4px rgba(0,0,0,0.12)' : 'none',
-                }}><Icon size={14} /> {label}{id === 'equipe' && pendingCount > 0 ? <span style={{ background: '#F59E0B', color: '#0B111A', borderRadius: '999px', fontSize: '0.6rem', padding: '1px 6px' }}>{pendingCount}</span> : null}</button>
+                }}><Icon size={14} /> {label}{id === 'unidade' && pendingCount > 0 ? <span style={{ background: '#F59E0B', color: '#0B111A', borderRadius: '999px', fontSize: '0.6rem', padding: '1px 6px' }}>{pendingCount}</span> : null}</button>
               ))}
             </div>
           </div>
@@ -982,12 +1038,15 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
                   )}
                 </>
               )}
-            </>
-          ) : tab === 'equipe' && scopeAll ? (
-            renderPickVenue()
-          ) : tab === 'equipe' ? (
-            !period ? emptyBox(<Users size={26} />, 'Defina primeiro as metas da unidade',
-              'As metas dos colaboradores saem da meta da unidade no período: crie as metas da unidade e depois distribua entre a equipe.', newGoalButton) : (
+              {/* Metas da equipe na mesma tela (sem aba separada) */}
+              <div id="metas-equipe" style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '8px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Users size={16} color="var(--adm-accent)" />
+                  <span style={{ fontSize: '0.95rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Metas da equipe</span>
+                </div>
+            !period ? emptyBox(<Users size={26} />, 'Metas da equipe',
+              'Defina as metas da unidade e distribua, ou comece pelas metas individuais: a meta da unidade passa a ser a soma (volumes) e a média (taxas) da equipe.',
+              canEdit ? <button type="button" className="adm-btn-secondary" onClick={() => openCollaboratorGoals()} style={{ padding: '10px 22px', borderRadius: '10px', fontWeight: 800 }}>Começar pelas metas individuais</button> : null) : (
               <>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
                   <div style={{ display: 'flex', gap: '6px' }}>
@@ -1000,7 +1059,7 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
                     ))}
                   </div>
                   <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>{period.status === 'active' ? 'Período ativo' : 'Período pendente'}: {fmtDate(period.startsOn)} a {fmtDate(period.endsOn)}</span>
+                    <span style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>{period?.status === 'active' ? 'Período ativo' : 'Período pendente'}: {fmtDate(period?.startsOn || '')} a {fmtDate(period?.endsOn || '')}</span>
                     {canEdit && pendingCount > 0 && (
                       <button type="button" onClick={activateAll} style={{
                         display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 14px', borderRadius: '10px', fontSize: '0.76rem', fontWeight: 800, cursor: 'pointer',
@@ -1076,6 +1135,8 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
                 )}
               </>
             )
+              </div>
+            </>
           ) : tab === 'sla' ? (
             renderSlaTab()
           ) : (
@@ -1140,7 +1201,8 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
 
       {wizard.open && (
         <GoalWizard
-          venues={venues} lockedVenueId={scopeAll ? undefined : venueId} editing={wizard.editing} distributed={wizard.editing ? distributed : {}}
+          venues={venues} lockedVenueId={scopeAll ? undefined : venueId} editing={wizard.editing} distributed={distributed}
+          distributedFor={period ? { venueId: period.venueId, startsOn: period.startsOn, endsOn: period.endsOn } : undefined}
           onClose={() => setWizard({ open: false })} onSubmit={submitWizard}
         />
       )}

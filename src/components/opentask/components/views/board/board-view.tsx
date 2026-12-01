@@ -76,7 +76,7 @@ function CardBody({
     >
       <div className="flex items-start gap-2">
         <span className="mt-px">
-          <StatusCircle done={done} color={status?.color ?? "#8a8a99"} label={task.title} disabled={!editable} onToggle={toggleDone} />
+          <StatusCircle done={done} color={status?.color ?? "#64748B"} label={task.title} disabled={!editable} onToggle={toggleDone} />
         </span>
         <button
           type="button"
@@ -219,7 +219,7 @@ function Column({
         </button>
         <h3
           className={cn("min-w-0 max-w-[190px] truncate rounded px-2 py-0.5 text-[11px] font-bold tracking-wide uppercase", !col.color && "bg-surface-3 text-ink-2")}
-          style={col.color ? { backgroundColor: col.color, color: "#fff" } : undefined}
+          style={col.color ? { backgroundColor: `color-mix(in srgb, ${col.color} 16%, transparent)`, color: `color-mix(in srgb, ${col.color} 78%, var(--adm-text-title))` } : undefined}
         >
           {col.label}
         </h3>

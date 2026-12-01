@@ -178,7 +178,7 @@ export async function deleteAttachmentAction(ws: string, attachmentId: string): 
   const supabase = await createClient();
   const { data: att } = await supabase.from("ot_attachments").select("kind, provider").eq("id", attachmentId).eq("workspace_id", ws).maybeSingle();
   // F5: arquivo do Drive é removido pelo servidor (o token do Google não vai ao navegador)
-  if (att?.kind === "file" && att.provider === "google-drive") {
+  if (att?.kind === "file" && (att.provider === "google-drive" || att.provider === "r2" || att.provider === "supabase")) {
     const r = await driveApi<{ ok?: boolean; error?: string }>("delete-attachment", { body: { ws, attachmentId } });
     return r.data.ok ? { ok: true } : fail(r.data.error ?? "Não foi possível remover o anexo.");
   }

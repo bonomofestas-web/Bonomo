@@ -855,7 +855,7 @@ export function TasksStoreProvider({ workspaceId, data, children }: { workspaceI
     () => ({
       statusOf: (t) => {
         const st = statuses.find((s) => s.id === t.statusId);
-        return { color: st?.color ?? "#8a8a99", done: !!t.completedAt || st?.category === "done" };
+        return { color: st?.color ?? "#64748B", done: !!t.completedAt || st?.category === "done" };
       },
       reschedule: (moves, opts) => reschedule(moves, opts),
     }),

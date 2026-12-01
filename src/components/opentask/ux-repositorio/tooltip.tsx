@@ -52,7 +52,7 @@ export function Tooltip({
             ref={refs.setFloating}
             style={floatingStyles}
             {...getFloatingProps()}
-            className="z-[2090] max-w-xs rounded-md bg-ink px-2 py-1 text-xs font-medium text-white shadow-pop animate-fade"
+            className="z-[2090] max-w-xs rounded-lg border border-line bg-[var(--ot-tooltip-bg)] px-2.5 py-1.5 text-[11.5px] font-semibold text-ink shadow-pop animate-fade"
           >
             {content}
           </div>

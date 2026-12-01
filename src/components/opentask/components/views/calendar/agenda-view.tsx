@@ -55,7 +55,7 @@ export function AgendaView({
       <div key={key} data-testid="agenda-item" className="flex items-center gap-3 border-b border-line/70 px-6 py-2 hover:bg-surface-2/60">
         <StatusCircle
           done={done}
-          color={st?.color ?? "#8a8a99"}
+          color={st?.color ?? "#64748B"}
           label={task.title}
           disabled={!editable}
           onToggle={() => {

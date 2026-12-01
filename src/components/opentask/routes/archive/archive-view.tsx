@@ -26,7 +26,7 @@ export function ArchiveView({ workspaceId, items, canDelete }: { workspaceId: st
   return (
     <div className="mx-auto max-w-3xl space-y-6 px-8 py-10">
       <header>
-        <h1 className="text-2xl font-semibold tracking-tight">Arquivados</h1>
+        <h1 className="text-[1.3rem] font-black tracking-[-0.02em]">Arquivados</h1>
         <p className="text-sm text-ink-2">Espaços, pastas, listas e tarefas que foram arquivados. Restaure quando precisar ou exclua de vez.</p>
       </header>
 

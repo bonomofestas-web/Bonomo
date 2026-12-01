@@ -10,7 +10,7 @@ export const ROLE_LABEL: Record<Role, string> = {
 };
 
 export const ROLE_DESCRIPTION: Record<Role, string> = {
-  owner: "Controle total, incluindo apagar o workspace.",
+  owner: "Controle total de Projetos, incluindo apagar espaços.",
   admin: "Gerencia membros, convites e estrutura.",
   member: "Cria e edita tarefas e listas.",
   guest: "Só visualiza e comenta.",

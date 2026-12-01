@@ -379,7 +379,7 @@ export function TimelineView({
                     className={cn("absolute top-0 grid h-7 place-items-center text-[11px] text-ink-3", zoom === "day" && "border-l border-line/50", c.weekend && "bg-surface-2/70")}
                     style={{ left: c.x, width: c.w }}
                   >
-                    {c.today ? <span className="grid size-5 place-items-center rounded-full bg-danger font-semibold text-white">{c.label}</span> : c.label}
+                    {c.today ? <span className="grid size-5 place-items-center rounded-full bg-accent font-extrabold text-white">{c.label}</span> : c.label}
                   </div>
                 ))}
               </div>
@@ -430,7 +430,7 @@ export function TimelineView({
                     )}
                     <StatusCircle
                       done={done}
-                      color={st?.color ?? "#8a8a99"}
+                      color={st?.color ?? "#64748B"}
                       label={t.title}
                       disabled={!editable}
                       onToggle={() => {
@@ -479,7 +479,7 @@ export function TimelineView({
               onPointerDown={() => setSelectedDep(null)}
             >
               {/* linha de hoje */}
-              <div className="pointer-events-none absolute top-0 z-10 w-0.5 bg-danger/70" style={{ left: xOfDate(today, origin, dayW) + dayW / 2 - 1, height: "100%" }} aria-hidden />
+              <div className="pointer-events-none absolute top-0 z-10 w-0.5 bg-accent/70" style={{ left: xOfDate(today, origin, dayW) + dayW / 2 - 1, height: "100%" }} aria-hidden />
 
               {/* setas */}
               <svg className="absolute left-0" style={{ top: first * ROW_H, width: canvasW, height: (last - first + 2) * ROW_H, overflow: "visible" }} aria-label="Dependências">
@@ -495,7 +495,7 @@ export function TimelineView({
                       <path
                         d={a.d}
                         fill="none"
-                        stroke={a.violated ? "var(--ot-danger)" : selectedDep?.id === a.dep.id ? "var(--ot-accent)" : "#9a9aab"}
+                        stroke={a.violated ? "var(--ot-danger)" : selectedDep?.id === a.dep.id ? "var(--ot-accent)" : "#94A3B8"}
                         strokeWidth={selectedDep?.id === a.dep.id ? 2.5 : 1.6}
                         markerEnd="url(#arrow)"
                         className="pointer-events-none"
@@ -523,7 +523,7 @@ export function TimelineView({
                 const t = eff(real);
                 const g = barGeom(real);
                 const st = store.statuses.find((s) => s.id === t.statusId);
-                const color = st?.color ?? "#8a8a99";
+                const color = st?.color ?? "#64748B";
                 const done = !!t.completedAt || st?.category === "done";
                 const people = store.people.filter((p) => t.assigneeIds.includes(p.id));
 

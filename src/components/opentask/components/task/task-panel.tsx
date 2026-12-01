@@ -320,7 +320,7 @@ function PanelContent({
     }
     const commentId = r.comment.id;
     // F5: imagens aparecem na hora (cópia local) e sobem ao Drive em segundo plano; o comentário não espera
-    const images = storageProvider === "google-drive" ? files.filter((f) => isFastImage(f)) : [];
+    const images = files.filter((f) => isFastImage(f));
     const others = files.filter((f) => !images.includes(f));
     const pending: Attachment[] = [];
     for (const file of images) {
@@ -506,7 +506,7 @@ function PanelContent({
           {/* título + status */}
           <div className="flex items-start gap-3">
             <span className="mt-2">
-              <StatusCircle done={done} color={status?.color ?? "#8a8a99"} label={task.title} disabled={!editable} onToggle={toggleDone} />
+              <StatusCircle done={done} color={status?.color ?? "#64748B"} label={task.title} disabled={!editable} onToggle={toggleDone} />
             </span>
             <Textarea
               key={task.title}
@@ -533,7 +533,7 @@ function PanelContent({
           {/* propriedades */}
           <section aria-label="Propriedades" className="space-y-1">
             <div className="grid grid-cols-1 gap-x-10 gap-y-0.5 md:grid-cols-2">
-              <Prop icon={<CircleDot size={14} />} label="Status">
+              <Prop icon={<CircleDot size={14} />} label="Etapa">
                 <StatusPicker statuses={store.statuses} value={task.statusId} onChange={(id) => store.update(task.id, { statusId: id })} disabled={!editable} />
               </Prop>
               <Prop icon={<Users size={14} />} label="Responsáveis">
@@ -594,7 +594,7 @@ function PanelContent({
                 </Prop>
               )}
               {(showEmpty || task.tagIds.length > 0) && (
-                <Prop icon={<TagIcon size={14} />} label="Tags">
+                <Prop icon={<TagIcon size={14} />} label="Etiquetas">
                   <div className="flex flex-wrap items-center gap-1">
                     {store.tags
                       .filter((t) => task.tagIds.includes(t.id))
@@ -817,7 +817,7 @@ function PanelContent({
                   <div key={s.id} className="flex items-center gap-2.5 px-3 py-1.5" data-testid="subtask">
                     <StatusCircle
                       done={sDone}
-                      color={st?.color ?? "#8a8a99"}
+                      color={st?.color ?? "#64748B"}
                       label={s.title}
                       disabled={!editable}
                       onToggle={() => {
@@ -888,7 +888,7 @@ function PanelContent({
                       </button>
                       <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-ink-3">
                         <span className="inline-flex items-center gap-1">
-                          <span className="size-2 rounded-full" style={{ backgroundColor: st?.color ?? "#8a8a99" }} />
+                          <span className="size-2 rounded-full" style={{ backgroundColor: st?.color ?? "#64748B" }} />
                           {st?.name ?? "—"}
                         </span>
                         <span>{store.list.name}</span>

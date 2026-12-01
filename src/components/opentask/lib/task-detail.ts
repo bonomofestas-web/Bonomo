@@ -45,7 +45,7 @@ export type Attachment = {
   id: string;
   taskId: string;
   kind: "file" | "link";
-  provider: "supabase" | "google-drive" | null;
+  provider: "supabase" | "google-drive" | "r2" | null;
   name: string;
   url: string | null;
   storagePath: string | null;

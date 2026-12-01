@@ -16,7 +16,7 @@ export function exportViewCsv(store: StoreLike, prefs: ViewPrefs, currentUserId 
   const st = new Map(store.statuses.map((s) => [s.id, s.name]));
   const pe = new Map(store.people.map((p) => [p.id, p.name]));
   const rows = store.tasks.filter(pred);
-  const head = ["Título", "Status", "Prioridade", "Responsáveis", "Início", "Prazo", "Tipo"];
+  const head = ["Título", "Etapa", "Prioridade", "Responsáveis", "Início", "Prazo", "Tipo"];
   const lines = [head.join(";")].concat(
     rows.map((t) => [t.title, st.get(t.statusId), t.priority, t.assigneeIds.map((i) => pe.get(i) ?? "").join(", "), t.startAt?.slice(0, 10), t.dueAt?.slice(0, 10), t.kind === "milestone" ? "Marco" : "Tarefa"].map(esc).join(";")),
   );

@@ -141,7 +141,7 @@ export function MyTasksProvider({ workspaceId, data, children }: { workspaceId: 
     () => ({
       statusOf: (t) => {
         const st = data.statusesByList[t.listId]?.find((s) => s.id === t.statusId);
-        return { color: st?.color ?? "#8a8a99", done: !!t.completedAt || st?.category === "done" };
+        return { color: st?.color ?? "#64748B", done: !!t.completedAt || st?.category === "done" };
       },
       reschedule: (moves, opts) => reschedule(moves, opts),
     }),

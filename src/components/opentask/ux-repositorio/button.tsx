@@ -5,17 +5,17 @@ type Variant = "primary" | "secondary" | "ghost" | "danger" | "subtle";
 type Size = "sm" | "md" | "lg";
 
 const variants: Record<Variant, string> = {
-  primary: "bg-accent text-accent-ink hover:bg-accent-hover shadow-card",
-  secondary: "bg-surface text-ink border border-line-strong hover:bg-surface-2",
+  primary: "bg-accent text-accent-ink hover:bg-accent-hover hover:shadow-[0_6px_18px_color-mix(in_srgb,var(--adm-accent)_35%,transparent)]",
+  secondary: "bg-surface text-ink border border-line hover:border-accent hover:bg-accent-soft hover:text-accent",
   subtle: "bg-surface-2 text-ink hover:bg-surface-3",
   ghost: "text-ink-2 hover:bg-surface-2 hover:text-ink",
   danger: "bg-danger text-white hover:opacity-90",
 };
 
 const sizes: Record<Size, string> = {
-  sm: "h-7 px-2.5 text-[13px] gap-1.5",
-  md: "h-8 px-3 text-sm gap-2",
-  lg: "h-10 px-4 text-sm gap-2",
+  sm: "h-7 px-2.5 text-[12.5px] gap-1.5",
+  md: "h-9 px-3.5 text-[13px] gap-2",
+  lg: "h-10 px-5 text-[13px] gap-2",
 };
 
 export type ButtonProps = ComponentProps<"button"> & {
@@ -41,7 +41,7 @@ export function Button({
       type={type}
       disabled={disabled || loading}
       className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-ui font-medium transition-colors select-none",
+        "inline-flex shrink-0 items-center justify-center rounded-lg font-bold transition-all select-none",
         "disabled:cursor-not-allowed disabled:opacity-50",
         variants[variant],
         sizes[size],
@@ -81,7 +81,7 @@ export function IconButton({
       aria-label={label}
       title={label}
       className={cn(
-        "inline-grid shrink-0 place-items-center rounded-ui transition-colors disabled:opacity-50",
+        "inline-grid shrink-0 place-items-center rounded-lg transition-colors disabled:opacity-50",
         size === "sm" ? "size-6" : "size-8",
         variants[variant],
         className,

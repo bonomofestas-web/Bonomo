@@ -37,7 +37,7 @@ import {
 import { canEdit, type Role } from "../../lib/roles";
 import { byPosition, positionBetween, type Tree, type TreeFolder, type TreeList, type TreeSpace } from "../../lib/tree-utils";
 import { setStoredFlag, useStoredFlag } from "../../lib/use-stored-set";
-import { Button, IconButton } from "../../ux-repositorio/button";
+import { IconButton } from "../../ux-repositorio/button";
 import { cn } from "../../ux-repositorio/cn";
 import { ConfirmDialog } from "../../ux-repositorio/modal";
 import { Menu, type MenuItem } from "../../ux-repositorio/menu";
@@ -134,7 +134,7 @@ function Row({
           className="h-6 min-w-0 flex-1 rounded border border-accent bg-surface px-1.5 text-sm outline-none"
         />
       ) : (
-        <span className="min-w-0 flex-1 truncate">{label}</span>
+        <span className="min-w-0 flex-1 truncate" title={label}>{label}</span>
       )}
     </>
   );
@@ -157,14 +157,14 @@ function Row({
         }
       }}
       className={cn(
-        "group relative flex h-8 items-center rounded-md pr-1 text-sm transition-colors",
+        "group relative flex h-8 items-center rounded-lg pr-1 text-[13.5px] transition-colors",
         over && "bg-accent-soft ring-2 ring-accent/60",
-        active ? "bg-surface-3 font-medium text-ink" : "text-ink-2 hover:bg-surface-2 hover:text-ink",
+        active ? "bg-accent-soft font-bold text-accent" : "font-medium text-ink-2 hover:bg-surface-2 hover:text-ink",
       )}
-      style={{ paddingLeft: 12 + depth * 14 }}
+      style={{ paddingLeft: 10 + depth * 12 }}
     >
       {Array.from({ length: depth }, (_, i) => (
-        <span key={i} aria-hidden className="pointer-events-none absolute top-0 bottom-0 w-px bg-line" style={{ left: 12 + i * 14 + 10 }} />
+        <span key={i} aria-hidden className="pointer-events-none absolute top-0 bottom-0 w-px bg-line" style={{ left: 10 + i * 12 + 10 }} />
       ))}
       {handleProps && (
         <button
@@ -202,7 +202,7 @@ function Row({
         <div className="flex min-w-0 flex-1 items-center gap-2">{content}</div>
       )}
       {actions && !renaming && (
-        <span className="ml-1 flex shrink-0 items-center opacity-0 group-focus-within:opacity-100 group-hover:opacity-100">{actions}</span>
+        <span className="ml-1 hidden shrink-0 items-center group-focus-within:flex group-hover:flex">{actions}</span>
       )}
     </div>
   );
@@ -222,8 +222,8 @@ const kindIcon = (list: TreeList) =>
 function SpaceIcon({ space }: { space: TreeSpace }) {
   const c = tagColor(space.color);
   return (
-    <span className="grid size-[18px] place-items-center rounded-[5px] text-[10px] font-bold text-white" style={{ backgroundColor: c.dot }}>
-      {space.icon ? <NodeIcon icon={space.icon} size={12} className="text-white" /> : space.name.charAt(0).toUpperCase()}
+    <span className="grid size-[20px] place-items-center rounded-[6px] text-[10px] font-extrabold" style={{ backgroundColor: c.bg, color: c.dot }}>
+      {space.icon ? <NodeIcon icon={space.icon} size={12} /> : space.name.charAt(0).toUpperCase()}
     </span>
   );
 }
@@ -427,7 +427,7 @@ export function SpacesTree({ workspaceId, role, tree }: { workspaceId: string; r
             )
           }
         />
-        {open && (lists.length ? listsSortable(lists, 2) : <p className="py-1 text-xs text-ink-3" style={{ paddingLeft: 12 + 2 * 14 + 24 }}>Pasta vazia</p>)}
+        {open && (lists.length ? listsSortable(lists, 2) : <p className="py-1 text-xs text-ink-3" style={{ paddingLeft: 10 + 2 * 12 + 24 }}>Pasta vazia</p>)}
       </div>
         )}
       </Collapsible>
@@ -476,7 +476,7 @@ export function SpacesTree({ workspaceId, role, tree }: { workspaceId: string; r
                 />
                 <Menu
                   items={[
-                    { id: "overview", label: "Visão geral do setor", icon: <LayoutDashboard size={14} />, onSelect: () => router.push(`/w/${ws}/s/${space.id}`) },
+                    { id: "overview", label: "Visão geral do espaço", icon: <LayoutDashboard size={14} />, onSelect: () => router.push(`/w/${ws}/s/${space.id}`) },
                     { id: "rename", label: "Renomear", icon: <Pencil size={14} />, onSelect: () => setRenaming(space.id) },
                     { id: "color", label: "Nome e cor…", icon: <Palette size={14} />, onSelect: () => setDialog({ t: "editSpace", space }) },
                     { id: "look", label: "Cor e ícone…", icon: <Palette size={14} />, onSelect: () => setDialog({ t: "look", node: "space", id: space.id, name: space.name, color: space.color, icon: space.icon }) },
@@ -504,7 +504,7 @@ export function SpacesTree({ workspaceId, role, tree }: { workspaceId: string; r
             )}
             {rootLists.length > 0 && listsSortable(rootLists, 1)}
             {empty && (
-              <p className="py-1 text-xs text-ink-3" style={{ paddingLeft: 12 + 14 + 24 }}>
+              <p className="py-1 text-xs text-ink-3" style={{ paddingLeft: 10 + 12 + 24 }}>
                 Nada aqui ainda
               </p>
             )}
@@ -518,7 +518,6 @@ export function SpacesTree({ workspaceId, role, tree }: { workspaceId: string; r
 
   const visibleIds = new Set(visibleVenues.map((v) => v.id));
   const spaces = byPosition(tree.spaces.filter((sp) => sp.venueId && visibleIds.has(sp.venueId)), pos);
-  const grouped = visibleVenues.length > 1;
   const dlgSpace = dialog?.t === "editSpace" ? dialog.space : null;
   const sortable = (items: TreeSpace[]) => (
     <SortableList
@@ -531,48 +530,35 @@ export function SpacesTree({ workspaceId, role, tree }: { workspaceId: string; r
   return (
     <div aria-label="Espaços">
       <div className="mb-1 flex h-6 items-center justify-between pl-2">
-        <span className="text-[11px] font-semibold tracking-wide text-ink-3 uppercase">Espaços</span>
-        {editable && (
-          <IconButton label="Novo espaço" size="sm" onClick={() => setDialog({ t: "space" })}>
-            <Plus size={14} />
-          </IconButton>
-        )}
+        <span className="text-[10.5px] font-extrabold tracking-[0.06em] text-ink-3 uppercase">Espaços</span>
+
       </div>
 
-      {spaces.length === 0 ? (
-        <div className="space-y-2 rounded-xl border border-dashed border-line-strong p-3 text-center">
-          <p className="text-sm text-ink-2">
-            {editable ? "Crie um espaço para organizar as pastas e listas da unidade." : "Ainda não há espaços. Um gestor de Projetos cria os espaços da unidade."}
-          </p>
-          {editable && (
-            <Button size="sm" variant="primary" onClick={() => setDialog({ t: "space" })}>
-              Criar primeiro espaço
-            </Button>
-          )}
-        </div>
-      ) : grouped ? (
-        visibleVenues.map((v) => {
-          const items = spaces.filter((sp) => sp.venueId === v.id);
-          return (
-            <div key={v.id} className="mb-2" data-testid="tree-venue">
-              <div className="group flex h-7 items-center justify-between rounded-lg pl-2">
-                <span className="flex min-w-0 items-center gap-1.5 truncate text-xs font-semibold text-ink-2">
-                  <Building2 size={12} className="shrink-0 text-ink-3" />
-                  <span className="truncate">{v.name}</span>
-                </span>
-                {editable && (
-                  <IconButton label={`Novo espaço em ${v.name}`} size="sm" className="opacity-0 group-hover:opacity-100" onClick={() => setDialog({ t: "space", venueId: v.id })}>
-                    <Plus size={13} />
-                  </IconButton>
-                )}
-              </div>
-              {items.length ? sortable(items) : <p className="py-1 pl-3 text-xs text-ink-3">Nenhum espaço nesta unidade</p>}
+      {/* Sempre por unidade: cada unidade com o botão de criar espaço dentro dela (sem aviso genérico) */}
+      {visibleVenues.length === 0 && <p className="px-2 py-1 text-xs text-ink-3">Nenhuma unidade com Projetos ativo.</p>}
+      {visibleVenues.map((v) => {
+        const items = spaces.filter((sp) => sp.venueId === v.id);
+        return (
+          <div key={v.id} className="mb-2" data-testid="tree-venue">
+            <div className="group flex h-8 items-center justify-between rounded-lg pl-2 hover:bg-surface-2">
+              <span className="flex min-w-0 items-center gap-1.5 truncate text-[12.5px] font-extrabold text-ink" title={v.name}>
+                <Building2 size={13} className="shrink-0 text-ink-3" />
+                <span className="truncate">{v.name}</span>
+              </span>
+              {editable && (
+                <IconButton label={`Novo espaço em ${v.name}`} size="sm" onClick={() => setDialog({ t: "space", venueId: v.id })}>
+                  <Plus size={13} />
+                </IconButton>
+              )}
             </div>
-          );
-        })
-      ) : (
-        sortable(spaces)
-      )}
+            {items.length ? sortable(items) : (
+              editable
+                ? <button type="button" onClick={() => setDialog({ t: "space", venueId: v.id })} className="ml-3 py-1 text-left text-xs text-ink-3 hover:text-accent">+ Criar espaço</button>
+                : <p className="py-1 pl-3 text-xs text-ink-3">Nenhum espaço</p>
+            )}
+          </div>
+        );
+      })}
 
       {dialog?.t === "dropMove" && (
         <ConfirmDialog

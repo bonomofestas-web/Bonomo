@@ -13,7 +13,7 @@ function Card({ title, children, action, className }: { title: string; children:
   return (
     <section aria-label={title} className={cn("rounded-2xl border border-line bg-surface p-5", className)}>
       <div className="mb-4 flex items-center justify-between">
-        <h2 className="text-sm font-semibold">{title}</h2>
+        <h2 className="text-[11px] font-extrabold tracking-[0.06em] text-ink-3 uppercase">{title}</h2>
         {action}
       </div>
       {children}
@@ -64,10 +64,10 @@ export function HomeDashboard({ workspaceId, workspaceName, userName, stats }: {
     return (
       <div className="mx-auto max-w-3xl px-8 py-16 text-center">
         <p className="text-sm text-ink-3">{workspaceName}</p>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight">Olá, {userName}</h1>
+        <h1 className="mt-1 text-[1.3rem] font-black tracking-[-0.02em]">Olá, {userName}</h1>
         <div className="mx-auto mt-10 max-w-md space-y-3 rounded-2xl border border-dashed border-line-strong p-8">
           <FolderPlus className="mx-auto text-ink-3" />
-          <p className="font-semibold">Seu workspace ainda está vazio</p>
+          <p className="font-semibold">Seus projetos ainda estão vazios</p>
           <p className="text-sm text-ink-2">Crie um Espaço (uma casa ou setor) na barra lateral e, dentro dele, a primeira lista de tarefas.</p>
         </div>
       </div>
@@ -81,7 +81,7 @@ export function HomeDashboard({ workspaceId, workspaceName, userName, stats }: {
           <p className="text-sm text-ink-3">
             {workspaceName} · {format(today, "EEEE, d 'de' MMMM", { locale: ptBR })}
           </p>
-          <h1 className="text-2xl font-semibold tracking-tight">Olá, {userName}</h1>
+          <h1 className="text-[1.3rem] font-black tracking-[-0.02em]">Olá, {userName}</h1>
         </div>
         <div className="flex gap-2">
           <Link href={`/w/${workspaceId}/my-day`} className="inline-flex h-9 items-center gap-2 rounded-ui border border-line-strong bg-surface px-3 text-sm font-medium hover:bg-surface-2">
@@ -102,15 +102,15 @@ export function HomeDashboard({ workspaceId, workspaceName, userName, stats }: {
 
       <Card title="Panorama das tarefas">
         <div className="flex h-3 overflow-hidden rounded-full bg-surface-3" role="img" aria-label={`A fazer ${todo}, em andamento ${doing}, concluídas ${done}`}>
-          <div style={{ width: `${(todo / total) * 100}%`, backgroundColor: "#8a8a99" }} />
-          <div style={{ width: `${(doing / total) * 100}%`, backgroundColor: "#3b82f6" }} />
-          <div style={{ width: `${(done / total) * 100}%`, backgroundColor: "#2a9d63" }} />
+          <div style={{ width: `${(todo / total) * 100}%`, backgroundColor: "#64748B" }} />
+          <div style={{ width: `${(doing / total) * 100}%`, backgroundColor: "#0284C7" }} />
+          <div style={{ width: `${(done / total) * 100}%`, backgroundColor: "#10B981" }} />
         </div>
         <ul className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm">
           {[
-            ["A fazer", todo, "#8a8a99"],
-            ["Em andamento", doing, "#3b82f6"],
-            ["Concluídas", done, "#2a9d63"],
+            ["A fazer", todo, "#64748B"],
+            ["Em andamento", doing, "#0284C7"],
+            ["Concluídas", done, "#10B981"],
           ].map(([label, n, color]) => (
             <li key={label as string} className="flex items-center gap-2 text-ink-2">
               <span className="size-2.5 rounded-full" style={{ backgroundColor: color as string }} />

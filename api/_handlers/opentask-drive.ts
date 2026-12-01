@@ -2,6 +2,8 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createCipheriv, createDecipheriv, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'crypto';
 import { Readable } from 'stream';
+import { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
 /**
  * /api/opentask-drive?action=... — Google Drive do OpenTask (anexos de imagem, vídeo e documentos).
@@ -19,7 +21,8 @@ import { Readable } from 'stream';
  *   ot_storage_connections, ot_storage_secrets e ot_drive_folders.
  *
  * Ações: accounts, connect, callback, test, disconnect, link-venue, unlink-venue (só o Master),
- *        upload-session, complete, delete-attachment, file.
+ *        upload-session, complete, delete-attachment, file,
+ *        local-upload-session, local-complete (unidade SEM Drive: R2 primeiro, Supabase Storage como reserva).
  * O caminho /api/files/<id> (gravado nas descrições das tarefas) é reescrito para action=file (vercel.json).
  */
 
@@ -310,6 +313,76 @@ async function masterOfWorkspace(ws: string): Promise<string | null> {
   return data?.master_id ? String(data.master_id) : null;
 }
 
+/* ───────────── Armazenamento F5 (unidade sem Drive): R2 primeiro, Supabase Storage como reserva ───────────── */
+const LOCAL_BUCKET = 'ot-files';
+const R2_MAX_FILE = 500 * 1024 * 1024;
+const SUPA_MAX_FILE = 50 * 1024 * 1024;
+const R2_MAX_TOTAL = Number(process.env.PROJETOS_R2_MAX_GB ?? 10) * 1024 * 1024 * 1024;
+const KEY_RE = /^projetos\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/[\w.-]{1,120}$/i;
+
+type R2 = { client: S3Client; bucket: string };
+let r2Client: R2 | null | undefined;
+function r2(): R2 | null {
+  if (r2Client !== undefined) return r2Client;
+  const accountId = process.env.CLOUDFLARE_R2_ACCOUNT_ID || '';
+  const accessKeyId = process.env.CLOUDFLARE_R2_ACCESS_KEY_ID || '';
+  const secretAccessKey = process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY || '';
+  const bucket = process.env.CLOUDFLARE_R2_BUCKET_NAME || '';
+  r2Client = accountId && accessKeyId && secretAccessKey && bucket
+    ? { client: new S3Client({ region: 'auto', endpoint: `https://${accountId}.r2.cloudflarestorage.com`, credentials: { accessKeyId, secretAccessKey } }), bucket }
+    : null;
+  return r2Client;
+}
+
+/** Quanto Projetos já ocupa no R2 (soma dos anexos provider='r2'); acima do teto, vai para o Supabase. */
+async function r2UsageBytes(): Promise<number> {
+  const { data, error } = await service().rpc('ot_r2_usage_bytes');
+  if (error) return Number.POSITIVE_INFINITY; // sem a conta, não arrisca estourar o R2
+  return Number(data || 0);
+}
+
+const extOf = (name: string, mime: string) => {
+  const fromName = name.includes('.') ? name.split('.').pop()!.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8) : '';
+  if (fromName) return fromName;
+  const m = mime.toLowerCase();
+  return m.includes('png') ? 'png' : m.includes('jpeg') ? 'jpg' : m.includes('webp') ? 'webp' : m.includes('pdf') ? 'pdf' : m.includes('mp4') ? 'mp4' : 'bin';
+};
+
+/** Pasta do arquivo: sempre isolada por Master > unidade > tarefa. */
+const localPrefix = (master: string, ctx: TaskCtx) => `projetos/${master}/${ctx.venueId}/${ctx.taskId}/`;
+
+async function localSignedGet(provider: string, key: string, name: string, download: boolean): Promise<string | null> {
+  const disposition = `${download ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(name)}`;
+  if (provider === 'r2') {
+    const c = r2();
+    if (!c) return null;
+    return getSignedUrl(c.client, new GetObjectCommand({ Bucket: c.bucket, Key: key, ResponseContentDisposition: disposition }), { expiresIn: 3600 });
+  }
+  const { data } = await service().storage.from(LOCAL_BUCKET).createSignedUrl(key, 3600, download ? { download: name } : undefined);
+  return data?.signedUrl ?? null;
+}
+
+async function localExists(provider: string, key: string): Promise<boolean> {
+  if (provider === 'r2') {
+    const c = r2();
+    if (!c) return false;
+    try { await c.client.send(new HeadObjectCommand({ Bucket: c.bucket, Key: key })); return true; } catch { return false; }
+  }
+  const dir = key.slice(0, key.lastIndexOf('/'));
+  const file = key.slice(key.lastIndexOf('/') + 1);
+  const { data } = await service().storage.from(LOCAL_BUCKET).list(dir, { search: file, limit: 5 });
+  return Boolean(data?.some((o) => o.name === file));
+}
+
+async function localDelete(provider: string, key: string): Promise<void> {
+  if (provider === 'r2') {
+    const c = r2();
+    if (c) await c.client.send(new DeleteObjectCommand({ Bucket: c.bucket, Key: key }));
+    return;
+  }
+  await service().storage.from(LOCAL_BUCKET).remove([key]);
+}
+
 /* ───────────── Respostas ───────────── */
 const send = (res: VercelResponse, status: number, payload: unknown) => {
   res.statusCode = status;
@@ -359,7 +432,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const s = await session(req);
       if (!s) return send(res, 401, { error: 'Não autenticado' });
       // RLS: o anexo só aparece se a tarefa estiver numa unidade visível para o usuário
-      const { data: a } = await s.db.from('ot_attachments').select('workspace_id, task_id, connection_id, kind, provider, name, mime, external_id').eq('id', id).maybeSingle();
+      const { data: a } = await s.db.from('ot_attachments').select('workspace_id, task_id, connection_id, kind, provider, name, mime, external_id, storage_path').eq('id', id).maybeSingle();
+      // Armazenamento F5 (R2 ou Supabase): redireciona para um link assinado de 1 hora (o arquivo nunca fica público)
+      if (a && a.kind === 'file' && (a.provider === 'r2' || a.provider === 'supabase') && a.storage_path) {
+        const url = await localSignedGet(String(a.provider), String(a.storage_path), String(a.name), str(req.query.download) === '1');
+        if (!url) return send(res, 404, { error: 'Arquivo não encontrado' });
+        res.statusCode = 302;
+        res.setHeader('cache-control', 'private, max-age=1800');
+        res.setHeader('Location', url);
+        return res.end();
+      }
       if (!a || a.kind !== 'file' || a.provider !== 'google-drive' || !a.external_id) return send(res, 404, { error: 'Anexo não encontrado' });
       let connId = a.connection_id ? String(a.connection_id) : null;
       if (!connId) {
@@ -618,10 +700,66 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
     }
 
+    /* ── Armazenamento F5: unidade sem Drive. R2 primeiro; se faltar credencial, passar do teto ou o envio falhar
+          (o navegador pede de novo com fallback=1), vai para o Supabase Storage (bucket privado ot-files). ── */
+    if (action === 'local-upload-session' && req.method === 'POST') {
+      const taskId = str(body.task);
+      const name = str(body.name).slice(0, 300) || 'arquivo';
+      const mime = str(body.mime) || 'application/octet-stream';
+      const size = Number(body.size) || 0;
+      const forceFallback = str(body.fallback) === '1' || body.fallback === true;
+      if (!UUID_RE.test(taskId)) return send(res, 400, { error: 'Dados inválidos.' });
+      if (s.role === 'guest') return send(res, 403, { error: 'Sem permissão para anexar.' });
+      if (size > R2_MAX_FILE) return send(res, 413, { error: `Arquivo grande demais (máximo ${R2_MAX_FILE / 1048576} MB). Conecte o Google Drive da unidade para arquivos maiores.` });
+      const ctx = await taskCtx(s, ws, taskId);
+      if (!ctx) return send(res, 404, { error: 'Tarefa não encontrada.' });
+      if (await connForVenue(ws, ctx.venueId)) return send(res, 409, { error: 'Esta unidade usa o Google Drive.' });
+      const master = await masterOfWorkspace(ws);
+      if (!master) return send(res, 403, { error: 'Conta não encontrada.' });
+      const key = `${localPrefix(master, ctx)}${Date.now()}_${randomBytes(4).toString('hex')}.${extOf(name, mime)}`;
+
+      const c = r2();
+      if (!forceFallback && c && (await r2UsageBytes()) + size <= R2_MAX_TOTAL) {
+        try {
+          const uploadUrl = await getSignedUrl(c.client, new PutObjectCommand({ Bucket: c.bucket, Key: key, ContentType: mime }), { expiresIn: 3600 });
+          return send(res, 200, { provider: 'r2', uploadUrl, key });
+        } catch (e) {
+          console.error('[opentask-drive] R2 indisponível, usando o Supabase:', e instanceof Error ? e.message : e);
+        }
+      }
+      if (size > SUPA_MAX_FILE) return send(res, 413, { error: `Arquivo grande demais para o armazenamento reserva (máximo ${SUPA_MAX_FILE / 1048576} MB). Conecte o Google Drive da unidade.` });
+      const { data: signed, error } = await service().storage.from(LOCAL_BUCKET).createSignedUploadUrl(key);
+      if (error || !signed?.signedUrl) return send(res, 502, { error: 'Não foi possível preparar o envio do arquivo.' });
+      return send(res, 200, { provider: 'supabase', uploadUrl: signed.signedUrl, key });
+    }
+
+    if (action === 'local-complete' && req.method === 'POST') {
+      const taskId = str(body.task);
+      const provider = str(body.provider);
+      const key = str(body.key);
+      const name = str(body.name).slice(0, 300) || 'arquivo';
+      const mime = str(body.mime) || 'application/octet-stream';
+      const size = Number(body.size) || null;
+      if (!UUID_RE.test(taskId) || (provider !== 'r2' && provider !== 'supabase') || !KEY_RE.test(key)) return send(res, 400, { error: 'Dados inválidos.' });
+      const ctx = await taskCtx(s, ws, taskId);
+      if (!ctx) return send(res, 404, { error: 'Tarefa não encontrada.' });
+      const master = await masterOfWorkspace(ws);
+      // a chave precisa ser da pasta desta tarefa, deste Master (impede registrar arquivo de outra conta/tarefa)
+      if (!master || !key.startsWith(localPrefix(master, ctx))) return send(res, 403, { error: 'Arquivo fora da pasta da tarefa.' });
+      if (!(await localExists(provider, key))) return send(res, 404, { error: 'O arquivo não chegou ao armazenamento.' });
+      const { data: att, error } = await s.db
+        .from('ot_attachments')
+        .insert({ task_id: taskId, kind: 'file', provider, name, storage_path: key, mime, size })
+        .select('*')
+        .single();
+      if (error || !att) return send(res, 500, { error: 'O arquivo foi enviado, mas não foi possível registrá-lo.' });
+      return send(res, 200, { attachment: att });
+    }
+
     if (action === 'delete-attachment' && req.method === 'POST') {
       const attachmentId = str(body.attachmentId);
       if (!UUID_RE.test(attachmentId)) return send(res, 400, { ok: false, error: 'Anexo inválido.' });
-      const { data: att } = await s.db.from('ot_attachments').select('kind, provider, external_id, connection_id').eq('id', attachmentId).eq('workspace_id', ws).maybeSingle();
+      const { data: att } = await s.db.from('ot_attachments').select('kind, provider, external_id, connection_id, storage_path').eq('id', attachmentId).eq('workspace_id', ws).maybeSingle();
       const { data, error } = await s.db.from('ot_attachments').delete().eq('id', attachmentId).eq('workspace_id', ws).select('id');
       if (error || !data?.length) return send(res, 200, { ok: false, error: 'Não foi possível remover o anexo.' });
       // só remover o anexo apaga o arquivo do Drive (melhor esforço: o anexo já saiu da tarefa)
@@ -630,6 +768,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           await withDrive(String(att.connection_id), (token) => deleteDriveFile(token, String(att.external_id)));
         } catch (e) {
           console.error('[opentask-drive] arquivo ficou no Drive:', e instanceof Error ? e.message : e);
+        }
+      }
+      if (att?.kind === 'file' && (att.provider === 'r2' || att.provider === 'supabase') && att.storage_path && KEY_RE.test(String(att.storage_path))) {
+        try {
+          await localDelete(String(att.provider), String(att.storage_path));
+        } catch (e) {
+          console.error('[opentask-drive] arquivo ficou no armazenamento:', e instanceof Error ? e.message : e);
         }
       }
       return send(res, 200, { ok: true });

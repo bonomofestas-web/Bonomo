@@ -31,14 +31,14 @@ export function MonthView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="cal-month">
-      <div className="grid grid-cols-7 border-b border-line bg-surface text-center text-[11px] font-semibold tracking-wide text-ink-3 uppercase">
+      <div className="grid grid-cols-7 border-b border-line bg-surface text-center text-[11px] font-semibold tracking-wide text-ink-3 uppercase" style={{ overflowY: 'hidden', scrollbarGutter: 'stable' }}>
         {WEEKDAYS.map((w) => (
           <div key={w} className="py-2">
             {w}
           </div>
         ))}
       </div>
-      <div className="grid min-h-0 flex-1 grid-rows-6 overflow-auto bg-surface">
+      <div className="grid min-h-0 flex-1 grid-rows-6 overflow-auto bg-surface" style={{ scrollbarGutter: 'stable' }}>
         {weeks.map((week, wi) => (
           <div key={wi} className="grid min-h-[104px] grid-cols-7">
             {week.map((day) => {
@@ -60,7 +60,7 @@ export function MonthView({
                     <span
                       className={cn(
                         "grid size-6 place-items-center rounded-full text-xs font-medium",
-                        isToday(day) ? "bg-danger text-white" : inMonth ? "text-ink" : "text-ink-3",
+                        isToday(day) ? "bg-accent font-extrabold text-white" : inMonth ? "text-ink" : "text-ink-3",
                       )}
                     >
                       {format(day, "d")}

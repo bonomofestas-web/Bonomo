@@ -6,14 +6,14 @@ import { isOverdue, type StatusCategory } from "../../lib/tasks-logic";
 import { cn } from "../../ux-repositorio/cn";
 import { PRIORITIES } from "../../ux-repositorio/priorities";
 
-const CAT_COLOR: Record<StatusCategory, string> = { todo: "#8a8a99", doing: "#3b82f6", done: "#2a9d63" };
+const CAT_COLOR: Record<StatusCategory, string> = { todo: "#64748B", doing: "#0284C7", done: "#10B981" };
 const CAT_LABEL: Record<StatusCategory, string> = { todo: "Não iniciado", doing: "Em andamento", done: "Concluído" };
 
 function Card({ title, hint, children, className }: { title: string; hint?: string; children: ReactNode; className?: string }) {
   return (
     <section className={cn("rounded-xl border border-line bg-surface p-4", className)}>
       <div className="mb-3 flex items-baseline justify-between gap-2">
-        <h2 className="text-sm font-semibold">{title}</h2>
+        <h2 className="text-[11px] font-extrabold tracking-[0.06em] text-ink-3 uppercase">{title}</h2>
         {hint && <span className="text-xs text-ink-3">{hint}</span>}
       </div>
       {children}
@@ -70,7 +70,7 @@ export function FolderOverview({ workspaceId, listOrder, tasks }: { workspaceId:
       byList.set(t.listId, l);
       const st = my.statusesFor(t.listId).find((s) => s.id === t.statusId);
       const sk = st?.name ?? "—";
-      const cur = byStatus.get(sk) ?? { label: sk, color: st?.color ?? "#8a8a99", value: 0 };
+      const cur = byStatus.get(sk) ?? { label: sk, color: st?.color ?? "#64748B", value: 0 };
       cur.value++;
       byStatus.set(sk, cur);
       byPrio.set(t.priority, (byPrio.get(t.priority) ?? 0) + 1);

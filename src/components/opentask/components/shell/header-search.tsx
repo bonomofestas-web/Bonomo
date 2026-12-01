@@ -138,14 +138,14 @@ export function ProjectsHeaderSearch() {
           alignItems: "center",
           gap: 6,
           background: "var(--adm-bg-input, var(--adm-bg-card))",
-          border: `1.5px solid ${open ? "#14A9D7" : "var(--adm-border)"}`,
+          border: `1.5px solid ${open ? "var(--adm-accent)" : "var(--adm-border)"}`,
           borderRadius: 8,
           padding: "5px 10px",
           boxShadow: open ? "0 0 12px rgba(20, 169, 215, 0.25)" : "none",
           transition: "border-color 0.15s ease, box-shadow 0.15s ease",
         }}
       >
-        <Search size={15} color="#14A9D7" style={{ flexShrink: 0 }} />
+        <Search size={15} color="var(--adm-accent)" style={{ flexShrink: 0 }} />
         <input
           ref={inputRef}
           type="text"

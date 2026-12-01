@@ -90,18 +90,18 @@ async function Content({ params }: Props) {
           {space.name.charAt(0).toUpperCase()}
         </span>
         <div>
-          <p className="text-xs text-ink-3">Visão geral do setor</p>
-          <h1 className="text-2xl font-semibold tracking-tight" data-testid="space-title">
+          <p className="text-xs text-ink-3">Visão geral do espaço</p>
+          <h1 className="text-[1.3rem] font-black tracking-[-0.02em]" data-testid="space-title">
             {space.name}
           </h1>
         </div>
       </header>
 
       {nothing ? (
-        <EmptyState title="Este setor está vazio" description="Use o botão + ao lado do setor, na barra lateral, para criar uma lista ou uma pasta." />
+        <EmptyState title="Este espaço está vazio" description="Use o botão + ao lado do espaço, na barra lateral, para criar uma lista ou uma pasta." />
       ) : (
         <>
-          <section aria-label="Totais do setor" className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <section aria-label="Totais do espaço" className="grid grid-cols-2 gap-3 md:grid-cols-4">
             {[
               { id: "todo", label: "Não iniciado", n: spaceTotal.todo },
               { id: "doing", label: "Em andamento", n: spaceTotal.doing },
@@ -140,14 +140,14 @@ async function Content({ params }: Props) {
 
           {rootLists.length > 0 && (
             <section className="space-y-3">
-              <h2 className="text-sm font-semibold text-ink-2">Listas do setor</h2>
+              <h2 className="text-[11px] font-extrabold tracking-[0.06em] text-ink-3 uppercase">Listas do espaço</h2>
               <div className="grid gap-2 md:grid-cols-2">{rootLists.map(listLink)}</div>
             </section>
           )}
 
           {workload.length > 0 && (
             <section aria-label="Carga por pessoa" className="space-y-3">
-              <h2 className="text-sm font-semibold text-ink-2">Carga por pessoa (tarefas abertas)</h2>
+              <h2 className="text-[11px] font-extrabold tracking-[0.06em] text-ink-3 uppercase">Carga por pessoa (tarefas abertas)</h2>
               <div className="divide-y divide-line rounded-xl border border-line bg-surface">
                 {[...workload]
                   .sort((a, b) => b.open - a.open)

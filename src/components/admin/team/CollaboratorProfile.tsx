@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  ArrowLeft, ArrowRightLeft, Building2, CalendarClock, Copy, Eye, Mail, MessageCircle, Pencil, Phone, Power, Send, Target, Trash2, TrendingUp, Users,
+  ArrowLeft, ArrowRightLeft, Building2, CalendarClock, Copy, Eye, Mail, MessageCircle, MessagesSquare, Pencil, Phone, Power, Send, Target, Trash2, TrendingUp, Users,
 } from 'lucide-react';
 import type { Appointment } from '../../../types';
 import type { AdminTask, Client, Collaborator, CommercialFunnel, Lead, Venue } from '../../../types/admin';
@@ -10,6 +10,7 @@ import {
 } from '../../../utils/collaboratorAssets';
 import { computeManagerResults, managerRange, type ManagerPeriod } from '../../../utils/managerResults';
 import { formatPhone } from '../../../utils/phoneFormatter';
+import { teamChatStore } from '../../../services/teamChatStore';
 import { Select } from '../../ui';
 import { SafeAvatar } from '../SafeAvatar';
 import { CollaboratorPerformanceChart } from './CollaboratorPerformanceChart';
@@ -257,6 +258,16 @@ export const CollaboratorProfile: React.FC<Props> = ({
           </span>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center', marginTop: 4 }}>
+          {!perms.isSelf && !perms.isPending && c.active && (
+            <button
+              type="button"
+              className="adm-btn adm-btn-primary"
+              onClick={() => teamChatStore.requestOpen({ collaboratorId: c.id })}
+              title={`Conversar com ${c.name} no chat da equipe`}
+            >
+              <MessagesSquare size={14} /> Enviar mensagem
+            </button>
+          )}
           {!perms.isSelf && actions.onImpersonate && (
             <button
               type="button"

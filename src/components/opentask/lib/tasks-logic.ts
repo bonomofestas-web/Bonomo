@@ -238,7 +238,7 @@ function buildGroupsAsc(tasks: Task[], groupBy: GroupBy, ctx: { statuses: Status
 
   if (groupBy === "kind") {
     return [
-      { key: "task", label: "Tarefa", color: "#8a8a99", tasks: tasks.filter((t) => (t.kind ?? "task") === "task") },
+      { key: "task", label: "Tarefa", color: "#64748B", tasks: tasks.filter((t) => (t.kind ?? "task") === "task") },
       { key: "milestone", label: "Marco", color: "#d9a406", tasks: tasks.filter((t) => t.kind === "milestone") },
     ];
   }
@@ -259,8 +259,8 @@ function buildGroupsAsc(tasks: Task[], groupBy: GroupBy, ctx: { statuses: Status
       ["overdue", "Atrasadas", "#dc3b41"],
       ["today", "Hoje", "#ec7a1c"],
       ["tomorrow", "Amanhã", "#d9a406"],
-      ["week", "Próximos 7 dias", "#3b82f6"],
-      ["later", "Depois", "#8a8a99"],
+      ["week", "Próximos 7 dias", "#0284C7"],
+      ["later", "Depois", "#64748B"],
       ["none", "Sem prazo", "#c4c4cf"],
     ];
     return defs.map(([key, label, color]) => ({ key, label, color, tasks: tasks.filter((t) => bucket(t) === key) }));

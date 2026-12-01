@@ -1,16 +1,15 @@
 // Seletor de visualização do menu (presets) e editor de presets pessoais. Fica logo abaixo do seletor de unidades.
 import React, { useState } from 'react';
-import { ArrowDown, ArrowUp, Check, LayoutList, Loader2, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, ChevronDown, LayoutList, Loader2, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
-import { Select } from '../ui';
 import { ALL_MENU_SECTIONS, MENU_SECTION_LABELS, type MenuSectionId } from '../../services/menuPresetService';
 import type { MenuPresetState } from '../../hooks/useMenuPreset';
 
-const NEW = '__new__';
 
 export const MenuPresetBar: React.FC<{ preset: MenuPresetState }> = ({ preset }) => {
   const [editing, setEditing] = useState<{ id?: string; name: string; sections: MenuSectionId[] } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [open, setOpen] = useState(false);
   const availableSections = ALL_MENU_SECTIONS.filter(s => preset.available[s]);
 
   const openEditor = (id?: string) => {
@@ -52,19 +51,47 @@ export const MenuPresetBar: React.FC<{ preset: MenuPresetState }> = ({ preset })
   const editorList: MenuSectionId[] = editing ? [...editing.sections, ...availableSections.filter(s => !editing.sections.includes(s))] : [];
 
   return (
-    <div style={{ padding: '0 12px 8px', display: 'flex', alignItems: 'center', gap: 6 }}>
-      <LayoutList size={13} color="#94A3B8" style={{ flexShrink: 0 }} />
-      <Select
-        value={preset.active.id}
-        aria-label="Visualização do menu"
-        onChange={e => { if (e.target.value === NEW) openEditor(); else preset.setActive(e.target.value); }}
-        style={{ flex: 1, minWidth: 0, height: 30, fontSize: '0.74rem' }}
+    <div style={{ padding: '2px 12px 10px', position: 'relative' }}>
+      {/* Discreto: uma linha pequena e apagada; a lista só aparece ao clicar */}
+      <button
+        type="button"
+        onClick={() => setOpen(o => !o)}
+        title="Visualização do menu"
+        style={{
+          display: 'inline-flex', alignItems: 'center', gap: 5, padding: '2px 6px', marginLeft: -6, borderRadius: 6, border: 'none',
+          background: open ? 'rgba(255,255,255,0.06)' : 'transparent', color: open ? '#CBD5E1' : '#64748B', fontSize: '0.64rem', fontWeight: 600, cursor: 'pointer',
+        }}
+        onMouseEnter={e => { e.currentTarget.style.color = '#CBD5E1'; }}
+        onMouseLeave={e => { if (!open) e.currentTarget.style.color = '#64748B'; }}
       >
-        {preset.presets.map(p => <option key={p.id} value={p.id}>{p.builtIn ? `Menu ${p.name}` : p.name}</option>)}
-        <option value={NEW}>+ Novo preset pessoal</option>
-      </Select>
-      {!preset.active.builtIn && (
-        <button type="button" title="Editar preset" aria-label="Editar preset" onClick={() => openEditor(preset.active.id)} style={rowBtn}><Pencil size={12} /></button>
+        <LayoutList size={11} />
+        <span>Menu: {preset.active.name}</span>
+        <ChevronDown size={10} style={{ transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s ease' }} />
+      </button>
+      {open && (
+        <>
+          <div onClick={() => setOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 9998 }} />
+          <div style={{ position: 'absolute', left: 8, right: 8, top: '100%', zIndex: 9999, background: '#141118', border: '1px solid rgba(20,169,215,0.3)', borderRadius: 12, padding: 6, boxShadow: '0 12px 30px rgba(0,0,0,0.5)', display: 'flex', flexDirection: 'column', gap: 2 }}>
+            {preset.presets.map(p => {
+              const sel = p.id === preset.active.id;
+              return (
+                <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                  <button type="button" onClick={() => { preset.setActive(p.id); setOpen(false); }} style={{
+                    flex: 1, display: 'flex', alignItems: 'center', gap: 8, padding: '7px 9px', borderRadius: 8, border: 'none', textAlign: 'left', cursor: 'pointer',
+                    background: sel ? 'rgba(20,169,215,0.16)' : 'transparent', color: sel ? '#14A9D7' : '#E2E8F0', fontSize: '0.76rem', fontWeight: sel ? 700 : 500,
+                  }}>
+                    <span style={{ flex: 1 }}>{p.name}</span>
+                    {sel && <Check size={12} />}
+                  </button>
+                  {!p.builtIn && <button type="button" title="Editar" aria-label="Editar preset" onClick={() => { setOpen(false); openEditor(p.id); }} style={rowBtn}><Pencil size={11} /></button>}
+                </div>
+              );
+            })}
+            <button type="button" onClick={() => { setOpen(false); openEditor(); }} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '7px 9px', marginTop: 2, borderRadius: 8, border: 'none', borderTop: '1px solid rgba(255,255,255,0.06)', background: 'transparent', color: '#94A3B8', fontSize: '0.72rem', fontWeight: 600, cursor: 'pointer', textAlign: 'left' }}>
+              <Plus size={12} /> Novo preset pessoal
+            </button>
+          </div>
+        </>
       )}
 
       {editing && (

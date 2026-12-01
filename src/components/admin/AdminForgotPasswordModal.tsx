@@ -217,18 +217,11 @@ export const AdminForgotPasswordModal: React.FC<AdminForgotPasswordModalProps> =
 
     if (!isCodeValid && isSupabaseConfigured) {
       try {
-        const { data: dbCodes } = await supabase
-          .from('password_reset_codes')
-          .select('id')
-          .eq('email', cleanEmail)
-          .eq('code', fullCode)
-          .eq('used', false)
-          .gt('expires_at', new Date().toISOString())
-          .limit(1);
+        // Confere no banco (a função só responde sim/não e marca como usado)
+          const { data: codeOk } = await supabase.rpc('f5_consume_reset_code', { p_email: cleanEmail, p_code: fullCode });
 
-        if (dbCodes && dbCodes.length > 0) {
-          isCodeValid = true;
-          await supabase.from('password_reset_codes').update({ used: true }).eq('id', dbCodes[0].id);
+          if (codeOk === true) {
+            isCodeValid = true;
         } else {
           // Tenta validar token nativo do Supabase Auth
           const { data: verifyData } = await supabase.auth.verifyOtp({
@@ -324,11 +317,7 @@ export const AdminForgotPasswordModal: React.FC<AdminForgotPasswordModalProps> =
             .eq('email', targetUser.email);
 
           // Mark OTP as used
-          await supabase
-            .from('password_reset_codes')
-            .update({ used: true })
-            .eq('email', targetUser.email)
-            .eq('code', generatedOtp);
+          await supabase.rpc('f5_burn_reset_codes', { p_email: targetUser.email });
         } catch (supaErr) {
           console.warn('Erro ao atualizar senha no Supabase:', supaErr);
         }

@@ -94,8 +94,8 @@ export function BulkBar({
           if (tag) store.bulkTag(selectedIds, tag.id, "add");
         }}
         trigger={
-          <Button size="sm" variant="ghost" leftIcon={<TagIcon size={14} />} aria-label="Tags em lote">
-            Tags
+          <Button size="sm" variant="ghost" leftIcon={<TagIcon size={14} />} aria-label="Etiquetas em lote">
+            Etiquetas
           </Button>
         }
       />

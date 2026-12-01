@@ -39,7 +39,7 @@ export function MyTaskRow({ task, workspaceId, draggable = true }: { task: MyTas
         isDragging && "opacity-40",
       )}
     >
-      <StatusCircle done={done} color={st?.color ?? "#8a8a99"} label={task.title} onToggle={() => my.toggleDone(task)} />
+      <StatusCircle done={done} color={st?.color ?? "#64748B"} label={task.title} onToggle={() => my.toggleDone(task)} />
       <div className="min-w-0 flex-1">
         <Link
           href={`/w/${workspaceId}/l/${task.listId}?task=${task.id}`}

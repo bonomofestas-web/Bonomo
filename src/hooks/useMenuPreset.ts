@@ -64,3 +64,33 @@ export const useMenuPreset = (userId: string | undefined, masterId: string | und
 };
 
 export type MenuPresetState = ReturnType<typeof useMenuPreset>;
+
+/** Seções do preset ativo do menu, para outras telas se adaptarem (ex.: Início). Atualiza ao trocar o preset. */
+export const useActiveMenuSections = (userId: string | undefined): MenuSectionId[] => {
+  const read = () => (userId ? menuPresetService.getActiveSections(userId) : ALL_MENU_SECTIONS);
+  const [sections, setSections] = useState<MenuSectionId[]>(read);
+  useEffect(() => {
+    setSections(read());
+    const on = () => setSections(read());
+    window.addEventListener('f5:menu-preset-changed', on);
+    window.addEventListener('storage', on);
+    return () => { window.removeEventListener('f5:menu-preset-changed', on); window.removeEventListener('storage', on); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId]);
+  return sections;
+};
+
+/** Id do preset ativo do menu (prontos: geral, comercial, pos_venda, financeiro, gerencia, marketing; ou id do pessoal). */
+export const useActiveMenuPresetId = (userId: string | undefined): string => {
+  const read = () => (userId ? menuPresetService.getActiveId(userId) : 'geral');
+  const [id, setId] = useState<string>(read);
+  useEffect(() => {
+    setId(read());
+    const on = () => setId(read());
+    window.addEventListener('f5:menu-preset-changed', on);
+    window.addEventListener('storage', on);
+    return () => { window.removeEventListener('f5:menu-preset-changed', on); window.removeEventListener('storage', on); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId]);
+  return id;
+};

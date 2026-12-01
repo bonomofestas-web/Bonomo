@@ -22,7 +22,7 @@ import { useTasksStore } from "../tasks-store";
 import { DateField } from "../../../../ui/DateField";
 
 const BUILTIN: Array<{ value: FilterField; label: string }> = [
-  { value: "status", label: "Status" },
+  { value: "status", label: "Etapa" },
   { value: "priority", label: "Prioridade" },
   { value: "assignee", label: "Responsável" },
   { value: "tag", label: "Etiqueta" },

@@ -20,7 +20,7 @@ export async function moveTasksAction(ws: string, taskIds: string[], listId: str
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("ot_move_tasks", { p_tasks: taskIds, p_list: listId, p_apply: apply });
   if (error || !data) {
-    return { ok: false, error: /outro workspace/i.test(error?.message ?? "") ? "O destino é de outro workspace." : "Não foi possível mover. Tente novamente." };
+    return { ok: false, error: /outro workspace/i.test(error?.message ?? "") ? "O destino pertence a outra conta." : "Não foi possível mover. Tente novamente." };
   }
   if (apply) revalidatePath(`/w/${ws}`, "layout");
   return { ok: true, report: data as MoveReport };

@@ -7,7 +7,7 @@ import { getMyTasks } from "../lib/my-tasks";
 import { requireWorkspace } from "../lib/workspace";
 import { Skeleton } from "../ux-repositorio/display";
 
-export const metadata = { title: "Meu dia · OpenTask" };
+export const metadata = { title: "Meu dia · Projetos" };
 type Props = { params: Promise<{ workspaceId: string }> };
 
 async function Content({ params }: Props) {

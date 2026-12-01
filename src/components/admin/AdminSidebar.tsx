@@ -3,7 +3,7 @@ import React, { useLayoutEffect, useState, useRef, useEffect, useMemo, useCallba
 import { useJobRoleCatalog } from '../../hooks/useJobRoleCatalog';
 import { motion } from 'motion/react';
 import {
-  LayoutDashboard, Building2, Users, Target,
+  LayoutDashboard, Building2, Users, Target, Trophy,
   CheckSquare, Home, DollarSign, SlidersHorizontal,
   ChevronRight, ChevronLeft,
   ChevronDown, Globe,
@@ -13,6 +13,7 @@ import {
   Contact as ContactIcon, FileCheck2, LogOut, MessageSquare, Wallet, ArrowDownCircle, TrendingUp, BarChart3,
   CalendarDays, KanbanSquare, LayoutGrid,
 } from 'lucide-react';
+import { useTeamChatUnreadTotal } from '../../services/teamChatStore';
 import { SafeAvatar } from './SafeAvatar';
 import { NotificationBell } from './notifications/NotificationBell';
 import { IcpTargetUserIcon } from './IcpTargetUserIcon';
@@ -22,6 +23,7 @@ import { type FeatureFlagId, type Venue, type CommercialFunnel } from '../../typ
 import { getLeadPendingWaitingTime } from '../../utils/leadSorting';
 import { MenuPresetBar } from './AdminMenuPresetBar';
 import { useMenuPreset } from '../../hooks/useMenuPreset';
+import { useMyGoals } from '../../hooks/useMyGoals';
 
 export type AdminTabType =
   | 'home'
@@ -69,6 +71,7 @@ export type AdminTabType =
   | 'dev-announcements'
   | 'dev-support'
   | 'opentask'
+  | 'my-goals'
   | 'diretoria';
 
 interface AdminSidebarProps {
@@ -131,6 +134,9 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
       setIsRefreshingLogo(false);
     }, 650);
   };
+
+  // Mensagens não lidas do chat da equipe (estado global do teamChatStore)
+  const teamChatUnread = useTeamChatUnreadTotal();
 
   // Contagem de conversas de WhatsApp pendentes aguardando resposta para o usuário logado
   const myPendingConversationsCount = useMemo(() => {
@@ -272,6 +278,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   }, [effectiveUser, isDevUser, userRole]);
 
   const activeVenue = venues.find(v => v.id === activeVenueId) || null;
+  const myGoals = useMyGoals((effectiveUser as any)?.masterId || currentUser?.masterId || currentUser?.id, (effectiveUser as any)?.id);
 
   // Presets do menu: só reordenam/escondem seções que a pessoa já pode ver (o acesso continua decidido abaixo)
   const sectionAvailable = {
@@ -279,7 +286,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     communication: canUseCommunication(effectiveUser),
     comercial: effectiveSectors.includes('comercial'),
     pos_venda: effectiveSectors.includes('pos_venda'),
-    financeiro: Boolean(canAccessFinance(currentUser) || userRole === 'master' || userRole === 'admin' || userRole === 'gerencia' || effectiveSectors.includes('financeiro') || isDevUser),
+    financeiro: Boolean(canAccessFinance(effectiveUser as any) || isDevUser),
     gerencia: Boolean(isDevUser || userRole === 'master' || effectiveSectors.includes('gerencia')),
     marketing: Boolean(canUseOpenTask(effectiveUser)),
     diretoria: isAccountOwner,
@@ -305,6 +312,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     { id: 'home', label: 'Início', icon: <Home size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda'] },
     { id: 'notifications', label: 'Notificações', icon: <NotificationBell size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda'], alertBadge: Boolean(announcements && announcements.length > 0) },
     { id: 'team', label: 'Equipe', icon: <Users size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda'] },
+    // Metas: só aparece para quem tem meta ou regra de ganho ativa no período
+    ...(myGoals.hasGoals ? [{ id: 'my-goals' as AdminTabType, label: 'Metas', icon: <Trophy size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda', 'financeiro', 'marketing', 'diretor', 'diretoria', 'gerencia'] }] : []),
   ];
 
   // Comunicação: WhatsApp, Mensagens Rápidas e Central de Contatos
@@ -1058,6 +1067,18 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               boxShadow: '0 0 6px rgba(245, 158, 11, 0.9)',
             }} />
           )}
+          {item.id === 'team' && teamChatUnread > 0 && (
+            <span
+              title={`${teamChatUnread} mensagem(ns) da equipe não lida(s)`}
+              style={{
+                position: 'absolute', top: '-2px', right: '-2px', minWidth: '16px', height: '16px', padding: '0 4px',
+                borderRadius: '9999px', background: '#14A9D7', color: '#FFFFFF', fontSize: '0.60rem', fontWeight: 800,
+                display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1.5px solid #1E293B', lineHeight: 1, zIndex: 2,
+              }}
+            >
+              {teamChatUnread > 99 ? '99+' : teamChatUnread}
+            </span>
+          )}
           {item.id === 'whatsapp' && myPendingConversationsCount > 0 && (
             <span
               title={`${myPendingConversationsCount} conversa(s) pendente(s) aguardando sua resposta`}
@@ -1111,7 +1132,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           display: 'flex',
           alignItems: 'center',
           gap: '8px',
-          padding: isSubItem ? '5px 8px 5px 12px' : '6px 8px',
+          padding: isSubItem ? '6px 8px 6px 12px' : '8px 10px',
           borderRadius: '8px',
           position: 'relative',
           isolation: 'isolate',
@@ -1194,6 +1215,17 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             >
               <AlertTriangle size={11} />
               {unindexedLeadsCount}
+            </span>
+          )}
+          {item.id === 'team' && teamChatUnread > 0 && (
+            <span
+              title={`${teamChatUnread} mensagem(ns) da equipe não lida(s)`}
+              style={{
+                display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minWidth: '18px', height: '18px', padding: '0 5px',
+                borderRadius: '9999px', background: '#14A9D7', color: '#FFFFFF', fontSize: '0.65rem', fontWeight: 800, lineHeight: 1, flexShrink: 0,
+              }}
+            >
+              {teamChatUnread > 99 ? '99+' : teamChatUnread}
             </span>
           )}
           {item.id === 'whatsapp' && myPendingConversationsCount > 0 && (
@@ -2089,7 +2121,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           <div>
             {!isCollapsed && renderSectionHeader('Workspace', 'workspace')}
             {(!isCollapsed ? !collapsedSections['workspace'] : true) && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                 {workspaceItems.map(item => renderNavButton(item))}
               </div>
             )}
@@ -2103,7 +2135,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           <div>
             {!isCollapsed && renderSectionHeader('Comunicação', 'tools')}
             {(!isCollapsed ? !collapsedSections['tools'] : true) && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                 {communicationItems.map(item => renderNavButton(item))}
               </div>
             )}
@@ -2123,7 +2155,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               <div>
                 {renderSectionHeader('Comercial', 'comercial')}
                 {!collapsedSections['comercial'] && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                     {commercialItems.map(item => {
                       if (item.id === 'crm') {
                         const btn = renderNavButton(item);
@@ -2156,7 +2188,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               <div>
                 {renderSectionHeader('Pós-Venda', 'pos_venda')}
                 {!collapsedSections['pos_venda'] && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                     {postSaleItems.map(item => {
                       if (item.id === 'post-sale-crm') {
                         const btn = renderNavButton(item);
@@ -2180,7 +2212,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           </div>
           <div className="f5-menu-sec" style={{ order: menuPreset.orderOf('financeiro'), display: menuPreset.isHidden('financeiro') ? 'none' : 'flex', flexDirection: 'column', gap: isCollapsed ? '8px' : '10px' }}>
           {/* 4. Setor Financeiro / Finanças (Retrátil com badge DEV) */}
-          {(canAccessFinance(currentUser) || userRole === 'master' || userRole === 'admin' || userRole === 'gerencia' || effectiveSectors.includes('financeiro') || isDevUser) && (
+          {(canAccessFinance(effectiveUser as any) || isDevUser) && (
             <div>
               {!isCollapsed && (
                 <div
@@ -2216,7 +2248,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 </div>
               )}
               {(!isCollapsed ? !collapsedSections['financeiro'] : true) && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                   {([
                     { id: 'finance-approval' as AdminTabType, label: 'Aprovação', icon: <FileCheck2 size={15} />, soon: false },
                     { id: 'finance' as AdminTabType, label: 'Visão geral', icon: <Wallet size={15} />, soon: false },
@@ -2274,7 +2306,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                   </div>
                 </div>
                 {!collapsedSections['gerencia'] && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                     {masterItems.map(item => renderNavButton(item))}
                   </div>
                 )}
@@ -2297,7 +2329,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               }}>
                 <span>Marketing</span>
               </div>}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                 {marketingItems.map(item => renderNavButton(item))}
               </div>
             </div>
@@ -2318,7 +2350,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               }}>
                 <span>Diretoria</span>
               </div>}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                 {directorateItems.map(item => renderNavButton(item))}
               </div>
             </div>

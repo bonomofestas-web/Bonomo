@@ -76,7 +76,7 @@ function Inner({ workspaceId, folder, data, editable }: Props) {
           </span>
           <div>
             <p className="text-xs text-ink-3">{folder.spaceName}</p>
-            <h1 className="text-xl font-semibold tracking-tight" data-testid="folder-title">
+            <h1 className="text-[1.3rem] font-black tracking-[-0.02em]" data-testid="folder-title">
               {folder.name}
             </h1>
           </div>
@@ -228,7 +228,7 @@ function FolderTaskRow({ task, workspaceId, editable }: { task: MyTask; workspac
       data-task-id={task.id}
       className="grid grid-cols-[28px_minmax(220px,1fr)_170px_150px_90px_120px_130px] items-center gap-1 border-b border-line/70 px-3 py-1.5 text-sm last:border-b-0 hover:bg-surface-2/60"
     >
-      <StatusCircle done={done} color={st?.color ?? "#8a8a99"} label={task.title} disabled={!editable} onToggle={() => my.toggleDone(task)} />
+      <StatusCircle done={done} color={st?.color ?? "#64748B"} label={task.title} disabled={!editable} onToggle={() => my.toggleDone(task)} />
       <Link href={href(workspaceId, task)} className={cn("truncate font-medium hover:text-accent", done && "text-ink-3 line-through")}>
         {task.title}
       </Link>

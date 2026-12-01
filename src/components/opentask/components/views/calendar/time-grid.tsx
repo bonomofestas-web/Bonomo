@@ -159,18 +159,18 @@ export function TimeGrid({
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-surface" data-testid="cal-timegrid">
       {/* cabeçalho dos dias */}
-      <div className="grid border-b border-line" style={{ gridTemplateColumns: gridTemplate }}>
+      <div className="grid border-b border-line" style={{ gridTemplateColumns: gridTemplate, overflowY: 'hidden', scrollbarGutter: 'stable' }}>
         <div />
         {days.map((d) => (
           <div key={d.toISOString()} className="border-l border-line/70 py-2 text-center">
             <p className="text-[11px] font-semibold tracking-wide text-ink-3 uppercase">{format(d, "EEE", { locale: ptBR })}</p>
-            <p className={cn("mx-auto grid size-7 place-items-center rounded-full text-sm font-semibold", isToday(d) && "bg-danger text-white")}>{format(d, "d")}</p>
+            <p className={cn("mx-auto grid size-7 place-items-center rounded-full text-sm font-semibold", isToday(d) && "bg-accent font-extrabold text-white")}>{format(d, "d")}</p>
           </div>
         ))}
       </div>
 
       {/* faixa "dia inteiro" */}
-      <div className="grid border-b border-line" style={{ gridTemplateColumns: gridTemplate }}>
+      <div className="grid border-b border-line" style={{ gridTemplateColumns: gridTemplate, overflowY: 'hidden', scrollbarGutter: 'stable' }}>
         <div className="flex items-start justify-end px-2 py-1.5 text-[10px] text-ink-3">dia inteiro</div>
         {days.map((d) => {
           const key = format(d, "yyyy-MM-dd");
@@ -186,7 +186,7 @@ export function TimeGrid({
       </div>
 
       {/* grade de horas */}
-      <div ref={scrollRef} data-testid="cal-scroll" className="min-h-0 flex-1 overflow-y-auto">
+      <div ref={scrollRef} data-testid="cal-scroll" className="min-h-0 flex-1 overflow-y-auto" style={{ scrollbarGutter: 'stable' }}>
         <div className="relative grid" style={{ gridTemplateColumns: gridTemplate, height: 24 * HOUR_H }}>
           <div className="relative">
             {Array.from({ length: 24 }, (_, h) => (
@@ -232,8 +232,8 @@ export function TimeGrid({
                 })}
                 {isToday(d) && (
                   <div className="pointer-events-none absolute inset-x-0 z-10 flex items-center" style={{ top: (nowMin / 60) * HOUR_H }} aria-hidden>
-                    <span className="-ml-1 size-2 rounded-full bg-danger" />
-                    <span className="h-px flex-1 bg-danger" />
+                    <span className="-ml-1 size-2 rounded-full bg-accent" />
+                    <span className="h-px flex-1 bg-accent" />
                   </div>
                 )}
                 {draft?.day === key && onDraft && onCreate && (

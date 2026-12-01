@@ -403,18 +403,11 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
       if (!isCodeValid && isSupabaseConfigured) {
         const cleanEmail = activationEmail.trim().toLowerCase();
         try {
-          const { data: dbCodes } = await supabase
-            .from('password_reset_codes')
-            .select('id')
-            .eq('email', cleanEmail)
-            .eq('code', fullCode)
-            .eq('used', false)
-            .gt('expires_at', new Date().toISOString())
-            .limit(1);
+          // Confere no banco (a função só responde sim/não e marca como usado)
+          const { data: codeOk } = await supabase.rpc('f5_consume_reset_code', { p_email: cleanEmail, p_code: fullCode });
 
-          if (dbCodes && dbCodes.length > 0) {
+          if (codeOk === true) {
             isCodeValid = true;
-            await supabase.from('password_reset_codes').update({ used: true }).eq('id', dbCodes[0].id);
           } else {
             // Tenta validar token nativo do Supabase Auth
             const { data: verifyData } = await supabase.auth.verifyOtp({

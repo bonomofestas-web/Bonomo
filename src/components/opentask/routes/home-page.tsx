@@ -6,7 +6,7 @@ import { getHomeStats } from "../lib/home-stats";
 import { requireWorkspace } from "../lib/workspace";
 import { Skeleton } from "../ux-repositorio/display";
 
-export const metadata = { title: "Início · OpenTask" };
+export const metadata = { title: "Início · Projetos" };
 type Props = { params: Promise<{ workspaceId: string }> };
 
 async function Content({ params }: Props) {

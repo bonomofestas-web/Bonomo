@@ -57,7 +57,7 @@ export function FilterBar({
         onChange={(v) => set({ statusIds: v })}
         options={statuses.map((s) => ({ value: s.id, label: s.name, icon: <span className="size-2.5 rounded-full" style={{ backgroundColor: s.color }} /> }))}
         searchable={false}
-        trigger={<Chip label="Status" count={filters.statusIds.length} />}
+        trigger={<Chip label="Etapa" count={filters.statusIds.length} />}
       />
       <MultiSelect
         values={filters.assigneeIds}
@@ -82,7 +82,7 @@ export function FilterBar({
         options={tags.map((t) => ({ value: t.id, label: t.name, icon: <span className="size-2.5 rounded-full" style={{ backgroundColor: tagColor(t.color).dot }} /> }))}
         searchPlaceholder="Buscar tag…"
         emptyText="Nenhuma tag criada ainda"
-        trigger={<Chip label="Tags" count={filters.tagIds.length} />}
+        trigger={<Chip label="Etiquetas" count={filters.tagIds.length} />}
       />
       <Select
         value={filters.due}

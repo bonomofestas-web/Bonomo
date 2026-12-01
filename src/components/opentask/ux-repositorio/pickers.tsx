@@ -44,7 +44,7 @@ export function StatusPicker({
       value={value}
       onChange={(v) => v && onChange(v)}
       options={options}
-      ariaLabel="Status"
+      ariaLabel="Etapa"
       disabled={disabled}
       minWidth={200}
       trigger={

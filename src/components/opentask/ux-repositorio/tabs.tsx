@@ -38,7 +38,7 @@ export function Tabs<T extends string>({
       ref={listRef}
       role="tablist"
       onKeyDown={onKeyDown}
-      className={cn("flex items-center gap-1", variant === "underline" && "border-b border-line", className)}
+      className={cn("flex items-center gap-1", variant === "underline" ? "border-b border-line" : "w-fit rounded-xl bg-[var(--adm-bg-input)] p-1", className)}
     >
       {tabs.map((t) => {
         const active = t.id === value;
@@ -51,18 +51,18 @@ export function Tabs<T extends string>({
             tabIndex={active ? 0 : -1}
             onClick={() => onChange(t.id)}
             className={cn(
-              "inline-flex items-center gap-1.5 text-sm font-medium transition-colors",
+              "inline-flex items-center gap-1.5 text-[13px] font-bold transition-colors",
               variant === "underline"
                 ? cn(
                     "-mb-px h-9 border-b-2 px-3",
-                    active ? "border-accent text-ink" : "border-transparent text-ink-2 hover:text-ink",
+                    active ? "border-accent text-accent" : "border-transparent text-ink-3 hover:text-ink",
                   )
-                : cn("h-7 rounded-md px-2.5", active ? "bg-surface-3 text-ink" : "text-ink-2 hover:bg-surface-2"),
+                : cn("h-7 rounded-lg px-3", active ? "bg-surface text-ink shadow-[0_1px_3px_rgba(0,0,0,0.12)]" : "text-ink-3 hover:text-ink"),
             )}
           >
             {t.icon}
             {t.label}
-            {t.count !== undefined && <span className="text-xs text-ink-3">{t.count}</span>}
+            {t.count !== undefined && <span className="text-[11px] font-extrabold text-ink-3">{t.count}</span>}
           </button>
         );
       })}

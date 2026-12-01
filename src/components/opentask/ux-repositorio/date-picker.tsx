@@ -74,7 +74,7 @@ export function MonthGrid({
   return (
     <div className="w-[252px]">
       <div className="mb-2 flex items-center justify-between">
-        <span className="pl-1 text-sm font-semibold text-ink">{cap(format(view, "MMMM yyyy", { locale: ptBR }))}</span>
+        <span className="pl-1 text-[13px] font-extrabold text-ink">{cap(format(view, "MMMM yyyy", { locale: ptBR }))}</span>
         <div className="flex gap-0.5">
           <IconButton label="Mês anterior" size="sm" onClick={() => setView(addMonths(view, -1))}>
             <ChevronLeft size={16} />
@@ -84,7 +84,7 @@ export function MonthGrid({
           </IconButton>
         </div>
       </div>
-      <div className="grid grid-cols-7 text-center text-[11px] font-medium text-ink-3">
+      <div className="grid grid-cols-7 text-center text-[10px] font-bold uppercase text-ink-3">
         {weekdays.map((w, i) => (
           <span key={i} className="py-1">
             {w}
@@ -115,12 +115,12 @@ export function MonthGrid({
               onClick={() => onPick(d)}
               onMouseEnter={() => onHover?.(d)}
               className={cn(
-                "relative grid h-8 place-items-center text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-30",
+                "relative grid h-8 place-items-center text-[12.5px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-30",
                 st.inRange && !st.selected && "bg-accent-soft",
                 st.selected
-                  ? "z-10 rounded-md bg-accent font-semibold text-accent-ink"
-                  : cn("rounded-md hover:bg-surface-2", outside ? "text-ink-3/60" : "text-ink"),
-                isSameDay(d, today) && !st.selected && "font-semibold text-accent",
+                  ? "z-10 rounded-[7px] bg-accent font-extrabold text-accent-ink"
+                  : cn("rounded-[7px] hover:bg-accent-soft", outside ? "text-ink-3/60" : "text-ink"),
+                isSameDay(d, today) && !st.selected && "font-extrabold text-accent",
               )}
             >
               {d.getDate()}
@@ -201,8 +201,8 @@ function DateField({
       aria-label="Digitar data"
       aria-invalid={bad || undefined}
       className={cn(
-        "h-8 w-full rounded-md border bg-surface px-2.5 text-sm outline-none focus:border-accent focus:ring-4 focus:ring-accent-soft",
-        bad ? "border-danger" : "border-line-strong",
+        "h-8 w-full rounded-ui border bg-[var(--adm-bg-input)] px-2.5 text-[13px] outline-none focus:border-accent focus:ring-2 focus:ring-accent-soft",
+        bad ? "border-danger" : "border-line",
       )}
     />
   );
@@ -236,8 +236,8 @@ export function DatePicker({
             type="button"
             disabled={disabled}
             className={cn(
-              "inline-flex h-9 w-full items-center gap-2 rounded-ui border border-line-strong bg-surface px-3 text-left text-sm transition",
-              "hover:border-ink-3 data-[open]:border-accent data-[open]:ring-4 data-[open]:ring-accent-soft disabled:opacity-50",
+              "inline-flex h-9 w-full items-center gap-2 rounded-ui border border-line bg-[var(--adm-bg-input)] px-3 text-left text-[13px] font-semibold transition",
+              "hover:border-accent data-[open]:border-accent data-[open]:ring-2 data-[open]:ring-accent-soft disabled:opacity-50",
               !value && "text-ink-3",
               className,
             )}
@@ -259,7 +259,7 @@ export function DatePicker({
                   onChange(s.get());
                   close();
                 }}
-                className="rounded-md px-2 py-1.5 text-left text-[13px] text-ink hover:bg-surface-2"
+                className="rounded-lg px-2 py-1.5 text-left text-[13px] font-semibold text-ink hover:bg-accent-soft"
               >
                 {s.label}
               </button>
@@ -347,8 +347,8 @@ export function DateRangePicker({
             type="button"
             disabled={disabled}
             className={cn(
-              "inline-flex h-9 w-full items-center gap-2 rounded-ui border border-line-strong bg-surface px-3 text-left text-sm transition",
-              "hover:border-ink-3 data-[open]:border-accent data-[open]:ring-4 data-[open]:ring-accent-soft disabled:opacity-50",
+              "inline-flex h-9 w-full items-center gap-2 rounded-ui border border-line bg-[var(--adm-bg-input)] px-3 text-left text-[13px] font-semibold transition",
+              "hover:border-accent data-[open]:border-accent data-[open]:ring-2 data-[open]:ring-accent-soft disabled:opacity-50",
               !value.start && "text-ink-3",
               className,
             )}
@@ -370,7 +370,7 @@ export function DateRangePicker({
                   onChange(p.get());
                   close();
                 }}
-                className="rounded-md px-2 py-1.5 text-left text-[13px] hover:bg-surface-2"
+                className="rounded-lg px-2 py-1.5 text-left text-[13px] font-semibold hover:bg-accent-soft"
               >
                 {p.label}
               </button>
@@ -464,8 +464,8 @@ export function TimePicker({
           type="button"
           disabled={disabled}
           className={cn(
-            "inline-flex h-9 w-full items-center gap-2 rounded-ui border border-line-strong bg-surface px-3 text-left text-sm transition",
-            "hover:border-ink-3 data-[open]:border-accent data-[open]:ring-4 data-[open]:ring-accent-soft disabled:opacity-50",
+            "inline-flex h-9 w-full items-center gap-2 rounded-ui border border-line bg-[var(--adm-bg-input)] px-3 text-left text-[13px] font-semibold transition",
+            "hover:border-accent data-[open]:border-accent data-[open]:ring-2 data-[open]:ring-accent-soft disabled:opacity-50",
             !value && "text-ink-3",
             className,
           )}

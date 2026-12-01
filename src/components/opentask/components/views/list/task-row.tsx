@@ -215,7 +215,7 @@ export function TaskRow({
         )}
         <StatusCircle
           done={done}
-          color={status?.color ?? "#8a8a99"}
+          color={status?.color ?? "#64748B"}
           label={task.title}
           disabled={!editable}
           onToggle={toggleDone}

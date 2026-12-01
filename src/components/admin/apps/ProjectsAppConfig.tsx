@@ -1,7 +1,7 @@
 // Aplicativos > Projetos: ativação por unidade e contas do Google Drive (só o Master).
 // Regras do Drive: N contas por Master; cada unidade usa no máximo UMA conta; uma conta pode servir várias unidades.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Building2, CheckCircle2, Loader2, Plus, RefreshCw, Unplug, Users } from 'lucide-react';
+import { Building2, CheckCircle2, HardDrive, Loader2, Plus, RefreshCw, Unplug, Users } from 'lucide-react';
 import { ProjectsTeamTab } from './ProjectsTeamTab';
 import { GoogleDriveLogo } from './BrandLogos';
 import { useAdminState } from '../../../context/AdminStateContext';
@@ -205,6 +205,29 @@ export const ProjectsAppConfig: React.FC<{ initialTab?: Tab; driveFlash?: string
               {!driveConfigured && (
                 <AppNotice notice={{ tone: 'warn', text: 'O servidor ainda não tem as credenciais do Google configuradas. A conexão fica disponível depois da configuração.' }} />
               )}
+
+              {/* Onde ficam os arquivos de cada unidade: Drive vinculado ou armazenamento do F5 (R2, com o Supabase de reserva) */}
+              <div style={{ border: '1px solid var(--adm-border)', borderRadius: 14, padding: 14, background: 'var(--adm-bg-input)' }}>
+                <p style={{ fontSize: '0.84rem', fontWeight: 800, margin: '0 0 4px', color: 'var(--adm-text-title)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <HardDrive size={14} /> Onde ficam os arquivos
+                </p>
+                <p style={{ fontSize: '0.74rem', margin: '0 0 10px', color: 'var(--adm-text-muted)' }}>
+                  Sem conta vinculada, a unidade usa o armazenamento do F5 (até 500 MB por arquivo). Ao vincular o Drive, os novos arquivos vão para a conta Google; os antigos continuam abrindo normalmente.
+                </p>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  {venues.map(v => {
+                    const acc = accountOfVenue.get(v.id);
+                    return (
+                      <span key={v.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '5px 10px', borderRadius: 999, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-card)', fontSize: '0.74rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>
+                        {v.name}
+                        <span style={{ fontSize: '0.66rem', fontWeight: 800, padding: '2px 7px', borderRadius: 999, background: acc ? 'rgba(16,185,129,0.14)' : 'var(--adm-accent-bg)', color: acc ? '#10B981' : 'var(--adm-accent)' }}>
+                          {acc ? 'Google Drive' : 'Armazenamento F5'}
+                        </span>
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
 
               {accounts.map(a => (
                 <div key={a.id} style={{ border: '1px solid var(--adm-border)', borderRadius: 14, padding: 14 }}>

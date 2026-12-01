@@ -1,3 +1,6 @@
+import { useFunnelViews, applyFunnelView } from './funnelViews/useFunnelViews';
+import { FunnelViewTabs } from './funnelViews/FunnelViewTabs';
+import { isUserDirector, isUserManager } from '../../utils/accessPermissions';
 import { Select } from '../ui';
 import { animateList } from '../../utils/animateList';
 import { canCollaboratorSeeStage, isCollaboratorAssignedToLead } from '../../utils/funnelResponsibility';
@@ -1237,7 +1240,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     return renderFunnelOrStageIcon(iconOrStage, size, color, 'layers');
   };
 
-  const columns = useMemo(() => {
+  const baseColumns = useMemo(() => {
     let rawStages: FunnelStageConfig[] = (currentFunnel?.stages && currentFunnel.stages.length > 0)
       ? currentFunnel.stages
       : (isPostSaleView ? DEFAULT_POST_SALE_FORM_STAGES : DEFAULT_FORM_STAGES);
@@ -1288,6 +1291,11 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
       allowedCollaboratorIds: st.allowedCollaboratorIds,
     }));
   }, [currentFunnel, isPostSaleView, isManagerOrMaster, effectiveUser]);
+
+  // Visualizações personalizadas do Kanban: só filtram/ordenam as colunas já permitidas para a pessoa
+  const funnelViews = useFunnelViews(currentFunnel?.id, currentUser?.id, currentUser?.masterId || currentUser?.id,
+    Boolean(currentUser && (isUserDirector(currentUser as any) || isUserManager(currentUser as any))));
+  const columns = useMemo(() => applyFunnelView(baseColumns, funnelViews.active), [baseColumns, funnelViews.active]);
 
   // Filter and Sort leads strictly isolated for the selected Funnel
   const filteredLeads = useMemo(() => {
@@ -2703,6 +2711,10 @@ return (
           )}
         </div>
       </div>
+    )}
+
+    {currentFunnel && (
+      <FunnelViewTabs state={funnelViews} stages={baseColumns.map(c => ({ id: c.id, title: c.title, color: c.headerColor }))} />
     )}
 
     {/* ── BARRA DE FERRAMENTAS SUPERIOR UNIFICADA (COLADA NO TOPO, SEM BORDAS BOLEADAS, COMPACTA) ── */}

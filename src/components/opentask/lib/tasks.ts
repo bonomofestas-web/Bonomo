@@ -104,7 +104,8 @@ export type StorageProviderId = "supabase" | "google-drive" | "none";
  * No F5 não há armazenamento local: sem Drive conectado, anexo de arquivo fica bloqueado (links continuam livres).
  */
 export function resolveStorageProvider(driveConnected: boolean): StorageProviderId {
-  return driveConnected ? "google-drive" : "none";
+  // sem Drive na unidade, os anexos vão para o armazenamento do F5 (R2 primeiro, Supabase como reserva)
+  return driveConnected ? "google-drive" : "supabase";
 }
 
 /** F5: o Drive é por unidade; a lista herda a conta vinculada à unidade do espaço. */

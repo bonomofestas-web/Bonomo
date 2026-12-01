@@ -24,9 +24,9 @@ export function Checkbox({ checked, indeterminate, onChange, label, round, class
       />
       <span
         className={cn(
-          "grid size-4 shrink-0 place-items-center border transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-accent peer-focus-visible:ring-offset-1",
-          round ? "rounded-full" : "rounded-[5px]",
-          checked || indeterminate ? "border-accent bg-accent text-white" : "border-line-strong bg-surface hover:border-ink-3",
+          "grid size-4 shrink-0 place-items-center border-[1.5px] transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-accent peer-focus-visible:ring-offset-1",
+          round ? "rounded-full" : "rounded-[4px]",
+          checked || indeterminate ? "border-accent bg-accent text-white" : "border-[color-mix(in_srgb,var(--adm-text-muted)_60%,transparent)] bg-surface hover:border-accent",
         )}
         aria-hidden
       >
@@ -58,7 +58,7 @@ export function Switch({
       onClick={() => onChange(!checked)}
       className={cn(
         "relative h-5 w-9 shrink-0 rounded-full transition-colors disabled:opacity-50",
-        checked ? "bg-accent" : "bg-line-strong",
+        checked ? "bg-accent" : "bg-[color-mix(in_srgb,var(--adm-text-muted)_40%,transparent)]",
       )}
     >
       <span

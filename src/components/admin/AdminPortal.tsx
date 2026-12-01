@@ -1,4 +1,5 @@
-import { accessSectorsOf } from '../../utils/accessPermissions';
+import { AdminMyGoalsView } from './AdminMyGoalsView';
+import { accessSectorsOf, canAccessFinance } from '../../utils/accessPermissions';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useAdminState } from '../../context/AdminStateContext';
 import { useNotificationCenter } from '../../hooks/useNotificationCenter';
@@ -28,7 +29,10 @@ import { AdminSurveysView } from './AdminSurveysView';
 import { AdminMasterDashboardView } from './AdminMasterDashboardView';
 import { AdminSourcesView } from './AdminSourcesView';
 import { AdminWhatsAppWorkspaceView } from './AdminWhatsAppWorkspaceView';
-import { AdminTeamView } from './AdminTeamView';
+import { TeamChatView } from './teamChat/TeamChatView';
+import { FloatingChatDock } from './teamChat/FloatingChatDock';
+import { PinnedTeamChats } from './teamChat/PinnedTeamChats';
+import { teamChatStore, TEAM_CHAT_OPEN_EVENT } from '../../services/teamChatStore';
 import { AdminTasksWorkspaceView } from './AdminTasksWorkspaceView';
 import { AdminQuickMessagesView } from './AdminQuickMessagesView';
 import { AdminMqlConfigView } from './AdminMqlConfigView';
@@ -75,7 +79,7 @@ import { usePresencePublisher } from '../../hooks/usePresence';
 import { createMonogramAvatar } from '../../utils/avatarUtils';
 
 /** Telas que podem vir da URL/navegador. Qualquer outro valor é ignorado (vai para Início). */
-const VALID_TABS = new Set<string>(['home', 'tasks', 'quick-messages', 'team-calendar', 'dashboard', 'crm', 'contacts', 'leads', 'contracts', 'followups', 'whatsapp', 'post-sale-crm', 'post-sale-clients', 'vip-journey', 'post-sale-appointments', 'post-sale-visits-tastings', 'venue-events', 'team', 'sources', 'mql', 'sla-settings', 'debutantes', 'venue-goals', 'surveys', 'finance', 'finance-approval', 'finance-payables', 'finance-cashflow', 'finance-calendar', 'finance-dre', 'finance-settings', 'master-dashboard', 'system-settings', 'venues', 'benefits', 'collaborators', 'templates', 'appointments', 'notifications', 'settings', 'dev-features', 'dev-users', 'dev-announcements', 'dev-support', 'opentask', 'diretoria']);
+const VALID_TABS = new Set<string>(['home', 'tasks', 'quick-messages', 'team-calendar', 'dashboard', 'crm', 'contacts', 'leads', 'contracts', 'followups', 'whatsapp', 'post-sale-crm', 'post-sale-clients', 'vip-journey', 'post-sale-appointments', 'post-sale-visits-tastings', 'venue-events', 'team', 'sources', 'mql', 'sla-settings', 'debutantes', 'venue-goals', 'surveys', 'finance', 'finance-approval', 'finance-payables', 'finance-cashflow', 'finance-calendar', 'finance-dre', 'finance-settings', 'master-dashboard', 'system-settings', 'venues', 'benefits', 'collaborators', 'templates', 'appointments', 'notifications', 'settings', 'dev-features', 'dev-users', 'dev-announcements', 'dev-support', 'opentask', 'diretoria', 'my-goals']);
 const isValidTab = (t: string | null | undefined): t is AdminTabType => Boolean(t && VALID_TABS.has(t));
 /** Ids aceitos na URL: UUID ou código do sistema (LEAD-XXXXXXXX, CTR-AAAA-XXXXXX...). Qualquer outra coisa é descartada. */
 const isSafeEntityId = (v: string | null | undefined): v is string =>
@@ -369,6 +373,22 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     }
   };
 
+  // Chat da equipe: 1 canal privado por pessoa, ligado enquanto o portal está aberto (badge e avisos fora da tela Equipe)
+  useEffect(() => {
+    const myId = currentUser?.id;
+    const masterId = currentUser?.masterId || currentUser?.id;
+    if (!myId || !masterId) return;
+    void teamChatStore.start(myId, masterId);
+    return () => teamChatStore.stop();
+  }, [currentUser?.id, currentUser?.masterId]);
+
+  // "Enviar mensagem" (Pessoas, perfil) ou clique na notificação: vai para a Equipe
+  useEffect(() => {
+    const onOpen = () => { if (activeTab !== 'team') handleSelectTab('team'); };
+    window.addEventListener(TEAM_CHAT_OPEN_EVENT, onOpen);
+    return () => window.removeEventListener(TEAM_CHAT_OPEN_EVENT, onOpen);
+  }); // eslint-disable-line react-hooks/exhaustive-deps
+
   const handleOpenLeadInWhatsApp = (leadId: string, section?: 'followup' | 'won_missing' | 'tasks') => {
     // Marketing puro não acessa o WhatsApp: abre o lead no funil
     if (!allowCommunication) { handleOpenLeadInFunnel(leadId); return; }
@@ -549,6 +569,11 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
     const effectiveSectors: string[] = accessSectorsOf(effectiveUser);
 
+    // Financeiro: só Master, Diretoria e setor Financeiro (gerência não). Vale também para quem abre pela URL.
+    if (String(activeTab).startsWith('finance') && !canAccessFinance(effectiveUser as any)) {
+      handleSelectTab(getFirstAvailableTab());
+      return;
+    }
     const commercialTabs: AdminTabType[] = ['dashboard', 'whatsapp', 'crm', 'leads', 'followups'];
     const gerenciaTabs: AdminTabType[] = ['system-settings', 'collaborators', 'venues', 'master-dashboard', 'sources', 'mql', 'venue-goals', 'surveys', 'templates', 'dev-features', 'dev-users', 'dev-announcements', 'dev-support'];
     const posVendaTabs: AdminTabType[] = ['post-sale-crm', 'debutantes'];
@@ -736,6 +761,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     }
 
     switch (activeTab) {
+      case 'my-goals':
+        return <AdminMyGoalsView />;
       case 'opentask':
         return (
           <React.Suspense fallback={<AdminLoadingSplash />}>
@@ -995,7 +1022,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       case 'post-sale-visits-tastings':
         return <AdminTasksWorkspaceView onOpenLead={handleOpenLeadFromTask} workspaceContext="visits_tastings" onNavigateTab={(tab) => handleSelectTab(tab as any)} />;
       case 'team':
-        return <AdminTeamView />;
+        return <TeamChatView />;
       case 'sources':
         return <AdminSourcesView />;
       case 'mql':
@@ -1605,6 +1632,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 <X size={12} color="#14A9D7" />
               </div>
             )}
+            <PinnedTeamChats />
             {allowCommunication && <PinnedChatsBar onOpenLead={handleOpenLeadInFunnel} />}
           </div>
         </header>
@@ -1615,7 +1643,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
           data-area="area-de-conteudo"
           style={{
             flex: 1,
-            overflowY: (activeTab === 'whatsapp' || activeTab === 'crm' || activeTab === 'opentask') ? 'hidden' : 'auto',
+            overflowY: (activeTab === 'whatsapp' || activeTab === 'crm' || activeTab === 'opentask' || activeTab === 'team') ? 'hidden' : 'auto',
             overflowX: 'hidden',
             background: 'var(--adm-bg-app)',
             height: 'calc(100vh - 64px)',
@@ -1687,6 +1715,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       `}</style>
     </div>
     {isPlatformAdmin && <PlatformTestsBar onBack={() => setPlatformMode('console')} />}
+    <FloatingChatDock />
     </>
   );
 };

@@ -140,8 +140,9 @@ export function ListboxPanel<V extends string>({
               onMouseMove={() => setActive(i)}
               onClick={() => commit(i)}
               className={cn(
-                "flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm",
-                i === activeIdx && "bg-surface-2",
+                "flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-[13px] font-semibold",
+                i === activeIdx && "bg-accent-soft",
+                isSel && "font-extrabold",
                 o.disabled && "cursor-not-allowed opacity-40",
               )}
             >
@@ -199,8 +200,8 @@ function FieldTrigger({
       {...rest}
       aria-label={ariaLabel}
       className={cn(
-        "flex h-9 w-full items-center justify-between gap-2 rounded-ui border border-line-strong bg-surface px-3 text-left text-sm transition",
-        "hover:border-ink-3 focus-visible:border-accent data-[open]:border-accent data-[open]:ring-4 data-[open]:ring-accent-soft disabled:opacity-50",
+        "flex h-9 w-full items-center justify-between gap-2 rounded-ui border border-line bg-[var(--adm-bg-input)] px-3 text-left text-[13px] font-semibold transition",
+        "hover:border-accent focus-visible:border-accent data-[open]:border-accent data-[open]:ring-2 data-[open]:ring-accent-soft disabled:opacity-50",
         className,
       )}
     >

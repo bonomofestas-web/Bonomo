@@ -18,6 +18,8 @@ export const BUILT_IN_MENU_PRESETS: MenuPreset[] = [
   { id: 'comercial', name: 'Comercial', sections: ['workspace', 'communication', 'comercial'], hidden: [], builtIn: true },
   { id: 'pos_venda', name: 'Pós-venda', sections: ['workspace', 'communication', 'pos_venda'], hidden: [], builtIn: true },
   { id: 'marketing', name: 'Marketing', sections: ['workspace', 'marketing'], hidden: [], builtIn: true },
+  { id: 'financeiro', name: 'Financeiro', sections: ['workspace', 'financeiro', 'communication'], hidden: [], builtIn: true },
+  { id: 'gerencia', name: 'Diretoria e Gerência', sections: ['workspace', 'gerencia', 'comercial', 'pos_venda', 'financeiro', 'communication', 'marketing', 'diretoria'], hidden: [], builtIn: true },
 ];
 
 const activeKey = (userId: string) => `f5_menu_preset_${userId}`;
@@ -36,6 +38,14 @@ export const menuPresetService = {
   },
   setActiveId(userId: string, id: string) {
     try { localStorage.setItem(activeKey(userId), id); } catch { /* sem armazenamento local */ }
+    // avisa as outras telas (ex.: Início) para se adaptarem ao preset
+    try { window.dispatchEvent(new CustomEvent('f5:menu-preset-changed')); } catch { /* ignore */ }
+  },
+  /** Seções do preset ativo (prontos ou pessoais do cache). Geral = todas. */
+  getActiveSections(userId: string): MenuSectionId[] {
+    const id = this.getActiveId(userId);
+    const preset = BUILT_IN_MENU_PRESETS.find(p => p.id === id) || this.getCached(userId).find(p => p.id === id);
+    return preset?.sections?.length ? preset.sections : ALL_MENU_SECTIONS;
   },
   getCached(userId: string): MenuPreset[] {
     try { return (JSON.parse(localStorage.getItem(cacheKey(userId)) || '[]') as any[]).map(fromRow); } catch { return []; }
@@ -45,6 +55,7 @@ export const menuPresetService = {
     const { data, error } = await supabase.from('user_menu_presets').select('id, name, sections, hidden').eq('user_id', userId).order('created_at');
     if (error) return this.getCached(userId); // tabela ainda não migrada: usa o cache
     try { localStorage.setItem(cacheKey(userId), JSON.stringify(data || [])); } catch { /* ignore */ }
+    try { window.dispatchEvent(new CustomEvent('f5:menu-preset-changed')); } catch { /* ignore */ }
     return (data || []).map(fromRow);
   },
   async save(masterId: string, userId: string, preset: { id?: string; name: string; sections: MenuSectionId[] }): Promise<MenuPreset> {

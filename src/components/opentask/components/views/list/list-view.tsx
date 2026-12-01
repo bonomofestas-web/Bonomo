@@ -115,7 +115,7 @@ function GroupHeader({ row, cols, onToggle, onAdd, editable, onReorder, onHide }
           <ChevronRight size={13} className={cn("shrink-0 text-ink-3 transition-transform", !row.collapsed && "rotate-90")} />
           <span
             className={cn("max-w-[260px] truncate rounded px-2 py-0.5 text-[11px] font-bold tracking-wide uppercase", !color && "bg-surface-3 text-ink-2")}
-            style={color ? { backgroundColor: color, color: "#fff" } : undefined}
+            style={color ? { backgroundColor: `color-mix(in srgb, ${color} 16%, transparent)`, color: `color-mix(in srgb, ${color} 78%, var(--adm-text-title))` } : undefined}
           >
             {row.group.label}
           </span>

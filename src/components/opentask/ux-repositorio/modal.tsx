@@ -57,7 +57,7 @@ function ModalInner({ open, onClose, title, description, children, footer, size 
   return (
     <FloatingNode id={nodeId}>
       <FloatingPortal>
-        <FloatingOverlay lockScroll className="z-[2050] grid place-items-center bg-ink/40 p-4 animate-fade">
+        <FloatingOverlay lockScroll className="z-[2050] grid place-items-center bg-[var(--ot-overlay)] backdrop-blur-[6px] p-4 animate-fade">
           <FloatingFocusManager context={context}>
             <div
               ref={refs.setFloating}
@@ -69,18 +69,18 @@ function ModalInner({ open, onClose, title, description, children, footer, size 
               )}
             >
               {!bare && (title || description) && (
-                <header className="flex items-start justify-between gap-4 px-5 pt-4 pb-2">
+                <header className="flex items-start justify-between gap-4 border-b border-line px-[22px] py-[18px]">
                   <div className="space-y-0.5">
-                    {title && <h2 className="text-base font-semibold text-ink">{title}</h2>}
-                    {description && <p className="text-sm text-ink-2">{description}</p>}
+                    {title && <h2 className="text-[1.05rem] font-black tracking-[-0.01em] text-ink">{title}</h2>}
+                    {description && <p className="text-[12.5px] text-ink-3">{description}</p>}
                   </div>
                   <IconButton label="Fechar" size="sm" onClick={onClose}>
                     <X size={16} />
                   </IconButton>
                 </header>
               )}
-              {bare ? <div className="min-h-0 flex-1 overflow-hidden rounded-2xl">{children}</div> : <div className="min-h-0 flex-1 overflow-auto px-5 py-3">{children}</div>}
-              {footer && <footer className="flex justify-end gap-2 border-t border-line px-5 py-3">{footer}</footer>}
+              {bare ? <div className="min-h-0 flex-1 overflow-hidden rounded-2xl">{children}</div> : <div className="min-h-0 flex-1 overflow-auto px-[22px] py-4">{children}</div>}
+              {footer && <footer className="flex justify-end gap-2 border-t border-line px-[22px] py-3.5">{footer}</footer>}
             </div>
           </FloatingFocusManager>
         </FloatingOverlay>
@@ -98,7 +98,7 @@ function DrawerInner({ open, onClose, title, children, footer, width = 720 }: Co
   return (
     <FloatingNode id={nodeId}>
       <FloatingPortal>
-        <FloatingOverlay lockScroll className="z-[2050] flex justify-end bg-ink/30 animate-fade">
+        <FloatingOverlay lockScroll className="z-[2050] flex justify-end bg-[var(--ot-overlay)] backdrop-blur-[4px] animate-fade">
           <FloatingFocusManager context={context}>
             <div
               ref={refs.setFloating}
@@ -108,7 +108,7 @@ function DrawerInner({ open, onClose, title, children, footer, width = 720 }: Co
               className="flex h-full flex-col border-l border-line bg-surface shadow-pop animate-slide-in outline-none"
             >
               {children}
-              {footer && <footer className="border-t border-line px-5 py-3">{footer}</footer>}
+              {footer && <footer className="border-t border-line px-[22px] py-3.5">{footer}</footer>}
             </div>
           </FloatingFocusManager>
         </FloatingOverlay>
@@ -147,7 +147,7 @@ export function ConfirmDialog({
       size="sm"
       footer={
         <>
-          <button type="button" onClick={onClose} className="h-8 rounded-ui px-3 text-sm font-medium text-ink-2 hover:bg-surface-2">
+          <button type="button" onClick={onClose} className="h-9 rounded-lg border border-line px-3.5 text-[13px] font-bold text-ink-2 hover:bg-surface-2">
             Cancelar
           </button>
           <button
@@ -156,7 +156,7 @@ export function ConfirmDialog({
               onConfirm();
               onClose();
             }}
-            className={cn("h-8 rounded-ui px-3 text-sm font-medium text-white", danger ? "bg-danger hover:opacity-90" : "bg-accent hover:bg-accent-hover")}
+            className={cn("h-9 rounded-lg px-4 text-[13px] font-extrabold text-white", danger ? "bg-danger hover:opacity-90" : "bg-accent hover:bg-accent-hover")}
           >
             {confirmLabel}
           </button>

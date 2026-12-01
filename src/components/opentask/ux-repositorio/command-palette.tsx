@@ -40,7 +40,7 @@ export function CommandPalette({
   if (!open) return null;
   return (
     <FloatingPortal>
-      <FloatingOverlay lockScroll className="z-[2080] grid place-items-start justify-items-center bg-ink/30 p-4 pt-[14vh] animate-fade">
+      <FloatingOverlay lockScroll className="z-[2080] grid place-items-start justify-items-center bg-[var(--ot-overlay)] backdrop-blur-[6px] p-4 pt-[14vh] animate-fade">
         <FloatingFocusManager context={context}>
           <div
             ref={refs.setFloating}
@@ -141,7 +141,7 @@ function PaletteBody({
           const showGroup = !!c.group && c.group !== filtered[i - 1]?.group;
           return (
             <div key={c.id}>
-              {showGroup && <p className="px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wide text-ink-3 uppercase">{c.group}</p>}
+              {showGroup && <p className="px-3 pt-2 pb-1 text-[10px] font-extrabold tracking-[0.06em] text-ink-3 uppercase">{c.group}</p>}
               <div
                 id={`${uid}-${i}`}
                 data-idx={i}

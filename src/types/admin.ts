@@ -1737,6 +1737,7 @@ export type AdminTabType =
   | 'dev-announcements'
   | 'dev-support'
   | 'opentask'
+  | 'my-goals'
   | 'diretoria';
 
 

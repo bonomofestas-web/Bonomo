@@ -12,7 +12,7 @@ import { useToast } from "../../ux-repositorio/toast";
 
 type Uploading = { id: string; name: string; progress: number };
 
-const PROVIDER_LABEL = { "google-drive": "Google Drive", supabase: "Projetos", none: "Link" } as const;
+const PROVIDER_LABEL: Record<string, string> = { "google-drive": "Google Drive", supabase: "Armazenamento F5", r2: "Armazenamento F5", none: "Link" };
 
 export function AttachmentsSection({
   attachments,
@@ -45,7 +45,7 @@ export function AttachmentsSection({
   async function uploadAll(files: File[]) {
     if (blocked) return;
     // F5: imagens aparecem na hora (cópia local) e sobem em paralelo, em segundo plano
-    const images = provider === "google-drive" ? files.filter((f) => isFastImage(f)) : [];
+    const images = files.filter((f) => isFastImage(f));
     for (const file of images) {
       const q = await enqueueImage({
         file,
@@ -143,7 +143,9 @@ export function AttachmentsSection({
       )}
       {editable && !blocked && (
         <p className="text-xs text-ink-3">
-          Arraste arquivos até aqui. Vão para {provider === "google-drive" ? "o Google Drive da unidade" : "o armazenamento de Projetos (até 50 MB cada)"}.
+          {provider === "google-drive"
+            ? "Arraste arquivos até aqui. Eles vão para o Google Drive da unidade."
+            : "Arraste arquivos até aqui. Eles ficam guardados no armazenamento do F5 (até 500 MB cada). Conecte o Google Drive da unidade para guardar na sua conta."}
         </p>
       )}
 
