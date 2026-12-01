@@ -134,6 +134,15 @@ async function main() {
   const search = await call(com.raw, 'list_leads', { search: 'TESTE IA' });
   check('busca não atravessa funil', !search.text.includes(L_B1) && !search.text.includes(L_C1));
 
+  // Conteúdo de WhatsApp só com a permissão whatsapp:read (nem o preview da última mensagem vaza)
+  await db.from('leads').update({ last_message_text: 'PREVIA-SECRETA' }).eq('id', L_A1);
+  const roList = await call(readOnly.raw, 'list_leads', { search: 'Lead A1' });
+  const roLead = await call(readOnly.raw, 'get_lead', { lead: L_A1 });
+  check('sem whatsapp:read a prévia da mensagem não aparece', !roList.text.includes('PREVIA-SECRETA') && !roLead.text.includes('PREVIA-SECRETA'), roList.text);
+  const fullList = await call(com.raw, 'list_leads', { search: 'Lead A1' });
+  check('com whatsapp:read a prévia aparece', fullList.text.includes('PREVIA-SECRETA'));
+  await db.from('leads').update({ last_message_text: null }).eq('id', L_A1);
+
   // Toda tool com lead de outro funil / outro Master → não encontrado
   const targets: Array<[string, string]> = [['outro funil (B1 por id)', L_B1], ['outro funil (B1 por código)', 'LEAD-TIAB0001'], ['funil pós (C1)', L_C1]];
   if (foreign) targets.push(['outro Master (id)', foreign.id], ['outro Master (código)', foreign.code]);

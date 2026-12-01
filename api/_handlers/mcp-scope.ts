@@ -152,7 +152,13 @@ export async function listLeads(ctx: AgentCtx, p: { stageId?: string; search?: s
   }
   const { data, error } = await q.order('last_message_at', { ascending: false, nullsFirst: false }).range(offset, offset + limit - 1);
   if (error) throw new AgentError('Falha ao listar leads.');
-  return (data || []).map((l: any) => ({ ...l, stage_name: stageName(ctx, l.stage) }));
+  // Prévia da última mensagem é conteúdo de WhatsApp: só com a permissão de leitura de conversas
+  const canSeeChat = ctx.scopes.includes('whatsapp:read');
+  return (data || []).map((l: any) => {
+    const row = { ...l, stage_name: stageName(ctx, l.stage) };
+    if (!canSeeChat) delete row.last_message_text;
+    return row;
+  });
 }
 
 export async function getLead(ctx: AgentCtx, leadRef: string) {
@@ -171,7 +177,9 @@ export async function getLead(ctx: AgentCtx, leadRef: string) {
     .eq('lead_id', lead.id)
     .neq('status', 'completed')
     .limit(10);
-  return { ...lead, stage_name: stageName(ctx, lead.stage), recent_history: acts || [], open_tasks: tasks || [] };
+  const out = { ...lead, stage_name: stageName(ctx, lead.stage), recent_history: acts || [], open_tasks: tasks || [] };
+  if (!ctx.scopes.includes('whatsapp:read')) delete out.last_message_text;
+  return out;
 }
 
 export async function getConversation(ctx: AgentCtx, leadRef: string, p: { limit?: number; before?: string }) {
