@@ -2,6 +2,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
 import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
 import { waitUntil } from '@vercel/functions';
+import { notifyAgents } from './_handlers/agent-webhook.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || '';
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
@@ -640,6 +641,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     for (const job of mediaJobs) {
       try { await job(); } catch (err: any) { console.warn('[Webhook][media] falha na fila:', err?.message || err); }
     }
+  };
+  // Avisos de mensagem recebida para o webhook dos agentes de IA (roda DEPOIS de responder; nunca no replay nem no histórico)
+  const agentJobs: Array<() => Promise<void>> = [];
+  const queueAgentNotify = (masterId: string | null | undefined, leadId: string, activityId: string, fromMe: boolean, history: boolean) => {
+    if (fromMe || history || isInternalReplay || !masterId) return;
+    agentJobs.push(() => notifyAgents({ masterId, leadId, activityId }));
   };
   let inboxSourceId: string | null = null;
 
@@ -1549,6 +1556,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             }));
           }
 
+          if (!actErr) queueAgentNotify(existingLead.master_id || tenantMasterId, existingLead.id, activityId, isFromMe, isHistory);
+
           // Histórico antigo só grava a mensagem: não mexe em não-lidas, prévia nem horário do lead
           if (isHistory) continue;
 
@@ -1665,6 +1674,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
                     mediaType, storedText: concStoredText, ingestNow: !isHistory,
                   }));
                 }
+                if (!concActErr) queueAgentNotify(matchedLead.master_id || tenantMasterId, matchedLead.id, activityId, isFromMe, isHistory);
                 if (!isHistory) {
                   await supabase.from('leads').update({
                     updated_at: new Date().toISOString(),
@@ -1917,6 +1927,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               console.error('[Webhook] Erro ao inserir lead_activity para novo lead:', actErr);
             }
           } else {
+            queueAgentNotify(venueMasterId, targetLeadId, newLeadActivityId, isFromMe, isHistory);
             // Lead que já existia: a mensagem conta como não lida e atualiza a prévia da conversa
             if (!leadWasCreated && !isHistory) {
               await supabase.from('leads').update({
@@ -1951,6 +1962,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (isInternalReplay) await runMediaJobs();
       else waitUntil(runMediaJobs());
     }
+    if (agentJobs.length > 0) waitUntil(Promise.all(agentJobs.map(job => job().catch(() => undefined))).then(() => undefined));
     return res.status(200).json({ success: true, processed: true });
   } catch (error: any) {
     console.error('[UAZAPI Webhook Error]:', error.message);

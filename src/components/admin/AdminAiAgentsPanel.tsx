@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Bot, KeyRound, Copy, Plus, X, ChevronDown, ChevronRight, ShieldCheck, Activity, Trash2 } from 'lucide-react';
+import { Bot, KeyRound, Copy, Plus, X, ChevronDown, ChevronRight, ShieldCheck, Activity, Trash2, Webhook } from 'lucide-react';
 import { toast } from 'sonner';
 import { Select, Checkbox, Switch } from '../ui';
 import { useAdminState } from '../../context/AdminStateContext';
@@ -42,6 +42,7 @@ export const AdminAiAgentsPanel: React.FC = () => {
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({ name: '', area: 'comercial' as AgentArea, funnelId: '', instructions: '', maxMessagesPerHour: 30 });
   const [revealedKey, setRevealedKey] = useState<string | null>(null);
+  const [revealedWebhookSecret, setRevealedWebhookSecret] = useState<string | null>(null);
 
   const mcpUrl = `${window.location.origin}/api/mcp`;
 
@@ -150,11 +151,13 @@ export const AdminAiAgentsPanel: React.FC = () => {
             funnelLabel={funnelLabel}
             onChanged={reload}
             onKeyCreated={setRevealedKey}
+            onWebhookSecret={setRevealedWebhookSecret}
           />
         ))
       )}
 
       {revealedKey && <KeyRevealModal apiKey={revealedKey} mcpUrl={mcpUrl} onClose={() => setRevealedKey(null)} />}
+      {revealedWebhookSecret && <WebhookSecretModal secret={revealedWebhookSecret} onClose={() => setRevealedWebhookSecret(null)} />}
     </div>
   );
 };
@@ -167,12 +170,14 @@ const AgentCard: React.FC<{
   funnelLabel: (id?: string | null) => string;
   onChanged: () => Promise<void>;
   onKeyCreated: (key: string) => void;
-}> = ({ agent, open, onToggle, funnelOptions, funnelLabel, onChanged, onKeyCreated }) => {
+  onWebhookSecret: (secret: string) => void;
+}> = ({ agent, open, onToggle, funnelOptions, funnelLabel, onChanged, onKeyCreated, onWebhookSecret }) => {
   const [edit, setEdit] = useState({ funnelId: agent.agent_funnel_id || '', instructions: agent.agent_config.instructions || '', max: agent.agent_config.max_messages_per_hour || 30 });
   const [scopes, setScopes] = useState<string[]>(DEFAULT_SCOPES);
   const [keyName, setKeyName] = useState('');
   const [cred, setCred] = useState({ provider: 'anthropic' as AiProvider, model: '', apiKey: '' });
   const [audit, setAudit] = useState<AgentAuditItem[] | null>(null);
+  const [hookUrl, setHookUrl] = useState(agent.webhook?.url || '');
   const [busy, setBusy] = useState(false);
   const activeKeys = useMemo(() => agent.keys.filter(k => !k.revoked_at), [agent.keys]);
 
@@ -262,6 +267,52 @@ const AgentCard: React.FC<{
             </div>
           </section>
 
+          {/* Webhook de mensagem recebida */}
+          <section>
+            <div style={{ fontWeight: 800, fontSize: '0.8rem', color: 'var(--adm-text-title)', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+              <Webhook size={14} /> Webhook de mensagem recebida
+            </div>
+            <p style={{ ...muted, margin: '0 0 8px' }}>
+              Quando chegar mensagem num lead do funil deste agente, o F5 chama esta URL (https) na hora, com assinatura. Só mensagens recebidas disparam.
+            </p>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <input style={{ ...input, flex: 1, minWidth: 260 }} placeholder="https://seu-agente.exemplo.com/webhook/f5" maxLength={500} value={hookUrl} onChange={e => setHookUrl(e.target.value)} />
+              <button type="button" style={btn} disabled={busy || hookUrl.trim().length < 12}
+                onClick={() => run(async () => {
+                  const r = await agentService.saveWebhook({ agentId: agent.id, url: hookUrl.trim() });
+                  if (r.secret) onWebhookSecret(r.secret);
+                }, agent.webhook ? 'URL atualizada.' : 'Webhook cadastrado.')}>
+                {agent.webhook ? 'Salvar URL' : 'Cadastrar webhook'}
+              </button>
+            </div>
+            {agent.webhook && (
+              <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <Switch checked={agent.webhook.enabled} disabled={busy} onChange={e => run(() => agentService.toggleWebhook(agent.id, e.target.checked))} />
+                  <span style={muted}>
+                    {agent.webhook.enabled ? 'Ativo' : agent.webhook.consecutive_failures >= 5 ? 'Pausado por falhas seguidas' : 'Pausado'}
+                    {' · segredo termina em '}{agent.webhook.secret_last4}
+                    {' · última entrega: '}{fmt(agent.webhook.last_delivery_at)}{agent.webhook.last_status ? ` (HTTP ${agent.webhook.last_status})` : ''}
+                  </span>
+                </div>
+                {agent.webhook.last_error && <span style={{ ...muted, color: '#EF4444' }}>{agent.webhook.last_error}</span>}
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button type="button" style={btn} disabled={busy} onClick={() => run(async () => {
+                    const r = await agentService.testWebhook(agent.id);
+                    if (r.ok) toast.success(`Teste entregue (HTTP ${r.status}).`); else toast.error(r.error || 'O teste não foi entregue.');
+                  })}>Enviar teste</button>
+                  <button type="button" style={btn} disabled={busy} onClick={() => run(async () => {
+                    const r = await agentService.saveWebhook({ agentId: agent.id, url: agent.webhook!.url, rotateSecret: true });
+                    if (r.secret) onWebhookSecret(r.secret);
+                  })}>Gerar novo segredo</button>
+                  <button type="button" style={btn} disabled={busy} onClick={() => run(async () => { await agentService.deleteWebhook(agent.id); setHookUrl(''); }, 'Webhook removido.')}>
+                    <Trash2 size={13} /> Remover
+                  </button>
+                </div>
+              </div>
+            )}
+          </section>
+
           {/* Chave de IA do cliente */}
           <section>
             <div style={{ fontWeight: 800, fontSize: '0.8rem', color: 'var(--adm-text-title)', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
@@ -348,6 +399,55 @@ const KeyRevealModal: React.FC<{ apiKey: string; mcpUrl: string; onClose: () => 
           <pre style={{ ...block, flex: 1 }}>{jsonCfg}</pre>
           <button type="button" style={btn} onClick={() => copy(jsonCfg)}><Copy size={13} /></button>
         </div>
+        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <button type="button" className="adm-btn-primary" style={btnPrimary} onClick={onClose}>Já copiei, fechar</button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const WebhookSecretModal: React.FC<{ secret: string; onClose: () => void }> = ({ secret, onClose }) => {
+  const copy = (t: string) => { void navigator.clipboard.writeText(t).then(() => toast.success('Copiado.')); };
+  const block: React.CSSProperties = { ...input, fontFamily: 'monospace', fontSize: '0.74rem', whiteSpace: 'pre-wrap', wordBreak: 'break-all', margin: 0 };
+  const verify = `// Node.js: validar a assinatura (X-F5-Signature: t=<unix>,v1=<hex>)
+import { createHmac, timingSafeEqual } from 'node:crypto';
+function valid(rawBody, header, secret) {
+  const t = /t=(\\d+)/.exec(header)?.[1], v1 = /v1=([0-9a-f]+)/.exec(header)?.[1];
+  if (!t || !v1 || Math.abs(Date.now() / 1000 - Number(t)) > 300) return false;
+  const exp = createHmac('sha256', secret).update(t + '.' + rawBody).digest('hex');
+  return exp.length === v1.length && timingSafeEqual(Buffer.from(exp), Buffer.from(v1));
+}`;
+  const payload = `{
+  "event": "message.received",
+  "delivery_id": "uuid",
+  "occurred_at": "2026-12-01T12:00:00Z",
+  "agent": { "id": "uuid", "name": "Atendente" },
+  "lead": { "id": "uuid", "code": "LEAD-XXXX", "name": "Maria", "stage": "novo", "stage_name": "Novo", "unread_count": 1 },
+  "message": { "id": "uuid", "type": "text", "text": "Oi, quero um orçamento", "received_at": "2026-12-01T12:00:00Z" }
+}`;
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', zIndex: 1000, display: 'grid', placeItems: 'center', padding: 16 }}>
+      <div style={{ ...card, width: 'min(680px, 100%)', maxHeight: '90vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={{ fontWeight: 800, fontSize: '0.95rem', color: 'var(--adm-text-title)', display: 'flex', alignItems: 'center', gap: 8 }}>
+          <Webhook size={16} /> Segredo do webhook
+        </div>
+        <p style={{ ...muted, margin: 0, fontWeight: 700 }}>Copie agora. Este segredo não será exibido novamente. Se perder, gere um novo.</p>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <pre style={{ ...block, flex: 1 }}>{secret}</pre>
+          <button type="button" style={btn} onClick={() => copy(secret)}><Copy size={13} /> Copiar</button>
+        </div>
+        <span style={label}>O que o seu agente recebe (POST, JSON)</span>
+        <pre style={block}>{payload}</pre>
+        <span style={label}>Como validar a assinatura</span>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <pre style={{ ...block, flex: 1 }}>{verify}</pre>
+          <button type="button" style={btn} onClick={() => copy(verify)}><Copy size={13} /></button>
+        </div>
+        <p style={{ ...muted, margin: 0 }}>
+          Responda 2xx em até 3 s. Há 1 nova tentativa em caso de erro, e o webhook pausa após 5 falhas seguidas. Entrega ao menos uma vez:
+          deduplique por delivery_id. Se o seu serviço ficar fora do ar, recupere o que perdeu com a ferramenta list_leads (unread_only).
+        </p>
         <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
           <button type="button" className="adm-btn-primary" style={btnPrimary} onClick={onClose}>Já copiei, fechar</button>
         </div>

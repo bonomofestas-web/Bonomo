@@ -29,6 +29,17 @@ export interface AiAgent {
   created_at: string;
   keys: AgentApiKey[];
   aiCredential: { id: string; provider: AiProvider; model: string | null; key_last4: string; created_at: string } | null;
+  webhook: AgentWebhook | null;
+}
+
+export interface AgentWebhook {
+  url: string;
+  enabled: boolean;
+  secret_last4: string;
+  consecutive_failures: number;
+  last_status: number | null;
+  last_delivery_at: string | null;
+  last_error: string | null;
 }
 
 export interface AgentAuditItem { tool: string; result_status: string; error: string | null; lead_id: string | null; created_at: string }
@@ -68,5 +79,10 @@ export const agentService = {
     call<{ ok: true; key_last4: string }>('save_ai_credential', p),
   revokeAiCredential: (agentId: string) => call<{ ok: true }>('revoke_ai_credential', { agentId }),
   testAiCredential: (agentId: string) => call<{ ok: boolean; status: number }>('test_ai_credential', { agentId }),
+  /** Cadastra/troca a URL. `secret` só vem na criação ou na rotação (uma única vez); depois nunca mais. */
+  saveWebhook: (p: { agentId: string; url: string; rotateSecret?: boolean }) => call<{ ok: true; secret: string | null }>('save_webhook', p),
+  toggleWebhook: (agentId: string, enabled: boolean) => call<{ ok: true }>('toggle_webhook', { agentId, enabled }),
+  deleteWebhook: (agentId: string) => call<{ ok: true }>('delete_webhook', { agentId }),
+  testWebhook: (agentId: string) => call<{ ok: boolean; status: number; error?: string }>('test_webhook', { agentId }),
   audit: (agentId: string) => call<{ items: AgentAuditItem[] }>('audit', { agentId }),
 };

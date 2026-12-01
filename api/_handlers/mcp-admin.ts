@@ -1,7 +1,9 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'crypto';
+import { randomBytes, randomUUID } from 'crypto';
 import { ALL_SCOPES, hashKey, isUuid } from './mcp-scope.js';
+import { encryptSecret, decryptSecret } from './agent-crypto.js';
+import { validateWebhookUrl, generateWebhookSecret, sendPing, clearWebhookCache } from './agent-webhook.js';
 
 /**
  * /api/mcp?action=admin — gestão dos agentes de IA pela tela de Equipe (login do usuário, só Gerência/Master/Diretoria).
@@ -28,28 +30,6 @@ const db = (): SupabaseClient => {
   if (!client) client = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
   return client;
 };
-
-/* ───────────── Criptografia da chave de IA (mesmo formato de opentask-drive) ───────────── */
-function encKey(): Buffer {
-  const raw = process.env.AI_KEYS_ENCRYPTION_KEY || '';
-  if (!raw) throw new Error('AI_KEYS_ENCRYPTION_KEY não configurada no servidor (32 bytes em hexadecimal ou base64).');
-  const buf = /^[0-9a-fA-F]{64}$/.test(raw) ? Buffer.from(raw, 'hex') : Buffer.from(raw, 'base64');
-  if (buf.length !== 32) throw new Error('AI_KEYS_ENCRYPTION_KEY precisa ter 32 bytes.');
-  return buf;
-}
-function encryptSecret(plain: string): string {
-  const iv = randomBytes(12);
-  const c = createCipheriv('aes-256-gcm', encKey(), iv);
-  const data = Buffer.concat([c.update(plain, 'utf8'), c.final()]);
-  return ['v1', iv.toString('base64url'), c.getAuthTag().toString('base64url'), data.toString('base64url')].join('.');
-}
-export function decryptSecret(token: string): string {
-  const [v, iv, tag, data] = token.split('.');
-  if (v !== 'v1' || !iv || !tag || !data) throw new Error('Segredo em formato inválido');
-  const d = createDecipheriv('aes-256-gcm', encKey(), Buffer.from(iv, 'base64url'));
-  d.setAuthTag(Buffer.from(tag, 'base64url'));
-  return Buffer.concat([d.update(Buffer.from(data, 'base64url')), d.final()]).toString('utf8');
-}
 
 /* ───────────── Quem chama ───────────── */
 async function resolveCaller(req: VercelRequest): Promise<{ id: string; name: string; masterId: string } | null> {
@@ -126,18 +106,22 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
           .select('id, name, role, active, agent_funnel_id, agent_config, created_at')
           .eq('master_id', m).eq('is_agent', true).order('created_at', { ascending: true });
         const ids = (agents || []).map((a: any) => a.id);
-        const [{ data: keys }, { data: creds }] = ids.length ? await Promise.all([
+        const [{ data: keys }, { data: creds }, { data: hooks }] = ids.length ? await Promise.all([
           db().from('collaborator_api_keys').select('id, collaborator_id, name, key_prefix, scopes, created_at, last_used_at, revoked_at')
             .eq('master_id', m).in('collaborator_id', ids).order('created_at', { ascending: false }),
           db().from('agent_ai_credentials').select('id, collaborator_id, provider, model, key_last4, created_at')
             .eq('master_id', m).in('collaborator_id', ids).is('revoked_at', null),
-        ]) : [{ data: [] }, { data: [] }] as any;
+          // Sem o segredo cifrado: só estado e os 4 últimos dígitos
+          db().from('agent_webhooks').select('collaborator_id, url, enabled, secret_last4, consecutive_failures, last_status, last_delivery_at, last_error')
+            .eq('master_id', m).in('collaborator_id', ids),
+        ]) : [{ data: [] }, { data: [] }, { data: [] }] as any;
         return send(res, 200, {
           scopes: ALL_SCOPES,
           agents: (agents || []).map((a: any) => ({
             ...a,
             keys: (keys || []).filter((k: any) => k.collaborator_id === a.id),
             aiCredential: (creds || []).find((c: any) => c.collaborator_id === a.id) || null,
+            webhook: (hooks || []).find((h: any) => h.collaborator_id === a.id) || null,
           })),
         });
       }
@@ -261,6 +245,51 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
             ? await fetch('https://api.openai.com/v1/models', { headers: { Authorization: `Bearer ${key}` } })
             : await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', { headers: { 'x-goog-api-key': key } });
         return send(res, 200, { ok: probe.ok, status: probe.status });
+      }
+
+      case 'save_webhook': {
+        const agent = await loadAgent(m, b.agentId);
+        if (!agent) return send(res, 404, { error: 'Agente não encontrado.' });
+        const url = String(b.url || '').trim().slice(0, 500);
+        const urlError = await validateWebhookUrl(url);
+        if (urlError) return send(res, 400, { error: urlError });
+        const { data: existing } = await db().from('agent_webhooks').select('id').eq('master_id', m).eq('collaborator_id', agent.id).maybeSingle();
+        // Segredo novo na criação ou na rotação; é devolvido UMA única vez
+        const newSecret = !existing || b.rotateSecret ? generateWebhookSecret() : null;
+        const row: Record<string, unknown> = { url, enabled: true, consecutive_failures: 0, last_error: null };
+        if (newSecret) { row.secret_ciphertext = encryptSecret(newSecret); row.secret_last4 = newSecret.slice(-4); }
+        const { error } = existing
+          ? await db().from('agent_webhooks').update(row).eq('id', existing.id).eq('master_id', m)
+          : await db().from('agent_webhooks').insert({ ...row, master_id: m, collaborator_id: agent.id, created_by: caller.id });
+        if (error) return send(res, 400, { error: error.message });
+        clearWebhookCache(m);
+        return send(res, 200, { ok: true, secret: newSecret });
+      }
+
+      case 'toggle_webhook': {
+        const agent = await loadAgent(m, b.agentId);
+        if (!agent) return send(res, 404, { error: 'Agente não encontrado.' });
+        const enabled = Boolean(b.enabled);
+        const { error } = await db().from('agent_webhooks')
+          .update({ enabled, ...(enabled ? { consecutive_failures: 0, last_error: null } : {}) })
+          .eq('master_id', m).eq('collaborator_id', agent.id);
+        if (error) return send(res, 400, { error: error.message });
+        clearWebhookCache(m);
+        return send(res, 200, { ok: true });
+      }
+
+      case 'delete_webhook': {
+        const agent = await loadAgent(m, b.agentId);
+        if (!agent) return send(res, 404, { error: 'Agente não encontrado.' });
+        await db().from('agent_webhooks').delete().eq('master_id', m).eq('collaborator_id', agent.id);
+        clearWebhookCache(m);
+        return send(res, 200, { ok: true });
+      }
+
+      case 'test_webhook': {
+        const agent = await loadAgent(m, b.agentId);
+        if (!agent) return send(res, 404, { error: 'Agente não encontrado.' });
+        return send(res, 200, await sendPing(m, agent.id));
       }
 
       case 'audit': {

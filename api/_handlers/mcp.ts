@@ -37,6 +37,7 @@ const TOOLS: ToolDef[] = [
       funnel: { id: ctx.funnel.id, name: ctx.funnel.name, stages: ctx.funnel.stages.map(s => ({ id: s.id, name: s.name })) },
       scopes: ctx.scopes,
       instructions: ctx.config.instructions || '',
+      tips: 'Se você recebe avisos por webhook e perdeu algum (serviço fora do ar), recupere chamando list_leads com unread_only=true. Antes de responder, leia a conversa com get_conversation.',
       limits: { max_messages_per_hour: Number(ctx.config.max_messages_per_hour) > 0 ? Number(ctx.config.max_messages_per_hour) : 30 },
     }),
   },

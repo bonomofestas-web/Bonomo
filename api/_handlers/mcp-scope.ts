@@ -433,7 +433,8 @@ export async function sendWhatsAppText(ctx: AgentCtx, leadRef: string, text: str
   const res = await fetch(`${UAZAPI_URL}/send/text`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', token: tokenOf(source) },
-    body: JSON.stringify({ number, text: body, readchat: true, track_source: 'f5_system', track_id: `agent_${Date.now()}` }),
+    // delay (ms): a UAZAPI mostra "digitando" nesse tempo. Proporcional ao texto (1,5 a 6 s) para a resposta não parecer robótica
+    body: JSON.stringify({ number, text: body, readchat: true, delay: Math.min(6000, 1500 + body.length * 40), track_source: 'f5_system', track_id: `agent_${Date.now()}` }),
   });
   const out: any = await res.json().catch(() => ({}));
   if (!res.ok || out?.error || out?.status === 'error') {
