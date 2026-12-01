@@ -891,7 +891,9 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       const stage = funnel?.stages?.find(s => s.id === lead.stage);
       const recipients = getLeadNotificationRecipientIds(funnel, stage, lead, collaborators, { masterId });
       if (!recipients.includes(user.id)) {
-        logNotif('detectar', `${kind === 'message' ? 'Mensagem' : 'Lead novo'} de ${lead.name}: não é para você (${recipients.length} destinatário(s))`);
+        const noTeam = recipients.length === 0 && !lead.sdrId && !lead.closerId && funnel
+          && !(funnel.teamMemberIds?.length || funnel.assignedSdrIds?.length || funnel.closerIds?.length);
+        logNotif('detectar', `${kind === 'message' ? 'Mensagem' : 'Lead novo'} de ${lead.name}: ${noTeam ? 'funil sem equipe configurada' : `não é para você (${recipients.length} destinatário(s))`}`);
         return;
       }
       const now = Date.now();

@@ -134,14 +134,36 @@ export function getLeadNotificationRecipientIds(
     : funnel?.distributionMode;
   if (mode === 'round_robin') return [];
 
+  // Sem dono: so a equipe EXPLICITA do funil (sem fallback por cargo/setor) e com a unidade do lead vinculada.
+  const sdrIds = new Set([
+    ...(funnel?.teamMemberIds || []),
+    ...(funnel?.assignedSdrIds || []),
+    ...(venueDist?.assignedSdrIds || []),
+  ]);
+  const closerIds = new Set(funnel?.closerIds || []);
+  if (sdrIds.size === 0 && closerIds.size === 0) return [];
+
   const resp: StageResponsibility = stage?.responsibility || 'both';
-  return getStageViewers(funnel, stage, collaborators, { venueId, masterId: opts.masterId })
+  return collaborators
     .filter(c => {
-      const roles = getFunnelMemberRoles(funnel, c);
-      return resp === 'both' ? (roles.sdr || roles.closer) : roles[resp];
+      const isSdr = sdrIds.has(c.id);
+      const isCloser = closerIds.has(c.id);
+      if (!(resp === 'both' ? (isSdr || isCloser) : resp === 'sdr' ? isSdr : isCloser)) return false;
+      return c.active !== false &&
+        (!opts.masterId || !c.masterId || c.masterId === opts.masterId) &&
+        hasExplicitVenueLink(c, venueId) &&
+        hasFunnelAccess(funnel, c) &&
+        canCollaboratorSeeStage(funnel, stage, c);
     })
     .map(c => c.id);
 }
+
+/** Vinculo explicito com a unidade: lista vazia NAO vale como "todas" (usado nos avisos). */
+const hasExplicitVenueLink = (c: CollabLike, venueId?: string): boolean => {
+  if (!venueId || venueId === 'all' || c.venueId === 'all') return true;
+  const ids = c.venueIds && c.venueIds.length > 0 ? c.venueIds : (c.venueId ? [c.venueId] : []);
+  return ids.includes(venueId);
+};
 
 /**
  * Verifica se um colaborador está explicitamente marcado/atribuído em um lead
