@@ -95,6 +95,7 @@ export interface UazapiSendMediaPayload {
   delay?: number;
   async?: boolean;
   replyid?: string;
+  forward?: boolean; // marca como encaminhada no WhatsApp
   track_source?: string;
   track_id?: string;
 }
@@ -139,8 +140,8 @@ export interface UazapiDownloadMediaResponse {
 }
 
 export interface UazapiReactPayload {
-  id: string;
-  reaction: string; // Emoji de reação (ex: "❤️", "👍", "👏") ou "" para remover
+  id: string; // ID da mensagem que recebe a reação (o chat sai da própria mensagem)
+  text: string; // Emoji da reação (ex: "❤️", "👍") ou "" para remover
 }
 
 export interface UazapiWebhookConfig {

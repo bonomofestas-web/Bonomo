@@ -96,6 +96,10 @@ import {
 } from './AdminLeadActionModals';
 import { formatPhone, maskPhoneInput, normalizeWhatsAppNumber } from '../../utils/phoneFormatter';
 import { generateUuid } from '../../utils/uuid';
+import { reactToLeadMessage } from '../../utils/leadMessaging';
+import { WaMessageMenu, WaReactions } from './whatsapp/WaMessageMenu';
+import { WaForwardModal } from './whatsapp/WaForwardModal';
+import { WaSaveHistoryModal } from './whatsapp/WaSaveHistoryModal';
 import { findCollaboratorMatch } from '../../utils/collaboratorAssets';
 import { getLeadPendingWaitingTime, getLeadWaitTimeSla, getLeadConversationTime } from '../../utils/leadSorting';
 import { renderFunnelOrStageIcon } from '../../utils/funnelIconLibrary';
@@ -1539,6 +1543,9 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   // Popups: Anexos, Emojis e Figurinhas (Stickers por Unidade)
   const [isAttachmentMenuOpen, setIsAttachmentMenuOpen] = useState(false);
   const [isEmojiPickerOpen, setIsEmojiPickerOpen] = useState(false);
+  // Encaminhar / salvar no histórico (menu da seta em cada mensagem)
+  const [waForwardAct, setWaForwardAct] = useState<LeadActivity | null>(null);
+  const [waHistoryAct, setWaHistoryAct] = useState<LeadActivity | null>(null);
   const [activeEmojiTab, setActiveEmojiTab] = useState<'emojis' | 'stickers'>('emojis');
   const [unitStickers, setUnitStickers] = useState<WhatsappSticker[]>([]);
   const [activeStickerMenuId, setActiveStickerMenuId] = useState<string | null>(null);
@@ -10097,7 +10104,22 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                 >
                                   <Reply size={14} />
                                 </button>
+                                {selectedLead && (
+                                  <WaMessageMenu
+                                    act={act}
+                                    isDarkMode={isDarkMode}
+                                    canReact
+                                    onReply={() => setReplyingToMessage(act)}
+                                    onReact={(emoji) => { void reactToLeadMessage({ sources, funnels, venueShareMembership, currentUser, updateLeadData, updateLeadActivity }, selectedLead, act, emoji); }}
+                                    onForward={() => setWaForwardAct(act)}
+                                    onSaveToHistory={() => setWaHistoryAct(act)}
+                                    onCopied={() => toast.success('Mensagem copiada')}
+                                  />
+                                )}
                                 </div>
+                              )}
+                              {Boolean(act.metadata?.reactions?.contact || act.metadata?.reactions?.me) && (
+                                <WaReactions act={act} isDarkMode={isDarkMode} />
                               )}
                             </div>
                           </React.Fragment>
@@ -10261,6 +10283,22 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                               >
                                 <Reply size={14} />
                               </button>
+                            )}
+                            {hoveredMsgId === act.id && selectedLead && (
+                              <WaMessageMenu
+                                act={act}
+                                isDarkMode={isDarkMode}
+                                canReact={false}
+                                align="right"
+                                onReply={() => setReplyingToMessage(act)}
+                                onReact={() => { /* o WhatsApp não aceita reação nas próprias mensagens */ }}
+                                onForward={() => setWaForwardAct(act)}
+                                onSaveToHistory={() => setWaHistoryAct(act)}
+                                onCopied={() => toast.success('Mensagem copiada')}
+                              />
+                            )}
+                            {Boolean(act.metadata?.reactions?.contact || act.metadata?.reactions?.me) && (
+                              <WaReactions act={act} isDarkMode={isDarkMode} align="right" />
                             )}
                             </div>
 
@@ -17099,6 +17137,13 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
             </div>
           </div>
         </div>
+      )}
+
+      {waForwardAct && selectedLead && (
+        <WaForwardModal act={waForwardAct} fromLeadId={selectedLead.id} onClose={() => setWaForwardAct(null)} />
+      )}
+      {waHistoryAct && selectedLead && (
+        <WaSaveHistoryModal act={waHistoryAct} lead={selectedLead} onClose={() => setWaHistoryAct(null)} />
       )}
 
     </div>

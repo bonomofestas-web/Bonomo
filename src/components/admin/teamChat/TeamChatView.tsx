@@ -9,7 +9,7 @@ import { AdminTeamView } from '../AdminTeamView';
 import { ConversationPane } from './ConversationPane';
 import { NewConversationModal } from './NewConversationModal';
 import { GroupSettingsDrawer } from './GroupSettingsDrawer';
-import { TeamAvatar, conversationTitle, formatListTime, iconButtonStyle, otherMemberOf, primaryButtonStyle } from './teamChatUi';
+import { TeamAvatar, roleLabelOf, venueTagsOf, conversationTitle, formatListTime, iconButtonStyle, otherMemberOf, primaryButtonStyle } from './teamChatUi';
 
 const useIsNarrow = () => {
   const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.innerWidth < 860);
@@ -250,6 +250,17 @@ export const TeamChatView: React.FC = () => {
                           {c.pinned && <Pin size={11} color="var(--adm-text-muted)" />}
                           <span style={{ fontSize: '0.66rem', color: c.unreadCount > 0 ? 'var(--adm-accent)' : 'var(--adm-text-muted)', flexShrink: 0 }}>{formatListTime(c.lastMessageAt || c.createdAt)}</span>
                         </div>
+                        {other && (
+                          // Cargo e unidades de quem está do outro lado
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 2, minWidth: 0 }}>
+                            <span style={{ flexShrink: 0, padding: '0 6px', borderRadius: 999, fontSize: '0.6rem', fontWeight: 700, lineHeight: '15px', background: 'var(--adm-accent-bg)', color: 'var(--adm-accent)', border: '1px solid var(--adm-accent)', whiteSpace: 'nowrap' }}>
+                              {roleLabelOf(other, titleOf)}
+                            </span>
+                            <span style={{ fontSize: '0.64rem', color: 'var(--adm-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {venueTagsOf(other, venues).join(' · ')}
+                            </span>
+                          </div>
+                        )}
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 2 }}>
                           <span style={{ flex: 1, fontSize: '0.74rem', color: typing ? 'var(--adm-accent)' : 'var(--adm-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: c.unreadCount > 0 ? 600 : 400 }}>
                             {typing ? 'digitando...' : c.lastMessagePreview ? `${senderPrefix}${c.lastMessagePreview}` : 'Sem mensagens'}

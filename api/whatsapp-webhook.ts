@@ -1027,7 +1027,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           else text = 'Arquivo de mídia';
         }
 
-        if (!text && !mediaUrl) continue;
+        if (!text && !mediaUrl && messageType !== 'reaction') continue;
 
         // 1. Busca a Origem associada à instância
         let matchedSource: any = null;
@@ -1213,6 +1213,41 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
         if (!tenantMasterId && targetFunnelRow?.master_id) {
           tenantMasterId = targetFunnelRow.master_id;
+        }
+
+        // Reação (emoji) a uma mensagem: não vira mensagem nova; fica gravada na mensagem reagida
+        // (metadata.reactions = { contact?: emoji, me?: emoji }). Emoji vazio = reação removida.
+        if (messageType === 'reaction') {
+          try {
+            const content = (msg?.content && typeof msg.content === 'object') ? msg.content : {};
+            const rx = msg?.message?.reactionMessage || content?.reactionMessage || content || {};
+            const rawTarget = String(
+              (typeof msg?.reaction === 'string' && msg.reaction) || rx?.key?.id || content?.key?.id || ''
+            );
+            const targetId = (rawTarget.includes(':') ? rawTarget.split(':').pop() || '' : rawTarget).replace(/[^A-Za-z0-9_-]/g, '');
+            const emoji = String(rx?.text ?? msg?.text ?? (typeof msg?.content === 'string' ? msg.content : '') ?? '').trim();
+            if (targetId && tenantMasterId) {
+              const { data: rows } = await supabase
+                .from('lead_activities')
+                .select('id, metadata')
+                .eq('master_id', tenantMasterId)
+                .or(`metadata->>messageId.eq.${targetId},metadata->>messageId.like.%:${targetId}`)
+                .limit(1);
+              const row: any = rows?.[0];
+              if (row) {
+                const meta = (row.metadata && typeof row.metadata === 'object') ? { ...row.metadata } : {};
+                const reactions = { ...((meta as any).reactions || {}) };
+                const who = isFromMe ? 'me' : 'contact';
+                if (emoji) reactions[who] = emoji; else delete reactions[who];
+                await supabase.from('lead_activities')
+                  .update({ metadata: { ...meta, reactions, reactionsUpdatedAt: new Date().toISOString() } })
+                  .eq('id', row.id);
+              }
+            }
+          } catch (e) {
+            console.warn('[Webhook] Falha ao gravar reação:', e);
+          }
+          continue;
         }
 
         // 3. Extração do identificador de telefone / LID
