@@ -1,6 +1,48 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import type { Collaborator } from '../types/admin';
 
+/** Ficha do banco -> Collaborator (setores, departamento e cargos também vêm de `permissions`). */
+export const mapCollaboratorRow = (row: any): Collaborator => {
+  const rawPerms: string[] = Array.isArray(row.permissions) ? row.permissions : [];
+  const jobTitlePerm = rawPerms.find(p => p.startsWith('job_title:'));
+  const resolvedJobTitle = row.custom_job_title || row.job_title || (jobTitlePerm ? decodeURIComponent(jobTitlePerm.replace('job_title:', '')) : undefined);
+  const deptPerm = rawPerms.find(p => p.startsWith('dept:'))?.replace('dept:', '');
+  const sectorPerms = rawPerms.filter(p => p.startsWith('sector:')).map(p => p.replace('sector:', '')) as NonNullable<Collaborator['sectors']>;
+  const resolvedDepartment = row.department || deptPerm || undefined;
+  const resolvedSectors: Collaborator['sectors'] = (Array.isArray(row.sectors) && row.sectors.length > 0)
+    ? row.sectors
+    : (sectorPerms.length > 0 ? sectorPerms : (resolvedDepartment ? [resolvedDepartment as NonNullable<Collaborator['sectors']>[number]] : undefined));
+
+  const jobRoles = rawPerms.filter(p => p.startsWith('jobrole:')).map(p => p.replace('jobrole:', ''));
+
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    jobRoles,
+    role: row.role || 'sdr',
+    venueId: row.venue_id || 'all',
+    venueIds: row.venue_ids || [],
+    avatarUrl: row.avatar_url,
+    phone: row.phone,
+    active: row.active ?? true,
+    isFirstAccess: row.is_first_access ?? false,
+    activatedAt: row.activated_at || undefined,
+    lastLoginAt: row.last_login_at || undefined,
+    password: row.password,
+    customJobTitle: resolvedJobTitle,
+    department: resolvedDepartment,
+    sectors: resolvedSectors,
+    isDev: Boolean(row.is_dev),
+    masterId: row.master_id || undefined,
+    permissions: rawPerms,
+    pinnedFunnelIds: Array.isArray(row.pinned_funnel_ids) ? row.pinned_funnel_ids : [],
+    theme: row.theme || 'light',
+    goals: row.goals && typeof row.goals === 'object' ? row.goals : undefined,
+    createdAt: row.created_at || new Date().toISOString(),
+  };
+};
+
 export const collaboratorService = {
   async getAll(): Promise<Collaborator[]> {
     if (!isSupabaseConfigured) return [];
@@ -15,46 +57,7 @@ export const collaboratorService = {
         return [];
       }
 
-      return (data || []).map(row => {
-        const rawPerms: string[] = Array.isArray(row.permissions) ? row.permissions : [];
-        const jobTitlePerm = rawPerms.find(p => p.startsWith('job_title:'));
-        const resolvedJobTitle = row.custom_job_title || row.job_title || (jobTitlePerm ? decodeURIComponent(jobTitlePerm.replace('job_title:', '')) : undefined);
-        const deptPerm = rawPerms.find(p => p.startsWith('dept:'))?.replace('dept:', '');
-        const sectorPerms = rawPerms.filter(p => p.startsWith('sector:')).map(p => p.replace('sector:', '')) as NonNullable<Collaborator['sectors']>;
-        const resolvedDepartment = row.department || deptPerm || undefined;
-        const resolvedSectors: Collaborator['sectors'] = (Array.isArray(row.sectors) && row.sectors.length > 0)
-          ? row.sectors
-          : (sectorPerms.length > 0 ? sectorPerms : (resolvedDepartment ? [resolvedDepartment as NonNullable<Collaborator['sectors']>[number]] : undefined));
-
-        const jobRoles = rawPerms.filter(p => p.startsWith('jobrole:')).map(p => p.replace('jobrole:', ''));
-
-        return {
-          id: row.id,
-          name: row.name,
-          email: row.email,
-          jobRoles,
-          role: row.role || 'sdr',
-          venueId: row.venue_id || 'all',
-          venueIds: row.venue_ids || [],
-          avatarUrl: row.avatar_url,
-          phone: row.phone,
-          active: row.active ?? true,
-          isFirstAccess: row.is_first_access ?? false,
-          activatedAt: row.activated_at || undefined,
-          lastLoginAt: row.last_login_at || undefined,
-          password: row.password,
-          customJobTitle: resolvedJobTitle,
-          department: resolvedDepartment,
-          sectors: resolvedSectors,
-          isDev: Boolean(row.is_dev),
-          masterId: row.master_id || undefined,
-          permissions: rawPerms,
-          pinnedFunnelIds: Array.isArray(row.pinned_funnel_ids) ? row.pinned_funnel_ids : [],
-          theme: row.theme || 'light',
-          goals: row.goals && typeof row.goals === 'object' ? row.goals : undefined,
-          createdAt: row.created_at || new Date().toISOString(),
-        };
-      });
+      return (data || []).map(mapCollaboratorRow);
     } catch (err) {
       console.error('Falha em collaboratorService.getAll:', err);
       return [];

@@ -72,7 +72,7 @@ import { TASK_CLOSED_STATUSES } from '../services/taskService';
 import { agendaAvailabilityService } from '../services/agendaAvailabilityService';
 import { venueEventService, STORAGE_KEY_VENUE_EVENTS } from '../services/venueEventService';
 import { catalogService } from '../services/catalogService';
-import { collaboratorService, featureFlagService } from '../services/collaboratorService';
+import { collaboratorService, featureFlagService, mapCollaboratorRow } from '../services/collaboratorService';
 import { journeyTemplateService } from '../services/journeyTemplateService';
 import { contactService, getContactBaseIds, clearContactBaseCache } from '../services/contactService';
 import { quickMessageService } from '../services/quickMessageService';
@@ -1921,6 +1921,10 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           avatarUrl: local.avatarUrl,
           phone: local.phone,
           venueIds: local.venueId === 'all' ? [] : (local.venueIds || [local.venueId]),
+          // Setores e cargos decidem o menu (sem eles a pessoa caía no Comercial)
+          sectors: local.sectors,
+          department: local.department,
+          jobRoles: (local as any).jobRoles,
           isFirstAccess: Boolean(local.isFirstAccess),
           lastLoginAt: local.lastLoginAt,
           masterId: local.masterId,
@@ -1942,7 +1946,11 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
         if (dbRow && isMounted) {
           const isUserDev = Boolean(dbRow.is_dev || cleanEmail === 'patrickcouto.oficial@gmail.com');
+          const mapped = mapCollaboratorRow(dbRow);
           const fullUser: AdminUser = {
+            sectors: mapped.sectors,
+            department: mapped.department,
+            jobRoles: (mapped as any).jobRoles,
             id: dbRow.id,
             name: dbRow.name || u.user_metadata?.name || cleanEmail.split('@')[0],
             email: dbRow.email,
@@ -2653,21 +2661,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       if (!foundCollab) {
         const { data: dbRow } = await supabase.from('collaborators').select('*').ilike('email', cleanEmail).maybeSingle();
         if (dbRow) {
-          foundCollab = {
-            id: dbRow.id,
-            name: dbRow.name,
-            email: dbRow.email,
-            role: dbRow.role || 'sdr',
-            venueId: dbRow.venue_id || 'all',
-            venueIds: dbRow.venue_ids || [],
-            avatarUrl: dbRow.avatar_url,
-            phone: dbRow.phone,
-            active: dbRow.active ?? true,
-            isFirstAccess: dbRow.is_first_access ?? false,
-            masterId: dbRow.master_id || undefined,
-            theme: dbRow.theme || 'light',
-            createdAt: dbRow.created_at || new Date().toISOString(),
-          } as Collaborator;
+          // Mesmo leitor da lista de colaboradores: traz setores, departamento e cargos
+          foundCollab = mapCollaboratorRow(dbRow);
           setCollaborators(prev => [foundCollab!, ...prev.filter(c => c.id !== foundCollab!.id)]);
         }
       }
