@@ -307,6 +307,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
     isFunnelPinned,
     tasks,
     appointments,
+    sectorAccessOf,
   } = useAdminState();
 
   const [selectedFunnelId, setSelectedFunnelId] = useState<string | null>(initialFunnelId || null);
@@ -387,6 +388,9 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
       window.removeEventListener('f5_open_new_client', handleOpenNewClient);
     };
   }, []);
+
+  // Somente visualização: setor Pós-venda marcado, mas sem cargo nele
+  const isPostSaleViewOnly = sectorAccessOf('pos_venda') === 'view';
 
   // Permissão de Configuração: Master, Admin ou Dev
   const canConfigurePostSale = Boolean(
@@ -1114,6 +1118,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
 
   // Drag & Drop Handlers
   const handleDragStart = (e: React.DragEvent, id: string) => {
+    if (isPostSaleViewOnly) { e.preventDefault(); return; }
     e.dataTransfer.setData('text/plain', id);
     setDraggedClientId(id);
   };
@@ -1917,6 +1922,14 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
       overflow: 'hidden',
       fontFamily: "'Plus Jakarta Sans', sans-serif",
     }}>
+      {isPostSaleViewOnly && (
+        <div style={{ background: 'rgba(6, 182, 212, 0.1)', borderBottom: '1px solid rgba(6, 182, 212, 0.35)', padding: '8px 16px', display: 'flex', alignItems: 'center', gap: '10px', color: '#06B6D4' }}>
+          <ShieldCheck size={18} style={{ flexShrink: 0 }} />
+          <div style={{ fontSize: '0.74rem', lineHeight: 1.4 }}>
+            <strong style={{ color: '#22D3EE' }}>Somente visualização:</strong> você tem acesso ao Pós-venda, mas não tem cargo nele. Pode ver tudo (clientes, histórico e conversas), sem mover, editar ou enviar mensagens. Para atuar, peça um cargo neste setor.
+          </div>
+        </div>
+      )}
       <AdminLinkContractorModal
         leadId={linkLeadId}
         venueId={(currentFunnel?.venueId && currentFunnel.venueId !== 'all') ? currentFunnel.venueId : (activeVenueId !== 'all' ? activeVenueId : undefined)}

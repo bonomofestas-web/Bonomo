@@ -202,3 +202,53 @@ export const canUseOpenTask = (user?: Partial<Collaborator> | null): boolean => 
   if (isUserManager(user)) return true;
   return normalizedSectors(user).includes('marketing');
 };
+
+/**
+ * Setores que a pessoa acessa (fonte única para menu e para a trava de telas).
+ * Master, Diretoria (inclui Head de Growth) e dev acessam todos. Sem setor cadastrado: deduz pelo papel.
+ */
+export const accessSectorsOf = (user?: Partial<Collaborator> | null): string[] => {
+  if (!user) return [];
+  if (isUserDirector(user)) return ['comercial', 'pos_venda', 'gerencia', 'financeiro', 'marketing'];
+  const role = (user.role || '').toLowerCase();
+  const list = normalizedSectors(user);
+  if (list.length > 0) return list;
+  if (role === 'admin') return ['gerencia', 'comercial', 'pos_venda'];
+  if (role === 'pos_venda') return ['pos_venda'];
+  return ['comercial'];
+};
+
+export type SectorAccessLevel = 'none' | 'view' | 'act';
+export type AccessSector = 'comercial' | 'pos_venda' | 'financeiro' | 'marketing' | 'gerencia';
+
+/** Setor do cargo (jobrole "setor:cargo"); marketing_tecnologia conta como marketing. */
+const jobSector = (jobRole: string) => {
+  const s = jobRole.split(':')[0];
+  return s === 'marketing_tecnologia' ? 'marketing' : s;
+};
+
+/**
+ * Regra de acesso por setor:
+ * - setor marcado no cadastro = VÊ (consegue abrir e ver tudo);
+ * - cargo naquele setor = INTERAGE (move, edita, envia), conforme as atribuições do cargo;
+ * - Master, Diretoria e dev interagem em tudo; Gerência geral (cargo em gerência, admin) também.
+ * Cadastro antigo sem nenhum cargo: interage no setor do próprio papel (crm/sdr/closer, pos_venda, financeiro).
+ */
+export const sectorAccess = (user: Partial<Collaborator> | null | undefined, sector: AccessSector): SectorAccessLevel => {
+  if (!user) return 'none';
+  if (isUserDirector(user)) return 'act';
+  const role = (user.role || '').toLowerCase();
+  const jobs = ((user as any).jobRoles || []) as string[];
+  if (role === 'admin' || role === 'gerencia' || jobs.some(j => jobSector(j) === 'gerencia')) return 'act';
+  if (!accessSectorsOf(user).includes(sector)) return 'none';
+  if (jobs.some(j => jobSector(j) === sector)) return 'act';
+  if (jobs.length === 0) {
+    const roleSector = ['crm', 'sdr', 'closer', 'comercial'].includes(role) ? 'comercial' : role === 'pos_venda' ? 'pos_venda' : role === 'financeiro' ? 'financeiro' : role === 'marketing' ? 'marketing' : null;
+    if (roleSector === sector) return 'act';
+  }
+  return 'view';
+};
+
+export const SECTOR_LABELS: Record<AccessSector, string> = {
+  comercial: 'Comercial', pos_venda: 'Pós-venda', financeiro: 'Financeiro', marketing: 'Marketing', gerencia: 'Gerência',
+};

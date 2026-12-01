@@ -1069,6 +1069,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     syncWhatsAppHistoryGap,
     systemSlaConfig,
     venueShareMembership,
+    sectorAccessOf,
   } = useAdminState();
 
   const hasIcpConfigured = (targetLead: Lead) => {
@@ -1116,7 +1117,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       setSelectedFunnelId(activeFunnelId);
     } else if (isPostSale) {
       setSelectedFunnelId('all_post_sale');
-    } else if (selectedFunnelId && !['all', 'all_commercial', 'all_post_sale', 'post_sale_default', 'all_extras', 'extras_suppliers', 'extras_collaborators'].includes(selectedFunnelId) && funnels.length > 0) {
+    } else if (selectedFunnelId && !selectedFunnelId.startsWith('venue:') && !['all', 'all_commercial', 'all_post_sale', 'post_sale_default', 'all_extras', 'extras_suppliers', 'extras_collaborators'].includes(selectedFunnelId) && funnels.length > 0) {
       const exists = funnels.some(f => f.id === selectedFunnelId);
       if (!exists) {
         setSelectedFunnelId('all');
@@ -1125,28 +1126,48 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   }, [activeFunnelId, isPostSale, funnels, selectedFunnelId]);
 
   // Cabeçalho de unidade nas listas de funis (deixa claro de qual casa é cada funil)
-  const renderFunnelVenueHeader = (name: string) => (
-    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 10px 2px', fontSize: '0.62rem', fontWeight: 800, color: 'var(--adm-text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-      <Building2 size={11} />
-      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</span>
-    </div>
-  );
+  // Clicar no nome da unidade filtra todos os funis daquela unidade (no grupo comercial ou pós-venda).
+  const renderFunnelVenueHeader = (name: string, venueId: string, group: 'commercial' | 'post_sale') => {
+    const filterId = `venue:${venueId}:${group}`;
+    const isSel = selectedFunnelId === filterId;
+    const accent = group === 'post_sale' ? '#06B6D4' : 'var(--adm-accent)';
+    return (
+      <button
+        type="button"
+        onClick={() => handleSelectFunnel(filterId, true)}
+        title={`Todos os funis da unidade ${name}`}
+        style={{
+          display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 10px 3px', marginTop: '2px', border: 'none', borderRadius: '6px',
+          background: isSel ? (group === 'post_sale' ? 'rgba(6, 182, 212, 0.12)' : 'var(--adm-accent-bg)') : 'transparent', cursor: 'pointer', textAlign: 'left',
+          fontSize: '0.62rem', fontWeight: 800, color: isSel ? accent : 'var(--adm-text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', width: '100%',
+        }}
+      >
+        <Building2 size={11} />
+        <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</span>
+        {isSel && <Check size={11} />}
+      </button>
+    );
+  };
 
-  const handleSelectFunnel = (id: string) => {
+  const handleSelectFunnel = (id: string, keepOpen = false) => {
     setSelectedFunnelId(id);
-    setIsFunnelSelectOpen(false);
+    if (!keepOpen) setIsFunnelSelectOpen(false);
     try {
       localStorage.setItem(`f5_wa_funnel_${currentUser?.id || 'default'}`, id);
     } catch { }
   };
 
-  const activeFunnel = (selectedFunnelId && selectedFunnelId !== 'all' && selectedFunnelId !== 'all_commercial' && selectedFunnelId !== 'all_post_sale' && selectedFunnelId !== 'post_sale_default')
+  const venueFilter = selectedFunnelId?.startsWith('venue:')
+    ? { venueId: selectedFunnelId.split(':')[1], group: selectedFunnelId.split(':')[2] as 'commercial' | 'post_sale' }
+    : null;
+  const activeFunnel = (selectedFunnelId && !venueFilter && selectedFunnelId !== 'all' && selectedFunnelId !== 'all_commercial' && selectedFunnelId !== 'all_post_sale' && selectedFunnelId !== 'post_sale_default')
     ? funnels.find(f => f.id === selectedFunnelId)
     : (activeFunnelId ? funnels.find(f => f.id === activeFunnelId) : null);
 
   const isPostSaleFunnel = Boolean(
     isPostSale ||
     selectedFunnelId === 'all_post_sale' ||
+    venueFilter?.group === 'post_sale' ||
     selectedFunnelId === 'post_sale' ||
     selectedFunnelId === 'post_sale_default' ||
     activeFunnel?.isPostSale ||
@@ -2395,6 +2416,16 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
         if (!isSupplierMsg) return false;
       } else if (selectedFunnelId === 'extras_collaborators') {
         if (!isCollaboratorMsg) return false;
+      } else if (venueFilter) {
+        // Todos os funis de uma unidade (grupo comercial ou pós-venda)
+        if (isExtraMsg) return false;
+        if (venueFilter.group === 'post_sale' ? !canAccessPostSale : !canAccessCommercial) return false;
+        const lFunnel = lead.funnelId ? funnels.find(f => f.id === lead.funnelId) : null;
+        if (!lFunnel) return false;
+        const isFunnelPostSale = Boolean(lFunnel.isPostSale || lFunnel.category === 'Pós-Venda' || lFunnel.category === 'pos_venda');
+        if ((venueFilter.group === 'post_sale') !== isFunnelPostSale) return false;
+        const funnelVenue = lFunnel.venueId && lFunnel.venueId !== 'all' ? lFunnel.venueId : 'all';
+        if (funnelVenue !== venueFilter.venueId) return false;
       } else if (selectedFunnelId === 'all' || selectedFunnelId === 'all_commercial') {
         if (!canAccessCommercial) return false;
         if (isExtraMsg) return false;
@@ -3877,6 +3908,13 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   }, [selectedLead?.id, activeSenderToken, targetContractClient?.id]);
 
   const messagingPaused = useMessagingPause(); // pausa geral: desabilita o compositor
+  // Somente visualização: setor do lead marcado no cadastro, mas sem cargo nele
+  const selectedLeadSector: 'comercial' | 'pos_venda' = (() => {
+    if (!selectedLead) return isPostSaleFunnel ? 'pos_venda' : 'comercial';
+    const f = selectedLead.funnelId ? funnels.find(x => x.id === selectedLead.funnelId) : null;
+    return (f?.isPostSale || f?.category === 'Pós-Venda' || selectedLead.isClient || selectedLead.group === 'Pós-Venda') ? 'pos_venda' : 'comercial';
+  })();
+  const isSectorViewOnly = sectorAccessOf(selectedLeadSector) === 'view';
   const isLeadSpectator = useMemo(() => {
     if (!selectedLead || isManagerOrMaster) return false;
     if (isReadOnlyForPosVenda) return true;
@@ -4187,6 +4225,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   const handleSendMessage = async (e?: React.FormEvent, directText?: string) => {
     if (e) e.preventDefault();
     if (isMessagingPaused()) { toast.error(MESSAGING_PAUSED_TEXT); return; } // pausa geral de mensagens
+    if (isSectorViewOnly) { toast.warning('Somente visualização: você não tem cargo neste setor para enviar mensagens.'); return; }
     const textToUse = directText !== undefined ? directText : messageText;
 
     // Se houver anexo pendente no chat, encaminha para o envio de mídia
@@ -6582,6 +6621,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                             ? 'Todos os Funis Comerciais'
                             : selectedFunnelId === 'all_post_sale'
                               ? 'Todos os Funis de Pós-Venda'
+                              : venueFilter
+                                ? `${venueFilter.group === 'post_sale' ? 'Pós-Venda' : 'Comercial'} · ${venues.find(v => v.id === venueFilter.venueId)?.name || 'Unidade'}`
                               : (activeFunnel?.name || (isPostSaleFunnel ? 'Pós-Venda' : 'Funil Comercial'))}
                   </span>
                 </div>
@@ -6621,7 +6662,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       >
                         <button
                           type="button"
-                          onClick={() => setExpandedFunnelGroup(prev => prev === 'commercial' ? null : 'commercial')}
+                          onClick={() => { handleSelectFunnel('all_commercial', true); setExpandedFunnelGroup('commercial'); }}
                           style={{
                             flex: 1,
                             display: 'flex',
@@ -6681,7 +6722,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
                           {groupFunnelsByVenue(commercialFunnels, venues || []).map(grp => (
                           <React.Fragment key={grp.venueId}>
-                            {renderFunnelVenueHeader(grp.venueName)}
+                            {renderFunnelVenueHeader(grp.venueName, grp.venueId, 'commercial')}
                           {grp.funnels.map(f => {
                             const isSelected = selectedFunnelId === f.id;
                             const funnelColor = (f as any).color || f.badgeColor || f.stages?.[0]?.color || 'var(--adm-accent)';
@@ -6748,7 +6789,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       >
                         <button
                           type="button"
-                          onClick={() => setExpandedFunnelGroup(prev => prev === 'post_sale' ? null : 'post_sale')}
+                          onClick={() => { handleSelectFunnel('all_post_sale', true); setExpandedFunnelGroup('post_sale'); }}
                           style={{
                             flex: 1,
                             display: 'flex',
@@ -6809,7 +6850,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                           {postSaleFunnels.length > 0 ? (
                             groupFunnelsByVenue(postSaleFunnels, venues || []).map(grp => (
                             <React.Fragment key={grp.venueId}>
-                              {renderFunnelVenueHeader(grp.venueName)}
+                              {renderFunnelVenueHeader(grp.venueName, grp.venueId, 'post_sale')}
                             {grp.funnels.map(f => {
                               const isSelected = selectedFunnelId === f.id;
                               const funnelColor = (f as any).color || f.badgeColor || '#06B6D4';
@@ -6901,7 +6942,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     >
                       <button
                         type="button"
-                        onClick={() => setExpandedFunnelGroup(prev => prev === 'extras' ? null : 'extras')}
+                        onClick={() => { handleSelectFunnel('all_extras', true); setExpandedFunnelGroup('extras'); }}
                         style={{
                           flex: 1,
                           display: 'flex',
@@ -7044,31 +7085,29 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
               {/* Filtro de Etapa + Ver leads perdidos */}
               {!isExtrasSelection && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <select
+                  <Select
                     value={filterStage}
                     onChange={(e) => setFilterStage(e.target.value)}
-                    style={{
-                      flex: 1,
-                      minWidth: 0,
-                      height: '30px',
-                      borderRadius: '8px',
-                      border: '1px solid var(--adm-border)',
-                      background: 'var(--adm-bg-input)',
-                      color: 'var(--adm-text-title)',
-                      fontSize: '0.72rem',
-                      fontWeight: 600,
-                      padding: '0 8px',
-                      outline: 'none',
-                      cursor: 'pointer',
-                    }}
+                    aria-label="Filtrar por etapa"
+                    menuMinWidth={240}
+                    style={{ flex: 1, minWidth: 0, height: '30px', fontSize: '0.74rem' }}
                   >
                     <option value="all">Todas as etapas</option>
                     {activeFunnel && activeFunnel.stages && activeFunnel.stages.length > 0 ? (
                       activeFunnel.stages
                         .filter(st => showLostLeads || !st.isLoss)
-                        .map(st => (
-                          <option key={st.id} value={st.id}>{st.name}</option>
-                        ))
+                        .map(st => {
+                          const count = sourceLeads.filter(l => l.funnelId === activeFunnel.id && l.stage === st.id).length;
+                          return (
+                            <option key={st.id} value={st.id}>
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', width: '100%' }}>
+                                <span style={{ width: 8, height: 8, borderRadius: 999, background: st.color || 'var(--adm-text-muted)', flexShrink: 0 }} />
+                                <span style={{ flex: 1 }}>{st.name}</span>
+                                <span style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)', fontWeight: 700 }}>{count}</span>
+                              </span>
+                            </option>
+                          );
+                        })
                     ) : (
                       <>
                         <option value="__group_new__">Novo Lead</option>
@@ -7077,7 +7116,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       </>
                     )}
                     <option value="extras">Fornecedores e Colaboradores</option>
-                  </select>
+                  </Select>
                   <button
                     type="button"
                     onClick={() => setShowLostLeads(prev => !prev)}
@@ -7295,7 +7334,19 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
             <div style={{ padding: '40px 20px', textAlign: 'center', color: 'var(--adm-text-muted)' }}>
               <MessageSquare size={32} style={{ opacity: 0.3, marginBottom: '8px' }} />
               <div style={{ fontSize: '0.86rem', fontWeight: 700 }}>Nenhuma conversa encontrada</div>
-              <div style={{ fontSize: '0.72rem', marginTop: '2px' }}>Ajuste os filtros ou o termo de busca</div>
+              {quickFilter === 'open' ? (
+                <>
+                  <div style={{ fontSize: '0.72rem', marginTop: '4px', lineHeight: 1.5 }}>"Em aberto" mostra só conversas sem responsável. Neste filtro, todas já têm alguém atendendo.</div>
+                  <div style={{ display: 'flex', gap: '6px', justifyContent: 'center', marginTop: '10px' }}>
+                    <button type="button" onClick={() => handleUpdateQuickFilter('my')} style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid var(--adm-border)', background: 'var(--adm-bg-card)', color: 'var(--adm-text-title)', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}>Ver as minhas</button>
+                    {canSeeAllConversations && (
+                      <button type="button" onClick={() => handleUpdateQuickFilter('all')} style={{ padding: '6px 12px', borderRadius: '8px', border: 'none', background: 'var(--adm-accent)', color: '#fff', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}>Ver todas</button>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <div style={{ fontSize: '0.72rem', marginTop: '2px' }}>Ajuste os filtros ou o termo de busca</div>
+              )}
             </div>
           ) : (
             visibleLeads.map(lead => {
@@ -12953,6 +13004,13 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
             {messagingPaused ? (
               <div style={{ padding: '14px 16px', borderTop: '1px solid var(--adm-border)', background: 'var(--adm-bg-input)' }}>
                 <MessagingPausedBanner />
+              </div>
+            ) : isSectorViewOnly ? (
+              <div style={{ padding: '16px 20px', background: 'rgba(6, 182, 212, 0.08)', borderTop: '1px solid rgba(6, 182, 212, 0.25)', display: 'flex', alignItems: 'center', gap: '12px' }}>
+                <Eye size={20} color="#06B6D4" />
+                <div style={{ fontSize: '0.8rem', color: 'var(--adm-text-title)', lineHeight: 1.45 }}>
+                  <strong style={{ color: '#06B6D4' }}>Somente visualização:</strong> você tem acesso ao setor {selectedLeadSector === 'pos_venda' ? 'Pós-venda' : 'Comercial'}, mas não tem cargo nele. Pode acompanhar a conversa, sem enviar mensagens.
+                </div>
               </div>
             ) : isLeadSpectator ? (
               <div style={{

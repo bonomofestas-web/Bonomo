@@ -1,0 +1,66 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ALL_MENU_SECTIONS, BUILT_IN_MENU_PRESETS, menuPresetService, type MenuPreset, type MenuSectionId,
+} from '../services/menuPresetService';
+
+/**
+ * Preset ativo do menu lateral. Só reordena/esconde seções que a pessoa já pode ver (`available`);
+ * seção sem acesso nunca aparece, qualquer que seja o preset.
+ */
+export const useMenuPreset = (userId: string | undefined, masterId: string | undefined, available: Record<MenuSectionId, boolean>) => {
+  const [custom, setCustom] = useState<MenuPreset[]>(() => (userId ? menuPresetService.getCached(userId) : []));
+  const [activeId, setActiveIdState] = useState<string>(() => (userId ? menuPresetService.getActiveId(userId) : 'geral'));
+
+  useEffect(() => {
+    if (!userId) return;
+    setActiveIdState(menuPresetService.getActiveId(userId));
+    let alive = true;
+    void menuPresetService.list(userId).then(list => { if (alive) setCustom(list); });
+    return () => { alive = false; };
+  }, [userId]);
+
+  const availableKey = ALL_MENU_SECTIONS.map(s => (available[s] ? '1' : '0')).join('');
+  // Presets prontos só aparecem se a pessoa tem acesso ao setor deles
+  const builtIns = useMemo(() => BUILT_IN_MENU_PRESETS.filter(p => {
+    if (p.id === 'geral') return true;
+    return available[p.id as MenuSectionId];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [availableKey]);
+  const presets = useMemo(() => [...builtIns, ...custom], [builtIns, custom]);
+  const active = presets.find(p => p.id === activeId) || BUILT_IN_MENU_PRESETS[0];
+
+  const sectorCount = (['comercial', 'pos_venda', 'financeiro', 'gerencia', 'marketing'] as MenuSectionId[]).filter(s => available[s]).length;
+
+  const setActive = useCallback((id: string) => {
+    setActiveIdState(id);
+    if (userId) menuPresetService.setActiveId(userId, id);
+  }, [userId]);
+
+  const save = useCallback(async (preset: { id?: string; name: string; sections: MenuSectionId[] }) => {
+    if (!userId || !masterId) throw new Error('Usuário não identificado.');
+    const saved = await menuPresetService.save(masterId, userId, preset);
+    setCustom(prev => {
+      const next = prev.some(p => p.id === saved.id) ? prev.map(p => (p.id === saved.id ? saved : p)) : [...prev, saved];
+      return next;
+    });
+    setActive(saved.id);
+    return saved;
+  }, [userId, masterId, setActive]);
+
+  const remove = useCallback(async (id: string) => {
+    await menuPresetService.remove(id);
+    setCustom(prev => prev.filter(p => p.id !== id));
+    if (activeId === id) setActive('geral');
+  }, [activeId, setActive]);
+
+  const order = active.sections;
+  return {
+    presets, active, available, custom, setActive, save, remove,
+    /** Pode escolher preset: quem tem 2 ou mais setores */
+    canChoose: sectorCount >= 2 || custom.length > 0,
+    orderOf: (id: MenuSectionId) => { const i = order.indexOf(id); return i < 0 ? 99 : i + 1; },
+    isHidden: (id: MenuSectionId) => !order.includes(id),
+  };
+};
+
+export type MenuPresetState = ReturnType<typeof useMenuPreset>;

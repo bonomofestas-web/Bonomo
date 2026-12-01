@@ -1,85 +1,57 @@
 // Central de Gestão da plataforma: só para admin da plataforma (o banco decide; ninguém mais vê esta tela).
-// Mostra NÚMEROS de todas as contas (usuários, online, consumo, recursos) sem abrir o conteúdo de nenhuma delas.
+// Mostra NÚMEROS de todas as contas e a identificação dos usuários (nome, e-mail, foto, estado), nunca o conteúdo delas.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Activity, AlertTriangle, ArrowLeft, Building2, Database, FlaskConical, HardDrive, Headset, LayoutDashboard, Loader2,
-  LogOut, Megaphone, Moon, RefreshCw, Search, Server, Sliders, Sun, Users, Wifi,
+  Activity, AlertTriangle, ArrowLeft, Building2, CheckCircle2, Cloud, Database, FlaskConical, HardDrive, Headset, LayoutDashboard, Loader2,
+  LogOut, Megaphone, MessageCircle, Moon, RefreshCw, Search, Server, Sliders, Sun, UserCog, Users, Wifi, FileSignature, UserPlus,
 } from 'lucide-react';
 import { useAdminState } from '../../../context/AdminStateContext';
 import {
-  formatBytes, PLATFORM_LIMITS, platformService,
-  type PlatformAccount, type PlatformOnline, type PlatformOverview, type R2Usage, type UsageSnapshot,
+  formatBytes, PLATFORM_LIMITS, platformService, projectMonth,
+  type DbHealth, type PlatformAccount, type PlatformDay, type PlatformOnline, type PlatformOverview, type PlatformProfile as Profile,
+  type PlatformUser, type R2Usage, type SupabaseUsage, type UsageSnapshot, type VercelUsage,
 } from '../../../services/platformService';
 import { AdminDevSupportView } from '../AdminDevSupportView';
 import { AdminDevAnnouncementsView } from '../AdminDevAnnouncementsView';
 import { AdminDevFeatureFlagsView } from '../AdminDevFeatureFlagsView';
+import {
+  ACCENT, AMBER, Avatar, DayBars, GREEN, RED, STATE_META, Stat, StatusDot, ago, card, compact, iconBtn, label, level, muted, num, pct, since, viewName,
+} from './platformUi';
+import { UsersBrowser } from './PlatformUsers';
+import { PlatformAccountDetail } from './PlatformAccountDetail';
+import { PlatformInfra } from './PlatformInfra';
+import { PlatformProfile } from './PlatformProfile';
 
-type Section = 'overview' | 'accounts' | 'online' | 'usage' | 'support' | 'announcements' | 'flags' | 'tests';
+type Section = 'overview' | 'accounts' | 'users' | 'online' | 'infra' | 'support' | 'announcements' | 'flags' | 'tests' | 'profile';
 
-const NAV: Array<{ id: Section; label: string; icon: React.ReactNode }> = [
-  { id: 'overview', label: 'Visão geral', icon: <LayoutDashboard size={16} /> },
+const NAV: Array<{ id: Section; label: string; icon: React.ReactNode; group?: string }> = [
+  { id: 'overview', label: 'Visão geral', icon: <LayoutDashboard size={16} />, group: 'Plataforma' },
   { id: 'accounts', label: 'Contas', icon: <Building2 size={16} /> },
+  { id: 'users', label: 'Usuários', icon: <Users size={16} /> },
   { id: 'online', label: 'Online agora', icon: <Wifi size={16} /> },
-  { id: 'usage', label: 'Consumo', icon: <Server size={16} /> },
+  { id: 'infra', label: 'Infraestrutura', icon: <Server size={16} />, group: 'Operação' },
   { id: 'support', label: 'Suporte', icon: <Headset size={16} /> },
   { id: 'announcements', label: 'Avisos', icon: <Megaphone size={16} /> },
   { id: 'flags', label: 'Feature flags', icon: <Sliders size={16} /> },
   { id: 'tests', label: 'Espaço de testes', icon: <FlaskConical size={16} /> },
+  { id: 'profile', label: 'Minha conta', icon: <UserCog size={16} />, group: 'Conta' },
 ];
 
-const card: React.CSSProperties = { background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 18, padding: 18 };
-const label: React.CSSProperties = { fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--adm-text-muted)' };
-const num = (n: number | null | undefined) => Number(n || 0).toLocaleString('pt-BR');
-const ago = (iso: string | null | undefined) => {
-  if (!iso) return 'nunca';
-  const m = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
-  if (m < 1) return 'agora';
-  if (m < 60) return `há ${m} min`;
-  const h = Math.floor(m / 60);
-  if (h < 48) return `há ${h} h`;
-  return `há ${Math.floor(h / 24)} dias`;
-};
-
-const level = (pct: number) => (pct >= 85 ? { color: 'var(--adm-red, #EF4444)', text: 'Atenção' } : pct >= 60 ? { color: '#F59E0B', text: 'Acompanhar' } : { color: 'var(--adm-green, #10B981)', text: 'Tranquilo' });
-
-const Gauge: React.FC<{ title: string; icon: React.ReactNode; used: number | null; limit: number; hint: (pct: number) => string; note?: string }> = ({ title, icon, used, limit, hint, note }) => {
-  const pct = used == null ? 0 : Math.min(100, (used / limit) * 100);
-  const lv = level(pct);
-  return (
-    <div style={{ ...card, display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <span style={{ color: 'var(--adm-text-muted)' }}>{icon}</span>
-        <span style={{ flex: 1, fontSize: '0.86rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>{title}</span>
-        {used != null && <span style={{ fontSize: '0.7rem', fontWeight: 800, color: lv.color }}>{lv.text}</span>}
-      </div>
-      <div style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
-        {used == null ? '—' : formatBytes(used)}
-        <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--adm-text-muted)' }}> de {formatBytes(limit)}</span>
-      </div>
-      <div style={{ height: 8, borderRadius: 999, background: 'var(--adm-bg-input)', overflow: 'hidden' }}>
-        <div style={{ width: `${Math.max(used == null ? 0 : 1.5, pct)}%`, height: '100%', borderRadius: 999, background: lv.color }} />
-      </div>
-      <div style={{ fontSize: '0.76rem', lineHeight: 1.5, color: 'var(--adm-text-muted)' }}>{used == null ? (note || 'Sem medição ainda.') : hint(pct)}</div>
-    </div>
-  );
-};
-
-const Stat: React.FC<{ title: string; value: React.ReactNode; sub?: string; icon: React.ReactNode }> = ({ title, value, sub, icon }) => (
-  <div style={{ ...card, padding: 16 }}>
-    <div style={{ display: 'flex', alignItems: 'center', gap: 6, ...label }}>{icon}{title}</div>
-    <div style={{ marginTop: 8, fontSize: '1.6rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{value}</div>
-    {sub && <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)', marginTop: 2 }}>{sub}</div>}
-  </div>
-);
+interface Alert { tone: 'red' | 'amber'; text: string; fix?: 'presence'; action?: { label: string; go: Section } }
 
 export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnterTests }) => {
-  const { theme, setTheme, logout, currentUser } = useAdminState();
+  const { theme, setTheme, logout, currentUser, featureFlags, updateFeatureFlag } = useAdminState();
   const [section, setSection] = useState<Section>('overview');
   const [overview, setOverview] = useState<PlatformOverview | null>(null);
   const [accounts, setAccounts] = useState<PlatformAccount[]>([]);
   const [online, setOnline] = useState<PlatformOnline[]>([]);
+  const [users, setUsers] = useState<PlatformUser[]>([]);
+  const [days, setDays] = useState<PlatformDay[]>([]);
+  const [db, setDb] = useState<DbHealth | null>(null);
+  const [profile, setProfile] = useState<Profile | null>(null);
   const [r2, setR2] = useState<UsageSnapshot<R2Usage> | null>(null);
-  const [sb, setSb] = useState<UsageSnapshot | null>(null);
+  const [sb, setSb] = useState<UsageSnapshot<SupabaseUsage> | null>(null);
+  const [vercel, setVercel] = useState<UsageSnapshot<VercelUsage> | null>(null);
   const [loading, setLoading] = useState(true);
   const [measuring, setMeasuring] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -87,63 +59,114 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
 
   const load = useCallback(async () => {
     setLoading(true);
-    const [ov, acc, onl, usage] = await Promise.all([platformService.overview(), platformService.accounts(), platformService.online(), platformService.latestUsage()]);
-    setOverview(ov);
-    setAccounts(acc);
-    setOnline(onl);
+    const [ov, acc, onl, us, ts, health, me, usage] = await Promise.all([
+      platformService.overview(), platformService.accounts(), platformService.online(), platformService.users(),
+      platformService.timeseries(30), platformService.dbHealth(), platformService.myProfile(), platformService.latestUsage(),
+    ]);
+    setOverview(ov); setAccounts(acc); setOnline(onl); setUsers(us); setDays(ts); setDb(health);
+    if (me) setProfile(me);
     if (usage?.r2) setR2(usage.r2);
     if (usage?.supabase) setSb(usage.supabase);
+    if (usage?.vercel) setVercel(usage.vercel);
     setLoading(false);
   }, []);
 
   useEffect(() => { void load(); }, [load]);
 
-  // primeira medição do R2/Supabase quando ainda não existe (usa o cache do servidor)
+  // primeira medição quando ainda não existe (o servidor usa cache)
   useEffect(() => {
     if (loading) return;
     if (!r2) void platformService.measureR2(false).then(v => v && setR2(v));
     if (!sb) void platformService.measureSupabase(false).then(v => v && setSb(v));
+    if (!vercel) void platformService.measureVercel(false).then(v => v && setVercel(v));
   }, [loading]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // online ao vivo enquanto a aba está aberta
+  // online e usuários ao vivo enquanto a Central está aberta
   useEffect(() => {
-    if (section !== 'online' && section !== 'overview') return;
+    if (!['overview', 'online', 'users', 'accounts'].includes(section)) return;
     const t = setInterval(() => {
-      if (document.visibilityState === 'visible') void platformService.online().then(setOnline);
+      if (document.visibilityState !== 'visible') return;
+      void platformService.online().then(setOnline);
+      if (section === 'users') void platformService.users().then(setUsers);
     }, 30_000);
     return () => clearInterval(t);
   }, [section]);
 
-  const measureNow = async (what: 'r2' | 'supabase') => {
+  const measureNow = async (what: 'r2' | 'supabase' | 'vercel' | 'db') => {
     setMeasuring(what);
-    if (what === 'r2') { const v = await platformService.measureR2(true); if (v) setR2(v); }
-    else { const v = await platformService.measureSupabase(true); if (v) setSb(v); }
-    setMeasuring(null);
+    try {
+      if (what === 'r2') { const v = await platformService.measureR2(true); if (v) setR2(v); }
+      else if (what === 'supabase') { const v = await platformService.measureSupabase(true); if (v) setSb(v); }
+      else if (what === 'vercel') { const v = await platformService.measureVercel(true); if (v) setVercel(v); }
+      else { const v = await platformService.dbHealth(); if (v) setDb(v); }
+    } finally {
+      setMeasuring(null);
+    }
   };
 
-  const r2Bytes = r2?.data?.configured ? Number(r2.data.total_bytes || 0) : null;
-  const storageBytes = overview?.storage_buckets?.reduce((a, b) => a + Number(b.bytes || 0), 0) ?? null;
   const accountName = useMemo(() => new Map(accounts.map(a => [a.id, a.name])), [accounts]);
+  const activeNow = online.filter(o => o.state !== 'away').length;
+  const awayNow = online.filter(o => o.state === 'away').length;
+  const presenceOff = featureFlags.team_presence === 'disabled' || featureFlags.team_presence === 'coming_soon';
+
+  // ── alertas: tudo o que pede ação ──
+  const r2Bytes = r2?.data?.configured ? Number(r2.data.total_bytes || 0) : null;
+  const ops = r2?.data?.operations;
+  const alerts: Alert[] = [];
+  if (presenceOff) alerts.push({ tone: 'red', text: 'Presença desligada (chave team_presence): ninguém aparece online.', fix: 'presence' });
+  if (db) {
+    const dbP = (db.db_bytes / PLATFORM_LIMITS.supabaseDbBytes) * 100;
+    if (dbP >= 60) alerts.push({ tone: dbP >= 85 ? 'red' : 'amber', text: `Banco em ${pct(dbP)} dos 8 GB do plano.`, action: { label: 'Ver tabelas', go: 'infra' } });
+    const cP = (db.connections_total / Math.max(1, db.max_connections)) * 100;
+    if (cP >= 60) alerts.push({ tone: cP >= 85 ? 'red' : 'amber', text: `Conexões do banco em ${pct(cP)} do máximo.`, action: { label: 'Ver', go: 'infra' } });
+    if ((db.inbox?.pending || 0) > 20) alerts.push({ tone: 'red', text: `${num(db.inbox.pending)} eventos do WhatsApp presos na fila.`, action: { label: 'Ver fila', go: 'infra' } });
+    if ((db.inbox?.errors_24h || 0) > 0) alerts.push({ tone: 'amber', text: `${num(db.inbox.errors_24h)} eventos do WhatsApp com erro nas últimas 24 h.`, action: { label: 'Ver', go: 'infra' } });
+    (db.cron || []).filter(j => j.failures_24h > 0).forEach(j => alerts.push({ tone: 'red', text: `Agendamento "${j.name}" falhou ${j.failures_24h}x em 24 h.`, action: { label: 'Ver', go: 'infra' } }));
+    if ((db.cache_hit_table ?? 100) < 95) alerts.push({ tone: 'amber', text: `Cache do banco em ${db.cache_hit_table}%: leituras indo ao disco.`, action: { label: 'Ver', go: 'infra' } });
+  }
+  if (r2Bytes != null) {
+    const p = (r2Bytes / PLATFORM_LIMITS.r2Bytes) * 100;
+    if (p >= 60) alerts.push({ tone: p >= 85 ? 'red' : 'amber', text: `R2 em ${pct(p)} da faixa gratuita (10 GB).`, action: { label: 'Ver pastas', go: 'infra' } });
+  }
+  if (ops?.class_a != null && projectMonth(ops.class_a) > PLATFORM_LIMITS.r2ClassA * 0.6) alerts.push({ tone: 'amber', text: `Operações Classe A do R2 projetadas em ${compact(projectMonth(ops.class_a))} no mês (grátis: 1 mi).`, action: { label: 'Ver', go: 'infra' } });
+  if (ops?.class_b != null && projectMonth(ops.class_b) > PLATFORM_LIMITS.r2ClassB * 0.6) alerts.push({ tone: 'amber', text: `Operações Classe B do R2 projetadas em ${compact(projectMonth(ops.class_b))} no mês (grátis: 10 mi).`, action: { label: 'Ver', go: 'infra' } });
+  const hourly = sb?.data?.hourly_24h?.rows || [];
+  const egressMonth = hourly.reduce((a, r) => a + Number(r.bytes || 0), 0) * 30;
+  if (egressMonth > PLATFORM_LIMITS.supabaseEgressBytes * 0.6) alerts.push({ tone: 'amber', text: `Egress do Supabase projetado em ${formatBytes(egressMonth)} no mês (plano: 250 GB).`, action: { label: 'Ver rotas', go: 'infra' } });
+  if ((vercel?.data?.functions?.length || 0) >= PLATFORM_LIMITS.vercelFunctions) alerts.push({ tone: 'amber', text: 'Vercel no teto de 12 funções: rota nova vai no api/hub.ts.', action: { label: 'Ver', go: 'infra' } });
+  const lastDeploy = Array.isArray(vercel?.data?.deployments) ? vercel!.data.deployments[0] : null;
+  if (lastDeploy?.state === 'ERROR') alerts.push({ tone: 'red', text: 'O último deploy da Vercel falhou.', action: { label: 'Ver deploys', go: 'infra' } });
+  if ((overview?.support_open || 0) > 0) alerts.push({ tone: 'amber', text: `${overview?.support_open} chamado(s) de suporte aberto(s).`, action: { label: 'Abrir', go: 'support' } });
 
   const filteredAccounts = accounts.filter(a => !query || `${a.name} ${a.email} ${(a.venue_names || []).join(' ')}`.toLowerCase().includes(query.toLowerCase()));
   const onlineByAccount = useMemo(() => {
     const m = new Map<string, PlatformOnline[]>();
     for (const o of online) m.set(o.account_id, [...(m.get(o.account_id) || []), o]);
-    return [...m.entries()];
+    return [...m.entries()].sort((a, b) => b[1].length - a[1].length);
   }, [online]);
 
-  const alerts: string[] = [];
-  if (overview) {
-    const dbPct = (overview.db_bytes / PLATFORM_LIMITS.supabaseDbBytes) * 100;
-    if (dbPct >= 60) alerts.push(`Banco em ${dbPct.toFixed(0)}% do incluído no plano.`);
-    if (overview.support_open > 0) alerts.push(`${overview.support_open} chamado(s) de suporte aberto(s).`);
-  }
-  if (r2Bytes != null && (r2Bytes / PLATFORM_LIMITS.r2Bytes) * 100 >= 60) alerts.push(`R2 em ${((r2Bytes / PLATFORM_LIMITS.r2Bytes) * 100).toFixed(0)}% da faixa gratuita.`);
+  const today = days[days.length - 1];
+  const dayKeys = days.map(d => d.day);
+  const msgsToday = today ? today.received + today.sent : 0;
+  const msgs7 = days.slice(-7).reduce((a, d) => a + d.received + d.sent, 0);
+  const msgsPrev7 = days.slice(-14, -7).reduce((a, d) => a + d.received + d.sent, 0);
+  const trend = msgsPrev7 ? ((msgs7 - msgsPrev7) / msgsPrev7) * 100 : 0;
+
+  const goAccount = (id: string) => { setOpenAccount(id); setSection('accounts'); };
+  const displayName = profile?.name || currentUser?.name || 'Gestão';
+  const smallBtn: React.CSSProperties = { ...iconBtn, width: 'auto', padding: '0 10px', fontSize: '0.74rem', fontWeight: 700 };
+
+  const infraCards = [
+    { icon: <Database size={15} />, title: 'Supabase · banco', used: db?.db_bytes ?? null, limit: PLATFORM_LIMITS.supabaseDbBytes, text: db ? `${formatBytes(db.db_bytes)} de 8 GB · ${num(db.connections_total)}/${num(db.max_connections)} conexões` : '—' },
+    { icon: <HardDrive size={15} />, title: 'Cloudflare R2', used: r2Bytes, limit: PLATFORM_LIMITS.r2Bytes, text: r2Bytes != null ? `${formatBytes(r2Bytes)} de 10 GB${ops?.class_b != null ? ` · ${compact(ops.class_b)} leituras no mês` : ''}` : 'Medindo...' },
+    { icon: <Cloud size={15} />, title: 'Vercel', used: vercel?.data?.functions?.length ?? null, limit: PLATFORM_LIMITS.vercelFunctions, text: vercel?.data ? `${vercel.data.functions?.length ?? 0}/12 funções${vercel.data.billing?.total_cost != null ? ` · custo US$ ${vercel.data.billing.total_cost.toFixed(2)}` : ''}` : 'Medindo...' },
+    { icon: <Activity size={15} />, title: 'Fila do WhatsApp', used: db?.inbox?.pending ?? null, limit: 50, text: db ? `${num(db.inbox.received_24h)} eventos em 24 h · ${num(db.inbox.pending)} na fila` : '—' },
+  ];
 
   return (
     <div style={{ display: 'flex', minHeight: '100vh', background: 'var(--adm-bg-app)', color: 'var(--adm-text-body)', fontFamily: "'Inter', sans-serif" }}>
       {/* navegação */}
-      <aside style={{ width: 232, flexShrink: 0, borderRight: '1px solid var(--adm-border)', background: 'var(--adm-bg-sidebar)', display: 'flex', flexDirection: 'column', position: 'sticky', top: 0, height: '100vh' }}>
+      <aside style={{ width: 236, flexShrink: 0, borderRight: '1px solid var(--adm-border)', background: 'var(--adm-bg-sidebar)', display: 'flex', flexDirection: 'column', position: 'sticky', top: 0, height: '100vh' }}>
         <div style={{ padding: '18px 16px 14px', display: 'flex', alignItems: 'center', gap: 10 }}>
           <span style={{ width: 32, height: 32, borderRadius: 10, display: 'grid', placeItems: 'center', background: 'var(--adm-accent)', color: '#fff', fontWeight: 900, fontSize: '0.8rem' }}>F5</span>
           <div>
@@ -151,27 +174,37 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
             <div style={{ fontSize: '0.68rem', color: 'var(--adm-text-muted)' }}>Plataforma F5 System</div>
           </div>
         </div>
-        <nav style={{ flex: 1, padding: '6px 10px', display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <nav style={{ flex: 1, padding: '6px 10px', display: 'flex', flexDirection: 'column', gap: 2, overflowY: 'auto' }}>
           {NAV.map(n => (
-            <button
-              key={n.id}
-              type="button"
-              onClick={() => setSection(n.id)}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 10, padding: '9px 10px', borderRadius: 10, border: 'none', cursor: 'pointer', textAlign: 'left',
-                fontSize: '0.84rem', fontWeight: 600,
-                background: section === n.id ? 'var(--adm-accent-bg)' : 'transparent',
-                color: section === n.id ? 'var(--adm-accent)' : 'var(--adm-text-body)',
-              }}
-            >
-              {n.icon}{n.label}
-              {n.id === 'support' && (overview?.support_open || 0) > 0 && <span style={{ marginLeft: 'auto', fontSize: '0.68rem', fontWeight: 800, padding: '1px 7px', borderRadius: 999, background: 'var(--adm-red, #EF4444)', color: '#fff' }}>{overview?.support_open}</span>}
-              {n.id === 'online' && online.length > 0 && <span style={{ marginLeft: 'auto', fontSize: '0.7rem', fontWeight: 800, color: 'var(--adm-green, #10B981)' }}>{online.length}</span>}
-            </button>
+            <React.Fragment key={n.id}>
+              {n.group && <div style={{ ...label, fontSize: '0.62rem', padding: '12px 10px 4px' }}>{n.group}</div>}
+              <button
+                type="button"
+                onClick={() => { setSection(n.id); if (n.id === 'accounts') setOpenAccount(null); }}
+                style={{
+                  display: 'flex', alignItems: 'center', gap: 10, padding: '9px 10px', borderRadius: 10, border: 'none', cursor: 'pointer', textAlign: 'left',
+                  fontSize: '0.84rem', fontWeight: 600,
+                  background: section === n.id ? 'var(--adm-accent-bg)' : 'transparent',
+                  color: section === n.id ? 'var(--adm-accent)' : 'var(--adm-text-body)',
+                }}
+              >
+                {n.icon}{n.label}
+                {n.id === 'overview' && alerts.some(a => a.tone === 'red') && <span style={{ marginLeft: 'auto', width: 8, height: 8, borderRadius: 999, background: RED }} />}
+                {n.id === 'support' && (overview?.support_open || 0) > 0 && <span style={{ marginLeft: 'auto', fontSize: '0.68rem', fontWeight: 800, padding: '1px 7px', borderRadius: 999, background: RED, color: '#fff' }}>{overview?.support_open}</span>}
+                {n.id === 'online' && online.length > 0 && <span style={{ marginLeft: 'auto', fontSize: '0.7rem', fontWeight: 800, color: GREEN }}>{online.length}</span>}
+                {n.id === 'users' && users.length > 0 && <span style={{ marginLeft: 'auto', fontSize: '0.7rem', color: 'var(--adm-text-muted)' }}>{users.length}</span>}
+              </button>
+            </React.Fragment>
           ))}
         </nav>
-        <div style={{ padding: 12, borderTop: '1px solid var(--adm-border)', display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span style={{ flex: 1, minWidth: 0, fontSize: '0.72rem', color: 'var(--adm-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{currentUser?.email}</span>
+        <div style={{ padding: 12, borderTop: '1px solid var(--adm-border)', display: 'flex', alignItems: 'center', gap: 8 }}>
+          <button type="button" onClick={() => setSection('profile')} style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 8, background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left' }}>
+            <Avatar name={displayName} url={profile?.avatar_url} size={30} />
+            <span style={{ minWidth: 0 }}>
+              <span style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: 'var(--adm-text-title)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{displayName}</span>
+              <span style={{ display: 'block', fontSize: '0.66rem', color: 'var(--adm-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{profile?.email || currentUser?.email}</span>
+            </span>
+          </button>
           <button type="button" title={theme === 'dark' ? 'Tema claro' : 'Tema escuro'} aria-label="Alternar tema" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} style={iconBtn}>{theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}</button>
           <button type="button" title="Sair" aria-label="Sair" onClick={logout} style={iconBtn}><LogOut size={15} /></button>
         </div>
@@ -180,8 +213,11 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
       {/* conteúdo */}
       <main style={{ flex: 1, minWidth: 0, padding: '28px 32px 60px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20 }}>
-          <h1 style={{ flex: 1, margin: 0, fontSize: '1.35rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{NAV.find(n => n.id === section)?.label}</h1>
-          {['overview', 'accounts', 'online', 'usage'].includes(section) && (
+          <div style={{ flex: 1 }}>
+            <h1 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{NAV.find(n => n.id === section)?.label}</h1>
+            {section === 'overview' && <div style={muted}>Olá, {displayName.split(' ')[0]}. {alerts.length ? `${alerts.length} ponto(s) pedem atenção.` : 'Tudo tranquilo na plataforma.'}</div>}
+          </div>
+          {['overview', 'accounts', 'users', 'online', 'infra'].includes(section) && (
             <button type="button" onClick={() => void load()} style={{ ...iconBtn, width: 'auto', padding: '0 12px', gap: 6, fontSize: '0.78rem', fontWeight: 700 }}>
               {loading ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} Atualizar
             </button>
@@ -190,31 +226,100 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
 
         {section === 'overview' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-            {alerts.length > 0 && (
-              <div style={{ ...card, display: 'flex', flexDirection: 'column', gap: 6, borderColor: '#F59E0B' }}>
-                {alerts.map(a => <div key={a} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.84rem', color: 'var(--adm-text-title)' }}><AlertTriangle size={15} color="#F59E0B" />{a}</div>)}
+            {/* central de alertas */}
+            <div style={{ ...card, display: 'flex', flexDirection: 'column', gap: 8, borderColor: alerts.some(a => a.tone === 'red') ? RED : alerts.length ? AMBER : 'var(--adm-border)' }}>
+              <div style={{ ...label, display: 'flex', alignItems: 'center', gap: 6 }}>
+                {alerts.length ? <AlertTriangle size={13} color={alerts.some(a => a.tone === 'red') ? RED : AMBER} /> : <CheckCircle2 size={13} color={GREEN} />} Central de alertas
               </div>
-            )}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))', gap: 12 }}>
-              <Stat title="Contas" icon={<Building2 size={12} />} value={num(overview?.masters_active)} sub={`${num(overview?.masters_inactive)} inativa(s)`} />
-              <Stat title="Unidades" icon={<Building2 size={12} />} value={num(overview?.venues)} />
-              <Stat title="Usuários" icon={<Users size={12} />} value={num(overview?.collaborators)} sub={`${num(overview?.auth_users)} com login`} />
-              <Stat title="Online agora" icon={<Wifi size={12} />} value={num(online.length)} sub={`${num(overview?.logins_24h)} logins em 24 h`} />
-              <Stat title="Mensagens 30 dias" icon={<Activity size={12} />} value={num(overview?.messages_30d)} sub={`${num(overview?.whatsapp_instances)} instância(s) ativa(s)`} />
+              {alerts.length === 0 && <div style={{ fontSize: '0.84rem', color: 'var(--adm-text-title)' }}>Nenhum gargalo detectado. Banco, mídias, fila do WhatsApp e deploys dentro do normal.</div>}
+              {alerts.map((a, i) => (
+                <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: '0.84rem', color: 'var(--adm-text-title)' }}>
+                  <span style={{ width: 8, height: 8, borderRadius: 999, background: a.tone === 'red' ? RED : AMBER, flexShrink: 0 }} />
+                  <span style={{ flex: 1 }}>{a.text}</span>
+                  {a.fix === 'presence' && <button type="button" onClick={() => updateFeatureFlag('team_presence', 'active')} style={smallBtn}>Religar presença</button>}
+                  {a.action && <button type="button" onClick={() => setSection(a.action!.go)} style={smallBtn}>{a.action.label}</button>}
+                </div>
+              ))}
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 12 }}>
-              <Gauge title="Banco de dados (Supabase)" icon={<Database size={16} />} used={overview?.db_bytes ?? null} limit={PLATFORM_LIMITS.supabaseDbBytes}
-                hint={p => p >= 85 ? 'Perto do limite do plano: revisar mensagens antigas e anexos em base64.' : p >= 60 ? 'Crescendo: vale acompanhar as maiores tabelas em Consumo.' : 'Bem abaixo do incluído no plano Pro.'} />
-              <Gauge title="Arquivos (Supabase Storage)" icon={<HardDrive size={16} />} used={storageBytes} limit={PLATFORM_LIMITS.supabaseStorageBytes}
-                hint={p => p >= 60 ? 'Muitos arquivos no Supabase: a mídia deveria ir para o R2.' : 'Uso pequeno: o principal armazenamento de mídia é o R2.'} />
-              <Gauge title="Mídias (Cloudflare R2)" icon={<HardDrive size={16} />} used={r2Bytes} limit={PLATFORM_LIMITS.r2Bytes}
-                note={r2?.data && !r2.data.configured ? 'Credenciais do R2 não configuradas neste ambiente.' : 'Medindo...'}
-                hint={p => p >= 85 ? 'Passando da faixa gratuita: revisar a limpeza diária de mídia (r2-cleanup).' : p >= 60 ? 'Aproximando dos 10 GB gratuitos: confira as pastas maiores em Consumo.' : 'Dentro da faixa gratuita do R2.'} />
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(165px, 1fr))', gap: 12 }}>
+              <Stat title="Contas" icon={<Building2 size={12} />} value={num(overview?.masters_active)} sub={`${num(overview?.masters_inactive)} inativa(s) · ${num(overview?.venues)} unidades`} onClick={() => setSection('accounts')} />
+              <Stat title="Usuários" icon={<Users size={12} />} value={num(users.length || overview?.collaborators)} sub={`${num(db?.mau)} ativos no mês`} onClick={() => setSection('users')} />
+              <Stat title="Ativos agora" icon={<Wifi size={12} />} value={num(activeNow)} tone={activeNow ? GREEN : undefined} sub={`${num(awayNow)} com aba aberta`} onClick={() => setSection('online')} />
+              <Stat title="Logins hoje" icon={<UserPlus size={12} />} value={num(today?.logins)} sub={`${num(overview?.logins_7d)} em 7 dias`} />
+              <Stat title="Mensagens hoje" icon={<MessageCircle size={12} />} value={num(msgsToday)}
+                sub={<span>7 dias: {compact(msgs7)} <span style={{ color: trend >= 0 ? GREEN : RED, fontWeight: 700 }}>{trend >= 0 ? '+' : ''}{trend.toFixed(0)}%</span></span>} />
+              <Stat title="Contratos 30 dias" icon={<FileSignature size={12} />} value={num(days.reduce((a, d) => a + d.contracts, 0))} sub={`${num(overview?.contracts)} no total`} />
             </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 12 }}>
+              <div style={card}>
+                <div style={{ ...label, marginBottom: 12 }}>Mensagens do WhatsApp por dia (30 dias)</div>
+                <DayBars days={dayKeys} series={[
+                  { name: 'Recebidas', color: '#10B981', values: days.map(d => d.received) },
+                  { name: 'Enviadas', color: '#3B82F6', values: days.map(d => d.sent) },
+                ]} />
+              </div>
+              <div style={card}>
+                <div style={{ ...label, marginBottom: 12 }}>Leads, contratos e logins por dia</div>
+                <DayBars days={dayKeys} series={[
+                  { name: 'Leads', color: '#8B5CF6', values: days.map(d => d.leads) },
+                  { name: 'Contratos', color: '#F59E0B', values: days.map(d => d.contracts) },
+                  { name: 'Logins', color: '#06B6D4', values: days.map(d => d.logins) },
+                ]} />
+              </div>
+            </div>
+
+            {/* resumo da infraestrutura */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12 }}>
+              {infraCards.map(x => {
+                const p = x.used == null ? 0 : (x.used / x.limit) * 100;
+                const lv = level(p);
+                return (
+                  <button key={x.title} type="button" onClick={() => setSection('infra')} style={{ ...card, cursor: 'pointer', textAlign: 'left', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, color: 'var(--adm-text-title)', fontSize: '0.84rem' }}>
+                      {x.icon}<span style={{ flex: 1 }}>{x.title}</span>{x.used != null && <span style={{ fontSize: '0.68rem', fontWeight: 800, color: lv.color }}>{lv.text}</span>}
+                    </div>
+                    <div style={{ height: 6, borderRadius: 999, background: 'var(--adm-bg-input)', overflow: 'hidden' }}>
+                      <div style={{ width: `${Math.max(x.used == null ? 0 : 2, Math.min(100, p))}%`, height: '100%', background: lv.color, borderRadius: 999 }} />
+                    </div>
+                    <div style={muted}>{x.text}</div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 12, alignItems: 'start' }}>
+              <div style={card}>
+                <div style={{ ...label, marginBottom: 10 }}>Contas mais movimentadas (mensagens 30 dias)</div>
+                {[...accounts].sort((a, b) => b.messages_30d - a.messages_30d).slice(0, 6).map(a => (
+                  <button key={a.id} type="button" onClick={() => goAccount(a.id)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 10, padding: '7px 0', border: 'none', borderBottom: '1px solid var(--adm-border)', background: 'none', cursor: 'pointer', textAlign: 'left' }}>
+                    <Avatar name={a.name} size={28} />
+                    <span style={{ flex: 1, fontSize: '0.82rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>{a.name}</span>
+                    {a.online_now > 0 && <span style={{ fontSize: '0.72rem', color: GREEN, fontWeight: 700 }}>{a.online_now} online</span>}
+                    <span style={{ fontSize: '0.8rem', fontWeight: 700 }}>{compact(a.messages_30d)}</span>
+                  </button>
+                ))}
+              </div>
+              <div style={card}>
+                <div style={{ ...label, marginBottom: 10 }}>Quem está online</div>
+                {online.length === 0 && <div style={muted}>Ninguém online agora.</div>}
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+                  {online.slice(0, 18).map(o => (
+                    <div key={o.id} title={`${o.name} · ${o.account_name || ''} · ${viewName(o.view)}`} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 10px 6px 6px', borderRadius: 999, background: 'var(--adm-bg-input)' }}>
+                      <Avatar name={o.name} url={o.avatar_url} size={26} state={o.state || 'active'} />
+                      <span style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>{o.name.split(' ')[0]}</span>
+                    </div>
+                  ))}
+                </div>
+                {online.length > 18 && <button type="button" onClick={() => setSection('online')} style={{ marginTop: 10, background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: ACCENT, fontWeight: 700, fontSize: '0.78rem' }}>Ver todos ({online.length})</button>}
+              </div>
+            </div>
+
             <div style={card}>
               <div style={{ ...label, marginBottom: 10 }}>Dados na plataforma</div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 10, fontSize: '0.84rem' }}>
-                {[['Contatos', overview?.contacts], ['Leads', overview?.leads], ['Clientes', overview?.clients], ['Contratos', overview?.contracts], ['Mensagens', overview?.messages], ['Tarefas', overview?.tasks]].map(([k, v]) => (
+                {[['Contatos', overview?.contacts], ['Leads', overview?.leads], ['Clientes', overview?.clients], ['Contratos', overview?.contracts], ['Mensagens', overview?.messages], ['Tarefas', overview?.tasks], ['Instâncias WhatsApp', overview?.whatsapp_instances], ['Usuários de login', overview?.auth_users]].map(([k, v]) => (
                   <div key={String(k)}><div style={{ color: 'var(--adm-text-muted)', fontSize: '0.74rem' }}>{k}</div><div style={{ fontWeight: 800, color: 'var(--adm-text-title)', fontSize: '1.05rem' }}>{num(v as number)}</div></div>
                 ))}
               </div>
@@ -222,138 +327,98 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
           </div>
         )}
 
-        {section === 'accounts' && (
+        {section === 'accounts' && openAccount && (
+          <PlatformAccountDetail accountId={openAccount} summary={accounts.find(a => a.id === openAccount)} r2Bytes={r2?.data?.by_account?.[openAccount]?.bytes ?? null} onBack={() => setOpenAccount(null)} />
+        )}
+
+        {section === 'accounts' && !openAccount && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, ...card, padding: '8px 12px', maxWidth: 360 }}>
               <Search size={14} color="var(--adm-text-muted)" />
               <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Buscar conta ou unidade..." style={{ flex: 1, border: 'none', outline: 'none', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.84rem', fontFamily: 'inherit' }} />
             </div>
-            <div style={{ ...card, padding: 0, overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.82rem' }}>
-                <thead>
-                  <tr style={{ textAlign: 'left', color: 'var(--adm-text-muted)' }}>
-                    {['Conta', 'Unidades', 'Equipe', 'Online', 'Contatos', 'Leads', 'Clientes', 'Contratos', 'Msgs 30d', 'WhatsApp', 'Banco (aprox.)', 'R2', 'Último acesso'].map(h => (
-                      <th key={h} style={{ padding: '10px 12px', fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase', borderBottom: '1px solid var(--adm-border)', whiteSpace: 'nowrap' }}>{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredAccounts.map(a => {
-                    const r2acc = r2?.data?.by_account?.[a.id];
-                    return (
-                      <React.Fragment key={a.id}>
-                        <tr onClick={() => setOpenAccount(o => (o === a.id ? null : a.id))} style={{ cursor: 'pointer', borderBottom: '1px solid var(--adm-border)', opacity: a.active ? 1 : 0.55 }}>
-                          <td style={{ padding: '10px 12px' }}>
-                            <div style={{ fontWeight: 700, color: 'var(--adm-text-title)' }}>{a.name}{a.is_platform && <span style={{ marginLeft: 6, fontSize: '0.62rem', color: 'var(--adm-accent)', fontWeight: 800 }}>TESTES</span>}</div>
-                            <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>{a.email}{a.active ? '' : ' · inativa'}</div>
-                          </td>
-                          {[a.venues, a.collaborators, a.online_now, a.contacts, a.leads, a.clients, a.contracts, a.messages_30d, a.whatsapp_instances].map((v, i) => (
-                            <td key={i} style={{ padding: '10px 12px', color: i === 2 && v > 0 ? 'var(--adm-green, #10B981)' : 'var(--adm-text-title)', fontWeight: 600 }}>{num(v)}</td>
-                          ))}
-                          <td style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}>{formatBytes(a.db_bytes_approx)}</td>
-                          <td style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}>{r2acc ? formatBytes(r2acc.bytes) : '—'}</td>
-                          <td style={{ padding: '10px 12px', whiteSpace: 'nowrap', color: 'var(--adm-text-muted)' }}>{ago(a.last_login_at)}</td>
-                        </tr>
-                        {openAccount === a.id && (
-                          <tr><td colSpan={13} style={{ padding: '10px 16px 16px', background: 'var(--adm-bg-input)' }}>
-                            <div style={{ fontSize: '0.8rem', color: 'var(--adm-text-body)', lineHeight: 1.7 }}>
-                              <strong>Unidades:</strong> {(a.venue_names || []).join(', ') || 'nenhuma'}<br />
-                              <strong>Criada em:</strong> {new Date(a.created_at).toLocaleDateString('pt-BR')} · <strong>Plano de recursos:</strong> completo (sem limites por conta)<br />
-                              <span style={{ color: 'var(--adm-text-muted)' }}>A Central mostra só números. Para ver dados de uma conta, peça acesso ao Master dela.</span>
-                            </div>
-                          </td></tr>
-                        )}
-                      </React.Fragment>
-                    );
-                  })}
-                </tbody>
-              </table>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 12 }}>
+              {filteredAccounts.map(a => {
+                const accUsers = users.filter(u => u.account_id === a.id);
+                const r2acc = r2?.data?.by_account?.[a.id];
+                return (
+                  <button key={a.id} type="button" onClick={() => setOpenAccount(a.id)} style={{ ...card, cursor: 'pointer', textAlign: 'left', display: 'flex', flexDirection: 'column', gap: 12, opacity: a.active ? 1 : 0.55 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                      <Avatar name={a.name} size={42} />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontWeight: 800, color: 'var(--adm-text-title)', fontSize: '0.92rem' }}>
+                          {a.name}{a.is_platform && <span style={{ marginLeft: 6, fontSize: '0.62rem', color: '#7C3AED', fontWeight: 800 }}>TESTES</span>}
+                        </div>
+                        <div style={{ ...muted, fontSize: '0.72rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.email}{a.active ? '' : ' · inativa'}</div>
+                      </div>
+                      {a.online_now > 0 && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: '0.72rem', fontWeight: 800, color: GREEN }}><StatusDot state="active" size={8} />{a.online_now}</span>}
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
+                      {[['Unidades', a.venues], ['Leads', a.leads], ['Contratos', a.contracts], ['Msgs 30d', a.messages_30d]].map(([k, v]) => (
+                        <div key={String(k)}><div style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)' }}>{k}</div><div style={{ fontWeight: 800, color: 'var(--adm-text-title)', fontSize: '0.92rem' }}>{compact(v as number)}</div></div>
+                      ))}
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <div style={{ display: 'flex' }}>
+                        {accUsers.slice(0, 6).map((u, i) => <span key={u.id} style={{ marginLeft: i ? -8 : 0 }}><Avatar name={u.name} url={u.avatar_url} size={26} state={u.state === 'offline' ? undefined : u.state} /></span>)}
+                      </div>
+                      <span style={{ ...muted, fontSize: '0.72rem' }}>{a.collaborators} usuário(s)</span>
+                      <span style={{ marginLeft: 'auto', ...muted, fontSize: '0.72rem' }}>{formatBytes(a.db_bytes_approx)}{r2acc ? ` · R2 ${formatBytes(r2acc.bytes)}` : ''}</span>
+                    </div>
+                    <div style={{ ...muted, fontSize: '0.7rem' }}>{(a.venue_names || []).join(' · ') || 'Sem unidades'} · último acesso {ago(a.last_login_at)}</div>
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}
 
+        {section === 'users' && <UsersBrowser users={users} onOpenAccount={goAccount} />}
+
         {section === 'online' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div style={{ fontSize: '0.8rem', color: 'var(--adm-text-muted)' }}>Pessoas vistas nos últimos 3 minutos. Atualiza a cada 30 segundos.</div>
-            {onlineByAccount.length === 0 && <div style={{ ...card, color: 'var(--adm-text-muted)', fontSize: '0.86rem' }}>Ninguém online agora.</div>}
+            <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: '0.8rem', color: 'var(--adm-text-muted)' }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><StatusDot state="active" size={8} />{STATE_META.active.text}: aba visível e em uso ({activeNow})</span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><StatusDot state="away" size={8} />{STATE_META.away.text}: sistema aberto em segundo plano ({awayNow})</span>
+              <span>Atualiza a cada 30 s.</span>
+            </div>
+            {presenceOff && (
+              <div style={{ ...card, borderColor: RED, fontSize: '0.84rem', display: 'flex', alignItems: 'center', gap: 10 }}>
+                <AlertTriangle size={15} color={RED} /><span style={{ flex: 1 }}>A presença está desligada (team_presence). Ninguém aparece online.</span>
+                <button type="button" onClick={() => updateFeatureFlag('team_presence', 'active')} style={smallBtn}>Religar</button>
+              </div>
+            )}
+            {onlineByAccount.length === 0 && <div style={{ ...card, ...muted, fontSize: '0.86rem' }}>Ninguém online agora.</div>}
             {onlineByAccount.map(([acc, people]) => (
               <div key={acc} style={card}>
-                <div style={{ ...label, marginBottom: 10 }}>{accountName.get(acc) || people[0]?.account_name || 'Conta'} · {people.length}</div>
-                {people.map(p => (
-                  <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0', fontSize: '0.84rem' }}>
-                    <span style={{ width: 8, height: 8, borderRadius: 999, background: 'var(--adm-green, #10B981)' }} />
-                    <span style={{ flex: 1, fontWeight: 600, color: 'var(--adm-text-title)' }}>{p.name} <span style={{ fontWeight: 400, color: 'var(--adm-text-muted)' }}>· {p.email}</span></span>
-                    <span style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>{p.view || '—'} · {ago(p.last_seen_at)}</span>
-                  </div>
-                ))}
+                <button type="button" onClick={() => goAccount(acc)} style={{ ...label, marginBottom: 10, background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}>{accountName.get(acc) || people[0]?.account_name || 'Conta'} · {people.length}</button>
+                {people.map(p => {
+                  const st = p.state || 'active';
+                  return (
+                    <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 0', borderBottom: '1px solid var(--adm-border)', fontSize: '0.84rem' }}>
+                      <Avatar name={p.name} url={p.avatar_url} size={34} state={st} />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontWeight: 700, color: 'var(--adm-text-title)' }}>{p.name}</div>
+                        <div style={{ ...muted, fontSize: '0.72rem' }}>{p.email}</div>
+                      </div>
+                      <div style={{ width: 150, fontSize: '0.76rem' }}><span style={{ color: STATE_META[st].color, fontWeight: 700 }}>{STATE_META[st].text}</span><br /><span style={muted}>{viewName(p.view)}</span></div>
+                      <div style={{ width: 130, textAlign: 'right', fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>sessão {since(p.session_started_at)}<br />batida {ago(p.last_seen_at)}</div>
+                    </div>
+                  );
+                })}
               </div>
             ))}
           </div>
         )}
 
-        {section === 'usage' && (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(380px, 1fr))', gap: 16, alignItems: 'start' }}>
-            <div style={card}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-                <Database size={16} /><span style={{ flex: 1, fontWeight: 700, color: 'var(--adm-text-title)' }}>Supabase</span>
-                <button type="button" onClick={() => void measureNow('supabase')} style={{ ...iconBtn, width: 'auto', padding: '0 10px', gap: 6, fontSize: '0.74rem' }}>{measuring === 'supabase' ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />} Medir agora</button>
-              </div>
-              <div style={{ fontSize: '0.82rem', marginBottom: 10 }}>Banco: <strong>{formatBytes(overview?.db_bytes)}</strong> de {formatBytes(PLATFORM_LIMITS.supabaseDbBytes)} · Arquivos: <strong>{formatBytes(storageBytes)}</strong></div>
-              <div style={{ ...label, margin: '10px 0 6px' }}>Maiores tabelas</div>
-              {(overview?.top_tables || []).map(t => (
-                <div key={t.name} style={{ display: 'flex', fontSize: '0.8rem', padding: '4px 0', borderBottom: '1px solid var(--adm-border)' }}>
-                  <span style={{ flex: 1, color: 'var(--adm-text-title)' }}>{t.name}</span>
-                  <span style={{ width: 90, textAlign: 'right', color: 'var(--adm-text-muted)' }}>{num(t.rows)} linhas</span>
-                  <span style={{ width: 80, textAlign: 'right', fontWeight: 600 }}>{formatBytes(t.bytes)}</span>
-                </div>
-              ))}
-              <div style={{ ...label, margin: '14px 0 6px' }}>Buckets do Storage</div>
-              {(overview?.storage_buckets || []).map(b => (
-                <div key={b.name} style={{ display: 'flex', fontSize: '0.8rem', padding: '4px 0' }}>
-                  <span style={{ flex: 1 }}>{b.name}</span><span style={{ color: 'var(--adm-text-muted)', marginRight: 12 }}>{num(b.files)} arquivos</span><span style={{ fontWeight: 600 }}>{formatBytes(b.bytes)}</span>
-                </div>
-              ))}
-              <div style={{ ...label, margin: '14px 0 6px' }}>API e tráfego</div>
-              {sb?.data && (sb.data as { configured?: boolean }).configured ? (
-                <pre style={{ margin: 0, maxHeight: 220, overflow: 'auto', fontSize: '0.7rem', background: 'var(--adm-bg-input)', padding: 10, borderRadius: 10 }}>{JSON.stringify(sb.data, null, 2)}</pre>
-              ) : (
-                <div style={{ fontSize: '0.78rem', color: 'var(--adm-text-muted)' }}>Configure SUPABASE_ACCESS_TOKEN na Vercel (Supabase &gt; Account &gt; Access Tokens) para ver requisições e tráfego.</div>
-              )}
-              {sb?.taken_at && <div style={{ marginTop: 8, fontSize: '0.7rem', color: 'var(--adm-text-muted)' }}>Medido {ago(sb.taken_at)}</div>}
-            </div>
-
-            <div style={card}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-                <HardDrive size={16} /><span style={{ flex: 1, fontWeight: 700, color: 'var(--adm-text-title)' }}>Cloudflare R2</span>
-                <button type="button" onClick={() => void measureNow('r2')} style={{ ...iconBtn, width: 'auto', padding: '0 10px', gap: 6, fontSize: '0.74rem' }}>{measuring === 'r2' ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />} Medir agora</button>
-              </div>
-              {r2?.data?.configured ? (
-                <>
-                  <div style={{ fontSize: '0.82rem', marginBottom: 10 }}>Total: <strong>{formatBytes(r2.data.total_bytes)}</strong> em {num(r2.data.files)} arquivos · gratuito até {formatBytes(PLATFORM_LIMITS.r2Bytes)}</div>
-                  <div style={{ ...label, margin: '10px 0 6px' }}>Por pasta</div>
-                  {Object.entries(r2.data.by_folder || {}).sort((a, b) => b[1].bytes - a[1].bytes).map(([k, v]) => (
-                    <div key={k} style={{ display: 'flex', fontSize: '0.8rem', padding: '4px 0', borderBottom: '1px solid var(--adm-border)' }}>
-                      <span style={{ flex: 1 }}>{k}</span><span style={{ color: 'var(--adm-text-muted)', marginRight: 12 }}>{num(v.files)} arquivos</span><span style={{ fontWeight: 600 }}>{formatBytes(v.bytes)}</span>
-                    </div>
-                  ))}
-                  <div style={{ ...label, margin: '14px 0 6px' }}>Por conta (quando o caminho identifica a unidade)</div>
-                  {Object.entries(r2.data.by_account || {}).sort((a, b) => b[1].bytes - a[1].bytes).map(([k, v]) => (
-                    <div key={k} style={{ display: 'flex', fontSize: '0.8rem', padding: '4px 0' }}>
-                      <span style={{ flex: 1 }}>{k === 'sem_conta' ? 'Não identificado' : accountName.get(k) || k}</span><span style={{ fontWeight: 600 }}>{formatBytes(v.bytes)}</span>
-                    </div>
-                  ))}
-                  <div style={{ marginTop: 8, fontSize: '0.7rem', color: 'var(--adm-text-muted)' }}>Medido {ago(r2.taken_at)}{r2.data.partial ? ' (parcial)' : ''}</div>
-                </>
-              ) : (
-                <div style={{ fontSize: '0.78rem', color: 'var(--adm-text-muted)' }}>{r2 ? 'Credenciais do R2 não configuradas neste ambiente.' : 'Medindo...'}</div>
-              )}
-            </div>
-          </div>
+        {section === 'infra' && (
+          <PlatformInfra db={db} sb={sb} r2={r2} vercel={vercel} measuring={measuring} onMeasure={what => void measureNow(what)} accountName={accountName} />
         )}
 
         {section === 'support' && <AdminDevSupportView />}
         {section === 'announcements' && <AdminDevAnnouncementsView />}
         {section === 'flags' && <AdminDevFeatureFlagsView />}
+        {section === 'profile' && <PlatformProfile key={profile?.id || 'p'} profile={profile} onSaved={setProfile} />}
 
         {section === 'tests' && (
           <div style={{ ...card, maxWidth: 620, display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -386,8 +451,3 @@ export const PlatformTestsBar: React.FC<{ onBack: () => void }> = ({ onBack }) =
     <FlaskConical size={14} /> Espaço de testes · <ArrowLeft size={14} /> Voltar à Central de Gestão
   </button>
 );
-
-const iconBtn: React.CSSProperties = {
-  height: 32, width: 32, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', borderRadius: 10,
-  border: '1px solid var(--adm-border)', background: 'var(--adm-bg-card)', color: 'var(--adm-text-title)', cursor: 'pointer',
-};

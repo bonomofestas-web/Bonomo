@@ -284,7 +284,12 @@ const getLeadMatchedColumnId = (
   if (rawStage === 'lost' || rawStage === 'perdido' || rawStage.includes('perdid') || rawStage.includes('recusad') || rawStage.includes('cancelad')) {
     const lossCol = cols.find(c => c.isLoss || (c.id as string) === 'lost' || c.title.toLowerCase().includes('perdid') || c.title.toLowerCase().includes('recusad') || c.title.toLowerCase().includes('cancelad'));
     if (lossCol) return lossCol.id;
+    // Perdido sem coluna de perda visível: nunca cai em "Novo Lead" (fica fora do quadro até "ver perdidos")
+    return '';
   }
+
+  // Ganho sem coluna de ganho visível: também não volta para a entrada
+  if (rawStage === 'deal_closed' || rawStage === 'contract_signed' || rawStage === 'contrato_fechado') return '';
 
   // 3. Fallback Seguro: Se o lead pertence a este funil, ele NUNCA deve sumir do Kanban.
   // Aloca na 1ª coluna disponível.
@@ -365,6 +370,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     viewingAsCollaborator,
     validateLead,
     systemSlaConfig,
+    sectorAccessOf,
   } = useAdminState();
   // Cor da unidade na borda esquerda dos cartões
   const kanbanVenueAccent = useMemo(() => buildVenueAccentMap(venues || []), [venues]);
@@ -1214,7 +1220,10 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     );
   }, [currentFunnel]);
 
-  const isReadOnlyForPosVenda = currentUser?.role === 'pos_venda' && !isPostSaleFunnel;
+  // Somente visualização: quem tem o setor marcado mas não tem cargo nele (regra geral) ou pós-venda olhando funil comercial
+  const funnelSectorAccess = sectorAccessOf(isPostSaleFunnel ? 'pos_venda' : 'comercial');
+  const isSectorViewOnly = funnelSectorAccess === 'view';
+  const isReadOnlyForPosVenda = (currentUser?.role === 'pos_venda' && !isPostSaleFunnel) || isSectorViewOnly;
 
   const isLeadSpectator = (l: Lead) => {
     if (isManagerOrMaster) return false;
@@ -2687,7 +2696,11 @@ return (
       }}>
         <ShieldCheck size={18} style={{ flexShrink: 0 }} />
         <div style={{ fontSize: '0.74rem', lineHeight: 1.4 }}>
-          <strong style={{ color: '#22D3EE' }}>Modo Observador Comercial (Pós-Venda):</strong> Você tem acesso completo para visualizar informações, histórico e conversas deste funil comercial. Alterações de etapas e contato comercial direto são exclusivos do time de SDRs e Closers. Para atuar operacionalmente, utilize um <strong>Funil de Pós-Venda</strong>.
+          {isSectorViewOnly ? (
+            <><strong style={{ color: '#22D3EE' }}>Somente visualização:</strong> você tem acesso ao setor {isPostSaleFunnel ? 'Pós-venda' : 'Comercial'}, mas não tem cargo nele. Pode ver tudo (cards, histórico e conversas), sem mover, editar ou enviar mensagens. Para atuar, peça um cargo neste setor.</>
+          ) : (
+            <><strong style={{ color: '#22D3EE' }}>Modo Observador Comercial (Pós-Venda):</strong> Você tem acesso completo para visualizar informações, histórico e conversas deste funil comercial. Alterações de etapas e contato comercial direto são exclusivos do time de SDRs e Closers. Para atuar operacionalmente, utilize um <strong>Funil de Pós-Venda</strong>.</>
+          )}
         </div>
       </div>
     )}

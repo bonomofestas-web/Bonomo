@@ -1,4 +1,4 @@
-import { canAccessFinance, isUserDirector, canUseCommunication, canUseOpenTask } from '../../utils/accessPermissions';
+import { canAccessFinance, isUserDirector, canUseCommunication, canUseOpenTask, accessSectorsOf } from '../../utils/accessPermissions';
 import React, { useLayoutEffect, useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { useJobRoleCatalog } from '../../hooks/useJobRoleCatalog';
 import { motion } from 'motion/react';
@@ -20,6 +20,8 @@ import { renderFunnelOrStageIcon } from '../../utils/funnelIconLibrary';
 import { useAdminState } from '../../context/AdminStateContext';
 import { type FeatureFlagId, type Venue, type CommercialFunnel } from '../../types/admin';
 import { getLeadPendingWaitingTime } from '../../utils/leadSorting';
+import { MenuPresetBar } from './AdminMenuPresetBar';
+import { useMenuPreset } from '../../hooks/useMenuPreset';
 
 export type AdminTabType =
   | 'home'
@@ -263,19 +265,26 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   const isDevUser = Boolean(effectiveUser?.isDev);
   const userRole = effectiveUser?.role || 'master';
 
+  // Fonte única com a trava de telas do portal (accessSectorsOf)
   const effectiveSectors: ('comercial' | 'pos_venda' | 'gerencia' | 'financeiro' | 'marketing')[] = useMemo(() => {
-    if (isDevUser || userRole === 'master' || userRole === 'diretor' || userRole === 'diretoria' || isUserDirector(effectiveUser)) {
-      return ['comercial', 'pos_venda', 'gerencia', 'financeiro', 'marketing'];
-    }
-    if (effectiveUser && 'sectors' in effectiveUser && Array.isArray((effectiveUser as any).sectors) && (effectiveUser as any).sectors.length > 0) {
-      return ((effectiveUser as any).sectors as string[]).map(s => (s === 'marketing_tecnologia' ? 'marketing' : s)) as any;
-    }
-    if (userRole === 'admin') return ['gerencia', 'comercial', 'pos_venda'];
-    if (userRole === 'pos_venda') return ['pos_venda'];
-    return ['comercial'];
+    if (isDevUser || userRole === 'master') return ['comercial', 'pos_venda', 'gerencia', 'financeiro', 'marketing'];
+    return accessSectorsOf(effectiveUser) as any;
   }, [effectiveUser, isDevUser, userRole]);
 
   const activeVenue = venues.find(v => v.id === activeVenueId) || null;
+
+  // Presets do menu: só reordenam/escondem seções que a pessoa já pode ver (o acesso continua decidido abaixo)
+  const sectionAvailable = {
+    workspace: true,
+    communication: canUseCommunication(effectiveUser),
+    comercial: effectiveSectors.includes('comercial'),
+    pos_venda: effectiveSectors.includes('pos_venda'),
+    financeiro: Boolean(canAccessFinance(currentUser) || userRole === 'master' || userRole === 'admin' || userRole === 'gerencia' || effectiveSectors.includes('financeiro') || isDevUser),
+    gerencia: Boolean(isDevUser || userRole === 'master' || effectiveSectors.includes('gerencia')),
+    marketing: Boolean(canUseOpenTask(effectiveUser)),
+    diretoria: isAccountOwner,
+  };
+  const menuPreset = useMenuPreset(currentUser?.id, currentUser?.masterId || currentUser?.id, sectionAvailable);
 
   // Map each tab to its controlling feature flag (if applicable)
   const TAB_FEATURE_FLAG: Partial<Record<AdminTabType, FeatureFlagId>> = {
@@ -1884,6 +1893,10 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
       )}
       </div>
 
+      <style>{'.f5-menu-sec:empty{display:none!important}'}</style>
+      {/* Visualização do menu (presets): abaixo das unidades, só para quem tem 2+ setores */}
+      {!isCollapsed && menuPreset.canChoose && <MenuPresetBar preset={menuPreset} />}
+
       {/* 📜 Miolo com Rolagem Suave entre o Topo e o Rodapé */}
       <div
         className="admin-sidebar-scroll"
@@ -2071,6 +2084,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             </div>
           )}
 
+          <div className="f5-menu-sec" style={{ order: menuPreset.orderOf('workspace'), display: menuPreset.isHidden('workspace') ? 'none' : 'flex', flexDirection: 'column', gap: isCollapsed ? '8px' : '10px' }}>
           {/* 1. Setor Workspace: Início, Tarefas, Equipe */}
           <div>
             {!isCollapsed && renderSectionHeader('Workspace', 'workspace')}
@@ -2083,6 +2097,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
 
           {isCollapsed && <div style={{ height: '1px', background: 'rgba(255, 255, 255, 0.08)', margin: '3px 4px' }} />}
 
+          </div>
+          <div className="f5-menu-sec" style={{ order: menuPreset.orderOf('communication'), display: menuPreset.isHidden('communication') ? 'none' : 'flex', flexDirection: 'column', gap: isCollapsed ? '8px' : '10px' }}>
           {/* Comunicação: WhatsApp, Mensagens Rápidas e Central de Contatos */}
           <div>
             {!isCollapsed && renderSectionHeader('Comunicação', 'tools')}
@@ -2095,6 +2111,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
 
           {isCollapsed && <div style={{ height: '1px', background: 'rgba(255, 255, 255, 0.08)', margin: '3px 4px' }} />}
 
+          </div>
+          <div className="f5-menu-sec" style={{ order: menuPreset.orderOf('comercial'), display: menuPreset.isHidden('comercial') ? 'none' : 'flex', flexDirection: 'column', gap: isCollapsed ? '8px' : '10px' }}>
           {/* 2. Setor Comercial: Dashboard, Funil Comercial, Leads, Follow-up, Agendamentos */}
           {effectiveSectors.includes('comercial') && (
             isCollapsed && !isMobileOverlay ? (
@@ -2126,6 +2144,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
 
           {isCollapsed && effectiveSectors.includes('comercial') && <div style={{ height: '1px', background: 'rgba(255, 255, 255, 0.08)', margin: '3px 4px' }} />}
 
+          </div>
+          <div className="f5-menu-sec" style={{ order: menuPreset.orderOf('pos_venda'), display: menuPreset.isHidden('pos_venda') ? 'none' : 'flex', flexDirection: 'column', gap: isCollapsed ? '8px' : '10px' }}>
           {/* 3. Setor Pós-Venda: Funis de Pós-Venda, Clientes, App Aniversariantes, Compromissos */}
           {effectiveSectors.includes('pos_venda') && (
             isCollapsed && !isMobileOverlay ? (
@@ -2157,6 +2177,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
 
           {isCollapsed && effectiveSectors.includes('pos_venda') && <div style={{ height: '1px', background: 'rgba(255, 255, 255, 0.08)', margin: '3px 4px' }} />}
 
+          </div>
+          <div className="f5-menu-sec" style={{ order: menuPreset.orderOf('financeiro'), display: menuPreset.isHidden('financeiro') ? 'none' : 'flex', flexDirection: 'column', gap: isCollapsed ? '8px' : '10px' }}>
           {/* 4. Setor Financeiro / Finanças (Retrátil com badge DEV) */}
           {(canAccessFinance(currentUser) || userRole === 'master' || userRole === 'admin' || userRole === 'gerencia' || effectiveSectors.includes('financeiro') || isDevUser) && (
             <div>
@@ -2219,6 +2241,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
 
           {isCollapsed && (effectiveSectors.includes('gerencia') || userRole === 'master') && <div style={{ height: '1px', background: 'rgba(255, 255, 255, 0.08)', margin: '3px 4px' }} />}
 
+          </div>
+          <div className="f5-menu-sec" style={{ order: menuPreset.orderOf('gerencia'), display: menuPreset.isHidden('gerencia') ? 'none' : 'flex', flexDirection: 'column', gap: isCollapsed ? '8px' : '10px' }}>
           {/* 5. Gerência (Em Breve) */}
           {(isDevUser || userRole === 'master' || effectiveSectors.includes('gerencia')) && (
             isCollapsed && !isMobileOverlay ? (
@@ -2258,6 +2282,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             )
           )}
 
+          </div>
+          <div className="f5-menu-sec" style={{ order: menuPreset.orderOf('marketing'), display: menuPreset.isHidden('marketing') ? 'none' : 'flex', flexDirection: 'column', gap: isCollapsed ? '8px' : '10px' }}>
           {/* 6. Setor Marketing: Projetos (planejamento e tarefas do marketing) */}
           {canUseOpenTask(effectiveUser) && (hasProjectVenues || isAccountOwner) && (
             <div>
@@ -2277,6 +2303,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             </div>
           )}
 
+          </div>
+          <div className="f5-menu-sec" style={{ order: menuPreset.orderOf('diretoria'), display: menuPreset.isHidden('diretoria') ? 'none' : 'flex', flexDirection: 'column', gap: isCollapsed ? '8px' : '10px' }}>
           {/* 7. Diretoria: Aplicativos (só o Master) */}
           {isAccountOwner && (
             <div>
@@ -2296,6 +2324,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             </div>
           )}
 
+          </div>
         </div>
       )}
       </div>

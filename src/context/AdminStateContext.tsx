@@ -1,3 +1,4 @@
+import { sectorAccess, SECTOR_LABELS, type AccessSector, type SectorAccessLevel } from '../utils/accessPermissions';
 import { toast } from 'sonner';
 import { planSignalEntry } from '../utils/paymentPlan';
 import { canSeeTask } from '../utils/taskSector';
@@ -412,7 +413,9 @@ export interface AdminContextType {
   // Collaborators
   addCollaborator: (data: Omit<Collaborator, 'id' | 'createdAt'>) => string;
   updateCollaborator: (id: string, data: Partial<Collaborator>) => void;
-  deleteCollaborator: (id: string, reassignToId?: string | null) => void;
+  deleteCollaborator: (id: string, reassignToId?: string | null, opts?: { roulette?: boolean }) => void;
+  /** Nível de acesso do usuário efetivo ao setor: 'none' | 'view' (só vê) | 'act' (interage pelo cargo) */
+  sectorAccessOf: (sector: AccessSector) => SectorAccessLevel;
   activateCollabFirstAccess: (collabIdOrEmail: string, password: string, fallbackEmail?: string) => Promise<{ success: boolean; message?: string }>;
   showSystemAlert: (message: string, title?: string, type?: 'error' | 'warning' | 'info' | 'success') => void;
 
@@ -2862,6 +2865,26 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     };
   }, [effectiveViewingAsCollaborator, currentUser, collaborators]);
 
+  // ── Acesso por setor: setor marcado = vê; cargo no setor = interage (ver sectorAccess em accessPermissions) ──
+  const lastReadOnlyToastRef = useRef(0);
+  const sectorAccessOf = (sector: AccessSector): SectorAccessLevel => sectorAccess(effectiveUser as any, sector);
+  const leadSectorOf = (leadId: string): AccessSector => {
+    const l: any = leadsRef.current.find(x => x.id === leadId) || clientsRef.current.find((x: any) => x.id === leadId);
+    const f = l?.funnelId ? funnels.find(x => x.id === l.funnelId) : null;
+    const isPostSale = Boolean(f?.isPostSale || f?.category === 'Pós-Venda' || l?.isClient || l?.group === 'Pós-Venda' || clientsRef.current.some((c: any) => c.id === leadId));
+    return isPostSale ? 'pos_venda' : 'comercial';
+  };
+  /** Bloqueia alteração para quem só visualiza o setor. silent: sem aviso (atualizações automáticas). */
+  const canWriteSector = (sector: AccessSector, silent = false): boolean => {
+    if (sectorAccessOf(sector) === 'act') return true;
+    if (!silent && Date.now() - lastReadOnlyToastRef.current > 3000) {
+      lastReadOnlyToastRef.current = Date.now();
+      toast.warning(`Somente visualização: você não tem cargo no setor ${SECTOR_LABELS[sector]}, então pode ver mas não alterar.`);
+    }
+    return false;
+  };
+  const canWriteLead = (leadId: string, silent = false): boolean => canWriteSector(leadSectorOf(leadId), silent);
+
   // Proteção / Autocorreção: se houver resquício de impersonação antiga no localStorage, limpa e restaura
   const [impersonatingMaster, setImpersonatingMaster] = useState<AdminUser | null>(() => {
     const saved = localStorage.getItem('bonomo_impersonating_master');
@@ -3981,7 +4004,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
   };
 
-  const deleteCollaborator = (id: string, reassignToId?: string | null) => {
+  const deleteCollaborator = (id: string, reassignToId?: string | null, opts?: { roulette?: boolean }) => {
     // Trava de tenant: apenas colaboradores do próprio tenant podem ser excluídos
     const targetCollab = scopedCollaborators.find(c => c.id === id);
     if (!targetCollab) {
@@ -4000,12 +4023,34 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     deletedCollabIdsRef.current.add(id);
     const targetName = targetCollab?.name;
     const targetCleanEmail = targetCollab?.email?.toLowerCase().trim();
-    const newCollab = reassignToId ? scopedCollaborators.find(c => c.id === reassignToId) : null;
+    const newCollabFixed = reassignToId ? scopedCollaborators.find(c => c.id === reassignToId) : null;
+    const newCollab = newCollabFixed;
+
+    // Roleta: cada lead do colaborador volta para a roleta do próprio funil/unidade (nunca para quem está saindo).
+    // Ponteiro local por funil para não mandar todos para a mesma pessoa; o ponteiro final é salvo no funil.
+    const roulettePointer = new Map<string, number>();
+    const rouletteFor = (lead: Lead): Collaborator | null => {
+      if (!opts?.roulette) return null;
+      const funnel = funnels.find(f => f.id === lead.funnelId);
+      if (!funnel || funnel.isPostSale) return null;
+      const venueCfg = lead.venueId ? funnel.venueDistributionConfig?.[lead.venueId] : undefined;
+      let ids: string[] = [];
+      if (venueCfg?.distributionMode === 'round_robin' && venueCfg.assignedSdrIds?.length) ids = venueCfg.assignedSdrIds;
+      else if (venueCfg?.distributionMode === 'manual') ids = [];
+      else if (funnel.distributionMode === 'round_robin' && funnel.assignedSdrIds?.length) ids = funnel.assignedSdrIds;
+      const eligible = ids.map(cid => scopedCollaborators.find(c => c.id === cid && c.active !== false && c.id !== id)).filter((c): c is Collaborator => Boolean(c));
+      if (eligible.length === 0) return null;
+      const idx = roulettePointer.has(funnel.id) ? roulettePointer.get(funnel.id)! : (funnel.roundRobinNextIndex || 0);
+      roulettePointer.set(funnel.id, (idx + 1) % eligible.length);
+      return eligible[idx % eligible.length];
+    };
 
     // 1. PRESERVAÇÃO COMERCIAL: Reatribui ou desvincula LEADS
     setLeads(prev => {
       const updated = prev.map(lead => {
         let changed = false;
+        const rouletteCollab = (lead.sdrId === id || lead.closerId === id) ? rouletteFor(lead) : null;
+        const newCollab = rouletteCollab || newCollabFixed;
         let sdrId = lead.sdrId;
         let sdrName = lead.sdrName;
         let closerId = lead.closerId;
@@ -4063,6 +4108,13 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             tastingCommitment,
           };
           leadService.upsert(updatedLead).catch((e: any) => console.warn('Falha ao persistir lead reatribuído no Supabase:', e));
+          if (rouletteCollab) {
+            leadService.addActivity(lead.id, {
+              leadId: lead.id, timestamp: new Date().toISOString(), type: 'status_change', title: 'Distribuição Automática',
+              text: `Lead devolvido à Roleta Comercial do funil e distribuído para ${rouletteCollab.name} (${targetName || 'colaborador'} saiu da equipe).`,
+              authorName: 'Robô F5 Automações', authorId: 'system_bot', authorAvatarUrl: '/logo_f5.png',
+            } as Omit<LeadActivity, 'id'>).catch(() => { });
+          }
           return updatedLead;
         }
 
@@ -4072,6 +4124,12 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       persistLeadsSoon(updated);
       return updated;
     });
+
+    // ponteiro da roleta de cada funil usado
+    if (roulettePointer.size > 0) {
+      setFunnels(prev => prev.map(f => (roulettePointer.has(f.id) ? { ...f, roundRobinNextIndex: roulettePointer.get(f.id)! } : f)));
+      roulettePointer.forEach((idx, fid) => { funnelService.upsert({ id: fid, roundRobinNextIndex: idx }).catch(() => { }); });
+    }
 
     // 2. TAREFAS:
     // - Remove apenas tarefas particulares sem lead nem debutante associados criadas exclusivamente pelo colaborador
@@ -5492,6 +5550,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }, [scopedLeads, scopedFunnels]);
 
   const reassignLeadFunnel = async (leadId: string, destinationFunnelId: string, stageId?: string): Promise<boolean> => {
+    if (!canWriteLead(leadId)) return false;
     const targetLead = scopedLeads.find(l => l.id === leadId);
     const destFunnel = scopedFunnels.find(f => f.id === destinationFunnelId);
     if (!targetLead || !destFunnel) return false;
@@ -5910,6 +5969,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   const updateClient = (id: string, updates: Partial<Client>) => {
+    if (!canWriteSector('pos_venda')) return;
     // Campos conectados ao contrato: replica nos outros cards do mesmo contrato, no contato, na agenda e no titulo
     const linkedMaster = currentUserRef.current?.masterId || currentUserRef.current?.id || '';
     if (linkedMaster && isUuid(id)) {
@@ -5950,6 +6010,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   const deleteClient = (id: string) => {
+    if (!canWriteSector('pos_venda')) return;
     setClients(prev => {
       const updated = prev.filter(c => c.id !== id);
       safeLocalStorageSet(STORAGE_KEY_CLIENTS, JSON.stringify(updated));
@@ -6003,6 +6064,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   const updateClientStage = (id: string, stage: ClientStage) => {
+    if (!canWriteSector('pos_venda')) return;
     let clientFound = false;
     setClients(prev => {
       const updated = prev.map(c => {
@@ -6081,6 +6143,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   const addClientNote = (id: string, noteText: string) => {
+    if (!canWriteSector('pos_venda')) return;
     if (!noteText.trim()) return;
     setClients(prev => {
       const updated = prev.map(c => {
@@ -6108,6 +6171,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   const addClientDocument = (id: string, doc: Omit<ClientDocument, 'id' | 'uploadedAt'>) => {
+    if (!canWriteSector('pos_venda')) return;
     setClients(prev => {
       const updated = prev.map(c => {
         if (c.id === id) {
@@ -6396,6 +6460,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   const updateLeadStage = (leadId: string, newStage: CrmStage) => {
+    if (!canWriteLead(leadId)) return;
     const targetLead = leads.find(l => l.id === leadId);
 
     // Se o lead já estiver nesta etapa, não faz nada (evita duplicações de atividade)
@@ -6464,8 +6529,15 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       authorAvatarUrl: authorAvatar || '/logo_f5.png',
     };
 
-    // Regra: Ao mover para qualquer estágio após "Novo Lead" (ex: Em Análise), se não tiver SDR, o usuário assume como SDR
-    const shouldClaimSdr = newStage !== 'new_lead' && (!targetLead?.sdrId && !targetLead?.assignedTo) && Boolean(authorId);
+    // Regra: Ao mover para qualquer estágio após "Novo Lead" (ex: Em Análise), se não tiver SDR, o usuário assume como SDR.
+    // Só quem atende (cargo SDR/Closer). Master, Diretoria e Gerência movem sem virar responsável do lead.
+    const authorRole = String(currentUser?.role || '').toLowerCase();
+    const authorJobs = (currentUser as any)?.jobRoles as string[] | undefined;
+    const authorIsCommercialAgent = Boolean(authorJobs?.includes('comercial:sdr') || authorJobs?.includes('comercial:closer'))
+      || (!authorJobs?.length && ['sdr', 'closer', 'crm'].includes(authorRole));
+    const authorIsLeadership = ['master', 'admin', 'diretor', 'diretoria', 'gerencia', 'gerente'].includes(authorRole) || Boolean((currentUser as any)?.isDev);
+    const shouldClaimSdr = newStage !== 'new_lead' && (!targetLead?.sdrId && !targetLead?.assignedTo) && Boolean(authorId)
+      && authorIsCommercialAgent && !authorIsLeadership;
 
     // Automação de Gatilhos da Etapa de Destino (ex: Transferência Automática de Funil)
     const currentLeadFunnel = funnels.find(f => f.id === targetLead?.funnelId || f.name === targetLead?.funnelId);
@@ -6890,6 +6962,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   const addLeadNote = (leadId: string, noteText: string) => {
+    if (!canWriteLead(leadId)) return;
     if (!noteText.trim()) return;
 
     const author = currentUser?.name || 'Administrador';
@@ -6932,6 +7005,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   const validateLead = (leadId: string) => {
+    if (!canWriteLead(leadId)) return;
     const targetLead = leads.find(l => l.id === leadId);
     if (!targetLead) return;
 
@@ -7019,6 +7093,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   const invalidateLead = (leadId: string) => {
+    if (!canWriteLead(leadId)) return;
     const targetLead = leads.find(l => l.id === leadId);
     if (!targetLead) return;
 
@@ -8894,6 +8969,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   const rejectLead = (leadId: string, reason: string) => {
+    if (!canWriteLead(leadId)) return;
     const author = currentUser?.name || 'Administrador';
     const authorId = currentUser?.id;
     const authorAvatar = currentUser?.avatarUrl;
@@ -8950,6 +9026,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   const deleteLead = (leadId: string, reason?: string) => {
+    if (!canWriteLead(leadId)) return;
     // 1. Validação de perfil / permissão
     const isMasterOrAdmin = currentUser?.role === 'master' || currentUser?.role === 'admin' || currentUser?.isDev;
     if (!isMasterOrAdmin) {
@@ -9011,6 +9088,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   const removeLeadFromFunnel = async (leadId: string, reason: string): Promise<boolean> => {
+    if (!canWriteLead(leadId)) return false;
     const targetLead = leadsRef.current.find(l => l.id === leadId);
     if (!targetLead) {
       console.warn('Lead não encontrado para remoção do funil:', leadId);
@@ -9056,6 +9134,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   const restoreLeadToFunnel = async (leadId: string): Promise<boolean> => {
+    if (!canWriteLead(leadId)) return false;
     const targetLead = leadsRef.current.find(l => l.id === leadId);
     if (!targetLead) return false;
 
@@ -9199,6 +9278,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     targetStageId?: string,
     transferHistoryAndMessages = false
   ): Promise<boolean> => {
+    if (!canWriteLead(leadId)) return false;
     const lead = scopedLeads.find(l => l.id === leadId) || leadsRef.current.find(l => l.id === leadId);
     if (!lead) {
       console.warn(`[moveLeadToClient] Lead não encontrado: ${leadId}`);
@@ -9420,6 +9500,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   const archiveLead = async (leadId: string, reason?: string): Promise<boolean> => {
+    if (!canWriteLead(leadId)) return false;
     const now = new Date().toISOString();
     const author = currentUser?.name || 'Administrador';
     const authorId = currentUser?.id;
@@ -9462,6 +9543,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   const unarchiveLead = async (leadId: string, funnelId?: string, stageId?: string): Promise<boolean> => {
+    if (!canWriteLead(leadId)) return false;
     setLeads(prev => {
       const updated = prev.map(l => l.id === leadId ? {
         ...l,
@@ -10156,10 +10238,12 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   const closeLeadSale = (leadId: string) => {
+    if (!canWriteLead(leadId)) return;
     closeLeadSaleWithValue(leadId, 28000, 'Pacote Padrão Real 15 Anos');
   };
 
   const claimLeadIfUnassigned = (leadId: string, claimantName?: string) => {
+    if (!canWriteLead(leadId, true)) return;
     const author = claimantName || currentUser?.name || 'Administrador';
     const authorId = currentUser?.id;
     const authorAvatar = currentUser?.avatarUrl;
@@ -10232,6 +10316,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   const assignLead = (leadId: string, assigneeName: string) => {
+    if (!canWriteLead(leadId)) return;
     const author = currentUser?.name || 'Administrador';
     const authorId = currentUser?.id;
     const authorAvatar = currentUser?.avatarUrl;
@@ -10288,6 +10373,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   // ── SDR / Closer Dual Responsibility ────────────────────────────────────────
 
   const assignLeadSdr = (leadId: string, sdrId: string) => {
+    if (!canWriteLead(leadId)) return;
     const sdr = collaborators.find(c => c.id === sdrId);
     if (!sdr) return;
 
@@ -10356,6 +10442,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   const assignLeadCloser = (leadId: string, closerId: string) => {
+    if (!canWriteLead(leadId)) return;
     const closer = collaborators.find(c => c.id === closerId);
     if (!closer) return;
 
@@ -10422,6 +10509,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   const removeLeadCloser = (leadId: string) => {
+    if (!canWriteLead(leadId)) return;
     const author = currentUser?.name || 'Administrador';
     const authorId = currentUser?.id;
     const authorAvatar = currentUser?.avatarUrl;
@@ -10470,6 +10558,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   const removeLeadSdr = (leadId: string) => {
+    if (!canWriteLead(leadId)) return;
     const author = currentUser?.name || 'Administrador';
     const authorId = currentUser?.id;
     const authorAvatar = currentUser?.avatarUrl;
@@ -10519,6 +10608,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   const updateLeadData = (leadId: string, data: Partial<Lead>) => {
+    if (!canWriteLead(leadId, true)) return;
     const author = currentUser?.name || 'Administrador';
     const authorId = currentUser?.id;
     const authorAvatar = currentUser?.avatarUrl;
@@ -10767,6 +10857,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   // ── Lead Tasks ──────────────────────────────────────────────────────────────
 
   const addLeadTask = (leadId: string, task: Omit<LeadTask, 'id' | 'leadId' | 'createdAt' | 'status'>): string => {
+    if (!canWriteLead(leadId)) return '';
     const taskId = `task_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
     const now = new Date();
     const dueDateTime = new Date(`${task.dueDate}T${task.dueTime || '23:59'}`);
@@ -10812,6 +10903,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   const updateLeadTask = (leadId: string, taskId: string, updates: Partial<LeadTask>) => {
+    if (!canWriteLead(leadId)) return;
     setLeads(prev => prev.map(lead => {
       if (lead.id !== leadId) return lead;
       return {
@@ -10823,6 +10915,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   const completeLeadTask = (leadId: string, taskId: string) => {
+    if (!canWriteLead(leadId)) return;
     const now = new Date().toISOString();
     const author = currentUser?.name || 'Administrador';
     const authorId = currentUser?.id;
@@ -10853,6 +10946,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   const deleteLeadTask = (leadId: string, taskId: string) => {
+    if (!canWriteLead(leadId)) return;
     setLeads(prev => {
       const updated = prev.map(lead => {
         if (lead.id !== leadId) return lead;
@@ -12466,6 +12560,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       startImpersonation,
       stopImpersonation,
       viewingAsCollaborator: effectiveViewingAsCollaborator,
+      sectorAccessOf,
       setViewingAsCollaborator,
       refreshAllData,
       isRefreshing,

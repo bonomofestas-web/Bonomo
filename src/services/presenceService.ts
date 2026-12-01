@@ -23,6 +23,9 @@ export interface PresencePayload {
   entityType: PresenceEntityType;
   entityId?: string | null;
   entityLabel?: string | null;
+  /** active = aba visivel e em uso; away = aba aberta em segundo plano ou sem uso */
+  state?: 'active' | 'away';
+  sessionStartedAt?: string;
 }
 
 /**
@@ -40,6 +43,12 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 let writeTimes: number[] = [];
 let blockedUntil = 0;
 let disabledForSession = false;
+// Banco ainda sem as colunas state/session_started_at (migracao pendente): grava sem elas
+let legacyColumns = false;
+// Token e endereco guardados para o aviso de saida (fetch keepalive no fechamento da aba)
+let lastAccessToken = '';
+const SUPABASE_URL = String(import.meta.env.VITE_SUPABASE_URL || '').replace(/\/$/, '');
+const SUPABASE_ANON = String(import.meta.env.VITE_SUPABASE_ANON_KEY || '');
 
 const handleError = (error: { code?: string; status?: number; message?: string }) => {
   const code = String(error.code || '');
@@ -62,7 +71,7 @@ export const presenceService = {
     writeTimes = writeTimes.filter(t => now - t < 3600000);
     if (writeTimes.length >= MAX_WRITES_PER_HOUR) return;
     writeTimes.push(now);
-    const { error } = await supabase.from('collaborator_presence').upsert({
+    const row: Record<string, unknown> = {
       collaborator_id: p.collaboratorId,
       master_id: p.masterId,
       venue_id: p.venueId && UUID_RE.test(p.venueId) ? p.venueId : null,
@@ -71,8 +80,42 @@ export const presenceService = {
       entity_id: p.entityId ? String(p.entityId).slice(0, 64) : null,
       entity_label: p.entityLabel ? p.entityLabel.slice(0, 60) : null,
       last_seen_at: new Date().toISOString(),
-    }, { onConflict: 'collaborator_id' });
-    if (error) handleError(error as any);
+    };
+    if (!legacyColumns) {
+      row.state = p.state || 'active';
+      if (p.sessionStartedAt) row.session_started_at = p.sessionStartedAt;
+    }
+    let { error } = await supabase.from('collaborator_presence').upsert(row, { onConflict: 'collaborator_id' });
+    if (error && !legacyColumns && /state|session_started_at/i.test(String((error as any).message || ''))) {
+      legacyColumns = true;
+      delete row.state;
+      delete row.session_started_at;
+      ({ error } = await supabase.from('collaborator_presence').upsert(row, { onConflict: 'collaborator_id' }));
+    }
+    if (error) { handleError(error as any); return; }
+    // guarda o token para o aviso de saida (getSession le do armazenamento local, sem rede)
+    void supabase.auth.getSession().then(({ data }) => { lastAccessToken = data.session?.access_token || ''; });
+  },
+
+  /**
+   * Aviso de saida ao fechar a aba: marca offline na hora (fetch keepalive sobrevive ao fechamento).
+   * Se falhar, a pessoa sai do "online" sozinha em 3 minutos (sem batida).
+   */
+  markOffline(collaboratorId: string): void {
+    if (!PRESENCE_ENABLED || legacyColumns || disabledForSession || !lastAccessToken || !SUPABASE_URL || !UUID_RE.test(collaboratorId)) return;
+    try {
+      void fetch(`${SUPABASE_URL}/rest/v1/collaborator_presence?collaborator_id=eq.${collaboratorId}`, {
+        method: 'PATCH',
+        keepalive: true,
+        headers: {
+          apikey: SUPABASE_ANON,
+          Authorization: `Bearer ${lastAccessToken}`,
+          'Content-Type': 'application/json',
+          Prefer: 'return=minimal',
+        },
+        body: JSON.stringify({ state: 'offline', last_seen_at: new Date().toISOString() }),
+      }).catch(() => {});
+    } catch { /* aba fechando */ }
   },
 
   /** Le a presenca de UMA pessoa (resposta minima, ~250 bytes). Usada so no perfil aberto. */

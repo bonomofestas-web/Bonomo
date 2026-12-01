@@ -1,3 +1,4 @@
+import { accessSectorsOf } from '../../utils/accessPermissions';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useAdminState } from '../../context/AdminStateContext';
 import { useNotificationCenter } from '../../hooks/useNotificationCenter';
@@ -489,9 +490,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     if (effectiveUser?.isDev) return 'home';
 
     const effectiveRole = effectiveUser?.role || 'master';
-    const effectiveSectors = (effectiveUser && 'sectors' in effectiveUser && Array.isArray((effectiveUser as any).sectors) && (effectiveUser as any).sectors.length > 0)
-      ? (effectiveUser as any).sectors
-      : (effectiveRole === 'admin' ? ['gerencia', 'comercial', 'pos_venda'] : effectiveRole === 'pos_venda' ? ['pos_venda'] : ['comercial']);
+    // Mesma regra do menu lateral (antes divergiam: o menu mostrava o Pós-venda e esta trava expulsava da tela)
+    const effectiveSectors = effectiveRole === 'master' ? ['comercial', 'pos_venda', 'gerencia', 'financeiro', 'marketing'] : accessSectorsOf(effectiveUser);
 
     const menuTabsInOrder: AdminTabType[] = [
       'home',
@@ -547,9 +547,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     const effectiveRole = effectiveUser.role || 'master';
     if (effectiveRole === 'master' || effectiveUser.isDev) return;
 
-    const effectiveSectors: string[] = (effectiveUser.sectors && effectiveUser.sectors.length > 0)
-      ? effectiveUser.sectors
-      : (effectiveRole === 'admin' ? ['gerencia', 'comercial', 'pos_venda'] : effectiveRole === 'pos_venda' ? ['pos_venda'] : ['comercial']);
+    const effectiveSectors: string[] = accessSectorsOf(effectiveUser);
 
     const commercialTabs: AdminTabType[] = ['dashboard', 'whatsapp', 'crm', 'leads', 'followups'];
     const gerenciaTabs: AdminTabType[] = ['system-settings', 'collaborators', 'venues', 'master-dashboard', 'sources', 'mql', 'venue-goals', 'surveys', 'templates', 'dev-features', 'dev-users', 'dev-announcements', 'dev-support'];

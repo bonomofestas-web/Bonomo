@@ -26,6 +26,8 @@ export const usePresenceContext = (ctx: EntityCtx | null) => {
 };
 
 const MIN_GAP_MS = 60_000;
+/** Inicio da sessao desta aba (mostrado na Central de Gestao) */
+const SESSION_STARTED_AT = new Date().toISOString();
 const HEARTBEAT_MS = 120_000;
 const IDLE_MS = 5 * 60_000;
 
@@ -40,13 +42,17 @@ export const usePresencePublisher = (opts: {
   const viewRef = useRef(view);
   viewRef.current = view;
 
+  // Envia tambem com a aba em segundo plano: aba aberta conta como online ("aba aberta");
+  // "ativo" = aba visivel e com clique/tecla nos ultimos 5 min.
   const send = useCallback(() => {
     if (!enabled || !collaboratorId || !masterId) return;
-    if (document.visibilityState !== 'visible') return;
     lastWrite.current = Date.now();
+    const isActive = document.visibilityState === 'visible' && Date.now() - lastActivity.current < IDLE_MS;
     void presenceService.publish({
       collaboratorId, masterId, venueId, view: viewRef.current,
       entityType: currentEntity.type, entityId: currentEntity.id, entityLabel: currentEntity.label,
+      state: isActive ? 'active' : 'away',
+      sessionStartedAt: SESSION_STARTED_AT,
     });
   }, [enabled, collaboratorId, masterId, venueId]);
 
@@ -63,20 +69,24 @@ export const usePresencePublisher = (opts: {
     const events = ['pointerdown', 'keydown'] as const;
     events.forEach(e => window.addEventListener(e, touch, { passive: true }));
     listeners.add(sendThrottled);
-    const timer = setInterval(() => {
-      if (Date.now() - lastActivity.current < IDLE_MS) send();
-    }, HEARTBEAT_MS);
-    const onVisible = () => { if (document.visibilityState === 'visible') sendThrottled(); };
+    // batida a cada 2 min mesmo em segundo plano (navegador permite timers >= 1 min em aba oculta)
+    const timer = setInterval(send, HEARTBEAT_MS);
+    // troca de visibilidade muda o estado (ativo <-> aba aberta)
+    const onVisible = () => { if (document.visibilityState === 'visible') lastActivity.current = Date.now(); sendThrottled(); };
     document.addEventListener('visibilitychange', onVisible);
+    // fechou a aba: offline na hora
+    const onPageHide = () => { if (collaboratorId) presenceService.markOffline(collaboratorId); };
+    window.addEventListener('pagehide', onPageHide);
     sendThrottled();
     return () => {
       events.forEach(e => window.removeEventListener(e, touch));
       listeners.delete(sendThrottled);
       document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('pagehide', onPageHide);
       clearInterval(timer);
       if (pending.current) { clearTimeout(pending.current); pending.current = null; }
     };
-  }, [enabled, send, sendThrottled]);
+  }, [enabled, send, sendThrottled, collaboratorId]);
 
   // troca de tela = nova gravacao (respeitando o intervalo minimo)
   useEffect(() => { if (enabled) sendThrottled(); }, [view, enabled, sendThrottled]);

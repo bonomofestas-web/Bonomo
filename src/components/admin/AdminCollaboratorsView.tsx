@@ -287,13 +287,14 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
   const [isSavingMasterProfile, setIsSavingMasterProfile] = useState(false);
 
   // Estados do Modal de Revinculação / Transferência na Exclusão
-  const [reassignMode, setReassignMode] = useState<'transfer' | 'open'>('transfer');
+  const [reassignMode, setReassignMode] = useState<'roulette' | 'transfer' | 'open'>('roulette');
   const [selectedAssigneeId, setSelectedAssigneeId] = useState<string>('');
 
   // Colaboradores elegíveis para receber os leads (exclui quem está sendo deletado e root dev)
   const availableAssignees = useMemo(() => {
     if (!collabToDelete) return [];
-    return collaborators.filter(c => c.id !== collabToDelete.id && c.active && c.role !== 'dev');
+    // Destino manual: só quem atende (nunca o Master/Diretoria por padrão: era assim que os leads iam parar no dono da conta)
+    return collaborators.filter(c => c.id !== collabToDelete.id && c.active && c.role !== 'dev' && c.role !== 'master' && c.role !== 'diretor' && c.role !== 'diretoria');
   }, [collaborators, collabToDelete]);
 
   // Leads atribuídos a este colaborador (para alerta no modal de exclusão)
@@ -581,9 +582,9 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
     }
 
     setCollabToDelete(collab);
-    setReassignMode('transfer');
-    const firstOther = collaborators.find(c => c.id !== collab.id && c.active && c.role !== 'dev');
-    setSelectedAssigneeId(firstOther?.id || '');
+    // Padrão: devolver para a roleta de cada funil. Sem pessoa pré-selecionada (antes caía no primeiro da lista, o Master).
+    setReassignMode('roulette');
+    setSelectedAssigneeId('');
   };
 
 
@@ -1650,6 +1651,37 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
                       O que fazer com os leads, contratos, compromissos e tarefas em andamento?
                     </label>
 
+                    {/* Opção 0: Roleta do funil */}
+                    <div
+                      onClick={() => setReassignMode('roulette')}
+                      style={{
+                        padding: '12px 14px',
+                        borderRadius: '12px',
+                        border: `1.5px solid ${reassignMode === 'roulette' ? 'var(--adm-accent)' : 'var(--adm-border)'}`,
+                        background: reassignMode === 'roulette' ? 'rgba(20, 169, 215, 0.08)' : 'var(--adm-bg-input)',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '4px',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <input
+                          type="radio"
+                          name="reassignMode"
+                          checked={reassignMode === 'roulette'}
+                          onChange={() => setReassignMode('roulette')}
+                          style={{ accentColor: 'var(--adm-accent)', cursor: 'pointer' }}
+                        />
+                        <span style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>
+                          Devolver para a roleta de cada funil (Recomendado)
+                        </span>
+                      </div>
+                      <div style={{ paddingLeft: '22px', fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>
+                        Cada lead vai para a próxima pessoa da distribuição do funil e da unidade dele. Leads de funis sem roleta ficam sem responsável.
+                      </div>
+                    </div>
+
                     {/* Opção A: Reatribuir */}
                     <div
                       onClick={() => setReassignMode('transfer')}
@@ -1674,7 +1706,7 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
                           style={{ accentColor: 'var(--adm-accent)', cursor: 'pointer' }}
                         />
                         <span style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>
-                          Reatribuir para outro colaborador (Recomendado)
+                          Transferir tudo para uma pessoa
                         </span>
                       </div>
 
@@ -1683,6 +1715,7 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
                           {availableAssignees.length > 0 ? (
                             <Select
                               value={selectedAssigneeId}
+                              placeholder="Escolha quem vai receber"
                               onChange={(e) => setSelectedAssigneeId(e.target.value)}
                               style={{
                                 width: '100%',
@@ -1807,8 +1840,12 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
                   type="button"
                   onClick={() => {
                     if (collabToDelete) {
+                      if (reassignMode === 'transfer' && !selectedAssigneeId) {
+                        showSystemAlert('Escolha quem vai receber os leads, ou use a roleta.', 'Falta escolher');
+                        return;
+                      }
                       const targetReassignId = reassignMode === 'transfer' && selectedAssigneeId ? selectedAssigneeId : null;
-                      deleteCollaborator(collabToDelete.id, targetReassignId);
+                      deleteCollaborator(collabToDelete.id, targetReassignId, { roulette: reassignMode === 'roulette' });
                       setCollabToDelete(null);
                     }
                   }}
