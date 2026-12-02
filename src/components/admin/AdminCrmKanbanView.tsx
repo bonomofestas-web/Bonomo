@@ -1,4 +1,6 @@
 import { useFunnelViews, applyFunnelView } from './funnelViews/useFunnelViews';
+import { AgentCardBanner, AgentBulkActions, AgentFunnelFilter, BOT_COLOR, BOT_TINT, type AgentFilterValue } from './aiAgents/AgentStatus';
+import { useAgentSnapshot } from './aiAgents/agentStore';
 import { FunnelViewTabs } from './funnelViews/FunnelViewTabs';
 import { isUserDirector, isUserManager } from '../../utils/accessPermissions';
 import { Select } from '../ui';
@@ -344,6 +346,8 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
   isPostSaleView = false,
   onOpenLeadInWhatsApp,
 }) => {
+  const agentStates = useAgentSnapshot().states;
+  const [agentFilter, setAgentFilter] = useState<AgentFilterValue>('all');
   const {
     leads,
     venues,
@@ -1307,6 +1311,10 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
       );
       if (isExtraContact) return false;
 
+      // Filtro do agente de IA
+      if (agentFilter === 'bot' && agentStates.get(l.id)?.owner !== 'bot') return false;
+      if (agentFilter === 'help' && agentStates.get(l.id)?.state !== 'needs_human') return false;
+
       // 0b. REGRA SUPREMA E INEGIOCIÁVEL: ISOLAMENTO TOTAL ENTRE LEADS COMERCIAIS E CLIENTES (PÓS-VENDA)
       const isClientRecord = Boolean(
         l.isClient === true ||
@@ -1429,7 +1437,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     });
 
     return sortLeadsByCriteria(matching, filterState.sortBy || 'waiting_time', collabIdSet);
-  }, [leads, currentFunnel, activeVenueId, filterState, search, leadOwnershipFilter, currentUser, effectiveUser, isManagerOrMaster, columns, collabIdSet, showRemovedLeads]);
+  }, [leads, currentFunnel, activeVenueId, filterState, search, leadOwnershipFilter, currentUser, effectiveUser, isManagerOrMaster, columns, collabIdSet, showRemovedLeads, agentFilter, agentStates]);
 
   // Mensagens pendentes/não lidas estritamente escopadas para os leads visíveis no funil/filtros ativos
   const totalUnreadMessages = useMemo(() => {
@@ -3004,6 +3012,8 @@ return (
         </button>
 
 
+        <AgentFunnelFilter funnelId={currentFunnel?.id} value={agentFilter} onChange={setAgentFilter} />
+
         {/* Seletor de Modo Minimalista (Apenas Ícones com Tooltips) */}
         <div style={{
           background: 'var(--adm-bg-input)',
@@ -3617,6 +3627,7 @@ return (
                         const pendingWaitMs = getLeadPendingWaitingTime(lead, collabIdSet);
                         const sla = getLeadWaitTimeSla(pendingWaitMs, systemSlaConfig);
                         const hasSlaAlert = sla.level !== 'none';
+                        const botActive = agentStates.get(lead.id)?.owner === 'bot';
 
                         return (
                           <div
@@ -3638,6 +3649,7 @@ return (
                                 ? '1.5px solid var(--adm-accent, #6366F1)'
                                 : (hasSlaAlert ? `1.5px solid ${sla.cardBorder}` : '1px solid var(--adm-border, #E2E8F0)'),
                               ...(!isSelectedInMulti && lead.venueId && kanbanVenueAccent.get(lead.venueId) ? { borderLeft: `4px solid ${kanbanVenueAccent.get(lead.venueId)!.color}` } : {}),
+                              ...(!isSelectedInMulti && botActive ? { background: `linear-gradient(${BOT_TINT}, ${BOT_TINT}), var(--adm-bg-card, #ffffff)`, border: `2px solid ${BOT_COLOR}` } : {}),
                               borderRadius: '12px',
                               padding: '12px 14px',
                               cursor: 'pointer',
@@ -3661,13 +3673,15 @@ return (
                             }}
                             onMouseLeave={(e) => {
                               if (!isSelectedInMulti) {
-                                e.currentTarget.style.borderColor = hasSlaAlert ? sla.cardBorder : 'var(--adm-border, #E2E8F0)';
+                                e.currentTarget.style.borderColor = botActive ? BOT_COLOR : hasSlaAlert ? sla.cardBorder : 'var(--adm-border, #E2E8F0)';
                                 if (!isSelectedInMulti && lead.venueId && kanbanVenueAccent.get(lead.venueId)) e.currentTarget.style.borderLeftColor = kanbanVenueAccent.get(lead.venueId)!.color;
                                 e.currentTarget.style.transform = 'translateY(0)';
                                 e.currentTarget.style.boxShadow = hasSlaAlert ? `0 0 0 1px ${sla.cardBorder}33, 0 2px 6px rgba(0,0,0,0.04)` : '0 1px 3px rgba(0,0,0,0.04)';
                               }
                             }}
                           >
+                            <AgentCardBanner leadId={lead.id} funnelId={(lead as any).funnelId} readOnly={isReadOnlyForPosVenda || isLeadSpectator(lead)} />
+
                             {/* ── 1. CABEÇALHO: 3 Pontinhos + Avatar + Nome/Telefone + Divisor + Valor + Selo $ ── */}
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
                               {/* Esquerda: Checkbox/3 Pontinhos + Avatar + Nome + Telefone */}
@@ -5728,6 +5742,8 @@ return (
           <Users size={13} color="#10B981" />
           <span>Atribuir Responsável</span>
         </button>
+
+        <AgentBulkActions leadIds={selectedLeadIds} funnelId={currentFunnel?.id} />
 
         {/* Ação 3: Excluir Múltiplos */}
         <button

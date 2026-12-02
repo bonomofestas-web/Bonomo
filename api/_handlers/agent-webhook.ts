@@ -28,7 +28,6 @@ const RETRY_WAIT_MS = 2000;
 const MAX_ATTEMPTS = 2;
 const BREAKER_FAILURES = 5;
 const CACHE_TTL_MS = 30_000;
-const MAX_MESSAGE_AGE_MS = 10 * 60 * 1000;
 const SUCCESS_WRITE_EVERY_MS = 60_000;
 
 let client: SupabaseClient | null = null;
@@ -160,13 +159,14 @@ export const signWebhook = (secret: string, id: string, ts: number | string, bod
 /** Tenta de novo só o que pode passar sozinho: falha de rede/tempo, 408, 425, 429 e 5xx. 4xx (ex.: 401 assinatura, 400 corpo) não adianta repetir. */
 const retryable = (status: number) => status === 0 || status === 408 || status === 425 || status === 429 || status >= 500;
 
-interface HookRow {
+export interface HookRow {
+  enabled: boolean;
   id: string; master_id: string; collaborator_id: string; url: string; secret_ciphertext: string;
   consecutive_failures: number; agentName: string; funnelId: string | null;
 }
 
 /** Entrega com até 2 tentativas. Retorna o resultado final (nunca lança). */
-async function attempt(hook: HookRow, event: string, payload: Record<string, unknown>): Promise<{ ok: boolean; status: number; error?: string }> {
+export async function attempt(hook: HookRow, event: string, payload: Record<string, unknown>): Promise<{ ok: boolean; status: number; error?: string }> {
   const deliveryId = randomUUID();
   // "type" na raiz (Standard Webhooks). O mesmo texto é assinado e enviado: nunca reserializar depois de assinar.
   const body = JSON.stringify({ type: event, delivery_id: deliveryId, occurred_at: new Date().toISOString(), ...payload });
@@ -204,12 +204,12 @@ const lastSuccessWrite = new Map<string, number>();
 
 export const clearWebhookCache = (masterId?: string) => { if (masterId) cache.delete(masterId); else cache.clear(); };
 
-async function loadHooks(masterId: string): Promise<HookRow[]> {
+export async function loadHooks(masterId: string): Promise<HookRow[]> {
   const hit = cache.get(masterId);
   if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.hooks;
   const { data: hooks } = await db().from('agent_webhooks')
-    .select('id, master_id, collaborator_id, url, secret_ciphertext, consecutive_failures')
-    .eq('master_id', masterId).eq('enabled', true);
+    .select('id, master_id, collaborator_id, url, secret_ciphertext, consecutive_failures, enabled')
+    .eq('master_id', masterId);
   let rows: HookRow[] = [];
   if (hooks && hooks.length) {
     const { data: agents } = await db().from('collaborators')
@@ -233,8 +233,8 @@ async function logAudit(hook: HookRow, tool: string, status: 'ok' | 'error', err
   } catch { /* auditoria nunca derruba a entrega */ }
 }
 
-/** Atualiza o estado do webhook. Sucesso: no máx. 1x/min. Falha: contador + disjuntor (pausa na 5ª seguida). */
-async function record(hook: HookRow, res: { ok: boolean; status: number; error?: string }, leadId?: string) {
+/** Atualiza o estado do webhook. Sucesso: no máx. 1x/min. Falha: contador + disjuntor (pausa na 5ª seguida). Devolve true se pausou. */
+export async function record(hook: HookRow, res: { ok: boolean; status: number; error?: string }, leadId?: string): Promise<boolean> {
   try {
     const now = new Date().toISOString();
     if (res.ok) {
@@ -244,7 +244,7 @@ async function record(hook: HookRow, res: { ok: boolean; status: number; error?:
         hook.consecutive_failures = 0;
         await db().from('agent_webhooks').update({ consecutive_failures: 0, last_status: res.status, last_delivery_at: now, last_error: null }).eq('id', hook.id);
       }
-      return;
+      return false;
     }
     const { data: cur } = await db().from('agent_webhooks').select('consecutive_failures').eq('id', hook.id).maybeSingle();
     const failures = (cur?.consecutive_failures ?? hook.consecutive_failures) + 1;
@@ -256,52 +256,11 @@ async function record(hook: HookRow, res: { ok: boolean; status: number; error?:
     }).eq('id', hook.id);
     if (pause) clearWebhookCache(hook.master_id);
     await logAudit(hook, 'webhook.message.received', 'error', pause ? `Pausado após ${failures} falhas seguidas: ${res.error}` : res.error, leadId);
-  } catch { /* nunca derruba o webhook de entrada */ }
+    return pause;
+  } catch { return false; /* nunca derruba o webhook de entrada */ }
 }
 
-/* ───────────────────────────── API usada pelo webhook de entrada e pela tela ───────────────────────────── */
-
-const cleanText = (t: unknown) => String(t || '').replace(/^\[media:[^\]]*\]\s*/, '[mídia] ').replace(/^\[failed:[^\]]*\]\s*/, '').slice(0, 4000);
-
-/**
- * Avisa os agentes do funil do lead sobre a mensagem recebida. Chamar DEPOIS do insert bem-sucedido (não duplicado),
- * só para mensagem recebida, nova e fora de histórico/replay. Nunca lança.
- */
-export async function notifyAgents(p: { masterId?: string | null; leadId: string; activityId: string }): Promise<void> {
-  try {
-    if (!p.masterId || !SUPABASE_URL || !SERVICE_KEY) return;
-    const all = await loadHooks(p.masterId);
-    if (all.length === 0) return; // conta sem webhook: nada além do cache
-
-    const { data: lead } = await db().from('leads')
-      .select('id, code, name, stage, funnel_id, master_id, unread_count')
-      .eq('id', p.leadId).eq('master_id', p.masterId).maybeSingle();
-    if (!lead || !lead.funnel_id) return;
-    const targets = all.filter(h => h.funnelId === lead.funnel_id && h.master_id === lead.master_id);
-    if (targets.length === 0) return;
-
-    const { data: act } = await db().from('lead_activities')
-      .select('id, text, title, message_type, timestamp')
-      .eq('id', p.activityId).eq('lead_id', lead.id).maybeSingle();
-    if (!act || /enviad/i.test(act.title || '')) return;
-    const age = Date.now() - new Date(act.timestamp).getTime();
-    if (!(age < MAX_MESSAGE_AGE_MS)) return; // nunca empurra mensagem velha (replay, sincronização)
-
-    const { data: funnel } = await db().from('commercial_funnels').select('stages').eq('id', lead.funnel_id).eq('master_id', lead.master_id).maybeSingle();
-    const stageName = (Array.isArray(funnel?.stages) ? funnel!.stages : []).find((s: any) => s?.id === lead.stage)?.name || lead.stage;
-
-    await Promise.all(targets.map(async hook => {
-      const res = await attempt(hook, 'message.received', {
-        agent: { id: hook.collaborator_id, name: hook.agentName },
-        lead: { id: lead.id, code: lead.code, name: lead.name, stage: lead.stage, stage_name: stageName, unread_count: lead.unread_count ?? 0 },
-        message: { id: act.id, type: act.message_type || 'text', text: cleanText(act.text), received_at: act.timestamp },
-      });
-      await record(hook, res, lead.id);
-    }));
-  } catch (e) {
-    console.error('[agent-webhook] notifyAgents falhou:', e);
-  }
-}
+/* ───────────────────────────── API usada pela tela ───────────────────────────── */
 
 /** Botão "Testar" da tela: envia um ping (mesmo desativado) e registra o resultado. */
 export async function sendPing(masterId: string, collaboratorId: string): Promise<{ ok: boolean; status: number; error?: string }> {
@@ -310,7 +269,7 @@ export async function sendPing(masterId: string, collaboratorId: string): Promis
     .eq('master_id', masterId).eq('collaborator_id', collaboratorId).maybeSingle();
   if (!h) return { ok: false, status: 0, error: 'Webhook não cadastrado.' };
   const { data: a } = await db().from('collaborators').select('name, agent_funnel_id').eq('id', collaboratorId).eq('master_id', masterId).maybeSingle();
-  const hook: HookRow = { ...(h as any), agentName: a?.name || '', funnelId: a?.agent_funnel_id || null };
+  const hook: HookRow = { enabled: true, ...(h as any), agentName: a?.name || '', funnelId: a?.agent_funnel_id || null };
   const res = await attempt(hook, 'ping', { agent: { id: collaboratorId, name: hook.agentName } });
   await db().from('agent_webhooks').update({
     last_status: res.status || null, last_delivery_at: new Date().toISOString(), last_error: res.ok ? null : (res.error || null),

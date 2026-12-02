@@ -1,8 +1,9 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import mcpAdmin from './mcp-admin.js';
+import { tick } from './agent-queue.js';
 import {
   AgentError, audit, resolveAgentByKey, type AgentCtx,
-  listLeads, getLead, getConversation, updateLead, moveLeadStage, addNote, listTeam, createTask, getContract, sendWhatsAppText,
+  listLeads, getLead, getConversation, updateLead, moveLeadStage, addNote, listTeam, createTask, getContract, sendWhatsAppText, endTurn, handoffToHuman,
 } from './mcp-scope.js';
 
 /**
@@ -38,6 +39,11 @@ const TOOLS: ToolDef[] = [
       scopes: ctx.scopes,
       instructions: ctx.config.instructions || '',
       tips: 'Se você recebe avisos por webhook e perdeu algum (serviço fora do ar), recupere chamando list_leads com unread_only=true. Antes de responder, leia a conversa com get_conversation.',
+      rules: [
+        'Você atende um cliente por vez: o aviso por webhook chega quando é a vez dele. Responda (send_whatsapp_text) ou, se não houver o que responder, chame finish_turn. Sem isso em 2 minutos o cliente passa para a equipe.',
+        'Leads com atendimento "humano" ou "outro_agente" não são seus: não aja neles.',
+        'Se não conseguir conduzir (falta contexto, agendamento, análise, pedido fora do seu alcance), use handoff_to_human. NUNCA diga ao cliente que vai transferir ou chamar outra pessoa.',
+      ],
       limits: { max_messages_per_hour: Number(ctx.config.max_messages_per_hour) > 0 ? Number(ctx.config.max_messages_per_hour) : 30 },
     }),
   },
@@ -113,6 +119,19 @@ const TOOLS: ToolDef[] = [
     run: (ctx, a) => getContract(ctx, a.lead),
   },
   {
+    name: 'finish_turn',
+    description: 'Encerra a sua vez neste cliente quando não há o que responder, liberando o próximo da fila. Enviar uma mensagem já encerra a vez.',
+    inputSchema: obj({ lead: leadRef }, ['lead']),
+    run: (ctx, a) => endTurn(ctx, a.lead),
+  },
+  {
+    name: 'handoff_to_human',
+    description: 'Passa o cliente para a equipe: cria uma tarefa para o responsável e você para de agir neste lead. Use quando não conseguir conduzir. NUNCA diga ao cliente que vai transferir ou chamar alguém. kind: agendamento, analise ou atendimento. summary: o que a equipe precisa fazer e o contexto.',
+    scope: 'tasks:write',
+    inputSchema: obj({ lead: leadRef, kind: { type: 'string', enum: ['agendamento', 'analise', 'atendimento'] }, summary: { type: 'string' }, due_date: { type: 'string', description: 'AAAA-MM-DD' } }, ['lead', 'summary']),
+    run: (ctx, a) => handoffToHuman(ctx, a.lead, { kind: a.kind, summary: a.summary, dueDate: a.due_date }),
+  },
+  {
     name: 'send_whatsapp_text',
     description: 'Envia uma mensagem de texto REAL pelo WhatsApp do seu funil para o lead. Só para leads que já têm conversa. Confira a conversa antes de responder.',
     scope: 'whatsapp:send',
@@ -186,6 +205,12 @@ async function handleMessage(ctx: AgentCtx, msg: any): Promise<Json | null> {
 
 export default async function mcp(req: VercelRequest, res: VercelResponse) {
   if (String(req.query.action || '') === 'admin') return mcpAdmin(req, res);
+  if (String(req.query.action || '') === 'tick') {
+    // Chamado pelo pg_cron quando há item pendente/preso na fila (mesmo segredo do replay)
+    const secret = (process.env.CRON_SECRET || '').trim();
+    if (!secret || String(req.headers.authorization || '') !== `Bearer ${secret}`) return send(res, 404, { error: 'Not found' });
+    return send(res, 200, await tick());
+  }
 
   if (req.method === 'GET' || req.method === 'DELETE') return send(res, 405, undefined, { Allow: 'POST' });
   if (req.method !== 'POST') return send(res, 405, undefined, { Allow: 'POST' });

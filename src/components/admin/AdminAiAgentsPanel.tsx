@@ -1,5 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Bot, KeyRound, Copy, Plus, X, ChevronDown, ChevronRight, ShieldCheck, Activity, Trash2, Webhook } from 'lucide-react';
+import { AgentGuide } from './aiAgents/AgentGuide';
+import { AgentWizard } from './aiAgents/AgentWizard';
+import { AgentOperation } from './aiAgents/AgentOperation';
+import { Bot, KeyRound, Copy, Plus, ChevronDown, ChevronRight, ShieldCheck, Activity, Trash2, Webhook } from 'lucide-react';
 import { toast } from 'sonner';
 import { Select, Checkbox, Switch } from '../ui';
 import { useAdminState } from '../../context/AdminStateContext';
@@ -15,6 +18,15 @@ import { agentService, SCOPE_LABELS, type AiAgent, type AgentArea, type AiProvid
 const AREA_LABEL: Record<AgentArea, string> = { comercial: 'Comercial', pos_venda: 'Pós-venda' };
 const PROVIDER_LABEL: Record<AiProvider, string> = { anthropic: 'Anthropic (Claude)', openai: 'OpenAI', google: 'Google (Gemini)' };
 const DEFAULT_SCOPES = ['leads:read', 'leads:write', 'activities:write', 'tasks:write', 'whatsapp:read'];
+
+/** Histórico em frases, para quem não é técnico. */
+const ACTIONS: Record<string, string> = {
+  whoami: 'Consultou as próprias regras', list_leads: 'Olhou a lista de clientes', get_lead: 'Abriu a ficha', get_conversation: 'Leu a conversa',
+  update_lead: 'Preencheu a ficha', move_lead_stage: 'Moveu de etapa', add_note: 'Registrou uma anotação', list_team: 'Consultou a equipe',
+  create_task: 'Criou uma tarefa', get_contract: 'Consultou o contrato', send_whatsapp_text: 'Respondeu no WhatsApp', finish_turn: 'Encerrou a vez',
+  handoff_to_human: 'Pediu ajuda da equipe', 'webhook.message.received': 'Aviso de mensagem', 'webhook.ping': 'Teste de aviso',
+};
+const auditPhrase = (i: AgentAuditItem) => `${ACTIONS[i.tool] || i.tool}${i.lead_name ? ` · ${i.lead_name}` : ''}`;
 
 const card: React.CSSProperties = { background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 14, padding: 16 };
 const input: React.CSSProperties = {
@@ -39,9 +51,8 @@ export const AdminAiAgentsPanel: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [resuming, setResuming] = useState<AiAgent | null>(null);
   const [creating, setCreating] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState({ name: '', area: 'comercial' as AgentArea, funnelId: '', instructions: '', maxMessagesPerHour: 30 });
   const [revealedKey, setRevealedKey] = useState<string | null>(null);
   const [revealedWebhookSecret, setRevealedWebhookSecret] = useState<string | null>(null);
 
@@ -71,23 +82,6 @@ export const AdminAiAgentsPanel: React.FC = () => {
     return v ? `${f.name} · ${v}` : f.name;
   }, [funnels, venueName]);
 
-  const createAgent = async () => {
-    if (!form.name.trim() || !form.funnelId) { toast.warning('Informe nome e funil.'); return; }
-    setBusy(true);
-    try {
-      const r = await agentService.create({ ...form, name: form.name.trim() });
-      toast.success('Agente criado.');
-      setCreating(false);
-      setForm({ name: '', area: 'comercial', funnelId: '', instructions: '', maxMessagesPerHour: 30 });
-      await reload();
-      setOpenId(r.id);
-    } catch (e: any) {
-      toast.error(e.message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
@@ -97,47 +91,12 @@ export const AdminAiAgentsPanel: React.FC = () => {
           </h2>
           <p style={{ ...muted, margin: '2px 0 0' }}>Colaboradores de IA com 1 funil e permissões próprias. Conectam por MCP com uma chave do F5.</p>
         </div>
-        <button type="button" className="adm-btn-primary" style={btnPrimary} onClick={() => setCreating(v => !v)}>
-          {creating ? <X size={14} /> : <Plus size={14} />} {creating ? 'Cancelar' : 'Novo agente de IA'}
+        <button type="button" className="adm-btn-primary" style={btnPrimary} onClick={() => setCreating(true)}>
+          <Plus size={14} /> Novo agente de IA
         </button>
       </div>
 
-      {creating && (
-        <div style={{ ...card, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
-          <div>
-            <span style={label}>Nome</span>
-            <input style={input} value={form.name} maxLength={80} placeholder="Ex.: Atendente Ana (IA)" onChange={e => setForm(f => ({ ...f, name: e.target.value }))} />
-          </div>
-          <div>
-            <span style={label}>Área (só uma)</span>
-            <Select value={form.area} style={input} onChange={e => setForm(f => ({ ...f, area: e.target.value as AgentArea, funnelId: '' }))}>
-              <option value="comercial">Comercial</option>
-              <option value="pos_venda">Pós-venda</option>
-            </Select>
-          </div>
-          <div>
-            <span style={label}>Funil (exatamente 1)</span>
-            <Select value={form.funnelId} placeholder="Escolha o funil" style={input} onChange={e => setForm(f => ({ ...f, funnelId: e.target.value }))}>
-              {funnelsFor(form.area).map(f => <option key={f.id} value={f.id}>{funnelLabel(f.id)}</option>)}
-            </Select>
-          </div>
-          <div>
-            <span style={label}>Máx. mensagens WhatsApp por hora</span>
-            <input style={input} type="number" min={1} max={500} value={form.maxMessagesPerHour} onChange={e => setForm(f => ({ ...f, maxMessagesPerHour: Number(e.target.value) }))} />
-          </div>
-          <div style={{ gridColumn: '1 / -1' }}>
-            <span style={label}>Instruções da empresa para o agente</span>
-            <textarea style={{ ...input, minHeight: 80, resize: 'vertical' }} maxLength={8000} value={form.instructions}
-              placeholder="Tom de voz, o que pode prometer, quando passar para um humano..."
-              onChange={e => setForm(f => ({ ...f, instructions: e.target.value }))} />
-          </div>
-          <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'flex-end' }}>
-            <button type="button" className="adm-btn-primary" style={btnPrimary} disabled={busy} onClick={createAgent}>
-              <Bot size={14} /> Criar agente
-            </button>
-          </div>
-        </div>
-      )}
+      {(creating || resuming) && <AgentWizard resume={resuming} onClose={() => { setCreating(false); setResuming(null); void reload(); }} onDone={reload} />}
 
       {loadError && (
         <div style={{ ...card, borderColor: '#EF4444', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
@@ -149,7 +108,7 @@ export const AdminAiAgentsPanel: React.FC = () => {
       {loading ? (
         <p style={muted}>Carregando agentes...</p>
       ) : agents.length === 0 ? (
-        !creating && !loadError && <p style={muted}>Nenhum agente de IA ainda.</p>
+        !loadError && <p style={muted}>Nenhum agente de IA ainda. Clique em "Novo agente de IA" para configurar passo a passo.</p>
       ) : (
         agents.map(a => (
           <AgentCard
@@ -161,6 +120,7 @@ export const AdminAiAgentsPanel: React.FC = () => {
             funnelLabel={funnelLabel}
             onChanged={reload}
             onKeyCreated={setRevealedKey}
+            onResume={() => setResuming(a)}
             onWebhookSecret={setRevealedWebhookSecret}
           />
         ))
@@ -180,14 +140,16 @@ const AgentCard: React.FC<{
   funnelLabel: (id?: string | null) => string;
   onChanged: () => Promise<void>;
   onKeyCreated: (key: string) => void;
+  onResume: () => void;
   onWebhookSecret: (secret: string) => void;
-}> = ({ agent, open, onToggle, funnelOptions, funnelLabel, onChanged, onKeyCreated, onWebhookSecret }) => {
+}> = ({ agent, open, onToggle, funnelOptions, funnelLabel, onChanged, onKeyCreated, onWebhookSecret, onResume }) => {
   const [edit, setEdit] = useState({ funnelId: agent.agent_funnel_id || '', instructions: agent.agent_config.instructions || '', max: agent.agent_config.max_messages_per_hour || 30 });
   const [scopes, setScopes] = useState<string[]>(DEFAULT_SCOPES);
   const [keyName, setKeyName] = useState('');
   const [cred, setCred] = useState({ provider: 'anthropic' as AiProvider, model: '', apiKey: '' });
   const [audit, setAudit] = useState<AgentAuditItem[] | null>(null);
   const [hookUrl, setHookUrl] = useState(agent.webhook?.url || '');
+  const [editingKey, setEditingKey] = useState<{ id: string; scopes: string[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const activeKeys = useMemo(() => agent.keys.filter(k => !k.revoked_at), [agent.keys]);
 
@@ -210,7 +172,8 @@ const AgentCard: React.FC<{
           <div style={muted}>{funnelLabel(agent.agent_funnel_id)} · {activeKeys.length} chave(s) ativa(s)</div>
         </div>
         <div onClick={e => e.stopPropagation()} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span style={muted}>{agent.active ? 'Ativo' : 'Pausado'}</span>
+          {agent.agent_config.setup_pending && !agent.active && <button type="button" className="adm-btn-primary" style={btnPrimary} onClick={onResume}>Continuar configuração</button>}
+          <span style={muted}>{agent.active ? 'Ativo' : agent.agent_config.setup_pending ? 'Em configuração' : 'Pausado'}</span>
           <Switch checked={agent.active} disabled={busy} onChange={e => run(() => agentService.update({ agentId: agent.id, active: e.target.checked }))} />
         </div>
       </div>
@@ -241,6 +204,10 @@ const AgentCard: React.FC<{
             </div>
           </section>
 
+          <AgentOperation agentId={agent.id} />
+
+          <AgentGuide name={agent.name} area={agent.role} funnel={funnelLabel(agent.agent_funnel_id)} instructions={agent.agent_config.instructions} />
+
           {/* Chaves do F5 */}
           <section>
             <div style={{ fontWeight: 800, fontSize: '0.8rem', color: 'var(--adm-text-title)', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
@@ -248,7 +215,9 @@ const AgentCard: React.FC<{
             </div>
             {agent.keys.length === 0 && <p style={muted}>Nenhuma chave gerada.</p>}
             {agent.keys.map(k => (
-              <div key={k.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0', borderBottom: '1px solid var(--adm-border)', opacity: k.revoked_at ? 0.5 : 1 }}>
+              <React.Fragment key={k.id}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0', borderBottom: '1px solid var(--adm-border)', opacity: k.revoked_at ? 0.5 : 1 }}>
+                {!k.revoked_at && <button type="button" style={btn} onClick={() => setEditingKey(editingKey?.id === k.id ? null : { id: k.id, scopes: k.scopes })}>Permissões</button>}
                 <code style={{ fontSize: '0.76rem' }}>{k.key_prefix}...</code>
                 <span style={{ ...muted, flex: 1 }}>{k.name} · último uso: {fmt(k.last_used_at)} · {k.scopes.length} permissões</span>
                 {k.revoked_at ? <span style={muted}>Revogada</span> : (
@@ -257,6 +226,19 @@ const AgentCard: React.FC<{
                   </button>
                 )}
               </div>
+              {editingKey?.id === k.id && (
+                <div style={{ padding: '8px 0', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 6 }}>
+                  {Object.entries(SCOPE_LABELS).map(([s, l]) => (
+                    <Checkbox key={s} size={14} checked={editingKey.scopes.includes(s)} label={<span style={{ fontSize: '0.76rem' }}>{l}</span>}
+                      onChange={e => setEditingKey({ id: k.id, scopes: e.target.checked ? [...editingKey.scopes, s] : editingKey.scopes.filter(x => x !== s) })} />
+                  ))}
+                  <div style={{ gridColumn: '1 / -1' }}>
+                    <button type="button" className="adm-btn-primary" style={btnPrimary} disabled={busy || editingKey.scopes.length === 0}
+                      onClick={() => run(async () => { await agentService.updateKeyScopes(k.id, editingKey.scopes); setEditingKey(null); }, 'Permissões atualizadas. A chave continua a mesma.')}>Salvar permissões</button>
+                  </div>
+                </div>
+              )}
+              </React.Fragment>
             ))}
             <div style={{ marginTop: 10, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 6 }}>
               {Object.entries(SCOPE_LABELS).map(([s, l]) => (
@@ -369,7 +351,7 @@ const AgentCard: React.FC<{
                 {audit.length === 0 && <p style={muted}>Sem atividade.</p>}
                 {audit.map((i, idx) => (
                   <div key={idx} style={{ ...muted, padding: '4px 0', borderBottom: '1px solid var(--adm-border)' }}>
-                    {fmt(i.created_at)} · <strong>{i.tool}</strong> · {i.result_status === 'ok' ? 'ok' : `${i.result_status}: ${i.error || ''}`}
+                    {fmt(i.created_at)} · <strong>{auditPhrase(i)}</strong>{i.result_status === 'ok' ? '' : ` · não conseguiu: ${i.error || i.result_status}`}
                   </div>
                 ))}
               </div>

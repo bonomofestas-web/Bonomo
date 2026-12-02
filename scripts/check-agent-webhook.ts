@@ -76,7 +76,8 @@ async function main() {
   const { data: agent } = await db.from('collaborators').select('id').eq('id', AG_COM).eq('is_agent', true).maybeSingle();
   if (!agent) { console.error('Dados de teste ausentes. Rode antes: npx tsx scripts/check-agent-isolation.ts'); process.exit(1); }
 
-  const { notifyAgents, validateWebhookUrl, sendPing, clearWebhookCache, generateWebhookSecret } = await import('../api/_handlers/agent-webhook.ts');
+  const { validateWebhookUrl, sendPing, clearWebhookCache, generateWebhookSecret } = await import('../api/_handlers/agent-webhook.ts');
+  const { notifyAgents } = await import('../api/_handlers/agent-queue.ts');
   const { encryptSecret } = await import('../api/_handlers/agent-crypto.ts');
 
   await new Promise<void>(r => server.listen(0, '127.0.0.1', r));
@@ -84,7 +85,13 @@ async function main() {
   const url = `http://127.0.0.1:${port}/hook`;
   const createdActs: string[] = [];
   const act = async (...a: Parameters<typeof newActivity>) => { const id = await newActivity(...a); createdActs.push(id); return id; };
+  // A fila é uma conversa por vez: cada cenário começa com fila e posse zeradas
+  const clearOps = async () => {
+    await db.from('agent_queue').delete().in('lead_id', [L_A1, L_B1, L_C1]);
+    await db.from('agent_lead_state').delete().in('lead_id', [L_A1, L_B1, L_C1]);
+  };
   const reset = async (patch: Record<string, unknown> = {}) => {
+    await clearOps();
     await db.from('agent_webhooks').update({ enabled: true, consecutive_failures: 0, last_error: null, url, ...patch }).eq('collaborator_id', AG_COM);
     clearWebhookCache(); hits = []; mode = '200';
   };
@@ -154,6 +161,7 @@ async function main() {
   // ── O que NÃO deve disparar
   await notifyAgents({ masterId: MASTER, leadId: L_A1, activityId: await act(L_A1, { title: 'Mensagem enviada via WhatsApp (Celular/Web)' }) });
   check('mensagem ENVIADA (celular/agente) → 0 chamadas', hits.length === 0, String(hits.length));
+  await db.from('lead_activities').delete().eq('id', createdActs[createdActs.length - 1]); // senão o lead passa a ter histórico humano
   await notifyAgents({ masterId: MASTER, leadId: L_A1, activityId: await act(L_A1, { minutesAgo: 30 }) });
   check('mensagem antiga (30 min, replay/histórico) → 0 chamadas', hits.length === 0, String(hits.length));
   await db.from('collaborators').update({ active: false }).eq('id', AG_COM); clearWebhookCache();
@@ -196,7 +204,7 @@ async function main() {
   check('redirecionamento (302) NÃO é seguido nem repetido', hits.length === 1 && hits[0].path === '/hook', JSON.stringify(hits.map(x => x.path)));
 
   await reset(); mode = '500';
-  for (let i = 0; i < 5; i++) await notifyAgents({ masterId: MASTER, leadId: L_A1, activityId: await act(L_A1) });
+  for (let i = 0; i < 5; i++) { await clearOps(); clearWebhookCache(); await notifyAgents({ masterId: MASTER, leadId: L_A1, activityId: await act(L_A1) }); }
   ({ data: w } = await db.from('agent_webhooks').select('consecutive_failures, enabled').eq('collaborator_id', AG_COM).single());
   check('disjuntor: pausa na 5ª falha seguida', w?.enabled === false && (w?.consecutive_failures ?? 0) >= 5, JSON.stringify(w));
   hits = [];
@@ -214,6 +222,10 @@ async function main() {
 
   // ── Limpeza
   await db.from('agent_webhooks').delete().eq('collaborator_id', AG_COM);
+  await clearOps();
+  const { data: tks } = await db.from('admin_tasks').select('id').eq('created_by_id', AG_COM).in('lead_id', [L_A1]);
+  if (tks?.length) { await db.from('notifications').delete().in('entity_id', tks.map(t => t.id)); await db.from('admin_tasks').delete().in('id', tks.map(t => t.id)); }
+  await db.from('lead_activities').delete().eq('lead_id', L_A1).eq('title', 'Agente passou para a equipe');
   if (createdActs.length) await db.from('lead_activities').delete().in('id', createdActs);
   server.close();
   console.log(failures ? `\n${failures} falha(s).` : '\nWebhook OK.');

@@ -1,4 +1,5 @@
 import { AdminMyGoalsView } from './AdminMyGoalsView';
+import { AgentReturnPrompt } from './aiAgents/AgentStatus';
 import { accessSectorsOf, canAccessFinance } from '../../utils/accessPermissions';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useAdminState } from '../../context/AdminStateContext';
@@ -1737,7 +1738,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       `}</style>
     </div>
     {isPlatformAdmin && <PlatformTestsBar onBack={() => setPlatformMode('console')} />}
-    <FloatingChatDock autoHide={['whatsapp', 'crm', 'post-sale-crm', 'opentask'].includes(String(activeTab))} />
+    <AgentReturnPrompt />
+      <FloatingChatDock autoHide={['whatsapp', 'crm', 'post-sale-crm', 'opentask'].includes(String(activeTab))} />
     </>
   );
 };

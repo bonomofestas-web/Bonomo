@@ -1,4 +1,5 @@
 import { DateField, Select, Checkbox } from '../ui';
+import { AgentResponsibleField } from './aiAgents/AgentStatus';
 import { getAppointmentTheme } from '../../utils/appointmentTheme';
 import { usePresenceContext } from '../../hooks/usePresence';
 import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
@@ -4174,6 +4175,9 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                   )}
                 </div>
               </div>
+
+              {/* Agente de IA (abaixo do SDR): acinzentado quando um humano está no comando */}
+              <AgentResponsibleField leadId={lead.id} funnelId={(lead as any).funnelId} readOnly={readOnly} rowStyle={cardRowStyle} labelStyle={cardLabelStyle} valueStyle={cardValueStyle} />
 
               {/* 2. Closer (Responsável Fechamento) */}
               {!isPostSale && (

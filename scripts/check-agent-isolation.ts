@@ -99,6 +99,9 @@ const check = (label: string, ok: boolean, info = '') => {
 
 async function main() {
   await seed();
+  await db.from('agent_queue').delete().in('lead_id', [L_A1, L_A2, L_B1, L_C1]);
+  await db.from('agent_lead_state').delete().in('lead_id', [L_A1, L_A2, L_B1, L_C1]);
+  await db.from('collaborators').update({ active: true }).eq('id', AG_COM);
   // Lead de OUTRO Master (qualquer um) para tentar vazar
   const { data: foreign } = await db.from('leads').select('id, code').neq('master_id', MASTER).limit(1).maybeSingle();
 
@@ -149,6 +152,7 @@ async function main() {
   const leadTools: Array<[string, any]> = [
     ['get_lead', {}], ['get_conversation', {}], ['update_lead', { fields: { name: 'HACK' } }], ['move_lead_stage', { stage_id: 'novo' }],
     ['add_note', { text: 'HACK' }], ['create_task', { title: 'HACK' }], ['send_whatsapp_text', { text: 'HACK' }],
+    ['finish_turn', {}], ['handoff_to_human', { summary: 'HACK' }],
   ];
   for (const [label, ref] of targets) {
     for (const [tool, extra] of leadTools) {

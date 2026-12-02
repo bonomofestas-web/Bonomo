@@ -25,7 +25,8 @@ export interface AiAgent {
   role: AgentArea;
   active: boolean;
   agent_funnel_id: string | null;
-  agent_config: { instructions?: string; max_messages_per_hour?: number };
+  agent_config: { instructions?: string; max_messages_per_hour?: number; setup_pending?: boolean; mode?: 'external' | 'internal' };
+  avatar_url?: string | null;
   created_at: string;
   keys: AgentApiKey[];
   aiCredential: { id: string; provider: AiProvider; model: string | null; key_last4: string; created_at: string } | null;
@@ -42,7 +43,12 @@ export interface AgentWebhook {
   last_error: string | null;
 }
 
-export interface AgentAuditItem { tool: string; result_status: string; error: string | null; lead_id: string | null; created_at: string }
+export interface AgentOperationData {
+  queue: Array<{ lead_id: string; lead_name: string; status: 'queued' | 'active'; first_message_at: string; started_at: string | null }>;
+  leads: Array<{ lead_id: string; lead_name: string; owner: 'bot' | 'human'; state: string; reason: string | null; since: string }>;
+}
+
+export interface AgentAuditItem { tool: string; result_status: string; error: string | null; lead_id: string | null; created_at: string; lead_name?: string | null }
 
 async function call<T>(op: string, payload: Record<string, unknown> = {}): Promise<T> {
   const { data } = await supabase.auth.getSession();
@@ -69,7 +75,9 @@ export const SCOPE_LABELS: Record<string, string> = {
 
 export const agentService = {
   list: () => call<{ scopes: string[]; agents: AiAgent[] }>('list'),
-  create: (p: { name: string; area: AgentArea; funnelId: string; instructions?: string; maxMessagesPerHour?: number }) =>
+  operation: (agentId: string) => call<AgentOperationData>('operation', { agentId }),
+  updateKeyScopes: (keyId: string, scopes: string[]) => call<{ ok: true }>('update_key_scopes', { keyId, scopes }),
+  create: (p: { name: string; area: AgentArea; funnelId: string; instructions?: string; maxMessagesPerHour?: number; mode?: 'external' | 'internal'; active?: boolean; avatarUrl?: string }) =>
     call<{ id: string }>('create_agent', p),
   update: (p: { agentId: string; name?: string; funnelId?: string; instructions?: string; maxMessagesPerHour?: number; active?: boolean }) =>
     call<{ ok: true }>('update_agent', p),

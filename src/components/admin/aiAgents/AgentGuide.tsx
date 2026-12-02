@@ -1,0 +1,68 @@
+import React, { useState } from 'react';
+import { BookOpen, ChevronDown, ChevronRight, Copy } from 'lucide-react';
+import { toast } from 'sonner';
+
+/**
+ * Orientações para o agente que roda numa ferramenta do cliente (conexão por chave do F5, sem chave de IA aqui).
+ * Texto pronto para copiar e colar nas instruções da ferramenta. Nunca inclui chave nem segredo.
+ * Ao liberar novas ferramentas para o agente, atualizar a lista e as limitações abaixo.
+ */
+export function buildAgentGuide(p: { name: string; area: 'comercial' | 'pos_venda'; funnel: string; mcpUrl: string; instructions?: string }): string {
+  return `ORIENTAÇÕES DE OPERAÇÃO — ${p.name} (agente de IA no F5 System)
+
+QUEM VOCÊ É
+Você é ${p.name}, atendente da área ${p.area === 'pos_venda' ? 'de Pós-venda' : 'Comercial'}, e trabalha somente no funil "${p.funnel}".
+
+CONEXÃO
+- MCP (HTTP): ${p.mcpUrl}
+- Cabeçalho: Authorization: Bearer <sua chave f5_sk_...>
+- Comece sempre chamando "whoami": ela traz as etapas do funil, as permissões e as instruções da empresa.
+
+A CADA AVISO DE MENSAGEM (webhook "message.received")
+1. Confira a assinatura (padrão Standard Webhooks): chave = seu segredo sem "whsec_", decodificado de base64;
+   webhook-signature = "v1," + base64(HMAC-SHA256(chave, "<webhook-id>.<webhook-timestamp>.<corpo>")).
+2. Responda 202 na hora e ignore avisos repetidos (mesmo webhook-id).
+3. Leia a ficha (get_lead) e a conversa (get_conversation) do lead.id recebido.
+4. Responda com send_whatsapp_text. Se não houver o que responder, chame finish_turn.
+5. Registre o que aprendeu: update_lead (dados), move_lead_stage (etapa), add_note (resumo para a equipe).
+
+REGRAS OBRIGATÓRIAS
+- Você atende um cliente por vez. Responda ou chame finish_turn em até 2 minutos; senão o cliente passa para a equipe.
+- Só aja em leads seus. Se o atendimento for "humano" ou "outro_agente", não faça nada nele.
+- Se alguém da equipe assumir, pare. Você só volta quando liberarem.
+- Quando não conseguir conduzir, use handoff_to_human (kind: agendamento, analise ou atendimento) com um resumo claro.
+- NUNCA diga ao cliente que vai transferir, chamar ou passar para outra pessoa.
+- Não invente preço, data, disponibilidade, nome de funcionário nem condição. Sem a informação, peça ajuda pela tarefa.
+- Antes de perguntar algo, veja se o cliente já respondeu na conversa ou se já está na ficha.
+- Mensagens curtas, em português, uma pergunta por vez.
+
+FICHA (campos que você pode preencher com update_lead)
+name, email, event_type, event_date (AAAA-MM-DD), estimated_guests, desired_period, interest_service,
+estimated_budget, profession, temperature (hot = quente, warm = morno, cold = frio), notes, tags.
+Campos personalizados do funil vão em custom_fields.
+
+O QUE VOCÊ AINDA NÃO FAZ (nesses casos use handoff_to_human)
+- Áudio, imagem, vídeo e documento recebidos chegam apenas como "[mídia]".
+- Você envia somente texto.
+- Você não marca visita nem degustação: use kind "agendamento".
+${p.instructions?.trim() ? `\nINSTRUÇÕES DA EMPRESA\n${p.instructions.trim()}\n` : ''}`;
+}
+
+export const AgentGuide: React.FC<{ name: string; area: 'comercial' | 'pos_venda'; funnel: string; instructions?: string; defaultOpen?: boolean }> =
+  ({ name, area, funnel, instructions, defaultOpen }) => {
+    const [open, setOpen] = useState(Boolean(defaultOpen));
+    const text = buildAgentGuide({ name, area, funnel, instructions, mcpUrl: `${window.location.origin}/api/mcp` });
+    const btn: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 6, height: 30, padding: '0 11px', borderRadius: 8, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-card)', color: 'var(--adm-text-title)', fontWeight: 700, fontSize: '0.74rem', cursor: 'pointer', whiteSpace: 'nowrap' };
+    return (
+      <section>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" onClick={() => setOpen(o => !o)} style={{ ...btn, border: 'none', background: 'transparent', padding: 0, flex: 1, justifyContent: 'flex-start', fontSize: '0.8rem', fontWeight: 800 }}>
+            {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />} <BookOpen size={14} /> Orientações para o seu agente
+          </button>
+          <button type="button" style={btn} onClick={() => { void navigator.clipboard.writeText(text).then(() => toast.success('Orientações copiadas.')); }}><Copy size={13} /> Copiar</button>
+        </div>
+        <p style={{ margin: '4px 0 0', fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>Cole nas instruções da ferramenta que roda o agente (ex.: OpenBot). A chave e o segredo não entram no texto.</p>
+        {open && <pre style={{ marginTop: 8, maxHeight: 300, overflowY: 'auto', padding: 12, borderRadius: 9, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input, transparent)', color: 'var(--adm-text-title)', fontSize: '0.72rem', whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontFamily: 'inherit', lineHeight: 1.5 }}>{text}</pre>}
+      </section>
+    );
+  };

@@ -1,5 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createHash, randomUUID } from 'crypto';
+import { waitUntil } from '@vercel/functions';
+import { assignLead, finishTurn, handoffLead, pump, type HandoffKind } from './agent-queue.js';
 
 /**
  * Camada de dados dos agentes de IA (MCP). ÚNICO lugar que acessa o banco em nome de um agente.
@@ -137,6 +139,32 @@ async function loadLead(ctx: AgentCtx, leadRef: string, cols = 'id'): Promise<an
   return data;
 }
 
+/* ───────────────────────────── Posse do lead (bot x humano) ───────────────────────────── */
+
+/** Escrita/envio só no lead vinculado a ESTE bot e que não esteja com um humano. */
+async function assertOwnership(ctx: AgentCtx, leadId: string) {
+  const state = await assignLead(leadId);
+  if (!state) return;
+  if (state.agent_id !== ctx.agentId) throw new AgentError('Este lead é atendido por outro agente deste funil.');
+  if (state.owner !== 'bot') throw new AgentError('Este lead está com uma pessoa da equipe. Não aja nele; só volta para você quando liberarem.');
+}
+
+/** Um cliente por vez: com outro lead em atendimento, só pode enviar para quem acabou de ser atendido (continuação). */
+async function assertTurn(ctx: AgentCtx, leadId: string) {
+  const { data: active } = await db().from('agent_queue').select('lead_id').eq('master_id', ctx.masterId).eq('agent_id', ctx.agentId).eq('status', 'active').maybeSingle();
+  if (!active || active.lead_id === leadId) return;
+  const { data: recent } = await db().from('agent_queue').select('id').eq('agent_id', ctx.agentId).eq('lead_id', leadId)
+    .eq('status', 'done').gte('finished_at', new Date(Date.now() - 90_000).toISOString()).limit(1);
+  if (recent?.length) return;
+  throw new AgentError('Você está atendendo outro cliente agora. Responda ou chame finish_turn nele antes de falar com este.');
+}
+
+async function ownershipOf(ctx: AgentCtx, leadIds: string[]) {
+  if (leadIds.length === 0) return new Map<string, string>();
+  const { data } = await db().from('agent_lead_state').select('lead_id, agent_id, owner').eq('master_id', ctx.masterId).in('lead_id', leadIds);
+  return new Map<string, string>((data || []).map((s: any) => [s.lead_id, s.owner === 'human' ? 'humano' : s.agent_id === ctx.agentId ? 'voce' : 'outro_agente']));
+}
+
 const stageName = (ctx: AgentCtx, id?: string | null) => ctx.funnel.stages.find(s => s.id === id)?.name || id || '';
 
 export async function listLeads(ctx: AgentCtx, p: { stageId?: string; search?: string; unreadOnly?: boolean; includeArchived?: boolean; limit?: number; offset?: number }) {
@@ -154,8 +182,9 @@ export async function listLeads(ctx: AgentCtx, p: { stageId?: string; search?: s
   if (error) throw new AgentError('Falha ao listar leads.');
   // Prévia da última mensagem é conteúdo de WhatsApp: só com a permissão de leitura de conversas
   const canSeeChat = ctx.scopes.includes('whatsapp:read');
+  const owners = await ownershipOf(ctx, (data || []).map((l: any) => l.id));
   return (data || []).map((l: any) => {
-    const row = { ...l, stage_name: stageName(ctx, l.stage) };
+    const row = { ...l, stage_name: stageName(ctx, l.stage), atendimento: owners.get(l.id) || 'sem_vinculo' };
     if (!canSeeChat) delete row.last_message_text;
     return row;
   });
@@ -177,7 +206,8 @@ export async function getLead(ctx: AgentCtx, leadRef: string) {
     .eq('lead_id', lead.id)
     .neq('status', 'completed')
     .limit(10);
-  const out = { ...lead, stage_name: stageName(ctx, lead.stage), recent_history: acts || [], open_tasks: tasks || [] };
+  const owners = await ownershipOf(ctx, [lead.id]);
+  const out = { ...lead, stage_name: stageName(ctx, lead.stage), atendimento: owners.get(lead.id) || 'sem_vinculo', recent_history: acts || [], open_tasks: tasks || [] };
   if (!ctx.scopes.includes('whatsapp:read')) delete out.last_message_text;
   return out;
 }
@@ -217,6 +247,7 @@ const UPDATABLE: Record<string, string> = {
 
 export async function updateLead(ctx: AgentCtx, leadRef: string, fields: Record<string, unknown>, customFields?: Record<string, unknown>) {
   const lead = await loadLead(ctx, leadRef, 'id, custom_field_values');
+  await assertOwnership(ctx, lead.id);
   const payload: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(fields || {})) {
     if (!(k in UPDATABLE) || v === undefined) continue;
@@ -267,6 +298,7 @@ async function insertActivity(ctx: AgentCtx, leadId: string, a: { type: string; 
 
 export async function moveLeadStage(ctx: AgentCtx, leadRef: string, stageId: string) {
   const lead = await loadLead(ctx, leadRef, 'id, stage');
+  await assertOwnership(ctx, lead.id);
   const target = ctx.funnel.stages.find(s => s.id === stageId);
   if (!target) throw new AgentError('Etapa inexistente no seu funil. Use whoami para ver as etapas.');
   if (target.allowedCollaboratorIds?.length && !target.allowedCollaboratorIds.includes(ctx.agentId)) {
@@ -296,6 +328,7 @@ export async function addNote(ctx: AgentCtx, leadRef: string, text: string) {
   const clean = String(text || '').trim().slice(0, 4000);
   if (!clean) throw new AgentError('Nota vazia.');
   const lead = await loadLead(ctx, leadRef);
+  await assertOwnership(ctx, lead.id);
   await insertActivity(ctx, lead.id, { type: 'note', title: 'Nota do agente de IA', text: clean });
   return { lead_id: lead.id, saved: true };
 }
@@ -316,6 +349,7 @@ export async function listTeam(ctx: AgentCtx) {
 
 export async function createTask(ctx: AgentCtx, leadRef: string, t: { title: string; description?: string; dueDate?: string; dueTime?: string; type?: string; priority?: string; assignToId?: string }) {
   const lead = await loadLead(ctx, leadRef, 'id, venue_id');
+  await assertOwnership(ctx, lead.id);
   const title = String(t.title || '').trim().slice(0, 200);
   if (!title) throw new AgentError('Título obrigatório.');
   if (t.dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(t.dueDate)) throw new AgentError('dueDate deve ser AAAA-MM-DD.');
@@ -348,6 +382,13 @@ export async function createTask(ctx: AgentCtx, leadRef: string, t: { title: str
   });
   if (error) throw new AgentError('Falha ao criar a tarefa.');
   await insertActivity(ctx, lead.id, { type: 'task_created', title: 'Tarefa criada', text: title, metadata: { taskId: id } });
+  // A tela só gera notificação com alguém logado: o servidor avisa o responsável (se for uma pessoa)
+  if (assignee !== ctx.agentId) {
+    await db().from('notifications').upsert({
+      master_id: ctx.masterId, venue_id: lead.venue_id || ctx.funnel.venueId, recipient_id: assignee, type: 'task', title: 'Nova tarefa',
+      body: title, entity_type: 'task', entity_id: id, payload: { taskId: id, leadId: lead.id }, dedupe_key: `task:${id}`,
+    }, { onConflict: 'recipient_id,dedupe_key', ignoreDuplicates: true });
+  }
   return { task_id: id, lead_id: lead.id, assigned_to: assignee };
 }
 
@@ -404,6 +445,8 @@ export async function sendWhatsAppText(ctx: AgentCtx, leadRef: string, text: str
   const max = Number(ctx.config.max_messages_per_hour) > 0 ? Number(ctx.config.max_messages_per_hour) : 30;
   if (await countRecentSends(ctx) >= max) throw new AgentError(`Limite de ${max} mensagens por hora atingido.`);
   const lead = await loadLead(ctx, leadRef, 'id, phone, source_id, venue_id');
+  await assertOwnership(ctx, lead.id);
+  await assertTurn(ctx, lead.id);
   if (!lead.phone) throw new AgentError('Lead sem telefone.');
 
   const { data: convo } = await db().from('lead_activities').select('metadata, title, timestamp')
@@ -430,6 +473,8 @@ export async function sendWhatsAppText(ctx: AgentCtx, leadRef: string, text: str
 
   const number = normalizeNumber(lead.phone);
   if (!number) throw new AgentError('Telefone do lead inválido.');
+  // Marca o envio ANTES: o eco do webhook não pode ser confundido com um humano no celular
+  await db().from('agent_lead_state').update({ last_bot_send_at: new Date().toISOString() }).eq('lead_id', lead.id).eq('agent_id', ctx.agentId);
   const res = await fetch(`${UAZAPI_URL}/send/text`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', token: tokenOf(source) },
@@ -454,5 +499,26 @@ export async function sendWhatsAppText(ctx: AgentCtx, leadRef: string, text: str
     last_interaction_at: now, last_message_at: now, last_message_direction: 'outgoing',
     last_message_text: body.slice(0, 200), unread_count: 0, updated_at: now,
   }).eq('id', lead.id).eq('master_id', ctx.masterId).eq('funnel_id', ctx.funnel.id);
+  // Respondeu: encerra a vez e chama o próximo da fila (sem segurar a resposta da ferramenta)
+  waitUntil(finishTurn(ctx.masterId, lead.id).then(() => undefined).catch(e => console.error('[mcp] finishTurn', e)));
   return { lead_id: lead.id, sent: true, message_id: messageId || null, via: source.name };
+}
+
+/** Não há o que responder agora: libera a vez para o próximo da fila. */
+export async function endTurn(ctx: AgentCtx, leadRef: string) {
+  const lead = await loadLead(ctx, leadRef);
+  const { data: active } = await db().from('agent_queue').select('id').eq('agent_id', ctx.agentId).eq('lead_id', lead.id).eq('status', 'active').maybeSingle();
+  if (!active) return { lead_id: lead.id, finished: false };
+  const r = await finishTurn(ctx.masterId, lead.id);
+  return { lead_id: lead.id, finished: r.finished };
+}
+
+/** Passa para a equipe: cria tarefa e para de agir no lead. O cliente não é avisado. */
+export async function handoffToHuman(ctx: AgentCtx, leadRef: string, p: { kind?: string; summary?: string; dueDate?: string }) {
+  const lead = await loadLead(ctx, leadRef);
+  await assertOwnership(ctx, lead.id);
+  if (!String(p.summary || '').trim()) throw new AgentError('Informe um resumo do que a equipe precisa fazer.');
+  const r = await handoffLead({ masterId: ctx.masterId, agentId: ctx.agentId, leadId: lead.id, reason: 'agente_pediu', kind: p.kind as HandoffKind, summary: p.summary, dueDate: p.dueDate });
+  waitUntil(pump(ctx.masterId, ctx.agentId).catch(e => console.error('[mcp] pump', e)));
+  return { lead_id: lead.id, task_id: r.task_id, handed_off: true };
 }

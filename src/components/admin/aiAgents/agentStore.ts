@@ -1,0 +1,109 @@
+import { useSyncExternalStore } from 'react';
+import { supabase, isSupabaseConfigured } from '../../../lib/supabase';
+import { fetchAllRows } from '../../../utils/fetchAllRows';
+
+/**
+ * Estado dos bots por lead (quem atende: bot ou humano), compartilhado por cards, chat e ficha.
+ * Uma única carga e um único canal Realtime (tabela pequena agent_lead_state; o RLS limita ao Master logado).
+ * Ações do usuário passam pelas funções do banco f5_agent_take / f5_agent_release.
+ */
+
+export interface AgentLeadState {
+  lead_id: string;
+  agent_id: string;
+  owner: 'bot' | 'human';
+  state: 'queued' | 'replying' | 'waiting' | 'needs_human' | 'human';
+  reason: string | null;
+  task_id: string | null;
+  queued_at: string | null;
+  taken_by: string | null;
+}
+export interface AgentInfo { id: string; name: string; funnelId: string | null; active: boolean; avatarUrl: string }
+export interface AgentSnapshot { states: Map<string, AgentLeadState>; agents: AgentInfo[] }
+
+const COLS = 'lead_id, agent_id, owner, state, reason, task_id, queued_at, taken_by';
+let snapshot: AgentSnapshot = { states: new Map(), agents: [] };
+const listeners = new Set<() => void>();
+let started = false;
+let channel: ReturnType<typeof supabase.channel> | null = null;
+
+const emit = (next: Partial<AgentSnapshot>) => { snapshot = { ...snapshot, ...next }; listeners.forEach(l => l()); };
+
+const put = (row: AgentLeadState) => {
+  const states = new Map(snapshot.states);
+  states.set(row.lead_id, row);
+  emit({ states });
+};
+
+async function loadAgents() {
+  const { data } = await supabase.from('collaborators').select('id, name, agent_funnel_id, active, avatar_url').eq('is_agent', true);
+  emit({ agents: (data || []).map((a: any) => ({ id: a.id, name: a.name, funnelId: a.agent_funnel_id, active: a.active !== false, avatarUrl: a.avatar_url || '' })) });
+}
+
+async function start() {
+  if (started || !isSupabaseConfigured) return;
+  started = true;
+  await loadAgents();
+  if (snapshot.agents.length === 0) return; // conta sem bot: nada de lista nem canal
+  const { data } = await fetchAllRows<AgentLeadState>((from, to) => supabase.from('agent_lead_state').select(COLS).order('lead_id').range(from, to) as any);
+  emit({ states: new Map((data || []).map(r => [r.lead_id, r])) });
+  channel = supabase.channel('f5-agent-lead-state')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'agent_lead_state' }, (p: any) => {
+      if (p.eventType === 'DELETE') {
+        const states = new Map(snapshot.states);
+        states.delete(p.old?.lead_id);
+        emit({ states });
+        return;
+      }
+      if (p.new?.lead_id) {
+        put(p.new as AgentLeadState);
+        if (!snapshot.agents.some(a => a.id === p.new.agent_id)) void loadAgents();
+      }
+    })
+    .subscribe();
+}
+
+if (isSupabaseConfigured) {
+  supabase.auth.onAuthStateChange(event => {
+    if (event !== 'SIGNED_OUT' && event !== 'SIGNED_IN') return;
+    if (event === 'SIGNED_IN' && started && snapshot.agents.length) return;
+    if (channel) void supabase.removeChannel(channel);
+    channel = null;
+    started = false;
+    emit({ states: new Map(), agents: [] });
+    if (event === 'SIGNED_IN' && listeners.size) void start();
+  });
+}
+
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  void start();
+  return () => { listeners.delete(l); };
+};
+
+/** Posição do cliente na fila do agente (1 = próximo). 0 quando não está na fila. */
+export function queuePosition(states: Map<string, AgentLeadState>, s?: AgentLeadState): number {
+  if (!s || s.owner !== 'bot' || s.state !== 'queued' || !s.queued_at) return 0;
+  let ahead = 0;
+  states.forEach(o => { if (o.agent_id === s.agent_id && o.owner === 'bot' && o.state === 'queued' && o.queued_at && o.queued_at < s.queued_at!) ahead++; });
+  return ahead + 1;
+}
+
+export const useAgentSnapshot = (): AgentSnapshot => useSyncExternalStore(subscribe, () => snapshot, () => snapshot);
+
+/** Depois de criar ou editar um bot na tela. */
+export async function refreshAgentStore() {
+  if (channel) await supabase.removeChannel(channel);
+  channel = null;
+  started = false;
+  await start();
+}
+
+async function rpc(fn: 'f5_agent_take' | 'f5_agent_release', args: Record<string, unknown>) {
+  const { data, error } = await supabase.rpc(fn, args);
+  if (error) throw new Error(error.message);
+  const row = (Array.isArray(data) ? data[0] : data) as AgentLeadState | null;
+  if (row?.lead_id) put(row);
+}
+export const stopAgent = (leadId: string) => rpc('f5_agent_take', { p_lead: leadId });
+export const reactivateAgent = (leadId: string, agentId?: string) => rpc('f5_agent_release', { p_lead: leadId, p_agent: agentId || null });

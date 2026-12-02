@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { AgentCardBanner, BOT_COLOR } from './aiAgents/AgentStatus';
+import { useAgentSnapshot } from './aiAgents/agentStore';
 import { MoreVertical, Eye, MessageSquare, Trash2, Check, Link2, Building2, Phone, Copy } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatPhone } from '../../utils/phoneFormatter';
@@ -105,6 +107,8 @@ export const ClientPersonKanbanCard: React.FC<ClientPersonKanbanCardProps> = ({
     setTimeout(() => setCopied(false), 2000);
   };
 
+  const botActive = useAgentSnapshot().states.get(client.id)?.owner === 'bot';
+
   const menuItem: React.CSSProperties = {
     display: 'flex', alignItems: 'center', gap: 6, padding: '6px 8px', borderRadius: 5, border: 'none', background: 'transparent',
     color: 'var(--adm-text-title)', fontSize: '0.72rem', fontWeight: 600, cursor: 'pointer', textAlign: 'left', width: '100%',
@@ -118,7 +122,7 @@ export const ClientPersonKanbanCard: React.FC<ClientPersonKanbanCardProps> = ({
       style={{
         fontFamily: "'Inter', sans-serif",
         background: isSelectedInMulti ? 'rgba(2, 132, 199, 0.06)' : 'var(--adm-bg-surface, #F1F5F9)',
-        border: isSelectedInMulti ? '1.5px solid #0284C7' : '1.5px dashed #94A3B8',
+        border: isSelectedInMulti ? '1.5px solid #0284C7' : botActive ? `2px solid ${BOT_COLOR}` : '1.5px dashed #94A3B8',
         borderRadius: 12,
         padding: '10px 12px',
         display: 'flex',
@@ -130,6 +134,8 @@ export const ClientPersonKanbanCard: React.FC<ClientPersonKanbanCardProps> = ({
         zIndex: menuOpen ? 150 : 1,
       }}
     >
+      <AgentCardBanner leadId={client.id} funnelId={(client as any).funnelId} />
+
       {/* Faixa: sem contrato (nitidamente diferente do card de contrato) */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>

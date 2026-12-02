@@ -4,6 +4,7 @@ import { randomBytes, randomUUID } from 'crypto';
 import { ALL_SCOPES, hashKey, isUuid } from './mcp-scope.js';
 import { encryptSecret, decryptSecret } from './agent-crypto.js';
 import { validateWebhookUrl, generateWebhookSecret, sendPing, clearWebhookCache } from './agent-webhook.js';
+import { releaseAgentLeads } from './agent-queue.js';
 
 /**
  * /api/mcp?action=admin — gestão dos agentes de IA pela tela de Equipe (login do usuário, só Gerência/Master/Diretoria).
@@ -85,11 +86,24 @@ async function syncFunnelMembership(masterId: string, agentId: string, funnelId:
   }
 }
 
+/** Só endereço de imagem (nunca base64 no banco). */
+const cleanAvatar = (v: unknown) => (typeof v === 'string' && /^(https?:\/\/|\/)[^\s]{1,600}$/.test(v) ? v : null);
+
 const cleanConfig = (b: any, prev: any = {}) => ({
   ...prev,
   ...(b.instructions !== undefined ? { instructions: String(b.instructions || '').slice(0, 8000) } : {}),
   ...(b.maxMessagesPerHour !== undefined ? { max_messages_per_hour: Math.min(Math.max(Number(b.maxMessagesPerHour) || 30, 1), 500) } : {}),
+  // setup_pending: criado pelo assistente e ainda não ativado (a tela oferece continuar)
+  ...(b.setupPending !== undefined ? { setup_pending: Boolean(b.setupPending) } : {}),
+  // 'external' = ferramenta do cliente (MCP + webhook); 'internal' = o F5 roda o bot (via API)
+  ...(b.mode === 'external' || b.mode === 'internal' ? { mode: b.mode } : {}),
 });
+
+async function assignFunnelLeads(masterId: string, funnelId: string) {
+  if (!isUuid(funnelId)) return;
+  const { error } = await db().rpc('f5_agent_assign_funnel', { p_master: masterId, p_funnel: funnelId });
+  if (error) console.error('[mcp-admin] assign funnel', error.message);
+}
 
 export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') return send(res, 405, { error: 'Use POST.' });
@@ -103,7 +117,7 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
     switch (String(b.op || '')) {
       case 'list': {
         const { data: agents } = await db().from('collaborators')
-          .select('id, name, role, active, agent_funnel_id, agent_config, created_at')
+          .select('id, name, role, active, agent_funnel_id, agent_config, created_at, avatar_url')
           .eq('master_id', m).eq('is_agent', true).order('created_at', { ascending: true });
         const ids = (agents || []).map((a: any) => a.id);
         const [{ data: keys }, { data: creds }, { data: hooks }] = ids.length ? await Promise.all([
@@ -143,23 +157,28 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
           master_id: m,
           venue_id: funnel.venue_id || null,
           venue_ids: funnel.venue_id ? [funnel.venue_id] : [],
-          active: true,
+          // O assistente cria desligado e só liga no último passo
+          active: b.active !== false,
           is_first_access: false,
           is_agent: true,
           agent_funnel_id: funnel.id,
-          agent_config: cleanConfig(b),
+          agent_config: cleanConfig({ ...b, setupPending: b.active === false }),
+          avatar_url: cleanAvatar(b.avatarUrl),
           permissions: [`dept:${area}`, `sector:${area}`],
           department: area,
         });
         if (error) return send(res, 400, { error: `Não foi possível criar o agente: ${error.message}` });
         await syncFunnelMembership(m, id, funnel.id);
+        clearWebhookCache(m);
+        if (b.active !== false) await assignFunnelLeads(m, funnel.id);
         return send(res, 200, { id });
       }
 
       case 'update_agent': {
         const agent = await loadAgent(m, b.agentId);
         if (!agent) return send(res, 404, { error: 'Agente não encontrado.' });
-        const patch: Record<string, unknown> = { agent_config: cleanConfig(b, agent.agent_config || {}), updated_at: new Date().toISOString() };
+        const patch: Record<string, unknown> = { agent_config: cleanConfig({ ...b, ...(b.active === true ? { setupPending: false } : {}) }, agent.agent_config || {}), updated_at: new Date().toISOString() };
+        if (b.avatarUrl !== undefined) patch.avatar_url = cleanAvatar(b.avatarUrl);
         if (b.name !== undefined && String(b.name).trim()) patch.name = String(b.name).trim().slice(0, 80);
         if (b.active !== undefined) patch.active = Boolean(b.active);
         if (b.funnelId !== undefined && b.funnelId !== agent.agent_funnel_id) {
@@ -173,7 +192,38 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
         const { error } = await db().from('collaborators').update(patch).eq('id', agent.id).eq('master_id', m).eq('is_agent', true);
         if (error) return send(res, 400, { error: error.message });
         if (patch.agent_funnel_id) await syncFunnelMembership(m, agent.id, String(patch.agent_funnel_id));
+        // Bot desativado ou trocado de funil: os clientes dele vão para humano (nenhum outro bot assume)
+        if (b.active === false || patch.agent_funnel_id) await releaseAgentLeads(m, agent.id, 'bot_fora');
+        clearWebhookCache(m);
+        // Ao ligar: clientes do funil sem vínculo entram (quem já é atendido por pessoa começa com a pessoa)
+        if (b.active === true) await assignFunnelLeads(m, String(patch.agent_funnel_id || agent.agent_funnel_id));
         return send(res, 200, { ok: true });
+      }
+
+      case 'update_key_scopes': {
+        if (!isUuid(b.keyId)) return send(res, 400, { error: 'Chave inválida.' });
+        const scopes = (Array.isArray(b.scopes) ? b.scopes : []).filter((s: string) => (ALL_SCOPES as readonly string[]).includes(s));
+        if (scopes.length === 0) return send(res, 400, { error: 'Escolha ao menos uma permissão.' });
+        const { error } = await db().from('collaborator_api_keys').update({ scopes }).eq('id', b.keyId).eq('master_id', m).is('revoked_at', null);
+        if (error) return send(res, 400, { error: error.message });
+        return send(res, 200, { ok: true });
+      }
+
+      case 'operation': {
+        // Painel do bot: fila e clientes vinculados
+        const agent = await loadAgent(m, b.agentId);
+        if (!agent) return send(res, 404, { error: 'Agente não encontrado.' });
+        const [{ data: queue }, { data: states }] = await Promise.all([
+          db().from('agent_queue').select('lead_id, status, first_message_at, started_at').eq('master_id', m).eq('agent_id', agent.id).in('status', ['queued', 'active']).order('first_message_at').limit(100),
+          db().from('agent_lead_state').select('lead_id, owner, state, reason, since').eq('master_id', m).eq('agent_id', agent.id).order('updated_at', { ascending: false }).limit(300),
+        ]);
+        const ids = Array.from(new Set([...(queue || []), ...(states || [])].map((x: any) => x.lead_id)));
+        const { data: leads } = ids.length ? await db().from('leads').select('id, name, code').eq('master_id', m).in('id', ids) : { data: [] } as any;
+        const nameOf = (id: string) => (leads || []).find((l: any) => l.id === id)?.name || 'Lead';
+        return send(res, 200, {
+          queue: (queue || []).map((q: any) => ({ ...q, lead_name: nameOf(q.lead_id) })),
+          leads: (states || []).map((s: any) => ({ ...s, lead_name: nameOf(s.lead_id) })),
+        });
       }
 
       case 'create_key': {
@@ -297,7 +347,9 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
         if (!agent) return send(res, 404, { error: 'Agente não encontrado.' });
         const { data } = await db().from('agent_audit_log').select('tool, result_status, error, lead_id, created_at')
           .eq('master_id', m).eq('collaborator_id', agent.id).order('created_at', { ascending: false }).limit(100);
-        return send(res, 200, { items: data || [] });
+        const ids = Array.from(new Set((data || []).map((x: any) => x.lead_id).filter(Boolean)));
+        const { data: leads } = ids.length ? await db().from('leads').select('id, name').eq('master_id', m).in('id', ids) : { data: [] } as any;
+        return send(res, 200, { items: (data || []).map((x: any) => ({ ...x, lead_name: (leads || []).find((l: any) => l.id === x.lead_id)?.name || null })) });
       }
 
       default:

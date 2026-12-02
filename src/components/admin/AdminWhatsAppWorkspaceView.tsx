@@ -1,4 +1,5 @@
 import { DateField, Select , MonthYearSwitcher } from '../ui';
+import { AgentComposerStrip, AgentChip } from './aiAgents/AgentStatus';
 import { createPortal } from 'react-dom';
 import { usePresenceContext } from '../../hooks/usePresence';
 import { animateList } from '../../utils/animateList';
@@ -7606,6 +7607,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                           <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--adm-text-title)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                             {displayName}
                           </div>
+                          <AgentChip leadId={lead.id} funnelId={(lead as any).funnelId} />
 
                         {/* Menu de 3 Pontinhos (Ações Rápidas do Lead) */}
                         <div style={{ position: 'relative' }}>
@@ -8386,6 +8388,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         <h3 title={headerDisplayName} style={{ fontSize: '0.96rem', fontWeight: 700, color: 'var(--adm-text-title)', margin: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0, flexShrink: 1 }}>
                           {headerDisplayName}
                         </h3>
+                        {selectedLead && <AgentChip leadId={selectedLead.id} funnelId={(selectedLead as any).funnelId} />}
 
                         {isPostSaleWorkspace ? (
                           activeRecipient?.roleBadge && activeRecipient.roleBadge !== 'indefinido' && activeRecipient.roleBadge !== 'Cliente' ? (
@@ -13087,6 +13090,9 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                 flexDirection: 'column',
                 gap: '8px',
               }}>
+                {/* Agente de IA: parar ou reativar nesta conversa */}
+                {selectedLead && <AgentComposerStrip leadId={selectedLead.id} funnelId={(selectedLead as any).funnelId} readOnly={isLeadSpectator || isSectorViewOnly} />}
+
                 {/* Tab Selector Pills (5 Abas Unificadas) */}
                 <div style={{
                   display: 'flex',
