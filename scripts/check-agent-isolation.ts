@@ -105,7 +105,7 @@ async function main() {
   // Lead de OUTRO Master (qualquer um) para tentar vazar
   const { data: foreign } = await db.from('leads').select('id, code').neq('master_id', MASTER).limit(1).maybeSingle();
 
-  const all = ['leads:read', 'leads:write', 'activities:write', 'tasks:write', 'whatsapp:read', 'whatsapp:send'];
+  const all = ['leads:read', 'leads:write', 'activities:write', 'tasks:write', 'whatsapp:read', 'whatsapp:send', 'agenda:write'];
   const com = await newKey(AG_COM, all);
   const pos = await newKey(AG_POS, all);
   const readOnly = await newKey(AG_COM, ['leads:read']);
@@ -153,6 +153,10 @@ async function main() {
     ['get_lead', {}], ['get_conversation', {}], ['update_lead', { fields: { name: 'HACK' } }], ['move_lead_stage', { stage_id: 'novo' }],
     ['add_note', { text: 'HACK' }], ['create_task', { title: 'HACK' }], ['send_whatsapp_text', { text: 'HACK' }],
     ['finish_turn', {}], ['handoff_to_human', { summary: 'HACK' }],
+    ['send_whatsapp_media', { type: 'image', url: 'https://example.com/a.jpg' }],
+    ['add_lead_contact', { name: 'HACK', role: 'debutante' }],
+    ['get_available_slots', { type: 'visit' }],
+    ['book_appointment', { type: 'visit', date: '2030-01-10', time: '10:00' }],
   ];
   for (const [label, ref] of targets) {
     for (const [tool, extra] of leadTools) {
@@ -189,6 +193,78 @@ async function main() {
   check('envio para lead sem conversa bloqueado', noConvo.isError && /sem conversa/i.test(noConvo.text), noConvo.text);
   const noSrc = await call(com.raw, 'send_whatsapp_text', { lead: L_A1, text: 'oi' });
   check('envio sem número do funil bloqueado (nada sai)', noSrc.isError, noSrc.text);
+
+  // ── Mídia por link ──
+  const mediaActId = crypto.randomUUID();
+  await db.from('lead_activities').insert({
+    id: mediaActId, lead_id: L_A1, master_id: MASTER, type: 'contact', title: 'Mensagem recebida via WhatsApp',
+    text: '[media:https://mmg.whatsapp.net/xyz.enc|audio] ', message_type: 'audio', author_name: 'Cliente', timestamp: new Date().toISOString(),
+    metadata: { permanentR2Url: 'https://media.exemplo.com/whatsapp/teste.ogg', mediaMime: 'audio/ogg', transcription: 'quero orçamento para 150 pessoas' },
+  });
+  const convMedia = await call(com.raw, 'get_conversation', { lead: L_A1, limit: 5 });
+  check('get_conversation entrega o link permanente da mídia (nunca o .enc do WhatsApp)',
+    convMedia.text.includes('https://media.exemplo.com/whatsapp/teste.ogg') && !convMedia.text.includes('mmg.whatsapp.net') && convMedia.text.includes('quero orçamento para 150'), convMedia.text.slice(-400));
+  await db.from('lead_activities').delete().eq('id', mediaActId);
+  const mediaBadUrl = await call(com.raw, 'send_whatsapp_media', { lead: L_A1, type: 'image', url: 'https://127.0.0.1/a.jpg' });
+  check('send_whatsapp_media recusa link interno', mediaBadUrl.isError, mediaBadUrl.text);
+  const mediaNoSrc = await call(com.raw, 'send_whatsapp_media', { lead: L_A1, type: 'image', url: 'https://example.com/a.jpg' });
+  check('send_whatsapp_media sem número do funil bloqueado (nada sai)', mediaNoSrc.isError, mediaNoSrc.text);
+
+  // ── Pessoas na ficha ──
+  const { data: leadBefore } = await db.from('leads').select('contacts, event_type, estimated_guests, desired_period, event_year, decision_makers, debutante_name, visit_commitment, closer_id, closer_name').eq('id', L_A1).maybeSingle();
+  const deb = await call(com.raw, 'add_lead_contact', { lead: L_A1, name: 'Júlia Teste', role: 'debutante', birth_date: '2012-05-10' });
+  check('add_lead_contact adiciona a debutante', !deb.isError && /"added":true/.test(deb.text), deb.text);
+  const debDup = await call(com.raw, 'add_lead_contact', { lead: L_A1, name: 'Mãe Teste', role: 'mae', phone: '5511900000001' });
+  check('add_lead_contact recusa telefone já usado na ficha', debDup.isError, debDup.text);
+  const { data: afterDeb } = await db.from('leads').select('contacts').eq('id', L_A1).maybeSingle();
+  check('debutante gravada em leads.contacts', (afterDeb?.contacts || []).some((c: any) => c.name === 'Júlia Teste' && c.role === 'debutante'));
+
+  // ── Agenda: unidade sem configuração → "não é possível" ──
+  const { data: cfgBackup } = await db.from('venue_agenda_configs').select('*').eq('venue_id', VENUE).maybeSingle();
+  await db.from('venue_agenda_configs').delete().eq('venue_id', VENUE);
+  const noCfg = await call(com.raw, 'get_available_slots', { lead: L_A1, type: 'tasting' });
+  check('sem agenda configurada → não é possível', !noCfg.isError && /"available":false/.test(noCfg.text) && /Não é possível fazer agendamento/.test(noCfg.text), noCfg.text);
+  const noCfgBook = await call(com.raw, 'book_appointment', { lead: L_A1, type: 'tasting', date: '2030-01-10', time: '10:00' });
+  check('book_appointment sem agenda não marca', !noCfgBook.isError && /"booked":false/.test(noCfgBook.text), noCfgBook.text);
+
+  // ── Agenda configurada (temporária): horários, requisitos e marcação ──
+  const days = Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map(d => [d, { dayOfWeek: d, enabled: true, startTime: '09:00', endTime: '12:00', slotDurationMinutes: 60 }]));
+  await db.from('venue_agenda_configs').insert({
+    venue_id: VENUE, visits_rule: { enabledDays: [0, 1, 2, 3, 4, 5, 6], timeSlots: [], durationMinutes: 60, maxConcurrentPerSlot: 1, maxPaxPerSlot: 10, daySchedules: days },
+    tastings_rule: {}, blackout_dates: [], closer_distribution_mode: 'round_robin', closer_ids: [], closer_next_index: 0, closer_auto_notify: false,
+  });
+  const slots = await call(com.raw, 'get_available_slots', { lead: L_A1, type: 'visit', days: 5 });
+  const slotsBody = JSON.parse(slots.text || '{}');
+  check('get_available_slots devolve horários da unidade', !slots.isError && slotsBody.available === true && slotsBody.days?.length > 0, slots.text);
+  const tastingOff = await call(com.raw, 'get_available_slots', { lead: L_A1, type: 'tasting' });
+  check('degustação não configurada → não é possível', /"available":false/.test(tastingOff.text), tastingOff.text);
+  const pick = slotsBody.days?.find((d: any) => d.date > new Date().toISOString().slice(0, 10)) || slotsBody.days?.[0];
+  await db.from('leads').update({ event_type: null, estimated_guests: null, desired_period: null, event_year: null, decision_makers: null, debutante_name: null, visit_commitment: null }).eq('id', L_A1);
+  const missing = await call(com.raw, 'book_appointment', { lead: L_A1, type: 'visit', date: pick?.date, time: pick?.times?.[0], pax: 3 });
+  check('book_appointment lista o que falta perguntar', /"booked":false/.test(missing.text) && /faltam_dados/.test(missing.text) && /convidados/i.test(missing.text), missing.text);
+  await call(com.raw, 'update_lead', { lead: L_A1, fields: { event_type: '15 anos', estimated_guests: 150, desired_period: 'Maio', event_year: '2027', decision_makers: 'Mãe e pai' } });
+  const booked = await call(com.raw, 'book_appointment', { lead: L_A1, type: 'visit', date: pick?.date, time: pick?.times?.[0], pax: 3 });
+  const bookedBody = JSON.parse(booked.text || '{}');
+  check('book_appointment marca a visita', !booked.isError && bookedBody.booked === true, booked.text);
+  const { data: appts } = await db.from('appointments').select('id, venue_id, lead_id, date, time').eq('lead_id', L_A1).eq('date', pick?.date || '');
+  check('agendamento gravado na agenda da unidade', (appts || []).some((a: any) => a.venue_id === VENUE && a.time === pick?.times?.[0]));
+  const { data: bookTasks } = await db.from('admin_tasks').select('database_id, custom_type').eq('lead_id', L_A1).eq('created_by_id', AG_COM).eq('database_id', 'db_visits_tastings');
+  check('tarefa da visita criada (Visitas & Degustações)', (bookTasks || []).length === 1, JSON.stringify(bookTasks));
+  const { data: leadAfter } = await db.from('leads').select('visit_commitment').eq('id', L_A1).maybeSingle();
+  check('compromisso de visita gravado no lead', leadAfter?.visit_commitment?.status === 'scheduled' && leadAfter?.visit_commitment?.date === pick?.date);
+  const again = await call(com.raw, 'book_appointment', { lead: L_A1, type: 'visit', date: pick?.date, time: pick?.times?.[0], pax: 3 });
+  check('não marca duas visitas para o mesmo cliente', /"booked":false/.test(again.text), again.text);
+  // vaga lotada (máx. 1 por horário): o mesmo horário some da lista
+  const slots2 = JSON.parse((await call(com.raw, 'get_available_slots', { lead: L_A1, type: 'visit', days: 5 })).text || '{}');
+  const sameDay = slots2.days?.find((d: any) => d.date === pick?.date);
+  check('horário ocupado deixa de aparecer', !sameDay || !sameDay.times.includes(pick?.times?.[0]), JSON.stringify(sameDay));
+
+  // limpeza da agenda e da ficha
+  await db.from('appointments').delete().eq('lead_id', L_A1);
+  await db.from('admin_tasks').delete().eq('master_id', MASTER).eq('lead_id', L_A1).eq('created_by_id', AG_COM);
+  await db.from('venue_agenda_configs').delete().eq('venue_id', VENUE);
+  if (cfgBackup) await db.from('venue_agenda_configs').insert(cfgBackup);
+  if (leadBefore) await db.from('leads').update(leadBefore).eq('id', L_A1);
 
   // Limpeza: tarefas criadas pelo teste e chaves
   await db.from('admin_tasks').delete().eq('master_id', MASTER).eq('lead_id', L_A1).eq('created_by_id', AG_COM);

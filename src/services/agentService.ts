@@ -25,9 +25,10 @@ export interface AiAgent {
   role: AgentArea;
   active: boolean;
   agent_funnel_id: string | null;
-  agent_config: { instructions?: string; max_messages_per_hour?: number; setup_pending?: boolean; mode?: 'external' | 'internal' };
+  agent_config: { instructions?: string; company_info?: string; max_messages_per_hour?: number; setup_pending?: boolean; mode?: 'external' | 'internal'; wizard_step?: number; tool_scopes?: string[] };
   avatar_url?: string | null;
   created_at: string;
+  updated_at?: string | null;
   keys: AgentApiKey[];
   aiCredential: { id: string; provider: AiProvider; model: string | null; key_last4: string; created_at: string } | null;
   webhook: AgentWebhook | null;
@@ -43,9 +44,24 @@ export interface AgentWebhook {
   last_error: string | null;
 }
 
+/** Dados do lead que aparecem na esteira do agente. */
+export interface AgentLeadInfo {
+  lead_id: string;
+  lead_name: string;
+  lead_code: string | null;
+  phone: string | null;
+  stage_name: string | null;
+  unread_count: number;
+  last_message_text: string | null;
+  last_message_at: string | null;
+  last_message_direction: 'incoming' | 'outgoing' | null;
+}
+
 export interface AgentOperationData {
-  queue: Array<{ lead_id: string; lead_name: string; status: 'queued' | 'active'; first_message_at: string; started_at: string | null }>;
-  leads: Array<{ lead_id: string; lead_name: string; owner: 'bot' | 'human'; state: string; reason: string | null; since: string }>;
+  queue: Array<AgentLeadInfo & { status: 'queued' | 'active'; first_message_at: string; started_at: string | null }>;
+  leads: Array<AgentLeadInfo & { owner: 'bot' | 'human'; state: string; reason: string | null; since: string; updated_at?: string }>;
+  recent: Array<{ tool: string; result_status: string; error: string | null; lead_id: string | null; lead_name: string | null; created_at: string }>;
+  stats: { sent_24h: number; booked_24h: number; handoffs_24h: number; with_bot: number };
 }
 
 export interface AgentAuditItem { tool: string; result_status: string; error: string | null; lead_id: string | null; created_at: string; lead_name?: string | null }
@@ -70,16 +86,17 @@ export const SCOPE_LABELS: Record<string, string> = {
   'activities:write': 'Registrar notas no histórico',
   'tasks:write': 'Criar tarefas',
   'whatsapp:read': 'Ler conversas de WhatsApp',
-  'whatsapp:send': 'Enviar mensagens de WhatsApp (real)',
+  'whatsapp:send': 'Enviar mensagens e mídias de WhatsApp (real)',
+  'agenda:write': 'Agendar visita e degustação',
 };
 
 export const agentService = {
   list: () => call<{ scopes: string[]; agents: AiAgent[] }>('list'),
   operation: (agentId: string) => call<AgentOperationData>('operation', { agentId }),
   updateKeyScopes: (keyId: string, scopes: string[]) => call<{ ok: true }>('update_key_scopes', { keyId, scopes }),
-  create: (p: { name: string; area: AgentArea; funnelId: string; instructions?: string; maxMessagesPerHour?: number; mode?: 'external' | 'internal'; active?: boolean; avatarUrl?: string }) =>
+  create: (p: { name: string; area: AgentArea; funnelId: string; instructions?: string; companyInfo?: string; maxMessagesPerHour?: number; mode?: 'external' | 'internal'; active?: boolean; avatarUrl?: string; wizardStep?: number; toolScopes?: string[] }) =>
     call<{ id: string }>('create_agent', p),
-  update: (p: { agentId: string; name?: string; funnelId?: string; instructions?: string; maxMessagesPerHour?: number; active?: boolean }) =>
+  update: (p: { agentId: string; name?: string; area?: AgentArea; funnelId?: string; instructions?: string; companyInfo?: string; maxMessagesPerHour?: number; active?: boolean; mode?: 'external' | 'internal'; avatarUrl?: string; wizardStep?: number; toolScopes?: string[] }) =>
     call<{ ok: true }>('update_agent', p),
   createKey: (p: { agentId: string; name: string; scopes: string[] }) => call<{ id: string; key: string }>('create_key', p),
   revokeKey: (keyId: string) => call<{ ok: true }>('revoke_key', { keyId }),

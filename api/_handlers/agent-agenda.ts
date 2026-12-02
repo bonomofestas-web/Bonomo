@@ -1,0 +1,340 @@
+// Agentes de IA: horários livres e agendamento de VISITA e DEGUSTAÇÃO, com os mesmos efeitos do agendamento feito
+// por uma pessoa (AdminScheduleCommitmentModal + scheduleCommercialCommitment): compromisso no lead, Closer pelo
+// rodízio da unidade, linha em appointments, nota no histórico, tarefa do Closer, Confirmação 1 e 2 para o SDR e
+// aviso ao Closer no WhatsApp (se ligado na unidade).
+// Unidade SEM configuração (ou sem horário em 30 dias) = "não é possível" (mesma frase da tela).
+// Isolamento: o lead vem de loadLead (Master + funil do agente); a agenda e os appointments são da unidade do lead.
+import { randomUUID } from 'crypto';
+import { computeAvailableSlots, isCommitmentTypeConfigured } from '../../src/utils/agendaSlots.js';
+import {
+  AgentError, assertOwnership, db, insertActivity, isFinance, loadLead, normalizeNumber, tokenOf, UAZAPI_URL, type AgentCtx,
+} from './mcp-scope.js';
+
+type CType = 'visit' | 'tasting';
+
+export const NOT_POSSIBLE = 'Não é possível fazer agendamento pois não há datas e nem horários disponíveis. Acesse a central de planejamento ou fale com seu gestor.';
+const TZ = 'America/Sao_Paulo';
+const LABEL: Record<CType, string> = { visit: 'visita', tasting: 'degustação' };
+const LABEL_CAP: Record<CType, string> = { visit: 'Visita', tasting: 'Degustação' };
+const WEEKDAY = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
+
+const parseType = (t: unknown): CType => {
+  const v = String(t || '').toLowerCase();
+  if (v === 'visit' || v === 'visita') return 'visit';
+  if (v === 'tasting' || v === 'degustacao' || v === 'degustação') return 'tasting';
+  throw new AgentError('type deve ser "visit" (visita) ou "tasting" (degustação).');
+};
+
+/** Data e hora agora no fuso das unidades (AAAA-MM-DD, HH:MM). */
+function nowLocal(): { date: string; time: string } {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
+    .formatToParts(new Date()).map(p => [p.type, p.value]));
+  return { date: `${parts.year}-${parts.month}-${parts.day}`, time: `${parts.hour === '24' ? '00' : parts.hour}:${parts.minute}` };
+}
+const addDays = (date: string, n: number) => {
+  const [y, m, d] = date.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + n));
+  return dt.toISOString().slice(0, 10);
+};
+const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
+const minutesOf = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+const fmtBr = (date: string) => date.split('-').reverse().join('/');
+
+/** Configuração da agenda da unidade, CRUA (sem as regras padrão que a tela completa): sem linha = não configurada. */
+async function loadAgendaConfig(venueId: string): Promise<any | null> {
+  const { data: row } = await db().from('venue_agenda_configs').select('*').eq('venue_id', venueId).maybeSingle();
+  if (!row) return null;
+  const blackout = Array.isArray(row.blackout_dates) ? row.blackout_dates : [];
+  const visits = (row.visits_rule && typeof row.visits_rule === 'object') ? row.visits_rule : {};
+  return {
+    id: row.id,
+    venueId,
+    visitsRule: visits,
+    tastingsRule: (row.tastings_rule && typeof row.tastings_rule === 'object') ? row.tastings_rule : {},
+    blockRules: visits.blockRules || blackout.filter((i: any) => i && i.startDate && i.endDate),
+    dateOverrides: blackout.filter((i: any) => i && !i.startDate),
+    closerDistributionMode: row.closer_distribution_mode || visits.closerDistributionMode || 'round_robin',
+    closerIds: Array.isArray(row.closer_ids) ? row.closer_ids : (Array.isArray(visits.closerIds) ? visits.closerIds : []),
+    closerNextIndex: typeof row.closer_next_index === 'number' ? row.closer_next_index : (visits.closerNextIndex || 0),
+    closerAutoNotify: row.closer_auto_notify !== undefined && row.closer_auto_notify !== null ? Boolean(row.closer_auto_notify) : visits.closerAutoNotify !== false,
+  };
+}
+
+/** Agendamentos pendentes da unidade no período (para descontar vagas). */
+async function loadAppointments(venueId: string, from: string, to: string) {
+  const { data } = await db().from('appointments').select('id, title, category, date, time, status, pax')
+    .eq('venue_id', venueId).gte('date', from).lte('date', to).neq('status', 'cancelled');
+  return (data || []).map((a: any) => ({ ...a, location: '', pax: a.pax ?? undefined, guestsCount: a.pax ?? undefined }));
+}
+
+function freeTimes(config: any, date: string, type: CType, appts: any[], now: { date: string; time: string }, pax = 1) {
+  const r = computeAvailableSlots(config, date, type, appts as any, config.venueId);
+  if (r.isBlocked) return [];
+  // hoje: só horários com pelo menos 1 h de antecedência
+  const minMin = date === now.date ? minutesOf(now.time) + 60 : -1;
+  return r.slots.filter(s => s.isAvailable && s.remainingPax >= pax && minutesOf(s.time) > minMin);
+}
+
+async function venueOfLead(ctx: AgentCtx, lead: any) {
+  const venueId = lead.venue_id || ctx.funnel.venueId;
+  if (!venueId) throw new AgentError('O lead não tem unidade definida: não dá para consultar a agenda.');
+  const { data: venue } = await db().from('venues').select('id, name, address, google_maps_link, master_id').eq('id', venueId).maybeSingle();
+  if (!venue || venue.master_id !== ctx.masterId) throw new AgentError('Unidade do lead não encontrada.');
+  return venue;
+}
+
+/* ───────────────────────────── Horários livres ───────────────────────────── */
+
+export async function getAvailableSlots(ctx: AgentCtx, leadRef: string, p: { type: unknown; from?: string; days?: number; pax?: number }) {
+  const type = parseType(p.type);
+  const lead = await loadLead(ctx, leadRef, 'id, venue_id');
+  const venue = await venueOfLead(ctx, lead);
+  const config = await loadAgendaConfig(venue.id);
+  if (!config || !isCommitmentTypeConfigured(config, type)) {
+    return { lead_id: lead.id, available: false, type, message: NOT_POSSIBLE, reason: `${LABEL_CAP[type]} não configurada nesta unidade.` };
+  }
+  const now = nowLocal();
+  const from = p.from && /^\d{4}-\d{2}-\d{2}$/.test(p.from) && p.from > now.date ? p.from : now.date;
+  const days = Math.min(Math.max(Number(p.days) || 14, 1), 30);
+  const pax = Math.max(1, Math.min(Number(p.pax) || 1, 200));
+  const to = addDays(from, days - 1);
+  const appts = await loadAppointments(venue.id, from, to);
+  const out: Array<{ date: string; weekday: string; times: string[] }> = [];
+  let total = 0;
+  for (let i = 0; i < days && total < 60; i++) {
+    const date = addDays(from, i);
+    const times = freeTimes(config, date, type, appts, now, pax).map(s => s.time);
+    if (times.length) {
+      out.push({ date, weekday: WEEKDAY[new Date(`${date}T12:00:00Z`).getUTCDay()], times });
+      total += times.length;
+    }
+  }
+  if (out.length === 0) return { lead_id: lead.id, available: false, type, message: NOT_POSSIBLE, reason: 'Sem horário livre no período.' };
+  return { lead_id: lead.id, available: true, type, venue: { name: venue.name, address: venue.address || null }, days: out };
+}
+
+/* ───────────────────────────── Requisitos (iguais à tela) ───────────────────────────── */
+
+const REQ_LABEL: Record<string, string> = {
+  event_type: 'Tipo do evento (update_lead.fields.event_type)',
+  estimated_guests: 'Número de convidados (update_lead.fields.estimated_guests)',
+  desired_period: 'Período desejado ou data do evento (update_lead.fields.desired_period ou event_date)',
+  event_year: 'Ano do evento ou data do evento (update_lead.fields.event_year ou event_date)',
+  decision_makers: 'Quem decide (update_lead.fields.decision_makers ou add_lead_contact com is_primary_decision_maker)',
+  debutante_name: 'Nome do(a) aniversariante (add_lead_contact com role "debutante" ou "aniversariante")',
+};
+
+function scheduleMissing(l: any): string[] {
+  const contacts: any[] = Array.isArray(l.contacts) ? l.contacts : [];
+  const missing: string[] = [];
+  if (!l.event_type) missing.push('event_type');
+  if (!(Number(l.estimated_guests) > 0)) missing.push('estimated_guests');
+  const hasDate = Boolean(l.event_date || l.party_date);
+  if (!String(l.desired_period || '').trim() && !hasDate) missing.push('desired_period');
+  if (!String(l.event_year || '').trim() && !hasDate) missing.push('event_year');
+  if (!String(l.decision_makers || '').trim() && !contacts.some(c => c?.isPrimaryDecisionMaker)) missing.push('decision_makers');
+  const deb = String(l.debutante_name || '').trim();
+  if ((!deb || deb === 'Indicação Externa') && !contacts.some(c => c?.role === 'debutante' || c?.role === 'aniversariante')) missing.push('debutante_name');
+  return missing;
+}
+
+/* ───────────────────────────── Closer (fixo do lead ou rodízio da unidade) ───────────────────────────── */
+
+async function pickCloser(ctx: AgentCtx, config: any, lead: any): Promise<{ id: string; name: string; phone: string | null } | null> {
+  const active = async (id: string) => {
+    const { data } = await db().from('collaborators').select('id, name, phone, active, master_id, is_agent').eq('id', id).maybeSingle();
+    return data && data.active !== false && !data.is_agent && (data.master_id === ctx.masterId || data.id === ctx.masterId) ? data : null;
+  };
+  // Closer já definido no lead continua (regra do "Closer fixo")
+  if (lead.closer_id) {
+    const c = await active(lead.closer_id);
+    if (c) return { id: c.id, name: c.name, phone: c.phone || null };
+  }
+  if (config.closerDistributionMode !== 'round_robin' || !config.closerIds.length) return null;
+  const queue: any[] = [];
+  for (const id of config.closerIds) {
+    const c = await active(id);
+    if (c) queue.push(c);
+  }
+  if (!queue.length) return null;
+  // avanço do ponteiro com trava otimista (duas marcações ao mesmo tempo não pegam o mesmo da vez)
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const { data: row } = await db().from('venue_agenda_configs').select('closer_next_index').eq('venue_id', config.venueId).maybeSingle();
+    const idx = typeof row?.closer_next_index === 'number' ? row.closer_next_index : 0;
+    const chosen = queue[idx % queue.length];
+    const { data: upd } = await db().from('venue_agenda_configs').update({ closer_next_index: (idx + 1) % queue.length, updated_at: new Date().toISOString() })
+      .eq('venue_id', config.venueId).eq('closer_next_index', idx).select('id');
+    if (upd?.length) return { id: chosen.id, name: chosen.name, phone: chosen.phone || null };
+  }
+  const c = queue[0];
+  return { id: c.id, name: c.name, phone: c.phone || null };
+}
+
+/* ───────────────────────────── Marcar ───────────────────────────── */
+
+export async function bookAppointment(ctx: AgentCtx, leadRef: string, p: { type: unknown; date: string; time: string; pax?: number; notes?: string }) {
+  const type = parseType(p.type);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(p.date || ''))) throw new AgentError('date deve ser AAAA-MM-DD.');
+  if (!/^\d{2}:\d{2}$/.test(String(p.time || ''))) throw new AgentError('time deve ser HH:MM (um dos horários de get_available_slots).');
+  const pax = Math.max(1, Math.min(Number(p.pax) || 2, 200));
+  const notes = p.notes ? String(p.notes).trim().slice(0, 1000) : '';
+
+  const lead = await loadLead(ctx, leadRef,
+    'id, name, phone, venue_id, event_type, estimated_guests, desired_period, event_date, party_date, event_year, decision_makers, contacts, debutante_name, sdr_id, sdr_name, closer_id, visit_commitment, tasting_commitment');
+  await assertOwnership(ctx, lead.id);
+
+  const missing = scheduleMissing(lead);
+  if (missing.length) {
+    return { lead_id: lead.id, booked: false, reason: 'faltam_dados', message: 'Antes de marcar, pergunte ao cliente e preencha:', missing: missing.map(k => REQ_LABEL[k]) };
+  }
+  const current = type === 'visit' ? lead.visit_commitment : lead.tasting_commitment;
+  const now = nowLocal();
+  if (current && current.status === 'scheduled' && current.date >= now.date) {
+    return { lead_id: lead.id, booked: false, reason: 'ja_agendado', message: `Este cliente já tem ${LABEL[type]} marcada em ${fmtBr(current.date)} às ${current.time}. Para remarcar ou cancelar, use handoff_to_human com kind "agendamento".` };
+  }
+
+  const venue = await venueOfLead(ctx, lead);
+  const config = await loadAgendaConfig(venue.id);
+  if (!config || !isCommitmentTypeConfigured(config, type)) return { lead_id: lead.id, booked: false, reason: 'sem_agenda', message: NOT_POSSIBLE };
+  if (p.date < now.date) throw new AgentError('Data no passado.');
+
+  // revalida a vaga na hora (outra pessoa pode ter marcado no meio da conversa)
+  const appts = await loadAppointments(venue.id, p.date, p.date);
+  const slot = freeTimes(config, p.date, type, appts, now, pax).find(s => s.time === p.time);
+  if (!slot) {
+    const alt = freeTimes(config, p.date, type, appts, now, pax).map(s => s.time);
+    return { lead_id: lead.id, booked: false, reason: 'horario_indisponivel', message: 'Esse horário não está mais livre.', other_times_same_day: alt };
+  }
+
+  const closer = await pickCloser(ctx, config, lead);
+  const sdrId: string | null = lead.sdr_id || null;
+  const sdrName: string | null = lead.sdr_name || null;
+  const duration = slot.durationMinutes || (type === 'visit' ? 45 : 60);
+  const commitment = {
+    id: randomUUID(), type, date: p.date, time: p.time, durationMinutes: duration, pax, status: 'scheduled',
+    responsibleCollaboratorId: closer?.id, responsibleName: closer?.name, notes: notes || undefined, venueId: venue.id,
+    createdAt: new Date().toISOString(), createdVia: 'ai_agent',
+  };
+
+  // 1) agenda central (calendário e vagas)
+  const { data: appt, error: apptErr } = await db().from('appointments').insert({
+    title: `${type === 'visit' ? 'Visita Comercial' : 'Degustação Gastronômica'} • ${lead.name}`,
+    category: type === 'visit' ? 'Visita Técnica / Apresentação' : 'Buffet & Degustação',
+    commitment_type: type,
+    date: p.date, time: p.time, location: venue.name || 'Casa de Festas', address: venue.address || null,
+    status: 'scheduled', lead_id: lead.id, lead_name: lead.name, venue_id: venue.id, target_type: 'lead', pax,
+    responsible_collaborator_id: closer?.id || null, responsible_name: closer?.name || null, notes: notes || null,
+  }).select('id').single();
+  if (apptErr || !appt) throw new AgentError('Falha ao gravar o agendamento.');
+
+  // 2) lead: compromisso + Closer
+  const leadPatch: Record<string, unknown> = { [type === 'visit' ? 'visit_commitment' : 'tasting_commitment']: commitment, updated_at: new Date().toISOString() };
+  if (closer) { leadPatch.closer_id = closer.id; leadPatch.closer_name = closer.name; }
+  const { error: leadErr } = await db().from('leads').update(leadPatch).eq('id', lead.id).eq('master_id', ctx.masterId).eq('funnel_id', ctx.funnel.id);
+  if (leadErr) {
+    await db().from('appointments').delete().eq('id', appt.id);
+    throw new AgentError('Falha ao registrar o agendamento no lead.');
+  }
+
+  // 3) histórico
+  await insertActivity(ctx, lead.id, {
+    type: 'note',
+    title: `${ctx.agentName} (Agendamento)`,
+    text: `Foi agendado uma ${LABEL[type]} na data ${fmtBr(p.date)}, às ${p.time}, com ${pax} convidados, e o responsável por receber o cliente vai ser o ${closer?.name || 'Responsável'}.${notes ? ` Observações: "${notes}".` : ''}`,
+    metadata: { appointmentId: appt.id, commitmentType: type },
+  });
+
+  // 4) tarefas (iguais às do agendamento feito por uma pessoa)
+  const code = `#${type === 'visit' ? 'AGV' : 'AGD'}-${Math.floor(10000 + Math.random() * 90000)}`;
+  // lead_name não é coluna de admin_tasks: o nome vai em custom_properties.leadName
+  const base = { master_id: ctx.masterId, lead_id: lead.id, venue_id: venue.id, status: 'todo', priority: 'high', created_by_id: ctx.agentId, created_by_name: ctx.agentName };
+  const tasks: any[] = [{
+    ...base, id: randomUUID(),
+    title: `${type === 'visit' ? 'Visita Comercial' : 'Degustação Gastronômica'}: ${lead.name} (${venue.name || 'Unidade'})`,
+    description: `Agendamento confirmado (${code})\nLocal: ${venue.name}\nHorário: ${p.time}\nAcompanhantes: Até ${pax} pessoas\nEspecialista: ${closer?.name || 'Equipe'}\nSDR: ${sdrName || 'Equipe'}\nObs: ${notes || 'Sem observações.'}\nAgendado pelo agente de IA ${ctx.agentName}.`,
+    due_date: p.date, due_time: p.time, database_id: 'db_visits_tastings', type: 'meeting', custom_type: LABEL_CAP[type],
+    assigned_to_ids: closer ? [closer.id] : (sdrId ? [sdrId] : []),
+    custom_properties: { masterId: ctx.masterId, createdVia: 'ai_agent', leadId: lead.id, leadName: lead.name, leadPhone: lead.phone, commitmentType: type, scheduledTime: p.time, pax, receiptCode: code, venueName: venue.name, venueAddress: venue.address, closerId: closer?.id, closerName: closer?.name, sdrId, sdrName, appointmentId: appt.id },
+  }];
+  // Confirmação 1 (1 dia antes, 10:00) e 2 (2 h antes) para o SDR, só quando cabem no tempo até o compromisso
+  const daysUntil = daysBetween(now.date, p.date);
+  const confirm1Time = '10:00';
+  const maxDays = daysUntil > 0 ? (confirm1Time > now.time ? daysUntil : daysUntil - 1) : 0;
+  const minsUntil = daysUntil * 1440 + minutesOf(p.time) - minutesOf(now.time);
+  const hours2 = Math.min(2, Math.floor(minsUntil / 60));
+  const sdrAssignees = sdrId ? [sdrId] : [];
+  if (sdrAssignees.length && daysUntil > 0 && maxDays >= 1) {
+    tasks.push({
+      ...base, id: randomUUID(),
+      title: `Confirmação 1 (1d antes): ${LABEL_CAP[type]} • ${lead.name}`,
+      description: `Primeira confirmação (1 dia antes) com ${lead.name} para ${fmtBr(p.date)} às ${p.time} (${venue.name || 'Unidade'}).\nEspecialista: ${closer?.name || 'Equipe'}\nOrientações: Confirmar presença e lembrar endereço da unidade.`,
+      due_date: addDays(p.date, -1), due_time: confirm1Time, database_id: 'db_follow_ups', type: 'call', custom_type: 'Confirmação 1', assigned_to_ids: sdrAssignees,
+      custom_properties: { masterId: ctx.masterId, createdVia: 'ai_agent', isFollowUp: true, confirmationStep: 1, commitmentType: type, commitmentDate: p.date, commitmentTime: p.time, closerName: closer?.name, sdrName, leadPhone: lead.phone },
+    });
+  }
+  if (sdrAssignees.length && hours2 >= 1) {
+    const at = Date.parse(`${p.date}T${p.time}:00Z`) - hours2 * 3600_000;
+    const dt = new Date(at).toISOString();
+    tasks.push({
+      ...base, id: randomUUID(),
+      title: `Confirmação 2 (${hours2}h antes): ${LABEL_CAP[type]} • ${lead.name}`,
+      description: `Reforço final (${hours2} hora(s) antes) com ${lead.name} para ${fmtBr(p.date)} às ${p.time} (${venue.name || 'Unidade'}).\nEspecialista: ${closer?.name || 'Equipe'}\nOrientações: Enviar mensagem de confirmação e localização.`,
+      due_date: dt.slice(0, 10), due_time: dt.slice(11, 16), database_id: 'db_follow_ups', type: 'call', custom_type: 'Confirmação 2', assigned_to_ids: sdrAssignees,
+      custom_properties: { masterId: ctx.masterId, createdVia: 'ai_agent', isFollowUp: true, confirmationStep: 2, commitmentType: type, commitmentDate: p.date, commitmentTime: p.time, closerName: closer?.name, sdrName, leadPhone: lead.phone },
+    });
+  }
+  for (const t of tasks) t.custom_properties = { ...t.custom_properties, leadName: lead.name };
+  const { error: taskErr } = await db().from('admin_tasks').insert(tasks);
+  if (taskErr) console.error('[agent-agenda] tarefas', taskErr.message);
+  // a tela só avisa com alguém logado: o servidor avisa Closer e SDR
+  const notices = tasks.flatMap(t => (t.assigned_to_ids as string[]).map(rid => ({
+    master_id: ctx.masterId, venue_id: venue.id, recipient_id: rid, type: 'task', title: t.database_id === 'db_visits_tastings' ? `Nova ${LABEL[type]} agendada` : 'Nova tarefa',
+    body: t.title, entity_type: 'task', entity_id: t.id, payload: { taskId: t.id, leadId: lead.id }, dedupe_key: `task:${t.id}:${rid}`,
+  })));
+  if (notices.length) await db().from('notifications').upsert(notices, { onConflict: 'recipient_id,dedupe_key', ignoreDuplicates: true });
+
+  // 5) aviso ao Closer pelo WhatsApp (quando ligado na unidade)
+  let closerNotified = false;
+  if (closer?.phone && config.closerAutoNotify && UAZAPI_URL) {
+    try {
+      const { data: srcs } = await db().from('sources').select('id, name, venue_id, status, whatsapp_instance_id, configuration').eq('type', 'whatsapp_api').eq('venue_id', venue.id);
+      const src = (srcs || []).find((s: any) => s.status !== 'inactive' && tokenOf(s) && !isFinance(s));
+      const number = normalizeNumber(closer.phone);
+      if (src && number) {
+        const msg = [
+          '*F5 System - Novo Agendamento Atribuído*',
+          `Olá, ${closer.name}! Você foi designado(a) para atender:`,
+          '',
+          `*Tipo:* ${LABEL_CAP[type]}`,
+          `*Cliente:* ${lead.name}`,
+          `*Telefone:* ${lead.phone || 'Não informado'}`,
+          `*Unidade:* ${venue.name || 'Unidade'}`,
+          `*Data/Horário:* ${fmtBr(p.date)} às ${p.time}`,
+          `*Acompanhantes:* ${pax} pessoa(s)`,
+          notes ? `*Observações:* ${notes}` : '',
+          `_Agendado pelo agente ${ctx.agentName}._`,
+        ].filter(Boolean).join('\n');
+        const r = await fetch(`${UAZAPI_URL}/send/text`, { method: 'POST', headers: { 'Content-Type': 'application/json', token: tokenOf(src) }, body: JSON.stringify({ number, text: msg }) });
+        closerNotified = r.ok;
+      }
+    } catch (e: any) {
+      console.warn('[agent-agenda] aviso ao closer', e?.message || e);
+    }
+  }
+
+  return {
+    lead_id: lead.id,
+    booked: true,
+    type,
+    code,
+    date: p.date,
+    weekday: WEEKDAY[new Date(`${p.date}T12:00:00Z`).getUTCDay()],
+    time: p.time,
+    duration_minutes: duration,
+    pax,
+    venue: { name: venue.name, address: venue.address || null, maps: venue.google_maps_link || null },
+    closer: closer ? { name: closer.name } : null,
+    closer_notified: closerNotified,
+    tip: 'Confirme ao cliente data, horário, endereço e quem vai recebê-lo.',
+  };
+}

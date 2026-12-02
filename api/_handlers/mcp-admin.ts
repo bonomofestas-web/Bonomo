@@ -92,6 +92,12 @@ const cleanAvatar = (v: unknown) => (typeof v === 'string' && /^(https?:\/\/|\/)
 const cleanConfig = (b: any, prev: any = {}) => ({
   ...prev,
   ...(b.instructions !== undefined ? { instructions: String(b.instructions || '').slice(0, 8000) } : {}),
+  // via API: informações da empresa que o F5 entrega ao modelo (preços, endereço, pacotes, regras)
+  ...(b.companyInfo !== undefined ? { company_info: String(b.companyInfo || '').slice(0, 20000) } : {}),
+  // assistente: passo em que parou (o "Continuar configuração" reabre ali)
+  // via API: permissões das ferramentas (no "via saída" elas ficam na chave do F5)
+  ...(Array.isArray(b.toolScopes) ? { tool_scopes: b.toolScopes.filter((s: unknown) => (ALL_SCOPES as readonly string[]).includes(String(s))) } : {}),
+  ...(b.wizardStep !== undefined ? { wizard_step: Math.min(Math.max(Number(b.wizardStep) || 0, 0), 10) } : {}),
   ...(b.maxMessagesPerHour !== undefined ? { max_messages_per_hour: Math.min(Math.max(Number(b.maxMessagesPerHour) || 30, 1), 500) } : {}),
   // setup_pending: criado pelo assistente e ainda não ativado (a tela oferece continuar)
   ...(b.setupPending !== undefined ? { setup_pending: Boolean(b.setupPending) } : {}),
@@ -117,7 +123,7 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
     switch (String(b.op || '')) {
       case 'list': {
         const { data: agents } = await db().from('collaborators')
-          .select('id, name, role, active, agent_funnel_id, agent_config, created_at, avatar_url')
+          .select('id, name, role, active, agent_funnel_id, agent_config, created_at, updated_at, avatar_url')
           .eq('master_id', m).eq('is_agent', true).order('created_at', { ascending: true });
         const ids = (agents || []).map((a: any) => a.id);
         const [{ data: keys }, { data: creds }, { data: hooks }] = ids.length ? await Promise.all([
@@ -181,10 +187,20 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
         if (b.avatarUrl !== undefined) patch.avatar_url = cleanAvatar(b.avatarUrl);
         if (b.name !== undefined && String(b.name).trim()) patch.name = String(b.name).trim().slice(0, 80);
         if (b.active !== undefined) patch.active = Boolean(b.active);
-        if (b.funnelId !== undefined && b.funnelId !== agent.agent_funnel_id) {
+        // troca de área (só no assistente, antes de ativar): exige um funil da nova área
+        const newArea = b.area !== undefined && AREAS.includes(b.area) && b.area !== agent.role ? String(b.area) : null;
+        if (newArea) {
+          if (agent.active) return send(res, 400, { error: 'Desative o agente antes de trocar a área.' });
+          if (!b.funnelId) return send(res, 400, { error: 'Escolha um funil da nova área.' });
+          patch.role = newArea;
+          patch.department = newArea;
+          patch.permissions = [`dept:${newArea}`, `sector:${newArea}`];
+        }
+        const targetArea = newArea || agent.role;
+        if (b.funnelId !== undefined && (b.funnelId !== agent.agent_funnel_id || newArea)) {
           const funnel = await loadFunnel(m, b.funnelId);
           if (!funnel) return send(res, 400, { error: 'Funil não encontrado nesta conta.' });
-          if ((agent.role === 'pos_venda') !== Boolean(funnel.is_post_sale)) return send(res, 400, { error: 'O funil escolhido não é da área do agente.' });
+          if ((targetArea === 'pos_venda') !== Boolean(funnel.is_post_sale)) return send(res, 400, { error: 'O funil escolhido não é da área do agente.' });
           patch.agent_funnel_id = funnel.id;
           patch.venue_id = funnel.venue_id || null;
           patch.venue_ids = funnel.venue_id ? [funnel.venue_id] : [];
@@ -210,19 +226,46 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
       }
 
       case 'operation': {
-        // Painel do bot: fila e clientes vinculados
+        // Esteira do bot: quem ele atende agora, a fila, quem espera resposta do cliente, quem está com a equipe,
+        // as últimas ações e os números do dia. Tudo filtrado pelo Master e pelo agente.
         const agent = await loadAgent(m, b.agentId);
         if (!agent) return send(res, 404, { error: 'Agente não encontrado.' });
-        const [{ data: queue }, { data: states }] = await Promise.all([
+        const dayStart = new Date(Date.now() - 24 * 3600_000).toISOString();
+        const [{ data: queue }, { data: states }, { data: recent }, { data: funnel }] = await Promise.all([
           db().from('agent_queue').select('lead_id, status, first_message_at, started_at').eq('master_id', m).eq('agent_id', agent.id).in('status', ['queued', 'active']).order('first_message_at').limit(100),
-          db().from('agent_lead_state').select('lead_id, owner, state, reason, since').eq('master_id', m).eq('agent_id', agent.id).order('updated_at', { ascending: false }).limit(300),
+          db().from('agent_lead_state').select('lead_id, owner, state, reason, since, updated_at').eq('master_id', m).eq('agent_id', agent.id).order('updated_at', { ascending: false }).limit(300),
+          db().from('agent_audit_log').select('tool, result_status, error, lead_id, created_at').eq('master_id', m).eq('collaborator_id', agent.id)
+            .not('tool', 'in', '(whoami,list_leads,list_team)').order('created_at', { ascending: false }).limit(40),
+          agent.agent_funnel_id ? db().from('commercial_funnels').select('stages').eq('id', agent.agent_funnel_id).eq('master_id', m).maybeSingle() : Promise.resolve({ data: null } as any),
         ]);
-        const ids = Array.from(new Set([...(queue || []), ...(states || [])].map((x: any) => x.lead_id)));
-        const { data: leads } = ids.length ? await db().from('leads').select('id, name, code').eq('master_id', m).in('id', ids) : { data: [] } as any;
-        const nameOf = (id: string) => (leads || []).find((l: any) => l.id === id)?.name || 'Lead';
+        const ids = Array.from(new Set([...(queue || []), ...(states || []), ...(recent || [])].map((x: any) => x.lead_id).filter(isUuid)));
+        const { data: leads } = ids.length
+          ? await db().from('leads').select('id, name, code, phone, stage, unread_count, last_message_text, last_message_at, last_message_direction').eq('master_id', m).in('id', ids)
+          : { data: [] } as any;
+        const stages: any[] = Array.isArray(funnel?.stages) ? funnel.stages : [];
+        const info = (id: string) => {
+          const l = (leads || []).find((x: any) => x.id === id);
+          return {
+            lead_name: l?.name || 'Lead', lead_code: l?.code || null, phone: l?.phone || null,
+            stage_name: stages.find(st => st?.id === l?.stage)?.name || l?.stage || null,
+            unread_count: l?.unread_count ?? 0, last_message_text: l?.last_message_text ? String(l.last_message_text).slice(0, 140) : null,
+            last_message_at: l?.last_message_at || null, last_message_direction: l?.last_message_direction || null,
+          };
+        };
+        // números de 24 h direto do banco (a lista "recent" é só a vitrine)
+        const countTool = async (tools: string[]) => {
+          const { count: c } = await db().from('agent_audit_log').select('id', { count: 'exact', head: true }).eq('master_id', m).eq('collaborator_id', agent.id)
+            .in('tool', tools).eq('result_status', 'ok').gte('created_at', dayStart);
+          return c || 0;
+        };
+        const [sent, booked, handoffs] = await Promise.all([
+          countTool(['send_whatsapp_text', 'send_whatsapp_media']), countTool(['book_appointment']), countTool(['handoff_to_human']),
+        ]);
         return send(res, 200, {
-          queue: (queue || []).map((q: any) => ({ ...q, lead_name: nameOf(q.lead_id) })),
-          leads: (states || []).map((s: any) => ({ ...s, lead_name: nameOf(s.lead_id) })),
+          queue: (queue || []).map((q: any) => ({ ...q, ...info(q.lead_id) })),
+          leads: (states || []).map((st: any) => ({ ...st, ...info(st.lead_id) })),
+          recent: (recent || []).map((r: any) => ({ ...r, lead_name: r.lead_id ? info(r.lead_id).lead_name : null })),
+          stats: { sent_24h: sent, booked_24h: booked, handoffs_24h: handoffs, with_bot: (states || []).filter((x: any) => x.owner === 'bot').length },
         });
       }
 

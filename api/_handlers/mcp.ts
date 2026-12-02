@@ -1,9 +1,10 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import mcpAdmin from './mcp-admin.js';
 import { tick } from './agent-queue.js';
+import { bookAppointment, getAvailableSlots } from './agent-agenda.js';
 import {
   AgentError, audit, resolveAgentByKey, type AgentCtx,
-  listLeads, getLead, getConversation, updateLead, moveLeadStage, addNote, listTeam, createTask, getContract, sendWhatsAppText, endTurn, handoffToHuman,
+  listLeads, getLead, getConversation, updateLead, moveLeadStage, addNote, listTeam, createTask, getContract, sendWhatsAppText, sendWhatsAppMedia, endTurn, handoffToHuman, addLeadContact,
 } from './mcp-scope.js';
 
 /**
@@ -42,7 +43,10 @@ const TOOLS: ToolDef[] = [
       rules: [
         'Você atende um cliente por vez: o aviso por webhook chega quando é a vez dele. Responda (send_whatsapp_text) ou, se não houver o que responder, chame finish_turn. Sem isso em 2 minutos o cliente passa para a equipe.',
         'Leads com atendimento "humano" ou "outro_agente" não são seus: não aja neles.',
-        'Se não conseguir conduzir (falta contexto, agendamento, análise, pedido fora do seu alcance), use handoff_to_human. NUNCA diga ao cliente que vai transferir ou chamar outra pessoa.',
+        'Para marcar visita ou degustação: get_available_slots (horários livres) e depois book_appointment. Se a resposta disser que não é possível (unidade sem agenda configurada), não prometa data: use handoff_to_human com kind "agendamento". Remarcar ou cancelar também é com a equipe (handoff_to_human).',
+        'Debutante, pais, responsáveis e decisores entram na ficha com add_lead_contact (o "+" da ficha).',
+        'Mídias do cliente (foto, áudio, voz, vídeo, documento) chegam com o link em media.url; áudios podem vir com media.transcription. Para mandar mídia use send_whatsapp_media com um link https público.',
+        'Se não conseguir conduzir (falta contexto, análise, pedido fora do seu alcance), use handoff_to_human. NUNCA diga ao cliente que vai transferir ou chamar outra pessoa.',
       ],
       limits: { max_messages_per_hour: Number(ctx.config.max_messages_per_hour) > 0 ? Number(ctx.config.max_messages_per_hour) : 30 },
     }),
@@ -73,10 +77,44 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'update_lead',
-    description: 'Preenche dados do lead. Campos aceitos em "fields": name, email, event_type, event_date (AAAA-MM-DD), estimated_guests, desired_period, interest_service, estimated_budget, profession, temperature, notes, tags (lista). "custom_fields" grava campos personalizados (chave: valor).',
+    description: 'Preenche dados do lead. Campos aceitos em "fields": name, email, event_type, event_date (AAAA-MM-DD), event_year (AAAA), estimated_guests, desired_period, interest_service, estimated_budget, profession, temperature, notes, tags (lista), decision_makers (quem decide), debutante_name (nome do aniversariante). "custom_fields" grava campos personalizados (chave: valor). Pessoas da ficha: use add_lead_contact.',
     scope: 'leads:write',
     inputSchema: obj({ lead: leadRef, fields: { type: 'object' }, custom_fields: { type: 'object' } }, ['lead']),
     run: (ctx, a) => updateLead(ctx, a.lead, a.fields || {}, a.custom_fields),
+  },
+  {
+    name: 'add_lead_contact',
+    description: 'Adiciona uma pessoa à ficha do lead (o "+" da ficha). role: debutante, aniversariante, mae, pai, tio, noivo, responsavel ou outro. birth_date (AAAA-MM-DD) e event_date (data da festa) preenchem a ficha se ainda estiverem vazias. is_primary_decision_maker marca quem decide.',
+    scope: 'leads:write',
+    inputSchema: obj({
+      lead: leadRef, name: { type: 'string' },
+      role: { type: 'string', enum: ['debutante', 'aniversariante', 'mae', 'pai', 'tio', 'noivo', 'responsavel', 'outro'] },
+      phone: { type: 'string' }, email: { type: 'string' },
+      birth_date: { type: 'string', description: 'AAAA-MM-DD' }, event_date: { type: 'string', description: 'AAAA-MM-DD' },
+      is_primary_decision_maker: { type: 'boolean' },
+    }, ['lead', 'name', 'role']),
+    run: (ctx, a) => addLeadContact(ctx, a.lead, { name: a.name, role: a.role, phone: a.phone, email: a.email, birthDate: a.birth_date, eventDate: a.event_date, isPrimaryDecisionMaker: a.is_primary_decision_maker }),
+  },
+  {
+    name: 'get_available_slots',
+    description: 'Horários livres de VISITA (type "visit") ou DEGUSTAÇÃO (type "tasting") na unidade do lead, a partir de hoje (ou "from", AAAA-MM-DD) por até 30 dias. pax: quantas pessoas vêm. Se available=false, a unidade não tem agenda configurada ou não há vaga: não prometa data.',
+    scope: 'leads:read',
+    inputSchema: obj({
+      lead: leadRef, type: { type: 'string', enum: ['visit', 'tasting'] },
+      from: { type: 'string', description: 'AAAA-MM-DD' }, days: { type: 'integer', minimum: 1, maximum: 30 }, pax: { type: 'integer', minimum: 1 },
+    }, ['lead', 'type']),
+    run: (ctx, a) => getAvailableSlots(ctx, a.lead, { type: a.type, from: a.from, days: a.days, pax: a.pax }),
+  },
+  {
+    name: 'book_appointment',
+    description: 'Marca VISITA ("visit") ou DEGUSTAÇÃO ("tasting") num horário de get_available_slots. Faz tudo como a equipe faz: agenda, Closer pelo rodízio, tarefas de confirmação e aviso ao Closer. Se faltar dado obrigatório (tipo do evento, convidados, período, ano, decisor, aniversariante) devolve a lista do que perguntar ao cliente. Depois de marcado, confirme ao cliente data, horário e endereço.',
+    scope: 'agenda:write',
+    inputSchema: obj({
+      lead: leadRef, type: { type: 'string', enum: ['visit', 'tasting'] },
+      date: { type: 'string', description: 'AAAA-MM-DD' }, time: { type: 'string', description: 'HH:MM' },
+      pax: { type: 'integer', minimum: 1, description: 'quantas pessoas vêm (padrão 2)' }, notes: { type: 'string' },
+    }, ['lead', 'type', 'date', 'time']),
+    run: (ctx, a) => bookAppointment(ctx, a.lead, { type: a.type, date: a.date, time: a.time, pax: a.pax, notes: a.notes }),
   },
   {
     name: 'move_lead_stage',
@@ -138,6 +176,19 @@ const TOOLS: ToolDef[] = [
     inputSchema: obj({ lead: leadRef, text: { type: 'string', maxLength: 4096 } }, ['lead', 'text']),
     run: (ctx, a) => sendWhatsAppText(ctx, a.lead, a.text),
   },
+  {
+    name: 'send_whatsapp_media',
+    description: 'Envia mídia REAL pelo WhatsApp do seu funil por LINK público https do arquivo (o WhatsApp baixa e entrega). type: image, video, audio, voice (nota de voz) ou document. caption: legenda (imagem, vídeo, documento). file_name: nome do documento. As mídias que o cliente manda chegam com o link em "media.url" (webhook e get_conversation).',
+    scope: 'whatsapp:send',
+    inputSchema: obj({
+      lead: leadRef,
+      type: { type: 'string', enum: ['image', 'video', 'audio', 'voice', 'document'] },
+      url: { type: 'string', description: 'link https público do arquivo' },
+      caption: { type: 'string', maxLength: 1024 },
+      file_name: { type: 'string' },
+    }, ['lead', 'type', 'url']),
+    run: (ctx, a) => sendWhatsAppMedia(ctx, a.lead, { type: a.type, url: a.url, caption: a.caption, fileName: a.file_name }),
+  },
 ];
 
 const toolsFor = (ctx: AgentCtx) =>
@@ -188,13 +239,13 @@ async function handleMessage(ctx: AgentCtx, msg: any): Promise<Json | null> {
       try {
         const out = await tool.run(ctx, args);
         // Não grava o texto das mensagens na auditoria, só o tamanho
-        const auditArgs = name === 'send_whatsapp_text' ? { lead: args.lead, length: String(args.text || '').length } : args;
+        const auditArgs = name === 'send_whatsapp_text' ? { lead: args.lead, length: String(args.text || '').length } : name === 'send_whatsapp_media' ? { lead: args.lead, type: args.type } : args;
         await audit(ctx, name, auditArgs, 'ok', undefined, (out as any)?.lead_id || leadId);
         return { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(out) }] } };
       } catch (err: any) {
         const message = err instanceof AgentError ? err.message : 'Erro interno ao executar a ferramenta.';
         if (!(err instanceof AgentError)) console.error('[mcp] tool error', name, err);
-        await audit(ctx, name, name === 'send_whatsapp_text' ? { lead: args.lead } : args, 'error', message, leadId);
+        await audit(ctx, name, name === 'send_whatsapp_text' || name === 'send_whatsapp_media' ? { lead: args.lead } : args, 'error', message, leadId);
         return { jsonrpc: '2.0', id, result: { isError: true, content: [{ type: 'text', text: message }] } };
       }
     }

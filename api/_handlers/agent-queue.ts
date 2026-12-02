@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { randomUUID } from 'crypto';
 import { attempt, record, loadHooks, clearWebhookCache, type HookRow } from './agent-webhook.js';
+import { cleanMessageText, mediaOf } from './agent-media.js';
 
 /**
  * Operação dos bots: fila (uma conversa por vez por bot), entrega do aviso quando chega a vez, encerramento da vez,
@@ -96,7 +97,6 @@ export async function handoffLead(p: { masterId: string; agentId: string; leadId
 
 /* ───────────────────────────── Fila ───────────────────────────── */
 
-const cleanText = (t: unknown) => String(t || '').replace(/^\[media:[^\]]*\]\s*/, '[mídia] ').replace(/^\[failed:[^\]]*\]\s*/, '').slice(0, 4000);
 
 const closeItem = (id: string, status: 'done' | 'handoff' | 'failed' | 'canceled', error?: string) =>
   db().from('agent_queue').update({ status, finished_at: new Date().toISOString(), error: error || null }).eq('id', id).eq('status', 'active');
@@ -105,14 +105,15 @@ async function buildPayload(hook: HookRow, item: any) {
   const { data: lead } = await db().from('leads').select('id, code, name, stage, funnel_id, master_id, unread_count')
     .eq('id', item.lead_id).eq('master_id', hook.master_id).maybeSingle();
   if (!lead || lead.funnel_id !== hook.funnelId) return null;
-  const { data: act } = await db().from('lead_activities').select('id, text, message_type, timestamp').eq('id', item.activity_id).eq('lead_id', lead.id).maybeSingle();
+  const { data: act } = await db().from('lead_activities').select('id, text, message_type, timestamp, metadata').eq('id', item.activity_id).eq('lead_id', lead.id).maybeSingle();
   if (!act) return null;
   const { data: funnel } = await db().from('commercial_funnels').select('stages').eq('id', lead.funnel_id).eq('master_id', lead.master_id).maybeSingle();
   const stageName = (Array.isArray(funnel?.stages) ? funnel!.stages : []).find((s: any) => s?.id === lead.stage)?.name || lead.stage;
   return {
     agent: { id: hook.collaborator_id, name: hook.agentName },
     lead: { id: lead.id, code: lead.code, name: lead.name, stage: lead.stage, stage_name: stageName, unread_count: lead.unread_count ?? 0 },
-    message: { id: act.id, type: act.message_type || 'text', text: cleanText(act.text), received_at: act.timestamp },
+    // mídia (imagem, áudio, voz, vídeo, documento) vai por link em `media`; `text` traz só a legenda
+    message: { id: act.id, type: act.message_type || 'text', text: cleanMessageText(act.text), received_at: act.timestamp, media: mediaOf(act.text, act.message_type, act.metadata) },
   };
 }
 

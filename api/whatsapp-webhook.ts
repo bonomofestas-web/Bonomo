@@ -94,6 +94,9 @@ async function handleWebhookMedia(ctx: WebhookMediaContext): Promise<void> {
   let fileName: string | undefined;
   let r2Key: string | undefined;
   let finalUrl: string | undefined;
+  // F5 (agentes): link temporário já decifrado da UAZAPI (reserva se o R2 falhar) e transcrição do áudio
+  let tempUrl: string | undefined;
+  let transcription: string | undefined;
 
   try {
     const ready = ctx.ingestNow && ctx.instanceToken && ctx.baseUrl && ctx.messageIds.length > 0 && accountId && accessKeyId && secretAccessKey && bucketName && publicUrl;
@@ -109,7 +112,7 @@ async function handleWebhookMedia(ctx: WebhookMediaContext): Promise<void> {
           const dl = await fetch(`${ctx.baseUrl}/message/download`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', token: ctx.instanceToken! },
-            body: JSON.stringify({ id, generate_mp3: true }),
+            body: JSON.stringify({ id, generate_mp3: true, ...(/audio|voice|ptt/i.test(ctx.mediaType || '') ? { transcribe: true } : {}) }),
             signal: abort.signal,
           });
           if (dl.ok) {
@@ -117,6 +120,7 @@ async function handleWebhookMedia(ctx: WebhookMediaContext): Promise<void> {
             fileURL = body.fileURL || '';
             mimetype = body.mimetype;
             fileName = body.fileName;
+            if (typeof body.transcription === 'string' && body.transcription.trim()) transcription = body.transcription.trim().slice(0, 8000);
             break;
           }
           if (dl.status !== 404 && dl.status !== 400) { failureReason = dl.status >= 500 ? 'server' : 'unknown'; break; }
@@ -124,6 +128,7 @@ async function handleWebhookMedia(ctx: WebhookMediaContext): Promise<void> {
         }
 
         if (fileURL) {
+          tempUrl = fileURL;
           const kind = mediaKindOf(ctx.mediaType, mimetype);
           const head = await fetch(fileURL, { method: 'HEAD', signal: abort.signal }).catch(() => null);
           const len = Number(head?.headers.get('content-length'));
@@ -200,6 +205,10 @@ async function handleWebhookMedia(ctx: WebhookMediaContext): Promise<void> {
       if (failureReason && failureReason !== 'heavy' && failureReason !== 'history_pending') meta.mediaError = failureReason;
     }
     meta.mediaSizeBytes = sizeBytes ?? meta.mediaSizeBytes;
+    if (mimetype) meta.mediaMime = mimetype;
+    if (fileName && !meta.fileName) meta.mediaFileName = fileName;
+    if (transcription) meta.transcription = transcription;
+    if (!finalUrl && tempUrl) meta.tempMediaUrl = tempUrl;
     await supabase.from('lead_activities').update({ metadata: meta, text }).eq('id', ctx.activityId);
   } catch (err) {
     console.warn('[Webhook][media] falha ao atualizar atividade:', err);
@@ -1958,11 +1967,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         ...(inboxSourceId ? { source_id: inboxSourceId } : {}),
       }).eq('id', inboxId);
     }
+    let mediaDone: Promise<void> = Promise.resolve();
     if (mediaJobs.length > 0) {
       if (isInternalReplay) await runMediaJobs();
-      else waitUntil(runMediaJobs());
+      else { mediaDone = runMediaJobs(); waitUntil(mediaDone); }
     }
-    if (agentJobs.length > 0) waitUntil(Promise.all(agentJobs.map(job => job().catch(() => undefined))).then(() => undefined));
+    // Agentes de IA: com mídia, avisa depois de o arquivo estar no R2 (link permanente no aviso), no máximo 25 s depois
+    if (agentJobs.length > 0) {
+      const waitMedia = Promise.race([mediaDone.catch(() => undefined), new Promise<void>(r => setTimeout(r, 25_000))]);
+      waitUntil(waitMedia.then(() => Promise.all(agentJobs.map(job => job().catch(() => undefined)))).then(() => undefined));
+    }
     return res.status(200).json({ success: true, processed: true });
   } catch (error: any) {
     console.error('[UAZAPI Webhook Error]:', error.message);

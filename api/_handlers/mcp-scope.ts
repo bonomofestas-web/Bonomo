@@ -2,6 +2,8 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createHash, randomUUID } from 'crypto';
 import { waitUntil } from '@vercel/functions';
 import { assignLead, finishTurn, handoffLead, pump, type HandoffKind } from './agent-queue.js';
+import { cleanMessageText, mediaOf } from './agent-media.js';
+import { validateWebhookUrl } from './agent-webhook.js';
 
 /**
  * Camada de dados dos agentes de IA (MCP). ÚNICO lugar que acessa o banco em nome de um agente.
@@ -14,10 +16,10 @@ import { assignLead, finishTurn, handoffLead, pump, type HandoffKind } from './a
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || '';
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
-const UAZAPI_URL = String(process.env.UAZAPI_SERVER_URL || process.env.VITE_UAZAPI_SERVER_URL || '').trim().replace(/\/$/, '');
+export const UAZAPI_URL = String(process.env.UAZAPI_SERVER_URL || process.env.VITE_UAZAPI_SERVER_URL || '').trim().replace(/\/$/, '');
 
 let client: SupabaseClient | null = null;
-const db = (): SupabaseClient => {
+export const db = (): SupabaseClient => {
   if (!SUPABASE_URL || !SERVICE_KEY) throw new Error('Servidor sem configuração do banco.');
   if (!client) client = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
   return client;
@@ -29,7 +31,7 @@ export const isUuid = (v: unknown): v is string => typeof v === 'string' && UUID
 export class AgentError extends Error {}
 const notFound = () => new AgentError('Lead não encontrado no seu funil.');
 
-export const ALL_SCOPES = ['leads:read', 'leads:write', 'activities:write', 'tasks:write', 'whatsapp:read', 'whatsapp:send'] as const;
+export const ALL_SCOPES = ['leads:read', 'leads:write', 'activities:write', 'tasks:write', 'whatsapp:read', 'whatsapp:send', 'agenda:write'] as const;
 export type Scope = typeof ALL_SCOPES[number];
 
 export interface FunnelStage { id: string; name: string; order?: number; allowedCollaboratorIds?: string[] }
@@ -125,10 +127,10 @@ export async function audit(ctx: AgentCtx, tool: string, args: unknown, status: 
 /* ───────────────────────────── Leads do funil ───────────────────────────── */
 
 const LEAD_LIST_COLS = 'id, code, name, phone, stage, temperature, unread_count, last_message_text, last_message_at, last_message_direction, event_date, is_archived';
-const LEAD_DETAIL_COLS = `${LEAD_LIST_COLS}, email, event_type, estimated_guests, desired_period, interest_service, estimated_budget, profession, notes, tags, custom_field_values, created_at, venue_id, source_id, contact_id, sdr_name, closer_name, assigned_to`;
+const LEAD_DETAIL_COLS = `${LEAD_LIST_COLS}, email, event_type, estimated_guests, desired_period, interest_service, estimated_budget, profession, notes, tags, custom_field_values, created_at, venue_id, source_id, contact_id, sdr_name, closer_name, assigned_to, event_year, decision_makers, debutante_name, debutante_birth_date, party_date, contacts, visit_commitment, tasting_commitment`;
 
 /** Lead do funil do agente (por UUID ou código LEAD-...). Fora do funil = erro "não encontrado". */
-async function loadLead(ctx: AgentCtx, leadRef: string, cols = 'id'): Promise<any> {
+export async function loadLead(ctx: AgentCtx, leadRef: string, cols = 'id'): Promise<any> {
   const ref = String(leadRef || '').trim();
   if (!ref) throw notFound();
   let q = db().from('leads').select(cols).eq('master_id', ctx.masterId).eq('funnel_id', ctx.funnel.id);
@@ -142,7 +144,7 @@ async function loadLead(ctx: AgentCtx, leadRef: string, cols = 'id'): Promise<an
 /* ───────────────────────────── Posse do lead (bot x humano) ───────────────────────────── */
 
 /** Escrita/envio só no lead vinculado a ESTE bot e que não esteja com um humano. */
-async function assertOwnership(ctx: AgentCtx, leadId: string) {
+export async function assertOwnership(ctx: AgentCtx, leadId: string) {
   const state = await assignLead(leadId);
   if (!state) return;
   if (state.agent_id !== ctx.agentId) throw new AgentError('Este lead é atendido por outro agente deste funil.');
@@ -207,6 +209,8 @@ export async function getLead(ctx: AgentCtx, leadRef: string) {
     .neq('status', 'completed')
     .limit(10);
   const owners = await ownershipOf(ctx, [lead.id]);
+  // "Indicação Externa" é o valor de quando ninguém preencheu: para o agente, nome do aniversariante vazio
+  if (lead.debutante_name === 'Indicação Externa') lead.debutante_name = null;
   const out = { ...lead, stage_name: stageName(ctx, lead.stage), atendimento: owners.get(lead.id) || 'sem_vinculo', recent_history: acts || [], open_tasks: tasks || [] };
   if (!ctx.scopes.includes('whatsapp:read')) delete out.last_message_text;
   return out;
@@ -232,7 +236,8 @@ export async function getConversation(ctx: AgentCtx, leadRef: string, p: { limit
       direction: /enviad/i.test(m.title || '') ? 'outgoing' : 'incoming',
       author: m.author_name,
       type: m.message_type || 'text',
-      text: String(m.text || '').replace(/^\[media:[^\]]*\]\s*/, '[mídia] ').slice(0, 4000),
+      text: cleanMessageText(m.text),
+      media: mediaOf(m.text, m.message_type, m.metadata),
       status: m.status,
     })),
   };
@@ -243,6 +248,8 @@ const UPDATABLE: Record<string, string> = {
   name: 'name', email: 'email', event_type: 'event_type', event_date: 'event_date', estimated_guests: 'estimated_guests',
   desired_period: 'desired_period', interest_service: 'interest_service', estimated_budget: 'estimated_budget',
   profession: 'profession', temperature: 'temperature', notes: 'notes', tags: 'tags',
+  // necessários para agendar visita/degustação
+  event_year: 'event_year', decision_makers: 'decision_makers', debutante_name: 'debutante_name',
 };
 
 export async function updateLead(ctx: AgentCtx, leadRef: string, fields: Record<string, unknown>, customFields?: Record<string, unknown>) {
@@ -253,6 +260,7 @@ export async function updateLead(ctx: AgentCtx, leadRef: string, fields: Record<
     if (!(k in UPDATABLE) || v === undefined) continue;
     if (k === 'event_date' && v !== null && !/^\d{4}-\d{2}-\d{2}$/.test(String(v))) throw new AgentError('event_date deve ser AAAA-MM-DD.');
     if (k === 'tags' && v !== null && !Array.isArray(v)) throw new AgentError('tags deve ser uma lista de textos.');
+    if (k === 'event_year' && v !== null && !/^\d{4}$/.test(String(v))) throw new AgentError('event_year deve ser o ano com 4 dígitos.');
     payload[UPDATABLE[k]] = typeof v === 'string' ? v.slice(0, 2000) : v;
   }
   if (customFields && typeof customFields === 'object') {
@@ -270,7 +278,64 @@ export async function updateLead(ctx: AgentCtx, leadRef: string, fields: Record<
   return { lead_id: lead.id, updated: Object.keys(payload).filter(k => k !== 'updated_at') };
 }
 
-async function insertActivity(ctx: AgentCtx, leadId: string, a: { type: string; title: string; text: string; metadata?: Record<string, unknown>; status?: string; messageId?: string }) {
+/* ───────────────────────────── Pessoas na ficha (debutante, pais, decisores) ───────────────────────────── */
+
+const CONTACT_ROLES: Record<string, string> = {
+  debutante: 'Debutante', aniversariante: 'Aniversariante', mae: 'Mãe', pai: 'Pai', tio: 'Tio(a)', noivo: 'Noivo(a)', responsavel: 'Responsável', outro: 'Outro',
+};
+const digits = (v: unknown) => String(v || '').replace(/\D/g, '');
+const samePhone = (a: string, b: string) => {
+  const x = digits(a).slice(-9);
+  const y = digits(b).slice(-9);
+  return x.length >= 8 && x === y;
+};
+
+/**
+ * Adiciona uma pessoa à ficha do lead (o "+" da ficha): debutante/aniversariante, mãe, pai, responsável etc.
+ * Mesmas regras da tela: telefone repetido no próprio lead é recusado; nascimento/data da festa só preenchem se vazios.
+ */
+export async function addLeadContact(ctx: AgentCtx, leadRef: string, p: { name: string; role: string; phone?: string; email?: string; birthDate?: string; eventDate?: string; isPrimaryDecisionMaker?: boolean }) {
+  const name = String(p.name || '').trim().slice(0, 120);
+  if (!name) throw new AgentError('Nome obrigatório.');
+  const role = String(p.role || '').toLowerCase();
+  if (!(role in CONTACT_ROLES)) throw new AgentError(`role deve ser um de: ${Object.keys(CONTACT_ROLES).join(', ')}.`);
+  if (p.birthDate && !/^\d{4}-\d{2}-\d{2}$/.test(p.birthDate)) throw new AgentError('birth_date deve ser AAAA-MM-DD.');
+  if (p.eventDate && !/^\d{4}-\d{2}-\d{2}$/.test(p.eventDate)) throw new AgentError('event_date deve ser AAAA-MM-DD.');
+  const phone = String(p.phone || '').trim().slice(0, 30);
+  const lead = await loadLead(ctx, leadRef, 'id, phone, contacts, birthday, debutante_birth_date, event_date, party_date');
+  await assertOwnership(ctx, lead.id);
+  const contacts: any[] = Array.isArray(lead.contacts) ? lead.contacts : [];
+  if (contacts.some(c => String(c?.name || '').trim().toLowerCase() === name.toLowerCase() && c?.role === role)) {
+    return { lead_id: lead.id, added: false, message: 'Essa pessoa já está na ficha.' };
+  }
+  if (phone && (samePhone(phone, lead.phone) || contacts.some(c => c?.phone && samePhone(phone, c.phone)))) {
+    throw new AgentError('Esse telefone já está nesta ficha (cliente ou outra pessoa). Cada pessoa precisa de um número diferente; sem número, adicione sem telefone.');
+  }
+  const contact: Record<string, unknown> = {
+    id: `cnt_${Date.now()}`,
+    name,
+    phone,
+    role,
+    isPrimaryDecisionMaker: p.isPrimaryDecisionMaker === true,
+    ...(p.email ? { email: String(p.email).trim().slice(0, 160) } : {}),
+    ...(p.birthDate ? { birthday: p.birthDate } : {}),
+  };
+  const patch: Record<string, unknown> = { contacts: [...contacts, contact], updated_at: new Date().toISOString() };
+  if (role === 'debutante' || role === 'aniversariante') {
+    if (p.birthDate && !lead.birthday && !lead.debutante_birth_date) { patch.birthday = p.birthDate; patch.debutante_birth_date = p.birthDate; }
+    if (p.eventDate && !lead.event_date && !lead.party_date) { patch.event_date = p.eventDate; patch.party_date = p.eventDate; }
+  }
+  const { error } = await db().from('leads').update(patch).eq('id', lead.id).eq('master_id', ctx.masterId).eq('funnel_id', ctx.funnel.id);
+  if (error) throw new AgentError('Falha ao adicionar a pessoa na ficha.');
+  await insertActivity(ctx, lead.id, {
+    type: 'note',
+    title: 'Contato Vinculado Adicionado',
+    text: `Contato vinculado adicionado no dia ${new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}, com o nome "${name}" (${CONTACT_ROLES[role]})${phone ? ` e telefone ${phone}` : ''} por ${ctx.agentName}.`,
+  });
+  return { lead_id: lead.id, added: true, contact: { id: contact.id, name, role: CONTACT_ROLES[role], phone: phone || null } };
+}
+
+export async function insertActivity(ctx: AgentCtx, leadId: string, a: { type: string; title: string; text: string; metadata?: Record<string, unknown>; status?: string; messageId?: string; messageType?: string }) {
   const row: Record<string, unknown> = {
     id: randomUUID(),
     lead_id: leadId,
@@ -285,6 +350,7 @@ async function insertActivity(ctx: AgentCtx, leadId: string, a: { type: string; 
     metadata: { ...(a.metadata || {}), via: 'ai_agent', ...(a.messageId ? { messageId: a.messageId } : {}) },
   };
   if (a.status) row.status = a.status;
+  if (a.messageType) row.message_type = a.messageType;
   const { error } = await db().from('lead_activities').insert(row);
   if (error && a.messageId && error.code === '23505') {
     // O eco do webhook gravou primeiro: assume a autoria do agente na mesma mensagem
@@ -412,11 +478,11 @@ async function messagingPaused(): Promise<boolean> {
   return data?.status === 'disabled' || data?.status === 'coming_soon';
 }
 
-const tokenOf = (s: any): string =>
+export const tokenOf = (s: any): string =>
   String(s?.whatsapp_instance_id || s?.configuration?.instanceToken || s?.configuration?.token || s?.configuration?.instanceKey || '').trim();
-const isFinance = (s: any) => s?.configuration?.role === 'financeiro' || String(s?.name || '').startsWith('Financeiro • ');
+export const isFinance = (s: any) => s?.configuration?.role === 'financeiro' || String(s?.name || '').startsWith('Financeiro • ');
 
-function normalizeNumber(phone: string): string {
+export function normalizeNumber(phone: string): string {
   const t = String(phone || '').trim();
   if (t.includes('@lid')) return t;
   const clean = t.replace(/@.*$/, '').replace(/\D/g, '');
@@ -428,19 +494,17 @@ function normalizeNumber(phone: string): string {
 
 export async function countRecentSends(ctx: AgentCtx): Promise<number> {
   const { count } = await db().from('agent_audit_log').select('id', { count: 'exact', head: true })
-    .eq('master_id', ctx.masterId).eq('collaborator_id', ctx.agentId).eq('tool', 'send_whatsapp_text').eq('result_status', 'ok')
+    .eq('master_id', ctx.masterId).eq('collaborator_id', ctx.agentId).in('tool', ['send_whatsapp_text', 'send_whatsapp_media']).eq('result_status', 'ok')
     .gte('created_at', new Date(Date.now() - 3600_000).toISOString());
   return count || 0;
 }
 
 /**
- * Envia texto ao lead pelo WhatsApp do PRÓPRIO funil do agente (regra do senderResolver: a instância pertence a um funil).
- * O número sai do lead, nunca de parâmetro. Só para quem já tem conversa (sem prospecção fria).
+ * Prepara um envio ao lead pelo WhatsApp do PRÓPRIO funil do agente (regra do senderResolver: a instância pertence a
+ * um funil). O número sai do lead, nunca de parâmetro. Só para quem já tem conversa (sem prospecção fria).
+ * Travas comuns a texto e mídia: pausa geral, limite por hora, posse, vez na fila.
  */
-export async function sendWhatsAppText(ctx: AgentCtx, leadRef: string, text: string) {
-  const body = String(text || '').trim();
-  if (!body) throw new AgentError('Mensagem vazia.');
-  if (body.length > 4096) throw new AgentError('Mensagem acima de 4096 caracteres.');
+async function prepareSend(ctx: AgentCtx, leadRef: string) {
   if (await messagingPaused()) throw new AgentError('Envio de mensagens pausado no sistema.');
   const max = Number(ctx.config.max_messages_per_hour) > 0 ? Number(ctx.config.max_messages_per_hour) : 30;
   if (await countRecentSends(ctx) >= max) throw new AgentError(`Limite de ${max} mensagens por hora atingido.`);
@@ -473,35 +537,90 @@ export async function sendWhatsAppText(ctx: AgentCtx, leadRef: string, text: str
 
   const number = normalizeNumber(lead.phone);
   if (!number) throw new AgentError('Telefone do lead inválido.');
-  // Marca o envio ANTES: o eco do webhook não pode ser confundido com um humano no celular
-  await db().from('agent_lead_state').update({ last_bot_send_at: new Date().toISOString() }).eq('lead_id', lead.id).eq('agent_id', ctx.agentId);
-  const res = await fetch(`${UAZAPI_URL}/send/text`, {
+  return { lead, source, number };
+}
+
+/** Chama a UAZAPI (marca o envio do bot ANTES: o eco do webhook não pode parecer um humano no celular). */
+async function postUazapi(ctx: AgentCtx, leadId: string, source: any, path: string, body: Record<string, unknown>) {
+  await db().from('agent_lead_state').update({ last_bot_send_at: new Date().toISOString() }).eq('lead_id', leadId).eq('agent_id', ctx.agentId);
+  const res = await fetch(`${UAZAPI_URL}${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', token: tokenOf(source) },
-    // delay (ms): a UAZAPI mostra "digitando" nesse tempo. Proporcional ao texto (1,5 a 6 s) para a resposta não parecer robótica
-    body: JSON.stringify({ number, text: body, readchat: true, delay: Math.min(6000, 1500 + body.length * 40), track_source: 'f5_system', track_id: `agent_${Date.now()}` }),
+    body: JSON.stringify(body),
   });
   const out: any = await res.json().catch(() => ({}));
   if (!res.ok || out?.error || out?.status === 'error') {
     throw new AgentError(String(out?.message_ptbr || out?.message || out?.error || `Falha no envio (HTTP ${res.status}).`).slice(0, 300));
   }
-  const messageId = String(out?.messageid || out?.messageId || out?.key?.id || out?.id || '') || undefined;
+  return String(out?.messageid || out?.messageId || out?.key?.id || out?.id || '') || undefined;
+}
+
+/** Registra o envio no histórico e no lead e encerra a vez (chama o próximo da fila). */
+async function recordSend(ctx: AgentCtx, lead: any, source: any, p: { text: string; preview: string; messageId?: string; messageType?: string }) {
   await insertActivity(ctx, lead.id, {
     type: 'contact',
     title: 'Mensagem enviada via WhatsApp',
-    text: body,
+    text: p.text,
     status: 'sent',
-    messageId,
+    messageId: p.messageId,
+    messageType: p.messageType,
     metadata: { sentFromApp: true, instanceId: source.id, senderSourceId: source.id, senderSourceName: source.name, recipientPhone: lead.phone },
   });
   const now = new Date().toISOString();
   await db().from('leads').update({
     last_interaction_at: now, last_message_at: now, last_message_direction: 'outgoing',
-    last_message_text: body.slice(0, 200), unread_count: 0, updated_at: now,
+    last_message_text: p.preview.slice(0, 200), unread_count: 0, updated_at: now,
   }).eq('id', lead.id).eq('master_id', ctx.masterId).eq('funnel_id', ctx.funnel.id);
   // Respondeu: encerra a vez e chama o próximo da fila (sem segurar a resposta da ferramenta)
   waitUntil(finishTurn(ctx.masterId, lead.id).then(() => undefined).catch(e => console.error('[mcp] finishTurn', e)));
+}
+
+export async function sendWhatsAppText(ctx: AgentCtx, leadRef: string, text: string) {
+  const body = String(text || '').trim();
+  if (!body) throw new AgentError('Mensagem vazia.');
+  if (body.length > 4096) throw new AgentError('Mensagem acima de 4096 caracteres.');
+  const { lead, source, number } = await prepareSend(ctx, leadRef);
+  // delay (ms): a UAZAPI mostra "digitando" nesse tempo. Proporcional ao texto (1,5 a 6 s) para a resposta não parecer robótica
+  const messageId = await postUazapi(ctx, lead.id, source, '/send/text', {
+    number, text: body, readchat: true, delay: Math.min(6000, 1500 + body.length * 40), track_source: 'f5_system', track_id: `agent_${Date.now()}`,
+  });
+  await recordSend(ctx, lead, source, { text: body, preview: body, messageId });
   return { lead_id: lead.id, sent: true, message_id: messageId || null, via: source.name };
+}
+
+const MEDIA_TYPES = ['image', 'video', 'audio', 'voice', 'document'] as const;
+const MEDIA_LABEL: Record<(typeof MEDIA_TYPES)[number], string> = { image: 'Imagem', video: 'Vídeo', audio: 'Áudio', voice: 'Áudio', document: 'Documento' };
+
+/**
+ * Envia mídia ao lead por LINK público (https): a UAZAPI baixa o arquivo e manda. Voz (`voice`) vai como nota de voz.
+ * Mesmas travas do texto; cada mídia conta no limite por hora.
+ */
+export async function sendWhatsAppMedia(ctx: AgentCtx, leadRef: string, p: { type: string; url: string; caption?: string; fileName?: string }) {
+  const type = String(p.type || '').toLowerCase() as (typeof MEDIA_TYPES)[number];
+  if (!MEDIA_TYPES.includes(type)) throw new AgentError(`type deve ser um de: ${MEDIA_TYPES.join(', ')}.`);
+  const url = String(p.url || '').trim();
+  if (!/^https:\/\//i.test(url) || url.length > 2000) throw new AgentError('url deve ser um link https público do arquivo.');
+  const urlErr = await validateWebhookUrl(url);
+  if (urlErr) throw new AgentError(`Link não permitido: ${urlErr}`);
+  const caption = String(p.caption || '').trim().slice(0, 1024);
+  const fileName = String(p.fileName || '').trim().slice(0, 120);
+  const { lead, source, number } = await prepareSend(ctx, leadRef);
+  const messageId = await postUazapi(ctx, lead.id, source, '/send/media', {
+    number,
+    type: type === 'voice' ? 'ptt' : type,
+    file: url,
+    ...(caption && type !== 'voice' && type !== 'audio' ? { text: caption } : {}),
+    ...(type === 'document' && fileName ? { docName: fileName } : {}),
+    readchat: true,
+    delay: type === 'voice' || type === 'audio' ? 3000 : 1500,
+    track_source: 'f5_system',
+    track_id: `agent_${Date.now()}`,
+  });
+  // mesmo formato das mídias do sistema: a tela mostra o arquivo no chat
+  const storedType = type === 'voice' ? 'audio' : type;
+  const text = `[media:${url}|${storedType}]${caption ? ` ${caption}` : ''}`;
+  await recordSend(ctx, lead, source, { text, preview: caption || MEDIA_LABEL[type], messageId, messageType: type === 'voice' ? 'voice' : type });
+  return { lead_id: lead.id, sent: true, type, message_id: messageId || null, via: source.name };
 }
 
 /** Não há o que responder agora: libera a vez para o próximo da fila. */

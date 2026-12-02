@@ -1,32 +1,31 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AgentGuide } from './aiAgents/AgentGuide';
 import { AgentWizard } from './aiAgents/AgentWizard';
-import { AgentOperation } from './aiAgents/AgentOperation';
-import { Bot, KeyRound, Copy, Plus, ChevronDown, ChevronRight, ShieldCheck, Activity, Trash2, Webhook } from 'lucide-react';
+import { AgentPipeline, actionPhrase } from './aiAgents/AgentPipeline';
+import { BOT_COLOR, BOT_TINT } from './aiAgents/AgentStatus';
+import { Bot, KeyRound, Copy, Plus, ChevronDown, ChevronRight, ShieldCheck, Activity, Trash2, Webhook, Building2, Settings2, Workflow, PlugZap, Server, Save } from 'lucide-react';
 import { toast } from 'sonner';
 import { Select, Checkbox, Switch } from '../ui';
 import { useAdminState } from '../../context/AdminStateContext';
 import { agentService, SCOPE_LABELS, type AiAgent, type AgentArea, type AiProvider, type AgentAuditItem } from '../../services/agentService';
 
 /**
- * Agentes de IA na tela de Equipe (só Gerência/Diretoria/Master).
- * Cada agente: 1 área (Comercial OU Pós-venda) e exatamente 1 funil. Acesso externo por chave do F5 via MCP (/api/mcp).
- * A chave do F5 aparece uma única vez, no modal logo após gerar. A chave de IA do cliente é enviada ao servidor e
- * nunca volta (só os 4 últimos dígitos).
+ * Agentes de IA (só Gerência/Diretoria/Master). Cada agente pertence a UMA unidade (a do funil dele), atende
+ * 1 área (Comercial OU Pós-venda) e exatamente 1 funil.
+ * Cartão do agente em 3 abas:
+ *  - Esteira: quem ele atende agora, a fila, quem aguarda o cliente, quem está com a equipe e as últimas ações.
+ *  - Configuração: "Gerais" (unidade, funil, limite) + a parte do MODO:
+ *      via saída (ferramenta do cliente): chaves do F5, aviso de mensagem e orientações; nada de instruções/chave de IA;
+ *      via API (o F5 roda): instruções, informações da empresa e chave do provedor; nada de chave F5/webhook.
+ *  - Atividade: histórico completo em frases.
+ * A chave do F5 aparece uma única vez. A chave de IA do cliente nunca volta (só os 4 últimos dígitos).
  */
 
 const AREA_LABEL: Record<AgentArea, string> = { comercial: 'Comercial', pos_venda: 'Pós-venda' };
 const PROVIDER_LABEL: Record<AiProvider, string> = { anthropic: 'Anthropic (Claude)', openai: 'OpenAI', google: 'Google (Gemini)' };
-const DEFAULT_SCOPES = ['leads:read', 'leads:write', 'activities:write', 'tasks:write', 'whatsapp:read'];
+const DEFAULT_SCOPES = ['leads:read', 'leads:write', 'activities:write', 'tasks:write', 'whatsapp:read', 'agenda:write'];
 
-/** Histórico em frases, para quem não é técnico. */
-const ACTIONS: Record<string, string> = {
-  whoami: 'Consultou as próprias regras', list_leads: 'Olhou a lista de clientes', get_lead: 'Abriu a ficha', get_conversation: 'Leu a conversa',
-  update_lead: 'Preencheu a ficha', move_lead_stage: 'Moveu de etapa', add_note: 'Registrou uma anotação', list_team: 'Consultou a equipe',
-  create_task: 'Criou uma tarefa', get_contract: 'Consultou o contrato', send_whatsapp_text: 'Respondeu no WhatsApp', finish_turn: 'Encerrou a vez',
-  handoff_to_human: 'Pediu ajuda da equipe', 'webhook.message.received': 'Aviso de mensagem', 'webhook.ping': 'Teste de aviso',
-};
-const auditPhrase = (i: AgentAuditItem) => `${ACTIONS[i.tool] || i.tool}${i.lead_name ? ` · ${i.lead_name}` : ''}`;
+const auditPhrase = (i: AgentAuditItem) => `${actionPhrase(i.tool)}${i.lead_name ? ` · ${i.lead_name}` : ''}`;
 
 const card: React.CSSProperties = { background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 14, padding: 16 };
 const input: React.CSSProperties = {
@@ -43,10 +42,15 @@ const btnPrimary: React.CSSProperties = {
   height: 32, padding: '0 14px', borderRadius: 8, fontSize: '0.76rem', display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap',
 };
 const muted: React.CSSProperties = { fontSize: '0.74rem', color: 'var(--adm-text-muted)' };
+const pill: React.CSSProperties = { fontSize: '0.64rem', fontWeight: 700, padding: '2px 7px', borderRadius: 6, border: '1px solid var(--adm-border)', color: 'var(--adm-text-body)', display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' };
+const section: React.CSSProperties = { border: '1px solid var(--adm-border)', borderRadius: 12, padding: 14, display: 'flex', flexDirection: 'column', gap: 12 };
+const sectionTitle: React.CSSProperties = { fontWeight: 800, fontSize: '0.8rem', color: 'var(--adm-text-title)', display: 'flex', alignItems: 'center', gap: 6 };
 const fmt = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : 'nunca');
 
-export const AdminAiAgentsPanel: React.FC = () => {
-  const { funnels, venues } = useAdminState();
+type OpenLead = (leadId: string, where: 'chat' | 'card') => void;
+
+export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead }> = ({ onOpenLead }) => {
+  const { funnels, venues, activeVenueId } = useAdminState();
   const [agents, setAgents] = useState<AiAgent[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -72,24 +76,37 @@ export const AdminAiAgentsPanel: React.FC = () => {
   }, []);
   useEffect(() => { void reload(); }, [reload]);
 
-  const venueName = useCallback((id?: string) => venues.find(v => v.id === id)?.name || '', [venues]);
-  const funnelsFor = useCallback((area: AgentArea) =>
-    funnels.filter(f => Boolean(f.isPostSale) === (area === 'pos_venda')), [funnels]);
-  const funnelLabel = useCallback((id?: string | null) => {
-    const f = funnels.find(x => x.id === id);
-    if (!f) return 'Funil indisponível';
-    const v = venueName(f.venueId);
-    return v ? `${f.name} · ${v}` : f.name;
-  }, [funnels, venueName]);
+  // Unidade do agente = unidade do funil dele
+  const venueOfAgent = useCallback((a: AiAgent) => funnels.find(f => f.id === a.agent_funnel_id)?.venueId || null, [funnels]);
+  const venueName = useCallback((id?: string | null) => venues.find(v => v.id === id)?.name || '', [venues]);
+  const funnelName = useCallback((id?: string | null) => funnels.find(x => x.id === id)?.name || 'Funil indisponível', [funnels]);
+
+  // Respeita a unidade escolhida no topo do portal; agrupa por unidade
+  const groups = useMemo(() => {
+    const onlyVenue = activeVenueId && activeVenueId !== 'all' && activeVenueId !== 'multi' ? activeVenueId : null;
+    const visible = agents.filter(a => !onlyVenue || venueOfAgent(a) === onlyVenue);
+    const map = new Map<string, AiAgent[]>();
+    for (const a of visible) {
+      const k = venueOfAgent(a) || 'none';
+      map.set(k, [...(map.get(k) || []), a]);
+    }
+    return [...map.entries()].sort((x, y) => (venueName(x[0]) || 'zz').localeCompare(venueName(y[0]) || 'zz', 'pt-BR'));
+  }, [agents, activeVenueId, venueOfAgent, venueName]);
+  const hiddenByVenue = agents.length - groups.reduce((n, [, list]) => n + list.length, 0);
+
+  const totalActive = agents.filter(a => a.active).length;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-        <div>
-          <h2 style={{ margin: 0, fontSize: '1rem', fontWeight: 800, color: 'var(--adm-text-title)', display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Bot size={18} /> Agentes de IA
-          </h2>
-          <p style={{ ...muted, margin: '2px 0 0' }}>Colaboradores de IA com 1 funil e permissões próprias. Conectam por MCP com uma chave do F5.</p>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <span style={{ width: 40, height: 40, borderRadius: 12, display: 'grid', placeItems: 'center', background: BOT_TINT, color: BOT_COLOR }}><Bot size={20} /></span>
+          <div>
+            <h2 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Agentes de IA</h2>
+            <p style={{ ...muted, margin: '2px 0 0' }}>
+              {agents.length === 0 ? 'Atendentes de IA: cada um pertence a uma unidade e cuida de um funil.' : `${agents.length} agente(s) · ${totalActive} em operação. Cada agente pertence a uma unidade e cuida de um funil.`}
+            </p>
+          </div>
         </div>
         <button type="button" className="adm-btn-primary" style={btnPrimary} onClick={() => setCreating(true)}>
           <Plus size={14} /> Novo agente de IA
@@ -110,20 +127,34 @@ export const AdminAiAgentsPanel: React.FC = () => {
       ) : agents.length === 0 ? (
         !loadError && <p style={muted}>Nenhum agente de IA ainda. Clique em "Novo agente de IA" para configurar passo a passo.</p>
       ) : (
-        agents.map(a => (
-          <AgentCard
-            key={a.id}
-            agent={a}
-            open={openId === a.id}
-            onToggle={() => setOpenId(id => (id === a.id ? null : a.id))}
-            funnelOptions={funnelsFor(a.role)}
-            funnelLabel={funnelLabel}
-            onChanged={reload}
-            onKeyCreated={setRevealedKey}
-            onResume={() => setResuming(a)}
-            onWebhookSecret={setRevealedWebhookSecret}
-          />
-        ))
+        <>
+          {groups.map(([venueId, list]) => (
+            <div key={venueId} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.78rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
+                <Building2 size={14} color="var(--adm-text-muted)" />
+                {venueId === 'none' ? 'Sem unidade (funil sem unidade definida)' : venueName(venueId) || 'Unidade'}
+                <span style={muted}>· {list.length} agente(s)</span>
+              </div>
+              {list.map(a => (
+                <AgentCard
+                  // a chave muda quando o servidor grava: o cartão sempre mostra o que está salvo
+                  key={`${a.id}:${a.updated_at || ''}:${a.webhook?.url || ''}`}
+                  agent={a}
+                  venueId={venueOfAgent(a)}
+                  open={openId === a.id}
+                  onToggle={() => setOpenId(id => (id === a.id ? null : a.id))}
+                  funnelName={funnelName}
+                  onChanged={reload}
+                  onKeyCreated={setRevealedKey}
+                  onResume={() => setResuming(a)}
+                  onWebhookSecret={setRevealedWebhookSecret}
+                  onOpenLead={onOpenLead}
+                />
+              ))}
+            </div>
+          ))}
+          {hiddenByVenue > 0 && <p style={muted}>{hiddenByVenue} agente(s) de outras unidades ocultos pela unidade escolhida no topo.</p>}
+        </>
       )}
 
       {revealedKey && <KeyRevealModal apiKey={revealedKey} mcpUrl={mcpUrl} onClose={() => setRevealedKey(null)} />}
@@ -132,18 +163,26 @@ export const AdminAiAgentsPanel: React.FC = () => {
   );
 };
 
+type Tab = 'pipeline' | 'config' | 'activity';
+
 const AgentCard: React.FC<{
   agent: AiAgent;
+  venueId: string | null;
   open: boolean;
   onToggle: () => void;
-  funnelOptions: Array<{ id: string }>;
-  funnelLabel: (id?: string | null) => string;
+  funnelName: (id?: string | null) => string;
   onChanged: () => Promise<void>;
   onKeyCreated: (key: string) => void;
   onResume: () => void;
   onWebhookSecret: (secret: string) => void;
-}> = ({ agent, open, onToggle, funnelOptions, funnelLabel, onChanged, onKeyCreated, onWebhookSecret, onResume }) => {
-  const [edit, setEdit] = useState({ funnelId: agent.agent_funnel_id || '', instructions: agent.agent_config.instructions || '', max: agent.agent_config.max_messages_per_hour || 30 });
+  onOpenLead?: OpenLead;
+}> = ({ agent, venueId, open, onToggle, funnelName, onChanged, onKeyCreated, onWebhookSecret, onResume, onOpenLead }) => {
+  const { funnels, venues } = useAdminState();
+  const [tab, setTab] = useState<Tab>('pipeline');
+  const [edit, setEdit] = useState({
+    venueId: venueId || '', funnelId: agent.agent_funnel_id || '', max: agent.agent_config.max_messages_per_hour || 30,
+    instructions: agent.agent_config.instructions || '', companyInfo: agent.agent_config.company_info || '',
+  });
   const [scopes, setScopes] = useState<string[]>(DEFAULT_SCOPES);
   const [keyName, setKeyName] = useState('');
   const [cred, setCred] = useState({ provider: 'anthropic' as AiProvider, model: '', apiKey: '' });
@@ -152,211 +191,283 @@ const AgentCard: React.FC<{
   const [editingKey, setEditingKey] = useState<{ id: string; scopes: string[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const activeKeys = useMemo(() => agent.keys.filter(k => !k.revoked_at), [agent.keys]);
+  // "Via saída" (ferramenta do cliente) só configura a SAÍDA; "Via API" (o F5 roda) guarda as ENTRADAS
+  const isInternal = agent.agent_config.mode === 'internal';
+  const venueName = venues.find(v => v.id === venueId)?.name || 'Sem unidade';
+  const unitFunnels = funnels.filter(f => Boolean(f.isPostSale) === (agent.role === 'pos_venda') && (!edit.venueId || f.venueId === edit.venueId));
+  const generalDirty = edit.funnelId !== (agent.agent_funnel_id || '') || edit.max !== (agent.agent_config.max_messages_per_hour || 30);
+  const promptDirty = edit.instructions !== (agent.agent_config.instructions || '') || edit.companyInfo !== (agent.agent_config.company_info || '');
 
   const run = async (fn: () => Promise<unknown>, ok?: string) => {
     setBusy(true);
     try { await fn(); if (ok) toast.success(ok); await onChanged(); } catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
   };
 
+  const status = agent.active
+    ? { text: 'Em operação', color: '#10B981' }
+    : isInternal
+      ? { text: 'Salvo · o F5 roda na próxima etapa', color: 'var(--adm-text-muted)' }
+      : agent.agent_config.setup_pending ? { text: 'Falta ativar', color: '#F59E0B' } : { text: 'Pausado', color: 'var(--adm-text-muted)' };
+
+  const tabBtn = (id: Tab, text: string, icon: React.ReactNode) => (
+    <button key={id} type="button" onClick={() => { setTab(id); if (id === 'activity' && !audit) void agentService.audit(agent.id).then(r => setAudit(r.items)).catch(e => toast.error(e.message)); }}
+      style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 30, padding: '0 12px', borderRadius: 8, border: 'none', cursor: 'pointer', fontWeight: 800, fontSize: '0.74rem',
+        background: tab === id ? 'var(--adm-bg-card)' : 'transparent', color: tab === id ? BOT_COLOR : 'var(--adm-text-muted)', boxShadow: tab === id ? '0 1px 3px rgba(0,0,0,0.12)' : 'none' }}>
+      {icon}{text}
+    </button>
+  );
+
   return (
-    <div style={card}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }} onClick={onToggle}>
+    <div style={{ ...card, padding: 0, overflow: 'hidden', borderColor: open ? BOT_COLOR : 'var(--adm-border)' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer', padding: 14 }} onClick={onToggle}>
         {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-        <div style={{ width: 32, height: 32, borderRadius: 10, display: 'grid', placeItems: 'center', background: 'var(--adm-bg-hover, rgba(127,127,127,0.12))' }}><Bot size={16} /></div>
+        {agent.avatar_url
+          ? <img src={agent.avatar_url} alt="" style={{ width: 38, height: 38, borderRadius: 999, objectFit: 'cover', border: `2px solid ${BOT_COLOR}` }} />
+          : <div style={{ width: 38, height: 38, borderRadius: 999, display: 'grid', placeItems: 'center', background: BOT_TINT, color: BOT_COLOR }}><Bot size={18} /></div>}
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontWeight: 800, fontSize: '0.86rem', color: 'var(--adm-text-title)', display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div style={{ fontWeight: 800, fontSize: '0.9rem', color: 'var(--adm-text-title)', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             {agent.name}
-            <span style={{ fontSize: '0.64rem', fontWeight: 800, padding: '2px 6px', borderRadius: 6, border: '1px solid var(--adm-border)' }}>IA</span>
-            <span style={{ fontSize: '0.64rem', fontWeight: 700, padding: '2px 6px', borderRadius: 6, border: '1px solid var(--adm-border)' }}>{AREA_LABEL[agent.role]}</span>
+            <span style={{ ...pill, color: BOT_COLOR, borderColor: BOT_COLOR }}>IA</span>
+            <span style={pill}><Building2 size={10} /> {venueName}</span>
+            <span style={pill}>{AREA_LABEL[agent.role]}</span>
+            <span style={pill}>{isInternal ? <><Server size={10} /> Via API</> : <><PlugZap size={10} /> Via saída</>}</span>
           </div>
-          <div style={muted}>{funnelLabel(agent.agent_funnel_id)} · {activeKeys.length} chave(s) ativa(s)</div>
+          <div style={muted}>Funil {funnelName(agent.agent_funnel_id)}</div>
         </div>
-        <div onClick={e => e.stopPropagation()} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        <div onClick={e => e.stopPropagation()} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           {agent.agent_config.setup_pending && !agent.active && <button type="button" className="adm-btn-primary" style={btnPrimary} onClick={onResume}>Continuar configuração</button>}
-          <span style={muted}>{agent.active ? 'Ativo' : agent.agent_config.setup_pending ? 'Em configuração' : 'Pausado'}</span>
-          <Switch checked={agent.active} disabled={busy} onChange={e => run(() => agentService.update({ agentId: agent.id, active: e.target.checked }))} />
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: '0.72rem', fontWeight: 700, color: status.color }}>
+            <span style={{ width: 7, height: 7, borderRadius: 999, background: status.color }} />{status.text}
+          </span>
+          {/* via API ainda não tem o motor: ligar agora só travaria clientes num bot que não responde */}
+          <Switch checked={agent.active} disabled={busy || (isInternal && !agent.active)} onChange={e => run(() => agentService.update({ agentId: agent.id, active: e.target.checked }))} />
         </div>
       </div>
 
       {open && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16, marginTop: 14 }}>
-          {/* Configuração */}
-          <section style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
-            <div>
-              <span style={label}>Funil ({AREA_LABEL[agent.role]})</span>
-              <Select value={edit.funnelId} style={input} onChange={e => setEdit(s => ({ ...s, funnelId: e.target.value }))}>
-                {funnelOptions.map(f => <option key={f.id} value={f.id}>{funnelLabel(f.id)}</option>)}
-              </Select>
-            </div>
-            <div>
-              <span style={label}>Máx. mensagens WhatsApp por hora</span>
-              <input style={input} type="number" min={1} max={500} value={edit.max} onChange={e => setEdit(s => ({ ...s, max: Number(e.target.value) }))} />
-            </div>
-            <div style={{ gridColumn: '1 / -1' }}>
-              <span style={label}>Instruções da empresa</span>
-              <textarea style={{ ...input, minHeight: 70, resize: 'vertical' }} maxLength={8000} value={edit.instructions} onChange={e => setEdit(s => ({ ...s, instructions: e.target.value }))} />
-            </div>
-            <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'flex-end' }}>
-              <button type="button" style={btn} disabled={busy}
-                onClick={() => run(() => agentService.update({ agentId: agent.id, funnelId: edit.funnelId, instructions: edit.instructions, maxMessagesPerHour: edit.max }), 'Agente atualizado.')}>
-                Salvar configuração
-              </button>
-            </div>
-          </section>
+        <div style={{ borderTop: '1px solid var(--adm-border)', padding: 14, display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ display: 'inline-flex', gap: 2, padding: 3, borderRadius: 10, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-surface-subtle, rgba(127,127,127,0.06))', alignSelf: 'flex-start' }}>
+            {tabBtn('pipeline', 'Esteira', <Workflow size={13} />)}
+            {tabBtn('config', 'Configuração', <Settings2 size={13} />)}
+            {tabBtn('activity', 'Atividade', <Activity size={13} />)}
+          </div>
 
-          <AgentOperation agentId={agent.id} />
+          {tab === 'pipeline' && (
+            <AgentPipeline
+              agentId={agent.id}
+              agentName={agent.name}
+              onOpenChat={onOpenLead ? id => onOpenLead(id, 'chat') : undefined}
+              onOpenCard={onOpenLead ? id => onOpenLead(id, 'card') : undefined}
+            />
+          )}
 
-          <AgentGuide name={agent.name} area={agent.role} funnel={funnelLabel(agent.agent_funnel_id)} instructions={agent.agent_config.instructions} />
-
-          {/* Chaves do F5 */}
-          <section>
-            <div style={{ fontWeight: 800, fontSize: '0.8rem', color: 'var(--adm-text-title)', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
-              <KeyRound size={14} /> Chaves de API do F5 (MCP)
-            </div>
-            {agent.keys.length === 0 && <p style={muted}>Nenhuma chave gerada.</p>}
-            {agent.keys.map(k => (
-              <React.Fragment key={k.id}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0', borderBottom: '1px solid var(--adm-border)', opacity: k.revoked_at ? 0.5 : 1 }}>
-                {!k.revoked_at && <button type="button" style={btn} onClick={() => setEditingKey(editingKey?.id === k.id ? null : { id: k.id, scopes: k.scopes })}>Permissões</button>}
-                <code style={{ fontSize: '0.76rem' }}>{k.key_prefix}...</code>
-                <span style={{ ...muted, flex: 1 }}>{k.name} · último uso: {fmt(k.last_used_at)} · {k.scopes.length} permissões</span>
-                {k.revoked_at ? <span style={muted}>Revogada</span> : (
-                  <button type="button" style={btn} disabled={busy} onClick={() => run(() => agentService.revokeKey(k.id), 'Chave revogada.')}>
-                    <Trash2 size={13} /> Revogar
-                  </button>
+          {tab === 'config' && (
+            <>
+              {/* Gerais: valem para os dois modos */}
+              <div style={section}>
+                <div style={sectionTitle}><Settings2 size={14} /> Gerais</div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+                  <div>
+                    <span style={label}>Unidade</span>
+                    <Select value={edit.venueId} style={input} disabled={agent.active} onChange={e => setEdit(s => ({ ...s, venueId: e.target.value, funnelId: '' }))}>
+                      {venues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
+                    </Select>
+                    {agent.active && <p style={{ ...muted, margin: '4px 0 0' }}>Desative o agente para trocar de unidade.</p>}
+                  </div>
+                  <div>
+                    <span style={label}>Funil ({AREA_LABEL[agent.role]})</span>
+                    <Select value={edit.funnelId} placeholder="Escolha um funil" style={input} onChange={e => setEdit(s => ({ ...s, funnelId: e.target.value }))}>
+                      {unitFunnels.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
+                    </Select>
+                  </div>
+                  <div>
+                    <span style={label}>Máx. mensagens por hora</span>
+                    <input style={input} type="number" min={1} max={500} value={edit.max} onChange={e => setEdit(s => ({ ...s, max: Number(e.target.value) }))} />
+                  </div>
+                </div>
+                {generalDirty && (
+                  <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                    <button type="button" className="adm-btn-primary" style={btnPrimary} disabled={busy || !edit.funnelId}
+                      onClick={() => run(() => agentService.update({ agentId: agent.id, funnelId: edit.funnelId, maxMessagesPerHour: edit.max }), 'Agente atualizado.')}>
+                      <Save size={13} /> Salvar
+                    </button>
+                  </div>
                 )}
               </div>
-              {editingKey?.id === k.id && (
-                <div style={{ padding: '8px 0', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 6 }}>
-                  {Object.entries(SCOPE_LABELS).map(([s, l]) => (
-                    <Checkbox key={s} size={14} checked={editingKey.scopes.includes(s)} label={<span style={{ fontSize: '0.76rem' }}>{l}</span>}
-                      onChange={e => setEditingKey({ id: k.id, scopes: e.target.checked ? [...editingKey.scopes, s] : editingKey.scopes.filter(x => x !== s) })} />
-                  ))}
-                  <div style={{ gridColumn: '1 / -1' }}>
-                    <button type="button" className="adm-btn-primary" style={btnPrimary} disabled={busy || editingKey.scopes.length === 0}
-                      onClick={() => run(async () => { await agentService.updateKeyScopes(k.id, editingKey.scopes); setEditingKey(null); }, 'Permissões atualizadas. A chave continua a mesma.')}>Salvar permissões</button>
+
+              {isInternal ? (
+                <>
+                  {/* Via API: o F5 roda o agente — entradas */}
+                  <div style={section}>
+                    <div style={sectionTitle}><Server size={14} /> Como o agente atende (via API)</div>
+                    <div>
+                      <span style={label}>Instruções de atendimento</span>
+                      <textarea style={{ ...input, minHeight: 100, resize: 'vertical' }} maxLength={8000} value={edit.instructions} onChange={e => setEdit(s => ({ ...s, instructions: e.target.value }))} />
+                    </div>
+                    <div>
+                      <span style={label}>Informações da empresa</span>
+                      <textarea style={{ ...input, minHeight: 100, resize: 'vertical' }} maxLength={20000} value={edit.companyInfo} onChange={e => setEdit(s => ({ ...s, companyInfo: e.target.value }))} />
+                    </div>
+                    {promptDirty && (
+                      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                        <button type="button" className="adm-btn-primary" style={btnPrimary} disabled={busy}
+                          onClick={() => run(() => agentService.update({ agentId: agent.id, instructions: edit.instructions, companyInfo: edit.companyInfo }), 'Instruções salvas.')}>
+                          <Save size={13} /> Salvar
+                        </button>
+                      </div>
+                    )}
                   </div>
-                </div>
+                  <div style={section}>
+                    <div style={sectionTitle}><ShieldCheck size={14} /> Chave da IA (guardada criptografada)</div>
+                    {agent.aiCredential ? (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                        <span style={muted}>{PROVIDER_LABEL[agent.aiCredential.provider]} {agent.aiCredential.model ? `· ${agent.aiCredential.model}` : ''} · termina em {agent.aiCredential.key_last4}</span>
+                        <button type="button" style={btn} disabled={busy} onClick={() => run(async () => {
+                          const r = await agentService.testAiCredential(agent.id);
+                          if (r.ok) toast.success('Chave válida no provedor.'); else toast.error(`O provedor recusou a chave (HTTP ${r.status}).`);
+                        })}>Testar chave</button>
+                        <button type="button" style={btn} disabled={busy} onClick={() => run(() => agentService.revokeAiCredential(agent.id), 'Chave de IA removida.')}>
+                          <Trash2 size={13} /> Remover
+                        </button>
+                      </div>
+                    ) : <p style={{ ...muted, margin: 0 }}>Nenhuma chave de IA cadastrada. Sem ela o F5 não consegue rodar este agente.</p>}
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 8 }}>
+                      <Select value={cred.provider} style={input} onChange={e => setCred(c => ({ ...c, provider: e.target.value as AiProvider }))}>
+                        {(Object.keys(PROVIDER_LABEL) as AiProvider[]).map(p => <option key={p} value={p}>{PROVIDER_LABEL[p]}</option>)}
+                      </Select>
+                      <input style={input} placeholder="Modelo (opcional)" value={cred.model} maxLength={80} onChange={e => setCred(c => ({ ...c, model: e.target.value }))} />
+                      <input style={input} type="password" autoComplete="off" placeholder="Chave da API do provedor" value={cred.apiKey} onChange={e => setCred(c => ({ ...c, apiKey: e.target.value }))} />
+                      <button type="button" style={btn} disabled={busy || cred.apiKey.trim().length < 20}
+                        onClick={() => run(async () => {
+                          await agentService.saveAiCredential({ agentId: agent.id, provider: cred.provider, model: cred.model, apiKey: cred.apiKey.trim() });
+                          setCred(c => ({ ...c, apiKey: '' }));
+                        }, 'Chave de IA salva criptografada.')}>
+                        {agent.aiCredential ? 'Trocar chave de IA' : 'Salvar chave de IA'}
+                      </button>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <>
+                  {/* Via saída: ferramenta do cliente — só a saída */}
+                  <div style={section}>
+                    <div style={sectionTitle}><PlugZap size={14} /> Conexão da sua ferramenta (via saída)</div>
+                    <p style={{ ...muted, margin: 0 }}>O jeito de atender (instruções, tom, informações) fica configurado na sua ferramenta. Aqui ficam só a chave de acesso e o aviso de mensagem.</p>
+
+                    <div style={sectionTitle}><KeyRound size={14} /> Chaves de acesso ao F5 ({activeKeys.length} ativa{activeKeys.length === 1 ? '' : 's'})</div>
+                    {agent.keys.length === 0 && <p style={{ ...muted, margin: 0 }}>Nenhuma chave gerada.</p>}
+                    {agent.keys.map(k => (
+                      <React.Fragment key={k.id}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0', borderBottom: '1px solid var(--adm-border)', opacity: k.revoked_at ? 0.5 : 1 }}>
+                          <code style={{ fontSize: '0.76rem' }}>{k.key_prefix}...</code>
+                          <span style={{ ...muted, flex: 1 }}>{k.name} · último uso: {fmt(k.last_used_at)} · {k.scopes.length} permissões</span>
+                          {k.revoked_at ? <span style={muted}>Revogada</span> : (
+                            <>
+                              <button type="button" style={btn} onClick={() => setEditingKey(editingKey?.id === k.id ? null : { id: k.id, scopes: k.scopes })}>Permissões</button>
+                              <button type="button" style={btn} disabled={busy} onClick={() => run(() => agentService.revokeKey(k.id), 'Chave revogada.')}>
+                                <Trash2 size={13} /> Revogar
+                              </button>
+                            </>
+                          )}
+                        </div>
+                        {editingKey?.id === k.id && (
+                          <div style={{ padding: '8px 0', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 6 }}>
+                            {Object.entries(SCOPE_LABELS).map(([sc, l]) => (
+                              <Checkbox key={sc} size={14} checked={editingKey.scopes.includes(sc)} label={<span style={{ fontSize: '0.76rem' }}>{l}</span>}
+                                onChange={e => setEditingKey({ id: k.id, scopes: e.target.checked ? [...editingKey.scopes, sc] : editingKey.scopes.filter(x => x !== sc) })} />
+                            ))}
+                            <div style={{ gridColumn: '1 / -1' }}>
+                              <button type="button" className="adm-btn-primary" style={btnPrimary} disabled={busy || editingKey.scopes.length === 0}
+                                onClick={() => run(async () => { await agentService.updateKeyScopes(k.id, editingKey.scopes); setEditingKey(null); }, 'Permissões atualizadas. A chave continua a mesma.')}>Salvar permissões</button>
+                            </div>
+                          </div>
+                        )}
+                      </React.Fragment>
+                    ))}
+                    <details>
+                      <summary style={{ ...muted, cursor: 'pointer', fontWeight: 700 }}>Gerar outra chave</summary>
+                      <div style={{ marginTop: 10, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 6 }}>
+                        {Object.entries(SCOPE_LABELS).map(([sc, l]) => (
+                          <Checkbox key={sc} size={14} checked={scopes.includes(sc)} label={<span style={{ fontSize: '0.76rem' }}>{l}</span>}
+                            onChange={e => setScopes(prev => (e.target.checked ? [...prev, sc] : prev.filter(x => x !== sc)))} />
+                        ))}
+                      </div>
+                      <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+                        <input style={{ ...input, maxWidth: 260 }} placeholder="Nome da chave (ex.: OpenBot)" maxLength={60} value={keyName} onChange={e => setKeyName(e.target.value)} />
+                        <button type="button" className="adm-btn-primary" style={btnPrimary} disabled={busy || scopes.length === 0}
+                          onClick={() => run(async () => {
+                            const r = await agentService.createKey({ agentId: agent.id, name: keyName || 'Chave', scopes });
+                            setKeyName('');
+                            onKeyCreated(r.key);
+                          })}>
+                          <KeyRound size={13} /> Gerar chave
+                        </button>
+                      </div>
+                    </details>
+
+                    <div style={sectionTitle}><Webhook size={14} /> Aviso de mensagem recebida (webhook)</div>
+                    <p style={{ ...muted, margin: 0 }}>Quando chega mensagem num cliente deste agente, o F5 chama este endereço (https) na hora, com assinatura. Fotos, áudios e vídeos vão com o link do arquivo.</p>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      <input style={{ ...input, flex: 1, minWidth: 260 }} placeholder="https://seu-agente.exemplo.com/webhook/f5" maxLength={500} value={hookUrl} onChange={e => setHookUrl(e.target.value)} />
+                      <button type="button" style={btn} disabled={busy || hookUrl.trim().length < 12 || hookUrl.trim() === (agent.webhook?.url || '')}
+                        onClick={() => run(async () => {
+                          const r = await agentService.saveWebhook({ agentId: agent.id, url: hookUrl.trim() });
+                          if (r.secret) onWebhookSecret(r.secret);
+                        }, agent.webhook ? 'Endereço atualizado.' : 'Aviso cadastrado.')}>
+                        {agent.webhook ? 'Salvar endereço' : 'Cadastrar aviso'}
+                      </button>
+                    </div>
+                    {agent.webhook && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                          <Switch checked={agent.webhook.enabled} disabled={busy} onChange={e => run(() => agentService.toggleWebhook(agent.id, e.target.checked))} />
+                          <span style={muted}>
+                            {agent.webhook.enabled ? 'Ativo' : agent.webhook.consecutive_failures >= 5 ? 'Pausado por falhas seguidas' : 'Pausado'}
+                            {' · segredo termina em '}{agent.webhook.secret_last4}
+                            {' · última entrega: '}{fmt(agent.webhook.last_delivery_at)}{agent.webhook.last_status ? ` (HTTP ${agent.webhook.last_status})` : ''}
+                          </span>
+                        </div>
+                        {agent.webhook.last_error && <span style={{ ...muted, color: '#EF4444' }}>{agent.webhook.last_error}</span>}
+                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                          <button type="button" style={btn} disabled={busy} onClick={() => run(async () => {
+                            const r = await agentService.testWebhook(agent.id);
+                            if (r.ok) toast.success(`Teste entregue (HTTP ${r.status}).`); else toast.error(r.error || 'O teste não foi entregue.');
+                          })}>Enviar teste</button>
+                          <button type="button" style={btn} disabled={busy} onClick={() => run(async () => {
+                            const r = await agentService.saveWebhook({ agentId: agent.id, url: agent.webhook!.url, rotateSecret: true });
+                            if (r.secret) onWebhookSecret(r.secret);
+                          })}>Gerar novo segredo</button>
+                          <button type="button" style={btn} disabled={busy} onClick={() => run(async () => { await agentService.deleteWebhook(agent.id); setHookUrl(''); }, 'Aviso removido.')}>
+                            <Trash2 size={13} /> Remover
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                  <div style={section}>
+                    <AgentGuide name={agent.name} area={agent.role} funnel={funnelName(agent.agent_funnel_id)} />
+                  </div>
+                </>
               )}
-              </React.Fragment>
-            ))}
-            <div style={{ marginTop: 10, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 6 }}>
-              {Object.entries(SCOPE_LABELS).map(([s, l]) => (
-                <Checkbox key={s} size={14} checked={scopes.includes(s)} label={<span style={{ fontSize: '0.76rem' }}>{l}</span>}
-                  onChange={e => setScopes(prev => (e.target.checked ? [...prev, s] : prev.filter(x => x !== s)))} />
+            </>
+          )}
+
+          {tab === 'activity' && (
+            <div style={{ maxHeight: 420, overflowY: 'auto' }}>
+              {!audit && <p style={muted}>Carregando atividade...</p>}
+              {audit && audit.length === 0 && <p style={muted}>Sem atividade.</p>}
+              {audit?.map((i, idx) => (
+                <div key={idx} style={{ ...muted, padding: '6px 0', borderBottom: '1px solid var(--adm-border)', display: 'flex', gap: 10 }}>
+                  <span style={{ minWidth: 110 }}>{fmt(i.created_at)}</span>
+                  <span style={{ flex: 1, color: 'var(--adm-text-title)' }}>
+                    <strong>{auditPhrase(i)}</strong>
+                    {i.result_status === 'ok' ? '' : <span style={{ color: '#EF4444' }}> · não conseguiu: {i.error || i.result_status}</span>}
+                  </span>
+                  {i.lead_id && onOpenLead && <button type="button" style={{ ...btn, height: 24, fontSize: '0.68rem' }} onClick={() => onOpenLead(i.lead_id!, 'chat')}>Abrir</button>}
+                </div>
               ))}
             </div>
-            <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-              <input style={{ ...input, maxWidth: 260 }} placeholder="Nome da chave (ex.: OpenBot)" maxLength={60} value={keyName} onChange={e => setKeyName(e.target.value)} />
-              <button type="button" className="adm-btn-primary" style={btnPrimary} disabled={busy || scopes.length === 0}
-                onClick={() => run(async () => {
-                  const r = await agentService.createKey({ agentId: agent.id, name: keyName || 'Chave', scopes });
-                  setKeyName('');
-                  onKeyCreated(r.key);
-                })}>
-                <KeyRound size={13} /> Gerar chave
-              </button>
-            </div>
-          </section>
-
-          {/* Webhook de mensagem recebida */}
-          <section>
-            <div style={{ fontWeight: 800, fontSize: '0.8rem', color: 'var(--adm-text-title)', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
-              <Webhook size={14} /> Webhook de mensagem recebida
-            </div>
-            <p style={{ ...muted, margin: '0 0 8px' }}>
-              Quando chegar mensagem num lead do funil deste agente, o F5 chama esta URL (https) na hora, com assinatura. Só mensagens recebidas disparam.
-            </p>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <input style={{ ...input, flex: 1, minWidth: 260 }} placeholder="https://seu-agente.exemplo.com/webhook/f5" maxLength={500} value={hookUrl} onChange={e => setHookUrl(e.target.value)} />
-              <button type="button" style={btn} disabled={busy || hookUrl.trim().length < 12}
-                onClick={() => run(async () => {
-                  const r = await agentService.saveWebhook({ agentId: agent.id, url: hookUrl.trim() });
-                  if (r.secret) onWebhookSecret(r.secret);
-                }, agent.webhook ? 'URL atualizada.' : 'Webhook cadastrado.')}>
-                {agent.webhook ? 'Salvar URL' : 'Cadastrar webhook'}
-              </button>
-            </div>
-            {agent.webhook && (
-              <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                  <Switch checked={agent.webhook.enabled} disabled={busy} onChange={e => run(() => agentService.toggleWebhook(agent.id, e.target.checked))} />
-                  <span style={muted}>
-                    {agent.webhook.enabled ? 'Ativo' : agent.webhook.consecutive_failures >= 5 ? 'Pausado por falhas seguidas' : 'Pausado'}
-                    {' · segredo termina em '}{agent.webhook.secret_last4}
-                    {' · última entrega: '}{fmt(agent.webhook.last_delivery_at)}{agent.webhook.last_status ? ` (HTTP ${agent.webhook.last_status})` : ''}
-                  </span>
-                </div>
-                {agent.webhook.last_error && <span style={{ ...muted, color: '#EF4444' }}>{agent.webhook.last_error}</span>}
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  <button type="button" style={btn} disabled={busy} onClick={() => run(async () => {
-                    const r = await agentService.testWebhook(agent.id);
-                    if (r.ok) toast.success(`Teste entregue (HTTP ${r.status}).`); else toast.error(r.error || 'O teste não foi entregue.');
-                  })}>Enviar teste</button>
-                  <button type="button" style={btn} disabled={busy} onClick={() => run(async () => {
-                    const r = await agentService.saveWebhook({ agentId: agent.id, url: agent.webhook!.url, rotateSecret: true });
-                    if (r.secret) onWebhookSecret(r.secret);
-                  })}>Gerar novo segredo</button>
-                  <button type="button" style={btn} disabled={busy} onClick={() => run(async () => { await agentService.deleteWebhook(agent.id); setHookUrl(''); }, 'Webhook removido.')}>
-                    <Trash2 size={13} /> Remover
-                  </button>
-                </div>
-              </div>
-            )}
-          </section>
-
-          {/* Chave de IA do cliente */}
-          <section>
-            <div style={{ fontWeight: 800, fontSize: '0.8rem', color: 'var(--adm-text-title)', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
-              <ShieldCheck size={14} /> Chave da IA (guardada criptografada)
-            </div>
-            {agent.aiCredential ? (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                <span style={muted}>{PROVIDER_LABEL[agent.aiCredential.provider]} {agent.aiCredential.model ? `· ${agent.aiCredential.model}` : ''} · termina em {agent.aiCredential.key_last4}</span>
-                <button type="button" style={btn} disabled={busy} onClick={() => run(async () => {
-                  const r = await agentService.testAiCredential(agent.id);
-                  if (r.ok) toast.success('Chave válida no provedor.'); else toast.error(`O provedor recusou a chave (HTTP ${r.status}).`);
-                })}>Testar chave</button>
-                <button type="button" style={btn} disabled={busy} onClick={() => run(() => agentService.revokeAiCredential(agent.id), 'Chave de IA removida.')}>
-                  <Trash2 size={13} /> Remover
-                </button>
-              </div>
-            ) : <p style={muted}>Nenhuma chave de IA cadastrada. Opcional: usada quando o agente rodar dentro do F5.</p>}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 8, marginTop: 8 }}>
-              <Select value={cred.provider} style={input} onChange={e => setCred(c => ({ ...c, provider: e.target.value as AiProvider }))}>
-                {(Object.keys(PROVIDER_LABEL) as AiProvider[]).map(p => <option key={p} value={p}>{PROVIDER_LABEL[p]}</option>)}
-              </Select>
-              <input style={input} placeholder="Modelo (opcional)" value={cred.model} maxLength={80} onChange={e => setCred(c => ({ ...c, model: e.target.value }))} />
-              <input style={input} type="password" autoComplete="off" placeholder="Chave da API do provedor" value={cred.apiKey} onChange={e => setCred(c => ({ ...c, apiKey: e.target.value }))} />
-              <button type="button" style={btn} disabled={busy || cred.apiKey.trim().length < 20}
-                onClick={() => run(async () => {
-                  await agentService.saveAiCredential({ agentId: agent.id, provider: cred.provider, model: cred.model, apiKey: cred.apiKey.trim() });
-                  setCred(c => ({ ...c, apiKey: '' }));
-                }, 'Chave de IA salva criptografada.')}>
-                Salvar chave de IA
-              </button>
-            </div>
-          </section>
-
-          {/* Auditoria */}
-          <section>
-            <button type="button" style={btn} onClick={async () => {
-              if (audit) { setAudit(null); return; }
-              try { setAudit((await agentService.audit(agent.id)).items); } catch (e: any) { toast.error(e.message); }
-            }}>
-              <Activity size={13} /> {audit ? 'Ocultar atividade' : 'Ver atividade do agente'}
-            </button>
-            {audit && (
-              <div style={{ marginTop: 8, maxHeight: 260, overflowY: 'auto' }}>
-                {audit.length === 0 && <p style={muted}>Sem atividade.</p>}
-                {audit.map((i, idx) => (
-                  <div key={idx} style={{ ...muted, padding: '4px 0', borderBottom: '1px solid var(--adm-border)' }}>
-                    {fmt(i.created_at)} · <strong>{auditPhrase(i)}</strong>{i.result_status === 'ok' ? '' : ` · não conseguiu: ${i.error || i.result_status}`}
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
+          )}
         </div>
       )}
     </div>
@@ -424,8 +535,11 @@ webhook-signature: v1,<base64(HMAC-SHA256(chave, "<id>.<timestamp>.<corpo>"))>`;
   "occurred_at": "2026-12-01T12:00:00Z",
   "agent": { "id": "uuid", "name": "Atendente" },
   "lead": { "id": "uuid", "code": "LEAD-XXXX", "name": "Maria", "stage": "novo", "stage_name": "Novo", "unread_count": 1 },
-  "message": { "id": "uuid", "type": "text", "text": "Oi, quero um orçamento", "received_at": "2026-12-01T12:00:00Z" }
-}`;
+  "message": { "id": "uuid", "type": "text", "text": "Oi, quero um orçamento", "received_at": "2026-12-01T12:00:00Z", "media": null }
+}
+// com foto, áudio, voz, vídeo ou documento, "media" traz o link:
+// "media": { "type": "audio", "url": "https://...", "available": true, "mimetype": "audio/ogg",
+//            "file_name": null, "caption": null, "transcription": "texto do áudio, quando houver" }`;
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', zIndex: 1000, display: 'grid', placeItems: 'center', padding: 16 }}>
       <div style={{ ...card, width: 'min(680px, 100%)', maxHeight: '90vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12 }}>
