@@ -6,8 +6,11 @@ import { cn } from "../../../ux-repositorio/cn";
 import { Popover } from "../../../ux-repositorio/popover";
 import { monthMatrix, occursOn, type CalEvent } from "./cal-utils";
 import { DraftInput, EventChip } from "./cal-parts";
+import { useCardDisplay } from "../card-props";
 
 const MAX_CHIPS = 3;
+/** com propriedades no cartão, cada chip ocupa duas linhas */
+const MAX_CHIPS_WITH_PROPS = 2;
 const WEEKDAYS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 
 export function MonthView({
@@ -28,6 +31,7 @@ export function MonthView({
   onOpen: (id: string) => void;
 }) {
   const weeks = monthMatrix(cursor);
+  const maxChips = useCardDisplay()?.hasProps ? MAX_CHIPS_WITH_PROPS : MAX_CHIPS;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="cal-month">
@@ -44,7 +48,7 @@ export function MonthView({
             {week.map((day) => {
               const key = format(day, "yyyy-MM-dd");
               const dayItems = items.filter((i) => occursOn(i.ev, day)).sort((a, b) => Number(b.ev.allDay) - Number(a.ev.allDay) || a.ev.start.getTime() - b.ev.start.getTime());
-              const visible = dayItems.slice(0, MAX_CHIPS);
+              const visible = dayItems.slice(0, maxChips);
               const extra = dayItems.length - visible.length;
               const inMonth = isSameMonth(day, cursor);
               return (
@@ -103,7 +107,7 @@ export function MonthView({
                               task={task}
                               ev={ev}
                               day={day}
-                              editable={false}
+                              editable={editable}
                               showTime
                               dragPrefix="p"
                               onOpen={() => {

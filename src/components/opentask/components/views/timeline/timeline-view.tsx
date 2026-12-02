@@ -1,8 +1,8 @@
 import { addDays, format, startOfDay } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { CalendarCheck, ChevronRight, Link2Off, Plus, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { buildGroups, childrenMap, sortTasks, type Dependency, type Group, type Task } from "../../../lib/tasks-logic";
+import { CalendarCheck, ChevronRight, Link2Off, Plus, Rows3, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { buildGroups, childrenMap, isAncestor, isScheduleLink, sortTasks, type Dependency, type Group, type RelationType, type Task } from "../../../lib/tasks-logic";
 import { isViolated, planReschedule, type CascadeMode, type Dep, type Move } from "../../../lib/timeline/cascade";
 import { usePersistedState } from "../../../lib/use-persisted-state";
 import { Button } from "../../../ux-repositorio/button";
@@ -16,6 +16,7 @@ import type { ViewPrefs } from "../list/prefs";
 import { ListToolbar } from "../list/toolbar";
 import { visibleSet } from "../list/view-filter";
 import { useTasksStore } from "../tasks-store";
+import { CardProps, cardFieldsOf, useCardColor } from "../card-props";
 import { buildRange, DAY_WIDTH, gridBackground, headerCells, spanOf, xOfDate, ZOOM_LABEL, type Zoom } from "./scale";
 
 const ROW_H = 40;
@@ -37,14 +38,36 @@ const MODE_LABEL: Record<CascadeMode, string> = {
   none: "Não mexer nos dependentes",
 };
 
-const TL_DEFAULT: { zoom: Zoom } = { zoom: "day" };
+type TlPrefs = { zoom: Zoom; inlineSubs?: boolean };
+const TL_DEFAULT: TlPrefs = { zoom: "day", inlineSubs: true };
 
-/** Mudanças de datas ao arrastar a barra (inteiros de dias; preserva o horário). */
-function movesFor(task: Task, kind: Drag["kind"], delta: number): Move[] {
+const LINK_LABEL: Record<RelationType, string> = {
+  FS: "Termina → começa",
+  SS: "Começa → começa",
+  FF: "Termina → termina",
+  related: "Só relacionada",
+};
+const LINK_HINT: Record<RelationType, string> = {
+  FS: "A seguinte só começa quando esta terminar",
+  SS: "A seguinte só começa depois que esta começar",
+  FF: "A seguinte só termina depois que esta terminar",
+  related: "Sem efeito nas datas",
+};
+
+/** Mudanças de datas ao arrastar a barra (inteiros de dias; preserva o horário).
+ *  F5: mover a tarefa-pai leva junto as subtarefas com data (`descendants`). */
+function movesFor(task: Task, kind: Drag["kind"], delta: number, descendants: Task[] = []): Move[] {
   const s = task.startAt ? new Date(task.startAt) : null;
   const d = task.dueAt ? new Date(task.dueAt) : null;
   const shift = (x: Date) => addDays(x, delta).toISOString();
-  if (kind === "move") return [{ id: task.id, startAt: s ? shift(s) : null, dueAt: d ? shift(d) : null }];
+  if (kind === "move") {
+    const out: Move[] = [{ id: task.id, startAt: s ? shift(s) : null, dueAt: d ? shift(d) : null }];
+    for (const k of descendants) {
+      if (!k.startAt && !k.dueAt) continue;
+      out.push({ id: k.id, startAt: k.startAt ? shift(new Date(k.startAt)) : null, dueAt: k.dueAt ? shift(new Date(k.dueAt)) : null });
+    }
+    return out;
+  }
   if (kind === "start") {
     const base = s ?? d;
     if (!base) return [];
@@ -57,6 +80,17 @@ function movesFor(task: Task, kind: Drag["kind"], delta: number): Move[] {
   let nd = addDays(base, delta);
   if (s && startOfDay(nd) < startOfDay(s)) nd = s;
   return [{ id: task.id, startAt: task.startAt, dueAt: nd.toISOString() }];
+}
+
+/** Seta começa → começa: sai da ponta esquerda e entra na ponta esquerda. */
+function arrowPathSS(x1: number, y1: number, x2: number, y2: number): string {
+  const xm = Math.min(x1, x2) - 12;
+  return `M ${x1} ${y1} H ${xm} V ${y2} H ${x2 - 2}`;
+}
+/** Seta termina → termina: sai da ponta direita e entra na ponta direita. */
+function arrowPathFF(x1: number, y1: number, x2: number, y2: number): string {
+  const xm = Math.max(x1, x2) + 12;
+  return `M ${x1} ${y1} H ${xm} V ${y2} H ${x2 + 2}`;
 }
 
 /** Caminho em "cotovelo" da seta Fim → Início. */
@@ -84,15 +118,24 @@ export function TimelineView({
   patchPrefs: (p: Partial<ViewPrefs>) => void;
 }) {
   const store = useTasksStore();
-  const [tl, setTl] = usePersistedState<{ zoom: Zoom }>(`opentask:timeline:${store.list.id}`, TL_DEFAULT);
-  const zoom = tl.zoom;
+  const [tl, setTl] = usePersistedState<TlPrefs>(`opentask:timeline:${store.list.id}`, TL_DEFAULT);
+  // F5: o zoom também fica salvo na visão (antes só no navegador)
+  const zoom: Zoom = prefs.timelineZoom ?? tl.zoom;
+  const inlineSubs = tl.inlineSubs !== false;
+  const markerId = useId().replace(/:/g, "");
+  const colorOf = useCardColor(prefs.colorBy);
+  const cardFields = useMemo(() => cardFieldsOf(prefs, "timeline"), [prefs]);
   const dayW = DAY_WIDTH[zoom];
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<Drag | null>(null);
   const [scroll, setScroll] = useState({ top: 0, height: 700 });
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  // F5: subtarefas abertas ficam salvas por lista; no modo "expandidas" o conjunto guarda as fechadas
+  const [toggledArr, setToggledArr] = usePersistedState<string[]>(`opentask:timeline-open:${store.list.id}`, []);
+  const toggled = useMemo(() => new Set(toggledArr), [toggledArr]);
+  const subMode = prefs.subtasks === "expanded" ? "expanded" : "collapsed";
+  const isOpen = useCallback((id: string) => (subMode === "expanded") !== toggled.has(id), [subMode, toggled]);
   const [hoverId, setHoverId] = useState<string | null>(null);
   const [preview, setPreview] = useState<Map<string, { startAt: string | null; dueAt: string | null }>>(new Map());
   const [cascaded, setCascaded] = useState<Set<string>>(new Set());
@@ -100,14 +143,40 @@ export function TimelineView({
   const [create, setCreate] = useState<Create | null>(null);
   const [selectedDep, setSelectedDep] = useState<{ id: string; x: number; y: number } | null>(null);
   const [newTitle, setNewTitle] = useState("");
-  const [today] = useState(() => startOfDay(new Date()));
+  const [today, setToday] = useState(() => startOfDay(new Date()));
+  // a linha de "hoje" acompanha a virada do dia com a tela aberta
+  useEffect(() => {
+    const iv = setInterval(() => {
+      const t = startOfDay(new Date());
+      setToday((cur) => (cur.getTime() === t.getTime() ? cur : t));
+    }, 60_000);
+    return () => clearInterval(iv);
+  }, []);
 
   const taskMap = useMemo(() => new Map(store.tasks.map((t) => [t.id, t])), [store.tasks]);
   const sched = useMemo(() => new Map(store.tasks.map((t) => [t.id, { id: t.id, startAt: t.startAt, dueAt: t.dueAt, allDay: t.allDay }])), [store.tasks]);
-  const depsForPlan: Dep[] = useMemo(() => store.deps.map((d) => ({ predecessorId: d.predecessorId, successorId: d.successorId, lagDays: d.lagDays })), [store.deps]);
+  const depsForPlan: Dep[] = useMemo(() => store.deps.map((d) => ({ predecessorId: d.predecessorId, successorId: d.successorId, lagDays: d.lagDays, type: isScheduleLink(d.type) ? d.type : "FS" })), [store.deps]);
+  const allKids = useMemo(() => childrenMap(store.tasks), [store.tasks]);
+  const descendantsOf = useCallback(
+    (id: string) => {
+      const out: Task[] = [];
+      const stack = [...(allKids.get(id) ?? [])];
+      while (stack.length) {
+        const k = stack.pop()!;
+        out.push(k);
+        stack.push(...(allKids.get(k.id) ?? []));
+      }
+      return out;
+    },
+    [allKids],
+  );
 
   /* ── Escala ── */
-  const { origin, days } = useMemo(() => buildRange(store.tasks, today), [store.tasks, today]);
+  const range = useMemo(() => buildRange(store.tasks, today), [store.tasks, today]);
+  // origem estável (mesmo dia = mesmo objeto): evita recentralizar a tela a cada edição
+  const originMs = range.origin.getTime();
+  const origin = useMemo(() => new Date(originMs), [originMs]);
+  const days = range.days;
   const canvasW = days * dayW;
   const header = useMemo(() => headerCells(origin, days, zoom, today), [origin, days, zoom, today]);
 
@@ -117,7 +186,7 @@ export function TimelineView({
     const vis = store.tasks.filter((t) => visible.has(t.id));
     const kids = childrenMap(vis);
     const top = sortTasks(vis.filter((t) => !t.parentId), prefs.sortBy, prefs.sortDir);
-    const groups = buildGroups(top, prefs.groupBy, { statuses: store.statuses, people: store.people, tags: store.tags });
+    const groups = buildGroups(top, prefs.groupBy, { statuses: store.statuses, people: store.people, tags: store.tags, fields: store.fields });
     const hideEmpty = prefs.groupBy !== "status" && prefs.groupBy !== "none";
     const collapsedSet = new Set(prefs.collapsedGroups);
 
@@ -125,7 +194,7 @@ export function TimelineView({
     const idx = new Map<string, number>();
     const push = (t: Task, depth: number, gk: string) => {
       const subs = kids.get(t.id) ?? [];
-      const open = expanded.has(t.id);
+      const open = subs.length > 0 && isOpen(t.id);
       idx.set(t.id, out.length);
       out.push({ type: "task", key: `${gk}:${t.id}`, task: t, depth, hasKids: subs.length > 0, expanded: open });
       if (open) for (const s of subs) push(s, depth + 1, gk);
@@ -139,7 +208,7 @@ export function TimelineView({
       for (const t of g.tasks) push(t, 0, g.key);
     }
     return { rows: out, rowIndex: idx, shown: visible.size };
-  }, [store.tasks, store.statuses, store.people, store.tags, store.fields, currentUserId, prefs, expanded]);
+  }, [store.tasks, store.statuses, store.people, store.tags, store.fields, currentUserId, prefs, isOpen]);
 
   const totalH = rows.length * ROW_H;
   const first = Math.max(0, Math.floor((scroll.top - HEADER_H) / ROW_H) - 6);
@@ -173,10 +242,20 @@ export function TimelineView({
     },
     [today, origin, dayW],
   );
-  // centraliza em "hoje" ao abrir e ao mudar o zoom
+  // centraliza em "hoje" ao abrir e ao mudar o zoom (não a cada edição)
+  const scrollRefFn = useRef(scrollToToday);
+  scrollRefFn.current = scrollToToday;
   useEffect(() => {
-    scrollToToday(false);
-  }, [scrollToToday]);
+    scrollRefFn.current(false);
+  }, [zoom]);
+  // se o período cresce para trás (tarefa antes do início), mantém a mesma data na tela
+  const prevOrigin = useRef(originMs);
+  useEffect(() => {
+    const el = scrollRef.current;
+    const diffDays = Math.round((prevOrigin.current - originMs) / 86_400_000);
+    prevOrigin.current = originMs;
+    if (el && diffDays !== 0) el.scrollLeft += diffDays * dayW;
+  }, [originMs, dayW]);
 
   /* ── Arrastar barras ── */
   const startDrag = (e: ReactPointerEvent<HTMLElement>, task: Task, kind: Drag["kind"]) => {
@@ -196,9 +275,16 @@ export function TimelineView({
     d.delta = delta;
     const task = taskMap.get(d.id);
     if (!task) return;
-    const plan = planReschedule(sched, depsForPlan, movesFor(task, d.kind, delta), store.cascadeMode);
+    const plan = planReschedule(sched, depsForPlan, movesFor(task, d.kind, delta, d.kind === "move" ? descendantsOf(task.id) : []), store.cascadeMode);
     setPreview(new Map(plan.changes.map((c) => [c.id, { startAt: c.startAt, dueAt: c.dueAt }])));
     setCascaded(new Set(plan.cascaded));
+  };
+
+  /** Gesto cancelado pelo navegador: descarta a prévia sem abrir a tarefa. */
+  const cancelDrag = () => {
+    dragRef.current = null;
+    setPreview(new Map());
+    setCascaded(new Set());
   };
 
   const endDrag = () => {
@@ -212,7 +298,7 @@ export function TimelineView({
       onOpenTask(d.id);
       return;
     }
-    if (task && d.delta !== 0) store.reschedule(movesFor(task, d.kind, d.delta), { announce: true });
+    if (task && d.delta !== 0) store.reschedule(movesFor(task, d.kind, d.delta, d.kind === "move" ? descendantsOf(task.id) : []), { announce: true });
   };
 
   /* ── Criar dependência arrastando ── */
@@ -239,7 +325,24 @@ export function TimelineView({
       .find((el) => el && el.dataset.barId !== l.fromId);
     const toId = target?.dataset.barId;
     if (!toId) return;
-    void (l.side === "end" ? store.addDependency(l.fromId, toId) : store.addDependency(toId, l.fromId));
+    const predId = l.side === "end" ? l.fromId : toId;
+    const succId = l.side === "end" ? toId : l.fromId;
+    // F5: a outra ponta sem datas (ex.: subtarefa nova) ganha datas a partir da tarefa de origem
+    const pred = taskMap.get(predId);
+    const succ = taskMap.get(succId);
+    const type: RelationType = isAncestor(store.tasks, predId, succId) ? "SS" : isAncestor(store.tasks, succId, predId) ? "FF" : "FS";
+    if (pred && succ && !succ.startAt && !succ.dueAt && (pred.startAt || pred.dueAt)) {
+      const ps = startOfDay(new Date((pred.startAt ?? pred.dueAt)!));
+      const pe = startOfDay(new Date((pred.dueAt ?? pred.startAt)!));
+      const start = type === "FS" ? addDays(pe, 1) : ps;
+      const due = type === "FF" ? pe : start;
+      store.reschedule([{ id: succ.id, startAt: start.toISOString(), dueAt: due.toISOString() }]);
+    } else if (pred && succ && !pred.startAt && !pred.dueAt && (succ.startAt || succ.dueAt)) {
+      const ss = startOfDay(new Date((succ.startAt ?? succ.dueAt)!));
+      const start = type === "FS" ? addDays(ss, -1) : ss;
+      store.reschedule([{ id: pred.id, startAt: start.toISOString(), dueAt: start.toISOString() }]);
+    }
+    void store.addDependency(predId, succId, 0, type);
   };
 
   /* ── Criar datas em tarefa sem datas (arrastar na linha) ── */
@@ -272,11 +375,25 @@ export function TimelineView({
     return { x, w, left: x, right: x + w };
   };
 
+  /** Linha onde a tarefa aparece: a dela, ou a do ancestral visível (subtarefa recolhida dentro do pai). */
+  const rowOf = useCallback(
+    (id: string): number | undefined => {
+      let cur: string | null | undefined = id;
+      for (let i = 0; cur && i < 50; i++) {
+        const r = rowIndex.get(cur);
+        if (r !== undefined) return r;
+        cur = taskMap.get(cur)?.parentId;
+      }
+      return undefined;
+    },
+    [rowIndex, taskMap],
+  );
+
   const arrows = useMemo(() => {
-    const out: Array<{ dep: Dependency; d: string; violated: boolean; mid: { x: number; y: number } }> = [];
-    for (const dep of store.deps) {
-      const pi = rowIndex.get(dep.predecessorId);
-      const si = rowIndex.get(dep.successorId);
+    const out: Array<{ dep: Dependency; d: string; violated: boolean; related: boolean; mid: { x: number; y: number } }> = [];
+    for (const dep of [...store.deps, ...store.relations]) {
+      const pi = rowOf(dep.predecessorId);
+      const si = rowOf(dep.successorId);
       if (pi === undefined || si === undefined) continue;
       if (Math.max(pi, si) < first || Math.min(pi, si) > last) continue;
       const p = taskMap.get(dep.predecessorId);
@@ -289,26 +406,33 @@ export function TimelineView({
       const y2 = si * ROW_H + ROW_H / 2;
       const pe = eff(p);
       const se = eff(s);
+      const ty = dep.type;
+      const d = ty === "SS" ? arrowPathSS(pg.left, y1, sg.left, y2) : ty === "FF" ? arrowPathFF(pg.right, y1, sg.right, y2) : arrowPath(pg.right, y1, sg.left, y2);
       out.push({
         dep,
-        d: arrowPath(pg.right, y1, sg.left, y2),
-        violated: isViolated({ id: p.id, startAt: pe.startAt, dueAt: pe.dueAt, allDay: p.allDay }, { id: s.id, startAt: se.startAt, dueAt: se.dueAt, allDay: s.allDay }, dep.lagDays),
-        mid: { x: (pg.right + sg.left) / 2, y: (y1 + y2) / 2 },
+        d,
+        related: ty === "related",
+        violated: isScheduleLink(ty) && isViolated({ id: p.id, startAt: pe.startAt, dueAt: pe.dueAt, allDay: p.allDay }, { id: s.id, startAt: se.startAt, dueAt: se.dueAt, allDay: s.allDay }, dep.lagDays, ty),
+        mid: { x: ty === "SS" ? Math.min(pg.left, sg.left) - 12 : ty === "FF" ? Math.max(pg.right, sg.right) + 12 : (pg.right + sg.left) / 2, y: (y1 + y2) / 2 },
       });
     }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [store.deps, rowIndex, first, last, taskMap, preview, origin, dayW]);
+  }, [store.deps, store.relations, rowOf, first, last, taskMap, preview, origin, dayW]);
 
   const linkSource = link ? taskMap.get(link.fromId) : null;
   const linkGeom = linkSource ? barGeom(linkSource) : null;
   const linkRow = link ? rowIndex.get(link.fromId) : undefined;
 
   /* ── Marcar/desmarcar subtarefas ── */
-  const toggleExpand = (id: string) => setExpanded((s) => (s.has(id) ? new Set([...s].filter((x) => x !== id)) : new Set(s).add(id)));
+  const toggleExpand = (id: string) => setToggledArr((arr) => (arr.includes(id) ? arr.filter((x) => x !== id) : [...arr, id]));
+  const setAllOpen = (open: boolean) => {
+    const withKids = [...new Set(store.tasks.filter((t) => t.parentId).map((t) => t.parentId as string))];
+    setToggledArr(subMode === "expanded" ? (open ? [] : withKids) : open ? withKids : []);
+  };
 
-  const scheduledCount = store.tasks.filter((t) => t.startAt || t.dueAt).length;
-  const selectedDepObj = selectedDep ? store.deps.find((d) => d.id === selectedDep.id) : null;
+  const scheduledCount = useMemo(() => store.tasks.filter((t) => t.startAt || t.dueAt).length, [store.tasks]);
+  const selectedDepObj = selectedDep ? (store.deps.find((d) => d.id === selectedDep.id) ?? store.relations.find((d) => d.id === selectedDep.id)) : null;
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
@@ -321,13 +445,18 @@ export function TimelineView({
         shown={shown}
         total={store.tasks.length}
         currentUserId={currentUserId}
+        onExpandAll={() => setAllOpen(true)}
+        onCollapseAll={() => setAllOpen(false)}
       />
 
       <div className="flex flex-wrap items-center gap-3 border-b border-line bg-surface px-6 py-2">
         <Tabs
           variant="pill"
           value={zoom}
-          onChange={(z) => setTl({ zoom: z })}
+          onChange={(z) => {
+            setTl({ ...tl, zoom: z });
+            patchPrefs({ timelineZoom: z });
+          }}
           tabs={(Object.keys(ZOOM_LABEL) as Zoom[]).map((z) => ({ id: z, label: ZOOM_LABEL[z] }))}
         />
         <Button size="sm" leftIcon={<CalendarCheck size={14} />} onClick={() => scrollToToday(true)}>
@@ -350,7 +479,20 @@ export function TimelineView({
             </button>
           }
         />
-        <span className="ml-auto hidden text-xs text-ink-3 lg:block">Arraste a barra para mover · as pontas para ajustar · o círculo para criar uma dependência</span>
+        <button
+          type="button"
+          onClick={() => setTl({ ...tl, inlineSubs: !inlineSubs })}
+          aria-pressed={inlineSubs}
+          title="Com a tarefa recolhida, mostra o nome e o período de cada subtarefa dentro da barra dela"
+          className={cn(
+            "inline-flex h-7 items-center gap-1.5 rounded-ui border px-2.5 text-[13px] font-medium",
+            inlineSubs ? "border-accent/40 bg-accent-soft text-accent" : "border-line bg-surface text-ink-2 hover:bg-surface-2",
+          )}
+        >
+          <Rows3 size={13} />
+          Subtarefas na barra
+        </button>
+        <span className="ml-auto hidden text-xs text-ink-3 lg:block">Arraste a barra para mover · as pontas para ajustar · o círculo para vincular a outra tarefa ou subtarefa</span>
       </div>
 
       {rows.length === 0 ? (
@@ -443,7 +585,7 @@ export function TimelineView({
                       {t.title}
                     </button>
                     <span className="shrink-0 text-[11px] text-ink-3">
-                      {sp ? (sp.start.getTime() === sp.end.getTime() ? format(sp.start, "d MMM", { locale: ptBR }) : `${format(sp.start, "d MMM", { locale: ptBR })} → ${format(sp.end, "d MMM", { locale: ptBR })}`) : "sem datas"}
+                      {sp ? (sp.start.getTime() === sp.end.getTime() ? format(sp.start, "d MMM", { locale: ptBR }) : `${format(sp.start, "d MMM", { locale: ptBR })} – ${format(sp.end, "d MMM", { locale: ptBR })}`) : "sem datas"}
                     </span>
                   </div>
                 );
@@ -484,9 +626,18 @@ export function TimelineView({
               {/* setas */}
               <svg className="absolute left-0" style={{ top: first * ROW_H, width: canvasW, height: (last - first + 2) * ROW_H, overflow: "visible" }} aria-label="Dependências">
                 <defs>
-                  <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
-                    <path d="M0,0 L8,4 L0,8 z" fill="context-stroke" />
-                  </marker>
+                  {/* uma ponta por cor (context-stroke não funciona em Safari antigo); ids únicos por tela */}
+                  {(
+                    [
+                      ["n", "#94A3B8"],
+                      ["a", "var(--ot-accent)"],
+                      ["d", "var(--ot-danger)"],
+                    ] as const
+                  ).map(([k, c]) => (
+                    <marker key={k} id={`${markerId}-${k}`} viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+                      <path d="M0,0 L8,4 L0,8 z" style={{ fill: c }} />
+                    </marker>
+                  ))}
                 </defs>
                 <g transform={`translate(0, ${-first * ROW_H})`}>
                   {arrows.map((a) => (
@@ -497,7 +648,8 @@ export function TimelineView({
                         fill="none"
                         stroke={a.violated ? "var(--ot-danger)" : selectedDep?.id === a.dep.id ? "var(--ot-accent)" : "#94A3B8"}
                         strokeWidth={selectedDep?.id === a.dep.id ? 2.5 : 1.6}
-                        markerEnd="url(#arrow)"
+                        strokeDasharray={a.related ? "4 4" : undefined}
+                        markerEnd={a.related ? undefined : `url(#${markerId}-${a.violated ? "d" : selectedDep?.id === a.dep.id ? "a" : "n"})`}
                         className="pointer-events-none"
                       />
                     </g>
@@ -523,7 +675,7 @@ export function TimelineView({
                 const t = eff(real);
                 const g = barGeom(real);
                 const st = store.statuses.find((s) => s.id === t.statusId);
-                const color = st?.color ?? "#64748B";
+                const color = colorOf(t);
                 const done = !!t.completedAt || st?.category === "done";
                 const people = store.people.filter((p) => t.assigneeIds.includes(p.id));
 
@@ -534,7 +686,8 @@ export function TimelineView({
                     <div
                       key={r.key}
                       data-testid="timeline-empty-row"
-                      className={cn("group/empty absolute left-0 w-full", editable && "cursor-crosshair")}
+                      data-bar-id={t.id}
+                      className={cn("group/empty absolute left-0 w-full", editable && "cursor-crosshair", link && link.fromId !== t.id && "bg-accent-soft/40")}
                       style={{ top, height: ROW_H }}
                       onMouseEnter={() => setHoverId(t.id)}
                       onMouseLeave={() => setHoverId(null)}
@@ -544,11 +697,12 @@ export function TimelineView({
                       }}
                       onPointerMove={moveCreate}
                       onPointerUp={endCreate}
+                      onPointerCancel={() => setCreate(null)}
                     >
                       {ghost ? (
                         <div className="absolute rounded-md bg-accent/25 ring-1 ring-accent" style={{ left: ghost.a * dayW, width: (ghost.b - ghost.a + 1) * dayW, top: 7, height: BAR_H }} />
                       ) : (
-                        editable && <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-xs text-ink-3 opacity-0 group-hover/empty:opacity-100">Arraste aqui para definir as datas</span>
+                        editable && <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-xs text-ink-3 opacity-0 group-hover/empty:opacity-100">{link ? "Solte aqui para vincular (as datas são criadas sozinhas)" : "Arraste aqui para definir as datas"}</span>
                       )}
                     </div>
                   );
@@ -557,6 +711,25 @@ export function TimelineView({
                 const isCascaded = cascaded.has(t.id);
                 const isDragging = dragRef.current?.id === t.id;
                 const small = g.w < 96;
+                // subtarefas com data, desenhadas dentro da barra quando a tarefa está recolhida
+                const segments =
+                  inlineSubs && r.hasKids && !r.expanded
+                    ? (allKids.get(t.id) ?? []).flatMap((k) => {
+                        const kg = barGeom(k);
+                        if (!kg) return [];
+                        const ks = store.statuses.find((x) => x.id === k.statusId);
+                        const ksp = spanOf(eff(k))!;
+                        return [{
+                          id: k.id,
+                          title: k.title,
+                          x: Math.max(0, kg.x - g.x),
+                          w: Math.max(6, Math.min(kg.w, g.w - Math.max(0, kg.x - g.x))),
+                          color: ks?.color ?? "#64748B",
+                          done: !!k.completedAt || ks?.category === "done",
+                          label: ksp.start.getTime() === ksp.end.getTime() ? format(ksp.start, "d MMM", { locale: ptBR }) : `${format(ksp.start, "d MMM", { locale: ptBR })} – ${format(ksp.end, "d MMM", { locale: ptBR })}`,
+                        }];
+                      })
+                    : [];
                 return (
                   <div
                     key={r.key}
@@ -578,12 +751,12 @@ export function TimelineView({
                     onPointerDown={(e) => startDrag(e, real, "move")}
                     onPointerMove={moveDrag}
                     onPointerUp={endDrag}
-                    onPointerCancel={endDrag}
+                    onPointerCancel={cancelDrag}
                   >
                     {editable && (
                       <>
-                        <span data-handle="start" className="absolute inset-y-0 -left-0.5 z-10 w-2 cursor-ew-resize" onPointerDown={(e) => startDrag(e, real, "start")} onPointerMove={moveDrag} onPointerUp={endDrag} />
-                        <span data-handle="end" className="absolute inset-y-0 -right-0.5 z-10 w-2 cursor-ew-resize" onPointerDown={(e) => startDrag(e, real, "end")} onPointerMove={moveDrag} onPointerUp={endDrag} />
+                        <span data-handle="start" className="absolute inset-y-0 -left-0.5 z-10 w-2 cursor-ew-resize" onPointerDown={(e) => startDrag(e, real, "start")} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={cancelDrag} />
+                        <span data-handle="end" className="absolute inset-y-0 -right-0.5 z-10 w-2 cursor-ew-resize" onPointerDown={(e) => startDrag(e, real, "end")} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={cancelDrag} />
                         <span
                           aria-label={`Criar dependência a partir do início de ${t.title}`}
                           data-link="start"
@@ -592,6 +765,7 @@ export function TimelineView({
                           onPointerDown={(e) => startLink(e, real, "start")}
                           onPointerMove={moveLink}
                           onPointerUp={endLink}
+                          onPointerCancel={() => setLink(null)}
                         />
                         <span
                           aria-label={`Criar dependência a partir do fim de ${t.title}`}
@@ -601,12 +775,38 @@ export function TimelineView({
                           onPointerDown={(e) => startLink(e, real, "end")}
                           onPointerMove={moveLink}
                           onPointerUp={endLink}
+                          onPointerCancel={() => setLink(null)}
                         />
                       </>
                     )}
-                    {!small && <span className={cn("min-w-0 flex-1 truncate px-2 font-medium", done && "line-through")}>{t.title}</span>}
-                    {!small && people.length > 0 && g.w > 150 && <span className="mr-1"><AvatarGroup people={people} max={2} size="xs" /></span>}
-                    {small && <span className="pointer-events-none absolute left-full ml-2 whitespace-nowrap font-medium text-ink-2">{t.title}</span>}
+                    {segments.length > 0 ? (
+                      <>
+                        {/* F5: subtarefas dentro da barra do pai recolhido (nome + período de cada uma) */}
+                        {segments.map((sg) => (
+                          <span
+                            key={sg.id}
+                            title={`${sg.title} · ${sg.label}`}
+                            className={cn("pointer-events-none absolute inset-y-[3px] flex items-center overflow-hidden rounded-[4px] border-l-2 px-1 text-[10.5px] font-semibold", sg.done && "opacity-60 line-through")}
+                            style={{ left: sg.x, width: sg.w, backgroundColor: `${sg.color}40`, borderLeftColor: sg.color }}
+                          >
+                            {sg.w > 28 && <span className="truncate">{sg.title}</span>}
+                          </span>
+                        ))}
+                        <span className="pointer-events-none absolute left-full ml-2 whitespace-nowrap font-medium text-ink-2">{t.title}</span>
+                      </>
+                    ) : (
+                      <>
+                        {!small && <span className={cn("min-w-0 flex-1 truncate px-2 font-medium", done && "line-through")}>{t.title}</span>}
+                        {!small && cardFields.length === 0 && people.length > 0 && g.w > 150 && <span className="mr-1"><AvatarGroup people={people} max={2} size="xs" /></span>}
+                        {small && <span className="pointer-events-none absolute left-full ml-2 whitespace-nowrap font-medium text-ink-2">{t.title}</span>}
+                        {/* propriedades escolhidas em "Cartão": dentro da barra se couber, senão ao lado */}
+                        {cardFields.length > 0 && !small && (
+                          <span className={cn("pointer-events-none", g.w > 260 ? "mr-1.5 max-w-[55%] shrink-0" : "absolute left-full ml-2")}>
+                            <CardProps task={t} fields={cardFields} className={g.w > 260 ? "flex-nowrap overflow-hidden" : "flex-nowrap whitespace-nowrap"} />
+                          </span>
+                        )}
+                      </>
+                    )}
                   </div>
                 );
               })}
@@ -618,6 +818,19 @@ export function TimelineView({
                   style={{ left: selectedDep.x, top: selectedDep.y + 10 }}
                   onPointerDown={(e) => e.stopPropagation()}
                 >
+                  <Select
+                    value={selectedDepObj.type}
+                    onChange={(v) => v && store.setDependencyType(selectedDepObj.id, v as RelationType)}
+                    ariaLabel="Tipo de vínculo"
+                    minWidth={240}
+                    options={(Object.keys(LINK_LABEL) as RelationType[]).map((k) => ({ value: k, label: LINK_LABEL[k], description: LINK_HINT[k] }))}
+                    trigger={
+                      <button type="button" className="inline-flex h-7 items-center gap-1 rounded-md border border-line px-2 font-semibold text-ink-2 hover:bg-surface-2">
+                        {LINK_LABEL[selectedDepObj.type]}
+                      </button>
+                    }
+                  />
+                  {isScheduleLink(selectedDepObj.type) && (
                   <label className="flex items-center gap-1.5 font-medium text-ink-2">
                     Atraso
                     <span className="w-16">
@@ -637,6 +850,7 @@ export function TimelineView({
                     </span>
                     dias
                   </label>
+                  )}
                   <button
                     type="button"
                     onClick={() => {

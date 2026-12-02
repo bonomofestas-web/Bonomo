@@ -1,5 +1,5 @@
 import { createClient } from "../shims/supabase-server";
-import { mapTask, TASK_COLUMNS } from "./tasks";
+import { mapTask, must, TASK_COLUMNS } from "./tasks";
 import type { Task } from "./tasks-logic";
 import { planReschedule, type CascadeMode, type DateChange, type Dep, type Move, type SchedTask } from "./timeline/cascade";
 
@@ -7,7 +7,7 @@ export type SchedResult<T = object> = ({ ok: true } & T) | { ok: false; error: s
 const fail = (error: string) => ({ ok: false as const, error });
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
-type EdgeRow = { id: string; predecessor_id: string; successor_id: string; lag_days: number };
+type EdgeRow = { id: string; predecessor_id: string; successor_id: string; lag_days: number; type: string };
 
 const chunk = <T,>(arr: T[], n = 300) => Array.from({ length: Math.ceil(arr.length / n) }, (_, i) => arr.slice(i * n, i * n + n));
 
@@ -20,7 +20,7 @@ export async function loadGraph(supabase: Supabase, startIds: string[]) {
   for (let i = 0; i < 60 && frontier.length; i++) {
     const next: string[] = [];
     for (const part of chunk(frontier)) {
-      const { data } = await supabase.from("ot_task_dependencies").select("id, predecessor_id, successor_id, lag_days").eq("type", "FS").in("predecessor_id", part);
+      const data = must(await supabase.from("ot_task_dependencies").select("id, predecessor_id, successor_id, lag_days, type").in("type", ["FS", "SS", "FF"]).in("predecessor_id", part), "dependências");
       for (const e of (data ?? []) as EdgeRow[]) {
         edges.set(e.id, e);
         if (!nodes.has(e.successor_id)) {
@@ -35,7 +35,7 @@ export async function loadGraph(supabase: Supabase, startIds: string[]) {
   // predecessores das tarefas alcançadas (também restringem o início delas)
   const all = new Set(nodes);
   for (const part of chunk([...nodes])) {
-    const { data } = await supabase.from("ot_task_dependencies").select("id, predecessor_id, successor_id, lag_days").eq("type", "FS").in("successor_id", part);
+    const data = must(await supabase.from("ot_task_dependencies").select("id, predecessor_id, successor_id, lag_days, type").in("type", ["FS", "SS", "FF"]).in("successor_id", part), "dependências");
     for (const e of (data ?? []) as EdgeRow[]) {
       edges.set(e.id, e);
       all.add(e.predecessor_id);
@@ -44,18 +44,18 @@ export async function loadGraph(supabase: Supabase, startIds: string[]) {
 
   const tasks = new Map<string, SchedTask>();
   for (const part of chunk([...all])) {
-    const { data } = await supabase.from("ot_tasks").select("id, start_at, due_at, all_day").in("id", part);
+    const data = must(await supabase.from("ot_tasks").select("id, start_at, due_at, all_day").in("id", part), "datas");
     for (const t of data ?? []) tasks.set(t.id as string, { id: t.id as string, startAt: t.start_at as string | null, dueAt: t.due_at as string | null, allDay: t.all_day as boolean });
   }
 
-  const deps: Dep[] = [...edges.values()].map((e) => ({ predecessorId: e.predecessor_id, successorId: e.successor_id, lagDays: e.lag_days }));
+  const deps: Dep[] = [...edges.values()].map((e) => ({ predecessorId: e.predecessor_id, successorId: e.successor_id, lagDays: e.lag_days, type: e.type === "SS" || e.type === "FF" ? e.type : "FS" }));
   return { tasks, deps };
 }
 
 export async function loadTasks(supabase: Supabase, ids: string[]): Promise<Task[]> {
   const out: Task[] = [];
   for (const part of chunk(ids)) {
-    const { data } = await supabase.from("ot_tasks").select(TASK_COLUMNS).in("id", part);
+    const data = must(await supabase.from("ot_tasks").select(TASK_COLUMNS).in("id", part), "tarefas");
     out.push(...((data ?? []) as never[]).map(mapTask));
   }
   return out;

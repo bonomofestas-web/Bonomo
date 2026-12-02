@@ -76,7 +76,7 @@ function Inner({ workspaceId, folder, data, editable }: Props) {
           </span>
           <div>
             <p className="text-xs text-ink-3">{folder.spaceName}</p>
-            <h1 className="text-[1.3rem] font-black tracking-[-0.02em]" data-testid="folder-title">
+            <h1 className="text-[1.3rem] font-extrabold tracking-[-0.02em]" data-testid="folder-title">
               {folder.name}
             </h1>
           </div>

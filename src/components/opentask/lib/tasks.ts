@@ -30,6 +30,12 @@ type Row = {
   task_objectives?: Array<{ done_at: string | null }> | null;
 };
 
+/** F5: falha de consulta vira erro (vai para a tela "Tentar de novo") em vez de lista vazia ou incompleta. */
+export function must<T>(res: { data: T; error: { message?: string } | null }, what: string): T {
+  if (res.error) throw new Error(`Falha ao carregar ${what}: ${res.error.message ?? "erro desconhecido"}`);
+  return res.data;
+}
+
 /** Padroniza timestamps do banco ("...+00:00") para o formato ISO do navegador ("...Z"); strings comparáveis. */
 const normIso = (v: string | null) => (v ? new Date(v).toISOString() : null);
 
@@ -119,17 +125,19 @@ export const getStorageProvider = cache(async (workspaceId: string, listId?: str
 
 export const getListTags = cache(async (listId: string): Promise<Tag[]> => {
   const supabase = await createClient();
-  const { data } = await supabase.from("ot_tags").select("id, name, color").eq("list_id", listId).order("name");
+  const data = must(await supabase.from("ot_tags").select("id, name, color").eq("list_id", listId).order("name"), "etiquetas");
   return (data ?? []).map((t) => ({ id: t.id as string, name: t.name as string, color: t.color as string }));
 });
 
 export const getWorkspacePeople = cache(async (workspaceId: string): Promise<Person[]> => {
   // F5: pessoas = colaboradores do Master com acesso ao OpenTask (views sobre collaborators)
   const supabase = await createClient();
-  const [{ data: members }, { data: profiles }] = await Promise.all([
+  const [membersRes, profilesRes] = await Promise.all([
     supabase.from("ot_workspace_members").select("user_id").eq("workspace_id", workspaceId),
     supabase.from("ot_profiles").select("id, name, email, avatar_url"),
   ]);
+  const members = must(membersRes, "equipe");
+  const profiles = must(profilesRes, "equipe");
   const byId = new Map((profiles ?? []).map((p) => [p.id as string, p]));
   return (members ?? [])
     .map((m) => byId.get(m.user_id as string))
@@ -138,16 +146,20 @@ export const getWorkspacePeople = cache(async (workspaceId: string): Promise<Per
     .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
 });
 
-export async function getListData(workspaceId: string, listId: string): Promise<ListData | null> {
+/** `treeP`: árvore já pedida pela página (evita consultar a estrutura duas vezes por carregamento). */
+export async function getListData(workspaceId: string, listId: string, treeP?: Promise<Awaited<ReturnType<typeof getTree>>>): Promise<ListData | null> {
   const supabase = await createClient();
 
-  const { data: l } = await supabase
-    .from("ot_lists")
-    .select("id, name, kind, starts_on, ends_on, space_id, folder_id, spaces:ot_spaces(name), folders:ot_folders(name)")
-    .eq("id", listId)
-    .eq("workspace_id", workspaceId)
-    .is("archived_at", null)
-    .maybeSingle();
+  const l = must(
+    await supabase
+      .from("ot_lists")
+      .select("id, name, kind, starts_on, ends_on, space_id, folder_id, spaces:ot_spaces(name), folders:ot_folders(name)")
+      .eq("id", listId)
+      .eq("workspace_id", workspaceId)
+      .is("archived_at", null)
+      .maybeSingle(),
+    "a lista",
+  );
   if (!l) return null;
 
   const [statusRes, fieldRes, tags, people] = await Promise.all([
@@ -156,17 +168,22 @@ export async function getListData(workspaceId: string, listId: string): Promise<
     getListTags(listId),
     getWorkspacePeople(workspaceId),
   ]);
+  must(statusRes, "etapas");
+  must(fieldRes, "campos");
 
   // todas as tarefas da lista, em páginas (listas grandes passam de 1000 linhas)
   const tasks: Task[] = [];
   for (let from = 0; ; from += PAGE) {
-    const { data } = await supabase
-      .from("ot_tasks")
-      .select(TASK_COLUMNS)
-      .eq("list_id", listId)
-      .order("position")
-      .order("id")
-      .range(from, from + PAGE - 1);
+    const data = must(
+      await supabase
+        .from("ot_tasks")
+        .select(TASK_COLUMNS)
+        .eq("list_id", listId)
+        .order("position")
+        .order("id")
+        .range(from, from + PAGE - 1),
+      "tarefas",
+    );
     const rows = (data ?? []) as unknown as Row[];
     tasks.push(...rows.map(mapTask));
     if (rows.length < PAGE) break;
@@ -176,23 +193,28 @@ export async function getListData(workspaceId: string, listId: string): Promise<
   const deps: Dependency[] = [];
   const relations: Dependency[] = [];
   if (tasks.length) {
+    // F5: só as dependências desta lista (antes baixava as do workspace inteiro e filtrava no navegador).
+    // Os vínculos são sempre dentro da mesma lista, então basta buscar pelos predecessores daqui.
     const ids = new Set(tasks.map((t) => t.id));
-    for (let from = 0; ; from += PAGE) {
-      const { data } = await supabase
-        .from("ot_task_dependencies")
-        .select("id, predecessor_id, successor_id, lag_days, type")
-        .eq("workspace_id", workspaceId)
-        .order("created_at")
-        .order("id")
-        .range(from, from + PAGE - 1);
+    const idList = [...ids];
+    for (let i = 0; i < idList.length; i += 200) {
+      const data = must(
+        await supabase
+          .from("ot_task_dependencies")
+          .select("id, predecessor_id, successor_id, lag_days, type")
+          .in("predecessor_id", idList.slice(i, i + 200))
+          .order("created_at")
+          .order("id"),
+        "dependências",
+      );
       const rows = data ?? [];
       for (const d of rows) {
         if (ids.has(d.predecessor_id as string) && ids.has(d.successor_id as string)) {
-          const dep: Dependency = { id: d.id as string, predecessorId: d.predecessor_id as string, successorId: d.successor_id as string, lagDays: d.lag_days as number, type: d.type === "related" ? "related" : "FS" };
-          (dep.type === "FS" ? deps : relations).push(dep);
+          const ty = d.type === "related" || d.type === "SS" || d.type === "FF" ? d.type : "FS";
+          const dep: Dependency = { id: d.id as string, predecessorId: d.predecessor_id as string, successorId: d.successor_id as string, lagDays: d.lag_days as number, type: ty };
+          (dep.type === "related" ? relations : deps).push(dep);
         }
       }
-      if (rows.length < PAGE) break;
     }
   }
 
@@ -203,17 +225,20 @@ export async function getListData(workspaceId: string, listId: string): Promise<
     const ids = tasks.map((t) => t.id);
     const inRows: Array<{ field_id: string; task_id: string; target_id: string }> = [];
     for (let i = 0; i < ids.length; i += 200) {
-      const { data } = await supabase.from("ot_task_links").select("field_id, task_id, target_id").in("target_id", ids.slice(i, i + 200));
+      const data = must(await supabase.from("ot_task_links").select("field_id, task_id, target_id").in("target_id", ids.slice(i, i + 200)), "vínculos");
       inRows.push(...((data ?? []) as typeof inRows));
     }
     const refIds = new Set<string>(inRows.map((r) => r.task_id));
     for (const t of tasks) for (const arr of Object.values(t.links ?? {})) for (const x of arr) refIds.add(x);
     const refList = [...refIds];
     for (let i = 0; i < refList.length; i += 200) {
-      const { data } = await supabase
-        .from("ot_tasks")
-        .select("id, title, list_id, completed_at, parent:parent_id(title), lists:ot_lists(name), statuses:ot_statuses(name, color, category)")
-        .in("id", refList.slice(i, i + 200));
+      const data = must(
+        await supabase
+          .from("ot_tasks")
+          .select("id, title, list_id, completed_at, parent:parent_id(title), lists:ot_lists(name), statuses:ot_statuses(name, color, category)")
+          .in("id", refList.slice(i, i + 200)),
+        "tarefas vinculadas",
+      );
       for (const r of (data ?? []) as unknown as Array<{ id: string; title: string; list_id: string; completed_at: string | null; parent: { title: string } | { title: string }[] | null; lists: { name: string } | { name: string }[] | null; statuses: { name: string; color: string; category: string } | { name: string; color: string; category: string }[] | null }>) {
         const lst = Array.isArray(r.lists) ? r.lists[0] : r.lists;
         const st = Array.isArray(r.statuses) ? r.statuses[0] : r.statuses;
@@ -223,7 +248,7 @@ export async function getListData(workspaceId: string, listId: string): Promise<
     const fieldIds = [...new Set(inRows.map((r) => r.field_id))];
     const defs = new Map<string, { name: string; reverse: string | null }>();
     if (fieldIds.length) {
-      const { data } = await supabase.from("ot_custom_fields").select("id, name, config").in("id", fieldIds);
+      const data = must(await supabase.from("ot_custom_fields").select("id, name, config").in("id", fieldIds), "campos de vínculo");
       for (const f of data ?? []) defs.set(f.id as string, { name: f.name as string, reverse: ((f.config as { reverseName?: string } | null)?.reverseName ?? null) });
     }
     for (const r of inRows) {
@@ -233,7 +258,7 @@ export async function getListData(workspaceId: string, listId: string): Promise<
     }
   }
 
-  const tree = await getTree(workspaceId);
+  const tree = await (treeP ?? getTree(workspaceId));
   const lists: ListRef[] = tree.lists.map((x) => {
     const sp = tree.spaces.find((s) => s.id === x.spaceId);
     const fo = x.folderId ? tree.folders.find((f) => f.id === x.folderId) : undefined;

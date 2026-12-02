@@ -58,6 +58,14 @@ export type ViewPrefs = {
   calcs?: Record<string, CalcKind>;
   /** mostra a linha de totais no fim da lista (padrão: sim) */
   showCalcs?: boolean;
+  /** F5: propriedades mostradas nos cartões além do título, por visão (padrão em card-props.tsx) */
+  cardFieldsByView?: Partial<Record<"board" | "calendar" | "timeline", Array<ColumnId | "subtasks">>>;
+  /** F5: cor do cartão: "status" (padrão), "priority", "tag" ou "f:<campo de seleção>" */
+  colorBy?: string;
+  /** F5: modo do calendário salvo na visão (mês/semana/dia/agenda) */
+  calendarMode?: "month" | "week" | "day" | "agenda";
+  /** F5: zoom do cronograma salvo na visão */
+  timelineZoom?: "day" | "week" | "month";
 };
 
 export const DEFAULT_PREFS: ViewPrefs = {

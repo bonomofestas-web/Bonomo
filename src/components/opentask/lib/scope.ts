@@ -1,6 +1,6 @@
 import { createClient } from "../shims/supabase-server";
 import type { MyData, MyTask } from "./my-tasks";
-import { getWorkspacePeople, mapTask, TASK_COLUMNS } from "./tasks";
+import { getWorkspacePeople, mapTask, must, TASK_COLUMNS } from "./tasks";
 import type { Status, StatusCategory } from "./tasks-logic";
 
 const PAGE = 1000;
@@ -12,13 +12,16 @@ export type FolderData = MyData & { listOrder: Array<{ id: string; name: string 
 export async function getFolderData(workspaceId: string, folderId: string): Promise<FolderData> {
   const supabase = await createClient();
 
-  const { data: lists } = await supabase
-    .from("ot_lists")
-    .select("id, name, spaces:ot_spaces!inner(name, color)")
-    .eq("workspace_id", workspaceId)
-    .eq("folder_id", folderId)
-    .is("archived_at", null)
-    .order("position");
+  const lists = must(
+    await supabase
+      .from("ot_lists")
+      .select("id, name, spaces:ot_spaces!inner(name, color)")
+      .eq("workspace_id", workspaceId)
+      .eq("folder_id", folderId)
+      .is("archived_at", null)
+      .order("position"),
+    "listas da pasta",
+  );
   const listRows = (lists ?? []) as unknown as Array<{ id: string; name: string; spaces: { name: string; color: string } }>;
   const meta = new Map(listRows.map((l) => [l.id, l]));
   const listIds = listRows.map((l) => l.id);
@@ -27,14 +30,17 @@ export async function getFolderData(workspaceId: string, folderId: string): Prom
   if (listIds.length) {
     for (let page = 0; page < MAX_PAGES; page++) {
       const from = page * PAGE;
-      const { data } = await supabase
-        .from("ot_tasks")
-        .select(TASK_COLUMNS)
-        .in("list_id", listIds)
-        .is("parent_id", null)
-        .order("position")
-        .order("id")
-        .range(from, from + PAGE - 1);
+      const data = must(
+        await supabase
+          .from("ot_tasks")
+          .select(TASK_COLUMNS)
+          .in("list_id", listIds)
+          .is("parent_id", null)
+          .order("position")
+          .order("id")
+          .range(from, from + PAGE - 1),
+        "tarefas da pasta",
+      );
       const rows = (data ?? []) as unknown as Array<Record<string, unknown>>;
       for (const r of rows) {
         const t = mapTask(r as never);
@@ -47,7 +53,7 @@ export async function getFolderData(workspaceId: string, folderId: string): Prom
 
   const statusesByList: Record<string, Status[]> = {};
   if (listIds.length) {
-    const { data } = await supabase.from("ot_statuses").select("id, list_id, name, color, category, position").in("list_id", listIds).order("position");
+    const data = must(await supabase.from("ot_statuses").select("id, list_id, name, color, category, position").in("list_id", listIds).order("position"), "etapas");
     for (const s of data ?? []) {
       (statusesByList[s.list_id as string] ??= []).push({
         id: s.id as string,

@@ -38,7 +38,7 @@ export function Tabs<T extends string>({
       ref={listRef}
       role="tablist"
       onKeyDown={onKeyDown}
-      className={cn("flex items-center gap-1", variant === "underline" ? "border-b border-line" : "w-fit rounded-xl bg-[var(--adm-bg-input)] p-1", className)}
+      className={cn("flex items-center gap-1", variant === "underline" ? "border-b border-line" : "w-fit rounded-[10px] border border-line bg-surface-2 p-[3px]", className)}
     >
       {tabs.map((t) => {
         const active = t.id === value;
@@ -57,7 +57,7 @@ export function Tabs<T extends string>({
                     "-mb-px h-9 border-b-2 px-3",
                     active ? "border-accent text-accent" : "border-transparent text-ink-3 hover:text-ink",
                   )
-                : cn("h-7 rounded-lg px-3", active ? "bg-surface text-ink shadow-[0_1px_3px_rgba(0,0,0,0.12)]" : "text-ink-3 hover:text-ink"),
+                : cn("h-7 shrink-0 whitespace-nowrap rounded-lg px-3 text-[12.5px]", active ? "bg-surface text-accent shadow-[0_1px_3px_rgba(0,0,0,0.12)]" : "text-ink-3 hover:text-ink"),
             )}
           >
             {t.icon}

@@ -13,7 +13,8 @@ export function AppShell({
   const [open, setOpen] = useState(true);
   // Largura do menu de Projetos: ajustável arrastando a borda (lembrada por navegador)
   const [width, setWidth] = useState<number>(() => {
-    try { const v = Number(localStorage.getItem("f5_ot_sidebar_width")); return v > 300 && v <= 560 ? v : 360; } catch { return 360; }
+    // F5: padrão mais estreito (o portal já tem o próprio menu ao lado)
+    try { const v = Number(localStorage.getItem("f5_ot_sidebar_width")); return v >= 260 && v <= 560 ? v : 290; } catch { return 290; }
   });
   // Menu recolhido: passar o mouse na borda esquerda abre uma visão rápida dos espaços, pastas e listas
   const [peek, setPeek] = useState(false);
@@ -46,7 +47,7 @@ export function AppShell({
             role="separator"
             aria-label="Ajustar largura do menu"
             onPointerDown={startResize}
-            onDoubleClick={() => { setWidth(360); try { localStorage.setItem("f5_ot_sidebar_width", "360"); } catch { /* ignore */ } }}
+            onDoubleClick={() => { setWidth(290); try { localStorage.setItem("f5_ot_sidebar_width", "290"); } catch { /* ignore */ } }}
             style={{ position: "absolute", top: 0, right: -3, bottom: 0, width: 6, cursor: "col-resize", zIndex: 5 }}
           />
         </div>

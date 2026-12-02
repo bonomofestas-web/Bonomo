@@ -9,7 +9,7 @@
   --ot-surface-3: var(--adm-bg-elevated);
   --ot-line: var(--adm-border);
   --ot-line-strong: var(--adm-border);
-  --ot-overlay: rgba(0, 0, 0, 0.6);
+  --ot-overlay: rgba(2, 8, 23, 0.55);
   --ot-tooltip-bg: var(--adm-bg-elevated);
   --ot-ink: var(--adm-text-title);
   --ot-ink-2: var(--adm-text-body);
@@ -57,6 +57,19 @@
 :is(.ot-root, [data-floating-ui-portal]) :where(table) { border-collapse: collapse; }
 :is(.ot-root, [data-floating-ui-portal]) :where(input, textarea)::placeholder { color: var(--ot-ink-3); opacity: 1; }
 :is(.ot-root, [data-floating-ui-portal]) :where([hidden]) { display: none; }
+
+/* F5: botão principal com o gradiente do portal (.adm-btn-primary) */
+:is(.ot-root, [data-floating-ui-portal]) .ot-grad {
+  background: linear-gradient(135deg, #14A9D7 0%, #4AB7C2 100%);
+  color: #ffffff;
+  box-shadow: 0 4px 16px rgba(20, 169, 215, 0.35);
+}
+:is(.ot-root, [data-floating-ui-portal]) .ot-grad:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 22px rgba(20, 169, 215, 0.5);
+  filter: brightness(1.06);
+}
+:is(.ot-root, [data-floating-ui-portal]) .ot-grad:active:not(:disabled) { transform: scale(0.98); }
 
 /* Foco visível e consistente */
 :is(.ot-root, [data-floating-ui-portal]) :where(button, a, input, textarea, [role="option"], [role="menuitem"], [tabindex]):focus-visible {

@@ -16,7 +16,7 @@ export function LinkedChip({ item, workspaceId, onRemove }: { item: LinkedTask; 
       <Link href={`/w/${workspaceId}/l/${item.listId}?task=${item.id}`} className={cn("min-w-0 truncate hover:text-accent", item.done && "text-ink-3 line-through")} title={`${item.title} — ${item.listName}`}>
         {item.title}
       </Link>
-      {item.parentTitle && <span className="max-w-32 shrink truncate text-[11px] text-ink-3" title={`Subtarefa de ${item.parentTitle}`}>↳ {item.parentTitle}</span>}
+      {item.parentTitle && <span className="max-w-32 shrink truncate text-[11px] text-ink-3" title={`Subtarefa de ${item.parentTitle}`}>Subtarefa de {item.parentTitle}</span>}
       <span className="shrink-0 rounded bg-surface-3 px-1 text-[11px] text-ink-2">{item.listName}</span>
       {onRemove && (
         <button type="button" aria-label={`Remover vínculo com ${item.title}`} onClick={onRemove} className="grid size-5 shrink-0 place-items-center rounded text-ink-3 hover:bg-surface-3 hover:text-ink">
@@ -104,7 +104,7 @@ export function RelationField({ field, task, editable }: { field: FieldDef; task
                         <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: r.statusColor }} />
                         <span className="min-w-0 flex-1 truncate">
                           {r.title}
-                          {r.parentTitle && <span className="ml-1.5 text-xs text-ink-3">↳ subtarefa de {r.parentTitle}</span>}
+                          {r.parentTitle && <span className="ml-1.5 text-xs text-ink-3">subtarefa de {r.parentTitle}</span>}
                         </span>
                         <span className="shrink-0 text-xs text-ink-3">{r.listName}</span>
                       </button>

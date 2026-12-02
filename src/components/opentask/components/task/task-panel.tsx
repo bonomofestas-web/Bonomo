@@ -9,6 +9,7 @@ import {
   loadTaskDetailAction,
 } from "../../routes/list/panel-actions";
 import { reopenCommentAction, resolveCommentAction } from "../../routes/list/objective-actions";
+import { updateTaskAction } from "../../routes/list/task-actions";
 import { mapActivity, mapComment, type ActivityItem, type Attachment, type TaskComment, type TaskDetail } from "../../lib/task-detail";
 import { formatDuration, parseDuration } from "../../lib/duration";
 import { subtaskProgress, childrenMap, type Dependency, type Task } from "../../lib/tasks-logic";
@@ -156,13 +157,13 @@ function PanelContent({
   onOpenTask: (id: string) => void;
 }) {
   // F5: arquivar/excluir depende da permissão do membro (Aplicativos > Projetos > Equipe)
-  const canDeleteTasks = useOtVenues().perms?.tasks_delete ?? true;
+  const canDeleteTasks = useOtVenues().perms?.tasks_delete ?? false;
   const store = useTasksStore();
   const toast = useToast();
   const [detail, setDetail] = useState<TaskDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [desc, setDesc] = useState("");
-  const [descSaved, setDescSaved] = useState<"idle" | "saving" | "saved">("idle");
+  const [descSaved, setDescSaved] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [viewer, setViewer] = useState<{ attachmentId: string; pinId: string | null } | null>(null);
   const [subTitle, setSubTitle] = useState("");
@@ -171,7 +172,7 @@ function PanelContent({
   const showEmpty = prefs.showEmpty;
   const setShowEmpty = (v: boolean) => setPrefs({ showEmpty: v });
   const [fieldsDialog, setFieldsDialog] = useState<null | "new" | "manage">(null);
-  const [linkType, setLinkType] = useState<"related" | "depends" | "blocks">("related");
+  const [linkType, setLinkType] = useState<"related" | "depends" | "blocks" | "startsAfter" | "endsAfter">("related");
   const [sideTab, setSideTab] = useState<"activity" | "comments">("activity");
   const descTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const descRef = useRef("");
@@ -236,9 +237,9 @@ function PanelContent({
   const links = [
     ...store.deps.flatMap((d) =>
       d.successorId === task.id
-        ? [{ dep: d, label: "Depende de", other: byId.get(d.predecessorId) }]
+        ? [{ dep: d, label: d.type === "SS" ? "Começa após" : d.type === "FF" ? "Termina após" : "Depende de", other: byId.get(d.predecessorId) }]
         : d.predecessorId === task.id
-          ? [{ dep: d, label: "Bloqueia", other: byId.get(d.successorId) }]
+          ? [{ dep: d, label: d.type === "SS" ? "Libera início" : d.type === "FF" ? "Libera fim" : "Bloqueia", other: byId.get(d.successorId) }]
           : [],
     ),
     ...store.relations.flatMap((d) =>
@@ -246,7 +247,8 @@ function PanelContent({
     ),
   ].filter((l): l is { dep: Dependency; label: string; other: Task } => !!l.other);
   const linkedIds = new Set(links.map((l) => l.other.id));
-  const linkable = store.tasks.filter((x) => x.id !== task.id && !linkedIds.has(x.id) && x.parentId !== task.id && x.id !== task.parentId);
+  // F5: tarefa e subtarefa também podem ser vinculadas (o tipo certo é escolhido sozinho: começa→começa / termina→termina)
+  const linkable = store.tasks.filter((x) => x.id !== task.id && !linkedIds.has(x.id));
 
   /* ── ações ── */
   function toggleDone() {
@@ -254,12 +256,21 @@ function PanelContent({
     if (target) store.update(task.id, { statusId: target.id });
   }
 
-  function saveDescription(value: string) {
+  // F5: "Salvo" só depois da confirmação do banco; em falha avisa e tenta de novo na próxima edição/saída
+  const descSeq = useRef(0);
+  async function saveDescription(value: string) {
     if (value === lastSaved.current) return;
-    lastSaved.current = value;
+    const seq = ++descSeq.current;
     setDescSaved("saving");
-    store.update(task.id, { description: value });
-    setTimeout(() => setDescSaved("saved"), 400);
+    const r = await updateTaskAction(store.workspaceId, task.id, { description: value }).catch(() => ({ ok: false as const, error: "Sem conexão." }));
+    if (seq !== descSeq.current) return; // uma gravação mais nova já está a caminho
+    if (r.ok) {
+      lastSaved.current = value;
+      setDescSaved("saved");
+    } else {
+      setDescSaved("error");
+      toast.show({ title: "A descrição não foi salva. Verifique a conexão.", tone: "error" });
+    }
   }
 
   function applySchedule(s: Schedule) {
@@ -308,6 +319,8 @@ function PanelContent({
   function addLink(otherId: string) {
     if (linkType === "related") void store.addDependency(task.id, otherId, 0, "related");
     else if (linkType === "depends") void store.addDependency(otherId, task.id, 0, "FS");
+    else if (linkType === "startsAfter") void store.addDependency(otherId, task.id, 0, "SS");
+    else if (linkType === "endsAfter") void store.addDependency(otherId, task.id, 0, "FF");
     else void store.addDependency(task.id, otherId, 0, "FS");
   }
 
@@ -699,7 +712,7 @@ function PanelContent({
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold">Descrição</h3>
               <span className="text-xs text-ink-3" aria-live="polite">
-                {descSaved === "saving" ? "Salvando…" : descSaved === "saved" ? "Salvo" : ""}
+                {descSaved === "saving" ? "Salvando…" : descSaved === "saved" ? "Salvo" : descSaved === "error" ? "Não salvo" : ""}
               </span>
             </div>
             {detail ? (
@@ -878,7 +891,7 @@ function PanelContent({
               {links.map((l) => {
                 const st = store.statuses.find((s) => s.id === l.other.statusId);
                 const owners = store.people.filter((p) => l.other.assigneeIds.includes(p.id));
-                const tone = l.label === "Depende de" ? "bg-warning-soft text-warning" : l.label === "Bloqueia" ? "bg-danger-soft text-danger" : "bg-accent-soft text-accent";
+                const tone = l.dep.type === "related" ? "bg-accent-soft text-accent" : l.dep.successorId === task.id ? "bg-warning-soft text-warning" : "bg-danger-soft text-danger";
                 return (
                   <div key={l.dep.id} data-testid="relation" className="group/rel flex items-center gap-3 rounded-xl border border-line bg-surface px-3.5 py-2.5 shadow-card">
                     <span className={cn("w-24 shrink-0 rounded-md px-2 py-1 text-center text-[11px] font-semibold", tone)}>{l.label}</span>
@@ -919,9 +932,11 @@ function PanelContent({
                     onChange={(v) => v && setLinkType(v as typeof linkType)}
                     ariaLabel="Tipo de vínculo"
                     options={[
-                      { value: "related", label: "Relacionada" },
-                      { value: "depends", label: "Depende de" },
-                      { value: "blocks", label: "Bloqueia" },
+                      { value: "related", label: "Relacionada", description: "Só relação, sem mexer nas datas" },
+                      { value: "depends", label: "Depende de", description: "Só começa quando a outra terminar" },
+                      { value: "blocks", label: "Bloqueia", description: "A outra só começa quando esta terminar" },
+                      { value: "startsAfter", label: "Começa após", description: "Só começa depois que a outra começar" },
+                      { value: "endsAfter", label: "Termina após", description: "Só termina depois que a outra terminar" },
                     ]}
                   />
                 </div>

@@ -140,9 +140,9 @@ export function ListboxPanel<V extends string>({
               onMouseMove={() => setActive(i)}
               onClick={() => commit(i)}
               className={cn(
-                "flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-[13px] font-semibold",
+                "flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-[13px] font-medium",
                 i === activeIdx && "bg-accent-soft",
-                isSel && "font-extrabold",
+                isSel && "font-bold text-accent",
                 o.disabled && "cursor-not-allowed opacity-40",
               )}
             >

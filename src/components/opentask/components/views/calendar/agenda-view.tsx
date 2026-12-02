@@ -6,6 +6,7 @@ import { cn } from "../../../ux-repositorio/cn";
 import { AvatarGroup } from "../../../ux-repositorio/display";
 import { StatusCircle } from "../list/cells";
 import { useTasksStore } from "../tasks-store";
+import { useCardDisplay } from "../card-props";
 import { occursOn, type CalEvent } from "./cal-utils";
 
 const DAYS_AHEAD = 60;
@@ -33,6 +34,7 @@ export function AgendaView({
   editable: boolean;
 }) {
   const store = useTasksStore();
+  const disp = useCardDisplay();
   const today = startOfDay(now);
 
   const { overdue, byDay } = useMemo(() => {
@@ -70,7 +72,7 @@ export function AgendaView({
         <button type="button" onClick={() => onOpen(task.id)} className={cn("min-w-0 flex-1 truncate text-left text-sm hover:text-accent", done && "text-ink-3 line-through")}>
           {task.title}
         </button>
-        {people.length > 0 && <AvatarGroup people={people} max={3} size="xs" />}
+        {disp?.hasProps ? <span className="max-w-[45%] shrink-0">{disp.render(task)}</span> : people.length > 0 && <AvatarGroup people={people} max={3} size="xs" />}
       </div>
     );
   };

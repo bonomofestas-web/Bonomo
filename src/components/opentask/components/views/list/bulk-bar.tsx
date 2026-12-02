@@ -19,7 +19,7 @@ export function BulkBar({
   onDelete: () => void;
 }) {
   // F5: arquivar/excluir depende da permissão do membro (Aplicativos > Projetos > Equipe)
-  const canDeleteTasks = useOtVenues().perms?.tasks_delete ?? true;
+  const canDeleteTasks = useOtVenues().perms?.tasks_delete ?? false;
   const store = useTasksStore();
   const selected = store.tasks.filter((t) => selectedIds.includes(t.id));
   const everyone = (pick: (t: Task) => string[]) => {

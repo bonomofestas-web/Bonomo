@@ -80,7 +80,7 @@ export async function createTaskAction(
     position?: number;
     kind?: "task" | "milestone";
   },
-): Promise<Result<{ task: Task; related?: Task[] }>> {
+): Promise<Result<{ task: Task; related?: Task[]; warning?: string }>> {
   const p = z
     .object({
       ws: id,
@@ -123,14 +123,22 @@ export async function createTaskAction(
   if (error || !data) return fail(dbError(error?.message ?? ""));
   const taskId = data.id as string;
 
-  if (v.assigneeIds?.length) await supabase.from("ot_task_assignees").insert(v.assigneeIds.map((u) => ({ task_id: taskId, user_id: u })));
-  if (v.tagIds?.length) await supabase.from("ot_task_tags").insert(v.tagIds.map((t) => ({ task_id: taskId, tag_id: t })));
+  // F5: falha ao gravar responsável/etiqueta vira aviso (antes era ignorada em silêncio)
+  let warning: string | undefined;
+  if (v.assigneeIds?.length) {
+    const r = await supabase.from("ot_task_assignees").insert(v.assigneeIds.map((u) => ({ task_id: taskId, user_id: u })));
+    if (r.error) warning = "Tarefa criada, mas o responsável não foi salvo.";
+  }
+  if (v.tagIds?.length) {
+    const r = await supabase.from("ot_task_tags").insert(v.tagIds.map((t) => ({ task_id: taskId, tag_id: t })));
+    if (r.error) warning = "Tarefa criada, mas a etiqueta não foi salva.";
+  }
 
   const task = await reload(taskId);
   if (!task) return fail("Tarefa criada, mas não foi possível carregá-la.");
   // subtarefa com datas: o pai (esticado pelo banco) e o que depende dele voltam na resposta
   const related = v.parentId && (v.startAt || v.dueAt) ? await syncAncestors(supabase, [taskId]) : undefined;
-  return { ok: true, task, related };
+  return { ok: true, task, related, warning };
 }
 
 /* ───────────── Atualizar ───────────── */
@@ -217,8 +225,19 @@ export async function createTagAction(ws: string, listId: string, name: string, 
 export async function getTaskAction(ws: string, taskId: string): Promise<Result<{ task: Task | null }>> {
   if (!id.safeParse(taskId).success) return fail("Tarefa inválida.");
   const supabase = await createClient();
-  const { data } = await supabase.from("ot_tasks").select(TASK_COLUMNS).eq("id", taskId).eq("workspace_id", ws).maybeSingle();
+  const { data, error } = await supabase.from("ot_tasks").select(TASK_COLUMNS).eq("id", taskId).eq("workspace_id", ws).maybeSingle();
+  // F5: erro de rede não pode parecer "tarefa sumiu" (o tempo real tirava a tarefa da tela)
+  if (error) return fail("Não foi possível atualizar a tarefa.");
   return { ok: true, task: data ? mapTask(data as never) : null };
+}
+
+/** F5: ids das tarefas visíveis da lista (reconciliação leve do tempo real). */
+export async function listTaskIdsAction(ws: string, listId: string, from = 0): Promise<Result<{ ids: string[] }>> {
+  if (!id.safeParse(listId).success) return fail("Lista inválida.");
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("ot_tasks").select("id").eq("list_id", listId).eq("workspace_id", ws).order("id").range(from, from + 999);
+  if (error) return fail("Falha ao sincronizar.");
+  return { ok: true, ids: (data ?? []).map((r) => r.id as string) };
 }
 
 /** Duplica a tarefa (com subtarefas, tags, responsáveis e campos). */

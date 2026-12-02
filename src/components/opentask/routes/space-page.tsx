@@ -91,7 +91,7 @@ async function Content({ params }: Props) {
         </span>
         <div>
           <p className="text-xs text-ink-3">Visão geral do espaço</p>
-          <h1 className="text-[1.3rem] font-black tracking-[-0.02em]" data-testid="space-title">
+          <h1 className="text-[1.3rem] font-extrabold tracking-[-0.02em]" data-testid="space-title">
             {space.name}
           </h1>
         </div>

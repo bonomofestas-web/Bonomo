@@ -1,6 +1,6 @@
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { Archive, ChevronRight, Diamond, Copy, ExternalLink, FolderInput, ListPlus, Plus, Target, MoreHorizontal, Pencil, SlidersHorizontal } from "lucide-react";
+import { Archive, ChevronRight, CornerDownRight, Diamond, Copy, ExternalLink, FolderInput, ListPlus, Plus, Target, MoreHorizontal, Pencil, SlidersHorizontal } from "lucide-react";
 import { useRef } from "react";
 import type { Task } from "../../../lib/tasks-logic";
 import { Checkbox } from "../../../ux-repositorio/checkbox";
@@ -163,7 +163,7 @@ export function TaskRow({
   parentTitle?: string | null;
 }) {
   // F5: arquivar/excluir depende da permissão do membro (Aplicativos > Projetos > Equipe)
-  const canDeleteTasks = useOtVenues().perms?.tasks_delete ?? true;
+  const canDeleteTasks = useOtVenues().perms?.tasks_delete ?? false;
   const store = useTasksStore();
   const shift = useRef(false);
   const done = currentCategory === "done" || !!task.completedAt;
@@ -200,13 +200,18 @@ export function TaskRow({
       </span>
 
       <div className="flex min-w-0 items-center gap-2" style={{ paddingLeft: depth * 22 }}>
-        {hasKids ? (
+        {/* F5: a seta aparece em toda tarefa (sem subtarefas, só ao passar o mouse) e abre "Adicionar subtarefa…" */}
+        {hasKids || expanded || editable ? (
           <button
             type="button"
-            aria-label={expanded ? "Recolher subtarefas" : "Mostrar subtarefas"}
+            aria-label={hasKids || expanded ? (expanded ? "Recolher subtarefas" : "Mostrar subtarefas") : "Adicionar subtarefa"}
+            title={hasKids || expanded ? undefined : "Adicionar subtarefa"}
             aria-expanded={expanded}
-            onClick={onToggleExpand}
-            className="grid size-5 shrink-0 place-items-center rounded text-ink-3 hover:bg-surface-3"
+            onClick={hasKids || expanded ? onToggleExpand : onAddSubtask}
+            className={cn(
+              "grid size-5 shrink-0 place-items-center rounded text-ink-3 hover:bg-surface-3",
+              !hasKids && !expanded && "opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100",
+            )}
           >
             <ChevronRight size={14} className={cn("transition-transform", expanded && "rotate-90")} />
           </button>
@@ -251,7 +256,8 @@ export function TaskRow({
         )}
         {parentTitle && (
           <span className="max-w-40 shrink-0 truncate text-xs text-ink-3" title={`Subtarefa de ${parentTitle}`}>
-            ↳ {parentTitle}
+            <CornerDownRight size={11} className="mr-0.5 inline align-[-1px]" />
+            {parentTitle}
           </span>
         )}
         {task.objectives && task.objectives.total > 0 && (
@@ -268,6 +274,17 @@ export function TaskRow({
           <span className="shrink-0 rounded bg-surface-3 px-1.5 py-px text-[11px] font-medium text-ink-2" title="Subtarefas concluídas">
             {progress[0]}/{progress[1]}
           </span>
+        )}
+        {editable && !renaming && (
+          <button
+            type="button"
+            onClick={onAddSubtask}
+            aria-label={`Adicionar subtarefa em ${task.title}`}
+            title="Adicionar subtarefa"
+            className="grid size-5 shrink-0 place-items-center rounded text-ink-3 opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 hover:bg-surface-3 hover:text-accent"
+          >
+            <Plus size={13} />
+          </button>
         )}
       </div>
 

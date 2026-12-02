@@ -20,6 +20,7 @@ import type { ViewPrefs } from "../list/prefs";
 import { ListToolbar } from "../list/toolbar";
 import { visibleSet } from "../list/view-filter";
 import { useTasksStore } from "../tasks-store";
+import { CardDisplayProvider, cardFieldsOf } from "../card-props";
 import { AgendaView } from "./agenda-view";
 import { UnscheduledPanel, useStatusColor, type DragData } from "./cal-parts";
 import { relocate, snapMinutes, taskEvent, weekDays, type CalEvent } from "./cal-utils";
@@ -78,7 +79,13 @@ export function CalendarView({
   }, []);
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }), useSensor(KeyboardSensor));
-  const mode = cal.mode;
+  // F5: o modo também fica salvo na visão (antes só no navegador)
+  const mode: Mode = prefs.calendarMode ?? cal.mode;
+  const setMode = (m: Mode) => {
+    setCal({ mode: m });
+    patchPrefs({ calendarMode: m });
+  };
+  const cardFields = useMemo(() => cardFieldsOf(prefs, "calendar"), [prefs]);
 
   /* ── Dados ── */
   const { items, noDate, shown } = useMemo(() => {
@@ -120,7 +127,7 @@ export function CalendarView({
   function newTask() {
     if (mode === "week" || mode === "day") setDraftTime({ day: format(mode === "day" ? cursor : new Date(), "yyyy-MM-dd"), minutes: 9 * 60 });
     else {
-      if (mode === "agenda") setCal({ mode: "month" });
+      if (mode === "agenda") setMode("month");
       setDraftDay(format(new Date(), "yyyy-MM-dd"));
     }
   }
@@ -210,7 +217,7 @@ export function CalendarView({
           {title}
         </h2>
         <div className="ml-auto flex items-center gap-2">
-          <Tabs variant="pill" value={mode} onChange={(m) => setCal({ mode: m })} tabs={MODES} />
+          <Tabs variant="pill" value={mode} onChange={(m) => setMode(m)} tabs={MODES} />
           {mode !== "agenda" && (
             <IconButton label={cal.sidebar ? "Ocultar tarefas sem data" : `Mostrar tarefas sem data (${noDate.length})`} variant={cal.sidebar ? "subtle" : "ghost"} onClick={() => setCal({ sidebar: !cal.sidebar })}>
               <PanelRight size={16} />
@@ -219,6 +226,7 @@ export function CalendarView({
         </div>
       </div>
 
+      <CardDisplayProvider fields={cardFields} colorBy={prefs.colorBy}>
       <DndContext id={dndId} autoScroll={false} sensors={sensors} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setActive(null)}>
         <div className="flex min-h-0 flex-1">
           {mode === "month" && (
@@ -232,6 +240,7 @@ export function CalendarView({
         </div>
         <DragOverlay dropAnimation={null}>{active ? <DragPreview task={active} /> : null}</DragOverlay>
       </DndContext>
+      </CardDisplayProvider>
     </div>
   );
 }

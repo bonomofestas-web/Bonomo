@@ -96,7 +96,8 @@ export function headerCells(origin: Date, days: number, zoom: Zoom, today: Date)
 export function gridBackground(dayW: number, zoom: Zoom, rowH: number): string {
   const rows = `repeating-linear-gradient(180deg, transparent 0, transparent ${rowH - 1}px, var(--ot-line) ${rowH - 1}px, var(--ot-line) ${rowH}px)`;
   if (zoom === "month") return rows;
-  const weekend = `linear-gradient(90deg, rgba(100,116,139,.08) 0, rgba(100,116,139,.08) ${dayW}px, transparent ${dayW}px, transparent ${dayW * 6}px, rgba(100,116,139,.08) ${dayW * 6}px, rgba(100,116,139,.08) ${dayW * 7}px)`;
+  // repeating: a listra se repete a cada 7 dias (antes só pintava a primeira semana)
+  const weekend = `repeating-linear-gradient(90deg, rgba(100,116,139,.08) 0, rgba(100,116,139,.08) ${dayW}px, transparent ${dayW}px, transparent ${dayW * 6}px, rgba(100,116,139,.08) ${dayW * 6}px, rgba(100,116,139,.08) ${dayW * 7}px)`;
   const dayLines = zoom === "day" ? `, repeating-linear-gradient(90deg, transparent 0, transparent ${dayW - 1}px, var(--ot-line) ${dayW - 1}px, var(--ot-line) ${dayW}px)` : "";
   return `${rows}, ${weekend}${dayLines}`;
 }

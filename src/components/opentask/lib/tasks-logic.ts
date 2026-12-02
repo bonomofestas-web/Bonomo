@@ -8,7 +8,20 @@ export type StatusCategory = "todo" | "doing" | "done";
 export type Recurrence = "daily" | "weekly" | "monthly";
 
 /** Vínculo entre duas tarefas da MESMA lista: "FS" = dependência Fim → Início (com cascata); "related" = só relacionada. */
-export type RelationType = "FS" | "related";
+/** FS = termina → começa; SS = começa → começa; FF = termina → termina; related = só relação (sem datas). */
+export type ScheduleLinkType = "FS" | "SS" | "FF";
+export type RelationType = ScheduleLinkType | "related";
+export const isScheduleLink = (t: RelationType): t is ScheduleLinkType => t !== "related";
+/** Tarefa `a` é ancestral (pai, avô…) de `b`? */
+export function isAncestor(tasks: Array<{ id: string; parentId: string | null }>, a: string, b: string): boolean {
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  let cur = byId.get(b)?.parentId ?? null;
+  for (let i = 0; cur && i < 50; i++) {
+    if (cur === a) return true;
+    cur = byId.get(cur)?.parentId ?? null;
+  }
+  return false;
+}
 export type Dependency = { id: string; predecessorId: string; successorId: string; lagDays: number; type: RelationType };
 
 export type Status = { id: string; listId: string; name: string; color: string; category: StatusCategory; position: number };

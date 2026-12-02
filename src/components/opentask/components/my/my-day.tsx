@@ -117,7 +117,7 @@ export function MyDay({ workspaceId, userName }: { workspaceId: string; userName
       <header className="flex flex-wrap items-center gap-4 border-b border-line bg-surface px-6 py-4">
         <div>
           <p className="text-xs text-ink-3">{userName}</p>
-          <h1 className="text-[1.3rem] font-black tracking-[-0.02em]">Meu dia</h1>
+          <h1 className="text-[1.3rem] font-extrabold tracking-[-0.02em]">Meu dia</h1>
         </div>
 
         <div className="ml-4 flex items-center gap-1">

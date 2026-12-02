@@ -16,7 +16,8 @@ type Props = { params: Promise<{ workspaceId: string; listId: string }> };
 async function Content({ params }: Props) {
   const { workspaceId, listId } = await params;
   const [ws, user] = await Promise.all([requireWorkspace(workspaceId), requireUser()]);
-  const [tree, data, storageProvider, views] = await Promise.all([getTree(workspaceId), getListData(workspaceId, listId), getStorageProvider(workspaceId, listId), getListViews(listId)]);
+  const treeP = getTree(workspaceId);
+  const [tree, data, storageProvider, views] = await Promise.all([treeP, getListData(workspaceId, listId, treeP), getStorageProvider(workspaceId, listId), getListViews(listId)]);
   const crumb = breadcrumbOf(tree, listId);
   if (!crumb || !data) notFound();
   const { list, space, folder } = crumb;
@@ -27,7 +28,7 @@ async function Content({ params }: Props) {
       <header className="space-y-1 border-b border-line bg-surface px-6 pt-4 pb-3">
         <p className="text-xs text-ink-3">{[space?.name, folder?.name].filter(Boolean).join(" / ")}</p>
         <div className="flex items-center gap-3">
-          <h1 className="text-[1.3rem] font-black tracking-[-0.02em]">{list.name}</h1>
+          <h1 className="text-[1.3rem] font-extrabold tracking-[-0.02em]">{list.name}</h1>
           {list.kind !== "normal" && <Badge tone="accent">{KIND_LABEL[list.kind]}</Badge>}
           {period && <span className="text-sm text-ink-3">{period}</span>}
         </div>

@@ -1,4 +1,4 @@
-import { ArrowDownUp, ChevronDown, Columns3, Diamond, Filter, Layers, ListTree, Plus, Search, Settings2, User, X } from "lucide-react";
+import { ArrowDown, ArrowDownUp, ArrowUp, ChevronDown, ChevronsDownUp, ChevronsUpDown, Columns3, Diamond, Filter, Layers, ListTree, Plus, Search, Settings2, User, X } from "lucide-react";
 import { useState, type ComponentProps, type ReactNode } from "react";
 import { StatusManagerDialog } from "../../task/status-manager";
 import { countConditions, emptyNode } from "../../../lib/filter-tree";
@@ -11,6 +11,7 @@ import { Popover } from "../../../ux-repositorio/popover";
 import { Select } from "../../../ux-repositorio/select";
 import { useTasksStore } from "../tasks-store";
 import { CustomizePanel } from "./customize-panel";
+import { CardSettingsButton } from "../card-props";
 import { FieldsPanel } from "./fields-panel";
 import { FilterPanel } from "./filter-panel";
 import { GROUP_LABEL, SORT_LABEL, type ViewPrefs } from "./prefs";
@@ -22,7 +23,7 @@ function ToolButton({ icon, children, active, count, className, ...rest }: Compo
       type="button"
       {...rest}
       className={cn(
-        "inline-flex h-8 items-center gap-1.5 rounded-ui border px-2.5 text-[13px] font-medium transition-colors",
+        "inline-flex h-8 items-center gap-1.5 rounded-ui border px-2.5 text-[12.5px] font-semibold transition-colors",
         active ? "border-accent/40 bg-accent-soft text-accent" : "border-line bg-surface text-ink-2 hover:bg-surface-2 hover:text-ink",
         className,
       )}
@@ -44,6 +45,8 @@ export function ListToolbar({
   shown,
   total,
   currentUserId = "",
+  onExpandAll,
+  onCollapseAll,
 }: {
   view: "list" | "board" | "timeline" | "calendar";
   prefs: ViewPrefs;
@@ -53,6 +56,9 @@ export function ListToolbar({
   shown: number;
   total: number;
   currentUserId?: string;
+  /** expandir/recolher todas as subtarefas (lista e cronograma) */
+  onExpandAll?: () => void;
+  onCollapseAll?: () => void;
 }) {
   const store = useTasksStore();
   const [fieldsOpen, setFieldsOpen] = useState(false);
@@ -165,6 +171,17 @@ export function ListToolbar({
           }
         />
       )}
+      {onExpandAll && onCollapseAll && prefs.subtasks !== "separate" && (
+        <span className="inline-flex h-8 items-center overflow-hidden rounded-ui border border-line bg-surface">
+          <button type="button" onClick={onExpandAll} title="Expandir todas as subtarefas" aria-label="Expandir todas as subtarefas" className="grid h-full w-8 place-items-center text-ink-2 hover:bg-surface-2 hover:text-ink">
+            <ChevronsUpDown size={14} />
+          </button>
+          <span className="h-4 w-px bg-line" />
+          <button type="button" onClick={onCollapseAll} title="Recolher todas as subtarefas" aria-label="Recolher todas as subtarefas" className="grid h-full w-8 place-items-center text-ink-2 hover:bg-surface-2 hover:text-ink">
+            <ChevronsDownUp size={14} />
+          </button>
+        </span>
+      )}
 
       {view !== "calendar" && (
         <Select
@@ -184,10 +201,11 @@ export function ListToolbar({
         <button
           type="button"
           onClick={() => setPrefs({ sortDir: prefs.sortDir === "asc" ? "desc" : "asc" })}
-          className="h-8 rounded-ui border border-line bg-surface px-2 text-xs font-medium text-ink-2 hover:bg-surface-2"
+          className="grid h-8 w-8 place-items-center rounded-ui border border-line bg-surface text-ink-2 hover:bg-surface-2"
           aria-label={`Direção: ${prefs.sortDir === "asc" ? "crescente" : "decrescente"}`}
+          title={prefs.sortDir === "asc" ? "Crescente" : "Decrescente"}
         >
-          {prefs.sortDir === "asc" ? "↑" : "↓"}
+          {prefs.sortDir === "asc" ? <ArrowUp size={14} /> : <ArrowDown size={14} />}
         </button>
       )}
 
@@ -200,6 +218,7 @@ export function ListToolbar({
             Colunas
           </ToolButton>
         )}
+        {view !== "list" && <CardSettingsButton view={view} prefs={prefs} setPrefs={setPrefs} />}
         <Popover
           placement="bottom-end"
           open={filterOpen}
@@ -263,13 +282,15 @@ export function ListToolbar({
           </ToolButton>
         )}
         {canEdit && (
-          <div className="flex items-center">
-            <Button variant="primary" size="sm" className="rounded-r-none" leftIcon={<Plus size={14} />} onClick={() => onNewTask("task")}>
+          <div className="ot-grad flex h-8 items-center overflow-hidden rounded-[10px] transition-all">
+            <button type="button" onClick={() => onNewTask("task")} className="inline-flex h-full items-center gap-1.5 pr-2.5 pl-3 text-[12.5px] font-extrabold">
+              <Plus size={14} />
               Adicionar tarefa
-            </Button>
+            </button>
+            <span className="h-4 w-px bg-white/40" aria-hidden />
             <Menu
               trigger={
-                <button type="button" aria-label="Tipo de tarefa" className="grid h-8 w-7 place-items-center rounded-r-ui border-l border-accent-ink/30 bg-accent text-accent-ink hover:opacity-90">
+                <button type="button" aria-label="Tipo de tarefa" className="grid h-full w-7 place-items-center hover:bg-white/10">
                   <ChevronDown size={14} />
                 </button>
               }

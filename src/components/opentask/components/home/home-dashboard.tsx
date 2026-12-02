@@ -64,7 +64,7 @@ export function HomeDashboard({ workspaceId, workspaceName, userName, stats }: {
     return (
       <div className="mx-auto max-w-3xl px-8 py-16 text-center">
         <p className="text-sm text-ink-3">{workspaceName}</p>
-        <h1 className="mt-1 text-[1.3rem] font-black tracking-[-0.02em]">Olá, {userName}</h1>
+        <h1 className="mt-1 text-[1.3rem] font-extrabold tracking-[-0.02em]">Olá, {userName}</h1>
         <div className="mx-auto mt-10 max-w-md space-y-3 rounded-2xl border border-dashed border-line-strong p-8">
           <FolderPlus className="mx-auto text-ink-3" />
           <p className="font-semibold">Seus projetos ainda estão vazios</p>
@@ -81,7 +81,7 @@ export function HomeDashboard({ workspaceId, workspaceName, userName, stats }: {
           <p className="text-sm text-ink-3">
             {workspaceName} · {format(today, "EEEE, d 'de' MMMM", { locale: ptBR })}
           </p>
-          <h1 className="text-[1.3rem] font-black tracking-[-0.02em]">Olá, {userName}</h1>
+          <h1 className="text-[1.3rem] font-extrabold tracking-[-0.02em]">Olá, {userName}</h1>
         </div>
         <div className="flex gap-2">
           <Link href={`/w/${workspaceId}/my-day`} className="inline-flex h-9 items-center gap-2 rounded-ui border border-line-strong bg-surface px-3 text-sm font-medium hover:bg-surface-2">

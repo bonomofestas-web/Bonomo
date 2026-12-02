@@ -42,6 +42,8 @@ export const getTree = cache(async (workspaceId: string): Promise<Tree> => {
       .is("archived_at", null)
       .order("position"),
   ]);
+  // F5: falha na consulta vira erro (com "Tentar de novo") em vez de menu lateral vazio
+  for (const r of [spaces, folders, lists]) if (r.error) throw new Error(`Falha ao carregar a estrutura: ${r.error.message}`);
 
   return {
     spaces: (spaces.data ?? []).map((s) => ({ id: s.id as string, name: s.name as string, color: s.color as string, icon: (s.icon as string | null) ?? null, position: s.position as number, venueId: (s.venue_id as string | null) ?? null })),

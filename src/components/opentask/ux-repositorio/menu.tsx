@@ -59,7 +59,7 @@ export function MenuList({ items, onDone }: { items: MenuItem[]; onDone: () => v
               onDone();
             }}
             className={cn(
-              "flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] font-semibold outline-none transition-colors",
+              "flex w-full items-center gap-2 rounded-md px-2.5 py-[7px] text-left text-[13px] font-semibold outline-none transition-colors",
               "disabled:opacity-40",
               it.danger ? "text-danger hover:bg-danger-soft focus-visible:bg-danger-soft" : "text-ink hover:bg-accent-soft focus-visible:bg-accent-soft",
             )}

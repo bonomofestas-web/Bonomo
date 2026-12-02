@@ -64,7 +64,7 @@ export function CustomizePanel({
     <Drawer open={open} onClose={onClose} width={400} title="Personalizar visualização">
       <div className="flex min-h-0 flex-1 flex-col" data-testid="customize-panel">
         <header className="flex items-center justify-between border-b border-line px-4 py-3">
-          <h2 className="text-[1.05rem] font-black">Personalizar visualização</h2>
+          <h2 className="text-[1.05rem] font-extrabold">Personalizar visualização</h2>
           <IconButton label="Fechar" size="sm" onClick={onClose}>
             <X size={15} />
           </IconButton>
@@ -123,17 +123,17 @@ export function CustomizePanel({
           </div>
           <div className="grid grid-cols-[1fr_auto] items-center gap-2 rounded-lg px-2 py-1.5">
             <span className="text-sm">Ordenar por</span>
-            <div className="flex w-44 gap-1.5">
+            <div className="flex w-60 gap-1.5">
               <Select value={prefs.sortBy} onChange={(v) => v && setPrefs({ sortBy: v as SortBy })} options={(Object.keys(SORT_LABEL) as SortBy[]).map((s) => ({ value: s, label: SORT_LABEL[s] }))} ariaLabel="Ordenar por" />
               <Select
                 value={prefs.sortDir}
                 onChange={(v) => v && setPrefs({ sortDir: v as "asc" | "desc" })}
                 options={[
-                  { value: "asc", label: "↑" },
-                  { value: "desc", label: "↓" },
+                  { value: "asc", label: "Crescente" },
+                  { value: "desc", label: "Decrescente" },
                 ]}
                 ariaLabel="Direção da ordem"
-                minWidth={64}
+                minWidth={120}
               />
             </div>
           </div>
@@ -163,7 +163,7 @@ export function CustomizePanel({
           )}
           <button
             type="button"
-            onClick={() => setPrefs({ columns: DEFAULT_PREFS.columns, groupBy: DEFAULT_PREFS.groupBy, groupDir: "asc", sortBy: DEFAULT_PREFS.sortBy, sortDir: DEFAULT_PREFS.sortDir, subtasks: "collapsed", showEmptyGroups: false, wrapText: false, showParentNames: true, showClosed: false, showCalcs: true, calcs: {}, filter: emptyNode("and"), filters: DEFAULT_PREFS.filters, mine: false })}
+            onClick={() => setPrefs({ columns: DEFAULT_PREFS.columns, groupBy: DEFAULT_PREFS.groupBy, groupDir: "asc", sortBy: DEFAULT_PREFS.sortBy, sortDir: DEFAULT_PREFS.sortDir, subtasks: "collapsed", showEmptyGroups: false, wrapText: false, showParentNames: true, showClosed: false, showCalcs: true, calcs: {}, filter: emptyNode("and"), filters: DEFAULT_PREFS.filters, mine: false, cardFieldsByView: undefined, colorBy: undefined })}
             className="flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left text-sm hover:bg-surface-2"
           >
             <RotateCcw size={15} className="text-ink-3" /> Restaurar padrão

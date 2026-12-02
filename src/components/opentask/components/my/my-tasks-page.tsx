@@ -106,7 +106,7 @@ export function MyTasksPage({ workspaceId }: { workspaceId: string }) {
       <header className="space-y-3 border-b border-line bg-surface px-6 pt-5 pb-3">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h1 className="text-[1.3rem] font-black tracking-[-0.02em]">Minhas tarefas</h1>
+            <h1 className="text-[1.3rem] font-extrabold tracking-[-0.02em]">Minhas tarefas</h1>
             <p className="text-sm text-ink-2" data-testid="my-summary">
               {open} {open === 1 ? "tarefa aberta" : "tarefas abertas"}
               {overdueN > 0 && <span className="font-medium text-danger"> · {overdueN} {overdueN === 1 ? "atrasada" : "atrasadas"}</span>}

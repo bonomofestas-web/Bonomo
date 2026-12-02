@@ -36,7 +36,7 @@ function NavLink({ href, icon, children, exact }: { href: string; icon: ReactNod
 // F5 (Projetos): um workspace por Master com espaços por unidade. Início, Meu dia e Minhas tarefas vivem na Home
 // do portal ("Meus afazeres" > Marketing); notificações na central do portal; usuário no menu do portal; contas do
 // Google Drive em Diretoria (Master).
-export function Sidebar({ workspace, onCollapse, spaces, width = 360, floating = false }: SidebarProps & { width?: number; floating?: boolean }) {
+export function Sidebar({ workspace, onCollapse, spaces, width = 290, floating = false }: SidebarProps & { width?: number; floating?: boolean }) {
   const base = `/w/${workspace.id}`;
 
   return (
@@ -51,7 +51,7 @@ export function Sidebar({ workspace, onCollapse, spaces, width = 360, floating =
           <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent">
             <KanbanSquare size={15} />
           </span>
-          <span className="min-w-0 flex-1 truncate text-[15px] font-black tracking-[-0.01em]">Projetos</span>
+          <span className="min-w-0 flex-1 truncate text-[15px] font-extrabold tracking-[-0.01em]">Projetos</span>
         </Link>
         <IconButton label="Recolher menu ( [ )" size="sm" onClick={onCollapse}>
           <PanelLeftClose size={16} />

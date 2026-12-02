@@ -13,22 +13,22 @@ import {
 } from "@dnd-kit/core";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { CalendarDays, ChevronRight, ListChecks, Plus } from "lucide-react";
-import { useId, useMemo, useRef, useState } from "react";
-import { isOverdue, sortTasks, subtaskProgress, childrenMap, type Task } from "../../../lib/tasks-logic";
+import { ChevronRight, Plus } from "lucide-react";
+import { createContext, useContext, useId, useMemo, useRef, useState } from "react";
+import { sortTasks, subtaskProgress, childrenMap, type Task } from "../../../lib/tasks-logic";
 import { positionBetween } from "../../../lib/tree-utils";
 import { cn } from "../../../ux-repositorio/cn";
-import { formatRelativeDate } from "../../../ux-repositorio/date-utils";
-import { AvatarGroup } from "../../../ux-repositorio/display";
 import { useHotkey } from "../../../ux-repositorio/hotkeys";
 import { PRIORITIES } from "../../../ux-repositorio/priorities";
-import { PriorityFlag } from "../../../ux-repositorio/pickers";
-import { TagPill } from "../../../ux-repositorio/tags";
 import { StatusCircle } from "../list/cells";
 import { DEFAULT_PREFS, type BoardGroupBy, type ViewPrefs } from "../list/prefs";
 import { ListToolbar } from "../list/toolbar";
 import { visibleSet } from "../list/view-filter";
 import { useTasksStore } from "../tasks-store";
+import { CardProps, cardFieldsOf, useCardColor, type CardFieldId } from "../card-props";
+
+/** F5: propriedades e cor escolhidas em "Cartão" (padrão = o cartão de antes). */
+const BoardCardCtx = createContext<{ fields: CardFieldId[]; colorOf: ((t: Task) => string) | null }>({ fields: ["tags", "due", "priority", "subtasks", "assignees"], colorOf: null });
 
 type Col = { key: string; label: string; color?: string };
 
@@ -53,13 +53,12 @@ function CardBody({
   onOpen: () => void;
 }) {
   const store = useTasksStore();
+  const card = useContext(BoardCardCtx);
   const status = store.statuses.find((s) => s.id === task.statusId);
   const done = !!task.completedAt || status?.category === "done";
   const sorted = [...store.statuses].sort((a, b) => a.position - b.position);
-  const tags = store.tags.filter((t) => task.tagIds.includes(t.id));
-  const people = store.people.filter((p) => task.assigneeIds.includes(p.id));
-  const due = task.dueAt ? new Date(task.dueAt) : null;
-  const overdue = isOverdue(task);
+  void progress; // o progresso agora vem de CardProps ("Subtarefas")
+  const accent = card.colorOf && (store.statuses.find((s) => s.id === task.statusId)?.color ?? "") !== card.colorOf(task) ? card.colorOf(task) : null;
 
   function toggleDone() {
     const target = done ? sorted.find((s) => s.category === "todo") : sorted.find((s) => s.category === "done");
@@ -72,7 +71,9 @@ function CardBody({
       className={cn(
         "space-y-2 rounded-xl border border-line bg-surface p-3 text-sm shadow-card transition-shadow",
         overlay ? "rotate-1 shadow-pop" : "hover:border-line-strong hover:shadow-pop",
+        accent && "border-l-[3px]",
       )}
+      style={accent ? { borderLeftColor: accent } : undefined}
     >
       <div className="flex items-start gap-2">
         <span className="mt-px">
@@ -87,31 +88,9 @@ function CardBody({
         </button>
       </div>
 
-      {tags.length > 0 && (
-        <div className="flex flex-wrap gap-1">
-          {tags.slice(0, 3).map((t) => (
-            <TagPill key={t.id} name={t.name} color={t.color} size="xs" />
-          ))}
-          {tags.length > 3 && <span className="text-xs text-ink-3">+{tags.length - 3}</span>}
-        </div>
-      )}
-
-      <div className="flex items-center gap-2 text-xs text-ink-2">
-        {due && (
-          <span className={cn("inline-flex items-center gap-1", overdue && "font-medium text-danger")}>
-            <CalendarDays size={12} />
-            {formatRelativeDate(due)}
-          </span>
-        )}
-        {task.priority !== "none" && <PriorityFlag value={task.priority} />}
-        {progress[1] > 0 && (
-          <span className="inline-flex items-center gap-1" title="Subtarefas concluídas">
-            <ListChecks size={12} />
-            {progress[0]}/{progress[1]}
-          </span>
-        )}
-        <span className="ml-auto">{people.length > 0 && <AvatarGroup people={people} max={3} size="xs" />}</span>
-      </div>
+      {/* etiquetas numa linha própria (como antes); as demais propriedades na linha de baixo */}
+      {card.fields.includes("tags") && <CardProps task={task} fields={["tags"]} />}
+      <CardProps task={task} fields={card.fields.filter((f) => f !== "tags")} className="text-xs" />
     </div>
   );
 }
@@ -271,6 +250,8 @@ export function BoardView({
 }) {
   const store = useTasksStore();
   const by = prefs.boardGroupBy;
+  const boardColor = useCardColor(prefs.colorBy);
+  const cardCtx = useMemo(() => ({ fields: cardFieldsOf(prefs, "board"), colorOf: prefs.colorBy && prefs.colorBy !== "status" ? boardColor : null }), [prefs, boardColor]);
   const dndId = useId();
   const [dragItems, setDragItems] = useState<Record<string, string[]> | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -404,6 +385,7 @@ export function BoardView({
         currentUserId={currentUserId}
       />
 
+      <BoardCardCtx.Provider value={cardCtx}>
       <DndContext
         id={dndId}
         sensors={sensors}
@@ -445,6 +427,7 @@ export function BoardView({
           {activeTask ? <CardBody task={activeTask} progress={progressOf(activeTask.id)} editable={false} overlay onOpen={() => {}} /> : null}
         </DragOverlay>
       </DndContext>
+      </BoardCardCtx.Provider>
     </div>
   );
 }

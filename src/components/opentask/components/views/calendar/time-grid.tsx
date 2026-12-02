@@ -7,6 +7,7 @@ import { cn } from "../../../ux-repositorio/cn";
 import { blockInDay, occursOn, overlapLayout, snapMinutes, MIN_BLOCK_MINUTES, type CalEvent } from "./cal-utils";
 import { DraftInput, EventChip, useStatusColor, type DragData } from "./cal-parts";
 import { useTaskOps } from "../task-ops";
+import { useCardDisplay } from "../card-props";
 
 export const HOUR_H = 52;
 const GUTTER = 56;
@@ -33,6 +34,7 @@ function TimedBlock({
   onResizeStart: (e: ReactPointerEvent<HTMLElement>, task: Task, ev: CalEvent) => void;
 }) {
   const { color, done } = useStatusColor(task);
+  const disp = useCardDisplay();
   const dayKey = format(day, "yyyy-MM-dd");
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `t:${task.id}:${dayKey}`,
@@ -81,6 +83,7 @@ function TimedBlock({
           {format(ev.start, "HH:mm")} – {format(addMinutes(ev.end, resizeDelta), "HH:mm")}
         </p>
       )}
+      {disp?.hasProps && px(h) > 52 && <div className="mt-0.5">{disp.render(task)}</div>}
       {editable && (
         <span
           data-resize

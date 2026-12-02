@@ -1,9 +1,10 @@
-// Reagendamento em cascata de tarefas encadeadas (dependências Fim → Início).
+// Reagendamento em cascata de tarefas encadeadas.
+// Tipos: FS (termina → começa, padrão), SS (começa → começa) e FF (termina → termina; estica o prazo da sucessora).
 // Função pura: recebe o estado atual + as mudanças pedidas e devolve todas as datas que mudam.
 import { addDays, differenceInCalendarDays, startOfDay } from "date-fns";
 
 export type SchedTask = { id: string; startAt: string | null; dueAt: string | null; allDay: boolean };
-export type Dep = { predecessorId: string; successorId: string; lagDays: number };
+export type Dep = { predecessorId: string; successorId: string; lagDays: number; type?: "FS" | "SS" | "FF" };
 export type Move = { id: string; startAt: string | null; dueAt: string | null };
 export type DateChange = { id: string; startAt: string | null; dueAt: string | null };
 
@@ -40,6 +41,30 @@ function requiredStart(pred: Work, lagDays: number, succAllDay: boolean): Date |
   if (!end) return null;
   const req = pred.allDay ? addDays(startOfDay(end), 1 + lagDays) : addDays(end, lagDays);
   return succAllDay ? startOfDay(req) : req;
+}
+
+/** Menor início permitido pelo vínculo começa → começa. */
+function requiredStartSS(pred: Work, lagDays: number, succAllDay: boolean): Date | null {
+  const start = pred.start ?? pred.due;
+  if (!start) return null;
+  const req = pred.allDay ? addDays(startOfDay(start), lagDays) : addDays(start, lagDays);
+  return succAllDay ? startOfDay(req) : req;
+}
+
+/** Menor prazo permitido pelo vínculo termina → termina. */
+function requiredEndFF(pred: Work, lagDays: number, succAllDay: boolean): Date | null {
+  const end = endOf(pred);
+  if (!end) return null;
+  const req = pred.allDay ? addDays(startOfDay(end), lagDays) : addDays(end, lagDays);
+  return succAllDay ? startOfDay(req) : req;
+}
+
+/** Restrição de início de um vínculo (FS ou SS); FF não restringe o início. */
+function startConstraint(pred: Work, d: Dep, succAllDay: boolean): Date | null {
+  const t = d.type ?? "FS";
+  if (t === "FS") return requiredStart(pred, d.lagDays, succAllDay);
+  if (t === "SS") return requiredStartSS(pred, d.lagDays, succAllDay);
+  return null;
 }
 
 /** Desloca início e prazo juntos, preservando a duração. */
@@ -113,6 +138,7 @@ export function planReschedule(tasksIn: SchedTask[] | Map<string, SchedTask>, de
 
   // 4) propaga na ordem topológica
   const endDelta = new Map<string, { ms: number; days: number }>();
+  const startDelta = new Map<string, { ms: number; days: number }>();
   const noteDelta = (id: string) => {
     const o = original.get(id)!;
     const w = work.get(id)!;
@@ -120,6 +146,11 @@ export function planReschedule(tasksIn: SchedTask[] | Map<string, SchedTask>, de
     const we = endOf(w);
     if (oe && we && oe.getTime() !== we.getTime()) {
       endDelta.set(id, { ms: we.getTime() - oe.getTime(), days: differenceInCalendarDays(we, oe) });
+    }
+    const os = o.start ?? o.due;
+    const ws = w.start ?? w.due;
+    if (os && ws && os.getTime() !== ws.getTime()) {
+      startDelta.set(id, { ms: ws.getTime() - os.getTime(), days: differenceInCalendarDays(ws, os) });
     }
   };
   for (const r of roots) noteDelta(r);
@@ -133,7 +164,7 @@ export function planReschedule(tasksIn: SchedTask[] | Map<string, SchedTask>, de
       // acompanha a predecessora que mais avançou (ou a que menos recuou)
       let best: { ms: number; days: number } | null = null;
       for (const d of incoming) {
-        const dl = endDelta.get(d.predecessorId);
+        const dl = (d.type === "SS" ? startDelta : endDelta).get(d.predecessorId);
         if (dl && (best === null || dl.ms > best.ms)) best = dl;
       }
       if (best && best.ms !== 0) {
@@ -143,28 +174,46 @@ export function planReschedule(tasksIn: SchedTask[] | Map<string, SchedTask>, de
       continue;
     }
 
-    // push: exige que o início respeite TODAS as predecessoras
+    // push: o início respeita TODAS as predecessoras (FS/SS); depois o prazo respeita as FF
     let req: Date | null = null;
+    let reqEnd: Date | null = null;
     for (const d of incoming) {
       const p = work.get(d.predecessorId)!;
-      const r = requiredStart(p, d.lagDays, w.allDay);
+      const r = startConstraint(p, d, w.allDay);
       if (r && (req === null || r.getTime() > req.getTime())) req = r;
+      if (d.type === "FF") {
+        const e = requiredEndFF(p, d.lagDays, w.allDay);
+        if (e && (reqEnd === null || e.getTime() > reqEnd.getTime())) reqEnd = e;
+      }
     }
+    let changed = false;
     const sStart = w.start ?? w.due;
-    if (!req || !sStart) continue;
-    if (sStart.getTime() >= req.getTime()) continue;
-    shiftBy(w, req.getTime() - sStart.getTime(), differenceInCalendarDays(req, sStart));
-    noteDelta(id);
+    if (req && sStart && sStart.getTime() < req.getTime()) {
+      shiftBy(w, req.getTime() - sStart.getTime(), differenceInCalendarDays(req, sStart));
+      changed = true;
+    }
+    const sEnd = endOf(w);
+    if (reqEnd && sEnd && sEnd.getTime() < reqEnd.getTime()) {
+      // termina → termina: estica o prazo (mantém o início)
+      w.due = reqEnd;
+      changed = true;
+    }
+    if (changed) noteDelta(id);
   }
 
   return result();
 }
 
-/** A sucessora começa antes de a predecessora terminar (+ atraso)? */
-export function isViolated(pred: SchedTask, succ: SchedTask, lagDays: number): boolean {
+/** O vínculo está desrespeitado? (FS/SS: começa cedo demais; FF: termina cedo demais) */
+export function isViolated(pred: SchedTask, succ: SchedTask, lagDays: number, type: "FS" | "SS" | "FF" = "FS"): boolean {
   const p: Work = { start: parse(pred.startAt), due: parse(pred.dueAt), allDay: pred.allDay };
   const s: Work = { start: parse(succ.startAt), due: parse(succ.dueAt), allDay: succ.allDay };
-  const req = requiredStart(p, lagDays, s.allDay);
+  if (type === "FF") {
+    const reqEnd = requiredEndFF(p, lagDays, s.allDay);
+    const end = endOf(s);
+    return !!reqEnd && !!end && end.getTime() < reqEnd.getTime();
+  }
+  const req = type === "SS" ? requiredStartSS(p, lagDays, s.allDay) : requiredStart(p, lagDays, s.allDay);
   const start = s.start ?? s.due;
   if (!req || !start) return false;
   return start.getTime() < req.getTime();

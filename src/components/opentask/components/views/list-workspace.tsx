@@ -145,8 +145,10 @@ export function ListWorkspace({
   return (
     <TasksStoreProvider workspaceId={workspaceId} data={data}>
       <ViewsContext.Provider value={api}>
-        <div className="flex items-center gap-2 border-b border-line bg-surface px-6">
-          <Tabs tabs={tabs} value={tabValue} onChange={onTab} className="min-w-0 flex-1 overflow-x-auto border-b-0" />
+        <div className="flex items-center gap-2 border-b border-line bg-surface px-6 py-2">
+          <div className="min-w-0 flex-1 overflow-x-auto">
+            <Tabs variant="pill" tabs={tabs} value={tabValue} onChange={onTab} />
+          </div>
           {dirty && (
             <div className="flex shrink-0 items-center gap-1.5" data-testid="view-dirty">
               <Button variant="ghost" size="sm" onClick={api.discard}>

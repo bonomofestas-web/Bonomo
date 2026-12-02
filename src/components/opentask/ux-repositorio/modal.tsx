@@ -57,7 +57,7 @@ function ModalInner({ open, onClose, title, description, children, footer, size 
   return (
     <FloatingNode id={nodeId}>
       <FloatingPortal>
-        <FloatingOverlay lockScroll className="z-[2050] grid place-items-center bg-[var(--ot-overlay)] backdrop-blur-[6px] p-4 animate-fade">
+        <FloatingOverlay lockScroll className="z-[2050] grid place-items-center bg-[var(--ot-overlay)] p-4 animate-fade">
           <FloatingFocusManager context={context}>
             <div
               ref={refs.setFloating}
@@ -71,7 +71,7 @@ function ModalInner({ open, onClose, title, description, children, footer, size 
               {!bare && (title || description) && (
                 <header className="flex items-start justify-between gap-4 border-b border-line px-[22px] py-[18px]">
                   <div className="space-y-0.5">
-                    {title && <h2 className="text-[1.05rem] font-black tracking-[-0.01em] text-ink">{title}</h2>}
+                    {title && <h2 className="text-[1.05rem] font-extrabold tracking-[-0.01em] text-ink">{title}</h2>}
                     {description && <p className="text-[12.5px] text-ink-3">{description}</p>}
                   </div>
                   <IconButton label="Fechar" size="sm" onClick={onClose}>
@@ -156,7 +156,7 @@ export function ConfirmDialog({
               onConfirm();
               onClose();
             }}
-            className={cn("h-9 rounded-lg px-4 text-[13px] font-extrabold text-white", danger ? "bg-danger hover:opacity-90" : "bg-accent hover:bg-accent-hover")}
+            className={cn("h-9 rounded-lg px-4 text-[13px] font-extrabold text-white transition-all", danger ? "bg-danger hover:opacity-90" : "ot-grad")}
           >
             {confirmLabel}
           </button>

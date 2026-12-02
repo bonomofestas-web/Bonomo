@@ -13,11 +13,17 @@ import {
   Pencil,
   Plus,
   Archive,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  Clock,
   LayoutDashboard,
+  Search,
+  Star,
+  X,
 } from "lucide-react";
 import Link from "../../shims/next-link";
 import { usePathname, useRouter } from "../../shims/next-navigation";
-import { useOptimistic, useState, useTransition, type ReactNode } from "react";
+import { useEffect, useMemo, useOptimistic, useRef, useState, useTransition, type ReactNode } from "react";
 
 const NODE_MIME = "application/x-opentask-node";
 import {
@@ -36,7 +42,9 @@ import {
 } from "../../routes/structure-actions";
 import { canEdit, type Role } from "../../lib/roles";
 import { byPosition, positionBetween, type Tree, type TreeFolder, type TreeList, type TreeSpace } from "../../lib/tree-utils";
-import { setStoredFlag, useStoredFlag } from "../../lib/use-stored-set";
+import { setStoredFlag, useStoredFlag, useStoredSet } from "../../lib/use-stored-set";
+import { usePersistedState } from "../../lib/use-persisted-state";
+import { useHotkey } from "../../ux-repositorio/hotkeys";
 import { IconButton } from "../../ux-repositorio/button";
 import { cn } from "../../ux-repositorio/cn";
 import { ConfirmDialog } from "../../ux-repositorio/modal";
@@ -102,6 +110,11 @@ function Row({
   onDropNode?: (payload: string) => void;
 }) {
   const [over, setOver] = useState(false);
+  const rowRef = useRef<HTMLDivElement>(null);
+  // F5: item ativo sempre visível no menu (ao abrir por link, busca ou favoritos)
+  useEffect(() => {
+    if (active) rowRef.current?.scrollIntoView({ block: "nearest" });
+  }, [active]);
   const content = (
     <>
       <span
@@ -141,7 +154,16 @@ function Row({
 
   return (
     <div
+      ref={rowRef}
       data-testid={testId}
+      onContextMenu={(e) => {
+        // F5: clique direito abre o mesmo menu de ações do "..."
+        const btns = e.currentTarget.querySelectorAll<HTMLButtonElement>("[data-row-actions] button");
+        const menuBtn = btns[btns.length - 1];
+        if (!menuBtn || renaming) return;
+        e.preventDefault();
+        menuBtn.click();
+      }}
       onDragOver={(e) => {
         if (!acceptDrop || !e.dataTransfer.types.includes(NODE_MIME)) return;
         e.preventDefault();
@@ -157,9 +179,9 @@ function Row({
         }
       }}
       className={cn(
-        "group relative flex h-8 items-center rounded-lg pr-1 text-[13.5px] transition-colors",
+        "group relative flex h-8 items-center rounded-lg pr-1 text-[13px] transition-colors",
         over && "bg-accent-soft ring-2 ring-accent/60",
-        active ? "bg-accent-soft font-bold text-accent" : "font-medium text-ink-2 hover:bg-surface-2 hover:text-ink",
+        active ? "bg-accent-soft font-bold text-accent ring-1 ring-inset ring-accent/30" : "font-medium text-ink-2 hover:bg-surface-2 hover:text-ink",
       )}
       style={{ paddingLeft: 10 + depth * 12 }}
     >
@@ -202,7 +224,7 @@ function Row({
         <div className="flex min-w-0 flex-1 items-center gap-2">{content}</div>
       )}
       {actions && !renaming && (
-        <span className="ml-1 hidden shrink-0 items-center group-focus-within:flex group-hover:flex">{actions}</span>
+        <span data-row-actions className="ml-1 hidden shrink-0 items-center group-focus-within:flex group-hover:flex">{actions}</span>
       )}
     </div>
   );
@@ -235,12 +257,15 @@ function Collapsible({ storeKey, id, forceOpen, children }: { storeKey: string; 
   return <>{children(open, () => setStoredFlag(storeKey, id, open))}</>;
 }
 
+const RECENT_DEFAULT: { ids: string[] } = { ids: [] };
+const RECENT_OPEN_DEFAULT: { open: boolean } = { open: true };
+
 /* ───────────── Árvore ───────────── */
 export function SpacesTree({ workspaceId, role, tree }: { workspaceId: string; role: Role; tree: Tree }) {
   const ws = workspaceId;
   // F5: criar/editar espaços, pastas e listas depende da permissão "Organizar a estrutura"
   const { venues, visibleVenues, perms } = useOtVenues();
-  const editable = canEdit(role) && (perms?.structure ?? true);
+  const editable = canEdit(role) && (perms?.structure ?? false);
   const toast = useToast();
   const router = useRouter();
   const pathname = usePathname();
@@ -256,6 +281,45 @@ export function SpacesTree({ workspaceId, role, tree }: { workspaceId: string; r
   const activeSpaceId = pathname.match(/\/s\/([0-9a-f-]{36})/)?.[1] ?? null;
   const activeFolderId = pathname.match(/\/f\/([0-9a-f-]{36})/)?.[1] ?? null;
   const activeList = tree.lists.find((l) => l.id === activeListId);
+
+  /* F5 · busca, favoritos e recentes (guardados neste navegador, por workspace) */
+  const [query, setQuery] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
+  useHotkey("/", (e) => {
+    e.preventDefault();
+    searchRef.current?.focus();
+  });
+  const [favs, toggleFav] = useStoredSet(`opentask:favorites:${ws}`);
+  const [recentState, setRecentState] = usePersistedState<{ ids: string[] }>(`opentask:recent:${ws}`, RECENT_DEFAULT);
+  useEffect(() => {
+    if (!activeListId) return;
+    setRecentState((prev) => (prev.ids[0] === activeListId ? prev : { ids: [activeListId, ...prev.ids.filter((x) => x !== activeListId)].slice(0, 6) }));
+  }, [activeListId, setRecentState]);
+  const pathOf = (l: TreeList) => {
+    const sp = tree.spaces.find((x) => x.id === l.spaceId);
+    const fo = l.folderId ? tree.folders.find((f) => f.id === l.folderId) : null;
+    return [sp?.name, fo?.name].filter(Boolean).join(" / ");
+  };
+  const norm = (v: string) => v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const results = useMemo(() => {
+    const q = norm(query.trim());
+    if (!q) return null;
+    const visibleSpaceIds = new Set(tree.spaces.filter((sp) => sp.venueId && visibleVenues.some((v) => v.id === sp.venueId)).map((sp) => sp.id));
+    const lists = tree.lists.filter((l) => visibleSpaceIds.has(l.spaceId) && norm(`${l.name} ${pathOf(l)}`).includes(q)).slice(0, 40);
+    const folders = tree.folders.filter((f) => visibleSpaceIds.has(f.spaceId) && norm(f.name).includes(q)).slice(0, 10);
+    const spacesHit = tree.spaces.filter((sp) => visibleSpaceIds.has(sp.id) && norm(sp.name).includes(q)).slice(0, 10);
+    return { lists, folders, spaces: spacesHit };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query, tree, visibleVenues]);
+  const favLists = tree.lists.filter((l) => favs.has(l.id));
+  const recentLists = recentState.ids.map((id) => tree.lists.find((l) => l.id === id)).filter((l): l is TreeList => !!l && l.id !== activeListId).slice(0, 5);
+  const [recentOpen, setRecentOpen] = usePersistedState<{ open: boolean }>(`opentask:recent-open:${ws}`, RECENT_OPEN_DEFAULT);
+
+  function setAllCollapsed(collapsed: boolean) {
+    for (const v of visibleVenues) setStoredFlag(collapsedKey, `venue:${v.id}`, false);
+    for (const sp of tree.spaces) setStoredFlag(collapsedKey, sp.id, collapsed);
+    for (const f of tree.folders) setStoredFlag(collapsedKey, f.id, collapsed);
+  }
 
   const fail = (error: string) => toast.show({ title: error, tone: "error" });
 
@@ -301,7 +365,10 @@ export function SpacesTree({ workspaceId, role, tree }: { workspaceId: string; r
 
   /* ── Listas (linha) ── */
   function listRow(list: TreeList, depth: number, handleProps?: HandleProps) {
+    const isFav = favs.has(list.id);
     const items: MenuItem[] = [
+      { id: "fav", label: isFav ? "Tirar dos favoritos" : "Favoritar", icon: <Star size={14} />, onSelect: () => toggleFav(list.id, !isFav) },
+      { type: "separator", id: "s0" },
       { id: "rename", label: "Renomear", icon: <Pencil size={14} />, onSelect: () => setRenaming(list.id) },
       { id: "look", label: "Cor e ícone…", icon: <Palette size={14} />, onSelect: () => setDialog({ t: "look", node: "list", id: list.id, name: list.name, color: list.color, icon: list.icon }) },
       { id: "edit", label: "Editar tipo e período", icon: <CalendarRange size={14} />, onSelect: () => setDialog({ t: "editList", list }) },
@@ -335,16 +402,19 @@ export function SpacesTree({ workspaceId, role, tree }: { workspaceId: string; r
         onRename={(n) => rename("list", list.id, list.name, n)}
         onCancelRename={() => setRenaming(null)}
         actions={
-          editable && (
+          <>
+            <IconButton label={isFav ? `Tirar ${list.name} dos favoritos` : `Favoritar ${list.name}`} size="sm" onClick={() => toggleFav(list.id, !isFav)}>
+              <Star size={13} className={cn(isFav && "fill-warning text-warning")} />
+            </IconButton>
             <Menu
-              items={items}
+              items={editable ? items : items.slice(0, 1)}
               trigger={
                 <IconButton label={`Ações de ${list.name}`} size="sm">
                   <MoreHorizontal size={14} />
                 </IconButton>
               }
             />
-          )
+          </>
         }
       />
     );
@@ -452,10 +522,10 @@ export function SpacesTree({ workspaceId, role, tree }: { workspaceId: string; r
           depth={0}
           icon={<SpaceIcon space={space} />}
           label={space.name}
+          href={`/w/${ws}/s/${space.id}`}
           active={space.id === activeSpaceId}
           expanded={open}
           onToggle={toggle}
-          onActivate={toggle}
           handleProps={editable ? handleProps : undefined}
           renaming={renaming === space.id}
           onRename={(n) => rename("space", space.id, space.name, n)}
@@ -478,7 +548,6 @@ export function SpacesTree({ workspaceId, role, tree }: { workspaceId: string; r
                   items={[
                     { id: "overview", label: "Visão geral do espaço", icon: <LayoutDashboard size={14} />, onSelect: () => router.push(`/w/${ws}/s/${space.id}`) },
                     { id: "rename", label: "Renomear", icon: <Pencil size={14} />, onSelect: () => setRenaming(space.id) },
-                    { id: "color", label: "Nome e cor…", icon: <Palette size={14} />, onSelect: () => setDialog({ t: "editSpace", space }) },
                     { id: "look", label: "Cor e ícone…", icon: <Palette size={14} />, onSelect: () => setDialog({ t: "look", node: "space", id: space.id, name: space.name, color: space.color, icon: space.icon }) },
                     { type: "separator", id: "s" },
                     { id: "arch", label: "Arquivar", icon: <Archive size={14} />, onSelect: () => setDialog({ t: "archive", node: "space", id: space.id, name: space.name }) },
@@ -529,36 +598,116 @@ export function SpacesTree({ workspaceId, role, tree }: { workspaceId: string; r
 
   return (
     <div aria-label="Espaços">
+      {/* busca (atalho "/") */}
+      <div className="relative mb-2">
+        <Search size={13} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
+        <input
+          ref={searchRef}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              setQuery("");
+              e.currentTarget.blur();
+            }
+            if (e.key === "Enter" && results?.lists[0]) {
+              router.push(`/w/${ws}/l/${results.lists[0].id}`);
+              setQuery("");
+            }
+          }}
+          placeholder="Buscar lista, pasta ou espaço"
+          aria-label="Buscar no menu de Projetos"
+          className="h-8 w-full rounded-lg border border-line bg-surface-2/60 pr-7 pl-8 text-[12.5px] outline-none placeholder:text-ink-3 focus:border-accent focus:bg-surface"
+        />
+        {query ? (
+          <button type="button" aria-label="Limpar busca" onClick={() => setQuery("")} className="absolute top-1/2 right-1.5 grid size-5 -translate-y-1/2 place-items-center rounded text-ink-3 hover:bg-surface-3">
+            <X size={12} />
+          </button>
+        ) : (
+          <kbd className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 rounded border border-line px-1 text-[10px] text-ink-3">/</kbd>
+        )}
+      </div>
+
+      {results ? (
+        <div className="space-y-0.5" data-testid="tree-search-results">
+          {results.lists.length + results.folders.length + results.spaces.length === 0 && <p className="px-2 py-2 text-xs text-ink-3">Nada encontrado.</p>}
+          {[...results.spaces.map((sp) => ({ key: `s:${sp.id}`, href: `/w/${ws}/s/${sp.id}`, icon: <SpaceIcon space={sp} />, name: sp.name, sub: "Espaço" })),
+            ...results.folders.map((f) => ({ key: `f:${f.id}`, href: `/w/${ws}/f/${f.id}`, icon: <NodeIcon icon={f.icon} color={f.color} />, name: f.name, sub: tree.spaces.find((x) => x.id === f.spaceId)?.name ?? "" })),
+            ...results.lists.map((l) => ({ key: `l:${l.id}`, href: `/w/${ws}/l/${l.id}`, icon: kindIcon(l), name: l.name, sub: pathOf(l) })),
+          ].map((r) => (
+            <Link key={r.key} href={r.href} onClick={() => setQuery("")} className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-[13px] text-ink-2 hover:bg-surface-2 hover:text-ink">
+              <span className="grid size-5 shrink-0 place-items-center">{r.icon}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium">{r.name}</span>
+                {r.sub && <span className="block truncate text-[11px] text-ink-3">{r.sub}</span>}
+              </span>
+            </Link>
+          ))}
+        </div>
+      ) : (
+      <>
+      {favLists.length > 0 && (
+        <div className="mb-2" data-testid="tree-favorites">
+          <div className="flex h-6 items-center gap-1.5 pl-2 text-[10.5px] font-extrabold tracking-[0.06em] text-ink-3 uppercase">
+            <Star size={11} /> Favoritos
+          </div>
+          {favLists.map((l) => listRow(l, 0))}
+        </div>
+      )}
+      {recentLists.length > 0 && (
+        <div className="mb-2" data-testid="tree-recent">
+          <button type="button" onClick={() => setRecentOpen({ open: !recentOpen.open })} aria-expanded={recentOpen.open} className="flex h-6 w-full items-center gap-1.5 pl-2 text-left text-[10.5px] font-extrabold tracking-[0.06em] text-ink-3 uppercase hover:text-ink-2">
+            <Clock size={11} /> Recentes
+            <ChevronRight size={11} className={cn("transition-transform", recentOpen.open && "rotate-90")} />
+          </button>
+          {recentOpen.open && recentLists.map((l) => listRow(l, 0))}
+        </div>
+      )}
       <div className="mb-1 flex h-6 items-center justify-between pl-2">
         <span className="text-[10.5px] font-extrabold tracking-[0.06em] text-ink-3 uppercase">Espaços</span>
-
+        <span className="flex items-center">
+          <IconButton label="Expandir tudo" size="sm" onClick={() => setAllCollapsed(false)}>
+            <ChevronsUpDown size={13} />
+          </IconButton>
+          <IconButton label="Recolher tudo" size="sm" onClick={() => setAllCollapsed(true)}>
+            <ChevronsDownUp size={13} />
+          </IconButton>
+        </span>
       </div>
 
       {/* Sempre por unidade: cada unidade com o botão de criar espaço dentro dela (sem aviso genérico) */}
       {visibleVenues.length === 0 && <p className="px-2 py-1 text-xs text-ink-3">Nenhuma unidade com Projetos ativo.</p>}
       {visibleVenues.map((v) => {
         const items = spaces.filter((sp) => sp.venueId === v.id);
+        const vOpenForced = !!activeList && items.some((sp) => sp.id === activeList.spaceId);
         return (
-          <div key={v.id} className="mb-2" data-testid="tree-venue">
-            <div className="group flex h-8 items-center justify-between rounded-lg pl-2 hover:bg-surface-2">
-              <span className="flex min-w-0 items-center gap-1.5 truncate text-[12.5px] font-extrabold text-ink" title={v.name}>
+          <Collapsible key={v.id} storeKey={collapsedKey} id={`venue:${v.id}`} forceOpen={vOpenForced}>
+            {(vOpen, vToggle) => (
+          <div className="mb-2" data-testid="tree-venue">
+            <div className="group flex h-8 items-center justify-between rounded-lg pl-1 hover:bg-surface-2">
+              <button type="button" onClick={vToggle} aria-expanded={vOpen} className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-left text-[12.5px] font-extrabold text-ink" title={v.name}>
+                <ChevronRight size={12} className={cn("shrink-0 text-ink-3 transition-transform", vOpen && "rotate-90")} />
                 <Building2 size={13} className="shrink-0 text-ink-3" />
                 <span className="truncate">{v.name}</span>
-              </span>
+              </button>
               {editable && (
                 <IconButton label={`Novo espaço em ${v.name}`} size="sm" onClick={() => setDialog({ t: "space", venueId: v.id })}>
                   <Plus size={13} />
                 </IconButton>
               )}
             </div>
-            {items.length ? sortable(items) : (
+            {vOpen && (items.length ? sortable(items) : (
               editable
-                ? <button type="button" onClick={() => setDialog({ t: "space", venueId: v.id })} className="ml-3 py-1 text-left text-xs text-ink-3 hover:text-accent">+ Criar espaço</button>
+                ? <button type="button" onClick={() => setDialog({ t: "space", venueId: v.id })} className="ml-3 inline-flex items-center gap-1 py-1 text-left text-xs text-ink-3 hover:text-accent"><Plus size={12} /> Criar espaço</button>
                 : <p className="py-1 pl-3 text-xs text-ink-3">Nenhum espaço</p>
-            )}
+            ))}
           </div>
+            )}
+          </Collapsible>
         );
       })}
+      </>
+      )}
 
       {dialog?.t === "dropMove" && (
         <ConfirmDialog

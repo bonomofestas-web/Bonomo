@@ -5,12 +5,16 @@ import type { ReactNode } from "react";
 import type { Task } from "../../../lib/tasks-logic";
 import { cn } from "../../../ux-repositorio/cn";
 import { useTaskOps } from "../task-ops";
+import { useCardDisplay } from "../card-props";
 import type { CalEvent } from "./cal-utils";
 
 export type DragData = { taskId: string; kind: "allday" | "timed" | "unscheduled"; day?: string };
 
 export function useStatusColor(task: Task): { color: string; done: boolean } {
-  return useTaskOps().statusOf(task);
+  const base = useTaskOps().statusOf(task);
+  // F5: "Cor por" da visão (etiqueta, prioridade, campo); fora de uma lista ("Meu dia") fica a cor da etapa
+  const disp = useCardDisplay();
+  return disp ? { color: disp.colorOf(task), done: base.done } : base;
 }
 
 /** Chip de tarefa (mês, linha "dia inteiro", agenda). Arrastável quando `editable`. */
@@ -34,6 +38,8 @@ export function EventChip({
   className?: string;
 }) {
   const { color, done } = useStatusColor(task);
+  const disp = useCardDisplay();
+  const props = disp?.hasProps ? disp.render(task) : null;
   const dayKey = format(day, "yyyy-MM-dd");
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `${dragPrefix}:${task.id}:${dayKey}`,
@@ -54,11 +60,16 @@ export function EventChip({
       data-testid="cal-chip"
       data-task-id={task.id}
       aria-label={task.title}
-      onClick={onOpen}
+      onClick={(e) => {
+        // não deixa o clique chegar na célula do dia (abria o rascunho de nova tarefa junto)
+        e.stopPropagation();
+        onOpen();
+      }}
       onKeyDown={(e) => e.key === "Enter" && onOpen()}
       title={task.title}
       className={cn(
-        "flex h-[22px] min-w-0 items-center gap-1 border-l-[3px] px-1.5 text-xs font-medium select-none",
+        "flex min-w-0 border-l-[3px] px-1.5 text-xs font-medium select-none",
+        props ? "min-h-[22px] flex-col justify-center gap-0.5 py-1" : "h-[22px] items-center gap-1",
         startsHere ? "rounded-l-md" : "-ml-1 rounded-l-none border-l-transparent pl-2.5",
         endsHere ? "rounded-r-md" : "-mr-1 rounded-r-none",
         editable ? "cursor-grab active:cursor-grabbing" : "cursor-pointer",
@@ -68,8 +79,11 @@ export function EventChip({
       )}
       style={{ backgroundColor: `${color}26`, borderLeftColor: startsHere ? color : undefined }}
     >
-      {showTime && !ev.allDay && <span className="shrink-0 text-ink-3">{format(ev.start, "HH:mm")}</span>}
-      <span className={cn("truncate", done && "line-through")}>{task.title}</span>
+      <span className="flex min-w-0 items-center gap-1">
+        {showTime && !ev.allDay && <span className="shrink-0 text-ink-3">{format(ev.start, "HH:mm")}</span>}
+        <span className={cn("truncate", done && "line-through")}>{task.title}</span>
+      </span>
+      {props}
     </div>
   );
 }

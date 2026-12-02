@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { createClient } from "../../shims/supabase-server";
 import { applyMoves, loadGraph, syncAncestors } from "../../lib/schedule-server";
-import type { Dependency, Task } from "../../lib/tasks-logic";
+import type { Dependency, RelationType, Task } from "../../lib/tasks-logic";
 import type { CascadeMode, DateChange } from "../../lib/timeline/cascade";
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -37,10 +37,10 @@ export async function addDependencyAction(
   successorId: string,
   lagDays: number,
   mode: CascadeMode,
-  type: "FS" | "related" = "FS",
+  type: RelationType = "FS",
 ): Promise<Result<{ dep: Dependency; tasks: Task[]; cascaded: string[]; changes: DateChange[] }>> {
   const p = z
-    .object({ ws: id, predecessorId: id, successorId: id, lagDays: z.number().int().min(-365).max(365), mode: modeSchema, type: z.enum(["FS", "related"]) })
+    .object({ ws: id, predecessorId: id, successorId: id, lagDays: z.number().int().min(-365).max(365), mode: modeSchema, type: z.enum(["FS", "SS", "FF", "related"]) })
     .safeParse({ ws, predecessorId, successorId, lagDays, mode, type });
   if (!p.success) return fail("Dados inválidos.");
   if (predecessorId === successorId) return fail("Uma tarefa não pode depender dela mesma.");
@@ -66,7 +66,36 @@ export async function addDependencyAction(
   if (!pred || p.data.mode === "none") return { ok: true, dep, tasks: [], cascaded: [], changes: [] };
   const r = await applyMoves(supabase, [{ id: predecessorId, startAt: pred.startAt, dueAt: pred.dueAt }], "push");
   if (!r.ok) return { ok: true, dep, tasks: [], cascaded: [], changes: [] };
-  return { ok: true, dep, tasks: r.tasks, cascaded: r.cascaded, changes: r.changes };
+  // F5: tarefa-pai esticada pelo banco (subtarefa reagendada) volta na resposta, com o que depende dela
+  const parents = await syncAncestors(supabase, r.cascaded);
+  const byId = new Map(r.tasks.map((t) => [t.id, t]));
+  for (const t of parents) byId.set(t.id, t);
+  return { ok: true, dep, tasks: [...byId.values()], cascaded: r.cascaded, changes: r.changes };
+}
+
+/** Troca o tipo do vínculo (FS/SS/FF/relacionada) e reaplica a regra nas datas. */
+export async function setDependencyTypeAction(
+  ws: string,
+  depId: string,
+  type: RelationType,
+  mode: CascadeMode,
+): Promise<Result<{ tasks: Task[]; cascaded: string[]; changes: DateChange[] }>> {
+  const p = z.object({ depId: id, type: z.enum(["FS", "SS", "FF", "related"]), mode: modeSchema }).safeParse({ depId, type, mode });
+  if (!p.success) return fail("Dados inválidos.");
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("ot_task_dependencies").update({ type }).eq("id", depId).eq("workspace_id", ws).select("predecessor_id");
+  if (error || !data?.length) return fail(/circular/i.test(error?.message ?? "") ? "Isso criaria uma dependência circular." : "Não foi possível alterar o vínculo.");
+  if (type === "related" || mode === "none") return { ok: true, tasks: [], cascaded: [], changes: [] };
+  const predId = data[0].predecessor_id as string;
+  const { tasks } = await loadGraph(supabase, [predId]);
+  const pred = tasks.get(predId);
+  if (!pred) return { ok: true, tasks: [], cascaded: [], changes: [] };
+  const r = await applyMoves(supabase, [{ id: predId, startAt: pred.startAt, dueAt: pred.dueAt }], "push");
+  if (!r.ok) return { ok: true, tasks: [], cascaded: [], changes: [] };
+  const parents = await syncAncestors(supabase, r.cascaded);
+  const byId = new Map(r.tasks.map((t) => [t.id, t]));
+  for (const t of parents) byId.set(t.id, t);
+  return { ok: true, tasks: [...byId.values()], cascaded: r.cascaded, changes: r.changes };
 }
 
 export async function removeDependencyAction(ws: string, depId: string): Promise<Result> {

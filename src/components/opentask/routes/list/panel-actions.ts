@@ -25,10 +25,13 @@ export async function loadTaskDetailAction(ws: string, taskId: string): Promise<
   const [task, comments, activity, attachments, objectives] = await Promise.all([
     supabase.from("ot_tasks").select("description, code, lists:ot_lists(code, spaces:ot_spaces(code))").eq("id", taskId).eq("workspace_id", ws).maybeSingle(),
     supabase.from("ot_comments").select("*").eq("task_id", taskId).order("created_at"),
-    supabase.from("ot_activity").select("*").eq("task_id", taskId).order("created_at"),
+    // F5: só a atividade mais recente (tarefas antigas acumulam milhares de eventos)
+    supabase.from("ot_activity").select("*").eq("task_id", taskId).order("created_at", { ascending: false }).limit(300),
     supabase.from("ot_attachments").select("*").eq("task_id", taskId).order("created_at"),
     supabase.from("ot_task_objectives").select("*").eq("task_id", taskId).order("position").order("created_at"),
   ]);
+  const failed = [task, comments, activity, attachments, objectives].find((r) => r.error);
+  if (failed?.error) return fail("Não foi possível carregar a tarefa. Verifique a conexão e tente de novo.");
   if (!task.data) return fail("Tarefa não encontrada.");
   const l = (Array.isArray(task.data.lists) ? task.data.lists[0] : task.data.lists) as { code: number; spaces: { code: number } | { code: number }[] } | null;
   const sp = l ? (Array.isArray(l.spaces) ? l.spaces[0] : l.spaces) : null;
@@ -39,7 +42,7 @@ export async function loadTaskDetailAction(ws: string, taskId: string): Promise<
       description: (task.data.description as string) ?? "",
       objectives: (objectives.data ?? []).map(mapObjective),
       comments: (comments.data ?? []).map(mapComment),
-      activity: (activity.data ?? []).map(mapActivity),
+      activity: (activity.data ?? []).slice().reverse().map(mapActivity),
       attachments: (attachments.data ?? []).map(mapAttachment),
     },
   };

@@ -7,6 +7,7 @@ import { supabase } from '../../lib/supabase';
 import './opentask-base.css';
 import './opentask.css';
 import { OpenTaskRouterProvider, readOtHref, useOtRouter } from './shims/router';
+import { clearAsyncCache } from './shims/async-render';
 import { NotFoundError, RedirectError } from './shims/next-navigation';
 import { syncAuthCookie } from './shims/drive-api';
 import { resumePendingUploads } from './lib/local-media';
@@ -22,12 +23,21 @@ import SpacePage from './routes/space-page';
 import MyDayPage from './routes/my-day-page';
 import MyTasksRoute from './routes/my-tasks-page';
 import ArchivePage from './routes/archive/page';
-import { FULL_PERMS, OtVenueProvider, type OtPerms, type OtVenue } from './lib/venue-context';
+import { OtVenueProvider, type OtPerms, type OtVenue } from './lib/venue-context';
 import { searchBridge } from './lib/search-bridge';
 
 /* ───────────── Erros de rota (não encontrado / redirecionamento) ───────────── */
-class RouteBoundary extends Component<{ children: ReactNode; onRedirect: (href: string) => void }, { error: Error | null }> {
+class RouteBoundary extends Component<{ children: ReactNode; onRedirect: (href: string) => void; onRetry?: () => void; resetKey?: string }, { error: Error | null }> {
   state: { error: Error | null } = { error: null };
+  componentDidUpdate(prev: { resetKey?: string }) {
+    // F5: navegar para outra página limpa o erro (antes o módulo inteiro ficava preso até sair e voltar)
+    if (this.state.error && prev.resetKey !== this.props.resetKey) this.setState({ error: null });
+  }
+  private retry = () => {
+    clearAsyncCache();
+    this.setState({ error: null });
+    this.props.onRetry?.();
+  };
   static getDerivedStateFromError(error: Error) {
     return { error };
   }
@@ -45,8 +55,13 @@ class RouteBoundary extends Component<{ children: ReactNode; onRedirect: (href: 
         <span className="grid size-12 place-items-center rounded-2xl bg-surface-2 text-ink-3"><SearchX size={22} /></span>
         <h2 className="text-lg font-semibold">{notFound ? 'Não encontramos esta página' : 'Algo deu errado'}</h2>
         <p className="text-sm text-ink-2">
-          {notFound ? 'O item pode ter sido arquivado, excluído ou não pertence às suas unidades.' : 'Tente de novo. Se continuar, avise o suporte.'}
+          {notFound ? 'O item pode ter sido arquivado, excluído ou não pertence às suas unidades.' : 'Pode ter sido uma falha de conexão. Tente de novo; se continuar, avise o suporte.'}
         </p>
+        {!notFound && (
+          <button type="button" onClick={this.retry} className="ot-grad mt-1 rounded-[10px] px-5 py-2 text-[13px] font-extrabold transition-all">
+            Tentar de novo
+          </button>
+        )}
       </div>
     );
   }
@@ -72,7 +87,7 @@ function RouteOutlet() {
   else page = <WorkspaceHome params={params} />;
 
   return (
-    <RouteBoundary key={key} onRedirect={(href) => r.navigate(href, true)}>
+    <RouteBoundary key={key} onRedirect={(href) => r.navigate(href, true)} onRetry={r.refresh}>
       {page}
     </RouteBoundary>
   );
@@ -82,7 +97,7 @@ function Workspace({ workspaceId }: { workspaceId: string }) {
   const r = useOtRouter();
   const params = useMemo(() => Promise.resolve({ workspaceId }), [workspaceId]);
   return (
-    <RouteBoundary onRedirect={(href) => r.navigate(href, true)}>
+    <RouteBoundary onRedirect={(href) => r.navigate(href, true)} onRetry={r.refresh} resetKey={r.pathname}>
       <WorkspaceLayout params={params}>
         <RouteOutlet />
       </WorkspaceLayout>
@@ -135,15 +150,25 @@ type OpenTaskViewProps = {
 };
 
 export default function OpenTaskView({ openTaskId, onTaskOpened, venues, activeVenueId, isMaster, onOpenDirectorate }: OpenTaskViewProps) {
-  const [perms, setPerms] = useState<OtPerms>(FULL_PERMS);
+  // F5: sem permissão até a resposta chegar (antes começava com tudo liberado e ficava assim se a consulta falhasse)
+  const [perms, setPerms] = useState<OtPerms | undefined>(undefined);
   // permissões do usuário (membro do Marketing segue a configuração de Aplicativos > Projetos > Equipe)
   useEffect(() => {
-    void supabase.rpc('ot_my_permissions').then(({ data }) => {
-      if (data && typeof data === 'object') {
-        const d = data as Partial<OtPerms>;
-        setPerms({ tasks_create: d.tasks_create !== false, tasks_delete: d.tasks_delete !== false, structure: d.structure !== false });
-      }
-    });
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const load = (tries: number) => {
+      void supabase.rpc('ot_my_permissions').then(({ data, error }) => {
+        if (cancelled) return;
+        if (!error && data && typeof data === 'object') {
+          const d = data as Partial<OtPerms>;
+          setPerms({ tasks_create: d.tasks_create !== false, tasks_delete: d.tasks_delete !== false, structure: d.structure !== false });
+        } else if (tries < 3) {
+          timer = setTimeout(() => load(tries + 1), 2000 * (tries + 1));
+        }
+      });
+    };
+    load(0);
+    return () => { cancelled = true; if (timer) clearTimeout(timer); };
   }, []);
   const venueState = useMemo(() => ({ venues, activeVenueId, perms }), [venues, activeVenueId, perms]);
   const [workspaceId, setWorkspaceId] = useState<string | null | undefined>(undefined);
@@ -155,16 +180,21 @@ export default function OpenTaskView({ openTaskId, onTaskOpened, venues, activeV
     return () => sub.subscription.unsubscribe();
   }, []);
 
+  const [loadError, setLoadError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let cancelled = false;
-    void ensureWorkspace().then((id) => {
+    ensureWorkspace().then((id) => {
       if (cancelled) return;
+      setLoadError(false);
       setWorkspaceId(id);
       // imagens que ficaram na fila (aba fechada no meio do envio) sobem agora
       if (id) void resumePendingUploads(linkCommentAttachmentsAction);
+    }, () => {
+      if (!cancelled) setLoadError(true);
     });
     return () => { cancelled = true; };
-  }, []);
+  }, [attempt]);
 
   const initialHref = useMemo(() => {
     if (!workspaceId) return '';
@@ -182,10 +212,19 @@ export default function OpenTaskView({ openTaskId, onTaskOpened, venues, activeV
             {isMaster ? 'Ative o Projetos nas unidades em Diretoria > Aplicativos.' : 'Nenhuma das suas unidades está com Projetos ativo. Fale com o Master da conta.'}
           </p>
           {isMaster && onOpenDirectorate && (
-            <button type="button" onClick={onOpenDirectorate} className="mt-1 rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-accent-ink">
+            <button type="button" onClick={onOpenDirectorate} className="ot-grad mt-1 rounded-[10px] px-5 py-2 text-[13px] font-extrabold transition-all">
               Abrir Aplicativos
             </button>
           )}
+        </div>
+      ) : loadError && !workspaceId ? (
+        <div className="mx-auto flex max-w-md flex-col items-center gap-3 px-8 py-20 text-center">
+          <span className="grid size-12 place-items-center rounded-2xl bg-surface-2 text-ink-3"><KanbanSquare size={22} /></span>
+          <h2 className="text-lg font-semibold">Não foi possível carregar Projetos</h2>
+          <p className="text-sm text-ink-2">Pode ter sido uma falha de conexão.</p>
+          <button type="button" onClick={() => { setLoadError(false); setAttempt((a) => a + 1); }} className="ot-grad mt-1 rounded-[10px] px-5 py-2 text-[13px] font-extrabold transition-all">
+            Tentar de novo
+          </button>
         </div>
       ) : workspaceId === undefined ? (
         <ShellSkeleton />

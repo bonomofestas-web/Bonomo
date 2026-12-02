@@ -1,5 +1,5 @@
 import { ChevronRight, Plus, SearchX } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ClipboardEvent as ReactClipboardEvent } from "react";
 import {
   buildGroups,
   childrenMap,
@@ -37,14 +37,25 @@ function AddRow({
   focus,
   onCreate,
   onBlurFocus,
+  placeholderHint,
 }: {
   placeholder: string;
   depth: number;
   focus: boolean;
   onCreate: (title: string) => void;
   onBlurFocus: () => void;
+  placeholderHint?: string;
 }) {
   const [value, setValue] = useState("");
+  // F5: colar várias linhas cria uma tarefa por linha
+  const onPaste = (e: ReactClipboardEvent<HTMLInputElement>) => {
+    const text = e.clipboardData.getData("text");
+    const lines = text.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+    if (lines.length < 2) return;
+    e.preventDefault();
+    for (const l of lines) onCreate(l.slice(0, 300));
+    setValue("");
+  };
   const ref = useRef<HTMLInputElement>(null);
   const mountedAt = useRef(0);
 
@@ -65,8 +76,10 @@ function AddRow({
           value={value}
           aria-label={placeholder}
           placeholder={placeholder}
+          title={placeholderHint}
           maxLength={300}
           onChange={(e) => setValue(e.target.value)}
+          onPaste={onPaste}
           onBlur={() => {
             // Ao fechar o menu "Adicionar subtarefa", o foco volta ao botão por um instante:
             // nesse período inicial, devolve o foco em vez de fechar a linha.
@@ -194,7 +207,10 @@ export function ListView({
       ids.push(t.id);
       if (isOpen) {
         for (const s of subs) pushTask(s, depth + 1, group);
-        if (addingSub === t.id) out.push({ type: "add", key: `sub:${t.id}`, group, parentId: t.id, depth: depth + 1 });
+        // F5: tarefa aberta sempre oferece "Adicionar subtarefa…" logo abaixo
+        // (no modo "expandidas" só aparece ao pedir pelo "+", para não dobrar a lista)
+        const userOpened = mode !== "expanded" && expanded.has(t.id);
+        if (editable && mode !== "separate" && (addingSub === t.id || userOpened)) out.push({ type: "add", key: `sub:${t.id}`, group, parentId: t.id, depth: depth + 1 });
       }
     };
 
@@ -207,7 +223,7 @@ export function ListView({
       out.push({ type: "add", key: `add:${g.key}`, group: g, parentId: null, depth: 0 });
     }
     return { rows: out, orderedTaskIds: ids, shown: visible.size };
-  }, [store.tasks, store.statuses, store.people, store.tags, store.fields, prefs, currentUserId, sortBy, sortDir, groupBy, collapsedSet, expanded, addingSub]);
+  }, [store.tasks, store.statuses, store.people, store.tags, store.fields, prefs, currentUserId, sortBy, sortDir, groupBy, collapsedSet, expanded, addingSub, editable]);
 
   /* ── Ações ── */
   function createInGroup(group: Group, title: string, parentId: string | null) {
@@ -215,11 +231,37 @@ export function ListView({
     if (!parentId) {
       if (groupBy === "status" && group.statusId) base.statusId = group.statusId;
       if (groupBy === "priority") base.priority = group.key as Priority;
-      if (groupBy === "assignee" && group.key !== "none") base.assigneeIds = [group.key];
-      if (groupBy === "tag" && group.key !== "none") base.tagIds = [group.key];
       if (groupBy === "kind") base.kind = group.key as "task" | "milestone";
     }
+    // responsável/etiqueta do grupo valem também para a subtarefa criada ali
+    if (groupBy === "assignee" && group.key !== "none") base.assigneeIds = [group.key];
+    if (groupBy === "tag" && group.key !== "none") base.tagIds = [group.key];
     store.create(base);
+  }
+
+  const subMode = prefs.subtasks ?? "collapsed";
+  /** Abre a tarefa (mostra as subtarefas) respeitando o modo: em "expandidas" o conjunto guarda as fechadas. */
+  function openTaskRow(id: string) {
+    setExpanded((s) => {
+      const next = new Set(s);
+      if (subMode === "expanded") next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+  function addSubtaskTo(t: Task) {
+    if (subMode === "separate") {
+      onOpenTask(t.id);
+      return;
+    }
+    openTaskRow(t.id);
+    setAddingSub(t.id);
+  }
+  function setAllExpanded(open: boolean) {
+    const withKids = new Set(store.tasks.filter((t) => t.parentId).map((t) => t.parentId as string));
+    // "expandidas": o conjunto lista as fechadas; nos outros modos, as abertas
+    if (subMode === "expanded") setExpanded(open ? new Set() : withKids);
+    else setExpanded(open ? withKids : new Set());
   }
 
   function newMilestone() {
@@ -282,7 +324,7 @@ export function ListView({
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <ListToolbar view="list" prefs={prefs} setPrefs={patchPrefs} onNewTask={(k) => (k === "milestone" ? newMilestone() : focusFirstAdd())} canEdit={editable} shown={shown} total={total} currentUserId={currentUserId} />
+      <ListToolbar view="list" prefs={prefs} setPrefs={patchPrefs} onNewTask={(k) => (k === "milestone" ? newMilestone() : focusFirstAdd())} canEdit={editable} shown={shown} total={total} currentUserId={currentUserId} onExpandAll={() => setAllExpanded(true)} onCollapseAll={() => setAllExpanded(false)} />
 
       {noMatches ? (
         <EmptyState
@@ -326,6 +368,7 @@ export function ListView({
                     placeholder={r.parentId ? "Adicionar subtarefa…" : "Adicionar tarefa…"}
                     depth={r.depth}
                     focus={addFocus === r.key || (r.parentId !== null && addingSub === r.parentId)}
+                    placeholderHint={r.parentId ? "Enter cria e já abre a próxima; cole várias linhas para criar várias" : undefined}
                     onCreate={(title) => createInGroup(r.group, title, r.parentId)}
                     onBlurFocus={() => {
                       if (addFocus === r.key) setAddFocus(null);
@@ -360,10 +403,7 @@ export function ListView({
                     if (clean && clean !== t.title) store.update(t.id, { title: clean });
                   }}
                   onCancelRename={() => setRenaming(null)}
-                  onAddSubtask={() => {
-                    setExpanded((s) => new Set(s).add(t.id));
-                    setAddingSub(t.id);
-                  }}
+                  onAddSubtask={() => addSubtaskTo(t)}
                   onDelete={() => setToDelete([t.id])}
                 />
               );

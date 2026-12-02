@@ -14,12 +14,16 @@ export async function getMyWorkspaces(): Promise<WorkspaceSummary[]> {
   return [{ id: ws.id as string, name: ws.name as string, role: role as Role }];
 }
 
-/** Garante o workspace do Master e devolve o id (null se o colaborador não tem acesso ao OpenTask). */
+/** Garante o workspace do Master e devolve o id (null se o colaborador não tem acesso ao OpenTask).
+ *  F5: falha de rede/servidor lança erro (antes virava "sem acesso" sem chance de tentar de novo). */
 export async function ensureWorkspace(): Promise<string | null> {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("ot_ensure_workspace");
-  if (error || !data) return null;
-  return String(data);
+  if (error) {
+    if (error.code === "42501" || error.code === "28000") return null;
+    throw new Error(error.message || "Falha ao carregar Projetos.");
+  }
+  return data ? String(data) : null;
 }
 
 /** Workspace atual a partir do id do caminho; 404 se a pessoa não é membro. */

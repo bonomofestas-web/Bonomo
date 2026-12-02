@@ -79,7 +79,7 @@ export function FieldsPanel({
     <Drawer open={open} onClose={onClose} width={420} title="Campos">
       <div className="flex min-h-0 flex-1 flex-col" data-testid="fields-panel">
         <header className="flex items-center justify-between border-b border-line px-4 py-3">
-          <h2 className="text-[1.05rem] font-black">Campos</h2>
+          <h2 className="text-[1.05rem] font-extrabold">Campos</h2>
           <IconButton label="Fechar painel de campos" size="sm" onClick={onClose}>
             <X size={15} />
           </IconButton>

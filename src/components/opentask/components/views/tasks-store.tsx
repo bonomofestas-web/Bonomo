@@ -12,10 +12,10 @@ import {
   type TaskPatch,
 } from "../../routes/list/task-actions";
 import type { ListData } from "../../lib/tasks";
-import { extendAncestors, type IncomingLink, type LinkedTask, type Dependency, type FieldDef, type FieldOption, type FieldValue, type Person, type RelationType, type Status, type Tag, type Task } from "../../lib/tasks-logic";
-import { duplicateTaskAction, getTaskAction } from "../../routes/list/task-actions";
+import { extendAncestors, isAncestor, isScheduleLink, type IncomingLink, type LinkedTask, type Dependency, type FieldDef, type FieldOption, type FieldValue, type Person, type RelationType, type Status, type Tag, type Task } from "../../lib/tasks-logic";
+import { duplicateTaskAction, getTaskAction, listTaskIdsAction } from "../../routes/list/task-actions";
 import { subscribeAuthed } from "../../shims/supabase-client";
-import { addDependencyAction, removeDependencyAction, rescheduleAction, setDependencyLagAction } from "../../routes/list/schedule-actions";
+import { addDependencyAction, removeDependencyAction, rescheduleAction, setDependencyLagAction, setDependencyTypeAction } from "../../routes/list/schedule-actions";
 import { planReschedule, wouldCreateCycle, type CascadeMode, type DateChange, type Dep, type Move } from "../../lib/timeline/cascade";
 import { usePersistedState } from "../../lib/use-persisted-state";
 import { TaskOpsContext, type TaskOps } from "./task-ops";
@@ -60,6 +60,7 @@ type Store = {
   reschedule: (moves: Move[], opts?: { mode?: CascadeMode; announce?: boolean }) => void;
   addDependency: (predecessorId: string, successorId: string, lagDays?: number, type?: RelationType) => Promise<boolean>;
   removeDependency: (depId: string) => void;
+  setDependencyType: (depId: string, type: RelationType) => void;
   setDependencyLag: (depId: string, lagDays: number) => void;
   tasks: Task[];
   taskById: (id: string) => Task | undefined;
@@ -154,8 +155,43 @@ export function TasksStoreProvider({ workspaceId, data, children }: { workspaceI
 
   const fail = useCallback((error: string) => toast.show({ title: error, tone: "error" }), [toast]);
 
+  /* F5 · gravações seguras
+     - safe(): ação que lança (rede caiu) vira { ok:false } com aviso, em vez de deixar a tela com algo não salvo.
+     - pending: gravações em andamento por tarefa. Enquanto houver uma, respostas antigas e o tempo real não
+       sobrescrevem a tarefa; quando a última termina depois de várias seguidas, a tarefa é relida do banco.
+     - revert(): desfaz só os campos daquela gravação (antes voltava a tarefa inteira e apagava outras edições). */
+  const safe = useCallback(<T,>(p: Promise<T>): Promise<T | { ok: false; error: string }> => p.catch(() => ({ ok: false as const, error: "Sem conexão: a alteração não foi salva." })), []);
+  const pending = useRef(new Map<string, { n: number; burst: boolean }>());
+  const begin = useCallback((ids: string[]) => {
+    for (const id of ids) {
+      const e = pending.current.get(id) ?? { n: 0, burst: false };
+      e.n += 1;
+      if (e.n > 1) e.burst = true;
+      pending.current.set(id, e);
+    }
+  }, []);
+  const isPending = useCallback((id: string) => (pending.current.get(id)?.n ?? 0) > 0, []);
+  const revert = useCallback(
+    (before: Task[], keys: Array<keyof Task>) => {
+      const m = new Map(before.map((t) => [t.id, t]));
+      apply((prev) =>
+        prev.map((t) => {
+          const b = m.get(t.id);
+          if (!b) return t;
+          const next = { ...t } as Record<string, unknown>;
+          for (const k of keys) next[k] = b[k];
+          return next as Task;
+        }),
+      );
+    },
+    [apply],
+  );
+
   const merge = useCallback(
-    (incoming: Task[]) => {
+    (all: Task[]) => {
+      // tarefa com gravação em andamento não é sobrescrita (a resposta dela chega depois)
+      const incoming = all.filter((t) => !isPending(t.id));
+      if (!incoming.length) return;
       const map = new Map(incoming.map((t) => [t.id, t]));
       apply((prev) => {
         const seen = new Set<string>();
@@ -168,7 +204,41 @@ export function TasksStoreProvider({ workspaceId, data, children }: { workspaceI
         return next;
       });
     },
-    [apply],
+    [apply, isPending],
+  );
+
+  /** Relê a tarefa do banco (fonte da verdade). Some da tela se foi arquivada, movida ou ficou sem acesso. */
+  const refetchTask = useCallback(
+    async (taskId: string) => {
+      if (isPending(taskId)) return;
+      const r = await safe(getTaskAction(workspaceId, taskId));
+      if (!r.ok || isPending(taskId)) return;
+      if (r.task && r.task.listId === data.list.id) merge([r.task]);
+      else apply((cur) => cur.filter((t) => t.id !== taskId));
+    },
+    [apply, data.list.id, isPending, merge, safe, workspaceId],
+  );
+
+  /** Fim de uma gravação: aplica a resposta só se for a última; após várias seguidas, relê do banco. */
+  const settle = useCallback(
+    (ids: string[], server?: Task[]) => {
+      const fresh: Task[] = [];
+      for (const id of ids) {
+        const e = pending.current.get(id);
+        if (!e) continue;
+        e.n -= 1;
+        if (e.n > 0) continue;
+        pending.current.delete(id);
+        if (e.burst) void refetchTask(id);
+        else {
+          const t = server?.find((x) => x.id === id);
+          if (t) fresh.push(t);
+        }
+      }
+      const others = (server ?? []).filter((t) => !ids.includes(t.id) && t.listId === data.list.id);
+      merge([...fresh, ...others]);
+    },
+    [data.list.id, merge, refetchTask],
   );
 
   const create = useCallback(
@@ -199,8 +269,9 @@ export function TasksStoreProvider({ workspaceId, data, children }: { workspaceI
       if (!task.title) return null;
       if (parent && !input.statusId) task.statusId = parent.statusId;
       apply((prev) => [...prev, task]);
+      begin([id]);
 
-      void createTaskAction(workspaceId, {
+      void safe(createTaskAction(workspaceId, {
         id,
         listId: task.listId,
         parentId: task.parentId,
@@ -214,16 +285,19 @@ export function TasksStoreProvider({ workspaceId, data, children }: { workspaceI
         allDay: task.allDay,
         position: task.position,
         kind: task.kind,
-      }).then((r) => {
-        if (r.ok) merge([r.task, ...(r.related ?? []).filter((t) => t.listId === data.list.id)]);
-        else {
-          apply((prev) => prev.filter((t) => t.id !== id));
+      })).then((r) => {
+        if (r.ok) {
+          settle([id], [r.task, ...(r.related ?? [])]);
+          if (r.warning) fail(r.warning);
+        } else {
+          pending.current.delete(id);
+          apply((prev) => prev.filter((t) => t.id !== id && t.parentId !== id));
           fail(r.error);
         }
       });
       return task;
     },
-    [apply, data.list.id, statuses, fail, merge, workspaceId],
+    [apply, begin, data.list.id, statuses, fail, safe, settle],
   );
 
   const updateFields = useCallback(
@@ -239,15 +313,19 @@ export function TasksStoreProvider({ workspaceId, data, children }: { workspaceI
           toast.show({ title: "Prazo da tarefa-pai ajustado", tone: "success" });
         }
       }
-      void updateTaskAction(workspaceId, taskId, patch).then((r) => {
-        if (r.ok) merge([r.task, ...(r.related ?? []).filter((t) => t.listId === data.list.id)]);
+      begin([taskId]);
+      void safe(updateTaskAction(workspaceId, taskId, patch)).then((r) => {
+        if (r.ok) settle([taskId], [r.task, ...(r.related ?? [])]);
         else {
-          merge([before]);
+          const keys = Object.keys(patchToTask(patch)) as Array<keyof Task>;
+          if (patch.statusId !== undefined) keys.push("completedAt");
+          revert([before], keys);
+          settle([taskId]);
           fail(r.error);
         }
       });
     },
-    [data.list.id, fail, merge, optimisticPatch, toast, workspaceId, apply],
+    [begin, fail, optimisticPatch, revert, safe, settle, toast, workspaceId, apply],
   );
 
   const applyDateChanges = useCallback(
@@ -266,7 +344,7 @@ export function TasksStoreProvider({ workspaceId, data, children }: { workspaceI
   const restoreDates = useCallback(
     (before: Array<{ id: string; startAt: string | null; dueAt: string | null }>) => {
       applyDateChanges(before);
-      void rescheduleAction(workspaceId, before, "none").then((r) => {
+      void safe(rescheduleAction(workspaceId, before, "none")).then((r) => {
         if (r.ok) merge(r.tasks.filter((t) => t.listId === data.list.id));
         else fail(r.error);
       });
@@ -278,7 +356,7 @@ export function TasksStoreProvider({ workspaceId, data, children }: { workspaceI
     (moves: Move[], opts?: { mode?: CascadeMode; announce?: boolean }) => {
       const mode = opts?.mode ?? cascadeModeRef.current;
       const sched = new Map(ref.current.map((t) => [t.id, { id: t.id, startAt: t.startAt, dueAt: t.dueAt, allDay: t.allDay }]));
-      const localDeps: Dep[] = depsRef.current.map((d) => ({ predecessorId: d.predecessorId, successorId: d.successorId, lagDays: d.lagDays }));
+      const localDeps: Dep[] = depsRef.current.map((d) => ({ predecessorId: d.predecessorId, successorId: d.successorId, lagDays: d.lagDays, type: isScheduleLink(d.type) ? d.type : "FS" }));
       const plan = planReschedule(sched, localDeps, moves, mode);
       if (plan.cycle) {
         fail("Há uma dependência circular entre estas tarefas.");
@@ -305,13 +383,16 @@ export function TasksStoreProvider({ workspaceId, data, children }: { workspaceI
         applyDateChanges(ext.map((e) => ({ id: e.id, startAt: e.startAt, dueAt: e.dueAt })));
       }
 
-      void rescheduleAction(workspaceId, moves, mode).then((r) => {
+      const touched = before.map((b) => b.id);
+      begin(touched);
+      void safe(rescheduleAction(workspaceId, moves, mode)).then((r) => {
         if (!r.ok) {
           applyDateChanges(before);
+          settle(touched);
           fail(r.error);
           return;
         }
-        merge(r.tasks.filter((t) => t.listId === data.list.id));
+        settle(touched, r.tasks);
       });
 
       const n = plan.cascaded.length;
@@ -323,7 +404,7 @@ export function TasksStoreProvider({ workspaceId, data, children }: { workspaceI
         });
       }
     },
-    [applyDateChanges, data.list.id, fail, merge, restoreDates, toast, workspaceId],
+    [applyDateChanges, begin, fail, restoreDates, safe, settle, toast, workspaceId],
   );
 
   const update = useCallback(
@@ -343,42 +424,95 @@ export function TasksStoreProvider({ workspaceId, data, children }: { workspaceI
   );
 
   const addDependency = useCallback(
-    async (predecessorId: string, successorId: string, lagDays = 0, type: RelationType = "FS") => {
+    async (predecessorId: string, successorId: string, lagDays = 0, typeIn: RelationType = "FS") => {
+      // F5: entre tarefa e subtarefa, "termina → começa" é impossível (o pai cobre as subtarefas).
+      // Pai → subtarefa vira "começa → começa"; subtarefa → pai vira "termina → termina".
+      let type = typeIn;
+      if (isScheduleLink(type)) {
+        if (isAncestor(ref.current, predecessorId, successorId)) type = "SS";
+        else if (isAncestor(ref.current, successorId, predecessorId)) type = "FF";
+      }
       const localDeps: Dep[] = depsRef.current.map((d) => ({ predecessorId: d.predecessorId, successorId: d.successorId, lagDays: d.lagDays }));
       const linked = (d: Dependency) => (d.predecessorId === predecessorId && d.successorId === successorId) || (d.predecessorId === successorId && d.successorId === predecessorId && type === "related");
       if (depsRef.current.some(linked) || relationsRef.current.some(linked)) {
         fail("Essas tarefas já estão vinculadas.");
         return false;
       }
-      if (type === "FS" && wouldCreateCycle(localDeps, predecessorId, successorId)) {
+      if (isScheduleLink(type) && wouldCreateCycle(localDeps, predecessorId, successorId)) {
         fail("Isso criaria uma dependência circular.");
         return false;
       }
-      const r = await addDependencyAction(workspaceId, predecessorId, successorId, lagDays, cascadeModeRef.current, type);
+      const r = await safe(addDependencyAction(workspaceId, predecessorId, successorId, lagDays, cascadeModeRef.current, type));
       if (!r.ok) {
         fail(r.error);
         return false;
       }
-      const setter = type === "FS" ? setDeps : setRelations;
+      const setter = isScheduleLink(type) ? setDeps : setRelations;
       setter((prev) => (prev.some((d) => d.id === r.dep.id) ? prev : [...prev, r.dep]));
+      // datas antes da cascata, para o "Desfazer"
+      const before = r.changes.map((c) => {
+        const t = ref.current.find((x) => x.id === c.id);
+        return { id: c.id, startAt: t?.startAt ?? null, dueAt: t?.dueAt ?? null };
+      });
       if (r.tasks.length) merge(r.tasks.filter((t) => t.listId === data.list.id));
-      if (r.cascaded.length > 0) {
-        const before = r.changes.map((c) => ({ id: c.id, startAt: ref.current.find((x) => x.id === c.id)?.startAt ?? null, dueAt: ref.current.find((x) => x.id === c.id)?.dueAt ?? null }));
-        void before;
-        toast.show({ title: `${r.cascaded.length} ${r.cascaded.length === 1 ? "tarefa foi reagendada" : "tarefas foram reagendadas"} para respeitar a dependência`, tone: "success" });
-      }
+      const kind = type === "SS" ? " (começa junto ou depois)" : type === "FF" ? " (termina junto ou depois)" : "";
+      toast.show({
+        title: r.cascaded.length > 0
+          ? `${r.cascaded.length} ${r.cascaded.length === 1 ? "tarefa foi reagendada" : "tarefas foram reagendadas"} para respeitar o vínculo${kind}`
+          : `Vínculo criado${kind}`,
+        tone: "success",
+        action: {
+          label: "Desfazer",
+          onClick: () => {
+            setter((prev) => prev.filter((d) => d.id !== r.dep.id));
+            void safe(removeDependencyAction(workspaceId, r.dep.id));
+            if (before.length) restoreDates(before);
+          },
+        },
+      });
       return true;
     },
-    [data.list.id, fail, merge, toast, workspaceId],
+    [data.list.id, fail, merge, restoreDates, safe, toast, workspaceId],
+  );
+
+  const setDependencyType = useCallback(
+    (depId: string, type: RelationType) => {
+      const before = depsRef.current.find((d) => d.id === depId) ?? relationsRef.current.find((d) => d.id === depId);
+      if (!before || before.type === type) return;
+      if (isScheduleLink(type) && !isScheduleLink(before.type)) {
+        const localDeps: Dep[] = depsRef.current.map((d) => ({ predecessorId: d.predecessorId, successorId: d.successorId, lagDays: d.lagDays }));
+        if (wouldCreateCycle(localDeps, before.predecessorId, before.successorId)) {
+          fail("Isso criaria uma dependência circular.");
+          return;
+        }
+      }
+      const next = { ...before, type };
+      const place = (dep: Dependency, add: boolean) => {
+        const setter = isScheduleLink(dep.type) ? setDeps : setRelations;
+        setter((prev) => (add ? [...prev.filter((d) => d.id !== dep.id), dep] : prev.filter((d) => d.id !== dep.id)));
+      };
+      place(before, false);
+      place(next, true);
+      void safe(setDependencyTypeAction(workspaceId, depId, type, cascadeModeRef.current)).then((r) => {
+        if (!r.ok) {
+          place(next, false);
+          place(before, true);
+          fail(r.error);
+          return;
+        }
+        if (r.tasks.length) merge(r.tasks.filter((t) => t.listId === data.list.id));
+      });
+    },
+    [data.list.id, fail, merge, safe, workspaceId],
   );
 
   const removeDependency = useCallback(
     (depId: string) => {
       const before = depsRef.current.find((d) => d.id === depId) ?? relationsRef.current.find((d) => d.id === depId);
       if (!before) return;
-      const setter = before.type === "FS" ? setDeps : setRelations;
+      const setter = isScheduleLink(before.type) ? setDeps : setRelations;
       setter((prev) => prev.filter((d) => d.id !== depId));
-      void removeDependencyAction(workspaceId, depId).then((r) => {
+      void safe(removeDependencyAction(workspaceId, depId)).then((r) => {
         if (!r.ok) {
           setter((prev) => [...prev, before]);
           fail(r.error);
@@ -393,7 +527,7 @@ export function TasksStoreProvider({ workspaceId, data, children }: { workspaceI
       const before = depsRef.current.find((d) => d.id === depId);
       if (!before || before.lagDays === lagDays) return;
       setDeps((prev) => prev.map((d) => (d.id === depId ? { ...d, lagDays } : d)));
-      void setDependencyLagAction(workspaceId, depId, lagDays, cascadeModeRef.current).then((r) => {
+      void safe(setDependencyLagAction(workspaceId, depId, lagDays, cascadeModeRef.current)).then((r) => {
         if (!r.ok) {
           setDeps((prev) => prev.map((d) => (d.id === depId ? before : d)));
           fail(r.error);
@@ -410,14 +544,16 @@ export function TasksStoreProvider({ workspaceId, data, children }: { workspaceI
       const before = ref.current.find((t) => t.id === taskId);
       if (!before) return;
       apply((prev) => prev.map((t) => (t.id === taskId ? { ...t, assigneeIds: ids } : t)));
-      void setAssigneesAction(workspaceId, taskId, ids).then((r) => {
+      begin([taskId]);
+      void safe(setAssigneesAction(workspaceId, taskId, ids)).then((r) => {
         if (!r.ok) {
-          merge([before]);
+          revert([before], ["assigneeIds"]);
           fail(r.error);
         }
+        settle([taskId]);
       });
     },
-    [apply, fail, merge, workspaceId],
+    [apply, begin, fail, revert, safe, settle, workspaceId],
   );
 
   const setTags = useCallback(
@@ -425,19 +561,21 @@ export function TasksStoreProvider({ workspaceId, data, children }: { workspaceI
       const before = ref.current.find((t) => t.id === taskId);
       if (!before) return;
       apply((prev) => prev.map((t) => (t.id === taskId ? { ...t, tagIds: ids } : t)));
-      void setTagsAction(workspaceId, taskId, ids).then((r) => {
+      begin([taskId]);
+      void safe(setTagsAction(workspaceId, taskId, ids)).then((r) => {
         if (!r.ok) {
-          merge([before]);
+          revert([before], ["tagIds"]);
           fail(r.error);
         }
+        settle([taskId]);
       });
     },
-    [apply, fail, merge, workspaceId],
+    [apply, begin, fail, revert, safe, settle, workspaceId],
   );
 
   const createTag = useCallback(
     async (name: string, color: string) => {
-      const r = await createTagAction(workspaceId, data.list.id, name, color);
+      const r = await safe(createTagAction(workspaceId, data.list.id, name, color));
       if (!r.ok) {
         fail(r.error);
         return null;
@@ -453,15 +591,19 @@ export function TasksStoreProvider({ workspaceId, data, children }: { workspaceI
       const set = new Set(ids);
       const before = ref.current.filter((t) => set.has(t.id));
       optimisticPatch(set, patch);
-      void bulkUpdateAction(workspaceId, ids, patch).then((r) => {
-        if (r.ok) merge(r.tasks);
+      begin(ids);
+      void safe(bulkUpdateAction(workspaceId, ids, patch)).then((r) => {
+        if (r.ok) settle(ids, r.tasks);
         else {
-          merge(before);
+          const keys = Object.keys(patchToTask(patch)) as Array<keyof Task>;
+          if (patch.statusId !== undefined) keys.push("completedAt");
+          revert(before, keys);
+          settle(ids);
           fail(r.error);
         }
       });
     },
-    [fail, merge, optimisticPatch, workspaceId],
+    [begin, fail, optimisticPatch, revert, safe, settle, workspaceId],
   );
 
   const bulkAssignee = useCallback(
@@ -475,14 +617,16 @@ export function TasksStoreProvider({ workspaceId, data, children }: { workspaceI
             : { ...t, assigneeIds: mode === "add" ? [...new Set([...t.assigneeIds, userId])] : t.assigneeIds.filter((u) => u !== userId) },
         ),
       );
-      void bulkAssigneeAction(workspaceId, ids, userId, mode).then((r) => {
+      begin(ids);
+      void safe(bulkAssigneeAction(workspaceId, ids, userId, mode)).then((r) => {
         if (!r.ok) {
-          merge(before);
+          revert(before, ["assigneeIds"]);
           fail(r.error);
         }
+        settle(ids);
       });
     },
-    [apply, fail, merge, workspaceId],
+    [apply, begin, fail, revert, safe, settle, workspaceId],
   );
 
   const bulkTag = useCallback(
@@ -494,14 +638,16 @@ export function TasksStoreProvider({ workspaceId, data, children }: { workspaceI
           !set.has(t.id) ? t : { ...t, tagIds: mode === "add" ? [...new Set([...t.tagIds, tagId])] : t.tagIds.filter((g) => g !== tagId) },
         ),
       );
-      void bulkTagAction(workspaceId, ids, tagId, mode).then((r) => {
+      begin(ids);
+      void safe(bulkTagAction(workspaceId, ids, tagId, mode)).then((r) => {
         if (!r.ok) {
-          merge(before);
+          revert(before, ["tagIds"]);
           fail(r.error);
         }
+        settle(ids);
       });
     },
-    [apply, fail, merge, workspaceId],
+    [apply, begin, fail, revert, safe, settle, workspaceId],
   );
 
   const remove = useCallback(
@@ -521,7 +667,7 @@ export function TasksStoreProvider({ workspaceId, data, children }: { workspaceI
       }
       const before = ref.current.filter((t) => doomed.has(t.id));
       apply((prev) => prev.filter((t) => !doomed.has(t.id)));
-      const r = await deleteTasksAction(workspaceId, [...set]);
+      const r = await safe(deleteTasksAction(workspaceId, [...set]));
       if (!r.ok) {
         merge(before);
         fail(r.error);
@@ -529,7 +675,7 @@ export function TasksStoreProvider({ workspaceId, data, children }: { workspaceI
       }
       return true;
     },
-    [apply, fail, merge, workspaceId],
+    [apply, fail, merge, safe, workspaceId],
   );
 
   const setField = useCallback(
@@ -545,19 +691,30 @@ export function TasksStoreProvider({ workspaceId, data, children }: { workspaceI
           return { ...t, fields: next };
         }),
       );
-      void setFieldValueAction(workspaceId, taskId, fieldId, value).then((r) => {
+      begin([taskId]);
+      void safe(setFieldValueAction(workspaceId, taskId, fieldId, value)).then((r) => {
         if (!r.ok) {
-          merge([before]);
+          // desfaz só este campo
+          apply((prev) =>
+            prev.map((t) => {
+              if (t.id !== taskId) return t;
+              const next = { ...t.fields };
+              if (fieldId in before.fields) next[fieldId] = before.fields[fieldId];
+              else delete next[fieldId];
+              return { ...t, fields: next };
+            }),
+          );
           fail(r.error);
         }
+        settle([taskId]);
       });
     },
-    [apply, fail, merge, workspaceId],
+    [apply, begin, fail, safe, settle, workspaceId],
   );
 
   const addFieldOption = useCallback(
     async (fieldId: string, name: string, color: string) => {
-      const r = await addFieldOptionAction(workspaceId, fieldId, name, color);
+      const r = await safe(addFieldOptionAction(workspaceId, fieldId, name, color));
       if (!r.ok) {
         fail(r.error);
         return null;
@@ -572,7 +729,7 @@ export function TasksStoreProvider({ workspaceId, data, children }: { workspaceI
 
   const createField = useCallback(
     async (input: { name: string; type: FieldDef["type"]; options?: FieldOption[]; config?: FieldDef["config"] }) => {
-      const r = await createFieldAction(workspaceId, data.list.id, input);
+      const r = await safe(createFieldAction(workspaceId, data.list.id, input));
       if (!r.ok) {
         fail(r.error);
         return null;
@@ -587,7 +744,7 @@ export function TasksStoreProvider({ workspaceId, data, children }: { workspaceI
     async (fieldId: string, patch: { name?: string; options?: FieldOption[]; config?: FieldDef["config"] }) => {
       const before = fields.find((f) => f.id === fieldId);
       setFields((prev) => prev.map((f) => (f.id === fieldId ? { ...f, ...patch } : f)));
-      const r = await updateFieldAction(workspaceId, fieldId, patch);
+      const r = await safe(updateFieldAction(workspaceId, fieldId, patch));
       if (!r.ok) {
         if (before) setFields((prev) => prev.map((f) => (f.id === fieldId ? before : f)));
         fail(r.error);
@@ -610,7 +767,7 @@ export function TasksStoreProvider({ workspaceId, data, children }: { workspaceI
           return { ...t, fields: next };
         }),
       );
-      const r = await deleteFieldAction(workspaceId, fieldId);
+      const r = await safe(deleteFieldAction(workspaceId, fieldId));
       if (!r.ok) {
         setFields(before);
         fail(r.error);
@@ -623,7 +780,7 @@ export function TasksStoreProvider({ workspaceId, data, children }: { workspaceI
 
   const createStatus = useCallback(
     async (input: { name: string; color: string; category: Status["category"] }) => {
-      const r = await createStatusAction(workspaceId, data.list.id, input);
+      const r = await safe(createStatusAction(workspaceId, data.list.id, input));
       if (!r.ok) {
         fail(r.error);
         return false;
@@ -642,7 +799,7 @@ export function TasksStoreProvider({ workspaceId, data, children }: { workspaceI
         const done = patch.category === "done";
         apply((prev) => prev.map((t) => (t.statusId === statusId ? { ...t, completedAt: done ? (t.completedAt ?? new Date().toISOString()) : null } : t)));
       }
-      const r = await updateStatusAction(workspaceId, statusId, patch);
+      const r = await safe(updateStatusAction(workspaceId, statusId, patch));
       if (!r.ok) {
         if (before) setStatuses((prev) => prev.map((s) => (s.id === statusId ? before : s)));
         fail(r.error);
@@ -661,7 +818,7 @@ export function TasksStoreProvider({ workspaceId, data, children }: { workspaceI
       if (i < 0 || j < 0 || j >= sorted.length) return;
       [sorted[i], sorted[j]] = [sorted[j], sorted[i]];
       setStatuses(sorted.map((s, k) => ({ ...s, position: (k + 1) * 1000 })));
-      const r = await reorderStatusesAction(workspaceId, data.list.id, sorted.map((s) => s.id));
+      const r = await safe(reorderStatusesAction(workspaceId, data.list.id, sorted.map((s) => s.id)));
       if (!r.ok) fail(r.error);
     },
     [data.list.id, fail, statuses, workspaceId],
@@ -673,7 +830,7 @@ export function TasksStoreProvider({ workspaceId, data, children }: { workspaceI
       const affected = ref.current.filter((t) => t.statusId === statusId);
       setStatuses((prev) => prev.filter((s) => s.id !== statusId));
       apply((prev) => prev.map((t) => (t.statusId === statusId ? { ...t, statusId: moveToId } : t)));
-      const r = await deleteStatusAction(workspaceId, statusId, moveToId);
+      const r = await safe(deleteStatusAction(workspaceId, statusId, moveToId));
       if (!r.ok) {
         setStatuses(before);
         merge(affected);
@@ -691,14 +848,16 @@ export function TasksStoreProvider({ workspaceId, data, children }: { workspaceI
       if (!before) return;
       setLinkInfo((prev) => ({ ...prev, ...Object.fromEntries(items.map((i) => [i.id, i])) }));
       apply((prev) => prev.map((t) => (t.id === taskId ? { ...t, links: { ...(t.links ?? {}), [fieldId]: items.map((i) => i.id) } } : t)));
-      void setTaskLinksAction(workspaceId, taskId, fieldId, items.map((i) => i.id)).then((r) => {
+      begin([taskId]);
+      void safe(setTaskLinksAction(workspaceId, taskId, fieldId, items.map((i) => i.id))).then((r) => {
         if (!r.ok) {
-          merge([before]);
+          apply((prev) => prev.map((t) => (t.id === taskId ? { ...t, links: { ...(t.links ?? {}), [fieldId]: before.links?.[fieldId] ?? [] } } : t)));
           fail(r.error);
         }
+        settle([taskId]);
       });
     },
-    [apply, fail, merge, workspaceId],
+    [apply, begin, fail, safe, settle, workspaceId],
   );
 
   const setObjectiveCounts = useCallback(
@@ -725,7 +884,7 @@ export function TasksStoreProvider({ workspaceId, data, children }: { workspaceI
   );
 
   const applyDevFlow = useCallback(async () => {
-    const r = await applyDevFlowAction(workspaceId, data.list.id);
+    const r = await safe(applyDevFlowAction(workspaceId, data.list.id));
     if (!r.ok) {
       fail(r.error);
       return false;
@@ -737,7 +896,7 @@ export function TasksStoreProvider({ workspaceId, data, children }: { workspaceI
 
   const duplicate = useCallback(
     async (taskId: string) => {
-      const r = await duplicateTaskAction(workspaceId, taskId);
+      const r = await safe(duplicateTaskAction(workspaceId, taskId));
       if (!r.ok) {
         fail(r.error);
         return null;
@@ -751,6 +910,8 @@ export function TasksStoreProvider({ workspaceId, data, children }: { workspaceI
 
   // Tempo real: mudanças feitas por outras pessoas (ou pelo servidor, ex.: recorrência) aparecem sozinhas.
   const listId = data.list.id;
+  const refetchRef = useRef(refetchTask);
+  refetchRef.current = refetchTask;
   useEffect(() => {
     const timers = new Map<string, ReturnType<typeof setTimeout>>();
     const refetch = (taskId: string) => {
@@ -758,16 +919,14 @@ export function TasksStoreProvider({ workspaceId, data, children }: { workspaceI
       if (prev) clearTimeout(prev);
       timers.set(
         taskId,
-        setTimeout(async () => {
+        setTimeout(() => {
           timers.delete(taskId);
-          const r = await getTaskAction(workspaceId, taskId);
-          if (!r.ok) return;
-          if (r.task && r.task.listId === listId) merge([r.task]);
-          else apply((cur) => cur.filter((t) => t.id !== taskId));
+          void refetchRef.current(taskId);
         }, 350),
       );
     };
     const idOf = (row: unknown, key: string) => (row && typeof row === "object" ? ((row as Record<string, unknown>)[key] as string | undefined) : undefined);
+    const known = (tid: string | undefined): tid is string => !!tid && ref.current.some((t) => t.id === tid);
 
     const stop = subscribeAuthed((supabase) =>
       supabase
@@ -783,19 +942,63 @@ export function TasksStoreProvider({ workspaceId, data, children }: { workspaceI
         })
         .on("postgres_changes", { event: "*", schema: "public", table: "ot_task_assignees" }, (p: { new: unknown; old: unknown }) => {
           const tid = idOf(p.new, "task_id") ?? idOf(p.old, "task_id");
-          if (tid && ref.current.some((t) => t.id === tid)) refetch(tid);
+          if (known(tid)) refetch(tid);
         })
         .on("postgres_changes", { event: "*", schema: "public", table: "ot_task_tags" }, (p: { new: unknown; old: unknown }) => {
           const tid = idOf(p.new, "task_id") ?? idOf(p.old, "task_id");
-          if (tid && ref.current.some((t) => t.id === tid)) refetch(tid);
+          if (known(tid)) refetch(tid);
         })
         .subscribe(),
     );
+    // canal à parte: ot_task_field_values entra na publicação do tempo real por migração; se ainda não entrou,
+    // a falha fica só neste canal e não derruba o principal
+    const stopFields = subscribeAuthed((supabase) =>
+      supabase
+        .channel(`list-fields-${listId}-${crypto.randomUUID()}`)
+        .on("postgres_changes", { event: "*", schema: "public", table: "ot_task_field_values" }, (p: { new: unknown; old: unknown }) => {
+          const tid = idOf(p.new, "task_id") ?? idOf(p.old, "task_id");
+          if (known(tid)) refetch(tid);
+        })
+        .subscribe(),
+    );
+
+    // F5: reconciliação leve (só ids) a cada 45 s com a aba visível e ao voltar para a aba. Cobre o que o tempo
+    // real não entrega: tarefa arquivada por outra pessoa (a RLS esconde o evento) e eventos perdidos na reconexão.
+    let busy = false;
+    const reconcile = async () => {
+      if (busy || document.visibilityState !== "visible") return;
+      busy = true;
+      try {
+        const ids: string[] = [];
+        for (let from = 0; ; from += 1000) {
+          const r = await safe(listTaskIdsAction(workspaceId, listId, from));
+          if (!r.ok) return;
+          ids.push(...r.ids);
+          if (r.ids.length < 1000) break;
+        }
+        const server = new Set(ids);
+        const local = new Set(ref.current.map((t) => t.id));
+        const gone = ref.current.filter((t) => !server.has(t.id) && !pending.current.has(t.id)).map((t) => t.id);
+        if (gone.length) {
+          const g = new Set(gone);
+          apply((cur) => cur.filter((t) => !g.has(t.id)));
+        }
+        for (const id of ids) if (!local.has(id)) refetch(id);
+      } finally {
+        busy = false;
+      }
+    };
+    const iv = setInterval(() => void reconcile(), 45_000);
+    const onVis = () => { if (document.visibilityState === "visible") void reconcile(); };
+    document.addEventListener("visibilitychange", onVis);
     return () => {
       stop();
+      stopFields();
       timers.forEach(clearTimeout);
+      clearInterval(iv);
+      document.removeEventListener("visibilitychange", onVis);
     };
-  }, [workspaceId, listId, merge, apply]);
+  }, [workspaceId, listId, apply, safe]);
 
   const taskById = useCallback((id: string) => ref.current.find((t) => t.id === id), []);
 
@@ -828,6 +1031,7 @@ export function TasksStoreProvider({ workspaceId, data, children }: { workspaceI
       reschedule,
       addDependency,
       removeDependency,
+      setDependencyType,
       setDependencyLag,
       tasks,
       taskById,
@@ -848,7 +1052,7 @@ export function TasksStoreProvider({ workspaceId, data, children }: { workspaceI
       duplicate,
       merge,
     }),
-    [workspaceId, data.list, statuses, createStatus, updateStatus, moveStatus, deleteStatus, applyDevFlow, setObjectiveCounts, linkInfo, data.incoming, setLinks, data.lists, moveRequest, detach, data.people, tags, fields, deps, relations, cascadePref.mode, setCascadePref, reschedule, addDependency, removeDependency, setDependencyLag, tasks, taskById, setField, addFieldOption, createField, updateField, deleteField, create, update, setAssignees, setTags, createTag, bulkUpdate, bulkAssignee, bulkTag, remove, duplicate, merge],
+    [workspaceId, data.list, statuses, createStatus, updateStatus, moveStatus, deleteStatus, applyDevFlow, setObjectiveCounts, linkInfo, data.incoming, setLinks, data.lists, moveRequest, detach, data.people, tags, fields, deps, relations, cascadePref.mode, setCascadePref, reschedule, addDependency, removeDependency, setDependencyType, setDependencyLag, tasks, taskById, setField, addFieldOption, createField, updateField, deleteField, create, update, setAssignees, setTags, createTag, bulkUpdate, bulkAssignee, bulkTag, remove, duplicate, merge],
   );
 
   const ops = useMemo<TaskOps>(
