@@ -48,6 +48,7 @@ import { useHotkey } from "../../ux-repositorio/hotkeys";
 import { IconButton } from "../../ux-repositorio/button";
 import { cn } from "../../ux-repositorio/cn";
 import { ConfirmDialog } from "../../ux-repositorio/modal";
+import { MoveConfirm } from "./move-confirm";
 import { Menu, type MenuItem } from "../../ux-repositorio/menu";
 import { SortableList, type HandleProps } from "../../ux-repositorio/sortable";
 import { tagColor } from "../../ux-repositorio/tag-colors";
@@ -344,6 +345,25 @@ export function SpacesTree({ workspaceId, role, tree }: { workspaceId: string; r
       const r = await fn();
       if (!r.ok) fail(r.error ?? "Algo deu errado.");
     });
+
+  /** Soltar pasta/lista direto sobre uma UNIDADE: vai para o primeiro espaço dela (cria um se não houver). */
+  function dropOnVenue(payload: string, venueId: string, venueName: string) {
+    const [node, nid] = payload.split(":") as ["folder" | "list", string];
+    const cur = node === "list" ? tree.lists.find((l) => l.id === nid) : tree.folders.find((f) => f.id === nid);
+    if (!cur) return;
+    const origin = tree.spaces.find((x) => x.id === cur.spaceId);
+    if (!origin || origin.venueId === venueId) return;
+    const target = tree.spaces.filter((x) => x.venueId === venueId).sort((a, b) => a.position - b.position)[0];
+    if (target) return dropOn(payload, { spaceId: target.id, folderId: null, label: `${venueName} / ${target.name}` });
+    startTransition(async () => {
+      const r = await createSpaceAction(ws, { venueId, name: origin.name, color: origin.color });
+      if (!r.ok) {
+        fail(r.error);
+        return;
+      }
+      setDialog({ t: "dropMove", node, id: nid, name: cur.name, destLabel: `${venueName} / ${origin.name}`, dest: { spaceId: r.id, folderId: null } });
+    });
+  }
 
   function reorder(node: NodeKind, items: Array<{ id: string; position: number }>, orderedIds: string[], movedId: string, newIndex: number) {
     const arr = orderedIds.map((id) => items.find((i) => i.id === id)!);
@@ -684,7 +704,19 @@ export function SpacesTree({ workspaceId, role, tree }: { workspaceId: string; r
           <Collapsible key={v.id} storeKey={collapsedKey} id={`venue:${v.id}`} forceOpen={vOpenForced}>
             {(vOpen, vToggle) => (
           <div className="mb-2" data-testid="tree-venue">
-            <div className="group flex h-8 items-center justify-between rounded-lg pl-1 hover:bg-surface-2">
+            <div
+              className="group flex h-8 items-center justify-between rounded-lg pl-1 hover:bg-surface-2"
+              onDragOver={(e) => {
+                if (!editable) return;
+                e.preventDefault();
+              }}
+              onDrop={(e) => {
+                const payload = e.dataTransfer.getData("text/plain");
+                if (!editable || !/^(folder|list):/.test(payload)) return;
+                e.preventDefault();
+                dropOnVenue(payload, v.id, v.name);
+              }}
+            >
               <button type="button" onClick={vToggle} aria-expanded={vOpen} className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-left text-[12.5px] font-extrabold text-ink" title={v.name}>
                 <ChevronRight size={12} className={cn("shrink-0 text-ink-3 transition-transform", vOpen && "rotate-90")} />
                 <Building2 size={13} className="shrink-0 text-ink-3" />
@@ -710,12 +742,13 @@ export function SpacesTree({ workspaceId, role, tree }: { workspaceId: string; r
       )}
 
       {dialog?.t === "dropMove" && (
-        <ConfirmDialog
-          open
+        <MoveConfirm
+          node={dialog.node}
+          nodeId={dialog.id}
+          name={dialog.name}
+          destLabel={dialog.destLabel}
+          destSpaceId={dialog.dest.spaceId}
           onClose={() => setDialog(null)}
-          title={`Mover “${dialog.name}” para ${dialog.destLabel}?`}
-          description={`${dialog.node === "folder" ? "A pasta leva as listas, tarefas, campos, tags e etapas." : "A lista leva as tarefas, campos, tags e etapas."} Vínculos entre listas só funcionam dentro do mesmo espaço: os que ligam a tarefas do espaço de origem deixam de poder ser criados.`}
-          confirmLabel="Mover"
           onConfirm={() => run(() => moveNodeAction(ws, dialog.node, dialog.id, dialog.dest))}
         />
       )}
@@ -810,6 +843,13 @@ export function SpacesTree({ workspaceId, role, tree }: { workspaceId: string; r
           nodeId={dialog.id}
           onClose={() => setDialog(null)}
           onSubmit={async (dest) => {
+            const cur = dialog.node === "list" ? tree.lists.find((l) => l.id === dialog.id) : tree.folders.find((f) => f.id === dialog.id);
+            if (cur && cur.spaceId !== dest.spaceId) {
+              const label = tree.spaces.find((x) => x.id === dest.spaceId)?.name ?? "outro espaço";
+              // depois que a janela de mover fechar
+              setTimeout(() => setDialog({ t: "dropMove", node: dialog.node, id: dialog.id, name: cur.name, destLabel: label, dest: { spaceId: dest.spaceId, folderId: dest.folderId ?? null } }), 0);
+              return null;
+            }
             const r = await moveNodeAction(ws, dialog.node, dialog.id, dest);
             return r.ok ? null : r.error;
           }}

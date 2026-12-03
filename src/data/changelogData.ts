@@ -29,6 +29,35 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-03-v3-6-1',
+    version: 'v3.6.1',
+    date: '3 de Dezembro de 2026',
+    title: 'Mover pastas e listas para outra unidade',
+    type: 'improvement',
+    badge: 'Melhoria',
+    summary: 'O gestor pode arrastar uma pasta ou lista para outra unidade, com confirmação e aviso de quem será desatribuído.',
+    features: [
+      {
+        name: 'Subtarefas na tela inicial',
+        description: 'Cada subtarefa atribuída aparece como item próprio.',
+        status: 'improved',
+        kind: 'improved',
+        area: 'Início',
+        before: 'A subtarefa não se identificava e as colunas cortavam em 50 itens.',
+        after: 'A subtarefa aparece sozinha, com o nome da tarefa principal, sem o corte.',
+      },
+      {
+        name: 'Mover entre unidades',
+        description: 'Arraste a pasta ou lista até o nome da unidade.',
+        status: 'new',
+        kind: 'new',
+        area: 'Projetos',
+        before: 'Não havia como soltar direto numa unidade, nem aviso sobre responsáveis.',
+        after: 'O sistema pede confirmação, mostra quem será desatribuído por não fazer parte da unidade e move tudo. Só o gestor pode.',
+      },
+    ],
+  },
+  {
     id: 'deploy-2026-12-03-v3-6',
     version: 'v3.6.0',
     date: '3 de Dezembro de 2026',

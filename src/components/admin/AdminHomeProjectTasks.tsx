@@ -2,7 +2,7 @@
 import React, { Suspense, useMemo, useState } from 'react';
 
 const TaskPopup = React.lazy(() => import('../opentask/TaskPopup'));
-import { CheckCircle2, Circle, KanbanSquare, Loader2, PlayCircle } from 'lucide-react';
+import { CheckCircle2, Circle, CornerDownRight, KanbanSquare, Loader2, PlayCircle } from 'lucide-react';
 import { projectTaskDueDate, projectTaskDueTime, type MyProjectTask } from '../../services/projectTaskService';
 
 interface Props {
@@ -29,7 +29,7 @@ export const AdminHomeProjectTasks: React.FC<Props> = ({ tasks, loading, todaySt
       { id: 'todo', label: 'Não iniciado', icon: <Circle size={13} />, color: 'var(--adm-text-muted)' },
       { id: 'doing', label: 'Em andamento', icon: <PlayCircle size={13} />, color: 'var(--adm-accent, #6366F1)' },
       { id: 'done', label: 'Concluído', icon: <CheckCircle2 size={13} />, color: '#10B981' },
-    ] as const).map(c => ({ ...c, items: tasks.filter(t => t.statusCategory === c.id).sort(byDue).slice(0, 50) }));
+    ] as const).map(c => ({ ...c, items: tasks.filter(t => t.statusCategory === c.id).sort(byDue) }));
   }, [tasks]);
   // mesmas unidades para o painel (nomes)
   const venues = useMemo(() => Array.from(new Set(tasks.map(t => t.venueId).filter(Boolean) as string[])).map(id => ({ id, name: venueName(id) })), [tasks, venueName]);
@@ -83,6 +83,12 @@ export const AdminHomeProjectTasks: React.FC<Props> = ({ tasks, loading, todaySt
                 return (
                   <button key={t.id} type="button" onClick={() => setOpenId(t.id)}
                     style={{ display: 'flex', flexDirection: 'column', gap: 6, width: '100%', textAlign: 'left', padding: '10px 12px', borderRadius: 12, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-card)', cursor: 'pointer' }}>
+                    {t.parentTitle && (
+                      <span title={`Subtarefa de ${t.parentTitle}`} style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: '0.68rem', fontWeight: 700, color: 'var(--adm-accent, #6366F1)', minWidth: 0 }}>
+                        <CornerDownRight size={11} style={{ flexShrink: 0 }} />
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Subtarefa de {t.parentTitle}</span>
+                      </span>
+                    )}
                     <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--adm-text-title)', lineHeight: 1.35 }}>{t.title}</span>
                     <span style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {showVenue ? `${venueName(t.venueId)} · ` : ''}{t.spaceName} / {t.listName}
