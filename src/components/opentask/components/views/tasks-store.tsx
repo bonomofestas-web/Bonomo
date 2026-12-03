@@ -106,7 +106,8 @@ const patchToTask = (patch: TaskPatch): Partial<Task> => {
 
 const CASCADE_DEFAULT: { mode: CascadeMode } = { mode: "push" };
 
-export function TasksStoreProvider({ workspaceId, data, children }: { workspaceId: string; data: ListData; children: ReactNode }) {
+/** rootParentId: no modelo de uma rotina, toda tarefa nova nasce dentro da tarefa-raiz (nunca solta na lista). */
+export function TasksStoreProvider({ workspaceId, data, rootParentId, children }: { workspaceId: string; data: ListData; rootParentId?: string; children: ReactNode }) {
   const toast = useToast();
   const [tasks, setTasks] = useState<Task[]>(data.tasks);
   const [tags, setTagsState] = useState<Tag[]>(data.tags);
@@ -242,7 +243,8 @@ export function TasksStoreProvider({ workspaceId, data, children }: { workspaceI
   );
 
   const create = useCallback(
-    (input: NewTask) => {
+    (raw: NewTask) => {
+      const input: NewTask = rootParentId && !raw.parentId ? { ...raw, parentId: rootParentId } : raw;
       const id = crypto.randomUUID();
       const firstTodo = [...statuses].sort((a, b) => a.position - b.position).find((s) => s.category === "todo") ?? statuses[0];
       const parent = input.parentId ? ref.current.find((t) => t.id === input.parentId) : undefined;

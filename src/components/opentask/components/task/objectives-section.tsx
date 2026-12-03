@@ -18,6 +18,7 @@ import { useToast } from "../../ux-repositorio/toast";
 export function ObjectivesSection({
   workspaceId,
   taskId,
+  currentUserId,
   objectives,
   people,
   editable,
@@ -25,6 +26,8 @@ export function ObjectivesSection({
 }: {
   workspaceId: string;
   taskId: string;
+  /** objetivo com responsável: só ele marca */
+  currentUserId: string;
   objectives: TaskObjective[];
   people: Person[];
   editable: boolean;
@@ -116,7 +119,7 @@ export function ObjectivesSection({
           const by = person(o.doneBy);
           return (
             <div key={o.id} className="group/obj flex items-center gap-2.5 px-3 py-1.5" data-testid="objective">
-              <Checkbox round checked={!!o.doneAt} disabled={!editable} onChange={(c) => void patch(o, { done: c })} aria-label={`Objetivo: ${o.title}`} />
+              <span title={o.assigneeId && o.assigneeId !== currentUserId ? `Só ${owner?.name ?? "o responsável"} pode marcar` : undefined}><Checkbox round checked={!!o.doneAt} disabled={!editable || (!!o.assigneeId && o.assigneeId !== currentUserId)} onChange={(c) => void patch(o, { done: c })} aria-label={`Objetivo: ${o.title}`} /></span>
               <input
                 defaultValue={o.title}
                 key={o.title}

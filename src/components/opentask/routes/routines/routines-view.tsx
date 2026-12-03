@@ -1,25 +1,30 @@
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { AlertTriangle, Building2, CalendarClock, CheckSquare, ChevronDown, ChevronRight, ExternalLink, FolderTree, ListTree, Pause, Play, Plus, RefreshCw, Repeat, Target, Trash2, X } from "lucide-react";
+import { AlertTriangle, Building2, CalendarClock, CheckSquare, ExternalLink, FolderTree, ListTree, Pause, Play, RefreshCw, Repeat, Target, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import Link from "../../shims/next-link";
-import { FREQUENCY_LABEL, FREQUENCY_SHORT, countNodes, type Routine, type RoutineFrequency, type RoutineNode, type RoutineTemplate } from "../../lib/routines";
+import { FREQUENCY_LABEL, FREQUENCY_SHORT, type Routine, type RoutineFrequency } from "../../lib/routines";
 import { Button, IconButton } from "../../ux-repositorio/button";
 import { Switch } from "../../ux-repositorio/checkbox";
 import { cn } from "../../ux-repositorio/cn";
 import { DatePicker } from "../../ux-repositorio/date-picker";
 import { AvatarGroup, Badge, EmptyState, Skeleton } from "../../ux-repositorio/display";
-import { PriorityPicker, UserPicker } from "../../ux-repositorio/pickers";
-import { getWorkspacePeople } from "../../lib/tasks";
-import type { Person, Priority } from "../../lib/tasks-logic";
-import { useOtVenues } from "../../lib/venue-context";
-import { formatDuration, parseDuration } from "../../lib/duration";
-import { Input } from "../../ux-repositorio/input";
 import { ConfirmDialog, Modal } from "../../ux-repositorio/modal";
+import { BoardView } from "../../components/views/board/board-view";
+import { ListView } from "../../components/views/list/list-view";
+import { TimelineView } from "../../components/views/timeline/timeline-view";
+import { DEFAULT_PREFS, type ViewPrefs } from "../../components/views/list/prefs";
 import { Select } from "../../ux-repositorio/select";
 import { useToast } from "../../ux-repositorio/toast";
-import { RichEditor } from "../../components/task/rich-editor";
-import { deleteRoutineAction, getRoutineAction, listRoutinesAction, refreshRoutineAction, updateRoutineAction } from "./routines-actions";
+import { getListData, getStorageProvider, getWorkspacePeople } from "../../lib/tasks";
+import type { ListData } from "../../lib/tasks";
+import type { Person } from "../../lib/tasks-logic";
+import { useOtVenues } from "../../lib/venue-context";
+import { requireUser } from "../../lib/auth";
+import { setRoutineScope } from "../../shims/routine-scope";
+import { TaskPanel } from "../../components/task/task-panel";
+import { TasksStoreProvider } from "../../components/views/tasks-store";
+import { deleteRoutineAction, listRoutinesAction, refreshRoutineAction, syncRoutineAction, updateRoutineAction } from "./routines-actions";
 
 const fmt = (iso: string | null) => (iso ? format(new Date(iso), "EEE, d 'de' MMM yyyy", { locale: ptBR }) : "—");
 const ORANGE = "#F97316";
@@ -144,14 +149,13 @@ export function RoutinesView({ workspaceId, canEdit }: { workspaceId: string; ca
         </div>
       )}
 
-      {editing && (
-        <RoutineEditor
-          routineId={editing}
+      {editing && items?.find((x) => x.id === editing) && (
+        <RoutineTaskModal
+          key={editing}
+          routine={items.find((x) => x.id === editing)!}
+          workspaceId={workspaceId}
           canEdit={canEdit}
-          people={people}
-          venueName={venues.find((v) => v.id === items?.find((x) => x.id === editing)?.venueId)?.name ?? "Sem unidade"}
-          onClose={() => setEditing(null)}
-          onSaved={() => {
+          onClose={() => {
             setEditing(null);
             void load();
           }}
@@ -178,273 +182,169 @@ export function RoutinesView({ workspaceId, canEdit }: { workspaceId: string; ca
   );
 }
 
-/* ───────────── Edição da rotina e do modelo ───────────── */
-function newNode(title: string): RoutineNode {
-  return { key: crypto.randomUUID(), title, description: "", priority: "none", kind: "task", all_day: true, position: Date.now(), assignees: [], tags: [], fields: [], objectives: [], children: [] };
-}
-
-function RoutineEditor({ routineId, canEdit, people, venueName, onClose, onSaved }: { routineId: string; canEdit: boolean; people: Person[]; venueName: string; onClose: () => void; onSaved: () => void }) {
+/* ───────────── Edição do modelo: o MESMO painel das tarefas ───────────── */
+function RoutineTaskModal({ routine, workspaceId, canEdit, onClose }: { routine: Routine; workspaceId: string; canEdit: boolean; onClose: () => void }) {
   const toast = useToast();
-  const [routine, setRoutine] = useState<Routine | null>(null);
-  const [tpl, setTpl] = useState<RoutineTemplate | null>(null);
-  const [title, setTitle] = useState("");
-  const [frequency, setFrequency] = useState<RoutineFrequency>("weekly");
-  const [nextRun, setNextRun] = useState<Date | null>(null);
-  const [endsAt, setEndsAt] = useState<Date | null>(null);
-  const [paused, setPaused] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
-  const [newSub, setNewSub] = useState("");
-  const [openSub, setOpenSub] = useState<string | null>(null);
-  const [editorKey, setEditorKey] = useState(0);
+  const rootId = routine.templateTaskId;
+  const [data, setData] = useState<{ list: ListData; userId: string; storage: "supabase" | "google-drive" | "none" } | null>(null);
+  const [taskId, setTaskId] = useState(rootId ?? "");
+  const [cfg, setCfg] = useState(routine);
+  const [view, setView] = useState<"task" | "list" | "timeline" | "board">("task");
+  const [prefs, setPrefs] = useState<ViewPrefs>({ ...DEFAULT_PREFS, subtasks: "expanded", showClosed: true });
 
-  async function load() {
-    const r = await getRoutineAction(routineId);
-    if (!r.ok) {
-      toast.show({ title: r.error, tone: "error" });
-      return onClose();
-    }
-    setRoutine(r.routine);
-    setTpl(r.template);
-    setTitle(r.routine.title);
-    setFrequency(r.routine.frequency);
-    setNextRun(new Date(r.routine.nextRunAt));
-    setEndsAt(r.routine.endsAt ? new Date(r.routine.endsAt) : null);
-    setPaused(r.routine.paused);
-    setEditorKey((k) => k + 1);
-  }
   useEffect(() => {
-    void load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [routineId]);
-
-  const root = tpl?.root;
-  const setRoot = (patch: Partial<RoutineNode>) => setTpl((t) => (t ? { ...t, root: { ...t.root, ...patch } } : t));
-
-  async function save() {
-    if (!tpl || !nextRun) return;
-    setSaving(true);
-    const next = new Date(nextRun);
-    const prev = routine ? new Date(routine.nextRunAt) : null;
-    // mantém o horário original da próxima criação (o seletor escolhe só o dia)
-    if (prev) next.setHours(prev.getHours(), prev.getMinutes(), 0, 0);
-    const res = await updateRoutineAction(routineId, {
-      title: title.trim(),
-      frequency,
-      nextRunAt: next.toISOString(),
-      endsAt: endsAt ? new Date(endsAt.getFullYear(), endsAt.getMonth(), endsAt.getDate(), 23, 59, 59).toISOString() : null,
-      paused,
-      template: { ...tpl, root: { ...tpl.root, title: title.trim() || tpl.root.title } },
+    let alive = true;
+    if (!rootId) {
+      toast.show({ title: "Esta rotina ainda não tem modelo.", tone: "error" });
+      onClose();
+      return;
+    }
+    setRoutineScope(routine.id);
+    void (async () => {
+      const [list, user, storage] = await Promise.all([getListData(workspaceId, routine.listId), requireUser(), getStorageProvider(workspaceId, routine.listId)]);
+      if (!alive || !list) return;
+      // só as tarefas do modelo (a tarefa escondida e o que está dentro dela)
+      const ids = new Set([rootId]);
+      for (let grew = true; grew; ) {
+        grew = false;
+        for (const t of list.tasks) if (t.parentId && ids.has(t.parentId) && !ids.has(t.id)) { ids.add(t.id); grew = true; }
+      }
+      const tasks = list.tasks.filter((t) => ids.has(t.id));
+      if (!tasks.length) {
+        toast.show({ title: "Não foi possível abrir o modelo.", tone: "error" });
+        return onClose();
+      }
+      setData({ list: { ...list, tasks, deps: list.deps.filter((d) => ids.has(d.predecessorId) && ids.has(d.successorId)), relations: list.relations.filter((d) => ids.has(d.predecessorId) && ids.has(d.successorId)) }, userId: user.id, storage });
+    })().catch(() => {
+      toast.show({ title: "Não foi possível abrir o modelo.", tone: "error" });
+      onClose();
     });
-    setSaving(false);
-    if (!res.ok) return void toast.show({ title: res.error, tone: "error" });
-    toast.show({ title: "Rotina salva", description: "As próximas cópias seguem o novo modelo.", tone: "success" });
-    onSaved();
+    return () => {
+      alive = false;
+      // atualiza o resumo (nome e contagens) e só então esconde o modelo de novo
+      void syncRoutineAction(routine.id).finally(() => setRoutineScope(null));
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routine.id]);
+
+  async function patch(p: Parameters<typeof updateRoutineAction>[1], local: Partial<Routine>) {
+    const r = await updateRoutineAction(routine.id, p);
+    if (!r.ok) return void toast.show({ title: r.error, tone: "error" });
+    setCfg((c) => ({ ...c, ...local }));
   }
 
-  const setSub = (key: string, patch: Partial<RoutineNode>) => setRoot({ children: (root?.children ?? []).map((c) => (c.key === key ? { ...c, ...patch } : c)) });
+  const close = () => {
+    void syncRoutineAction(routine.id).finally(onClose);
+  };
 
-  return (
-    <Modal open onClose={onClose} size="task" bare title="Editar rotina">
-      <div className="flex h-full min-h-0 flex-col rounded-2xl" style={{ border: `3px solid ${ORANGE}` }} data-testid="routine-editor">
-        <header className="flex items-center gap-3 border-b border-line px-6 py-3" style={{ background: "color-mix(in srgb, #F97316 10%, transparent)" }}>
-          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs font-extrabold text-white" style={{ background: ORANGE }}>
-            <Repeat size={13} /> Editando rotina
-          </span>
-          <p className="min-w-0 flex-1 truncate text-xs text-ink-2">
-            {venueName} · {routine?.location} · as mudanças valem para as próximas cópias
-          </p>
-          <IconButton label="Fechar" onClick={onClose}>
-            <X size={16} />
-          </IconButton>
-        </header>
-
-        {!routine || !root ? (
-          <div className="space-y-3 p-6">
-            <Skeleton className="h-9 w-full" />
-            <Skeleton className="h-40 w-full" />
-          </div>
-        ) : (
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            <div className="mx-auto max-w-[900px] space-y-6 px-6 py-5">
-              <Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={300} aria-label="Nome da tarefa" className="border-transparent bg-transparent text-2xl font-semibold hover:border-line" />
-
-              <section className="flex flex-wrap items-start gap-x-7 gap-y-3 rounded-xl border border-line bg-surface-2/40 px-4 py-3">
-                <Chip label="Responsáveis">
-                  <div className="flex items-center gap-2">
-                    <UserPicker users={people} values={root.assignees ?? []} onChange={(ids) => setRoot({ assignees: ids })} disabled={!canEdit} />
-                    <span className="max-w-48 truncate text-sm text-ink-2">{people.filter((p) => root.assignees?.includes(p.id)).map((p) => p.name).join(", ")}</span>
-                  </div>
-                </Chip>
-                <Chip label="Prioridade">
-                  <PriorityPicker value={(root.priority ?? "none") as Priority} onChange={(p) => setRoot({ priority: p })} disabled={!canEdit} />
-                </Chip>
-                <Chip label="Tempo estimado">
-                  <div className="w-24">
-                    <Input
-                      key={root.estimate_minutes ?? "none"}
-                      size="sm"
-                      placeholder="Ex.: 1h30"
-                      defaultValue={formatDuration(root.estimate_minutes ?? null)}
-                      onBlur={(e) => {
-                        const d = parseDuration(e.target.value);
-                        if (d.ok) setRoot({ estimate_minutes: d.minutes });
-                      }}
-                    />
-                  </div>
-                </Chip>
-                <Chip label="Repetir">
-                  <div className="w-40">
-                    <Select value={frequency} onChange={(v) => v && setFrequency(v as RoutineFrequency)} options={FREQ_OPTIONS} ariaLabel="Frequência" />
-                  </div>
-                </Chip>
-                <Chip label="Próxima criação">
-                  <DatePicker value={nextRun} onChange={setNextRun} clearable={false} />
-                </Chip>
-                <Chip label="Repetir até">
-                  <DatePicker value={endsAt} onChange={setEndsAt} placeholder="Sem fim" />
-                </Chip>
-                <Chip label="Pausada">
-                  <Switch checked={paused} onChange={setPaused} label="Pausada" />
-                </Chip>
-              </section>
-
-              <section className="space-y-1.5">
-                <h3 className="text-sm font-semibold">Descrição</h3>
-                <div className="rte-page">
-                  <RichEditor key={editorKey} value={root.description ?? ""} editable={canEdit} onChange={(html) => setRoot({ description: html })} />
-                </div>
-              </section>
-
-              <section className="space-y-1.5">
-                <h3 className="text-sm font-semibold">Objetivos</h3>
-                <ObjectiveList node={root} canEdit={canEdit} onChange={(objectives) => setRoot({ objectives })} />
-              </section>
-
-              <section className="space-y-1.5">
-                <h3 className="text-sm font-semibold">Subtarefas ({root.children?.length ?? 0})</h3>
-                <div className="divide-y divide-line rounded-xl border border-line">
-                  {(root.children ?? []).map((c) => {
-                    const open = openSub === c.key;
-                    return (
-                      <div key={c.key}>
-                        <div className="flex items-center gap-2 px-3 py-1.5">
-                          <IconButton label={open ? "Fechar subtarefa" : "Abrir subtarefa"} size="sm" onClick={() => setOpenSub(open ? null : c.key)}>
-                            {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                          </IconButton>
-                          <Input size="sm" value={c.title} aria-label="Nome da subtarefa" onChange={(e) => setSub(c.key, { title: e.target.value })} className="border-transparent bg-transparent hover:border-line" />
-                          {countNodes(c) > 0 && <span className="shrink-0 text-xs text-ink-3">+{countNodes(c)} dentro</span>}
-                          <UserPicker users={people} values={c.assignees ?? []} onChange={(ids) => setSub(c.key, { assignees: ids })} disabled={!canEdit} />
-                          {canEdit && (
-                            <IconButton label="Remover do modelo" size="sm" onClick={() => setRoot({ children: (root.children ?? []).filter((x) => x.key !== c.key) })}>
-                              <Trash2 size={14} />
-                            </IconButton>
-                          )}
-                        </div>
-                        {open && (
-                          <div className="space-y-3 border-t border-line bg-surface-2/40 px-4 py-3">
-                            <p className="text-xs font-semibold text-ink-3">Descrição da subtarefa</p>
-                            <div className="bg-surface">
-                              <RichEditor key={`${c.key}-${editorKey}`} value={c.description ?? ""} editable={canEdit} onChange={(html) => setSub(c.key, { description: html })} />
-                            </div>
-                            <p className="text-xs font-semibold text-ink-3">Objetivos da subtarefa</p>
-                            <ObjectiveList node={c} canEdit={canEdit} onChange={(objectives) => setSub(c.key, { objectives })} />
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                  {canEdit && (
-                    <form
-                      className="flex items-center gap-2 px-3 py-1.5"
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        if (!newSub.trim()) return;
-                        setRoot({ children: [...(root.children ?? []), newNode(newSub.trim())] });
-                        setNewSub("");
-                      }}
-                    >
-                      <Plus size={14} className="text-ink-3" />
-                      <input value={newSub} onChange={(e) => setNewSub(e.target.value)} placeholder="Adicionar subtarefa (Enter)" className="h-8 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-ink-3" />
-                    </form>
-                  )}
-                </div>
-              </section>
-            </div>
-          </div>
-        )}
-
-        {routine && canEdit && (
-          <footer className="flex flex-wrap items-center gap-2 border-t border-line px-6 py-3">
-            {routine.sourceTaskId && (
-              <Button
-                variant="ghost"
-                size="sm"
-                leftIcon={<RefreshCw size={13} />}
-                loading={refreshing}
-                title="Copia de novo a estrutura da tarefa de origem como ela está agora (substitui o modelo)"
-                onClick={async () => {
-                  setRefreshing(true);
-                  const res = await refreshRoutineAction(routineId);
-                  setRefreshing(false);
-                  if (!res.ok) return void toast.show({ title: res.error, tone: "error" });
-                  await load();
-                  toast.show({ title: "Modelo atualizado pela tarefa de origem", tone: "success" });
-                }}
-              >
-                Atualizar pela tarefa de origem
-              </Button>
-            )}
-            <div className="ml-auto flex gap-2">
-              <Button variant="ghost" onClick={onClose}>Cancelar</Button>
-              <Button variant="primary" loading={saving} disabled={!title.trim()} onClick={() => void save()}>Salvar rotina</Button>
-            </div>
-          </footer>
-        )}
-      </div>
-    </Modal>
-  );
-}
-
-function Chip({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="min-w-0 space-y-0.5">
-      <span className="block text-[10.5px] font-semibold tracking-wide text-ink-3 uppercase">{label}</span>
-      {children}
+  if (!data) return null;
+  const viewTabs = (
+    <div className="flex items-center gap-1" role="tablist" aria-label="Modo de visualização">
+      {(
+        [
+          ["task", "Tarefa"],
+          ["list", "Lista"],
+          ["timeline", "Cronograma"],
+          ["board", "Quadro"],
+        ] as const
+      ).map(([id, label]) => (
+        <button key={id} type="button" role="tab" aria-selected={view === id} onClick={() => setView(id)} className={cn("h-7 rounded-md px-3 text-xs font-semibold", view === id ? "text-white" : "text-ink-2 hover:bg-surface-2")} style={view === id ? { background: "#F97316" } : undefined}>
+          {label}
+        </button>
+      ))}
     </div>
   );
-}
-
-function ObjectiveList({ node, canEdit, onChange }: { node: RoutineNode; canEdit: boolean; onChange: (o: NonNullable<RoutineNode["objectives"]>) => void }) {
-  const [text, setText] = useState("");
-  const list = node.objectives ?? [];
-  return (
-    <div className="divide-y divide-line rounded-xl border border-line bg-surface">
-      {list.map((o, i) => (
-        <div key={i} className="flex items-center gap-2 px-3 py-1.5">
-          <Target size={13} className="shrink-0 text-ink-3" />
-          <Input size="sm" value={o.title} aria-label={`Objetivo ${i + 1}`} onChange={(e) => onChange(list.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)))} className="border-transparent bg-transparent hover:border-line" />
-          {canEdit && (
-            <IconButton label="Remover objetivo" size="sm" onClick={() => onChange(list.filter((_, j) => j !== i))}>
-              <X size={14} />
-            </IconButton>
-          )}
-        </div>
-      ))}
-      {canEdit && (
-        <form
-          className="flex items-center gap-2 px-3 py-1.5"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!text.trim()) return;
-            onChange([...list, { title: text.trim(), assignee_id: null, position: Date.now() }]);
-            setText("");
+  const viewProps = { editable: canEdit, currentUserId: data.userId, prefs, patchPrefs: (p: Partial<ViewPrefs>) => setPrefs((c) => ({ ...c, ...p })), onOpenTask: (id: string) => { setTaskId(id); setView("task"); } };
+  const toolbar = (
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-line px-6 py-2 text-xs" style={{ background: "color-mix(in srgb, #F97316 9%, transparent)" }}>
+      {viewTabs}
+      <label className="flex items-center gap-2">
+        <span className="font-semibold text-ink-3">Repetir</span>
+        <span className="w-36">
+          <Select value={cfg.frequency} disabled={!canEdit} onChange={(v) => v && void patch({ frequency: v as RoutineFrequency }, { frequency: v as RoutineFrequency })} options={FREQ_OPTIONS} ariaLabel="Frequência" />
+        </span>
+      </label>
+      <span className="flex items-center gap-2">
+        <span className="font-semibold text-ink-3">Próxima criação</span>
+        <DatePicker
+          value={new Date(cfg.nextRunAt)}
+          disabled={!canEdit}
+          clearable={false}
+          onChange={(d) => {
+            if (!d) return;
+            const prev = new Date(cfg.nextRunAt);
+            d.setHours(prev.getHours(), prev.getMinutes(), 0, 0);
+            void patch({ nextRunAt: d.toISOString() }, { nextRunAt: d.toISOString() });
+          }}
+        />
+      </span>
+      <span className="flex items-center gap-2">
+        <span className="font-semibold text-ink-3">Até</span>
+        <DatePicker
+          value={cfg.endsAt ? new Date(cfg.endsAt) : null}
+          disabled={!canEdit}
+          placeholder="Sem fim"
+          onChange={(d) => {
+            const iso = d ? new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59).toISOString() : null;
+            void patch({ endsAt: iso }, { endsAt: iso });
+          }}
+        />
+      </span>
+      <label className="flex items-center gap-2">
+        <span className="font-semibold text-ink-3">Pausada</span>
+        <Switch checked={cfg.paused} disabled={!canEdit} onChange={(v) => void patch({ paused: v }, { paused: v })} label="Pausada" />
+      </label>
+      {canEdit && routine.sourceTaskId && (
+        <Button
+          size="sm"
+          variant="ghost"
+          leftIcon={<RefreshCw size={13} />}
+          title="Substitui o modelo pela tarefa de origem como ela está agora"
+          onClick={async () => {
+            const r = await refreshRoutineAction(routine.id);
+            if (!r.ok) return void toast.show({ title: r.error, tone: "error" });
+            toast.show({ title: "Modelo refeito pela tarefa de origem. Abra a rotina de novo.", tone: "success" });
+            onClose();
           }}
         >
-          <Plus size={14} className="text-ink-3" />
-          <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Adicionar objetivo (Enter)" className="h-8 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-ink-3" />
-        </form>
+          Puxar da tarefa de origem
+        </Button>
       )}
+      <span className="ml-auto text-ink-3">Salva sozinho · vale para as próximas cópias</span>
     </div>
+  );
+
+  return (
+    <TasksStoreProvider workspaceId={workspaceId} data={data.list} rootParentId={rootId as string}>
+      {view !== "task" ? (
+        <Modal open onClose={close} size="taskFull" bare title="Rotina">
+          <div className="flex h-full min-h-0 flex-col" style={{ border: "3px solid #F97316", borderRadius: 16 }}>
+            <header className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-2.5">
+              <span className="rounded px-1.5 py-0.5 text-[11px] font-extrabold text-white" style={{ background: "#F97316" }}>Editando rotina</span>
+              <p className="min-w-0 flex-1 truncate text-xs text-ink-3">Rotinas / <span className="text-ink-2">{cfg.title}</span></p>
+              {viewTabs}
+              <IconButton label="Fechar" onClick={close}>
+                <X size={16} />
+              </IconButton>
+            </header>
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              {view === "timeline" ? <TimelineView {...viewProps} /> : view === "board" ? <BoardView {...viewProps} /> : <ListView {...viewProps} />}
+            </div>
+          </div>
+        </Modal>
+      ) : (
+      <TaskPanel
+        taskId={taskId}
+        workspaceId={workspaceId}
+        currentUserId={data.userId}
+        editable={canEdit}
+        canModerate={false}
+        storageProvider={data.storage}
+        onClose={close}
+        onOpenTask={setTaskId}
+        routine={{ rootId: rootId as string, toolbar }}
+      />
+      )}
+    </TasksStoreProvider>
   );
 }

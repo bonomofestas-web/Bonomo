@@ -40,6 +40,8 @@ export type Routine = {
   lastError: string | null;
   listId: string;
   sourceTaskId: string | null;
+  /** tarefa escondida que é o modelo da rotina */
+  templateTaskId: string | null;
   lastTaskId: string | null;
   /** Espaço / pasta / lista */
   location: string;
@@ -52,7 +54,7 @@ export type Routine = {
 };
 
 export const ROUTINE_COLUMNS =
-  "id, title, frequency, next_run_at, ends_at, paused, runs_count, last_run_at, last_error, list_id, source_task_id, last_task_id, template, lists:ot_lists(name, spaces:ot_spaces(name, venue_id), folders:ot_folders(name))";
+  "id, title, frequency, next_run_at, ends_at, paused, runs_count, last_run_at, last_error, list_id, source_task_id, template_task_id, last_task_id, template, lists:ot_lists(name, spaces:ot_spaces(name, venue_id), folders:ot_folders(name))";
 
 type One<T> = T | T[] | null;
 const one = <T,>(v: One<T>): T | null => (Array.isArray(v) ? (v[0] ?? null) : v);
@@ -82,6 +84,7 @@ export function mapRoutine(r: Record<string, unknown>): Routine {
     lastError: (r.last_error as string | null) ?? null,
     listId: String(r.list_id),
     sourceTaskId: (r.source_task_id as string | null) ?? null,
+    templateTaskId: (r.template_task_id as string | null) ?? null,
     lastTaskId: (r.last_task_id as string | null) ?? null,
     location: [one(list?.spaces ?? null)?.name, one(list?.folders ?? null)?.name, list?.name].filter(Boolean).join(" / "),
     subtaskCount: countNodes(tpl?.root),

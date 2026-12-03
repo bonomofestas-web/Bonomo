@@ -11,6 +11,9 @@ export interface MyProjectTask {
   listName: string;
   spaceName: string;
   venueId: string | null;
+  statusName: string;
+  statusColor: string;
+  statusCategory: 'todo' | 'doing' | 'done';
 }
 
 /** Data local (AAAA-MM-DD) do prazo da tarefa. */
@@ -39,16 +42,17 @@ export const projectTaskService = {
     if (!uid) return [];
     const { data, error } = await supabase
       .from('ot_task_assignees')
-      .select('task_id, tasks:ot_tasks!inner(id, title, due_at, all_day, completed_at, lists:ot_lists!inner(name, archived_at, spaces:ot_spaces!inner(name, venue_id)))')
+      .select('task_id, tasks:ot_tasks!inner(id, title, due_at, all_day, completed_at, status:ot_statuses(name, color, category), lists:ot_lists!inner(name, archived_at, spaces:ot_spaces!inner(name, venue_id)))')
       .eq('user_id', String(uid))
-      .is('tasks.completed_at', null)
+      // abertas + concluídas nos últimos 14 dias
+      .or(`completed_at.is.null,completed_at.gte.${new Date(Date.now() - 14 * 86400000).toISOString()}`, { referencedTable: 'tasks' })
       .is('tasks.lists.archived_at', null)
       .limit(500);
     if (error) {
       console.error('[projectTaskService] listMine:', error.message);
       return [];
     }
-    type Row = { tasks: { id: string; title: string; due_at: string | null; all_day: boolean | null; lists: { name: string; spaces: { name: string; venue_id: string | null } } } };
+    type Row = { tasks: { id: string; title: string; due_at: string | null; all_day: boolean | null; completed_at: string | null; status: { name: string; color: string; category: string } | null; lists: { name: string; spaces: { name: string; venue_id: string | null } } } };
     return ((data ?? []) as unknown as Row[]).map(({ tasks: t }) => ({
       id: t.id,
       title: t.title,
@@ -57,6 +61,9 @@ export const projectTaskService = {
       listName: t.lists?.name ?? '',
       spaceName: t.lists?.spaces?.name ?? '',
       venueId: t.lists?.spaces?.venue_id ?? null,
+      statusName: t.status?.name ?? '',
+      statusColor: t.status?.color ?? '#64748B',
+      statusCategory: t.completed_at || t.status?.category === 'done' ? 'done' : t.status?.category === 'todo' ? 'todo' : 'doing',
     }));
   },
 };

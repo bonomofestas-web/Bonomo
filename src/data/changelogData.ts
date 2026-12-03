@@ -29,6 +29,53 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-03-v3-5',
+    version: 'v3.5.0',
+    date: '3 de Dezembro de 2026',
+    title: 'Rotinas editadas como tarefas e objetivos com responsável',
+    type: 'feature',
+    badge: 'Melhoria',
+    summary: 'A rotina abre no mesmo painel das tarefas, com etiquetas, campos, objetivos, anexos e navegação pelas subtarefas. Objetivo com responsável só pode ser marcado por ele.',
+    features: [
+      {
+        name: 'Visões dentro da rotina',
+        description: 'Lista, Cronograma e Quadro das subtarefas.',
+        status: 'improved',
+        kind: 'improved',
+        area: 'Projetos',
+        before: 'A rotina não tinha outras visões.',
+        after: 'No cronograma dá para ligar o que trava o quê no próprio modelo.',
+      },
+      {
+        name: 'Projetos na tela inicial',
+        description: 'Tarefas por status, abrindo em pop-up.',
+        status: 'improved',
+        kind: 'improved',
+        area: 'Início',
+        before: 'Lista por prazo que levava para Projetos ao clicar.',
+        after: 'Colunas Não iniciado, Em andamento e Concluído; a tarefa abre em pop-up, com botão Ver no projeto.',
+      },
+      {
+        name: 'Rotina no painel de tarefa',
+        description: 'O modelo da rotina é editado como uma tarefa.',
+        status: 'improved',
+        kind: 'improved',
+        area: 'Projetos',
+        before: 'A rotina abria num formulário com poucas opções.',
+        after: 'Abre no painel da tarefa, com borda laranja, caminho Rotinas e navegação por subtarefas. Salva sozinho e vale para as próximas cópias.',
+      },
+      {
+        name: 'Objetivo com responsável',
+        description: 'Só o responsável marca o objetivo como feito.',
+        status: 'improved',
+        kind: 'improved',
+        area: 'Projetos',
+        before: 'Qualquer pessoa podia marcar.',
+        after: 'Com responsável, apenas ele marca; sem responsável, qualquer pessoa que edita a tarefa. A tarefa só conclui com todos marcados.',
+      },
+    ],
+  },
+  {
     id: 'deploy-2026-12-03-v3-4-1',
     version: 'v3.4.1',
     date: '3 de Dezembro de 2026',

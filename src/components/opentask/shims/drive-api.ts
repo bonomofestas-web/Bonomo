@@ -1,5 +1,6 @@
 // Chamadas à função /api/opentask-drive (Google Drive do OpenTask) com o token da sessão do F5.
 import { supabase } from '../../../lib/supabase';
+import { routineScope } from './routine-scope';
 
 const ENDPOINT = '/api/opentask-drive';
 const COOKIE = 'ot_at';
@@ -22,7 +23,7 @@ export async function driveApi<T>(action: string, opts: { method?: 'GET' | 'POST
   const q = new URLSearchParams({ action, ...(opts.query ?? {}) });
   const res = await fetch(`${ENDPOINT}?${q}`, {
     method: opts.method ?? (opts.body ? 'POST' : 'GET'),
-    headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...(opts.body ? { 'content-type': 'application/json' } : {}) },
+    headers: { ...(routineScope() ? { 'x-f5-routine': routineScope() as string } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}), ...(opts.body ? { 'content-type': 'application/json' } : {}) },
     body: opts.body ? JSON.stringify(opts.body) : undefined,
   });
   let data: T;

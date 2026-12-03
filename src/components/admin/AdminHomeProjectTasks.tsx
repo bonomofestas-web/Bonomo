@@ -1,6 +1,8 @@
 // Home > Meus afazeres > Marketing: tarefas do módulo Projetos atribuídas ao usuário (atrasadas, hoje, próximas, sem prazo).
-import React, { useMemo } from 'react';
-import { AlertCircle, CalendarClock, CalendarDays, Inbox, KanbanSquare, Loader2 } from 'lucide-react';
+import React, { Suspense, useMemo, useState } from 'react';
+
+const TaskPopup = React.lazy(() => import('../opentask/TaskPopup'));
+import { CheckCircle2, Circle, KanbanSquare, Loader2, PlayCircle } from 'lucide-react';
 import { projectTaskDueDate, projectTaskDueTime, type MyProjectTask } from '../../services/projectTaskService';
 
 interface Props {
@@ -19,26 +21,18 @@ const fmtDate = (iso: string) => {
 };
 
 export const AdminHomeProjectTasks: React.FC<Props> = ({ tasks, loading, todayStr, venueName, showVenue, onOpenTask, onOpenModule }) => {
-  const groups = useMemo(() => {
-    const overdue: MyProjectTask[] = [];
-    const today: MyProjectTask[] = [];
-    const upcoming: MyProjectTask[] = [];
-    const noDate: MyProjectTask[] = [];
-    for (const t of tasks) {
-      const d = projectTaskDueDate(t);
-      if (!d) noDate.push(t);
-      else if (d < todayStr) overdue.push(t);
-      else if (d === todayStr) today.push(t);
-      else upcoming.push(t);
-    }
-    const byDue = (a: MyProjectTask, b: MyProjectTask) => String(a.dueAt).localeCompare(String(b.dueAt));
-    return [
-      { id: 'overdue', label: 'Atrasadas', icon: <AlertCircle size={13} />, color: 'var(--adm-red, #EF4444)', items: overdue.sort(byDue) },
-      { id: 'today', label: 'Hoje', icon: <CalendarClock size={13} />, color: '#D97706', items: today.sort(byDue) },
-      { id: 'upcoming', label: 'Próximas', icon: <CalendarDays size={13} />, color: 'var(--adm-accent, #6366F1)', items: upcoming.sort(byDue).slice(0, 30) },
-      { id: 'nodate', label: 'Sem prazo', icon: <Inbox size={13} />, color: 'var(--adm-text-muted)', items: noDate.slice(0, 30) },
-    ].filter(g => g.items.length > 0);
-  }, [tasks, todayStr]);
+  const [openId, setOpenId] = useState<string | null>(null);
+  // por status (como em Projetos); dentro de cada coluna, o prazo mais próximo primeiro
+  const columns = useMemo(() => {
+    const byDue = (a: MyProjectTask, b: MyProjectTask) => String(a.dueAt ?? '9999').localeCompare(String(b.dueAt ?? '9999'));
+    return ([
+      { id: 'todo', label: 'Não iniciado', icon: <Circle size={13} />, color: 'var(--adm-text-muted)' },
+      { id: 'doing', label: 'Em andamento', icon: <PlayCircle size={13} />, color: 'var(--adm-accent, #6366F1)' },
+      { id: 'done', label: 'Concluído', icon: <CheckCircle2 size={13} />, color: '#10B981' },
+    ] as const).map(c => ({ ...c, items: tasks.filter(t => t.statusCategory === c.id).sort(byDue).slice(0, 50) }));
+  }, [tasks]);
+  // mesmas unidades para o painel (nomes)
+  const venues = useMemo(() => Array.from(new Set(tasks.map(t => t.venueId).filter(Boolean) as string[])).map(id => ({ id, name: venueName(id) })), [tasks, venueName]);
 
   return (
     <div style={{
@@ -70,50 +64,48 @@ export const AdminHomeProjectTasks: React.FC<Props> = ({ tasks, loading, todaySt
         </button>
       </div>
 
-      <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
-        {groups.length === 0 && !loading && (
-          <div style={{ padding: '32px 12px', textAlign: 'center', color: 'var(--adm-text-muted)', fontSize: '0.85rem' }}>
-            Nenhuma tarefa de Projetos atribuída a você.
-          </div>
-        )}
-        {groups.map(g => (
-          <div key={g.id}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em', color: g.color, marginBottom: 6 }}>
-              {g.icon} {g.label} ({g.items.length})
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              {g.items.map(t => {
+      {tasks.length === 0 && !loading ? (
+        <div style={{ padding: '32px 12px', textAlign: 'center', color: 'var(--adm-text-muted)', fontSize: '0.85rem' }}>
+          Nenhuma tarefa de Projetos atribuída a você.
+        </div>
+      ) : (
+        <div style={{ flex: 1, minHeight: 0, overflow: 'auto', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 12, alignItems: 'start' }}>
+          {columns.map(col => (
+            <div key={col.id} style={{ background: 'var(--adm-bg-input)', borderRadius: 14, padding: 10, display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.72rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em', color: col.color }}>
+                {col.icon} {col.label} ({col.items.length})
+              </div>
+              {col.items.length === 0 && <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)', padding: '6px 2px' }}>Nada aqui.</div>}
+              {col.items.map(t => {
                 const d = projectTaskDueDate(t);
                 const time = projectTaskDueTime(t);
+                const late = !!d && d < todayStr && t.statusCategory !== 'done';
                 return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => onOpenTask(t.id)}
-                    style={{
-                      display: 'flex', alignItems: 'center', gap: 10, width: '100%', textAlign: 'left',
-                      padding: '9px 12px', borderRadius: 12, border: '1px solid var(--adm-border)',
-                      background: 'var(--adm-bg-input)', cursor: 'pointer',
-                    }}
-                  >
-                    <span style={{ flex: 1, minWidth: 0 }}>
-                      <span style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: 'var(--adm-text-title)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.title}</span>
-                      <span style={{ display: 'block', fontSize: '0.72rem', color: 'var(--adm-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {showVenue ? `${venueName(t.venueId)} · ` : ''}{t.spaceName} / {t.listName}
-                      </span>
+                  <button key={t.id} type="button" onClick={() => setOpenId(t.id)}
+                    style={{ display: 'flex', flexDirection: 'column', gap: 6, width: '100%', textAlign: 'left', padding: '10px 12px', borderRadius: 12, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-card)', cursor: 'pointer' }}>
+                    <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--adm-text-title)', lineHeight: 1.35 }}>{t.title}</span>
+                    <span style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {showVenue ? `${venueName(t.venueId)} · ` : ''}{t.spaceName} / {t.listName}
                     </span>
-                    {d && (
-                      <span style={{ fontSize: '0.72rem', fontWeight: 600, color: g.color, flexShrink: 0 }}>
-                        {d === todayStr ? (time ?? 'Hoje') : `${fmtDate(d)}${time ? ` ${time}` : ''}`}
+                    <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, fontSize: '0.7rem', fontWeight: 700 }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--adm-text-muted)' }}>
+                        <span style={{ width: 7, height: 7, borderRadius: 99, background: t.statusColor }} />{t.statusName}
                       </span>
-                    )}
+                      {d && <span style={{ color: late ? 'var(--adm-red, #EF4444)' : d === todayStr ? '#D97706' : 'var(--adm-text-muted)' }}>{late ? 'Atrasada · ' : ''}{d === todayStr ? (time ?? 'Hoje') : fmtDate(d)}</span>}
+                    </span>
                   </button>
                 );
               })}
             </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
+
+      {openId && (
+        <Suspense fallback={null}>
+          <TaskPopup taskId={openId} venues={venues} onClose={() => setOpenId(null)} onGoToProject={id => { setOpenId(null); onOpenTask(id); }} />
+        </Suspense>
+      )}
     </div>
   );
 };

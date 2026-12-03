@@ -179,8 +179,8 @@ function verifySigned(signed: string): string | null {
 
 /* ───────────── Supabase ───────────── */
 const service = (): SupabaseClient => createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
-const asUser = (token: string): SupabaseClient =>
-  createClient(SUPABASE_URL, ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false }, global: { headers: { Authorization: `Bearer ${token}` } } });
+const asUser = (token: string, routine = ''): SupabaseClient =>
+  createClient(SUPABASE_URL, ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false }, global: { headers: { Authorization: `Bearer ${token}`, ...(UUID_RE.test(routine) ? { 'x-f5-routine': routine } : {}) } } });
 
 type Session = { token: string; db: SupabaseClient; me: string; role: string | null; ws: string | null };
 
@@ -198,7 +198,8 @@ async function session(req: VercelRequest): Promise<Session | null> {
   const header = String(req.headers.authorization || '');
   const token = header.startsWith('Bearer ') ? header.slice(7).trim() : cookieOf(req, AUTH_COOKIE) || '';
   if (!token) return null;
-  const db = asUser(token);
+  // anexos no modelo de uma rotina: o banco só mostra a tarefa escondida com este cabeçalho (a RLS segue valendo)
+  const db = asUser(token, String(req.headers['x-f5-routine'] || ''));
   const [{ data: me }, { data: role }, { data: ws }] = await Promise.all([db.rpc('ot_uid'), db.rpc('ot_my_role'), db.rpc('ot_my_workspace_id')]);
   if (!me) return null;
   return { token, db, me: String(me), role: role ? String(role) : null, ws: ws ? String(ws) : null };
@@ -435,7 +436,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const s = await session(req);
       if (!s) return send(res, 401, { error: 'Não autenticado' });
       // RLS: o anexo só aparece se a tarefa estiver numa unidade visível para o usuário
-      const { data: a } = await s.db.from('ot_attachments').select('workspace_id, task_id, connection_id, kind, provider, name, mime, external_id, storage_path').eq('id', id).maybeSingle();
+      const cols = 'workspace_id, task_id, connection_id, kind, provider, name, mime, external_id, storage_path';
+      let { data: a } = await s.db.from('ot_attachments').select(cols).eq('id', id).maybeSingle();
+      if (!a) {
+        // imagem colocada no modelo de uma rotina (e reaproveitada nas cópias): o modelo é escondido, então
+        // repetimos a consulta COMO O USUÁRIO liberando só aquela rotina (conta e unidade continuam valendo na RLS)
+        const { data: row } = await service().from('ot_attachments').select('task:ot_tasks(routine_id, is_template)').eq('id', id).maybeSingle();
+        const task = (Array.isArray(row?.task) ? row?.task[0] : row?.task) as { routine_id: string | null; is_template: boolean } | undefined;
+        if (task?.is_template && task.routine_id) ({ data: a } = await asUser(s.token, task.routine_id).from('ot_attachments').select(cols).eq('id', id).maybeSingle());
+      }
       // Armazenamento F5 (R2 ou Supabase): redireciona para um link assinado de 1 hora (o arquivo nunca fica público)
       if (a && a.kind === 'file' && (a.provider === 'r2' || a.provider === 'supabase') && a.storage_path) {
         const url = await localSignedGet(String(a.provider), String(a.storage_path), String(a.name), str(req.query.download) === '1');

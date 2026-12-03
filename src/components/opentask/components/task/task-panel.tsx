@@ -55,6 +55,9 @@ import { AttachmentViewer, type PinDraft } from "./attachment-viewer";
 import { CommentComposer } from "./comment-composer";
 import { Feed } from "./feed";
 
+/** Edição do modelo de uma rotina: mesmo painel, sem atividade/comentários, caminho "Rotinas / …" e borda laranja. */
+export type RoutinePanel = { rootId: string; toolbar: React.ReactNode };
+
 type Change = RealtimePostgresChangesPayload<Record<string, unknown>>;
 
 type PanelMode = "side" | "center" | "full";
@@ -152,7 +155,11 @@ export function TaskPanel({
   onClose,
   onOpenTask,
   coversEnabled,
+  routine,
+  headerExtra,
 }: {
+  headerExtra?: React.ReactNode;
+  routine?: RoutinePanel;
   taskId: string;
   workspaceId: string;
   currentUserId: string;
@@ -167,7 +174,7 @@ export function TaskPanel({
   const store = useTasksStore();
   const [prefs, setPrefs] = usePersistedState<PanelPrefs>(PANEL_KEY, PANEL_PREFS);
   const task = store.tasks.find((t) => t.id === taskId);
-  const Shell = prefs.mode === "side" ? SideShell : prefs.mode === "full" ? FullShell : CenterShell;
+  const Shell = routine ? CenterShell : prefs.mode === "side" ? SideShell : prefs.mode === "full" ? FullShell : CenterShell;
 
   return (
     <Shell onClose={onClose} title={task?.title ?? "Tarefa"}>
@@ -177,6 +184,8 @@ export function TaskPanel({
           mode={prefs.mode}
           onChangeMode={(m) => setPrefs({ mode: m })}
           coversEnabled={coversEnabled}
+          routine={routine}
+          headerExtra={headerExtra}
           task={task}
           workspaceId={workspaceId}
           currentUserId={currentUserId}
@@ -234,7 +243,11 @@ function PanelContent({
   mode,
   onChangeMode,
   coversEnabled = false,
+  routine,
+  headerExtra,
 }: {
+  headerExtra?: React.ReactNode;
+  routine?: RoutinePanel;
   coversEnabled?: boolean;
   mode: PanelMode;
   onChangeMode: (m: PanelMode) => void;
@@ -262,7 +275,7 @@ function PanelContent({
   const [prefs, setPrefs] = usePersistedState<PanelPrefs>(PANEL_KEY, PANEL_PREFS);
   // campos extras fixados (aparecem mesmo com o bloco fechado), por lista
   const [pinState, setPinState] = usePersistedState<{ ids: string[] }>(`opentask:extras-pinned:${task.listId}`, PINNED_DEFAULT);
-  const sideOpen = prefs.sideOpen !== false;
+  const sideOpen = !routine && prefs.sideOpen !== false;
   const detailsOpen = prefs.detailsOpen === true;
   const setDetailsOpen = (v: boolean) => setPrefs({ detailsOpen: v });
   // modo foco: a descrição ocupa a tela inteira, como uma folha de documento
@@ -397,7 +410,7 @@ function PanelContent({
   const setCover = (url: string | null) => store.update(task.id, { coverUrl: url });
 
   // campos extras: estimativa, repetição, campos personalizados da lista e vínculos recebidos
-  const extraItems: Array<{ key: string; label: string; icon: React.ReactNode; node: React.ReactNode }> = [
+  const allExtraItems: Array<{ key: string; label: string; icon: React.ReactNode; node: React.ReactNode; hidden?: boolean }> = [
     {
       key: "estimate",
       label: "Tempo estimado",
@@ -426,6 +439,7 @@ function PanelContent({
     },
     {
       key: "recurrence",
+      hidden: !!routine,
       label: "Repetir",
       icon: <Repeat size={13} />,
       node: <RoutineControl task={task} workspaceId={workspaceId} editable={editable} />,
@@ -479,6 +493,7 @@ function PanelContent({
       ),
     })),
   ];
+  const extraItems = allExtraItems.filter((x) => !x.hidden);
   const pinnedIds = pinState.ids;
   const togglePin = (key: string) => setPinState({ ids: pinnedIds.includes(key) ? pinnedIds.filter((k) => k !== key) : [...pinnedIds, key] });
 
@@ -726,11 +741,28 @@ function PanelContent({
   const activity: ActivityItem[] = detail?.activity ?? [];
 
   return (
-    <div className="flex h-full min-h-0">
+    <div className="flex h-full min-h-0" style={routine ? { border: "3px solid #F97316", borderRadius: 16 } : undefined}>
       {/* ───────── Esquerda: propriedades ───────── */}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center gap-2 border-b border-line px-6 py-3">
           <div className="min-w-0 flex-1 text-xs text-ink-3">
+            {routine ? (
+              <>
+                <span className="mr-2 rounded px-1.5 py-0.5 text-[11px] font-extrabold text-white" style={{ background: "#F97316" }}>Editando rotina</span>
+                <button type="button" onClick={onClose} className="hover:underline">Rotinas</button>
+                {(() => {
+                  const chain: Task[] = [];
+                  for (let t: Task | undefined = task; t; t = t.id === routine.rootId ? undefined : store.tasks.find((x) => x.id === t!.parentId)) chain.unshift(t);
+                  return chain.map((t, i) => (
+                    <span key={t.id}>
+                      {" / "}
+                      {i === chain.length - 1 ? <span className="text-ink-2">{t.title}</span> : <button type="button" onClick={() => onOpenTask(t.id)} className="text-accent hover:underline">{t.title}</button>}
+                    </span>
+                  ));
+                })()}
+              </>
+            ) : (
+              <>
             <span>{store.list.spaceName}</span>
             {store.list.folderName && (
               <>
@@ -746,6 +778,8 @@ function PanelContent({
                 <button type="button" onClick={() => onOpenTask(parent.id)} className="text-accent hover:underline">
                   {parent.title}
                 </button>
+              </>
+            )}
               </>
             )}
           </div>
@@ -771,18 +805,23 @@ function PanelContent({
               </IconButton>
             }
           />
+          {headerExtra}
+          {!routine && (
+            <>
           <IconButton label={sideOpen ? "Esconder atividade e comentários" : "Mostrar atividade e comentários"} onClick={() => setPrefs({ sideOpen: !sideOpen })}>
             {sideOpen ? <PanelRightClose size={15} /> : <MessageSquare size={15} />}
           </IconButton>
           <Button size="sm" variant="ghost" leftIcon={<Link2 size={13} />} onClick={copyLink}>
             Copiar link
           </Button>
+            </>
+          )}
           {editable && (
             <Menu
               items={[
-                { id: "move", label: "Mover para lista…", icon: <FolderInput size={14} />, onSelect: () => store.requestMove([task.id]) },
-                { id: "dup", label: "Duplicar tarefa", icon: <Copy size={14} />, onSelect: () => void store.duplicate(task.id).then((nid) => nid && onOpenTask(nid)) },
-                ...(canDeleteTasks ? [{ id: "del", label: "Arquivar tarefa", icon: <Archive size={14} />, onSelect: () => setConfirmDelete(true) }] : []),
+                ...(routine ? [] : [{ id: "move", label: "Mover para lista…", icon: <FolderInput size={14} />, onSelect: () => store.requestMove([task.id]) }]),
+                ...(routine?.rootId === task.id ? [] : [{ id: "dup", label: "Duplicar tarefa", icon: <Copy size={14} />, onSelect: () => void store.duplicate(task.id).then((nid) => nid && onOpenTask(nid)) }]),
+                ...(canDeleteTasks && routine?.rootId !== task.id ? [{ id: "del", label: "Arquivar tarefa", icon: <Archive size={14} />, onSelect: () => setConfirmDelete(true) }] : []),
               ]}
               trigger={
                 <IconButton label="Mais ações">
@@ -796,6 +835,7 @@ function PanelContent({
           </IconButton>
         </header>
 
+        {routine && routine.toolbar}
         <div className="min-h-0 flex-1 space-y-7 overflow-y-auto px-6 py-5">
           {/* título + status */}
           <div className="flex items-start gap-3">
@@ -1052,6 +1092,7 @@ function PanelContent({
             <ObjectivesSection
               workspaceId={workspaceId}
               taskId={task.id}
+              currentUserId={currentUserId}
               objectives={detail.objectives}
               people={store.people}
               editable={editable}
@@ -1285,7 +1326,7 @@ function PanelContent({
       </div>
 
       {/* ───────── Direita: atividade e comentários ───────── */}
-      {!sideOpen && (
+      {!sideOpen && !routine && (
         <button
           type="button"
           onClick={() => setPrefs({ sideOpen: true })}
@@ -1298,7 +1339,7 @@ function PanelContent({
           {comments.filter((c) => c.needsAction && !c.resolvedAt).length > 0 && <span className="size-2 rounded-full bg-warning" title="Comentários pendentes" />}
         </button>
       )}
-      <aside className={cn("w-[360px] shrink-0 flex-col border-l border-line bg-surface-2/50", sideOpen ? "flex" : "hidden")} aria-label="Atividade e comentários">
+      <aside className={cn("w-[360px] shrink-0 flex-col border-l border-line bg-surface-2/50", sideOpen ? "flex" : "hidden")} aria-label="Atividade e comentários" data-routine={routine ? "" : undefined}>
         <div role="tablist" aria-label="Seções laterais" className="flex items-center gap-0.5 border-b border-line px-2 pt-1.5">
           {(
             [

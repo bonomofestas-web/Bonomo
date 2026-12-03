@@ -76,6 +76,13 @@ export async function deleteRoutineAction(routineId: string): Promise<Result> {
   return { ok: true };
 }
 
+/** Atualiza o resumo da rotina (nome, contagens) a partir do modelo editado. */
+export async function syncRoutineAction(routineId: string): Promise<void> {
+  if (!id.safeParse(routineId).success) return;
+  const supabase = await createClient();
+  await supabase.rpc("ot_routine_sync", { p_routine: routineId });
+}
+
 /** Refaz o modelo a partir da tarefa de origem (como ela está agora). */
 export async function refreshRoutineAction(routineId: string): Promise<Result> {
   if (!id.safeParse(routineId).success) return fail("Rotina inválida.");
