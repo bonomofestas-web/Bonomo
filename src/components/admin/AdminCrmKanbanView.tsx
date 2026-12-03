@@ -1,3 +1,4 @@
+import { isRealReferralLead } from '../../utils/leadUtils';
 import { useFunnelViews, applyFunnelView } from './funnelViews/useFunnelViews';
 import { AgentCardBanner, AgentBulkActions, AgentFunnelFilter, BOT_COLOR, BOT_TINT, type AgentFilterValue } from './aiAgents/AgentStatus';
 import { useAgentSnapshot } from './aiAgents/agentStore';
@@ -540,7 +541,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     }
 
     // Se for de Indicação
-    if (lead.source === 'indicacao' || (lead.debutanteName && lead.debutanteName !== 'Indicação Externa' && lead.debutanteName !== 'WhatsApp Direto')) {
+    if (isRealReferralLead(lead)) {
       return (
         <span
           title={`Indicada por: ${lead.debutanteName}`}
@@ -4237,7 +4238,7 @@ return (
                                   border: 'rgba(16, 185, 129, 0.22)',
                                   title: 'Origem: WhatsApp Comercial',
                                 });
-                              } else if (lead.source === 'indicacao' || (lead.debutanteName && lead.debutanteName !== 'Indicação Externa' && lead.debutanteName !== 'WhatsApp Direto')) {
+                              } else if (isRealReferralLead(lead)) {
                                 chips.push({
                                   id: 'source_ind',
                                   label: 'Indicação',

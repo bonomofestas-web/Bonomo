@@ -1,3 +1,4 @@
+import { UnitBadge } from "../../components/unit-badge";
 import { AsyncRender } from "../../shims/async-render";
 import { notFound } from "../../shims/next-navigation";
 import { Suspense } from "react";
@@ -27,6 +28,7 @@ async function Content({ params }: Props) {
     <div className="flex h-full flex-col">
       {/* F5: cabeçalho numa linha só (caminho + nome), para sobrar espaço para as tarefas */}
       <header className="flex min-w-0 items-center gap-3 border-b border-line bg-surface px-6 py-2.5">
+        <UnitBadge spaceId={list.spaceId} />
         <p className="min-w-0 truncate text-xs text-ink-3">{[space?.name, folder?.name].filter(Boolean).join(" / ")}{(space?.name || folder?.name) ? " /" : ""}</p>
         <h1 className="min-w-0 truncate text-[1.05rem] font-extrabold tracking-[-0.02em]">{list.name}</h1>
         {list.kind !== "normal" && <Badge tone="accent">{KIND_LABEL[list.kind]}</Badge>}

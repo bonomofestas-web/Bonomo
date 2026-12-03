@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { AsyncRender } from "../../shims/async-render";
-import { canEdit } from "../../lib/roles";
+import { canEdit, canManage } from "../../lib/roles";
 import { requireWorkspace } from "../../lib/workspace";
 import { Skeleton } from "../../ux-repositorio/display";
 import { RoutinesView } from "./routines-view";
@@ -10,7 +10,7 @@ type Props = { params: Promise<{ workspaceId: string }> };
 async function Content({ params }: Props) {
   const { workspaceId } = await params;
   const ws = await requireWorkspace(workspaceId);
-  return <RoutinesView workspaceId={workspaceId} canEdit={canEdit(ws.role)} />;
+  return <RoutinesView workspaceId={workspaceId} canEdit={canEdit(ws.role)} canManage={canManage(ws.role)} />;
 }
 
 export default function RoutinesPage({ params }: Props) {

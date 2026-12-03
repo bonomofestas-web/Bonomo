@@ -8,6 +8,7 @@ import { Button } from "../../ux-repositorio/button";
 import { EmptyState } from "../../ux-repositorio/display";
 import { ConfirmDialog } from "../../ux-repositorio/modal";
 import { useToast } from "../../ux-repositorio/toast";
+import { driveApi } from "../../shims/drive-api";
 import { deleteArchivedTaskAction, deleteNodeAction, restoreNodeAction, restoreTaskAction } from "../structure-actions";
 
 export function ArchiveView({ workspaceId, items, canDelete }: { workspaceId: string; items: ArchivedItem[]; canDelete: boolean }) {
@@ -66,6 +67,8 @@ export function ArchiveView({ workspaceId, items, canDelete }: { workspaceId: st
           toDelete &&
           start(async () => {
             const r = toDelete.node === "task" ? await deleteArchivedTaskAction(workspaceId, toDelete.id) : await deleteNodeAction(workspaceId, toDelete.node, toDelete.id);
+            // excluído de vez: apaga também as mídias do armazenamento
+            if (r.ok) void driveApi("purge-files", { body: { ws: workspaceId } });
             toast.show(r.ok ? { title: "Excluído definitivamente", tone: "success" } : { title: r.error, tone: "error" });
             if (r.ok) router.refresh();
           })

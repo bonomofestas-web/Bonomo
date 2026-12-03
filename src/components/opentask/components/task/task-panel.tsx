@@ -38,6 +38,7 @@ import { AttachmentsSection } from "./attachments-section";
 import { FieldManagerDialog } from "./field-manager";
 import { ObjectivesSection } from "./objectives-section";
 import { RichEditor, type EditorActions } from "./rich-editor";
+import { UnitBadge } from "../unit-badge";
 import { importDriveLink, uploadToTask } from "../../lib/upload";
 import { embedThumb, toEmbed } from "../../lib/embed-url";
 import { FREQUENCY_LABEL, type Routine, type RoutineFrequency } from "../../lib/routines";
@@ -745,6 +746,7 @@ function PanelContent({
       {/* ───────── Esquerda: propriedades ───────── */}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center gap-2 border-b border-line px-6 py-3">
+          <UnitBadge spaceId={store.list.spaceId} />
           <div className="min-w-0 flex-1 text-xs text-ink-3">
             {routine ? (
               <>

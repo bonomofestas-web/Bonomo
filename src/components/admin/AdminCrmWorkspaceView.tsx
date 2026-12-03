@@ -1,3 +1,4 @@
+import { useAgentSnapshot } from './aiAgents/agentStore';
 import { DateField } from '../ui';
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
@@ -46,6 +47,7 @@ export const AdminCrmWorkspaceView: React.FC<AdminCrmWorkspaceViewProps> = ({
   isMiddleInitiallyOpen = true,
   searchQuery = '',
 }) => {
+  const { agents: aiAgents } = useAgentSnapshot();
   const { 
     leads, venues, collaborators, currentUser, activeVenueId,
     updateLeadStage, closeLeadSaleWithValue, addLeadNote,
@@ -732,7 +734,8 @@ export const AdminCrmWorkspaceView: React.FC<AdminCrmWorkspaceViewProps> = ({
                   ) : (
                     leadActivities.map((act) => {
                       const collabMatch = act.authorId ? collaborators.find(c => c.id === act.authorId) : undefined;
-                      const avatar = act.authorAvatarUrl || collabMatch?.avatarUrl;
+                      // agente de IA não está na lista de colaboradores: foto atual vem da área de agentes
+                      const avatar = aiAgents.find(a => a.id === act.authorId)?.avatarUrl || act.authorAvatarUrl || collabMatch?.avatarUrl;
                       const authorName = act.authorName || collabMatch?.name || 'Equipe Comercial';
 
                       return (

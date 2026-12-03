@@ -1,6 +1,6 @@
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { AlertTriangle, Building2, CalendarClock, CheckSquare, ExternalLink, FolderTree, ListTree, Pause, Play, RefreshCw, Repeat, Target, Trash2, X } from "lucide-react";
+import { AlertTriangle, Building2, CalendarClock, CalendarPlus, CheckSquare, Copy, ExternalLink, FolderTree, ListTree, Pause, Play, RefreshCw, Repeat, Target, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import Link from "../../shims/next-link";
 import { FREQUENCY_LABEL, FREQUENCY_SHORT, type Routine, type RoutineFrequency } from "../../lib/routines";
@@ -23,20 +23,32 @@ import { useOtVenues } from "../../lib/venue-context";
 import { requireUser } from "../../lib/auth";
 import { setRoutineScope } from "../../shims/routine-scope";
 import { TaskPanel } from "../../components/task/task-panel";
+import { UnitBadge } from "../../components/unit-badge";
 import { TasksStoreProvider } from "../../components/views/tasks-store";
-import { deleteRoutineAction, listRoutinesAction, refreshRoutineAction, syncRoutineAction, updateRoutineAction } from "./routines-actions";
+import { deleteRoutineAction, duplicateRoutineAction, listDestinationsAction, listRoutinesAction, runRoutineNowAction, refreshRoutineAction, syncRoutineAction, updateRoutineAction } from "./routines-actions";
 
 const fmt = (iso: string | null) => (iso ? format(new Date(iso), "EEE, d 'de' MMM yyyy", { locale: ptBR }) : "—");
 const ORANGE = "#F97316";
 const FREQ_OPTIONS = (Object.keys(FREQUENCY_LABEL) as RoutineFrequency[]).map((f) => ({ value: f, label: FREQUENCY_LABEL[f] }));
 
 /** Lista de rotinas: nome, frequência, local, duração e próxima criação; pausar, editar o modelo e excluir. */
-export function RoutinesView({ workspaceId, canEdit }: { workspaceId: string; canEdit: boolean }) {
+export function RoutinesView({ workspaceId, canEdit, canManage }: { workspaceId: string; canEdit: boolean; canManage: boolean }) {
   const toast = useToast();
   const [items, setItems] = useState<Routine[] | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [removing, setRemoving] = useState<Routine | null>(null);
   const { venues } = useOtVenues();
+  const [duplicating, setDuplicating] = useState<Routine | null>(null);
+  const [running, setRunning] = useState<string | null>(null);
+
+  async function runNow(r: Routine) {
+    setRunning(r.id);
+    const res = await runRoutineNowAction(r.id);
+    setRunning(null);
+    if (!res.ok) return void toast.show({ title: res.error, tone: "error" });
+    toast.show({ title: "Tarefa do período criada", description: `Está na lista ${r.location}.`, tone: "success" });
+    void load();
+  }
   const [people, setPeople] = useState<Person[]>([]);
   useEffect(() => {
     void getWorkspacePeople(workspaceId).then(setPeople, () => setPeople([]));
@@ -137,6 +149,14 @@ export function RoutinesView({ workspaceId, canEdit }: { workspaceId: string; ca
                       <IconButton label={r.paused ? "Retomar" : "Pausar"} onClick={() => void togglePause(r)}>
                         {r.paused ? <Play size={15} /> : <Pause size={15} />}
                       </IconButton>
+                      <IconButton label="Criar agora a tarefa do período atual" disabled={running === r.id} onClick={() => void runNow(r)}>
+                        <CalendarPlus size={15} />
+                      </IconButton>
+                      {canManage && (
+                        <IconButton label="Duplicar para outra unidade" onClick={() => setDuplicating(r)}>
+                          <Copy size={15} />
+                        </IconButton>
+                      )}
                       <IconButton label="Excluir rotina" onClick={() => setRemoving(r)}>
                         <Trash2 size={15} />
                       </IconButton>
@@ -162,6 +182,18 @@ export function RoutinesView({ workspaceId, canEdit }: { workspaceId: string; ca
         />
       )}
 
+      {duplicating && (
+        <DuplicateDialog
+          routine={duplicating}
+          venues={venues}
+          onClose={() => setDuplicating(null)}
+          onDone={() => {
+            setDuplicating(null);
+            void load();
+          }}
+        />
+      )}
+
       <ConfirmDialog
         open={!!removing}
         onClose={() => setRemoving(null)}
@@ -179,6 +211,60 @@ export function RoutinesView({ workspaceId, canEdit }: { workspaceId: string; ca
         }}
       />
     </div>
+  );
+}
+
+function DuplicateDialog({ routine, venues, onClose, onDone }: { routine: Routine; venues: Array<{ id: string; name: string }>; onClose: () => void; onDone: () => void }) {
+  const toast = useToast();
+  const [lists, setLists] = useState<Array<{ id: string; label: string; venueId: string }>>([]);
+  const [venueId, setVenueId] = useState("");
+  const [listId, setListId] = useState("");
+  const [keep, setKeep] = useState(true);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    void listDestinationsAction().then((r) => (r.ok ? setLists(r.lists) : toast.show({ title: r.error, tone: "error" })));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const options = lists.filter((l) => l.venueId === venueId && l.id !== routine.listId);
+  return (
+    <Modal open onClose={onClose} size="md" title="Duplicar rotina" description={`Cria uma rotina nova a partir de "${routine.title}".`}>
+      <div className="space-y-3 pb-2">
+        <div className="space-y-1">
+          <span className="text-xs font-semibold text-ink-3">Unidade de destino</span>
+          <Select value={venueId || null} placeholder="Escolha a unidade" onChange={(v) => { setVenueId(v ?? ""); setListId(""); }} options={venues.map((v) => ({ value: v.id, label: v.name }))} ariaLabel="Unidade de destino" />
+        </div>
+        <div className="space-y-1">
+          <span className="text-xs font-semibold text-ink-3">Lista onde as tarefas serão criadas</span>
+          <Select value={listId || null} disabled={!venueId} placeholder={venueId && options.length === 0 ? "Esta unidade não tem lista: crie uma em Projetos" : "Escolha a lista"} onChange={(v) => setListId(v ?? "")} options={options.map((l) => ({ value: l.id, label: l.label }))} ariaLabel="Lista de destino" />
+        </div>
+        <label className="flex items-center justify-between gap-3 rounded-ui border border-line px-3 py-2 text-sm">
+          <span>
+            Manter os responsáveis
+            <span className="block text-xs text-ink-3">Desligue se a equipe da outra unidade for diferente.</span>
+          </span>
+          <Switch checked={keep} onChange={setKeep} label="Manter os responsáveis" />
+        </label>
+        <p className="text-xs text-ink-3">Etiquetas são recriadas na lista de destino. Campos personalizados só vão se a lista tiver um campo com o mesmo nome e tipo.</p>
+        <div className="flex justify-end gap-2 pt-1">
+          <Button variant="ghost" onClick={onClose}>Cancelar</Button>
+          <Button
+            variant="primary"
+            loading={busy}
+            disabled={!listId}
+            onClick={async () => {
+              setBusy(true);
+              const r = await duplicateRoutineAction(routine.id, listId, keep);
+              setBusy(false);
+              if (!r.ok) return void toast.show({ title: r.error, tone: "error" });
+              toast.show({ title: "Rotina duplicada", tone: "success" });
+              onDone();
+            }}
+          >
+            Duplicar
+          </Button>
+        </div>
+      </div>
+    </Modal>
   );
 }
 
@@ -321,6 +407,7 @@ function RoutineTaskModal({ routine, workspaceId, canEdit, onClose }: { routine:
           <div className="flex h-full min-h-0 flex-col" style={{ border: "3px solid #F97316", borderRadius: 16 }}>
             <header className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-2.5">
               <span className="rounded px-1.5 py-0.5 text-[11px] font-extrabold text-white" style={{ background: "#F97316" }}>Editando rotina</span>
+              <UnitBadge spaceId={data.list.list.spaceId} />
               <p className="min-w-0 flex-1 truncate text-xs text-ink-3">Rotinas / <span className="text-ink-2">{cfg.title}</span></p>
               {viewTabs}
               <IconButton label="Fechar" onClick={close}>

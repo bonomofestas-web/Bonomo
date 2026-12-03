@@ -1,3 +1,4 @@
+import { isRealReferralLead } from '../../utils/leadUtils';
 import { DateField, Select, Checkbox } from '../ui';
 import { AgentResponsibleField } from './aiAgents/AgentStatus';
 import { getAppointmentTheme } from '../../utils/appointmentTheme';
@@ -2408,7 +2409,8 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
             })()}
 
             {/* Botão de Validar Indicação para Leads de Debutante */}
-            {Boolean(lead.debutanteId || lead.source === 'indicacao' || (lead.debutanteName && lead.debutanteName !== 'Indicação Externa' && lead.debutanteName !== 'WhatsApp Direto')) && (
+            {/* só para indicação de verdade: o nome do(a) aniversariante do próprio lead não conta */}
+            {isRealReferralLead(lead) && (
               lead.isValidated ? (
                 <div
                   title="Indicação validada (+1 ponto creditado à debutante)"

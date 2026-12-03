@@ -134,3 +134,8 @@ export const buildHandoverActivity = (
 };
 
 
+
+/** Lead que veio de indicação de verdade (formulário/app da debutante). O nome do(a) aniversariante do
+ *  próprio lead (preenchido pela equipe ou pelo agente de IA) NÃO conta como indicação. */
+export const isRealReferralLead = (lead: { source?: string | null; sourceName?: string | null; debutanteId?: string | null; isValidated?: boolean | null }): boolean =>
+  Boolean((lead.debutanteId && lead.debutanteId !== 'none') || lead.source === 'indicacao' || lead.sourceName === 'indicacao' || lead.isValidated);

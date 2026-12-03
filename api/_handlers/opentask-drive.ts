@@ -849,6 +849,35 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return send(res, 200, { ok: true });
     }
 
+    /* ── Limpeza: apaga do armazenamento os arquivos de anexos excluídos definitivamente (fila ot_file_trash) ── */
+    if (action === 'purge-files' && req.method === 'POST') {
+      const db = service();
+      const { data: items } = await db.from('ot_file_trash').select('id, provider, storage_path, external_id, connection_id').eq('workspace_id', ws).order('created_at').limit(100);
+      let removed = 0;
+      for (const it of items || []) {
+        try {
+          // outro anexo ainda aponta para o mesmo arquivo (tarefa duplicada): o arquivo fica
+          let q = db.from('ot_attachments').select('id', { count: 'exact', head: true }).eq('workspace_id', ws);
+          q = it.provider === 'google-drive' ? q.eq('external_id', String(it.external_id)) : q.eq('storage_path', String(it.storage_path));
+          const { count, error } = await q;
+          if (error) continue;
+          if (!count) {
+            if (it.provider === 'google-drive' && it.external_id && it.connection_id) {
+              await withDrive(String(it.connection_id), (token) => deleteDriveFile(token, String(it.external_id)));
+              removed++;
+            } else if ((it.provider === 'r2' || it.provider === 'supabase') && KEY_RE.test(String(it.storage_path))) {
+              await localDelete(String(it.provider), String(it.storage_path));
+              removed++;
+            }
+          }
+          await db.from('ot_file_trash').delete().eq('id', it.id);
+        } catch (e) {
+          console.error('[opentask-drive] limpeza falhou, tenta depois:', e instanceof Error ? e.message : e);
+        }
+      }
+      return send(res, 200, { ok: true, removed });
+    }
+
     return send(res, 404, { error: 'Ação desconhecida.' });
   } catch (err) {
     console.error('[api/opentask-drive]', err);

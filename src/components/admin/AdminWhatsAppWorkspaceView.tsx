@@ -10977,8 +10977,11 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       act.title?.toLowerCase().includes('reagendado')
                     );
 
+                    // registro feito por um agente de IA (nota, etapa alterada...): é dele, não do sistema
+                    const isAgentNote = (act as any).metadata?.via === 'ai_agent';
+
                     // Identifica se é ação automática do sistema/auditoria
-                    const isAutomaticNote = !isTaskOrFollowUpNote && (
+                    const isAutomaticNote = !isTaskOrFollowUpNote && !isAgentNote && (
                       act.type !== 'note' ||
                       (Boolean(act.title) && act.title !== 'Nota Interna' && act.title !== 'Observação registrada') ||
                       Boolean((act as any).isAutomatic)
@@ -11003,13 +11006,17 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     // Foto do autor
                     const authorAvatar = isMine
                       ? (currentUser?.avatarUrl || act.authorAvatarUrl)
-                      : act.authorAvatarUrl;
+                      : isAgentNote
+                        ? aiAgents.find(a => a.id === act.authorId)?.avatarUrl || act.authorAvatarUrl
+                        : act.authorAvatarUrl;
 
                     // Texto limpo sem redundância do nome
                     const cleanText = cleanActionText(act.text, act.authorName || currentUser?.name, act.title);
 
                     // Título da nota
-                    const titleLabel = isTaskOrFollowUpNote
+                    const titleLabel = isAgentNote
+                      ? `${authorDisplayName} (${act.type === 'note' ? 'Nota do agente de IA' : 'Ação do agente de IA'})`
+                      : isTaskOrFollowUpNote
                       ? `${authorDisplayName} (Resumo Follow-up)`
                       : isAutomaticNote
                         ? `${authorDisplayName} (Nota Automática do Sistema)`
@@ -11149,19 +11156,25 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     // 2. Anotação de Usuário (Follow-up / Tarefa, Nota Interna Manual ou Auditoria do Sistema)
                     // Alinhada à DIREITA se for do usuário logado (isMine), e à ESQUERDA se for de outro colaborador
                     // Cores idênticas e perfeitamente legíveis para representar a mesma categoria em ambos os lados
-                    const noteThemeColor = isTaskOrFollowUpNote
+                    const noteThemeColor = isAgentNote
+                      ? '#8B5CF6'
+                      : isTaskOrFollowUpNote
                       ? '#F59E0B'
                       : isAutomaticNote
                         ? '#8B5CF6'
                         : '#0284C7';
 
-                    const noteBg = isTaskOrFollowUpNote
+                    const noteBg = isAgentNote
+                      ? (isDarkMode ? 'rgba(139, 92, 246, 0.15)' : 'rgba(139, 92, 246, 0.10)')
+                      : isTaskOrFollowUpNote
                       ? (isDarkMode ? 'rgba(245, 158, 11, 0.14)' : 'rgba(245, 158, 11, 0.10)')
                       : isAutomaticNote
                         ? (isDarkMode ? 'rgba(139, 92, 246, 0.15)' : 'rgba(139, 92, 246, 0.10)')
                         : (isDarkMode ? 'rgba(2, 132, 199, 0.15)' : 'rgba(2, 132, 199, 0.10)');
 
-                    const noteBorder = isTaskOrFollowUpNote
+                    const noteBorder = isAgentNote
+                      ? '1.5px solid rgba(139, 92, 246, 0.40)'
+                      : isTaskOrFollowUpNote
                       ? '1.5px solid rgba(245, 158, 11, 0.45)'
                       : isAutomaticNote
                         ? '1.5px solid rgba(139, 92, 246, 0.40)'
