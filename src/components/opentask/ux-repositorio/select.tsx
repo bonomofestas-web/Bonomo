@@ -201,7 +201,7 @@ function FieldTrigger({
       aria-label={ariaLabel}
       className={cn(
         "flex h-9 w-full items-center justify-between gap-2 rounded-ui border border-line bg-[var(--adm-bg-input)] px-3 text-left text-[13px] font-semibold transition",
-        "hover:border-accent focus-visible:border-accent data-[open]:border-accent data-[open]:ring-2 data-[open]:ring-accent-soft disabled:opacity-50",
+        "hover:border-accent focus-visible:border-line-strong data-[open]:border-accent data-[open]:ring-2 data-[open]:ring-accent-soft disabled:opacity-50",
         className,
       )}
     >

@@ -1,3 +1,4 @@
+import { AgentFunnelPicker } from './AgentFunnelPicker';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Bot, Check, Copy, PlugZap, Server, X, AlertTriangle, KeyRound } from 'lucide-react';
 import { toast } from 'sonner';
@@ -55,7 +56,7 @@ const copy = (t: string) => { void navigator.clipboard.writeText(t).then(() => t
 const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every(x => b.includes(x));
 
 /** Rascunho neste navegador só até o agente existir no servidor (nunca guarda chave nem segredo). */
-interface Draft { step: number; mode: Mode; name: string; area: AgentArea; funnelId: string; scopes: string[]; maxPerHour: number; avatarUrl: string; instructions: string; companyInfo: string }
+interface Draft { step: number; mode: Mode; name: string; area: AgentArea; funnelId: string; scopes: string[]; maxPerHour: number; avatarUrl: string; instructions: string; companyInfo: string; funnelIds?: string[] }
 const readDraft = (key: string): Draft | null => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } };
 
 export const AgentWizard: React.FC<{ onClose: () => void; onDone: () => Promise<void> | void; resume?: AiAgent | null }> = ({ onClose, onDone, resume }) => {
@@ -75,7 +76,13 @@ export const AgentWizard: React.FC<{ onClose: () => void; onDone: () => Promise<
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState(resume?.name ?? draft?.name ?? '');
   const [area, setArea] = useState<AgentArea>(resume?.role ?? draft?.area ?? 'comercial');
-  const [funnelId, setFunnelId] = useState(resume?.agent_funnel_id ?? draft?.funnelId ?? '');
+  const [funnelIds, setFunnelIds] = useState<string[]>(() => {
+    const saved = resume?.agent_funnel_ids?.length ? resume.agent_funnel_ids : draft?.funnelIds;
+    if (saved?.length) return saved;
+    const one = resume?.agent_funnel_id ?? draft?.funnelId;
+    return one ? [one] : [];
+  });
+  const funnelId = funnelIds[0] || '';
   // o agente pertence a uma unidade: a do funil dele
   const [venueId, setVenueId] = useState(() => {
     const fromFunnel = funnels.find(f => f.id === (resume?.agent_funnel_id ?? draft?.funnelId))?.venueId;
@@ -107,14 +114,14 @@ export const AgentWizard: React.FC<{ onClose: () => void; onDone: () => Promise<
   useEffect(() => {
     if (agentId) { localStorage.removeItem(draftKey); return; }
     if (!name.trim() && !funnelId) return;
-    localStorage.setItem(draftKey, JSON.stringify({ step, mode, name, area, funnelId, scopes, maxPerHour, avatarUrl, instructions, companyInfo } satisfies Draft));
-  }, [agentId, draftKey, step, mode, name, area, funnelId, scopes, maxPerHour, avatarUrl, instructions, companyInfo]);
+    localStorage.setItem(draftKey, JSON.stringify({ step, mode, name, area, funnelId, funnelIds, scopes, maxPerHour, avatarUrl, instructions, companyInfo } satisfies Draft));
+  }, [agentId, draftKey, step, mode, name, area, funnelId, funnelIds, scopes, maxPerHour, avatarUrl, instructions, companyInfo]);
 
   const discardDraft = () => { localStorage.removeItem(draftKey); onClose(); };
 
   const options = useMemo(() => funnels.filter(f => Boolean(f.isPostSale) === (area === 'pos_venda') && f.venueId === venueId), [funnels, area, venueId]);
-  const funnel = funnels.find(f => f.id === funnelId);
-  const hasNumber = Boolean((sources as any[]).some(s => s.type === 'whatsapp_api' && s.funnelId === funnelId));
+  const funnelNames = funnelIds.map(id => funnels.find(f => f.id === id)?.name).filter(Boolean).join(', ');
+  const hasNumber = Boolean((sources as any[]).some(s => s.type === 'whatsapp_api' && funnelIds.includes(s.funnelId)));
   const mcpUrl = `${window.location.origin}/api/mcp`;
   const command = `claude mcp add --transport http f5 ${mcpUrl} --header "Authorization: Bearer ${apiKey}"`;
   const whoIdx = steps.findIndex(s => s.id === 'who');
@@ -126,7 +133,7 @@ export const AgentWizard: React.FC<{ onClose: () => void; onDone: () => Promise<
   const persist = async (nextStep: number) => {
     if (step < whoIdx || !name.trim() || !funnelId) return; // ainda não há o mínimo para existir
     const common = {
-      name: name.trim(), area, funnelId, avatarUrl: avatarUrl || undefined, maxMessagesPerHour: maxPerHour, mode,
+      name: name.trim(), area, funnelIds, avatarUrl: avatarUrl || undefined, maxMessagesPerHour: maxPerHour, mode,
       instructions: mode === 'internal' ? instructions : undefined, companyInfo: mode === 'internal' ? companyInfo : undefined,
       wizardStep: nextStep,
       toolScopes: mode === 'internal' ? scopes : undefined,
@@ -276,24 +283,22 @@ export const AgentWizard: React.FC<{ onClose: () => void; onDone: () => Promise<
               </div>
               <div>
                 <span style={label}>Unidade</span>
-                <Select value={venueId} placeholder="Escolha a unidade" style={input} onChange={e => { setVenueId(e.target.value); setFunnelId(''); }}>
+                <Select value={venueId} placeholder="Escolha a unidade" style={input} onChange={e => { setVenueId(e.target.value); setFunnelIds([]); }}>
                   {venues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
                 </Select>
                 <p style={help}>O agente pertence a esta unidade: só atende clientes dela.</p>
               </div>
               <div>
                 <span style={label}>Onde ele trabalha</span>
-                <Select value={area} style={input} onChange={e => { setArea(e.target.value as AgentArea); setFunnelId(''); }}>
+                <Select value={area} style={input} onChange={e => { setArea(e.target.value as AgentArea); setFunnelIds([]); }}>
                   <option value="comercial">Comercial (vendas)</option>
                   <option value="pos_venda">Pós-venda (clientes com contrato)</option>
                 </Select>
               </div>
               <div>
-                <span style={label}>Em qual funil</span>
-                <Select value={funnelId} placeholder="Escolha um funil" style={input} onChange={e => setFunnelId(e.target.value)}>
-                  {options.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
-                </Select>
-                <p style={help}>Cada agente cuida de um único funil. Com dois agentes no mesmo funil, os clientes novos são divididos entre eles, e cada cliente fica sempre com o mesmo.</p>
+                <span style={label}>Em quais funis</span>
+                <AgentFunnelPicker options={options} value={funnelIds} onChange={setFunnelIds} />
+                <p style={help}>O agente atende uma única unidade e área, mas pode participar de vários funis dela. Os clientes entram numa fila só, por ordem de chegada. Com dois agentes no mesmo funil, os clientes novos são revezados entre eles, e cada cliente fica sempre com o mesmo.</p>
               </div>
             </>
           )}
@@ -302,13 +307,13 @@ export const AgentWizard: React.FC<{ onClose: () => void; onDone: () => Promise<
             <>
               <div>
                 <span style={label}>Como o agente deve atender</span>
-                <textarea style={{ ...input, minHeight: 150, resize: 'vertical' }} maxLength={8000} value={instructions} onChange={e => setInstructions(e.target.value)}
+                <textarea style={{ ...input, minHeight: 150, resize: 'vertical' }} maxLength={60000} value={instructions} onChange={e => setInstructions(e.target.value)}
                   placeholder={'Ex.: Você é a Rafaela, da Bonomo Festas. Fale de forma acolhedora e curta. Descubra tipo de festa, data, número de convidados e quem decide. Convide para uma visita.'} />
                 <p style={help}>Tom de voz, o que perguntar, como conduzir até a visita ou degustação.</p>
               </div>
               <div>
                 <span style={label}>Informações da empresa</span>
-                <textarea style={{ ...input, minHeight: 150, resize: 'vertical' }} maxLength={20000} value={companyInfo} onChange={e => setCompanyInfo(e.target.value)}
+                <textarea style={{ ...input, minHeight: 150, resize: 'vertical' }} maxLength={200000} value={companyInfo} onChange={e => setCompanyInfo(e.target.value)}
                   placeholder={'Ex.: endereço, pacotes e o que incluem, faixas de preço, formas de pagamento, perguntas frequentes.'} />
                 <p style={help}>O agente só usa o que estiver aqui ou na ficha do cliente. Nada de inventar preço.</p>
               </div>
@@ -371,7 +376,7 @@ export const AgentWizard: React.FC<{ onClose: () => void; onDone: () => Promise<
                   </>
                 )}
               </div>
-              <div style={box}><AgentGuide name={name} area={area} funnel={funnel?.name || ''} /></div>
+              <div style={box}><AgentGuide name={name} area={area} funnel={funnelNames} /></div>
             </>
           )}
 
@@ -405,7 +410,7 @@ export const AgentWizard: React.FC<{ onClose: () => void; onDone: () => Promise<
               ))}
               <p style={{ ...help, fontSize: '0.78rem' }}>
                 {mode === 'external'
-                  ? `Ao ativar, ${name || 'o agente'} passa a atender o funil ${funnel?.name || ''}: os clientes sem conversa com a equipe ficam com ele; os que alguém já atende continuam com a pessoa.`
+                  ? `Ao ativar, ${name || 'o agente'} passa a atender ${funnelIds.length > 1 ? 'os funis' : 'o funil'} ${funnelNames}: os clientes sem conversa com a equipe ficam com ele; os que alguém já atende continuam com a pessoa.`
                   : `Tudo fica salvo. O F5 começa a rodar ${name || 'este agente'} com a chave do provedor na próxima etapa; até lá ele não atende ninguém.`}
               </p>
             </>

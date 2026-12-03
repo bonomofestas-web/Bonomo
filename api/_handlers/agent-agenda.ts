@@ -230,7 +230,7 @@ export async function bookAppointment(ctx: AgentCtx, leadRef: string, p: { type:
   // 2) lead: compromisso + Closer
   const leadPatch: Record<string, unknown> = { [type === 'visit' ? 'visit_commitment' : 'tasting_commitment']: commitment, updated_at: new Date().toISOString() };
   if (closer) { leadPatch.closer_id = closer.id; leadPatch.closer_name = closer.name; }
-  const { error: leadErr } = await db().from('leads').update(leadPatch).eq('id', lead.id).eq('master_id', ctx.masterId).eq('funnel_id', ctx.funnel.id);
+  const { error: leadErr } = await db().from('leads').update(leadPatch).eq('id', lead.id).eq('master_id', ctx.masterId).eq('funnel_id', lead.funnel_id);
   if (leadErr) {
     await db().from('appointments').delete().eq('id', appt.id);
     throw new AgentError('Falha ao registrar o agendamento no lead.');

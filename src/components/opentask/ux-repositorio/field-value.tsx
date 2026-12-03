@@ -13,7 +13,7 @@ import { tagColor } from "./tag-colors";
 import { TagPill } from "./tags";
 import { Avatar } from "./display";
 
-const bare = "h-8! rounded-md! border-transparent bg-transparent px-2 hover:border-line focus:border-line-strong! focus:bg-surface focus:ring-0!";
+const bare = "h-8! rounded-md! border-transparent bg-transparent px-2 hover:border-line focus:border-line-strong! focus:bg-surface";
 
 /** Interpreta "1.234,56", "12,5", "R$ 10" → número. null se vazio; undefined se inválido. */
 export function parseNumberInput(raw: string): number | null | undefined {

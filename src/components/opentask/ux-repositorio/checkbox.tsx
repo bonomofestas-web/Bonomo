@@ -24,7 +24,7 @@ export function Checkbox({ checked, indeterminate, onChange, label, round, class
       />
       <span
         className={cn(
-          "grid size-4 shrink-0 place-items-center border-[1.5px] transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-accent peer-focus-visible:ring-offset-1",
+          "grid size-4 shrink-0 place-items-center border-[1.5px] transition-colors peer- peer- peer-",
           round ? "rounded-full" : "rounded-[4px]",
           checked || indeterminate ? "border-accent bg-accent text-white" : "border-[color-mix(in_srgb,var(--adm-text-muted)_60%,transparent)] bg-surface hover:border-accent",
         )}

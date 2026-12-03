@@ -104,7 +104,7 @@ const closeItem = (id: string, status: 'done' | 'handoff' | 'failed' | 'canceled
 async function buildPayload(hook: HookRow, item: any) {
   const { data: lead } = await db().from('leads').select('id, code, name, stage, funnel_id, master_id, unread_count')
     .eq('id', item.lead_id).eq('master_id', hook.master_id).maybeSingle();
-  if (!lead || lead.funnel_id !== hook.funnelId) return null;
+  if (!lead || !hook.funnelIds.includes(lead.funnel_id)) return null;
   const { data: act } = await db().from('lead_activities').select('id, text, message_type, timestamp, metadata').eq('id', item.activity_id).eq('lead_id', lead.id).maybeSingle();
   if (!act) return null;
   const { data: funnel } = await db().from('commercial_funnels').select('stages').eq('id', lead.funnel_id).eq('master_id', lead.master_id).maybeSingle();
@@ -177,14 +177,17 @@ export async function finishTurn(masterId: string, leadId: string, pumpNext = tr
 }
 
 /** Bot fora do ar: quem esperava resposta vira tarefa; os demais ficam marcados "precisa de humano". Nenhum outro bot assume. */
-export async function releaseAgentLeads(masterId: string, agentId: string, reason: string): Promise<number> {
+export async function releaseAgentLeads(masterId: string, agentId: string, reason: string, onlyLeadIds?: string[]): Promise<number> {
+  if (onlyLeadIds && onlyLeadIds.length === 0) return 0;
   const { data: pending } = await db().from('agent_queue').select('lead_id').eq('master_id', masterId).eq('agent_id', agentId).in('status', ['queued', 'active']).limit(200);
-  const waiting = Array.from(new Set((pending || []).map((x: any) => x.lead_id as string)));
+  const waiting = Array.from(new Set((pending || []).map((x: any) => x.lead_id as string))).filter(id => !onlyLeadIds || onlyLeadIds.includes(id));
   for (const leadId of waiting) {
     await handoffLead({ masterId, agentId, leadId, reason, summary: 'O agente de IA ficou indisponível com este cliente aguardando resposta.' });
   }
-  await db().from('agent_lead_state').update({ owner: 'human', state: 'needs_human', reason, updated_at: new Date().toISOString(), since: new Date().toISOString() })
+  let q = db().from('agent_lead_state').update({ owner: 'human', state: 'needs_human', reason, updated_at: new Date().toISOString(), since: new Date().toISOString() })
     .eq('master_id', masterId).eq('agent_id', agentId).eq('owner', 'bot');
+  if (onlyLeadIds) q = q.in('lead_id', onlyLeadIds);
+  await q;
   clearWebhookCache(masterId);
   return waiting.length;
 }
@@ -211,7 +214,7 @@ export async function notifyAgents(p: { masterId?: string | null; leadId: string
     if (hooks.length === 0) return; // conta sem bot com webhook: nada além do cache
 
     const { data: lead } = await db().from('leads').select('id, funnel_id, master_id').eq('id', p.leadId).eq('master_id', p.masterId).maybeSingle();
-    if (!lead || !lead.funnel_id || !hooks.some(h => h.funnelId === lead.funnel_id)) return;
+    if (!lead || !lead.funnel_id || !hooks.some(h => h.funnelIds.includes(lead.funnel_id))) return;
 
     const { data: act } = await db().from('lead_activities').select('id, title, timestamp').eq('id', p.activityId).eq('lead_id', lead.id).maybeSingle();
     if (!act || /enviad/i.test(act.title || '')) return;
@@ -220,7 +223,7 @@ export async function notifyAgents(p: { masterId?: string | null; leadId: string
     const state = await assignLead(lead.id);
     if (!state || state.owner !== 'bot') return; // lead com humano: o bot fica de fora
     const hook = hooks.find(h => h.collaborator_id === state.agent_id);
-    if (!hook || hook.funnelId !== lead.funnel_id) return; // bot sem webhook (consulta por conta própria)
+    if (!hook || !hook.funnelIds.includes(lead.funnel_id)) return; // bot sem webhook (consulta por conta própria)
     if (!hook.enabled) {
       await handoffLead({ masterId: p.masterId, agentId: state.agent_id, leadId: lead.id, reason: 'bot_fora', summary: 'O agente de IA está pausado e este cliente enviou mensagem.' });
       return;

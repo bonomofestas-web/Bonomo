@@ -54,6 +54,11 @@ Título de calendário clicável: clique no mês abre o seletor de meses; clique
 ### `CalendarGrid`, `PopoverPanel`
 Peças de base (grade do calendário e painel flutuante em portal). Use para criar novos campos, não direto nas telas.
 
+## PhotoCropModal (`usePhotoCrop`)
+Padrão obrigatório para foto de perfil (usuário, colaborador, agente): posicionar no quadrado e dar zoom antes de enviar.
+`const { cropPhoto, cropModal } = usePhotoCrop();` → renderize `{cropModal}` e use o arquivo devolvido por `cropPhoto(file)` (null = cancelou).
+`ImageUploadField` já faz isso sozinho quando `shape="circle"` ou `folder="avatars"`.
+
 ## Como estender
 1. Procure em `src/components/ui/` e neste arquivo.
 2. Se for criar, mantenha a API parecida com o elemento nativo equivalente (migração mais simples) e o visual do app (`--adm-*`, `adm-input`).

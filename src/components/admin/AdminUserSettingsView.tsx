@@ -1,3 +1,4 @@
+import { usePhotoCrop } from '../ui/PhotoCropModal';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   User, Lock, Moon, Sun, Bell, CheckCircle2, ShieldCheck, ArrowLeft, Save, ArrowLeftRight, LifeBuoy, Mail, Loader2,
@@ -75,9 +76,13 @@ export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ on
   // Troca rápida de foto: câmera sobre a foto, sem entrar em "Editar perfil"
   const photoInputRef = useRef<HTMLInputElement | null>(null);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
-  const handleQuickPhoto = async (file?: File | null) => {
+  const { cropPhoto, cropModal } = usePhotoCrop();
+  const handleQuickPhoto = async (picked?: File | null) => {
+    if (!picked) return;
+    if (!picked.type.startsWith('image/')) { toast.error('Escolha uma imagem (JPG, PNG ou WebP).'); return; }
+    if (photoInputRef.current) photoInputRef.current.value = '';
+    const file = await cropPhoto(picked);
     if (!file) return;
-    if (!file.type.startsWith('image/')) { toast.error('Escolha uma imagem (JPG, PNG ou WebP).'); return; }
     setUploadingPhoto(true);
     try {
       const blob: Blob = await new Promise(resolve => {
@@ -396,6 +401,7 @@ export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ on
                       <span>{uploadingPhoto ? 'Enviando' : 'Trocar'}</span>
                     </button>
                     <input ref={photoInputRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={e => void handleQuickPhoto(e.target.files?.[0])} />
+                    {cropModal}
                   </div>
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <div style={{ fontSize: '1.3rem', fontWeight: 800, ...ellipsis }} title={currentUser?.name}>{currentUser?.name || 'Usuário'}</div>

@@ -32,11 +32,11 @@ const obj = (properties: Json, required: string[] = []): Json => ({ type: 'objec
 const TOOLS: ToolDef[] = [
   {
     name: 'whoami',
-    description: 'Quem você é no F5: área, funil em que trabalha, etapas do funil (ids e nomes), permissões e instruções da empresa. Chame primeiro.',
+    description: 'Quem você é no F5: área, funis em que trabalha, etapas de cada funil (ids e nomes), permissões e instruções da empresa. Chame primeiro.',
     inputSchema: obj({}),
     run: async ctx => ({
       agent: { id: ctx.agentId, name: ctx.agentName, area: ctx.mode === 'pos_venda' ? 'Pós-venda' : 'Comercial' },
-      funnel: { id: ctx.funnel.id, name: ctx.funnel.name, stages: ctx.funnel.stages.map(s => ({ id: s.id, name: s.name })) },
+      funnels: ctx.funnels.map(f => ({ id: f.id, name: f.name, stages: f.stages.map(s => ({ id: s.id, name: s.name })) })),
       scopes: ctx.scopes,
       instructions: ctx.config.instructions || '',
       tips: 'Se você recebe avisos por webhook e perdeu algum (serviço fora do ar), recupere chamando list_leads com unread_only=true. Antes de responder, leia a conversa com get_conversation.',
@@ -232,7 +232,7 @@ async function handleMessage(ctx: AgentCtx, msg: any): Promise<Json | null> {
           protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: 'f5-system', version: '1.0.0' },
-          instructions: `Você é ${ctx.agentName}, colaborador de IA (${ctx.mode === 'pos_venda' ? 'Pós-venda' : 'Comercial'}) no funil "${ctx.funnel.name}". Só existe acesso a este funil. Chame whoami para ver etapas e instruções da empresa.`,
+          instructions: `Você é ${ctx.agentName}, colaborador de IA (${ctx.mode === 'pos_venda' ? 'Pós-venda' : 'Comercial'}) nos funis ${ctx.funnels.map(f => `"${f.name}"`).join(', ')}. Só existe acesso a eles; cada lead traz funnel_name e usa as etapas do próprio funil. Chame whoami para ver etapas e instruções da empresa.`,
         },
       };
     }

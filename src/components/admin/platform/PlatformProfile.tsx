@@ -1,4 +1,5 @@
 // Minha conta: nome e foto da conta de gestão (e-mail só leitura).
+import { usePhotoCrop } from '../../ui/PhotoCropModal';
 import React, { useRef, useState } from 'react';
 import { Camera, Check, Loader2, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -13,11 +14,14 @@ export const PlatformProfile: React.FC<{ profile: Profile | null; onSaved: (p: P
   const [saving, setSaving] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
+  const { cropPhoto, cropModal } = usePhotoCrop();
   const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const picked = e.target.files?.[0];
     e.target.value = '';
+    if (!picked) return;
+    if (!picked.type.startsWith('image/')) { toast.error('Escolha uma imagem.'); return; }
+    const file = await cropPhoto(picked);
     if (!file) return;
-    if (!file.type.startsWith('image/')) { toast.error('Escolha uma imagem.'); return; }
     if (file.size > 5 * 1024 * 1024) { toast.error('Imagem acima de 5 MB.'); return; }
     setUploading(true);
     try {
@@ -55,6 +59,7 @@ export const PlatformProfile: React.FC<{ profile: Profile | null; onSaved: (p: P
             {uploading ? <Loader2 size={14} className="animate-spin" /> : <Camera size={14} />}
           </button>
           <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" onChange={onFile} style={{ display: 'none' }} />
+          {cropModal}
         </div>
         <div style={{ flex: 1 }}>
           <div style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{name || 'Gestão'}</div>

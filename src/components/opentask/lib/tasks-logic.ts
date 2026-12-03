@@ -70,6 +70,8 @@ export type Task = {
   createdAt: string;
   /** F5: capa (thumbnail no Kanban): imagem da própria tarefa */
   coverUrl?: string | null;
+  /** F5: rotina de que a tarefa faz parte (origem ou cópia criada por ela) */
+  routineId?: string | null;
 };
 
 /**

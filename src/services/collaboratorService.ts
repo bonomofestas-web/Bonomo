@@ -57,7 +57,9 @@ export const collaboratorService = {
         return [];
       }
 
-      return (data || []).map(mapCollaboratorRow);
+      // Regra: agente de IA NÃO é colaborador. Fica fora de equipe, seletores (SDR, Closer, responsável), metas e
+      // contagens; só aparece na área de Agentes (agentStore/agentService consultam à parte).
+      return (data || []).filter((row: { is_agent?: boolean | null }) => !row.is_agent).map(mapCollaboratorRow);
     } catch (err) {
       console.error('Falha em collaboratorService.getAll:', err);
       return [];

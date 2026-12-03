@@ -201,7 +201,7 @@ function DateField({
       aria-label="Digitar data"
       aria-invalid={bad || undefined}
       className={cn(
-        "h-8 w-full rounded-ui border bg-[var(--adm-bg-input)] px-2.5 text-[13px] outline-none focus:border-accent focus:ring-2 focus:ring-accent-soft",
+        "h-8 w-full rounded-ui border bg-[var(--adm-bg-input)] px-2.5 text-[13px] outline-none focus:border-line-strong",
         bad ? "border-danger" : "border-line",
       )}
     />

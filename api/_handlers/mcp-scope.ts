@@ -8,8 +8,8 @@ import { MediaError, isOurStorageUrl, mediaUploadLink, storeAgentMedia, type Sto
 /**
  * Camada de dados dos agentes de IA (MCP). ÚNICO lugar que acessa o banco em nome de um agente.
  *
- * Isolamento (regra suprema): toda leitura/escrita de lead aplica master_id = ctx.masterId E funnel_id = ctx.funnel.id.
- * - O funil vem do banco (collaborators.agent_funnel_id), nunca do agente: nenhuma função aceita funnel/venue/master como parâmetro.
+ * Isolamento (regra suprema): toda leitura/escrita de lead aplica master_id = ctx.masterId E funnel_id ∈ funis do agente.
+ * - O funil vem do banco (collaborators.agent_funnel_ids), nunca do agente: nenhuma função aceita funnel/venue/master como parâmetro.
  * - Ids recebidos são sempre revalidados contra esse filtro duplo; fora dele = "não encontrado".
  * - O client service role é privado deste módulo (não é exportado).
  */
@@ -45,8 +45,21 @@ export interface AgentCtx {
   mode: 'comercial' | 'pos_venda';
   scopes: string[];
   config: { instructions?: string; max_messages_per_hour?: number };
-  funnel: { id: string; name: string; venueId: string | null; stages: FunnelStage[]; sendDisabledIds: string[] };
+  /** primeiro funil (unidade é a mesma em todos) */
+  funnel: AgentFunnel;
+  /** todos os funis do agente: mesma conta, unidade e área */
+  funnels: AgentFunnel[];
 }
+
+export interface AgentFunnel { id: string; name: string; venueId: string | null; stages: FunnelStage[]; sendDisabledIds: string[] }
+
+export const funnelIdsOf = (ctx: AgentCtx) => ctx.funnels.map(f => f.id);
+/** Funil do lead (sempre um dos funis do agente; fora disso o lead não existe para ele). */
+export const funnelOf = (ctx: AgentCtx, lead: { funnel_id?: string | null }): AgentFunnel => {
+  const f = ctx.funnels.find(x => x.id === lead.funnel_id);
+  if (!f) throw notFound();
+  return f;
+};
 
 export const hashKey = (raw: string) => createHash('sha256').update(raw, 'utf8').digest('hex');
 
@@ -65,30 +78,39 @@ export async function resolveAgentByKey(rawKey: string): Promise<AgentCtx | null
 
   const { data: agent } = await db()
     .from('collaborators')
-    .select('id, name, avatar_url, role, master_id, active, is_agent, agent_funnel_id, agent_config')
+    .select('id, name, avatar_url, role, master_id, active, is_agent, agent_funnel_ids, agent_config')
     .eq('id', key.collaborator_id)
     .eq('master_id', key.master_id)
     .maybeSingle();
-  if (!agent || !agent.is_agent || agent.active === false || !isUuid(agent.agent_funnel_id)) return null;
+  const wanted: string[] = (Array.isArray(agent?.agent_funnel_ids) ? agent!.agent_funnel_ids : []).filter(isUuid);
+  if (!agent || !agent.is_agent || agent.active === false || wanted.length === 0) return null;
   if (agent.role !== 'comercial' && agent.role !== 'pos_venda') return null;
 
-  const { data: funnel } = await db()
+  const { data: rows } = await db()
     .from('commercial_funnels')
     .select('id, name, venue_id, master_id, is_post_sale, stages, duplicate_rule_config')
-    .eq('id', agent.agent_funnel_id)
-    .eq('master_id', key.master_id)
-    .maybeSingle();
-  if (!funnel) return null;
-  const mode = funnel.is_post_sale ? 'pos_venda' : 'comercial';
-  if (mode !== agent.role) return null; // área do agente precisa bater com o tipo do funil
+    .in('id', wanted)
+    .eq('master_id', key.master_id);
+  // área do agente precisa bater com o tipo do funil; ordem = a da lista do agente
+  const valid = wanted.map(id => (rows || []).find(f => f.id === id)).filter((f): f is NonNullable<typeof f> => !!f && (f.is_post_sale ? 'pos_venda' : 'comercial') === agent.role);
+  // e todos da mesma unidade
+  const funnelRows = valid.filter(f => String(f.venue_id || '') === String(valid[0]?.venue_id || ''));
+  if (funnelRows.length === 0) return null;
+  const mode = agent.role as 'comercial' | 'pos_venda';
 
   if (!key.last_used_at || Date.now() - new Date(key.last_used_at).getTime() > 60_000) {
     await db().from('collaborator_api_keys').update({ last_used_at: new Date().toISOString() }).eq('id', key.id);
   }
 
-  const stages: FunnelStage[] = (Array.isArray(funnel.stages) ? funnel.stages : [])
-    .filter((s: any) => s && typeof s.id === 'string')
-    .map((s: any) => ({ id: s.id, name: String(s.name || s.id), order: s.order, allowedCollaboratorIds: Array.isArray(s.allowedCollaboratorIds) ? s.allowedCollaboratorIds : [] }));
+  const funnels: AgentFunnel[] = funnelRows.map(funnel => ({
+    id: funnel.id,
+    name: funnel.name,
+    venueId: funnel.venue_id || null,
+    stages: (Array.isArray(funnel.stages) ? funnel.stages : [])
+      .filter((x: any) => x && typeof x.id === 'string')
+      .map((x: any) => ({ id: x.id, name: String(x.name || x.id), order: x.order, allowedCollaboratorIds: Array.isArray(x.allowedCollaboratorIds) ? x.allowedCollaboratorIds : [] })),
+    sendDisabledIds: (funnel.duplicate_rule_config?._sendDisabledSourceIds || []) as string[],
+  }));
 
   return {
     keyId: key.id,
@@ -99,13 +121,8 @@ export async function resolveAgentByKey(rawKey: string): Promise<AgentCtx | null
     mode,
     scopes: Array.isArray(key.scopes) ? key.scopes : [],
     config: (agent.agent_config && typeof agent.agent_config === 'object') ? agent.agent_config : {},
-    funnel: {
-      id: funnel.id,
-      name: funnel.name,
-      venueId: funnel.venue_id || null,
-      stages,
-      sendDisabledIds: (funnel.duplicate_rule_config?._sendDisabledSourceIds || []) as string[],
-    },
+    funnel: funnels[0],
+    funnels,
   };
 }
 
@@ -133,7 +150,8 @@ const LEAD_DETAIL_COLS = `${LEAD_LIST_COLS}, email, event_type, estimated_guests
 export async function loadLead(ctx: AgentCtx, leadRef: string, cols = 'id'): Promise<any> {
   const ref = String(leadRef || '').trim();
   if (!ref) throw notFound();
-  let q = db().from('leads').select(cols).eq('master_id', ctx.masterId).eq('funnel_id', ctx.funnel.id);
+  const withFunnel = cols.split(',').some(c => c.trim() === 'funnel_id') ? cols : `${cols}, funnel_id`;
+  let q = db().from('leads').select(withFunnel).eq('master_id', ctx.masterId).in('funnel_id', funnelIdsOf(ctx));
   const code = ref.toUpperCase();
   q = UUID.test(ref) ? q.eq('id', ref) : q.eq('code', code);
   const { data } = await q.maybeSingle();
@@ -167,12 +185,13 @@ async function ownershipOf(ctx: AgentCtx, leadIds: string[]) {
   return new Map<string, string>((data || []).map((s: any) => [s.lead_id, s.owner === 'human' ? 'humano' : s.agent_id === ctx.agentId ? 'voce' : 'outro_agente']));
 }
 
-const stageName = (ctx: AgentCtx, id?: string | null) => ctx.funnel.stages.find(s => s.id === id)?.name || id || '';
+const stageName = (ctx: AgentCtx, lead: { funnel_id?: string | null }, id?: string | null) =>
+  ctx.funnels.find(f => f.id === lead.funnel_id)?.stages.find(s => s.id === id)?.name || id || '';
 
 export async function listLeads(ctx: AgentCtx, p: { stageId?: string; search?: string; unreadOnly?: boolean; includeArchived?: boolean; limit?: number; offset?: number }) {
   const limit = Math.min(Math.max(Number(p.limit) || 25, 1), 100);
   const offset = Math.max(Number(p.offset) || 0, 0);
-  let q = db().from('leads').select(LEAD_LIST_COLS).eq('master_id', ctx.masterId).eq('funnel_id', ctx.funnel.id);
+  let q = db().from('leads').select(`${LEAD_LIST_COLS}, funnel_id`).eq('master_id', ctx.masterId).in('funnel_id', funnelIdsOf(ctx));
   if (!p.includeArchived) q = q.or('is_archived.is.null,is_archived.eq.false');
   if (p.stageId) q = q.eq('stage', p.stageId);
   if (p.unreadOnly) q = q.gt('unread_count', 0);
@@ -186,7 +205,7 @@ export async function listLeads(ctx: AgentCtx, p: { stageId?: string; search?: s
   const canSeeChat = ctx.scopes.includes('whatsapp:read');
   const owners = await ownershipOf(ctx, (data || []).map((l: any) => l.id));
   return (data || []).map((l: any) => {
-    const row = { ...l, stage_name: stageName(ctx, l.stage), atendimento: owners.get(l.id) || 'sem_vinculo' };
+    const row = { ...l, stage_name: stageName(ctx, l, l.stage), funnel_name: ctx.funnels.find(f => f.id === l.funnel_id)?.name, atendimento: owners.get(l.id) || 'sem_vinculo' };
     if (!canSeeChat) delete row.last_message_text;
     return row;
   });
@@ -211,7 +230,7 @@ export async function getLead(ctx: AgentCtx, leadRef: string) {
   const owners = await ownershipOf(ctx, [lead.id]);
   // "Indicação Externa" é o valor de quando ninguém preencheu: para o agente, nome do aniversariante vazio
   if (lead.debutante_name === 'Indicação Externa') lead.debutante_name = null;
-  const out = { ...lead, stage_name: stageName(ctx, lead.stage), atendimento: owners.get(lead.id) || 'sem_vinculo', recent_history: acts || [], open_tasks: tasks || [] };
+  const out = { ...lead, stage_name: stageName(ctx, lead, lead.stage), funnel_name: funnelOf(ctx, lead).name, atendimento: owners.get(lead.id) || 'sem_vinculo', recent_history: acts || [], open_tasks: tasks || [] };
   if (!ctx.scopes.includes('whatsapp:read')) delete out.last_message_text;
   return out;
 }
@@ -273,7 +292,7 @@ export async function updateLead(ctx: AgentCtx, leadRef: string, fields: Record<
   }
   if (Object.keys(payload).length === 0) throw new AgentError('Nenhum campo permitido para atualizar.');
   payload.updated_at = new Date().toISOString();
-  const { error } = await db().from('leads').update(payload).eq('id', lead.id).eq('master_id', ctx.masterId).eq('funnel_id', ctx.funnel.id);
+  const { error } = await db().from('leads').update(payload).eq('id', lead.id).eq('master_id', ctx.masterId).eq('funnel_id', lead.funnel_id);
   if (error) throw new AgentError('Falha ao atualizar o lead.');
   return { lead_id: lead.id, updated: Object.keys(payload).filter(k => k !== 'updated_at') };
 }
@@ -325,7 +344,7 @@ export async function addLeadContact(ctx: AgentCtx, leadRef: string, p: { name: 
     if (p.birthDate && !lead.birthday && !lead.debutante_birth_date) { patch.birthday = p.birthDate; patch.debutante_birth_date = p.birthDate; }
     if (p.eventDate && !lead.event_date && !lead.party_date) { patch.event_date = p.eventDate; patch.party_date = p.eventDate; }
   }
-  const { error } = await db().from('leads').update(patch).eq('id', lead.id).eq('master_id', ctx.masterId).eq('funnel_id', ctx.funnel.id);
+  const { error } = await db().from('leads').update(patch).eq('id', lead.id).eq('master_id', ctx.masterId).eq('funnel_id', lead.funnel_id);
   if (error) throw new AgentError('Falha ao adicionar a pessoa na ficha.');
   await insertActivity(ctx, lead.id, {
     type: 'note',
@@ -357,7 +376,9 @@ export async function insertActivity(ctx: AgentCtx, leadId: string, a: { type: s
     await db().from('lead_activities')
       .update({ author_name: ctx.agentName, author_id: ctx.agentId, author_avatar_url: ctx.agentAvatar, title: a.title })
       .eq('lead_id', leadId).eq('metadata->>messageId', a.messageId);
-    const { data: echo } = await db().from('lead_activities').select('id').eq('lead_id', leadId).eq('metadata->>messageId', a.messageId).limit(1).maybeSingle();
+    const { data: echo } = await db().from('lead_activities').select('id, metadata').eq('lead_id', leadId).eq('metadata->>messageId', a.messageId).limit(1).maybeSingle();
+    // o eco não sabe que foi o agente: marca a mensagem para o chat identificar (selo "Agente de IA")
+    if (echo?.id) await db().from('lead_activities').update({ metadata: { ...((echo.metadata as Record<string, unknown>) || {}), ...(row.metadata as Record<string, unknown>) } }).eq('id', echo.id);
     return echo?.id;
   }
   if (error) throw new AgentError('Falha ao registrar no histórico.');
@@ -367,7 +388,7 @@ export async function insertActivity(ctx: AgentCtx, leadId: string, a: { type: s
 export async function moveLeadStage(ctx: AgentCtx, leadRef: string, stageId: string) {
   const lead = await loadLead(ctx, leadRef, 'id, stage');
   await assertOwnership(ctx, lead.id);
-  const target = ctx.funnel.stages.find(s => s.id === stageId);
+  const target = funnelOf(ctx, lead).stages.find(s => s.id === stageId);
   if (!target) throw new AgentError('Etapa inexistente no seu funil. Use whoami para ver as etapas.');
   if (target.allowedCollaboratorIds?.length && !target.allowedCollaboratorIds.includes(ctx.agentId)) {
     throw new AgentError('Você não tem permissão para mover leads para esta etapa.');
@@ -375,18 +396,18 @@ export async function moveLeadStage(ctx: AgentCtx, leadRef: string, stageId: str
   if (lead.stage === stageId) return { lead_id: lead.id, stage: stageId, stage_name: target.name, changed: false };
   const now = new Date().toISOString();
   const { error } = await db().from('leads').update({ stage: stageId, updated_at: now })
-    .eq('id', lead.id).eq('master_id', ctx.masterId).eq('funnel_id', ctx.funnel.id);
+    .eq('id', lead.id).eq('master_id', ctx.masterId).eq('funnel_id', lead.funnel_id);
   if (error) throw new AgentError('Falha ao mover o lead.');
   // Jornada do lead (mesma regra de leadService.recordStageChange)
   await db().from('lead_stage_history').update({ left_at: now }).eq('lead_id', lead.id).eq('master_id', ctx.masterId).is('left_at', null);
   await db().from('lead_stage_history').insert({
-    master_id: ctx.masterId, lead_id: lead.id, funnel_id: ctx.funnel.id, stage_id: stageId, stage_name: target.name,
+    master_id: ctx.masterId, lead_id: lead.id, funnel_id: lead.funnel_id, stage_id: stageId, stage_name: target.name,
     entered_at: now, moved_by_id: ctx.agentId, moved_by_name: ctx.agentName,
   });
   await insertActivity(ctx, lead.id, {
     type: 'status_change',
     title: 'Etapa alterada',
-    text: `${stageName(ctx, lead.stage)} → ${target.name}`,
+    text: `${stageName(ctx, lead, lead.stage)} → ${target.name}`,
     metadata: { fromStage: lead.stage, toStage: stageId },
   });
   return { lead_id: lead.id, stage: stageId, stage_name: target.name, changed: true };
@@ -402,13 +423,15 @@ export async function addNote(ctx: AgentCtx, leadRef: string, text: string) {
 }
 
 /** Equipe que pode receber tarefas: o próprio agente e quem tem acesso ao funil do agente. */
-export async function listTeam(ctx: AgentCtx) {
-  const { data: f } = await db().from('commercial_funnels')
+export async function listTeam(ctx: AgentCtx, funnelId?: string | null) {
+  const { data: rows } = await db().from('commercial_funnels')
     .select('allowed_collaborator_ids, team_member_ids, closer_ids, assigned_sdr_ids')
-    .eq('id', ctx.funnel.id).eq('master_id', ctx.masterId).maybeSingle();
+    .in('id', funnelId && funnelIdsOf(ctx).includes(funnelId) ? [funnelId] : funnelIdsOf(ctx)).eq('master_id', ctx.masterId);
   const ids = new Set<string>([ctx.agentId]);
-  for (const k of ['allowed_collaborator_ids', 'team_member_ids', 'closer_ids', 'assigned_sdr_ids'] as const) {
-    for (const id of ((f as any)?.[k] || []) as string[]) if (isUuid(id)) ids.add(id);
+  for (const f of rows || []) {
+    for (const k of ['allowed_collaborator_ids', 'team_member_ids', 'closer_ids', 'assigned_sdr_ids'] as const) {
+      for (const id of ((f as any)?.[k] || []) as string[]) if (isUuid(id)) ids.add(id);
+    }
   }
   const { data } = await db().from('collaborators').select('id, name, role, is_agent, active')
     .eq('master_id', ctx.masterId).in('id', Array.from(ids));
@@ -424,7 +447,7 @@ export async function createTask(ctx: AgentCtx, leadRef: string, t: { title: str
   if (t.dueTime && !/^\d{2}:\d{2}$/.test(t.dueTime)) throw new AgentError('dueTime deve ser HH:MM.');
   let assignee = ctx.agentId;
   if (t.assignToId) {
-    const team = await listTeam(ctx);
+    const team = await listTeam(ctx, lead.funnel_id);
     if (!team.some(m => m.id === t.assignToId)) throw new AgentError('Responsável fora da equipe do seu funil. Use list_team.');
     assignee = t.assignToId;
   }
@@ -526,10 +549,10 @@ async function prepareSend(ctx: AgentCtx, leadRef: string) {
   const { data: srcs } = await db().from('sources')
     .select('id, name, type, funnel_id, venue_id, whatsapp_instance_id, configuration, status')
     .eq('type', 'whatsapp_api').in('venue_id', venueIds);
-  const wa = (srcs || []).filter((s: any) => !isFinance(s) && s.status !== 'inactive' && tokenOf(s) && !ctx.funnel.sendDisabledIds.includes(s.id));
-  const funnelHasOrigin = wa.some((s: any) => s.funnel_id === ctx.funnel.id);
+  const wa = (srcs || []).filter((s: any) => !isFinance(s) && s.status !== 'inactive' && tokenOf(s) && !funnelOf(ctx, lead).sendDisabledIds.includes(s.id));
+  const funnelHasOrigin = wa.some((s: any) => s.funnel_id === lead.funnel_id);
   const carried = new Set<string>([lead.source_id, ...convo.map((a: any) => a.metadata?.senderSourceId || a.metadata?.instanceId || a.metadata?.sourceId)].filter(Boolean));
-  const usable = funnelHasOrigin ? wa.filter((s: any) => s.funnel_id === ctx.funnel.id) : wa.filter((s: any) => carried.has(s.id));
+  const usable = funnelHasOrigin ? wa.filter((s: any) => s.funnel_id === lead.funnel_id) : wa.filter((s: any) => carried.has(s.id));
   if (usable.length === 0) throw new AgentError('Seu funil não tem número de WhatsApp habilitado para envio.');
   if (!UAZAPI_URL) throw new AgentError('Servidor de WhatsApp não configurado.');
   // Preferência: número pelo qual o cliente falou por último
@@ -572,7 +595,7 @@ async function recordSend(ctx: AgentCtx, lead: any, source: any, p: { text: stri
   await db().from('leads').update({
     last_interaction_at: now, last_message_at: now, last_message_direction: 'outgoing',
     last_message_text: p.preview.slice(0, 200), unread_count: 0, updated_at: now,
-  }).eq('id', lead.id).eq('master_id', ctx.masterId).eq('funnel_id', ctx.funnel.id);
+  }).eq('id', lead.id).eq('master_id', ctx.masterId).eq('funnel_id', lead.funnel_id);
   // Respondeu: encerra a vez e chama o próximo da fila (sem segurar a resposta da ferramenta)
   waitUntil(finishTurn(ctx.masterId, lead.id).then(() => undefined).catch(e => console.error('[mcp] finishTurn', e)));
   return activityId;

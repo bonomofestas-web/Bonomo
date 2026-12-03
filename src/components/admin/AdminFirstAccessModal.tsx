@@ -1,3 +1,4 @@
+import { usePhotoCrop } from '../ui/PhotoCropModal';
 import React, { useState, useEffect, useRef } from 'react';
 import { 
   KeyRound, Lock, Eye, EyeOff, ShieldCheck, RefreshCw, Check, 
@@ -252,8 +253,12 @@ export const AdminFirstAccessModal: React.FC<AdminFirstAccessModalProps> = ({
   };
 
   // Photo upload directly to Cloudflare R2
+  const { cropPhoto, cropModal } = usePhotoCrop();
   const handlePhotoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const picked = e.target.files?.[0];
+    e.target.value = '';
+    if (!picked) return;
+    const file = await cropPhoto(picked);
     if (!file) return;
 
     setIsUploadingPhoto(true);
@@ -775,6 +780,7 @@ export const AdminFirstAccessModal: React.FC<AdminFirstAccessModalProps> = ({
               style={{ display: 'none' }}
               onChange={handlePhotoSelect}
             />
+            {cropModal}
 
             <div style={{ textAlign: 'center' }}>
               <button

@@ -13,7 +13,7 @@ import { decryptSecret } from './agent-crypto.js';
  *  - SSRF: só https, sem credenciais na URL, porta 443, e o IP resolvido nunca pode ser interno (loopback, privado,
  *    link-local/metadata, CGNAT...). O IP é validado NA HORA do envio e a conexão é fixada nele (contra DNS rebinding);
  *    sem seguir redirecionamento.
- *  - Isolamento: só recebe o agente cujo agent_funnel_id é o funil do lead e que é do mesmo master_id do lead.
+ *  - Isolamento: só recebe o agente que atende o funil do lead (agent_funnel_ids) e que é do mesmo master_id do lead.
  *  - Assinatura no padrão Standard Webhooks: cabeçalhos webhook-id, webhook-timestamp (unix em segundos) e
  *    webhook-signature = "v1," + base64(HMAC-SHA256(chave, "<id>.<timestamp>.<corpo>")), com chave = o segredo whsec_...
  *    sem o prefixo e decodificado de base64. Assina exatamente os mesmos bytes enviados no corpo.
@@ -162,7 +162,7 @@ const retryable = (status: number) => status === 0 || status === 408 || status =
 export interface HookRow {
   enabled: boolean;
   id: string; master_id: string; collaborator_id: string; url: string; secret_ciphertext: string;
-  consecutive_failures: number; agentName: string; funnelId: string | null;
+  consecutive_failures: number; agentName: string; funnelIds: string[];
 }
 
 /** Entrega com até 2 tentativas. Retorna o resultado final (nunca lança). */
@@ -213,11 +213,11 @@ export async function loadHooks(masterId: string): Promise<HookRow[]> {
   let rows: HookRow[] = [];
   if (hooks && hooks.length) {
     const { data: agents } = await db().from('collaborators')
-      .select('id, name, agent_funnel_id')
+      .select('id, name, agent_funnel_ids')
       .eq('master_id', masterId).eq('is_agent', true).neq('active', false).in('id', hooks.map((h: any) => h.collaborator_id));
     rows = hooks.flatMap((h: any) => {
       const a = (agents || []).find((x: any) => x.id === h.collaborator_id);
-      return a ? [{ ...h, agentName: a.name, funnelId: a.agent_funnel_id || null } as HookRow] : [];
+      return a ? [{ ...h, agentName: a.name, funnelIds: a.agent_funnel_ids || [] } as HookRow] : [];
     });
   }
   cache.set(masterId, { at: Date.now(), hooks: rows });
@@ -268,8 +268,8 @@ export async function sendPing(masterId: string, collaboratorId: string): Promis
     .select('id, master_id, collaborator_id, url, secret_ciphertext, consecutive_failures')
     .eq('master_id', masterId).eq('collaborator_id', collaboratorId).maybeSingle();
   if (!h) return { ok: false, status: 0, error: 'Webhook não cadastrado.' };
-  const { data: a } = await db().from('collaborators').select('name, agent_funnel_id').eq('id', collaboratorId).eq('master_id', masterId).maybeSingle();
-  const hook: HookRow = { enabled: true, ...(h as any), agentName: a?.name || '', funnelId: a?.agent_funnel_id || null };
+  const { data: a } = await db().from('collaborators').select('name, agent_funnel_ids').eq('id', collaboratorId).eq('master_id', masterId).maybeSingle();
+  const hook: HookRow = { enabled: true, ...(h as any), agentName: a?.name || '', funnelIds: a?.agent_funnel_ids || [] };
   const res = await attempt(hook, 'ping', { agent: { id: collaboratorId, name: hook.agentName } });
   await db().from('agent_webhooks').update({
     last_status: res.status || null, last_delivery_at: new Date().toISOString(), last_error: res.ok ? null : (res.error || null),

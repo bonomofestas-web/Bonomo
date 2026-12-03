@@ -40,6 +40,11 @@ import { ObjectivesSection } from "./objectives-section";
 import { RichEditor, type EditorActions } from "./rich-editor";
 import { importDriveLink, uploadToTask } from "../../lib/upload";
 import { embedThumb, toEmbed } from "../../lib/embed-url";
+import { FREQUENCY_LABEL, type Routine, type RoutineFrequency } from "../../lib/routines";
+import { createRoutineAction, getRoutineAction } from "../../routes/routines/routines-actions";
+import { useOtRouter } from "../../shims/router";
+import { format } from "date-fns";
+import { ptBR } from "date-fns/locale";
 import { isImage } from "../../lib/media";
 import { isPendingId } from "../../lib/local-media";
 import { Popover } from "../../ux-repositorio/popover";
@@ -58,6 +63,71 @@ const PANEL_PREFS: PanelPrefs = { mode: "center", showEmpty: false, sideOpen: tr
 const PINNED_DEFAULT: { ids: string[] } = { ids: [] };
 const MODE_LABEL: Record<PanelMode, string> = { side: "Painel lateral", center: "Janela no centro", full: "Página inteira" };
 const PANEL_KEY = "opentask:task-panel-v2";
+
+/** "Repetir": tarefa principal vira rotina (modelo com toda a estrutura; cópia nova a cada período). */
+function RoutineControl({ task, workspaceId, editable }: { task: Task; workspaceId: string; editable: boolean }) {
+  const toast = useToast();
+  const router = useOtRouter();
+  const [info, setInfo] = useState<Routine | null>(null);
+  const [busy, setBusy] = useState(false);
+  const routineId = task.routineId ?? null;
+  useEffect(() => {
+    let alive = true;
+    if (!routineId) return void setInfo(null);
+    void getRoutineAction(routineId).then((r) => alive && setInfo(r.ok ? r.routine : null));
+    return () => {
+      alive = false;
+    };
+  }, [routineId]);
+
+  const goRoutines = () => router.navigate(`/w/${workspaceId}/routines`);
+
+  if (routineId && info) {
+    const isSource = info.sourceTaskId === task.id;
+    return (
+      <div className="flex min-w-0 flex-wrap items-center gap-2 py-1 text-sm">
+        <span className="rounded-md bg-accent-soft px-2 py-0.5 text-xs font-semibold text-accent">{FREQUENCY_LABEL[info.frequency]}</span>
+        <span className="truncate text-xs text-ink-3">
+          {isSource ? "Modelo desta rotina" : "Criada pela rotina"}
+          {info.paused ? " · pausada" : ` · próxima em ${format(new Date(info.nextRunAt), "d MMM", { locale: ptBR })}`}
+        </span>
+        <button type="button" onClick={goRoutines} className="text-xs font-medium text-accent hover:underline">
+          Gerenciar
+        </button>
+      </div>
+    );
+  }
+  if (task.parentId) return <span className="py-1 text-xs text-ink-3">A subtarefa repete junto com a tarefa principal.</span>;
+  return (
+    <div className="w-48">
+      <Select
+        value="none"
+        disabled={!editable || busy}
+        ariaLabel="Repetir"
+        onChange={async (v) => {
+          if (!v || v === "none") return;
+          setBusy(true);
+          const r = await createRoutineAction(task.id, v as RoutineFrequency);
+          setBusy(false);
+          if (!r.ok) return void toast.show({ title: r.error, tone: "error" });
+          const g = await getRoutineAction(r.routineId);
+          if (g.ok) setInfo(g.routine);
+          toast.show({
+            title: "Tarefa virou rotina",
+            description: "A estrutura (subtarefas, descrições, objetivos) foi guardada como modelo. Veja em Rotinas.",
+            tone: "success",
+          });
+        }}
+        options={[
+          { value: "none", label: "Não repete" },
+          { value: "daily", label: "Todo dia", description: "Cria uma cópia nova todo dia" },
+          { value: "weekly", label: "Toda semana", description: "Cria uma cópia nova a cada 7 dias" },
+          { value: "monthly", label: "Todo mês", description: "Cria uma cópia nova a cada mês" },
+        ]}
+      />
+    </div>
+  );
+}
 
 /** Propriedade da faixa compacta: rótulo pequeno em cima, valor editável embaixo. */
 function PropChip({ icon, label, children }: { icon?: React.ReactNode; label: string; children: React.ReactNode }) {
@@ -301,7 +371,7 @@ function PanelContent({
   const linkable = store.tasks.filter((x) => x.id !== task.id && !linkedIds.has(x.id));
   const detailsFilled =
     (task.estimateMinutes !== null ? 1 : 0) +
-    (task.recurrence ? 1 : 0) +
+    (task.routineId ? 1 : 0) +
     store.fields.filter((f) => {
       const v = task.fields[f.id];
       return v !== null && v !== undefined && v !== "" && !(Array.isArray(v) && v.length === 0);
@@ -341,7 +411,7 @@ function PanelContent({
             placeholder="Vazio"
             defaultValue={formatDuration(task.estimateMinutes)}
             readOnly={!editable}
-            className="h-8! rounded-md! border-transparent bg-transparent px-2 hover:border-line focus:border-line-strong! focus:bg-surface focus:ring-0!"
+            className="h-8! rounded-md! border-transparent bg-transparent px-2 hover:border-line focus:border-line-strong! focus:bg-surface"
             onBlur={(e) => {
               const r = parseDuration(e.target.value);
               if (!r.ok) {
@@ -358,25 +428,7 @@ function PanelContent({
       key: "recurrence",
       label: "Repetir",
       icon: <Repeat size={13} />,
-      node: (
-        <div className="flex items-center gap-2">
-          <div className="w-44">
-            <Select
-              value={task.recurrence ?? "none"}
-              onChange={(v) => store.update(task.id, { recurrence: v === "none" || v === null ? null : (v as "daily" | "weekly" | "monthly") })}
-              ariaLabel="Repetir"
-              disabled={!editable}
-              options={[
-                { value: "none", label: "Não repete" },
-                { value: "daily", label: "Todo dia", description: "Ao concluir, cria a próxima para o dia seguinte" },
-                { value: "weekly", label: "Toda semana", description: "Ao concluir, cria a próxima 7 dias depois" },
-                { value: "monthly", label: "Todo mês", description: "Ao concluir, cria a próxima 1 mês depois" },
-              ]}
-            />
-          </div>
-          {task.recurrence && <span className="hidden truncate text-xs text-ink-3 xl:inline">a próxima nasce ao concluir esta</span>}
-        </div>
-      ),
+      node: <RoutineControl task={task} workspaceId={workspaceId} editable={editable} />,
     },
     ...store.fields.map((f) => ({
       key: `f:${f.id}`,
@@ -432,6 +484,7 @@ function PanelContent({
 
   const sectionsNav = [
     { id: "sec-desc", label: "Descrição", count: 0 },
+    { id: "sec-objectives", label: "Objetivos", count: detail?.objectives.length ?? 0 },
     { id: "sec-subtasks", label: "Subtarefas", count: totalN },
     { id: "sec-relations", label: "Relacionamentos", count: links.length },
     { id: "sec-files", label: "Anexos", count: detail?.attachments.length ?? 0 },
@@ -993,57 +1046,20 @@ function PanelContent({
             </div>
           </section>
 
-          {/* adicionar à tarefa: um único menu em vez de vários botões soltos */}
-          {editable && (
-            <div className="flex items-center" data-testid="panel-actions">
-              <Menu
-                trigger={
-                  <button type="button" className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-surface px-3 text-xs font-semibold text-ink-2 transition-colors hover:border-line-strong hover:bg-surface-2 hover:text-ink">
-                    <Plus size={13} />
-                    Adicionar
-                    <ChevronDown size={13} />
-                  </button>
-                }
-                items={[
-                  {
-                    id: "sub",
-                    label: "Subtarefa",
-                    icon: <Plus size={14} />,
-                    onSelect: () => {
-                      document.getElementById("sec-subtasks")?.scrollIntoView({ block: "center", behavior: "smooth" });
-                      setTimeout(() => subInput.current?.focus(), 250);
-                    },
-                  },
-                  {
-                    id: "link",
-                    label: "Vínculo com outra tarefa",
-                    icon: <Link2 size={14} />,
-                    onSelect: () => {
-                      setLinkType("related");
-                      document.getElementById("sec-relations")?.scrollIntoView({ block: "center", behavior: "smooth" });
-                    },
-                  },
-                  {
-                    id: "dep",
-                    label: "Dependência",
-                    icon: <Link2 size={14} />,
-                    onSelect: () => {
-                      setLinkType("depends");
-                      document.getElementById("sec-relations")?.scrollIntoView({ block: "center", behavior: "smooth" });
-                    },
-                  },
-                  {
-                    id: "field",
-                    label: "Campo personalizado",
-                    icon: <Settings2 size={14} />,
-                    onSelect: () => {
-                      setDetailsOpen(true);
-                      setFieldsDialog("new");
-                    },
-                  },
-                  { id: "rel", label: "Vínculo entre listas", icon: <Settings2 size={14} />, onSelect: () => setFieldsDialog("new") },
-                ]}
-              />
+          {/* objetivos */}
+          {detail && (
+            <div id="sec-objectives" className="scroll-mt-12">
+            <ObjectivesSection
+              workspaceId={workspaceId}
+              taskId={task.id}
+              objectives={detail.objectives}
+              people={store.people}
+              editable={editable}
+              onChange={(next) => {
+                setDetail((d) => (d ? { ...d, objectives: next } : d));
+                store.setObjectiveCounts(task.id, next.length, next.filter((o) => o.doneAt).length);
+              }}
+            />
             </div>
           )}
 
@@ -1114,19 +1130,58 @@ function PanelContent({
             </div>
           </section>
 
-          {/* objetivos */}
-          {detail && (
-            <ObjectivesSection
-              workspaceId={workspaceId}
-              taskId={task.id}
-              objectives={detail.objectives}
-              people={store.people}
-              editable={editable}
-              onChange={(next) => {
-                setDetail((d) => (d ? { ...d, objectives: next } : d));
-                store.setObjectiveCounts(task.id, next.length, next.filter((o) => o.doneAt).length);
-              }}
-            />
+          {/* adicionar à tarefa: um único menu em vez de vários botões soltos */}
+          {editable && (
+            <div className="flex items-center" data-testid="panel-actions">
+              <Menu
+                trigger={
+                  <button type="button" className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-surface px-3 text-xs font-semibold text-ink-2 transition-colors hover:border-line-strong hover:bg-surface-2 hover:text-ink">
+                    <Plus size={13} />
+                    Adicionar
+                    <ChevronDown size={13} />
+                  </button>
+                }
+                items={[
+                  {
+                    id: "sub",
+                    label: "Subtarefa",
+                    icon: <Plus size={14} />,
+                    onSelect: () => {
+                      document.getElementById("sec-subtasks")?.scrollIntoView({ block: "center", behavior: "smooth" });
+                      setTimeout(() => subInput.current?.focus(), 250);
+                    },
+                  },
+                  {
+                    id: "link",
+                    label: "Vínculo com outra tarefa",
+                    icon: <Link2 size={14} />,
+                    onSelect: () => {
+                      setLinkType("related");
+                      document.getElementById("sec-relations")?.scrollIntoView({ block: "center", behavior: "smooth" });
+                    },
+                  },
+                  {
+                    id: "dep",
+                    label: "Dependência",
+                    icon: <Link2 size={14} />,
+                    onSelect: () => {
+                      setLinkType("depends");
+                      document.getElementById("sec-relations")?.scrollIntoView({ block: "center", behavior: "smooth" });
+                    },
+                  },
+                  {
+                    id: "field",
+                    label: "Campo personalizado",
+                    icon: <Settings2 size={14} />,
+                    onSelect: () => {
+                      setDetailsOpen(true);
+                      setFieldsDialog("new");
+                    },
+                  },
+                  { id: "rel", label: "Vínculo entre listas", icon: <Settings2 size={14} />, onSelect: () => setFieldsDialog("new") },
+                ]}
+              />
+            </div>
           )}
 
           {/* relacionamentos (só tarefas da mesma lista) */}

@@ -27,7 +27,8 @@ const patchSchema = z
     recurrence,
     kind,
     listId: id,
-    description: z.string().max(50_000),
+    // bloco de notas: teto bem alto (dezenas de páginas), só para barrar abuso
+    description: z.string().max(2_000_000, "A descrição passou do tamanho máximo."),
     coverUrl: z
       .string()
       .max(2000)

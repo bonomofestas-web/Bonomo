@@ -1,3 +1,4 @@
+import { usePhotoCrop } from '../ui/PhotoCropModal';
 import { toast } from 'sonner';
 import React, { useRef, useState } from 'react';
 import { Upload, Image as ImageIcon, X, Loader2, Check, AlertCircle } from 'lucide-react';
@@ -30,6 +31,9 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
   shape = 'rect',
 }) => {
   const isCircle = shape === 'circle';
+  // foto de perfil passa sempre pela tela de posicionar/zoom
+  const isProfilePhoto = isCircle || folder === 'avatars';
+  const { cropPhoto, cropModal } = usePhotoCrop();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
@@ -145,17 +149,23 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
     }
   };
 
+  const pickFile = async (file: File) => {
+    if (!isProfilePhoto || !file.type.startsWith('image/')) return void handleFile(file);
+    const cropped = await cropPhoto(file);
+    if (cropped) void handleFile(cropped);
+  };
+
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      handleFile(e.target.files[0]);
-    }
+    const file = e.target.files?.[0];
+    e.target.value = ''; // permite escolher o mesmo arquivo de novo
+    if (file) void pickFile(file);
   };
 
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(false);
     if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      handleFile(e.dataTransfer.files[0]);
+      void pickFile(e.dataTransfer.files[0]);
     }
   };
 
@@ -332,6 +342,7 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
         onChange={handleFileChange}
         style={{ display: 'none' }}
       />
+      {cropModal}
     </div>
   );
 };

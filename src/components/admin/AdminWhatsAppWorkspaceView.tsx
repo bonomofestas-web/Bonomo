@@ -16,7 +16,8 @@ import {
   History, RefreshCw, MoreVertical, CheckCheck, DollarSign, TrendingUp, Folder,
   ExternalLink, ShieldCheck, Sparkles, ShoppingBag, Video, Download, Loader2, Camera,
   Target, Lock, RotateCcw, XCircle, Flame, ArrowUpDown, ArrowUp, ArrowDown, BadgeCheck, UserCheck, Smartphone, QrCode,
-  Reply, ArrowRightLeft, Link2, Forward, Filter, BookmarkPlus, MailOpen
+  Reply, ArrowRightLeft, Link2, Forward, Filter, BookmarkPlus, MailOpen,
+  Bot,
 } from 'lucide-react';
 import { setListPresence, getListPresence, subscribeListPresence, clearListPresence } from '../../utils/waListPresenceStore';
 import { WA_LABEL, documentLabel, labelKind, isAudioLabel, isStickerLabel, isDefaultMediaCaption, stripLabelEmoji } from '../../utils/whatsappMediaLabels';
@@ -9230,10 +9231,11 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         act.title?.toLowerCase().includes('recebid') ||
                         (act.type === 'creation' && !act.authorName?.includes('API'));
 
-                      const isBot = act.authorId === 'system_bot' ||
+                      // agente de IA é uma mensagem enviada normal (balão com foto e nome), mesmo que o nome tenha "bot"
+                      const isBot = (act as any).metadata?.via !== 'ai_agent' && (act.authorId === 'system_bot' ||
                         act.authorName?.toLowerCase().includes('bot') ||
                         act.authorName?.toLowerCase().includes('robô') ||
-                        act.authorName?.toLowerCase().includes('roleta');
+                        act.authorName?.toLowerCase().includes('roleta'));
 
                       const checkIsIncoming = (a: LeadActivity | null) => {
                         if (!a) return false;
@@ -9276,6 +9278,9 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         !isDifferentDayFromPrev &&
                         !isBot && prevAct && !checkIsBot(prevAct) &&
                         checkIsIncoming(prevAct) === isIncoming &&
+                        // troca entre pessoa e agente sempre abre um novo cabeçalho (foto e nome de quem enviou)
+                        (prevAct as any).metadata?.via === (act as any).metadata?.via &&
+                        ((act as any).metadata?.via !== 'ai_agent' || prevAct.authorId === act.authorId) &&
                         Math.abs(actTime - prevTime) < 120000
                       );
 
@@ -10130,13 +10135,15 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       }
 
                       // Balão à Direita (Usuário Logado no F5 ou WhatsApp Celular/Web Oficial)
-                      const isExternalWa = act.authorName === 'WhatsApp App / Web' ||
+                      // Mensagem enviada por um agente de IA: foto e nome do agente + selo (nunca a foto de quem está logado)
+                      const isAiAgentMsg = (act as any).metadata?.via === 'ai_agent';
+                      const isExternalWa = !isAiAgentMsg && (act.authorName === 'WhatsApp App / Web' ||
                         act.authorId === 'whatsapp_mobile' ||
                         act.authorAvatarUrl === 'whatsapp_brand' ||
                         act.title?.toLowerCase().includes('celular') ||
-                        act.title?.toLowerCase().includes('web');
+                        act.title?.toLowerCase().includes('web'));
 
-                      const authorAvatar = isExternalWa ? undefined : (act.authorAvatarUrl || currentUser?.avatarUrl);
+                      const authorAvatar = isExternalWa ? undefined : isAiAgentMsg ? act.authorAvatarUrl || undefined : (act.authorAvatarUrl || currentUser?.avatarUrl);
                       const authorName = isExternalWa ? 'WhatsApp App / Web' : (act.authorName || currentUser?.name || 'Você');
                       const isFailedMsg = act.status === 'failed' || Boolean(act.errorMessage);
 
@@ -10413,6 +10420,11 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                       >
                                         {authorName}
                                       </span>
+                                      {isAiAgentMsg && (
+                                        <span title="Mensagem enviada automaticamente por um agente de IA" style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '0.62rem', fontWeight: 800, padding: '1px 6px', borderRadius: '999px', background: 'rgba(124, 58, 237, 0.14)', color: '#7C3AED', border: '1px solid rgba(124, 58, 237, 0.35)' }}>
+                                          <Bot size={10} /> Agente de IA
+                                        </span>
+                                      )}
                                       {Boolean((act as any).channelName || meta?.channelName) && (
                                         <span style={{
                                           fontSize: '0.62rem',

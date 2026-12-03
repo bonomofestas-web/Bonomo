@@ -542,7 +542,7 @@ export function RichEditor({
       ref={wrap}
       onMouseMove={trackHover}
       onMouseLeave={() => setHandle(null)}
-      className="relative rounded-xl border border-line bg-surface focus-within:border-accent focus-within:ring-4 focus-within:ring-accent-soft"
+      className="relative rounded-xl border border-line bg-surface focus-within:border-line-strong"
       data-testid="rich-editor"
     >
       {editable && (

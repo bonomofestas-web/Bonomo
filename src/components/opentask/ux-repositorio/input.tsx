@@ -3,7 +3,7 @@ import { cn } from "./cn";
 
 const base =
   "w-full rounded-ui border bg-[var(--adm-bg-input)] text-[13px] text-ink placeholder:text-ink-3 transition outline-none " +
-  "focus:border-accent focus:ring-2 focus:ring-accent-soft disabled:opacity-60 disabled:text-ink-3";
+  "focus:border-line-strong disabled:opacity-60 disabled:text-ink-3";
 
 export type InputProps = Omit<ComponentProps<"input">, "size"> & {
   invalid?: boolean;

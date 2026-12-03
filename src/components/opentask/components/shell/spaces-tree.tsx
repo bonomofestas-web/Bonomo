@@ -617,7 +617,7 @@ export function SpacesTree({ workspaceId, role, tree }: { workspaceId: string; r
           }}
           placeholder="Buscar lista, pasta ou espaço"
           aria-label="Buscar no menu de Projetos"
-          className="h-8 w-full rounded-lg border border-line bg-surface-2/60 pr-7 pl-8 text-[12.5px] outline-none placeholder:text-ink-3 focus:border-accent focus:bg-surface"
+          className="h-8 w-full rounded-lg border border-line bg-surface-2/60 pr-7 pl-8 text-[12.5px] outline-none placeholder:text-ink-3 focus:border-line-strong focus:bg-surface"
         />
         {query ? (
           <button type="button" aria-label="Limpar busca" onClick={() => setQuery("")} className="absolute top-1/2 right-1.5 grid size-5 -translate-y-1/2 place-items-center rounded text-ink-3 hover:bg-surface-3">

@@ -23,6 +23,7 @@ import SpacePage from './routes/space-page';
 import MyDayPage from './routes/my-day-page';
 import MyTasksRoute from './routes/my-tasks-page';
 import ArchivePage from './routes/archive/page';
+import RoutinesPage from './routes/routines/page';
 import { OtVenueProvider, type OtPerms, type OtVenue } from './lib/venue-context';
 import { searchBridge } from './lib/search-bridge';
 
@@ -96,6 +97,7 @@ function RouteOutlet() {
   else if (section === 'my-day') page = <MyDayPage params={params} />;
   else if (section === 'my-tasks') page = <MyTasksRoute params={params} />;
   else if (section === 'archive') page = <ArchivePage params={params} />;
+  else if (section === 'routines') page = <RoutinesPage params={params} />;
   else page = <WorkspaceHome params={params} />;
 
   return (

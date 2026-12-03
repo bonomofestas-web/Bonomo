@@ -129,7 +129,7 @@ export function CommentComposer({
           ))}
         </ul>
       )}
-      <div className="flex items-end gap-2 rounded-xl border border-line-strong bg-surface p-2 focus-within:border-accent focus-within:ring-4 focus-within:ring-accent-soft">
+      <div className="flex items-end gap-2 rounded-xl border border-line-strong bg-surface p-2 focus-within:border-line-strong">
         <textarea
           ref={ref}
           value={text}

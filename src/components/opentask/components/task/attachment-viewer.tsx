@@ -527,7 +527,7 @@ function AttachmentViewerInner({
                   rows={3}
                   maxLength={10_000}
                   placeholder="O que precisa ser ajustado aqui?"
-                  className="w-full resize-none rounded-ui border border-line-strong bg-surface px-3 py-2 text-sm outline-none focus:border-accent focus:ring-4 focus:ring-accent-soft"
+                  className="w-full resize-none rounded-ui border border-line-strong bg-surface px-3 py-2 text-sm outline-none focus:border-line-strong"
                 />
                 {embed && !synced && (embed.kind === "drive" || embed.isVideo) && (
                   <label className="flex items-center gap-2 text-xs text-ink-2">
@@ -537,7 +537,7 @@ function AttachmentViewerInner({
                       onChange={(e) => setManualTime(e.target.value)}
                       placeholder="ex.: 1:23 (opcional)"
                       aria-label="Instante do vídeo"
-                      className={cn("h-7 w-32 rounded-ui border bg-surface px-2 text-sm outline-none focus:border-accent", manualTime && parseClock(manualTime) === null ? "border-danger" : "border-line-strong")}
+                      className={cn("h-7 w-32 rounded-ui border bg-surface px-2 text-sm outline-none focus:border-line-strong", manualTime && parseClock(manualTime) === null ? "border-danger" : "border-line-strong")}
                     />
                   </label>
                 )}
@@ -612,7 +612,7 @@ function AttachmentViewerInner({
                               }
                             }}
                           >
-                            <input autoFocus aria-label="O que foi feito" value={resText} onChange={(e) => setResText(e.target.value)} placeholder="O que foi feito? (opcional)" maxLength={500} className="h-8 w-full rounded-ui border border-line-strong bg-surface px-2 text-sm outline-none focus:border-accent" />
+                            <input autoFocus aria-label="O que foi feito" value={resText} onChange={(e) => setResText(e.target.value)} placeholder="O que foi feito? (opcional)" maxLength={500} className="h-8 w-full rounded-ui border border-line-strong bg-surface px-2 text-sm outline-none focus:border-line-strong" />
                             <div className="flex gap-1.5">
                               <Button type="submit" size="sm" variant="primary">Confirmar</Button>
                               <Button size="sm" variant="ghost" onClick={() => setResolving(null)}>Cancelar</Button>

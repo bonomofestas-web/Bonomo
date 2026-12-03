@@ -18,7 +18,7 @@ export interface AgentLeadState {
   queued_at: string | null;
   taken_by: string | null;
 }
-export interface AgentInfo { id: string; name: string; funnelId: string | null; active: boolean; avatarUrl: string }
+export interface AgentInfo { id: string; name: string; funnelIds: string[]; active: boolean; avatarUrl: string }
 export interface AgentSnapshot { states: Map<string, AgentLeadState>; agents: AgentInfo[] }
 
 const COLS = 'lead_id, agent_id, owner, state, reason, task_id, queued_at, taken_by';
@@ -36,8 +36,8 @@ const put = (row: AgentLeadState) => {
 };
 
 async function loadAgents() {
-  const { data } = await supabase.from('collaborators').select('id, name, agent_funnel_id, active, avatar_url').eq('is_agent', true);
-  emit({ agents: (data || []).map((a: any) => ({ id: a.id, name: a.name, funnelId: a.agent_funnel_id, active: a.active !== false, avatarUrl: a.avatar_url || '' })) });
+  const { data } = await supabase.from('collaborators').select('id, name, agent_funnel_ids, active, avatar_url').eq('is_agent', true);
+  emit({ agents: (data || []).map((a: any) => ({ id: a.id, name: a.name, funnelIds: a.agent_funnel_ids || [], active: a.active !== false, avatarUrl: a.avatar_url || '' })) });
 }
 
 async function start() {

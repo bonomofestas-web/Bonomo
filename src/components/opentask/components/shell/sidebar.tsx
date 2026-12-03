@@ -1,4 +1,4 @@
-import { Archive, Info, KanbanSquare, PanelLeftClose } from "lucide-react";
+import { Archive, Info, KanbanSquare, PanelLeftClose, Repeat } from "lucide-react";
 import Link from "../../shims/next-link";
 import { usePathname } from "../../shims/next-navigation";
 import type { ReactNode } from "react";
@@ -69,13 +69,16 @@ export function Sidebar({ workspace, onCollapse, spaces, lockedReason, width = 2
 
       <div className="mt-1 min-h-0 flex-1 overflow-auto px-2">{spaces}</div>
 
-      {canEdit(workspace.role) && (
-        <div className="space-y-0.5 border-t border-line p-2">
+      <div className="space-y-0.5 border-t border-line p-2">
+        <NavLink href={`${base}/routines`} icon={<Repeat size={16} />}>
+          Rotinas
+        </NavLink>
+        {canEdit(workspace.role) && (
           <NavLink href={`${base}/archive`} icon={<Archive size={16} />}>
             Arquivados
           </NavLink>
-        </div>
-      )}
+        )}
+      </div>
     </aside>
   );
 }

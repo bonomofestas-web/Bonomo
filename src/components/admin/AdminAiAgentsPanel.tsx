@@ -1,3 +1,5 @@
+import { AgentFunnelPicker } from './aiAgents/AgentFunnelPicker';
+import { ImageUploadField } from './ImageUploadField';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AgentGuide } from './aiAgents/AgentGuide';
 import { AgentWizard } from './aiAgents/AgentWizard';
@@ -180,7 +182,7 @@ const AgentCard: React.FC<{
   const { funnels, venues } = useAdminState();
   const [tab, setTab] = useState<Tab>('pipeline');
   const [edit, setEdit] = useState({
-    venueId: venueId || '', funnelId: agent.agent_funnel_id || '', max: agent.agent_config.max_messages_per_hour || 30,
+    venueId: venueId || '', funnelIds: agent.agent_funnel_ids?.length ? agent.agent_funnel_ids : agent.agent_funnel_id ? [agent.agent_funnel_id] : [], max: agent.agent_config.max_messages_per_hour || 30,
     instructions: agent.agent_config.instructions || '', companyInfo: agent.agent_config.company_info || '',
   });
   const [scopes, setScopes] = useState<string[]>(DEFAULT_SCOPES);
@@ -195,7 +197,8 @@ const AgentCard: React.FC<{
   const isInternal = agent.agent_config.mode === 'internal';
   const venueName = venues.find(v => v.id === venueId)?.name || 'Sem unidade';
   const unitFunnels = funnels.filter(f => Boolean(f.isPostSale) === (agent.role === 'pos_venda') && (!edit.venueId || f.venueId === edit.venueId));
-  const generalDirty = edit.funnelId !== (agent.agent_funnel_id || '') || edit.max !== (agent.agent_config.max_messages_per_hour || 30);
+  const savedFunnels = agent.agent_funnel_ids?.length ? agent.agent_funnel_ids : agent.agent_funnel_id ? [agent.agent_funnel_id] : [];
+  const generalDirty = [...edit.funnelIds].sort().join() !== [...savedFunnels].sort().join() || edit.max !== (agent.agent_config.max_messages_per_hour || 30);
   const promptDirty = edit.instructions !== (agent.agent_config.instructions || '') || edit.companyInfo !== (agent.agent_config.company_info || '');
 
   const run = async (fn: () => Promise<unknown>, ok?: string) => {
@@ -232,7 +235,7 @@ const AgentCard: React.FC<{
             <span style={pill}>{AREA_LABEL[agent.role]}</span>
             <span style={pill}>{isInternal ? <><Server size={10} /> Via API</> : <><PlugZap size={10} /> Via saída</>}</span>
           </div>
-          <div style={muted}>Funil {funnelName(agent.agent_funnel_id)}</div>
+          <div style={muted}>{savedFunnels.length > 1 ? 'Funis' : 'Funil'}: {savedFunnels.map(id => funnelName(id)).join(', ')}</div>
         </div>
         <div onClick={e => e.stopPropagation()} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           {agent.agent_config.setup_pending && !agent.active && <button type="button" className="adm-btn-primary" style={btnPrimary} onClick={onResume}>Continuar configuração</button>}
@@ -266,19 +269,22 @@ const AgentCard: React.FC<{
               {/* Gerais: valem para os dois modos */}
               <div style={section}>
                 <div style={sectionTitle}><Settings2 size={14} /> Gerais</div>
+                {/* foto e nome aparecem no chat em toda mensagem enviada pelo agente */}
+                <div style={{ display: 'flex', alignItems: 'flex-end', gap: 14, flexWrap: 'wrap', marginBottom: 12 }}>
+                  <ImageUploadField label="Foto do agente" value={agent.avatar_url || ''} folder="avatars" shape="circle" aspectRatio="1:1" previewHeight="72px"
+                    onChange={v => { if (/^(https?:\/\/|\/)/.test(v) || !v) void run(() => agentService.update({ agentId: agent.id, avatarUrl: v }), 'Foto do agente atualizada.'); }} />
+                </div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
                   <div>
                     <span style={label}>Unidade</span>
-                    <Select value={edit.venueId} style={input} disabled={agent.active} onChange={e => setEdit(s => ({ ...s, venueId: e.target.value, funnelId: '' }))}>
+                    <Select value={edit.venueId} style={input} disabled={agent.active} onChange={e => setEdit(s => ({ ...s, venueId: e.target.value, funnelIds: [] }))}>
                       {venues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
                     </Select>
                     {agent.active && <p style={{ ...muted, margin: '4px 0 0' }}>Desative o agente para trocar de unidade.</p>}
                   </div>
                   <div>
-                    <span style={label}>Funil ({AREA_LABEL[agent.role]})</span>
-                    <Select value={edit.funnelId} placeholder="Escolha um funil" style={input} onChange={e => setEdit(s => ({ ...s, funnelId: e.target.value }))}>
-                      {unitFunnels.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
-                    </Select>
+                    <span style={label}>Funis ({AREA_LABEL[agent.role]})</span>
+                    <AgentFunnelPicker options={unitFunnels} value={edit.funnelIds} onChange={ids => setEdit(s => ({ ...s, funnelIds: ids }))} />
                   </div>
                   <div>
                     <span style={label}>Máx. mensagens por hora</span>
@@ -287,8 +293,8 @@ const AgentCard: React.FC<{
                 </div>
                 {generalDirty && (
                   <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                    <button type="button" className="adm-btn-primary" style={btnPrimary} disabled={busy || !edit.funnelId}
-                      onClick={() => run(() => agentService.update({ agentId: agent.id, funnelId: edit.funnelId, maxMessagesPerHour: edit.max }), 'Agente atualizado.')}>
+                    <button type="button" className="adm-btn-primary" style={btnPrimary} disabled={busy || edit.funnelIds.length === 0}
+                      onClick={() => run(() => agentService.update({ agentId: agent.id, funnelIds: edit.funnelIds, maxMessagesPerHour: edit.max }), 'Agente atualizado.')}>
                       <Save size={13} /> Salvar
                     </button>
                   </div>
@@ -302,11 +308,11 @@ const AgentCard: React.FC<{
                     <div style={sectionTitle}><Server size={14} /> Como o agente atende (via API)</div>
                     <div>
                       <span style={label}>Instruções de atendimento</span>
-                      <textarea style={{ ...input, minHeight: 100, resize: 'vertical' }} maxLength={8000} value={edit.instructions} onChange={e => setEdit(s => ({ ...s, instructions: e.target.value }))} />
+                      <textarea style={{ ...input, minHeight: 100, resize: 'vertical' }} maxLength={60000} value={edit.instructions} onChange={e => setEdit(s => ({ ...s, instructions: e.target.value }))} />
                     </div>
                     <div>
                       <span style={label}>Informações da empresa</span>
-                      <textarea style={{ ...input, minHeight: 100, resize: 'vertical' }} maxLength={20000} value={edit.companyInfo} onChange={e => setEdit(s => ({ ...s, companyInfo: e.target.value }))} />
+                      <textarea style={{ ...input, minHeight: 100, resize: 'vertical' }} maxLength={200000} value={edit.companyInfo} onChange={e => setEdit(s => ({ ...s, companyInfo: e.target.value }))} />
                     </div>
                     {promptDirty && (
                       <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
@@ -445,7 +451,7 @@ const AgentCard: React.FC<{
                     )}
                   </div>
                   <div style={section}>
-                    <AgentGuide name={agent.name} area={agent.role} funnel={funnelName(agent.agent_funnel_id)} />
+                    <AgentGuide name={agent.name} area={agent.role} funnel={savedFunnels.map(id => funnelName(id)).join(', ')} />
                   </div>
                 </>
               )}

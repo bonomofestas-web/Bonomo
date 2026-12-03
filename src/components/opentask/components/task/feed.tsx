@@ -215,7 +215,7 @@ export function Feed({
                             aria-label="Link do que foi feito"
                             placeholder="Link para ver o resultado (opcional)"
                             maxLength={1000}
-                            className="h-8 w-full rounded-md border border-line-strong bg-surface px-2 text-sm outline-none focus:border-accent"
+                            className="h-8 w-full rounded-md border border-line-strong bg-surface px-2 text-sm outline-none focus:border-line-strong"
                           />
                           <div className="flex gap-2">
                             <Button

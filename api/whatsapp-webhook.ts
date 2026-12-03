@@ -1811,9 +1811,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
                 if (isRoundRobinActive && targetSdrIds.length > 0) {
                   const { data: collabRows } = await supabase
                     .from('collaborators')
-                    .select('id, name, role, avatar_url, active')
+                    .select('id, name, role, avatar_url, active, is_agent')
                     .in('id', targetSdrIds);
-                  const activeById = new Map((collabRows || []).filter((c: any) => c.active !== false).map((c: any) => [c.id, c]));
+                  // agente de IA nunca entra no split de SDR (ele tem campo próprio)
+                  const activeById = new Map((collabRows || []).filter((c: any) => c.active !== false && !c.is_agent).map((c: any) => [c.id, c]));
                   const eligibleSdrs = targetSdrIds.map(id => activeById.get(id)).filter(Boolean) as any[];
                   if (eligibleSdrs.length > 0) {
                     // Posição da roleta avançada no próprio banco (dois leads simultâneos não caem no mesmo SDR)

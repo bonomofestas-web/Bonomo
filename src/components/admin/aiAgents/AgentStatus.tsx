@@ -20,7 +20,7 @@ export const agentStateLabel = (s?: AgentLeadState | null, position = 0) => {
 function useLeadAgent(leadId?: string, funnelId?: string) {
   const { states, agents } = useAgentSnapshot();
   const state = leadId ? states.get(leadId) : undefined;
-  const funnelAgents = agents.filter(a => a.active && a.funnelId === funnelId);
+  const funnelAgents = agents.filter(a => a.active && a.funnelIds.includes(funnelId || ''));
   const agent: AgentInfo | undefined = state ? agents.find(a => a.id === state.agent_id) : funnelAgents[0];
   return { state, agent, funnelAgents, position: queuePosition(states, state) };
 }
@@ -228,7 +228,7 @@ export type AgentFilterValue = 'all' | 'bot' | 'help';
 /** Filtro do funil: todos, só com o agente, ou os que pedem ajuda. Só aparece em funil com agente. */
 export const AgentFunnelFilter: React.FC<{ funnelId?: string; value: AgentFilterValue; onChange: (v: AgentFilterValue) => void }> = ({ funnelId, value, onChange }) => {
   const { agents } = useAgentSnapshot();
-  const has = agents.some(a => a.active && a.funnelId === funnelId);
+  const has = agents.some(a => a.active && a.funnelIds.includes(funnelId || ''));
   if (!has && value === 'all') return null;
   return (
     <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -247,7 +247,7 @@ export const AgentFunnelFilter: React.FC<{ funnelId?: string; value: AgentFilter
 export const AgentBulkActions: React.FC<{ leadIds: string[]; funnelId?: string; onDone?: () => void }> = ({ leadIds, funnelId, onDone }) => {
   const { agents } = useAgentSnapshot();
   const [busy, setBusy] = useState(false);
-  if (!agents.some(a => a.active && a.funnelId === funnelId)) return null;
+  if (!agents.some(a => a.active && a.funnelIds.includes(funnelId || ''))) return null;
   const apply = async (fn: (id: string) => Promise<void>, verb: string) => {
     setBusy(true);
     let ok = 0;

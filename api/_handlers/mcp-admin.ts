@@ -63,27 +63,44 @@ async function loadFunnel(masterId: string, funnelId: string) {
 async function loadAgent(masterId: string, agentId: string) {
   if (!isUuid(agentId)) return null;
   const { data } = await db().from('collaborators')
-    .select('id, name, role, agent_funnel_id, agent_config, active')
+    .select('id, name, role, venue_id, agent_funnel_ids, agent_config, active')
     .eq('id', agentId).eq('master_id', masterId).eq('is_agent', true).maybeSingle();
   return data;
 }
 
-/** Mantém o agente em exatamente 1 funil: sai de todos os allowed_collaborator_ids da conta e entra só no novo. */
-async function syncFunnelMembership(masterId: string, agentId: string, funnelId: string) {
+/** Mantém o acesso do agente exatamente nos funis dele: sai dos demais da conta e entra nos escolhidos. */
+async function syncFunnelMembership(masterId: string, agentId: string, funnelIds: string[]) {
   const { data: funnels } = await db().from('commercial_funnels').select('id, allowed_collaborator_ids')
     .eq('master_id', masterId).contains('allowed_collaborator_ids', [agentId]);
   for (const f of funnels || []) {
-    if (f.id === funnelId) continue;
+    if (funnelIds.includes(f.id)) continue;
     await db().from('commercial_funnels')
       .update({ allowed_collaborator_ids: (f.allowed_collaborator_ids || []).filter((id: string) => id !== agentId) })
       .eq('id', f.id).eq('master_id', masterId);
   }
-  const target = await loadFunnel(masterId, funnelId);
-  if (target && !(target.allowed_collaborator_ids || []).includes(agentId)) {
-    await db().from('commercial_funnels')
-      .update({ allowed_collaborator_ids: [...(target.allowed_collaborator_ids || []), agentId] })
-      .eq('id', funnelId).eq('master_id', masterId);
+  for (const funnelId of funnelIds) {
+    const target = await loadFunnel(masterId, funnelId);
+    if (target && !(target.allowed_collaborator_ids || []).includes(agentId)) {
+      await db().from('commercial_funnels')
+        .update({ allowed_collaborator_ids: [...(target.allowed_collaborator_ids || []), agentId] })
+        .eq('id', funnelId).eq('master_id', masterId);
+    }
   }
+}
+
+/** Funis pedidos para um agente: todos da conta, da área e de UMA mesma unidade. */
+async function loadAgentFunnels(masterId: string, body: any, area: string): Promise<{ funnels: any[] } | { error: string }> {
+  const ids: string[] = Array.from(new Set((Array.isArray(body.funnelIds) ? body.funnelIds : [body.funnelId]).filter(isUuid)));
+  if (ids.length === 0 || ids.length > 30) return { error: 'Escolha ao menos um funil.' };
+  const funnels: any[] = [];
+  for (const id of ids) {
+    const f = await loadFunnel(masterId, id);
+    if (!f) return { error: 'Funil não encontrado nesta conta.' };
+    if ((area === 'pos_venda') !== Boolean(f.is_post_sale)) return { error: 'O funil escolhido não é da área do agente.' };
+    funnels.push(f);
+  }
+  if (new Set(funnels.map(f => String(f.venue_id || ''))).size > 1) return { error: 'Todos os funis do agente precisam ser da mesma unidade.' };
+  return { funnels };
 }
 
 /** Só endereço de imagem (nunca base64 no banco). */
@@ -91,9 +108,9 @@ const cleanAvatar = (v: unknown) => (typeof v === 'string' && /^(https?:\/\/|\/)
 
 const cleanConfig = (b: any, prev: any = {}) => ({
   ...prev,
-  ...(b.instructions !== undefined ? { instructions: String(b.instructions || '').slice(0, 8000) } : {}),
+  ...(b.instructions !== undefined ? { instructions: String(b.instructions || '').slice(0, 60_000) } : {}),
   // via API: informações da empresa que o F5 entrega ao modelo (preços, endereço, pacotes, regras)
-  ...(b.companyInfo !== undefined ? { company_info: String(b.companyInfo || '').slice(0, 20000) } : {}),
+  ...(b.companyInfo !== undefined ? { company_info: String(b.companyInfo || '').slice(0, 200_000) } : {}),
   // assistente: passo em que parou (o "Continuar configuração" reabre ali)
   // via API: permissões das ferramentas (no "via saída" elas ficam na chave do F5)
   ...(Array.isArray(b.toolScopes) ? { tool_scopes: b.toolScopes.filter((s: unknown) => (ALL_SCOPES as readonly string[]).includes(String(s))) } : {}),
@@ -123,7 +140,7 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
     switch (String(b.op || '')) {
       case 'list': {
         const { data: agents } = await db().from('collaborators')
-          .select('id, name, role, active, agent_funnel_id, agent_config, created_at, updated_at, avatar_url')
+          .select('id, name, role, active, agent_funnel_id, agent_funnel_ids, agent_config, created_at, updated_at, avatar_url')
           .eq('master_id', m).eq('is_agent', true).order('created_at', { ascending: true });
         const ids = (agents || []).map((a: any) => a.id);
         const [{ data: keys }, { data: creds }, { data: hooks }] = ids.length ? await Promise.all([
@@ -151,9 +168,10 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
         const area = String(b.area || '');
         if (!name) return send(res, 400, { error: 'Informe o nome do agente.' });
         if (!AREAS.includes(area as any)) return send(res, 400, { error: 'Área deve ser Comercial ou Pós-venda.' });
-        const funnel = await loadFunnel(m, b.funnelId);
-        if (!funnel) return send(res, 400, { error: 'Funil não encontrado nesta conta.' });
-        if ((area === 'pos_venda') !== Boolean(funnel.is_post_sale)) return send(res, 400, { error: 'O funil escolhido não é da área do agente.' });
+        const picked = await loadAgentFunnels(m, b, area);
+        if ('error' in picked) return send(res, 400, { error: picked.error });
+        const funnel = picked.funnels[0];
+        const funnelIds: string[] = picked.funnels.map(f => f.id);
         const id = randomUUID();
         const { error } = await db().from('collaborators').insert({
           id,
@@ -168,15 +186,16 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
           is_first_access: false,
           is_agent: true,
           agent_funnel_id: funnel.id,
+          agent_funnel_ids: funnelIds,
           agent_config: cleanConfig({ ...b, setupPending: b.active === false }),
           avatar_url: cleanAvatar(b.avatarUrl),
           permissions: [`dept:${area}`, `sector:${area}`],
           department: area,
         });
         if (error) return send(res, 400, { error: `Não foi possível criar o agente: ${error.message}` });
-        await syncFunnelMembership(m, id, funnel.id);
+        await syncFunnelMembership(m, id, funnelIds);
         clearWebhookCache(m);
-        if (b.active !== false) await assignFunnelLeads(m, funnel.id);
+        if (b.active !== false) for (const f of funnelIds) await assignFunnelLeads(m, f);
         return send(res, 200, { id });
       }
 
@@ -191,28 +210,45 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
         const newArea = b.area !== undefined && AREAS.includes(b.area) && b.area !== agent.role ? String(b.area) : null;
         if (newArea) {
           if (agent.active) return send(res, 400, { error: 'Desative o agente antes de trocar a área.' });
-          if (!b.funnelId) return send(res, 400, { error: 'Escolha um funil da nova área.' });
+          if (!b.funnelId && !b.funnelIds?.length) return send(res, 400, { error: 'Escolha um funil da nova área.' });
           patch.role = newArea;
           patch.department = newArea;
           patch.permissions = [`dept:${newArea}`, `sector:${newArea}`];
         }
         const targetArea = newArea || agent.role;
-        if (b.funnelId !== undefined && (b.funnelId !== agent.agent_funnel_id || newArea)) {
-          const funnel = await loadFunnel(m, b.funnelId);
-          if (!funnel) return send(res, 400, { error: 'Funil não encontrado nesta conta.' });
-          if ((targetArea === 'pos_venda') !== Boolean(funnel.is_post_sale)) return send(res, 400, { error: 'O funil escolhido não é da área do agente.' });
-          patch.agent_funnel_id = funnel.id;
-          patch.venue_id = funnel.venue_id || null;
-          patch.venue_ids = funnel.venue_id ? [funnel.venue_id] : [];
+        const before: string[] = agent.agent_funnel_ids || [];
+        let after: string[] = before;
+        if (b.funnelIds !== undefined || b.funnelId !== undefined) {
+          const picked = await loadAgentFunnels(m, b, targetArea);
+          if ('error' in picked) return send(res, 400, { error: picked.error });
+          const ids: string[] = picked.funnels.map(f => f.id);
+          const venue = picked.funnels[0].venue_id || null;
+          if (newArea || ids.join() !== before.join()) {
+            if (agent.active && String(venue || '') !== String(agent.venue_id || '')) return send(res, 400, { error: 'Desative o agente antes de trocar de unidade.' });
+            after = ids;
+            patch.agent_funnel_ids = ids;
+            patch.agent_funnel_id = ids[0];
+            patch.venue_id = venue;
+            patch.venue_ids = venue ? [venue] : [];
+          }
         }
         const { error } = await db().from('collaborators').update(patch).eq('id', agent.id).eq('master_id', m).eq('is_agent', true);
         if (error) return send(res, 400, { error: error.message });
-        if (patch.agent_funnel_id) await syncFunnelMembership(m, agent.id, String(patch.agent_funnel_id));
-        // Bot desativado ou trocado de funil: os clientes dele vão para humano (nenhum outro bot assume)
-        if (b.active === false || patch.agent_funnel_id) await releaseAgentLeads(m, agent.id, 'bot_fora');
+        const added = after.filter(f => !before.includes(f));
+        const removed = before.filter(f => !after.includes(f));
+        if (patch.agent_funnel_ids) await syncFunnelMembership(m, agent.id, after);
+        // Bot desativado: todos os clientes vão para humano. Funil removido: só os clientes dele.
+        if (b.active === false) await releaseAgentLeads(m, agent.id, 'bot_fora');
+        else if (removed.length) {
+          const { data: states } = await db().from('agent_lead_state').select('lead_id').eq('master_id', m).eq('agent_id', agent.id).limit(2000);
+          const ids = (states || []).map((x: any) => x.lead_id);
+          const { data: gone } = ids.length ? await db().from('leads').select('id').eq('master_id', m).in('id', ids).in('funnel_id', removed) : { data: [] as any[] };
+          await releaseAgentLeads(m, agent.id, 'bot_fora', (gone || []).map((x: any) => x.id));
+        }
         clearWebhookCache(m);
-        // Ao ligar: clientes do funil sem vínculo entram (quem já é atendido por pessoa começa com a pessoa)
-        if (b.active === true) await assignFunnelLeads(m, String(patch.agent_funnel_id || agent.agent_funnel_id));
+        // Ao ligar (ou ganhar funil já ligado): clientes sem vínculo entram (quem é atendido por pessoa começa com a pessoa)
+        const isActive = b.active === true || (b.active === undefined && agent.active);
+        if (isActive) for (const f of (b.active === true ? after : added)) await assignFunnelLeads(m, f);
         return send(res, 200, { ok: true });
       }
 
@@ -231,18 +267,18 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
         const agent = await loadAgent(m, b.agentId);
         if (!agent) return send(res, 404, { error: 'Agente não encontrado.' });
         const dayStart = new Date(Date.now() - 24 * 3600_000).toISOString();
-        const [{ data: queue }, { data: states }, { data: recent }, { data: funnel }] = await Promise.all([
+        const [{ data: queue }, { data: states }, { data: recent }, { data: agentFunnels }] = await Promise.all([
           db().from('agent_queue').select('lead_id, status, first_message_at, started_at').eq('master_id', m).eq('agent_id', agent.id).in('status', ['queued', 'active']).order('first_message_at').limit(100),
           db().from('agent_lead_state').select('lead_id, owner, state, reason, since, updated_at').eq('master_id', m).eq('agent_id', agent.id).order('updated_at', { ascending: false }).limit(300),
           db().from('agent_audit_log').select('tool, result_status, error, lead_id, created_at').eq('master_id', m).eq('collaborator_id', agent.id)
             .not('tool', 'in', '(whoami,list_leads,list_team)').order('created_at', { ascending: false }).limit(40),
-          agent.agent_funnel_id ? db().from('commercial_funnels').select('stages').eq('id', agent.agent_funnel_id).eq('master_id', m).maybeSingle() : Promise.resolve({ data: null } as any),
+          agent.agent_funnel_ids?.length ? db().from('commercial_funnels').select('stages').in('id', agent.agent_funnel_ids).eq('master_id', m) : Promise.resolve({ data: [] } as any),
         ]);
         const ids = Array.from(new Set([...(queue || []), ...(states || []), ...(recent || [])].map((x: any) => x.lead_id).filter(isUuid)));
         const { data: leads } = ids.length
           ? await db().from('leads').select('id, name, code, phone, stage, unread_count, last_message_text, last_message_at, last_message_direction').eq('master_id', m).in('id', ids)
           : { data: [] } as any;
-        const stages: any[] = Array.isArray(funnel?.stages) ? funnel.stages : [];
+        const stages: any[] = (agentFunnels || []).flatMap((f: any) => (Array.isArray(f.stages) ? f.stages : []));
         const info = (id: string) => {
           const l = (leads || []).find((x: any) => x.id === id);
           return {

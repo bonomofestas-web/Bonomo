@@ -5,7 +5,7 @@ import type { ListKind } from "./tree-utils";
 import type { Dependency, FieldDef, FieldValue, IncomingLink, LinkedTask, Person, Priority, Recurrence, Status, StatusCategory, Tag, Task } from "./tasks-logic";
 
 export const TASK_COLUMNS =
-  "id, list_id, parent_id, kind, title, status_id, priority, start_at, due_at, all_day, estimate_minutes, position, completed_at, recurrence, created_at, cover_url, task_assignees:ot_task_assignees(user_id), task_tags:ot_task_tags(tag_id), task_field_values:ot_task_field_values(field_id, option_id, value), task_links:ot_task_links!task_id(field_id, target_id), task_objectives:ot_task_objectives(done_at)";
+  "id, list_id, parent_id, kind, title, status_id, priority, start_at, due_at, all_day, estimate_minutes, position, completed_at, recurrence, created_at, cover_url, routine_id, task_assignees:ot_task_assignees(user_id), task_tags:ot_task_tags(tag_id), task_field_values:ot_task_field_values(field_id, option_id, value), task_links:ot_task_links!task_id(field_id, target_id), task_objectives:ot_task_objectives(done_at)";
 
 type Row = {
   id: string;
@@ -24,6 +24,7 @@ type Row = {
   recurrence: string | null;
   created_at: string;
   cover_url?: string | null;
+  routine_id?: string | null;
   task_assignees?: Array<{ user_id: string }> | null;
   task_tags?: Array<{ tag_id: string }> | null;
   task_field_values?: Array<{ field_id: string; option_id: string | null; value: unknown }> | null;
@@ -66,6 +67,7 @@ export function mapTask(r: Row): Task {
     objectives: { total: (r.task_objectives ?? []).length, done: (r.task_objectives ?? []).filter((o) => o.done_at).length },
     createdAt: normIso(r.created_at) ?? r.created_at,
     coverUrl: r.cover_url ?? null,
+    routineId: r.routine_id ?? null,
   };
 }
 

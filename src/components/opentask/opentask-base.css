@@ -71,11 +71,16 @@
 }
 :is(.ot-root, [data-floating-ui-portal]) .ot-grad:active:not(:disabled) { transform: scale(0.98); }
 
-/* Foco visível e consistente */
-:is(.ot-root, [data-floating-ui-portal]) :where(button, a, input, textarea, [role="option"], [role="menuitem"], [tabindex]):focus-visible {
-  outline: 2px solid var(--ot-accent);
-  outline-offset: 1px;
+/* F5: sem "neon" de foco em Projetos (pedido do usuário): nada de contorno ou brilho azul ao clicar/digitar.
+   Campos só escurecem a borda; botões navegados por teclado ganham um fundo discreto. */
+:is(.ot-root, [data-floating-ui-portal]) :is(*, *:focus, *:focus-visible) { outline-color: transparent; }
+:is(.ot-root, [data-floating-ui-portal]) :is(*:focus, *:focus-visible, *:focus-within) {
+  outline: none !important;
+  --tw-ring-shadow: 0 0 #0000 !important;
+  --tw-ring-offset-shadow: 0 0 #0000 !important;
 }
+:is(.ot-root, [data-floating-ui-portal]) :is(input, textarea, select, [contenteditable="true"]):focus { box-shadow: none !important; }
+:is(.ot-root, [data-floating-ui-portal]) :is(button, a, [role="option"], [role="menuitem"]):focus-visible { background-color: color-mix(in srgb, var(--adm-text-muted) 14%, transparent); }
 :is(.ot-root, [data-floating-ui-portal]) * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--adm-text-muted) 40%, transparent) transparent; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -120,5 +125,5 @@
 .ot-menu-closed main > * > header:first-child { padding-left: 4rem; }
 
 /* F5: descrição da tarefa com espaço de página; em tela cheia, folha de documento */
-.rte-page .rte .ProseMirror { min-height: 40vh; }
-.rte-focus .rte .ProseMirror { min-height: 70vh; font-size: 1rem; line-height: 1.75; }
+.rte-page .rte .ProseMirror { min-height: 30vh; max-height: 55vh; overflow-y: auto; overscroll-behavior: auto; }
+.rte-focus .rte .ProseMirror { min-height: 70vh; max-height: none; overflow-y: visible; font-size: 1rem; line-height: 1.75; }
