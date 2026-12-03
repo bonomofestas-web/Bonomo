@@ -10,12 +10,10 @@ export function AppShell({
   overlay,
   ...sidebar
 }: Omit<SidebarProps, "onCollapse"> & { children: ReactNode; spaces?: ReactNode; overlay?: ReactNode }) {
-  // F5: aberto/fechado fica lembrado; no menu inteligente do portal começa fechado (máximo de espaço)
-  const [open, setOpenState] = useState<boolean>(() => {
+  // F5: aberto/fechado fica lembrado (vale só quando o menu inteligente do sistema está desligado)
+  const [savedOpen, setOpenState] = useState<boolean>(() => {
     try {
-      const saved = localStorage.getItem("f5_ot_sidebar_open");
-      if (saved === "true" || saved === "false") return saved === "true";
-      return localStorage.getItem("bonomo_admin_sidebar_mode") !== "smart";
+      return localStorage.getItem("f5_ot_sidebar_open") !== "false";
     } catch {
       return true;
     }
@@ -29,14 +27,16 @@ export function AppShell({
   const [smartPortal, setSmartPortal] = useState<boolean>(() => {
     try { return localStorage.getItem("bonomo_admin_sidebar_mode") === "smart"; } catch { return false; }
   });
+  // Regra: com o menu inteligente do SISTEMA ligado, o de Projetos fica sempre aberto (sem recolher e sem abrir
+  // ao passar o mouse); os dois juntos disputariam a mesma borda. Em telas de celular o menu continua recolhível.
+  const [narrow, setNarrow] = useState(false);
+  const locked = smartPortal && !narrow;
+  const open = locked || savedOpen;
   useEffect(() => {
     const onMode = (e: Event) => {
       const mode = (e as CustomEvent<string>).detail;
       setSmartPortal(mode === "smart");
-      if (mode === "smart") {
-        setOpen(false);
-        stopPeek();
-      }
+      if (mode === "smart") stopPeek();
     };
     window.addEventListener("f5:sidebar-mode", onMode);
     return () => window.removeEventListener("f5:sidebar-mode", onMode);
@@ -58,7 +58,9 @@ export function AppShell({
   });
   // Menu recolhido: passar o mouse na borda esquerda abre uma visão rápida dos espaços, pastas e listas
   const [peek, setPeek] = useState(false);
-  useHotkey("[", () => setOpen((o) => !o));
+  useHotkey("[", () => {
+    if (!locked) setOpen((o) => !o);
+  });
 
   const startResize = (e: React.PointerEvent) => {
     e.preventDefault();
@@ -75,14 +77,23 @@ export function AppShell({
   };
   useEffect(() => {
     // Telas estreitas começam com o menu recolhido.
-    if (window.matchMedia("(max-width: 767px)").matches) setOpenState(false); // eslint-disable-line react-hooks/set-state-in-effect
+    if (window.matchMedia("(max-width: 767px)").matches) {
+      setNarrow(true); // eslint-disable-line react-hooks/set-state-in-effect
+      setOpenState(false);
+    }
   }, []);
 
   return (
     <div className={`relative flex h-full overflow-hidden bg-app${open ? "" : " ot-menu-closed"}`}>
       {open && (
         <div className="relative flex shrink-0">
-          <Sidebar {...sidebar} onCollapse={() => setOpen(false)} spaces={spaces} width={width} />
+          <Sidebar
+            {...sidebar}
+            onCollapse={() => setOpen(false)}
+            spaces={spaces}
+            width={width}
+            lockedReason={locked ? "O menu de Projetos fica sempre aberto porque o menu inteligente do sistema está ligado. Para recolher este menu, troque o modo em Configurações > Aparência > Menu lateral." : undefined}
+          />
           <div
             role="separator"
             aria-label="Ajustar largura do menu"

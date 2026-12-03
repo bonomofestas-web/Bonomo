@@ -1,5 +1,5 @@
 import type { RealtimePostgresChangesPayload } from "@supabase/supabase-js";
-import { Archive, CalendarDays, Check, ChevronDown, FolderInput, ChevronUp, CircleDot, Copy, Expand, Flag, Link2, Maximize2, MessageSquare, Minimize2, MoreHorizontal, PanelRight, PanelRightClose, Plus, Repeat, Settings2, SquareDashed, Tag as TagIcon, Timer, Users, X } from "lucide-react";
+import { Archive, CalendarDays, Check, ImageIcon, ChevronDown, FolderInput, ChevronUp, CircleDot, Copy, Expand, Flag, Link2, Maximize2, MessageSquare, Minimize2, MoreHorizontal, PanelRight, PanelRightClose, Plus, Repeat, Settings2, SquareDashed, Tag as TagIcon, Timer, Users, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
   addCommentAction,
@@ -39,7 +39,10 @@ import { FieldManagerDialog } from "./field-manager";
 import { ObjectivesSection } from "./objectives-section";
 import { RichEditor, type EditorActions } from "./rich-editor";
 import { importDriveLink, uploadToTask } from "../../lib/upload";
-import { toEmbed } from "../../lib/embed-url";
+import { embedThumb, toEmbed } from "../../lib/embed-url";
+import { isImage } from "../../lib/media";
+import { isPendingId } from "../../lib/local-media";
+import { Popover } from "../../ux-repositorio/popover";
 import { useOtVenues } from "../../lib/venue-context";
 import { compressImage, enqueueImage, isFastImage, pendingAttachment, rememberLocal } from "../../lib/local-media";
 import { LinkedChip, RelationField } from "./relation-field";
@@ -307,6 +310,25 @@ function PanelContent({
       return v !== null && v !== undefined && v !== "" && !(Array.isArray(v) && v.length === 0);
     }).length +
     (store.incoming[task.id]?.length ?? 0);
+  // imagens da tarefa que podem virar capa (anexos de imagem, miniaturas de vídeos e imagens da descrição)
+  const coverOptions = (() => {
+    const out: Array<{ url: string; label: string }> = [];
+    for (const a of detail?.attachments ?? []) {
+      if (a.kind === "file" && isImage(a.mime) && !isPendingId(a.id)) out.push({ url: `/api/files/${a.id}`, label: a.name });
+      if (a.kind === "link") {
+        const e = toEmbed(a.url ?? "");
+        const th = e ? embedThumb(e) : null;
+        if (th) out.push({ url: th, label: a.name });
+      }
+    }
+    for (const m of desc.matchAll(/<img[^>]+src="([^"]+)"/gi)) {
+      const src = m[1].replace(/&amp;/g, "&");
+      if ((src.startsWith("/api/files/") || src.startsWith("https://")) && !out.some((o) => o.url === src)) out.push({ url: src, label: "Imagem da descrição" });
+    }
+    return out;
+  })();
+  const setCover = (url: string | null) => store.update(task.id, { coverUrl: url });
+
   const sectionsNav = [
     { id: "sec-desc", label: "Descrição", count: 0 },
     { id: "sec-subtasks", label: "Subtarefas", count: totalN },
@@ -695,6 +717,57 @@ function PanelContent({
                 </div>
               </PropChip>
             )}
+            {(editable || task.coverUrl) && (
+              <PropChip icon={<ImageIcon size={12} />} label="Capa">
+                <Popover
+                  placement="bottom-start"
+                  minWidth={300}
+                  disabled={!editable}
+                  trigger={
+                    <button type="button" className="inline-flex h-8 items-center gap-2 rounded-md px-1.5 text-sm text-ink-2 hover:bg-surface-2 hover:text-ink">
+                      {task.coverUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={task.coverUrl} alt="" className="h-7 max-w-14 rounded object-cover" />
+                      ) : (
+                        <span>{coverOptions.length ? "Escolher" : "Sem imagens"}</span>
+                      )}
+                    </button>
+                  }
+                >
+                  {({ close }) => (
+                    <div className="w-80 space-y-2 p-3">
+                      <p className="text-xs text-ink-3">A capa aparece no Quadro (Exibir &gt; Mostrar capas), no tamanho original da imagem.</p>
+                      {coverOptions.length === 0 ? (
+                        <p className="rounded-lg border border-dashed border-line px-3 py-4 text-center text-sm text-ink-3">Anexe uma imagem ou coloque uma na descrição.</p>
+                      ) : (
+                        <div className="grid max-h-72 grid-cols-3 gap-2 overflow-auto">
+                          {coverOptions.map((o) => (
+                            <button
+                              key={o.url}
+                              type="button"
+                              title={o.label}
+                              onClick={() => {
+                                setCover(o.url);
+                                close();
+                              }}
+                              className={cn("overflow-hidden rounded-lg border-2 bg-surface-2", task.coverUrl === o.url ? "border-accent" : "border-transparent hover:border-line-strong")}
+                            >
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img src={o.url} alt="" loading="lazy" className="block aspect-square w-full object-cover" />
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      {task.coverUrl && (
+                        <Button size="sm" variant="ghost" leftIcon={<X size={13} />} onClick={() => { setCover(null); close(); }}>
+                          Remover capa
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </Popover>
+              </PropChip>
+            )}
           </section>
 
           {/* navegação interna: pula para cada seção sem rolar a tela */}
@@ -994,6 +1067,8 @@ function PanelContent({
             editable={editable}
             onChange={(fn) => setDetail((d) => (d ? { ...d, attachments: fn(d.attachments) } : d))}
             onOpen={(a) => setViewer({ attachmentId: a.id, pinId: null })}
+            coverUrl={task.coverUrl ?? null}
+            onSetCover={editable ? setCover : undefined}
           />
           </div>
 

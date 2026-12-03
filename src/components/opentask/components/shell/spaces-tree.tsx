@@ -224,7 +224,7 @@ function Row({
         <div className="flex min-w-0 flex-1 items-center gap-2">{content}</div>
       )}
       {actions && !renaming && (
-        <span data-row-actions className="ml-1 hidden shrink-0 items-center group-focus-within:flex group-hover:flex">{actions}</span>
+        <span data-row-actions className="ml-1 hidden shrink-0 items-center group-focus-within:flex group-hover:flex has-[[data-open]]:flex">{actions}</span>
       )}
     </div>
   );

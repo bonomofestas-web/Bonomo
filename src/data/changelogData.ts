@@ -29,6 +29,53 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-03-v3-3-1',
+    version: 'v3.3.1',
+    date: '3 de Dezembro de 2026',
+    title: 'Projetos: capas no Quadro, vínculos mais fáceis no cronograma e ajustes de menu',
+    type: 'improvement',
+    badge: 'Melhoria',
+    summary: 'O Quadro ganha capas no tamanho original da imagem, no estilo Trello. No cronograma, vincular tarefas ficou visual e as propriedades aparecem sempre ao lado da barra. Com o menu inteligente do sistema ligado, o menu de Projetos fica sempre aberto, e os menus de três pontinhos abrem no lugar certo.',
+    features: [
+      {
+        name: 'Capas no Quadro',
+        description: 'Cada tarefa pode ter uma imagem de capa, mostrada no cartão do Quadro.',
+        status: 'new',
+        kind: 'new',
+        area: 'Projetos',
+        before: 'Os cartões do Quadro só tinham texto.',
+        after: 'Em Exibir > Mostrar capas, o cartão mostra a capa no tamanho original da imagem. A capa é escolhida na tarefa (item Capa) entre os anexos de imagem, as imagens da descrição e as miniaturas de vídeos.',
+      },
+      {
+        name: 'Vincular tarefas no cronograma',
+        description: 'O arraste de vínculo mostra o destino e o tipo de vínculo antes de soltar.',
+        status: 'improved',
+        kind: 'improved',
+        area: 'Projetos',
+        before: 'Ao arrastar até outra tarefa, a bolinha do destino não aparecia.',
+        after: 'Todas as bolinhas aparecem durante o arraste, a do destino fica destacada e um rótulo mostra o tipo (termina → começa, começa → começa, termina → termina).',
+      },
+      {
+        name: 'Propriedades ao lado da barra',
+        description: 'Responsável e demais propriedades aparecem sempre à direita da barra no cronograma.',
+        status: 'improved',
+        kind: 'improved',
+        area: 'Projetos',
+        before: 'As informações às vezes ficavam dentro da barra e sumiam em barras curtas.',
+        after: 'O responsável aparece por padrão ao lado da barra; outras propriedades ativadas em Exibir vão se somando para a direita. Tarefa recolhida não mostra mais subtarefas sobrepostas.',
+      },
+      {
+        name: 'Menus de Projetos',
+        description: 'Menu de Projetos sempre aberto com o menu inteligente e três pontinhos no lugar certo.',
+        status: 'improved',
+        kind: 'fix',
+        area: 'Projetos',
+        before: 'O menu de Projetos competia com o menu inteligente, e o menu de opções de pastas e listas abria no canto da tela.',
+        after: 'Com o menu inteligente do sistema ligado, o menu de Projetos fica sempre aberto (com aviso). O menu de três pontinhos abre ao lado do botão.',
+      },
+    ],
+  },
+  {
     id: 'deploy-2026-12-03-v3-3',
     version: 'v3.3.0',
     date: '3 de Dezembro de 2026',

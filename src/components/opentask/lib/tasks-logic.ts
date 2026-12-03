@@ -68,6 +68,8 @@ export type Task = {
   /** objetivos (checklist): total e feitos */
   objectives?: { total: number; done: number };
   createdAt: string;
+  /** F5: capa (thumbnail no Kanban): imagem da própria tarefa */
+  coverUrl?: string | null;
 };
 
 /**

@@ -1,4 +1,4 @@
-import { Download, ExternalLink, File as FileIcon, Film, Link2, Paperclip, Trash2, Upload } from "lucide-react";
+import { Download, ExternalLink, File as FileIcon, Film, ImageIcon, Link2, Paperclip, Trash2, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import { addLinkAttachmentAction, deleteAttachmentAction } from "../../routes/list/panel-actions";
 import { fileUrl, formatBytes, isImage, isVideo, isViewable } from "../../lib/media";
@@ -24,6 +24,8 @@ export function AttachmentsSection({
   editable,
   onChange,
   onOpen,
+  coverUrl,
+  onSetCover,
 }: {
   attachments: Attachment[];
   comments: TaskComment[];
@@ -33,6 +35,9 @@ export function AttachmentsSection({
   editable: boolean;
   onChange: (update: (prev: Attachment[]) => Attachment[]) => void;
   onOpen: (a: Attachment) => void;
+  /** F5: capa da tarefa (thumbnail no Kanban) */
+  coverUrl?: string | null;
+  onSetCover?: (url: string | null) => void;
 }) {
   const toast = useToast();
   const input = useRef<HTMLInputElement>(null);
@@ -91,6 +96,8 @@ export function AttachmentsSection({
     const r = await deleteAttachmentAction(workspaceId, a.id);
     if (!r.ok) return toast.show({ title: r.error, tone: "error" });
     onChange((prev) => prev.filter((x) => x.id !== a.id));
+    // imagem que era a capa saiu: a tarefa fica sem capa (em vez de uma imagem quebrada no Quadro)
+    if (onSetCover && coverUrl === `/api/files/${a.id}`) onSetCover(null);
   }
 
   const pinCount = (id: string) => comments.filter((c) => c.attachmentId === id).length;
@@ -245,6 +252,21 @@ export function AttachmentsSection({
                   <ExternalLink size={14} />
                 </a>
               )}
+              {onSetCover && !sending && (a.kind === "file" ? isImage(a.mime) : !!thumb) && (() => {
+                const url = a.kind === "file" ? `/api/files/${a.id}` : (thumb as string);
+                const isCover = coverUrl === url;
+                return (
+                  <button
+                    type="button"
+                    onClick={() => onSetCover(isCover ? null : url)}
+                    title={isCover ? "Remover capa" : "Usar como capa no Quadro"}
+                    aria-label={isCover ? "Remover capa" : "Usar como capa"}
+                    className={cn("rounded p-1.5 hover:bg-surface-2", isCover ? "text-accent" : "text-ink-3 opacity-0 group-hover/att:opacity-100 focus-visible:opacity-100")}
+                  >
+                    <ImageIcon size={14} />
+                  </button>
+                );
+              })()}
               {editable && !sending && (
                 <button
                   type="button"

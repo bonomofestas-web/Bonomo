@@ -1,4 +1,4 @@
-import { Archive, KanbanSquare, PanelLeftClose } from "lucide-react";
+import { Archive, Info, KanbanSquare, PanelLeftClose } from "lucide-react";
 import Link from "../../shims/next-link";
 import { usePathname } from "../../shims/next-navigation";
 import type { ReactNode } from "react";
@@ -13,6 +13,8 @@ export type SidebarProps = {
   user: CurrentUser;
   onCollapse: () => void;
   spaces?: ReactNode;
+  /** F5: menu travado aberto (menu inteligente do sistema ligado); o texto explica o motivo */
+  lockedReason?: string;
 };
 
 function NavLink({ href, icon, children, exact }: { href: string; icon: ReactNode; children: ReactNode; exact?: boolean }) {
@@ -36,7 +38,7 @@ function NavLink({ href, icon, children, exact }: { href: string; icon: ReactNod
 // F5 (Projetos): um workspace por Master com espaços por unidade. Início, Meu dia e Minhas tarefas vivem na Home
 // do portal ("Meus afazeres" > Marketing); notificações na central do portal; usuário no menu do portal; contas do
 // Google Drive em Diretoria (Master).
-export function Sidebar({ workspace, onCollapse, spaces, width = 290, floating = false }: SidebarProps & { width?: number; floating?: boolean }) {
+export function Sidebar({ workspace, onCollapse, spaces, lockedReason, width = 290, floating = false }: SidebarProps & { width?: number; floating?: boolean }) {
   const base = `/w/${workspace.id}`;
 
   return (
@@ -53,9 +55,15 @@ export function Sidebar({ workspace, onCollapse, spaces, width = 290, floating =
           </span>
           <span className="min-w-0 flex-1 truncate text-[15px] font-extrabold tracking-[-0.01em]">Projetos</span>
         </Link>
-        <IconButton label="Recolher menu ( [ )" size="sm" onClick={onCollapse}>
-          <PanelLeftClose size={16} />
-        </IconButton>
+        {lockedReason ? (
+          <span title={lockedReason} aria-label={lockedReason} className="grid size-7 shrink-0 cursor-help place-items-center rounded-lg text-ink-3 hover:bg-surface-2 hover:text-ink">
+            <Info size={15} />
+          </span>
+        ) : (
+          <IconButton label="Recolher menu ( [ )" size="sm" onClick={onCollapse}>
+            <PanelLeftClose size={16} />
+          </IconButton>
+        )}
       </div>
 
 

@@ -24,11 +24,11 @@ import { useTasksStore } from "./tasks-store";
 export type CardFieldId = ColumnId | "subtasks";
 export type ColorBy = "status" | "priority" | "tag" | `f:${string}`;
 
-/** Padrão de cada visão: o quadro mantém o cartão de antes; calendário e cronograma só o título. */
+/** Padrão de cada visão: o quadro mantém o cartão de antes; calendário só o título; cronograma mostra o responsável. */
 export const DEFAULT_CARD_FIELDS: Record<"board" | "calendar" | "timeline", CardFieldId[]> = {
   board: ["tags", "due", "priority", "subtasks", "assignees"],
   calendar: [],
-  timeline: [],
+  timeline: ["assignees"],
 };
 
 export function cardFieldsOf(prefs: ViewPrefs, view: "board" | "calendar" | "timeline"): CardFieldId[] {

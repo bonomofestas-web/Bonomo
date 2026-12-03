@@ -624,7 +624,7 @@ export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ on
                 {([
                   { id: 'expanded' as const, label: 'Aberto', hint: 'Mostra o menu completo, com nomes.', icon: <PanelLeft size={18} /> },
                   { id: 'collapsed' as const, label: 'Recuado', hint: 'Mostra só os ícones na lateral.', icon: <PanelLeftClose size={18} /> },
-                  { id: 'smart' as const, label: 'Inteligente', hint: 'Fica escondido e abre ao encostar o mouse na borda esquerda.', icon: <PanelLeftDashed size={18} /> },
+                  { id: 'smart' as const, label: 'Inteligente', hint: 'Fica escondido e abre ao encostar o mouse na borda esquerda. Em Projetos, o menu da seção fica sempre aberto.', icon: <PanelLeftDashed size={18} /> },
                 ]).map(opt => {
                   const active = sidebarMode === opt.id;
                   return (

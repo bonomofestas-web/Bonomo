@@ -257,6 +257,16 @@ export function ListToolbar({
                 </Row>
               )}
 
+              {view === "board" && (
+                <label className="flex items-center justify-between gap-3 text-sm">
+                  <span>
+                    Mostrar capas
+                    <span className="block text-xs text-ink-3">Imagem escolhida em cada tarefa, no tamanho original</span>
+                  </span>
+                  <Switch checked={prefs.boardCovers === true} onChange={(v) => setPrefs({ boardCovers: v })} label="Mostrar capas" />
+                </label>
+              )}
+
               {isList ? (
                 <button
                   type="button"
@@ -270,7 +280,7 @@ export function ListToolbar({
                 </button>
               ) : (
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm">Propriedades do cartão</span>
+                  <span className="text-sm">{view === "timeline" ? "Propriedades na barra" : "Propriedades do cartão"}</span>
                   <CardSettingsButton view={view} prefs={prefs} setPrefs={setPrefs} />
                 </div>
               )}

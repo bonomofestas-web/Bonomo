@@ -28,7 +28,7 @@ import { useTasksStore } from "../tasks-store";
 import { CardProps, cardFieldsOf, useCardColor, type CardFieldId } from "../card-props";
 
 /** F5: propriedades e cor escolhidas em "Cartão" (padrão = o cartão de antes). */
-const BoardCardCtx = createContext<{ fields: CardFieldId[]; colorOf: ((t: Task) => string) | null }>({ fields: ["tags", "due", "priority", "subtasks", "assignees"], colorOf: null });
+const BoardCardCtx = createContext<{ fields: CardFieldId[]; colorOf: ((t: Task) => string) | null; covers?: boolean }>({ fields: ["tags", "due", "priority", "subtasks", "assignees"], colorOf: null });
 
 type Col = { key: string; label: string; color?: string };
 
@@ -75,6 +75,13 @@ function CardBody({
       )}
       style={accent ? { borderLeftColor: accent } : undefined}
     >
+      {/* F5: capa na proporção original da imagem (estilo Trello) */}
+      {card.covers && task.coverUrl && (
+        <button type="button" onClick={onOpen} className="-mx-3 -mt-3 mb-1 block w-[calc(100%+1.5rem)] overflow-hidden rounded-t-xl bg-surface-2" aria-label={`Abrir ${task.title}`}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={task.coverUrl} alt="" loading="lazy" draggable={false} className="block h-auto w-full select-none" onError={(e) => { (e.currentTarget.parentElement as HTMLElement).style.display = "none"; }} />
+        </button>
+      )}
       <div className="flex items-start gap-2">
         <span className="mt-px">
           <StatusCircle done={done} color={status?.color ?? "#64748B"} label={task.title} disabled={!editable} onToggle={toggleDone} />
@@ -251,7 +258,7 @@ export function BoardView({
   const store = useTasksStore();
   const by = prefs.boardGroupBy;
   const boardColor = useCardColor(prefs.colorBy);
-  const cardCtx = useMemo(() => ({ fields: cardFieldsOf(prefs, "board"), colorOf: prefs.colorBy && prefs.colorBy !== "status" ? boardColor : null }), [prefs, boardColor]);
+  const cardCtx = useMemo(() => ({ fields: cardFieldsOf(prefs, "board"), colorOf: prefs.colorBy && prefs.colorBy !== "status" ? boardColor : null, covers: prefs.boardCovers === true }), [prefs, boardColor]);
   const dndId = useId();
   const [dragItems, setDragItems] = useState<Record<string, string[]> | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);

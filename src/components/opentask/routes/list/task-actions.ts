@@ -28,6 +28,11 @@ const patchSchema = z
     kind,
     listId: id,
     description: z.string().max(50_000),
+    coverUrl: z
+      .string()
+      .max(2000)
+      .refine((u) => u.startsWith("/api/files/") || u.startsWith("https://"), "Imagem inválida para capa.")
+      .nullable(),
   })
   .partial()
   .strict();
@@ -48,6 +53,7 @@ function toColumns(p: TaskPatch) {
   if (p.kind !== undefined) c.kind = p.kind;
   if (p.listId !== undefined) c.list_id = p.listId;
   if (p.description !== undefined) c.description = p.description;
+  if (p.coverUrl !== undefined) c.cover_url = p.coverUrl;
   return c;
 }
 

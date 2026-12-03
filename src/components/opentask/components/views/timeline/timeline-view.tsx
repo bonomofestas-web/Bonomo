@@ -7,7 +7,6 @@ import { isViolated, planReschedule, type CascadeMode, type Dep, type Move } fro
 import { usePersistedState } from "../../../lib/use-persisted-state";
 import { Button } from "../../../ux-repositorio/button";
 import { cn } from "../../../ux-repositorio/cn";
-import { AvatarGroup } from "../../../ux-repositorio/display";
 import { Input } from "../../../ux-repositorio/input";
 import { Select } from "../../../ux-repositorio/select";
 import { Tabs } from "../../../ux-repositorio/tabs";
@@ -38,8 +37,10 @@ const MODE_LABEL: Record<CascadeMode, string> = {
   none: "Não mexer nos dependentes",
 };
 
-type TlPrefs = { zoom: Zoom; inlineSubs?: boolean };
-const TL_DEFAULT: TlPrefs = { zoom: "day", inlineSubs: true };
+// F5: "subsInBar" substitui o antigo "inlineSubs" (que vinha ligado): recolhida, a tarefa não mostra nada das
+// subtarefas; desenhar as subtarefas dentro da barra do pai passa a ser opcional e começa desligado.
+type TlPrefs = { zoom: Zoom; subsInBar?: boolean };
+const TL_DEFAULT: TlPrefs = { zoom: "day", subsInBar: false };
 const EMPTY_IDS: string[] = [];
 
 const LINK_LABEL: Record<RelationType, string> = {
@@ -122,7 +123,7 @@ export function TimelineView({
   const [tl, setTl] = usePersistedState<TlPrefs>(`opentask:timeline:${store.list.id}`, TL_DEFAULT);
   // F5: o zoom também fica salvo na visão (antes só no navegador)
   const zoom: Zoom = prefs.timelineZoom ?? tl.zoom;
-  const inlineSubs = tl.inlineSubs !== false;
+  const inlineSubs = tl.subsInBar === true;
   const markerId = useId().replace(/:/g, "");
   const colorOf = useCardColor(prefs.colorBy);
   const cardFields = useMemo(() => cardFieldsOf(prefs, "timeline"), [prefs]);
@@ -141,6 +142,9 @@ export function TimelineView({
   const [preview, setPreview] = useState<Map<string, { startAt: string | null; dueAt: string | null }>>(new Map());
   const [cascaded, setCascaded] = useState<Set<string>>(new Set());
   const [link, setLink] = useState<LinkDrag | null>(null);
+  // F5: alvo sob o cursor durante o arraste de vínculo (com a captura do ponteiro o :hover das outras barras não
+  // dispara, por isso a bolinha do destino não aparecia). O lado (início/fim) define o tipo do vínculo.
+  const [linkHover, setLinkHover] = useState<{ id: string; side: "start" | "end" } | null>(null);
   const [create, setCreate] = useState<Create | null>(null);
   const [selectedDep, setSelectedDep] = useState<{ id: string; x: number; y: number } | null>(null);
   const [newTitle, setNewTitle] = useState("");
@@ -315,23 +319,40 @@ export function TimelineView({
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     setLink({ fromId: task.id, side, ...canvasPoint(e) });
   };
-  const moveLink = (e: ReactPointerEvent<HTMLElement>) => link && setLink({ ...link, ...canvasPoint(e) });
+  /** Barra (ou linha sem datas) sob o cursor e o lado mais próximo dela. */
+  const linkTargetAt = (clientX: number, clientY: number, fromId: string): { id: string; side: "start" | "end" } | null => {
+    const el = document
+      .elementsFromPoint(clientX, clientY)
+      .map((x) => (x as HTMLElement).closest?.("[data-bar-id]") as HTMLElement | null)
+      .find((x) => x && x.dataset.barId !== fromId);
+    if (!el?.dataset.barId) return null;
+    const r = el.getBoundingClientRect();
+    const empty = el.dataset.testid === "timeline-empty-row";
+    return { id: el.dataset.barId, side: empty || clientX < r.left + r.width / 2 ? "start" : "end" };
+  };
+  const moveLink = (e: ReactPointerEvent<HTMLElement>) => {
+    if (!link) return;
+    setLink({ ...link, ...canvasPoint(e) });
+    const t = linkTargetAt(e.clientX, e.clientY, link.fromId);
+    setLinkHover((cur) => (cur?.id === t?.id && cur?.side === t?.side ? cur : t));
+  };
   const endLink = (e: ReactPointerEvent<HTMLElement>) => {
     const l = link;
     setLink(null);
+    setLinkHover(null);
     if (!l) return;
-    const target = document
-      .elementsFromPoint(e.clientX, e.clientY)
-      .map((el) => (el as HTMLElement).closest?.("[data-bar-id]") as HTMLElement | null)
-      .find((el) => el && el.dataset.barId !== l.fromId);
-    const toId = target?.dataset.barId;
-    if (!toId) return;
+    const target = linkTargetAt(e.clientX, e.clientY, l.fromId);
+    if (!target) return;
+    const toId = target.id;
+    // da ponta de FIM da origem: a origem vem antes (fim→início = FS, fim→fim = FF)
+    // da ponta de INÍCIO da origem: o destino vem antes (fim do destino→início = FS, início→início = SS)
     const predId = l.side === "end" ? l.fromId : toId;
     const succId = l.side === "end" ? toId : l.fromId;
+    const bySides: RelationType = l.side === "end" ? (target.side === "end" ? "FF" : "FS") : target.side === "start" ? "SS" : "FS";
     // F5: a outra ponta sem datas (ex.: subtarefa nova) ganha datas a partir da tarefa de origem
     const pred = taskMap.get(predId);
     const succ = taskMap.get(succId);
-    const type: RelationType = isAncestor(store.tasks, predId, succId) ? "SS" : isAncestor(store.tasks, succId, predId) ? "FF" : "FS";
+    const type: RelationType = isAncestor(store.tasks, predId, succId) ? "SS" : isAncestor(store.tasks, succId, predId) ? "FF" : bySides;
     if (pred && succ && !succ.startAt && !succ.dueAt && (pred.startAt || pred.dueAt)) {
       const ps = startOfDay(new Date((pred.startAt ?? pred.dueAt)!));
       const pe = startOfDay(new Date((pred.dueAt ?? pred.startAt)!));
@@ -424,6 +445,22 @@ export function TimelineView({
   const linkSource = link ? taskMap.get(link.fromId) : null;
   const linkGeom = linkSource ? barGeom(linkSource) : null;
   const linkRow = link ? rowIndex.get(link.fromId) : undefined;
+  // ponta do destino sob o cursor: a linha "gruda" nela e um rótulo diz que tipo de vínculo será criado
+  const hoverTask = linkHover ? taskMap.get(linkHover.id) : undefined;
+  const hoverGeom = hoverTask ? barGeom(hoverTask) : null;
+  const hoverRow = linkHover ? rowIndex.get(linkHover.id) : undefined;
+  const linkEnd =
+    link && linkHover && hoverRow !== undefined
+      ? { x: hoverGeom ? (linkHover.side === "start" ? hoverGeom.left : hoverGeom.right) : link.x, y: hoverRow * ROW_H + ROW_H / 2 }
+      : link
+        ? { x: link.x, y: link.y }
+        : null;
+  const linkHint = (() => {
+    if (!link || !linkHover || !hoverTask) return null;
+    const t = link.side === "end" ? (linkHover.side === "end" ? "FF" : "FS") : linkHover.side === "start" ? "SS" : "FS";
+    const label = t === "FS" ? "Termina → começa" : t === "SS" ? "Começa → começa" : "Termina → termina";
+    return `${label} · ${hoverTask.title}`;
+  })();
 
   /* ── Marcar/desmarcar subtarefas ── */
   const toggleExpand = (id: string) => setToggledArr((arr) => (arr.includes(id) ? arr.filter((x) => x !== id) : [...arr, id]));
@@ -482,7 +519,7 @@ export function TimelineView({
         />
         <button
           type="button"
-          onClick={() => setTl({ ...tl, inlineSubs: !inlineSubs })}
+          onClick={() => setTl({ ...tl, subsInBar: !inlineSubs })}
           aria-pressed={inlineSubs}
           title="Com a tarefa recolhida, mostra o nome e o período de cada subtarefa dentro da barra dela"
           className={cn(
@@ -655,18 +692,29 @@ export function TimelineView({
                       />
                     </g>
                   ))}
-                  {link && linkGeom && linkRow !== undefined && (
-                    <path
-                      d={`M ${link.side === "end" ? linkGeom.right : linkGeom.left} ${linkRow * ROW_H + ROW_H / 2} L ${link.x} ${link.y}`}
-                      stroke="var(--ot-accent)"
-                      strokeWidth={2}
-                      strokeDasharray="5 4"
-                      fill="none"
-                      className="pointer-events-none"
-                    />
+                  {link && linkGeom && linkRow !== undefined && linkEnd && (
+                    <>
+                      <path
+                        d={`M ${link.side === "end" ? linkGeom.right : linkGeom.left} ${linkRow * ROW_H + ROW_H / 2} L ${linkEnd.x} ${linkEnd.y}`}
+                        stroke="var(--ot-accent)"
+                        strokeWidth={2}
+                        strokeDasharray={linkHover ? undefined : "5 4"}
+                        fill="none"
+                        className="pointer-events-none"
+                      />
+                      <circle cx={linkEnd.x} cy={linkEnd.y} r={linkHover ? 7 : 4} fill="var(--ot-accent)" stroke="white" strokeWidth={2} className="pointer-events-none" />
+                    </>
                   )}
                 </g>
               </svg>
+              {link && (
+                <div
+                  className="pointer-events-none absolute z-40 max-w-72 truncate rounded-lg bg-ink px-2 py-1 text-[11px] font-semibold text-surface shadow-pop"
+                  style={{ left: link.x + 14, top: link.y + 14 }}
+                >
+                  {linkHint ?? "Solte sobre o início ou o fim de outra tarefa"}
+                </div>
+              )}
 
               {/* barras */}
               {visibleRows.map((r, i) => {
@@ -678,7 +726,6 @@ export function TimelineView({
                 const st = store.statuses.find((s) => s.id === t.statusId);
                 const color = colorOf(t);
                 const done = !!t.completedAt || st?.category === "done";
-                const people = store.people.filter((p) => t.assigneeIds.includes(p.id));
 
                 if (!g) {
                   // linha sem datas: arrastar para criar
@@ -688,7 +735,7 @@ export function TimelineView({
                       key={r.key}
                       data-testid="timeline-empty-row"
                       data-bar-id={t.id}
-                      className={cn("group/empty absolute left-0 w-full", editable && "cursor-crosshair", link && link.fromId !== t.id && "bg-accent-soft/40")}
+                      className={cn("group/empty absolute left-0 w-full", editable && "cursor-crosshair", link && link.fromId !== t.id && (linkHover?.id === t.id ? "bg-accent-soft" : "bg-accent-soft/40"))}
                       style={{ top, height: ROW_H }}
                       onMouseEnter={() => setHoverId(t.id)}
                       onMouseLeave={() => setHoverId(null)}
@@ -746,6 +793,7 @@ export function TimelineView({
                       editable ? "cursor-grab active:cursor-grabbing" : "cursor-pointer",
                       done && "opacity-55",
                       isCascaded && "ring-2 ring-accent/60",
+                      linkHover?.id === t.id && "ring-2 ring-accent",
                       isDragging && "shadow-pop",
                     )}
                     style={{ left: g.x, width: Math.max(g.w, 10), top: top + (ROW_H - BAR_H) / 2, height: BAR_H, backgroundColor: `${color}26`, borderColor: color, borderLeftColor: color, zIndex: isDragging ? 15 : 5 }}
@@ -761,8 +809,13 @@ export function TimelineView({
                         <span
                           aria-label={`Criar dependência a partir do início de ${t.title}`}
                           data-link="start"
-                          className="absolute top-1/2 -left-4 z-20 size-3 -translate-y-1/2 cursor-crosshair rounded-full border-2 bg-surface opacity-0 group-hover/bar:opacity-100"
-                          style={{ borderColor: color }}
+                          title="Arraste até outra tarefa para vincular"
+                          className={cn(
+                            "absolute top-1/2 -left-[18px] z-20 size-3.5 -translate-y-1/2 cursor-crosshair rounded-full border-2 bg-surface transition-transform",
+                            link ? "opacity-100" : "opacity-0 group-hover/bar:opacity-100",
+                            linkHover?.id === t.id && linkHover.side === "start" && "scale-150 bg-accent",
+                          )}
+                          style={{ borderColor: linkHover?.id === t.id && linkHover.side === "start" ? "var(--ot-accent)" : color }}
                           onPointerDown={(e) => startLink(e, real, "start")}
                           onPointerMove={moveLink}
                           onPointerUp={endLink}
@@ -771,8 +824,13 @@ export function TimelineView({
                         <span
                           aria-label={`Criar dependência a partir do fim de ${t.title}`}
                           data-link="end"
-                          className="absolute top-1/2 -right-4 z-20 size-3 -translate-y-1/2 cursor-crosshair rounded-full border-2 bg-surface opacity-0 group-hover/bar:opacity-100"
-                          style={{ borderColor: color }}
+                          title="Arraste até outra tarefa para vincular"
+                          className={cn(
+                            "absolute top-1/2 -right-[18px] z-20 size-3.5 -translate-y-1/2 cursor-crosshair rounded-full border-2 bg-surface transition-transform",
+                            link ? "opacity-100" : "opacity-0 group-hover/bar:opacity-100",
+                            linkHover?.id === t.id && linkHover.side === "end" && "scale-150 bg-accent",
+                          )}
+                          style={{ borderColor: linkHover?.id === t.id && linkHover.side === "end" ? "var(--ot-accent)" : color }}
                           onPointerDown={(e) => startLink(e, real, "end")}
                           onPointerMove={moveLink}
                           onPointerUp={endLink}
@@ -798,12 +856,11 @@ export function TimelineView({
                     ) : (
                       <>
                         {!small && <span className={cn("min-w-0 flex-1 truncate px-2 font-medium", done && "line-through")}>{t.title}</span>}
-                        {!small && cardFields.length === 0 && people.length > 0 && g.w > 150 && <span className="mr-1"><AvatarGroup people={people} max={2} size="xs" /></span>}
-                        {small && <span className="pointer-events-none absolute left-full ml-2 whitespace-nowrap font-medium text-ink-2">{t.title}</span>}
-                        {/* propriedades escolhidas em "Cartão": dentro da barra se couber, senão ao lado */}
-                        {cardFields.length > 0 && !small && (
-                          <span className={cn("pointer-events-none", g.w > 260 ? "mr-1.5 max-w-[55%] shrink-0" : "absolute left-full ml-2")}>
-                            <CardProps task={t} fields={cardFields} className={g.w > 260 ? "flex-nowrap overflow-hidden" : "flex-nowrap whitespace-nowrap"} />
+                        {/* F5: propriedades sempre AO LADO da barra (padrão: responsável); quanto mais propriedades, mais para a direita */}
+                        {(small || cardFields.length > 0) && (
+                          <span className="pointer-events-none absolute left-full ml-7 flex items-center gap-2 whitespace-nowrap font-medium text-ink-2">
+                            {small && <span>{t.title}</span>}
+                            {cardFields.length > 0 && <CardProps task={t} fields={cardFields} className="flex-nowrap whitespace-nowrap" />}
                           </span>
                         )}
                       </>
