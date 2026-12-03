@@ -1,5 +1,5 @@
 import type { RealtimePostgresChangesPayload } from "@supabase/supabase-js";
-import { Archive, CalendarDays, Check, ImageIcon, ChevronDown, FolderInput, ChevronUp, CircleDot, Copy, Expand, Flag, Link2, Maximize2, MessageSquare, Minimize2, MoreHorizontal, PanelRight, PanelRightClose, Plus, Repeat, Settings2, SquareDashed, Tag as TagIcon, Timer, Users, X } from "lucide-react";
+import { Archive, CalendarDays, Check, ImageIcon, Pin, ChevronDown, FolderInput, ChevronUp, CircleDot, Copy, Expand, Flag, Link2, Maximize2, MessageSquare, Minimize2, MoreHorizontal, PanelRight, PanelRightClose, Plus, Repeat, Settings2, SquareDashed, Tag as TagIcon, Timer, Users, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
   addCommentAction,
@@ -55,6 +55,7 @@ type Change = RealtimePostgresChangesPayload<Record<string, unknown>>;
 type PanelMode = "side" | "center" | "full";
 type PanelPrefs = { mode: PanelMode; showEmpty: boolean; sideOpen?: boolean; detailsOpen?: boolean };
 const PANEL_PREFS: PanelPrefs = { mode: "center", showEmpty: false, sideOpen: true, detailsOpen: false };
+const PINNED_DEFAULT: { ids: string[] } = { ids: [] };
 const MODE_LABEL: Record<PanelMode, string> = { side: "Painel lateral", center: "Janela no centro", full: "Página inteira" };
 const PANEL_KEY = "opentask:task-panel-v2";
 
@@ -63,18 +64,6 @@ function PropChip({ icon, label, children }: { icon?: React.ReactNode; label: st
   return (
     <div className="min-w-0 space-y-0.5">
       <span className="flex items-center gap-1 text-[10.5px] font-semibold tracking-wide text-ink-3 uppercase">
-        {icon}
-        {label}
-      </span>
-      <div className="min-w-0">{children}</div>
-    </div>
-  );
-}
-
-function Prop({ icon, label, children }: { icon?: React.ReactNode; label: string; children: React.ReactNode }) {
-  return (
-    <div className="grid min-h-8 grid-cols-[132px_1fr] items-center gap-2">
-      <span className="flex items-center gap-1.5 text-[13px] text-ink-3">
         {icon}
         {label}
       </span>
@@ -92,6 +81,7 @@ export function TaskPanel({
   storageProvider,
   onClose,
   onOpenTask,
+  coversEnabled,
 }: {
   taskId: string;
   workspaceId: string;
@@ -101,6 +91,8 @@ export function TaskPanel({
   storageProvider: "supabase" | "google-drive" | "none";
   onClose: () => void;
   onOpenTask: (id: string) => void;
+  /** F5: capa só existe quando o Quadro desta lista está com "Mostrar capas" ligado */
+  coversEnabled?: boolean;
 }) {
   const store = useTasksStore();
   const [prefs, setPrefs] = usePersistedState<PanelPrefs>(PANEL_KEY, PANEL_PREFS);
@@ -114,6 +106,7 @@ export function TaskPanel({
           key={task.id}
           mode={prefs.mode}
           onChangeMode={(m) => setPrefs({ mode: m })}
+          coversEnabled={coversEnabled}
           task={task}
           workspaceId={workspaceId}
           currentUserId={currentUserId}
@@ -170,7 +163,9 @@ function PanelContent({
   onOpenTask,
   mode,
   onChangeMode,
+  coversEnabled = false,
 }: {
+  coversEnabled?: boolean;
   mode: PanelMode;
   onChangeMode: (m: PanelMode) => void;
   task: Task;
@@ -195,6 +190,8 @@ function PanelContent({
   const [subTitle, setSubTitle] = useState("");
   const subInput = useRef<HTMLInputElement>(null);
   const [prefs, setPrefs] = usePersistedState<PanelPrefs>(PANEL_KEY, PANEL_PREFS);
+  // campos extras fixados (aparecem mesmo com o bloco fechado), por lista
+  const [pinState, setPinState] = usePersistedState<{ ids: string[] }>(`opentask:extras-pinned:${task.listId}`, PINNED_DEFAULT);
   const sideOpen = prefs.sideOpen !== false;
   const detailsOpen = prefs.detailsOpen === true;
   const setDetailsOpen = (v: boolean) => setPrefs({ detailsOpen: v });
@@ -309,7 +306,7 @@ function PanelContent({
       const v = task.fields[f.id];
       return v !== null && v !== undefined && v !== "" && !(Array.isArray(v) && v.length === 0);
     }).length +
-    (store.incoming[task.id]?.length ?? 0);
+    new Set((store.incoming[task.id] ?? []).map((l) => l.reverseName ?? l.fieldName)).size;
   // imagens da tarefa que podem virar capa (anexos de imagem, miniaturas de vídeos e imagens da descrição)
   const coverOptions = (() => {
     const out: Array<{ url: string; label: string }> = [];
@@ -329,12 +326,115 @@ function PanelContent({
   })();
   const setCover = (url: string | null) => store.update(task.id, { coverUrl: url });
 
+  // campos extras: estimativa, repetição, campos personalizados da lista e vínculos recebidos
+  const extraItems: Array<{ key: string; label: string; icon: React.ReactNode; node: React.ReactNode }> = [
+    {
+      key: "estimate",
+      label: "Tempo estimado",
+      icon: <Timer size={13} />,
+      node: (
+        <div className="w-40">
+          <Input
+            key={task.estimateMinutes ?? "none"}
+            size="sm"
+            aria-label="Estimativa"
+            placeholder="Vazio"
+            defaultValue={formatDuration(task.estimateMinutes)}
+            readOnly={!editable}
+            className="h-8! rounded-md! border-transparent bg-transparent px-2 hover:border-line focus:border-line-strong! focus:bg-surface focus:ring-0!"
+            onBlur={(e) => {
+              const r = parseDuration(e.target.value);
+              if (!r.ok) {
+                toast.show({ title: "Não entendi a estimativa", description: "Use formatos como 90, 1h30, 2h ou 45m.", tone: "error" });
+                e.target.value = formatDuration(task.estimateMinutes);
+              } else if (r.minutes !== task.estimateMinutes) store.update(task.id, { estimateMinutes: r.minutes });
+            }}
+            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+          />
+        </div>
+      ),
+    },
+    {
+      key: "recurrence",
+      label: "Repetir",
+      icon: <Repeat size={13} />,
+      node: (
+        <div className="flex items-center gap-2">
+          <div className="w-44">
+            <Select
+              value={task.recurrence ?? "none"}
+              onChange={(v) => store.update(task.id, { recurrence: v === "none" || v === null ? null : (v as "daily" | "weekly" | "monthly") })}
+              ariaLabel="Repetir"
+              disabled={!editable}
+              options={[
+                { value: "none", label: "Não repete" },
+                { value: "daily", label: "Todo dia", description: "Ao concluir, cria a próxima para o dia seguinte" },
+                { value: "weekly", label: "Toda semana", description: "Ao concluir, cria a próxima 7 dias depois" },
+                { value: "monthly", label: "Todo mês", description: "Ao concluir, cria a próxima 1 mês depois" },
+              ]}
+            />
+          </div>
+          {task.recurrence && <span className="hidden truncate text-xs text-ink-3 xl:inline">a próxima nasce ao concluir esta</span>}
+        </div>
+      ),
+    },
+    ...store.fields.map((f) => ({
+      key: `f:${f.id}`,
+      label: f.name,
+      icon: (() => {
+        const I = fieldTypeMeta(f.type).icon;
+        return <I size={13} />;
+      })(),
+      node:
+        f.type === "relation" ? (
+          <RelationField field={f} task={task} editable={editable} />
+        ) : (
+          <FieldValueEditor
+            field={f}
+            value={task.fields[f.id]}
+            people={store.people}
+            disabled={!editable}
+            fill
+            onChange={(v) => store.setField(task.id, f.id, v)}
+            onCreateOption={
+              editable
+                ? async (name) => {
+                    const color = TAG_COLORS[(f.options.length + 1) % TAG_COLORS.length].key;
+                    const opt = await store.addFieldOption(f.id, name, color);
+                    return opt?.id ?? null;
+                  }
+                : undefined
+            }
+          />
+        ),
+    })),
+    ...Object.entries(
+      (store.incoming[task.id] ?? []).reduce<Record<string, (typeof store.incoming)[string]>>((acc, l) => {
+        const key = l.reverseName ?? `Vinculada em “${l.fieldName}”`;
+        (acc[key] ??= []).push(l);
+        return acc;
+      }, {}),
+    ).map(([label, list]) => ({
+      key: `in:${label}`,
+      label,
+      icon: <Link2 size={13} />,
+      node: (
+        <div className="flex flex-wrap gap-1.5 py-1" data-testid="incoming-links">
+          {list.map((l) => (
+            <LinkedChip key={`${l.fieldId}-${l.task.id}`} item={l.task} workspaceId={workspaceId} />
+          ))}
+        </div>
+      ),
+    })),
+  ];
+  const pinnedIds = pinState.ids;
+  const togglePin = (key: string) => setPinState({ ids: pinnedIds.includes(key) ? pinnedIds.filter((k) => k !== key) : [...pinnedIds, key] });
+
   const sectionsNav = [
     { id: "sec-desc", label: "Descrição", count: 0 },
     { id: "sec-subtasks", label: "Subtarefas", count: totalN },
     { id: "sec-relations", label: "Relacionamentos", count: links.length },
     { id: "sec-files", label: "Anexos", count: detail?.attachments.length ?? 0 },
-    { id: "sec-details", label: "Detalhes", count: 0 },
   ];
 
   /* ── ações ── */
@@ -717,7 +817,7 @@ function PanelContent({
                 </div>
               </PropChip>
             )}
-            {(editable || task.coverUrl) && (
+            {coversEnabled && (editable || task.coverUrl) && (
               <PropChip icon={<ImageIcon size={12} />} label="Capa">
                 <Popover
                   placement="bottom-start"
@@ -767,6 +867,60 @@ function PanelContent({
                   )}
                 </Popover>
               </PropChip>
+            )}
+          </section>
+
+          {/* campos extras: logo abaixo das propriedades principais. Linhas empilhadas (estilo Notion);
+              fechado, mostra só os campos fixados (alfinete) — o resto abre num clique */}
+          <section id="sec-extras" aria-label="Campos extras" className="scroll-mt-12 rounded-xl border border-line" data-testid="task-extras">
+            <div className="flex items-center gap-2 px-3 py-2">
+              <button type="button" onClick={() => setDetailsOpen(!detailsOpen)} aria-expanded={detailsOpen} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+                {detailsOpen ? <ChevronUp size={15} className="shrink-0 text-ink-3" /> : <ChevronDown size={15} className="shrink-0 text-ink-3" />}
+                <span className="text-sm font-semibold">Campos extras</span>
+                <span className="truncate text-xs text-ink-3">
+                  {extraItems.length === 0
+                    ? "Nenhum campo nesta lista"
+                    : `${detailsFilled} de ${extraItems.length} preenchido${detailsFilled === 1 ? "" : "s"}${!detailsOpen && pinnedIds.length === 0 ? " · fixe os mais usados com o alfinete" : ""}`}
+                </span>
+              </button>
+              {editable && (
+                <>
+                  <Button size="sm" variant="ghost" leftIcon={<Plus size={13} />} onClick={() => setFieldsDialog("new")}>
+                    Campo
+                  </Button>
+                  {store.fields.length > 0 && (
+                    <IconButton label="Gerenciar campos da lista" size="sm" onClick={() => setFieldsDialog("manage")}>
+                      <Settings2 size={14} />
+                    </IconButton>
+                  )}
+                </>
+              )}
+            </div>
+            {(detailsOpen ? extraItems : extraItems.filter((it) => pinnedIds.includes(it.key))).length > 0 && (
+              <div className="border-t border-line px-1.5 py-1.5">
+                {(detailsOpen ? extraItems : extraItems.filter((it) => pinnedIds.includes(it.key))).map((it) => {
+                  const pinned = pinnedIds.includes(it.key);
+                  return (
+                    <div key={it.key} className="group/extra grid min-h-9 grid-cols-[minmax(110px,170px)_1fr_auto] items-center gap-2 rounded-md px-2 hover:bg-surface-2/70">
+                      <span className="flex min-w-0 items-center gap-1.5 text-[13px] text-ink-3">
+                        <span className="shrink-0">{it.icon}</span>
+                        <span className="truncate" title={it.label}>{it.label}</span>
+                      </span>
+                      <div className="min-w-0">{it.node}</div>
+                      <button
+                        type="button"
+                        onClick={() => togglePin(it.key)}
+                        title={pinned ? "Desafixar (some quando fechado)" : "Fixar: aparece mesmo com Campos extras fechado"}
+                        aria-label={pinned ? `Desafixar ${it.label}` : `Fixar ${it.label}`}
+                        aria-pressed={pinned}
+                        className={cn("grid size-6 place-items-center rounded", pinned ? "text-accent" : "text-ink-3 opacity-0 group-hover/extra:opacity-100 focus-visible:opacity-100 hover:text-ink")}
+                      >
+                        {pinned ? <Pin size={13} className="fill-current" /> : <Pin size={13} />}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
             )}
           </section>
 
@@ -1068,142 +1222,10 @@ function PanelContent({
             onChange={(fn) => setDetail((d) => (d ? { ...d, attachments: fn(d.attachments) } : d))}
             onOpen={(a) => setViewer({ attachmentId: a.id, pinId: null })}
             coverUrl={task.coverUrl ?? null}
-            onSetCover={editable ? setCover : undefined}
+            onSetCover={editable && coversEnabled ? setCover : undefined}
           />
           </div>
 
-          {/* detalhes: estimativa, repetição, campos personalizados e vínculos recebidos (recolhível) */}
-          <section id="sec-details" aria-label="Detalhes" className="scroll-mt-12 space-y-3 rounded-xl border border-line">
-            <button
-              type="button"
-              onClick={() => setDetailsOpen(!detailsOpen)}
-              aria-expanded={detailsOpen}
-              className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left"
-            >
-              <span className="text-sm font-semibold">
-                Detalhes
-                <span className="ml-2 text-xs font-normal text-ink-3">
-                  {detailsFilled > 0 ? `${detailsFilled} preenchido${detailsFilled > 1 ? "s" : ""} · ` : ""}Estimativa, repetição, campos personalizados e vínculos
-                </span>
-              </span>
-              {detailsOpen ? <ChevronUp size={15} className="text-ink-3" /> : <ChevronDown size={15} className="text-ink-3" />}
-            </button>
-            {detailsOpen && (
-              <div className="space-y-6 px-4 pb-4">
-            <div className="grid grid-cols-1 gap-x-10 gap-y-0.5 md:grid-cols-2">
-                <Prop icon={<Timer size={14} />} label="Tempo estimado">
-                  <div className="w-36">
-                    <Input
-                      key={task.estimateMinutes ?? "none"}
-                      size="sm"
-                      aria-label="Estimativa"
-                      placeholder="Ex.: 1h30"
-                      defaultValue={formatDuration(task.estimateMinutes)}
-                      readOnly={!editable}
-                      className="h-8! rounded-md! border-transparent bg-transparent px-2 hover:border-line focus:border-line-strong! focus:bg-surface focus:ring-0!"
-                      onBlur={(e) => {
-                        const r = parseDuration(e.target.value);
-                        if (!r.ok) {
-                          toast.show({ title: "Não entendi a estimativa", description: "Use formatos como 90, 1h30, 2h ou 45m.", tone: "error" });
-                          e.target.value = formatDuration(task.estimateMinutes);
-                        } else if (r.minutes !== task.estimateMinutes) store.update(task.id, { estimateMinutes: r.minutes });
-                      }}
-                      onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-                    />
-                  </div>
-                </Prop>
-                <Prop icon={<Repeat size={14} />} label="Repetir">
-                  <div className="w-40">
-                    <Select
-                      value={task.recurrence ?? "none"}
-                      onChange={(v) => store.update(task.id, { recurrence: v === "none" || v === null ? null : (v as "daily" | "weekly" | "monthly") })}
-                      ariaLabel="Repetir"
-                      disabled={!editable}
-                      options={[
-                        { value: "none", label: "Não repete" },
-                        { value: "daily", label: "Todo dia" },
-                        { value: "weekly", label: "Toda semana" },
-                        { value: "monthly", label: "Todo mês" },
-                      ]}
-                    />
-                  </div>
-                </Prop>
-            </div>
-          {/* campos personalizados (da lista) */}
-          {(store.fields.length > 0 || editable) && (
-            <section aria-label="Campos personalizados" className="space-y-2">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold">Campos personalizados</h3>
-                {editable && (
-                  <div className="flex items-center gap-1">
-                    <Button size="sm" variant="ghost" leftIcon={<Plus size={13} />} onClick={() => setFieldsDialog("new")}>
-                      Criar campo
-                    </Button>
-                    {store.fields.length > 0 && (
-                      <IconButton label="Gerenciar campos da lista" size="sm" onClick={() => setFieldsDialog("manage")}>
-                        <Settings2 size={14} />
-                      </IconButton>
-                    )}
-                  </div>
-                )}
-              </div>
-              {store.fields.length > 0 && (
-                <div className="grid grid-cols-1 gap-x-10 gap-y-0.5 md:grid-cols-2">
-                  {store.fields.map((f) => (
-                    <Prop key={f.id} icon={(() => { const I = fieldTypeMeta(f.type).icon; return <I size={14} />; })()} label={f.name}>
-                      {f.type === "relation" ? (
-                        <RelationField field={f} task={task} editable={editable} />
-                      ) : (
-                        <FieldValueEditor
-                          field={f}
-                          value={task.fields[f.id]}
-                          people={store.people}
-                          disabled={!editable}
-                          fill
-                          onChange={(v) => store.setField(task.id, f.id, v)}
-                          onCreateOption={
-                            editable
-                              ? async (name) => {
-                                  const color = TAG_COLORS[(f.options.length + 1) % TAG_COLORS.length].key;
-                                  const opt = await store.addFieldOption(f.id, name, color);
-                                  return opt?.id ?? null;
-                                }
-                              : undefined
-                          }
-                        />
-                      )}
-                    </Prop>
-                  ))}
-                </div>
-              )}
-            </section>
-          )}
-
-          {/* vínculos recebidos (outras tarefas que apontam para esta) */}
-          {(store.incoming[task.id]?.length ?? 0) > 0 && (
-            <section aria-label="Vinculada em" className="space-y-2" data-testid="incoming-links">
-              {Object.entries(
-                (store.incoming[task.id] ?? []).reduce<Record<string, typeof store.incoming[string]>>((acc, l) => {
-                  const key = l.reverseName ?? `Vinculada em “${l.fieldName}”`;
-                  (acc[key] ??= []).push(l);
-                  return acc;
-                }, {}),
-              ).map(([label, list]) => (
-                <div key={label} className="space-y-1">
-                  <h3 className="text-sm font-semibold">{label}</h3>
-                  <div className="flex flex-wrap gap-1.5">
-                    {list.map((l) => (
-                      <LinkedChip key={`${l.fieldId}-${l.task.id}`} item={l.task} workspaceId={workspaceId} />
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </section>
-          )}
-
-              </div>
-            )}
-          </section>
         </div>
       </div>
 

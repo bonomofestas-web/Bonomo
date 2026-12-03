@@ -61,7 +61,7 @@ export function Popover({
     onOpenChange?.(v);
   };
 
-  const { refs, floatingStyles, context } = useFloating({
+  const { refs, floatingStyles, context, isPositioned } = useFloating({
     open,
     onOpenChange: setOpen,
     placement,
@@ -104,7 +104,7 @@ export function Popover({
           <FloatingFocusManager context={context} modal={false} initialFocus={initialFocus} returnFocus>
             <div
               ref={refs.setFloating}
-              style={floatingStyles}
+              style={{ ...floatingStyles, visibility: isPositioned ? undefined : "hidden" }}
               {...getFloatingProps()}
               className={cn(
                 "z-[2070] overflow-auto rounded-xl border border-line bg-surface text-ink shadow-pop animate-pop outline-none",

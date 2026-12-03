@@ -263,6 +263,7 @@ export function ListWorkspace({
               router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
             }}
             onOpenTask={onOpenTask}
+            coversEnabled={prefs.boardCovers === true || views.some((v) => (v.config as Partial<ViewPrefs>).boardCovers === true)}
           />
         )}
       </ToolbarSlotContext.Provider>

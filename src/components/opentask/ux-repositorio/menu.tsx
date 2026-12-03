@@ -94,7 +94,7 @@ export function Menu({
 /** Menu de clique direito sobre qualquer área. */
 export function ContextMenu({ items, children, className }: { items: MenuItem[]; children: ReactNode; className?: string }) {
   const [open, setOpen] = useState(false);
-  const { refs, floatingStyles, context } = useFloating({
+  const { refs, floatingStyles, context, isPositioned } = useFloating({
     open,
     onOpenChange: setOpen,
     placement: "bottom-start",
@@ -131,7 +131,7 @@ export function ContextMenu({ items, children, className }: { items: MenuItem[];
           <FloatingFocusManager context={context} modal={false}>
             <div
               ref={refs.setFloating}
-              style={floatingStyles}
+              style={{ ...floatingStyles, visibility: isPositioned ? undefined : "hidden" }}
               {...getFloatingProps()}
               className="z-[2070] rounded-xl border border-line bg-surface shadow-pop animate-pop outline-none"
             >

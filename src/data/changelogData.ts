@@ -29,6 +29,44 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-03-v3-3-2',
+    version: 'v3.3.2',
+    date: '3 de Dezembro de 2026',
+    title: 'Projetos: campos extras no topo da tarefa e pop-ups sem piscar',
+    type: 'improvement',
+    badge: 'Melhoria',
+    summary: 'Os campos extras da tarefa (estimativa, repetição, campos personalizados e vínculos) ficam logo abaixo das informações principais, em linhas empilhadas, e os mais usados podem ser fixados. Os pop-ups de Projetos abrem direto no lugar certo e a capa só aparece com as capas ligadas no Quadro.',
+    features: [
+      {
+        name: 'Campos extras no topo',
+        description: 'Bloco recolhível logo abaixo das informações principais, com campos fixáveis.',
+        status: 'improved',
+        kind: 'improved',
+        area: 'Projetos',
+        before: 'Os detalhes ficavam no fim da tarefa, em duas colunas espaçadas.',
+        after: 'Campos extras fica no topo, em linhas empilhadas (nome e valor). O alfinete fixa um campo para ele aparecer mesmo com o bloco fechado.',
+      },
+      {
+        name: 'Pop-ups no lugar certo',
+        description: 'Menus e seletores de Projetos não piscam mais no canto da tela.',
+        status: 'improved',
+        kind: 'fix',
+        area: 'Projetos',
+        before: 'O pop-up aparecia no canto superior esquerdo e depois pulava para o lugar certo.',
+        after: 'O pop-up já abre na posição certa.',
+      },
+      {
+        name: 'Capa só com capas ligadas',
+        description: 'A opção de capa aparece apenas quando o Quadro está com Mostrar capas ativado.',
+        status: 'improved',
+        kind: 'improved',
+        area: 'Projetos',
+        before: 'A opção de capa aparecia em toda tarefa.',
+        after: 'Com Exibir > Mostrar capas ligado no Quadro, qualquer imagem da tarefa pode virar capa; desligado, não há capa.',
+      },
+    ],
+  },
+  {
     id: 'deploy-2026-12-03-v3-3-1',
     version: 'v3.3.1',
     date: '3 de Dezembro de 2026',

@@ -27,7 +27,7 @@ export function Tooltip({
   delay?: number;
 }) {
   const [open, setOpen] = useState(false);
-  const { refs, floatingStyles, context } = useFloating({
+  const { refs, floatingStyles, context, isPositioned } = useFloating({
     open,
     onOpenChange: setOpen,
     placement,
@@ -50,7 +50,7 @@ export function Tooltip({
         <FloatingPortal>
           <div
             ref={refs.setFloating}
-            style={floatingStyles}
+            style={{ ...floatingStyles, visibility: isPositioned ? undefined : "hidden" }}
             {...getFloatingProps()}
             className="z-[2090] max-w-xs rounded-lg border border-line bg-[var(--ot-tooltip-bg)] px-2.5 py-1.5 text-[11.5px] font-semibold text-ink shadow-pop animate-fade"
           >
