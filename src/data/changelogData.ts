@@ -29,6 +29,26 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-03-v3-6-2',
+    version: 'v3.6.2',
+    date: '3 de Dezembro de 2026',
+    title: 'Ver como colaborador mostra a tela inicial dele',
+    type: 'fix',
+    badge: 'Correção',
+    summary: 'No modo de visualização do colaborador, a tela inicial passa a ser a dele, e quem tem acesso só ao Marketing começa pela visão de Marketing.',
+    features: [
+      {
+        name: 'Tela inicial do colaborador',
+        description: 'Nome, foto, blocos e tarefas são da pessoa visualizada.',
+        status: 'improved',
+        kind: 'fix',
+        area: 'Início',
+        before: 'A tela inicial continuava a de quem estava logado.',
+        after: 'Mostra a tela do colaborador; com acesso só ao Marketing, abre em Meus projetos.',
+      },
+    ],
+  },
+  {
     id: 'deploy-2026-12-03-v3-6-1',
     version: 'v3.6.1',
     date: '3 de Dezembro de 2026',

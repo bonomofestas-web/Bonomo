@@ -38,9 +38,10 @@ export const projectTaskService = {
    * Tarefas abertas atribuídas ao usuário logado. A RLS já limita ao Master e às unidades do usuário
    * com Projetos ativo; tarefas arquivadas e listas arquivadas ficam de fora.
    */
-  async listMine(): Promise<MyProjectTask[]> {
+  async listMine(asUserId?: string): Promise<MyProjectTask[]> {
     if (!isSupabaseConfigured) return [];
-    const { data: uid } = await supabase.rpc('ot_uid');
+    // asUserId: "ver como colaborador" (a RLS continua limitando ao que o usuário logado pode ver)
+    const { data: uid } = asUserId ? { data: asUserId } : await supabase.rpc('ot_uid');
     if (!uid) return [];
     const { data, error } = await supabase
       .from('ot_task_assignees')
@@ -72,15 +73,15 @@ export const projectTaskService = {
 };
 
 /** Carrega as tarefas de Projetos do usuário quando `enabled` (sem Realtime: recarrega ao focar a janela). */
-export function useMyProjectTasks(enabled: boolean) {
+export function useMyProjectTasks(enabled: boolean, asUserId?: string) {
   const [tasks, setTasks] = useState<MyProjectTask[]>([]);
   const [loading, setLoading] = useState(false);
   const reload = useCallback(async () => {
     if (!enabled) return;
     setLoading(true);
-    setTasks(await projectTaskService.listMine());
+    setTasks(await projectTaskService.listMine(asUserId));
     setLoading(false);
-  }, [enabled]);
+  }, [enabled, asUserId]);
   useEffect(() => {
     if (!enabled) {
       setTasks([]);

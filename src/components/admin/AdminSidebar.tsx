@@ -292,7 +292,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     marketing: Boolean(canUseOpenTask(effectiveUser)),
     diretoria: isAccountOwner,
   };
-  const menuPreset = useMenuPreset(currentUser?.id, currentUser?.masterId || currentUser?.id, sectionAvailable);
+  const menuPreset = useMenuPreset((effectiveUser as any)?.id || currentUser?.id, currentUser?.masterId || currentUser?.id, sectionAvailable);
 
   // Map each tab to its controlling feature flag (if applicable)
   const TAB_FEATURE_FLAG: Partial<Record<AdminTabType, FeatureFlagId>> = {

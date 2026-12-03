@@ -206,6 +206,13 @@ export const canUseOpenTask = (user?: Partial<Collaborator> | null): boolean => 
   return normalizedSectors(user).includes('marketing');
 };
 
+/** Quem só tem acesso ao Marketing (o Início e o menu abrem direto na visão de Marketing). */
+export const isMarketingOnly = (user?: Partial<Collaborator> | null): boolean => {
+  if (!user || isUserManager(user)) return false;
+  const sectors = accessSectorsOf(user);
+  return sectors.length > 0 && sectors.every(s => s === 'marketing');
+};
+
 /**
  * Setores que a pessoa acessa (fonte única para menu e para a trava de telas).
  * Master, Diretoria (inclui Head de Growth) e dev acessam todos. Sem setor cadastrado: deduz pelo papel.

@@ -27,7 +27,7 @@ import { canUseOpenTask } from '../../utils/accessPermissions';
 import { useMyProjectTasks, projectTaskDueDate, projectTaskDueTime } from '../../services/projectTaskService';
 import { AdminHomeProjectTasks } from './AdminHomeProjectTasks';
 import { useActiveMenuSections, useActiveMenuPresetId } from '../../hooks/useMenuPreset';
-import { accessSectorsOf, canAccessFinance, isUserManager } from '../../utils/accessPermissions';
+import { accessSectorsOf, canAccessFinance, isMarketingOnly, isUserManager } from '../../utils/accessPermissions';
 import { useHomeFinance } from '../../hooks/useHomeFinance';
 import { useHomeLayout } from './home/useHomeLayout';
 import { HOME_KIND_LABELS } from './home/homeLayouts';
@@ -476,16 +476,20 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
     return Boolean(l.isClient || l.group === 'Pós-Venda' || f?.isPostSale);
   };
   // Preset do menu (Geral, Comercial, Pós-venda, Marketing ou pessoal): o Início mostra só os blocos das seções escolhidas
-  const menuSections = useActiveMenuSections(currentUser?.id);
+  // "Ver como colaborador": preset, layout e tarefas são os DA PESSOA vista, nunca os de quem está logado
+  const marketingOnly = isMarketingOnly(effectiveUser as any);
+  const storedSections = useActiveMenuSections(effectiveUser?.id);
+  const menuSections = marketingOnly ? (['workspace', 'marketing'] as typeof storedSections) : storedSections;
   const presetHas = (s: 'comercial' | 'pos_venda' | 'financeiro' | 'marketing') => menuSections.includes(s);
   const showCommercialInbox = (userSectors.includes('comercial') || userSectors.includes('gerencia') || userSectors.includes('diretoria')) && presetHas('comercial');
   // Seção Projetos (OpenTask): quem participa do módulo vê as próprias tarefas de Projetos num bloco à parte
   const projectVenueIds = venueIdsWithModule('projetos');
   const canSeeProjectsRaw = Boolean(effectiveUser && canUseOpenTask(effectiveUser as any)) && projectVenueIds.length > 0;
   const canSeeProjects = canSeeProjectsRaw && presetHas('marketing');
-  const { tasks: projectTasksAll, loading: projectTasksLoading } = useMyProjectTasks(canSeeProjects);
+  const { tasks: projectTasksAll, loading: projectTasksLoading } = useMyProjectTasks(canSeeProjects, effectiveUser?.id !== currentUser?.id ? effectiveUser?.id : undefined);
   const projectTasks = useMemo(() => {
-    const allowed = new Set(projectVenueIds);
+    const mine = userAllowedVenueIds && userAllowedVenueIds.length > 0 ? new Set(userAllowedVenueIds) : null;
+    const allowed = new Set(projectVenueIds.filter(id => !mine || mine.has(id)));
     const onlyActive = activeVenueId && activeVenueId !== 'all' && activeVenueId !== 'multi' ? activeVenueId : null;
     return projectTasksAll.filter(t => t.venueId && allowed.has(t.venueId) && (!onlyActive || t.venueId === onlyActive));
   }, [projectTasksAll, projectVenueIds, activeVenueId]);
@@ -494,7 +498,8 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
   const showFinanceSection = userSectors.includes('financeiro') && presetHas('financeiro') && !showCommercialInbox && !showPostSaleInbox;
 
   // ── Início por setor: tipo pelo preset do menu, blocos conforme o acesso da pessoa (nunca libera dado novo) ──
-  const menuPresetId = useActiveMenuPresetId(currentUser?.id);
+  const storedPresetId = useActiveMenuPresetId(effectiveUser?.id);
+  const menuPresetId = marketingOnly ? 'marketing' : storedPresetId;
   const homeVenueIds = useMemo(() => (
     activeVenueId && activeVenueId !== 'all' && activeVenueId !== 'multi'
       ? [activeVenueId]
@@ -513,7 +518,7 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
     projects: canSeeProjectsRaw,
     inboxes: userSectors.includes('comercial') || userSectors.includes('gerencia') || userSectors.includes('diretoria') || userSectors.includes('pos_venda'),
   };
-  const home = useHomeLayout(currentUser?.id, menuPresetId, menuSections, homeAccess);
+  const home = useHomeLayout(effectiveUser?.id, menuPresetId, menuSections, homeAccess);
   const homeMain = home.layout.main;
   const homeWidgets = home.layout.widgets;
   const projectsOnlyHome = homeMain === 'projects';
@@ -899,10 +904,10 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
       }}>
         {/* Left: Personalized Greeting */}
         <div className="admin-home-greeting" style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-          {currentUser?.avatarUrl ? (
+          {effectiveUser?.avatarUrl ? (
             <img 
-              src={currentUser.avatarUrl} 
-              alt={currentUser.name}
+              src={effectiveUser.avatarUrl} 
+              alt={effectiveUser.name}
               style={{
                 width: 46,
                 height: 46,
@@ -925,7 +930,7 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
               fontSize: '1rem',
               border: '1.5px solid var(--adm-border)',
             }}>
-              {(currentUser?.name || 'A').slice(0, 2).toUpperCase()}
+              {(effectiveUser?.name || 'A').slice(0, 2).toUpperCase()}
             </div>
           )}
 
@@ -938,7 +943,7 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
                 letterSpacing: '-0.2px',
                 margin: 0,
               }}>
-                Olá, {currentUser?.name || 'Colaborador'}!
+                Olá, {effectiveUser?.name || 'Colaborador'}!
               </h1>
             </div>
             <p style={{ fontSize: '0.78rem', color: 'var(--adm-text-muted)', margin: 0 }}>
