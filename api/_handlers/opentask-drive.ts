@@ -22,7 +22,8 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
  *
  * Ações: accounts, connect, callback, test, disconnect, link-venue, unlink-venue (só o Master),
  *        upload-session, complete, delete-attachment, file,
- *        local-upload-session, local-complete (unidade SEM Drive: R2 primeiro, Supabase Storage como reserva).
+ *        local-upload-session, local-complete (unidade SEM Drive: R2 primeiro, Supabase Storage como reserva),
+ *        import-drive-link (cópia de arquivo do Drive compartilhado por link para o R2).
  * O caminho /api/files/<id> (gravado nas descrições das tarefas) é reescrito para action=file (vercel.json).
  */
 
@@ -317,6 +318,8 @@ async function masterOfWorkspace(ws: string): Promise<string | null> {
 const LOCAL_BUCKET = 'ot-files';
 const R2_MAX_FILE = 500 * 1024 * 1024;
 const SUPA_MAX_FILE = 50 * 1024 * 1024;
+/** Cópia de arquivo do Drive por link: o servidor baixa e grava dentro do tempo da função (60 s). */
+const IMPORT_MAX_FILE = Number(process.env.PROJETOS_IMPORT_MAX_MB ?? 150) * 1024 * 1024;
 const R2_MAX_TOTAL = Number(process.env.PROJETOS_R2_MAX_GB ?? 10) * 1024 * 1024 * 1024;
 const KEY_RE = /^projetos\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/[\w.-]{1,120}$/i;
 
@@ -753,6 +756,63 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         .select('*')
         .single();
       if (error || !att) return send(res, 500, { error: 'O arquivo foi enviado, mas não foi possível registrá-lo.' });
+      return send(res, 200, { attachment: att });
+    }
+
+    /* ── Trazer cópia de um arquivo do Google Drive (compartilhado por link) para o armazenamento F5 ──
+          Não exige Drive vinculado: baixa o arquivo público pelo servidor e grava no R2, na pasta da tarefa.
+          Assim vídeos/imagens vindos de link ganham comentários com tempo e ponto, como um arquivo enviado. */
+    if (action === 'import-drive-link' && req.method === 'POST') {
+      const taskId = str(body.task);
+      const driveId = str(body.driveId);
+      const sourceUrl = str(body.url).slice(0, 2000);
+      if (!UUID_RE.test(taskId) || !/^[A-Za-z0-9_-]{10,200}$/.test(driveId)) return send(res, 400, { error: 'Dados inválidos.' });
+      if (s.role === 'guest') return send(res, 403, { error: 'Sem permissão para anexar.' });
+      const ctx = await taskCtx(s, ws, taskId);
+      if (!ctx) return send(res, 404, { error: 'Tarefa não encontrada.' });
+      const master = await masterOfWorkspace(ws);
+      if (!master) return send(res, 403, { error: 'Conta não encontrada.' });
+      const c = r2();
+      if (!c) return send(res, 503, { error: 'Armazenamento do F5 indisponível no momento.' });
+
+      const dl = await fetch(`https://drive.usercontent.google.com/download?id=${encodeURIComponent(driveId)}&export=download&confirm=t`, { redirect: 'follow' });
+      const ctype = String(dl.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+      if (!dl.ok || !dl.body || ctype === 'text/html') {
+        return send(res, 422, { error: 'Não foi possível baixar. No Google Drive, compartilhe o arquivo como "Qualquer pessoa com o link" e tente de novo.' });
+      }
+      const size = Number(dl.headers.get('content-length') || 0);
+      if (!size) return send(res, 422, { error: 'O Google Drive não informou o tamanho do arquivo. Baixe e envie pelo botão "Enviar arquivo".' });
+      if (size > IMPORT_MAX_FILE) {
+        return send(res, 413, { error: `Arquivo grande demais para trazer pelo link (máximo ${IMPORT_MAX_FILE / 1048576} MB). Baixe e envie pelo botão "Enviar arquivo".` });
+      }
+      if ((await r2UsageBytes()) + size > R2_MAX_TOTAL) return send(res, 507, { error: 'O armazenamento do F5 desta conta está cheio.' });
+      const disp = String(dl.headers.get('content-disposition') || '');
+      const fromHeader = /filename\*=UTF-8''([^;]+)/i.exec(disp)?.[1] || /filename="?([^";]+)"?/i.exec(disp)?.[1] || '';
+      let name = 'arquivo do Drive';
+      try { name = (decodeURIComponent(fromHeader) || name).slice(0, 300); } catch { name = (fromHeader || name).slice(0, 300); }
+      const mime = ctype || 'application/octet-stream';
+      const key = `${localPrefix(master, ctx)}${Date.now()}_${randomBytes(4).toString('hex')}.${extOf(name, mime)}`;
+      try {
+        await c.client.send(new PutObjectCommand({
+          Bucket: c.bucket,
+          Key: key,
+          ContentType: mime,
+          ContentLength: size,
+          Body: Readable.fromWeb(dl.body as unknown as import('stream/web').ReadableStream),
+        }));
+      } catch (e) {
+        console.error('[opentask-drive] import-drive-link falhou no R2:', e instanceof Error ? e.message : e);
+        return send(res, 502, { error: 'Não foi possível guardar a cópia no F5. Tente de novo.' });
+      }
+      const { data: att, error } = await s.db
+        .from('ot_attachments')
+        .insert({ task_id: taskId, kind: 'file', provider: 'r2', name, storage_path: key, mime, size, ...(sourceUrl.startsWith('https://') ? { url: sourceUrl } : {}) })
+        .select('*')
+        .single();
+      if (error || !att) {
+        await localDelete('r2', key).catch(() => undefined);
+        return send(res, 500, { error: 'A cópia foi feita, mas não foi possível registrá-la.' });
+      }
       return send(res, 200, { attachment: att });
     }
 

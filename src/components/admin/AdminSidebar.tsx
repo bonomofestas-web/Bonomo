@@ -1485,8 +1485,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 </div>
               </div>
 
-              {/* Collapse button positioned neatly on the right */}
-              {!isMobileOverlay && (
+              {/* Collapse button positioned neatly on the right (oculto no menu inteligente) */}
+              {!isMobileOverlay && onToggleCollapse && (
                 <button
                   type="button"
                   onClick={onToggleCollapse}

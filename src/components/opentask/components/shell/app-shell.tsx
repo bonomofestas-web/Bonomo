@@ -10,7 +10,47 @@ export function AppShell({
   overlay,
   ...sidebar
 }: Omit<SidebarProps, "onCollapse"> & { children: ReactNode; spaces?: ReactNode; overlay?: ReactNode }) {
-  const [open, setOpen] = useState(true);
+  // F5: aberto/fechado fica lembrado; no menu inteligente do portal começa fechado (máximo de espaço)
+  const [open, setOpenState] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem("f5_ot_sidebar_open");
+      if (saved === "true" || saved === "false") return saved === "true";
+      return localStorage.getItem("bonomo_admin_sidebar_mode") !== "smart";
+    } catch {
+      return true;
+    }
+  });
+  const setOpen = (next: boolean | ((o: boolean) => boolean)) =>
+    setOpenState((o) => {
+      const v = typeof next === "function" ? next(o) : next;
+      try { localStorage.setItem("f5_ot_sidebar_open", String(v)); } catch { /* ignore */ }
+      return v;
+    });
+  const [smartPortal, setSmartPortal] = useState<boolean>(() => {
+    try { return localStorage.getItem("bonomo_admin_sidebar_mode") === "smart"; } catch { return false; }
+  });
+  useEffect(() => {
+    const onMode = (e: Event) => {
+      const mode = (e as CustomEvent<string>).detail;
+      setSmartPortal(mode === "smart");
+      if (mode === "smart") {
+        setOpen(false);
+        stopPeek();
+      }
+    };
+    window.addEventListener("f5:sidebar-mode", onMode);
+    return () => window.removeEventListener("f5:sidebar-mode", onMode);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const peekTimer = React.useRef<number | null>(null);
+  const startPeek = () => {
+    if (peekTimer.current !== null) window.clearTimeout(peekTimer.current);
+    peekTimer.current = window.setTimeout(() => setPeek(true), 160);
+  };
+  const stopPeek = () => {
+    if (peekTimer.current !== null) window.clearTimeout(peekTimer.current);
+    peekTimer.current = null;
+    setPeek(false);
+  };
   // Largura do menu de Projetos: ajustável arrastando a borda (lembrada por navegador)
   const [width, setWidth] = useState<number>(() => {
     // F5: padrão mais estreito (o portal já tem o próprio menu ao lado)
@@ -35,11 +75,11 @@ export function AppShell({
   };
   useEffect(() => {
     // Telas estreitas começam com o menu recolhido.
-    if (window.matchMedia("(max-width: 767px)").matches) setOpen(false); // eslint-disable-line react-hooks/set-state-in-effect
+    if (window.matchMedia("(max-width: 767px)").matches) setOpenState(false); // eslint-disable-line react-hooks/set-state-in-effect
   }, []);
 
   return (
-    <div className="relative flex h-full overflow-hidden bg-app">
+    <div className={`relative flex h-full overflow-hidden bg-app${open ? "" : " ot-menu-closed"}`}>
       {open && (
         <div className="relative flex shrink-0">
           <Sidebar {...sidebar} onCollapse={() => setOpen(false)} spaces={spaces} width={width} />
@@ -52,13 +92,15 @@ export function AppShell({
           />
         </div>
       )}
-      {!open && (
+      {/* "Peek" (abrir ao passar o mouse) só existe quando o menu inteligente do sistema está DESLIGADO:
+          os dois juntos disputariam a mesma borda. Com o do sistema ligado, Projetos abre pelo botão ou pela tecla [ */}
+      {!open && !smartPortal && (
         <div
-          onMouseEnter={() => setPeek(true)}
-          onMouseLeave={() => setPeek(false)}
+          onMouseEnter={startPeek}
+          onMouseLeave={stopPeek}
           style={{ position: "absolute", top: 0, bottom: 0, left: 0, zIndex: 30, width: peek ? width : 14 }}
         >
-          {peek && <Sidebar {...sidebar} onCollapse={() => setPeek(false)} spaces={spaces} width={width} floating />}
+          {peek && <Sidebar {...sidebar} onCollapse={stopPeek} spaces={spaces} width={width} floating />}
         </div>
       )}
       <div className="relative flex min-w-0 flex-1 flex-col">
@@ -66,7 +108,7 @@ export function AppShell({
           <IconButton
             label="Abrir menu lateral ( [ )"
             variant="secondary"
-            className="absolute top-2.5 left-4 z-20"
+            className="absolute top-3 left-4 z-20"
             onClick={() => setOpen(true)}
           >
             <PanelLeftOpen size={16} />

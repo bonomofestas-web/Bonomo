@@ -17,6 +17,14 @@ export function clearPersisted(key: string) {
   listeners.forEach((l) => l());
 }
 
+/** Junta o valor salvo ao padrão. Arrays são devolvidos como estão (espalhar um array num objeto
+ *  gerava `{0: ...}` e quebrava o cronograma ao fazer `new Set(...)`). */
+function merge<T extends object>(initial: T, parsed: unknown): T {
+  if (Array.isArray(initial)) return (Array.isArray(parsed) ? parsed : initial) as T;
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return initial;
+  return { ...initial, ...(parsed as Partial<T>) };
+}
+
 /**
  * Estado de objeto guardado no localStorage (preferências de visão: filtros, agrupamento...).
  * `initial` precisa ser uma constante estável (fora do componente). No servidor devolve `initial`,
@@ -32,7 +40,7 @@ export function usePersistedState<T extends object>(key: string, initial: T): [T
   const value = useMemo<T>(() => {
     if (!raw) return initial;
     try {
-      return { ...initial, ...(JSON.parse(raw) as Partial<T>) };
+      return merge(initial, JSON.parse(raw));
     } catch {
       return initial;
     }
@@ -43,11 +51,11 @@ export function usePersistedState<T extends object>(key: string, initial: T): [T
       let current = initial;
       try {
         const r = localStorage.getItem(key);
-        if (r) current = { ...initial, ...(JSON.parse(r) as Partial<T>) };
+        if (r) current = merge(initial, JSON.parse(r));
       } catch {
         /* usa o padrão */
       }
-      const next = typeof update === "function" ? update(current) : { ...current, ...update };
+      const next = typeof update === "function" ? update(current) : Array.isArray(current) ? (update as unknown as T) : { ...current, ...update };
       localStorage.setItem(key, JSON.stringify(next));
       listeners.forEach((l) => l());
     },

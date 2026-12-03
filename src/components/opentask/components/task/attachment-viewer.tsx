@@ -1,6 +1,7 @@
 import { FloatingFocusManager, FloatingNode, FloatingOverlay, FloatingPortal, useDismiss, useFloating, useFloatingNodeId, useInteractions } from "@floating-ui/react";
-import { Check, Crosshair, Download, MapPin, RotateCcw, X } from "lucide-react";
-import { useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { Check, CloudDownload, Crosshair, Download, ExternalLink, MapPin, MessageSquarePlus, RotateCcw, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { toEmbed, type EmbedInfo } from "../../lib/embed-url";
 import { fileUrl, formatClock, isImage, isPdf, isVideo } from "../../lib/media";
 import type { Attachment, TaskComment } from "../../lib/task-detail";
 import type { Person } from "../../lib/tasks-logic";
@@ -41,6 +42,94 @@ function PinDot({ n, selected, done, onClick, style }: { n: number; selected: bo
   );
 }
 
+/** "1:23" / "01:02:03" / "83" → segundos; null se vazio ou inválido. */
+function parseClock(v: string): number | null {
+  const t = v.trim();
+  if (!t) return null;
+  if (!/^\d{1,2}(:\d{1,2}){0,2}$/.test(t)) return null;
+  return t.split(":").reduce((acc, p) => acc * 60 + Number(p), 0);
+}
+
+/**
+ * Controle do player incorporado (YouTube e Vimeo) por postMessage: lê o tempo atual e a duração,
+ * pausa e pula para um instante. Drive e outros não expõem o player, então ficam sem tempo automático.
+ */
+function useEmbedPlayer(embed: EmbedInfo | null, frame: React.RefObject<HTMLIFrameElement | null>) {
+  const [now, setNow] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const origin = embed?.kind === "youtube" ? "https://www.youtube.com" : embed?.kind === "vimeo" ? "https://player.vimeo.com" : null;
+
+  const post = useCallback(
+    (msg: unknown) => {
+      if (!origin) return;
+      frame.current?.contentWindow?.postMessage(typeof msg === "string" ? msg : JSON.stringify(msg), origin);
+    },
+    [frame, origin],
+  );
+
+  useEffect(() => {
+    if (!embed?.canTime || !origin) return;
+    const onMsg = (e: MessageEvent) => {
+      if (e.origin !== origin || e.source !== frame.current?.contentWindow) return;
+      let d: Record<string, unknown>;
+      try {
+        d = (typeof e.data === "string" ? JSON.parse(e.data) : e.data) as Record<string, unknown>;
+      } catch {
+        return;
+      }
+      if (embed.kind === "youtube") {
+        const info = d.info as { currentTime?: number; duration?: number } | undefined;
+        if (info && typeof info.currentTime === "number") setNow(info.currentTime);
+        if (info && typeof info.duration === "number" && info.duration > 0) setDuration(info.duration);
+      } else {
+        if (d.event === "ready") {
+          post({ method: "addEventListener", value: "timeupdate" });
+          post({ method: "getDuration" });
+        }
+        const data = d.data as { seconds?: number; duration?: number } | undefined;
+        if (d.event === "timeupdate" && data) {
+          if (typeof data.seconds === "number") setNow(data.seconds);
+          if (typeof data.duration === "number") setDuration(data.duration);
+        }
+        if (d.method === "getDuration" && typeof d.value === "number") setDuration(d.value);
+      }
+    };
+    window.addEventListener("message", onMsg);
+    return () => window.removeEventListener("message", onMsg);
+  }, [embed, origin, frame, post]);
+
+  /** chamado no onLoad do iframe: pede ao player para começar a mandar o tempo */
+  const onLoad = useCallback(() => {
+    if (!embed?.canTime) return;
+    if (embed.kind === "youtube") post({ event: "listening", id: 1, channel: "widget" });
+    else {
+      post({ method: "addEventListener", value: "timeupdate" });
+      post({ method: "getDuration" });
+    }
+  }, [embed, post]);
+
+  const pause = useCallback(() => {
+    if (embed?.kind === "youtube") post({ event: "command", func: "pauseVideo", args: [] });
+    else if (embed?.kind === "vimeo") post({ method: "pause" });
+  }, [embed, post]);
+
+  const seek = useCallback(
+    (t: number) => {
+      if (embed?.kind === "youtube") {
+        post({ event: "command", func: "seekTo", args: [t, true] });
+        post({ event: "command", func: "pauseVideo", args: [] });
+      } else if (embed?.kind === "vimeo") {
+        post({ method: "setCurrentTime", value: t });
+        post({ method: "pause" });
+      }
+      setNow(t);
+    },
+    [embed, post],
+  );
+
+  return { now, duration, onLoad, pause, seek };
+}
+
 function AttachmentViewerInner({
   attachment,
   comments,
@@ -53,6 +142,7 @@ function AttachmentViewerInner({
   onResolve,
   onReopen,
   onClose,
+  onImportCopy,
 }: {
   attachment: Attachment;
   comments: TaskComment[];
@@ -66,17 +156,28 @@ function AttachmentViewerInner({
   onResolve: (id: string, text: string, url: string) => Promise<boolean>;
   onReopen: (id: string) => Promise<boolean>;
   onClose: () => void;
+  /** Drive por link: traz uma cópia para o F5 (o visualizador passa a mostrar a cópia) */
+  onImportCopy?: () => Promise<boolean>;
 }) {
   const nodeId = useFloatingNodeId();
   const { refs, context } = useFloating({ nodeId, open: true, onOpenChange: (o) => !o && onClose() });
   // Esc fecha só este visualizador (janela filha); com um comentário em rascunho, o Esc cancela o rascunho primeiro
   const dismiss = useDismiss(context, { outsidePress: false });
   const { getFloatingProps } = useInteractions([dismiss]);
-  const image = isImage(attachment.mime);
-  const video = isVideo(attachment.mime);
+  // anexo de link reconhecido (Drive, YouTube...): mostrado dentro do F5, com comentários em cima
+  const embed = useMemo(() => (attachment.kind === "link" ? toEmbed(attachment.url ?? "") : null), [attachment.kind, attachment.url]);
+  const synced = !!embed?.canTime;
+  const image = !embed && isImage(attachment.mime);
+  const video = !embed && isVideo(attachment.mime);
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [duration, setDuration] = useState(0);
-  const [now, setNow] = useState(0);
+  const frameRef = useRef<HTMLIFrameElement>(null);
+  const player = useEmbedPlayer(embed, frameRef);
+  const [fileDuration, setDuration] = useState(0);
+  const [fileNow, setNow] = useState(0);
+  const duration = synced ? player.duration : fileDuration;
+  const now = synced ? player.now : fileNow;
+  const [manualTime, setManualTime] = useState("");
+  const [importing, setImporting] = useState(false);
   const [markMode, setMarkMode] = useState(false);
   const [draft, setDraft] = useState<PinDraft | null>(null);
   const [text, setText] = useState("");
@@ -100,6 +201,7 @@ function AttachmentViewerInner({
   const shownPins = pins.filter((c) => filter === "all" || (filter === "open" ? !c.resolvedAt && c.needsAction : !!c.resolvedAt));
 
   function seek(t: number | null) {
+    if (synced && t !== null) return player.seek(t);
     const v = videoRef.current;
     if (!v || t === null) return;
     v.pause();
@@ -108,7 +210,7 @@ function AttachmentViewerInner({
 
   function selectPin(c: TaskComment) {
     setSelected(c.id);
-    if (video) seek(c.pinTimeSeconds);
+    if (video || synced) seek(c.pinTimeSeconds);
   }
 
   /** miniatura do quadro atual do vídeo (JPEG pequeno); vazio se o navegador não deixar */
@@ -133,6 +235,7 @@ function AttachmentViewerInner({
       videoRef.current?.pause();
       d = { ...d, thumb: captureFrame() };
     }
+    if (synced) player.pause();
     setDraft(d);
     setSelected(null);
   }
@@ -144,14 +247,18 @@ function AttachmentViewerInner({
 
   function onVideoClick(e: MouseEvent<HTMLElement>) {
     const r = e.currentTarget.getBoundingClientRect();
-    startDraft({ x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height, time: videoRef.current?.currentTime ?? 0 });
+    const time = synced ? player.now : embed ? undefined : (videoRef.current?.currentTime ?? 0);
+    startDraft({ x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height, ...(time !== undefined ? { time } : {}) });
     setMarkMode(false);
   }
 
   async function send() {
     if (!draft || !text.trim() || sending) return;
+    // link sem player controlável (ex.: vídeo do Drive): o instante é digitado
+    const typed = embed && !synced ? parseClock(manualTime) : null;
+    const pin = typed !== null ? { ...draft, time: typed } : draft;
     setSending(true);
-    const ok = await onAddPin(draft, text.trim(), assignee === "none" ? null : assignee);
+    const ok = await onAddPin(pin, text.trim(), assignee === "none" ? null : assignee);
     setSending(false);
     if (ok) {
       setDraft(null);
@@ -168,7 +275,10 @@ function AttachmentViewerInner({
     }
   }
 
-  const visiblePins = shownPins.filter((c) => c.pinX !== null && c.pinY !== null && (image || (c.pinTimeSeconds !== null && Math.abs(c.pinTimeSeconds - now) <= 2.5)));
+  const visiblePins = shownPins.filter(
+    (c) => c.pinX !== null && c.pinY !== null && (image || (embed && !synced) || (c.pinTimeSeconds !== null && Math.abs(c.pinTimeSeconds - now) <= 2.5)),
+  );
+  const frameSrc = embed ? (embed.kind === "youtube" && typeof window !== "undefined" ? `${embed.src}&origin=${encodeURIComponent(window.location.origin)}` : embed.src) : "";
 
   return (
     <FloatingNode id={nodeId}>
@@ -188,9 +298,30 @@ function AttachmentViewerInner({
           <div className="flex min-w-0 flex-1 flex-col">
             <header className="flex items-center gap-3 px-5 py-3 text-white">
               <p className="min-w-0 flex-1 truncate text-sm font-semibold">{attachment.name}</p>
-              <a href={fileUrl(attachment.id, true)} aria-label="Baixar arquivo" className="inline-flex h-8 items-center gap-1.5 rounded-ui px-2.5 text-sm hover:bg-white/10">
-                <Download size={15} /> Baixar
-              </a>
+              {embed && embed.driveId && embed.kind === "drive" && onImportCopy && editable && (
+                <button
+                  type="button"
+                  disabled={importing}
+                  onClick={async () => {
+                    setImporting(true);
+                    await onImportCopy();
+                    setImporting(false);
+                  }}
+                  title="Copia o arquivo para o F5 e libera comentários com o tempo exato do vídeo"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-ui px-2.5 text-sm hover:bg-white/10 disabled:opacity-60"
+                >
+                  <CloudDownload size={15} /> {importing ? "Trazendo cópia…" : "Trazer cópia para o F5"}
+                </button>
+              )}
+              {attachment.kind === "link" ? (
+                <a href={attachment.url ?? "#"} target="_blank" rel="noopener noreferrer" className="inline-flex h-8 items-center gap-1.5 rounded-ui px-2.5 text-sm hover:bg-white/10">
+                  <ExternalLink size={15} /> Abrir original
+                </a>
+              ) : (
+                <a href={fileUrl(attachment.id, true)} aria-label="Baixar arquivo" className="inline-flex h-8 items-center gap-1.5 rounded-ui px-2.5 text-sm hover:bg-white/10">
+                  <Download size={15} /> Baixar
+                </a>
+              )}
               <IconButton label="Fechar visualizador" onClick={onClose} className="text-white hover:bg-white/10 hover:text-white">
                 <X size={18} />
               </IconButton>
@@ -210,6 +341,38 @@ function AttachmentViewerInner({
                     </span>
                   )}
                 </div>
+              )}
+
+              {embed && (
+                <>
+                  <div data-testid="pin-stage" className={cn("relative w-full", embed.isVideo ? "max-w-5xl" : "h-full max-w-6xl")} style={embed.isVideo ? { aspectRatio: "16 / 9", maxHeight: "calc(100vh - 12rem)" } : undefined}>
+                    <iframe
+                      ref={frameRef}
+                      title={attachment.name}
+                      src={frameSrc}
+                      onLoad={player.onLoad}
+                      referrerPolicy="strict-origin-when-cross-origin"
+                      sandbox="allow-scripts allow-same-origin allow-popups allow-presentation allow-forms"
+                      allow="autoplay; fullscreen; picture-in-picture; clipboard-write; encrypted-media"
+                      allowFullScreen
+                      className="absolute inset-0 size-full rounded-lg border-0 bg-white"
+                    />
+                    {markMode && <div data-testid="mark-layer" className={cn("absolute inset-x-0 top-0 cursor-crosshair rounded-lg bg-accent/10 ring-2 ring-accent", embed.isVideo ? "bottom-12" : "bottom-0")} onClick={onVideoClick} />}
+                    {visiblePins.map((c) => (
+                      <PinDot key={c.id} n={numbers.get(c.id) ?? 0} selected={selected === c.id} done={!!c.resolvedAt} onClick={() => selectPin(c)} style={{ left: `${(c.pinX ?? 0) * 100}%`, top: `${(c.pinY ?? 0) * 100}%` }} />
+                    ))}
+                    {draft && draft.x !== undefined && draft.y !== undefined && (
+                      <span className="absolute z-10 grid size-7 -translate-x-1/2 -translate-y-1/2 animate-pulse place-items-center rounded-full border-2 border-white bg-danger text-xs font-bold text-white" style={{ left: `${draft.x * 100}%`, top: `${draft.y * 100}%` }}>
+                        {nextNumber}
+                      </span>
+                    )}
+                  </div>
+                  {embed.kind === "drive" && (
+                    <p className="text-center text-xs text-white/70">
+                      Se não aparecer, compartilhe o arquivo no Google como "Qualquer pessoa com o link". Para comentar com o tempo exato do vídeo, use "Trazer cópia para o F5".
+                    </p>
+                  )}
+                </>
               )}
 
               {isPdf(attachment.mime) && (
@@ -242,6 +405,7 @@ function AttachmentViewerInner({
                   </div>
 
                   {/* linha do tempo com os instantes comentados */}
+                  {/* (a mesma faixa aparece para YouTube/Vimeo, logo abaixo) */}
                   <div className="relative h-6 w-full max-w-3xl rounded-full bg-white/15" aria-label="Instantes comentados" data-testid="pin-track">
                     {duration > 0 &&
                       pins
@@ -260,6 +424,26 @@ function AttachmentViewerInner({
                         ))}
                   </div>
                 </>
+              )}
+
+              {synced && (
+                <div className="relative h-6 w-full max-w-5xl rounded-full bg-white/15" aria-label="Instantes comentados" data-testid="pin-track">
+                  {duration > 0 &&
+                    pins
+                      .filter((c) => c.pinTimeSeconds !== null)
+                      .map((c) => (
+                        <button
+                          key={c.id}
+                          type="button"
+                          aria-label={`Ir para ${formatClock(c.pinTimeSeconds ?? 0)} (pin ${numbers.get(c.id)})`}
+                          onClick={() => selectPin(c)}
+                          className={cn("absolute top-1/2 grid size-5 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-white bg-accent text-[10px] font-bold text-white", c.resolvedAt && "bg-success", selected === c.id && "ring-2 ring-white")}
+                          style={{ left: `${((c.pinTimeSeconds ?? 0) / duration) * 100}%` }}
+                        >
+                          {numbers.get(c.id)}
+                        </button>
+                      ))}
+                </div>
               )}
             </div>
           </div>
@@ -286,12 +470,29 @@ function AttachmentViewerInner({
                   ))}
                 </div>
               )}
-              <p className="mt-0.5 text-xs text-ink-3">{image ? "Clique na imagem para comentar em um ponto." : "Comente em um instante ou marque um ponto do quadro."}</p>
+              <p className="mt-0.5 text-xs text-ink-3">
+                {image
+                  ? "Clique na imagem para comentar em um ponto."
+                  : embed && !synced
+                    ? "Comente o material ou marque um ponto da tela. Em vídeo, informe o instante."
+                    : "Comente em um instante ou marque um ponto do quadro."}
+              </p>
             </div>
 
-            {video && (
+            {embed && !synced && (
               <div className="flex flex-wrap gap-2 border-b border-line px-4 py-3">
-                <Button size="sm" variant="primary" leftIcon={<MapPin size={13} />} onClick={() => startDraft({ time: videoRef.current?.currentTime ?? 0 })}>
+                <Button size="sm" variant="primary" leftIcon={<MessageSquarePlus size={13} />} onClick={() => startDraft({})}>
+                  Comentar
+                </Button>
+                <Button size="sm" variant={markMode ? "primary" : "secondary"} leftIcon={<Crosshair size={13} />} onClick={() => setMarkMode((m) => !m)} aria-pressed={markMode}>
+                  Marcar ponto
+                </Button>
+              </div>
+            )}
+
+            {(video || synced) && (
+              <div className="flex flex-wrap gap-2 border-b border-line px-4 py-3">
+                <Button size="sm" variant="primary" leftIcon={<MapPin size={13} />} onClick={() => startDraft({ time: synced ? player.now : (videoRef.current?.currentTime ?? 0) })}>
                   Comentar em {formatClock(now)}
                 </Button>
                 <Button size="sm" variant={markMode ? "primary" : "secondary"} leftIcon={<Crosshair size={13} />} onClick={() => setMarkMode((m) => !m)} aria-pressed={markMode}>
@@ -328,6 +529,18 @@ function AttachmentViewerInner({
                   placeholder="O que precisa ser ajustado aqui?"
                   className="w-full resize-none rounded-ui border border-line-strong bg-surface px-3 py-2 text-sm outline-none focus:border-accent focus:ring-4 focus:ring-accent-soft"
                 />
+                {embed && !synced && (embed.kind === "drive" || embed.isVideo) && (
+                  <label className="flex items-center gap-2 text-xs text-ink-2">
+                    <span className="shrink-0">Instante do vídeo</span>
+                    <input
+                      value={manualTime}
+                      onChange={(e) => setManualTime(e.target.value)}
+                      placeholder="ex.: 1:23 (opcional)"
+                      aria-label="Instante do vídeo"
+                      className={cn("h-7 w-32 rounded-ui border bg-surface px-2 text-sm outline-none focus:border-accent", manualTime && parseClock(manualTime) === null ? "border-danger" : "border-line-strong")}
+                    />
+                  </label>
+                )}
                 <div className="flex items-center gap-2 text-xs text-ink-2">
                   <span className="shrink-0">Ajuste para</span>
                   <Select

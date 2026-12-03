@@ -25,13 +25,12 @@ async function Content({ params }: Props) {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="space-y-1 border-b border-line bg-surface px-6 pt-4 pb-3">
-        <p className="text-xs text-ink-3">{[space?.name, folder?.name].filter(Boolean).join(" / ")}</p>
-        <div className="flex items-center gap-3">
-          <h1 className="text-[1.3rem] font-extrabold tracking-[-0.02em]">{list.name}</h1>
-          {list.kind !== "normal" && <Badge tone="accent">{KIND_LABEL[list.kind]}</Badge>}
-          {period && <span className="text-sm text-ink-3">{period}</span>}
-        </div>
+      {/* F5: cabeçalho numa linha só (caminho + nome), para sobrar espaço para as tarefas */}
+      <header className="flex min-w-0 items-center gap-3 border-b border-line bg-surface px-6 py-2.5">
+        <p className="min-w-0 truncate text-xs text-ink-3">{[space?.name, folder?.name].filter(Boolean).join(" / ")}{(space?.name || folder?.name) ? " /" : ""}</p>
+        <h1 className="min-w-0 truncate text-[1.05rem] font-extrabold tracking-[-0.02em]">{list.name}</h1>
+        {list.kind !== "normal" && <Badge tone="accent">{KIND_LABEL[list.kind]}</Badge>}
+        {period && <span className="shrink-0 text-sm text-ink-3">{period}</span>}
       </header>
       <ListWorkspace workspaceId={workspaceId} data={data} role={ws.role} currentUserId={user.id} storageProvider={storageProvider} views={views} />
     </div>

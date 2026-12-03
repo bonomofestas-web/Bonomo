@@ -40,6 +40,7 @@ const MODE_LABEL: Record<CascadeMode, string> = {
 
 type TlPrefs = { zoom: Zoom; inlineSubs?: boolean };
 const TL_DEFAULT: TlPrefs = { zoom: "day", inlineSubs: true };
+const EMPTY_IDS: string[] = [];
 
 const LINK_LABEL: Record<RelationType, string> = {
   FS: "Termina → começa",
@@ -132,7 +133,7 @@ export function TimelineView({
   const dragRef = useRef<Drag | null>(null);
   const [scroll, setScroll] = useState({ top: 0, height: 700 });
   // F5: subtarefas abertas ficam salvas por lista; no modo "expandidas" o conjunto guarda as fechadas
-  const [toggledArr, setToggledArr] = usePersistedState<string[]>(`opentask:timeline-open:${store.list.id}`, []);
+  const [toggledArr, setToggledArr] = usePersistedState<string[]>(`opentask:timeline-open:${store.list.id}`, EMPTY_IDS);
   const toggled = useMemo(() => new Set(toggledArr), [toggledArr]);
   const subMode = prefs.subtasks === "expanded" ? "expanded" : "collapsed";
   const isOpen = useCallback((id: string) => (subMode === "expanded") !== toggled.has(id), [subMode, toggled]);

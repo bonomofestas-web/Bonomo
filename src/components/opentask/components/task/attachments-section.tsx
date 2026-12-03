@@ -2,6 +2,7 @@ import { Download, ExternalLink, File as FileIcon, Film, Link2, Paperclip, Trash
 import { useRef, useState } from "react";
 import { addLinkAttachmentAction, deleteAttachmentAction } from "../../routes/list/panel-actions";
 import { fileUrl, formatBytes, isImage, isVideo, isViewable } from "../../lib/media";
+import { embedThumb, toEmbed } from "../../lib/embed-url";
 import type { Attachment, TaskComment } from "../../lib/task-detail";
 import { uploadToTask } from "../../lib/upload";
 import { enqueueImage, isFastImage, isPendingId, pendingAttachment } from "../../lib/local-media";
@@ -77,8 +78,9 @@ export function AttachmentsSection({
     }
   }
 
-  async function addLink() {
-    const r = await addLinkAttachmentAction(workspaceId, taskId, linkUrl);
+  async function addLink(raw = linkUrl) {
+    const url = raw.trim();
+    const r = await addLinkAttachmentAction(workspaceId, taskId, /^https?:\/\//i.test(url) ? url : `https://${url}`);
     if (!r.ok) return toast.show({ title: r.error, tone: "error" });
     onChange((prev) => [...prev, r.attachment]);
     setLinkUrl("");
@@ -103,6 +105,15 @@ export function AttachmentsSection({
         setOver(true);
       }}
       onDragLeave={() => setOver(false)}
+      // colar um link (Ctrl+V) com a área de anexos em foco já cria o anexo
+      tabIndex={-1}
+      onPaste={(e) => {
+        if (!editable || (e.target as HTMLElement).closest("input, textarea, [contenteditable='true']")) return;
+        const text = e.clipboardData.getData("text/plain").trim();
+        if (!text || /\s/.test(text) || !/^(https?:\/\/|www\.)/i.test(text)) return;
+        e.preventDefault();
+        void addLink(text);
+      }}
       onDrop={(e) => {
         if (!editable) return;
         e.preventDefault();
@@ -176,14 +187,20 @@ export function AttachmentsSection({
         </div>
       ))}
 
-      {attachments.length === 0 && uploading.length === 0 && !linkOpen && <p className="text-sm text-ink-3">Nenhum anexo.</p>}
+      {attachments.length === 0 && uploading.length === 0 && !linkOpen && (
+        <p className="rounded-xl border border-dashed border-line px-4 py-3 text-sm text-ink-3">
+          {editable ? "Arraste arquivos até aqui ou adicione um link (Drive, YouTube, Figma…). Links abrem dentro do F5 e aceitam comentários." : "Nenhum anexo."}
+        </p>
+      )}
 
       <div className="space-y-1.5">
         {attachments.map((a) => {
-          const viewable = isViewable(a);
+          const embed = a.kind === "link" ? toEmbed(a.url ?? "") : null;
+          const thumb = embed ? embedThumb(embed) : null;
+          const viewable = isViewable(a) || !!embed;
           const pins = pinCount(a.id);
           const sending = isPendingId(a.id);
-          const label = sending ? "Enviando…" : a.kind === "link" ? (a.provider === "google-drive" ? "Google Drive" : "Link") : PROVIDER_LABEL[a.provider ?? "none"];
+          const label = sending ? "Enviando…" : a.kind === "link" ? (embed?.provider ?? (a.provider === "google-drive" ? "Google Drive" : "Link")) : PROVIDER_LABEL[a.provider ?? "none"];
           return (
             <div key={a.id} data-testid="attachment" className="group/att flex items-center gap-3 rounded-lg border border-line px-3 py-2">
               <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-md bg-surface-2 text-ink-3">
@@ -191,6 +208,11 @@ export function AttachmentsSection({
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={fileUrl(a.id)} alt="" loading="lazy" className="size-full object-cover" />
                 ) : a.kind === "file" && isVideo(a.mime) ? (
+                  <Film size={18} />
+                ) : thumb ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={thumb} alt="" loading="lazy" className="size-full object-cover" />
+                ) : embed?.isVideo ? (
                   <Film size={18} />
                 ) : a.kind === "link" ? (
                   <Link2 size={16} />

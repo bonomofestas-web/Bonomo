@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   User, Lock, Moon, Sun, Bell, CheckCircle2, ShieldCheck, ArrowLeft, Save, ArrowLeftRight, LifeBuoy, Mail, Loader2,
   Pencil, Phone, Building2, KeyRound, Send, Monitor, Volume2, Clock, Music, Camera, Users, Contact as ContactIcon, Target, FileCheck2, Heart,
+  PanelLeft, PanelLeftClose, PanelLeftDashed,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAdminState } from '../../context/AdminStateContext';
@@ -26,6 +27,9 @@ interface AdminUserSettingsViewProps {
   /** Preferências reais da central de notificações (mesmas do sino). */
   notifPrefs?: NotificationPrefs;
   onUpdateNotifPrefs?: (patch: Partial<NotificationPrefs>) => void;
+  /** Modo do menu lateral do portal (aberto, recuado ou inteligente). */
+  sidebarMode?: 'expanded' | 'collapsed' | 'smart';
+  onChangeSidebarMode?: (mode: 'expanded' | 'collapsed' | 'smart') => void;
 }
 
 type SettingsSection = 'profile' | 'security' | 'appearance' | 'notifications' | 'integration' | 'support';
@@ -41,7 +45,7 @@ const NOTIFICATION_TYPES = Object.keys(NOTIFICATION_META) as NotificationType[];
  * Minha conta: perfil (leitura primeiro, edição sob demanda), segurança, aparência, notificações
  * e (só Master) integração entre unidades.
  */
-export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ onBack, notifPrefs, onUpdateNotifPrefs }) => {
+export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ onBack, notifPrefs, onUpdateNotifPrefs, sidebarMode, onChangeSidebarMode }) => {
   const { currentUser, updateCurrentUserProfile, theme, setTheme, venues, collaborators, scopedMasterId } = useAdminState();
   const isMaster = Boolean(currentUser?.isDev || currentUser?.role === 'master');
 
@@ -609,6 +613,41 @@ export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ on
                   </div>
                   {devBadge}
                 </div>
+              </div>
+            </div>
+          )}
+
+          {section === 'appearance' && sidebarMode && onChangeSidebarMode && (
+            <div style={card}>
+              {sectionHeader('Menu lateral', 'Como o menu do portal aparece no computador. Vale para a sua conta em qualquer navegador.')}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px' }}>
+                {([
+                  { id: 'expanded' as const, label: 'Aberto', hint: 'Mostra o menu completo, com nomes.', icon: <PanelLeft size={18} /> },
+                  { id: 'collapsed' as const, label: 'Recuado', hint: 'Mostra só os ícones na lateral.', icon: <PanelLeftClose size={18} /> },
+                  { id: 'smart' as const, label: 'Inteligente', hint: 'Fica escondido e abre ao encostar o mouse na borda esquerda.', icon: <PanelLeftDashed size={18} /> },
+                ]).map(opt => {
+                  const active = sidebarMode === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => onChangeSidebarMode(opt.id)}
+                      aria-pressed={active}
+                      style={{
+                        display: 'flex', alignItems: 'center', gap: '12px', textAlign: 'left', padding: '16px', borderRadius: '14px',
+                        background: 'var(--adm-bg-input)', color: 'var(--adm-text-title)', cursor: 'pointer', fontFamily: 'inherit',
+                        border: active ? '2px solid var(--adm-accent)' : '1px solid var(--adm-border)',
+                      }}
+                    >
+                      <span style={{ color: active ? 'var(--adm-accent)' : 'var(--adm-text-muted)', display: 'flex' }}>{opt.icon}</span>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontSize: '0.88rem', fontWeight: 800 }}>{opt.label}</div>
+                        <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>{opt.hint}</div>
+                      </div>
+                      {active && <CheckCircle2 size={18} color="var(--adm-accent)" />}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}

@@ -49,7 +49,7 @@ export function withLayerTree<P extends object>(Inner: ComponentType<P>): Compon
   return WithTree;
 }
 
-const MODAL_SIZES = { sm: "max-w-sm", md: "max-w-lg", lg: "max-w-2xl", xl: "max-w-4xl", task: "max-w-[1180px] h-[88vh]" };
+const MODAL_SIZES = { sm: "max-w-sm", md: "max-w-lg", lg: "max-w-2xl", xl: "max-w-4xl", task: "max-w-[1440px] h-[94vh] max-h-[94vh]!", taskFull: "max-w-none h-[calc(100vh-24px)] max-h-[calc(100vh-24px)]!" };
 
 function ModalInner({ open, onClose, title, description, children, footer, size = "md", bare }: Common & { size?: keyof typeof MODAL_SIZES; bare?: boolean }) {
   const { nodeId, refs, context, getFloatingProps } = useLayer(open, onClose);

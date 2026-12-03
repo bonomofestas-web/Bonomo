@@ -115,3 +115,10 @@
 .rte .ProseMirror ul[data-type="taskList"] li[data-checked="true"] > div { color: var(--ot-ink-3); text-decoration: line-through; }
 .rte .ProseMirror ul[data-type="taskList"] li > div { flex: 1; min-width: 0; }
 .rte .ProseMirror p.is-editor-empty:first-child::before { content: attr(data-placeholder); float: left; height: 0; pointer-events: none; color: var(--ot-ink-3); }
+
+/* F5: com o menu de Projetos fechado, o botão de abrir fica no canto; o cabeçalho da página abre espaço para ele */
+.ot-menu-closed main > * > header:first-child { padding-left: 4rem; }
+
+/* F5: descrição da tarefa com espaço de página; em tela cheia, folha de documento */
+.rte-page .rte .ProseMirror { min-height: 40vh; }
+.rte-focus .rte .ProseMirror { min-height: 70vh; font-size: 1rem; line-height: 1.75; }

@@ -1,6 +1,6 @@
 import { CalendarDays, GanttChart, Kanban, List as ListIcon, Pin, Plus } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "../../shims/next-navigation";
-import { useMemo, useState } from "react";
+import { Component, useMemo, useState, type ReactNode } from "react";
 import type { ListData } from "../../lib/tasks";
 import { canEdit, canManage, type Role } from "../../lib/roles";
 import { clearPersisted, usePersistedState } from "../../lib/use-persisted-state";
@@ -15,6 +15,7 @@ import { TaskPanel } from "../task/task-panel";
 import { BoardView } from "./board/board-view";
 import { CalendarView } from "./calendar/calendar-view";
 import { ListView } from "./list/list-view";
+import { ToolbarSlotContext } from "./list/toolbar";
 import { DEFAULT_PREFS, type ViewId, type ViewPrefs } from "./list/prefs";
 import { TasksStoreProvider } from "./tasks-store";
 import { TimelineView } from "./timeline/timeline-view";
@@ -26,6 +27,55 @@ const TYPES: Array<{ id: ViewId; label: string; icon: React.ReactNode }> = [
   { id: "timeline", label: "Cronograma", icon: <GanttChart size={14} /> },
   { id: "calendar", label: "Calendário", icon: <CalendarDays size={14} /> },
 ];
+
+/** Barreira de erro por visão: se uma visão quebrar, mostra como recuperar em vez de derrubar a tela inteira. */
+class ViewBoundary extends Component<{ resetKey: string; onReset: () => void; children: ReactNode }, { error: Error | null }> {
+  state = { error: null as Error | null };
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+  componentDidCatch(error: Error) {
+    console.error("[Projetos] erro ao abrir visualização", error);
+  }
+  componentDidUpdate(prev: { resetKey: string }) {
+    if (prev.resetKey !== this.props.resetKey && this.state.error) this.setState({ error: null });
+  }
+  render() {
+    if (!this.state.error) return this.props.children;
+    return (
+      <div className="grid flex-1 place-items-center p-10 text-center" data-testid="view-error">
+        <div className="max-w-sm space-y-3">
+          <p className="font-semibold">Não foi possível abrir esta visualização</p>
+          <p className="text-sm text-ink-2">Alguma preferência salva neste navegador ficou inválida. Restaure a visão padrão para voltar a usar a lista.</p>
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => {
+              this.setState({ error: null });
+              this.props.onReset();
+            }}
+          >
+            Restaurar visão padrão
+          </Button>
+        </div>
+      </div>
+    );
+  }
+}
+
+/** Apaga as preferências locais (visão, cronograma, calendário) de uma lista. */
+function clearListPrefs(listId: string) {
+  try {
+    const keys: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith("opentask:") && k.endsWith(`:${listId}`)) keys.push(k);
+    }
+    keys.forEach((k) => clearPersisted(k));
+  } catch {
+    /* sem acesso ao armazenamento */
+  }
+}
 
 /** Área de trabalho de uma lista: estado compartilhado das tarefas + abas de visão (padrão e salvas). */
 export function ListWorkspace({
@@ -50,6 +100,8 @@ export function ListWorkspace({
   const toast = useToast();
   const listId = data.list.id;
   const [views, setViews] = useState<SavedView[]>(initialViews);
+  // a barra de ferramentas da visão é desenhada aqui, na mesma faixa das abas
+  const [toolbarSlot, setToolbarSlot] = useState<HTMLDivElement | null>(null);
   const [activeId, setActiveId] = useState<string | null>(() => {
     const q = search.get("view");
     if (q && initialViews.some((v) => v.id === q)) return q;
@@ -145,7 +197,8 @@ export function ListWorkspace({
   return (
     <TasksStoreProvider workspaceId={workspaceId} data={data}>
       <ViewsContext.Provider value={api}>
-        <div className="flex items-center gap-2 border-b border-line bg-surface px-6 py-2">
+      <ToolbarSlotContext.Provider value={toolbarSlot}>
+        <div className="flex flex-wrap items-center gap-2 border-b border-line bg-surface px-6 py-2">
           <div className="min-w-0 flex-1 overflow-x-auto">
             <Tabs variant="pill" tabs={tabs} value={tabValue} onChange={onTab} />
           </div>
@@ -162,8 +215,8 @@ export function ListWorkspace({
           {editable && (
             <Menu
               trigger={
-                <button type="button" aria-label="Nova visualização" className="inline-flex h-8 shrink-0 items-center gap-1 rounded-ui px-2 text-[13px] font-medium text-ink-2 hover:bg-surface-2 hover:text-ink">
-                  <Plus size={14} /> Visualização
+                <button type="button" aria-label="Nova visualização" title="Nova visualização" className="inline-flex h-8 shrink-0 items-center gap-1 rounded-ui px-2 text-[13px] font-medium text-ink-2 hover:bg-surface-2 hover:text-ink">
+                  <Plus size={14} />
                 </button>
               }
               items={TYPES.map((t) => ({
@@ -174,16 +227,26 @@ export function ListWorkspace({
               }))}
             />
           )}
+          <div ref={setToolbarSlot} className="ml-auto flex shrink-0 items-center" />
         </div>
-        {prefs.view === "board" ? (
-          <BoardView editable={editable} currentUserId={currentUserId} onOpenTask={onOpenTask} prefs={prefs} patchPrefs={patch} />
-        ) : prefs.view === "calendar" ? (
-          <CalendarView editable={editable} currentUserId={currentUserId} onOpenTask={onOpenTask} prefs={prefs} patchPrefs={patch} />
-        ) : prefs.view === "timeline" ? (
-          <TimelineView editable={editable} currentUserId={currentUserId} onOpenTask={onOpenTask} prefs={prefs} patchPrefs={patch} />
-        ) : (
-          <ListView editable={editable} currentUserId={currentUserId} onOpenTask={onOpenTask} prefs={prefs} patchPrefs={patch} />
-        )}
+        <ViewBoundary
+          resetKey={`${listId}:${activeId ?? ""}:${prefs.view}`}
+          onReset={() => {
+            clearListPrefs(listId);
+            if (active) clearPersisted(key);
+            go(null);
+          }}
+        >
+          {prefs.view === "board" ? (
+            <BoardView editable={editable} currentUserId={currentUserId} onOpenTask={onOpenTask} prefs={prefs} patchPrefs={patch} />
+          ) : prefs.view === "calendar" ? (
+            <CalendarView editable={editable} currentUserId={currentUserId} onOpenTask={onOpenTask} prefs={prefs} patchPrefs={patch} />
+          ) : prefs.view === "timeline" ? (
+            <TimelineView editable={editable} currentUserId={currentUserId} onOpenTask={onOpenTask} prefs={prefs} patchPrefs={patch} />
+          ) : (
+            <ListView editable={editable} currentUserId={currentUserId} onOpenTask={onOpenTask} prefs={prefs} patchPrefs={patch} />
+          )}
+        </ViewBoundary>
         <MoveTasksDialog />
         {taskId && (
           <TaskPanel
@@ -202,6 +265,7 @@ export function ListWorkspace({
             onOpenTask={onOpenTask}
           />
         )}
+      </ToolbarSlotContext.Provider>
       </ViewsContext.Provider>
     </TasksStoreProvider>
   );

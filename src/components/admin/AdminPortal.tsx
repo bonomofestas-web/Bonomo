@@ -72,7 +72,21 @@ const lazyWithReload = <T extends React.ComponentType<any>>(load: () => Promise<
     }
     throw err;
   }));
-const OpenTaskView = lazyWithReload(() => import('../opentask/OpenTaskView'));
+const loadOpenTaskView = () => import('../opentask/OpenTaskView');
+const OpenTaskView = lazyWithReload(loadOpenTaskView);
+/** Carregamento de módulo dentro do portal: esqueleto leve no lugar da tela de abertura do sistema
+ *  (antes abrir Projetos mostrava "Iniciando F5 System..." como se o app inteiro recarregasse). */
+const ModuleSkeleton: React.FC = () => (
+  <div style={{ display: 'flex', height: '100%', minHeight: 0, background: 'var(--adm-bg-app)' }} aria-busy="true" aria-label="Carregando">
+    <div style={{ width: 260, flexShrink: 0, borderRight: '1px solid var(--adm-border)', padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
+      {[70, 55, 80, 60, 45].map((w, i) => <div key={i} className="f5-skeleton" style={{ height: 14, width: `${w}%`, borderRadius: 6, background: 'var(--adm-bg-input)' }} />)}
+    </div>
+    <div style={{ flex: 1, padding: 24, display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div style={{ height: 22, width: 220, borderRadius: 6, background: 'var(--adm-bg-input)' }} />
+      {[0, 1, 2, 3, 4, 5].map((i) => <div key={i} style={{ height: 36, borderRadius: 8, background: 'var(--adm-bg-input)', opacity: 1 - i * 0.12 }} />)}
+    </div>
+  </div>
+);
 const AdminAppsView = lazyWithReload(() => import('./apps/AdminAppsView'));
 const AdminAiAgentsPanel = lazyWithReload(() => import('./AdminAiAgentsPanel').then(m => ({ default: m.AdminAiAgentsPanel })));
 import { Menu, X, Eye, Megaphone, Headset, ChevronDown, Check, Layers, Building2 } from 'lucide-react';
@@ -307,14 +321,23 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const hasManualSidebarPref = (() => {
     try { return localStorage.getItem('bonomo_admin_sidebar_pref_set') === 'true'; } catch { return false; }
   })();
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => {
+  // Modo do menu: aberto, recuado (só ícones) ou inteligente (escondido; abre ao encostar o mouse na borda esquerda)
+  type SidebarMode = 'expanded' | 'collapsed' | 'smart';
+  const [sidebarMode, setSidebarMode] = useState<SidebarMode>(() => {
     try {
-      if (!hasManualSidebarPref && isNarrowScreenAtLoad) return true;
-      return localStorage.getItem('bonomo_admin_sidebar_collapsed') === 'true';
+      const stored = localStorage.getItem('bonomo_admin_sidebar_mode');
+      if (stored === 'smart' || stored === 'expanded' || stored === 'collapsed') {
+        if (stored === 'expanded' && !hasManualSidebarPref && isNarrowScreenAtLoad) return 'collapsed';
+        return stored;
+      }
+      if (!hasManualSidebarPref && isNarrowScreenAtLoad) return 'collapsed';
+      return localStorage.getItem('bonomo_admin_sidebar_collapsed') === 'true' ? 'collapsed' : 'expanded';
     } catch {
-      return false;
+      return 'expanded';
     }
   });
+  const isSidebarCollapsed = sidebarMode === 'collapsed';
+  const isSmartSidebar = sidebarMode === 'smart';
 
   // Carrega preferência de sidebar do banco UMA vez por usuário (antes reaplicava a cada atualização da equipe
   // e desfazia o clique do usuário quando a lista de colaboradores mudava)
@@ -324,34 +347,75 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     const currentCollab = collaborators.find(c => c.id === currentUser.id);
     if (currentCollab?.permissions && currentCollab.permissions.length > 0) {
       sidebarPrefLoadedForRef.current = currentUser.id;
-      const hasDbCollapsed = Boolean(currentCollab.permissions.includes('ui:sidebar_collapsed'));
-      setIsSidebarCollapsed(hasDbCollapsed || (!hasManualSidebarPref && isNarrowScreenAtLoad));
-      try { localStorage.setItem('bonomo_admin_sidebar_collapsed', String(hasDbCollapsed)); } catch { }
+      const dbMode: SidebarMode = currentCollab.permissions.includes('ui:sidebar_smart')
+        ? 'smart'
+        : currentCollab.permissions.includes('ui:sidebar_collapsed') ? 'collapsed' : 'expanded';
+      setSidebarMode(dbMode === 'expanded' && !hasManualSidebarPref && isNarrowScreenAtLoad ? 'collapsed' : dbMode);
+      try {
+        localStorage.setItem('bonomo_admin_sidebar_mode', dbMode);
+        localStorage.setItem('bonomo_admin_sidebar_collapsed', String(dbMode === 'collapsed'));
+      } catch { }
     }
   }, [currentUser?.id, collaborators]);
 
-  // Recolher/expandir o menu: só estado local na hora (rápido). A preferência vai para o banco depois,
+  // Troca de modo: só estado local na hora (rápido). A preferência vai para o banco depois,
   // sem atualizar o estado global (antes isso redesenhava o app inteiro no meio da troca e gerava aviso para gerentes).
   const sidebarPersistTimerRef = useRef<number | null>(null);
-  const toggleSidebarCollapse = () => {
-    const next = !isSidebarCollapsed;
-    setIsSidebarCollapsed(next);
+  const changeSidebarMode = (next: SidebarMode) => {
+    setSidebarMode(next);
+    setIsSmartSidebarOpen(false);
     try {
-      localStorage.setItem('bonomo_admin_sidebar_collapsed', String(next));
+      localStorage.setItem('bonomo_admin_sidebar_mode', next);
+      localStorage.setItem('bonomo_admin_sidebar_collapsed', String(next === 'collapsed'));
       localStorage.setItem('bonomo_admin_sidebar_pref_set', 'true');
+      window.dispatchEvent(new CustomEvent('f5:sidebar-mode', { detail: next }));
     } catch { }
     if (sidebarPersistTimerRef.current !== null) window.clearTimeout(sidebarPersistTimerRef.current);
     sidebarPersistTimerRef.current = window.setTimeout(() => {
       sidebarPersistTimerRef.current = null;
       if (!isSupabaseConfigured || !currentUser?.id) return;
       const currentCollab = collaborators.find(c => c.id === currentUser.id);
-      const perms = Array.isArray(currentCollab?.permissions) ? [...currentCollab.permissions] : [];
-      const nextPerms = next
-        ? Array.from(new Set([...perms, 'ui:sidebar_collapsed']))
-        : perms.filter(p => p !== 'ui:sidebar_collapsed');
-      void supabase.from('collaborators').update({ permissions: nextPerms }).eq('id', currentUser.id);
+      const perms = (Array.isArray(currentCollab?.permissions) ? [...currentCollab.permissions] : [])
+        .filter(p => p !== 'ui:sidebar_collapsed' && p !== 'ui:sidebar_smart');
+      if (next === 'collapsed') perms.push('ui:sidebar_collapsed');
+      if (next === 'smart') perms.push('ui:sidebar_smart');
+      void supabase.from('collaborators').update({ permissions: perms }).eq('id', currentUser.id);
     }, 900);
   };
+  const toggleSidebarCollapse = () => changeSidebarMode(isSidebarCollapsed ? 'expanded' : 'collapsed');
+
+  // Projetos abre na hora: o código do módulo é baixado em segundo plano logo depois que o portal carrega
+  useEffect(() => {
+    const w = window as Window & { requestIdleCallback?: (cb: () => void) => number };
+    const run = () => { void loadOpenTaskView().catch(() => undefined); };
+    const t = window.setTimeout(() => (w.requestIdleCallback ? w.requestIdleCallback(run) : run()), 2500);
+    return () => window.clearTimeout(t);
+  }, []);
+
+  // Menu inteligente: abre com o mouse parado na borda esquerda (pequeno atraso evita aberturas sem querer)
+  // e fecha logo depois que o mouse sai, ao escolher um item ou com Esc.
+  const [isSmartSidebarOpen, setIsSmartSidebarOpen] = useState(false);
+  const smartOpenTimerRef = useRef<number | null>(null);
+  const smartCloseTimerRef = useRef<number | null>(null);
+  const clearSmartTimers = () => {
+    if (smartOpenTimerRef.current !== null) { window.clearTimeout(smartOpenTimerRef.current); smartOpenTimerRef.current = null; }
+    if (smartCloseTimerRef.current !== null) { window.clearTimeout(smartCloseTimerRef.current); smartCloseTimerRef.current = null; }
+  };
+  const scheduleSmartOpen = () => {
+    clearSmartTimers();
+    smartOpenTimerRef.current = window.setTimeout(() => setIsSmartSidebarOpen(true), 120);
+  };
+  const scheduleSmartClose = () => {
+    clearSmartTimers();
+    smartCloseTimerRef.current = window.setTimeout(() => setIsSmartSidebarOpen(false), 250);
+  };
+  useEffect(() => {
+    if (!isSmartSidebarOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setIsSmartSidebarOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isSmartSidebarOpen]);
+  useEffect(() => () => clearSmartTimers(), []);
 
   // Abertura direta de contrato (documento) e de contrato na esteira (cliente no funil de pos-venda)
   const [openContractId, setOpenContractId] = useState<string | null>(null);
@@ -779,7 +843,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         return <AdminMyGoalsView />;
       case 'opentask':
         return (
-          <React.Suspense fallback={<AdminLoadingSplash />}>
+          <React.Suspense fallback={<ModuleSkeleton />}>
             <OpenTaskView
               openTaskId={openTaskTaskId}
               onTaskOpened={() => setOpenTaskTaskId(null)}
@@ -792,13 +856,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         );
       case 'diretoria':
         return (
-          <React.Suspense fallback={<AdminLoadingSplash />}>
+          <React.Suspense fallback={<ModuleSkeleton />}>
             <AdminAppsView />
           </React.Suspense>
         );
       case 'agentes-ia':
         return (
-          <React.Suspense fallback={<AdminLoadingSplash />}>
+          <React.Suspense fallback={<ModuleSkeleton />}>
             <div style={{ padding: '24px 32px 60px 32px', width: '100%', boxSizing: 'border-box' }}>
               <AdminAiAgentsPanel onOpenLead={(leadId, where) => (where === 'chat' ? handleOpenLeadInWhatsApp(leadId) : handleOpenLeadInFunnel(leadId))} />
             </div>
@@ -1134,6 +1198,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         return (
           <AdminUserSettingsView
             onBack={() => handleSelectTab('home')}
+            sidebarMode={sidebarMode}
+            onChangeSidebarMode={changeSidebarMode}
             notifPrefs={notif.prefs}
             onUpdateNotifPrefs={(patch) => { void notif.updatePrefs({ ...notif.prefs, ...patch }, currentUser?.masterId || currentUser?.id || ''); }}
           />
@@ -1224,19 +1290,56 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       )}
 
       {/* Desktop Sidebar */}
-      <div className="admin-desktop-sidebar" style={{ height: '100vh', flexShrink: 0, overflow: 'hidden' }}>
-        <AdminSidebar
-          activeTab={activeTab}
-          activeFunnelId={activeFunnelId}
-          onSelectTab={(tab, funnelId) => {
-            handleSelectTab(tab, funnelId);
-            setIsMobileSidebarOpen(false);
-          }}
-          onOpenSettings={() => handleSelectTab('settings')}
-          isCollapsed={isSidebarCollapsed}
-          onToggleCollapse={toggleSidebarCollapse}
-        />
-      </div>
+      {isSmartSidebar ? (
+        <div className="admin-desktop-sidebar">
+          {/* Faixa invisível na borda esquerda: encostar o mouse abre o menu por cima do conteúdo */}
+          <div
+            aria-hidden="true"
+            onMouseEnter={scheduleSmartOpen}
+            onMouseLeave={() => { if (!isSmartSidebarOpen) clearSmartTimers(); }}
+            style={{ position: 'fixed', top: 0, left: 0, bottom: 0, width: '8px', zIndex: 1190 }}
+          />
+          {isSmartSidebarOpen && (
+            <div
+              onMouseEnter={clearSmartTimers}
+              onMouseLeave={scheduleSmartClose}
+              className="f5-fade-in"
+              style={{ position: 'fixed', top: 0, left: 0, bottom: 0, zIndex: 1200, boxShadow: '12px 0 40px rgba(0, 0, 0, 0.35)' }}
+            >
+              <AdminSidebar
+                activeTab={activeTab}
+                activeFunnelId={activeFunnelId}
+                onSelectTab={(tab, funnelId) => {
+                  handleSelectTab(tab, funnelId);
+                  setIsMobileSidebarOpen(false);
+                  clearSmartTimers();
+                  setIsSmartSidebarOpen(false);
+                }}
+                onOpenSettings={() => {
+                  handleSelectTab('settings');
+                  clearSmartTimers();
+                  setIsSmartSidebarOpen(false);
+                }}
+                isCollapsed={false}
+              />
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="admin-desktop-sidebar" style={{ height: '100vh', flexShrink: 0, overflow: 'hidden' }}>
+          <AdminSidebar
+            activeTab={activeTab}
+            activeFunnelId={activeFunnelId}
+            onSelectTab={(tab, funnelId) => {
+              handleSelectTab(tab, funnelId);
+              setIsMobileSidebarOpen(false);
+            }}
+            onOpenSettings={() => handleSelectTab('settings')}
+            isCollapsed={isSidebarCollapsed}
+            onToggleCollapse={toggleSidebarCollapse}
+          />
+        </div>
+      )}
 
       {/* Mobile Full Screen Menu Overlay */}
       {isMobileSidebarOpen && (
@@ -1307,6 +1410,21 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             >
               {isMobileSidebarOpen ? <X size={18} /> : <Menu size={18} />}
             </button>
+
+            {/* Menu inteligente: o logo F5 no topo também abre/fecha o menu (trackpad, toque, teclado) */}
+            {isSmartSidebar && (
+              <button
+                type="button"
+                className="admin-smart-menu-logo"
+                onClick={() => { clearSmartTimers(); setIsSmartSidebarOpen(o => !o); }}
+                title="Abrir menu (ou encoste o mouse na borda esquerda)"
+                aria-label="Abrir menu"
+                aria-expanded={isSmartSidebarOpen}
+                style={{ background: 'transparent', border: 'none', padding: '4px', margin: '0 2px 0 -8px', cursor: 'pointer', display: 'flex', alignItems: 'center', flexShrink: 0 }}
+              >
+                <img src="/f5_mark.png" alt="F5" style={{ width: '26px', height: '26px', objectFit: 'contain', display: 'block' }} />
+              </button>
+            )}
 
             {/* Dynamic Breadcrumbs */}
             {(() => {
@@ -1729,6 +1847,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
           }
           .admin-mobile-menu-btn {
             display: flex !important;
+          }
+          .admin-smart-menu-logo {
+            display: none !important;
           }
           .admin-header-search {
             max-width: 100% !important;

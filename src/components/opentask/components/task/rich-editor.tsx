@@ -37,6 +37,8 @@ import {
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "../../ux-repositorio/cn";
 import { Input } from "../../ux-repositorio/input";
+import { toEmbed } from "../../lib/embed-url";
+import { EmbedNode } from "./embed-node";
 import { Popover } from "../../ux-repositorio/popover";
 
 const plain = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -202,6 +204,7 @@ export function RichEditor({
   onUploadImage,
   actions,
   mentions,
+  onEmbedComment,
 }: {
   value: string;
   editable: boolean;
@@ -214,6 +217,8 @@ export function RichEditor({
   actions?: EditorActions;
   /** Pessoas e tarefas que podem ser mencionadas com "@". */
   mentions?: EditorMentions;
+  /** "Comentar" numa incorporação: anexa o link à tarefa e abre no visualizador. */
+  onEmbedComment?: (url: string) => void;
 }) {
   const wrap = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -235,6 +240,8 @@ export function RichEditor({
   uploadRef.current = onUploadImage;
   actionsRef.current = actions;
   mentionsRef.current = mentions;
+  const embedCommentRef = useRef(onEmbedComment);
+  embedCommentRef.current = onEmbedComment;
 
   const insertImages = useCallback(async (files: File[]) => {
     const ed = editorRef.current;
@@ -376,6 +383,7 @@ export function RichEditor({
       TableHeader,
       TableCell,
       Placeholder.configure({ placeholder }),
+      EmbedNode.configure({ onComment: onEmbedComment ? (url) => embedCommentRef.current?.(url) : undefined }),
     ],
     editorProps: {
       attributes: { class: "rte-content", "aria-label": "Descrição da tarefa", role: "textbox", "aria-multiline": "true" },
@@ -404,7 +412,19 @@ export function RichEditor({
         }
         return false;
       },
-      handlePaste: (_view, event) => {
+      handlePaste: (view, event) => {
+        // link de Drive/YouTube/Figma... colado sozinho numa linha vazia vira incorporação
+        const pasted = event.clipboardData?.getData("text/plain")?.trim() ?? "";
+        if (pasted && !/\s/.test(pasted) && !(event.clipboardData?.files?.length)) {
+          const info = toEmbed(pasted);
+          const { $from, empty } = view.state.selection;
+          const embedType = view.state.schema.nodes.embed;
+          if (info && empty && embedType && $from.parent.type.name === "paragraph" && $from.parent.content.size === 0) {
+            event.preventDefault();
+            view.dispatch(view.state.tr.replaceSelectionWith(embedType.create({ url: info.url, src: info.src })).scrollIntoView());
+            return true;
+          }
+        }
         const files = Array.from(event.clipboardData?.files ?? []).filter((f) => f.type.startsWith("image/"));
         if (!files.length || !uploadRef.current) return false;
         event.preventDefault();
@@ -714,7 +734,9 @@ export function RichEditor({
             const u = linkValue.trim();
             if (u) {
               const href = /^https?:\/\//i.test(u) ? u : `https://${u}`;
-              editor.chain().focus().insertContent([{ type: "text", text: askLink.label === "Link" ? href : `${askLink.label}: ${href}`, marks: [{ type: "link", attrs: { href } }] }, { type: "text", text: " " }]).run();
+              const info = askLink.label !== "Link" ? toEmbed(href) : null;
+              if (info) editor.chain().focus().insertContent([{ type: "embed", attrs: { url: info.url, src: info.src } }, { type: "paragraph" }]).run();
+              else editor.chain().focus().insertContent([{ type: "text", text: askLink.label === "Link" ? href : `${askLink.label}: ${href}`, marks: [{ type: "link", attrs: { href } }] }, { type: "text", text: " " }]).run();
             }
             setAskLink(null);
           }}

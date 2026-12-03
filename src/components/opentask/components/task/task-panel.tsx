@@ -1,8 +1,9 @@
 import type { RealtimePostgresChangesPayload } from "@supabase/supabase-js";
-import { Archive, CalendarDays, Check, ChevronDown, FolderInput, ChevronUp, CircleDot, Copy, Flag, Link2, Maximize2, MoreHorizontal, PanelRight, Plus, Repeat, Settings2, Tag as TagIcon, Timer, Users, X } from "lucide-react";
+import { Archive, CalendarDays, Check, ChevronDown, FolderInput, ChevronUp, CircleDot, Copy, Expand, Flag, Link2, Maximize2, MessageSquare, Minimize2, MoreHorizontal, PanelRight, PanelRightClose, Plus, Repeat, Settings2, SquareDashed, Tag as TagIcon, Timer, Users, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
   addCommentAction,
+  addLinkAttachmentAction,
   deleteCommentAction,
   editCommentAction,
   linkCommentAttachmentsAction,
@@ -37,7 +38,8 @@ import { AttachmentsSection } from "./attachments-section";
 import { FieldManagerDialog } from "./field-manager";
 import { ObjectivesSection } from "./objectives-section";
 import { RichEditor, type EditorActions } from "./rich-editor";
-import { uploadToTask } from "../../lib/upload";
+import { importDriveLink, uploadToTask } from "../../lib/upload";
+import { toEmbed } from "../../lib/embed-url";
 import { useOtVenues } from "../../lib/venue-context";
 import { compressImage, enqueueImage, isFastImage, pendingAttachment, rememberLocal } from "../../lib/local-media";
 import { LinkedChip, RelationField } from "./relation-field";
@@ -47,9 +49,24 @@ import { Feed } from "./feed";
 
 type Change = RealtimePostgresChangesPayload<Record<string, unknown>>;
 
-type PanelPrefs = { mode: "side" | "center"; showEmpty: boolean };
-const PANEL_PREFS: PanelPrefs = { mode: "center", showEmpty: false };
+type PanelMode = "side" | "center" | "full";
+type PanelPrefs = { mode: PanelMode; showEmpty: boolean; sideOpen?: boolean; detailsOpen?: boolean };
+const PANEL_PREFS: PanelPrefs = { mode: "center", showEmpty: false, sideOpen: true, detailsOpen: false };
+const MODE_LABEL: Record<PanelMode, string> = { side: "Painel lateral", center: "Janela no centro", full: "Página inteira" };
 const PANEL_KEY = "opentask:task-panel-v2";
+
+/** Propriedade da faixa compacta: rótulo pequeno em cima, valor editável embaixo. */
+function PropChip({ icon, label, children }: { icon?: React.ReactNode; label: string; children: React.ReactNode }) {
+  return (
+    <div className="min-w-0 space-y-0.5">
+      <span className="flex items-center gap-1 text-[10.5px] font-semibold tracking-wide text-ink-3 uppercase">
+        {icon}
+        {label}
+      </span>
+      <div className="min-w-0">{children}</div>
+    </div>
+  );
+}
 
 function Prop({ icon, label, children }: { icon?: React.ReactNode; label: string; children: React.ReactNode }) {
   return (
@@ -85,8 +102,7 @@ export function TaskPanel({
   const store = useTasksStore();
   const [prefs, setPrefs] = usePersistedState<PanelPrefs>(PANEL_KEY, PANEL_PREFS);
   const task = store.tasks.find((t) => t.id === taskId);
-  const center = prefs.mode === "center";
-  const Shell = center ? CenterShell : SideShell;
+  const Shell = prefs.mode === "side" ? SideShell : prefs.mode === "full" ? FullShell : CenterShell;
 
   return (
     <Shell onClose={onClose} title={task?.title ?? "Tarefa"}>
@@ -94,7 +110,7 @@ export function TaskPanel({
         <PanelContent
           key={task.id}
           mode={prefs.mode}
-          onToggleMode={() => setPrefs({ mode: center ? "side" : "center" })}
+          onChangeMode={(m) => setPrefs({ mode: m })}
           task={task}
           workspaceId={workspaceId}
           currentUserId={currentUserId}
@@ -120,7 +136,7 @@ export function TaskPanel({
 type ShellProps = { onClose: () => void; title: string; children: React.ReactNode };
 function SideShell({ onClose, title, children }: ShellProps) {
   return (
-    <Drawer open onClose={onClose} width={1060} title={title}>
+    <Drawer open onClose={onClose} width={1200} title={title}>
       {children}
     </Drawer>
   );
@@ -128,6 +144,13 @@ function SideShell({ onClose, title, children }: ShellProps) {
 function CenterShell({ onClose, title, children }: ShellProps) {
   return (
     <Modal open onClose={onClose} size="task" bare title={title}>
+      {children}
+    </Modal>
+  );
+}
+function FullShell({ onClose, title, children }: ShellProps) {
+  return (
+    <Modal open onClose={onClose} size="taskFull" bare title={title}>
       {children}
     </Modal>
   );
@@ -143,10 +166,10 @@ function PanelContent({
   onClose,
   onOpenTask,
   mode,
-  onToggleMode,
+  onChangeMode,
 }: {
-  mode: "side" | "center";
-  onToggleMode: () => void;
+  mode: PanelMode;
+  onChangeMode: (m: PanelMode) => void;
   task: Task;
   workspaceId: string;
   currentUserId: string;
@@ -169,8 +192,26 @@ function PanelContent({
   const [subTitle, setSubTitle] = useState("");
   const subInput = useRef<HTMLInputElement>(null);
   const [prefs, setPrefs] = usePersistedState<PanelPrefs>(PANEL_KEY, PANEL_PREFS);
-  const showEmpty = prefs.showEmpty;
-  const setShowEmpty = (v: boolean) => setPrefs({ showEmpty: v });
+  const sideOpen = prefs.sideOpen !== false;
+  const detailsOpen = prefs.detailsOpen === true;
+  const setDetailsOpen = (v: boolean) => setPrefs({ detailsOpen: v });
+  // modo foco: a descrição ocupa a tela inteira, como uma folha de documento
+  const [focus, setFocus] = useState(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === "F" || e.key === "f")) {
+        e.preventDefault();
+        setFocus((f) => !f);
+      } else if (e.key === "Escape" && focus) {
+        // não deixa o Esc fechar a tarefa inteira: só sai da tela cheia
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        setFocus(false);
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [focus]);
   const [fieldsDialog, setFieldsDialog] = useState<null | "new" | "manage">(null);
   const [linkType, setLinkType] = useState<"related" | "depends" | "blocks" | "startsAfter" | "endsAfter">("related");
   const [sideTab, setSideTab] = useState<"activity" | "comments">("activity");
@@ -233,6 +274,15 @@ function PanelContent({
   const kids = childrenMap(store.tasks);
   const subtasks = kids.get(task.id) ?? [];
   const [doneN, totalN] = subtaskProgress(task.id, kids);
+  const dueTone = (() => {
+    if (!task.dueAt || done) return null;
+    const due = new Date(task.dueAt);
+    const now = new Date();
+    const sameDay = due.toDateString() === now.toDateString();
+    if (sameDay) return { label: "Vence hoje", cls: "bg-warning-soft text-warning" };
+    if (due.getTime() < now.getTime()) return { label: "Atrasada", cls: "bg-danger-soft text-danger" };
+    return null;
+  })();
   const byId = new Map(store.tasks.map((x) => [x.id, x]));
   const links = [
     ...store.deps.flatMap((d) =>
@@ -249,6 +299,21 @@ function PanelContent({
   const linkedIds = new Set(links.map((l) => l.other.id));
   // F5: tarefa e subtarefa também podem ser vinculadas (o tipo certo é escolhido sozinho: começa→começa / termina→termina)
   const linkable = store.tasks.filter((x) => x.id !== task.id && !linkedIds.has(x.id));
+  const detailsFilled =
+    (task.estimateMinutes !== null ? 1 : 0) +
+    (task.recurrence ? 1 : 0) +
+    store.fields.filter((f) => {
+      const v = task.fields[f.id];
+      return v !== null && v !== undefined && v !== "" && !(Array.isArray(v) && v.length === 0);
+    }).length +
+    (store.incoming[task.id]?.length ?? 0);
+  const sectionsNav = [
+    { id: "sec-desc", label: "Descrição", count: 0 },
+    { id: "sec-subtasks", label: "Subtarefas", count: totalN },
+    { id: "sec-relations", label: "Relacionamentos", count: links.length },
+    { id: "sec-files", label: "Anexos", count: detail?.attachments.length ?? 0 },
+    { id: "sec-details", label: "Detalhes", count: 0 },
+  ];
 
   /* ── ações ── */
   function toggleDone() {
@@ -445,6 +510,34 @@ function PanelContent({
     return `/api/files/${r.attachment.id}`;
   }
 
+  /** "Comentar" numa incorporação da descrição: usa o anexo do mesmo link (ou cria) e abre no visualizador. */
+  async function commentOnEmbed(url: string) {
+    const info = toEmbed(url);
+    const same = (a: Attachment) => a.kind === "link" && !!a.url && (a.url === url || (info && toEmbed(a.url)?.src === info.src));
+    const existing = detail?.attachments.find(same);
+    if (existing) return setViewer({ attachmentId: existing.id, pinId: null });
+    if (!editable) return;
+    const r = await addLinkAttachmentAction(workspaceId, task.id, url);
+    if (!r.ok) return void toast.show({ title: r.error, tone: "error" });
+    setDetail((d) => (d ? { ...d, attachments: [...d.attachments, r.attachment] } : d));
+    setViewer({ attachmentId: r.attachment.id, pinId: null });
+  }
+
+  /** Drive por link: traz cópia para o F5 e passa a mostrar a cópia (comentários com tempo exato). */
+  async function importCopy(a: Attachment): Promise<boolean> {
+    const info = toEmbed(a.url ?? "");
+    if (!info?.driveId) return false;
+    const r = await importDriveLink({ workspaceId, taskId: task.id, driveId: info.driveId, url: a.url ?? "" });
+    if (!r.ok) {
+      toast.show({ title: "Não foi possível trazer a cópia", description: r.error, tone: "error" });
+      return false;
+    }
+    setDetail((d) => (d ? { ...d, attachments: [...d.attachments, r.attachment] } : d));
+    setViewer({ attachmentId: r.attachment.id, pinId: null });
+    toast.show({ title: "Cópia trazida para o F5", description: "Agora dá para comentar com o tempo exato do vídeo.", tone: "success" });
+    return true;
+  }
+
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(`${window.location.origin}${window.location.pathname}?task=${task.id}`);
@@ -490,8 +583,21 @@ function PanelContent({
               {formatCode("T", detail.codes.task)}
             </span>
           )}
-          <IconButton label={mode === "side" ? "Abrir no centro da tela" : "Abrir como painel lateral"} onClick={onToggleMode}>
-            {mode === "side" ? <Maximize2 size={15} /> : <PanelRight size={15} />}
+          <Menu
+            items={(["center", "side", "full"] as const).map((m) => ({
+              id: m,
+              label: MODE_LABEL[m] + (m === mode ? " (atual)" : ""),
+              icon: m === "center" ? <SquareDashed size={14} /> : m === "side" ? <PanelRight size={14} /> : <Expand size={14} />,
+              onSelect: () => onChangeMode(m),
+            }))}
+            trigger={
+              <IconButton label={`Tamanho da janela: ${MODE_LABEL[mode]}`}>
+                {mode === "side" ? <PanelRight size={15} /> : mode === "full" ? <Expand size={15} /> : <Maximize2 size={15} />}
+              </IconButton>
+            }
+          />
+          <IconButton label={sideOpen ? "Esconder atividade e comentários" : "Mostrar atividade e comentários"} onClick={() => setPrefs({ sideOpen: !sideOpen })}>
+            {sideOpen ? <PanelRightClose size={15} /> : <MessageSquare size={15} />}
           </IconButton>
           <Button size="sm" variant="ghost" leftIcon={<Link2 size={13} />} onClick={copyLink}>
             Copiar link
@@ -543,178 +649,90 @@ function PanelContent({
             />
           </div>
 
-          {/* propriedades */}
-          <section aria-label="Propriedades" className="space-y-1">
-            <div className="grid grid-cols-1 gap-x-10 gap-y-0.5 md:grid-cols-2">
-              <Prop icon={<CircleDot size={14} />} label="Etapa">
-                <StatusPicker statuses={store.statuses} value={task.statusId} onChange={(id) => store.update(task.id, { statusId: id })} disabled={!editable} />
-              </Prop>
-              <Prop icon={<Users size={14} />} label="Responsáveis">
-                <div className="flex items-center gap-2">
-                  <UserPicker users={store.people} values={task.assigneeIds} onChange={(ids) => store.setAssignees(task.id, ids)} disabled={!editable} />
-                  <span className="truncate text-sm text-ink-2">{store.people.filter((p) => task.assigneeIds.includes(p.id)).map((p) => p.name).join(", ")}</span>
-                </div>
-              </Prop>
-              <Prop icon={<CalendarDays size={14} />} label="Datas">
+          {/* propriedades principais: uma faixa compacta (o resto fica em "Detalhes") */}
+          <section aria-label="Propriedades" className="flex flex-wrap items-start gap-x-7 gap-y-3 rounded-xl border border-line bg-surface-2/40 px-4 py-3">
+            <PropChip icon={<CircleDot size={12} />} label="Etapa">
+              <StatusPicker statuses={store.statuses} value={task.statusId} onChange={(id) => store.update(task.id, { statusId: id })} disabled={!editable} />
+            </PropChip>
+            <PropChip icon={<Users size={12} />} label="Responsáveis">
+              <div className="flex items-center gap-2">
+                <UserPicker users={store.people} values={task.assigneeIds} onChange={(ids) => store.setAssignees(task.id, ids)} disabled={!editable} />
+                <span className="max-w-44 truncate text-sm text-ink-2">{store.people.filter((p) => task.assigneeIds.includes(p.id)).map((p) => p.name).join(", ")}</span>
+              </div>
+            </PropChip>
+            <PropChip icon={<CalendarDays size={12} />} label="Datas">
+              <div className="flex items-center gap-2">
                 <SchedulePicker
                   value={{ start: task.startAt ? new Date(task.startAt) : null, end: task.dueAt ? new Date(task.dueAt) : null, allDay: task.allDay }}
                   onChange={applySchedule}
                   disabled={!editable}
                 />
-              </Prop>
-              <Prop icon={<Flag size={14} />} label="Prioridade">
-                <PriorityPicker value={task.priority} onChange={(p) => store.update(task.id, { priority: p })} disabled={!editable} />
-              </Prop>
-              {(showEmpty || task.estimateMinutes !== null) && (
-                <Prop icon={<Timer size={14} />} label="Tempo estimado">
-                  <div className="w-36">
-                    <Input
-                      key={task.estimateMinutes ?? "none"}
-                      size="sm"
-                      aria-label="Estimativa"
-                      placeholder="Ex.: 1h30"
-                      defaultValue={formatDuration(task.estimateMinutes)}
-                      readOnly={!editable}
-                      className="h-8! rounded-md! border-transparent bg-transparent px-2 hover:border-line focus:border-line-strong! focus:bg-surface focus:ring-0!"
-                      onBlur={(e) => {
-                        const r = parseDuration(e.target.value);
-                        if (!r.ok) {
-                          toast.show({ title: "Não entendi a estimativa", description: "Use formatos como 90, 1h30, 2h ou 45m.", tone: "error" });
-                          e.target.value = formatDuration(task.estimateMinutes);
-                        } else if (r.minutes !== task.estimateMinutes) store.update(task.id, { estimateMinutes: r.minutes });
+                {dueTone && <span className={cn("rounded-md px-1.5 py-0.5 text-[11px] font-semibold", dueTone.cls)}>{dueTone.label}</span>}
+              </div>
+            </PropChip>
+            <PropChip icon={<Flag size={12} />} label="Prioridade">
+              <PriorityPicker value={task.priority} onChange={(p) => store.update(task.id, { priority: p })} disabled={!editable} />
+            </PropChip>
+            {(editable || task.tagIds.length > 0) && (
+              <PropChip icon={<TagIcon size={12} />} label="Etiquetas">
+                <div className="flex flex-wrap items-center gap-1">
+                  {store.tags
+                    .filter((t) => task.tagIds.includes(t.id))
+                    .map((t) => (
+                      <TagPill key={t.id} name={t.name} color={t.color} onRemove={editable ? () => store.setTags(task.id, task.tagIds.filter((x) => x !== t.id)) : undefined} />
+                    ))}
+                  {editable && (
+                    <TagPicker
+                      tags={store.tags}
+                      selectedIds={task.tagIds}
+                      onChange={(ids) => store.setTags(task.id, ids)}
+                      onCreate={async (name, color) => {
+                        const tag = await store.createTag(name, color);
+                        if (tag) store.setTags(task.id, [...new Set([...task.tagIds, tag.id])]);
                       }}
-                      onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
                     />
-                  </div>
-                </Prop>
-              )}
-              {(showEmpty || task.recurrence) && (
-                <Prop icon={<Repeat size={14} />} label="Repetir">
-                  <div className="w-40">
-                    <Select
-                      value={task.recurrence ?? "none"}
-                      onChange={(v) => store.update(task.id, { recurrence: v === "none" || v === null ? null : (v as "daily" | "weekly" | "monthly") })}
-                      ariaLabel="Repetir"
-                      disabled={!editable}
-                      options={[
-                        { value: "none", label: "Não repete" },
-                        { value: "daily", label: "Todo dia" },
-                        { value: "weekly", label: "Toda semana" },
-                        { value: "monthly", label: "Todo mês" },
-                      ]}
-                    />
-                  </div>
-                </Prop>
-              )}
-              {(showEmpty || task.tagIds.length > 0) && (
-                <Prop icon={<TagIcon size={14} />} label="Etiquetas">
-                  <div className="flex flex-wrap items-center gap-1">
-                    {store.tags
-                      .filter((t) => task.tagIds.includes(t.id))
-                      .map((t) => (
-                        <TagPill key={t.id} name={t.name} color={t.color} onRemove={editable ? () => store.setTags(task.id, task.tagIds.filter((x) => x !== t.id)) : undefined} />
-                      ))}
-                    {editable && (
-                      <TagPicker
-                        tags={store.tags}
-                        selectedIds={task.tagIds}
-                        onChange={(ids) => store.setTags(task.id, ids)}
-                        onCreate={async (name, color) => {
-                          const tag = await store.createTag(name, color);
-                          if (tag) store.setTags(task.id, [...new Set([...task.tagIds, tag.id])]);
-                        }}
-                      />
-                    )}
-                  </div>
-                </Prop>
-              )}
-            </div>
-            <button type="button" onClick={() => setShowEmpty(!showEmpty)} className="inline-flex items-center gap-1 rounded-md px-1 py-1 text-xs text-ink-3 hover:text-ink">
-              {showEmpty ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-              {showEmpty ? "Ocultar propriedades vazias" : "Mostrar propriedades vazias"}
-            </button>
+                  )}
+                </div>
+              </PropChip>
+            )}
           </section>
 
-          {/* campos personalizados (da lista) */}
-          {(store.fields.length > 0 || editable) && (
-            <section aria-label="Campos personalizados" className="space-y-2">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold">Campos personalizados</h3>
-                {editable && (
-                  <div className="flex items-center gap-1">
-                    <Button size="sm" variant="ghost" leftIcon={<Plus size={13} />} onClick={() => setFieldsDialog("new")}>
-                      Criar campo
-                    </Button>
-                    {store.fields.length > 0 && (
-                      <IconButton label="Gerenciar campos da lista" size="sm" onClick={() => setFieldsDialog("manage")}>
-                        <Settings2 size={14} />
-                      </IconButton>
-                    )}
-                  </div>
-                )}
-              </div>
-              {store.fields.length > 0 && (
-                <div className="grid grid-cols-1 gap-x-10 gap-y-0.5 md:grid-cols-2">
-                  {store.fields.map((f) => (
-                    <Prop key={f.id} icon={(() => { const I = fieldTypeMeta(f.type).icon; return <I size={14} />; })()} label={f.name}>
-                      {f.type === "relation" ? (
-                        <RelationField field={f} task={task} editable={editable} />
-                      ) : (
-                        <FieldValueEditor
-                          field={f}
-                          value={task.fields[f.id]}
-                          people={store.people}
-                          disabled={!editable}
-                          fill
-                          onChange={(v) => store.setField(task.id, f.id, v)}
-                          onCreateOption={
-                            editable
-                              ? async (name) => {
-                                  const color = TAG_COLORS[(f.options.length + 1) % TAG_COLORS.length].key;
-                                  const opt = await store.addFieldOption(f.id, name, color);
-                                  return opt?.id ?? null;
-                                }
-                              : undefined
-                          }
-                        />
-                      )}
-                    </Prop>
-                  ))}
-                </div>
-              )}
-            </section>
-          )}
-
-          {/* vínculos recebidos (outras tarefas que apontam para esta) */}
-          {(store.incoming[task.id]?.length ?? 0) > 0 && (
-            <section aria-label="Vinculada em" className="space-y-2" data-testid="incoming-links">
-              {Object.entries(
-                (store.incoming[task.id] ?? []).reduce<Record<string, typeof store.incoming[string]>>((acc, l) => {
-                  const key = l.reverseName ?? `Vinculada em “${l.fieldName}”`;
-                  (acc[key] ??= []).push(l);
-                  return acc;
-                }, {}),
-              ).map(([label, list]) => (
-                <div key={label} className="space-y-1">
-                  <h3 className="text-sm font-semibold">{label}</h3>
-                  <div className="flex flex-wrap gap-1.5">
-                    {list.map((l) => (
-                      <LinkedChip key={`${l.fieldId}-${l.task.id}`} item={l.task} workspaceId={workspaceId} />
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </section>
-          )}
+          {/* navegação interna: pula para cada seção sem rolar a tela */}
+          <nav aria-label="Seções da tarefa" className="sticky -top-5 z-10 -mx-6 flex items-center gap-1 overflow-x-auto border-b border-line bg-surface/95 px-6 py-1.5 backdrop-blur">
+            {sectionsNav.map((n) => (
+              <button
+                key={n.id}
+                type="button"
+                onClick={() => document.getElementById(n.id)?.scrollIntoView({ block: "start", behavior: "smooth" })}
+                className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-ink-2 hover:bg-surface-2 hover:text-ink"
+              >
+                {n.label}
+                {n.count > 0 && <span className="rounded-full bg-surface-3 px-1.5 text-[10px] font-semibold text-ink-2">{n.count}</span>}
+              </button>
+            ))}
+          </nav>
 
           {/* descrição */}
-          <section aria-label="Descrição" className="space-y-2">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold">Descrição</h3>
-              <span className="text-xs text-ink-3" aria-live="polite">
-                {descSaved === "saving" ? "Salvando…" : descSaved === "saved" ? "Salvo" : descSaved === "error" ? "Não salvo" : ""}
-              </span>
+          <section id="sec-desc" aria-label="Descrição" className={cn("scroll-mt-12", focus ? "fixed inset-0 z-[2200] overflow-y-auto bg-surface" : "space-y-2")}>
+            <div className={cn(focus && "mx-auto w-full max-w-[880px] space-y-4 px-10 pt-6 pb-24")}>
+            <div className={cn("flex items-center justify-between gap-3", focus && "sticky top-0 z-10 -mx-10 border-b border-line bg-surface/95 px-10 py-3 backdrop-blur")}>
+              <h3 className={cn("min-w-0 truncate font-semibold", focus ? "text-lg" : "text-sm")}>{focus ? task.title : "Descrição"}</h3>
+              <div className="flex shrink-0 items-center gap-2">
+                <span className="text-xs text-ink-3" aria-live="polite">
+                  {descSaved === "saving" ? "Salvando…" : descSaved === "saved" ? "Salvo" : descSaved === "error" ? "Não salvo" : ""}
+                </span>
+                <Button
+                  size="sm"
+                  variant={focus ? "secondary" : "ghost"}
+                  leftIcon={focus ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+                  onClick={() => setFocus(!focus)}
+                  title={focus ? "Voltar (Esc)" : "Escrever em tela cheia (Ctrl+Shift+F)"}
+                >
+                  {focus ? "Sair da tela cheia" : "Tela cheia"}
+                </Button>
+              </div>
             </div>
+            <div className={cn("rte-page", focus && "rte-focus")}>
             {detail ? (
               <RichEditor
                 value={desc}
@@ -732,6 +750,7 @@ function PanelContent({
                   saveDescription(descRef.current);
                 }}
                 onUploadImage={editable ? uploadDescriptionImage : undefined}
+                onEmbedComment={(url) => void commentOnEmbed(url)}
                 actions={editorActions}
                 mentions={{
                   people: store.people.map((p) => ({ id: p.id, name: p.name })),
@@ -743,72 +762,66 @@ function PanelContent({
             ) : (
               <Skeleton className="h-24 w-full" />
             )}
+            </div>
+            </div>
           </section>
 
-          {/* atalhos (estilo ClickUp): campo, subtarefa, vínculos e dependências */}
+          {/* adicionar à tarefa: um único menu em vez de vários botões soltos */}
           {editable && (
-            <div className="flex flex-wrap items-center gap-1.5" role="toolbar" aria-label="Adicionar à tarefa" data-testid="panel-actions">
-              {[
-                { id: "field", label: "Adicionar campo", icon: <Settings2 size={13} />, run: () => setFieldsDialog("new") },
-                {
-                  id: "sub",
-                  label: "Adicionar subtarefa",
-                  icon: <Plus size={13} />,
-                  run: () => {
-                    document.getElementById("sec-subtasks")?.scrollIntoView({ block: "center", behavior: "smooth" });
-                    setTimeout(() => subInput.current?.focus(), 250);
+            <div className="flex items-center" data-testid="panel-actions">
+              <Menu
+                trigger={
+                  <button type="button" className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-surface px-3 text-xs font-semibold text-ink-2 transition-colors hover:border-line-strong hover:bg-surface-2 hover:text-ink">
+                    <Plus size={13} />
+                    Adicionar
+                    <ChevronDown size={13} />
+                  </button>
+                }
+                items={[
+                  {
+                    id: "sub",
+                    label: "Subtarefa",
+                    icon: <Plus size={14} />,
+                    onSelect: () => {
+                      document.getElementById("sec-subtasks")?.scrollIntoView({ block: "center", behavior: "smooth" });
+                      setTimeout(() => subInput.current?.focus(), 250);
+                    },
                   },
-                },
-                {
-                  id: "link",
-                  label: "Vincular itens",
-                  icon: <Link2 size={13} />,
-                  run: () => {
-                    setLinkType("related");
-                    document.getElementById("sec-relations")?.scrollIntoView({ block: "center", behavior: "smooth" });
+                  {
+                    id: "link",
+                    label: "Vínculo com outra tarefa",
+                    icon: <Link2 size={14} />,
+                    onSelect: () => {
+                      setLinkType("related");
+                      document.getElementById("sec-relations")?.scrollIntoView({ block: "center", behavior: "smooth" });
+                    },
                   },
-                },
-                {
-                  id: "dep",
-                  label: "Adicionar dependência",
-                  icon: <Link2 size={13} />,
-                  run: () => {
-                    setLinkType("depends");
-                    document.getElementById("sec-relations")?.scrollIntoView({ block: "center", behavior: "smooth" });
+                  {
+                    id: "dep",
+                    label: "Dependência",
+                    icon: <Link2 size={14} />,
+                    onSelect: () => {
+                      setLinkType("depends");
+                      document.getElementById("sec-relations")?.scrollIntoView({ block: "center", behavior: "smooth" });
+                    },
                   },
-                },
-                { id: "rel", label: "Criar vínculo entre listas", icon: <Settings2 size={13} />, run: () => setFieldsDialog("new") },
-              ].map((a) => (
-                <button
-                  key={a.id}
-                  type="button"
-                  onClick={a.run}
-                  className="inline-flex h-7 items-center gap-1.5 rounded-md border border-line bg-surface px-2.5 text-xs font-medium text-ink-2 transition-colors hover:border-line-strong hover:bg-surface-2 hover:text-ink"
-                >
-                  {a.icon}
-                  {a.label}
-                </button>
-              ))}
+                  {
+                    id: "field",
+                    label: "Campo personalizado",
+                    icon: <Settings2 size={14} />,
+                    onSelect: () => {
+                      setDetailsOpen(true);
+                      setFieldsDialog("new");
+                    },
+                  },
+                  { id: "rel", label: "Vínculo entre listas", icon: <Settings2 size={14} />, onSelect: () => setFieldsDialog("new") },
+                ]}
+              />
             </div>
           )}
 
-          {/* objetivos */}
-          {detail && (
-            <ObjectivesSection
-              workspaceId={workspaceId}
-              taskId={task.id}
-              objectives={detail.objectives}
-              people={store.people}
-              editable={editable}
-              onChange={(next) => {
-                setDetail((d) => (d ? { ...d, objectives: next } : d));
-                store.setObjectiveCounts(task.id, next.length, next.filter((o) => o.doneAt).length);
-              }}
-            />
-          )}
-
           {/* subtarefas */}
-          <section id="sec-subtasks" aria-label="Subtarefas" className="space-y-2">
+          <section id="sec-subtasks" aria-label="Subtarefas" className="scroll-mt-12 space-y-2">
             <div className="flex items-center gap-3">
               <h3 className="text-sm font-semibold">Subtarefas</h3>
               {totalN > 0 && (
@@ -874,8 +887,23 @@ function PanelContent({
             </div>
           </section>
 
+          {/* objetivos */}
+          {detail && (
+            <ObjectivesSection
+              workspaceId={workspaceId}
+              taskId={task.id}
+              objectives={detail.objectives}
+              people={store.people}
+              editable={editable}
+              onChange={(next) => {
+                setDetail((d) => (d ? { ...d, objectives: next } : d));
+                store.setObjectiveCounts(task.id, next.length, next.filter((o) => o.doneAt).length);
+              }}
+            />
+          )}
+
           {/* relacionamentos (só tarefas da mesma lista) */}
-          <section id="sec-relations" aria-label="Relacionamentos" className="space-y-2.5">
+          <section id="sec-relations" aria-label="Relacionamentos" className="scroll-mt-12 space-y-2.5">
             <div className="flex items-end justify-between gap-3">
               <div>
                 <h3 className="text-sm font-semibold">Relacionamentos</h3>
@@ -956,6 +984,7 @@ function PanelContent({
             )}
           </section>
           {/* anexos */}
+          <div id="sec-files" className="scroll-mt-12">
           <AttachmentsSection
             attachments={detail?.attachments ?? []}
             comments={comments}
@@ -966,11 +995,158 @@ function PanelContent({
             onChange={(fn) => setDetail((d) => (d ? { ...d, attachments: fn(d.attachments) } : d))}
             onOpen={(a) => setViewer({ attachmentId: a.id, pinId: null })}
           />
+          </div>
+
+          {/* detalhes: estimativa, repetição, campos personalizados e vínculos recebidos (recolhível) */}
+          <section id="sec-details" aria-label="Detalhes" className="scroll-mt-12 space-y-3 rounded-xl border border-line">
+            <button
+              type="button"
+              onClick={() => setDetailsOpen(!detailsOpen)}
+              aria-expanded={detailsOpen}
+              className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left"
+            >
+              <span className="text-sm font-semibold">
+                Detalhes
+                <span className="ml-2 text-xs font-normal text-ink-3">
+                  {detailsFilled > 0 ? `${detailsFilled} preenchido${detailsFilled > 1 ? "s" : ""} · ` : ""}Estimativa, repetição, campos personalizados e vínculos
+                </span>
+              </span>
+              {detailsOpen ? <ChevronUp size={15} className="text-ink-3" /> : <ChevronDown size={15} className="text-ink-3" />}
+            </button>
+            {detailsOpen && (
+              <div className="space-y-6 px-4 pb-4">
+            <div className="grid grid-cols-1 gap-x-10 gap-y-0.5 md:grid-cols-2">
+                <Prop icon={<Timer size={14} />} label="Tempo estimado">
+                  <div className="w-36">
+                    <Input
+                      key={task.estimateMinutes ?? "none"}
+                      size="sm"
+                      aria-label="Estimativa"
+                      placeholder="Ex.: 1h30"
+                      defaultValue={formatDuration(task.estimateMinutes)}
+                      readOnly={!editable}
+                      className="h-8! rounded-md! border-transparent bg-transparent px-2 hover:border-line focus:border-line-strong! focus:bg-surface focus:ring-0!"
+                      onBlur={(e) => {
+                        const r = parseDuration(e.target.value);
+                        if (!r.ok) {
+                          toast.show({ title: "Não entendi a estimativa", description: "Use formatos como 90, 1h30, 2h ou 45m.", tone: "error" });
+                          e.target.value = formatDuration(task.estimateMinutes);
+                        } else if (r.minutes !== task.estimateMinutes) store.update(task.id, { estimateMinutes: r.minutes });
+                      }}
+                      onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                    />
+                  </div>
+                </Prop>
+                <Prop icon={<Repeat size={14} />} label="Repetir">
+                  <div className="w-40">
+                    <Select
+                      value={task.recurrence ?? "none"}
+                      onChange={(v) => store.update(task.id, { recurrence: v === "none" || v === null ? null : (v as "daily" | "weekly" | "monthly") })}
+                      ariaLabel="Repetir"
+                      disabled={!editable}
+                      options={[
+                        { value: "none", label: "Não repete" },
+                        { value: "daily", label: "Todo dia" },
+                        { value: "weekly", label: "Toda semana" },
+                        { value: "monthly", label: "Todo mês" },
+                      ]}
+                    />
+                  </div>
+                </Prop>
+            </div>
+          {/* campos personalizados (da lista) */}
+          {(store.fields.length > 0 || editable) && (
+            <section aria-label="Campos personalizados" className="space-y-2">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold">Campos personalizados</h3>
+                {editable && (
+                  <div className="flex items-center gap-1">
+                    <Button size="sm" variant="ghost" leftIcon={<Plus size={13} />} onClick={() => setFieldsDialog("new")}>
+                      Criar campo
+                    </Button>
+                    {store.fields.length > 0 && (
+                      <IconButton label="Gerenciar campos da lista" size="sm" onClick={() => setFieldsDialog("manage")}>
+                        <Settings2 size={14} />
+                      </IconButton>
+                    )}
+                  </div>
+                )}
+              </div>
+              {store.fields.length > 0 && (
+                <div className="grid grid-cols-1 gap-x-10 gap-y-0.5 md:grid-cols-2">
+                  {store.fields.map((f) => (
+                    <Prop key={f.id} icon={(() => { const I = fieldTypeMeta(f.type).icon; return <I size={14} />; })()} label={f.name}>
+                      {f.type === "relation" ? (
+                        <RelationField field={f} task={task} editable={editable} />
+                      ) : (
+                        <FieldValueEditor
+                          field={f}
+                          value={task.fields[f.id]}
+                          people={store.people}
+                          disabled={!editable}
+                          fill
+                          onChange={(v) => store.setField(task.id, f.id, v)}
+                          onCreateOption={
+                            editable
+                              ? async (name) => {
+                                  const color = TAG_COLORS[(f.options.length + 1) % TAG_COLORS.length].key;
+                                  const opt = await store.addFieldOption(f.id, name, color);
+                                  return opt?.id ?? null;
+                                }
+                              : undefined
+                          }
+                        />
+                      )}
+                    </Prop>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* vínculos recebidos (outras tarefas que apontam para esta) */}
+          {(store.incoming[task.id]?.length ?? 0) > 0 && (
+            <section aria-label="Vinculada em" className="space-y-2" data-testid="incoming-links">
+              {Object.entries(
+                (store.incoming[task.id] ?? []).reduce<Record<string, typeof store.incoming[string]>>((acc, l) => {
+                  const key = l.reverseName ?? `Vinculada em “${l.fieldName}”`;
+                  (acc[key] ??= []).push(l);
+                  return acc;
+                }, {}),
+              ).map(([label, list]) => (
+                <div key={label} className="space-y-1">
+                  <h3 className="text-sm font-semibold">{label}</h3>
+                  <div className="flex flex-wrap gap-1.5">
+                    {list.map((l) => (
+                      <LinkedChip key={`${l.fieldId}-${l.task.id}`} item={l.task} workspaceId={workspaceId} />
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </section>
+          )}
+
+              </div>
+            )}
+          </section>
         </div>
       </div>
 
       {/* ───────── Direita: atividade e comentários ───────── */}
-      <aside className="flex w-[360px] shrink-0 flex-col border-l border-line bg-surface-2/50" aria-label="Atividade e comentários">
+      {!sideOpen && (
+        <button
+          type="button"
+          onClick={() => setPrefs({ sideOpen: true })}
+          title="Mostrar atividade e comentários"
+          aria-label="Mostrar atividade e comentários"
+          className="flex w-11 shrink-0 flex-col items-center gap-2 border-l border-line bg-surface-2/50 pt-4 text-ink-3 hover:bg-surface-2 hover:text-ink"
+        >
+          <MessageSquare size={16} />
+          {comments.length > 0 && <span className="text-[11px] font-semibold">{comments.length}</span>}
+          {comments.filter((c) => c.needsAction && !c.resolvedAt).length > 0 && <span className="size-2 rounded-full bg-warning" title="Comentários pendentes" />}
+        </button>
+      )}
+      <aside className={cn("w-[360px] shrink-0 flex-col border-l border-line bg-surface-2/50", sideOpen ? "flex" : "hidden")} aria-label="Atividade e comentários">
         <div role="tablist" aria-label="Seções laterais" className="flex items-center gap-0.5 border-b border-line px-2 pt-1.5">
           {(
             [
@@ -1031,6 +1207,7 @@ function PanelContent({
           onResolve={resolveComment}
           onReopen={reopenComment}
           onClose={() => setViewer(null)}
+          onImportCopy={() => importCopy(detail.attachments.find((a) => a.id === viewer.attachmentId)!)}
         />
       )}
 

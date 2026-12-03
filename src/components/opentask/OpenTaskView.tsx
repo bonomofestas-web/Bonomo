@@ -26,6 +26,18 @@ import ArchivePage from './routes/archive/page';
 import { OtVenueProvider, type OtPerms, type OtVenue } from './lib/venue-context';
 import { searchBridge } from './lib/search-bridge';
 
+/* ───────────── Memória entre visitas ─────────────
+ * F5: sair e voltar para Projetos não refaz a carga inicial (workspace e permissões ficam em memória
+ * enquanto a sessão for do mesmo usuário); a confirmação segue em segundo plano. */
+let memo: { uid: string | null; workspaceId?: string | null; perms?: OtPerms } = { uid: null };
+void supabase.auth.getSession().then(({ data }) => {
+  memo.uid = data.session?.user?.id ?? null;
+});
+supabase.auth.onAuthStateChange((_e, s) => {
+  const uid = s?.user?.id ?? null;
+  if (uid !== memo.uid) memo = { uid };
+});
+
 /* ───────────── Erros de rota (não encontrado / redirecionamento) ───────────── */
 class RouteBoundary extends Component<{ children: ReactNode; onRedirect: (href: string) => void; onRetry?: () => void; resetKey?: string }, { error: Error | null }> {
   state: { error: Error | null } = { error: null };
@@ -151,7 +163,7 @@ type OpenTaskViewProps = {
 
 export default function OpenTaskView({ openTaskId, onTaskOpened, venues, activeVenueId, isMaster, onOpenDirectorate }: OpenTaskViewProps) {
   // F5: sem permissão até a resposta chegar (antes começava com tudo liberado e ficava assim se a consulta falhasse)
-  const [perms, setPerms] = useState<OtPerms | undefined>(undefined);
+  const [perms, setPerms] = useState<OtPerms | undefined>(memo.perms);
   // permissões do usuário (membro do Marketing segue a configuração de Aplicativos > Projetos > Equipe)
   useEffect(() => {
     let cancelled = false;
@@ -161,7 +173,9 @@ export default function OpenTaskView({ openTaskId, onTaskOpened, venues, activeV
         if (cancelled) return;
         if (!error && data && typeof data === 'object') {
           const d = data as Partial<OtPerms>;
-          setPerms({ tasks_create: d.tasks_create !== false, tasks_delete: d.tasks_delete !== false, structure: d.structure !== false });
+          const next = { tasks_create: d.tasks_create !== false, tasks_delete: d.tasks_delete !== false, structure: d.structure !== false };
+          memo.perms = next;
+          setPerms((cur) => (cur && cur.tasks_create === next.tasks_create && cur.tasks_delete === next.tasks_delete && cur.structure === next.structure ? cur : next));
         } else if (tries < 3) {
           timer = setTimeout(() => load(tries + 1), 2000 * (tries + 1));
         }
@@ -171,7 +185,7 @@ export default function OpenTaskView({ openTaskId, onTaskOpened, venues, activeV
     return () => { cancelled = true; if (timer) clearTimeout(timer); };
   }, []);
   const venueState = useMemo(() => ({ venues, activeVenueId, perms }), [venues, activeVenueId, perms]);
-  const [workspaceId, setWorkspaceId] = useState<string | null | undefined>(undefined);
+  const [workspaceId, setWorkspaceId] = useState<string | null | undefined>(memo.workspaceId);
 
   // token da sessão num cookie de /api: imagens/vídeos do Drive (/api/files/<id>) e conexão OAuth
   useEffect(() => {
@@ -187,6 +201,7 @@ export default function OpenTaskView({ openTaskId, onTaskOpened, venues, activeV
     ensureWorkspace().then((id) => {
       if (cancelled) return;
       setLoadError(false);
+      memo.workspaceId = id;
       setWorkspaceId(id);
       // imagens que ficaram na fila (aba fechada no meio do envio) sobem agora
       if (id) void resumePendingUploads(linkCommentAttachmentsAction);

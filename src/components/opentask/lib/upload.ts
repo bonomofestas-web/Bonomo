@@ -90,3 +90,12 @@ async function uploadToF5Storage(opts: { file: File; mime: string; workspaceId: 
   if (!done.data.attachment) return { ok: false, error: done.data.error ?? "O arquivo foi enviado, mas não foi possível registrá-lo." };
   return { ok: true, attachment: mapAttachment(done.data.attachment) };
 }
+
+/** Traz uma cópia de um arquivo do Google Drive (compartilhado por link) para o armazenamento F5 da tarefa. */
+export async function importDriveLink(opts: { workspaceId: string; taskId: string; driveId: string; url: string }): Promise<UploadResult> {
+  const r = await driveApi<{ attachment?: Record<string, unknown>; error?: string }>("import-drive-link", {
+    body: { ws: opts.workspaceId, task: opts.taskId, driveId: opts.driveId, url: opts.url },
+  });
+  if (!r.data.attachment) return { ok: false, error: r.data.error ?? "Não foi possível trazer o arquivo." };
+  return { ok: true, attachment: mapAttachment(r.data.attachment) };
+}
