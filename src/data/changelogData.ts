@@ -29,6 +29,35 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-03-v3-2-1',
+    version: 'v3.2.1',
+    date: '3 de Dezembro de 2026',
+    title: 'Fotos e áudios do WhatsApp abrem direto e agentes enviam arquivos pelo F5',
+    type: 'fix',
+    badge: 'Correção',
+    summary: 'Fotos, áudios, vídeos e figurinhas do WhatsApp voltam a abrir direto no chat, sem precisar clicar para baixar. Os agentes de IA passam a enviar arquivos com o F5 como intermediário: o arquivo é guardado, anexado na conversa e enviado.',
+    features: [
+      {
+        name: 'Mídias do WhatsApp abrem direto',
+        description: 'Fotos, áudios e vídeos já salvos aparecem no chat sem o cartão de baixar.',
+        status: 'improved',
+        kind: 'fix',
+        area: 'WhatsApp',
+        before: 'O arquivo era salvo automaticamente, mas o chat pedia para clicar e puxar a mídia.',
+        after: 'O chat usa o arquivo já salvo e mostra a foto, o áudio ou o vídeo na hora, inclusive nas mensagens antigas.',
+      },
+      {
+        name: 'Agentes de IA enviam arquivos pelo F5',
+        description: 'O agente manda o arquivo por link ou conteúdo; o F5 guarda, anexa na conversa e dispara.',
+        status: 'improved',
+        kind: 'improved',
+        area: 'Agentes de IA',
+        before: 'O agente só conseguia enviar arquivos que já estivessem publicados em um link.',
+        after: 'O agente envia documentos, imagens, áudios e vídeos gerados por ele; arquivos grandes usam um link de envio próprio.',
+      },
+    ],
+  },
+  {
     id: 'deploy-2026-12-02-v3-2',
     version: 'v3.2.0',
     date: '2 de Dezembro de 2026',

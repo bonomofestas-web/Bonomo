@@ -4,7 +4,7 @@ import { tick } from './agent-queue.js';
 import { bookAppointment, getAvailableSlots } from './agent-agenda.js';
 import {
   AgentError, audit, resolveAgentByKey, type AgentCtx,
-  listLeads, getLead, getConversation, updateLead, moveLeadStage, addNote, listTeam, createTask, getContract, sendWhatsAppText, sendWhatsAppMedia, endTurn, handoffToHuman, addLeadContact,
+  listLeads, getLead, getConversation, updateLead, moveLeadStage, addNote, listTeam, createTask, getContract, sendWhatsAppText, sendWhatsAppMedia, getMediaUploadLink, endTurn, handoffToHuman, addLeadContact,
 } from './mcp-scope.js';
 
 /**
@@ -45,7 +45,7 @@ const TOOLS: ToolDef[] = [
         'Leads com atendimento "humano" ou "outro_agente" não são seus: não aja neles.',
         'Para marcar visita ou degustação: get_available_slots (horários livres) e depois book_appointment. Se a resposta disser que não é possível (unidade sem agenda configurada), não prometa data: use handoff_to_human com kind "agendamento". Remarcar ou cancelar também é com a equipe (handoff_to_human).',
         'Debutante, pais, responsáveis e decisores entram na ficha com add_lead_contact (o "+" da ficha).',
-        'Mídias do cliente (foto, áudio, voz, vídeo, documento) chegam com o link em media.url; áudios podem vir com media.transcription. Para mandar mídia use send_whatsapp_media com um link https público.',
+        'Mídias do cliente (foto, áudio, voz, vídeo, documento) chegam com o link em media.url; áudios podem vir com media.transcription. Para mandar mídia use send_whatsapp_media com um link https público; pode mandar o arquivo em url ou base64 que o F5 guarda, anexa na conversa e dispara.',
         'Se não conseguir conduzir (falta contexto, análise, pedido fora do seu alcance), use handoff_to_human. NUNCA diga ao cliente que vai transferir ou chamar outra pessoa.',
       ],
       limits: { max_messages_per_hour: Number(ctx.config.max_messages_per_hour) > 0 ? Number(ctx.config.max_messages_per_hour) : 30 },
@@ -178,16 +178,29 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'send_whatsapp_media',
-    description: 'Envia mídia REAL pelo WhatsApp do seu funil por LINK público https do arquivo (o WhatsApp baixa e entrega). type: image, video, audio, voice (nota de voz) ou document. caption: legenda (imagem, vídeo, documento). file_name: nome do documento. As mídias que o cliente manda chegam com o link em "media.url" (webhook e get_conversation).',
+    description: 'Envia mídia REAL pelo WhatsApp do seu funil. Você manda o arquivo e o F5 guarda, anexa na conversa e dispara. Arquivo por "url" (link https público, até 25 MB) ou "base64" (até 3 MB, com file_name e content_type). type: image, video, audio, voice (nota de voz) ou document. caption: legenda (imagem, vídeo, documento). file_name: nome do documento. Arquivo maior: get_media_upload_link antes. As mídias que o cliente manda chegam com o link em "media.url".',
     scope: 'whatsapp:send',
     inputSchema: obj({
       lead: leadRef,
       type: { type: 'string', enum: ['image', 'video', 'audio', 'voice', 'document'] },
       url: { type: 'string', description: 'link https público do arquivo' },
+      base64: { type: 'string', description: 'conteúdo do arquivo em base64 (até 3 MB), no lugar de url' },
+      content_type: { type: 'string', description: 'tipo do arquivo, ex.: application/pdf, image/jpeg (obrigatório com base64 se o file_name não tiver extensão)' },
       caption: { type: 'string', maxLength: 1024 },
-      file_name: { type: 'string' },
-    }, ['lead', 'type', 'url']),
-    run: (ctx, a) => sendWhatsAppMedia(ctx, a.lead, { type: a.type, url: a.url, caption: a.caption, fileName: a.file_name }),
+      file_name: { type: 'string', description: 'nome do arquivo com extensão, ex.: proposta.pdf' },
+    }, ['lead', 'type']),
+    run: (ctx, a) => sendWhatsAppMedia(ctx, a.lead, { type: a.type, url: a.url, base64: a.base64, caption: a.caption, fileName: a.file_name, contentType: a.content_type }),
+  },
+  {
+    name: 'get_media_upload_link',
+    description: 'Só para arquivo acima de 25 MB: devolve um upload_url (PUT, 15 min) no armazenamento do F5. Envie o arquivo nele e depois chame send_whatsapp_media com o "url" devolvido.',
+    scope: 'whatsapp:send',
+    inputSchema: obj({
+      lead: leadRef,
+      file_name: { type: 'string', description: 'nome com extensão, ex.: video.mp4' },
+      content_type: { type: 'string', description: 'ex.: video/mp4' },
+    }, ['lead']),
+    run: (ctx, a) => getMediaUploadLink(ctx, a.lead, { fileName: a.file_name, contentType: a.content_type }),
   },
 ];
 
@@ -239,7 +252,7 @@ async function handleMessage(ctx: AgentCtx, msg: any): Promise<Json | null> {
       try {
         const out = await tool.run(ctx, args);
         // Não grava o texto das mensagens na auditoria, só o tamanho
-        const auditArgs = name === 'send_whatsapp_text' ? { lead: args.lead, length: String(args.text || '').length } : name === 'send_whatsapp_media' ? { lead: args.lead, type: args.type } : args;
+        const auditArgs = name === 'send_whatsapp_text' ? { lead: args.lead, length: String(args.text || '').length } : name === 'send_whatsapp_media' ? { lead: args.lead, type: args.type, mode: args.base64 ? 'base64' : 'url', file_name: args.file_name } : args;
         await audit(ctx, name, auditArgs, 'ok', undefined, (out as any)?.lead_id || leadId);
         return { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(out) }] } };
       } catch (err: any) {

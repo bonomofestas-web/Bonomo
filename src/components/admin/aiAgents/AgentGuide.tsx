@@ -24,7 +24,8 @@ A CADA AVISO DE MENSAGEM (webhook "message.received")
 2. Responda 202 na hora e ignore avisos repetidos (mesmo webhook-id).
 3. Leia a ficha (get_lead) e a conversa (get_conversation) do lead.id recebido.
 4. Responda com send_whatsapp_text (texto) ou send_whatsapp_media (foto, vídeo, áudio, nota de voz, documento,
-   por link https público). Se não houver o que responder, chame finish_turn.
+   em "url" https ou "base64"): o F5 guarda o arquivo, anexa na conversa e dispara. Acima de 25 MB, peça antes
+   um link com get_media_upload_link. Se não houver o que responder, chame finish_turn.
 5. Registre o que aprendeu: update_lead (dados), add_lead_contact (debutante, pais, decisores),
    move_lead_stage (etapa), add_note (resumo para a equipe).
 

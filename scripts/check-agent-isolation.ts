@@ -157,6 +157,8 @@ async function main() {
     ['add_lead_contact', { name: 'HACK', role: 'debutante' }],
     ['get_available_slots', { type: 'visit' }],
     ['book_appointment', { type: 'visit', date: '2030-01-10', time: '10:00' }],
+    ['send_whatsapp_media', { type: 'document', file_name: 'x.txt', content_type: 'text/plain', base64: 'SEFDSw==' }],
+    ['get_media_upload_link', { file_name: 'x.pdf' }],
   ];
   for (const [label, ref] of targets) {
     for (const [tool, extra] of leadTools) {
@@ -209,6 +211,16 @@ async function main() {
   check('send_whatsapp_media recusa link interno', mediaBadUrl.isError, mediaBadUrl.text);
   const mediaNoSrc = await call(com.raw, 'send_whatsapp_media', { lead: L_A1, type: 'image', url: 'https://example.com/a.jpg' });
   check('send_whatsapp_media sem número do funil bloqueado (nada sai)', mediaNoSrc.isError, mediaNoSrc.text);
+
+  // Mídia do agente: o F5 é intermediário (guarda, anexa e dispara); sem número no funil de teste nada sai nem é guardado
+  const b64NoSrc = await call(com.raw, 'send_whatsapp_media', { lead: L_A1, type: 'document', file_name: 'teste.txt', content_type: 'text/plain', base64: Buffer.from('teste F5').toString('base64') });
+  check('send_whatsapp_media base64 sem número do funil bloqueado', b64NoSrc.isError && /WhatsApp|conversa/i.test(b64NoSrc.text), b64NoSrc.text);
+  const noFile = await call(com.raw, 'send_whatsapp_media', { lead: L_A1, type: 'image' });
+  check('send_whatsapp_media sem arquivo recusado', noFile.isError && /url|base64/i.test(noFile.text), noFile.text);
+  const linkNoSrc = await call(com.raw, 'get_media_upload_link', { lead: L_A1, file_name: 'video.mp4' });
+  check('get_media_upload_link sem número do funil bloqueado', linkNoSrc.isError, linkNoSrc.text);
+  const linkNoScope = await call(readOnly.raw, 'get_media_upload_link', { lead: L_A1, file_name: 'video.mp4' });
+  check('get_media_upload_link exige whatsapp:send', linkNoScope.isError && /indispon/i.test(linkNoScope.text), linkNoScope.text);
 
   // ── Pessoas na ficha ──
   const { data: leadBefore } = await db.from('leads').select('contacts, event_type, estimated_guests, desired_period, event_year, decision_makers, debutante_name, visit_commitment, closer_id, closer_name').eq('id', L_A1).maybeSingle();

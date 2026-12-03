@@ -315,6 +315,12 @@ export function formatActivityFromDb(a: any): LeadActivity {
 
   // Tipo gravado (message_type) manda: o restante acima é só para registros sem tipo.
   const messageType = typeof a.message_type === 'string' && a.message_type ? a.message_type as WaMessageType : undefined;
+  // Mídia salva no R2 pelo webhook mas sem o prefixo [media:...] no texto (payload da UAZAPI sem URL na entrada):
+  // o link permanente está em metadata.permanentR2Url. Sem isso a tela pedia download manual de algo já salvo.
+  const storedUrl = a.metadata && typeof a.metadata === 'object' ? (a.metadata as any).permanentR2Url : undefined;
+  if (!mediaUrl && typeof storedUrl === 'string' && /^https:\/\//i.test(storedUrl) && !(a.metadata as any).media_purged) {
+    mediaUrl = storedUrl;
+  }
   if (messageType) {
     const typed = ({ image: 'image', video: 'video', gif: 'video', audio: 'audio', voice: 'audio', document: 'document', sticker: 'sticker' } as Record<string, LeadActivity['mediaType']>)[messageType];
     if (typed && mediaUrl) mediaType = typed;

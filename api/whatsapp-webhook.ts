@@ -196,7 +196,10 @@ async function handleWebhookMedia(ctx: WebhookMediaContext): Promise<void> {
     const meta = { ...((row?.metadata as any) || {}) };
     let text = row?.text ?? ctx.storedText;
     if (status === 'stored' && finalUrl) {
-      text = String(text).replace(/^\[media:[^\]]*\]/, `[media:${finalUrl}|${ctx.mediaType}]`);
+      // Com prefixo: troca o link; sem prefixo (payload sem URL na entrada): acrescenta, senão a tela não acha o arquivo
+      text = /^\[media:[^\]]*\]/.test(String(text))
+        ? String(text).replace(/^\[media:[^\]]*\]/, `[media:${finalUrl}|${ctx.mediaType}]`)
+        : `[media:${finalUrl}|${ctx.mediaType}] ${String(text || '')}`.trim();
       meta.needsManualDownload = false;
       meta.permanentR2Url = finalUrl;
     } else {

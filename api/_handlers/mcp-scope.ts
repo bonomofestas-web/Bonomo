@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'crypto';
 import { waitUntil } from '@vercel/functions';
 import { assignLead, finishTurn, handoffLead, pump, type HandoffKind } from './agent-queue.js';
 import { cleanMessageText, mediaOf } from './agent-media.js';
-import { validateWebhookUrl } from './agent-webhook.js';
+import { MediaError, isOurStorageUrl, mediaUploadLink, storeAgentMedia, type StoredMedia } from './agent-files.js';
 
 /**
  * Camada de dados dos agentes de IA (MCP). ÚNICO lugar que acessa o banco em nome de um agente.
@@ -335,7 +335,7 @@ export async function addLeadContact(ctx: AgentCtx, leadRef: string, p: { name: 
   return { lead_id: lead.id, added: true, contact: { id: contact.id, name, role: CONTACT_ROLES[role], phone: phone || null } };
 }
 
-export async function insertActivity(ctx: AgentCtx, leadId: string, a: { type: string; title: string; text: string; metadata?: Record<string, unknown>; status?: string; messageId?: string; messageType?: string }) {
+export async function insertActivity(ctx: AgentCtx, leadId: string, a: { type: string; title: string; text: string; metadata?: Record<string, unknown>; status?: string; messageId?: string; messageType?: string }): Promise<string | undefined> {
   const row: Record<string, unknown> = {
     id: randomUUID(),
     lead_id: leadId,
@@ -357,9 +357,11 @@ export async function insertActivity(ctx: AgentCtx, leadId: string, a: { type: s
     await db().from('lead_activities')
       .update({ author_name: ctx.agentName, author_id: ctx.agentId, author_avatar_url: ctx.agentAvatar, title: a.title })
       .eq('lead_id', leadId).eq('metadata->>messageId', a.messageId);
-    return;
+    const { data: echo } = await db().from('lead_activities').select('id').eq('lead_id', leadId).eq('metadata->>messageId', a.messageId).limit(1).maybeSingle();
+    return echo?.id;
   }
   if (error) throw new AgentError('Falha ao registrar no histórico.');
+  return row.id as string;
 }
 
 export async function moveLeadStage(ctx: AgentCtx, leadRef: string, stageId: string) {
@@ -556,15 +558,15 @@ async function postUazapi(ctx: AgentCtx, leadId: string, source: any, path: stri
 }
 
 /** Registra o envio no histórico e no lead e encerra a vez (chama o próximo da fila). */
-async function recordSend(ctx: AgentCtx, lead: any, source: any, p: { text: string; preview: string; messageId?: string; messageType?: string }) {
-  await insertActivity(ctx, lead.id, {
+async function recordSend(ctx: AgentCtx, lead: any, source: any, p: { text: string; preview: string; messageId?: string; messageType?: string; metadata?: Record<string, unknown> }) {
+  const activityId = await insertActivity(ctx, lead.id, {
     type: 'contact',
     title: 'Mensagem enviada via WhatsApp',
     text: p.text,
     status: 'sent',
     messageId: p.messageId,
     messageType: p.messageType,
-    metadata: { sentFromApp: true, instanceId: source.id, senderSourceId: source.id, senderSourceName: source.name, recipientPhone: lead.phone },
+    metadata: { sentFromApp: true, instanceId: source.id, senderSourceId: source.id, senderSourceName: source.name, recipientPhone: lead.phone, ...(p.metadata || {}) },
   });
   const now = new Date().toISOString();
   await db().from('leads').update({
@@ -573,6 +575,7 @@ async function recordSend(ctx: AgentCtx, lead: any, source: any, p: { text: stri
   }).eq('id', lead.id).eq('master_id', ctx.masterId).eq('funnel_id', ctx.funnel.id);
   // Respondeu: encerra a vez e chama o próximo da fila (sem segurar a resposta da ferramenta)
   waitUntil(finishTurn(ctx.masterId, lead.id).then(() => undefined).catch(e => console.error('[mcp] finishTurn', e)));
+  return activityId;
 }
 
 export async function sendWhatsAppText(ctx: AgentCtx, leadRef: string, text: string) {
@@ -591,24 +594,38 @@ export async function sendWhatsAppText(ctx: AgentCtx, leadRef: string, text: str
 const MEDIA_TYPES = ['image', 'video', 'audio', 'voice', 'document'] as const;
 const MEDIA_LABEL: Record<(typeof MEDIA_TYPES)[number], string> = { image: 'Imagem', video: 'Vídeo', audio: 'Áudio', voice: 'Áudio', document: 'Documento' };
 
+const asAgentError = (e: unknown) => (e instanceof MediaError ? new AgentError(e.message) : e);
+
 /**
- * Envia mídia ao lead por LINK público (https): a UAZAPI baixa o arquivo e manda. Voz (`voice`) vai como nota de voz.
- * Mesmas travas do texto; cada mídia conta no limite por hora.
+ * Envia mídia ao lead com o F5 de intermediário: o agente manda o arquivo (url https ou base64), o F5 guarda no
+ * padrão das mídias do chat (whatsapp/{número}/{AAAA-MM}), anexa na conversa e dispara pela UAZAPI com o NOSSO link.
+ * Voz (`voice`) vai como nota de voz. Mesmas travas do texto; cada mídia conta no limite por hora.
  */
-export async function sendWhatsAppMedia(ctx: AgentCtx, leadRef: string, p: { type: string; url: string; caption?: string; fileName?: string }) {
+export async function sendWhatsAppMedia(ctx: AgentCtx, leadRef: string, p: { type: string; url?: string; base64?: string; caption?: string; fileName?: string; contentType?: string }) {
   const type = String(p.type || '').toLowerCase() as (typeof MEDIA_TYPES)[number];
   if (!MEDIA_TYPES.includes(type)) throw new AgentError(`type deve ser um de: ${MEDIA_TYPES.join(', ')}.`);
-  const url = String(p.url || '').trim();
-  if (!/^https:\/\//i.test(url) || url.length > 2000) throw new AgentError('url deve ser um link https público do arquivo.');
-  const urlErr = await validateWebhookUrl(url);
-  if (urlErr) throw new AgentError(`Link não permitido: ${urlErr}`);
+  const rawUrl = String(p.url || '').trim();
+  if (!rawUrl && !p.base64) throw new AgentError('Mande o arquivo em url (link https) ou base64.');
+  if (rawUrl && (!/^https:\/\//i.test(rawUrl) || rawUrl.length > 2000)) throw new AgentError('url deve ser um link https público do arquivo.');
   const caption = String(p.caption || '').trim().slice(0, 1024);
-  const fileName = String(p.fileName || '').trim().slice(0, 120);
   const { lead, source, number } = await prepareSend(ctx, leadRef);
+
+  // Já está no nosso armazenamento (ex.: enviado por get_media_upload_link)? Usa direto; senão guarda antes de enviar.
+  let stored: StoredMedia;
+  if (rawUrl && !p.base64 && isOurStorageUrl(rawUrl)) {
+    const pub = (process.env.CLOUDFLARE_R2_PUBLIC_URL || '').replace(/\/$/, '');
+    const name = decodeURIComponent(rawUrl.split('?')[0].split('/').pop() || '').replace(/^agent_\d+_/, '');
+    stored = { url: rawUrl, r2Key: pub && rawUrl.startsWith(`${pub}/`) ? rawUrl.slice(pub.length + 1).split('?')[0] : null, mimetype: String(p.contentType || ''), fileName: name, sizeBytes: 0 };
+  } else {
+    try { stored = await storeAgentMedia(db(), source.id, { url: rawUrl || undefined, base64: p.base64, fileName: p.fileName, contentType: p.contentType }); }
+    catch (e) { throw asAgentError(e); }
+  }
+  const fileName = String(p.fileName || '').trim().slice(0, 120) || stored.fileName;
+
   const messageId = await postUazapi(ctx, lead.id, source, '/send/media', {
     number,
     type: type === 'voice' ? 'ptt' : type,
-    file: url,
+    file: stored.url,
     ...(caption && type !== 'voice' && type !== 'audio' ? { text: caption } : {}),
     ...(type === 'document' && fileName ? { docName: fileName } : {}),
     readchat: true,
@@ -618,9 +635,27 @@ export async function sendWhatsAppMedia(ctx: AgentCtx, leadRef: string, p: { typ
   });
   // mesmo formato das mídias do sistema: a tela mostra o arquivo no chat
   const storedType = type === 'voice' ? 'audio' : type;
-  const text = `[media:${url}|${storedType}]${caption ? ` ${caption}` : ''}`;
-  await recordSend(ctx, lead, source, { text, preview: caption || MEDIA_LABEL[type], messageId, messageType: type === 'voice' ? 'voice' : type });
-  return { lead_id: lead.id, sent: true, type, message_id: messageId || null, via: source.name };
+  const text = `[media:${stored.url}|${storedType}]${caption ? ` ${caption}` : ''}`;
+  const activityId = await recordSend(ctx, lead, source, {
+    text, preview: caption || MEDIA_LABEL[type], messageId, messageType: type === 'voice' ? 'voice' : type,
+    metadata: { permanentR2Url: stored.url, needsManualDownload: false, ...(stored.mimetype ? { mediaMime: stored.mimetype } : {}), ...(fileName ? { mediaFileName: fileName } : {}) },
+  });
+  // Registro de controle (medidor de uso e limpeza sazonal), igual às mídias do chat
+  try {
+    await db().from('whatsapp_media').insert({
+      master_id: ctx.masterId, venue_id: source.venue_id || null, source_id: source.id, lead_id: lead.id, activity_id: activityId || null,
+      message_id: messageId || null, kind: storedType, mimetype: stored.mimetype || null, file_name: fileName || null,
+      size_bytes: stored.sizeBytes || null, r2_key: stored.r2Key, public_url: stored.url, status: 'stored', failure_reason: null,
+    });
+  } catch { /* registro de controle nunca derruba o envio */ }
+  return { lead_id: lead.id, sent: true, type, url: stored.url, message_id: messageId || null, via: source.name };
+}
+
+/** Arquivo grande (acima de 25 MB): link de envio direto para o nosso armazenamento; depois send_whatsapp_media com o "url". */
+export async function getMediaUploadLink(ctx: AgentCtx, leadRef: string, p: { fileName?: string; contentType?: string }) {
+  const { lead, source } = await prepareSend(ctx, leadRef);
+  try { return { lead_id: lead.id, ...(await mediaUploadLink(source.id, p)), next: 'Envie o arquivo com PUT no upload_url (mesmo Content-Type). Depois chame send_whatsapp_media com este "url".' }; }
+  catch (e) { throw asAgentError(e); }
 }
 
 /** Não há o que responder agora: libera a vez para o próximo da fila. */
