@@ -2,8 +2,8 @@ import { usePhotoCrop } from '../ui/PhotoCropModal';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   User, Lock, Moon, Sun, Bell, CheckCircle2, ShieldCheck, ArrowLeft, Save, ArrowLeftRight, LifeBuoy, Mail, Loader2,
-  Pencil, Phone, Building2, KeyRound, Send, Monitor, Volume2, Clock, Music, Camera, Users, Contact as ContactIcon, Target, FileCheck2, Heart,
-  PanelLeft, PanelLeftClose, PanelLeftDashed,
+  Pencil, Phone, Building2, KeyRound, Send, Volume2, Clock, Music, Camera, Users, Contact as ContactIcon, Target, FileCheck2, Heart,
+  PanelLeft, PanelLeftDashed,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAdminState } from '../../context/AdminStateContext';
@@ -259,6 +259,23 @@ export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ on
     display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer',
   };
   const ellipsis: React.CSSProperties = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 };
+  /** Cartão de escolha de aparência: miniatura em cima, nome e explicação embaixo. */
+  const appearanceOption = (key: string, active: boolean, onSelect: () => void, icon: React.ReactNode, label: string, hint: string, preview: React.ReactNode) => (
+    <button key={key} type="button" onClick={onSelect} aria-pressed={active}
+      style={{ display: 'flex', flexDirection: 'column', textAlign: 'left', padding: 0, overflow: 'hidden', borderRadius: 14, cursor: 'pointer', fontFamily: 'inherit',
+        background: 'var(--adm-bg-card)', color: 'var(--adm-text-title)', border: '1px solid transparent', boxShadow: active ? '0 0 0 2px var(--adm-accent)' : '0 0 0 1px var(--adm-border)' }}>
+      <div style={{ height: 104, width: '100%' }}>{preview}</div>
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '12px 14px', width: '100%', boxSizing: 'border-box', borderTop: '1px solid var(--adm-border)' }}>
+        <span style={{ display: 'flex', marginTop: 2, color: active ? 'var(--adm-accent)' : 'var(--adm-text-muted)' }}>{icon}</span>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontSize: '0.88rem', fontWeight: 800 }}>{label}</div>
+          <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)', lineHeight: 1.45 }}>{hint}</div>
+        </div>
+        {active && <CheckCircle2 size={18} color="var(--adm-accent)" />}
+      </div>
+    </button>
+  );
+
   const devBadge = (
     <span style={{
       fontSize: '0.64rem', fontWeight: 800, padding: '3px 8px', borderRadius: '999px', whiteSpace: 'nowrap',
@@ -578,82 +595,45 @@ export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ on
 
           {section === 'appearance' && (
             <div style={card}>
-              {sectionHeader('Aparência', 'O tema vale para este navegador e é aplicado na hora.')}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px' }}>
+              {sectionHeader('Tema', 'Vale para este navegador e é aplicado na hora.')}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '14px' }}>
                 {([
-                  { id: 'light' as ThemeMode, label: 'Claro', hint: 'Fundo claro, ideal para o dia.', icon: <Sun size={18} />, bg: '#FFFFFF', fg: '#0F172A', sub: '#64748B' },
-                  { id: 'dark' as ThemeMode, label: 'Escuro', hint: 'Fundo escuro, cansa menos a vista.', icon: <Moon size={18} />, bg: '#0F172A', fg: '#F8FAFC', sub: '#94A3B8' },
-                ]).map(opt => {
-                  const active = theme === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setTheme(opt.id)}
-                      style={{
-                        display: 'flex', alignItems: 'center', gap: '12px', textAlign: 'left', padding: '16px', borderRadius: '14px',
-                        background: opt.bg, color: opt.fg, cursor: 'pointer', fontFamily: 'inherit',
-                        border: active ? '2px solid var(--adm-accent)' : '1px solid var(--adm-border)',
-                      }}
-                    >
-                      {opt.icon}
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontSize: '0.88rem', fontWeight: 800 }}>{opt.label}</div>
-                        <div style={{ fontSize: '0.74rem', color: opt.sub, ...ellipsis }}>{opt.hint}</div>
+                  { id: 'light' as ThemeMode, label: 'Claro', hint: 'Ideal para o dia.', icon: <Sun size={16} />, page: '#F1F5F9', panel: '#FFFFFF', line: '#CBD5E1' },
+                  { id: 'dark' as ThemeMode, label: 'Escuro', hint: 'Cansa menos a vista.', icon: <Moon size={16} />, page: '#0B1120', panel: '#1E293B', line: '#334155' },
+                ]).map(opt => appearanceOption(opt.id, theme === opt.id, () => setTheme(opt.id), opt.icon, opt.label, opt.hint, (
+                  <div style={{ height: '100%', display: 'flex', gap: 6, padding: 8, background: opt.page, boxSizing: 'border-box' }}>
+                    <div style={{ width: 34, borderRadius: 6, background: '#0B090E' }} />
+                    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <div style={{ height: 14, borderRadius: 5, background: opt.panel }} />
+                      <div style={{ flex: 1, borderRadius: 6, background: opt.panel, padding: 8, display: 'flex', flexDirection: 'column', gap: 5 }}>
+                        {[70, 90, 55].map(w => <div key={w} style={{ width: `${w}%`, height: 5, borderRadius: 3, background: opt.line }} />)}
                       </div>
-                      {active && <CheckCircle2 size={18} color="var(--adm-accent)" />}
-                    </button>
-                  );
-                })}
-                <div
-                  aria-disabled="true"
-                  style={{
-                    display: 'flex', alignItems: 'center', gap: '12px', padding: '16px', borderRadius: '14px',
-                    background: 'var(--adm-bg-input)', border: '1px dashed var(--adm-border)', cursor: 'not-allowed', opacity: 0.75,
-                  }}
-                >
-                  <Monitor size={18} />
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: '0.88rem', fontWeight: 800 }}>Seguir o sistema</div>
-                    <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)', ...ellipsis }}>Usa o tema do seu computador.</div>
+                    </div>
                   </div>
-                  {devBadge}
-                </div>
+                )))}
               </div>
             </div>
           )}
 
           {section === 'appearance' && sidebarMode && onChangeSidebarMode && (
             <div style={card}>
-              {sectionHeader('Menu lateral', 'Como o menu do portal aparece no computador. Vale para a sua conta em qualquer navegador.')}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px' }}>
+              {sectionHeader('Menu lateral', 'Como o menu aparece no computador. Fica salvo na sua conta, em qualquer navegador.')}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '14px' }}>
                 {([
-                  { id: 'expanded' as const, label: 'Aberto', hint: 'Mostra o menu completo, com nomes.', icon: <PanelLeft size={18} /> },
-                  { id: 'collapsed' as const, label: 'Recuado', hint: 'Mostra só os ícones na lateral.', icon: <PanelLeftClose size={18} /> },
-                  { id: 'smart' as const, label: 'Inteligente', hint: 'Fica escondido e abre ao encostar o mouse na borda esquerda. Em Projetos, o menu da seção fica sempre aberto.', icon: <PanelLeftDashed size={18} /> },
-                ]).map(opt => {
-                  const active = sidebarMode === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => onChangeSidebarMode(opt.id)}
-                      aria-pressed={active}
-                      style={{
-                        display: 'flex', alignItems: 'center', gap: '12px', textAlign: 'left', padding: '16px', borderRadius: '14px',
-                        background: 'var(--adm-bg-input)', color: 'var(--adm-text-title)', cursor: 'pointer', fontFamily: 'inherit',
-                        border: active ? '2px solid var(--adm-accent)' : '1px solid var(--adm-border)',
-                      }}
-                    >
-                      <span style={{ color: active ? 'var(--adm-accent)' : 'var(--adm-text-muted)', display: 'flex' }}>{opt.icon}</span>
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontSize: '0.88rem', fontWeight: 800 }}>{opt.label}</div>
-                        <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>{opt.hint}</div>
-                      </div>
-                      {active && <CheckCircle2 size={18} color="var(--adm-accent)" />}
-                    </button>
-                  );
-                })}
+                  { smart: false, label: 'Padrão', hint: 'Sempre visível. Recolha ou expanda pelo botão no próprio menu.', icon: <PanelLeft size={16} /> },
+                  { smart: true, label: 'Inteligente', hint: 'Escondido; abre ao encostar o mouse na borda esquerda. Em Projetos, o menu da seção fica sempre aberto.', icon: <PanelLeftDashed size={16} /> },
+                ]).map(opt => appearanceOption(opt.label, (sidebarMode === 'smart') === opt.smart, () => {
+                  if ((sidebarMode === 'smart') !== opt.smart) onChangeSidebarMode(opt.smart ? 'smart' : 'expanded');
+                }, opt.icon, opt.label, opt.hint, (
+                  <div style={{ height: '100%', display: 'flex', gap: 8, padding: 8, background: 'var(--adm-bg-input)', boxSizing: 'border-box' }}>
+                    {opt.smart
+                      ? <div style={{ width: 4, borderRadius: 3, background: 'var(--adm-accent)' }} />
+                      : <div style={{ width: 54, borderRadius: 6, background: '#0B090E', padding: 7, display: 'flex', flexDirection: 'column', gap: 5, boxSizing: 'border-box' }}>
+                          {[0, 1, 2, 3].map(i => <div key={i} style={{ height: 5, borderRadius: 3, background: '#475569' }} />)}
+                        </div>}
+                    <div style={{ flex: 1, borderRadius: 6, background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)' }} />
+                  </div>
+                )))}
               </div>
             </div>
           )}

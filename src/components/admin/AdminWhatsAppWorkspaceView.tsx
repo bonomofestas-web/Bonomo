@@ -1,3 +1,4 @@
+import { useAgentSnapshot } from './aiAgents/agentStore';
 import { DateField, Select , MonthYearSwitcher } from '../ui';
 import { AgentComposerStrip, AgentChip } from './aiAgents/AgentStatus';
 import { createPortal } from 'react-dom';
@@ -5751,6 +5752,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   }, [effectiveLeadActivities, selectedLead?.activities, activeRecipient?.phone, selectedRecipientPhone, selectedLead?.phone]);
 
   // Timeline Activities (Chat do WhatsApp - Exclusivamente mensagens de conversação e anotações internas)
+  const { agents: aiAgents } = useAgentSnapshot();
   const timelineActivities = useMemo(() => {
     if (!effectiveLeadActivities) return [];
 
@@ -10143,7 +10145,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         act.title?.toLowerCase().includes('celular') ||
                         act.title?.toLowerCase().includes('web'));
 
-                      const authorAvatar = isExternalWa ? undefined : isAiAgentMsg ? act.authorAvatarUrl || undefined : (act.authorAvatarUrl || currentUser?.avatarUrl);
+                      // foto atual do agente (mensagens antigas podem ter sido gravadas antes de ele ter foto)
+                      const authorAvatar = isExternalWa ? undefined : isAiAgentMsg ? aiAgents.find(a => a.id === act.authorId)?.avatarUrl || act.authorAvatarUrl || undefined : (act.authorAvatarUrl || currentUser?.avatarUrl);
                       const authorName = isExternalWa ? 'WhatsApp App / Web' : (act.authorName || currentUser?.name || 'Você');
                       const isFailedMsg = act.status === 'failed' || Boolean(act.errorMessage);
 
@@ -10183,7 +10186,10 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                             style={{
                               alignSelf: 'flex-end',
                               position: 'relative',
-                              maxWidth: '85%',
+                              // sobra espaço à esquerda para o número que disparou; acompanha a largura do chat (ficha aberta/fechada)
+                              maxWidth: 'min(85%, max(55%, calc(100% - 270px)))',
+                              minWidth: 0,
+                              overflowWrap: 'anywhere',
                               display: 'flex',
                               alignItems: 'center',
                               justifyContent: 'flex-end',
@@ -10314,7 +10320,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
                             {/* Conteúdo: Sticker Solto vs Contato Solto vs Balão Clássico */}
                             {isSticker && act.mediaUrl ? (
-                              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '4px' }}>
+                              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '4px', ...(isAiAgentMsg ? { border: '2px solid #8B5CF6', borderRadius: '12px', padding: '6px' } : {}) }}>
                                 <div
                                   style={{ cursor: 'pointer', display: 'inline-block' }}
                                   onClick={() => setActiveStickerMenuId(prev => prev === act.id ? null : act.id)}
@@ -10381,7 +10387,10 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                     : (isDarkMode ? '#005c4b' : '#d9fdd3'),
                                   border: isFailedMsg
                                     ? (isDarkMode ? '1.5px solid #EF4444' : '1.5px solid #ef4444')
-                                    : (isDarkMode ? '1px solid rgba(255, 255, 255, 0.06)' : 'none'),
+                                    : isAiAgentMsg
+                                      ? '2px solid #8B5CF6' // borda roxa: enviada por agente de IA
+                                      : (isDarkMode ? '1px solid rgba(255, 255, 255, 0.06)' : 'none'),
+                                  minWidth: 0,
                                   borderRadius: isSameAsPrev ? '12px' : '14px 14px 2px 14px',
                                   padding: '7px 11px',
                                   color: isDarkMode ? '#e9edef' : '#111b21',

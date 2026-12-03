@@ -45,10 +45,14 @@ export type Routine = {
   location: string;
   /** quantidade de subtarefas no modelo (todas as profundidades) */
   subtaskCount: number;
+  venueId: string | null;
+  /** responsáveis marcados no modelo (tarefa e subtarefas) */
+  assigneeIds: string[];
+  objectiveCount: number;
 };
 
 export const ROUTINE_COLUMNS =
-  "id, title, frequency, next_run_at, ends_at, paused, runs_count, last_run_at, last_error, list_id, source_task_id, last_task_id, template, lists:ot_lists(name, spaces:ot_spaces(name), folders:ot_folders(name))";
+  "id, title, frequency, next_run_at, ends_at, paused, runs_count, last_run_at, last_error, list_id, source_task_id, last_task_id, template, lists:ot_lists(name, spaces:ot_spaces(name, venue_id), folders:ot_folders(name))";
 
 type One<T> = T | T[] | null;
 const one = <T,>(v: One<T>): T | null => (Array.isArray(v) ? (v[0] ?? null) : v);
@@ -57,8 +61,14 @@ export function countNodes(n: RoutineNode | undefined): number {
   return (n?.children ?? []).reduce((acc, c) => acc + 1 + countNodes(c), 0);
 }
 
+const walk = (n: RoutineNode | undefined, fn: (x: RoutineNode) => void) => {
+  if (!n) return;
+  fn(n);
+  (n.children ?? []).forEach((c) => walk(c, fn));
+};
+
 export function mapRoutine(r: Record<string, unknown>): Routine {
-  const list = one(r.lists as One<{ name: string; spaces: One<{ name: string }>; folders: One<{ name: string }> }>);
+  const list = one(r.lists as One<{ name: string; spaces: One<{ name: string; venue_id: string | null }>; folders: One<{ name: string }> }>);
   const tpl = r.template as RoutineTemplate | null;
   return {
     id: String(r.id),
@@ -75,5 +85,16 @@ export function mapRoutine(r: Record<string, unknown>): Routine {
     lastTaskId: (r.last_task_id as string | null) ?? null,
     location: [one(list?.spaces ?? null)?.name, one(list?.folders ?? null)?.name, list?.name].filter(Boolean).join(" / "),
     subtaskCount: countNodes(tpl?.root),
+    venueId: one(list?.spaces ?? null)?.venue_id ?? null,
+    assigneeIds: (() => {
+      const ids = new Set<string>();
+      walk(tpl?.root, (n) => (n.assignees ?? []).forEach((a) => ids.add(a)));
+      return [...ids];
+    })(),
+    objectiveCount: (() => {
+      let total = 0;
+      walk(tpl?.root, (n) => (total += n.objectives?.length ?? 0));
+      return total;
+    })(),
   };
 }

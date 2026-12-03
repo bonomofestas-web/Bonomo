@@ -124,7 +124,6 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     leads,
     clients,
     venues,
-    collaborators,
     funnels,
     getFeatureStatus,
     featureDescriptions,
@@ -342,26 +341,29 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   // Carrega preferência de sidebar do banco UMA vez por usuário (antes reaplicava a cada atualização da equipe
   // e desfazia o clique do usuário quando a lista de colaboradores mudava)
   const sidebarPrefLoadedForRef = useRef<string | null>(null);
+  const sidebarTouchedRef = useRef(false);
   useEffect(() => {
-    if (!currentUser?.id || sidebarPrefLoadedForRef.current === currentUser.id) return;
-    const currentCollab = collaborators.find(c => c.id === currentUser.id);
-    if (currentCollab?.permissions && currentCollab.permissions.length > 0) {
-      sidebarPrefLoadedForRef.current = currentUser.id;
-      const dbMode: SidebarMode = currentCollab.permissions.includes('ui:sidebar_smart')
-        ? 'smart'
-        : currentCollab.permissions.includes('ui:sidebar_collapsed') ? 'collapsed' : 'expanded';
+    if (!isSupabaseConfigured || !currentUser?.id || sidebarPrefLoadedForRef.current === currentUser.id) return;
+    sidebarPrefLoadedForRef.current = currentUser.id;
+    // direto do banco: a lista de equipe em memória pode vir do cache e estar desatualizada
+    void supabase.from('collaborators').select('permissions').eq('id', currentUser.id).maybeSingle().then(({ data }) => {
+      const perms: string[] = Array.isArray(data?.permissions) ? data.permissions : [];
+      if (perms.length === 0 || sidebarTouchedRef.current) return;
+      const dbMode: SidebarMode = perms.includes('ui:sidebar_smart') ? 'smart' : perms.includes('ui:sidebar_collapsed') ? 'collapsed' : 'expanded';
       setSidebarMode(dbMode === 'expanded' && !hasManualSidebarPref && isNarrowScreenAtLoad ? 'collapsed' : dbMode);
       try {
         localStorage.setItem('bonomo_admin_sidebar_mode', dbMode);
         localStorage.setItem('bonomo_admin_sidebar_collapsed', String(dbMode === 'collapsed'));
+        window.dispatchEvent(new CustomEvent('f5:sidebar-mode', { detail: dbMode }));
       } catch { }
-    }
-  }, [currentUser?.id, collaborators]);
+    });
+  }, [currentUser?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Troca de modo: só estado local na hora (rápido). A preferência vai para o banco depois,
   // sem atualizar o estado global (antes isso redesenhava o app inteiro no meio da troca e gerava aviso para gerentes).
   const sidebarPersistTimerRef = useRef<number | null>(null);
   const changeSidebarMode = (next: SidebarMode) => {
+    sidebarTouchedRef.current = true;
     setSidebarMode(next);
     setIsSmartSidebarOpen(false);
     try {
@@ -371,16 +373,19 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       window.dispatchEvent(new CustomEvent('f5:sidebar-mode', { detail: next }));
     } catch { }
     if (sidebarPersistTimerRef.current !== null) window.clearTimeout(sidebarPersistTimerRef.current);
-    sidebarPersistTimerRef.current = window.setTimeout(() => {
+    sidebarPersistTimerRef.current = window.setTimeout(async () => {
       sidebarPersistTimerRef.current = null;
       if (!isSupabaseConfigured || !currentUser?.id) return;
-      const currentCollab = collaborators.find(c => c.id === currentUser.id);
-      const perms = (Array.isArray(currentCollab?.permissions) ? [...currentCollab.permissions] : [])
+      // (a consulta do Supabase só roda com await: antes ela era montada e nunca enviada)
+      const { data, error: readError } = await supabase.from('collaborators').select('permissions').eq('id', currentUser.id).maybeSingle();
+      if (readError || !data) return;
+      const perms = (Array.isArray(data.permissions) ? data.permissions as string[] : [])
         .filter(p => p !== 'ui:sidebar_collapsed' && p !== 'ui:sidebar_smart');
       if (next === 'collapsed') perms.push('ui:sidebar_collapsed');
       if (next === 'smart') perms.push('ui:sidebar_smart');
-      void supabase.from('collaborators').update({ permissions: perms }).eq('id', currentUser.id);
-    }, 900);
+      const { data: saved, error } = await supabase.from('collaborators').update({ permissions: perms }).eq('id', currentUser.id).select('id');
+      if (error || !saved?.length) console.error('[menu] preferência não foi salva', error?.message || 'sem permissão');
+    }, 500);
   };
   const toggleSidebarCollapse = () => changeSidebarMode(isSidebarCollapsed ? 'expanded' : 'collapsed');
 
