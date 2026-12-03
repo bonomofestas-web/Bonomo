@@ -1482,6 +1482,7 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
           />
         ) : (
           <TeamDirectory
+            key={sectors.map(s => s.id).join()} // nova ordem de setores redesenha a equipe
             collaborators={collaborators}
             data={teamData}
             actions={teamActions}

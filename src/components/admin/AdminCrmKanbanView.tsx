@@ -1,3 +1,4 @@
+import { canActOnAnyLead } from '../../utils/accessPermissions';
 import { isRealReferralLead } from '../../utils/leadUtils';
 import { useFunnelViews, applyFunnelView } from './funnelViews/useFunnelViews';
 import { AgentCardBanner, AgentBulkActions, AgentFunnelFilter, BOT_COLOR, BOT_TINT, type AgentFilterValue } from './aiAgents/AgentStatus';
@@ -930,6 +931,11 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
   const handleBulkAssignCollab = (collabId: string) => {
     const targetCollab = collaborators.find(c => c.id === collabId);
     if (!targetCollab) return;
+    // distribuir leads em lote é do gerente do setor
+    if (!canActOnAnyLead((viewingAsCollaborator || currentUser) as any, 'comercial')) {
+      toast.warning('Só o gerente do setor pode distribuir leads para outras pessoas.');
+      return;
+    }
     selectedLeadIds.forEach(id => {
       updateLeadData(id, {
         sdrId: targetCollab.id,
@@ -1234,9 +1240,11 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
   const isReadOnlyForPosVenda = (currentUser?.role === 'pos_venda' && !isPostSaleFunnel) || isSectorViewOnly;
 
   const isLeadSpectator = (l: Lead) => {
-    if (isManagerOrMaster) return false;
+    const viewer = (effectiveUser || currentUser) as any;
     if (isReadOnlyForPosVenda) return true;
-    return !isCollaboratorAssignedToLead(l, effectiveUser || currentUser);
+    if (canActOnAnyLead(viewer, isPostSaleFunnel ? 'pos_venda' : 'comercial')) return false;
+    const hasAssignee = Boolean(l.sdrId || l.closerId || l.sdrName?.trim() || l.closerName?.trim() || l.assignedTo?.trim());
+    return hasAssignee && !isCollaboratorAssignedToLead(l, viewer);
   };
 
   const collabIdSet = useMemo(() => new Set((collaborators || []).map(c => c.id)), [collaborators]);

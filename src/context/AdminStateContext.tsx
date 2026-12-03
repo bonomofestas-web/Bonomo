@@ -1,4 +1,4 @@
-import { sectorAccess, SECTOR_LABELS, type AccessSector, type SectorAccessLevel } from '../utils/accessPermissions';
+import { sectorAccess, SECTOR_LABELS, type AccessSector, type SectorAccessLevel, canActOnAnyLead } from '../utils/accessPermissions';
 import { toast } from 'sonner';
 import { planSignalEntry } from '../utils/paymentPlan';
 import { canSeeTask } from '../utils/taskSector';
@@ -2881,6 +2881,19 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     return false;
   };
   const canWriteLead = (leadId: string, silent = false): boolean => canWriteSector(leadSectorOf(leadId), silent);
+  /**
+   * Responsáveis (SDR/Closer): só Diretoria, gerência e gerente do setor trocam livremente. Os demais podem
+   * apenas assumir uma posição vazia para si ou sair da própria; nunca colocar um colega.
+   */
+  const canAssignLead = (leadId: string, slot: 'sdrId' | 'closerId', targetId: string | null): boolean => {
+    const me = effectiveUser as any;
+    if (canActOnAnyLead(me, leadSectorOf(leadId))) return true;
+    const lead: any = leadsRef.current.find(x => x.id === leadId) || clientsRef.current.find((x: any) => x.id === leadId);
+    const current = lead?.[slot] || null;
+    const ok = targetId ? targetId === me?.id && (!current || current === me?.id) : current === me?.id;
+    if (!ok) toast.warning('Só o gerente do setor pode trocar o responsável de outra pessoa.');
+    return ok;
+  };
 
   // Proteção / Autocorreção: se houver resquício de impersonação antiga no localStorage, limpa e restaura
   const [impersonatingMaster, setImpersonatingMaster] = useState<AdminUser | null>(() => {
@@ -10370,7 +10383,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   // ── SDR / Closer Dual Responsibility ────────────────────────────────────────
 
   const assignLeadSdr = (leadId: string, sdrId: string) => {
-    if (!canWriteLead(leadId)) return;
+    if (!canWriteLead(leadId) || !canAssignLead(leadId, 'sdrId', sdrId)) return;
     const sdr = collaborators.find(c => c.id === sdrId);
     if (!sdr) return;
 
@@ -10439,7 +10452,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   const assignLeadCloser = (leadId: string, closerId: string) => {
-    if (!canWriteLead(leadId)) return;
+    if (!canWriteLead(leadId) || !canAssignLead(leadId, 'closerId', closerId)) return;
     const closer = collaborators.find(c => c.id === closerId);
     if (!closer) return;
 
@@ -10506,7 +10519,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   const removeLeadCloser = (leadId: string) => {
-    if (!canWriteLead(leadId)) return;
+    if (!canWriteLead(leadId) || !canAssignLead(leadId, 'closerId', null)) return;
     const author = currentUser?.name || 'Administrador';
     const authorId = currentUser?.id;
     const authorAvatar = currentUser?.avatarUrl;
@@ -10555,7 +10568,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   const removeLeadSdr = (leadId: string) => {
-    if (!canWriteLead(leadId)) return;
+    if (!canWriteLead(leadId) || !canAssignLead(leadId, 'sdrId', null)) return;
     const author = currentUser?.name || 'Administrador';
     const authorId = currentUser?.id;
     const authorAvatar = currentUser?.avatarUrl;

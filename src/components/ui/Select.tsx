@@ -150,7 +150,10 @@ export const Select: React.FC<SelectProps> = ({
         style={{
           display: 'inline-flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', textAlign: 'left',
           height: '36px', padding: '0 10px', borderRadius: '8px', fontSize: '0.8rem', cursor: disabled ? 'not-allowed' : 'pointer',
-          opacity: disabled ? 0.6 : 1, minWidth: 0, ...style,
+          opacity: disabled ? 0.6 : 1, minWidth: 0,
+          // sem classe própria: cores do tema (nunca o cinza padrão do navegador)
+          ...(className ? {} : { background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)', color: 'var(--adm-text-title)' }),
+          ...style,
         }}
       >
         <span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: selected && selected.value !== '' ? 'inherit' : selected ? 'var(--adm-text-muted)' : 'var(--adm-text-muted)' }}>

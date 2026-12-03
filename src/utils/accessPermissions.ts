@@ -70,7 +70,8 @@ export const isUserDirector = (user?: Partial<Collaborator> | null): boolean => 
   if (user.sectors && user.sectors.includes('diretoria')) return true;
   const title = ((user as any).roleTitle || '').toLowerCase();
   if (title.includes('direto')) return true;
-  return hasJobRole(user as any, 'diretoria:diretor') || hasJobRole(user as any, 'diretoria:master') || hasJobRole(user as any, HEAD_GROWTH_ROLE);
+  // QUALQUER cargo do setor Diretoria (inclusive os criados à mão) tem o poder de diretor; e o Head de Growth
+  return Boolean((user as any).jobRoles?.some((r: string) => r.startsWith('diretoria:'))) || hasJobRole(user as any, HEAD_GROWTH_ROLE);
 };
 
 /**
@@ -185,7 +186,9 @@ export const canSeeApprovedContracts = canViewContractDocument;
 
 /** Setores do colaborador, normalizados (marketing_tecnologia conta como marketing). */
 const normalizedSectors = (user?: Partial<Collaborator> | null): string[] => {
-  const list = [...(user?.sectors || []), ...(user?.department ? [user.department] : [])];
+  // ter um cargo (fixo ou criado à mão) dentro de um setor dá o acesso do setor
+  const fromJobs = (((user as any)?.jobRoles || []) as string[]).map(r => r.split(':')[0]).map(s => (s === 'gerencia' || s === 'diretoria' ? '' : s)).filter(Boolean);
+  const list = [...(user?.sectors || []), ...(user?.department ? [user.department] : []), ...fromJobs];
   return Array.from(new Set(list.map(s => (s === 'marketing_tecnologia' ? 'marketing' : s))));
 };
 
@@ -251,7 +254,8 @@ export const sectorAccess = (user: Partial<Collaborator> | null | undefined, sec
   const jobs = ((user as any).jobRoles || []) as string[];
   // Financeiro é setor fechado: gerência não entra por ser gerência (só com o setor/papel Financeiro)
   if (sector === 'financeiro') return canAccessFinance(user) ? (jobs.some(j => jobSector(j) === 'financeiro') || role === 'financeiro' || jobs.length === 0 ? 'act' : 'view') : 'none';
-  if (role === 'admin' || role === 'gerencia' || jobs.some(j => jobSector(j) === 'gerencia')) return 'act';
+  // cargo de gerência interage em tudo; papel admin/gerência só vale sozinho em cadastro antigo (sem nenhum cargo)
+  if (jobs.some(j => jobSector(j) === 'gerencia') || ((role === 'admin' || role === 'gerencia') && jobs.length === 0)) return 'act';
   if (!accessSectorsOf(user).includes(sector)) return 'none';
   if (jobs.some(j => jobSector(j) === sector)) return 'act';
   if (jobs.length === 0) {
@@ -259,6 +263,17 @@ export const sectorAccess = (user: Partial<Collaborator> | null | undefined, sec
     if (roleSector === sector) return 'act';
   }
   return 'view';
+};
+
+/** Pode agir em lead de QUALQUER pessoa: Diretoria/Master, gerência ou gerente do setor. Os demais só nos próprios e nos em aberto. */
+export const canActOnAnyLead = (user: Partial<Collaborator> | null | undefined, sector: AccessSector): boolean => {
+  if (!user) return false;
+  if (isUserDirector(user) || (user as { isDev?: boolean }).isDev) return true;
+  if (sectorAccess(user, sector) !== 'act') return false;
+  const role = (user.role || '').toLowerCase();
+  const jobs = ((user as any).jobRoles || []) as string[];
+  if (jobs.length === 0) return role === 'admin' || role === 'gerencia';
+  return jobs.some(j => jobSector(j) === 'gerencia') || jobs.includes(`${sector}:gerente`);
 };
 
 export const SECTOR_LABELS: Record<AccessSector, string> = {

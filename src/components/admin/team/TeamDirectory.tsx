@@ -1,3 +1,4 @@
+import { sectorHierarchy } from '../../../utils/collaboratorAssets';
 import React, { useMemo, useState } from 'react';
 import {
   ArrowRightLeft, Briefcase, CalendarClock, Eye, KeyRound, LayoutGrid, List, Pencil, Power, Search, Send, Target, Trash2, Users,
@@ -7,7 +8,7 @@ import { isManagerKind, primarySectorOf, summarizeAssetsTotal, type CollabSector
 import { DropdownMenu, Select, type DropdownMenuItem } from '../../ui';
 import { SafeAvatar } from '../SafeAvatar';
 import {
-  AssetChips, RoleChip, SECTOR_META, SECTOR_ORDER, SectorChip, StatusChip, VenueLogos, getVenueDisplay, kindRank,
+  AssetChips, RoleChip, SECTOR_META, SectorChip, StatusChip, VenueLogos, getVenueDisplay, kindRank,
   type PresenceView, type TeamActions, type TeamDataBundle,
 } from './teamShared';
 
@@ -76,7 +77,7 @@ export const TeamDirectory: React.FC<Props> = ({ collaborators, data, actions, p
       const s = primarySectorOf(c);
       bySector.set(s, [...(bySector.get(s) || []), c]);
     });
-    const sectors = SECTOR_ORDER.filter(s => bySector.has(s)).map(s => ({
+    const sectors = sectorHierarchy.filter(s => bySector.has(s)).map(s => ({
       sector: s,
       people: (bySector.get(s) as Collaborator[]).sort((a, b) => data.rankOf(a) - data.rankOf(b) || kindRank(kindOf(a)) - kindRank(kindOf(b)) || a.name.localeCompare(b.name, 'pt-BR')),
     }));
@@ -195,7 +196,7 @@ export const TeamDirectory: React.FC<Props> = ({ collaborators, data, actions, p
           display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '7px 14px', borderRadius: '999px', fontSize: '0.76rem', fontWeight: 800, cursor: 'pointer',
           border: `1px solid ${sector === 'all' ? 'var(--adm-accent)' : 'var(--adm-border)'}`, background: sector === 'all' ? 'var(--adm-accent)' : 'var(--adm-bg-card)', color: sector === 'all' ? '#0B111A' : 'var(--adm-text-title)',
         }}><Users size={13} /> Todos ({summary.active})</button>
-        {SECTOR_ORDER.filter(s => summary.perSector.has(s)).map(s => {
+        {sectorHierarchy.filter(s => summary.perSector.has(s)).map(s => {
           const m = SECTOR_META[s];
           const active = sector === s;
           return (

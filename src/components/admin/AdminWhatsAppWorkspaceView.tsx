@@ -1,3 +1,4 @@
+import { canActOnAnyLead } from '../../utils/accessPermissions';
 import { useAgentSnapshot } from './aiAgents/agentStore';
 import { DateField, Select , MonthYearSwitcher } from '../ui';
 import { AgentComposerStrip, AgentChip } from './aiAgents/AgentStatus';
@@ -1334,6 +1335,12 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
   const [duplicateModalLead, setDuplicateModalLead] = useState<Lead | null>(null);
 
+  const lastSortPropRef = useRef(sortBy);
+  useEffect(() => {
+    if (sortBy && sortBy !== lastSortPropRef.current) setLocalSortBy(sortBy);
+    lastSortPropRef.current = sortBy;
+  }, [sortBy]);
+
   const handleUpdateSortBy = (val: string) => {
     setLocalSortBy(val);
     try {
@@ -1444,8 +1451,10 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
   // Conversas de terceiros: so master/gerencia/admin/dev veem a aba "Todos" no modo WhatsApp.
   // Demais usuarios veem apenas leads proprios ou sem responsavel.
+  // quem tem acesso ao setor VÊ todos os leads; agir é decidido por cargo e responsabilidade
   const canSeeAllConversations = Boolean(
     isEmbeddedInFunnel ||
+    (isPostSaleFunnel ? canAccessPostSale : canAccessCommercial) ||
     currentUser?.role === 'gerencia' ||
     (currentUser as any)?.role === 'admin' ||
     (currentUser as any)?.role === 'master' ||
@@ -2044,6 +2053,11 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   const handleBulkAssignCollab = (collabId: string) => {
     const targetCollab = collaborators.find(c => c.id === collabId);
     if (!targetCollab) return;
+    // distribuir leads em lote é do gerente do setor
+    if (!canActOnAnyLead((viewingAsCollaborator || currentUser) as any, 'comercial')) {
+      toast.warning('Só o gerente do setor pode distribuir leads para outras pessoas.');
+      return;
+    }
     selectedLeadIds.forEach(id => {
       updateLeadData(id, {
         sdrId: targetCollab.id,
@@ -2116,8 +2130,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
   // Filter Active check (controls gear icon color)
   const isFilterActive = useMemo(() => {
-    return filterVenueId !== 'all' || filterStage !== 'all' || filterCollaboratorId !== 'all' || filterTemperature !== 'all';
-  }, [filterVenueId, filterStage, filterCollaboratorId, filterTemperature]);
+    return showLostLeads || filterVenueId !== 'all' || filterStage !== 'all' || filterCollaboratorId !== 'all' || filterTemperature !== 'all';
+  }, [showLostLeads, filterVenueId, filterStage, filterCollaboratorId, filterTemperature]);
 
   // Set de IDs dos colaboradores para identificação precisa de mensagens da equipe
   const collabIds = useMemo(() => new Set((collaborators || []).map(c => c.id)), [collaborators]);
@@ -2630,7 +2644,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     });
 
     return result.sort((a, b) => {
-      const effectiveSort = (isEmbeddedInFunnel && sortBy) ? sortBy : localSortBy;
+      // vale a ordenação escolhida aqui (o funil só define o ponto de partida)
+      const effectiveSort = localSortBy;
 
       if (effectiveSort === 'waiting_time') {
         const waitA = getLeadPendingWaitingTime(a, collabIds);
@@ -3926,10 +3941,15 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   })();
   const isSectorViewOnly = sectorAccessOf(selectedLeadSector) === 'view';
   const isLeadSpectator = useMemo(() => {
-    if (!selectedLead || isManagerOrMaster) return false;
-    if (isReadOnlyForPosVenda) return true;
-    return !isCollaboratorAssignedToLead(selectedLead, effectiveUser || currentUser);
-  }, [selectedLead, isManagerOrMaster, isReadOnlyForPosVenda, effectiveUser, currentUser]);
+    if (!selectedLead) return false;
+    const viewer = (viewingAsCollaborator || effectiveUser || currentUser) as any;
+    // sem cargo no setor: só visualiza, em todas as ações
+    if (isReadOnlyForPosVenda || isSectorViewOnly) return true;
+    if (canActOnAnyLead(viewer, selectedLeadSector)) return false;
+    // lead em aberto pode ser atendido; lead de colega é só visualização
+    const hasAssignee = Boolean(selectedLead.sdrId || selectedLead.closerId || selectedLead.sdrName?.trim() || selectedLead.closerName?.trim() || selectedLead.assignedTo?.trim());
+    return hasAssignee && !isCollaboratorAssignedToLead(selectedLead, viewer);
+  }, [selectedLead, isReadOnlyForPosVenda, isSectorViewOnly, selectedLeadSector, effectiveUser, currentUser, viewingAsCollaborator]);
 
   // Controle de rolagem do chat para não prender o usuário quando ele sobe para ler mensagens antigas
   const isUserScrolledUpRef = useRef<boolean>(false);
@@ -5601,6 +5621,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   };
 
   const resetFilters = () => {
+    setShowLostLeads(false);
     setFilterVenueId('all');
     setFilterStage('all');
     setFilterCollaboratorId('all');
@@ -7093,64 +7114,6 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                 )}
               </div>
 
-              {/* Filtro de Etapa + Ver leads perdidos */}
-              {!isExtrasSelection && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <Select
-                    value={filterStage}
-                    onChange={(e) => setFilterStage(e.target.value)}
-                    aria-label="Filtrar por etapa"
-                    menuMinWidth={240}
-                    style={{ flex: 1, minWidth: 0, height: '30px', fontSize: '0.74rem' }}
-                  >
-                    <option value="all">Todas as etapas</option>
-                    {activeFunnel && activeFunnel.stages && activeFunnel.stages.length > 0 ? (
-                      activeFunnel.stages
-                        .filter(st => showLostLeads || !st.isLoss)
-                        .map(st => {
-                          const count = sourceLeads.filter(l => l.funnelId === activeFunnel.id && l.stage === st.id).length;
-                          return (
-                            <option key={st.id} value={st.id}>
-                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', width: '100%' }}>
-                                <span style={{ width: 8, height: 8, borderRadius: 999, background: st.color || 'var(--adm-text-muted)', flexShrink: 0 }} />
-                                <span style={{ flex: 1 }}>{st.name}</span>
-                                <span style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)', fontWeight: 700 }}>{count}</span>
-                              </span>
-                            </option>
-                          );
-                        })
-                    ) : (
-                      <>
-                        <option value="__group_new__">Novo Lead</option>
-                        <option value="__group_progress__">Em Andamento</option>
-                        <option value="__group_won__">Ganho</option>
-                      </>
-                    )}
-                    <option value="extras">Fornecedores e Colaboradores</option>
-                  </Select>
-                  <button
-                    type="button"
-                    onClick={() => setShowLostLeads(prev => !prev)}
-                    title="Mostrar ou ocultar leads perdidos"
-                    style={{
-                      height: '30px',
-                      padding: '0 8px',
-                      borderRadius: '8px',
-                      border: showLostLeads ? '1px solid rgba(239, 68, 68, 0.45)' : '1px solid var(--adm-border)',
-                      background: showLostLeads ? 'rgba(239, 68, 68, 0.12)' : 'var(--adm-bg-input)',
-                      color: showLostLeads ? '#EF4444' : 'var(--adm-text-muted)',
-                      fontSize: '0.68rem',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      whiteSpace: 'nowrap',
-                      flexShrink: 0,
-                    }}
-                  >
-                    {showLostLeads ? 'Ocultar perdidos' : 'Ver perdidos'}
-                  </button>
-                </div>
-              )}
-
               {/* Busca compacta com Ordenar e Filtros integrados */}
               <div style={{
                 display: 'flex',
@@ -7326,6 +7289,47 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         )}
                       </div>
 
+                      {!isExtrasSelection && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  <span style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--adm-text-muted)' }}>Etapa</span>
+                  <Select
+                    value={filterStage}
+                    onChange={(e) => setFilterStage(e.target.value)}
+                    aria-label="Filtrar por etapa"
+                    menuMinWidth={240}
+                    style={{ width: '100%', height: '34px', fontSize: '0.76rem' }}
+                  >
+                    <option value="all">Todas as etapas</option>
+                    {activeFunnel && activeFunnel.stages && activeFunnel.stages.length > 0 ? (
+                      activeFunnel.stages
+                        .filter(st => showLostLeads || !st.isLoss)
+                        .map(st => {
+                          const count = sourceLeads.filter(l => l.funnelId === activeFunnel.id && l.stage === st.id).length;
+                          return (
+                            <option key={st.id} value={st.id}>
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', width: '100%' }}>
+                                <span style={{ width: 8, height: 8, borderRadius: 999, background: st.color || 'var(--adm-text-muted)', flexShrink: 0 }} />
+                                <span style={{ flex: 1 }}>{st.name}</span>
+                                <span style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)', fontWeight: 700 }}>{count}</span>
+                              </span>
+                            </option>
+                          );
+                        })
+                    ) : (
+                      <>
+                        <option value="__group_new__">Novo Lead</option>
+                        <option value="__group_progress__">Em Andamento</option>
+                        <option value="__group_won__">Ganho</option>
+                      </>
+                    )}
+                    <option value="extras">Fornecedores e Colaboradores</option>
+                  </Select>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.76rem', fontWeight: 600, color: 'var(--adm-text-title)', cursor: 'pointer' }}>
+                    <input type="checkbox" checked={showLostLeads} onChange={() => setShowLostLeads(prev => !prev)} />
+                    Mostrar leads perdidos
+                  </label>
+                </div>
+                      )}
                       {renderFilterSelects(false)}
                     </div>
                   )}
@@ -9658,6 +9662,23 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                 <div style={{ width: '30px', flexShrink: 0 }} />
                               )}
 
+                              {/* Origem do lead: anúncio (Meta) que trouxe a primeira mensagem */}
+                              {(act as any).metadata?.adReferral && (() => {
+                                const ad = (act as any).metadata.adReferral as Record<string, string>;
+                                const link = ad.sourceUrl || ad.mediaUrl;
+                                const img = ad.storedImageUrl || ad.thumbnailUrl;
+                                return (
+                                  <a href={/^https:\/\//.test(link || '') ? link : undefined} target="_blank" rel="noopener noreferrer" data-testid="ad-referral"
+                                    style={{ display: 'flex', gap: '10px', width: '260px', maxWidth: '100%', padding: '8px', borderRadius: '10px', border: '1px solid var(--adm-border)', borderLeft: '3px solid #1877F2', background: 'var(--adm-bg-card)', textDecoration: 'none', color: 'var(--adm-text-title)', alignSelf: 'flex-start' }}>
+                                    {img && <img src={img} alt="Imagem do anúncio" style={{ width: '56px', height: '72px', objectFit: 'cover', borderRadius: '6px', flexShrink: 0 }} onError={e => { e.currentTarget.style.display = 'none'; }} />}
+                                    <span style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                                      <span style={{ fontSize: '0.62rem', fontWeight: 800, color: '#1877F2', textTransform: 'uppercase' }}>Veio de um anúncio{ad.sourceApp ? ` • ${ad.sourceApp}` : ''}</span>
+                                      {ad.title && <span style={{ fontSize: '0.76rem', fontWeight: 700 }}>{ad.title}</span>}
+                                      {ad.body && <span style={{ fontSize: '0.68rem', color: 'var(--adm-text-muted)', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{ad.body}</span>}
+                                    </span>
+                                  </a>
+                                );
+                              })()}
                               {/* Conteúdo: Sticker Solto vs Contato Solto vs Balão Clássico */}
                               {isSticker && effectiveMediaUrl ? (
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', position: 'relative' }}>

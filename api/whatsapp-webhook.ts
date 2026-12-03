@@ -613,6 +613,64 @@ async function isMessagingPausedServer(): Promise<boolean> {
   return pauseCache.paused;
 }
 
+/**
+ * Dados do anúncio (Meta "clique para o WhatsApp") em qualquer lugar do pacote. Guardados na mensagem para o
+ * rastreamento futuro. Só texto e links (nunca imagem em base64 no banco).
+ */
+/** Guarda uma cópia da imagem do anúncio no nosso armazenamento (o link do Facebook/Instagram expira). */
+async function persistAdImage(ad: Record<string, string>, sourceId: string | undefined, messageId: string): Promise<string | undefined> {
+  const accountId = process.env.CLOUDFLARE_R2_ACCOUNT_ID || '';
+  const accessKeyId = process.env.CLOUDFLARE_R2_ACCESS_KEY_ID || '';
+  const secretAccessKey = process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY || '';
+  const bucket = process.env.CLOUDFLARE_R2_BUCKET_NAME || '';
+  const publicUrl = (process.env.CLOUDFLARE_R2_PUBLIC_URL || process.env.VITE_CLOUDFLARE_R2_PUBLIC_URL || '').replace(/\/$/, '');
+  const src = ad.originalImageUrl || ad.thumbnailUrl;
+  if (!src || !accountId || !accessKeyId || !secretAccessKey || !bucket || !publicUrl) return undefined;
+  try {
+    const url = new URL(src);
+    // só imagens servidas pela Meta (nunca um endereço arbitrário vindo do pacote)
+    if (url.protocol !== 'https:' || !/(\.fbcdn\.net|\.cdninstagram\.com|\.facebook\.com)$/i.test(url.hostname)) return undefined;
+    const res = await fetch(url, { signal: AbortSignal.timeout(6000) });
+    const type = String(res.headers.get('content-type') || '').split(';')[0];
+    if (!res.ok || !type.startsWith('image/')) return undefined;
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (!buf.length || buf.length > 5 * 1024 * 1024) return undefined;
+    const key = `whatsapp/${sourceId || 'default'}/ads/${messageId.replace(/[^A-Za-z0-9_-]/g, '_')}.${type.split('/')[1].replace(/[^a-z0-9]/gi, '') || 'jpg'}`;
+    const s3 = new S3Client({ region: 'auto', endpoint: `https://${accountId}.r2.cloudflarestorage.com`, credentials: { accessKeyId, secretAccessKey } });
+    await s3.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: buf, ContentType: type }));
+    return `${publicUrl}/${key}`;
+  } catch (e: any) {
+    console.warn('[Webhook][anuncio] imagem não salva:', e?.message || e);
+    return undefined;
+  }
+}
+
+function findAdReferral(node: unknown, depth = 0): Record<string, string> | null {
+  if (!node || depth > 7) return null;
+  if (typeof node === 'string') {
+    if (node.length < 2 || node[0] !== '{' || !node.includes('externalAdReply')) return null;
+    try { return findAdReferral(JSON.parse(node), depth + 1); } catch { return null; }
+  }
+  if (typeof node !== 'object') return null;
+  const o = node as Record<string, any>;
+  const ad = o.externalAdReply || o.ctwaContext;
+  if (ad && typeof ad === 'object') {
+    const out: Record<string, string> = {};
+    // a UAZAPI manda "sourceURL", "sourceID", "thumbnailURL"...: lê sem depender de maiúsculas
+    const byLower = new Map(Object.entries(ad as Record<string, unknown>).map(([k, v]) => [k.toLowerCase(), v]));
+    for (const k of ['title', 'body', 'sourceUrl', 'sourceId', 'sourceType', 'sourceApp', 'mediaType', 'mediaUrl', 'thumbnailUrl', 'originalImageUrl', 'ctwaClid', 'description']) {
+      const v = byLower.get(k.toLowerCase());
+      if ((typeof v === 'string' || typeof v === 'number') && String(v).length > 0 && String(v).length < 3000) out[k] = String(v);
+    }
+    if (Object.keys(out).length) return out;
+  }
+  for (const v of Object.values(o)) {
+    const found = findAdReferral(v, depth + 1);
+    if (found) return found;
+  }
+  return null;
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   // CORS
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -1045,6 +1103,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           else if (mediaType === 'document') text = 'Documento';
           else text = 'Arquivo de mídia';
         }
+
+        const adReferral = findAdReferral(msg);
+        if (adReferral) {
+          const stored = await persistAdImage(adReferral, String(msg.owner || payload.owner || '').replace(/\D/g, '') || undefined, String(msg.messageid || msg.id || Date.now()));
+          if (stored) adReferral.storedImageUrl = stored;
+        }
+        // mensagem de anúncio pode chegar sem texto: não descartar (é a origem do lead)
+        if (!text && adReferral) text = adReferral.body || adReferral.title || adReferral.description || 'Mensagem enviada a partir de um anúncio';
 
         if (!text && !mediaUrl && messageType !== 'reaction') continue;
 
@@ -1540,6 +1606,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               senderPhone: (matchedSource?.configuration as any)?.connectedPhone || (matchedSource?.configuration as any)?.whatsappNumber,
               senderAvatar: (matchedSource?.configuration as any)?.connectedAvatar || (matchedSource?.configuration as any)?.profilePicUrl,
               ...(isForwarded ? { isForwarded: true } : {}),
+              ...(adReferral ? { adReferral } : {}),
               ...(vcardData ? {
                 isContactCard: true,
                 contactName: vcardData.contactName,
@@ -1666,6 +1733,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
                     senderPhone: (matchedSource?.configuration as any)?.connectedPhone || (matchedSource?.configuration as any)?.whatsappNumber,
                     senderAvatar: (matchedSource?.configuration as any)?.connectedAvatar || (matchedSource?.configuration as any)?.profilePicUrl,
                     ...(isForwarded ? { isForwarded: true } : {}),
+              ...(adReferral ? { adReferral } : {}),
                     // Preserva o nome original do arquivo de documentos para renderização no frontend
                     ...(mediaType === 'document' && (msg.fileName || msg.message?.documentMessage?.fileName) ? {
                       fileName: msg.fileName || msg.message?.documentMessage?.fileName,
@@ -1921,6 +1989,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               senderPhone: (matchedSource?.configuration as any)?.connectedPhone || (matchedSource?.configuration as any)?.whatsappNumber,
               senderAvatar: (matchedSource?.configuration as any)?.connectedAvatar || (matchedSource?.configuration as any)?.profilePicUrl,
               ...(isForwarded ? { isForwarded: true } : {}),
+              ...(adReferral ? { adReferral } : {}),
               ...(vcardData ? {
                 isContactCard: true,
                 contactName: vcardData.contactName,

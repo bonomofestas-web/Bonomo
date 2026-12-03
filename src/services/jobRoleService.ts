@@ -1,3 +1,4 @@
+import { applySectorOrder } from '../utils/collaboratorAssets';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { customRoleId, slugifyRole, normalizeSector, DEFAULT_JOB_SECTORS, type CustomJobRole, type JobSector } from '../utils/jobRoles';
 
@@ -139,6 +140,7 @@ export const jobRoleService = {
     }
     // Nome gravado com a codificacao quebrada (ex.: "PÃ³S-VENDA"): setores oficiais voltam ao nome padrao
     const garbled = (n: string) => /[ÃÂ]/.test(n);
+    applySectorOrder(data.map(r => String(r.sector_id)));
     return data.map(r => ({
       id: r.id || r.sector_id,
       sector_id: r.sector_id,

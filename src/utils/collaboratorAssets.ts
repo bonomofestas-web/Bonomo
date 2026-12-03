@@ -53,8 +53,7 @@ export const collaboratorSectors = (c: Collaborator): CollabSectorKey[] => {
   } else if (c.role === 'pos_venda') found.add('pos_venda');
   else if ((c.role as string) === 'financeiro') found.add('financeiro');
   else if (found.size === 0) found.add('comercial');
-  const order: CollabSectorKey[] = ['diretoria', 'gerencia', 'comercial', 'pos_venda', 'marketing', 'financeiro'];
-  return order.filter(k => found.has(k));
+  return sectorHierarchy.filter(k => found.has(k));
 };
 
 /** Cargo explicito de marketing (ex.: gestor de trafego) sem cargo de gerencia: a pessoa e do marketing mesmo com acesso amplo. */
@@ -67,8 +66,27 @@ const hasMarketingJob = (c: Collaborator): boolean => {
 const isDirectoria = (c: Collaborator): boolean => isUserDirector(c);
 
 /** Setor principal: define em qual secao do Time a pessoa aparece. */
+/** Ordem hierárquica dos setores definida pela conta (Equipe > Cargos). O primeiro é o mais alto. */
+const DEFAULT_SECTOR_ORDER: CollabSectorKey[] = ['diretoria', 'gerencia', 'comercial', 'pos_venda', 'marketing', 'financeiro'];
+export const sectorHierarchy: CollabSectorKey[] = [...DEFAULT_SECTOR_ORDER];
+const sectorKey = (id: string) => (id === 'marketing_tecnologia' ? 'marketing' : id) as CollabSectorKey;
+
+export const applySectorOrder = (orderedIds: string[]) => {
+  const wanted = orderedIds.map(sectorKey).filter(k => DEFAULT_SECTOR_ORDER.includes(k));
+  const next = Array.from(new Set(wanted));
+  // gerência não é um setor configurável: fica logo abaixo da diretoria
+  if (!next.includes('gerencia')) next.splice(next.indexOf('diretoria') + 1, 0, 'gerencia');
+  for (const k of DEFAULT_SECTOR_ORDER) if (!next.includes(k)) next.push(k);
+  sectorHierarchy.splice(0, sectorHierarchy.length, ...next);
+};
+
 export const primarySectorOf = (c: Collaborator): CollabSectorKey => {
   const sectors = collaboratorSectors(c);
+  // com cargos em setores diferentes, manda o cargo do setor mais alto na hierarquia
+  if (c.role !== 'master') {
+    const withJob = (c.jobRoles || []).map(r => sectorKey(r.split(':')[0])).filter(k => sectorHierarchy.includes(k));
+    if (withJob.length) return [...withJob].sort((a, b) => sectorHierarchy.indexOf(a) - sectorHierarchy.indexOf(b))[0];
+  }
   if ((c.jobRoles || []).includes('marketing_tecnologia:head_growth')) return 'marketing';
   if (isDirectoria(c)) return 'diretoria';
   if (c.role !== 'master' && hasMarketingJob(c) && sectors.includes('marketing')) return 'marketing';

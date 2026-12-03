@@ -328,6 +328,8 @@ html.dark {
 
 /* Light Theme Variables (Executive Minimalist Clean) */
 .admin-theme-light {
+  /* controles nativos no tema claro (antes herdavam o "dark" da raiz e ficavam cinza-escuro) */
+  color-scheme: light;
   --adm-bg-app: #F8FAFC;
   --adm-bg-sidebar: #FFFFFF;
   --adm-bg-header: #FFFFFF;

@@ -40,7 +40,9 @@ export function getCommercialRolesInVenue(funnels: CommercialFunnel[], venueId: 
   // Cargo definido no cadastro (acesso x cargo) prevalece sobre a equipe dos funis
   const jobRoles = (c as { jobRoles?: string[] }).jobRoles || [];
   if (jobRoles.some(r => r.startsWith('comercial:'))) {
-    return { sdr: jobRoles.includes('comercial:sdr'), closer: jobRoles.includes('comercial:closer') };
+    // Gerente comercial (pode assumir qualquer posição) e cargos criados à mão valem como SDR e Closer
+    const any = jobRoles.some(r => r === 'comercial:gerente' || r.startsWith('comercial:x:'));
+    return { sdr: any || jobRoles.includes('comercial:sdr'), closer: any || jobRoles.includes('comercial:closer') };
   }
   const venueFunnels = funnels.filter(f => !f.isPostSale && (f.venueId === venueId || (f.sharedVenueIds || []).includes(venueId)));
   if (venueFunnels.length === 0) return getFunnelMemberRoles(undefined, c);
