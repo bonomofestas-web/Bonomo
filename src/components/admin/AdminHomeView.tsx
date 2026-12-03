@@ -486,7 +486,7 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
   const projectVenueIds = venueIdsWithModule('projetos');
   const canSeeProjectsRaw = Boolean(effectiveUser && canUseOpenTask(effectiveUser as any)) && projectVenueIds.length > 0;
   const canSeeProjects = canSeeProjectsRaw && presetHas('marketing');
-  const { tasks: projectTasksAll, loading: projectTasksLoading } = useMyProjectTasks(canSeeProjects, effectiveUser?.id !== currentUser?.id ? effectiveUser?.id : undefined);
+  const { tasks: projectTasksAll, loading: projectTasksLoading, reload: reloadProjectTasks } = useMyProjectTasks(canSeeProjects, effectiveUser?.id !== currentUser?.id ? effectiveUser?.id : undefined);
   const projectTasks = useMemo(() => {
     const mine = userAllowedVenueIds && userAllowedVenueIds.length > 0 ? new Set(userAllowedVenueIds) : null;
     const allowed = new Set(projectVenueIds.filter(id => !mine || mine.has(id)));
@@ -1046,6 +1046,8 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
               showVenue={projectVenueIds.length > 1}
               onOpenTask={id => (onOpenProjectTask ? onOpenProjectTask(id) : onNavigateTab('opentask'))}
               onOpenModule={() => onNavigateTab('opentask')}
+              readOnly={effectiveUser?.id !== currentUser?.id}
+              onChanged={() => void reloadProjectTasks()}
             />
           </div>
         ) : (
@@ -2107,7 +2109,7 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
       {canSeeProjectsRaw && homeWidgets.includes('projects') && !projectsOnlyHome && (
         <>
           <div className="admin-home-section-title"><span>Projetos</span></div>
-          <div style={{ height: 'min(520px, max(320px, calc(100vh - 320px)))', display: 'flex', flexDirection: 'column' }}>
+          <div style={{ height: 'max(480px, calc(100vh - 260px))', display: 'flex', flexDirection: 'column' }}>
             <AdminHomeProjectTasks
               tasks={projectTasks}
               loading={projectTasksLoading}
@@ -2116,6 +2118,8 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
               showVenue={projectVenueIds.length > 1}
               onOpenTask={id => (onOpenProjectTask ? onOpenProjectTask(id) : onNavigateTab('opentask'))}
               onOpenModule={() => onNavigateTab('opentask')}
+              readOnly={effectiveUser?.id !== currentUser?.id}
+              onChanged={() => void reloadProjectTasks()}
             />
           </div>
         </>

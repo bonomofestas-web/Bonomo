@@ -29,6 +29,35 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-03-v3-7',
+    version: 'v3.7.0',
+    date: '3 de Dezembro de 2026',
+    title: 'Projetos na tela inicial: área de trabalho em lista',
+    type: 'improvement',
+    badge: 'Melhoria',
+    summary: 'As tarefas e subtarefas atribuídas aparecem em lista, com caminho, unidade, status e prazo, e podem ser trabalhadas sem sair do Início.',
+    features: [
+      {
+        name: 'Lista no lugar do quadro',
+        description: 'Título, caminho, unidade, status e prazo em cada linha.',
+        status: 'improved',
+        kind: 'improved',
+        area: 'Início',
+        before: 'Um quadro com três colunas.',
+        after: 'Lista com abas Abertas, Atrasadas, Hoje, Futuras, Sem prazo e Concluídas, com conclusão e troca de status na própria linha.',
+      },
+      {
+        name: 'Do seu jeito',
+        description: 'Escolha o que mostrar e como agrupar.',
+        status: 'new',
+        kind: 'new',
+        area: 'Início',
+        before: 'Não havia opções.',
+        after: 'Principais, subtarefas ou ambas; agrupamento por prazo, unidade ou tarefa principal; busca. A escolha fica salva no navegador.',
+      },
+    ],
+  },
+  {
     id: 'deploy-2026-12-03-v3-6-2',
     version: 'v3.6.2',
     date: '3 de Dezembro de 2026',
