@@ -3,6 +3,8 @@ import { MessagesSquare, X } from 'lucide-react';
 import { useAdminState } from '../../../context/AdminStateContext';
 import { teamChatStore, useTeamChat } from '../../../services/teamChatStore';
 import { ConversationPane } from './ConversationPane';
+import { AgentChatPane, ChatAgentAvatar } from './AgentChatPane';
+import { agentChatStore, useAgentChat } from '../../../services/agentChatStore';
 import { TeamAvatar, conversationTitle, otherMemberOf } from './teamChatUi';
 
 const WINDOW_W = 330;
@@ -46,16 +48,27 @@ export const FloatingChatDock: React.FC<{ autoHide?: boolean }> = ({ autoHide = 
   const myId = currentUser?.id || '';
   const masterId = currentUser?.masterId || currentUser?.id || '';
 
+  const agentChat = useAgentChat();
+  useEffect(() => agentChatStore.start(masterId, myId), [masterId, myId]);
+  const agentItems = agentChat.floating
+    .map(f => ({ ...f, agent: agentChat.agents.find(a => a.id === f.id) }))
+    .filter(f => Boolean(f.agent));
+  const openAgents = agentItems.filter(f => !f.minimized);
+  const minimizedAgents = agentItems.filter(f => f.minimized);
+
   const items = chat.floating
     .map(f => ({ ...f, conv: chat.conversations.find(c => c.id === f.id) }))
     .filter((f): f is typeof f & { conv: NonNullable<typeof f.conv> } => Boolean(f.conv));
   const open = items.filter(f => !f.minimized);
   const minimized = items.filter(f => f.minimized);
 
-  if (!chat.started || items.length === 0 || narrow) return null;
+  const teamReady = chat.started && items.length > 0;
+  if ((!teamReady && agentItems.length === 0) || narrow) return null;
+  const hasBubbles = minimized.length + minimizedAgents.length > 0;
 
   const hidden = autoHide && !revealed;
-  const hiddenUnread = items.reduce((n, f) => n + (f.conv.muted ? 0 : f.conv.unreadCount), 0);
+  const hiddenUnread = items.reduce((n, f) => n + (f.conv.muted ? 0 : f.conv.unreadCount), 0)
+    + agentItems.reduce((n, f) => n + (agentChat.unread[f.id] || 0), 0);
   const slide: React.CSSProperties = {
     transition: 'transform 0.25s ease, opacity 0.25s ease',
     transform: hidden ? 'translateX(calc(100% + 120px))' : 'translateX(0)',
@@ -90,7 +103,15 @@ export const FloatingChatDock: React.FC<{ autoHide?: boolean }> = ({ autoHide = 
         </div>
       )}
 
-      <div {...hoverHandlers} style={{ position: 'fixed', right: minimized.length ? 84 : 20, bottom: 0, zIndex: 900, display: 'flex', flexDirection: 'row-reverse', alignItems: 'flex-end', gap: 12, pointerEvents: 'none', ...slide }}>
+      <div {...hoverHandlers} style={{ position: 'fixed', right: hasBubbles ? 84 : 20, bottom: 0, zIndex: 900, display: 'flex', flexDirection: 'row-reverse', alignItems: 'flex-end', gap: 12, pointerEvents: 'none', ...slide }}>
+        {openAgents.map(f => (
+          <div
+            key={f.id}
+            style={{ width: WINDOW_W + 40, height: WINDOW_H, pointerEvents: 'auto', display: 'flex', flexDirection: 'column', borderRadius: '14px 14px 0 0', overflow: 'hidden', border: '1px solid var(--adm-border)', borderBottom: 'none', boxShadow: '0 12px 40px rgba(0,0,0,0.28)', background: 'var(--adm-bg-app)' }}
+          >
+            <AgentChatPane agentId={f.id} variant="floating" onMinimize={() => agentChatStore.minimize(f.id)} onClose={() => agentChatStore.close(f.id)} />
+          </div>
+        ))}
         {[...open].reverse().map(f => (
           <div
             key={f.id}
@@ -117,8 +138,30 @@ export const FloatingChatDock: React.FC<{ autoHide?: boolean }> = ({ autoHide = 
       </div>
 
       {/* Minimizadas: bolinhas empilhadas */}
-      {minimized.length > 0 && (
+      {hasBubbles && (
         <div {...hoverHandlers} style={{ position: 'fixed', right: 20, bottom: 20, zIndex: 901, display: 'flex', flexDirection: 'column-reverse', gap: 10, ...slide }}>
+          {minimizedAgents.map(f => (
+            <div key={f.id} style={{ position: 'relative' }} onMouseEnter={() => setHoverBubble(f.id)} onMouseLeave={() => setHoverBubble(null)}>
+              <button
+                type="button"
+                title={f.agent!.name}
+                onClick={() => agentChatStore.dock(f.id)}
+                style={{ padding: 0, border: 'none', background: 'transparent', cursor: 'pointer', borderRadius: '50%', boxShadow: '0 6px 18px rgba(0,0,0,0.3)', display: 'block' }}
+              >
+                <ChatAgentAvatar agent={f.agent} size={50} />
+              </button>
+              {!!agentChat.unread[f.id] && (
+                <span style={{ position: 'absolute', top: -3, left: -3, minWidth: 18, height: 18, padding: '0 5px', borderRadius: 999, background: '#EF4444', color: '#FFF', fontSize: '0.62rem', fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', border: '2px solid var(--adm-bg-app)' }}>
+                  {agentChat.unread[f.id]}
+                </span>
+              )}
+              {hoverBubble === f.id && (
+                <button type="button" title="Tirar da lateral" onClick={() => agentChatStore.close(f.id)} style={{ position: 'absolute', top: -4, right: -4, width: 20, height: 20, borderRadius: '50%', border: '1px solid var(--adm-border)', background: 'var(--adm-bg-card)', color: 'var(--adm-text-muted)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}>
+                  <X size={12} />
+                </button>
+              )}
+            </div>
+          ))}
           {minimized.map(f => {
             const other = otherMemberOf(f.conv, myId, byId);
             const title = conversationTitle(f.conv, myId, byId);

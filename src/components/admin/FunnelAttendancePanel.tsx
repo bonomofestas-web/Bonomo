@@ -8,8 +8,8 @@ interface Props {
   funnelId: string;
   venueId: string;
   sources: { id: string; name?: string }[];
-  /** Responsáveis do funil nesta unidade (SDRs e Closers) */
-  teamIds: string[];
+  /** Quem aparece na fila de atendimento desta unidade (no modo manual, a equipe do funil) */
+  peopleIds: string[];
 }
 
 const title: React.CSSProperties = { fontSize: '0.64rem', fontWeight: 700, color: 'var(--adm-text-muted)', textTransform: 'uppercase' };
@@ -18,7 +18,7 @@ const row: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: '
 const block: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: '6px', borderTop: '1px solid var(--adm-border)', paddingTop: '8px' };
 
 /** Leads movidos, número de cada atendente e comparativo. Salva na hora (independe do botão do funil). */
-export const FunnelAttendancePanel: React.FC<Props> = ({ masterId, funnelId, venueId, sources, teamIds }) => {
+export const FunnelAttendancePanel: React.FC<Props> = ({ masterId, funnelId, venueId, sources, peopleIds }) => {
   const [people, setPeople] = useState<Awaited<ReturnType<typeof attendanceService.people>>>([]);
   const [config, setConfig] = useState<AttendanceConfig>({ wheel: [], onMove: 'keep', onMoveAgent: '' });
   const [numbers, setNumbers] = useState<Record<string, string>>({});
@@ -41,7 +41,7 @@ export const FunnelAttendancePanel: React.FC<Props> = ({ masterId, funnelId, ven
   if (!ready) return null;
 
   const agents = people.filter(p => p.is_agent && p.agent_funnel_ids?.includes(funnelId));
-  const attendants = [...people.filter(p => !p.is_agent && teamIds.includes(p.id)), ...agents];
+  const attendants = peopleIds.map(id => people.find(p => p.id === id)).filter((p): p is (typeof people)[number] => Boolean(p));
 
   const save = async (next: AttendanceConfig) => {
     const previous = config;
@@ -74,8 +74,8 @@ export const FunnelAttendancePanel: React.FC<Props> = ({ masterId, funnelId, ven
 
       <div style={block}>
         <span style={title}>Número de cada atendente</span>
-        <span style={hint}>Vem selecionado no chat quando a pessoa atende um lead deste funil.</span>
-        {attendants.length === 0 && <span style={hint}>Defina a equipe do funil para escolher os números.</span>}
+        <span style={hint}>Opcional: o número prioritário de cada pessoa da fila de atendimento. Para tirar alguém daqui, remova da fila.</span>
+        {attendants.length === 0 && <span style={hint}>Adicione pessoas à fila de atendimento para escolher os números.</span>}
         {attendants.map(p => (
           <div key={p.id} style={row}>
             <span>{p.name}{p.is_agent ? ' (agente)' : ''}</span>

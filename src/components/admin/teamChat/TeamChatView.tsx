@@ -7,6 +7,8 @@ import { canTeamChatReach, isTeamChatDirector, teamChatStore, useTeamChat, TEAM_
 import type { Collaborator } from '../../../types/admin';
 import { AdminTeamView } from '../AdminTeamView';
 import { AgentsChatView } from './AgentsChatView';
+import { AgentChatPane, ChatAgentAvatar, useCanChatWithAgents } from './AgentChatPane';
+import { useAgentChat } from '../../../services/agentChatStore';
 import { ConversationPane } from './ConversationPane';
 import { NewConversationModal } from './NewConversationModal';
 import { GroupSettingsDrawer } from './GroupSettingsDrawer';
@@ -46,8 +48,11 @@ export const TeamChatView: React.FC = () => {
   const byId = useMemo(() => new Map(collaborators.map(c => [c.id, c])), [collaborators]);
   const me = byId.get(myId);
   const isDirector = isTeamChatDirector(me || (currentUser as unknown as Collaborator));
-  // Agentes de IA: só a gestão da conta conversa com eles (o servidor e o banco conferem de novo)
-  const canUseAgents = ['master', 'admin', 'diretor', 'gerencia'].includes(String(me?.role || currentUser?.role || '')) || isDirector;
+  // Agentes de IA: só Diretoria/Master conversam (servidor e banco conferem); os demais veem os avisos recebidos
+  const canUseAgents = useCanChatWithAgents();
+  const agentChat = useAgentChat();
+  const [agentOpenId, setAgentOpenId] = useState<string | null>(null);
+  const agentRows = agentChat.agents.filter(a => (canUseAgents ? a.active && a.external : false) || agentChat.contacted.includes(a.id));
   const reachable = useMemo(
     () => collaborators
       .filter(c => c.active && !isPendingFirstAccess(c) && canTeamChatReach(me, c))
@@ -77,6 +82,7 @@ export const TeamChatView: React.FC = () => {
     const req = teamChatStore.takePendingOpen();
     if (!req) return;
     setTab('chats');
+    setAgentOpenId(null);
     if (req.conversationId) void teamChatStore.setActive(req.conversationId);
     else if (req.collaboratorId) teamChatStore.openDirect(req.collaboratorId).catch(e => setToast(e.message));
   };
@@ -127,8 +133,8 @@ export const TeamChatView: React.FC = () => {
     Notification.requestPermission().then(p => setNotifPerm(p)).catch(() => undefined);
   };
 
-  const showList = !narrow || !active;
-  const showPane = !narrow || Boolean(active);
+  const showList = !narrow || (!active && !agentOpenId);
+  const showPane = !narrow || Boolean(active || agentOpenId);
 
   const chip = (key: typeof filter, label: string) => (
     <button
@@ -225,11 +231,30 @@ export const TeamChatView: React.FC = () => {
                 {chat.error && chat.conversations.length === 0 && (
                   <div style={{ padding: '12px 10px', color: '#EF4444', fontSize: '0.76rem' }}>{chat.error}</div>
                 )}
-                {!chat.loadingInbox && list.length === 0 && peopleMatches.length === 0 && (
+                {!chat.loadingInbox && list.length === 0 && agentRows.length === 0 && peopleMatches.length === 0 && (
                   <div style={{ padding: '30px 16px', textAlign: 'center', color: 'var(--adm-text-muted)', fontSize: '0.8rem', lineHeight: 1.5 }}>
                     {query || filter !== 'all' ? 'Nada encontrado.' : 'Nenhuma conversa ainda. Comece uma em "Nova conversa" ou pela aba Pessoas.'}
                   </div>
                 )}
+                {filter !== 'groups' && agentRows
+                  .filter(a => a.name.toLowerCase().includes(query.trim().toLowerCase()) && (filter !== 'unread' || agentChat.unread[a.id]))
+                  .map(a => (
+                    <button
+                      key={a.id}
+                      type="button"
+                      onClick={() => { setAgentOpenId(a.id); void teamChatStore.setActive(null); }}
+                      style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 10, padding: '9px 8px', borderRadius: 12, cursor: 'pointer', textAlign: 'left', border: 'none', marginBottom: 2, background: a.id === agentOpenId ? 'var(--adm-accent-bg)' : 'transparent' }}
+                    >
+                      <ChatAgentAvatar agent={a} size={42} />
+                      <span style={{ flex: 1, minWidth: 0 }}>
+                        <span style={{ display: 'block', fontWeight: 700, fontSize: '0.84rem', color: 'var(--adm-text-title)' }}>{a.name}</span>
+                        <span style={{ display: 'block', fontSize: '0.7rem', color: 'var(--adm-text-muted)' }}>Agente de IA</span>
+                      </span>
+                      {!!agentChat.unread[a.id] && (
+                        <span style={{ minWidth: 18, height: 18, padding: '0 5px', borderRadius: 999, background: 'var(--adm-accent)', color: '#FFF', fontSize: '0.64rem', fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{agentChat.unread[a.id]}</span>
+                      )}
+                    </button>
+                  ))}
                 {list.map(c => {
                   const other = otherMemberOf(c, myId, byId);
                   const title = conversationTitle(c, myId, byId);
@@ -242,7 +267,7 @@ export const TeamChatView: React.FC = () => {
                     <button
                       key={c.id}
                       type="button"
-                      onClick={() => void teamChatStore.setActive(c.id)}
+                      onClick={() => { setAgentOpenId(null); void teamChatStore.setActive(c.id); }}
                       style={{
                         width: '100%', display: 'flex', alignItems: 'center', gap: 10, padding: '9px 8px', borderRadius: 12, cursor: 'pointer', textAlign: 'left',
                         border: 'none', background: isActive ? 'var(--adm-accent-bg)' : 'transparent', marginBottom: 2,
@@ -306,7 +331,9 @@ export const TeamChatView: React.FC = () => {
 
           {showPane && (
             <div style={{ flex: 1, minWidth: 0, minHeight: 0 }}>
-              {active ? (
+              {agentOpenId ? (
+                <AgentChatPane key={agentOpenId} agentId={agentOpenId} onBack={narrow ? () => setAgentOpenId(null) : undefined} />
+              ) : active ? (
                 <ConversationPane
                   key={active.id}
                   conversation={active}

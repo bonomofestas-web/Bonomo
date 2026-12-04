@@ -121,7 +121,16 @@ export const AgentResponsibleField: React.FC<{ leadId: string; funnelId?: string
     const { state, agent, funnelAgents } = useLeadAgent(leadId, funnelId);
     const { busy, run } = useAgentAction();
     const [pendingAgent, setPendingAgent] = useState('');
+    const { agents } = useAgentSnapshot();
+    const { scopedMasterId } = useAdminState();
     if (!agent) return null;
+    // agentes da mesma conta que ainda não atendem este funil: aparecem para a pessoa saber onde liberar
+    const outside = agents.filter(a => a.active && a.masterId === scopedMasterId && a.id !== agent.id && !funnelAgents.some(f => f.id === a.id));
+    const choose = (id: string) => {
+      const other = outside.find(a => a.id === id);
+      if (other) { toast.info(`${other.name} ainda não atende este funil. Inclua o funil no cadastro do agente, em Configurações, na área de Agentes.`); return; }
+      setPendingAgent(id === agent.id ? '' : id);
+    };
     const active = state?.owner === 'bot';
     const next = funnelAgents.find(a => a.id === pendingAgent);
     return (
@@ -130,10 +139,12 @@ export const AgentResponsibleField: React.FC<{ leadId: string; funnelId?: string
           <span style={labelStyle}>Agente</span>
           <div style={{ ...valueStyle, display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
             <span style={{ opacity: active ? 1 : 0.5, display: 'inline-flex' }}><AgentFace agent={agent} size={14} color={active ? BOT_COLOR : MUTED} /></span>
-            {funnelAgents.length > 1 && !readOnly ? (
-              <Select value={pendingAgent || agent.id} onChange={e => setPendingAgent(e.target.value === agent.id ? '' : e.target.value)}
+            {!readOnly ? (
+              <Select value={pendingAgent || agent.id} onChange={e => choose(e.target.value)} aria-label="Agente deste lead"
                 style={{ flex: 1, minWidth: 0, background: 'transparent', border: 'none', fontSize: '0.78rem', fontWeight: 700, opacity: active ? 1 : 0.55 }}>
+                {!funnelAgents.some(a => a.id === agent.id) && <option value={agent.id}>{agent.name}</option>}
                 {funnelAgents.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+                {outside.map(a => <option key={a.id} value={a.id}>{a.name} (não atende este funil)</option>)}
               </Select>
             ) : (
               <span style={{ flex: 1, minWidth: 0, fontWeight: 700, color: active ? BOT_COLOR : MUTED, opacity: active ? 1 : 0.7 }}>

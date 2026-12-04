@@ -16,7 +16,7 @@ import { getSendDisabledIds, canSourceServeFunnel } from '../../utils/senderReso
 import { SafeAvatar } from './SafeAvatar';
 import { FunnelAttendancePanel } from './FunnelAttendancePanel';
 import { SettingsSection } from './funnelSettings/SettingsSection';
-import { OrderedPeopleList, AiOwnerPicker, DistributionPreview, AiAgentTag, type QueuePerson } from './funnelSettings/DistributionQueue';
+import { OrderedPeopleList, DistributionPreview, AiAgentTag, type QueuePerson } from './funnelSettings/DistributionQueue';
 import { attendanceService } from '../../services/attendanceService';
 import { formatPhone } from '../../utils/phoneFormatter';
 import { 
@@ -246,6 +246,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
     distributionMode?: 'manual' | 'round_robin' | 'inherit';
     queue?: string[];
     aiOwnerIds?: string[];
+    agentOwners?: Record<string, string>;
     assignedSdrIds?: string[];
     priorityWhatsappSourceId?: string;
   }>>({});
@@ -2398,7 +2399,10 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                               const agents = funnelAgents.filter(a => !a.venueId || a.venueId === venue.id);
                               const queue = venueConfig.queue ?? venueSdrIds;
                               const owners = venueConfig.aiOwnerIds ?? [];
-                              const patch = (changes: { queue?: string[]; assignedSdrIds?: string[]; aiOwnerIds?: string[] }) =>
+                              const agentOwners = venueConfig.agentOwners ?? {};
+                              // SDRs marcadas na Equipe do funil; sem equipe definida, o comercial da unidade
+                              const ownerCandidates = humans.filter(h => teamMemberIds.length === 0 || teamMemberIds.includes(h.id));
+                              const patch = (changes: { queue?: string[]; assignedSdrIds?: string[]; agentOwners?: Record<string, string> }) =>
                                 setVenueDistributionConfig(prev => ({ ...prev, [venue.id]: { ...(prev[venue.id] || {}), ...changes } }));
                               return (
                                 <>
@@ -2409,17 +2413,15 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                                     humans={humans}
                                     agents={agents}
                                     emptyText="Ninguém na fila. Clique em Adicionar."
+                                    agentOwners={agentOwners}
+                                    ownerCandidates={ownerCandidates}
+                                    onOwnerChange={(agentId, ownerId) => patch({ agentOwners: { ...agentOwners, [agentId]: ownerId } })}
                                     onChange={next => patch({ queue: next, assignedSdrIds: next.filter(id => !funnelAgents.some(a => a.id === id)) })}
                                   />
-                                  {queue.some(id => funnelAgents.some(a => a.id === id)) && (
-                                    <AiOwnerPicker
-                                      // SDRs marcadas na Equipe do funil; sem equipe definida, o comercial da unidade
-                                      people={humans.filter(h => teamMemberIds.length === 0 || teamMemberIds.includes(h.id) || owners.includes(h.id))}
-                                      ids={owners}
-                                      onChange={next => patch({ aiOwnerIds: next })}
-                                    />
+                                  {queue.some(id => funnelAgents.some(a => a.id === id) && !agentOwners[id] && owners.length === 0) && (
+                                    <span style={{ fontSize: '0.68rem', color: '#F59E0B' }}>Agente sem SDR responsável não recebe leads: clique no círculo ao lado dele.</span>
                                   )}
-                                  <DistributionPreview queue={queue} ownerIds={owners} humans={humans} agents={agents} />
+                                  <DistributionPreview queue={queue} ownerIds={owners} agentOwners={agentOwners} humans={humans} agents={agents} />
                                 </>
                               );
                             })()}
@@ -2439,7 +2441,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                                     funnelId={activeFunnel.id}
                                     venueId={venue.id}
                                     sources={venueWhatsappSources}
-                                    teamIds={[...teamMemberIds, ...funnelCloserIds, ...assignedSdrIds, ...venueSdrIds]}
+                                    peopleIds={[...new Set(venueDistMode === 'round_robin' ? venueConfig.queue ?? venueSdrIds : [...teamMemberIds, ...funnelCloserIds])]}
                                   />
                                 </SettingsSection>
                               )}

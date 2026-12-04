@@ -2,6 +2,7 @@
  * Campanhas pela tela (chamado por mcp-admin, que já exigiu Gerência/Diretoria/Master e definiu o masterId).
  * Quem só acompanha lê direto do banco (RLS por conta) e não passa por aqui.
  */
+import { randomUUID } from 'crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { isUuid } from './mcp-scope.js';
 import { attempt, loadHooks, record, clearWebhookCache } from './agent-webhook.js';
@@ -36,14 +37,90 @@ async function details(campaign: Campaign) {
   };
 }
 
-/** Mensagem da gestão para o agente. A resposta chega depois, pela ferramenta reply_chat. */
-async function askAgent(caller: Caller, agentId: string, text: string) {
+/** Só Diretoria e Master conversam com os agentes. */
+async function assertDirector(caller: Caller) {
+  const { data } = await db().from('collaborators').select('role, is_dev, permissions').eq('id', caller.id).maybeSingle();
+  const director = !!data && (['master', 'diretor', 'diretoria'].includes(String(data.role)) || !!data.is_dev
+    || (Array.isArray(data.permissions) && data.permissions.some((p: unknown) => String(p).startsWith('jobrole:diretoria:'))));
+  if (!director) throw new CampaignError('Apenas Diretoria e Master conversam com os agentes.');
+}
+
+async function loadChatAgent(caller: Caller, agentId: string) {
   const { data: agent } = await db().from('collaborators').select('id, name, agent_funnel_ids, agent_config')
     .eq('id', agentId).eq('master_id', caller.masterId).eq('is_agent', true).maybeSingle();
   if (!agent) throw new CampaignError('Agente não encontrado nesta conta.');
   if (agent.agent_config?.mode === 'internal') throw new CampaignError('Agente Via API está em desenvolvimento.');
+  return agent;
+}
+
+type Mode = 'chat' | 'plan' | 'train';
+export interface ChatFile { url: string; name: string; mime: string; size: number }
+
+/** Só arquivos enviados pelo chat do agente desta conta. */
+function cleanFiles(raw: unknown, masterId: string): ChatFile[] {
+  if (!Array.isArray(raw)) return [];
+  const files = raw.slice(0, 10).map((f: any) => ({
+    url: String(f?.url || ''), name: String(f?.name || 'arquivo').slice(0, 200), mime: String(f?.mime || 'application/octet-stream').slice(0, 120), size: Number(f?.size) || 0,
+  }));
+  if (files.some(f => f.url.length > 800 || !/^(https?:\/\/|\/)/.test(f.url) || !f.url.includes(`agent-chat/${masterId}/`))) throw new CampaignError('Anexo inválido.');
+  return files;
+}
+
+const MODE_NOTES: Record<Mode, string> = {
+  chat: 'Voltou ao modo normal.',
+  plan: 'Modo plano ligado: o agente só planeja. Use /plano de novo para sair.',
+  train: 'Modo treino ligado: o que você ensinar (texto, áudio, arquivo ou imagem) o agente guarda na memória. Use /treino de novo para sair.',
+};
+
+const MODE_INSTRUCTIONS: Record<Mode, string> = {
+  chat: 'Para campanha: create_campaign, get_campaign_context, preview_audience e save_campaign_draft (informe "campaign" no reply_chat). Pergunte uma coisa por vez. Você não inicia campanha: quem inicia é a pessoa, no botão do cartão.',
+  plan: 'MODO PLANO: a pessoa traz uma ideia ou pede sugestão. Monte o plano com base no que você realmente consegue executar com as suas ferramentas e permissões (confira whoami e get_knowledge): passos, o que fica com você, o que precisa de uma pessoa, limites e riscos, e orientação para quem vai gerenciar (ex.: uma campanha). Pergunte o que faltar. Não execute, não envie nada, não crie nem altere campanha, lead ou tarefa.',
+  train: 'MODO TREINO: tudo o que for conversado aqui deve ser absorvido. Leia o texto e abra os anexos (attachments: ouça áudios, leia arquivos e imagens). Guarde TODA informação, regra, correção ou preferência com save_knowledge (informe "session"), escrevendo por extenso e sem resumir detalhes como valores, prazos e exceções, não só o link. Antes, confira get_knowledge e atualize o registro que já existir. Diga em poucas linhas o que guardou, avise o que não conseguiu ler e pergunte o que ficou em dúvida. Não execute nada.',
+};
+
+/** Uma pessoa por agente: pega (ou renova) a vez; se outra está usando, recusa com o nome dela. */
+async function claimSession(caller: Caller, agentId: string) {
+  const { data, error } = await db().rpc('f5_agent_chat_claim', { p_master: caller.masterId, p_agent: agentId, p_user: caller.id, p_name: caller.name });
+  const session = (Array.isArray(data) ? data[0] : data) as { user_id: string; user_name: string; session_id: string; mode: Mode } | null;
+  if (error || !session) throw new CampaignError('Não foi possível abrir a conversa.');
+  if (session.user_id !== caller.id) throw new CampaignError(`O agente está conversando com ${session.user_name}. Aguarde essa conversa terminar.`);
+  return session;
+}
+
+/**
+ * Mensagem da Diretoria para o agente, na conversa individual de quem escreve. A resposta chega depois, pela ferramenta reply_chat.
+ * Comandos: /clear apaga a conversa; /plano e /treino ligam ou desligam o modo ("/treino texto" liga e já envia).
+ */
+async function askAgent(caller: Caller, agentId: string, input: string, files: ChatFile[]) {
+  const agent = await loadChatAgent(caller, agentId);
+  const session = await claimSession(caller, agentId);
+  const mine = { master_id: caller.masterId, agent_id: agentId, thread_user_id: caller.id };
+  const patchSession = (patch: Record<string, unknown>) =>
+    db().from('agent_chat_sessions').update(patch).eq('agent_id', agentId).eq('master_id', caller.masterId);
+  const note = (text: string) => db().from('agent_chat_messages').insert({ ...mine, author: 'system', text, session_id: session.session_id });
+
+  let text = input;
+  let mode = session.mode;
+  if (/^\/clear$/i.test(text)) {
+    await db().from('agent_chat_messages').delete().match(mine).eq('kind', 'chat');
+    await patchSession({ session_id: randomUUID(), mode: 'chat' });
+    return;
+  }
+  const command = /^\/(plano|treino)(\s+[\s\S]*)?$/i.exec(text);
+  if (command) {
+    const wanted: Mode = command[1].toLowerCase() === 'plano' ? 'plan' : 'train';
+    text = (command[2] || '').trim();
+    const leave = /^(sair|desligar)$/i.test(text) || (!text && !files.length && mode === wanted);
+    mode = leave ? 'chat' : wanted;
+    if (mode !== session.mode) {
+      await patchSession({ mode });
+      await note(MODE_NOTES[mode]);
+    }
+    if (leave || (!text && !files.length)) return;
+  }
+
   const { data: msg, error } = await db().from('agent_chat_messages')
-    .insert({ master_id: caller.masterId, agent_id: agentId, author: 'user', author_id: caller.id, author_name: caller.name, text }).select('id').single();
+    .insert({ ...mine, author: 'user', author_id: caller.id, author_name: caller.name, text, attachments: files, session_id: session.session_id }).select('id').single();
   if (error || !msg) throw new CampaignError('Falha ao enviar a mensagem.');
 
   clearWebhookCache(caller.masterId);
@@ -55,30 +132,46 @@ async function askAgent(caller: Caller, agentId: string, text: string) {
       db().from('commercial_funnels').select('id, name, is_post_sale').eq('master_id', caller.masterId).in('id', agent.agent_funnel_ids || []),
       db().from('followup_campaigns').select('id, name, status, funnel_id').eq('master_id', caller.masterId).eq('agent_id', agentId)
         .in('status', ['draft', 'running', 'paused']).order('created_at', { ascending: false }).limit(20),
-      db().from('agent_chat_messages').select('author, author_name, text, campaign_id, created_at')
-        .eq('master_id', caller.masterId).eq('agent_id', agentId).neq('id', msg.id).order('created_at', { ascending: false }).limit(20),
+      db().from('agent_chat_messages').select('author, author_name, text, attachments, campaign_id, created_at')
+        .match(mine).neq('id', msg.id).order('created_at', { ascending: false }).limit(20),
     ]);
     const res = await attempt(hook, 'agent.chat', {
       agent: { id: agentId, name: hook.agentName },
-      message: { id: msg.id, text, from: caller.name },
+      session: session.session_id,
+      mode,
+      message: { id: msg.id, text, attachments: files, from: caller.name, from_id: caller.id },
       funnels: (funnels || []).map((f: any) => ({ id: f.id, name: f.name, area: f.is_post_sale ? 'pos_venda' : 'comercial' })),
       campaigns: campaigns || [],
       history: (history || []).reverse(),
-      instructions: 'Quem escreve é a gestão, não um cliente. Responda com reply_chat. Para campanha: create_campaign, get_campaign_context, preview_audience e save_campaign_draft (informe "campaign" no reply_chat). Pergunte uma coisa por vez. Você não inicia campanha: quem inicia é a pessoa, no botão do cartão.',
+      instructions: 'Quem escreve é a Diretoria, não um cliente. Responda com reply_chat informando "session". Não exponha raciocínio interno nem registros técnicos. '
+        + MODE_INSTRUCTIONS[mode],
     });
     await record(hook, res);
     if (!res.ok) failure = `Não consegui falar com o agente (${res.error || 'sem resposta'}).`;
   }
-  if (failure) await db().from('agent_chat_messages').insert({ master_id: caller.masterId, agent_id: agentId, author: 'system', text: failure });
+  if (failure) await note(failure);
 }
 
 export async function campaignOp(op: string, body: any, caller: Caller): Promise<{ status: number; body: unknown }> {
   const ok = (data: unknown = { ok: true }) => ({ status: 200, body: data });
   try {
+    if (op === 'agent_chat_close') {
+      if (!isUuid(body.agentId)) throw new CampaignError('Agente inválido.');
+      await db().from('agent_chat_sessions').delete().eq('agent_id', body.agentId).eq('master_id', caller.masterId).eq('user_id', caller.id);
+      return ok();
+    }
+    if (op === 'agent_chat_forget') {
+      await assertDirector(caller);
+      if (!isUuid(body.knowledgeId)) throw new CampaignError('Registro inválido.');
+      await db().from('agent_knowledge').delete().eq('id', body.knowledgeId).eq('master_id', caller.masterId);
+      return ok();
+    }
     if (op === 'agent_chat_send') {
+      await assertDirector(caller);
       const text = String(body.text || '').trim().slice(0, 4000);
-      if (!isUuid(body.agentId) || !text) throw new CampaignError('Escreva a mensagem.');
-      await askAgent(caller, body.agentId, text);
+      const files = cleanFiles(body.attachments, caller.masterId);
+      if (!isUuid(body.agentId) || (!text && !files.length)) throw new CampaignError('Escreva a mensagem.');
+      await askAgent(caller, body.agentId, text, files);
       return ok();
     }
 

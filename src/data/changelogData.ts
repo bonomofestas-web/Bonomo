@@ -29,6 +29,22 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-04-v3-11',
+    version: 'v3.11.0',
+    date: '4 de Dezembro de 2026',
+    title: 'Treine seu agente e converse com ele de qualquer tela',
+    type: 'feature',
+    badge: 'Novidade',
+    summary: 'O agente ganha modo treino com memória, chat individual nas Conversas e na lateral, e avisa a equipe quando precisa de ajuda.',
+    features: [
+      { name: 'Modo treino', description: 'A Diretoria ensina o agente por texto, áudio, arquivo ou imagem e confere o que ficou na memória.', status: 'new', kind: 'new', area: 'Equipe' },
+      { name: 'Chat com o agente', description: 'Individual, uma pessoa por vez, nas Conversas ou na lateral da tela, com modo plano e limpeza da conversa.', status: 'improved', kind: 'improved', area: 'Equipe' },
+      { name: 'Avisos do agente', description: 'O agente chama o responsável com o link do lead.', status: 'new', kind: 'new', area: 'Atendimento' },
+      { name: 'Troca de agente na ficha', description: 'O agente de cada lead pode ser trocado direto na ficha.', status: 'improved', kind: 'improved', area: 'Atendimento' },
+      { name: 'SDR por agente', description: 'Escolha na fila de atendimento quem responde por cada agente e o número de cada pessoa.', status: 'improved', kind: 'improved', area: 'Atendimento' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-04-v3-10',
     version: 'v3.10.0',
     date: '4 de Dezembro de 2026',

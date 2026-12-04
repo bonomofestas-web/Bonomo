@@ -5,7 +5,7 @@ import { bookAppointment, getAvailableSlots } from './agent-agenda.js';
 import {
   AgentError, audit, resolveAgentByKey, type AgentCtx,
   listLeads, getLead, getConversation, updateLead, moveLeadStage, addNote, listTeam, createTask, getContract, sendWhatsAppText, sendWhatsAppMedia, getMediaUploadLink, endTurn, handoffToHuman, addLeadContact,
-  getCampaignContext, previewAudience, saveCampaignDraft, replyChat, createCampaign, listCampaigns, registerOptOut,
+  getCampaignContext, previewAudience, saveCampaignDraft, replyChat, createCampaign, listCampaigns, registerOptOut, listCollaborators, notifyCollaborator, getKnowledge, saveKnowledge, forgetKnowledge,
 } from './mcp-scope.js';
 
 /**
@@ -41,6 +41,8 @@ const TOOLS: ToolDef[] = [
       funnels: ctx.funnels.map(f => ({ id: f.id, name: f.name, stages: f.stages.map(s => ({ id: s.id, name: s.name })) })),
       scopes: ctx.scopes,
       instructions: ctx.config.instructions || '',
+      memory: (await getKnowledge(ctx)).map((k: any) => ({ id: k.id, title: k.title })),
+      memory_tip: 'O que a empresa ensinou está na sua memória: antes de responder clientes ou a Diretoria sobre algo da lista, leia com get_knowledge.',
       tips: 'Se você recebe avisos por webhook e perdeu algum (serviço fora do ar), recupere chamando list_leads com unread_only=true. Antes de responder, leia a conversa com get_conversation.',
       rules: [
         'Você atende um cliente por vez: o aviso por webhook chega quando é a vez dele. Responda (send_whatsapp_text) ou, se não houver o que responder, chame finish_turn. Sem isso em 2 minutos o cliente passa para a equipe.',
@@ -181,9 +183,39 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'reply_chat',
-    description: 'Responde à gestão no chat do F5 (evento agent.chat). Português simples, uma pergunta por vez. "options" vira botões; "campaign" anexa o cartão da campanha (com o botão de iniciar).',
-    inputSchema: obj({ text: { type: 'string', maxLength: 4000 }, options: { type: 'array', items: { type: 'string' } }, campaign: campaignRef }, ['text']),
-    run: (ctx, a) => replyChat(ctx, a.text, a.options, a.campaign),
+    description: 'Responde à Diretoria no chat do F5 (evento agent.chat). Informe "session" do evento. Português simples, uma pergunta por vez; aceita **negrito**, listas e links. "options" vira botões; "campaign" anexa o cartão da campanha (com o botão de iniciar).',
+    inputSchema: obj({ text: { type: 'string', maxLength: 4000 }, options: { type: 'array', items: { type: 'string' } }, campaign: campaignRef, session: { type: 'string' } }, ['text']),
+    run: (ctx, a) => replyChat(ctx, a.text, a.options, a.campaign, a.session),
+  },
+  {
+    name: 'get_knowledge',
+    description: 'Sua memória: tudo o que a empresa ensinou a você no modo treino. "search" filtra por trecho.',
+    inputSchema: obj({ search: { type: 'string' } }),
+    run: (ctx, a) => getKnowledge(ctx, a.search),
+  },
+  {
+    name: 'save_knowledge',
+    description: 'Guarda (ou atualiza, com "id") um assunto na memória. Só funciona no modo treino. "content" deve trazer a informação por extenso (transcreva o que ouvir ou ler); "files" guarda as URLs dos anexos recebidos nesta conversa.',
+    inputSchema: obj({ id: { type: 'string' }, title: { type: 'string', maxLength: 160 }, content: { type: 'string', maxLength: 20000 }, files: { type: 'array', items: { type: 'string' } } }, ['title', 'content']),
+    run: (ctx, a) => saveKnowledge(ctx, a),
+  },
+  {
+    name: 'forget_knowledge',
+    description: 'Apaga um registro da memória, a pedido da pessoa no modo treino.',
+    inputSchema: obj({ id: { type: 'string' } }, ['id']),
+    run: (ctx, a) => forgetKnowledge(ctx, a.id),
+  },
+  {
+    name: 'list_collaborators',
+    description: 'Pessoas da empresa que você pode avisar com notify_collaborator (id, nome, papel).',
+    inputSchema: obj({}),
+    run: ctx => listCollaborators(ctx),
+  },
+  {
+    name: 'notify_collaborator',
+    description: 'Manda um aviso interno a um colaborador quando precisar de um humano (ex.: a SDR do lead marcar um agendamento). Informe "lead" para o aviso levar o link clicável do cliente. A pessoa não consegue responder: escreva completo (o que fazer, quando, contexto). Não substitui handoff_to_human quando o lead deve sair das suas mãos.',
+    inputSchema: obj({ collaborator: { type: 'string', description: 'id do colaborador' }, text: { type: 'string', maxLength: 2000 }, lead: leadRef }, ['collaborator', 'text']),
+    run: (ctx, a) => notifyCollaborator(ctx, a.collaborator, a.text, a.lead),
   },
   {
     name: 'create_campaign',

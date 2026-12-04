@@ -46,6 +46,8 @@ let keyId = '';
 
 async function cleanup() {
   await db.from('agent_chat_messages').delete().eq('agent_id', AG);
+  await db.from('agent_chat_sessions').delete().eq('agent_id', AG);
+  await db.from('agent_knowledge').delete().eq('agent_id', AG);
   if (campaignId) await db.from('followup_campaigns').delete().eq('id', campaignId);
   if (leads.length) await db.from('leads').delete().in('id', leads);
   await db.from('followup_number_pace').delete().eq('source_id', sourceId);
@@ -122,8 +124,6 @@ async function main() {
   check('rascunho recusa número de fora do funil', bad.isError, bad.text);
   const good = await tool('save_campaign_draft', { campaign: campaignId, name: 'Teste', draft: { objective: 'Retomar contato', steps: [{ wait: 0, unit: 'min', guidance: 'Pergunte pela festa' }, { wait: 20, unit: 'min', guidance: 'Reforce' }], numbers: { sourceIds: [sourceId] }, window: { days: [0, 1, 2, 3, 4, 5, 6], start: '00:00', end: '23:59' } } });
   check('agente grava o rascunho pelo chat', !good.isError && JSON.parse(good.text).audience_total === 2, good.text);
-  const reply = await tool('reply_chat', { campaign: campaignId, text: 'Qual número?', options: ['Número 1'] });
-  check('agente responde no chat', !reply.isError, reply.text);
 
   const listed = await tool('list_campaigns', {});
   check('agente lista as próprias campanhas', !listed.isError && listed.text.includes(campaignId), listed.text);
@@ -135,6 +135,47 @@ async function main() {
   check('mensagem da gestão chega ao agente por agent.chat', asked.status === 200 && events.some(e => e.type === 'agent.chat' && e.message?.text === 'Quero uma campanha'), asked);
   const stranger = await campaignOp('agent_chat_send', { agentId: AG, text: 'oi' }, { id: MASTER, name: 'x', masterId: randomUUID() });
   check('outra conta não conversa com este agente', stranger.status === 400, stranger);
+  const reply = await tool('reply_chat', { campaign: campaignId, text: 'Qual número?', options: ['Número 1'] });
+  check('agente responde no chat', !reply.isError, reply.text);
+
+  const asMaster = { id: MASTER, name: 'Teste', masterId: MASTER };
+  const { data: mate } = await db.from('collaborators').select('id').eq('master_id', MASTER).neq('id', MASTER).eq('is_agent', false).limit(1).maybeSingle();
+  if (mate) {
+    const claim = await db.rpc('f5_agent_chat_claim', { p_master: MASTER, p_agent: AG, p_user: mate.id, p_name: 'Outra' });
+    const row: any = Array.isArray(claim.data) ? claim.data[0] : claim.data;
+    check('uma pessoa por agente: a vez continua com quem está conversando', row?.user_id === MASTER, claim.error?.message || row);
+  }
+  const planned = await campaignOp('agent_chat_send', { agentId: AG, text: '/plano Vamos planejar' }, asMaster);
+  check('/plano envia em modo plano', planned.status === 200 && events.some(e => e.type === 'agent.chat' && e.mode === 'plan' && e.message?.text === 'Vamos planejar'), planned);
+  const blockedPlan = await tool('create_campaign', { funnel_id: F_A });
+  check('em modo plano o agente não cria campanha', blockedPlan.isError, blockedPlan.text);
+  await campaignOp('agent_chat_send', { agentId: AG, text: '/plano' }, asMaster);
+  if (mate) {
+    const notice = await tool('notify_collaborator', { collaborator: mate.id, text: 'Marque a visita', lead: leads[0] });
+    check('agente avisa colaborador com o lead', !notice.isError, notice.text);
+    const foreign = await tool('notify_collaborator', { collaborator: randomUUID(), text: 'x' });
+    check('agente não avisa quem é de fora da conta', foreign.isError, foreign.text);
+  }
+  const early = await tool('save_knowledge', { title: 'x', content: 'y' });
+  check('fora do treino a memória não muda', early.isError, early.text);
+  const file = { url: `https://exemplo.test/agent-chat/${MASTER}/a.pdf`, name: 'a.pdf', mime: 'application/pdf', size: 10 };
+  const taught = await campaignOp('agent_chat_send', { agentId: AG, text: '/treino Preço do pacote', attachments: [file] }, asMaster);
+  check('/treino envia texto e anexo', taught.status === 200 && events.some(e => e.mode === 'train' && e.message?.attachments?.[0]?.url === file.url), taught);
+  const alien = await campaignOp('agent_chat_send', { agentId: AG, text: 'x', attachments: [{ ...file, url: `https://exemplo.test/agent-chat/${randomUUID()}/b.pdf` }] }, asMaster);
+  check('anexo de outra conta é recusado', alien.status === 400, alien);
+  const saved = await tool('save_knowledge', { title: 'Pacote', content: 'Custa 10', files: [file.url] });
+  check('no treino o agente guarda na memória', !saved.isError, saved.text);
+  const recall = await tool('get_knowledge', {});
+  check('o agente lê a memória', !recall.isError && recall.text.includes('Custa 10') && recall.text.includes(file.url), recall.text);
+  await campaignOp('agent_chat_send', { agentId: AG, text: '/treino sair' }, asMaster);
+
+  const oldSession = events.filter(e => e.type === 'agent.chat').pop()?.session;
+  await campaignOp('agent_chat_send', { agentId: AG, text: '/clear' }, asMaster);
+  const { data: leftover } = await db.from('agent_chat_messages').select('id').eq('agent_id', AG).eq('thread_user_id', MASTER).eq('kind', 'chat');
+  check('/clear apaga a conversa de quem pediu', leftover?.length === 0, leftover);
+  const late = await tool('reply_chat', { text: 'atrasada', session: oldSession });
+  check('resposta atrasada de conversa apagada é recusada', late.isError, late.text);
+  await campaignOp('agent_chat_send', { agentId: AG, text: 'Voltei' }, asMaster);
 
   const { data: me } = await db.from('collaborators').select('email').eq('id', MASTER).single();
   const { data: link } = await db.auth.admin.generateLink({ type: 'magiclink', email: me!.email });

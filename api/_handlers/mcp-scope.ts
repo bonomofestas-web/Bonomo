@@ -146,7 +146,7 @@ export async function audit(ctx: AgentCtx, tool: string, args: unknown, status: 
 /* ───────────────────────────── Leads do funil ───────────────────────────── */
 
 const LEAD_LIST_COLS = 'id, code, name, phone, stage, temperature, unread_count, last_message_text, last_message_at, last_message_direction, event_date, is_archived';
-const LEAD_DETAIL_COLS = `${LEAD_LIST_COLS}, email, event_type, estimated_guests, desired_period, interest_service, estimated_budget, profession, notes, tags, custom_field_values, created_at, venue_id, source_id, contact_id, sdr_name, closer_name, assigned_to, event_year, decision_makers, debutante_name, debutante_birth_date, party_date, contacts, visit_commitment, tasting_commitment`;
+const LEAD_DETAIL_COLS = `${LEAD_LIST_COLS}, email, event_type, estimated_guests, desired_period, interest_service, estimated_budget, profession, notes, tags, custom_field_values, created_at, venue_id, source_id, contact_id, sdr_id, sdr_name, closer_name, assigned_to, event_year, decision_makers, debutante_name, debutante_birth_date, party_date, contacts, visit_commitment, tasting_commitment`;
 
 /** Lead do funil do agente (por UUID ou código LEAD-...). Fora do funil = erro "não encontrado". */
 export async function loadLead(ctx: AgentCtx, leadRef: string, cols = 'id'): Promise<any> {
@@ -759,6 +759,7 @@ export const previewAudience = (ctx: AgentCtx, campaignId: string, filters: unkn
 });
 
 export const saveCampaignDraft = (ctx: AgentCtx, campaignId: string, draft: unknown, name?: string) => campaignSafe(async () => {
+  await assertNotPlanning(ctx);
   const campaign = await ownCampaign(ctx, campaignId);
   // quem restringe o público a leads escolhidos na tela é a pessoa; o agente só pode retirar
   const patch: any = draft && typeof draft === 'object' ? { ...(draft as any) } : {};
@@ -768,21 +769,129 @@ export const saveCampaignDraft = (ctx: AgentCtx, campaignId: string, draft: unkn
   return { saved: true, draft: config, audience_total: out.eligible.length, missing: missingToStart(config), next: 'Quem inicia é a pessoa, pelo botão "Iniciar campanha" na tela.' };
 });
 
-/** Resposta à gestão no chat do agente. `campaign` anexa o cartão da campanha à mensagem. */
-export async function replyChat(ctx: AgentCtx, text: string, options?: unknown, campaignId?: string) {
+/** Conversa em que a resposta entra: a da sessão informada; sem ela, a de quem está com a vez ou falou por último. */
+async function chatThread(ctx: AgentCtx, session?: string): Promise<{ userId: string; sessionId: string | null }> {
+  const base = () => db().from('agent_chat_messages').select('thread_user_id, session_id').eq('master_id', ctx.masterId).eq('agent_id', ctx.agentId)
+    .eq('author', 'user').order('created_at', { ascending: false }).limit(1);
+  if (session) {
+    if (!isUuid(session)) throw new AgentError('Sessão inválida.');
+    const { data } = await base().eq('session_id', session);
+    if (!data?.[0]?.thread_user_id) throw new AgentError('Essa conversa foi encerrada ou apagada. Não responda a ela.');
+    return { userId: data[0].thread_user_id, sessionId: session };
+  }
+  const { data: live } = await db().from('agent_chat_sessions').select('user_id, session_id').eq('master_id', ctx.masterId).eq('agent_id', ctx.agentId).maybeSingle();
+  if (live) return { userId: live.user_id, sessionId: live.session_id };
+  const { data } = await base();
+  if (!data?.[0]?.thread_user_id) throw new AgentError('Não há conversa aberta. Para avisar alguém use notify_collaborator.');
+  return { userId: data[0].thread_user_id, sessionId: data[0].session_id };
+}
+
+async function assertNotPlanning(ctx: AgentCtx) {
+  const { data } = await db().from('agent_chat_sessions').select('mode, last_activity_at').eq('master_id', ctx.masterId).eq('agent_id', ctx.agentId).maybeSingle();
+  if (data && data.mode !== 'chat' && Date.now() - new Date(data.last_activity_at).getTime() < 10 * 60_000) {
+    throw new AgentError('Conversa em modo plano ou treino: não execute. A pessoa precisa sair do modo antes.');
+  }
+}
+
+/** Resposta à Diretoria no chat do agente. `campaign` anexa o cartão da campanha à mensagem. */
+export async function replyChat(ctx: AgentCtx, text: string, options?: unknown, campaignId?: string, session?: string) {
   const body = String(text || '').trim().slice(0, 4000);
   if (!body) throw new AgentError('Mensagem vazia.');
   const campaign = campaignId ? await ownCampaign(ctx, campaignId) : null;
   const chips = Array.isArray(options) ? options.map(o => String(o ?? '').trim().slice(0, 80)).filter(Boolean).slice(0, 12) : [];
+  const thread = await chatThread(ctx, session);
   const { error } = await db().from('agent_chat_messages').insert({
     master_id: ctx.masterId, agent_id: ctx.agentId, author: 'agent', author_name: ctx.agentName, text: body,
-    options: chips.length ? chips : null, campaign_id: campaign?.id || null,
+    options: chips.length ? chips : null, campaign_id: campaign?.id || null, thread_user_id: thread.userId, session_id: thread.sessionId,
   });
   if (error) throw new AgentError('Falha ao responder no chat.');
+  // enquanto o agente responde, a vez continua com a mesma pessoa
+  await db().from('agent_chat_sessions').update({ last_activity_at: new Date().toISOString() })
+    .eq('master_id', ctx.masterId).eq('agent_id', ctx.agentId).eq('user_id', thread.userId);
   return { sent: true };
 }
 
+/* ───────────── Memória do agente ───────────── */
+
+/** A memória só muda enquanto alguém da Diretoria está em modo treino: mensagem de cliente não ensina o agente. */
+async function trainingSession(ctx: AgentCtx) {
+  const { data } = await db().from('agent_chat_sessions').select('mode, user_name, session_id, last_activity_at')
+    .eq('master_id', ctx.masterId).eq('agent_id', ctx.agentId).maybeSingle();
+  if (!data || data.mode !== 'train' || Date.now() - new Date(data.last_activity_at).getTime() >= 10 * 60_000) {
+    throw new AgentError('A memória só pode ser alterada no modo treino (/treino), no chat com a Diretoria.');
+  }
+  return data;
+}
+
+export async function getKnowledge(ctx: AgentCtx, search?: string) {
+  const { data, error } = await db().from('agent_knowledge').select('id, title, content, attachments, updated_at')
+    .eq('master_id', ctx.masterId).eq('agent_id', ctx.agentId).order('updated_at', { ascending: false }).limit(300);
+  if (error) throw new AgentError('Falha ao ler a memória.');
+  const term = String(search || '').trim().toLowerCase();
+  return (data || []).filter((k: any) => !term || `${k.title}\n${k.content}`.toLowerCase().includes(term));
+}
+
+export async function saveKnowledge(ctx: AgentCtx, k: { id?: string; title?: string; content?: string; files?: unknown }) {
+  const session = await trainingSession(ctx);
+  const title = String(k.title || '').trim().slice(0, 160);
+  const content = String(k.content || '').trim().slice(0, 20_000);
+  if (!title || !content) throw new AgentError('Informe title e content.');
+  // só anexos que a pessoa mandou no chat deste agente
+  const wanted = Array.isArray(k.files) ? k.files.map(String) : [];
+  let attachments: unknown[] | undefined;
+  if (wanted.length) {
+    const { data } = await db().from('agent_chat_messages').select('attachments').eq('master_id', ctx.masterId).eq('agent_id', ctx.agentId)
+      .eq('session_id', session.session_id).eq('author', 'user');
+    attachments = (data || []).flatMap((m: any) => m.attachments || []).filter((f: any) => wanted.includes(f.url)).slice(0, 10);
+  }
+  const row = { title, content, taught_by_name: session.user_name, updated_at: new Date().toISOString(), ...(attachments ? { attachments } : {}) };
+  if (k.id) {
+    if (!isUuid(k.id)) throw new AgentError('Registro inválido.');
+    const { data } = await db().from('agent_knowledge').update(row).eq('id', k.id).eq('master_id', ctx.masterId).eq('agent_id', ctx.agentId).select('id').maybeSingle();
+    if (!data) throw new AgentError('Registro não encontrado.');
+    return { saved: data.id };
+  }
+  const { count } = await db().from('agent_knowledge').select('id', { count: 'exact', head: true }).eq('master_id', ctx.masterId).eq('agent_id', ctx.agentId);
+  if ((count || 0) >= 300) throw new AgentError('Memória cheia: atualize um registro existente.');
+  const { data, error } = await db().from('agent_knowledge').insert({ ...row, master_id: ctx.masterId, agent_id: ctx.agentId }).select('id').single();
+  if (error || !data) throw new AgentError('Falha ao guardar.');
+  return { saved: data.id };
+}
+
+export async function forgetKnowledge(ctx: AgentCtx, id: string) {
+  await trainingSession(ctx);
+  if (!isUuid(id)) throw new AgentError('Registro inválido.');
+  await db().from('agent_knowledge').delete().eq('id', id).eq('master_id', ctx.masterId).eq('agent_id', ctx.agentId);
+  return { forgotten: id };
+}
+
+/** Pessoas da conta que o agente pode avisar. */
+export async function listCollaborators(ctx: AgentCtx) {
+  const { data } = await db().from('collaborators').select('id, name, role, active, is_agent')
+    .or(`master_id.eq.${ctx.masterId},id.eq.${ctx.masterId}`).order('name').limit(500);
+  return (data || []).filter((c: any) => !c.is_agent && c.active !== false).map((c: any) => ({ id: c.id, name: c.name, role: c.role }));
+}
+
+/** Aviso do agente para um colaborador: aparece como conversa dele, que não pode responder (só Diretoria/Master). */
+export async function notifyCollaborator(ctx: AgentCtx, collaboratorId: string, text: string, leadRef?: string) {
+  const body = String(text || '').trim().slice(0, 2000);
+  if (!body) throw new AgentError('Mensagem vazia.');
+  const person = isUuid(collaboratorId) ? (await listCollaborators(ctx)).find(p => p.id === collaboratorId) : null;
+  if (!person) throw new AgentError('Colaborador não encontrado. Use list_collaborators (ou sdr_id do lead).');
+  const lead = leadRef ? await loadLead(ctx, leadRef, 'id') : null;
+  const { count } = await db().from('agent_chat_messages').select('id', { count: 'exact', head: true })
+    .eq('master_id', ctx.masterId).eq('agent_id', ctx.agentId).eq('kind', 'notice').gt('created_at', new Date(Date.now() - 3_600_000).toISOString());
+  if ((count || 0) >= 40) throw new AgentError('Limite de avisos por hora atingido.');
+  const { error } = await db().from('agent_chat_messages').insert({
+    master_id: ctx.masterId, agent_id: ctx.agentId, author: 'agent', author_name: ctx.agentName, text: body,
+    kind: 'notice', thread_user_id: person.id, lead_id: lead?.id || null,
+  });
+  if (error) throw new AgentError('Falha ao enviar o aviso.');
+  return { sent: true, to: person.name };
+}
+
 export const createCampaign = (ctx: AgentCtx, funnelId: string, name?: string) => campaignSafe(async () => {
+  await assertNotPlanning(ctx);
   const funnel = ctx.funnels.find(f => f.id === funnelId);
   if (!funnel) throw new AgentError('Escolha um dos seus funis (ids em whoami).');
   if (ctx.mode !== 'comercial') throw new AgentError('Campanhas estão disponíveis só nos funis comerciais.');
@@ -793,7 +902,8 @@ export const createCampaign = (ctx: AgentCtx, funnelId: string, name?: string) =
     config: mergeConfig(DEFAULT_CONFIG, { simulate: (process.env.VITE_SUPABASE_URL || '').includes('zwozhktkapedthteckai') }),
   }).select('id').single();
   if (error || !data) throw new AgentError('Falha ao criar a campanha.');
-  await replyChat(ctx, `Abri o rascunho da campanha no funil "${funnel.name}".`, undefined, data.id);
+  // sem conversa aberta, o rascunho fica listado mesmo assim
+  await replyChat(ctx, `Abri o rascunho da campanha no funil "${funnel.name}".`, undefined, data.id).catch(() => undefined);
   return { campaign: data.id, next: 'Use get_campaign_context e vá perguntando ao gestor com reply_chat.' };
 });
 

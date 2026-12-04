@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Bot, Copy, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Bot, Copy, Plus, Trash2, UserPlus } from 'lucide-react';
 import { PopoverPanel } from '../../ui';
 import { SafeAvatar } from '../SafeAvatar';
 
@@ -19,13 +19,54 @@ interface ListProps {
   humans: QueuePerson[];
   agents: QueuePerson[];
   emptyText: string;
+  /** SDR responsável por cada agente da fila */
+  agentOwners: Record<string, string>;
+  ownerCandidates: QueuePerson[];
+  onOwnerChange: (agentId: string, ownerId: string) => void;
 }
 
 const iconBtn: React.CSSProperties = { background: 'transparent', border: 'none', padding: '2px', cursor: 'pointer', color: 'var(--adm-text-muted)', display: 'inline-flex' };
 const groupTitle: React.CSSProperties = { fontSize: '0.6rem', fontWeight: 800, textTransform: 'uppercase', color: 'var(--adm-text-muted)', padding: '8px 10px 4px' };
 
+/** Círculo ao lado do agente: escolhe a SDR responsável por ele. */
+const SdrCircle: React.FC<{ owner?: QueuePerson; candidates: QueuePerson[]; onPick: (id: string) => void }> = ({ owner, candidates, onPick }) => {
+  const ref = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const label = owner ? `SDR responsável: ${owner.name}` : 'Escolher a SDR responsável';
+  return (
+    <>
+      <button
+        ref={ref}
+        type="button"
+        title={label}
+        aria-label={label}
+        onClick={() => setOpen(v => !v)}
+        style={{ width: 24, height: 24, borderRadius: '50%', padding: 0, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, background: 'transparent', color: '#F59E0B', border: owner ? '2px solid var(--adm-accent)' : '2px dashed #F59E0B' }}
+      >
+        {owner ? <SafeAvatar name={owner.name} src={owner.avatarUrl} size={20} /> : <UserPlus size={12} />}
+      </button>
+      <PopoverPanel anchorRef={ref} open={open} onClose={() => setOpen(false)} width={240} align="right">
+        <div style={{ overflowY: 'auto', paddingBottom: '6px' }}>
+          <div style={groupTitle}>SDR responsável</div>
+          {candidates.map(p => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => { onPick(p.id); setOpen(false); }}
+              style={{ display: 'flex', alignItems: 'center', gap: '8px', width: '100%', padding: '6px 10px', background: p.id === owner?.id ? 'var(--adm-accent-bg)' : 'transparent', border: 'none', cursor: 'pointer', textAlign: 'left', color: 'var(--adm-text-title)', fontSize: '0.74rem' }}
+            >
+              <SafeAvatar name={p.name} src={p.avatarUrl} size={20} /> {p.name}
+            </button>
+          ))}
+          {candidates.length === 0 && <div style={groupTitle}>Defina a equipe do funil</div>}
+        </div>
+      </PopoverPanel>
+    </>
+  );
+};
+
 /** Fila ordenada de quem recebe. Repetir a pessoa aumenta o peso dela. */
-export const OrderedPeopleList: React.FC<ListProps> = ({ title, help, ids, onChange, humans, agents, emptyText }) => {
+export const OrderedPeopleList: React.FC<ListProps> = ({ title, help, ids, onChange, humans, agents, emptyText, agentOwners, ownerCandidates, onOwnerChange }) => {
   const addRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -93,6 +134,7 @@ export const OrderedPeopleList: React.FC<ListProps> = ({ title, help, ids, onCha
               {times > 1 && <span style={{ fontWeight: 600, color: 'var(--adm-text-muted)' }}>{` · ${times}x na fila`}</span>}
             </span>
             {agent && <AiAgentTag />}
+            {agent && <SdrCircle owner={ownerCandidates.find(p => p.id === agentOwners[id])} candidates={ownerCandidates} onPick={ownerId => onOwnerChange(id, ownerId)} />}
             <button type="button" aria-label="Subir" title="Subir" style={{ ...iconBtn, opacity: i === 0 ? 0.3 : 1 }} disabled={i === 0} onClick={() => swap(i, i - 1)}><ArrowUp size={13} /></button>
             <button type="button" aria-label="Descer" title="Descer" style={{ ...iconBtn, opacity: i === ids.length - 1 ? 0.3 : 1 }} disabled={i === ids.length - 1} onClick={() => swap(i, i + 1)}><ArrowDown size={13} /></button>
             <button type="button" aria-label="Repetir" title="Repetir na fila (recebe mais)" style={iconBtn} onClick={() => onChange([...ids.slice(0, i + 1), id, ...ids.slice(i + 1)])}><Copy size={13} /></button>
@@ -104,48 +146,18 @@ export const OrderedPeopleList: React.FC<ListProps> = ({ title, help, ids, onCha
   );
 };
 
-/** Marca quem se responsabiliza quando a vez é de um agente. A ordem dos cliques é a ordem do revezamento. */
-export const AiOwnerPicker: React.FC<{ people: QueuePerson[]; ids: string[]; onChange: (ids: string[]) => void }> = ({ people, ids, onChange }) => (
-  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', background: 'var(--adm-bg-input)', border: `1px solid ${ids.length ? 'var(--adm-border)' : '#F59E0B'}`, borderRadius: '8px', padding: '10px' }}>
-    <span style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Quando a vez for de um agente, quem é a SDR responsável?</span>
-    <span style={{ fontSize: '0.66rem', color: ids.length ? 'var(--adm-text-muted)' : '#F59E0B', lineHeight: 1.35 }}>
-      {ids.length ? 'As pessoas marcadas se revezam, na ordem do número.' : 'Ninguém marcado: a vez dos agentes será pulada. Um agente não atende sem apoio humano.'}
-    </span>
-    {people.map(p => {
-      const position = ids.indexOf(p.id);
-      const on = position >= 0;
-      return (
-        <button
-          key={p.id}
-          type="button"
-          role="checkbox"
-          aria-checked={on}
-          onClick={() => onChange(on ? ids.filter(id => id !== p.id) : [...ids, p.id])}
-          style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '6px 8px', borderRadius: '7px', cursor: 'pointer', textAlign: 'left', background: 'var(--adm-bg-card)', border: `1px solid ${on ? 'var(--adm-accent)' : 'var(--adm-border)'}` }}
-        >
-          <span style={{ width: '18px', height: '18px', borderRadius: '50%', flexShrink: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.62rem', fontWeight: 800, color: '#FFFFFF', background: on ? 'var(--adm-accent)' : 'transparent', border: `2px solid ${on ? 'var(--adm-accent)' : 'var(--adm-border)'}`, boxSizing: 'border-box' }}>
-            {on ? position + 1 : ''}
-          </span>
-          <SafeAvatar name={p.name} src={p.avatarUrl} size={22} />
-          <span style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>{p.name}</span>
-        </button>
-      );
-    })}
-  </div>
-);
-
 /** Simula os próximos leads com a mesma conta do banco (f5_attendance_decide). */
-export const DistributionPreview: React.FC<{ queue: string[]; ownerIds: string[]; humans: QueuePerson[]; agents: QueuePerson[] }> = ({ queue, ownerIds, humans, agents }) => {
+export const DistributionPreview: React.FC<{ queue: string[]; ownerIds: string[]; agentOwners: Record<string, string>; humans: QueuePerson[]; agents: QueuePerson[] }> = ({ queue, ownerIds, agentOwners, humans, agents }) => {
   if (queue.length === 0) return null;
   const nameOf = (id?: string) => [...humans, ...agents].find(p => p.id === id)?.name || 'indisponível';
-  // sem SDR marcada os agentes saem da fila
-  const turns = ownerIds.length ? queue : queue.filter(id => !agents.some(a => a.id === id));
-  if (turns.length === 0) return <span style={{ fontSize: '0.68rem', color: '#F59E0B' }}>Nenhum lead será distribuído: só há agentes na fila e nenhuma SDR marcada.</span>;
+  // sem SDR vinculada o agente sai da fila
+  const turns = queue.filter(id => !agents.some(a => a.id === id) || agentOwners[id] || ownerIds.length);
+  if (turns.length === 0) return <span style={{ fontSize: '0.68rem', color: '#F59E0B' }}>Nenhum lead será distribuído: só há agentes na fila e nenhum tem SDR responsável.</span>;
   let agentTurns = 0;
   const rows = Array.from({ length: Math.min(8, Math.max(4, turns.length * 2)) }, (_, i) => {
     const id = turns[i % turns.length];
     if (!agents.some(a => a.id === id)) return { attends: nameOf(id), owner: nameOf(id), isAgent: false };
-    const owner = nameOf(ownerIds[agentTurns++ % ownerIds.length]);
+    const owner = nameOf(agentOwners[id] || ownerIds[agentTurns++ % ownerIds.length]);
     return { attends: nameOf(id), owner, isAgent: true };
   });
   const cell: React.CSSProperties = { padding: '4px 6px', borderTop: '1px solid var(--adm-border)', textAlign: 'left' };

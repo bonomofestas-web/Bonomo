@@ -1094,6 +1094,7 @@ export interface CommercialFunnel {
     assignedSdrIds?: string[];
     queue?: string[]; // ordem de atendimento no rodízio (colaboradores e agentes de IA)
     aiOwnerIds?: string[]; // humanos responsáveis pelos leads cuja vez é de um agente
+    agentOwners?: Record<string, string>; // SDR responsável de cada agente da fila
     roundRobinNextIndex?: number;
     priorityWhatsappSourceId?: string;
   }>; // Configuração individual de roleta e WhatsApp por Casa de Festa
