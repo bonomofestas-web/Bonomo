@@ -5,7 +5,7 @@ import { bookAppointment, getAvailableSlots } from './agent-agenda.js';
 import {
   AgentError, audit, resolveAgentByKey, type AgentCtx,
   listLeads, getLead, getConversation, updateLead, moveLeadStage, addNote, listTeam, createTask, getContract, sendWhatsAppText, sendWhatsAppMedia, getMediaUploadLink, endTurn, handoffToHuman, addLeadContact,
-  getCampaignContext, previewAudience, saveCampaignDraft, replyCampaignChat, registerOptOut,
+  getCampaignContext, previewAudience, saveCampaignDraft, replyChat, createCampaign, listCampaigns, registerOptOut,
 } from './mcp-scope.js';
 
 /**
@@ -28,7 +28,7 @@ interface ToolDef {
 }
 
 const leadRef = { type: 'string', description: 'id (UUID) ou código LEAD-... de um lead do seu funil' };
-const campaignRef = { type: 'string', description: 'id da campanha (vem no evento campaign.chat)' };
+const campaignRef = { type: 'string', description: 'id da campanha (de create_campaign, list_campaigns ou do evento)' };
 const obj = (properties: Json, required: string[] = []): Json => ({ type: 'object', properties, required, additionalProperties: false });
 
 const TOOLS: ToolDef[] = [
@@ -160,7 +160,7 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'get_campaign_context',
-    description: 'Montagem de campanha (chat com o gestor): rascunho atual, o que falta, etapas, tags, temperaturas, tipos de evento e números de WhatsApp do funil, com o formato do rascunho em draft_format. Use ao receber o evento campaign.chat.',
+    description: 'Montagem de campanha (chat com o gestor): rascunho atual, o que falta, etapas, tags, temperaturas, tipos de evento e números de WhatsApp do funil, com o formato do rascunho em draft_format. Use ao montar uma campanha pedida no chat.',
     scope: 'whatsapp:send',
     inputSchema: obj({ campaign: campaignRef }, ['campaign']),
     run: (ctx, a) => getCampaignContext(ctx, a.campaign),
@@ -180,11 +180,24 @@ const TOOLS: ToolDef[] = [
     run: (ctx, a) => saveCampaignDraft(ctx, a.campaign, a.draft, a.name),
   },
   {
-    name: 'reply_campaign_chat',
-    description: 'Responde ao gestor no chat da campanha. Uma pergunta por vez, em português simples. "options" vira botões de resposta rápida (ex.: nomes dos números).',
+    name: 'reply_chat',
+    description: 'Responde à gestão no chat do F5 (evento agent.chat). Português simples, uma pergunta por vez. "options" vira botões; "campaign" anexa o cartão da campanha (com o botão de iniciar).',
+    inputSchema: obj({ text: { type: 'string', maxLength: 4000 }, options: { type: 'array', items: { type: 'string' } }, campaign: campaignRef }, ['text']),
+    run: (ctx, a) => replyChat(ctx, a.text, a.options, a.campaign),
+  },
+  {
+    name: 'create_campaign',
+    description: 'Cria um rascunho de campanha de follow-up/recuperação num dos seus funis, a pedido da gestão. Antes, confira em list_campaigns se já não há um rascunho.',
     scope: 'whatsapp:send',
-    inputSchema: obj({ campaign: campaignRef, text: { type: 'string', maxLength: 4000 }, options: { type: 'array', items: { type: 'string' } } }, ['campaign', 'text']),
-    run: (ctx, a) => replyCampaignChat(ctx, a.campaign, a.text, a.options),
+    inputSchema: obj({ funnel_id: { type: 'string' }, name: { type: 'string', maxLength: 120 } }, ['funnel_id']),
+    run: (ctx, a) => createCampaign(ctx, a.funnel_id, a.name),
+  },
+  {
+    name: 'list_campaigns',
+    description: 'Suas campanhas com situação e números (leads, enviadas, respostas, na fila).',
+    scope: 'whatsapp:send',
+    inputSchema: obj({}),
+    run: ctx => listCampaigns(ctx),
   },
   {
     name: 'register_opt_out',

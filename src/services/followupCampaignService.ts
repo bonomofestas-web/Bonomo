@@ -3,17 +3,18 @@ import type { CampaignConfig } from '../../api/_handlers/followup-rules';
 
 /**
  * Campanhas de follow-up. Leitura direto no banco (RLS por conta, e sempre filtrando por master_id);
- * criar, conversar, salvar e iniciar passam pelo servidor (/api/mcp?action=admin, só Gerência/Diretoria/Master).
+ * conversar com o agente, salvar e iniciar passam pelo servidor (/api/mcp?action=admin, só Gerência/Diretoria/Master).
  */
 
 export type { CampaignConfig };
 export type CampaignStatus = 'draft' | 'running' | 'paused' | 'finished' | 'canceled';
 
 export interface CampaignRow {
+  funnel_id: string;
   id: string; name: string; status: CampaignStatus; pause_reason: string | null; config: Partial<CampaignConfig>;
-  agent_id: string; created_by_name: string | null; created_at: string; chat_waiting_since: string | null;
+  agent_id: string; created_by_name: string | null; created_at: string;
 }
-export interface ChatMessage { id: string; author: 'user' | 'agent' | 'system'; author_name: string | null; text: string; options: string[] | null; created_at: string }
+export interface ChatMessage { id: string; author: 'user' | 'agent' | 'system'; author_id: string | null; author_name: string | null; text: string; options: string[] | null; campaign_id: string | null; created_at: string }
 export interface TargetRow {
   id: string; lead_id: string; status: 'waiting' | 'queued' | 'replied' | 'finished' | 'exited' | 'failed'; reason: string | null;
   steps_sent: number; next_at: string | null; source_id: string | null; last_text: string | null; last_sent_at: string | null;
@@ -45,27 +46,27 @@ async function call<T>(op: string, payload: Record<string, unknown>): Promise<T>
 }
 
 export const followupCampaignService = {
-  async list(masterId: string, funnelId: string): Promise<CampaignRow[]> {
+  async list(masterId: string, agentId: string): Promise<CampaignRow[]> {
     const { data, error } = await supabase.from('followup_campaigns')
-      .select('id, name, status, pause_reason, config, agent_id, created_by_name, created_at, chat_waiting_since')
-      .eq('master_id', masterId).eq('funnel_id', funnelId).order('created_at', { ascending: false }).limit(50);
+      .select('id, name, status, pause_reason, config, agent_id, funnel_id, created_by_name, created_at')
+      .eq('master_id', masterId).eq('agent_id', agentId).order('created_at', { ascending: false }).limit(50);
     if (error) throw new Error('Não foi possível carregar as campanhas.');
     return (data || []) as CampaignRow[];
   },
-  async messages(masterId: string, campaignId: string): Promise<ChatMessage[]> {
-    const { data } = await supabase.from('followup_chat_messages').select('id, author, author_name, text, options, created_at')
-      .eq('master_id', masterId).eq('campaign_id', campaignId).order('created_at', { ascending: false }).limit(100);
+  async messages(masterId: string, agentId: string): Promise<ChatMessage[]> {
+    const { data, error } = await supabase.from('agent_chat_messages').select('id, author, author_id, author_name, text, options, campaign_id, created_at')
+      .eq('master_id', masterId).eq('agent_id', agentId).order('created_at', { ascending: false }).limit(100);
+    if (error) throw new Error('Não foi possível carregar a conversa.');
     return ((data || []) as ChatMessage[]).reverse();
   },
+  sendToAgent: (agentId: string, text: string) => call<{ ok: true }>('agent_chat_send', { agentId, text }),
   async targets(masterId: string, campaignId: string): Promise<TargetRow[]> {
     const { data } = await supabase.from('followup_targets')
       .select('id, lead_id, status, reason, steps_sent, next_at, source_id, last_text, last_sent_at, leads(name, code)')
       .eq('master_id', masterId).eq('campaign_id', campaignId).order('updated_at', { ascending: false }).limit(1000);
     return (data || []) as unknown as TargetRow[];
   },
-  create: (funnelId: string, agentId: string, leadIds: string[]) => call<{ id: string }>('campaign_create', { funnelId, agentId, leadIds }),
   get: (campaignId: string) => call<CampaignDetails>('campaign_get', { campaignId }),
-  send: (campaignId: string, text: string) => call<{ ok: true }>('campaign_chat_send', { campaignId, text }),
   save: (campaignId: string, draft: CampaignConfig, name: string) => call<CampaignDetails>('campaign_save', { campaignId, draft, name }),
   start: (campaignId: string) => call<{ total: number }>('campaign_start', { campaignId }),
   pause: (campaignId: string) => call('campaign_pause', { campaignId }),

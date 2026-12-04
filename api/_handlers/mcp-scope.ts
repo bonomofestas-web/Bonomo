@@ -768,17 +768,47 @@ export const saveCampaignDraft = (ctx: AgentCtx, campaignId: string, draft: unkn
   return { saved: true, draft: config, audience_total: out.eligible.length, missing: missingToStart(config), next: 'Quem inicia é a pessoa, pelo botão "Iniciar campanha" na tela.' };
 });
 
-export async function replyCampaignChat(ctx: AgentCtx, campaignId: string, text: string, options?: unknown) {
-  const campaign = await ownCampaign(ctx, campaignId);
+/** Resposta à gestão no chat do agente. `campaign` anexa o cartão da campanha à mensagem. */
+export async function replyChat(ctx: AgentCtx, text: string, options?: unknown, campaignId?: string) {
   const body = String(text || '').trim().slice(0, 4000);
   if (!body) throw new AgentError('Mensagem vazia.');
+  const campaign = campaignId ? await ownCampaign(ctx, campaignId) : null;
   const chips = Array.isArray(options) ? options.map(o => String(o ?? '').trim().slice(0, 80)).filter(Boolean).slice(0, 12) : [];
-  const { error } = await db().from('followup_chat_messages').insert({
-    master_id: ctx.masterId, campaign_id: campaign.id, author: 'agent', author_name: ctx.agentName, text: body, options: chips.length ? chips : null,
+  const { error } = await db().from('agent_chat_messages').insert({
+    master_id: ctx.masterId, agent_id: ctx.agentId, author: 'agent', author_name: ctx.agentName, text: body,
+    options: chips.length ? chips : null, campaign_id: campaign?.id || null,
   });
   if (error) throw new AgentError('Falha ao responder no chat.');
-  await db().from('followup_campaigns').update({ chat_waiting_since: null }).eq('id', campaign.id).eq('master_id', ctx.masterId);
   return { sent: true };
+}
+
+export const createCampaign = (ctx: AgentCtx, funnelId: string, name?: string) => campaignSafe(async () => {
+  const funnel = ctx.funnels.find(f => f.id === funnelId);
+  if (!funnel) throw new AgentError('Escolha um dos seus funis (ids em whoami).');
+  if (ctx.mode !== 'comercial') throw new AgentError('Campanhas estão disponíveis só nos funis comerciais.');
+  const { data, error } = await db().from('followup_campaigns').insert({
+    master_id: ctx.masterId, funnel_id: funnel.id, agent_id: ctx.agentId, created_by_name: ctx.agentName,
+    name: String(name || '').trim().slice(0, 120) || 'Nova campanha',
+    // na branch de testes os números são reais: começa em simulação
+    config: mergeConfig(DEFAULT_CONFIG, { simulate: (process.env.VITE_SUPABASE_URL || '').includes('zwozhktkapedthteckai') }),
+  }).select('id').single();
+  if (error || !data) throw new AgentError('Falha ao criar a campanha.');
+  await replyChat(ctx, `Abri o rascunho da campanha no funil "${funnel.name}".`, undefined, data.id);
+  return { campaign: data.id, next: 'Use get_campaign_context e vá perguntando ao gestor com reply_chat.' };
+});
+
+export async function listCampaigns(ctx: AgentCtx) {
+  const { data } = await db().from('followup_campaigns').select('id, name, status, pause_reason, funnel_id, created_at')
+    .eq('master_id', ctx.masterId).eq('agent_id', ctx.agentId).in('funnel_id', funnelIdsOf(ctx)).order('created_at', { ascending: false }).limit(20);
+  const ids = (data || []).map((c: any) => c.id);
+  const { data: targets } = ids.length ? await db().from('followup_targets').select('campaign_id, status, steps_sent').eq('master_id', ctx.masterId).in('campaign_id', ids).limit(10000) : { data: [] as any[] };
+  return (data || []).map((c: any) => {
+    const mine = (targets || []).filter((t: any) => t.campaign_id === c.id);
+    return {
+      ...c, leads: mine.length, messages_sent: mine.reduce((n: number, t: any) => n + t.steps_sent, 0),
+      replied: mine.filter((t: any) => t.status === 'replied').length, waiting: mine.filter((t: any) => t.status === 'waiting' || t.status === 'queued').length,
+    };
+  });
 }
 
 export async function registerOptOut(ctx: AgentCtx, leadRef: string, reason?: string) {

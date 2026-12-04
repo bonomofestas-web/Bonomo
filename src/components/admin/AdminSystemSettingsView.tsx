@@ -1,23 +1,26 @@
 import React, { useState } from 'react';
-import { Building2, Users } from 'lucide-react';
+import { Bot, Building2, Users } from 'lucide-react';
 import { AdminVenuesView } from './AdminVenuesView';
 import { AdminCollaboratorsView } from './AdminCollaboratorsView';
+import { AdminAiAgentsPanel } from './AdminAiAgentsPanel';
 
-type SystemSection = 'unidades' | 'colaboradores';
+type SystemSection = 'unidades' | 'colaboradores' | 'agentes';
 
 interface AdminSystemSettingsViewProps {
   initialSection?: SystemSection;
   onNavigateTab?: (tab: string) => void;
   onNavigateToFunnel?: (funnelId: string) => void;
+  onOpenLead?: (leadId: string, where: 'chat' | 'card') => void;
 }
 
 const SECTIONS: Array<{ id: SystemSection; label: string; description: string; icon: React.ReactNode }> = [
   { id: 'unidades', label: 'Unidades', description: 'Casas de festa, dados de contato, metas e métricas base.', icon: <Building2 size={15} /> },
   { id: 'colaboradores', label: 'Colaboradores', description: 'Equipe, cargos, permissões e unidades de cada pessoa.', icon: <Users size={15} /> },
+  { id: 'agentes', label: 'Agentes', description: 'Agentes de IA da equipe: unidade, funis, conexão e permissões.', icon: <Bot size={15} /> },
 ];
 
 /**
- * Central de Unidades e Colaboradores.
+ * Central de Unidades, Colaboradores e Agentes.
  * As abas ficam no topo da própria página (a barra superior do portal agora é do Acesso Rápido),
  * com cores do tema, para funcionar no modo claro e no escuro.
  * O compartilhamento entre unidades fica em Minha conta (exclusivo do Master).
@@ -26,6 +29,7 @@ export const AdminSystemSettingsView: React.FC<AdminSystemSettingsViewProps> = (
   initialSection = 'unidades',
   onNavigateTab,
   onNavigateToFunnel,
+  onOpenLead,
 }) => {
   const [activeSection, setActiveSection] = useState<SystemSection>(initialSection);
   const current = SECTIONS.find(s => s.id === activeSection) || SECTIONS[0];
@@ -93,8 +97,12 @@ export const AdminSystemSettingsView: React.FC<AdminSystemSettingsViewProps> = (
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
         {activeSection === 'unidades' ? (
           <AdminVenuesView onNavigateToFunnel={onNavigateToFunnel} />
-        ) : (
+        ) : activeSection === 'colaboradores' ? (
           <AdminCollaboratorsView onNavigateTab={onNavigateTab as any} />
+        ) : (
+          <div style={{ padding: '24px 32px 60px', width: '100%', boxSizing: 'border-box' }}>
+            <AdminAiAgentsPanel onOpenLead={onOpenLead} />
+          </div>
         )}
       </div>
     </div>

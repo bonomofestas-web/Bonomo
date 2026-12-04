@@ -27,11 +27,10 @@ import {
   User, SunMedium, Snowflake, Tag as TagIcon,
   MoreVertical, CheckSquare, Trash2, GitBranch, Archive,
   Store, Link2, Check, Flag, Utensils, Clock, UserX,
-  ArrowRightLeft, RefreshCw, CheckCircle2, Filter, Send } from 'lucide-react';
+  ArrowRightLeft, RefreshCw, CheckCircle2, Filter } from 'lucide-react';
 import { AdminNewLeadModal } from './AdminNewLeadModal';
 import { AdminFunnelSettingsView } from './AdminFunnelSettingsView';
 import { StageHintStrip } from './funnelSettings/StageHintStrip';
-import { FollowUpCampaigns } from './followups/FollowUpCampaigns';
 import { AdminDuplicateLeadModal } from './AdminDuplicateLeadModal';
 import {
   AdminMoveFunnelModal,
@@ -384,7 +383,6 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     validateLead,
     systemSlaConfig,
     sectorAccessOf,
-    scopedMasterId,
   } = useAdminState();
   // Cor da unidade na borda esquerda dos cartões
   const kanbanVenueAccent = useMemo(() => buildVenueAccentMap(venues || []), [venues]);
@@ -850,8 +848,6 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
 
   // Estados para Seleção Múltipla / Ações em Massa no Funil
   const [isMultiSelectMode, setIsMultiSelectMode] = useState(false);
-  // campanhas de follow-up (null = fechado; a lista de ids vem da seleção múltipla)
-  const [campaignLeadIds, setCampaignLeadIds] = useState<string[] | null>(null);
   const [selectedLeadIds, setSelectedLeadIds] = useState<string[]>([]);
   const [bulkStageModalOpen, setBulkStageModalOpen] = useState(false);
   const [bulkAssigneeModalOpen, setBulkAssigneeModalOpen] = useState(false);
@@ -2927,10 +2923,6 @@ return (
           aria-label="Mais opções do funil"
           items={[
             {
-              id: 'campaigns', label: 'Campanhas de follow-up', icon: <Send size={14} />,
-              hidden: !currentFunnel || isPostSaleView || Boolean(currentFunnel?.isPostSale), onSelect: () => setCampaignLeadIds([]),
-            },
-            {
               id: 'select', label: isMultiSelectMode ? 'Sair da seleção' : 'Selecionar vários', icon: <CheckSquare size={14} />,
               onSelect: () => { if (isMultiSelectMode) setSelectedLeadIds([]); setIsMultiSelectMode(!isMultiSelectMode); },
             },
@@ -4889,24 +4881,9 @@ return (
               setIsMoveToClientModalOpen(true);
             },
           },
-          {
-            id: 'campaign', label: 'Campanha', icon: <Send size={14} />,
-            hidden: !isManagerOrMaster || isPostSaleView || Boolean(currentFunnel?.isPostSale),
-            onClick: () => setCampaignLeadIds([...selectedLeadIds]),
-          },
           { id: 'delete', label: 'Excluir', icon: <Trash2 size={14} />, danger: true, onClick: handleBulkDelete },
         ]}
         extra={compact => <AgentBulkActions leadIds={selectedLeadIds} funnelId={currentFunnel?.id} buttonStyle={{ ...controlStyle(), background: 'var(--adm-bg-card)' }} compact={compact} />}
-      />
-    )}
-
-    {campaignLeadIds && currentFunnel && scopedMasterId && (
-      <FollowUpCampaigns
-        masterId={scopedMasterId}
-        funnel={{ id: currentFunnel.id, name: currentFunnel.name }}
-        canManage={isManagerOrMaster && !viewingAsCollaborator}
-        leadIds={campaignLeadIds}
-        onClose={() => setCampaignLeadIds(null)}
       />
     )}
 

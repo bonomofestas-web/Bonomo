@@ -45,6 +45,7 @@ let campaignId = '';
 let keyId = '';
 
 async function cleanup() {
+  await db.from('agent_chat_messages').delete().eq('agent_id', AG);
   if (campaignId) await db.from('followup_campaigns').delete().eq('id', campaignId);
   if (leads.length) await db.from('leads').delete().in('id', leads);
   await db.from('followup_number_pace').delete().eq('source_id', sourceId);
@@ -121,8 +122,29 @@ async function main() {
   check('rascunho recusa número de fora do funil', bad.isError, bad.text);
   const good = await tool('save_campaign_draft', { campaign: campaignId, name: 'Teste', draft: { objective: 'Retomar contato', steps: [{ wait: 0, unit: 'min', guidance: 'Pergunte pela festa' }, { wait: 20, unit: 'min', guidance: 'Reforce' }], numbers: { sourceIds: [sourceId] }, window: { days: [0, 1, 2, 3, 4, 5, 6], start: '00:00', end: '23:59' } } });
   check('agente grava o rascunho pelo chat', !good.isError && JSON.parse(good.text).audience_total === 2, good.text);
-  const reply = await tool('reply_campaign_chat', { campaign: campaignId, text: 'Qual número?', options: ['Número 1'] });
+  const reply = await tool('reply_chat', { campaign: campaignId, text: 'Qual número?', options: ['Número 1'] });
   check('agente responde no chat', !reply.isError, reply.text);
+
+  const listed = await tool('list_campaigns', {});
+  check('agente lista as próprias campanhas', !listed.isError && listed.text.includes(campaignId), listed.text);
+  const outside = await tool('create_campaign', { funnel_id: randomUUID() });
+  check('agente não cria campanha fora dos funis dele', outside.isError, outside.text);
+
+  const { campaignOp } = await import('../api/_handlers/followup-admin.ts');
+  const asked = await campaignOp('agent_chat_send', { agentId: AG, text: 'Quero uma campanha' }, { id: MASTER, name: 'Teste', masterId: MASTER });
+  check('mensagem da gestão chega ao agente por agent.chat', asked.status === 200 && events.some(e => e.type === 'agent.chat' && e.message?.text === 'Quero uma campanha'), asked);
+  const stranger = await campaignOp('agent_chat_send', { agentId: AG, text: 'oi' }, { id: MASTER, name: 'x', masterId: randomUUID() });
+  check('outra conta não conversa com este agente', stranger.status === 400, stranger);
+
+  const { data: me } = await db.from('collaborators').select('email').eq('id', MASTER).single();
+  const { data: link } = await db.auth.admin.generateLink({ type: 'magiclink', email: me!.email });
+  const user = createClient(process.env.VITE_SUPABASE_URL!, process.env.VITE_SUPABASE_ANON_KEY!, { auth: { persistSession: false } });
+  await user.auth.verifyOtp({ token_hash: link!.properties!.hashed_token, type: 'email' });
+  const read = await user.from('agent_chat_messages').select('id').eq('agent_id', AG);
+  check('Master lê a conversa na tela', !read.error && (read.data?.length || 0) > 0, read.error?.message);
+  const anon = createClient(process.env.VITE_SUPABASE_URL!, process.env.VITE_SUPABASE_ANON_KEY!, { auth: { persistSession: false } });
+  const blind = await anon.from('agent_chat_messages').select('id').eq('agent_id', AG);
+  check('sem login não lê a conversa', Boolean(blind.error) || blind.data?.length === 0);
 
   const campaign = await engine.loadCampaign(MASTER, campaignId);
   const aud = await engine.audience(campaign);

@@ -88,7 +88,6 @@ const ModuleSkeleton: React.FC = () => (
   </div>
 );
 const AdminAppsView = lazyWithReload(() => import('./apps/AdminAppsView'));
-const AdminAiAgentsPanel = lazyWithReload(() => import('./AdminAiAgentsPanel').then(m => ({ default: m.AdminAiAgentsPanel })));
 import { Menu, X, Eye, Megaphone, Headset, ChevronDown, Check, Layers, Building2 } from 'lucide-react';
 import { groupFunnelsByVenue } from '../../utils/funnelUtils';
 import { type FeatureFlagId, type SystemAnnouncement } from '../../types/admin';
@@ -658,7 +657,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       return;
     }
     const commercialTabs: AdminTabType[] = ['dashboard', 'whatsapp', 'crm', 'leads', 'followups'];
-    const gerenciaTabs: AdminTabType[] = ['system-settings', 'collaborators', 'venues', 'master-dashboard', 'sources', 'mql', 'venue-goals', 'surveys', 'templates', 'dev-features', 'dev-users', 'dev-announcements', 'dev-support'];
+    const gerenciaTabs: AdminTabType[] = ['agentes-ia', 'system-settings', 'collaborators', 'venues', 'master-dashboard', 'sources', 'mql', 'venue-goals', 'surveys', 'templates', 'dev-features', 'dev-users', 'dev-announcements', 'dev-support'];
     const posVendaTabs: AdminTabType[] = ['post-sale-crm', 'debutantes'];
 
     if (commercialTabs.includes(activeTab) && !effectiveSectors.includes('comercial')) {
@@ -833,7 +832,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     const blockedForUser =
       (!allowCommunication && (activeTab === 'whatsapp' || activeTab === 'quick-messages' || activeTab === 'contacts')) ||
       (activeTab === 'opentask' && !allowOpenTask) ||
-      ((activeTab === 'diretoria' || activeTab === 'agentes-ia') && !(isAccountOwner || isUserDirector(accessUser as any)));
+      (activeTab === 'diretoria' && !(isAccountOwner || isUserDirector(accessUser as any)));
     if (blockedForUser) {
       return (
         <AdminHomeView
@@ -867,11 +866,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         );
       case 'agentes-ia':
         return (
-          <React.Suspense fallback={<ModuleSkeleton />}>
-            <div style={{ padding: '24px 32px 60px 32px', width: '100%', boxSizing: 'border-box' }}>
-              <AdminAiAgentsPanel onOpenLead={(leadId, where) => (where === 'chat' ? handleOpenLeadInWhatsApp(leadId) : handleOpenLeadInFunnel(leadId))} />
-            </div>
-          </React.Suspense>
+          <AdminSystemSettingsView
+            key="agentes"
+            initialSection="agentes"
+            onNavigateTab={(tab) => handleSelectTab(tab as any)}
+            onNavigateToFunnel={(funnelId: string) => { setActiveFunnelId(funnelId); setActiveTab('crm'); }}
+            onOpenLead={(leadId, where) => (where === 'chat' ? handleOpenLeadInWhatsApp(leadId) : handleOpenLeadInFunnel(leadId))}
+          />
         );
       case 'home':
         return (
@@ -1121,6 +1122,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       case 'system-settings':
         return (
           <AdminSystemSettingsView
+            onOpenLead={(leadId, where) => (where === 'chat' ? handleOpenLeadInWhatsApp(leadId) : handleOpenLeadInFunnel(leadId))}
             initialSection="unidades"
             onNavigateTab={(tab) => handleSelectTab(tab as any)}
             onNavigateToFunnel={(funnelId: string) => {
@@ -1132,6 +1134,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       case 'venues':
         return (
           <AdminSystemSettingsView
+            onOpenLead={(leadId, where) => (where === 'chat' ? handleOpenLeadInWhatsApp(leadId) : handleOpenLeadInFunnel(leadId))}
             initialSection="unidades"
             onNavigateTab={(tab) => handleSelectTab(tab as any)}
             onNavigateToFunnel={(funnelId: string) => {
@@ -1143,6 +1146,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       case 'collaborators':
         return (
           <AdminSystemSettingsView
+            onOpenLead={(leadId, where) => (where === 'chat' ? handleOpenLeadInWhatsApp(leadId) : handleOpenLeadInFunnel(leadId))}
             initialSection="colaboradores"
             onNavigateTab={(tab) => handleSelectTab(tab as any)}
             onNavigateToFunnel={(funnelId: string) => {
@@ -1461,8 +1465,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               else if (activeTab === 'master-dashboard') { category = 'Gerência'; title = 'Dashboard Gerência'; }
               else if (activeTab === 'opentask') { category = 'Marketing'; title = 'Projetos'; }
               else if (activeTab === 'diretoria') { category = 'Diretoria'; title = 'Aplicativos'; }
-              else if (activeTab === 'agentes-ia') { category = 'Diretoria'; title = 'Agentes de IA'; }
-              else if (activeTab === 'system-settings') { category = 'Configurações'; title = 'Unidades e Colaboradores'; }
+              else if (activeTab === 'agentes-ia') { category = 'Configurações'; title = 'Agentes'; }
+              else if (activeTab === 'system-settings') { category = 'Configurações'; title = 'Unidades, Colaboradores e Agentes'; }
               else if (activeTab === 'collaborators') { category = 'Configurações'; title = 'Colaboradores'; }
               else if (activeTab === 'venues') { category = 'Configurações'; title = 'Unidades'; }
               else if (activeTab === 'venue-goals') { category = 'Gerência'; title = 'Metas'; }

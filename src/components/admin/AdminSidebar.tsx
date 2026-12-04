@@ -11,8 +11,7 @@ import {
   ShieldCheck, Star, X, AlertTriangle, Sliders, Headset, Settings,
   Gift, Calendar, CalendarCheck2, GripVertical, UserCheck, Zap,
   Contact as ContactIcon, FileCheck2, LogOut, MessageSquare, Wallet, ArrowDownCircle, TrendingUp, BarChart3,
-  CalendarDays, KanbanSquare, LayoutGrid, Bot,
-} from 'lucide-react';
+  CalendarDays, KanbanSquare, LayoutGrid, } from 'lucide-react';
 import { useTeamChatUnreadTotal } from '../../services/teamChatStore';
 import { SafeAvatar } from './SafeAvatar';
 import { NotificationBell } from './notifications/NotificationBell';
@@ -359,7 +358,6 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   // 7. Diretoria: central de Aplicativos (ativar e configurar apps por unidade). Só o Master.
   const directorateItems: { id: AdminTabType; label: string; icon: React.ReactNode; roles: string[] }[] = [
     { id: 'diretoria', label: 'Aplicativos', icon: <LayoutGrid size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda', 'financeiro', 'marketing', 'diretor', 'diretoria', 'gerencia', 'comercial'] },
-    { id: 'agentes-ia', label: 'Agentes de IA', icon: <Bot size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda', 'financeiro', 'marketing', 'diretor', 'diretoria', 'gerencia', 'comercial'] },
   ];
 
   const allowedVenues = useMemo(() => {
@@ -986,7 +984,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     if (item.id === 'opentask' && (!canUseOpenTask(effectiveUser) || (!hasProjectVenues && !isAccountOwner))) {
       return null;
     }
-    if ((item.id === 'diretoria' || item.id === 'agentes-ia') && !canSeeDirectorate) {
+    if (item.id === 'diretoria' && !canSeeDirectorate) {
       return null;
     }
 
@@ -1599,7 +1597,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     e.stopPropagation();
                     onSelectTab('system-settings');
                   }}
-                  title="Central de Unidades e Colaboradores"
+                  title="Central de Unidades, Colaboradores e Agentes"
                   style={{
                     padding: '4px',
                     borderRadius: '6px',
@@ -1706,7 +1704,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                   e.stopPropagation();
                   onSelectTab('system-settings');
                 }}
-                title="Central de Unidades e Colaboradores"
+                title="Central de Unidades, Colaboradores e Agentes"
                 style={{
                   padding: '4px',
                   borderRadius: '6px',

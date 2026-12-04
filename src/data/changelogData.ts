@@ -29,6 +29,38 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-04-v3-10',
+    version: 'v3.10.0',
+    date: '4 de Dezembro de 2026',
+    title: 'Agentes de IA como parte da equipe',
+    type: 'feature',
+    badge: 'Novidade',
+    summary: 'Os agentes aparecem em Equipe, com situação de conexão e um chat para a gestão fazer pedidos, inclusive campanhas.',
+    features: [
+      {
+        name: 'Chat com o agente',
+        description: 'Em Equipe, na aba Agentes, a gestão conversa com cada agente e vê se ele está ativo e conectado.',
+        status: 'new',
+        kind: 'new',
+        area: 'Equipe',
+      },
+      {
+        name: 'Campanhas pelo chat',
+        description: 'Pedidas, conferidas e acompanhadas na própria conversa com o agente.',
+        status: 'improved',
+        kind: 'improved',
+        area: 'Atendimento',
+      },
+      {
+        name: 'Agentes em Configurações',
+        description: 'Ao lado de Unidades e Colaboradores, com um cartão por agente.',
+        status: 'improved',
+        kind: 'improved',
+        area: 'Equipe',
+      },
+    ],
+  },
+  {
     id: 'deploy-2026-12-04-v3-9',
     version: 'v3.9.0',
     date: '4 de Dezembro de 2026',

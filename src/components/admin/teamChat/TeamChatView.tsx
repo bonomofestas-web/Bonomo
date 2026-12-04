@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Bell, BellOff, Loader2, MessageSquarePlus, MessagesSquare, Pin, Search, Users, WifiOff, X } from 'lucide-react';
+import { Bell, BellOff, Bot, Loader2, MessageSquarePlus, MessagesSquare, Pin, Search, Users, WifiOff, X } from 'lucide-react';
 import { useAdminState } from '../../../context/AdminStateContext';
 import { useJobRoleCatalog } from '../../../hooks/useJobRoleCatalog';
 import { presenceService } from '../../../services/presenceService';
 import { canTeamChatReach, isTeamChatDirector, teamChatStore, useTeamChat, TEAM_CHAT_OPEN_EVENT } from '../../../services/teamChatStore';
 import type { Collaborator } from '../../../types/admin';
 import { AdminTeamView } from '../AdminTeamView';
+import { AgentsChatView } from './AgentsChatView';
 import { ConversationPane } from './ConversationPane';
 import { NewConversationModal } from './NewConversationModal';
 import { GroupSettingsDrawer } from './GroupSettingsDrawer';
@@ -31,7 +32,7 @@ export const TeamChatView: React.FC = () => {
   const myId = currentUser?.id || '';
   const masterId = currentUser?.masterId || currentUser?.id || '';
   const { titleOf } = useJobRoleCatalog(masterId);
-  const [tab, setTab] = useState<'chats' | 'people'>('chats');
+  const [tab, setTab] = useState<'chats' | 'people' | 'agents'>('chats');
   const [filter, setFilter] = useState<'all' | 'unread' | 'groups'>('all');
   const [query, setQuery] = useState('');
   const [newMode, setNewMode] = useState<'direct' | 'group' | null>(null);
@@ -45,6 +46,8 @@ export const TeamChatView: React.FC = () => {
   const byId = useMemo(() => new Map(collaborators.map(c => [c.id, c])), [collaborators]);
   const me = byId.get(myId);
   const isDirector = isTeamChatDirector(me || (currentUser as unknown as Collaborator));
+  // Agentes de IA: só a gestão da conta conversa com eles (o servidor e o banco conferem de novo)
+  const canUseAgents = ['master', 'admin', 'diretor', 'gerencia'].includes(String(me?.role || currentUser?.role || '')) || isDirector;
   const reachable = useMemo(
     () => collaborators
       .filter(c => c.active && !isPendingFirstAccess(c) && canTeamChatReach(me, c))
@@ -145,7 +148,7 @@ export const TeamChatView: React.FC = () => {
     <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: narrow ? '12px 14px' : '16px 24px', borderBottom: '1px solid var(--adm-border)', flexWrap: 'wrap' }}>
       <h1 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Central de Mensagens</h1>
       <div style={{ display: 'flex', gap: 4, padding: 3, borderRadius: 12, background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)' }}>
-        {([['chats', 'Conversas', MessagesSquare], ['people', 'Pessoas', Users]] as const).map(([key, label, Icon]) => (
+        {([['chats', 'Conversas', MessagesSquare], ['people', 'Pessoas', Users], ...(canUseAgents ? [['agents', 'Agentes', Bot] as const] : [])] as const).map(([key, label, Icon]) => (
           <button
             key={key}
             type="button"
@@ -183,7 +186,9 @@ export const TeamChatView: React.FC = () => {
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, width: '100%', fontFamily: "'Inter', sans-serif" }}>
       {header}
 
-      {tab === 'people' ? (
+      {tab === 'agents' && canUseAgents ? (
+        <AgentsChatView narrow={narrow} />
+      ) : tab === 'people' ? (
         <div style={{ flex: 1, overflowY: 'auto' }}>
           <AdminTeamView embedded />
         </div>

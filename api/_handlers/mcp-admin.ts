@@ -138,7 +138,7 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
   if (!caller) return send(res, 403, { error: 'Somente Gerência, Diretoria ou Master gerenciam agentes de IA.' });
   const m = caller.masterId;
   const b: any = (typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body) || {};
-  if (String(b.op || '').startsWith('campaign_')) {
+  if (String(b.op || '').startsWith('campaign_') || b.op === 'agent_chat_send') {
     const out = await campaignOp(String(b.op), b, caller);
     return send(res, out.status, out.body);
   }

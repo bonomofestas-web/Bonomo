@@ -5,7 +5,8 @@ import { AgentGuide } from './aiAgents/AgentGuide';
 import { AgentWizard } from './aiAgents/AgentWizard';
 import { AgentPipeline, actionPhrase } from './aiAgents/AgentPipeline';
 import { BOT_COLOR, BOT_TINT } from './aiAgents/AgentStatus';
-import { Bot, KeyRound, Copy, Plus, ChevronDown, ChevronRight, ShieldCheck, Activity, Trash2, Webhook, Building2, Settings2, Workflow, PlugZap, Server, Save } from 'lucide-react';
+import { AgentAvatar, AgentStatusDots } from './aiAgents/agentPresence';
+import { ArrowLeft, Bot, KeyRound, Copy, Plus, ChevronDown, ChevronRight, ShieldCheck, Activity, Trash2, Webhook, Building2, Settings2, Workflow, PlugZap, Server, Save } from 'lucide-react';
 import { toast } from 'sonner';
 import { Select, Checkbox, Switch } from '../ui';
 import { useAdminState } from '../../context/AdminStateContext';
@@ -97,6 +98,7 @@ export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead }> = ({ onOpen
   const hiddenByVenue = agents.length - groups.reduce((n, [, list]) => n + list.length, 0);
 
   const totalActive = agents.filter(a => a.active).length;
+  const openAgent = agents.find(a => a.id === openId) || null;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -130,29 +132,45 @@ export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead }> = ({ onOpen
         !loadError && <p style={muted}>Nenhum agente de IA ainda. Clique em "Novo agente de IA" para configurar passo a passo.</p>
       ) : (
         <>
-          {groups.map(([venueId, list]) => (
+          {openAgent ? (
+            <>
+              <button type="button" style={{ ...btn, alignSelf: 'flex-start' }} onClick={() => setOpenId(null)}><ArrowLeft size={14} /> Todos os agentes</button>
+              <AgentCard
+                // a chave muda quando o servidor grava: o cartão sempre mostra o que está salvo
+                key={`${openAgent.id}:${openAgent.updated_at || ''}:${openAgent.webhook?.url || ''}`}
+                agent={openAgent}
+                venueId={venueOfAgent(openAgent)}
+                open
+                onToggle={() => setOpenId(null)}
+                funnelName={funnelName}
+                onChanged={reload}
+                onKeyCreated={setRevealedKey}
+                onResume={() => setResuming(openAgent)}
+                onWebhookSecret={setRevealedWebhookSecret}
+                onOpenLead={onOpenLead}
+              />
+            </>
+          ) : groups.map(([venueId, list]) => (
             <div key={venueId} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.78rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
                 <Building2 size={14} color="var(--adm-text-muted)" />
                 {venueId === 'none' ? 'Sem unidade (funil sem unidade definida)' : venueName(venueId) || 'Unidade'}
                 <span style={muted}>· {list.length} agente(s)</span>
               </div>
-              {list.map(a => (
-                <AgentCard
-                  // a chave muda quando o servidor grava: o cartão sempre mostra o que está salvo
-                  key={`${a.id}:${a.updated_at || ''}:${a.webhook?.url || ''}`}
-                  agent={a}
-                  venueId={venueOfAgent(a)}
-                  open={openId === a.id}
-                  onToggle={() => setOpenId(id => (id === a.id ? null : a.id))}
-                  funnelName={funnelName}
-                  onChanged={reload}
-                  onKeyCreated={setRevealedKey}
-                  onResume={() => setResuming(a)}
-                  onWebhookSecret={setRevealedWebhookSecret}
-                  onOpenLead={onOpenLead}
-                />
-              ))}
+              {/* cada agente como um colega: foto, função, onde trabalha e situação */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 12 }}>
+                {list.map(a => (
+                  <button key={a.id} type="button" onClick={() => setOpenId(a.id)} style={{ ...card, cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, textAlign: 'center', fontFamily: 'inherit' }}>
+                    <AgentAvatar agent={a} size={68} />
+                    <strong style={{ fontSize: '0.92rem', color: 'var(--adm-text-title)' }}>{a.name}</strong>
+                    <span style={{ ...pill, color: BOT_COLOR, borderColor: BOT_COLOR }}>Agente de IA · {AREA_LABEL[a.role]}</span>
+                    <span style={muted}>{(a.agent_funnel_ids?.length ? a.agent_funnel_ids : [a.agent_funnel_id]).map(id => funnelName(id)).join(', ')}</span>
+                    <AgentStatusDots agent={a} />
+                    {a.agent_config.mode === 'internal' && <span style={pill}>Via API · em desenvolvimento</span>}
+                    {a.agent_config.setup_pending && !a.active && <span style={{ ...pill, color: '#F59E0B', borderColor: '#F59E0B' }}>Falta concluir a configuração</span>}
+                  </button>
+                ))}
+              </div>
             </div>
           ))}
           {hiddenByVenue > 0 && <p style={muted}>{hiddenByVenue} agente(s) de outras unidades ocultos pela unidade escolhida no topo.</p>}

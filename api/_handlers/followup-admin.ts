@@ -9,11 +9,10 @@ import { tick, pump } from './agent-queue.js';
 import {
   audience, campaignContext, CampaignError, dispatchDue, loadCampaign, saveDraft, setCampaignStatus, SKIP_LABELS, startCampaign, type Campaign,
 } from './followup-engine.js';
-import { DEFAULT_CONFIG, mergeConfig, missingToStart } from './followup-rules.js';
+import { missingToStart } from './followup-rules.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || '';
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
-const STAGING_REF = 'zwozhktkapedthteckai';
 
 let client: SupabaseClient | null = null;
 const db = (): SupabaseClient => {
@@ -37,58 +36,50 @@ async function details(campaign: Campaign) {
   };
 }
 
-async function askAgent(caller: Caller, campaign: Campaign, text: string) {
-  const { data: msg, error } = await db().from('followup_chat_messages')
-    .insert({ master_id: caller.masterId, campaign_id: campaign.id, author: 'user', author_name: caller.name, text }).select('id').single();
+/** Mensagem da gestão para o agente. A resposta chega depois, pela ferramenta reply_chat. */
+async function askAgent(caller: Caller, agentId: string, text: string) {
+  const { data: agent } = await db().from('collaborators').select('id, name, agent_funnel_ids, agent_config')
+    .eq('id', agentId).eq('master_id', caller.masterId).eq('is_agent', true).maybeSingle();
+  if (!agent) throw new CampaignError('Agente não encontrado nesta conta.');
+  if (agent.agent_config?.mode === 'internal') throw new CampaignError('Agente Via API está em desenvolvimento.');
+  const { data: msg, error } = await db().from('agent_chat_messages')
+    .insert({ master_id: caller.masterId, agent_id: agentId, author: 'user', author_id: caller.id, author_name: caller.name, text }).select('id').single();
   if (error || !msg) throw new CampaignError('Falha ao enviar a mensagem.');
-  await db().from('followup_campaigns').update({ chat_waiting_since: new Date().toISOString() }).eq('id', campaign.id).eq('master_id', caller.masterId);
 
   clearWebhookCache(caller.masterId);
-  const hook = (await loadHooks(caller.masterId)).find(h => h.collaborator_id === campaign.agent_id);
-  let failure: string | null = !hook || !hook.enabled ? 'O agente está sem webhook ativo. Configure em Equipe, na área de Agentes de IA.' : null;
+  const hook = (await loadHooks(caller.masterId)).find(h => h.collaborator_id === agentId);
+  let failure: string | null = !hook ? 'O agente está desativado ou sem webhook. Configure em Configurações, na área de Agentes.'
+    : !hook.enabled ? 'O webhook do agente está pausado. Reative em Configurações, na área de Agentes.' : null;
   if (hook && !failure) {
-    const context = await campaignContext(campaign);
-    const { data: history } = await db().from('followup_chat_messages').select('author, text, created_at')
-      .eq('campaign_id', campaign.id).eq('master_id', caller.masterId).neq('id', msg.id).order('created_at', { ascending: false }).limit(20);
-    const res = await attempt(hook, 'campaign.chat', {
-      agent: { id: campaign.agent_id, name: hook.agentName },
-      campaign: { id: campaign.id, name: campaign.name, status: campaign.status, draft: campaign.config, missing: missingToStart(campaign.config) },
-      funnel: context.funnel,
-      numbers: context.numbers,
+    const [{ data: funnels }, { data: campaigns }, { data: history }] = await Promise.all([
+      db().from('commercial_funnels').select('id, name, is_post_sale').eq('master_id', caller.masterId).in('id', agent.agent_funnel_ids || []),
+      db().from('followup_campaigns').select('id, name, status, funnel_id').eq('master_id', caller.masterId).eq('agent_id', agentId)
+        .in('status', ['draft', 'running', 'paused']).order('created_at', { ascending: false }).limit(20),
+      db().from('agent_chat_messages').select('author, author_name, text, campaign_id, created_at')
+        .eq('master_id', caller.masterId).eq('agent_id', agentId).neq('id', msg.id).order('created_at', { ascending: false }).limit(20),
+    ]);
+    const res = await attempt(hook, 'agent.chat', {
+      agent: { id: agentId, name: hook.agentName },
       message: { id: msg.id, text, from: caller.name },
+      funnels: (funnels || []).map((f: any) => ({ id: f.id, name: f.name, area: f.is_post_sale ? 'pos_venda' : 'comercial' })),
+      campaigns: campaigns || [],
       history: (history || []).reverse(),
-      instructions: 'Ajude o gestor a montar a campanha. Pergunte uma coisa por vez. Use get_campaign_context, preview_audience e save_campaign_draft, e responda com reply_campaign_chat. Você não inicia a campanha: quem inicia é a pessoa, na tela.',
+      instructions: 'Quem escreve é a gestão, não um cliente. Responda com reply_chat. Para campanha: create_campaign, get_campaign_context, preview_audience e save_campaign_draft (informe "campaign" no reply_chat). Pergunte uma coisa por vez. Você não inicia campanha: quem inicia é a pessoa, no botão do cartão.',
     });
     await record(hook, res);
     if (!res.ok) failure = `Não consegui falar com o agente (${res.error || 'sem resposta'}).`;
   }
-  if (failure) {
-    await db().from('followup_chat_messages').insert({ master_id: caller.masterId, campaign_id: campaign.id, author: 'system', text: failure });
-    await db().from('followup_campaigns').update({ chat_waiting_since: null }).eq('id', campaign.id).eq('master_id', caller.masterId);
-  }
+  if (failure) await db().from('agent_chat_messages').insert({ master_id: caller.masterId, agent_id: agentId, author: 'system', text: failure });
 }
 
 export async function campaignOp(op: string, body: any, caller: Caller): Promise<{ status: number; body: unknown }> {
   const ok = (data: unknown = { ok: true }) => ({ status: 200, body: data });
   try {
-    if (op === 'campaign_create') {
-      const { funnelId, agentId } = body;
-      if (!isUuid(funnelId) || !isUuid(agentId)) throw new CampaignError('Escolha o funil e o agente.');
-      const { data: agent } = await db().from('collaborators').select('id, agent_funnel_ids, agent_config, active')
-        .eq('id', agentId).eq('master_id', caller.masterId).eq('is_agent', true).maybeSingle();
-      if (!agent || agent.active === false || !(agent.agent_funnel_ids || []).includes(funnelId)) throw new CampaignError('Este agente não atende o funil.');
-      if (agent.agent_config?.mode === 'internal') throw new CampaignError('Agente Via API está em desenvolvimento. Escolha um agente externo.');
-      const { data: funnel } = await db().from('commercial_funnels').select('id, is_post_sale').eq('id', funnelId).eq('master_id', caller.masterId).maybeSingle();
-      if (!funnel || funnel.is_post_sale) throw new CampaignError('Campanhas estão disponíveis nos funis comerciais.');
-      const config = mergeConfig(DEFAULT_CONFIG, {
-        leadIds: Array.isArray(body.leadIds) ? body.leadIds.filter(isUuid) : [],
-        simulate: SUPABASE_URL.includes(STAGING_REF), // na branch os números são reais: começa em simulação
-      });
-      const { data, error } = await db().from('followup_campaigns').insert({
-        master_id: caller.masterId, funnel_id: funnelId, agent_id: agentId, config, created_by: caller.id, created_by_name: caller.name,
-      }).select('id').single();
-      if (error || !data) throw new CampaignError('Falha ao criar a campanha.');
-      return ok({ id: data.id });
+    if (op === 'agent_chat_send') {
+      const text = String(body.text || '').trim().slice(0, 4000);
+      if (!isUuid(body.agentId) || !text) throw new CampaignError('Escreva a mensagem.');
+      await askAgent(caller, body.agentId, text);
+      return ok();
     }
 
     if (!isUuid(body.campaignId)) throw new CampaignError('Campanha inválida.');
@@ -97,12 +88,6 @@ export async function campaignOp(op: string, body: any, caller: Caller): Promise
     switch (op) {
       case 'campaign_get':
         return ok(await details(campaign));
-      case 'campaign_chat_send': {
-        const text = String(body.text || '').trim().slice(0, 4000);
-        if (!text) throw new CampaignError('Escreva a mensagem.');
-        await askAgent(caller, campaign, text);
-        return ok();
-      }
       case 'campaign_save':
         await saveDraft(campaign, body.draft, body.name);
         return ok(await details(campaign));
