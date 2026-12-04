@@ -8,7 +8,7 @@ export interface ViewStageOption { id: string; title: string; color?: string }
 
 interface Draft { id?: string; name: string; stageIds: string[]; visibility: 'private' | 'shared'; isDefault: boolean }
 
-export const FunnelViewTabs: React.FC<{ state: FunnelViewsState; stages: ViewStageOption[] }> = ({ state, stages }) => {
+export const FunnelViewTabs: React.FC<{ state: FunnelViewsState; stages: ViewStageOption[]; right?: React.ReactNode }> = ({ state, stages, right }) => {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
   const { views, activeId, setActive, canShare, userId } = state;
@@ -35,8 +35,8 @@ export const FunnelViewTabs: React.FC<{ state: FunnelViewsState; stages: ViewSta
     const sel = activeId === id;
     return (
       <button key={id} type="button" onClick={() => setActive(id)} style={{
-        display: 'inline-flex', alignItems: 'center', gap: 6, padding: '5px 11px', borderRadius: 9, cursor: 'pointer', whiteSpace: 'nowrap',
-        fontSize: '0.74rem', fontWeight: sel ? 700 : 600, border: `1px solid ${sel ? 'var(--adm-accent)' : 'transparent'}`,
+        display: 'inline-flex', alignItems: 'center', gap: 7, height: 36, padding: '0 16px', borderRadius: 10, cursor: 'pointer', whiteSpace: 'nowrap',
+        fontSize: '0.8rem', fontWeight: sel ? 800 : 600, border: `1px solid ${sel ? 'var(--adm-accent)' : 'transparent'}`,
         background: sel ? 'var(--adm-accent-bg)' : 'transparent', color: sel ? 'var(--adm-accent)' : 'var(--adm-text-muted)',
       }}>{label}{extra}</button>
     );
@@ -47,7 +47,7 @@ export const FunnelViewTabs: React.FC<{ state: FunnelViewsState; stages: ViewSta
   const isMine = active && active.ownerId === userId;
 
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '6px 16px', borderBottom: '1px solid var(--adm-border)', overflowX: 'auto' }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 16px', flexShrink: 0, borderBottom: '1px solid var(--adm-border)', overflowX: 'auto' }}>
       <Eye size={13} color="var(--adm-text-muted)" style={{ flexShrink: 0, marginRight: 2 }} />
       {tab(ALL_STAGES_VIEW, 'Todas as etapas')}
       {views.map(v => tab(v.id, v.name, (
@@ -58,11 +58,12 @@ export const FunnelViewTabs: React.FC<{ state: FunnelViewsState; stages: ViewSta
             : <span style={{ fontSize: '0.6rem', fontWeight: 700, opacity: 0.7 }}>só eu</span>}
         </>
       )))}
-      <button type="button" onClick={openNew} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '5px 10px', borderRadius: 9, border: '1px dashed var(--adm-border)', background: 'transparent', color: 'var(--adm-text-muted)', fontSize: '0.72rem', fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' }}>
+      <button type="button" onClick={openNew} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 36, padding: '0 14px', borderRadius: 10, border: '1px dashed var(--adm-border)', background: 'transparent', color: 'var(--adm-text-muted)', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' }}>
         <Plus size={12} /> Nova visualização
       </button>
+      {right && <div style={{ marginLeft: 'auto', flexShrink: 0, display: 'flex', alignItems: 'center', gap: 14 }}>{right}</div>}
       {active && (
-        <div style={{ marginLeft: 'auto', display: 'flex', gap: 4, flexShrink: 0 }}>
+        <div style={{ marginLeft: right ? 8 : 'auto', display: 'flex', gap: 4, flexShrink: 0 }}>
           <button type="button" title="Duplicar como minha" onClick={() => openEdit(active.id, true)} style={btn}><Copy size={12} /></button>
           {isMine && <button type="button" title="Editar visualização" onClick={() => openEdit(active.id)} style={btn}><Pencil size={12} /></button>}
         </div>

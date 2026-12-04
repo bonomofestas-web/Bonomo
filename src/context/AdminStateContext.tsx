@@ -91,18 +91,27 @@ import { createMonogramAvatar } from '../utils/avatarUtils';
 import { generateLeadCode, generateClientCode, buildHandoverActivity } from '../utils/leadUtils';
 import { leadCarriedSourceIds } from '../utils/senderResolver';
 
-/** Leads de funil SEM origem (ex.: follow-up) que ja carregam a instancia (origem do lead ou mensagens por ela). */
 /** Endereço onde o webhook de produção NÃO chega (localhost, rede local, preview *.vercel.app). */
 const isNonProductionHostname = (host: string): boolean => !host ||
   host === 'localhost' || host.endsWith('.localhost') || host === '0.0.0.0' || host === '[::1]' ||
   /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host) ||
   host.endsWith('.vercel.app') || host.endsWith('.local');
 
-const originlessCarrierLeads = (pool: Lead[], srcs: Source[], sourceId?: string): Lead[] =>
-  !sourceId ? [] : pool.filter(l =>
-    l.funnelId &&
-    !srcs.some(s => s.type === 'whatsapp_api' && s.funnelId === l.funnelId) &&
-    leadCarriedSourceIds(l as any, l.activities).includes(sourceId));
+/**
+ * Ordem de busca do card para uma mensagem num numero do funil F (mesma regra de public.wa_find_lead):
+ * 1o quem ESTA em F, 2o quem NASCEU em F, 3o quem ja conversou pelo numero e esta em funil sem numero proprio.
+ */
+const leadLookupPools = (pool: Lead[], funnelId: string, srcs: Source[], funnelList: any[], sourceId?: string): Lead[][] => {
+  const hasOwnNumber = (id?: string) => srcs.some(s => s.type === 'whatsapp_api' && s.funnelId === id)
+    || Boolean(funnelList.find(f => f.id === id)?.postSaleChannels?.some((c: any) => c.instanceId));
+  const recent = (list: Lead[]) => [...list].sort((a, b) =>
+    new Date((b as any).lastInteractionAt || b.createdAt || 0).getTime() - new Date((a as any).lastInteractionAt || a.createdAt || 0).getTime());
+  return [
+    recent(pool.filter(l => l.funnelId === funnelId)),
+    recent(pool.filter(l => l.entryFunnelId === funnelId)),
+    sourceId ? recent(pool.filter(l => !hasOwnNumber(l.funnelId) && leadCarriedSourceIds(l as any, l.activities).includes(sourceId))) : [],
+  ];
+};
 import { isUuid } from '../utils/uuid';
 import { getLeadPendingWaitingTime } from '../utils/leadSorting';
 import { notificationService, type NewNotification } from '../services/notificationService';
@@ -7433,10 +7442,10 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       return isPhoneMatch(lp, cleanPhoneDigits);
     });
 
-    // REGRA SUPREMA DO CRM: Se incomingFunnelId foi informado, a existência é ESTRITAMENTE DENTRO DO FUNIL!
-    // Não mescla com leads de outros funis da mesma casa, para que cada esteira tenha seu próprio lead/card.
+    // Duplicidade: 1o funil + numero, depois origem + numero (nasceu neste funil, esteja onde estiver).
+    // Funis de entrada diferentes continuam sendo leads diferentes.
     let existing = incomingFunnelId
-      ? candidateLeads.find(l => l.funnelId === incomingFunnelId)
+      ? candidateLeads.find(l => l.funnelId === incomingFunnelId) || candidateLeads.find(l => l.entryFunnelId === incomingFunnelId)
       : candidateLeads.find(l => incomingVenueId && l.venueId === incomingVenueId);
 
     // ── BLINDAGEM DE CONCORRÊNCIA SUPREMA (WEBHOOK + SSE) ──────────
@@ -7449,7 +7458,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           .from('leads')
           .select('*')
           .or(`phone.ilike.%${last8}%,custom_field_values->>whatsappLid.eq.${cleanPhoneDigits}`);
-        if (incomingFunnelId) dbQuery = dbQuery.eq('funnel_id', incomingFunnelId);
+        if (incomingFunnelId) dbQuery = dbQuery.or(`entry_funnel_id.eq.${incomingFunnelId},funnel_id.eq.${incomingFunnelId}`);
         const { data: dbMatches } = await dbQuery
           .order('created_at', { ascending: false })
           .limit(5);
@@ -7468,7 +7477,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           });
           if (tenantMatches.length > 0) {
             const found = incomingFunnelId
-              ? tenantMatches.find(l => l.funnelId === incomingFunnelId)
+              ? tenantMatches.find(l => l.funnelId === incomingFunnelId) || tenantMatches.find(l => l.entryFunnelId === incomingFunnelId)
               : tenantMatches.find(l => incomingVenueId && l.venueId === incomingVenueId);
             if (found) {
               existing = found;
@@ -8162,32 +8171,17 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           }
         }
 
-        // 1ª Prioridade: Buscar lead existente ESTRITAMENTE DENTRO DO FUNIL da origem receptora
+        // Funil + numero, depois origem + numero (sem filtro comercial/cliente, como no webhook)
         let matchedLead: Lead | null = null;
         if (targetSourceFunnelId) {
-          // Dentro do funil da origem vale qualquer card do numero (mesma regra do webhook, sem filtro comercial/cliente),
-          // senao o navegador criaria um card duplicado que o servidor nao cria.
-          const funnelSpecificLeads = tenantLeads.filter(l => l.funnelId === targetSourceFunnelId);
-          const matchInFunnel = findMatchingLead(funnelSpecificLeads, {
-            phone: cleanPhone,
-            jid: rawJid,
-            lid: rawLid,
-            rawPayload: incoming.rawPayload,
-          });
-          if (matchInFunnel.matchedLead) {
-            matchedLead = matchInFunnel.matchedLead;
-          }
-        }
-        if (!matchedLead && matchedSource?.id) {
-          // Card que foi para um funil SEM WhatsApp proprio (ex.: follow-up) e conversa por esta instancia: segue o card
-          const globalMatch = findMatchingLead(originlessCarrierLeads(tenantLeads.filter(l => l.funnelId !== targetSourceFunnelId), currentSources, matchedSource.id), {
-            phone: cleanPhone,
-            jid: rawJid,
-            lid: rawLid,
-            rawPayload: incoming.rawPayload,
-          });
-          if (globalMatch.matchedLead) {
-            matchedLead = globalMatch.matchedLead;
+          for (const pool of leadLookupPools(tenantLeads, targetSourceFunnelId, currentSources, funnels, matchedSource?.id)) {
+            matchedLead = findMatchingLead(pool, {
+              phone: cleanPhone,
+              jid: rawJid,
+              lid: rawLid,
+              rawPayload: incoming.rawPayload,
+            }).matchedLead || null;
+            if (matchedLead) break;
           }
         }
 
@@ -8594,26 +8588,17 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           return isSourcePostSale ? isClient : !isClient;
         });
 
-        // 1ª Prioridade: Buscar lead existente ESTRITAMENTE DENTRO DO FUNIL da origem
+        // Funil + numero, depois origem + numero
         let matchedLead: Lead | null = null;
         if (targetSourceFunnelId) {
-          const funnelSpecificLeads = eligibleTypeLeads.filter(l => l.funnelId === targetSourceFunnelId);
-          const matchInFunnel = findMatchingLead(funnelSpecificLeads, {
-            phone: cleanPhone,
-            jid: rawJid,
-            lid: rawLid,
-            rawPayload: msg.rawPayload,
-          });
-          if (matchInFunnel.matchedLead) {
-            matchedLead = matchInFunnel.matchedLead;
-          } else {
-            const carrierMatch = findMatchingLead(originlessCarrierLeads(eligibleTypeLeads, currentSources, targetSource?.id), {
+          for (const pool of leadLookupPools(currentLeads, targetSourceFunnelId, currentSources, funnels, targetSource?.id)) {
+            matchedLead = findMatchingLead(pool, {
               phone: cleanPhone,
               jid: rawJid,
               lid: rawLid,
               rawPayload: msg.rawPayload,
-            });
-            if (carrierMatch.matchedLead) matchedLead = carrierMatch.matchedLead;
+            }).matchedLead || null;
+            if (matchedLead) break;
           }
         } else {
           const fallbackMatch = findMatchingLead(eligibleTypeLeads, {

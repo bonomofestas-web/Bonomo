@@ -5,6 +5,7 @@ import { ALL_SCOPES, hashKey, isUuid } from './mcp-scope.js';
 import { encryptSecret, decryptSecret } from './agent-crypto.js';
 import { validateWebhookUrl, generateWebhookSecret, sendPing, clearWebhookCache } from './agent-webhook.js';
 import { releaseAgentLeads } from './agent-queue.js';
+import { campaignOp } from './followup-admin.js';
 
 /**
  * /api/mcp?action=admin — gestão dos agentes de IA pela tela de Equipe (login do usuário, só Gerência/Master/Diretoria).
@@ -42,10 +43,12 @@ async function resolveCaller(req: VercelRequest): Promise<{ id: string; name: st
   if (!user) return null;
   const email = (user.email || '').trim().toLowerCase();
   const { data: rows } = await db().from('collaborators')
-    .select('id, name, role, master_id, is_dev, active, is_agent')
+    .select('id, name, role, master_id, is_dev, active, is_agent, permissions')
     .or(`id.eq.${user.id}${email ? `,email.eq.${email}` : ''}`)
     .limit(5);
-  const me = (rows || []).find((r: any) => !r.is_agent && r.active !== false && (MANAGER_ROLES.includes(String(r.role)) || r.is_dev));
+  const me = (rows || []).find((r: any) => !r.is_agent && r.active !== false && (MANAGER_ROLES.includes(String(r.role)) || r.is_dev
+    // qualquer cargo do setor Diretoria (inclusive criado à mão) gerencia como diretor
+    || (Array.isArray(r.permissions) && r.permissions.some((p: unknown) => String(p).startsWith('jobrole:diretoria:')))));
   if (!me) return null;
   const masterId = me.master_id || me.id;
   if (!isUuid(masterId)) return null;
@@ -135,6 +138,10 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
   if (!caller) return send(res, 403, { error: 'Somente Gerência, Diretoria ou Master gerenciam agentes de IA.' });
   const m = caller.masterId;
   const b: any = (typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body) || {};
+  if (String(b.op || '').startsWith('campaign_')) {
+    const out = await campaignOp(String(b.op), b, caller);
+    return send(res, out.status, out.body);
+  }
 
   try {
     switch (String(b.op || '')) {

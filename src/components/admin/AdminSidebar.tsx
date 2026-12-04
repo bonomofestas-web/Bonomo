@@ -1,4 +1,4 @@
-import { canAccessFinance, isUserDirector, canUseCommunication, canUseOpenTask, accessSectorsOf } from '../../utils/accessPermissions';
+import { canAccessFinance, isUserDirector, canUseCommunication, canUseOpenTask, accessSectorsOf, isUserManager } from '../../utils/accessPermissions';
 import React, { useLayoutEffect, useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { useJobRoleCatalog } from '../../hooks/useJobRoleCatalog';
 import { motion } from 'motion/react';
@@ -118,6 +118,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   } = useAdminState();
   // Diretoria: só o Master nativo (ou dev), fora do modo "olhar com olhos" de colaborador
   const isAccountOwner = Boolean(currentUser && (currentUser.role === 'master' || currentUser.isDev) && !viewingAsCollaborator);
+  // seção Diretoria: dono da conta e qualquer cargo do setor Diretoria (inclusive criado à mão)
+  const canSeeDirectorate = isAccountOwner || isUserDirector((viewingAsCollaborator || currentUser) as any);
   const hasProjectVenues = venueIdsWithModule('projetos').length > 0;
   const { titleOf: roleTitleOf } = useJobRoleCatalog(currentUser?.masterId || currentUser?.id);
 
@@ -290,9 +292,9 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     financeiro: Boolean(canAccessFinance(effectiveUser as any) || isDevUser),
     gerencia: Boolean(isDevUser || userRole === 'master' || effectiveSectors.includes('gerencia')),
     marketing: Boolean(canUseOpenTask(effectiveUser)),
-    diretoria: isAccountOwner,
+    diretoria: canSeeDirectorate,
   };
-  const menuPreset = useMenuPreset((effectiveUser as any)?.id || currentUser?.id, currentUser?.masterId || currentUser?.id, sectionAvailable);
+  const menuPreset = useMenuPreset((effectiveUser as any)?.id || currentUser?.id, currentUser?.masterId || currentUser?.id, sectionAvailable, isUserManager(effectiveUser as any) || isDevUser || userRole === 'master');
 
   // Map each tab to its controlling feature flag (if applicable)
   const TAB_FEATURE_FLAG: Partial<Record<AdminTabType, FeatureFlagId>> = {
@@ -356,8 +358,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
 
   // 7. Diretoria: central de Aplicativos (ativar e configurar apps por unidade). Só o Master.
   const directorateItems: { id: AdminTabType; label: string; icon: React.ReactNode; roles: string[] }[] = [
-    { id: 'diretoria', label: 'Aplicativos', icon: <LayoutGrid size={15} />, roles: ['master'] },
-    { id: 'agentes-ia', label: 'Agentes de IA', icon: <Bot size={15} />, roles: ['master'] },
+    { id: 'diretoria', label: 'Aplicativos', icon: <LayoutGrid size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda', 'financeiro', 'marketing', 'diretor', 'diretoria', 'gerencia', 'comercial'] },
+    { id: 'agentes-ia', label: 'Agentes de IA', icon: <Bot size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda', 'financeiro', 'marketing', 'diretor', 'diretoria', 'gerencia', 'comercial'] },
   ];
 
   const allowedVenues = useMemo(() => {
@@ -984,7 +986,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     if (item.id === 'opentask' && (!canUseOpenTask(effectiveUser) || (!hasProjectVenues && !isAccountOwner))) {
       return null;
     }
-    if ((item.id === 'diretoria' || item.id === 'agentes-ia') && !isAccountOwner) {
+    if ((item.id === 'diretoria' || item.id === 'agentes-ia') && !canSeeDirectorate) {
       return null;
     }
 

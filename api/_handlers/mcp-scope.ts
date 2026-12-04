@@ -3,6 +3,8 @@ import { createHash, randomUUID } from 'crypto';
 import { waitUntil } from '@vercel/functions';
 import { assignLead, finishTurn, handoffLead, pump, type HandoffKind } from './agent-queue.js';
 import { cleanMessageText, mediaOf } from './agent-media.js';
+import { activeFollowup, audience, campaignContext, CampaignError, followupSent, loadCampaign, saveDraft, SKIP_LABELS } from './followup-engine.js';
+import { DEFAULT_CONFIG, mergeConfig, missingToStart } from './followup-rules.js';
 import { MediaError, isOurStorageUrl, mediaUploadLink, storeAgentMedia, type StoredMedia } from './agent-files.js';
 
 /**
@@ -534,7 +536,9 @@ async function prepareSend(ctx: AgentCtx, leadRef: string) {
   const max = Number(ctx.config.max_messages_per_hour) > 0 ? Number(ctx.config.max_messages_per_hour) : 30;
   if (await countRecentSends(ctx) >= max) throw new AgentError(`Limite de ${max} mensagens por hora atingido.`);
   const lead = await loadLead(ctx, leadRef, 'id, phone, source_id, venue_id');
-  await assertOwnership(ctx, lead.id);
+  // passo de campanha: o número é o da campanha; em simulação nada é enviado nem muda a posse do lead
+  const followup = await activeFollowup(ctx.masterId, ctx.agentId, lead.id);
+  if (!followup?.simulate) await assertOwnership(ctx, lead.id);
   await assertTurn(ctx, lead.id);
   if (!lead.phone) throw new AgentError('Lead sem telefone.');
 
@@ -550,19 +554,33 @@ async function prepareSend(ctx: AgentCtx, leadRef: string) {
     .select('id, name, type, funnel_id, venue_id, whatsapp_instance_id, configuration, status')
     .eq('type', 'whatsapp_api').in('venue_id', venueIds);
   const wa = (srcs || []).filter((s: any) => !isFinance(s) && s.status !== 'inactive' && tokenOf(s) && !funnelOf(ctx, lead).sendDisabledIds.includes(s.id));
-  const funnelHasOrigin = wa.some((s: any) => s.funnel_id === lead.funnel_id);
+  const { data: mine } = await db().from('funnel_attendant_numbers').select('source_id')
+    .eq('master_id', ctx.masterId).eq('funnel_id', lead.funnel_id).eq('collaborator_id', ctx.agentId).maybeSingle();
   const carried = new Set<string>([lead.source_id, ...convo.map((a: any) => a.metadata?.senderSourceId || a.metadata?.instanceId || a.metadata?.sourceId)].filter(Boolean));
-  const usable = funnelHasOrigin ? wa.filter((s: any) => s.funnel_id === lead.funnel_id) : wa.filter((s: any) => carried.has(s.id));
-  if (usable.length === 0) throw new AgentError('Seu funil não tem número de WhatsApp habilitado para envio.');
-  if (!UAZAPI_URL) throw new AgentError('Servidor de WhatsApp não configurado.');
-  // Preferência: número pelo qual o cliente falou por último
+  const funnelHasOrigin = (srcs || []).some((s: any) => s.funnel_id === lead.funnel_id);
+  const usable = wa.filter((s: any) => funnelHasOrigin ? s.funnel_id === lead.funnel_id : (carried.has(s.id) || s.id === mine?.source_id));
+  if (usable.length === 0 && !followup) throw new AgentError('Seu funil não tem número de WhatsApp habilitado para envio.');
+  if (!UAZAPI_URL && !followup?.simulate) throw new AgentError('Servidor de WhatsApp não configurado.');
+  // Preferência: número do agente neste funil; senão o número pelo qual o cliente falou por último
   const lastIncoming = convo.find((a: any) => !/enviad/i.test(a.title || '') && (a.metadata?.senderSourceId || a.metadata?.instanceId));
   const prefId = lastIncoming ? (lastIncoming.metadata.senderSourceId || lastIncoming.metadata.instanceId) : undefined;
-  const source = usable.find((s: any) => s.id === prefId) || usable[0];
+  let source = usable.find((s: any) => s.id === mine?.source_id) || usable.find((s: any) => s.id === prefId) || usable[0];
+  if (followup) {
+    const chosen = wa.find((s: any) => s.id === followup.sourceId);
+    if (!chosen) throw new AgentError('O número escolhido para esta campanha está indisponível.');
+    source = chosen;
+  }
 
   const number = normalizeNumber(lead.phone);
   if (!number) throw new AgentError('Telefone do lead inválido.');
-  return { lead, source, number };
+  return { lead, source, number, followup };
+}
+
+/** Simulação de campanha: guarda o texto no painel e encerra a vez, sem WhatsApp e sem tocar na conversa. */
+async function simulateSend(ctx: AgentCtx, leadId: string, targetId: string, text: string) {
+  await followupSent(ctx.masterId, targetId, text);
+  waitUntil(finishTurn(ctx.masterId, leadId).then(() => undefined).catch(e => console.error('[mcp] finishTurn', e)));
+  return { lead_id: leadId, sent: true, simulation: true, message_id: null };
 }
 
 /** Chama a UAZAPI (marca o envio do bot ANTES: o eco do webhook não pode parecer um humano no celular). */
@@ -605,11 +623,13 @@ export async function sendWhatsAppText(ctx: AgentCtx, leadRef: string, text: str
   const body = String(text || '').trim();
   if (!body) throw new AgentError('Mensagem vazia.');
   if (body.length > 4096) throw new AgentError('Mensagem acima de 4096 caracteres.');
-  const { lead, source, number } = await prepareSend(ctx, leadRef);
+  const { lead, source, number, followup } = await prepareSend(ctx, leadRef);
+  if (followup?.simulate) return simulateSend(ctx, lead.id, followup.targetId, body);
   // delay (ms): a UAZAPI mostra "digitando" nesse tempo. Proporcional ao texto (1,5 a 6 s) para a resposta não parecer robótica
   const messageId = await postUazapi(ctx, lead.id, source, '/send/text', {
     number, text: body, readchat: true, delay: Math.min(6000, 1500 + body.length * 40), track_source: 'f5_system', track_id: `agent_${Date.now()}`,
   });
+  if (followup) await followupSent(ctx.masterId, followup.targetId, body);
   await recordSend(ctx, lead, source, { text: body, preview: body, messageId });
   return { lead_id: lead.id, sent: true, message_id: messageId || null, via: source.name };
 }
@@ -631,7 +651,8 @@ export async function sendWhatsAppMedia(ctx: AgentCtx, leadRef: string, p: { typ
   if (!rawUrl && !p.base64) throw new AgentError('Mande o arquivo em url (link https) ou base64.');
   if (rawUrl && (!/^https:\/\//i.test(rawUrl) || rawUrl.length > 2000)) throw new AgentError('url deve ser um link https público do arquivo.');
   const caption = String(p.caption || '').trim().slice(0, 1024);
-  const { lead, source, number } = await prepareSend(ctx, leadRef);
+  const { lead, source, number, followup } = await prepareSend(ctx, leadRef);
+  if (followup?.simulate) return simulateSend(ctx, lead.id, followup.targetId, `[${MEDIA_LABEL[type]}] ${caption}`.trim());
 
   // Já está no nosso armazenamento (ex.: enviado por get_media_upload_link)? Usa direto; senão guarda antes de enviar.
   let stored: StoredMedia;
@@ -659,6 +680,7 @@ export async function sendWhatsAppMedia(ctx: AgentCtx, leadRef: string, p: { typ
   // mesmo formato das mídias do sistema: a tela mostra o arquivo no chat
   const storedType = type === 'voice' ? 'audio' : type;
   const text = `[media:${stored.url}|${storedType}]${caption ? ` ${caption}` : ''}`;
+  if (followup) await followupSent(ctx.masterId, followup.targetId, caption || `[${MEDIA_LABEL[type]}]`);
   const activityId = await recordSend(ctx, lead, source, {
     text, preview: caption || MEDIA_LABEL[type], messageId, messageType: type === 'voice' ? 'voice' : type,
     metadata: { permanentR2Url: stored.url, needsManualDownload: false, ...(stored.mimetype ? { mediaMime: stored.mimetype } : {}), ...(fileName ? { mediaFileName: fileName } : {}) },
@@ -698,4 +720,73 @@ export async function handoffToHuman(ctx: AgentCtx, leadRef: string, p: { kind?:
   const r = await handoffLead({ masterId: ctx.masterId, agentId: ctx.agentId, leadId: lead.id, reason: 'agente_pediu', kind: p.kind as HandoffKind, summary: p.summary, dueDate: p.dueDate });
   waitUntil(pump(ctx.masterId, ctx.agentId).catch(e => console.error('[mcp] pump', e)));
   return { lead_id: lead.id, task_id: r.task_id, handed_off: true };
+}
+
+/* ───────────────────────────── Campanhas de follow-up (conversa com o gestor) ─────────────────────────────
+ * O agente monta o rascunho; quem inicia é sempre a pessoa, na tela (não existe ferramenta para iniciar).
+ * Só campanhas do próprio agente, na própria conta e nos funis dele.
+ */
+
+async function ownCampaign(ctx: AgentCtx, id: string) {
+  if (!isUuid(id)) throw new AgentError('Campanha inválida.');
+  const campaign = await loadCampaign(ctx.masterId, id).catch(() => null);
+  if (!campaign || campaign.agent_id !== ctx.agentId || !funnelIdsOf(ctx).includes(campaign.funnel_id)) throw new AgentError('Campanha não encontrada.');
+  return campaign;
+}
+
+const campaignSafe = async <T>(run: () => Promise<T>): Promise<T> => {
+  try { return await run(); } catch (e) { throw e instanceof CampaignError ? new AgentError(e.message) : e; }
+};
+
+export const getCampaignContext = (ctx: AgentCtx, campaignId: string) => campaignSafe(async () => {
+  const campaign = await ownCampaign(ctx, campaignId);
+  return {
+    campaign: { id: campaign.id, name: campaign.name, status: campaign.status, draft: campaign.config, missing: missingToStart(campaign.config) },
+    ...(await campaignContext(campaign)),
+    draft_format: DEFAULT_CONFIG,
+  };
+});
+
+export const previewAudience = (ctx: AgentCtx, campaignId: string, filters: unknown) => campaignSafe(async () => {
+  const campaign = await ownCampaign(ctx, campaignId);
+  const config = mergeConfig(campaign.config, filters ? { filters } : {});
+  const out = await audience(campaign, config);
+  return {
+    total: out.eligible.length,
+    left_out: Object.entries(out.skipped).map(([k, n]) => ({ reason: SKIP_LABELS[k] || k, total: n })),
+    sample: out.eligible.slice(0, 15).map(l => ({ id: l.id, code: l.code, name: l.name, stage: l.stage, last_message_at: l.last_message_at })),
+  };
+});
+
+export const saveCampaignDraft = (ctx: AgentCtx, campaignId: string, draft: unknown, name?: string) => campaignSafe(async () => {
+  const campaign = await ownCampaign(ctx, campaignId);
+  // quem restringe o público a leads escolhidos na tela é a pessoa; o agente só pode retirar
+  const patch: any = draft && typeof draft === 'object' ? { ...(draft as any) } : {};
+  delete patch.leadIds;
+  const config = await saveDraft(campaign, patch, name);
+  const out = await audience(campaign, config);
+  return { saved: true, draft: config, audience_total: out.eligible.length, missing: missingToStart(config), next: 'Quem inicia é a pessoa, pelo botão "Iniciar campanha" na tela.' };
+});
+
+export async function replyCampaignChat(ctx: AgentCtx, campaignId: string, text: string, options?: unknown) {
+  const campaign = await ownCampaign(ctx, campaignId);
+  const body = String(text || '').trim().slice(0, 4000);
+  if (!body) throw new AgentError('Mensagem vazia.');
+  const chips = Array.isArray(options) ? options.map(o => String(o ?? '').trim().slice(0, 80)).filter(Boolean).slice(0, 12) : [];
+  const { error } = await db().from('followup_chat_messages').insert({
+    master_id: ctx.masterId, campaign_id: campaign.id, author: 'agent', author_name: ctx.agentName, text: body, options: chips.length ? chips : null,
+  });
+  if (error) throw new AgentError('Falha ao responder no chat.');
+  await db().from('followup_campaigns').update({ chat_waiting_since: null }).eq('id', campaign.id).eq('master_id', ctx.masterId);
+  return { sent: true };
+}
+
+export async function registerOptOut(ctx: AgentCtx, leadRef: string, reason?: string) {
+  const lead = await loadLead(ctx, leadRef, 'id');
+  const why = String(reason || 'Pediu para não receber mais mensagens').trim().slice(0, 300);
+  await db().from('leads').update({ followup_opt_out_at: new Date().toISOString(), followup_opt_out_reason: why }).eq('id', lead.id).eq('master_id', ctx.masterId);
+  await db().from('followup_targets').update({ status: 'exited', reason: 'opt_out', next_at: null, updated_at: new Date().toISOString() })
+    .eq('lead_id', lead.id).eq('master_id', ctx.masterId).in('status', ['waiting', 'queued']);
+  await insertActivity(ctx, lead.id, { type: 'note', title: 'Cliente pediu para não ser contatado', text: why });
+  return { lead_id: lead.id, opt_out: true };
 }

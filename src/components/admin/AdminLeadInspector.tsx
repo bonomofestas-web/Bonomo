@@ -1,6 +1,8 @@
+import { LeadJourneyTimeline } from './LeadJourneyTimeline';
 import { isRealReferralLead } from '../../utils/leadUtils';
 import { DateField, Select, Checkbox } from '../ui';
 import { AgentResponsibleField } from './aiAgents/AgentStatus';
+import { FollowUpOptOutRow } from './followups/FollowUpOptOutRow';
 import { getAppointmentTheme } from '../../utils/appointmentTheme';
 import { usePresenceContext } from '../../hooks/usePresence';
 import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
@@ -14,7 +16,7 @@ import {
   User, UserCheck, Calendar as CalendarIcon, Utensils,
   Lock, Unlock, AlertTriangle, Send, Edit3,
   ArrowRightLeft, GitBranch, UserX, Repeat,
-  Route, MapPin, Trophy, History, Crown, MoreVertical, Truck
+  Route, Crown, MoreVertical, Truck
 } from 'lucide-react';
 import { LeadProposalsSection } from './contracts/LeadProposalsSection';
 import { AdminConvertToSupplierModal } from './AdminConvertToSupplierModal';
@@ -113,6 +115,14 @@ const CONTACT_ROLE_LABELS: Record<string, string> = {
 };
 
 const EVENT_TYPE_OPTIONS: LeadEventType[] = ['15 Anos', 'Casamento', 'Infantil', 'Formatura', 'Corporativo', 'Outro'];
+
+/** Linha compacta da aba Origem: rótulo à esquerda, valor à direita. */
+const OriginRow: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
+  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', padding: '7px 0', borderTop: '1px solid var(--adm-border)' }}>
+    <span style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)', flexShrink: 0 }}>{label}</span>
+    <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--adm-text-title)', textAlign: 'right', minWidth: 0 }}>{children}</div>
+  </div>
+);
 
 const URGENCY_OPTIONS: { key: string; label: string; color: string }[] = [
   { key: '', label: 'Não Definida', color: 'var(--adm-text-muted)' },
@@ -712,16 +722,6 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [isFunnelPickerOpen]);
 
-  // Identificação do primeiro atendente comercial que atendeu este lead (fixo e permanente)
-  const firstAttendant = useMemo(() => {
-    if ((lead as any).firstAttendantName) return (lead as any).firstAttendantName;
-    if ((lead as any).metadata?.firstAttendantName) return (lead as any).metadata.firstAttendantName;
-    if (lead.sdrName) return lead.sdrName;
-    if ((lead as any).createdByName) return (lead as any).createdByName;
-    const firstContactAct = (lead.activities || []).find(a => a.type === 'contact' || (a.authorName && a.authorName !== 'Robô F5 Automações'));
-    if (firstContactAct?.authorName) return firstContactAct.authorName;
-    return null;
-  }, [lead]);
 
 
   const [isTransferVenueModalOpen, setIsTransferVenueModalOpen] = useState(false);
@@ -1014,7 +1014,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
       }
     });
   }, [lead.id]);
-  const effectiveCreditCard: boolean | undefined = contactCreditCard !== null ? contactCreditCard : lead.hasCreditCard;
+  const effectiveCreditCard: boolean | undefined = contactCreditCard !== null ? contactCreditCard : (lead.hasCreditCard ?? undefined);
   const [isEventTypeDropdownOpen, setIsEventTypeDropdownOpen] = useState(false);
   const [isUrgencyDropdownOpen, setIsUrgencyDropdownOpen] = useState(false);
 
@@ -3943,7 +3943,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
         {/* ABA 1: PRINCIPAL                                                     */}
         {/* ════════════════════════════════════════════════════════════════════ */}
         {activeTab === 'principal' && (
-          <div style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          <div style={{ padding: '10px 12px 72px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
 
             {/* Banner de Alerta para Campos Obrigatórios Pendentes (Apenas no Lead Específico) */}
             {shouldHighlightMissing && missingFieldKeys.size > 0 && (
@@ -4180,6 +4180,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
 
               {/* Agente de IA (abaixo do SDR): acinzentado quando um humano está no comando */}
               <AgentResponsibleField leadId={lead.id} funnelId={(lead as any).funnelId} readOnly={readOnly} rowStyle={cardRowStyle} labelStyle={cardLabelStyle} valueStyle={cardValueStyle} />
+              <FollowUpOptOutRow masterId={(lead as any).masterId || currentUser?.masterId || currentUser?.id} leadId={lead.id} readOnly={readOnly} rowStyle={cardRowStyle} labelStyle={cardLabelStyle} />
 
               {/* 2. Closer (Responsável Fechamento) */}
               {!isPostSale && (
@@ -4246,7 +4247,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                         </div>
                       ) : (
                         <span style={{ fontSize: '0.76rem', color: 'var(--adm-text-muted)', fontStyle: 'italic' }}>
-                          {isSplitActiveForLead ? 'Aguardando Split Automático' : 'Atribuir especialista...'}
+                          {isSplitActiveForLead ? 'Automático (rodízio)' : 'Atribuir especialista...'}
                         </span>
                       )}
 
@@ -4255,8 +4256,8 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                           <span
                             title={
                               isCloserLockedBySplit
-                                ? 'Split Automático Ativo para esta unidade (Bloqueado para alteração manual)'
-                                : 'Split Automático Ativo (Liberado para alteração pela Gerência/Master)'
+                                ? 'Definido pelo rodízio da unidade. Não pode ser alterado manualmente.'
+                                : 'Definido pelo rodízio da unidade. A Gerência pode alterar.'
                             }
                             style={{
                               fontSize: '0.60rem',
@@ -4272,7 +4273,6 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                             }}
                           >
                             {isCloserLockedBySplit ? <Lock size={10} /> : <Unlock size={10} />}
-                            <span>{isCloserLockedBySplit ? 'Split Ativo' : 'Split (Gerência)'}</span>
                           </span>
                         )}
 
@@ -4621,7 +4621,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                           <div
                             key={String(opt.val)}
                             onClick={() => {
-                              handleUpdate({ hasCreditCard: opt.val });
+                              handleUpdate({ hasCreditCard: (opt.val ?? null) as boolean | undefined });
                               setContactCreditCard(opt.val === undefined ? null : opt.val);
                               if (lead.phone && creditCardMasterId) {
                                 void contactService.setHasCreditCard(creditCardMasterId, lead.phone, opt.val === undefined ? null : opt.val, lead.venueId);
@@ -4901,7 +4901,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                         <div
                           key={opt.key}
                           onClick={() => {
-                            handleUpdate({ urgencyLevel: (opt.key as any) || undefined });
+                            handleUpdate({ urgencyLevel: (opt.key || null) as any });
                             setIsUrgencyDropdownOpen(false);
                           }}
                           style={{
@@ -6249,20 +6249,9 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
         {activeTab === 'origem' && (
           <div style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
 
-            {/* Card Principal: Tipo de Origem */}
-            <div style={{
-              background: 'var(--adm-bg-card)',
-              border: '1px solid var(--adm-border)',
-              borderRadius: '10px',
-              padding: '10px 12px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '10px',
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--adm-accent)', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
-                  Canal de Entrada
-                </span>
+            <div style={{ background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '10px', padding: '10px 12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', paddingBottom: '8px' }}>
+                <span style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--adm-accent)', textTransform: 'uppercase', letterSpacing: '0.4px' }}>Origem</span>
                 <span style={{
                   fontSize: '0.7rem',
                   fontWeight: 600,
@@ -6308,66 +6297,37 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 </span>
               </div>
 
-              <div style={{ fontSize: '0.82rem', color: 'var(--adm-text-title)', fontWeight: 600 }}>
-                {isReferralLead
-                  ? `Lead gerado pelo programa de indicações da anfitriã ${lead.debutanteName}.`
-                  : (lead.source === 'cadastro_interno' || (lead as any).createdBy)
-                    ? `Lead cadastrado manualmente no CRM${(lead as any).createdByName ? ` por ${(lead as any).createdByName}` : ''}${lead.sourceName && lead.sourceName !== 'Cadastro Manual' ? ` (Canal informado: ${lead.sourceName})` : ''}.`
-                    : (leadSource?.type === 'whatsapp_api' || lead.source === 'whatsapp' || lead.sourceName?.toLowerCase().includes('whatsapp') || leadSource?.name?.toLowerCase().includes('samsung'))
-                      ? `Lead captado através da origem rastreada "${leadSource?.name || lead.sourceName || 'WhatsApp'}" sendo canal WhatsApp.`
-                      : leadSource
-                        ? `Lead captado através da origem rastreada "${leadSource.name}".`
-                        : 'Lead inserido diretamente pela equipe ou formulário institucional.'}
-              </div>
-
-              {lastSentSource && (
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', padding: '8px 12px', background: 'rgba(245, 158, 11, 0.08)', borderRadius: '8px', border: '1px solid rgba(245, 158, 11, 0.3)' }}>
-                  <span style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>Número usado na última mensagem:</span>
-                  <strong style={{ fontSize: '0.80rem', color: 'var(--adm-text-title)' }}>
-                    {lastSentSource.name}{(lastSentSource.configuration as any)?.connectedPhone ? ` (${(lastSentSource.configuration as any).connectedPhone})` : ''}
-                  </strong>
-                </div>
+              {(lead.source === 'cadastro_interno' || (lead as any).createdBy || (lead as any).createdByName) && (
+                <>
+                  <OriginRow label="Cadastrado por">{(lead as any).createdByName || 'Equipe'}</OriginRow>
+                  {lead.sourceName && lead.sourceName !== 'Cadastro Manual' && <OriginRow label="Número informado">{lead.sourceName}</OriginRow>}
+                </>
               )}
-
-              {/* Informações de Origem em Layout Vertical (Uma abaixo da outra) */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '6px', paddingTop: '10px', borderTop: '1px solid var(--adm-border)' }}>
-                {/* 1. Casa Vinculada */}
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 0', background: 'transparent', borderRadius: 0, border: 'none', borderBottom: '1px dashed var(--adm-border)' }}>
-                  <span style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>Casa Vinculada:</span>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: '6px 8px' }}>
-                    <strong style={{ fontSize: '0.80rem', color: 'var(--adm-text-title)' }}>
-                      {leadVenue?.name || lead.venueName || 'F5 System'}
-                    </strong>
-                    {canChangeLeadVenue(currentUser) && (
-                      <button
-                        type="button"
-                        onClick={() => setIsTransferVenueModalOpen(true)}
-                        style={{
-                          background: 'rgba(20, 169, 215, 0.12)',
-                          border: '1px solid rgba(20, 169, 215, 0.3)',
-                          borderRadius: '6px',
-                          padding: '2px 8px',
-                          fontSize: '0.68rem',
-                          fontWeight: 700,
-                          color: 'var(--adm-accent, #14A9D7)',
-                          cursor: 'pointer',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '4px',
-                        }}
-                        title="Transferir lead para outra casa de festas"
-                      >
-                        <ArrowRightLeft size={10} />
-                        Transferir Unidade
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {/* 2. Funil de Destino com Dropdown e Fechamento ao Clicar Fora */}
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 0', background: 'transparent', borderRadius: 0, border: 'none', borderBottom: '1px dashed var(--adm-border)' }}>
-                  <span style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>Funil de Destino:</span>
-                  <div ref={funnelPickerRef} style={{ position: 'relative', display: 'inline-block' }}>
+              <OriginRow label="Entrou em">
+                {lead.funnelEnteredAt || lead.createdAt
+                  ? new Date((lead.funnelEnteredAt || lead.createdAt) as string).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+                  : 'Não registrada'}
+              </OriginRow>
+              <OriginRow label="1º atendimento">
+                {lead.firstAttendantName ? (
+                  <>
+                    {lead.firstAttendantName}{lead.firstAttendantIsAgent ? ' (agente de IA)' : ''}
+                    {lead.firstAttendantAt && <span style={{ display: 'block', fontWeight: 500, fontSize: '0.68rem', color: 'var(--adm-text-muted)' }}>{new Date(lead.firstAttendantAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>}
+                  </>
+                ) : <span style={{ fontWeight: 500, color: 'var(--adm-text-muted)' }}>Ainda sem mensagem enviada</span>}
+              </OriginRow>
+              <OriginRow label="Unidade">
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                  {leadVenue?.name || lead.venueName || 'F5 System'}
+                  {canChangeLeadVenue(currentUser) && (
+                    <button type="button" onClick={() => setIsTransferVenueModalOpen(true)} title="Transferir unidade" aria-label="Transferir unidade" style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'var(--adm-accent)', display: 'inline-flex' }}>
+                      <ArrowRightLeft size={12} />
+                    </button>
+                  )}
+                </span>
+              </OriginRow>
+              <OriginRow label="Funil">
+                <div ref={funnelPickerRef} style={{ position: 'relative', display: 'inline-block' }}>
                     <button
                       type="button"
                       disabled={readOnly}
@@ -6458,113 +6418,27 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                       </div>
                     )}
                   </div>
-                </div>
-
-                {/* 3. Data de Entrada no Funil */}
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 0', background: 'transparent', borderRadius: 0, border: 'none', borderBottom: '1px dashed var(--adm-border)' }}>
-                  <span style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>Data de Entrada no Funil:</span>
-                  <span style={{ fontSize: '0.80rem', fontWeight: 800, color: '#0284C7' }}>
-                    {lead.funnelEnteredAt || lead.createdAt
-                      ? new Date(lead.funnelEnteredAt || lead.createdAt).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
-                      : 'Não registrada'}
-                  </span>
-                </div>
-
-                {/* 4. Atendente Inicial (Primeiro Atendimento - Fixo e Permanente) */}
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 0', background: 'transparent', borderRadius: 0, border: 'none', borderBottom: '1px dashed var(--adm-border)' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <UserCheck size={13} color="#10B981" />
-                    <span style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>Atendente Inicial (1º Atendimento):</span>
-                  </div>
-                  <strong style={{ fontSize: '0.80rem', color: 'var(--adm-text-title)' }}>
-                    {firstAttendant || 'Equipe Comercial'}
-                  </strong>
-                </div>
-              </div>
+              </OriginRow>
+              {lastSentSource && <OriginRow label="Último número usado">{lastSentSource.name}</OriginRow>}
+              {(lead.subSource || lead.source === 'whatsapp' || leadSource?.type === 'whatsapp_api') && (
+                <OriginRow label="Sub-origem">
+                  {leadSource?.configuration?.subSources && leadSource.configuration.subSources.length > 0 ? (
+                    <Select
+                      value={lead.subSource || ''}
+                      disabled={readOnly}
+                      onChange={(e) => handleUpdate({ subSource: e.target.value || undefined })}
+                      className="adm-input"
+                      style={{ width: '100%', height: '32px', fontSize: '0.76rem', borderRadius: '6px' }}
+                    >
+                      <option value="">Nenhuma sub-origem (WhatsApp direto)</option>
+                      {leadSource.configuration.subSources.map(sub => (
+                        <option key={sub.id} value={sub.name}>{sub.name} (Gatilho: "{sub.keyword}")</option>
+                      ))}
+                    </Select>
+                  ) : (lead.subSource || 'WhatsApp direto')}
+                </OriginRow>
+              )}
             </div>
-
-            {/* Bloco Específico: Cadastro Manual no CRM */}
-            {(lead.source === 'cadastro_interno' || (lead as any).createdBy || (lead as any).createdByName) && (
-              <div style={{
-                background: 'var(--adm-bg-card)',
-                border: '1px solid var(--adm-border)',
-                borderRadius: '10px',
-                padding: '10px 12px',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '12px',
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <User size={16} color="#6366F1" />
-                  <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--adm-text-title)', textTransform: 'uppercase' }}>
-                    Responsável pelo Cadastro Manual
-                  </span>
-                  <span style={{
-                    marginLeft: 'auto',
-                    fontSize: '0.62rem',
-                    fontWeight: 700,
-                    padding: '2px 6px',
-                    borderRadius: '4px',
-                    background: 'rgba(99, 102, 241, 0.12)',
-                    color: '#6366F1',
-                    border: '1px solid rgba(99, 102, 241, 0.3)',
-                  }}>
-                    Entrada Manual CRM
-                  </span>
-                </div>
-
-                <div style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  background: 'var(--adm-bg-input)',
-                  padding: '12px 14px',
-                  borderRadius: '10px',
-                  border: '1px solid var(--adm-border)',
-                  gap: '12px',
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <div style={{
-                      width: '38px',
-                      height: '38px',
-                      borderRadius: '10px',
-                      background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.25) 0%, rgba(99, 102, 241, 0.1) 100%)',
-                      border: '1px solid rgba(99, 102, 241, 0.4)',
-                      color: '#6366F1',
-                      fontSize: '0.85rem',
-                      fontWeight: 800,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      flexShrink: 0,
-                      overflow: 'hidden',
-                    }}>
-                      {(lead as any).createdByAvatar ? (
-                        <img src={(lead as any).createdByAvatar} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                      ) : (
-                        ((lead as any).createdByName || 'CM').substring(0, 2).toUpperCase()
-                      )}
-                    </div>
-
-                    <div>
-                      <div style={{ fontSize: '0.90rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
-                        {(lead as any).createdByName || 'Colaborador Comercial'}
-                      </div>
-                      <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)', marginTop: '2px' }}>
-                        Cadastrado em {lead.createdAt ? new Date(lead.createdAt).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'Data não registrada'}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div style={{ textAlign: 'right' }}>
-                    <span style={{ fontSize: '0.64rem', color: 'var(--adm-text-muted)', display: 'block' }}>Canal de Origem Declarado</span>
-                    <strong style={{ fontSize: '0.78rem', color: 'var(--adm-accent)' }}>
-                      {lead.sourceName || 'Cadastro Direto'}
-                    </strong>
-                  </div>
-                </div>
-              </div>
-            )}
 
             {/* Bloco Específico: Indicação de Debutante (Clean card matching app style) */}
             {isReferralLead && (
@@ -6667,52 +6541,6 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
               </div>
             )}
 
-            {/* Sub-origem (WhatsApp): card neutro, igual ao Canal de Entrada; a origem principal ja aparece acima */}
-            {(lead.subSource || lead.source === 'whatsapp' || leadSource?.type === 'whatsapp_api') && (
-              <div style={{
-                background: 'var(--adm-bg-card)',
-                border: '1px solid var(--adm-border)',
-                borderRadius: '10px',
-                padding: '10px 12px',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '10px',
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.74rem', fontWeight: 800, color: 'var(--adm-accent)', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
-                    <WhatsAppBrandIcon size={14} color="#10B981" /> Sub-origem
-                  </span>
-                  <span style={{
-                    display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.7rem', fontWeight: 700, padding: '3px 8px', borderRadius: '6px',
-                    background: lead.subSource ? 'rgba(16, 185, 129, 0.15)' : 'var(--adm-bg-input)',
-                    color: lead.subSource ? '#10B981' : 'var(--adm-text-muted)',
-                  }}>
-                    {lead.subSource ? <><Tag size={11} /> {lead.subSource}</> : 'WhatsApp direto'}
-                  </span>
-                </div>
-
-                {leadSource?.configuration?.subSources && leadSource.configuration.subSources.length > 0 && (
-                  <div>
-                    <label style={{ display: 'block', fontSize: '0.68rem', fontWeight: 600, color: 'var(--adm-text-muted)', marginBottom: '4px' }}>
-                      Alterar sub-origem do lead
-                    </label>
-                    <Select
-                      value={lead.subSource || ''}
-                      disabled={readOnly}
-                      onChange={(e) => handleUpdate({ subSource: e.target.value || undefined })}
-                      className="adm-input"
-                      style={{ width: '100%', height: '32px', fontSize: '0.76rem', borderRadius: '6px' }}
-                    >
-                      <option value="">Nenhuma sub-origem (WhatsApp direto)</option>
-                      {leadSource.configuration.subSources.map(sub => (
-                        <option key={sub.id} value={sub.name}>{sub.name} (Gatilho: "{sub.keyword}")</option>
-                      ))}
-                    </Select>
-                  </div>
-                )}
-              </div>
-            )}
-
             {/* Bloco Específico: Formulário */}
             {leadSource?.type === 'form' && (
               <div style={{
@@ -6776,455 +6604,35 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
           </div>
         )}
 
-        {/* ════════════════════════════════════════════════════════════════════ */}
-        {/* ABA: JORNADA DO LEAD (MARCOS CRÍTICOS & PERMANÊNCIA POR ESTÁGIO)      */}
-        {/* ════════════════════════════════════════════════════════════════════ */}
+        {/* ABA: JORNADA DO LEAD */}
         {activeTab === 'jornada' && (
-          <div style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-
-            {/* Banner Executivo de Entrada e Idade no Pipeline (Enxuto e Elegante) */}
-            <div style={{
-              background: 'var(--adm-bg-card)',
-              border: '1px solid var(--adm-border)',
-              borderRadius: '10px',
-              padding: '10px 12px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: '8px',
-            }}>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <Route size={14} color="#14A9D7" />
-                  <span style={{ fontSize: '0.70rem', fontWeight: 800, color: '#14A9D7', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
-                    Jornada & Ciclo de Conversão
-                  </span>
-                </div>
-                <h4 style={{ margin: '2px 0', fontSize: '0.98rem', fontWeight: 900, color: 'var(--adm-text-title)' }}>
-                  {lead.name || lead.code}
-                </h4>
-                <div style={{ fontSize: '0.70rem', color: 'var(--adm-text-muted)' }}>
-                  Funil: <strong style={{ color: 'var(--adm-text-title)' }}>{journeyData.targetFunnel?.name || 'Comercial'}</strong> • Casa: <strong style={{ color: 'var(--adm-text-title)' }}>{leadVenue?.name || 'Unidade Geral'}</strong>
-                </div>
-              </div>
-
-              <div style={{
-                background: 'var(--adm-bg-input)',
-                border: '1px solid var(--adm-border)',
-                borderRadius: '8px',
-                padding: '6px 12px',
-                textAlign: 'right',
-                flexShrink: 0,
-              }}>
-                <div style={{ fontSize: '0.62rem', fontWeight: 700, color: '#94A3B8', textTransform: 'uppercase' }}>
-                  Tempo no Pipeline
-                </div>
-                <div style={{ fontSize: '0.92rem', fontWeight: 900, color: '#10B981', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '4px', marginTop: '1px' }}>
-                  <Clock size={13} />
-                  <span>{journeyData.activePipelineDays} {journeyData.activePipelineDays === 1 ? 'dia' : 'dias'}</span>
-                </div>
-              </div>
-            </div>
-
-            {/* 3 MARCOS CRÍTICOS DE CONVERSÃO (VISITA, DEGUSTAÇÃO, FECHAMENTO) */}
-            <div>
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '2px', marginBottom: '8px' }}>
-                <span style={{ fontSize: '0.70rem', fontWeight: 800, color: 'var(--adm-text-muted)', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
-                  Marcos Vitais de Decisão
-                </span>
-                <span style={{ fontSize: '0.68rem', color: 'var(--adm-text-muted)' }}>
-                  Gargalos e velocidade até o agendamento
-                </span>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px' }}>
-
-                {/* 1. VISITA COMERCIAL */}
-                <div style={{
-                  background: 'var(--adm-bg-card)',
-                  border: `1.5px solid ${journeyData.hasVisit ? '#10B981' : 'var(--adm-border)'}`,
-                  borderRadius: '10px',
-                  padding: '10px 12px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '8px',
-                  position: 'relative',
-                  overflow: 'hidden',
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <div style={{
-                        width: '32px',
-                        height: '32px',
-                        borderRadius: '8px',
-                        background: journeyData.hasVisit ? 'rgba(16,185,129,0.15)' : 'rgba(148,163,184,0.12)',
-                        color: journeyData.hasVisit ? '#10B981' : '#94A3B8',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                      }}>
-                        <MapPin size={16} />
-                      </div>
-                      <div>
-                        <div style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--adm-text-heading)' }}>
-                          Visita Comercial
-                        </div>
-                        <div style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)' }}>
-                          Apresentação do espaço
-                        </div>
-                      </div>
-                    </div>
-
-                    <span style={{
-                      fontSize: '0.64rem',
-                      fontWeight: 800,
-                      padding: '2px 7px',
-                      borderRadius: '10px',
-                      background: journeyData.hasVisit ? 'rgba(16,185,129,0.15)' : 'rgba(148,163,184,0.15)',
-                      color: journeyData.hasVisit ? '#10B981' : '#94A3B8',
-                    }}>
-                      {journeyData.hasVisit ? 'Agendada' : 'Pendente'}
-                    </span>
-                  </div>
-
-                  {journeyData.hasVisit ? (
-                    <div style={{
-                      marginTop: '4px',
-                      padding: '8px 10px',
-                      background: 'rgba(16,185,129,0.06)',
-                      borderRadius: '8px',
-                      border: '1px solid rgba(16,185,129,0.2)',
-                    }}>
-                      <div style={{ fontSize: '0.68rem', color: '#10B981', fontWeight: 700 }}>
-                        {journeyData.visitDateStr || 'Data confirmada'}
-                      </div>
-                      <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-body)', marginTop: '2px' }}>
-                        Velocidade: <strong style={{ color: '#10B981' }}>{journeyData.daysToVisit} {journeyData.daysToVisit === 1 ? 'dia' : 'dias'}</strong> após entrada
-                      </div>
-                    </div>
-                  ) : (
-                    <div style={{
-                      marginTop: '4px',
-                      padding: '8px 10px',
-                      background: 'var(--adm-bg-surface, #F1F5F9)',
-                      borderRadius: '8px',
-                      fontSize: '0.70rem',
-                      color: 'var(--adm-text-muted)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                    }}>
-                      <span>Nenhuma visita realizada ainda</span>
-                      {!readOnly && (
-                        <button
-                          type="button"
-                          onClick={() => handleRequestSchedule('visit')}
-                          style={{
-                            background: '#10B981',
-                            color: '#FFFFFF',
-                            border: 'none',
-                            padding: '3px 8px',
-                            borderRadius: '6px',
-                            fontSize: '0.66rem',
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                          }}
-                        >
-                          Agendar
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                {/* 2. DEGUSTAÇÃO GASTRONÔMICA */}
-                <div style={{
-                  background: 'var(--adm-bg-card)',
-                  border: `1.5px solid ${journeyData.hasTasting ? '#F59E0B' : 'var(--adm-border)'}`,
-                  borderRadius: '10px',
-                  padding: '10px 12px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '8px',
-                  position: 'relative',
-                  overflow: 'hidden',
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <div style={{
-                        width: '32px',
-                        height: '32px',
-                        borderRadius: '8px',
-                        background: journeyData.hasTasting ? 'rgba(245,158,11,0.15)' : 'rgba(148,163,184,0.12)',
-                        color: journeyData.hasTasting ? '#F59E0B' : '#94A3B8',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                      }}>
-                        <Utensils size={16} />
-                      </div>
-                      <div>
-                        <div style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--adm-text-heading)' }}>
-                          Degustação
-                        </div>
-                        <div style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)' }}>
-                          Experiência do Buffet
-                        </div>
-                      </div>
-                    </div>
-
-                    <span style={{
-                      fontSize: '0.64rem',
-                      fontWeight: 800,
-                      padding: '2px 7px',
-                      borderRadius: '10px',
-                      background: journeyData.hasTasting ? 'rgba(245,158,11,0.15)' : 'rgba(148,163,184,0.15)',
-                      color: journeyData.hasTasting ? '#F59E0B' : '#94A3B8',
-                    }}>
-                      {journeyData.hasTasting ? 'Agendada' : 'Pendente'}
-                    </span>
-                  </div>
-
-                  {journeyData.hasTasting ? (
-                    <div style={{
-                      marginTop: '4px',
-                      padding: '8px 10px',
-                      background: 'rgba(245,158,11,0.06)',
-                      borderRadius: '8px',
-                      border: '1px solid rgba(245,158,11,0.2)',
-                    }}>
-                      <div style={{ fontSize: '0.68rem', color: '#F59E0B', fontWeight: 700 }}>
-                        {journeyData.tastingDateStr || 'Data confirmada'}
-                      </div>
-                      <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-body)', marginTop: '2px' }}>
-                        Velocidade: <strong style={{ color: '#F59E0B' }}>{journeyData.daysToTasting} {journeyData.daysToTasting === 1 ? 'dia' : 'dias'}</strong> após entrada
-                      </div>
-                    </div>
-                  ) : (
-                    <div style={{
-                      marginTop: '4px',
-                      padding: '8px 10px',
-                      background: 'var(--adm-bg-surface, #F1F5F9)',
-                      borderRadius: '8px',
-                      fontSize: '0.70rem',
-                      color: 'var(--adm-text-muted)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                    }}>
-                      <span>Nenhuma degustação realizada</span>
-                      {!readOnly && (
-                        <button
-                          type="button"
-                          onClick={() => handleRequestSchedule('tasting')}
-                          style={{
-                            background: '#F59E0B',
-                            color: '#FFFFFF',
-                            border: 'none',
-                            padding: '3px 8px',
-                            borderRadius: '6px',
-                            fontSize: '0.66rem',
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                          }}
-                        >
-                          Agendar
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                {/* 3. FECHAMENTO / VENDA */}
-                <div style={{
-                  background: 'var(--adm-bg-card)',
-                  border: `1.5px solid ${journeyData.isWon ? '#10B981' : journeyData.isLost ? '#EF4444' : '#14A9D7'}`,
-                  borderRadius: '10px',
-                  padding: '10px 12px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '8px',
-                  position: 'relative',
-                  overflow: 'hidden',
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <div style={{
-                        width: '32px',
-                        height: '32px',
-                        borderRadius: '8px',
-                        background: journeyData.isWon ? 'rgba(16,185,129,0.15)' : journeyData.isLost ? 'rgba(239,68,68,0.15)' : 'rgba(20,169,215,0.15)',
-                        color: journeyData.isWon ? '#10B981' : journeyData.isLost ? '#EF4444' : '#14A9D7',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                      }}>
-                        <Trophy size={16} />
-                      </div>
-                      <div>
-                        <div style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--adm-text-heading)' }}>
-                          Fechamento
-                        </div>
-                        <div style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)' }}>
-                          Resultado Comercial
-                        </div>
-                      </div>
-                    </div>
-
-                    <span style={{
-                      fontSize: '0.64rem',
-                      fontWeight: 800,
-                      padding: '2px 7px',
-                      borderRadius: '10px',
-                      background: journeyData.isWon ? 'rgba(16,185,129,0.15)' : journeyData.isLost ? 'rgba(239,68,68,0.15)' : 'rgba(20,169,215,0.15)',
-                      color: journeyData.isWon ? '#10B981' : journeyData.isLost ? '#EF4444' : '#14A9D7',
-                    }}>
-                      {journeyData.isWon ? 'Contrato Fechado' : journeyData.isLost ? 'Perdido' : 'Em Negociação'}
-                    </span>
-                  </div>
-
-                  <div style={{
-                    marginTop: '4px',
-                    padding: '8px 10px',
-                    background: journeyData.isWon ? 'rgba(16,185,129,0.06)' : 'var(--adm-bg-surface, #F1F5F9)',
-                    borderRadius: '8px',
-                    border: `1px solid ${journeyData.isWon ? 'rgba(16,185,129,0.2)' : 'var(--adm-border)'}`,
-                  }}>
-                    {journeyData.isWon ? (
-                      <>
-                        <div style={{ fontSize: '0.68rem', color: '#10B981', fontWeight: 700 }}>
-                          Ciclo de Vendas: {journeyData.daysToClose} {journeyData.daysToClose === 1 ? 'dia' : 'dias'}
-                        </div>
-                        {lead.dealValue && lead.dealValue > 0 && (
-                          <div style={{ fontSize: '0.76rem', fontWeight: 800, color: 'var(--adm-text-heading)', marginTop: '2px' }}>
-                            Valor: {formatCurrency(lead.dealValue)}
-                          </div>
-                        )}
-                      </>
-                    ) : journeyData.isLost ? (
-                      <div style={{ fontSize: '0.70rem', color: '#EF4444' }}>
-                        Motivo: {(lead as any).lostReason || (lead as any).metadata?.lostReason || 'Não informado'}
-                      </div>
-                    ) : (
-                      <div style={{ fontSize: '0.70rem', color: 'var(--adm-text-muted)' }}>
-                        Negociação ativa há <strong style={{ color: 'var(--adm-text-heading)' }}>{journeyData.activePipelineDays} dias</strong>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-              </div>
-            </div>
-
-            {/* TABELA / TIMELINE: TRAJETÓRIA E TEMPO DE PERMANÊNCIA POR ETAPA */}
-            <div style={{
-              background: 'var(--adm-bg-card)',
-              border: '1px solid var(--adm-border)',
-              borderRadius: '10px',
-              padding: '10px 12px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '12px',
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px 8px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <History size={16} color="var(--adm-accent)" />
-                  <span style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--adm-text-heading)', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
-                    Permanência em Cada Etapa do Funil
-                  </span>
-                </div>
-                <span style={{ fontSize: '0.70rem', color: 'var(--adm-text-muted)' }}>
-                  Total de estágios: <strong>{journeyData.stageItems.length}</strong>
-                </span>
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                {journeyData.stageItems.map((item, idx) => (
-                  <div
-                    key={`${item.stageId}-${idx}`}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      flexWrap: 'wrap',
-                      padding: '8px 10px',
-                      borderRadius: '10px',
-                      background: item.isCurrent ? 'rgba(20,169,215,0.08)' : 'var(--adm-bg-surface, #F8FAFC)',
-                      border: item.isCurrent ? '1.5px solid #14A9D7' : '1px solid var(--adm-border)',
-                      gap: '12px',
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1, minWidth: '180px' }}>
-                      <div style={{
-                        width: '26px',
-                        height: '26px',
-                        borderRadius: '50%',
-                        background: item.isCurrent ? '#14A9D7' : 'rgba(148,163,184,0.2)',
-                        color: item.isCurrent ? '#FFFFFF' : '#64748B',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        fontSize: '0.70rem',
-                        fontWeight: 800,
-                        flexShrink: 0,
-                      }}>
-                        {idx + 1}
-                      </div>
-
-                      <div>
-                        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '4px 6px' }}>
-                          <span style={{ fontSize: '0.80rem', fontWeight: 800, color: 'var(--adm-text-heading)', textTransform: 'uppercase', letterSpacing: '0.3px', whiteSpace: 'nowrap' }}>
-                            {item.stageName}
-                          </span>
-                          {item.isCurrent && (
-                            <span style={{
-                              fontSize: '0.62rem',
-                              fontWeight: 800,
-                              background: '#14A9D7',
-                              color: '#FFFFFF',
-                              padding: '1px 6px',
-                              borderRadius: '4px',
-                              whiteSpace: 'nowrap',
-                            }}>
-                              Etapa Atual
-                            </span>
-                          )}
-                        </div>
-                        <div style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--adm-accent, #6366F1)', marginTop: '1px' }}>
-                          {item.funnelName}
-                        </div>
-                        <div style={{ fontSize: '0.68rem', color: 'var(--adm-text-muted)', marginTop: '2px' }}>
-                          Entrada: {new Date(item.enteredAt).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                          {item.exitedAt ? ` • Saída: ${new Date(item.exitedAt).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}` : ' • No estágio até agora'}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                      <div style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '4px',
-                        padding: '4px 10px',
-                        borderRadius: '20px',
-                        background: item.isCurrent ? 'rgba(20,169,215,0.15)' : 'rgba(148,163,184,0.15)',
-                        color: item.isCurrent ? '#14A9D7' : 'var(--adm-text-body)',
-                        fontSize: '0.75rem',
-                        fontWeight: 800,
-                      }}>
-                        <Clock size={12} />
-                        <span>{item.durationFormatted}</span>
-                      </div>
-                      <div style={{ fontSize: '0.64rem', color: 'var(--adm-text-muted)', marginTop: '2px' }}>
-                        {item.isCurrent ? 'permanência até agora' : 'tempo na etapa'}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
+          <div style={{ padding: '10px 12px 72px' }}>
+            <LeadJourneyTimeline
+              leadId={lead.id}
+              masterId={(lead as any).masterId || currentUser?.masterId || currentUser?.id}
+              createdAt={lead.createdAt}
+              closedAt={journeyData.isWon || journeyData.isLost ? (journeyData.stageItems[journeyData.stageItems.length - 1]?.enteredAt || lead.updatedAt) : undefined}
+              fallbackStages={journeyData.stageItems.map(i => ({ name: i.stageName, color: journeyData.targetFunnel?.stages?.find(st => st.id === i.stageId)?.color, enteredAt: i.enteredAt, leftAt: i.exitedAt }))}
+              stageInfo={(stageId, funnelId) => {
+                const funnel = funnels.find(f => f.id === (funnelId || lead.funnelId));
+                const stage = funnel?.stages?.find(st => st.id === stageId);
+                return { name: stage?.name || CRM_STAGE_LABELS[stageId] || stageId, color: stage?.color };
+              }}
+              marks={[
+                ...(appointments || [])
+                  .filter(a => a.leadId === lead.id && !String(a.status).toLowerCase().startsWith('cancel'))
+                  .map(a => ({ a, kind: String((a as any).category || (a as any).type) }))
+                  .filter(x => x.kind === 'visit' || x.kind === 'tasting')
+                  .map(({ a, kind }) => ({
+                    id: a.id, kind: kind as 'visit' | 'tasting',
+                    at: (a as any).createdAt || `${a.date}T${a.time || '12:00'}`,
+                    detail: `para ${a.date.split('-').reverse().join('/')}${a.time ? ` às ${a.time}` : ''}`,
+                  })),
+                ...(journeyData.isWon || journeyData.isLost
+                  ? [{ id: 'outcome', kind: (journeyData.isWon ? 'won' : 'lost') as 'won' | 'lost', at: journeyData.stageItems[journeyData.stageItems.length - 1]?.enteredAt || lead.updatedAt || '' }]
+                  : []),
+              ]}
+            />
           </div>
         )}
 

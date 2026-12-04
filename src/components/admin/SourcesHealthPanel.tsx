@@ -26,6 +26,14 @@ export const SourcesHealthPanel: React.FC = () => {
     wa.forEach(s => { const t = tokenOf(s); if (t) byToken.set(t, [...(byToken.get(t) || []), s.name]); });
     const duplicated = Array.from(byToken.values()).filter(names => names.length > 1);
 
+    // Um telefone deve estar em uma instancia so
+    const byPhone = new Map<string, string[]>();
+    wa.forEach(s => {
+      const phone = String((s.configuration as any)?.connectedPhone || '').replace(/\D/g, '').slice(-8);
+      if (phone && s.status !== 'inactive') byPhone.set(phone, [...(byPhone.get(phone) || []), s.name]);
+    });
+    const samePhone = Array.from(byPhone.values()).filter(names => names.length > 1);
+
     // Funis comerciais que recebem WhatsApp mas nenhum numero habilitado para responder
     const funnelsWithoutSender = funnels
       .filter(f => !f.isPostSale && wa.some(s => canSourceServeFunnel(s, f.id)))
@@ -36,9 +44,9 @@ export const SourcesHealthPanel: React.FC = () => {
     const orphanSource = leads.filter(l => l.sourceId && !sourceIds.has(l.sourceId)).length;
 
     const issues =
-      withoutFunnel.length + duplicated.length + funnelsWithoutSender.length + orphanSource;
+      withoutFunnel.length + duplicated.length + samePhone.length + funnelsWithoutSender.length + orphanSource;
 
-    return { wa, withoutFunnel, receiveOnly, duplicated, funnelsWithoutSender, leadsWithoutSource, orphanSource, issues, funnelName };
+    return { wa, withoutFunnel, receiveOnly, duplicated, samePhone, funnelsWithoutSender, leadsWithoutSource, orphanSource, issues, funnelName };
   }, [sources, funnels, leads]);
 
   if (!allowed) return null;
@@ -70,6 +78,7 @@ export const SourcesHealthPanel: React.FC = () => {
           {row('Instâncias WhatsApp', report.wa.length)}
           {row('Instâncias sem funil (recebem sem destino)', report.withoutFunnel.length === 0 ? '0' : report.withoutFunnel.map(s => s.name).join(', '), report.withoutFunnel.length > 0)}
           {row('Mesma instância em mais de uma origem', report.duplicated.length === 0 ? '0' : report.duplicated.map(n => n.join(' + ')).join(' | '), report.duplicated.length > 0)}
+          {row('Mesmo telefone em mais de uma instância', report.samePhone.length === 0 ? '0' : report.samePhone.map(n => n.join(' + ')).join(' | '), report.samePhone.length > 0)}
           {row('Funis que recebem WhatsApp mas nenhum número envia', report.funnelsWithoutSender.length === 0 ? '0' : report.funnelsWithoutSender.map(f => f.name).join(', '), report.funnelsWithoutSender.length > 0)}
           {row('Instâncias desabilitadas para envio em algum funil', report.receiveOnly.length === 0 ? '0' : report.receiveOnly.map(s => s.name).join(', '))}
           {row('Leads sem origem', report.leadsWithoutSource)}

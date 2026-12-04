@@ -6,6 +6,8 @@ export interface DropdownMenuItem {
   id: string;
   label: string;
   icon?: React.ReactNode;
+  /** Com cor, o icone ganha um fundo suave dessa cor. */
+  iconColor?: string;
   onSelect: () => void;
   danger?: boolean;
   disabled?: boolean;
@@ -92,7 +94,11 @@ export const DropdownMenu: React.FC<DropdownMenuProps> = ({ items, trigger, 'ari
                   background: i === active && !item.disabled ? (item.danger ? 'rgba(239,68,68,0.1)' : 'var(--adm-accent-bg, rgba(20,169,215,0.14))') : 'transparent',
                 }}
               >
-                {item.icon && <span style={{ display: 'inline-flex', flexShrink: 0 }}>{item.icon}</span>}
+                {item.icon && (
+                  <span style={item.iconColor
+                    ? { display: 'inline-flex', flexShrink: 0, alignItems: 'center', justifyContent: 'center', width: '26px', height: '26px', borderRadius: '7px', color: item.iconColor, background: `${item.iconColor}1A` }
+                    : { display: 'inline-flex', flexShrink: 0 }}>{item.icon}</span>
+                )}
                 <span style={{ flex: 1, minWidth: 0 }}>{item.label}</span>
               </div>
             </React.Fragment>

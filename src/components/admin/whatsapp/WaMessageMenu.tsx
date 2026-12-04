@@ -37,7 +37,7 @@ export const WaMessageMenu: React.FC<MenuProps> = ({ act, isDarkMode, canReact, 
   const fg = isDarkMode ? '#d1d7db' : '#3b4a54';
 
   const roundBtn: React.CSSProperties = {
-    background: bg, border, boxShadow: '0 2px 6px rgba(0,0,0,0.18)', borderRadius: '50%', width: 28, height: 28,
+    background: bg, border, boxShadow: '0 1px 2px rgba(0,0,0,0.10)', borderRadius: '50%', width: 28, height: 28,
     display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: isDarkMode ? '#8696a0' : '#54656f', flexShrink: 0, padding: 0,
   };
   const items = [

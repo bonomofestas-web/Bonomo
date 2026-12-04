@@ -314,6 +314,15 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
       result = result.filter(a => a.status === 'completed');
     }
 
+    // Agenda operacional: sempre hoje + proximos 6 dias (historico fica sem limite)
+    if (currentTab !== 'history') {
+      const now = new Date();
+      const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const startStr = ymd(now);
+      const endStr = ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 6));
+      result = result.filter(a => a.date >= startStr && a.date <= endStr);
+    }
+
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase().trim();
       result = result.filter(a =>
@@ -815,6 +824,7 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
         border: '1px solid var(--adm-border)',
         borderRadius: '12px',
         overflow: 'hidden',
+        flexShrink: 0,
         boxShadow: 'var(--adm-shadow)',
       }}>
         <div style={{

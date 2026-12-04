@@ -65,7 +65,7 @@ export const AgentWizard: React.FC<{ onClose: () => void; onDone: () => Promise<
   const [draft] = useState(() => (resume ? null : readDraft(draftKey)));
   const resumeKey = resume?.keys.find(k => !k.revoked_at) || null;
 
-  const [mode, setMode] = useState<Mode>((resume?.agent_config.mode as Mode) || draft?.mode || 'external');
+  const [mode, setMode] = useState<Mode>((resume?.agent_config.mode as Mode) || 'external');
   const steps = STEPS[mode];
   const [step, setStep] = useState(() => {
     if (resume) return Math.min(Math.max(resume.agent_config.wizard_step ?? 2, 1), STEPS[(resume.agent_config.mode as Mode) || 'external'].length - 1);
@@ -258,10 +258,10 @@ export const AgentWizard: React.FC<{ onClose: () => void; onDone: () => Promise<
               <p style={{ ...help, margin: 0, fontSize: '0.82rem' }}>De onde vem a inteligência do seu agente?</p>
               {([
                 { m: 'external' as Mode, icon: PlugZap, title: 'Via saída: conectar uma ferramenta que eu já tenho', text: 'A conversa é configurada na sua ferramenta (ex.: OpenBot). O F5 entrega uma chave e avisa quando chega mensagem. Aqui você só configura a saída. Tenha em mãos: acesso à ferramenta.' },
-                { m: 'internal' as Mode, icon: Server, title: 'Via API: o F5 roda o agente (ChatGPT, Claude ou Gemini)', text: 'As instruções de atendimento, as informações da empresa e a chave do provedor ficam aqui no F5. Tenha em mãos: a chave de API do provedor.' },
+                { m: 'internal' as Mode, icon: Server, title: 'Via API: o F5 roda o agente (em desenvolvimento)', text: 'As instruções de atendimento, as informações da empresa e a chave do provedor ficam aqui no F5. Tenha em mãos: a chave de API do provedor.' },
               ]).map(o => (
-                <button key={o.m} type="button" disabled={Boolean(agentId) && o.m !== mode && Boolean(resume?.active)} onClick={() => pickMode(o.m)}
-                  style={{ ...box, textAlign: 'left', cursor: 'pointer', display: 'flex', gap: 12, border: mode === o.m ? `2px solid ${BOT_COLOR}` : box.border, background: mode === o.m ? BOT_TINT : box.background }}>
+                <button key={o.m} type="button" disabled={o.m === 'internal' || (Boolean(agentId) && o.m !== mode && Boolean(resume?.active))} onClick={() => pickMode(o.m)}
+                  style={{ ...box, textAlign: 'left', cursor: o.m === 'internal' ? 'not-allowed' : 'pointer', opacity: o.m === 'internal' ? 0.55 : 1, display: 'flex', gap: 12, border: mode === o.m ? `2px solid ${BOT_COLOR}` : box.border, background: mode === o.m ? BOT_TINT : box.background }}>
                   <o.icon size={22} color={mode === o.m ? BOT_COLOR : 'var(--adm-text-muted)'} />
                   <div>
                     <strong style={{ color: 'var(--adm-text-title)', fontSize: '0.9rem' }}>{o.title}</strong>

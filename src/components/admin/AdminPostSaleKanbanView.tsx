@@ -1,21 +1,24 @@
 import { useFunnelViews, applyFunnelView } from './funnelViews/useFunnelViews';
 import { FunnelViewTabs } from './funnelViews/FunnelViewTabs';
+import { ModeSwitch, SegmentedControl, controlStyle } from './funnelViews/FunnelToolbar';
+import { DropdownMenu } from '../ui';
 import { isUserDirector, isUserManager } from '../../utils/accessPermissions';
 import { Select } from '../ui';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { 
-  Plus, Search, Kanban, List, LayoutGrid,
+  Plus, Search, List, LayoutGrid,
   Settings, CheckCircle2,
   ChevronDown, Clock,
   Trash2,
   Check, X, Calendar, CheckSquare,
   Copy, Building2, Layers, Users, DollarSign, ArrowRight, Pin, ShieldCheck,
-  Smartphone, ArrowRightLeft, MoreHorizontal, MessageSquare
+  Smartphone, ArrowRightLeft, 
 } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
 import { formatPhone } from '../../utils/phoneFormatter';
 import { AdminNewClientModal } from './AdminNewClientModal';
 import { AdminFunnelSettingsView } from './AdminFunnelSettingsView';
+import { StageHintStrip } from './funnelSettings/StageHintStrip';
 import { AdminWhatsAppWorkspaceView } from './AdminWhatsAppWorkspaceView';
 import { AdminLeadInspector } from './AdminLeadInspector';
 import { AdminCreatePostSaleFunnelModal } from './AdminCreatePostSaleFunnelModal';
@@ -353,7 +356,6 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
   const [funnelViewMode, setFunnelViewMode] = useState<'cards' | 'list'>('list');
   const [search, setSearch] = useState('');
   const [funnelSearch, setFunnelSearch] = useState('');
-  const [isFunnelMoreMenuOpen, setIsFunnelMoreMenuOpen] = useState(false);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
   const [linkLeadId, setLinkLeadId] = useState<string | null>(null);
@@ -373,7 +375,6 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [activeSettingsFunnelId, setActiveSettingsFunnelId] = useState<string | null>(null);
   const [draggedClientId, setDraggedClientId] = useState<string | null>(null);
-  const moreMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const handleGlobalFilter = (e: any) => {
@@ -445,16 +446,6 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
       setIsMovingToLead(false);
     }
   };
-
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
-        setIsFunnelMoreMenuOpen(false);
-      }
-    };
-    document.addEventListener('click', handleClickOutside);
-    return () => document.removeEventListener('click', handleClickOutside);
-  }, []);
 
   const toggleClientSelection = (id: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
@@ -728,7 +719,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
     const isEntryActive = Boolean(currentFunnel?.isEntryStageActive || currentFunnel?.enableInboxStage);
     const hasConfiguredStages = Boolean(currentFunnel?.stages && currentFunnel.stages.length > 0);
 
-    let rawCols: { id: ClientStage; title: string; color: string; bgColor: string; borderColor: string; isWon?: boolean; isLoss?: boolean }[] = [];
+    let rawCols: { id: ClientStage; title: string; color: string; bgColor: string; borderColor: string; isWon?: boolean; isLoss?: boolean; hints?: string }[] = [];
 
     if (hasConfiguredStages && currentFunnel?.stages) {
       rawCols = [...currentFunnel.stages]
@@ -741,6 +732,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
           borderColor: `${st.color || '#3B82F6'}4D`,
           isWon: Boolean(st.isWon),
           isLoss: Boolean(st.isLoss),
+          hints: st.hints,
         }));
     } else {
       rawCols = STAGE_COLUMNS.map(col => ({
@@ -1930,9 +1922,6 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
       overflow: 'hidden',
       fontFamily: "'Plus Jakarta Sans', sans-serif",
     }}>
-      {currentFunnel && (
-        <FunnelViewTabs state={funnelViews} stages={(baseStageColumns as any[]).map(c => ({ id: String(c.id), title: c.title, color: c.color || c.headerColor }))} />
-      )}
       {isPostSaleViewOnly && (
         <div style={{ background: 'rgba(6, 182, 212, 0.1)', borderBottom: '1px solid rgba(6, 182, 212, 0.35)', padding: '8px 16px', display: 'flex', alignItems: 'center', gap: '10px', color: '#06B6D4' }}>
           <ShieldCheck size={18} style={{ flexShrink: 0 }} />
@@ -1965,6 +1954,15 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
           
 
 
+          <ModeSwitch
+            value={viewMode === 'inbox' ? 'chat' : viewMode}
+            onChange={m => {
+              if (m === 'chat') { setSelectedClientId(null); setViewMode('inbox'); } else setViewMode(m);
+            }}
+          />
+
+          {viewMode !== 'inbox' && (
+            <>
           {/* Chip de Filtro de Busca Ativa (Alinhado com a Busca Global do Header) */}
           {search.trim() && (
             <div style={{
@@ -2001,31 +1999,23 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
             </div>
           )}
 
+          <SegmentedControl
+            value={clientOwnershipFilter}
+            options={[['all', 'Todos'], ['open', 'Em aberto'], ['mine', 'Meus clientes']]}
+            onChange={setClientOwnershipFilter}
+          />
+
           {/* Botão de Filtros com Popover Flutuante (Anti-quebra de linha) */}
           <div style={{ position: 'relative' }}>
             <button
               type="button"
               onClick={() => setIsFilterBarExpanded(!isFilterBarExpanded)}
               title="Filtros avançados do funil"
-              style={{
-                background: isFilterBarExpanded ? 'var(--adm-accent-bg)' : 'var(--adm-bg-input)',
-                border: isFilterBarExpanded ? '1px solid var(--adm-accent)' : '1px solid var(--adm-border)',
-                color: isFilterBarExpanded ? 'var(--adm-accent)' : 'var(--adm-text-muted)',
-                borderRadius: '6px',
-                padding: '4px 10px',
-                fontSize: '0.74rem',
-                fontWeight: 700,
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '5px',
-                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-                flexShrink: 0,
-              }}
+              style={controlStyle(isFilterBarExpanded)}
             >
               <Settings size={13} />
               <span>Filtros</span>
-              {(filterState.period !== 'all' || filterState.venueId !== 'all' || filterState.collaboratorId !== 'all' || filterState.sortBy !== 'recent') && (
+              {(filterState.period !== 'all' || filterState.venueId !== 'all' || filterState.collaboratorId !== 'all') && (
                 <span style={{
                   width: '6px',
                   height: '6px',
@@ -2056,7 +2046,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid var(--adm-border)', paddingBottom: '6px' }}>
                   <span style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--adm-text-title)', textTransform: 'uppercase' }}>Filtros</span>
-                  {(filterState.period !== 'all' || filterState.venueId !== 'all' || filterState.collaboratorId !== 'all' || filterState.sortBy !== 'recent') && (
+                  {(filterState.period !== 'all' || filterState.venueId !== 'all' || filterState.collaboratorId !== 'all') && (
                     <button
                       type="button"
                       onClick={() => setFilterState({ period: 'all', venueId: 'all', collaboratorId: 'all', sortBy: 'recent' })}
@@ -2104,14 +2094,6 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                     />
                   </div>
 
-                  <div>
-                    <div style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)', fontWeight: 700, marginBottom: '3px' }}>Ordenar por:</div>
-                    <AdminFilterDropdown
-                      value={filterState.sortBy || 'recent'}
-                      options={sortOptions}
-                      onChange={(val) => setFilterState(prev => ({ ...prev, sortBy: val as any }))}
-                    />
-                  </div>
                 </div>
               </div>
             )}
@@ -2126,373 +2108,50 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
               maxWidth="195px"
             />
           </div>
-
-          {/* Toggle Rápido: Todos vs Em Aberto vs Meus Clientes */}
-          <div style={{
-            display: 'inline-flex',
-            background: 'var(--adm-bg-input)',
-            border: '1px solid var(--adm-border)',
-            borderRadius: '6px',
-            padding: '2px',
-            gap: '2px',
-            flexShrink: 0,
-          }}>
-            <button
-              type="button"
-              onClick={() => setClientOwnershipFilter('all')}
-              style={{
-                background: clientOwnershipFilter === 'all' ? 'var(--adm-accent-bg)' : 'transparent',
-                border: clientOwnershipFilter === 'all' ? '1px solid var(--adm-accent)' : '1px solid transparent',
-                color: clientOwnershipFilter === 'all' ? 'var(--adm-accent)' : 'var(--adm-text-muted)',
-                borderRadius: '5px',
-                padding: '3px 8px',
-                fontSize: '0.72rem',
-                fontWeight: clientOwnershipFilter === 'all' ? 700 : 500,
-                cursor: 'pointer',
-                transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
-              }}
-            >
-              Todos
-            </button>
-            <button
-              type="button"
-              onClick={() => setClientOwnershipFilter('open')}
-              style={{
-                background: clientOwnershipFilter === 'open' ? 'var(--adm-accent-bg)' : 'transparent',
-                border: clientOwnershipFilter === 'open' ? '1px solid var(--adm-accent)' : '1px solid transparent',
-                color: clientOwnershipFilter === 'open' ? 'var(--adm-accent)' : 'var(--adm-text-muted)',
-                borderRadius: '5px',
-                padding: '3px 8px',
-                fontSize: '0.72rem',
-                fontWeight: clientOwnershipFilter === 'open' ? 700 : 500,
-                cursor: 'pointer',
-                transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
-              }}
-            >
-              Em Aberto
-            </button>
-            <button
-              type="button"
-              onClick={() => setClientOwnershipFilter('mine')}
-              style={{
-                background: clientOwnershipFilter === 'mine' ? 'var(--adm-accent-bg)' : 'transparent',
-                border: clientOwnershipFilter === 'mine' ? '1px solid var(--adm-accent)' : '1px solid transparent',
-                color: clientOwnershipFilter === 'mine' ? 'var(--adm-accent)' : 'var(--adm-text-muted)',
-                borderRadius: '5px',
-                padding: '3px 8px',
-                fontSize: '0.72rem',
-                fontWeight: clientOwnershipFilter === 'mine' ? 700 : 500,
-                cursor: 'pointer',
-                transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
-              }}
-            >
-              Meus Clientes
-            </button>
-          </div>
+            </>
+          )}
         </div>
 
-        {/* Right Side: Adicionar Cliente + Seletor de Modo + Configurar */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
-          <button
-            type="button"
-            onClick={() => window.dispatchEvent(new CustomEvent('f5_open_new_client'))}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '5px',
-              backgroundColor: '#06B6D4',
-              color: '#FFFFFF',
-              border: 'none',
-              borderRadius: '6px',
-              padding: '5px 11px',
-              fontSize: '0.74rem',
-              fontWeight: 700,
-              cursor: 'pointer',
-              whiteSpace: 'nowrap',
-            }}
-            title="Adicionar novo cliente"
-          >
-            <Plus size={13} />
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+          {canConfigurePostSale && (
+            <button type="button" onClick={() => handleOpenSettings()} title="Configurar etapas e automações do funil" aria-label="Configurar funil" style={{ ...controlStyle(), width: '32px', padding: 0 }}>
+              <Settings size={15} />
+            </button>
+          )}
+
+          <DropdownMenu
+            aria-label="Mais opções do funil"
+            items={[
+              {
+                id: 'select', label: isMultiSelectMode ? 'Sair da seleção' : 'Selecionar vários', icon: <CheckSquare size={14} />,
+                onSelect: () => { if (isMultiSelectMode) setSelectedClientIds([]); setIsMultiSelectMode(!isMultiSelectMode); },
+              },
+              {
+                id: 'pin', label: currentFunnel && isFunnelPinned(currentFunnel.id) ? 'Desafixar do menu' : 'Fixar no menu', icon: <Pin size={14} />,
+                hidden: !currentFunnel, disabled: Boolean(viewingAsCollaborator), disabledReason: 'Indisponível no modo Ver como',
+                onSelect: () => { if (currentFunnel) togglePinFunnel(currentFunnel.id); },
+              },
+              {
+                id: 'duplicate', label: 'Duplicar funil', icon: <Copy size={14} />, hidden: !canConfigurePostSale || !currentFunnel,
+                onSelect: () => { if (currentFunnel) handleDuplicateFunnel(currentFunnel.id, { stopPropagation: () => {}, preventDefault: () => {} } as React.MouseEvent); },
+              },
+            ]}
+          />
+
+          <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('f5_open_new_client'))} title="Adicionar novo cliente" style={{ ...controlStyle(), background: '#10B981', border: '1px solid #10B981', color: '#FFFFFF' }}>
+            <Plus size={14} />
             <span>Adicionar Cliente</span>
           </button>
-          
-
-          {/* Seletor de Modo Minimalista (Apenas Ícones) */}
-          <div style={{
-            background: 'var(--adm-bg-input)',
-            border: '1px solid var(--adm-border)',
-            borderRadius: '6px',
-            padding: '2px',
-            display: 'flex',
-            gap: '2px',
-          }}>
-            <button
-              type="button"
-              onClick={() => setViewMode('kanban')}
-              title="Visualização Kanban"
-              style={{
-                background: viewMode === 'kanban' ? 'var(--adm-accent-bg)' : 'transparent',
-                color: viewMode === 'kanban' ? 'var(--adm-accent)' : 'var(--adm-text-muted)',
-                borderRadius: '5px',
-                border: viewMode === 'kanban' ? '1px solid var(--adm-accent)' : '1px solid transparent',
-                padding: '4px 8px',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-              }}
-            >
-              <Kanban size={14} />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedClientId(null);
-                setViewMode('inbox');
-              }}
-              title="Mensagens / Caixa de Entrada"
-              style={{
-                background: viewMode === 'inbox' ? 'var(--adm-accent-bg)' : 'transparent',
-                color: viewMode === 'inbox' ? 'var(--adm-accent)' : 'var(--adm-text-muted)',
-                borderRadius: '5px',
-                border: viewMode === 'inbox' ? '1px solid var(--adm-accent)' : '1px solid transparent',
-                padding: '4px 8px',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-              }}
-            >
-              <MessageSquare size={14} />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setViewMode('list')}
-              title="Visualização em Lista / Tabela"
-              style={{
-                background: viewMode === 'list' ? 'var(--adm-accent-bg)' : 'transparent',
-                color: viewMode === 'list' ? 'var(--adm-accent)' : 'var(--adm-text-muted)',
-                borderRadius: '5px',
-                border: viewMode === 'list' ? '1px solid var(--adm-accent)' : '1px solid transparent',
-                padding: '4px 8px',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-              }}
-            >
-              <List size={14} />
-            </button>
-
-            {canConfigurePostSale && (
-              <button
-                type="button"
-                onClick={() => handleOpenSettings()}
-                title="Configurar etapas e automações do funil"
-                style={{
-                  background: 'var(--adm-bg-input)',
-                  color: 'var(--adm-text-title)',
-                  borderRadius: '6px',
-                  border: '1px solid var(--adm-border)',
-                  padding: '4px 9px',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '5px',
-                  fontSize: '0.74rem',
-                  fontWeight: 700,
-                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.color = 'var(--adm-accent)';
-                  e.currentTarget.style.borderColor = 'var(--adm-accent)';
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.color = 'var(--adm-text-title)';
-                  e.currentTarget.style.borderColor = 'var(--adm-border)';
-                }}
-              >
-                <Settings size={14} />
-              </button>
-            )}
-
-            {/* Menu de Ações Secundárias (...) */}
-            <div ref={moreMenuRef} style={{ position: 'relative' }}>
-              <button
-                type="button"
-                onClick={() => setIsFunnelMoreMenuOpen(prev => !prev)}
-                title="Mais opções do funil"
-                style={{
-                  background: isFunnelMoreMenuOpen || isMultiSelectMode ? 'rgba(99, 102, 241, 0.12)' : 'var(--adm-bg-input)',
-                  color: isFunnelMoreMenuOpen || isMultiSelectMode ? 'var(--adm-accent, #6366F1)' : 'var(--adm-text-title)',
-                  borderRadius: '6px',
-                  border: `1px solid ${isFunnelMoreMenuOpen || isMultiSelectMode ? 'var(--adm-accent, #6366F1)' : 'var(--adm-border)'}`,
-                  padding: '4px 8px',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: '0.74rem',
-                  fontWeight: 700,
-                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-                  position: 'relative',
-                }}
-              >
-                <MoreHorizontal size={14} />
-                {selectedClientIds.length > 0 && (
-                  <span style={{
-                    position: 'absolute',
-                    top: '-4px',
-                    right: '-4px',
-                    background: 'var(--adm-accent, #6366F1)',
-                    color: '#fff',
-                    fontSize: '0.55rem',
-                    fontWeight: 800,
-                    borderRadius: '50%',
-                    width: '14px',
-                    height: '14px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}>
-                    {selectedClientIds.length}
-                  </span>
-                )}
-              </button>
-
-              {isFunnelMoreMenuOpen && (
-                <div style={{
-                  position: 'absolute',
-                  top: '100%',
-                  right: 0,
-                  marginTop: '6px',
-                  background: 'var(--adm-bg-card, #ffffff)',
-                  border: '1px solid var(--adm-border)',
-                  borderRadius: '8px',
-                  boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.2), 0 8px 10px -6px rgba(0, 0, 0, 0.1)',
-                  padding: '6px',
-                  minWidth: '180px',
-                  zIndex: 100,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '2px',
-                }}>
-                  {/* 1. Seleção Múltipla */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const next = !isMultiSelectMode;
-                      setIsMultiSelectMode(next);
-                      if (!next) setSelectedClientIds([]);
-                      setIsFunnelMoreMenuOpen(false);
-                    }}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '8px',
-                      padding: '7px 10px',
-                      borderRadius: '6px',
-                      border: 'none',
-                      background: isMultiSelectMode ? 'rgba(99, 102, 241, 0.1)' : 'transparent',
-                      color: isMultiSelectMode ? 'var(--adm-accent, #6366F1)' : 'var(--adm-text-title)',
-                      fontSize: '0.76rem',
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                      textAlign: 'left',
-                      width: '100%',
-                    }}
-                  >
-                    <CheckSquare size={13} />
-                    <span style={{ flex: 1 }}>{isMultiSelectMode ? 'Desativar Seleção' : 'Seleção Múltipla'}</span>
-                    {selectedClientIds.length > 0 && (
-                      <span style={{
-                        background: 'var(--adm-accent, #6366F1)',
-                        color: '#fff',
-                        fontSize: '0.6rem',
-                        fontWeight: 700,
-                        padding: '1px 5px',
-                        borderRadius: '10px',
-                      }}>
-                        {selectedClientIds.length}
-                      </span>
-                    )}
-                  </button>
-
-                  {/* 2. Fixar no Menu */}
-                  {currentFunnel && (
-                    <button
-                      type="button"
-                      disabled={Boolean(viewingAsCollaborator)}
-                      onClick={() => {
-                        togglePinFunnel(currentFunnel.id);
-                        setIsFunnelMoreMenuOpen(false);
-                      }}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '8px',
-                        padding: '7px 10px',
-                        borderRadius: '6px',
-                        border: 'none',
-                        background: isFunnelPinned(currentFunnel.id) ? 'rgba(6, 182, 212, 0.1)' : 'transparent',
-                        color: isFunnelPinned(currentFunnel.id) ? '#06B6D4' : 'var(--adm-text-title)',
-                        fontSize: '0.76rem',
-                        fontWeight: 600,
-                        cursor: viewingAsCollaborator ? 'not-allowed' : 'pointer',
-                        opacity: viewingAsCollaborator ? 0.4 : 1,
-                        textAlign: 'left',
-                        width: '100%',
-                      }}
-                    >
-                      <Pin size={13} style={{ transform: isFunnelPinned(currentFunnel.id) ? 'rotate(45deg)' : 'none' }} />
-                      <span>{isFunnelPinned(currentFunnel.id) ? 'Desafixar do Menu' : 'Fixar no Menu'}</span>
-                    </button>
-                  )}
-
-                  {/* 3. Duplicar Funil */}
-                  {canConfigurePostSale && currentFunnel && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        handleDuplicateFunnel(currentFunnel.id, e);
-                        setIsFunnelMoreMenuOpen(false);
-                      }}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '8px',
-                        padding: '7px 10px',
-                        borderRadius: '6px',
-                        border: 'none',
-                        background: 'transparent',
-                        color: 'var(--adm-text-title)',
-                        fontSize: '0.76rem',
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                        textAlign: 'left',
-                        width: '100%',
-                      }}
-                    >
-                      <Copy size={13} />
-                      <span>Duplicar Funil</span>
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
         </div>
       </div>
 
       {/* Top bar separator */}
 
       {/* ── 3. MAIN CONTENT: Kanban, Inbox, or List ── */}
-      <div style={{ flex: 1, overflow: 'hidden', padding: viewMode === 'inbox' ? 0 : '8px 16px 20px', display: 'flex', flexDirection: 'column' }}>
+      {currentFunnel && viewMode === 'kanban' && (
+        <FunnelViewTabs state={funnelViews} stages={(baseStageColumns as any[]).map(c => ({ id: String(c.id), title: c.title, color: c.color || c.headerColor }))} />
+      )}
+      <div style={{ flex: 1, overflow: 'hidden', padding: viewMode === 'inbox' ? 0 : '8px 16px 8px', minHeight: 0, display: 'flex', flexDirection: 'column' }}>
         {viewMode === 'inbox' ? (
           <AdminWhatsAppWorkspaceView 
             initialLeadId={selectedClientId || undefined}
@@ -2522,8 +2181,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
               overflowX: 'auto',
               overflowY: 'auto',
               flex: 1,
-              height: 'calc(100vh - 110px)',
-              maxHeight: 'calc(100vh - 110px)',
+              minHeight: 0,
               width: '100%',
               paddingLeft: '4px',
               paddingRight: '24px',
@@ -2641,7 +2299,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                     display: 'flex',
                     flexDirection: 'column',
                     alignSelf: 'stretch',
-                    minHeight: '100%',
+                    minHeight: 0,
                     height: '100%',
                     gap: '6px',
                     boxShadow: 'none',
@@ -2740,6 +2398,8 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                     </span>
                   </div>
 
+                  {!isSlim && <StageHintStrip hint={(column as { hints?: string }).hints} />}
+
                   {/* Cards Container - Com scroll individual ultrafino de 4px */}
                   <div 
                     className="kanban-column-scrollbar"
@@ -2752,7 +2412,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                       gap: '6px',
                       flex: 1,
                       overflowY: 'auto',
-                      maxHeight: 'calc(100vh - 220px)',
+                      minHeight: 0,
                       opacity: isSlim ? 0 : 1,
                       transform: isSlim ? 'translateY(-10px) scale(0.98)' : 'translateY(0) scale(1)',
                       transition: 'opacity 0.20s ease, transform 0.20s ease',

@@ -4,6 +4,9 @@ import { useFunnelViews, applyFunnelView } from './funnelViews/useFunnelViews';
 import { AgentCardBanner, AgentBulkActions, AgentFunnelFilter, BOT_COLOR, BOT_TINT, type AgentFilterValue } from './aiAgents/AgentStatus';
 import { useAgentSnapshot } from './aiAgents/agentStore';
 import { FunnelViewTabs } from './funnelViews/FunnelViewTabs';
+import { LeadsTable } from './funnelViews/LeadsTable';
+import { ModeSwitch, SegmentedControl, BulkActionBar, controlStyle } from './funnelViews/FunnelToolbar';
+import { DropdownMenu } from '../ui';
 import { isUserDirector, isUserManager } from '../../utils/accessPermissions';
 import { Select } from '../ui';
 import { animateList } from '../../utils/animateList';
@@ -12,7 +15,7 @@ import { headerPrimaryButtonStyle } from './HeaderActions';
 import { toast } from 'sonner';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
-  Kanban, List, LayoutGrid, Search, Building2,
+  List, LayoutGrid, Search, Building2,
   Calendar, DollarSign,
   ChevronDown, Plus, Layers,
   Users, ArrowRight, X,
@@ -24,10 +27,11 @@ import {
   User, SunMedium, Snowflake, Tag as TagIcon,
   MoreVertical, CheckSquare, Trash2, GitBranch, Archive,
   Store, Link2, Check, Flag, Utensils, Clock, UserX,
-  ArrowRightLeft, RefreshCw, CheckCircle2
-} from 'lucide-react';
+  ArrowRightLeft, RefreshCw, CheckCircle2, Filter, Send } from 'lucide-react';
 import { AdminNewLeadModal } from './AdminNewLeadModal';
 import { AdminFunnelSettingsView } from './AdminFunnelSettingsView';
+import { StageHintStrip } from './funnelSettings/StageHintStrip';
+import { FollowUpCampaigns } from './followups/FollowUpCampaigns';
 import { AdminDuplicateLeadModal } from './AdminDuplicateLeadModal';
 import {
   AdminMoveFunnelModal,
@@ -380,6 +384,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     validateLead,
     systemSlaConfig,
     sectorAccessOf,
+    scopedMasterId,
   } = useAdminState();
   // Cor da unidade na borda esquerda dos cartões
   const kanbanVenueAccent = useMemo(() => buildVenueAccentMap(venues || []), [venues]);
@@ -742,7 +747,6 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
   });
   const [search, setSearch] = useState('');
   const [draggedLeadId, setDraggedLeadId] = useState<string | null>(null);
-  const [activeHintStageId, setActiveHintStageId] = useState<string | null>(null);
 
   // Board Drag-to-Scroll Horizontal state & refs
   const boardRef = useRef<HTMLDivElement>(null);
@@ -803,7 +807,6 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
   const newLeadInitialMode: 'quick' | 'full' = 'quick';
 
   // Estados para Ações Rápidas do Lead Card (Referência Visual)
-  const [activeLeadMenuId, setActiveLeadMenuId] = useState<string | null>(null);
   const [moveFunnelLead, setMoveFunnelLead] = useState<Lead | null>(null);
   const [quickTaskLead, setQuickTaskLead] = useState<Lead | null>(null);
   const [addTagLead, setAddTagLead] = useState<Lead | null>(null);
@@ -837,9 +840,6 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
         setShowCardCustomTagInput(false);
         setNewCardTagInput('');
       }
-      if (!target.closest('[data-lead-menu]') && !target.closest('[data-lead-menu-trigger]')) {
-        setActiveLeadMenuId(null);
-      }
       if (!target.closest('[data-value-popover]') && !target.closest('[data-value-trigger]')) {
         setActiveValueLeadId(null);
       }
@@ -850,6 +850,8 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
 
   // Estados para Seleção Múltipla / Ações em Massa no Funil
   const [isMultiSelectMode, setIsMultiSelectMode] = useState(false);
+  // campanhas de follow-up (null = fechado; a lista de ids vem da seleção múltipla)
+  const [campaignLeadIds, setCampaignLeadIds] = useState<string[] | null>(null);
   const [selectedLeadIds, setSelectedLeadIds] = useState<string[]>([]);
   const [bulkStageModalOpen, setBulkStageModalOpen] = useState(false);
   const [bulkAssigneeModalOpen, setBulkAssigneeModalOpen] = useState(false);
@@ -966,13 +968,6 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     }
   };
 
-  useEffect(() => {
-    const handleGlobalClick = () => {
-      setActiveLeadMenuId(null);
-    };
-    document.addEventListener('click', handleGlobalClick);
-    return () => document.removeEventListener('click', handleGlobalClick);
-  }, []);
 
   // Check if current user is manager (Master or Admin com setor de Gerência)
   const effectiveUser = viewingAsCollaborator || currentUser;
@@ -1728,6 +1723,8 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
       setIsLostReasonModalOpen(false);
     }
   };
+
+  const funnelSummary = showRemovedLeads ? <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#EF4444' }}>Mostrando removidos</span> : null;
 
   const handleOpenLeadWorkspace = (lead: Lead, tab: 'whatsapp' | 'notes' | 'tasks' = 'whatsapp') => {
     setActiveLeadIdForWorkspace(lead.id);
@@ -2703,7 +2700,9 @@ return (
     display: 'flex',
     flexDirection: 'column',
     width: '100%',
-    minHeight: '100%',
+    height: '100%',
+    minHeight: 0,
+    overflow: 'hidden',
     flex: 1,
     boxSizing: 'border-box',
     fontFamily: "'Plus Jakarta Sans', sans-serif"
@@ -2730,10 +2729,6 @@ return (
       </div>
     )}
 
-    {currentFunnel && (
-      <FunnelViewTabs state={funnelViews} stages={baseColumns.map(c => ({ id: c.id, title: c.title, color: c.headerColor }))} />
-    )}
-
     {/* ── BARRA DE FERRAMENTAS SUPERIOR UNIFICADA (COLADA NO TOPO, SEM BORDAS BOLEADAS, COMPACTA) ── */}
     <div style={{
       display: 'flex',
@@ -2744,13 +2739,24 @@ return (
       background: 'var(--adm-bg-card)',
       borderBottom: '1px solid var(--adm-border)',
       borderRadius: 0,
-      padding: '5px 14px',
-      flexWrap: 'nowrap',
+      padding: '7px 16px',
+      flexWrap: 'wrap',
       position: 'relative',
       zIndex: 100,
     }}>
       {/* Left Side: Active Funnel Pill + Receding Search Bar + Inline Expanding Filters + Meus Leads Pill */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flex: 1, minWidth: 0, flexWrap: 'nowrap' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: 1, minWidth: 0, flexWrap: 'wrap' }}>
+        <ModeSwitch
+          value={viewMode === 'workspace' ? 'chat' : viewMode}
+          unread={totalUnreadMessages}
+          onChange={m => {
+            if (m === 'chat') { setActiveLeadIdForWorkspace(null); setViewMode('workspace'); } else setViewMode(m);
+          }}
+        />
+
+        {/* Em Conversas valem os filtros da própria Caixa de Entrada */}
+        {viewMode !== 'workspace' && (
+          <>
         {/* Chip de Filtro de Busca Ativa (Alinhado com a Busca Global do Header) */}
         {search.trim() && (
           <div style={{
@@ -2787,31 +2793,23 @@ return (
           </div>
         )}
 
+        <SegmentedControl
+          value={leadOwnershipFilter}
+          options={[['all', 'Todos'], ['open', 'Em aberto'], ['mine', isPostSaleView ? 'Meus clientes' : 'Meus leads']]}
+          onChange={setLeadOwnershipFilter}
+        />
+
         {/* Botão de Filtros com Popover Flutuante (Anti-quebra de linha) */}
         <div style={{ position: 'relative' }}>
           <button
             type="button"
             onClick={() => setIsFilterBarExpanded(!isFilterBarExpanded)}
             title="Filtros avançados do funil"
-            style={{
-              background: isFilterBarExpanded ? 'var(--adm-accent-bg)' : 'var(--adm-bg-input)',
-              border: isFilterBarExpanded ? '1px solid var(--adm-accent)' : '1px solid var(--adm-border)',
-              color: isFilterBarExpanded ? 'var(--adm-accent)' : 'var(--adm-text-muted)',
-              borderRadius: '6px',
-              padding: '4px 10px',
-              fontSize: '0.74rem',
-              fontWeight: 700,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '5px',
-              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-              flexShrink: 0,
-            }}
+            style={controlStyle(isFilterBarExpanded)}
           >
-            <Settings size={13} />
+            <Filter size={13} />
             <span>Filtros</span>
-            {(filterState.period !== 'all' || filterState.venueId !== 'all' || filterState.collaboratorId !== 'all' || filterState.sortBy !== 'recent') && (
+            {(filterState.period !== 'all' || filterState.venueId !== 'all' || filterState.collaboratorId !== 'all') && (
               <span style={{
                 width: '6px',
                 height: '6px',
@@ -2842,10 +2840,10 @@ return (
             }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid var(--adm-border)', paddingBottom: '6px' }}>
                 <span style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--adm-text-title)', textTransform: 'uppercase' }}>Filtros</span>
-                {(filterState.period !== 'all' || filterState.venueId !== 'all' || filterState.collaboratorId !== 'all' || filterState.sortBy !== 'recent') && (
+                {(filterState.period !== 'all' || filterState.venueId !== 'all' || filterState.collaboratorId !== 'all') && (
                   <button
                     type="button"
-                    onClick={() => setFilterState({ period: 'all', venueId: 'all', collaboratorId: 'all', debutanteId: 'all', sortBy: 'recent' })}
+                    onClick={() => setFilterState({ period: 'all', venueId: 'all', collaboratorId: 'all', debutanteId: 'all', sortBy: filterState.sortBy })}
                     style={{ background: 'transparent', border: 'none', color: '#EF4444', fontSize: '0.68rem', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '3px' }}
                   >
                     <X size={11} />
@@ -2890,20 +2888,12 @@ return (
                   />
                 </div>
 
-                <div>
-                  <div style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)', fontWeight: 700, marginBottom: '3px' }}>Ordenar por:</div>
-                  <AdminFilterDropdown
-                    value={filterState.sortBy || 'recent'}
-                    options={sortOptions}
-                    onChange={(val) => setFilterState(prev => ({ ...prev, sortBy: val as any }))}
-                  />
-                </div>
               </div>
             </div>
           )}
         </div>
 
-        {/* Seletor Rápido de Ordenação do Kanban */}
+        {/* Ordenação */}
         <div style={{ position: 'relative', flexShrink: 0 }}>
           <AdminFilterDropdown
             value={filterState.sortBy || 'waiting_time'}
@@ -2912,296 +2902,66 @@ return (
             maxWidth="215px"
           />
         </div>
-
-        {/* Toggle Rápido: Todos vs Em Aberto vs Meus Leads */}
-        <div style={{
-          display: 'inline-flex',
-          background: 'var(--adm-bg-input)',
-          border: '1px solid var(--adm-border)',
-          borderRadius: '6px',
-          padding: '2px',
-          gap: '2px',
-          flexShrink: 0,
-        }}>
-          <button
-            type="button"
-            onClick={() => setLeadOwnershipFilter('all')}
-            style={{
-              background: leadOwnershipFilter === 'all' ? 'var(--adm-accent-bg)' : 'transparent',
-              border: leadOwnershipFilter === 'all' ? '1px solid var(--adm-accent)' : '1px solid transparent',
-              color: leadOwnershipFilter === 'all' ? 'var(--adm-accent)' : 'var(--adm-text-muted)',
-              borderRadius: '5px',
-              padding: '3px 8px',
-              fontSize: '0.72rem',
-              fontWeight: leadOwnershipFilter === 'all' ? 700 : 500,
-              cursor: 'pointer',
-              transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
-            }}
-          >
-            Todos
-          </button>
-          <button
-            type="button"
-            onClick={() => setLeadOwnershipFilter('open')}
-            style={{
-              background: leadOwnershipFilter === 'open' ? 'var(--adm-accent-bg)' : 'transparent',
-              border: leadOwnershipFilter === 'open' ? '1px solid var(--adm-accent)' : '1px solid transparent',
-              color: leadOwnershipFilter === 'open' ? 'var(--adm-accent)' : 'var(--adm-text-muted)',
-              borderRadius: '5px',
-              padding: '3px 8px',
-              fontSize: '0.72rem',
-              fontWeight: leadOwnershipFilter === 'open' ? 700 : 500,
-              cursor: 'pointer',
-              transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
-            }}
-          >
-            Em Aberto
-          </button>
-          <button
-            type="button"
-            onClick={() => setLeadOwnershipFilter('mine')}
-            style={{
-              background: leadOwnershipFilter === 'mine' ? 'var(--adm-accent-bg)' : 'transparent',
-              border: leadOwnershipFilter === 'mine' ? '1px solid var(--adm-accent)' : '1px solid transparent',
-              color: leadOwnershipFilter === 'mine' ? 'var(--adm-accent)' : 'var(--adm-text-muted)',
-              borderRadius: '5px',
-              padding: '3px 8px',
-              fontSize: '0.72rem',
-              fontWeight: leadOwnershipFilter === 'mine' ? 700 : 500,
-              cursor: 'pointer',
-              transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
-            }}
-          >
-            {isPostSaleView ? 'Meus Clientes' : 'Meus Leads'}
-          </button>
-        </div>
+        <AgentFunnelFilter funnelId={currentFunnel?.id} value={agentFilter} onChange={setAgentFilter} />
+          </>
+        )}
       </div>
 
-      {/* Right Side: Ações e Seletor de Modo */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
-
-        {/* Botão de Seleção Múltipla */}
-        <button
-          type="button"
-          onClick={() => {
-            const next = !isMultiSelectMode;
-            setIsMultiSelectMode(next);
-            if (!next) setSelectedLeadIds([]);
-          }}
-          title={isMultiSelectMode ? "Sair da seleção múltipla" : "Ativar seleção múltipla de leads"}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '6px',
-            padding: '6px 12px',
-            borderRadius: '6px',
-            background: isMultiSelectMode ? 'rgba(99, 102, 241, 0.15)' : 'var(--adm-bg-input)',
-            border: `1px solid ${isMultiSelectMode ? 'var(--adm-accent, #6366F1)' : 'var(--adm-border)'}`,
-            color: isMultiSelectMode ? 'var(--adm-accent, #6366F1)' : 'var(--adm-text-title)',
-            fontSize: '0.74rem',
-            fontWeight: 700,
-            cursor: 'pointer',
-            transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-          }}
-        >
-          <CheckSquare size={13} />
-          <span>{isMultiSelectMode ? 'Cancelar Seleção' : 'Seleção Múltipla'}</span>
-          {selectedLeadIds.length > 0 && (
-            <span style={{
-              background: 'var(--adm-accent, #6366F1)',
-              color: '#fff',
-              fontSize: '0.62rem',
-              fontWeight: 800,
-              borderRadius: '10px',
-              padding: '1px 5px',
-            }}>
-              {selectedLeadIds.length}
-            </span>
-          )}
-        </button>
-
-
-        <AgentFunnelFilter funnelId={currentFunnel?.id} value={agentFilter} onChange={setAgentFilter} />
-
-        {/* Seletor de Modo Minimalista (Apenas Ícones com Tooltips) */}
-        <div style={{
-          background: 'var(--adm-bg-input)',
-          border: '1px solid var(--adm-border)',
-          borderRadius: '6px',
-          padding: '2px',
-          display: 'flex',
-          gap: '2px',
-        }}>
-          <button
-            type="button"
-            onClick={() => setViewMode('kanban')}
-            title="Visualização Kanban"
-            style={{
-              background: viewMode === 'kanban' ? 'var(--adm-accent-bg)' : 'transparent',
-              color: viewMode === 'kanban' ? 'var(--adm-accent)' : 'var(--adm-text-muted)',
-              borderRadius: '5px',
-              border: viewMode === 'kanban' ? '1px solid var(--adm-accent)' : '1px solid transparent',
-              padding: '4px 8px',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-            }}
-          >
-            <Kanban size={14} />
-          </button>
-
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+        {canConfigureFunnels && (selectedFunnelId || isPostSaleView) && (
           <button
             type="button"
             onClick={() => {
-              setActiveLeadIdForWorkspace(null);
-              setViewMode('workspace');
+              setComoFunnelId(selectedFunnelId || (funnelsList[0]?.id || 'post_sale_default'));
+              setIsComoFunnelSettingsOpen(true);
             }}
-            title={totalUnreadMessages > 0 ? `Mensagens / Caixa de Entrada (${totalUnreadMessages} mensagens não lidas)` : "Mensagens / Caixa de Entrada"}
-            style={{
-              background: viewMode === 'workspace' ? 'var(--adm-accent-bg)' : 'transparent',
-              color: viewMode === 'workspace' ? 'var(--adm-accent)' : 'var(--adm-text-muted)',
-              borderRadius: '5px',
-              border: viewMode === 'workspace' ? '1px solid var(--adm-accent)' : '1px solid transparent',
-              padding: '4px 8px',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-              position: 'relative',
-            }}
+            title="Configurar etapas e automações do funil"
+            aria-label="Configurar funil"
+            style={{ ...controlStyle(), width: '32px', padding: 0 }}
           >
-            <MessageSquare size={14} />
-            {totalUnreadMessages > 0 && (
-              <span style={{
-                position: 'absolute',
-                top: '-4px',
-                right: '-4px',
-                background: '#10B981',
-                color: '#FFFFFF',
-                fontSize: '0.55rem',
-                fontWeight: 800,
-                borderRadius: '10px',
-                padding: '1px 4px',
-                minWidth: '14px',
-                textAlign: 'center',
-                lineHeight: '1.2',
-                boxShadow: '0 1px 4px rgba(16, 185, 129, 0.4)',
-              }}>
-                {totalUnreadMessages}
-              </span>
-            )}
+            <Settings size={15} />
           </button>
+        )}
 
-          <button
-            type="button"
-            onClick={() => setViewMode('list')}
-            title="Visualização em Tabela"
-            style={{
-              background: viewMode === 'list' ? 'var(--adm-accent-bg)' : 'transparent',
-              color: viewMode === 'list' ? 'var(--adm-accent)' : 'var(--adm-text-muted)',
-              borderRadius: '5px',
-              border: viewMode === 'list' ? '1px solid var(--adm-accent)' : '1px solid transparent',
-              padding: '4px 8px',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-            }}
-          >
-            <List size={14} />
-          </button>
+        <DropdownMenu
+          aria-label="Mais opções do funil"
+          items={[
+            {
+              id: 'campaigns', label: 'Campanhas de follow-up', icon: <Send size={14} />,
+              hidden: !currentFunnel || isPostSaleView || Boolean(currentFunnel?.isPostSale), onSelect: () => setCampaignLeadIds([]),
+            },
+            {
+              id: 'select', label: isMultiSelectMode ? 'Sair da seleção' : 'Selecionar vários', icon: <CheckSquare size={14} />,
+              onSelect: () => { if (isMultiSelectMode) setSelectedLeadIds([]); setIsMultiSelectMode(!isMultiSelectMode); },
+            },
+            {
+              id: 'pin', label: currentFunnel && isFunnelPinned(currentFunnel.id) ? 'Desafixar do menu' : 'Fixar no menu', icon: <Pin size={14} />,
+              hidden: !currentFunnel, disabled: Boolean(viewingAsCollaborator), disabledReason: 'Indisponível no modo Ver como',
+              onSelect: () => { if (currentFunnel) togglePinFunnel(currentFunnel.id); },
+            },
+            {
+              id: 'removed', label: showRemovedLeads ? 'Ocultar removidos' : `Ver removidos (${removedLeadsCount})`, icon: <UserX size={14} />,
+              hidden: viewMode === 'workspace' || (removedLeadsCount === 0 && !showRemovedLeads), separatorBefore: true,
+              onSelect: () => setShowRemovedLeads(!showRemovedLeads),
+            },
+          ]}
+        />
 
-          {currentFunnel && (
-            <button
-              type="button"
-              disabled={Boolean(viewingAsCollaborator)}
-              onClick={() => togglePinFunnel(currentFunnel.id)}
-              title={viewingAsCollaborator ? "Fixação desabilitada no modo Ver como..." : (isFunnelPinned(currentFunnel.id) ? "Desafixar do menu lateral" : "Fixar no menu lateral")}
-              style={{
-                background: isFunnelPinned(currentFunnel.id) ? 'var(--adm-accent-bg, rgba(20, 169, 215, 0.18))' : 'var(--adm-bg-input)',
-                color: isFunnelPinned(currentFunnel.id) ? 'var(--adm-accent, #14A9D7)' : 'var(--adm-text-title)',
-                borderRadius: '6px',
-                border: `1px solid ${isFunnelPinned(currentFunnel.id) ? 'var(--adm-accent, #14A9D7)' : 'var(--adm-border)'}`,
-                padding: '4px 9px',
-                cursor: viewingAsCollaborator ? 'not-allowed' : 'pointer',
-                opacity: viewingAsCollaborator ? 0.4 : 1,
-                display: 'flex',
-                alignItems: 'center',
-                gap: '5px',
-                fontSize: '0.74rem',
-                fontWeight: 700,
-                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-              }}
-            >
-              <Pin size={13} style={{ transform: isFunnelPinned(currentFunnel.id) ? 'rotate(45deg)' : 'none' }} />
-              <span>{isFunnelPinned(currentFunnel.id) ? 'Fixado' : 'Fixar'}</span>
-            </button>
-          )}
-
-          {canConfigureFunnels && (selectedFunnelId || isPostSaleView) && (
-            <button
-              type="button"
-              onClick={() => {
-                setComoFunnelId(selectedFunnelId || (funnelsList[0]?.id || 'post_sale_default'));
-                setIsComoFunnelSettingsOpen(true);
-              }}
-              title="Configurar etapas e automações do funil"
-              style={{
-                background: 'var(--adm-bg-input)',
-                color: 'var(--adm-text-title)',
-                borderRadius: '6px',
-                border: '1px solid var(--adm-border)',
-                padding: '4px 9px',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '5px',
-                fontSize: '0.74rem',
-                fontWeight: 700,
-                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.color = 'var(--adm-accent)';
-                e.currentTarget.style.borderColor = 'var(--adm-accent)';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.color = 'var(--adm-text-title)';
-                e.currentTarget.style.borderColor = 'var(--adm-border)';
-              }}
-            >
-              <Settings size={14} />
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => window.dispatchEvent(new CustomEvent('f5_crm_open_new_lead'))}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '5px',
-              backgroundColor: '#10B981',
-              color: '#FFFFFF',
-              border: 'none',
-              borderRadius: '6px',
-              padding: '5px 11px',
-              fontSize: '0.74rem',
-              fontWeight: 700,
-              cursor: 'pointer',
-              whiteSpace: 'nowrap',
-            }}
-            title="Adicionar novo lead"
-          >
-            <Plus size={13} />
-            <span>Adicionar Lead</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new CustomEvent('f5_crm_open_new_lead'))}
+          title="Adicionar novo lead"
+          style={{ ...controlStyle(), background: '#10B981', border: '1px solid #10B981', color: '#FFFFFF' }}
+        >
+          <Plus size={14} />
+          <span>Adicionar Lead</span>
+        </button>
       </div>
     </div>
+
+    {currentFunnel && viewMode === 'kanban' && (
+      <FunnelViewTabs state={funnelViews} stages={baseColumns.map(c => ({ id: c.id, title: c.title, color: c.headerColor }))} right={funnelSummary} />
+    )}
 
     {viewMode === 'workspace' ? (
       <AdminWhatsAppWorkspaceView
@@ -3232,53 +2992,6 @@ return (
       />
     ) : (
       <>
-        {/* Quick Metrics Bar (Ultra compacta) */}
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'flex-end',
-          gap: '14px',
-          padding: '3px 16px',
-          background: 'var(--adm-bg-app)',
-          borderBottom: '1px solid var(--adm-border)',
-          flexShrink: 0,
-        }}>
-          <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>
-            Total: <strong style={{ color: 'var(--adm-text-title)' }}>{filteredLeads.length}</strong>
-          </div>
-          <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>
-            Qualificados: <strong style={{ color: 'var(--adm-green)' }}>{filteredLeads.filter(l => l.isValidated).length}</strong>
-          </div>
-          <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>
-            Vendas VIP: <strong style={{ color: 'var(--adm-accent)' }}>{filteredLeads.filter(l => l.stage === 'contract_signed').length}</strong>
-          </div>
-
-          {/* Toggle de Leads Removidos do Funil */}
-          {removedLeadsCount > 0 && (
-            <button
-              type="button"
-              onClick={() => setShowRemovedLeads(!showRemovedLeads)}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '5px',
-                padding: '2px 8px',
-                borderRadius: '6px',
-                fontSize: '0.70rem',
-                fontWeight: 700,
-                cursor: 'pointer',
-                border: showRemovedLeads ? '1px solid #EF4444' : '1px solid var(--adm-border)',
-                background: showRemovedLeads ? 'rgba(239, 68, 68, 0.15)' : 'transparent',
-                color: showRemovedLeads ? '#EF4444' : 'var(--adm-text-muted)',
-                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-              }}
-            >
-              <UserX size={12} />
-              <span>{showRemovedLeads ? 'Ocultar Removidos' : `Ver Removidos (${removedLeadsCount})`}</span>
-            </button>
-          )}
-        </div>
-
         {/* KANBAN BOARD VIEW (Scroll Vertical Unificado da Tela com Headers Sticky e Arraste Horizontal) */}
         {viewMode === 'kanban' && (
           <div
@@ -3293,15 +3006,14 @@ return (
               alignItems: 'stretch',
               gap: '12px',
               overflowX: 'auto',
-              overflowY: 'auto',
+              overflowY: 'hidden',
               flex: 1,
-              height: 'calc(100vh - 110px)',
-              maxHeight: 'calc(100vh - 110px)',
+              minHeight: 0,
               width: '100%',
               paddingLeft: '16px',
               paddingRight: '40px',
               paddingTop: '0px',
-              paddingBottom: '40px',
+              paddingBottom: '8px',
               boxSizing: 'border-box',
               cursor: isDraggingBoard ? 'grabbing' : 'grab',
               userSelect: isDraggingBoard ? 'none' : 'auto',
@@ -3417,6 +3129,7 @@ return (
                     display: 'flex',
                     flexDirection: 'column',
                     alignSelf: 'stretch',
+                    minHeight: 0,
                     width: isSlim ? '40px' : '280px',
                     minWidth: isSlim ? '40px' : '280px',
                     maxWidth: isSlim ? '40px' : '280px',
@@ -3482,72 +3195,6 @@ return (
                           {col.title.toUpperCase()}
                         </span>
 
-                        {col.hints && (
-                          <div style={{ position: 'relative', display: 'inline-flex' }}>
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setActiveHintStageId(activeHintStageId === col.id ? null : col.id);
-                              }}
-                              title="Ver orientações desta etapa"
-                              style={{
-                                background: 'transparent',
-                                border: 'none',
-                                color: activeHintStageId === col.id ? 'var(--adm-accent)' : 'var(--adm-text-muted)',
-                                cursor: 'pointer',
-                                padding: '1px',
-                                display: 'flex',
-                                alignItems: 'center',
-                                borderRadius: '4px',
-                              }}
-                              onMouseEnter={(e) => e.currentTarget.style.color = 'var(--adm-accent)'}
-                              onMouseLeave={(e) => {
-                                if (activeHintStageId !== col.id) {
-                                  e.currentTarget.style.color = 'var(--adm-text-muted)';
-                                }
-                              }}
-                            >
-                              <Sparkles size={10} />
-                            </button>
-
-                            {activeHintStageId === col.id && (
-                              <div
-                                onClick={(e) => e.stopPropagation()}
-                                style={{
-                                  position: 'absolute',
-                                  top: 'calc(100% + 6px)',
-                                  left: '-10px',
-                                  zIndex: 50,
-                                  width: '240px',
-                                  padding: '10px 12px',
-                                  background: 'var(--adm-bg-card)',
-                                  border: '1px solid var(--adm-border)',
-                                  borderRadius: '8px',
-                                  boxShadow: '0 8px 24px rgba(0,0,0,0.25)',
-                                  fontSize: '0.70rem',
-                                  color: 'var(--adm-text-body)',
-                                  lineHeight: 1.35,
-                                  wordBreak: 'break-word',
-                                }}
-                              >
-                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '5px', borderBottom: '1px solid var(--adm-border)', paddingBottom: '3px' }}>
-                                  <span style={{ fontWeight: 800, color: 'var(--adm-text-title)', fontSize: '0.68rem' }}>
-                                    Orientações da Etapa
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={() => setActiveHintStageId(null)}
-                                    style={{ background: 'transparent', border: 'none', color: 'var(--adm-text-muted)', cursor: 'pointer', padding: 0 }}
-                                  >
-                                    <X size={10} />
-                                  </button>
-                                </div>
-                                <div>{col.hints}</div>
-                              </div>
-                            )}
-                          </div>
-                        )}
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '3px' }}>
                         <span style={{
@@ -3591,6 +3238,8 @@ return (
                     </span>
                   </div>
 
+                  {!isSlim && <StageHintStrip hint={col.hints} />}
+
                   {/* Cards Container - Com scroll individual ultrafino de 4px */}
                   <div
                     ref={animateList}
@@ -3602,7 +3251,7 @@ return (
                       gap: '6px',
                       flex: 1,
                       overflowY: 'auto',
-                      maxHeight: 'calc(100vh - 220px)',
+                      minHeight: 0,
                       opacity: isSlim ? 0 : 1,
                       transform: isSlim ? 'translateY(-10px) scale(0.98)' : 'translateY(0) scale(1)',
                       transition: 'opacity 0.20s ease, transform 0.20s ease',
@@ -3668,9 +3317,9 @@ return (
                               transition: 'transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease',
                               position: 'relative',
                               boxShadow: isSelectedInMulti
-                                ? '0 2px 8px rgba(99, 102, 241, 0.15)'
+                                ? '0 0 0 2px var(--adm-accent, #6366F1)'
                                 : (hasSlaAlert ? `0 0 0 1px ${sla.cardBorder}33, 0 2px 6px rgba(0,0,0,0.04)` : '0 1px 3px rgba(0,0,0,0.04)'),
-                              zIndex: (activeLeadMenuId === lead.id || addTagLead?.id === lead.id || activeValueLeadId === lead.id) ? 100 : 1,
+                              zIndex: (addTagLead?.id === lead.id || activeValueLeadId === lead.id) ? 100 : 1,
                             }}
                             onMouseEnter={(e) => {
                               if (!isSelectedInMulti) {
@@ -3714,233 +3363,28 @@ return (
                                     {isSelectedInMulti && <Check size={10} color="#fff" strokeWidth={3} />}
                                   </div>
                                 ) : (
-                                  /* Botão de 3 Pontinhos Verticais com Menu Flutuante */
-                                  <div style={{ position: 'relative', flexShrink: 0, marginLeft: '-3px' }}>
-                                    <button
-                                      type="button"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        setActiveLeadMenuId(activeLeadMenuId === lead.id ? null : lead.id);
-                                      }}
-                                      title="Opções do Lead"
-                                      style={{
-                                        background: activeLeadMenuId === lead.id ? 'var(--adm-bg-input, #F1F5F9)' : 'transparent',
-                                        border: 'none',
-                                        borderRadius: '4px',
-                                        padding: '2px',
-                                        cursor: 'pointer',
-                                        color: 'var(--adm-text-muted, #64748B)',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'center',
-                                        transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-                                      }}
-                                    >
-                                      <MoreVertical size={13} />
-                                    </button>
-
-                                    {/* Menu Flutuante de Ações */}
-                                    {activeLeadMenuId === lead.id && (
-                                      <div
-                                        onClick={(e) => e.stopPropagation()}
-                                        style={{
-                                          position: 'absolute',
-                                          top: 'calc(100% + 4px)',
-                                          left: 0,
-                                          zIndex: 200,
-                                          background: 'var(--adm-bg-card, #ffffff)',
-                                          border: '1px solid var(--adm-border, #CBD5E1)',
-                                          borderRadius: '8px',
-                                          boxShadow: '0 10px 25px -5px rgba(0,0,0,0.18)',
-                                          padding: '4px',
-                                          minWidth: '160px',
-                                          display: 'flex',
-                                          flexDirection: 'column',
-                                          gap: '2px',
-                                        }}
-                                      >
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            setActiveLeadMenuId(null);
-                                            setIsMultiSelectMode(true);
-                                            setSelectedLeadIds(prev => prev.includes(lead.id) ? prev : [...prev, lead.id]);
-                                          }}
-                                          style={{
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            gap: '6px',
-                                            padding: '6px 8px',
-                                            borderRadius: '5px',
-                                            border: 'none',
-                                            background: 'transparent',
-                                            color: 'var(--adm-text-title, #0F172A)',
-                                            fontSize: '0.72rem',
-                                            fontWeight: 600,
-                                            cursor: 'pointer',
-                                            textAlign: 'left',
-                                            width: '100%',
-                                          }}
-                                          onMouseEnter={(e) => e.currentTarget.style.background = 'var(--adm-bg-input, #F8FAFC)'}
-                                          onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
-                                        >
-                                          <CheckSquare size={12} color="#6366F1" />
-                                          <span>Selecionar Lead</span>
-                                        </button>
-
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            setActiveLeadMenuId(null);
-                                            handleOpenLeadWorkspace(lead, 'whatsapp');
-                                          }}
-                                          style={{
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            gap: '6px',
-                                            padding: '6px 8px',
-                                            borderRadius: '5px',
-                                            border: 'none',
-                                            background: 'transparent',
-                                            color: 'var(--adm-text-title, #0F172A)',
-                                            fontSize: '0.72rem',
-                                            fontWeight: 600,
-                                            cursor: 'pointer',
-                                            textAlign: 'left',
-                                            width: '100%',
-                                          }}
-                                          onMouseEnter={(e) => e.currentTarget.style.background = 'var(--adm-bg-input, #F8FAFC)'}
-                                          onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
-                                        >
-                                          <MessageSquare size={12} color="#10B981" />
-                                          <span>Abrir Atendimento</span>
-                                        </button>
-
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            setActiveLeadMenuId(null);
-                                            handleOpenLeadWorkspace(lead, 'tasks');
-                                          }}
-                                          style={{
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            gap: '6px',
-                                            padding: '6px 8px',
-                                            borderRadius: '5px',
-                                            border: 'none',
-                                            background: 'transparent',
-                                            color: 'var(--adm-text-title, #0F172A)',
-                                            fontSize: '0.72rem',
-                                            fontWeight: 600,
-                                            cursor: 'pointer',
-                                            textAlign: 'left',
-                                            width: '100%',
-                                          }}
-                                          onMouseEnter={(e) => e.currentTarget.style.background = 'var(--adm-bg-input, #F8FAFC)'}
-                                          onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
-                                        >
-                                          <CheckSquare size={12} color="#6366F1" />
-                                          <span>Criar Tarefa</span>
-                                        </button>
-
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            setActiveLeadMenuId(null);
-                                            setMoveFunnelLead(lead);
-                                          }}
-                                          style={{
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            gap: '6px',
-                                            padding: '6px 8px',
-                                            borderRadius: '5px',
-                                            border: 'none',
-                                            background: 'transparent',
-                                            color: 'var(--adm-text-title, #0F172A)',
-                                            fontSize: '0.72rem',
-                                            fontWeight: 600,
-                                            cursor: 'pointer',
-                                            textAlign: 'left',
-                                            width: '100%',
-                                          }}
-                                          onMouseEnter={(e) => e.currentTarget.style.background = 'var(--adm-bg-input, #F8FAFC)'}
-                                          onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
-                                        >
-                                          <GitBranch size={12} color="#F59E0B" />
-                                          <span>Mudar de Funil</span>
-                                        </button>
-
-                                        <button
-                                          type="button"
-                                          onClick={async () => {
-                                            setActiveLeadMenuId(null);
-                                            if (confirm(`Deseja arquivar o lead "${lead.name}"? Ele será desanexado dos funis ativos.`)) {
-                                              await archiveLead(lead.id);
-                                            }
-                                          }}
-                                          style={{
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            gap: '6px',
-                                            padding: '6px 8px',
-                                            borderRadius: '5px',
-                                            border: 'none',
-                                            background: 'transparent',
-                                            color: 'var(--adm-text-title, #0F172A)',
-                                            fontSize: '0.72rem',
-                                            fontWeight: 600,
-                                            cursor: 'pointer',
-                                            textAlign: 'left',
-                                            width: '100%',
-                                          }}
-                                          onMouseEnter={(e) => e.currentTarget.style.background = 'var(--adm-bg-input, #F8FAFC)'}
-                                          onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
-                                        >
-                                          <Archive size={12} color="#8B5CF6" />
-                                          <span>Arquivar Lead</span>
-                                        </button>
-
-                                        {(currentUser?.role === 'master' || currentUser?.role === 'admin' || currentUser?.isDev) && (
-                                          lead.stage !== 'contract_signed' && (lead.stage as string) !== 'deal_closed' && lead.stage !== 'lost'
-                                        ) && (
-                                            <>
-                                              <div style={{ height: '1px', background: 'var(--adm-border, #E2E8F0)', margin: '2px 0' }} />
-                                              <button
-                                                type="button"
-                                                onClick={() => {
-                                                  setActiveLeadMenuId(null);
-                                                  if (confirm(`Deseja realmente excluir o lead "${lead.name}"?`)) {
-                                                    deleteLead(lead.id);
-                                                  }
-                                                }}
-                                                style={{
-                                                  display: 'flex',
-                                                  alignItems: 'center',
-                                                  gap: '6px',
-                                                  padding: '6px 8px',
-                                                  borderRadius: '5px',
-                                                  border: 'none',
-                                                  background: 'transparent',
-                                                  color: '#EF4444',
-                                                  fontSize: '0.72rem',
-                                                  fontWeight: 600,
-                                                  cursor: 'pointer',
-                                                  textAlign: 'left',
-                                                  width: '100%',
-                                                }}
-                                                onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(239, 68, 68, 0.08)'}
-                                                onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
-                                              >
-                                                <Trash2 size={12} color="#EF4444" />
-                                                <span>Excluir Lead</span>
-                                              </button>
-                                            </>
-                                          )}
-                                      </div>
+                                  <DropdownMenu
+                                    aria-label="Opções do lead"
+                                    align="left"
+                                    minWidth={210}
+                                    trigger={({ open }) => (
+                                      <span style={{ display: 'inline-flex', padding: '2px', marginLeft: '-3px', borderRadius: '5px', background: open ? 'var(--adm-bg-input)' : 'transparent', color: 'var(--adm-text-muted)' }}>
+                                        <MoreVertical size={14} />
+                                      </span>
                                     )}
-                                  </div>
+                                    items={[
+                                      { id: 'open', label: 'Abrir atendimento', icon: <MessageSquare size={14} />, iconColor: '#10B981', onSelect: () => handleOpenLeadWorkspace(lead, 'whatsapp') },
+                                      { id: 'select', label: 'Selecionar lead', icon: <CheckSquare size={14} />, iconColor: '#3B82F6', onSelect: () => { setIsMultiSelectMode(true); setSelectedLeadIds(prev => (prev.includes(lead.id) ? prev : [...prev, lead.id])); } },
+                                      { id: 'task', label: 'Criar tarefa', icon: <Clock size={14} />, iconColor: '#6366F1', onSelect: () => handleOpenLeadWorkspace(lead, 'tasks') },
+                                      { id: 'move', label: 'Mudar de funil', icon: <GitBranch size={14} />, iconColor: '#F59E0B', separatorBefore: true, onSelect: () => setMoveFunnelLead(lead) },
+                                      { id: 'archive', label: 'Arquivar lead', icon: <Archive size={14} />, iconColor: '#8B5CF6', onSelect: async () => { if (confirm(`Deseja arquivar o lead "${lead.name}"? Ele será desanexado dos funis ativos.`)) await archiveLead(lead.id); } },
+                                      {
+                                        id: 'delete', label: 'Excluir lead', icon: <Trash2 size={14} />, iconColor: '#EF4444', danger: true, separatorBefore: true,
+                                        hidden: !((currentUser?.role === 'master' || currentUser?.role === 'admin' || currentUser?.isDev) && lead.stage !== 'contract_signed' && (lead.stage as string) !== 'deal_closed' && lead.stage !== 'lost'),
+                                        onSelect: () => { if (confirm(`Deseja realmente excluir o lead "${lead.name}"?`)) deleteLead(lead.id); },
+                                      },
+                                    ]}
+                                  />
                                 )}
 
                                 {/* Avatar / Foto do Lead */}
@@ -5167,198 +4611,22 @@ return (
 
         {/* LIST / TABLE VIEW (100% da área útil, sem bordas boleadas) */}
         {viewMode === 'list' && (
-          <div style={{
-            width: '100%',
-            flex: 1,
-            minHeight: 'calc(100vh - 120px)',
-            background: 'var(--adm-bg-card)',
-            borderTop: '1px solid var(--adm-border)',
-            borderRadius: 0,
-            overflowX: 'auto',
-          }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.80rem' }}>
-              <thead>
-                <tr style={{ background: 'var(--adm-bg-elevated)', borderBottom: '1px solid var(--adm-border)', color: 'var(--adm-text-muted)', textAlign: 'left' }}>
-                  {isMultiSelectMode && (
-                    <th style={{ width: '40px', padding: '10px 12px', textAlign: 'center' }}>
-                      <input
-                        type="checkbox"
-                        checked={filteredLeads.length > 0 && filteredLeads.every(l => selectedLeadIds.includes(l.id))}
-                        ref={el => {
-                          if (el) {
-                            const allSelected = filteredLeads.length > 0 && filteredLeads.every(l => selectedLeadIds.includes(l.id));
-                            const someSelected = filteredLeads.some(l => selectedLeadIds.includes(l.id));
-                            el.indeterminate = someSelected && !allSelected;
-                          }
-                        }}
-                        onChange={(e) => {
-                          if (e.target.checked) {
-                            setSelectedLeadIds(filteredLeads.map(l => l.id));
-                          } else {
-                            setSelectedLeadIds([]);
-                          }
-                        }}
-                        style={{ cursor: 'pointer', accentColor: 'var(--adm-accent, #6366F1)' }}
-                      />
-                    </th>
-                  )}
-                  <th style={{ padding: '10px 16px', fontWeight: 700 }}>{isPostSaleView ? 'Nome do Cliente' : 'Nome do Lead'}</th>
-                  <th style={{ padding: '10px 16px', fontWeight: 700 }}>Telefone</th>
-                  <th style={{ padding: '10px 16px', fontWeight: 700 }}>{isPostSaleView ? 'Evento / Data' : 'Idade / Origem'}</th>
-                  <th style={{ padding: '10px 16px', fontWeight: 700 }}>{isPostSaleView ? 'Pacote / Valor' : 'Indicada por'}</th>
-                  <th style={{ padding: '10px 16px', fontWeight: 700 }}>Responsável</th>
-                  <th style={{ padding: '10px 16px', fontWeight: 700 }}>Etapa Atual</th>
-                  <th style={{ padding: '10px 16px', textAlign: 'right', fontWeight: 700 }}>Ações</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredLeads.map(lead => {
-                  const col = columns.find(c => c.id === lead.stage) || columns[0];
-                  const hasNoAssignee = !lead.assignedTo || lead.assignedTo === 'Sem responsável' || lead.assignedTo === 'Não atribuído';
-                  const isSelectedInMulti = selectedLeadIds.includes(lead.id);
-                  const pendingWaitMs = getLeadPendingWaitingTime(lead, collabIdSet);
-                  const sla = getLeadWaitTimeSla(pendingWaitMs, systemSlaConfig);
-
-                  return (
-                    <tr
-                      key={lead.id}
-                      onClick={() => {
-                        if (isMultiSelectMode) {
-                          toggleLeadSelection(lead.id);
-                        } else {
-                          handleOpenLeadWorkspace(lead);
-                        }
-                      }}
-                      style={{
-                        borderBottom: '1px solid var(--adm-border)',
-                        cursor: 'pointer',
-                        background: isSelectedInMulti ? 'rgba(99, 102, 241, 0.08)' : 'transparent',
-                        transition: 'background 0.15s ease',
-                      }}
-                      onMouseEnter={(e) => {
-                        if (!isSelectedInMulti) e.currentTarget.style.background = 'var(--adm-bg-elevated)';
-                      }}
-                      onMouseLeave={(e) => {
-                        if (!isSelectedInMulti) e.currentTarget.style.background = 'transparent';
-                      }}
-                    >
-                      {isMultiSelectMode && (
-                        <td style={{ width: '40px', padding: '8px 12px', textAlign: 'center' }} onClick={(e) => e.stopPropagation()}>
-                          <input
-                            type="checkbox"
-                            checked={isSelectedInMulti}
-                            onChange={() => toggleLeadSelection(lead.id)}
-                            style={{ cursor: 'pointer', accentColor: 'var(--adm-accent, #6366F1)' }}
-                          />
-                        </td>
-                      )}
-                      <td style={{ padding: '8px 16px', fontWeight: 800, color: 'var(--adm-text-title)' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          <span>{lead.name}</span>
-                          {pendingWaitMs > 0 && (
-                            <span
-                              title={`Aguardando resposta da equipe: ${sla.formattedTime} (${sla.label})`}
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '3px',
-                                padding: '1px 5px',
-                                borderRadius: '4px',
-                                fontSize: '0.62rem',
-                                fontWeight: 800,
-                                background: sla.bg,
-                                color: sla.color,
-                                border: `1px solid ${sla.border}`,
-                                whiteSpace: 'nowrap',
-                              }}
-                            >
-                              <Clock size={9} color={sla.color} strokeWidth={2.5} />
-                              {sla.formattedTime}
-                            </span>
-                          )}
-                        </div>
-                        <div style={{ fontSize: '0.64rem', color: isPostSaleView ? '#06B6D4' : 'var(--adm-accent)', fontWeight: 700 }}>
-                          {isPostSaleView ? (lead.code ? (lead.code.startsWith('LEAD-') ? `CLI-${lead.code.replace('LEAD-', '')}` : lead.code) : 'CLI-NOVO') : (lead.code || 'LEAD-NOVO')}
-                        </div>
-                      </td>
-                      <td style={{ padding: '8px 16px', color: 'var(--adm-text-body)' }}>{formatPhone(lead.phone)}</td>
-                      <td style={{ padding: '8px 16px' }}>
-                        {isPostSaleView ? (
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                            <span style={{ fontWeight: 700, color: 'var(--adm-text-title)' }}>{formatEventType(lead.eventType, 'Sem marcação')}</span>
-                            <span style={{ color: 'var(--adm-text-muted)', fontSize: '0.72rem' }}>
-                              {(lead.eventDate || lead.partyDate) ? new Date((lead.eventDate || lead.partyDate) + 'T12:00:00').toLocaleDateString('pt-BR') : 'Data a definir'}
-                            </span>
-                          </div>
-                        ) : (
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', alignItems: 'flex-start' }}>
-                            <span style={{ color: 'var(--adm-text-muted)', fontSize: '0.74rem' }}>{lead.age} anos ({lead.group})</span>
-                            {renderLeadOriginBadge(lead)}
-                          </div>
-                        )}
-                      </td>
-                      <td style={{ padding: '8px 16px' }}>
-                        {isPostSaleView ? (
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                            <span style={{ fontWeight: 700, color: 'var(--adm-text-title)' }}>{lead.packageSold || lead.interestService || 'Pacote Padrão'}</span>
-                            <span style={{ color: '#10B981', fontWeight: 800, fontSize: '0.74rem' }}>
-                              {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }).format(lead.dealValue || lead.estimatedBudget || 0)}
-                            </span>
-                          </div>
-                        ) : (
-                          <span style={{ color: 'var(--adm-accent)', fontWeight: 600 }}>{lead.debutanteName}</span>
-                        )}
-                      </td>
-                      <td style={{ padding: '8px 16px' }}>
-                        {hasNoAssignee ? (
-                          <span style={{ color: '#FBBF24', fontSize: '0.72rem', fontWeight: 800 }}>Não atribuído</span>
-                        ) : (
-                          <span style={{ color: isPostSaleView ? '#06B6D4' : 'var(--adm-accent)', fontSize: '0.74rem', fontWeight: 700 }}>{lead.assignedTo}</span>
-                        )}
-                      </td>
-                      <td style={{ padding: '8px 16px' }}>
-                        <span style={{
-                          background: 'var(--adm-bg-input)',
-                          color: col.headerColor,
-                          border: `1px solid ${col.borderColor}`,
-                          borderRadius: '8px',
-                          padding: '3px 8px',
-                          fontSize: '0.7rem',
-                          fontWeight: 700,
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '5px',
-                        }}>
-                          {renderColumnIcon(lead.stage, 12)}
-                          <span style={{ textTransform: 'uppercase' }}>{col.title.toUpperCase()}</span>
-                        </span>
-                      </td>
-                      <td style={{ padding: '8px 16px', textAlign: 'right' }}>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleOpenLeadWorkspace(lead);
-                          }}
-                          style={{
-                            background: isPostSaleView ? 'rgba(6, 182, 212, 0.15)' : 'var(--adm-accent-bg)',
-                            border: `1px solid ${isPostSaleView ? '#06B6D4' : 'var(--adm-accent)'}`,
-                            color: isPostSaleView ? '#06B6D4' : 'var(--adm-accent)',
-                            borderRadius: '6px',
-                            padding: '4px 10px',
-                            fontSize: '0.72rem',
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                          }}
-                        >
-                          Abrir
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <LeadsTable
+            leads={filteredLeads}
+            stages={columns}
+            isPostSale={isPostSaleView}
+            selectable={isMultiSelectMode}
+            selectedIds={selectedLeadIds}
+            onSelectionChange={setSelectedLeadIds}
+            onOpen={lead => handleOpenLeadWorkspace(lead)}
+            getWait={lead => {
+              const ms = getLeadPendingWaitingTime(lead, collabIdSet);
+              const sla = getLeadWaitTimeSla(ms, systemSlaConfig);
+              return { ms, label: sla.formattedTime, color: sla.color, bg: sla.bg };
+            }}
+            renderOrigin={renderLeadOriginBadge}
+            summary={funnelSummary}
+          />
         )}
       </>
     )}
@@ -5601,206 +4869,45 @@ return (
     />
 
     {/* ── BARRA FLUTUANTE DE AÇÕES EM MASSA (SELEÇÃO MÚLTIPLA NO FUNIL) ── */}
-    {isMultiSelectMode && viewMode !== 'workspace' && (
-      <div style={{
-        position: 'fixed',
-        bottom: '24px',
-        left: '50%',
-        transform: 'translateX(-50%)',
-        zIndex: 1000,
-        background: 'var(--adm-bg-card, #1E293B)',
-        border: '1px solid var(--adm-border, #334155)',
-        borderRadius: '8px',
-        boxShadow: '0 12px 32px rgba(0,0,0,0.3)',
-        padding: '10px 18px',
-        display: 'flex',
-        alignItems: 'center',
-        gap: '12px',
-        backdropFilter: 'blur(8px)',
-      }}>
-        <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--adm-text-title, #FFFFFF)' }}>
-          <span style={{ color: 'var(--adm-accent, #6366F1)' }}>{selectedLeadIds.length}</span> de {filteredLeads.length} selecionado(s)
-        </div>
-
-        <button
-          type="button"
-          onClick={() => {
-            if (selectedLeadIds.length === filteredLeads.length) {
-              setSelectedLeadIds([]);
-            } else {
-              setSelectedLeadIds(filteredLeads.map(l => l.id));
-            }
-          }}
-          style={{
-            padding: '4px 8px',
-            borderRadius: '5px',
-            border: '1px solid var(--adm-border, #475569)',
-            background: 'transparent',
-            color: 'var(--adm-text-secondary, #94A3B8)',
-            fontSize: '0.72rem',
-            fontWeight: 600,
-            cursor: 'pointer',
-          }}
-        >
-          {selectedLeadIds.length === filteredLeads.length ? 'Desmarcar Todos' : 'Selecionar Todos'}
-        </button>
-
-        <div style={{ height: '18px', width: '1px', background: 'var(--adm-border, #334155)' }} />
-
-        {/* Ação 0: Mover para Cliente (Pós-Venda) — restrito a quem tem acesso Pós-Venda */}
-        {(currentUser?.role === 'master' || currentUser?.role === 'admin' || (currentUser as any)?.accessPostSale || (currentUser as any)?.access_post_sale) && (
-          <button
-            type="button"
-            disabled={selectedLeadIds.length === 0}
-            onClick={() => {
-              const postSaleFuns = funnels.filter(f => f.isPostSale || f.category === 'Pós-Venda');
-              const first = postSaleFuns[0];
+{isMultiSelectMode && viewMode !== 'workspace' && (
+      <BulkActionBar
+        selected={selectedLeadIds.length}
+        total={filteredLeads.length}
+        onToggleAll={() => setSelectedLeadIds(selectedLeadIds.length === filteredLeads.length ? [] : filteredLeads.map(l => l.id))}
+        onClose={() => { setSelectedLeadIds([]); setIsMultiSelectMode(false); }}
+        actions={[
+          { id: 'stage', label: 'Mover etapa', icon: <GitBranch size={14} />, onClick: () => setBulkStageModalOpen(true) },
+          { id: 'funnel', label: 'Mudar funil', icon: <ArrowRightLeft size={14} />, onClick: () => setBulkFunnelModalOpen(true) },
+          { id: 'assign', label: 'Responsável', icon: <Users size={14} />, onClick: () => setBulkAssigneeModalOpen(true) },
+          {
+            id: 'client', label: 'Para cliente', icon: <ShieldCheck size={14} />,
+            hidden: !(currentUser?.role === 'master' || currentUser?.role === 'admin' || (currentUser as any)?.accessPostSale || (currentUser as any)?.access_post_sale),
+            onClick: () => {
+              const first = funnels.filter(f => f.isPostSale || f.category === 'Pós-Venda')[0];
               setTargetPostSaleFunnelId(first?.id || '');
               setTargetPostSaleStageId(first?.stages?.[0]?.id || 'onboarding');
               setIsMoveToClientModalOpen(true);
-            }}
-            title="Converter leads selecionados em clientes no funil de pós-venda"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: '6px 12px',
-              borderRadius: '6px',
-              background: selectedLeadIds.length > 0 ? 'rgba(6, 182, 212, 0.12)' : 'transparent',
-              border: '1px solid rgba(6, 182, 212, 0.35)',
-              color: selectedLeadIds.length > 0 ? '#06B6D4' : 'var(--adm-text-muted, #64748B)',
-              fontSize: '0.76rem',
-              fontWeight: 700,
-              cursor: selectedLeadIds.length > 0 ? 'pointer' : 'not-allowed',
-              opacity: selectedLeadIds.length > 0 ? 1 : 0.5,
-            }}
-          >
-            <ArrowRightLeft size={13} color="#06B6D4" />
-            <span>Mover para Cliente</span>
-          </button>
-        )}
+            },
+          },
+          {
+            id: 'campaign', label: 'Campanha', icon: <Send size={14} />,
+            hidden: !isManagerOrMaster || isPostSaleView || Boolean(currentFunnel?.isPostSale),
+            onClick: () => setCampaignLeadIds([...selectedLeadIds]),
+          },
+          { id: 'delete', label: 'Excluir', icon: <Trash2 size={14} />, danger: true, onClick: handleBulkDelete },
+        ]}
+        extra={compact => <AgentBulkActions leadIds={selectedLeadIds} funnelId={currentFunnel?.id} buttonStyle={{ ...controlStyle(), background: 'var(--adm-bg-card)' }} compact={compact} />}
+      />
+    )}
 
-        {/* Ação 0: Mudar Funil */}
-        <button
-          type="button"
-          disabled={selectedLeadIds.length === 0}
-          onClick={() => setBulkFunnelModalOpen(true)}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '6px',
-            padding: '6px 12px',
-            borderRadius: '6px',
-            background: selectedLeadIds.length > 0 ? 'rgba(245, 158, 11, 0.12)' : 'transparent',
-            border: '1px solid rgba(245, 158, 11, 0.35)',
-            color: selectedLeadIds.length > 0 ? '#F59E0B' : 'var(--adm-text-muted, #64748B)',
-            fontSize: '0.76rem',
-            fontWeight: 700,
-            cursor: selectedLeadIds.length > 0 ? 'pointer' : 'not-allowed',
-            opacity: selectedLeadIds.length > 0 ? 1 : 0.5,
-          }}
-        >
-          <GitBranch size={13} color="#F59E0B" />
-          <span>Mudar Funil</span>
-        </button>
-
-        {/* Ação 1: Mover Etapa */}
-        <button
-          type="button"
-          disabled={selectedLeadIds.length === 0}
-          onClick={() => setBulkStageModalOpen(true)}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '6px',
-            padding: '6px 12px',
-            borderRadius: '6px',
-            background: selectedLeadIds.length > 0 ? 'var(--adm-bg-input, #0F172A)' : 'transparent',
-            border: '1px solid var(--adm-border, #334155)',
-            color: selectedLeadIds.length > 0 ? 'var(--adm-text-title, #FFFFFF)' : 'var(--adm-text-muted, #64748B)',
-            fontSize: '0.76rem',
-            fontWeight: 600,
-            cursor: selectedLeadIds.length > 0 ? 'pointer' : 'not-allowed',
-            opacity: selectedLeadIds.length > 0 ? 1 : 0.5,
-          }}
-        >
-          <GitBranch size={13} color="#3B82F6" />
-          <span>Mover Etapa</span>
-        </button>
-
-        {/* Ação 2: Atribuir Responsável */}
-        <button
-          type="button"
-          disabled={selectedLeadIds.length === 0}
-          onClick={() => setBulkAssigneeModalOpen(true)}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '6px',
-            padding: '6px 12px',
-            borderRadius: '6px',
-            background: selectedLeadIds.length > 0 ? 'var(--adm-bg-input, #0F172A)' : 'transparent',
-            border: '1px solid var(--adm-border, #334155)',
-            color: selectedLeadIds.length > 0 ? 'var(--adm-text-title, #FFFFFF)' : 'var(--adm-text-muted, #64748B)',
-            fontSize: '0.76rem',
-            fontWeight: 600,
-            cursor: selectedLeadIds.length > 0 ? 'pointer' : 'not-allowed',
-            opacity: selectedLeadIds.length > 0 ? 1 : 0.5,
-          }}
-        >
-          <Users size={13} color="#10B981" />
-          <span>Atribuir Responsável</span>
-        </button>
-
-        <AgentBulkActions leadIds={selectedLeadIds} funnelId={currentFunnel?.id} />
-
-        {/* Ação 3: Excluir Múltiplos */}
-        <button
-          type="button"
-          disabled={selectedLeadIds.length === 0}
-          onClick={handleBulkDelete}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '6px',
-            padding: '6px 12px',
-            borderRadius: '6px',
-            background: selectedLeadIds.length > 0 ? 'rgba(239, 68, 68, 0.12)' : 'transparent',
-            border: '1px solid rgba(239, 68, 68, 0.3)',
-            color: selectedLeadIds.length > 0 ? '#EF4444' : 'var(--adm-text-muted, #64748B)',
-            fontSize: '0.76rem',
-            fontWeight: 700,
-            cursor: selectedLeadIds.length > 0 ? 'pointer' : 'not-allowed',
-            opacity: selectedLeadIds.length > 0 ? 1 : 0.5,
-          }}
-        >
-          <Trash2 size={13} />
-          <span>Excluir</span>
-        </button>
-
-        <div style={{ height: '18px', width: '1px', background: 'var(--adm-border, #334155)' }} />
-
-        {/* Botão Fechar Seleção Múltipla */}
-        <button
-          type="button"
-          onClick={() => {
-            setSelectedLeadIds([]);
-            setIsMultiSelectMode(false);
-          }}
-          title="Cancelar seleção"
-          style={{
-            background: 'transparent',
-            border: 'none',
-            color: 'var(--adm-text-muted, #94A3B8)',
-            cursor: 'pointer',
-            padding: '4px',
-            display: 'flex',
-            alignItems: 'center',
-          }}
-        >
-          <X size={16} />
-        </button>
-      </div>
+    {campaignLeadIds && currentFunnel && scopedMasterId && (
+      <FollowUpCampaigns
+        masterId={scopedMasterId}
+        funnel={{ id: currentFunnel.id, name: currentFunnel.name }}
+        canManage={isManagerOrMaster && !viewingAsCollaborator}
+        leadIds={campaignLeadIds}
+        onClose={() => setCampaignLeadIds(null)}
+      />
     )}
 
     {/* Modais de Ações em Massa */}

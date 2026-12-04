@@ -7,7 +7,7 @@ import {
  * Preset ativo do menu lateral. Só reordena/esconde seções que a pessoa já pode ver (`available`);
  * seção sem acesso nunca aparece, qualquer que seja o preset.
  */
-export const useMenuPreset = (userId: string | undefined, masterId: string | undefined, available: Record<MenuSectionId, boolean>) => {
+export const useMenuPreset = (userId: string | undefined, masterId: string | undefined, available: Record<MenuSectionId, boolean>, isManagement = false) => {
   const [custom, setCustom] = useState<MenuPreset[]>(() => (userId ? menuPresetService.getCached(userId) : []));
   const [activeId, setActiveIdState] = useState<string>(() => (userId ? menuPresetService.getActiveId(userId) : 'geral'));
 
@@ -23,11 +23,13 @@ export const useMenuPreset = (userId: string | undefined, masterId: string | und
   // Presets prontos só aparecem se a pessoa tem acesso ao setor deles
   const builtIns = useMemo(() => BUILT_IN_MENU_PRESETS.filter(p => {
     if (p.id === 'geral') return true;
+    // "Diretoria e Gerência" só para quem é da gestão (não basta enxergar um setor)
+    if (p.id === 'gerencia') return available.gerencia && isManagement;
     return available[p.id as MenuSectionId];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [availableKey]);
+  }), [availableKey, isManagement]);
   const presets = useMemo(() => [...builtIns, ...custom], [builtIns, custom]);
-  const active = presets.find(p => p.id === activeId) || BUILT_IN_MENU_PRESETS[0];
+  const active = presets.find(p => p.id === activeId) || BUILT_IN_MENU_PRESETS[0]; // preset sem acesso cai no Geral
 
   const sectorCount = (['comercial', 'pos_venda', 'financeiro', 'gerencia', 'marketing'] as MenuSectionId[]).filter(s => available[s]).length;
 

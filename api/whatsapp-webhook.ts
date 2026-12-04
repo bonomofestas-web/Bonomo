@@ -779,14 +779,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               ...(avatar ? { connectedAvatar: avatar } : {}),
             };
 
-            await supabase
+            const save = (configuration: Record<string, unknown>) => supabase
               .from('sources')
               .update({
-                configuration: updatedConfig,
+                configuration,
                 status: isConnected ? 'active' : src.status,
                 updated_at: new Date().toISOString(),
               })
               .eq('id', src.id);
+            const { error: saveErr } = await save(updatedConfig);
+            if (saveErr?.code === '23505') {
+              // telefone já conectado em outra instância: grava só o status, sem o telefone
+              console.warn(`[UAZAPI Webhook] Origem ${src.id}: número já conectado em outra instância.`);
+              await save({ ...updatedConfig, connectedPhone: currentConfig.connectedPhone || '' });
+            }
 
             console.log(`[UAZAPI Webhook] Origem ${src.id} atualizada com status: ${updatedConfig.connectionStatus}`);
           }
@@ -1389,9 +1395,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const part1 = last8 ? last8.slice(0, 4) : '';
         const part2 = last8 ? last8.slice(4) : '';
 
-        // REGRA DE OURO DO CRM: A existência do contato é verificada ESTRITAMENTE DENTRO DO FUNIL DA ORIGEM!
-        // Não busca em outros funis, não reaproveita cards de esteiras diferentes.
-        // Se o número não existir NESTE funil, cria-se um lead novo neste funil.
+        // Onde cai a mensagem: card no funil da origem; senão o card que ENTROU por esse funil; senão o que já
+        // conversou por este número (regra em public.wa_find_lead). Sem nenhum, abre lead novo no funil da origem.
 
         // 3a. Se for Funil de Pós-Venda, busca primeiro se o cliente já existe NESTE FUNIL
         if (isPostSaleTarget && last8) {
@@ -1416,20 +1421,29 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           }
         }
 
-        // 3b. Busca na tabela 'leads' ESTRITAMENTE DENTRO DO FUNIL DA ORIGEM
+        // 3b. Busca na tabela 'leads' (o card acompanha a origem, mesmo movido de funil)
         if (!existingLead && (last8 || isLid)) {
           const leadSelect = 'id, name, phone, unread_count, venue_id, funnel_id, custom_field_values, master_id, is_client, last_message_at, source_id';
-          let query = supabase
-            .from('leads')
-            .select(leadSelect)
-            .eq('funnel_id', targetFunnelId);
-
-          if (last8 && isLid) {
-            query = query.or(`phone.ilike.%${last8}%,phone.ilike.%${part1}%${part2}%,custom_field_values->>whatsappLid.eq.${cleanPhone},custom_field_values->>whatsapp_lid.eq.${cleanPhone}`);
-          } else if (last8) {
-            query = query.or(`phone.ilike.%${last8}%,phone.ilike.%${part1}%${part2}%`);
-          } else if (isLid) {
-            query = query.or(`custom_field_values->>whatsappLid.eq.${cleanPhone},custom_field_values->>whatsapp_lid.eq.${cleanPhone}`);
+          const { data: foundId, error: findErr } = await supabase.rpc('wa_find_lead', {
+            p_funnel: targetFunnelId,
+            p_source: matchedSource?.id || null,
+            p_phone: targetSearchPhone,
+            p_lid: isLid ? cleanPhone : null,
+          });
+          let query = supabase.from('leads').select(leadSelect);
+          if (!findErr) {
+            query = query.eq('id', foundId || '00000000-0000-0000-0000-000000000000');
+          } else {
+            // Banco ainda sem a função: busca estrita no funil da origem
+            console.warn('[Webhook] wa_find_lead indisponível:', findErr.message);
+            query = query.eq('funnel_id', targetFunnelId);
+            if (last8 && isLid) {
+              query = query.or(`phone.ilike.%${last8}%,phone.ilike.%${part1}%${part2}%,custom_field_values->>whatsappLid.eq.${cleanPhone},custom_field_values->>whatsapp_lid.eq.${cleanPhone}`);
+            } else if (last8) {
+              query = query.or(`phone.ilike.%${last8}%,phone.ilike.%${part1}%${part2}%`);
+            } else if (isLid) {
+              query = query.or(`custom_field_values->>whatsappLid.eq.${cleanPhone},custom_field_values->>whatsapp_lid.eq.${cleanPhone}`);
+            }
           }
 
           const { data: candidateLeads } = await query
@@ -1437,6 +1451,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             .limit(10);
           // LID vinculado vale direto; por telefone, descarta quem só bate nos 8 finais (outro DDD)
           const matchedLeads = (candidateLeads || []).filter((l: any) => {
+            if (!findErr) return true;
             const cf = l.custom_field_values || {};
             if (isLid && (cf.whatsappLid === cleanPhone || cf.whatsapp_lid === cleanPhone)) return true;
             return isSamePhoneCandidate(l.phone, targetSearchPhone);
@@ -1453,55 +1468,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
                 whatsapp_lid: cleanPhone,
               };
               await supabase.from('leads').update({ custom_field_values: updatedCustom }).eq('id', existingLead.id);
-            }
-          }
-        }
-
-        // 3c. Lead que saiu do funil desta origem para um funil SEM WhatsApp próprio (ex.: follow-up) e continua
-        // conversando por esta instância: a mensagem segue o card onde a conversa está, em vez de abrir lead novo.
-        // Funil com origem própria continua estrito (mesmo número em funis com origens diferentes não é duplicidade).
-        if (!existingLead && tenantMasterId && (last8 || isLid) && matchedSource?.id) {
-          let carrierQuery = supabase
-            .from('leads')
-            .select('id, name, phone, unread_count, venue_id, funnel_id, custom_field_values, master_id, is_client, last_message_at, source_id')
-            .eq('master_id', tenantMasterId)
-            .neq('funnel_id', targetFunnelId);
-          if (last8 && isLid) {
-            carrierQuery = carrierQuery.or(`phone.ilike.%${last8}%,custom_field_values->>whatsappLid.eq.${cleanPhone},custom_field_values->>whatsapp_lid.eq.${cleanPhone}`);
-          } else if (last8) {
-            carrierQuery = carrierQuery.or(`phone.ilike.%${last8}%`);
-          } else {
-            carrierQuery = carrierQuery.or(`custom_field_values->>whatsappLid.eq.${cleanPhone},custom_field_values->>whatsapp_lid.eq.${cleanPhone}`);
-          }
-          const { data: carrierCandidates } = await carrierQuery
-            .order('last_interaction_at', { ascending: false, nullsFirst: false })
-            .limit(20);
-
-          const withFunnel = (carrierCandidates || []).filter((l: any) => l.funnel_id);
-          if (withFunnel.length > 0) {
-            const candFunnelIds = Array.from(new Set(withFunnel.map((l: any) => l.funnel_id)));
-            const { data: originRows } = await supabase
-              .from('sources')
-              .select('funnel_id')
-              .eq('type', 'whatsapp_api')
-              .in('funnel_id', candFunnelIds);
-            const funnelsWithOrigin = new Set((originRows || []).map((r: any) => r.funnel_id));
-            const originless = withFunnel.filter((l: any) => !funnelsWithOrigin.has(l.funnel_id));
-
-            let carrier: any = originless.find((l: any) => l.source_id === matchedSource.id) || null;
-            if (!carrier && originless.length > 0) {
-              const { data: usedRows } = await supabase
-                .from('lead_activities')
-                .select('lead_id')
-                .in('lead_id', originless.map((l: any) => l.id))
-                .or(`metadata->>senderSourceId.eq.${matchedSource.id},metadata->>instanceId.eq.${matchedSource.id},metadata->>sourceId.eq.${matchedSource.id}`)
-                .limit(20);
-              const usedIds = new Set((usedRows || []).map((r: any) => r.lead_id));
-              carrier = originless.find((l: any) => usedIds.has(l.id)) || null;
-            }
-            if (carrier) {
-              existingLead = carrier;
-              console.log(`[Webhook] Mensagem roteada para o card ${carrier.id} (funil sem WhatsApp próprio que já conversa por esta origem).`);
             }
           }
         }
@@ -1876,7 +1842,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
                   isRoundRobinActive = true;
                 }
 
-                if (isRoundRobinActive && targetSdrIds.length > 0) {
+                // Fila mista (colaboradores e agentes): quem decide é o banco (f5_attendance_decide)
+                const bankDecides = venueCfg?.distributionMode === 'round_robin' && Array.isArray(venueCfg.queue) && venueCfg.queue.length > 0;
+                if (!bankDecides && isRoundRobinActive && targetSdrIds.length > 0) {
                   const { data: collabRows } = await supabase
                     .from('collaborators')
                     .select('id, name, role, avatar_url, active, is_agent')

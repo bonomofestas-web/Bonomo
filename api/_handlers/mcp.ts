@@ -5,6 +5,7 @@ import { bookAppointment, getAvailableSlots } from './agent-agenda.js';
 import {
   AgentError, audit, resolveAgentByKey, type AgentCtx,
   listLeads, getLead, getConversation, updateLead, moveLeadStage, addNote, listTeam, createTask, getContract, sendWhatsAppText, sendWhatsAppMedia, getMediaUploadLink, endTurn, handoffToHuman, addLeadContact,
+  getCampaignContext, previewAudience, saveCampaignDraft, replyCampaignChat, registerOptOut,
 } from './mcp-scope.js';
 
 /**
@@ -27,6 +28,7 @@ interface ToolDef {
 }
 
 const leadRef = { type: 'string', description: 'id (UUID) ou código LEAD-... de um lead do seu funil' };
+const campaignRef = { type: 'string', description: 'id da campanha (vem no evento campaign.chat)' };
 const obj = (properties: Json, required: string[] = []): Json => ({ type: 'object', properties, required, additionalProperties: false });
 
 const TOOLS: ToolDef[] = [
@@ -155,6 +157,41 @@ const TOOLS: ToolDef[] = [
     modes: ['pos_venda'],
     inputSchema: obj({ lead: leadRef }, ['lead']),
     run: (ctx, a) => getContract(ctx, a.lead),
+  },
+  {
+    name: 'get_campaign_context',
+    description: 'Montagem de campanha (chat com o gestor): rascunho atual, o que falta, etapas, tags, temperaturas, tipos de evento e números de WhatsApp do funil, com o formato do rascunho em draft_format. Use ao receber o evento campaign.chat.',
+    scope: 'whatsapp:send',
+    inputSchema: obj({ campaign: campaignRef }, ['campaign']),
+    run: (ctx, a) => getCampaignContext(ctx, a.campaign),
+  },
+  {
+    name: 'preview_audience',
+    description: 'Quantos leads entram com os filtros informados (mesmo formato de draft.filters), quantos ficam fora e por quê. Não grava nada.',
+    scope: 'whatsapp:send',
+    inputSchema: obj({ campaign: campaignRef, filters: { type: 'object' } }, ['campaign']),
+    run: (ctx, a) => previewAudience(ctx, a.campaign, a.filters),
+  },
+  {
+    name: 'save_campaign_draft',
+    description: 'Grava o rascunho conforme a conversa avança (envie só os blocos que mudaram: objective, filters, steps, repeatLast, numbers, window, onReply, onNoReply, simulate). steps: [{wait, unit: min|h|d, guidance}], a espera conta a partir do passo anterior. Você NÃO inicia a campanha: quando estiver pronta, peça para a pessoa conferir o resumo e clicar em "Iniciar campanha".',
+    scope: 'whatsapp:send',
+    inputSchema: obj({ campaign: campaignRef, name: { type: 'string', maxLength: 120 }, draft: { type: 'object' } }, ['campaign', 'draft']),
+    run: (ctx, a) => saveCampaignDraft(ctx, a.campaign, a.draft, a.name),
+  },
+  {
+    name: 'reply_campaign_chat',
+    description: 'Responde ao gestor no chat da campanha. Uma pergunta por vez, em português simples. "options" vira botões de resposta rápida (ex.: nomes dos números).',
+    scope: 'whatsapp:send',
+    inputSchema: obj({ campaign: campaignRef, text: { type: 'string', maxLength: 4000 }, options: { type: 'array', items: { type: 'string' } } }, ['campaign', 'text']),
+    run: (ctx, a) => replyCampaignChat(ctx, a.campaign, a.text, a.options),
+  },
+  {
+    name: 'register_opt_out',
+    description: 'O cliente pediu para não receber mais mensagens: registra e tira o lead de qualquer campanha.',
+    scope: 'activities:write',
+    inputSchema: obj({ lead: leadRef, reason: { type: 'string', maxLength: 300 } }, ['lead']),
+    run: (ctx, a) => registerOptOut(ctx, a.lead, a.reason),
   },
   {
     name: 'finish_turn',

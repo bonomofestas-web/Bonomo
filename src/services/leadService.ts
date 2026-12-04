@@ -370,6 +370,7 @@ export function formatLeadFromDb(row: any, leadActivities: LeadActivity[] = [], 
     venueId: row.venue_id,
     venueName: row.venue_name || undefined,
     sourceId: row.source_id,
+    entryFunnelId: row.entry_funnel_id || undefined,
     sourceName: row.source_name,
     subSource: row.sub_source,
     source: row.source,
@@ -395,6 +396,9 @@ export function formatLeadFromDb(row: any, leadActivities: LeadActivity[] = [], 
     estimatedGuests: row.estimated_guests !== undefined && row.estimated_guests !== null ? row.estimated_guests : row.custom_field_values?.estimatedGuests,
     desiredPeriod: row.desired_period || row.custom_field_values?.desiredPeriod || undefined,
     urgencyLevel: row.urgency_level || row.custom_field_values?.urgencyLevel || undefined,
+    firstAttendantName: row.first_attendant_name || undefined,
+    firstAttendantIsAgent: Boolean(row.first_attendant_is_agent),
+    firstAttendantAt: row.first_attendant_at || undefined,
     interestService: row.interest_service || row.package_sold,
     estimatedBudget: row.estimated_budget ? Number(row.estimated_budget) : (row.deal_value ? Number(row.deal_value) : undefined),
     paymentMethod: row.payment_method || row.custom_field_values?.paymentMethod,
@@ -768,6 +772,7 @@ export const leadService = {
 
           const fallbackPayload = { ...payload };
           delete fallbackPayload.has_credit_card;
+          delete fallbackPayload.urgency_level; // continua em custom_field_values
           delete fallbackPayload.profession;
           delete fallbackPayload.desired_period;
           delete fallbackPayload.event_year;
@@ -974,6 +979,7 @@ export const leadService = {
           console.warn('⚠️ Supabase update error no leadService.upsert, tentando fallback seguro:', error.message);
           const fallbackPayload = { ...payload };
           delete fallbackPayload.has_credit_card;
+          delete fallbackPayload.urgency_level; // continua em custom_field_values
           delete fallbackPayload.profession;
           delete fallbackPayload.desired_period;
           delete fallbackPayload.event_year;
@@ -1358,6 +1364,18 @@ export const leadService = {
   /**
    * Busca mensagens anteriores para um lead específico (carregamento sob demanda para o passado)
    */
+  /** Existe mensagem no banco anterior a este instante? Conta sem trazer linhas. Em erro, assume que sim. */
+  async hasOlderMessages(leadId: string, beforeTimestamp: string): Promise<boolean> {
+    if (!isSupabaseConfigured || !isUuid(leadId)) return false;
+    const { count, error } = await supabase
+      .from('lead_activities')
+      .select('id', { count: 'exact', head: true })
+      .eq('lead_id', leadId)
+      .eq('type', 'contact')
+      .lt('timestamp', beforeTimestamp);
+    return error ? true : (count || 0) > 0;
+  },
+
   async getOlderActivitiesForLead(
     leadId: string,
     beforeTimestamp: string,

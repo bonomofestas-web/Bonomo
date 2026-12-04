@@ -233,7 +233,7 @@ const AgentCard: React.FC<{
             <span style={{ ...pill, color: BOT_COLOR, borderColor: BOT_COLOR }}>IA</span>
             <span style={pill}><Building2 size={10} /> {venueName}</span>
             <span style={pill}>{AREA_LABEL[agent.role]}</span>
-            <span style={pill}>{isInternal ? <><Server size={10} /> Via API</> : <><PlugZap size={10} /> Via saída</>}</span>
+            <span style={pill}>{isInternal ? <><Server size={10} /> Via API · em desenvolvimento</> : <><PlugZap size={10} /> Via saída</>}</span>
           </div>
           <div style={muted}>{savedFunnels.length > 1 ? 'Funis' : 'Funil'}: {savedFunnels.map(id => funnelName(id)).join(', ')}</div>
         </div>

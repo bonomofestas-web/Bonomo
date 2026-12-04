@@ -1,11 +1,11 @@
 import type { LeadActivity } from '../types/admin';
 
 // Regras de escolha do WhatsApp (instancia) para responder um lead, contrato ou cliente.
-//  0. A instancia pertence a UM funil (origem). Nao envia por outro funil. Funil sem origem usa as instancias que o lead ja usou.
+//  0. Cada numero pertence a UM funil. O historico acompanha o card, o envio sai pelo funil atual.
 //     No funil so se liga/desliga o envio de cada numero.
-//  1. Disponiveis = instancias que atendem o funil ATUAL do card e estao habilitadas para envio nele.
-//  2. Recomendada: (a) escolha manual, (b) chip da ultima mensagem RECEBIDA do cliente, (c) chip da ultima mensagem enviada
-//     pelo sistema, (d) origem do lead/contrato, (e) primeiro chip do funil com envio habilitado. Sempre entre as disponiveis.
+//  1. Disponiveis = numeros do funil atual; sem nenhum, os ja usados pelo card e o do atendente.
+//  2. Recomendada: (a) escolha manual, (b) numero do atendente, (c) ultima interacao, (d) ultima recebida,
+//     (e) ultima enviada pelo sistema, (f) origem, (g) primeiro disponivel.
 //  3. Chip desconectado nunca e trocado sozinho (a tela bloqueia e avisa).
 
 interface SenderLike { id: string; type?: string; funnelId?: string; configuration?: any }
@@ -18,8 +18,8 @@ export const getSendDisabledIds = (funnel?: any): string[] =>
 export const canSourceServeFunnel = (s: SenderLike, funnelId: string): boolean => s.funnelId === funnelId;
 
 /**
- * Instancias WhatsApp que atendem o funil e estao habilitadas para envio nele (ordem de cadastro preservada).
- * Funil SEM origem (ex.: follow-up): usa as instancias que o proprio lead ja usou (`carriedIds`).
+ * Numeros do funil atual, com envio habilitado. So quando o funil nao tem nenhum numero proprio valem os que o card
+ * ja usou e o do atendente (`carriedIds`).
  */
 export function funnelSenders<T extends SenderLike>(
   sources: T[],
@@ -30,11 +30,28 @@ export function funnelSenders<T extends SenderLike>(
   if (!funnel?.id) return [];
   const disabled = getSendDisabledIds(funnel);
   const wa = sources.filter(s => s.type === 'whatsapp_api');
-  const funnelHasOrigin = wa.some(s => s.funnelId === funnel.id);
-  if (!funnelHasOrigin) {
-    return wa.filter(s => carriedIds.includes(s.id) && usable(s) && !disabled.includes(s.id));
+  const hasOwn = wa.some(s => canSourceServeFunnel(s, funnel.id));
+  return wa.filter(s => (hasOwn ? canSourceServeFunnel(s, funnel.id) : carriedIds.includes(s.id))
+    && usable(s) && !disabled.includes(s.id));
+}
+
+/** Numero (instancia) de uma mensagem: campo direto, depois o telefone gravado nos metadados. */
+export function messageSourceId(a: any, sources: any[] = []): string {
+  const meta = a?.metadata || {};
+  const direct = a?.instanceId || meta.senderSourceId || meta.sourceId || meta.instanceId;
+  if (direct) return String(direct);
+  const owner = String(meta.messageId || a?.messageId || meta.waId || '');
+  const candidates = [owner.includes(':') ? owner.split(':')[0] : '', meta.senderPhone, meta.instancePhone, meta.connectedPhone];
+  for (const c of candidates) {
+    const digits = String(c || '').replace(/\D/g, '');
+    if (digits.length < 8) continue;
+    const match = sources.find(s => {
+      const p = String(s.configuration?.connectedPhone || s.configuration?.whatsappNumber || '').replace(/\D/g, '');
+      return p && (p.includes(digits) || digits.includes(p));
+    });
+    if (match) return match.id;
   }
-  return wa.filter(s => usable(s) && canSourceServeFunnel(s, funnel.id) && !disabled.includes(s.id));
+  return '';
 }
 
 /** Ids das instancias que o lead ja usou: origem do lead + chip de cada mensagem (senderSourceId/sourceId/instanceId). */
@@ -98,15 +115,16 @@ export function lastInteractionSourceId(activities?: LeadActivity[]): string | u
   return best?.id;
 }
 
-export type SenderReason = 'manual' | 'last_interaction' | 'last_incoming' | 'last_sent' | 'origin' | 'first';
+export type SenderReason = 'manual' | 'attendant' | 'last_interaction' | 'last_incoming' | 'last_sent' | 'origin' | 'first';
 
 /** Chip recomendado entre os disponiveis (ids na ordem de cadastro). */
 export function recommendSender(
   allowedIds: string[],
-  opts: { manualId?: string; lastInteractionId?: string; lastIncomingId?: string; lastSentId?: string; originId?: string },
+  opts: { manualId?: string; attendantId?: string; lastInteractionId?: string; lastIncomingId?: string; lastSentId?: string; originId?: string },
 ): { id: string; reason: SenderReason } | null {
   const has = (id?: string) => Boolean(id && allowedIds.includes(id));
   if (has(opts.manualId)) return { id: opts.manualId as string, reason: 'manual' };
+  if (has(opts.attendantId)) return { id: opts.attendantId as string, reason: 'attendant' };
   // Prioriza o chip da última interação real trocada nesta conversa
   if (has(opts.lastInteractionId)) return { id: opts.lastInteractionId as string, reason: 'last_interaction' };
   if (has(opts.lastIncomingId)) return { id: opts.lastIncomingId as string, reason: 'last_incoming' };

@@ -244,7 +244,7 @@ export const AgentFunnelFilter: React.FC<{ funnelId?: string; value: AgentFilter
 };
 
 /** Parar ou reativar o agente nos leads selecionados do funil. */
-export const AgentBulkActions: React.FC<{ leadIds: string[]; funnelId?: string; onDone?: () => void }> = ({ leadIds, funnelId, onDone }) => {
+export const AgentBulkActions: React.FC<{ leadIds: string[]; funnelId?: string; onDone?: () => void; buttonStyle?: React.CSSProperties; compact?: boolean }> = ({ leadIds, funnelId, onDone, buttonStyle, compact }) => {
   const { agents } = useAgentSnapshot();
   const [busy, setBusy] = useState(false);
   if (!agents.some(a => a.active && a.funnelIds.includes(funnelId || ''))) return null;
@@ -258,11 +258,11 @@ export const AgentBulkActions: React.FC<{ leadIds: string[]; funnelId?: string; 
     if (fail) toast.error(`${fail} lead(s) não puderam ser alterados.`);
     onDone?.();
   };
-  const style = (color: string): React.CSSProperties => ({ ...smallBtn(color), padding: '6px 12px', fontSize: '0.76rem', opacity: busy || !leadIds.length ? 0.5 : 1 });
+  const style = (color: string): React.CSSProperties => ({ ...smallBtn(color), padding: '6px 12px', fontSize: '0.76rem', ...buttonStyle, opacity: busy || !leadIds.length ? 0.45 : 1 });
   return (
     <>
-      <button type="button" disabled={busy || !leadIds.length} style={style(BOT_COLOR)} onClick={() => apply(id => reactivateAgent(id), 'reativado')}><Play size={12} /> Reativar agente</button>
-      <button type="button" disabled={busy || !leadIds.length} style={style(MUTED)} onClick={() => apply(stopAgent, 'parado')}><Pause size={12} /> Parar agente</button>
+      <button type="button" disabled={busy || !leadIds.length} style={style(BOT_COLOR)} title="Reativar agente" aria-label="Reativar agente" onClick={() => apply(id => reactivateAgent(id), 'reativado')}><Play size={12} />{!compact && ' Reativar agente'}</button>
+      <button type="button" disabled={busy || !leadIds.length} style={style(MUTED)} title="Parar agente" aria-label="Parar agente" onClick={() => apply(stopAgent, 'parado')}><Pause size={12} />{!compact && ' Parar agente'}</button>
     </>
   );
 };

@@ -360,7 +360,8 @@ export const WhatsAppAudioMessage: React.FC<WhatsAppAudioMessageProps> = ({
         display: 'flex',
         alignItems: 'center',
         gap: '10px',
-        padding: '2px 0',
+        // o rodape fica fora do fluxo para foto, botao e onda ficarem alinhados na mesma linha
+        padding: '2px 0 18px',
         minWidth: '270px',
         maxWidth: '350px',
         position: 'relative',
@@ -402,7 +403,7 @@ export const WhatsAppAudioMessage: React.FC<WhatsAppAudioMessageProps> = ({
       </button>
 
       {/* Waveform Realista do WhatsApp + Linha de Tempo */}
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '3px', justifyContent: 'center', minWidth: '180px' }}>
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', minWidth: '180px', position: 'relative' }}>
         {/* Waveform Interativa com Barras Nítidas e Scrubber */}
         <div
           onClick={handleWaveformClick}
@@ -455,7 +456,7 @@ export const WhatsAppAudioMessage: React.FC<WhatsAppAudioMessageProps> = ({
         </div>
 
         {/* Rodapé: Tempo decorrido na esquerda, Horário + Checkmark na direita */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.68rem', color: timeTextColor }}>
+        <div style={{ position: 'absolute', top: 'calc(100% + 3px)', left: 0, right: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.68rem', color: timeTextColor }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             <span style={{ fontFamily: 'sans-serif', fontWeight: 600 }}>
               {isPlaying ? formatTime(currentTime) : (durationText || (effectiveDuration > 0 ? formatTime(effectiveDuration) : '0:00'))}
@@ -486,7 +487,7 @@ export const WhatsAppAudioMessage: React.FC<WhatsAppAudioMessageProps> = ({
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '4px', position: 'relative' }}>
             {formattedTime && <span>{formattedTime}</span>}
-            {!isIncoming && (
+            {!isIncoming && formattedTime && (
               status === 'read' ? (
                 <CheckCheck size={13} color="#53bdeb" />
               ) : status === 'delivered' ? (

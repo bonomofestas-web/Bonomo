@@ -100,3 +100,7 @@ Componentes do módulo **OpenTask** (Marketing), vindos do projeto f5-tasks. Use
 - Estilo: Tailwind 4 **só neste módulo** (`opentask.css`, sem preflight, varrendo só a pasta) + `opentask-base.css` (tokens `--ot-*` ligados às variáveis `--adm-*`, então seguem o tema claro/escuro do portal).
 - Camadas: modais e popovers do OpenTask ficam entre `z-[2050]` e `z-[2100]` (acima do cabeçalho do portal, `1000`, e abaixo dos popovers do kit do F5, `5000`).
 - Filtro de data da visão Lista usa o `DateField` do F5. Sem `<select>` ou `<input type="date">` nativos.
+
+## Topo de funil e seleção em massa
+
+`src/components/admin/funnelViews/FunnelToolbar.tsx`: `ModeSwitch` (Kanban, Conversas, Lista), `SegmentedControl`, `controlStyle` (botão de 32px) e `BulkActionBar` (barra de seleção em uma linha). Ações secundárias vão no `DropdownMenu`.

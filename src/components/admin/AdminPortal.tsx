@@ -1,6 +1,6 @@
 import { AdminMyGoalsView } from './AdminMyGoalsView';
 import { AgentReturnPrompt } from './aiAgents/AgentStatus';
-import { accessSectorsOf, canAccessFinance } from '../../utils/accessPermissions';
+import { accessSectorsOf, canAccessFinance, isUserDirector } from '../../utils/accessPermissions';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useAdminState } from '../../context/AdminStateContext';
 import { useNotificationCenter } from '../../hooks/useNotificationCenter';
@@ -833,7 +833,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     const blockedForUser =
       (!allowCommunication && (activeTab === 'whatsapp' || activeTab === 'quick-messages' || activeTab === 'contacts')) ||
       (activeTab === 'opentask' && !allowOpenTask) ||
-      ((activeTab === 'diretoria' || activeTab === 'agentes-ia') && !isAccountOwner);
+      ((activeTab === 'diretoria' || activeTab === 'agentes-ia') && !(isAccountOwner || isUserDirector(accessUser as any)));
     if (blockedForUser) {
       return (
         <AdminHomeView

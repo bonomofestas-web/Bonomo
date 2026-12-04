@@ -1,10 +1,11 @@
-import { DateField, Select } from '../ui';
+import { DateField, Select, Checkbox } from '../ui';
+import { SegmentedControl, controlStyle } from './funnelViews/FunnelToolbar';
 import { toLocalDateStr, getTodayLocalStr } from '../../utils/dateUtils';
 import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   CalendarCheck2,
-  Calendar as CalendarIcon,
+  
   Lock,
   Unlock,
   Plus,
@@ -17,8 +18,8 @@ import {
   Trash2,
   CheckCircle2,
   XCircle,
-  LayoutGrid,
-  List as ListIcon,
+  
+  
   X,
   AlertCircle,
   Settings,
@@ -110,12 +111,6 @@ export const AdminVenueEventsView: React.FC = () => {
   const [viewMode, setViewMode] = useState<'calendar' | 'list'>('calendar');
   const [isAvailabilityModalOpen, setIsAvailabilityModalOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [wideHeader, setWideHeader] = useState(() => window.innerWidth >= 1500);
-  useEffect(() => {
-    const onResize = () => setWideHeader(window.innerWidth >= 1500);
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
   const [calendarScale, setCalendarScale] = useState<'month' | 'week' | 'day'>('month');
   const [calendarDate, setCalendarDate] = useState<Date>(() => new Date());
   useEffect(() => {
@@ -134,16 +129,8 @@ export const AdminVenueEventsView: React.FC = () => {
     display: 'inline-flex',
     alignItems: 'center',
   };
-  const filterControlStyle: React.CSSProperties = {
-    padding: '7px 12px',
-    borderRadius: '8px',
-    border: '1px solid var(--adm-border, #CBD5E1)',
-    background: 'var(--adm-bg-surface, #FFFFFF)',
-    color: 'var(--adm-text-title, #0F172A)',
-    fontSize: '0.78rem',
-    fontWeight: 600,
-    outline: 'none',
-  };
+  // Mesmo padrão do topo dos funis: 32px, mesmo raio e fonte
+  const filterControlStyle: React.CSSProperties = { ...controlStyle(), justifyContent: 'space-between', fontWeight: 600, outline: 'none', flexShrink: 1 };
   const currentMonth = calendarDate;
   const [selectedDate, setSelectedDate] = useState<string>(() => getTodayLocalStr());
   const [venueFilter, setVenueFilter] = useState<string>(
@@ -582,67 +569,22 @@ export const AdminVenueEventsView: React.FC = () => {
               <p style={{ margin: '2px 0 0', fontSize: '0.78rem', color: 'var(--adm-text-muted)' }}>Calendário de festas, disponibilidade e reservas por unidade.</p>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-              {/* Botão de Planejamento de Agendamento e Regras de Disponibilidade */}
               {(currentUser?.role === 'master' || currentUser?.role === 'admin' || (currentUser as any)?.role === 'manager' || canManageEvents) && (
-                <button
-                  type="button"
-                  title="Planejamento de Agendamento (Grade e Regras de Disponibilidade)"
-                  aria-label="Planejamento de Agendamento"
-                  onClick={() => setIsAvailabilityModalOpen(true)}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    padding: '6px 12px',
-                    borderRadius: '8px',
-                    border: '1px solid var(--adm-border)',
-                    background: 'var(--adm-bg-card)',
-                    color: 'var(--adm-text-title)',
-                    fontSize: '0.78rem',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-                    flexShrink: 0,
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.background = 'var(--adm-bg-card-hover, var(--adm-bg-input))';
-                    e.currentTarget.style.borderColor = 'var(--adm-accent)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.background = 'var(--adm-bg-card)';
-                    e.currentTarget.style.borderColor = 'var(--adm-border)';
-                  }}
-                >
+                <button type="button" title="Grade e regras de disponibilidade" onClick={() => setIsAvailabilityModalOpen(true)} style={controlStyle()}>
                   <Settings size={14} />
                   <span>Disponibilidade</span>
                 </button>
               )}
 
-              <div style={{ display: 'inline-flex', padding: '3px', borderRadius: '10px', background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)' }}>
-                {([['month', 'Mês', CalendarIcon], ['week', 'Semana', LayoutGrid], ['day', 'Dia', Clock], ['list', 'Lista', ListIcon]] as const).map(([mode, label, Icon]) => {
-                  const active = mode === 'list' ? viewMode === 'list' : viewMode === 'calendar' && calendarScale === mode;
-                  return (
-                    <button
-                      key={mode}
-                      type="button"
-                      onClick={() => { if (mode === 'list') { setViewMode('list'); } else { setViewMode('calendar'); setCalendarScale(mode); } setDrawerOpen(false); }}
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '5px 12px', borderRadius: '8px', border: 'none', background: active ? 'var(--adm-bg-card)' : 'transparent', color: active ? 'var(--adm-accent)' : 'var(--adm-text-muted)', boxShadow: active ? 'var(--adm-shadow)' : 'none', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer' }}
-                      title={label}
-                      aria-label={label}
-                    >
-                      <Icon size={14} /> {wideHeader && <span>{label}</span>}
-                    </button>
-                  );
-                })}
-              </div>
+              <SegmentedControl
+                value={viewMode === 'list' ? 'list' : calendarScale}
+                options={([['month', 'Mês'], ['week', 'Semana'], ['day', 'Dia'], ['list', 'Lista']] as [('month' | 'week' | 'day' | 'list'), string][])}
+                onChange={mode => { if (mode === 'list') setViewMode('list'); else { setViewMode('calendar'); setCalendarScale(mode); } setDrawerOpen(false); }}
+              />
 
               {canManageEvents && (
-                <button
-                  type="button"
-                  onClick={() => openCreateModal(selectedDate)}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 14px', borderRadius: '10px', border: 'none', background: 'linear-gradient(135deg, #2563EB, #1D4ED8)', color: '#FFFFFF', fontSize: '0.80rem', fontWeight: 700, cursor: 'pointer', boxShadow: '0 4px 12px rgba(37, 99, 235, 0.25)', whiteSpace: 'nowrap' }}
-                >
-                  <Plus size={15} /> Novo Evento
+                <button type="button" onClick={() => openCreateModal(selectedDate)} style={{ ...controlStyle(), background: '#10B981', border: '1px solid #10B981', color: '#FFFFFF' }}>
+                  <Plus size={14} /> Novo Evento
                 </button>
               )}
           </div>
@@ -671,57 +613,64 @@ export const AdminVenueEventsView: React.FC = () => {
         </div>
       )}
 
-      {/* Filtros e resumo do mes em uma unica linha */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center' }}>
-        <div style={{ position: 'relative', flex: '1 1 220px', minWidth: '180px', maxWidth: '340px' }}>
-          <Search size={14} color="#94A3B8" style={{ position: 'absolute', left: '11px', top: '10px' }} />
+      {/* Filtros em um único cartão, com todos os controles na mesma medida */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', padding: '10px 12px', borderRadius: '12px', border: '1px solid var(--adm-border)', background: 'var(--adm-bg-card)' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
+        <div style={{ position: 'relative', flex: '1 1 220px', minWidth: '200px' }}>
+          <Search size={14} color="#94A3B8" style={{ position: 'absolute', left: '11px', top: '9px' }} />
           <input
             type="text"
             placeholder="Buscar evento, cliente ou tipo..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            style={{ ...filterControlStyle, width: '100%', paddingLeft: '34px' }}
+            style={{ ...filterControlStyle, width: '100%', paddingLeft: '34px', cursor: 'text' }}
           />
         </div>
         <Select
           value={effectiveVenueFilter}
           disabled={Boolean(activeVenueId && activeVenueId !== 'all' && activeVenueId !== 'multi')}
           onChange={(e) => setVenueFilter(e.target.value)}
-          style={filterControlStyle}
+          style={{ ...filterControlStyle, width: '190px' }}
         >
           <option value="all">Todas as Unidades</option>
           {scopedVenues.map(v => (<option key={v.id} value={v.id}>{v.name}</option>))}
         </Select>
-        <Select value={linkFilter} onChange={(e) => setLinkFilter(e.target.value as 'all' | 'linked' | 'unlinked')} style={filterControlStyle}>
+        <Select value={linkFilter} onChange={(e) => setLinkFilter(e.target.value as 'all' | 'linked' | 'unlinked')} style={{ ...filterControlStyle, width: '190px' }}>
           <option value="all">Todos os Vínculos</option>
           <option value="linked">Com Cliente Vinculado</option>
           <option value="unlinked">Sem Cliente (Avulso)</option>
         </Select>
-        <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as 'all' | VenueEventStatus)} style={filterControlStyle}>
+        <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as 'all' | VenueEventStatus)} style={{ ...filterControlStyle, width: '190px' }}>
           <option value="all">Todos os Status</option>
           <option value="scheduled">Agendados</option>
           <option value="confirmed">Confirmados</option>
           <option value="completed">Realizados</option>
           <option value="cancelled">Cancelados</option>
         </Select>
-
-        <div style={{ flex: 1 }} />
-
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-          {[
-            { label: 'no mês', value: kpis.totalMonth, icon: CalendarIcon, color: '#2563EB' },
-            { label: 'dias com festa', value: kpis.lockedDays, icon: Lock, color: '#DC2626' },
-            { label: 'com cliente', value: kpis.linked, icon: UserCheck, color: '#059669' },
-            { label: 'avulsos', value: kpis.unlinked, icon: Building2, color: '#7C3AED' },
-          ].map(item => {
-            const IconComp = item.icon;
-            return (
-              <span key={item.label} style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '5px 10px', borderRadius: '999px', background: 'var(--adm-bg-surface, #FFFFFF)', border: '1px solid var(--adm-border, #E2E8F0)', fontSize: '0.74rem', color: 'var(--adm-text-muted, #64748B)', fontWeight: 600, whiteSpace: 'nowrap' }}>
-                <IconComp size={12} color={item.color} />
-                <strong style={{ color: 'var(--adm-text-title, #0F172A)', fontWeight: 800 }}>{item.value}</strong> {item.label}
+        </div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '14px', alignItems: 'center', borderTop: '1px solid var(--adm-border)', paddingTop: '10px', fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>
+          {venueAccent.size > 1 && Array.from(venueAccent.values()).map(a => (
+            <span key={a.label} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 700, color: 'var(--adm-text-title)' }}>
+              <span style={{ width: 9, height: 9, borderRadius: '50%', background: a.color }} /> {a.label}
+            </span>
+          ))}
+          {viewMode === 'calendar' && ([['Degustações', showTastings, setShowTastings], ['Visitas', showVisits, setShowVisits]] as const).map(([label, on, set]) => (
+            <label key={label} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer', fontWeight: 700, color: 'var(--adm-text-title)' }}>
+              <Checkbox size={14} checked={on} onChange={() => set(!on)} /> {label}
+            </label>
+          ))}
+          <div style={{ marginLeft: 'auto', display: 'flex', flexWrap: 'wrap', gap: '14px' }}>
+            {[
+            { label: 'no mês', value: kpis.totalMonth, color: '#2563EB' },
+            { label: 'dias com festa', value: kpis.lockedDays, color: '#DC2626' },
+            { label: 'com cliente', value: kpis.linked, color: '#059669' },
+            { label: 'avulsos', value: kpis.unlinked, color: '#7C3AED' },
+          ].map(item => (
+              <span key={item.label} style={{ whiteSpace: 'nowrap' }}>
+                <strong style={{ color: item.color, fontWeight: 800 }}>{item.value}</strong> {item.label}
               </span>
-            );
-          })}
+            ))}
+          </div>
         </div>
       </div>
 
@@ -743,23 +692,6 @@ export const AdminVenueEventsView: React.FC = () => {
 
       {viewMode === 'calendar' ? (
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)' }}>
-          {venueAccent.size > 1 && (
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', padding: '0 0 10px' }}>
-              {Array.from(venueAccent.values()).map(a => (
-                <span key={a.label} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '3px 10px', borderRadius: '999px', border: `1px solid ${a.color}55`, background: `${a.color}14`, fontSize: '0.72rem', fontWeight: 800, color: 'var(--adm-text-title, #0F172A)' }}>
-                  <span style={{ width: 9, height: 9, borderRadius: '50%', background: a.color }} /> {a.label}
-                </span>
-              ))}
-            </div>
-          )}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '0 0 10px' }}>
-            <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--adm-text-muted, #64748B)' }}>Mostrar também:</span>
-            {([['Degustações', showTastings, setShowTastings], ['Visitas', showVisits, setShowVisits]] as const).map(([label, on, set]) => (
-              <button key={label} type="button" onClick={() => set(!on)} style={{ padding: '4px 12px', borderRadius: '999px', cursor: 'pointer', fontSize: '0.72rem', fontWeight: 800, border: on ? '1px solid #2563EB' : '1px solid var(--adm-border, #CBD5E1)', background: on ? 'rgba(37,99,235,0.12)' : 'var(--adm-bg-surface, #FFFFFF)', color: on ? '#2563EB' : 'var(--adm-text-title, #0F172A)' }}>
-                {label}
-              </button>
-            ))}
-          </div>
           <div style={{ display: 'flex', flexDirection: 'column', ...(calendarScale === 'month' ? { minHeight: 'calc(100vh - 220px)' } : { height: 'calc(100vh - 220px)', minHeight: '520px' }), margin: '-16px -24px' }}>
             {calendarScale === 'month' && (
               <AdminCalendarMonthView

@@ -1,4 +1,4 @@
-import { Select, Switch, Checkbox } from '../ui';
+import { Select, Switch, Checkbox, PopoverPanel } from '../ui';
 import { toast } from 'sonner';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
@@ -7,13 +7,17 @@ import {
   Calendar, Tag, Sliders, Check,
   ArrowLeft, Edit2, CheckSquare, Type, Hash, ListFilter,
   Eye, EyeOff, Thermometer, CreditCard,
-  Users, ArrowUp, ArrowDown, ClipboardCheck, Search, UserCheck, Loader2, GitMerge
+  Users, ClipboardCheck, Search, UserCheck, Loader2, GitMerge
 } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
 import { ICP_SITUATION_CONFIG } from '../../types/admin';
 import { AdminFunnelDeleteModal } from './AdminFunnelDeleteModal';
 import { getSendDisabledIds, canSourceServeFunnel } from '../../utils/senderResolver';
 import { SafeAvatar } from './SafeAvatar';
+import { FunnelAttendancePanel } from './FunnelAttendancePanel';
+import { SettingsSection } from './funnelSettings/SettingsSection';
+import { OrderedPeopleList, AiOwnerPicker, DistributionPreview, AiAgentTag, type QueuePerson } from './funnelSettings/DistributionQueue';
+import { attendanceService } from '../../services/attendanceService';
 import { formatPhone } from '../../utils/phoneFormatter';
 import { 
   FUNNEL_AND_STAGE_ICONS, 
@@ -82,6 +86,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
   onDeleted,
 }) => {
   const { 
+    scopedMasterId,
     currentUser,
     collaborators,
     funnels, 
@@ -158,6 +163,16 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
     });
   }, [collaborators, activeFunnel]);
 
+  useEffect(() => {
+    const funnelId = activeFunnel?.id;
+    if (!scopedMasterId || !funnelId) { setFunnelAgents([]); return; }
+    let alive = true;
+    attendanceService.people(scopedMasterId)
+      .then(list => { if (alive) setFunnelAgents(list.filter(p => p.is_agent && p.agent_funnel_ids?.includes(funnelId)).map(p => ({ id: p.id, name: p.name, avatarUrl: p.avatar_url || undefined, venueId: p.venue_id || undefined }))); })
+      .catch(err => console.error('[funil] falha ao carregar agentes', err));
+    return () => { alive = false; };
+  }, [scopedMasterId, activeFunnel?.id]);
+
   // Helper para exibir exclusivamente o Cargo configurado do colaborador (nunca "admin" ou nível de acesso)
   const getCollabRoleTitle = (c: any) => {
     if (!c) return '';
@@ -229,6 +244,8 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
   const [isAddingTeamMember, setIsAddingTeamMember] = useState(false);
   const [venueDistributionConfig, setVenueDistributionConfig] = useState<Record<string, {
     distributionMode?: 'manual' | 'round_robin' | 'inherit';
+    queue?: string[];
+    aiOwnerIds?: string[];
     assignedSdrIds?: string[];
     priorityWhatsappSourceId?: string;
   }>>({});
@@ -242,12 +259,21 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
   const [stages, setStages] = useState<FunnelStageConfig[]>([]);
   const [activeEditingHintStageId, setActiveEditingHintStageId] = useState<string | null>(null);
   // Etapas com o detalhe (orientações, acesso, automações) aberto; o padrão é recolhido para a tela ficar limpa
+  // Etapas com "Acesso e avisos" aberto
   const [expandedStageIds, setExpandedStageIds] = useState<Set<string>>(() => new Set());
   const toggleStageExpanded = (id: string) => setExpandedStageIds(prev => {
     const next = new Set(prev);
     if (next.has(id)) next.delete(id); else next.add(id);
     return next;
   });
+  const [openSection, setOpenSection] = useState<string | null>(null);
+  const toggleSection = (id: string) => setOpenSection(prev => (prev === id ? null : id));
+  const [openVenueId, setOpenVenueId] = useState<string | null>(null);
+  const [openVenueBlock, setOpenVenueBlock] = useState<string | null>(null);
+  const [rightView, setRightView] = useState<'stages' | 'automations'>('stages');
+  // Agentes de IA ligados a este funil (não são colaboradores: vêm de uma consulta própria)
+  const [funnelAgents, setFunnelAgents] = useState<(QueuePerson & { venueId?: string })[]>([]);
+  const [colorAnchor, setColorAnchor] = useState<{ id: string; el: HTMLElement } | null>(null);
   const [activeIconPickerStageId, setActiveIconPickerStageId] = useState<string | null>(null);
 
   // Estados de Gatilhos / Automação da Etapa
@@ -319,8 +345,6 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
   const [saveSuccessMessage, setSaveSuccessMessage] = useState(false);
 
   // Estados de Adição de Vendedor no Split de Unidade
-  const [activeAddCloserVenueId, setActiveAddCloserVenueId] = useState<string | null>(null);
-  const [closerSearchQuery, setCloserSearchQuery] = useState('');
 
   // Horizontal Pan / Drag-to-Scroll
   const pipelineScrollRef = useRef<HTMLDivElement>(null);
@@ -491,6 +515,9 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
 
   const handleSave = async () => {
     if (!activeFunnel) return;
+    // Rodízio: grava a fila de atendimento (sem SDR marcada, o banco pula a vez dos agentes)
+    const distribution = Object.fromEntries(Object.entries(venueDistributionConfig).map(([venueId, cfg]) =>
+      [venueId, cfg.distributionMode === 'round_robin' ? { ...cfg, queue: cfg.queue ?? cfg.assignedSdrIds ?? [] } : cfg]));
     setIsSavingFunnel(true);
 
     try {
@@ -536,7 +563,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
         assignedSdrIds,
         teamMemberIds,
         closerIds: funnelCloserIds,
-        venueDistributionConfig,
+        venueDistributionConfig: distribution,
         detectDuplicates,
         duplicateRuleConfig: {
           ...duplicateRuleConfig,
@@ -914,2231 +941,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
     );
   }
 
-  return (
-    <div style={{
-      width: '100%',
-      height: '100%',
-      display: 'flex',
-      flexDirection: 'column',
-      fontFamily: "'Inter', sans-serif",
-      color: 'var(--adm-text-body)',
-      background: 'var(--adm-bg-app)',
-      overflow: 'hidden',
-      position: 'relative',
-    }}>
-      {/* ── TOP HEADER BAR (KOMMO REPLICA) ── */}
-      <div style={{
-        height: '60px',
-        borderBottom: '1px solid var(--adm-border)',
-        background: 'var(--adm-bg-card)',
-        padding: '0 24px',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        flexShrink: 0,
-        zIndex: 20,
-      }}>
-        {/* Left: Funnel Icon + Funnel Title Editable Input & Switcher */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            {/* Funnel Icon Picker Trigger */}
-            <div style={{ position: 'relative' }}>
-              <button
-                type="button"
-                onClick={() => setIsFunnelIconPickerOpen(!isFunnelIconPickerOpen)}
-                title="Clique para alterar o ícone do funil"
-                style={{
-                  width: '36px',
-                  height: '36px',
-                  borderRadius: '10px',
-                  background: `${funnelBadgeColor || '#3B82F6'}18`,
-                  border: `1.5px solid ${funnelBadgeColor || '#3B82F6'}55`,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: funnelBadgeColor || '#3B82F6',
-                  cursor: 'pointer',
-                  padding: 0,
-                  boxShadow: `0 2px 10px ${funnelBadgeColor || '#3B82F6'}25`,
-                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-                  flexShrink: 0,
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.transform = 'scale(1.06)';
-                  e.currentTarget.style.borderColor = funnelBadgeColor || '#3B82F6';
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.transform = 'scale(1)';
-                  e.currentTarget.style.borderColor = `${funnelBadgeColor || '#3B82F6'}55`;
-                }}
-              >
-                {renderFunnelOrStageIcon(funnelIcon, 18, funnelBadgeColor || '#3B82F6')}
-              </button>
-
-              {isFunnelIconPickerOpen && (
-                <FunnelIconPicker
-                  selectedIcon={funnelIcon}
-                  onSelectIcon={(iconId) => setFunnelIcon(iconId)}
-                  onClose={() => setIsFunnelIconPickerOpen(false)}
-                  accentColor={funnelBadgeColor || 'var(--adm-accent, #3B82F6)'}
-                  title="Ícone Principal do Funil"
-                />
-              )}
-            </div>
-
-            <input
-              type="text"
-              value={funnelName}
-              onChange={(e) => setFunnelName(e.target.value)}
-              placeholder="Nome do Funil"
-              style={{
-                background: 'transparent',
-                border: '1px solid transparent',
-                borderBottom: '1px dashed var(--adm-border)',
-                color: 'var(--adm-text-title)',
-                fontSize: '1.05rem',
-                fontWeight: 900,
-                letterSpacing: '-0.2px',
-                padding: '4px 8px',
-                borderRadius: '6px',
-                outline: 'none',
-                minWidth: '200px',
-                fontFamily: "'Plus Jakarta Sans', sans-serif",
-              }}
-              onFocus={(e) => {
-                e.currentTarget.style.borderColor = 'var(--adm-accent)';
-                e.currentTarget.style.background = 'var(--adm-bg-input)';
-              }}
-              onBlur={(e) => {
-                e.currentTarget.style.borderColor = 'transparent';
-                e.currentTarget.style.borderBottom = '1px dashed var(--adm-border)';
-                e.currentTarget.style.background = 'transparent';
-              }}
-            />
-
-            {/* Quick Color Palette Trigger */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginLeft: '6px' }}>
-              {['#3B82F6', '#10B981', '#8B5CF6', '#F59E0B', '#EC4899', '#EF4444', '#06B6D4', '#D4AF37'].map(color => (
-                <button
-                  key={color}
-                  type="button"
-                  title={`Definir cor do funil: ${color}`}
-                  onClick={() => setFunnelBadgeColor(color)}
-                  style={{
-                    width: '16px',
-                    height: '16px',
-                    borderRadius: '50%',
-                    background: color,
-                    border: funnelBadgeColor === color ? '2px solid #FFFFFF' : '1px solid rgba(255,255,255,0.2)',
-                    boxShadow: funnelBadgeColor === color ? `0 0 6px ${color}` : 'none',
-                    cursor: 'pointer',
-                    padding: 0,
-                    transition: 'transform 0.12s ease',
-                  }}
-                  onMouseEnter={(e) => e.currentTarget.style.transform = 'scale(1.2)'}
-                  onMouseLeave={(e) => e.currentTarget.style.transform = 'scale(1)'}
-                />
-              ))}
-            </div>
-          </div>
-
-            <button
-              type="button"
-              onClick={handleDuplicate}
-              style={{
-                background: 'var(--adm-bg-input)',
-                border: '1px solid var(--adm-border)',
-                color: 'var(--adm-text-muted)',
-                borderRadius: '8px',
-                padding: '6px 12px',
-                fontSize: '0.74rem',
-                fontWeight: 600,
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-                cursor: 'pointer',
-                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.color = 'var(--adm-text-title)';
-                e.currentTarget.style.borderColor = 'var(--adm-accent)';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.color = 'var(--adm-text-muted)';
-                e.currentTarget.style.borderColor = 'var(--adm-border)';
-              }}
-            >
-              <Copy size={13} />
-              <span>Duplicar Funil</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setIsDeleteModalOpen(true)}
-              style={{
-                background: 'transparent',
-                border: 'none',
-                color: 'var(--adm-text-muted)',
-                opacity: 0.55,
-                fontSize: '0.74rem',
-                fontWeight: 500,
-                cursor: 'pointer',
-                padding: '6px 8px',
-                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.opacity = '1';
-                e.currentTarget.style.color = '#EF4444';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.opacity = '0.55';
-                e.currentTarget.style.color = 'var(--adm-text-muted)';
-              }}
-            >
-              Excluir funil
-            </button>
-          </div>
-
-        {/* Right: Voltar (Descartar) & Salvar Buttons */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-          <button
-            type="button"
-            onClick={onClose}
-            style={{
-              background: 'transparent',
-              border: 'none',
-              color: 'var(--adm-text-muted)',
-              fontSize: '0.82rem',
-              fontWeight: 600,
-              cursor: 'pointer',
-              padding: '6px 12px',
-              transition: 'color 0.15s ease',
-            }}
-            onMouseEnter={(e) => e.currentTarget.style.color = 'var(--adm-text-title)'}
-            onMouseLeave={(e) => e.currentTarget.style.color = 'var(--adm-text-muted)'}
-          >
-            Voltar
-          </button>
-
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={isSavingFunnel}
-            style={{
-              background: saveSuccessMessage 
-                ? '#10B981' 
-                : isSavingFunnel 
-                  ? 'var(--adm-text-muted)' 
-                  : 'var(--adm-accent, #3B82F6)',
-              color: '#FFFFFF',
-              border: 'none',
-              borderRadius: '8px',
-              padding: '8px 22px',
-              fontSize: '0.84rem',
-              fontWeight: 800,
-              cursor: isSavingFunnel ? 'not-allowed' : 'pointer',
-              boxShadow: saveSuccessMessage ? '0 2px 10px rgba(16, 185, 129, 0.4)' : '0 2px 10px rgba(59, 130, 246, 0.35)',
-              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-            }}
-          >
-            {isSavingFunnel && <Loader2 size={14} className="animate-spin" />}
-            {saveSuccessMessage ? (
-              <>
-                <Check size={14} />
-                <span>Salvo!</span>
-              </>
-            ) : isSavingFunnel ? (
-              <span>Salvando...</span>
-            ) : (
-              <span>Salvar</span>
-            )}
-          </button>
-        </div>
-      </div>
-
-      {/* ── BODY: LEFT CONFIG PANEL + RIGHT PIPELINE GRID ── */}
-      <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
-        
-        {/* ── LEFT PANEL (REORDENADO: 1. OPERACIONAIS -> 2. QUALIFICAÇÃO/CAMPOS -> 3. DISTRIBUIÇÃO) ── */}
-        <div style={{
-          width: '300px',
-          borderRight: '1px solid var(--adm-border)',
-          background: 'var(--adm-bg-card)',
-          overflowY: 'auto',
-          padding: '18px 16px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '20px',
-          flexShrink: 0,
-        }}>
-          
-          {/* ── 1. CONFIGURAÇÕES OPERACIONAIS ── */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            <div style={{ fontSize: '0.7rem', fontWeight: 800, color: 'var(--adm-text-muted)', textTransform: 'uppercase', letterSpacing: '0.6px' }}>
-              ENTRADA, GANHO E DUPLICADOS
-            </div>
-
-            {/* Etapa de leads / clientes de entrada Toggle */}
-            <div style={{ background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)', borderRadius: '10px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>
-                  {isPostSale ? 'Etapa de Entrada do Cliente' : 'Etapa de leads de entrada'}
-                </span>
-                <Switch size="sm" checked={isEntryStageActive} onChange={(e) => handleToggleEntryStage(e.target.checked)} />
-              </div>
-              <p style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)', margin: 0, lineHeight: 1.4 }}>
-                {isPostSale 
-                  ? 'No Pós-Venda, o funil inicia com a Caixa de Entrada desativada por padrão. Ao vincular uma origem de WhatsApp, ela é ativada automaticamente. Se desativada, mensagens de números desconhecidos são ignoradas para proteção do pós-venda.'
-                  : 'A Caixa de Entrada deixa o fluxo mais organizado. Ao desativá-la, novos leads entrarão diretamente na 1ª etapa disponível deste funil comercial.'}
-              </p>
-              {leadsInEntryStage.length > 0 && !isEntryStageActive && (
-                <div style={{ fontSize: '0.68rem', color: '#EAB308', fontWeight: 700, marginTop: '2px', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  <AlertTriangle size={12} /> {leadsInEntryStage.length} {isPostSale ? 'clientes' : 'leads'} aguardando migração
-                </div>
-              )}
-            </div>
-
-            {/* Habilitar Etapa de Ganho no Funil */}
-            <div style={{ background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)', borderRadius: '10px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>Habilitar Etapa de Ganho</span>
-                <Switch size="sm" checked={isWonStageEnabled} onChange={(e) => setIsWonStageEnabled(e.target.checked)} />
-              </div>
-              <p style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)', margin: 0, lineHeight: 1.35 }}>
-                {isWonStageEnabled 
-                  ? 'Este funil permite conclusão de vendas (etapa Ganho ativa).' 
-                  : 'Funil de Passagem / Qualificação: leads são apenas qualificados e transferidos ou dados como perda.'}
-              </p>
-            </div>
-
-            {/* Controle duplicado */}
-            <div style={{ background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)', borderRadius: '10px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>Controle duplicado</span>
-                <Switch size="sm" checked={detectDuplicates} onChange={(e) => setDetectDuplicates(e.target.checked)} />
-              </div>
-              <p style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)', margin: 0, lineHeight: 1.35 }}>
-                Identifica automaticamente leads com mesmo telefone ou e-mail.
-              </p>
-              <button 
-                type="button" 
-                onClick={() => setIsDuplicateRulesModalOpen(true)} 
-                style={{ background: 'transparent', border: 'none', color: 'var(--adm-accent, #3B82F6)', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer', textAlign: 'left', padding: '2px 0 0 0', display: 'flex', alignItems: 'center', gap: '4px' }}
-              >
-                <span>Configurar regras</span>
-                <ChevronDown size={12} style={{ transform: 'rotate(-90deg)' }} />
-              </button>
-            </div>
-          </div>
-
-          {/* ── 2. QUALIFICAÇÃO / ICP & CAMPOS ── */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', borderTop: '1px solid var(--adm-border)', paddingTop: '16px' }}>
-            <div style={{ fontSize: '0.7rem', fontWeight: 800, color: 'var(--adm-text-muted)', textTransform: 'uppercase', letterSpacing: '0.6px' }}>
-              QUALIFICAÇÃO E CAMPOS
-            </div>
-
-            {/* Qualificação / ICP */}
-            {!isPostSale && (
-              <div style={{ background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)', borderRadius: '10px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>
-                    Perfil ICP por Unidade
-                  </span>
-                  <span style={{
-                    fontSize: '0.62rem',
-                    fontWeight: 800,
-                    padding: '2px 6px',
-                    borderRadius: '6px',
-                    background: displayedQualificationQuestions.length > 0 ? 'rgba(16, 185, 129, 0.15)' : 'rgba(239, 68, 68, 0.15)',
-                    color: displayedQualificationQuestions.length > 0 ? '#10B981' : '#EF4444',
-                  }}>
-                    {displayedQualificationQuestions.length > 0 ? `${displayedQualificationQuestions.length} Perguntas` : 'Desativado'}
-                  </span>
-                </div>
-                
-                <p style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)', margin: 0, lineHeight: 1.35 }}>
-                  Perguntas de qualificação e cálculo de pontuação ICP específicas por casa de festas.
-                </p>
-
-                <button 
-                  type="button" 
-                  onClick={() => setIsQualificationModalOpen(true)} 
-                  style={{ 
-                    background: 'var(--adm-accent-bg, rgba(59, 130, 246, 0.1))', 
-                    border: '1px solid var(--adm-accent, #3B82F6)', 
-                    color: 'var(--adm-accent, #3B82F6)', 
-                    fontSize: '0.74rem', 
-                    fontWeight: 700, 
-                    cursor: 'pointer', 
-                    padding: '7px 10px', 
-                    borderRadius: '8px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '6px',
-                    marginTop: '2px',
-                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease'
-                  }}
-                >
-                  <Sliders size={13} />
-                  <span>Configurar ICP do Funil</span>
-                </button>
-              </div>
-            )}
-
-            {/* Custom Data, Fields & Tags */}
-            <div style={{ background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)', borderRadius: '10px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>
-                  Campos & Tags
-                </span>
-                <span style={{
-                  fontSize: '0.62rem',
-                  fontWeight: 800,
-                  padding: '2px 6px',
-                  borderRadius: '6px',
-                  background: 'rgba(212, 175, 55, 0.15)',
-                  color: '#D4AF37',
-                }}>
-                  {customFields.length + predefinedTags.length} Itens{hiddenFieldKeys.length > 0 ? ` • ${hiddenFieldKeys.length} ocultado(s)` : ''}
-                </span>
-              </div>
-              
-              <p style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)', margin: 0, lineHeight: 1.35 }}>
-                Configure tags recomendadas e campos personalizados para este funil.
-              </p>
-
-              <button 
-                type="button" 
-                onClick={() => {
-                  setCustomDataModalView('hub');
-                  setIsCustomDataModalOpen(true);
-                }} 
-                style={{ 
-                  background: 'var(--adm-bg-card)', 
-                  border: '1px solid var(--adm-border)', 
-                  color: 'var(--adm-text-title)', 
-                  fontSize: '0.74rem', 
-                  fontWeight: 700, 
-                  cursor: 'pointer', 
-                  padding: '7px 10px', 
-                  borderRadius: '8px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '6px',
-                  marginTop: '2px',
-                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease'
-                }}
-              >
-                <Tag size={13} color="var(--adm-accent)" />
-                <span>Gerenciar Campos & Tags</span>
-              </button>
-            </div>
-          </div>
-
-          {/* ── 3. UNIDADES & CASAS DE FESTAS ── */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', borderTop: '1px solid var(--adm-border)', paddingTop: '16px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <Building2 size={14} style={{ color: 'var(--adm-accent, #3B82F6)' }} />
-                <span style={{ fontSize: '0.7rem', fontWeight: 800, color: 'var(--adm-text-muted)', textTransform: 'uppercase', letterSpacing: '0.6px' }}>
-                  UNIDADES E DISTRIBUIÇÃO
-                </span>
-              </div>
-              <span style={{
-                fontSize: '0.62rem',
-                fontWeight: 800,
-                padding: '2px 6px',
-                borderRadius: '6px',
-                background: 'rgba(59, 130, 246, 0.15)',
-                color: 'var(--adm-accent)',
-              }}>
-                {sharedVenueIds.length === 0 ? 'Exclusivo Master (Sem Unidade)' : `${sharedVenueIds.length} Unidade(s) Vinculada(s)`}
-              </span>
-            </div>
-
-            {/* Seletor Manual de Unidades */}
-            <div style={{
-              background: 'var(--adm-bg-input)',
-              border: '1px solid var(--adm-border)',
-              borderRadius: '10px',
-              padding: '12px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '8px',
-              marginBottom: '4px',
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <label style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--adm-text-title)', textTransform: 'uppercase' }}>
-                  Unidades Vinculadas a este Funil
-                </label>
-                <span style={{ fontSize: '0.62rem', color: 'var(--adm-text-muted)', fontWeight: 700 }}>
-                  Multi-Unidades
-                </span>
-              </div>
-              <span style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)', lineHeight: '1.3' }}>
-                Selecione manualmente quais unidades físicas operam com este funil. Caso nenhuma unidade seja selecionada, o funil ficará visível exclusivamente para usuários Master.
-              </span>
-
-              {/* Botão Sem Unidade Específica (Apenas Master) */}
-              <button
-                type="button"
-                onClick={() => {
-                  setSharedVenueIds([]);
-                  setFunnelVenueId('all');
-                }}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '7px 10px',
-                  borderRadius: '7px',
-                  background: sharedVenueIds.length === 0 ? 'var(--adm-accent-bg, rgba(99, 102, 241, 0.15))' : 'var(--adm-bg-card)',
-                  border: `1px solid ${sharedVenueIds.length === 0 ? 'var(--adm-accent, #6366F1)' : 'var(--adm-border)'}`,
-                  color: sharedVenueIds.length === 0 ? 'var(--adm-accent, #6366F1)' : 'var(--adm-text-title)',
-                  fontSize: '0.72rem',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  textAlign: 'left',
-                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
-                  <Building2 size={12} />
-                  <span>Sem Unidade Específica (Exclusivo para Master)</span>
-                </div>
-                {sharedVenueIds.length === 0 && <Check size={12} />}
-              </button>
-
-              {/* Lista Selecionável de Unidades Físicas */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                {venues.filter(v => v.active !== false).map(v => {
-                  const isSelected = sharedVenueIds.includes(v.id);
-                  return (
-                    <button
-                      key={v.id}
-                      type="button"
-                      onClick={() => {
-                        setSharedVenueIds(prev => {
-                          let updated: string[];
-                          if (prev.includes(v.id)) {
-                            updated = prev.filter(id => id !== v.id);
-                          } else {
-                            updated = [...prev, v.id];
-                          }
-                          if (updated.length > 0) {
-                            setFunnelVenueId(updated[0]);
-                          } else {
-                            setFunnelVenueId('all');
-                          }
-                          return updated;
-                        });
-                      }}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        padding: '6px 10px',
-                        borderRadius: '7px',
-                        background: isSelected ? 'var(--adm-accent-bg, rgba(99, 102, 241, 0.15))' : 'var(--adm-bg-card)',
-                        border: `1px solid ${isSelected ? 'var(--adm-accent, #6366F1)' : 'var(--adm-border)'}`,
-                        color: isSelected ? 'var(--adm-accent, #6366F1)' : 'var(--adm-text-title)',
-                        fontSize: '0.72rem',
-                        fontWeight: isSelected ? 800 : 500,
-                        cursor: 'pointer',
-                        textAlign: 'left',
-                        transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0 }}>
-                        <Building2 size={12} color={isSelected ? 'var(--adm-accent)' : 'var(--adm-text-muted)'} style={{ flexShrink: 0 }} />
-                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          {v.name}
-                        </span>
-                      </div>
-                      {isSelected && <Check size={12} color="var(--adm-accent)" style={{ flexShrink: 0 }} />}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-              {(() => {
-                // Unidades alvo configuráveis (sem depender de leads ou etapa de entrada)
-                const targetVenues = sharedVenueIds.length > 0
-                  ? venues.filter(v => v.active !== false && sharedVenueIds.includes(v.id))
-                  : venues.filter(v => v.active !== false);
-
-                const unlinkedVenues = venues.filter(v => v.active !== false && !targetVenues.some(tv => tv.id === v.id));
-
-                const handleToggleVenueDisabled = async (venueId: string) => {
-                  const isCurrentlyDisabled = disabledVenueIds.includes(venueId);
-                  if (!isCurrentlyDisabled) {
-                    setDisabledVenueIds(prev => [...new Set([...prev, venueId])]);
-
-                    const venueWhatsappIds = (sources || [])
-                      .filter(s => s.venueId === venueId)
-                      .map(s => s.id);
-                    setEnabledWhatsAppSourceIds(prev => prev.filter(id => !venueWhatsappIds.includes(id)));
-
-                    setPriorityWhatsappPerVenue(prev => {
-                      const copy = { ...prev };
-                      delete copy[venueId];
-                      return copy;
-                    });
-
-                    const sourcesToUnlink = (sources || []).filter(
-                      s => s.venueId === venueId && (s.funnelId === activeFunnel?.id || s.funnelId === activeFunnel?.name)
-                    );
-                    for (const src of sourcesToUnlink) {
-                      updateSource(src.id, { funnelId: '' });
-                    }
-                  } else {
-                    setDisabledVenueIds(prev => prev.filter(id => id !== venueId));
-                  }
-                };
-
-                if (targetVenues.length === 0) {
-                  return (
-                    <div style={{
-                      background: 'rgba(255, 255, 255, 0.02)',
-                      border: '1px dashed var(--adm-border)',
-                      borderRadius: '10px',
-                      padding: '12px',
-                      textAlign: 'center',
-                      fontSize: '0.72rem',
-                      color: 'var(--adm-text-muted)',
-                    }}>
-                      Nenhuma casa relacionada a este funil.
-                      {unlinkedVenues.length > 0 && (
-                        <div style={{ marginTop: '8px' }}>
-                          <Select
-                            value=""
-                            onChange={(e) => {
-                              if (e.target.value) setSharedVenueIds(prev => [...prev, e.target.value]);
-                            }}
-                            style={{
-                              padding: '5px 8px',
-                              borderRadius: '6px',
-                              background: 'var(--adm-bg-card)',
-                              border: '1px solid var(--adm-border)',
-                              color: 'var(--adm-accent)',
-                              fontSize: '0.70rem',
-                              fontWeight: 700,
-                              cursor: 'pointer',
-                            }}
-                          >
-                            <option value="">+ Relacionar Casa a este Funil...</option>
-                            {unlinkedVenues.map(v => (
-                              <option key={v.id} value={v.id}>{v.name}</option>
-                            ))}
-                          </Select>
-                        </div>
-                      )}
-                    </div>
-                  );
-                }
-
-                return (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                    {targetVenues.map(venue => {
-                      const isDisabled = disabledVenueIds.includes(venue.id);
-                      const venueFunnelSources = (sources || []).filter(
-                        s => s.venueId === venue.id && (s.funnelId === activeFunnel.id || enabledWhatsAppSourceIds.includes(s.id))
-                      );
-                      const venueWhatsappSources = (sources || []).filter(
-                        s => s.venueId === venue.id && s.type === 'whatsapp_api' && Boolean(activeFunnel?.id) && canSourceServeFunnel(s, activeFunnel!.id)
-                      );
-                      const venueLeadsCount = (leads || []).filter(
-                        l => (l.funnelId === activeFunnel.id || l.funnelId === activeFunnel.name) && l.venueId === venue.id
-                      ).length;
-
-                      const venueConfig = venueDistributionConfig[venue.id] || {};
-                      const venueDistMode = venueConfig.distributionMode || 'manual';
-                      const venueSdrIds = venueConfig.assignedSdrIds || [];
-
-                      return (
-                        <div
-                          key={venue.id}
-                          style={{
-                            background: isDisabled ? 'rgba(0, 0, 0, 0.25)' : 'var(--adm-bg-input)',
-                            border: isDisabled ? '1px dashed rgba(239, 68, 68, 0.4)' : '1px solid var(--adm-border)',
-                            borderRadius: '10px',
-                            padding: '12px',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            gap: '10px',
-                            opacity: isDisabled ? 0.65 : 1,
-                            transition: 'background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease, transform 0.2s ease',
-                          }}
-                        >
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                              <Building2 size={14} color={isDisabled ? '#EF4444' : 'var(--adm-accent)'} />
-                              <div>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                  <span style={{ fontSize: '0.80rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
-                                    {venue.name}
-                                  </span>
-                                </div>
-                                <div style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)', marginTop: '2px' }}>
-                                  {venueLeadsCount} {venueLeadsCount === 1 ? 'lead ativo' : 'leads ativos'} no funil
-                                </div>
-                              </div>
-                            </div>
-
-                            {/* Botão de Ativar / Desativar a Unidade no Funil */}
-                            <button
-                              type="button"
-                              onClick={() => handleToggleVenueDisabled(venue.id)}
-                              style={{
-                                padding: '4px 10px',
-                                borderRadius: '6px',
-                                fontSize: '0.68rem',
-                                fontWeight: 800,
-                                cursor: 'pointer',
-                                border: isDisabled ? '1px solid #10B981' : '1px solid rgba(239, 68, 68, 0.4)',
-                                background: isDisabled ? 'rgba(16, 185, 129, 0.12)' : 'rgba(239, 68, 68, 0.08)',
-                                color: isDisabled ? '#10B981' : '#EF4444',
-                                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-                              }}
-                            >
-                              {isDisabled ? 'Ativar Unidade' : 'Desativar Unidade'}
-                            </button>
-                          </div>
-
-                          {isDisabled ? (
-                            <div style={{
-                              background: 'rgba(239, 68, 68, 0.08)',
-                              borderRadius: '6px',
-                              padding: '8px 10px',
-                              fontSize: '0.70rem',
-                              color: 'var(--adm-text-muted)',
-                              lineHeight: '1.4',
-                            }}>
-                              <strong style={{ color: '#EF4444' }}>Unidade Desativada:</strong> Os colaboradores desta unidade não visualizam este funil no CRM, mesmo que ainda existam leads históricos.
-                            </div>
-                          ) : (
-                            <>
-                              {/* Origens Realmente Vinculadas a este Funil */}
-                              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                                <span style={{ fontSize: '0.64rem', fontWeight: 700, color: 'var(--adm-text-muted)', textTransform: 'uppercase' }}>
-                                  Origens deste Funil nesta Casa ({venueFunnelSources.length})
-                                </span>
-                                {venueFunnelSources.length > 0 ? (
-                                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
-                                    {venueFunnelSources.map(s => (
-                                      <span
-                                        key={s.id}
-                                        style={{
-                                          fontSize: '0.62rem',
-                                          fontWeight: 600,
-                                          padding: '2px 6px',
-                                          borderRadius: '4px',
-                                          background: 'var(--adm-bg-card)',
-                                          border: '1px solid var(--adm-border)',
-                                          color: 'var(--adm-text-title)',
-                                          display: 'inline-flex',
-                                          alignItems: 'center',
-                                          gap: '3px',
-                                        }}
-                                      >
-                                        <span style={{ width: '4px', height: '4px', borderRadius: '50%', background: s.type === 'whatsapp_api' ? '#10B981' : '#3B82F6' }} />
-                                        <span>{s.name}</span>
-                                      </span>
-                                    ))}
-                                  </div>
-                                ) : (
-                                  <div style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)', fontStyle: 'italic' }}>
-                                    Nenhuma origem conectada diretamente a este funil nesta unidade.
-                                  </div>
-                                )}
-
-                                {isPostSale && (() => {
-                                  const connectedCommercialFunnels = funnels.filter(f => {
-                                    if (f.isPostSale || f.category === 'Pós-Venda' || f.category === 'pos_venda') return false;
-                                    const hasTrigger = (f.stages || []).some(stg =>
-                                      (stg.triggers || []).some((t: any) =>
-                                        (t.type === 'create_post_sale_client' || t.type === 'move_to_funnel') && t.targetFunnelId === activeFunnel.id
-                                      )
-                                    );
-                                    if (!hasTrigger) return false;
-                                    return f.venueId === venue.id || f.venueId === 'all' || (Array.isArray(f.sharedVenueIds) && f.sharedVenueIds.includes(venue.id));
-                                  });
-
-                                  if (connectedCommercialFunnels.length === 0) return null;
-
-                                  return (
-                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', marginTop: '6px' }}>
-                                      <span style={{ fontSize: '0.62rem', fontWeight: 700, color: '#6366F1', textTransform: 'uppercase' }}>
-                                        Funis Comerciais Conectados (Gatilho) ({connectedCommercialFunnels.length})
-                                      </span>
-                                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
-                                        {connectedCommercialFunnels.map(cf => (
-                                          <span
-                                            key={cf.id}
-                                            title="Funil comercial com gatilho de ganho direcionado para este pós-venda. Não atua como origem WhatsApp e não força ativação da entrada."
-                                            style={{
-                                              fontSize: '0.62rem',
-                                              fontWeight: 700,
-                                              padding: '2px 6px',
-                                              borderRadius: '4px',
-                                              background: 'rgba(99, 102, 241, 0.1)',
-                                              border: '1px solid rgba(99, 102, 241, 0.3)',
-                                              color: '#6366F1',
-                                              display: 'inline-flex',
-                                              alignItems: 'center',
-                                              gap: '4px',
-                                            }}
-                                          >
-                                            <GitMerge size={10} color="#6366F1" />
-                                            <span>{cf.name} (Gatilho)</span>
-                                          </span>
-                                        ))}
-                                      </div>
-                                    </div>
-                                  );
-                                })()}
-                              </div>
-
-                          {/* WhatsApp da Unidade */}
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                              <span style={{ fontSize: '0.64rem', fontWeight: 700, color: 'var(--adm-text-muted)', textTransform: 'uppercase' }}>
-                                WhatsApps Vinculados ao Funil
-                              </span>
-                              <span style={{ fontSize: '0.60rem', color: 'var(--adm-text-muted)' }}>
-                                Só liga/desliga o envio. O vínculo é feito em Origens.
-                              </span>
-                            </div>
-
-                            {venueWhatsappSources.length > 0 ? (
-                              <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
-                                {(() => {
-                                  return venueWhatsappSources.map(src => {
-                                    const isOnline = isSourceOnline(src);
-                                    const isOrigin = src.funnelId === activeFunnel?.id; // origem = onde as mensagens entram; as demais so enviam
-                                    const isEnabled = true; // listada = atende este funil
-                                    const canSend = !sendDisabledSourceIds.includes(src.id);
-                                    const rawPhone = src.whatsappInstanceId || (src.configuration && (src.configuration.connectedPhone || src.configuration.targetPhone)) || '';
-                                    const phoneDisplay = rawPhone ? formatPhone(rawPhone) : null;
-
-                                    return (
-                                      <div
-                                        key={src.id}
-                                        style={{
-                                          background: !isOnline 
-                                            ? 'rgba(239, 68, 68, 0.08)' 
-                                            : isEnabled
-                                              ? 'rgba(59, 130, 246, 0.08)'
-                                              : 'var(--adm-bg-card)',
-                                          border: !isOnline 
-                                            ? '1.5px solid rgba(239, 68, 68, 0.4)' 
-                                            : isEnabled
-                                                ? '1px solid var(--adm-accent)'
-                                                : '1px solid var(--adm-border)',
-                                          borderRadius: '8px',
-                                          padding: '6px 8px',
-                                          display: 'flex',
-                                          alignItems: 'center',
-                                          justifyContent: 'space-between',
-                                          gap: '8px',
-                                          transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-                                        }}
-                                      >
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: 1 }}>
-                                          <SafeAvatar name={src.name || 'WhatsApp'} src={(src as any).avatarUrl || (src.configuration && src.configuration.connectedAvatar)} size={24} />
-                                          <div style={{ minWidth: 0 }}>
-                                            <div style={{ 
-                                              fontSize: '0.70rem', 
-                                              fontWeight: 700, 
-                                              color: !isOnline ? '#EF4444' : (isEnabled ? 'var(--adm-text-title)' : 'var(--adm-text-muted)'), 
-                                              whiteSpace: 'nowrap', 
-                                              overflow: 'hidden', 
-                                              textOverflow: 'ellipsis' 
-                                            }}>
-                                              {src.name}
-                                            </div>
-                                            {phoneDisplay && (
-                                              <div style={{ fontSize: '0.62rem', color: !isOnline ? '#EF4444' : 'var(--adm-text-muted)', opacity: !isOnline ? 0.9 : 0.8 }}>
-                                                {phoneDisplay}
-                                              </div>
-                                            )}
-                                            <div style={{ fontSize: '0.60rem', color: isOrigin ? '#10B981' : '#D4AF37', fontWeight: 600 }}>
-                                              {isOrigin ? 'Origem deste funil (recebe e envia)' : 'Compartilhado (envia neste funil)'}
-                                            </div>
-                                          </div>
-                                        </div>
-
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
-                                          {!isOnline && (
-                                            <span style={{ fontSize: '0.55rem', fontWeight: 800, padding: '2px 6px', borderRadius: '4px', background: 'rgba(239, 68, 68, 0.25)', color: '#EF4444', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-                                              <span style={{ width: '4px', height: '4px', borderRadius: '50%', backgroundColor: '#EF4444' }} /> Offline
-                                            </span>
-                                          )}
-                                          {isEnabled ? (
-                                            <label
-                                              title="Desmarque para este número não responder clientes neste funil (as mensagens que ele recebe continuam entrando)"
-                                              style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', cursor: 'pointer', fontSize: '0.58rem', fontWeight: 700, color: canSend ? '#10B981' : '#F59E0B' }}
-                                            >
-                                              <Checkbox
-                                                size={13}
-                                                checked={canSend}
-                                                onChange={(e) => setSendDisabledSourceIds(prev => (e.target.checked ? prev.filter(id => id !== src.id) : [...new Set([...prev, src.id])]))}
-                                              />
-                                              {canSend ? 'Envia mensagens' : 'Só recebe'}
-                                            </label>
-                                          ) : (
-                                            <span style={{ fontSize: '0.55rem', fontWeight: 600, color: 'var(--adm-text-muted)', opacity: 0.6 }}>
-                                              Inativo
-                                            </span>
-                                          )}
-                                        </div>
-                                      </div>
-                                    );
-                                  });
-                                })()}
-                              </div>
-                            ) : (
-                              <div style={{ fontSize: '0.65rem', color: 'var(--adm-text-muted)' }}>
-                                Nenhum WhatsApp atende este funil nesta unidade. Em Origens, escolha este funil como origem ou como funil de envio.
-                              </div>
-                            )}
-                          </div>
-
-                          {/* Distribuição: Manual vs Rodízio */}
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', borderTop: '1px solid var(--adm-border)', paddingTop: '8px' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                              <span style={{ fontSize: '0.64rem', fontWeight: 700, color: 'var(--adm-text-muted)', textTransform: 'uppercase' }}>
-                                Modo de Distribuição
-                              </span>
-                            </div>
-
-                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setVenueDistributionConfig(prev => ({
-                                    ...prev,
-                                    [venue.id]: {
-                                      ...(prev[venue.id] || {}),
-                                      distributionMode: 'manual',
-                                    },
-                                  }));
-                                }}
-                                style={{
-                                  padding: '6px 10px',
-                                  borderRadius: '6px',
-                                  border: venueDistMode === 'manual' ? '1.5px solid var(--adm-accent)' : '1px solid var(--adm-border)',
-                                  background: venueDistMode === 'manual' ? 'rgba(59, 130, 246, 0.15)' : 'var(--adm-bg-card)',
-                                  color: venueDistMode === 'manual' ? 'var(--adm-accent)' : 'var(--adm-text-muted)',
-                                  fontSize: '0.72rem',
-                                  fontWeight: 700,
-                                  cursor: 'pointer',
-                                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-                                }}
-                              >
-                                Manual
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setVenueDistributionConfig(prev => ({
-                                    ...prev,
-                                    [venue.id]: {
-                                      ...(prev[venue.id] || {}),
-                                      distributionMode: 'round_robin',
-                                    },
-                                  }));
-                                }}
-                                style={{
-                                  padding: '6px 10px',
-                                  borderRadius: '6px',
-                                  border: venueDistMode === 'round_robin' ? '1.5px solid #10B981' : '1px solid var(--adm-border)',
-                                  background: venueDistMode === 'round_robin' ? 'rgba(16, 185, 129, 0.15)' : 'var(--adm-bg-card)',
-                                  color: venueDistMode === 'round_robin' ? '#10B981' : 'var(--adm-text-muted)',
-                                  fontSize: '0.72rem',
-                                  fontWeight: 700,
-                                  cursor: 'pointer',
-                                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-                                }}
-                              >
-                                Rodízio
-                              </button>
-                            </div>
-
-                            {/* Letras miúdas explicativas */}
-                            <div style={{ fontSize: '0.62rem', color: 'var(--adm-text-muted)', lineHeight: 1.35, padding: '2px 2px' }}>
-                              {venueDistMode === 'manual' 
-                                ? 'No modo manual, os novos leads entram na Caixa de Entrada e qualquer SDR disponível pode puxar para atendimento.'
-                                : 'No modo rodízio, os novos leads são distribuídos de forma sequencial na ordem definida na lista de entrega.'}
-                            </div>
-
-                            {/* Quando Rodízio: Monte a lista de entrega com ordem e duplicação */}
-                            {venueDistMode === 'round_robin' && (() => {
-                              const venueCommercialClosers = collaborators.filter(c => {
-                                if (c.active === false) return false;
-                                const inVenue = c.venueId === venue.id || (Array.isArray(c.venueIds) && c.venueIds.includes(venue.id)) || c.venueId === 'all';
-                                if (!inVenue) return false;
-                                const isComm = 
-                                  c.sectors?.includes('comercial') || 
-                                  c.primarySector === 'comercial' ||
-                                  c.department === 'comercial' || 
-                                  ['crm', 'sdr', 'closer', 'comercial'].includes(c.role || '') ||
-                                  c.role === 'admin' || c.role === 'master';
-                                return isComm;
-                              });
-
-                              const filteredAvailableClosers = venueCommercialClosers.filter(c => {
-                                if (!closerSearchQuery.trim()) return true;
-                                const q = closerSearchQuery.toLowerCase();
-                                return c.name.toLowerCase().includes(q) || (c.customJobTitle || '').toLowerCase().includes(q);
-                              });
-
-                              return (
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '4px', background: 'var(--adm-bg-card)', padding: '10px', borderRadius: '8px', border: '1px solid var(--adm-border)', position: 'relative' }}>
-                                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                                    <span style={{ fontSize: '0.68rem', fontWeight: 800, color: 'var(--adm-text-title)', textTransform: 'uppercase', letterSpacing: '0.4px', display: 'flex', alignItems: 'center', gap: '5px' }}>
-                                      <Users size={12} color="#10B981" />
-                                      <span>Ordem de Distribuição ({venueSdrIds.length})</span>
-                                    </span>
-
-                                    {/* Botão de Adicionar Vendedor ao Rodízio */}
-                                    <div style={{ position: 'relative' }}>
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          setActiveAddCloserVenueId(activeAddCloserVenueId === venue.id ? null : venue.id);
-                                          setCloserSearchQuery('');
-                                        }}
-                                        disabled={venueCommercialClosers.length === 0}
-                                        style={{
-                                          background: 'rgba(16, 185, 129, 0.15)',
-                                          border: '1px solid #10B981',
-                                          color: '#10B981',
-                                          borderRadius: '6px',
-                                          padding: '4px 8px',
-                                          fontSize: '0.68rem',
-                                          fontWeight: 800,
-                                          cursor: venueCommercialClosers.length === 0 ? 'not-allowed' : 'pointer',
-                                          opacity: venueCommercialClosers.length === 0 ? 0.5 : 1,
-                                          display: 'flex',
-                                          alignItems: 'center',
-                                          gap: '4px',
-                                          transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-                                        }}
-                                      >
-                                        <Plus size={12} strokeWidth={2.5} />
-                                        <span>Adicionar especialista</span>
-                                      </button>
-
-                                      {/* Dropdown / Popover de Seleção de Vendedor */}
-                                      {activeAddCloserVenueId === venue.id && (
-                                        <div
-                                          style={{
-                                            position: 'absolute',
-                                            top: '100%',
-                                            right: 0,
-                                            marginTop: '6px',
-                                            width: '240px',
-                                            background: 'var(--adm-bg-card)',
-                                            border: '1px solid var(--adm-border)',
-                                            borderRadius: '8px',
-                                            boxShadow: '0 8px 24px rgba(0,0,0,0.4)',
-                                            zIndex: 50,
-                                            padding: '8px',
-                                            display: 'flex',
-                                            flexDirection: 'column',
-                                            gap: '6px',
-                                          }}
-                                        >
-                                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingBottom: '4px', borderBottom: '1px solid var(--adm-border)' }}>
-                                            <span style={{ fontSize: '0.68rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
-                                              Selecionar especialista
-                                            </span>
-                                            <button
-                                              type="button"
-                                              onClick={() => setActiveAddCloserVenueId(null)}
-                                              style={{ background: 'transparent', border: 'none', color: 'var(--adm-text-muted)', cursor: 'pointer', padding: 0 }}
-                                            >
-                                              <X size={12} />
-                                            </button>
-                                          </div>
-
-                                          {/* Busca rápida */}
-                                          <div style={{ position: 'relative' }}>
-                                            <Search size={11} style={{ position: 'absolute', left: '6px', top: '50%', transform: 'translateY(-50%)', color: 'var(--adm-text-muted)' }} />
-                                            <input
-                                              type="text"
-                                              value={closerSearchQuery}
-                                              onChange={(e) => setCloserSearchQuery(e.target.value)}
-                                              placeholder="Buscar vendedor..."
-                                              style={{
-                                                width: '100%',
-                                                padding: '4px 6px 4px 22px',
-                                                borderRadius: '4px',
-                                                background: 'var(--adm-bg-input)',
-                                                border: '1px solid var(--adm-border)',
-                                                color: 'var(--adm-text-title)',
-                                                fontSize: '0.68rem',
-                                                outline: 'none',
-                                                boxSizing: 'border-box',
-                                              }}
-                                            />
-                                          </div>
-
-                                          <div style={{ maxHeight: '160px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '3px' }}>
-                                            {filteredAvailableClosers.map(collab => (
-                                              <div
-                                                key={collab.id}
-                                                onClick={() => {
-                                                  setVenueDistributionConfig(prev => ({
-                                                    ...prev,
-                                                    [venue.id]: {
-                                                      ...(prev[venue.id] || {}),
-                                                      assignedSdrIds: [...venueSdrIds, collab.id],
-                                                    },
-                                                  }));
-                                                  setActiveAddCloserVenueId(null);
-                                                }}
-                                                style={{
-                                                  display: 'flex',
-                                                  alignItems: 'center',
-                                                  gap: '6px',
-                                                  padding: '5px 6px',
-                                                  borderRadius: '6px',
-                                                  cursor: 'pointer',
-                                                  transition: 'background 0.12s ease',
-                                                }}
-                                                onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--adm-bg-input)')}
-                                                onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-                                              >
-                                                <SafeAvatar name={collab.name} src={collab.avatarUrl} size={20} />
-                                                <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
-                                                  <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--adm-text-title)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                                    {collab.name}
-                                                  </span>
-                                                  <span style={{ fontSize: '0.60rem', color: 'var(--adm-text-muted)' }}>
-                                                    {getCollabRoleTitle(collab)}
-                                                  </span>
-                                                </div>
-                                                <Plus size={12} color="#10B981" />
-                                              </div>
-                                            ))}
-                                            {filteredAvailableClosers.length === 0 && (
-                                              <div style={{ fontSize: '0.64rem', color: 'var(--adm-text-muted)', textAlign: 'center', padding: '10px 0' }}>
-                                                Nenhum vendedor comercial encontrado.
-                                              </div>
-                                            )}
-                                          </div>
-                                        </div>
-                                      )}
-                                    </div>
-                                  </div>
-
-                                  {/* Lista Ordenada de Vendedores no Rodízio */}
-                                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', maxHeight: '200px', overflowY: 'auto' }}>
-                                    {venueSdrIds.map((collabId, idx) => {
-                                      const collab = collaborators.find(c => c.id === collabId);
-                                      return (
-                                        <div
-                                          key={`${collabId}-${idx}`}
-                                          style={{
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            justifyContent: 'space-between',
-                                            gap: '6px',
-                                            padding: '5px 8px',
-                                            borderRadius: '6px',
-                                            background: 'var(--adm-bg-input)',
-                                            border: '1px solid var(--adm-border)',
-                                          }}
-                                        >
-                                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0, flex: 1 }}>
-                                            <span style={{ fontSize: '0.62rem', fontWeight: 800, color: '#10B981', minWidth: '18px' }}>
-                                              #{idx + 1}
-                                            </span>
-                                            <SafeAvatar name={collab?.name || 'Colaborador'} src={collab?.avatarUrl} size={20} />
-                                            <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                                              <span style={{ fontSize: '0.70rem', fontWeight: 700, color: 'var(--adm-text-title)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                                {collab?.name || 'Especialista'}
-                                              </span>
-                                              <span style={{ fontSize: '0.58rem', color: 'var(--adm-text-muted)' }}>
-                                                {getCollabRoleTitle(collab)}
-                                              </span>
-                                            </div>
-                                          </div>
-
-                                          <div style={{ display: 'flex', alignItems: 'center', gap: '3px' }}>
-                                            {/* Subir Ordem */}
-                                            {idx > 0 && (
-                                              <button
-                                                type="button"
-                                                title="Subir posição na ordem"
-                                                onClick={() => {
-                                                  const updated = [...venueSdrIds];
-                                                  const temp = updated[idx - 1];
-                                                  updated[idx - 1] = updated[idx];
-                                                  updated[idx] = temp;
-                                                  setVenueDistributionConfig(prev => ({
-                                                    ...prev,
-                                                    [venue.id]: {
-                                                      ...(prev[venue.id] || {}),
-                                                      assignedSdrIds: updated,
-                                                    },
-                                                  }));
-                                                }}
-                                                style={{
-                                                  background: 'transparent',
-                                                  border: 'none',
-                                                  color: 'var(--adm-text-muted)',
-                                                  cursor: 'pointer',
-                                                  padding: '2px',
-                                                  display: 'flex',
-                                                }}
-                                                onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--adm-text-title)')}
-                                                onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--adm-text-muted)')}
-                                              >
-                                                <ArrowUp size={11} />
-                                              </button>
-                                            )}
-
-                                            {/* Descer Ordem */}
-                                            {idx < venueSdrIds.length - 1 && (
-                                              <button
-                                                type="button"
-                                                title="Descer posição na ordem"
-                                                onClick={() => {
-                                                  const updated = [...venueSdrIds];
-                                                  const temp = updated[idx + 1];
-                                                  updated[idx + 1] = updated[idx];
-                                                  updated[idx] = temp;
-                                                  setVenueDistributionConfig(prev => ({
-                                                    ...prev,
-                                                    [venue.id]: {
-                                                      ...(prev[venue.id] || {}),
-                                                      assignedSdrIds: updated,
-                                                    },
-                                                  }));
-                                                }}
-                                                style={{
-                                                  background: 'transparent',
-                                                  border: 'none',
-                                                  color: 'var(--adm-text-muted)',
-                                                  cursor: 'pointer',
-                                                  padding: '2px',
-                                                  display: 'flex',
-                                                }}
-                                                onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--adm-text-title)')}
-                                                onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--adm-text-muted)')}
-                                              >
-                                                <ArrowDown size={11} />
-                                              </button>
-                                            )}
-
-                                            {/* Duplicar no rodízio (para peso e rotação personalizada A, B, B, A) */}
-                                            <button
-                                              type="button"
-                                              title="Repetir vendedor na ordem de entrega"
-                                              onClick={() => {
-                                                const updated = [...venueSdrIds];
-                                                updated.splice(idx + 1, 0, collabId);
-                                                setVenueDistributionConfig(prev => ({
-                                                  ...prev,
-                                                  [venue.id]: {
-                                                    ...(prev[venue.id] || {}),
-                                                    assignedSdrIds: updated,
-                                                  },
-                                                }));
-                                              }}
-                                              style={{
-                                                background: 'transparent',
-                                                border: 'none',
-                                                color: 'var(--adm-text-muted)',
-                                                cursor: 'pointer',
-                                                padding: '2px 4px',
-                                                display: 'flex',
-                                              }}
-                                              onMouseEnter={(e) => (e.currentTarget.style.color = '#3B82F6')}
-                                              onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--adm-text-muted)')}
-                                            >
-                                              <Copy size={11} />
-                                            </button>
-
-                                            {/* Remover */}
-                                            <button
-                                              type="button"
-                                              title="Remover do rodízio"
-                                              onClick={() => {
-                                                const updated = venueSdrIds.filter((_, i) => i !== idx);
-                                                setVenueDistributionConfig(prev => ({
-                                                  ...prev,
-                                                  [venue.id]: {
-                                                    ...(prev[venue.id] || {}),
-                                                    assignedSdrIds: updated,
-                                                  },
-                                                }));
-                                              }}
-                                              style={{
-                                                background: 'transparent',
-                                                border: 'none',
-                                                color: '#EF4444',
-                                                cursor: 'pointer',
-                                                padding: '2px 4px',
-                                                display: 'flex',
-                                              }}
-                                            >
-                                              <Trash2 size={11} />
-                                            </button>
-                                          </div>
-                                        </div>
-                                      );
-                                    })}
-                                    {venueSdrIds.length === 0 && (
-                                      <div style={{ fontSize: '0.64rem', color: 'var(--adm-text-muted)', textAlign: 'center', padding: '10px 0' }}>
-                                        Nenhum especialista na fila. Clique em "+ Adicionar especialista" acima para montar a ordem de entrega.
-                                      </div>
-                                    )}
-                                  </div>
-                                </div>
-                              );
-                            })()}
-                          </div>
-                        </>
-                      )}
-                    </div>
-                      );
-                    })}
-
-                    {unlinkedVenues.length > 0 && (
-                      <div style={{ marginTop: '4px' }}>
-                        <Select
-                          value=""
-                          onChange={(e) => {
-                            if (e.target.value) setSharedVenueIds(prev => [...prev, e.target.value]);
-                          }}
-                          style={{
-                            width: '100%',
-                            padding: '7px 10px',
-                            borderRadius: '8px',
-                            background: 'transparent',
-                            border: '1px dashed var(--adm-border)',
-                            color: 'var(--adm-accent)',
-                            fontSize: '0.70rem',
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                          }}
-                        >
-                          <option value="" style={{ background: 'var(--adm-bg-card)', color: 'var(--adm-text-title)' }}>
-                            + Relacionar Outra Casa a este Funil...
-                          </option>
-                          {unlinkedVenues.map(v => (
-                            <option key={v.id} value={v.id} style={{ background: 'var(--adm-bg-card)', color: 'var(--adm-text-title)' }}>
-                              {v.name}
-                            </option>
-                          ))}
-                        </Select>
-                      </div>
-                    )}
-                  </div>
-                );
-              })()}
-            </div>
-
-            {/* 6. EQUIPE ATUANTE NESTE FUNIL (SDRs & Closers Autorizados) */}
-            <div style={{
-              borderTop: '1px solid var(--adm-border)',
-              paddingTop: '14px',
-              marginTop: '6px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '10px',
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                <div>
-                  <div style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--adm-text-muted)', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
-                    Equipe Atuante neste Funil
-                  </div>
-                  <div style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)', marginTop: '2px' }}>
-                    Define quem atua nas vendas deste funil e com qual papel (SDR, Especialista ou ambos). Se vazio, usa a equipe comercial da unidade.
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => { setIsAddingTeamMember(v => !v); setTeamMemberSearch(''); }}
-                  style={{
-                    flexShrink: 0,
-                    padding: '5px 10px',
-                    borderRadius: '7px',
-                    border: '1px solid var(--adm-accent)',
-                    background: isAddingTeamMember ? 'var(--adm-accent)' : 'var(--adm-accent-bg)',
-                    color: isAddingTeamMember ? '#FFFFFF' : 'var(--adm-accent)',
-                    fontSize: '0.68rem',
-                    fontWeight: 800,
-                    cursor: 'pointer',
-                  }}
-                >
-                  {isAddingTeamMember ? 'Concluir' : 'Adicionar colaborador'}
-                </button>
-              </div>
-
-              {isAddingTeamMember && (
-              <input
-                type="text"
-                placeholder="Buscar colaborador por nome..."
-                value={teamMemberSearch}
-                onChange={(e) => setTeamMemberSearch(e.target.value)}
-                style={{
-                  width: '100%',
-                  padding: '6px 10px',
-                  borderRadius: '7px',
-                  background: 'var(--adm-bg-input)',
-                  border: '1px solid var(--adm-border)',
-                  color: 'var(--adm-text-title)',
-                  fontSize: '0.72rem',
-                  outline: 'none',
-                  boxSizing: 'border-box',
-                }}
-              />
-              )}
-
-              <div style={{ maxHeight: '220px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '5px' }}>
-                {!isAddingTeamMember && teamMemberIds.length === 0 && funnelCloserIds.length === 0 && (
-                  <span style={{ fontSize: '0.68rem', color: 'var(--adm-text-muted)' }}>
-                    Nenhum colaborador definido. Use "Adicionar colaborador" para escolher SDRs e especialistas deste funil.
-                  </span>
-                )}
-                {funnelCollaborators
-                  .filter(c => !(c as any).isDev && c.role !== 'financeiro' && c.department !== 'financeiro')
-                  .filter(c => isAddingTeamMember || teamMemberIds.includes(c.id) || funnelCloserIds.includes(c.id))
-                  .filter(c => !isAddingTeamMember || !teamMemberSearch.trim() || c.name.toLowerCase().includes(teamMemberSearch.toLowerCase()))
-                  .map(c => {
-                    const isSdr = teamMemberIds.includes(c.id);
-                    const isCloser = funnelCloserIds.includes(c.id);
-                    const jobTitle = getCollabRoleTitle(c);
-                    return (
-                      <div
-                        key={c.id}
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: '8px',
-                          padding: '6px 8px',
-                          borderRadius: '8px',
-                          background: (isSdr || isCloser) ? 'rgba(59, 130, 246, 0.08)' : 'var(--adm-bg-input)',
-                          border: `1px solid ${(isSdr || isCloser) ? 'rgba(59, 130, 246, 0.35)' : 'var(--adm-border)'}`,
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0, flex: 1 }}>
-                          <SafeAvatar name={c.name} src={c.avatarUrl} size={22} />
-                          <div style={{ minWidth: 0 }}>
-                            <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--adm-text-title)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                              {c.name}
-                            </div>
-                            {jobTitle && (
-                              <div style={{ fontSize: '0.60rem', color: 'var(--adm-text-muted)' }}>
-                                {jobTitle}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
-                          <button
-                            type="button"
-                            onClick={() => setTeamMemberIds(prev => prev.includes(c.id) ? prev.filter(id => id !== c.id) : [...prev, c.id])}
-                            style={{
-                              padding: '3px 7px',
-                              borderRadius: '5px',
-                              border: `1px solid ${isSdr ? '#3B82F6' : 'var(--adm-border)'}`,
-                              background: isSdr ? '#3B82F6' : 'transparent',
-                              color: isSdr ? '#FFFFFF' : 'var(--adm-text-muted)',
-                              fontSize: '0.62rem',
-                              fontWeight: 800,
-                              cursor: 'pointer',
-                            }}
-                          >
-                            SDR
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setFunnelCloserIds(prev => prev.includes(c.id) ? prev.filter(id => id !== c.id) : [...prev, c.id])}
-                            style={{
-                              padding: '3px 7px',
-                              borderRadius: '5px',
-                              border: `1px solid ${isCloser ? '#8B5CF6' : 'var(--adm-border)'}`,
-                              background: isCloser ? '#8B5CF6' : 'transparent',
-                              color: isCloser ? '#FFFFFF' : 'var(--adm-text-muted)',
-                              fontSize: '0.62rem',
-                              fontWeight: 800,
-                              cursor: 'pointer',
-                            }}
-                          >
-                            Especialista
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-              </div>
-            </div>
-        </div>
-
-        {/* ── RIGHT MAIN PIPELINE GRID (KOMMO REPLICA + HORIZONTAL PAN/DRAG) ── */}
-        <div 
-          ref={pipelineScrollRef}
-          onMouseDown={handleMouseDown}
-          onMouseMove={handleMouseMove}
-          onMouseUp={handleMouseUpOrLeave}
-          onMouseLeave={handleMouseUpOrLeave}
-          style={{
-            flex: 1,
-            overflowX: 'auto',
-            overflowY: 'auto',
-            display: 'flex',
-            flexDirection: 'column',
-            background: 'var(--adm-bg-app)',
-            cursor: isDragging ? 'grabbing' : 'default',
-            userSelect: isDragging ? 'none' : 'auto',
-          }}
-        >
-          <div style={{ display: 'flex', minWidth: `${(displayedStages.length + (insertingStageAtIndex !== null ? 1 : 0)) * 280 + 120}px`, minHeight: '100%' }}>
-            {displayedStages.map((stage, index) => {
-              const isWon = stage.isWon;
-              const isLoss = stage.isLoss;
-              const isFixed = stage.isFixed || isWon || isLoss;
-
-              return (
-                <React.Fragment key={stage.id}>
-                  {/* Column Box */}
-                  <div style={{
-                    width: '270px',
-                    borderRight: '1px solid var(--adm-border)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    background: 'var(--adm-bg-app)',
-                    flexShrink: 0,
-                    position: 'relative',
-                  }}>
-                    {/* Stage Header (Uniform Fixed Height & Single Line No-Wrap) */}
-                    <div style={{
-                      height: '84px',
-                      padding: '8px 12px',
-                      background: 'var(--adm-bg-card)',
-                      borderBottom: '1px solid var(--adm-border)',
-                      borderTop: `4px solid ${stage.color || '#3B82F6'}`,
-                      display: 'flex',
-                      flexDirection: 'column',
-                      justifyContent: 'space-between',
-                      boxSizing: 'border-box',
-                      position: 'relative',
-                      overflow: 'visible',
-                    }}>
-                      {/* Top Row: Icon Button + Stage Name Input + Meeting Toggle + Delete */}
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', width: '100%', minWidth: 0 }}>
-                        {(() => {
-                          const isEntry = stage.id === 'new_lead' || stage.id === 'entry' || (!isPostSale && stage.id === 'onboarding') || stage.name.toLowerCase().includes('entrada');
-
-                          return (
-                            <>
-                              {/* Icon Picker Trigger */}
-                              <div style={{ position: 'relative', flexShrink: 0 }}>
-                                <button
-                                  type="button"
-                                  onClick={() => setActiveIconPickerStageId(activeIconPickerStageId === stage.id ? null : stage.id)}
-                                  title="Alterar ícone da etapa"
-                                  style={{
-                                    width: '24px',
-                                    height: '24px',
-                                    borderRadius: '6px',
-                                    background: 'var(--adm-bg-input)',
-                                    border: '1px solid var(--adm-border)',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    color: stage.color || 'var(--adm-accent)',
-                                    cursor: 'pointer',
-                                    opacity: 1,
-                                    padding: 0,
-                                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-                                  }}
-                                >
-                                  {renderStageIcon(stage.icon || (isEntry ? 'inbox' : stage.isWon ? 'dollar' : stage.isLoss ? 'x-circle' : 'layers'), 13, stage.color || 'var(--adm-accent)')}
-                                </button>
-
-                                {/* Popover Icon Picker */}
-                                {activeIconPickerStageId === stage.id && (
-                                  <FunnelIconPicker
-                                    selectedIcon={stage.icon}
-                                    onSelectIcon={(iconId) => {
-                                      setStages(prev => prev.map(s => s.id === stage.id ? { ...s, icon: iconId } : s));
-                                      setActiveIconPickerStageId(null);
-                                    }}
-                                    onClose={() => setActiveIconPickerStageId(null)}
-                                    accentColor={stage.color || 'var(--adm-accent, #3B82F6)'}
-                                    title={`Ícone da Etapa: ${stage.name}`}
-                                  />
-                                )}
-                              </div>
-
-                              {/* Stage Name Input (No Wrap, Ellipsis) */}
-                              <input
-                                type="text"
-                                value={stage.name}
-                                onChange={(e) => {
-                                  const newName = e.target.value.toUpperCase();
-                                  setStages(prev => prev.map(s => s.id === stage.id ? { ...s, name: newName } : s));
-                                }}
-                                title={stage.name}
-                                style={{
-                                  background: 'transparent',
-                                  border: 'none',
-                                  color: 'var(--adm-text-title)',
-                                  fontSize: '0.78rem',
-                                  fontWeight: 800,
-                                  textTransform: 'uppercase',
-                                  letterSpacing: '0.4px',
-                                  outline: 'none',
-                                  flex: 1,
-                                  minWidth: 0,
-                                  whiteSpace: 'nowrap',
-                                  overflow: 'hidden',
-                                  textOverflow: 'ellipsis',
-                                  cursor: 'text',
-                                  opacity: 1,
-                                }}
-                              />
-                            </>
-                          );
-                        })()}
-
-                        {/* Delete Stage Button (only for custom stages) */}
-                        {!isFixed && (
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteStage(stage.id)}
-                            style={{
-                              background: 'transparent',
-                              border: 'none',
-                              color: 'var(--adm-text-muted)',
-                              cursor: 'pointer',
-                              padding: '2px',
-                              display: 'flex',
-                              alignItems: 'center',
-                              flexShrink: 0,
-                            }}
-                            title="Excluir etapa"
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        )}
-                      </div>
-
-                      {/* Bottom Row: Colors */}
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '4px' }}>
-                        {/* Color Selector */}
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                          {STAGE_COLORS.map(c => (
-                            <div
-                              key={c}
-                              onClick={() => {
-                                setStages(prev => prev.map(s => s.id === stage.id ? { ...s, color: c } : s));
-                              }}
-                              style={{
-                                width: '11px',
-                                height: '11px',
-                                borderRadius: '50%',
-                                background: c,
-                                cursor: 'pointer',
-                                border: stage.color === c ? '2px solid #FFFFFF' : 'none',
-                                boxShadow: stage.color === c ? '0 0 4px rgba(0,0,0,0.5)' : 'none',
-                                flexShrink: 0,
-                              }}
-                            />
-                          ))}
-                        </div>
-
-                        {/* Reorder Buttons (Mover para esquerda / direita apenas etapas intermediárias customizáveis) */}
-                        {!isFixed && !stage.isWon && !stage.isLoss && stage.id !== 'new_lead' && stage.id !== 'entry' && stage.id !== 'onboarding' && (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '2px' }}>
-                          <button
-                            type="button"
-                            onClick={() => handleMoveStage(stage.id, 'left')}
-                            disabled={index <= 1}
-                            title="Mover etapa para a esquerda"
-                            style={{
-                              width: '20px',
-                              height: '20px',
-                              borderRadius: '4px',
-                              background: 'var(--adm-bg-input)',
-                              border: '1px solid var(--adm-border)',
-                              color: index <= 1 ? 'var(--adm-text-muted)' : 'var(--adm-text-title)',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              cursor: index <= 1 ? 'not-allowed' : 'pointer',
-                              opacity: index <= 1 ? 0.4 : 1,
-                              padding: 0,
-                              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-                            }}
-                          >
-                            <ChevronLeft size={11} />
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => handleMoveStage(stage.id, 'right')}
-                            disabled={index >= displayedStages.length - 2}
-                            title="Mover etapa para a direita"
-                            style={{
-                              width: '20px',
-                              height: '20px',
-                              borderRadius: '4px',
-                              background: 'var(--adm-bg-input)',
-                              border: '1px solid var(--adm-border)',
-                              color: index >= displayedStages.length - 2 ? 'var(--adm-text-muted)' : 'var(--adm-text-title)',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              cursor: index >= displayedStages.length - 2 ? 'not-allowed' : 'pointer',
-                              opacity: index >= displayedStages.length - 2 ? 0.4 : 1,
-                              padding: 0,
-                              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-                            }}
-                          >
-                            <ChevronRight size={11} />
-                          </button>
-                        </div>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Resumo da etapa: abre e recolhe orientações, acesso e automações */}
-                    <button
-                      type="button"
-                      onClick={() => toggleStageExpanded(stage.id)}
-                      aria-expanded={expandedStageIds.has(stage.id)}
-                      style={{
-                        margin: '12px 12px 0', padding: '9px 10px', borderRadius: '8px', cursor: 'pointer', textAlign: 'left',
-                        background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', color: 'var(--adm-text-title)',
-                        display: 'flex', alignItems: 'center', gap: '8px',
-                      }}
-                    >
-                      <ChevronDown size={14} style={{ flexShrink: 0, transform: expandedStageIds.has(stage.id) ? 'none' : 'rotate(-90deg)', transition: 'transform .15s' }} />
-                      <span style={{ display: 'flex', flexDirection: 'column', gap: '1px', minWidth: 0 }}>
-                        <span style={{ fontSize: '0.74rem', fontWeight: 800 }}>Configurar etapa</span>
-                        <span style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                          {stage.hints ? 'Com orientação' : 'Sem orientação'}
-                          {' · '}
-                          {stage.allowedCollaboratorIds && stage.allowedCollaboratorIds.length > 0 ? `Acesso: ${stage.allowedCollaboratorIds.length} pessoa(s)` : 'Acesso: todos'}
-                          {' · '}
-                          {(stage.triggers || []).length} automação(ões)
-                        </span>
-                      </span>
-                    </button>
-
-                    {/* Stage Body (Hints & Triggers) */}
-                    {expandedStageIds.has(stage.id) && (
-                    <div style={{ padding: '12px', display: 'flex', flexDirection: 'column', gap: '10px', flex: 1 }}>
-                      {/* Hints Card */}
-                      <div style={{
-                        background: 'var(--adm-bg-card)',
-                        border: '1px solid var(--adm-border)',
-                        borderRadius: '8px',
-                        padding: '10px',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '6px',
-                      }}>
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                          <span style={{ fontSize: '0.68rem', fontWeight: 800, color: 'var(--adm-text-muted)', textTransform: 'uppercase' }}>
-                            Orientações da etapa
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => setActiveEditingHintStageId(activeEditingHintStageId === stage.id ? null : stage.id)}
-                            style={{ background: 'transparent', border: 'none', color: 'var(--adm-accent)', fontSize: '0.68rem', fontWeight: 700, cursor: 'pointer' }}
-                          >
-                            {activeEditingHintStageId === stage.id ? 'Fechar' : 'Editar'}
-                          </button>
-                        </div>
-
-                        {activeEditingHintStageId === stage.id ? (
-                          <textarea
-                            defaultValue={stage.hints || ''}
-                            onBlur={(e) => handleSaveHint(stage.id, e.target.value)}
-                            placeholder="Adicione orientações para a equipe comercial nesta etapa..."
-                            rows={3}
-                            style={{
-                              width: '100%',
-                              background: 'var(--adm-bg-input)',
-                              border: '1px solid var(--adm-border)',
-                              borderRadius: '6px',
-                              color: 'var(--adm-text-body)',
-                              fontSize: '0.74rem',
-                              padding: '6px',
-                              resize: 'vertical',
-                              outline: 'none',
-                              boxSizing: 'border-box',
-                            }}
-                          />
-                        ) : (
-                          <p style={{ fontSize: '0.72rem', color: stage.hints ? 'var(--adm-text-body)' : 'var(--adm-text-muted)', margin: 0, fontStyle: stage.hints ? 'normal' : 'italic', lineHeight: 1.35 }}>
-                            {stage.hints || 'Sem orientação. Use Editar para orientar a equipe nesta etapa.'}
-                          </p>
-                        )}
-                      </div>
-
-                      {/* Responsabilidade e visibilidade por papel (SDR / Closer) */}
-                      {(!stage.isLoss) && (
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
-                          {([
-                            {
-                              label: 'Quem é avisado',
-                              value: stage.responsibility || 'both',
-                              options: [['both', 'SDR e Especialista do lead'], ['sdr', 'Só o SDR do lead'], ['closer', 'Só o Especialista do lead']],
-                              onChange: (v: string) => setStages(prev => prev.map(s => s.id === stage.id ? { ...s, responsibility: v as StageResponsibility } : s)),
-                            },
-                            {
-                              label: 'Quem vê',
-                              value: (stage.allowedCollaboratorIds && stage.allowedCollaboratorIds.length > 0) ? 'specific' : (stage.visibility && stage.visibility !== 'specific' ? stage.visibility : 'all'),
-                              options: [['all', 'Livre'], ['sdr', 'Só SDRs'], ['closer', 'Só Especialistas'], ['specific', 'Pessoas (abaixo)']],
-                              onChange: (v: string) => setStages(prev => prev.map(s => s.id === stage.id ? {
-                                ...s,
-                                visibility: v as StageVisibility,
-                                allowedCollaboratorIds: v === 'specific' ? (s.allowedCollaboratorIds || []) : undefined,
-                              } : s)),
-                            },
-                          ] as const).map(f => (
-                            <label key={f.label} style={{ display: 'flex', flexDirection: 'column', gap: '3px', fontSize: '0.60rem', fontWeight: 800, color: 'var(--adm-text-muted)', textTransform: 'uppercase' }}>
-                              {f.label}
-                              <Select
-                                value={f.value}
-                                onChange={(e) => f.onChange(e.target.value)}
-                                style={{
-                                  padding: '4px 6px',
-                                  borderRadius: '6px',
-                                  background: 'var(--adm-bg-input)',
-                                  border: '1px solid var(--adm-border)',
-                                  color: 'var(--adm-text-title)',
-                                  fontSize: '0.68rem',
-                                  fontWeight: 600,
-                                  textTransform: 'none',
-                                  outline: 'none',
-                                }}
-                              >
-                                {f.options.map(([val, text]) => <option key={val} value={val}>{text}</option>)}
-                              </Select>
-                            </label>
-                          ))}
-                        </div>
-                      )}
-
-                      {/* Permissões de Visualização da Etapa por Colaborador */}
-                      {(() => {
-                        const isCustomAccess = Boolean(stage.allowedCollaboratorIds && stage.allowedCollaboratorIds.length > 0);
-                        const allowedCollabs = commercialTeamForStageAccess.filter(c => (stage.allowedCollaboratorIds || []).includes(c.id));
-                        const isThisCopied = justCopiedStageId === stage.id;
-                        const isThisPasted = justPastedStageId === stage.id;
-
-                        const filteredTeam = commercialTeamForStageAccess.filter(c => {
-                          if (!accessSearchQuery.trim()) return true;
-                          const q = accessSearchQuery.toLowerCase();
-                          return c.name.toLowerCase().includes(q) || (c.customJobTitle || '').toLowerCase().includes(q);
-                        });
-
-                        return (
-                          <div style={{
-                            background: 'var(--adm-bg-card)',
-                            border: '1px solid var(--adm-border)',
-                            borderRadius: '8px',
-                            padding: '10px',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            gap: '8px',
-                            position: 'relative',
-                          }}>
-                            {/* Header: Título, Badge e Botões de Copiar / Colar */}
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '4px' }}>
-                              <span style={{ fontSize: '0.68rem', fontWeight: 800, color: 'var(--adm-text-muted)', textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                <ShieldCheck size={12} color="var(--adm-accent)" />
-                                <span>Quem acessa a etapa</span>
-                              </span>
-
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                {/* Botão Copiar */}
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setCopiedStageAccess({
-                                      mode: isCustomAccess ? 'custom' : 'all',
-                                      allowedIds: stage.allowedCollaboratorIds,
-                                    });
-                                    setJustCopiedStageId(stage.id);
-                                    setTimeout(() => setJustCopiedStageId(null), 1800);
-                                  }}
-                                  title="Copiar configuração de acesso desta etapa"
-                                  style={{
-                                    background: isThisCopied ? 'rgba(16, 185, 129, 0.15)' : 'var(--adm-bg-input)',
-                                    border: isThisCopied ? '1px solid #10B981' : '1px solid var(--adm-border)',
-                                    color: isThisCopied ? '#10B981' : 'var(--adm-text-muted)',
-                                    borderRadius: '5px',
-                                    padding: '2px 6px',
-                                    fontSize: '0.62rem',
-                                    fontWeight: 700,
-                                    cursor: 'pointer',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    gap: '3px',
-                                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-                                  }}
-                                >
-                                  {isThisCopied ? <Check size={10} /> : <Copy size={10} />}
-                                  <span>{isThisCopied ? 'Copiado' : 'Copiar'}</span>
-                                </button>
-
-                                {/* Botão Colar (se houver configuração copiada e não for a mesma etapa) */}
-                                {copiedStageAccess && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      if (copiedStageAccess.mode === 'all') {
-                                        setStages(prev => prev.map(s => s.id === stage.id ? { ...s, allowedCollaboratorIds: undefined } : s));
-                                      } else {
-                                        setStages(prev => prev.map(s => s.id === stage.id ? { ...s, allowedCollaboratorIds: copiedStageAccess.allowedIds || [] } : s));
-                                      }
-                                      setJustPastedStageId(stage.id);
-                                      setTimeout(() => setJustPastedStageId(null), 1800);
-                                    }}
-                                    title="Colar configuração de acesso copiada nesta etapa"
-                                    style={{
-                                      background: isThisPasted ? 'rgba(16, 185, 129, 0.2)' : 'rgba(59, 130, 246, 0.15)',
-                                      border: isThisPasted ? '1px solid #10B981' : '1px solid var(--adm-accent, #3B82F6)',
-                                      color: isThisPasted ? '#10B981' : 'var(--adm-accent, #3B82F6)',
-                                      borderRadius: '5px',
-                                      padding: '2px 6px',
-                                      fontSize: '0.62rem',
-                                      fontWeight: 800,
-                                      cursor: 'pointer',
-                                      display: 'flex',
-                                      alignItems: 'center',
-                                      gap: '3px',
-                                      transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-                                    }}
-                                  >
-                                    <ClipboardCheck size={10} />
-                                    <span>{isThisPasted ? 'Colado!' : 'Colar'}</span>
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-
-                            {/* Alternador de Modo: Todos vs Personalizado */}
-                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px' }}>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setStages(prev => prev.map(s => s.id === stage.id ? { ...s, allowedCollaboratorIds: undefined } : s));
-                                  setActiveAccessModalStageId(null);
-                                }}
-                                style={{
-                                  padding: '4px 8px',
-                                  borderRadius: '5px',
-                                  border: !isCustomAccess ? '1.5px solid #10B981' : '1px solid var(--adm-border)',
-                                  background: !isCustomAccess ? 'rgba(16, 185, 129, 0.15)' : 'var(--adm-bg-input)',
-                                  color: !isCustomAccess ? '#10B981' : 'var(--adm-text-muted)',
-                                  fontSize: '0.66rem',
-                                  fontWeight: 700,
-                                  cursor: 'pointer',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  gap: '4px',
-                                  transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
-                                }}
-                              >
-                                {!isCustomAccess && <Check size={10} />}
-                                <span>Todos</span>
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (!isCustomAccess) {
-                                    setActiveAccessModalStageId(stage.id);
-                                    setAccessSearchQuery('');
-                                  } else {
-                                    setActiveAccessModalStageId(activeAccessModalStageId === stage.id ? null : stage.id);
-                                  }
-                                }}
-                                style={{
-                                  padding: '4px 8px',
-                                  borderRadius: '5px',
-                                  border: isCustomAccess ? '1.5px solid var(--adm-accent, #3B82F6)' : '1px solid var(--adm-border)',
-                                  background: isCustomAccess ? 'rgba(59, 130, 246, 0.15)' : 'var(--adm-bg-input)',
-                                  color: isCustomAccess ? 'var(--adm-accent, #3B82F6)' : 'var(--adm-text-muted)',
-                                  fontSize: '0.66rem',
-                                  fontWeight: 700,
-                                  cursor: 'pointer',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  gap: '4px',
-                                  transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
-                                }}
-                              >
-                                {isCustomAccess && <Check size={10} />}
-                                <span>Personalizado</span>
-                              </button>
-                            </div>
-
-                            {/* Conteúdo do Modo: Todos (Acesso Geral) vs Personalizado (Avatares) */}
-                            {!isCustomAccess ? (
-                              <div style={{ fontSize: '0.64rem', color: 'var(--adm-text-muted)', lineHeight: 1.35, padding: '2px 0' }}>
-                                Acesso Geral: Toda a equipe comercial desta unidade tem acesso a esta etapa.
-                              </div>
-                            ) : (
-                              <div>
-                                <div
-                                  onClick={() => {
-                                    setActiveAccessModalStageId(activeAccessModalStageId === stage.id ? null : stage.id);
-                                    setAccessSearchQuery('');
-                                  }}
-                                  title="Clique para editar colaboradores permitidos nesta etapa"
-                                  style={{
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    cursor: 'pointer',
-                                    padding: '6px 8px',
-                                    background: 'var(--adm-bg-input)',
-                                    borderRadius: '6px',
-                                    border: '1px solid var(--adm-border)',
-                                    gap: '6px',
-                                  }}
-                                >
-                                  {allowedCollabs.length === 0 ? (
-                                    <span style={{ fontSize: '0.66rem', color: '#EF4444', fontStyle: 'italic' }}>
-                                      Nenhum colaborador selecionado. Clique para escolher.
-                                    </span>
-                                  ) : (
-                                    <div style={{ display: 'flex', alignItems: 'center' }}>
-                                      {/* Mostra até 5 avatares circulares sobrepostos, igual à imagem enviada pelo usuário */}
-                                      {allowedCollabs.slice(0, 5).map((collab, i) => (
-                                        <div
-                                          key={collab.id}
-                                          title={`${collab.name} (${getCollabRoleTitle(collab)})`}
-                                          style={{
-                                            marginLeft: i === 0 ? 0 : -6,
-                                            border: '2px solid var(--adm-bg-card)',
-                                            borderRadius: '50%',
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            justifyContent: 'center',
-                                            zIndex: 5 - i,
-                                          }}
-                                        >
-                                          <SafeAvatar name={collab.name} src={collab.avatarUrl} size={24} />
-                                        </div>
-                                      ))}
-
-                                      {/* Círculo +N quando tiver mais de 5 pessoas, igual à imagem (+12) */}
-                                      {allowedCollabs.length > 5 && (
-                                        <div
-                                          style={{
-                                            marginLeft: -6,
-                                            width: '24px',
-                                            height: '24px',
-                                            borderRadius: '50%',
-                                            background: '#111b21',
-                                            border: '2px solid var(--adm-bg-card)',
-                                            color: '#FFFFFF',
-                                            fontSize: '0.60rem',
-                                            fontWeight: 800,
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            justifyContent: 'center',
-                                            zIndex: 0,
-                                          }}
-                                        >
-                                          +{allowedCollabs.length - 5}
-                                        </div>
-                                      )}
-                                    </div>
-                                  )}
-
-                                  <span style={{ marginLeft: 'auto', fontSize: '0.62rem', fontWeight: 700, color: 'var(--adm-accent)' }}>
-                                    {allowedCollabs.length > 0 ? `${allowedCollabs.length} selecionado(s)` : 'Selecionar'}
-                                  </span>
-                                </div>
-                              </div>
-                            )}
-
-                            {/* Dropdown / Popover Modal Contextual de Seleção de Colaboradores da Etapa */}
-                            {activeAccessModalStageId === stage.id && (
-                              <div
-                                style={{
-                                  position: 'absolute',
-                                  top: '100%',
-                                  left: 0,
-                                  right: 0,
-                                  marginTop: '6px',
-                                  background: 'var(--adm-bg-card)',
-                                  border: '1px solid var(--adm-border)',
-                                  borderRadius: '8px',
-                                  boxShadow: '0 8px 24px rgba(0,0,0,0.4)',
-                                  zIndex: 50,
-                                  padding: '10px',
-                                  display: 'flex',
-                                  flexDirection: 'column',
-                                  gap: '8px',
-                                }}
-                              >
-                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid var(--adm-border)', paddingBottom: '6px' }}>
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                    <UserCheck size={12} color="var(--adm-accent)" />
-                                    <span style={{ fontSize: '0.70rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
-                                      Colaboradores Comerciais
-                                    </span>
-                                  </div>
-                                  <button
-                                    type="button"
-                                    onClick={() => setActiveAccessModalStageId(null)}
-                                    style={{ background: 'transparent', border: 'none', color: 'var(--adm-text-muted)', cursor: 'pointer', padding: 0 }}
-                                  >
-                                    <X size={12} />
-                                  </button>
-                                </div>
-
-                                <div style={{ fontSize: '0.60rem', color: 'var(--adm-text-muted)', lineHeight: 1.3 }}>
-                                  Gerentes e Master possuem acesso automático total. Selecione abaixo os colaboradores comerciais com permissão para esta coluna.
-                                </div>
-
-                                {/* Busca rápida */}
-                                <div style={{ position: 'relative' }}>
-                                  <Search size={11} style={{ position: 'absolute', left: '6px', top: '50%', transform: 'translateY(-50%)', color: 'var(--adm-text-muted)' }} />
-                                  <input
-                                    type="text"
-                                    value={accessSearchQuery}
-                                    onChange={(e) => setAccessSearchQuery(e.target.value)}
-                                    placeholder="Buscar por nome ou cargo..."
-                                    style={{
-                                      width: '100%',
-                                      padding: '4px 6px 4px 22px',
-                                      borderRadius: '4px',
-                                      background: 'var(--adm-bg-input)',
-                                      border: '1px solid var(--adm-border)',
-                                      color: 'var(--adm-text-title)',
-                                      fontSize: '0.68rem',
-                                      outline: 'none',
-                                      boxSizing: 'border-box',
-                                    }}
-                                  />
-                                </div>
-
-                                {/* Lista de Colaboradores com Checkbox */}
-                                <div style={{ maxHeight: '180px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                                  {filteredTeam.map(c => {
-                                    const isAllowed = (stage.allowedCollaboratorIds || []).includes(c.id);
-                                    return (
-                                      <div
-                                        key={c.id}
-                                        onClick={() => {
-                                          const currentAllowed = stage.allowedCollaboratorIds || [];
-                                          let nextAllowed: string[];
-                                          if (currentAllowed.includes(c.id)) {
-                                            nextAllowed = currentAllowed.filter(id => id !== c.id);
-                                          } else {
-                                            nextAllowed = [...currentAllowed, c.id];
-                                          }
-                                          setStages(prev => prev.map(s => s.id === stage.id ? { ...s, allowedCollaboratorIds: nextAllowed.length > 0 ? nextAllowed : [] } : s));
-                                        }}
-                                        style={{
-                                          display: 'flex',
-                                          alignItems: 'center',
-                                          gap: '8px',
-                                          padding: '5px 8px',
-                                          borderRadius: '6px',
-                                          background: isAllowed ? 'rgba(59, 130, 246, 0.12)' : 'transparent',
-                                          border: isAllowed ? '1px solid rgba(59, 130, 246, 0.3)' : '1px solid transparent',
-                                          cursor: 'pointer',
-                                          transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
-                                        }}
-                                        onMouseEnter={(e) => {
-                                          if (!isAllowed) e.currentTarget.style.background = 'var(--adm-bg-input)';
-                                        }}
-                                        onMouseLeave={(e) => {
-                                          if (!isAllowed) e.currentTarget.style.background = 'transparent';
-                                        }}
-                                      >
-                                        <div
-                                          style={{
-                                            width: '16px',
-                                            height: '16px',
-                                            borderRadius: '4px',
-                                            border: isAllowed ? '1.5px solid var(--adm-accent, #3B82F6)' : '1px solid var(--adm-border)',
-                                            background: isAllowed ? 'var(--adm-accent, #3B82F6)' : 'transparent',
-                                            color: '#FFFFFF',
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            justifyContent: 'center',
-                                            flexShrink: 0,
-                                          }}
-                                        >
-                                          {isAllowed && <Check size={11} strokeWidth={3} />}
-                                        </div>
-
-                                        <SafeAvatar name={c.name} src={c.avatarUrl} size={22} />
-
-                                        <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
-                                          <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--adm-text-title)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                            {c.name}
-                                          </span>
-                                          <span style={{ fontSize: '0.60rem', color: 'var(--adm-text-muted)' }}>
-                                            {getCollabRoleTitle(c)}
-                                          </span>
-                                        </div>
-                                      </div>
-                                    );
-                                  })}
-
-                                  {filteredTeam.length === 0 && (
-                                    <div style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)', textAlign: 'center', padding: '12px 0' }}>
-                                      Nenhum colaborador comercial encontrado.
-                                    </div>
-                                  )}
-                                </div>
-
-                                {/* Botão Concluir */}
-                                <button
-                                  type="button"
-                                  onClick={() => setActiveAccessModalStageId(null)}
-                                  style={{
-                                    background: 'var(--adm-accent, #3B82F6)',
-                                    color: '#FFFFFF',
-                                    border: 'none',
-                                    borderRadius: '6px',
-                                    padding: '6px',
-                                    fontSize: '0.70rem',
-                                    fontWeight: 800,
-                                    cursor: 'pointer',
-                                    marginTop: '2px',
-                                  }}
-                                >
-                                  Concluir Seleção
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })()}
-
-                      {/* Gatilhos / Automação da Etapa */}
+  const renderStageAutomations = (stage: FunnelStageConfig) => (
                       <div style={{
                         background: 'var(--adm-bg-card)',
                         border: '1px solid var(--adm-border)',
@@ -3148,15 +951,6 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                         flexDirection: 'column',
                         gap: '8px',
                       }}>
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                            <Zap size={12} color="#8B5CF6" />
-                            <span style={{ fontSize: '0.68rem', fontWeight: 800, color: 'var(--adm-text-muted)', textTransform: 'uppercase' }}>
-                              Automações da etapa
-                            </span>
-                          </div>
-                        </div>
-
                         {/* Lista de Gatilhos configurados */}
                         {(stage.triggers || []).map(trigger => {
                           const isSchedule = trigger.type === 'open_schedule';
@@ -3512,7 +1306,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                                   <div
                                     style={{
                                       position: 'absolute',
-                                      bottom: 'calc(100% + 4px)',
+                                      top: 'calc(100% + 4px)',
                                       left: 0,
                                       right: 0,
                                       background: 'var(--adm-bg-surface, #1E222B)',
@@ -3596,7 +1390,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                                         <Zap size={13} color="#8B5CF6" />
                                         <div style={{ display: 'flex', flexDirection: 'column' }}>
                                           <span style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>Mudar Funil</span>
-                                          <span style={{ fontSize: '0.58rem', color: 'var(--adm-text-muted)' }}>Transferir lead para outro funil</span>
+                                          <span style={{ fontSize: '0.58rem', color: 'var(--adm-text-muted)' }}>Transferir {isPostSale ? 'cliente' : 'lead'} para outro funil</span>
                                         </div>
                                       </div>
                                       {hasMoveFunnel && <span style={{ fontSize: '0.56rem', color: '#EF4444', fontWeight: 700 }}>1/1 ativo</span>}
@@ -3646,8 +1440,1902 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                           );
                         })()}
                       </div>
+  );
+
+  return (
+    <div style={{
+      width: '100%',
+      height: '100%',
+      display: 'flex',
+      flexDirection: 'column',
+      fontFamily: "'Inter', sans-serif",
+      color: 'var(--adm-text-body)',
+      background: 'var(--adm-bg-app)',
+      overflow: 'hidden',
+      position: 'relative',
+    }}>
+      {/* ── TOP HEADER BAR (KOMMO REPLICA) ── */}
+      <div style={{
+        height: '60px',
+        borderBottom: '1px solid var(--adm-border)',
+        background: 'var(--adm-bg-card)',
+        padding: '0 24px',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        flexShrink: 0,
+        zIndex: 20,
+      }}>
+        {/* Left: Funnel Icon + Funnel Title Editable Input & Switcher */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            {/* Funnel Icon Picker Trigger */}
+            <div style={{ position: 'relative' }}>
+              <button
+                type="button"
+                onClick={() => setIsFunnelIconPickerOpen(!isFunnelIconPickerOpen)}
+                title="Clique para alterar o ícone do funil"
+                style={{
+                  width: '36px',
+                  height: '36px',
+                  borderRadius: '10px',
+                  background: `${funnelBadgeColor || '#3B82F6'}18`,
+                  border: `1.5px solid ${funnelBadgeColor || '#3B82F6'}55`,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: funnelBadgeColor || '#3B82F6',
+                  cursor: 'pointer',
+                  padding: 0,
+                  boxShadow: `0 2px 10px ${funnelBadgeColor || '#3B82F6'}25`,
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
+                  flexShrink: 0,
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.transform = 'scale(1.06)';
+                  e.currentTarget.style.borderColor = funnelBadgeColor || '#3B82F6';
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.transform = 'scale(1)';
+                  e.currentTarget.style.borderColor = `${funnelBadgeColor || '#3B82F6'}55`;
+                }}
+              >
+                {renderFunnelOrStageIcon(funnelIcon, 18, funnelBadgeColor || '#3B82F6')}
+              </button>
+
+              {isFunnelIconPickerOpen && (
+                <FunnelIconPicker
+                  selectedIcon={funnelIcon}
+                  onSelectIcon={(iconId) => setFunnelIcon(iconId)}
+                  onClose={() => setIsFunnelIconPickerOpen(false)}
+                  accentColor={funnelBadgeColor || 'var(--adm-accent, #3B82F6)'}
+                  title="Ícone Principal do Funil"
+                />
+              )}
+            </div>
+
+            <input
+              type="text"
+              value={funnelName}
+              onChange={(e) => setFunnelName(e.target.value)}
+              placeholder="Nome do Funil"
+              style={{
+                background: 'transparent',
+                border: '1px solid transparent',
+                borderBottom: '1px dashed var(--adm-border)',
+                color: 'var(--adm-text-title)',
+                fontSize: '1.05rem',
+                fontWeight: 900,
+                letterSpacing: '-0.2px',
+                padding: '4px 8px',
+                borderRadius: '6px',
+                outline: 'none',
+                minWidth: '200px',
+                fontFamily: "'Plus Jakarta Sans', sans-serif",
+              }}
+              onFocus={(e) => {
+                e.currentTarget.style.borderColor = 'var(--adm-accent)';
+                e.currentTarget.style.background = 'var(--adm-bg-input)';
+              }}
+              onBlur={(e) => {
+                e.currentTarget.style.borderColor = 'transparent';
+                e.currentTarget.style.borderBottom = '1px dashed var(--adm-border)';
+                e.currentTarget.style.background = 'transparent';
+              }}
+            />
+
+            {/* Quick Color Palette Trigger */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginLeft: '6px' }}>
+              {['#3B82F6', '#10B981', '#8B5CF6', '#F59E0B', '#EC4899', '#EF4444', '#06B6D4', '#D4AF37'].map(color => (
+                <button
+                  key={color}
+                  type="button"
+                  title={`Definir cor do funil: ${color}`}
+                  onClick={() => setFunnelBadgeColor(color)}
+                  style={{
+                    width: '16px',
+                    height: '16px',
+                    borderRadius: '50%',
+                    background: color,
+                    border: funnelBadgeColor === color ? '2px solid #FFFFFF' : '1px solid rgba(255,255,255,0.2)',
+                    boxShadow: funnelBadgeColor === color ? `0 0 6px ${color}` : 'none',
+                    cursor: 'pointer',
+                    padding: 0,
+                    transition: 'transform 0.12s ease',
+                  }}
+                  onMouseEnter={(e) => e.currentTarget.style.transform = 'scale(1.2)'}
+                  onMouseLeave={(e) => e.currentTarget.style.transform = 'scale(1)'}
+                />
+              ))}
+            </div>
+          </div>
+
+            <button
+              type="button"
+              onClick={handleDuplicate}
+              style={{
+                background: 'var(--adm-bg-input)',
+                border: '1px solid var(--adm-border)',
+                color: 'var(--adm-text-muted)',
+                borderRadius: '8px',
+                padding: '6px 12px',
+                fontSize: '0.74rem',
+                fontWeight: 600,
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                cursor: 'pointer',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.color = 'var(--adm-text-title)';
+                e.currentTarget.style.borderColor = 'var(--adm-accent)';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.color = 'var(--adm-text-muted)';
+                e.currentTarget.style.borderColor = 'var(--adm-border)';
+              }}
+            >
+              <Copy size={13} />
+              <span>Duplicar Funil</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsDeleteModalOpen(true)}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: 'var(--adm-text-muted)',
+                opacity: 0.55,
+                fontSize: '0.74rem',
+                fontWeight: 500,
+                cursor: 'pointer',
+                padding: '6px 8px',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.opacity = '1';
+                e.currentTarget.style.color = '#EF4444';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.opacity = '0.55';
+                e.currentTarget.style.color = 'var(--adm-text-muted)';
+              }}
+            >
+              Excluir funil
+            </button>
+          </div>
+
+        {/* Right: Voltar (Descartar) & Salvar Buttons */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+          <button
+            type="button"
+            onClick={onClose}
+            style={{
+              background: 'transparent',
+              border: 'none',
+              color: 'var(--adm-text-muted)',
+              fontSize: '0.82rem',
+              fontWeight: 600,
+              cursor: 'pointer',
+              padding: '6px 12px',
+              transition: 'color 0.15s ease',
+            }}
+            onMouseEnter={(e) => e.currentTarget.style.color = 'var(--adm-text-title)'}
+            onMouseLeave={(e) => e.currentTarget.style.color = 'var(--adm-text-muted)'}
+          >
+            Voltar
+          </button>
+
+          <button
+            type="button"
+            onClick={handleSave}
+            disabled={isSavingFunnel}
+            style={{
+              background: saveSuccessMessage 
+                ? '#10B981' 
+                : isSavingFunnel 
+                  ? 'var(--adm-text-muted)' 
+                  : 'var(--adm-accent, #3B82F6)',
+              color: '#FFFFFF',
+              border: 'none',
+              borderRadius: '8px',
+              padding: '8px 22px',
+              fontSize: '0.84rem',
+              fontWeight: 800,
+              cursor: isSavingFunnel ? 'not-allowed' : 'pointer',
+              boxShadow: saveSuccessMessage ? '0 2px 10px rgba(16, 185, 129, 0.4)' : '0 2px 10px rgba(59, 130, 246, 0.35)',
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+            }}
+          >
+            {isSavingFunnel && <Loader2 size={14} className="animate-spin" />}
+            {saveSuccessMessage ? (
+              <>
+                <Check size={14} />
+                <span>Salvo!</span>
+              </>
+            ) : isSavingFunnel ? (
+              <span>Salvando...</span>
+            ) : (
+              <span>Salvar</span>
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* ── BODY: LEFT CONFIG PANEL + RIGHT PIPELINE GRID ── */}
+      <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
+        
+        {/* ── PAINEL ESQUERDO: seções recolhíveis ── */}
+        <div style={{
+          width: openSection ? '460px' : '300px',
+          transition: 'width .18s ease',
+          borderRight: '1px solid var(--adm-border)',
+          background: 'var(--adm-bg-card)',
+          overflowY: 'auto',
+          padding: '14px 12px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '8px',
+          flexShrink: 0,
+        }}>
+          
+          <SettingsSection
+            title="Unidades do funil"
+            icon={<Building2 size={16} />}
+            summary={sharedVenueIds.length === 0 ? 'Nenhuma: só o Master vê' : venues.filter(v => sharedVenueIds.includes(v.id)).map(v => v.name).join(', ')}
+            open={openSection === 'units'}
+            onToggle={() => toggleSection('units')}
+          >
+            {/* Seletor Manual de Unidades */}
+            <div style={{
+              background: 'var(--adm-bg-input)',
+              border: '1px solid var(--adm-border)',
+              borderRadius: '10px',
+              padding: '12px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '8px',
+              marginBottom: '4px',
+            }}>
+              <span style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)', lineHeight: '1.3' }}>
+                Selecione manualmente quais unidades físicas operam com este funil. Caso nenhuma unidade seja selecionada, o funil ficará visível exclusivamente para usuários Master.
+              </span>
+
+              {/* Botão Sem Unidade Específica (Apenas Master) */}
+              <button
+                type="button"
+                onClick={() => {
+                  setSharedVenueIds([]);
+                  setFunnelVenueId('all');
+                }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: '7px 10px',
+                  borderRadius: '7px',
+                  background: sharedVenueIds.length === 0 ? 'var(--adm-accent-bg, rgba(99, 102, 241, 0.15))' : 'var(--adm-bg-card)',
+                  border: `1px solid ${sharedVenueIds.length === 0 ? 'var(--adm-accent, #6366F1)' : 'var(--adm-border)'}`,
+                  color: sharedVenueIds.length === 0 ? 'var(--adm-accent, #6366F1)' : 'var(--adm-text-title)',
+                  fontSize: '0.72rem',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
+                  <Building2 size={12} />
+                  <span>Sem Unidade Específica (Exclusivo para Master)</span>
+                </div>
+                {sharedVenueIds.length === 0 && <Check size={12} />}
+              </button>
+
+              {/* Lista Selecionável de Unidades Físicas */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                {venues.filter(v => v.active !== false).map(v => {
+                  const isSelected = sharedVenueIds.includes(v.id);
+                  return (
+                    <button
+                      key={v.id}
+                      type="button"
+                      onClick={() => {
+                        setSharedVenueIds(prev => {
+                          let updated: string[];
+                          if (prev.includes(v.id)) {
+                            updated = prev.filter(id => id !== v.id);
+                          } else {
+                            updated = [...prev, v.id];
+                          }
+                          if (updated.length > 0) {
+                            setFunnelVenueId(updated[0]);
+                          } else {
+                            setFunnelVenueId('all');
+                          }
+                          return updated;
+                        });
+                      }}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        padding: '6px 10px',
+                        borderRadius: '7px',
+                        background: isSelected ? 'var(--adm-accent-bg, rgba(99, 102, 241, 0.15))' : 'var(--adm-bg-card)',
+                        border: `1px solid ${isSelected ? 'var(--adm-accent, #6366F1)' : 'var(--adm-border)'}`,
+                        color: isSelected ? 'var(--adm-accent, #6366F1)' : 'var(--adm-text-title)',
+                        fontSize: '0.72rem',
+                        fontWeight: isSelected ? 800 : 500,
+                        cursor: 'pointer',
+                        textAlign: 'left',
+                        transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0 }}>
+                        <Building2 size={12} color={isSelected ? 'var(--adm-accent)' : 'var(--adm-text-muted)'} style={{ flexShrink: 0 }} />
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {v.name}
+                        </span>
+                      </div>
+                      {isSelected && <Check size={12} color="var(--adm-accent)" style={{ flexShrink: 0 }} />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </SettingsSection>
+
+          <SettingsSection
+            title="Equipe do funil"
+            icon={<Users size={16} />}
+            summary={new Set([...teamMemberIds, ...funnelCloserIds]).size === 0 ? `Equipe comercial da unidade${funnelAgents.length ? ` · ${funnelAgents.length} agente(s) de IA` : ''}` : `${new Set([...teamMemberIds, ...funnelCloserIds]).size} pessoa(s) · ${teamMemberIds.length} SDR · ${funnelCloserIds.length} especialista(s)${funnelAgents.length ? ` · ${funnelAgents.length} agente(s) de IA` : ''}`}
+            open={openSection === 'team'}
+            onToggle={() => toggleSection('team')}
+          >
+            {/* 6. EQUIPE ATUANTE NESTE FUNIL (SDRs & Closers Autorizados) */}
+            <div style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '10px',
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                <div>
+                  <div style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)', marginTop: '2px' }}>
+                    Define quem atua nas vendas deste funil e com qual papel (SDR, Especialista ou ambos). Se vazio, usa a equipe comercial da unidade.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => { setIsAddingTeamMember(v => !v); setTeamMemberSearch(''); }}
+                  style={{
+                    flexShrink: 0,
+                    padding: '5px 10px',
+                    borderRadius: '7px',
+                    border: '1px solid var(--adm-accent)',
+                    background: isAddingTeamMember ? 'var(--adm-accent)' : 'var(--adm-accent-bg)',
+                    color: isAddingTeamMember ? '#FFFFFF' : 'var(--adm-accent)',
+                    fontSize: '0.68rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {isAddingTeamMember ? 'Concluir' : 'Adicionar colaborador'}
+                </button>
+              </div>
+
+              {isAddingTeamMember && (
+              <input
+                type="text"
+                placeholder="Buscar colaborador por nome..."
+                value={teamMemberSearch}
+                onChange={(e) => setTeamMemberSearch(e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '6px 10px',
+                  borderRadius: '7px',
+                  background: 'var(--adm-bg-input)',
+                  border: '1px solid var(--adm-border)',
+                  color: 'var(--adm-text-title)',
+                  fontSize: '0.72rem',
+                  outline: 'none',
+                  boxSizing: 'border-box',
+                }}
+              />
+              )}
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                {!isAddingTeamMember && teamMemberIds.length === 0 && funnelCloserIds.length === 0 && (
+                  <span style={{ fontSize: '0.68rem', color: 'var(--adm-text-muted)' }}>
+                    Nenhum colaborador definido. Use "Adicionar colaborador" para escolher SDRs e especialistas deste funil.
+                  </span>
+                )}
+                {funnelCollaborators
+                  .filter(c => !(c as any).isDev && c.role !== 'financeiro' && c.department !== 'financeiro')
+                  .filter(c => isAddingTeamMember || teamMemberIds.includes(c.id) || funnelCloserIds.includes(c.id))
+                  .filter(c => !isAddingTeamMember || !teamMemberSearch.trim() || c.name.toLowerCase().includes(teamMemberSearch.toLowerCase()))
+                  .map(c => {
+                    const isSdr = teamMemberIds.includes(c.id);
+                    const isCloser = funnelCloserIds.includes(c.id);
+                    const jobTitle = getCollabRoleTitle(c);
+                    return (
+                      <div
+                        key={c.id}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '8px',
+                          padding: '6px 8px',
+                          borderRadius: '8px',
+                          background: (isSdr || isCloser) ? 'rgba(59, 130, 246, 0.08)' : 'var(--adm-bg-input)',
+                          border: `1px solid ${(isSdr || isCloser) ? 'rgba(59, 130, 246, 0.35)' : 'var(--adm-border)'}`,
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0, flex: 1 }}>
+                          <SafeAvatar name={c.name} src={c.avatarUrl} size={22} />
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--adm-text-title)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                              {c.name}
+                            </div>
+                            {jobTitle && (
+                              <div style={{ fontSize: '0.60rem', color: 'var(--adm-text-muted)' }}>
+                                {jobTitle}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
+                          <button
+                            type="button"
+                            onClick={() => setTeamMemberIds(prev => prev.includes(c.id) ? prev.filter(id => id !== c.id) : [...prev, c.id])}
+                            style={{
+                              padding: '3px 7px',
+                              borderRadius: '5px',
+                              border: `1px solid ${isSdr ? '#3B82F6' : 'var(--adm-border)'}`,
+                              background: isSdr ? '#3B82F6' : 'transparent',
+                              color: isSdr ? '#FFFFFF' : 'var(--adm-text-muted)',
+                              fontSize: '0.62rem',
+                              fontWeight: 800,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            SDR
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setFunnelCloserIds(prev => prev.includes(c.id) ? prev.filter(id => id !== c.id) : [...prev, c.id])}
+                            style={{
+                              padding: '3px 7px',
+                              borderRadius: '5px',
+                              border: `1px solid ${isCloser ? '#8B5CF6' : 'var(--adm-border)'}`,
+                              background: isCloser ? '#8B5CF6' : 'transparent',
+                              color: isCloser ? '#FFFFFF' : 'var(--adm-text-muted)',
+                              fontSize: '0.62rem',
+                              fontWeight: 800,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            Especialista
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                {funnelAgents.map(a => (
+                  <div key={a.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', padding: '6px 8px', borderRadius: '8px', background: 'rgba(139, 92, 246, 0.06)', border: '1px solid rgba(139, 92, 246, 0.3)' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0, flex: 1 }}>
+                      <SafeAvatar name={a.name} src={a.avatarUrl} size={22} />
+                      <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--adm-text-title)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{a.name}</span>
                     </div>
+                    <AiAgentTag />
+                  </div>
+                ))}
+              </div>
+            </div>
+          </SettingsSection>
+
+          <SettingsSection
+            title="Atendimento por unidade"
+            icon={<Sliders size={16} />}
+            summary={(() => { const list = venues.filter(v => v.active !== false && (sharedVenueIds.length === 0 || sharedVenueIds.includes(v.id))); const wheel = list.filter(v => venueDistributionConfig[v.id]?.distributionMode === 'round_robin').length; return `${list.length} unidade(s) · ${wheel} em rodízio`; })()}
+            open={openSection === 'service'}
+            onToggle={() => toggleSection('service')}
+          >
+              {(() => {
+                // Unidades alvo configuráveis (sem depender de leads ou etapa de entrada)
+                const targetVenues = sharedVenueIds.length > 0
+                  ? venues.filter(v => v.active !== false && sharedVenueIds.includes(v.id))
+                  : venues.filter(v => v.active !== false);
+
+                const unlinkedVenues = venues.filter(v => v.active !== false && !targetVenues.some(tv => tv.id === v.id));
+
+                const handleToggleVenueDisabled = async (venueId: string) => {
+                  const isCurrentlyDisabled = disabledVenueIds.includes(venueId);
+                  if (!isCurrentlyDisabled) {
+                    setDisabledVenueIds(prev => [...new Set([...prev, venueId])]);
+
+                    const venueWhatsappIds = (sources || [])
+                      .filter(s => s.venueId === venueId)
+                      .map(s => s.id);
+                    setEnabledWhatsAppSourceIds(prev => prev.filter(id => !venueWhatsappIds.includes(id)));
+
+                    setPriorityWhatsappPerVenue(prev => {
+                      const copy = { ...prev };
+                      delete copy[venueId];
+                      return copy;
+                    });
+
+                    const sourcesToUnlink = (sources || []).filter(
+                      s => s.venueId === venueId && (s.funnelId === activeFunnel?.id || s.funnelId === activeFunnel?.name)
+                    );
+                    for (const src of sourcesToUnlink) {
+                      updateSource(src.id, { funnelId: '' });
+                    }
+                  } else {
+                    setDisabledVenueIds(prev => prev.filter(id => id !== venueId));
+                  }
+                };
+
+                if (targetVenues.length === 0) {
+                  return (
+                    <div style={{
+                      background: 'rgba(255, 255, 255, 0.02)',
+                      border: '1px dashed var(--adm-border)',
+                      borderRadius: '10px',
+                      padding: '12px',
+                      textAlign: 'center',
+                      fontSize: '0.72rem',
+                      color: 'var(--adm-text-muted)',
+                    }}>
+                      Nenhuma casa relacionada a este funil.
+                      {unlinkedVenues.length > 0 && (
+                        <div style={{ marginTop: '8px' }}>
+                          <Select
+                            value=""
+                            onChange={(e) => {
+                              if (e.target.value) setSharedVenueIds(prev => [...prev, e.target.value]);
+                            }}
+                            style={{
+                              padding: '5px 8px',
+                              borderRadius: '6px',
+                              background: 'var(--adm-bg-card)',
+                              border: '1px solid var(--adm-border)',
+                              color: 'var(--adm-accent)',
+                              fontSize: '0.70rem',
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <option value="">+ Relacionar Casa a este Funil...</option>
+                            {unlinkedVenues.map(v => (
+                              <option key={v.id} value={v.id}>{v.name}</option>
+                            ))}
+                          </Select>
+                        </div>
+                      )}
+                    </div>
+                  );
+                }
+
+                return (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    {targetVenues.map(venue => {
+                      const isDisabled = disabledVenueIds.includes(venue.id);
+                      const venueFunnelSources = (sources || []).filter(
+                        s => s.venueId === venue.id && (s.funnelId === activeFunnel.id || enabledWhatsAppSourceIds.includes(s.id))
+                      );
+                      const venueWhatsappSources = (sources || []).filter(
+                        s => s.venueId === venue.id && s.type === 'whatsapp_api' && Boolean(activeFunnel?.id) && canSourceServeFunnel(s, activeFunnel!.id)
+                      );
+                      const venueLeadsCount = (leads || []).filter(
+                        l => (l.funnelId === activeFunnel.id || l.funnelId === activeFunnel.name) && l.venueId === venue.id
+                      ).length;
+
+                      const venueConfig = venueDistributionConfig[venue.id] || {};
+                      const venueDistMode = venueConfig.distributionMode || 'manual';
+                      const venueSdrIds = venueConfig.assignedSdrIds || [];
+
+                      return (
+                        <div
+                          key={venue.id}
+                          style={{
+                            background: 'var(--adm-bg-input)',
+                            border: isDisabled ? '1px dashed rgba(239, 68, 68, 0.4)' : '1px solid var(--adm-border)',
+                            borderRadius: '10px',
+                            padding: '12px',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '10px',
+                                                        transition: 'background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease, transform 0.2s ease',
+                          }}
+                        >
+                          <button
+                            type="button"
+                            aria-expanded={openVenueId === venue.id}
+                            onClick={() => { setOpenVenueId(openVenueId === venue.id ? null : venue.id); setOpenVenueBlock(null); }}
+                            style={{ display: 'flex', alignItems: 'center', gap: '8px', width: '100%', background: 'transparent', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left' }}
+                          >
+                            <Building2 size={14} color={isDisabled ? '#EF4444' : 'var(--adm-accent)'} />
+                            <span style={{ display: 'flex', flexDirection: 'column', gap: '2px', flex: 1, minWidth: 0 }}>
+                              <span style={{ fontSize: '0.80rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{venue.name}</span>
+                              <span style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)' }}>
+                                {isDisabled ? 'Desativada neste funil' : `${venueLeadsCount} ${venueLeadsCount === 1 ? 'lead ativo' : 'leads ativos'} · ${venueDistMode === 'round_robin' ? 'Rodízio' : 'Manual'}`}
+                              </span>
+                            </span>
+                            {!isDisabled && venueWhatsappSources.some(src => !isSourceOnline(src)) && (
+                              <span style={{ fontSize: '0.62rem', fontWeight: 800, color: '#EF4444', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                                <AlertTriangle size={11} /> WhatsApp offline
+                              </span>
+                            )}
+                            <ChevronDown size={14} style={{ color: 'var(--adm-text-muted)', transform: openVenueId === venue.id ? 'none' : 'rotate(-90deg)' }} />
+                          </button>
+
+                          {openVenueId === venue.id && (isDisabled ? (
+                            <>
+                              <div style={{
+                              background: 'rgba(239, 68, 68, 0.08)',
+                              borderRadius: '6px',
+                              padding: '8px 10px',
+                              fontSize: '0.70rem',
+                              color: 'var(--adm-text-muted)',
+                              lineHeight: '1.4',
+                            }}>
+                              <strong style={{ color: '#EF4444' }}>Unidade Desativada:</strong> Os colaboradores desta unidade não visualizam este funil no CRM, mesmo que ainda existam leads históricos.
+                            </div>
+                              <button
+                                type="button"
+                                onClick={() => handleToggleVenueDisabled(venue.id)}
+                                style={{ alignSelf: 'flex-start', padding: '5px 10px', borderRadius: '6px', fontSize: '0.68rem', fontWeight: 800, cursor: 'pointer', background: 'transparent', border: `1px solid ${isDisabled ? '#10B981' : 'rgba(239, 68, 68, 0.4)'}`, color: isDisabled ? '#10B981' : '#EF4444' }}
+                              >
+                                {isDisabled ? 'Ativar unidade neste funil' : 'Desativar unidade neste funil'}
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <SettingsSection
+                                title="Números e origens"
+                                summary={`${venueFunnelSources.length} origem(ns) · ${venueWhatsappSources.length} WhatsApp`}
+                                open={openVenueBlock === 'numbers'}
+                                onToggle={() => setOpenVenueBlock(openVenueBlock === 'numbers' ? null : 'numbers')}
+                              >
+                              {/* Origens Realmente Vinculadas a este Funil */}
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                                <span style={{ fontSize: '0.64rem', fontWeight: 700, color: 'var(--adm-text-muted)', textTransform: 'uppercase' }}>
+                                  Origens deste Funil nesta Casa ({venueFunnelSources.length})
+                                </span>
+                                {venueFunnelSources.length > 0 ? (
+                                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                                    {venueFunnelSources.map(s => (
+                                      <span
+                                        key={s.id}
+                                        style={{
+                                          fontSize: '0.62rem',
+                                          fontWeight: 600,
+                                          padding: '2px 6px',
+                                          borderRadius: '4px',
+                                          background: 'var(--adm-bg-card)',
+                                          border: '1px solid var(--adm-border)',
+                                          color: 'var(--adm-text-title)',
+                                          display: 'inline-flex',
+                                          alignItems: 'center',
+                                          gap: '3px',
+                                        }}
+                                      >
+                                        <span style={{ width: '4px', height: '4px', borderRadius: '50%', background: s.type === 'whatsapp_api' ? '#10B981' : '#3B82F6' }} />
+                                        <span>{s.name}</span>
+                                      </span>
+                                    ))}
+                                  </div>
+                                ) : (
+                                  <div style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)', fontStyle: 'italic' }}>
+                                    Nenhuma origem conectada diretamente a este funil nesta unidade.
+                                  </div>
+                                )}
+
+                                {isPostSale && (() => {
+                                  const connectedCommercialFunnels = funnels.filter(f => {
+                                    if (f.isPostSale || f.category === 'Pós-Venda' || f.category === 'pos_venda') return false;
+                                    const hasTrigger = (f.stages || []).some(stg =>
+                                      (stg.triggers || []).some((t: any) =>
+                                        (t.type === 'create_post_sale_client' || t.type === 'move_to_funnel') && t.targetFunnelId === activeFunnel.id
+                                      )
+                                    );
+                                    if (!hasTrigger) return false;
+                                    return f.venueId === venue.id || f.venueId === 'all' || (Array.isArray(f.sharedVenueIds) && f.sharedVenueIds.includes(venue.id));
+                                  });
+
+                                  if (connectedCommercialFunnels.length === 0) return null;
+
+                                  return (
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', marginTop: '6px' }}>
+                                      <span style={{ fontSize: '0.62rem', fontWeight: 700, color: '#6366F1', textTransform: 'uppercase' }}>
+                                        Funis Comerciais Conectados (Gatilho) ({connectedCommercialFunnels.length})
+                                      </span>
+                                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                                        {connectedCommercialFunnels.map(cf => (
+                                          <span
+                                            key={cf.id}
+                                            title="Funil comercial com gatilho de ganho direcionado para este pós-venda. Não atua como origem WhatsApp e não força ativação da entrada."
+                                            style={{
+                                              fontSize: '0.62rem',
+                                              fontWeight: 700,
+                                              padding: '2px 6px',
+                                              borderRadius: '4px',
+                                              background: 'rgba(99, 102, 241, 0.1)',
+                                              border: '1px solid rgba(99, 102, 241, 0.3)',
+                                              color: '#6366F1',
+                                              display: 'inline-flex',
+                                              alignItems: 'center',
+                                              gap: '4px',
+                                            }}
+                                          >
+                                            <GitMerge size={10} color="#6366F1" />
+                                            <span>{cf.name} (Gatilho)</span>
+                                          </span>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  );
+                                })()}
+                              </div>
+
+                          {/* WhatsApp da Unidade */}
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                              <span style={{ fontSize: '0.64rem', fontWeight: 700, color: 'var(--adm-text-muted)', textTransform: 'uppercase' }}>
+                                WhatsApps Vinculados ao Funil
+                              </span>
+                              <span style={{ fontSize: '0.60rem', color: 'var(--adm-text-muted)' }}>
+                                Só liga/desliga o envio. O vínculo é feito em Origens.
+                              </span>
+                            </div>
+
+                            {venueWhatsappSources.length > 0 ? (
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                                {(() => {
+                                  return venueWhatsappSources.map(src => {
+                                    const isOnline = isSourceOnline(src);
+                                    const isOrigin = src.funnelId === activeFunnel?.id; // origem = onde as mensagens entram; as demais so enviam
+                                    const isEnabled = true; // listada = atende este funil
+                                    const canSend = !sendDisabledSourceIds.includes(src.id);
+                                    const rawPhone = src.whatsappInstanceId || (src.configuration && (src.configuration.connectedPhone || src.configuration.targetPhone)) || '';
+                                    const phoneDisplay = rawPhone ? formatPhone(rawPhone) : null;
+
+                                    return (
+                                      <div
+                                        key={src.id}
+                                        style={{
+                                          background: !isOnline 
+                                            ? 'rgba(239, 68, 68, 0.08)' 
+                                            : isEnabled
+                                              ? 'rgba(59, 130, 246, 0.08)'
+                                              : 'var(--adm-bg-card)',
+                                          border: !isOnline 
+                                            ? '1.5px solid rgba(239, 68, 68, 0.4)' 
+                                            : isEnabled
+                                                ? '1px solid var(--adm-accent)'
+                                                : '1px solid var(--adm-border)',
+                                          borderRadius: '8px',
+                                          padding: '6px 8px',
+                                          display: 'flex',
+                                          alignItems: 'center',
+                                          justifyContent: 'space-between',
+                                          gap: '8px',
+                                          transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
+                                        }}
+                                      >
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: 1 }}>
+                                          <SafeAvatar name={src.name || 'WhatsApp'} src={(src as any).avatarUrl || (src.configuration && src.configuration.connectedAvatar)} size={24} />
+                                          <div style={{ minWidth: 0 }}>
+                                            <div style={{ 
+                                              fontSize: '0.70rem', 
+                                              fontWeight: 700, 
+                                              color: !isOnline ? '#EF4444' : (isEnabled ? 'var(--adm-text-title)' : 'var(--adm-text-muted)'), 
+                                              whiteSpace: 'nowrap', 
+                                              overflow: 'hidden', 
+                                              textOverflow: 'ellipsis' 
+                                            }}>
+                                              {src.name}
+                                            </div>
+                                            {phoneDisplay && (
+                                              <div style={{ fontSize: '0.62rem', color: !isOnline ? '#EF4444' : 'var(--adm-text-muted)', opacity: !isOnline ? 0.9 : 0.8 }}>
+                                                {phoneDisplay}
+                                              </div>
+                                            )}
+                                            <div style={{ fontSize: '0.60rem', color: isOrigin ? '#10B981' : '#D4AF37', fontWeight: 600 }}>
+                                              {isOrigin ? 'Origem deste funil (recebe e envia)' : 'Compartilhado (envia neste funil)'}
+                                            </div>
+                                          </div>
+                                        </div>
+
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                                          {!isOnline && (
+                                            <span style={{ fontSize: '0.55rem', fontWeight: 800, padding: '2px 6px', borderRadius: '4px', background: 'rgba(239, 68, 68, 0.25)', color: '#EF4444', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                                              <span style={{ width: '4px', height: '4px', borderRadius: '50%', backgroundColor: '#EF4444' }} /> Offline
+                                            </span>
+                                          )}
+                                          {isEnabled ? (
+                                            <label
+                                              title="Desmarque para este número não responder clientes neste funil (as mensagens que ele recebe continuam entrando)"
+                                              style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', cursor: 'pointer', fontSize: '0.58rem', fontWeight: 700, color: canSend ? '#10B981' : '#F59E0B' }}
+                                            >
+                                              <Checkbox
+                                                size={13}
+                                                checked={canSend}
+                                                onChange={(e) => setSendDisabledSourceIds(prev => (e.target.checked ? prev.filter(id => id !== src.id) : [...new Set([...prev, src.id])]))}
+                                              />
+                                              {canSend ? 'Envia mensagens' : 'Só recebe'}
+                                            </label>
+                                          ) : (
+                                            <span style={{ fontSize: '0.55rem', fontWeight: 600, color: 'var(--adm-text-muted)', opacity: 0.6 }}>
+                                              Inativo
+                                            </span>
+                                          )}
+                                        </div>
+                                      </div>
+                                    );
+                                  });
+                                })()}
+                              </div>
+                            ) : (
+                              <div style={{ fontSize: '0.65rem', color: 'var(--adm-text-muted)' }}>
+                                Nenhum WhatsApp atende este funil nesta unidade. Em Origens, escolha este funil como origem ou como funil de envio.
+                              </div>
+                            )}
+                          </div>
+                              <button
+                                type="button"
+                                onClick={() => handleToggleVenueDisabled(venue.id)}
+                                style={{ alignSelf: 'flex-start', padding: '5px 10px', borderRadius: '6px', fontSize: '0.68rem', fontWeight: 800, cursor: 'pointer', background: 'transparent', border: `1px solid ${isDisabled ? '#10B981' : 'rgba(239, 68, 68, 0.4)'}`, color: isDisabled ? '#10B981' : '#EF4444' }}
+                              >
+                                {isDisabled ? 'Ativar unidade neste funil' : 'Desativar unidade neste funil'}
+                              </button>
+                              </SettingsSection>
+
+                              <SettingsSection
+                                title="Quem recebe os leads"
+                                summary={venueDistMode === 'round_robin' ? `Rodízio com ${(venueConfig.queue ?? venueSdrIds).length} posição(ões)` : 'Manual: qualquer SDR puxa'}
+                                open={openVenueBlock === 'distribution'}
+                                onToggle={() => setOpenVenueBlock(openVenueBlock === 'distribution' ? null : 'distribution')}
+                              >
+                          {/* Distribuição: Manual vs Rodízio */}
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setVenueDistributionConfig(prev => ({
+                                    ...prev,
+                                    [venue.id]: {
+                                      ...(prev[venue.id] || {}),
+                                      distributionMode: 'manual',
+                                    },
+                                  }));
+                                }}
+                                style={{
+                                  padding: '6px 10px',
+                                  borderRadius: '6px',
+                                  border: venueDistMode === 'manual' ? '1.5px solid var(--adm-accent)' : '1px solid var(--adm-border)',
+                                  background: venueDistMode === 'manual' ? 'rgba(59, 130, 246, 0.15)' : 'var(--adm-bg-card)',
+                                  color: venueDistMode === 'manual' ? 'var(--adm-accent)' : 'var(--adm-text-muted)',
+                                  fontSize: '0.72rem',
+                                  fontWeight: 700,
+                                  cursor: 'pointer',
+                                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
+                                }}
+                              >
+                                Manual
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setVenueDistributionConfig(prev => ({
+                                    ...prev,
+                                    [venue.id]: {
+                                      ...(prev[venue.id] || {}),
+                                      distributionMode: 'round_robin',
+                                    },
+                                  }));
+                                }}
+                                style={{
+                                  padding: '6px 10px',
+                                  borderRadius: '6px',
+                                  border: venueDistMode === 'round_robin' ? '1.5px solid #10B981' : '1px solid var(--adm-border)',
+                                  background: venueDistMode === 'round_robin' ? 'rgba(16, 185, 129, 0.15)' : 'var(--adm-bg-card)',
+                                  color: venueDistMode === 'round_robin' ? '#10B981' : 'var(--adm-text-muted)',
+                                  fontSize: '0.72rem',
+                                  fontWeight: 700,
+                                  cursor: 'pointer',
+                                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
+                                }}
+                              >
+                                Rodízio
+                              </button>
+                            </div>
+
+                            {/* Letras miúdas explicativas */}
+                            <div style={{ fontSize: '0.62rem', color: 'var(--adm-text-muted)', lineHeight: 1.35, padding: '2px 2px' }}>
+                              {venueDistMode === 'manual' 
+                                ? 'No modo manual, os novos leads entram na Caixa de Entrada e qualquer SDR disponível pode puxar para atendimento.'
+                                : 'No modo rodízio, cada lead novo vai para a próxima posição da fila, que pode ter colaboradores e agentes de IA.'}
+                            </div>
+
+                            {venueDistMode === 'round_robin' && (() => {
+                              const humans = collaborators.filter(c => {
+                                if (c.active === false) return false;
+                                const inVenue = c.venueId === venue.id || (Array.isArray(c.venueIds) && c.venueIds.includes(venue.id)) || c.venueId === 'all';
+                                if (!inVenue) return false;
+                                return c.sectors?.includes('comercial') || c.primarySector === 'comercial' || c.department === 'comercial' ||
+                                  ['crm', 'sdr', 'closer', 'comercial'].includes(c.role || '') || c.role === 'admin' || c.role === 'master';
+                              }).map(c => ({ id: c.id, name: c.name, avatarUrl: c.avatarUrl }));
+                              const agents = funnelAgents.filter(a => !a.venueId || a.venueId === venue.id);
+                              const queue = venueConfig.queue ?? venueSdrIds;
+                              const owners = venueConfig.aiOwnerIds ?? [];
+                              const patch = (changes: { queue?: string[]; assignedSdrIds?: string[]; aiOwnerIds?: string[] }) =>
+                                setVenueDistributionConfig(prev => ({ ...prev, [venue.id]: { ...(prev[venue.id] || {}), ...changes } }));
+                              return (
+                                <>
+                                  <OrderedPeopleList
+                                    title="Ordem de distribuição (quem atende)"
+                                    help="Cada lead novo vai para a próxima posição. Colaborador atende e já fica responsável."
+                                    ids={queue}
+                                    humans={humans}
+                                    agents={agents}
+                                    emptyText="Ninguém na fila. Clique em Adicionar."
+                                    onChange={next => patch({ queue: next, assignedSdrIds: next.filter(id => !funnelAgents.some(a => a.id === id)) })}
+                                  />
+                                  {queue.some(id => funnelAgents.some(a => a.id === id)) && (
+                                    <AiOwnerPicker
+                                      // SDRs marcadas na Equipe do funil; sem equipe definida, o comercial da unidade
+                                      people={humans.filter(h => teamMemberIds.length === 0 || teamMemberIds.includes(h.id) || owners.includes(h.id))}
+                                      ids={owners}
+                                      onChange={next => patch({ aiOwnerIds: next })}
+                                    />
+                                  )}
+                                  <DistributionPreview queue={queue} ownerIds={owners} humans={humans} agents={agents} />
+                                </>
+                              );
+                            })()}
+                          </div>
+                              </SettingsSection>
+
+                              {scopedMasterId && activeFunnel?.id && (
+                                <SettingsSection
+                                  title="Números dos atendentes e relatório"
+                                  summary="Número de cada um, leads movidos e comparativo"
+                                  badge={<span style={{ fontSize: '0.6rem', fontWeight: 800, color: '#10B981' }}>salva na hora</span>}
+                                  open={openVenueBlock === 'agents'}
+                                  onToggle={() => setOpenVenueBlock(openVenueBlock === 'agents' ? null : 'agents')}
+                                >
+                                  <FunnelAttendancePanel
+                                    masterId={scopedMasterId}
+                                    funnelId={activeFunnel.id}
+                                    venueId={venue.id}
+                                    sources={venueWhatsappSources}
+                                    teamIds={[...teamMemberIds, ...funnelCloserIds, ...assignedSdrIds, ...venueSdrIds]}
+                                  />
+                                </SettingsSection>
+                              )}
+                            </>
+                          ))}
+                    </div>
+                      );
+                    })}
+
+                    {unlinkedVenues.length > 0 && (
+                      <div style={{ marginTop: '4px' }}>
+                        <Select
+                          value=""
+                          onChange={(e) => {
+                            if (e.target.value) setSharedVenueIds(prev => [...prev, e.target.value]);
+                          }}
+                          style={{
+                            width: '100%',
+                            padding: '7px 10px',
+                            borderRadius: '8px',
+                            background: 'transparent',
+                            border: '1px dashed var(--adm-border)',
+                            color: 'var(--adm-accent)',
+                            fontSize: '0.70rem',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <option value="" style={{ background: 'var(--adm-bg-card)', color: 'var(--adm-text-title)' }}>
+                            + Relacionar Outra Casa a este Funil...
+                          </option>
+                          {unlinkedVenues.map(v => (
+                            <option key={v.id} value={v.id} style={{ background: 'var(--adm-bg-card)', color: 'var(--adm-text-title)' }}>
+                              {v.name}
+                            </option>
+                          ))}
+                        </Select>
+                      </div>
                     )}
+                  </div>
+                );
+              })()}
+          </SettingsSection>
+
+          <SettingsSection
+            title="Entrada, ganho e duplicados"
+            icon={<GitMerge size={16} />}
+            summary={`Entrada ${isEntryStageActive ? 'ligada' : 'desligada'} · Ganho ${isWonStageEnabled ? 'ligado' : 'desligado'} · Duplicados ${detectDuplicates ? 'ligado' : 'desligado'}`}
+            open={openSection === 'entry'}
+            onToggle={() => toggleSection('entry')}
+          >
+            {/* Etapa de leads / clientes de entrada Toggle */}
+            <div style={{ background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)', borderRadius: '10px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>
+                  {isPostSale ? 'Etapa de Entrada do Cliente' : 'Etapa de leads de entrada'}
+                </span>
+                <Switch size="sm" checked={isEntryStageActive} onChange={(e) => handleToggleEntryStage(e.target.checked)} />
+              </div>
+              <p style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)', margin: 0, lineHeight: 1.4 }}>
+                {isPostSale 
+                  ? 'No Pós-Venda, o funil inicia com a Caixa de Entrada desativada por padrão. Ao vincular uma origem de WhatsApp, ela é ativada automaticamente. Se desativada, mensagens de números desconhecidos são ignoradas para proteção do pós-venda.'
+                  : 'A Caixa de Entrada deixa o fluxo mais organizado. Ao desativá-la, novos leads entrarão diretamente na 1ª etapa disponível deste funil comercial.'}
+              </p>
+              {leadsInEntryStage.length > 0 && !isEntryStageActive && (
+                <div style={{ fontSize: '0.68rem', color: '#EAB308', fontWeight: 700, marginTop: '2px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                  <AlertTriangle size={12} /> {leadsInEntryStage.length} {isPostSale ? 'clientes' : 'leads'} aguardando migração
+                </div>
+              )}
+            </div>
+
+            {/* Habilitar Etapa de Ganho no Funil */}
+            <div style={{ background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)', borderRadius: '10px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>Habilitar Etapa de Ganho</span>
+                <Switch size="sm" checked={isWonStageEnabled} onChange={(e) => setIsWonStageEnabled(e.target.checked)} />
+              </div>
+              <p style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)', margin: 0, lineHeight: 1.35 }}>
+                {isWonStageEnabled 
+                  ? 'Este funil permite conclusão de vendas (etapa Ganho ativa).' 
+                  : 'Funil de Passagem / Qualificação: leads são apenas qualificados e transferidos ou dados como perda.'}
+              </p>
+            </div>
+
+            {/* Controle duplicado */}
+            <div style={{ background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)', borderRadius: '10px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>Controle duplicado</span>
+                <Switch size="sm" checked={detectDuplicates} onChange={(e) => setDetectDuplicates(e.target.checked)} />
+              </div>
+              <p style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)', margin: 0, lineHeight: 1.35 }}>
+                Identifica automaticamente leads com mesmo telefone ou e-mail.
+              </p>
+              <button 
+                type="button" 
+                onClick={() => setIsDuplicateRulesModalOpen(true)} 
+                style={{ background: 'transparent', border: 'none', color: 'var(--adm-accent, #3B82F6)', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer', textAlign: 'left', padding: '2px 0 0 0', display: 'flex', alignItems: 'center', gap: '4px' }}
+              >
+                <span>Configurar regras</span>
+                <ChevronDown size={12} style={{ transform: 'rotate(-90deg)' }} />
+              </button>
+            </div>
+          </SettingsSection>
+
+          <SettingsSection
+            title="Campos e qualificação"
+            icon={<Tag size={16} />}
+            summary={`${customFields.length + predefinedTags.length} campo(s) e tag(s)${isPostSale ? '' : ` · ${displayedQualificationQuestions.length} pergunta(s) ICP`}`}
+            open={openSection === 'fields'}
+            onToggle={() => toggleSection('fields')}
+          >
+            {/* Qualificação / ICP */}
+            {!isPostSale && (
+              <div style={{ background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)', borderRadius: '10px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>
+                    Perfil ICP por Unidade
+                  </span>
+                  <span style={{
+                    fontSize: '0.62rem',
+                    fontWeight: 800,
+                    padding: '2px 6px',
+                    borderRadius: '6px',
+                    background: displayedQualificationQuestions.length > 0 ? 'rgba(16, 185, 129, 0.15)' : 'rgba(239, 68, 68, 0.15)',
+                    color: displayedQualificationQuestions.length > 0 ? '#10B981' : '#EF4444',
+                  }}>
+                    {displayedQualificationQuestions.length > 0 ? `${displayedQualificationQuestions.length} Perguntas` : 'Desativado'}
+                  </span>
+                </div>
+                
+                <p style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)', margin: 0, lineHeight: 1.35 }}>
+                  Perguntas de qualificação e cálculo de pontuação ICP específicas por casa de festas.
+                </p>
+
+                <button 
+                  type="button" 
+                  onClick={() => setIsQualificationModalOpen(true)} 
+                  style={{ 
+                    background: 'var(--adm-accent-bg, rgba(59, 130, 246, 0.1))', 
+                    border: '1px solid var(--adm-accent, #3B82F6)', 
+                    color: 'var(--adm-accent, #3B82F6)', 
+                    fontSize: '0.74rem', 
+                    fontWeight: 700, 
+                    cursor: 'pointer', 
+                    padding: '7px 10px', 
+                    borderRadius: '8px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '6px',
+                    marginTop: '2px',
+                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease'
+                  }}
+                >
+                  <Sliders size={13} />
+                  <span>Configurar ICP do Funil</span>
+                </button>
+              </div>
+            )}
+
+            {/* Custom Data, Fields & Tags */}
+            <div style={{ background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)', borderRadius: '10px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>
+                  Campos & Tags
+                </span>
+                <span style={{
+                  fontSize: '0.62rem',
+                  fontWeight: 800,
+                  padding: '2px 6px',
+                  borderRadius: '6px',
+                  background: 'rgba(212, 175, 55, 0.15)',
+                  color: '#D4AF37',
+                }}>
+                  {customFields.length + predefinedTags.length} Itens{hiddenFieldKeys.length > 0 ? ` • ${hiddenFieldKeys.length} ocultado(s)` : ''}
+                </span>
+              </div>
+              
+              <p style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)', margin: 0, lineHeight: 1.35 }}>
+                Configure tags recomendadas e campos personalizados para este funil.
+              </p>
+
+              <button 
+                type="button" 
+                onClick={() => {
+                  setCustomDataModalView('hub');
+                  setIsCustomDataModalOpen(true);
+                }} 
+                style={{ 
+                  background: 'var(--adm-bg-card)', 
+                  border: '1px solid var(--adm-border)', 
+                  color: 'var(--adm-text-title)', 
+                  fontSize: '0.74rem', 
+                  fontWeight: 700, 
+                  cursor: 'pointer', 
+                  padding: '7px 10px', 
+                  borderRadius: '8px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                  marginTop: '2px',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease'
+                }}
+              >
+                <Tag size={13} color="var(--adm-accent)" />
+                <span>Gerenciar Campos & Tags</span>
+              </button>
+            </div>
+          </SettingsSection>
+
+        </div>
+
+        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', background: 'var(--adm-bg-app)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 12px', borderBottom: '1px solid var(--adm-border)', background: 'var(--adm-bg-card)', flexShrink: 0 }}>
+            {([['stages', 'Etapas'], ['automations', 'Automações']] as const).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setRightView(id)}
+                style={{ padding: '6px 14px', borderRadius: '8px', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 800, border: `1px solid ${rightView === id ? 'var(--adm-accent)' : 'transparent'}`, background: rightView === id ? 'var(--adm-accent-bg, rgba(59, 130, 246, 0.1))' : 'transparent', color: rightView === id ? 'var(--adm-accent)' : 'var(--adm-text-muted)' }}
+              >
+                {label}
+              </button>
+            ))}
+            <span style={{ marginLeft: '8px', fontSize: '0.68rem', color: 'var(--adm-text-muted)' }}>
+              {rightView === 'stages' ? 'Nome, ordem, orientação e acesso de cada etapa.' : `O que acontece sozinho quando um ${isPostSale ? 'cliente' : 'lead'} entra em uma etapa.`}
+            </span>
+          </div>
+          {rightView === 'automations' ? (
+            <div style={{ flex: 1, overflowY: 'auto', padding: '16px' }}>
+              <div style={{ maxWidth: '640px', display: 'flex', flexDirection: 'column', gap: '12px', paddingBottom: '200px' }}>
+                {displayedStages.map(stage => (
+                  <div key={stage.id} style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.76rem', color: 'var(--adm-text-muted)' }}>
+                      <span style={{ width: '9px', height: '9px', borderRadius: '50%', background: stage.color || '#3B82F6' }} />
+                      Quando um {isPostSale ? 'cliente' : 'lead'} entrar em <strong style={{ color: 'var(--adm-text-title)' }}>{stage.name}</strong>
+                    </div>
+                    {renderStageAutomations(stage)}
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+        <div 
+          ref={pipelineScrollRef}
+          onMouseDown={handleMouseDown}
+          onMouseMove={handleMouseMove}
+          onMouseUp={handleMouseUpOrLeave}
+          onMouseLeave={handleMouseUpOrLeave}
+          style={{
+            flex: 1,
+            overflowX: 'auto',
+            overflowY: 'auto',
+            display: 'flex',
+            flexDirection: 'column',
+            background: 'var(--adm-bg-app)',
+            cursor: isDragging ? 'grabbing' : 'default',
+            userSelect: isDragging ? 'none' : 'auto',
+          }}
+        >
+          <div style={{ display: 'flex', minWidth: `${(displayedStages.length + (insertingStageAtIndex !== null ? 1 : 0)) * 280 + 120}px`, minHeight: '100%' }}>
+            {displayedStages.map((stage, index) => {
+              const isWon = stage.isWon;
+              const isLoss = stage.isLoss;
+              const isFixed = stage.isFixed || isWon || isLoss;
+
+              return (
+                <React.Fragment key={stage.id}>
+                  {/* Column Box */}
+                  <div style={{
+                    width: '270px',
+                    borderRight: '1px solid var(--adm-border)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    background: 'var(--adm-bg-app)',
+                    flexShrink: 0,
+                    position: 'relative',
+                  }}>
+                    {/* Stage Header (Uniform Fixed Height & Single Line No-Wrap) */}
+                    <div style={{
+                      height: '84px',
+                      padding: '8px 12px',
+                      background: 'var(--adm-bg-card)',
+                      borderBottom: '1px solid var(--adm-border)',
+                      borderTop: `4px solid ${stage.color || '#3B82F6'}`,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      justifyContent: 'space-between',
+                      boxSizing: 'border-box',
+                      position: 'relative',
+                      overflow: 'visible',
+                    }}>
+                      {/* Top Row: Icon Button + Stage Name Input + Meeting Toggle + Delete */}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', width: '100%', minWidth: 0 }}>
+                        {(() => {
+                          const isEntry = stage.id === 'new_lead' || stage.id === 'entry' || (!isPostSale && stage.id === 'onboarding') || stage.name.toLowerCase().includes('entrada');
+
+                          return (
+                            <>
+                              {/* Icon Picker Trigger */}
+                              <div style={{ position: 'relative', flexShrink: 0 }}>
+                                <button
+                                  type="button"
+                                  onClick={() => setActiveIconPickerStageId(activeIconPickerStageId === stage.id ? null : stage.id)}
+                                  title="Alterar ícone da etapa"
+                                  style={{
+                                    width: '24px',
+                                    height: '24px',
+                                    borderRadius: '6px',
+                                    background: 'var(--adm-bg-input)',
+                                    border: '1px solid var(--adm-border)',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    color: stage.color || 'var(--adm-accent)',
+                                    cursor: 'pointer',
+                                    opacity: 1,
+                                    padding: 0,
+                                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
+                                  }}
+                                >
+                                  {renderStageIcon(stage.icon || (isEntry ? 'inbox' : stage.isWon ? 'dollar' : stage.isLoss ? 'x-circle' : 'layers'), 13, stage.color || 'var(--adm-accent)')}
+                                </button>
+
+                                {/* Popover Icon Picker */}
+                                {activeIconPickerStageId === stage.id && (
+                                  <FunnelIconPicker
+                                    selectedIcon={stage.icon}
+                                    onSelectIcon={(iconId) => {
+                                      setStages(prev => prev.map(s => s.id === stage.id ? { ...s, icon: iconId } : s));
+                                      setActiveIconPickerStageId(null);
+                                    }}
+                                    onClose={() => setActiveIconPickerStageId(null)}
+                                    accentColor={stage.color || 'var(--adm-accent, #3B82F6)'}
+                                    title={`Ícone da Etapa: ${stage.name}`}
+                                  />
+                                )}
+                              </div>
+
+                              {/* Stage Name Input (No Wrap, Ellipsis) */}
+                              <input
+                                type="text"
+                                value={stage.name}
+                                onChange={(e) => {
+                                  const newName = e.target.value.toUpperCase();
+                                  setStages(prev => prev.map(s => s.id === stage.id ? { ...s, name: newName } : s));
+                                }}
+                                title={stage.name}
+                                style={{
+                                  background: 'transparent',
+                                  border: 'none',
+                                  color: 'var(--adm-text-title)',
+                                  fontSize: '0.78rem',
+                                  fontWeight: 800,
+                                  textTransform: 'uppercase',
+                                  letterSpacing: '0.4px',
+                                  outline: 'none',
+                                  flex: 1,
+                                  minWidth: 0,
+                                  whiteSpace: 'nowrap',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  cursor: 'text',
+                                  opacity: 1,
+                                }}
+                              />
+                            </>
+                          );
+                        })()}
+
+                        {/* Delete Stage Button (only for custom stages) */}
+                        {!isFixed && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteStage(stage.id)}
+                            style={{
+                              background: 'transparent',
+                              border: 'none',
+                              color: 'var(--adm-text-muted)',
+                              cursor: 'pointer',
+                              padding: '2px',
+                              display: 'flex',
+                              alignItems: 'center',
+                              flexShrink: 0,
+                            }}
+                            title="Excluir etapa"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Bottom Row: Colors */}
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '4px' }}>
+                        <button
+                          type="button"
+                          onClick={(e) => setColorAnchor(colorAnchor?.id === stage.id ? null : { id: stage.id, el: e.currentTarget })}
+                          style={{ display: 'flex', alignItems: 'center', gap: '5px', background: 'transparent', border: 'none', padding: 0, cursor: 'pointer', fontSize: '0.66rem', color: 'var(--adm-text-muted)' }}
+                        >
+                          <span style={{ width: '12px', height: '12px', borderRadius: '50%', background: stage.color || '#3B82F6' }} />
+                          Cor
+                        </button>
+                        {colorAnchor?.id === stage.id && (
+                          <PopoverPanel anchorRef={{ current: colorAnchor.el }} open onClose={() => setColorAnchor(null)} width={180}>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', padding: '10px' }}>
+                              {STAGE_COLORS.map(c => (
+                                <button
+                                  key={c}
+                                  type="button"
+                                  aria-label={`Cor ${c}`}
+                                  onClick={() => { setStages(prev => prev.map(s => s.id === stage.id ? { ...s, color: c } : s)); setColorAnchor(null); }}
+                                  style={{ width: '20px', height: '20px', borderRadius: '50%', background: c, cursor: 'pointer', padding: 0, border: stage.color === c ? '2px solid var(--adm-text-title)' : 'none' }}
+                                />
+                              ))}
+                            </div>
+                          </PopoverPanel>
+                        )}
+
+                        {/* Reorder Buttons (Mover para esquerda / direita apenas etapas intermediárias customizáveis) */}
+                        {!isFixed && !stage.isWon && !stage.isLoss && stage.id !== 'new_lead' && stage.id !== 'entry' && stage.id !== 'onboarding' && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '2px' }}>
+                          <button
+                            type="button"
+                            onClick={() => handleMoveStage(stage.id, 'left')}
+                            disabled={index <= 1}
+                            title="Mover etapa para a esquerda"
+                            style={{
+                              width: '20px',
+                              height: '20px',
+                              borderRadius: '4px',
+                              background: 'var(--adm-bg-input)',
+                              border: '1px solid var(--adm-border)',
+                              color: index <= 1 ? 'var(--adm-text-muted)' : 'var(--adm-text-title)',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              cursor: index <= 1 ? 'not-allowed' : 'pointer',
+                              opacity: index <= 1 ? 0.4 : 1,
+                              padding: 0,
+                              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
+                            }}
+                          >
+                            <ChevronLeft size={11} />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleMoveStage(stage.id, 'right')}
+                            disabled={index >= displayedStages.length - 2}
+                            title="Mover etapa para a direita"
+                            style={{
+                              width: '20px',
+                              height: '20px',
+                              borderRadius: '4px',
+                              background: 'var(--adm-bg-input)',
+                              border: '1px solid var(--adm-border)',
+                              color: index >= displayedStages.length - 2 ? 'var(--adm-text-muted)' : 'var(--adm-text-title)',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              cursor: index >= displayedStages.length - 2 ? 'not-allowed' : 'pointer',
+                              opacity: index >= displayedStages.length - 2 ? 0.4 : 1,
+                              padding: 0,
+                              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
+                            }}
+                          >
+                            <ChevronRight size={11} />
+                          </button>
+                        </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div style={{ padding: '12px', display: 'flex', flexDirection: 'column', gap: '10px', flex: 1 }}>
+                      {/* Orientação: sempre visível, clique para editar */}
+                      <div style={{ background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderLeft: `3px solid ${stage.color || '#3B82F6'}`, borderRadius: '8px', padding: '10px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                        <span style={{ fontSize: '0.68rem', fontWeight: 800, color: 'var(--adm-text-muted)', textTransform: 'uppercase' }}>
+                          Orientação da etapa
+                        </span>
+                        {activeEditingHintStageId === stage.id ? (
+                          <textarea
+                            autoFocus
+                            defaultValue={stage.hints || ''}
+                            onBlur={(e) => { handleSaveHint(stage.id, e.target.value); setActiveEditingHintStageId(null); }}
+                            placeholder="O que a equipe deve fazer nesta etapa?"
+                            rows={6}
+                            style={{ width: '100%', background: 'var(--adm-bg-input)', border: '1px solid var(--adm-accent)', borderRadius: '6px', color: 'var(--adm-text-body)', fontSize: '0.76rem', padding: '6px', resize: 'vertical', outline: 'none', boxSizing: 'border-box' }}
+                          />
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setActiveEditingHintStageId(stage.id)}
+                            title="Clique para editar a orientação"
+                            style={{ background: 'transparent', border: stage.hints ? 'none' : '1px dashed var(--adm-border)', borderRadius: '6px', padding: stage.hints ? 0 : '10px', cursor: 'text', textAlign: 'left', fontSize: '0.76rem', lineHeight: 1.45, whiteSpace: 'pre-wrap', wordBreak: 'break-word', color: stage.hints ? 'var(--adm-text-body)' : 'var(--adm-accent)' }}
+                          >
+                            {stage.hints || 'Escrever orientação'}
+                          </button>
+                        )}
+                      </div>
+
+                      <SettingsSection
+                        title="Acesso e avisos"
+                        icon={<ShieldCheck size={14} />}
+                        summary={(stage.allowedCollaboratorIds?.length ?? 0) > 0 ? `${stage.allowedCollaboratorIds!.length} pessoa(s) veem` : stage.visibility === 'sdr' ? 'Só SDRs veem' : stage.visibility === 'closer' ? 'Só Especialistas veem' : 'Todos veem'}
+                        open={expandedStageIds.has(stage.id)}
+                        onToggle={() => toggleStageExpanded(stage.id)}
+                      >
+                      {/* Responsabilidade e visibilidade por papel (SDR / Closer) */}
+                                              <div style={{ display: 'grid', gridTemplateColumns: stage.isLoss ? '1fr' : '1fr 1fr', gap: '6px' }}>
+                          {([
+                            {
+                              label: 'Quem é avisado',
+                              value: stage.responsibility || 'both',
+                              options: [['both', 'SDR e Especialista do lead'], ['sdr', 'Só o SDR do lead'], ['closer', 'Só o Especialista do lead']],
+                              onChange: (v: string) => setStages(prev => prev.map(s => s.id === stage.id ? { ...s, responsibility: v as StageResponsibility } : s)),
+                            },
+                            {
+                              label: 'Quem vê',
+                              value: (stage.visibility === 'specific' || (stage.allowedCollaboratorIds?.length ?? 0) > 0) ? 'specific' : (stage.visibility || 'all'),
+                              options: [['all', 'Livre'], ['sdr', 'Só SDRs'], ['closer', 'Só Especialistas'], ['specific', 'Pessoas escolhidas']],
+                              onChange: (v: string) => { setActiveAccessModalStageId(v === 'specific' ? stage.id : null); setAccessSearchQuery(''); setStages(prev => prev.map(s => s.id === stage.id ? {
+                                ...s,
+                                visibility: v as StageVisibility,
+                                allowedCollaboratorIds: v === 'specific' ? (s.allowedCollaboratorIds || []) : undefined,
+                              } : s)); },
+                            },
+                          ] as const).filter(f => !stage.isLoss || f.label === 'Quem vê').map(f => (
+                            <label key={f.label} style={{ display: 'flex', flexDirection: 'column', gap: '3px', fontSize: '0.60rem', fontWeight: 800, color: 'var(--adm-text-muted)', textTransform: 'uppercase' }}>
+                              {f.label}
+                              <Select
+                                value={f.value}
+                                onChange={(e) => f.onChange(e.target.value)}
+                                style={{
+                                  padding: '4px 6px',
+                                  borderRadius: '6px',
+                                  background: 'var(--adm-bg-input)',
+                                  border: '1px solid var(--adm-border)',
+                                  color: 'var(--adm-text-title)',
+                                  fontSize: '0.68rem',
+                                  fontWeight: 600,
+                                  textTransform: 'none',
+                                  outline: 'none',
+                                }}
+                              >
+                                {f.options.map(([val, text]) => <option key={val} value={val}>{text}</option>)}
+                              </Select>
+                            </label>
+                          ))}
+                        </div>
+                      {/* Permissões de Visualização da Etapa por Colaborador */}
+                      {(() => {
+                        const isCustomAccess = Boolean(stage.allowedCollaboratorIds && stage.allowedCollaboratorIds.length > 0);
+                        const allowedCollabs = commercialTeamForStageAccess.filter(c => (stage.allowedCollaboratorIds || []).includes(c.id));
+                        const isThisCopied = justCopiedStageId === stage.id;
+                        const isThisPasted = justPastedStageId === stage.id;
+
+                        const filteredTeam = commercialTeamForStageAccess.filter(c => {
+                          if (!accessSearchQuery.trim()) return true;
+                          const q = accessSearchQuery.toLowerCase();
+                          return c.name.toLowerCase().includes(q) || (c.customJobTitle || '').toLowerCase().includes(q);
+                        });
+
+                        return (
+                          (isCustomAccess || stage.visibility === 'specific' || copiedStageAccess) &&
+                          <div style={{
+                            background: 'var(--adm-bg-card)',
+                            border: '1px solid var(--adm-border)',
+                            borderRadius: '8px',
+                            padding: '10px',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '8px',
+                            position: 'relative',
+                          }}>
+                            {/* Header: Título, Badge e Botões de Copiar / Colar */}
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '4px' }}>
+                              <span style={{ fontSize: '0.68rem', fontWeight: 800, color: 'var(--adm-text-muted)', textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                <ShieldCheck size={12} color="var(--adm-accent)" />
+                                <span>Pessoas com acesso</span>
+                              </span>
+
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                {/* Botão Copiar */}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setCopiedStageAccess({
+                                      mode: isCustomAccess ? 'custom' : 'all',
+                                      allowedIds: stage.allowedCollaboratorIds,
+                                    });
+                                    setJustCopiedStageId(stage.id);
+                                    setTimeout(() => setJustCopiedStageId(null), 1800);
+                                  }}
+                                  title="Copiar configuração de acesso desta etapa"
+                                  style={{
+                                    background: isThisCopied ? 'rgba(16, 185, 129, 0.15)' : 'var(--adm-bg-input)',
+                                    border: isThisCopied ? '1px solid #10B981' : '1px solid var(--adm-border)',
+                                    color: isThisCopied ? '#10B981' : 'var(--adm-text-muted)',
+                                    borderRadius: '5px',
+                                    padding: '2px 6px',
+                                    fontSize: '0.62rem',
+                                    fontWeight: 700,
+                                    cursor: 'pointer',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '3px',
+                                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
+                                  }}
+                                >
+                                  {isThisCopied ? <Check size={10} /> : <Copy size={10} />}
+                                  <span>{isThisCopied ? 'Copiado' : 'Copiar'}</span>
+                                </button>
+
+                                {/* Botão Colar (se houver configuração copiada e não for a mesma etapa) */}
+                                {copiedStageAccess && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (copiedStageAccess.mode === 'all') {
+                                        setStages(prev => prev.map(s => s.id === stage.id ? { ...s, allowedCollaboratorIds: undefined, visibility: s.visibility === 'specific' ? 'all' : s.visibility } : s));
+                                      } else {
+                                        setStages(prev => prev.map(s => s.id === stage.id ? { ...s, allowedCollaboratorIds: copiedStageAccess.allowedIds || [], visibility: 'specific' } : s));
+                                      }
+                                      setJustPastedStageId(stage.id);
+                                      setTimeout(() => setJustPastedStageId(null), 1800);
+                                    }}
+                                    title="Colar configuração de acesso copiada nesta etapa"
+                                    style={{
+                                      background: isThisPasted ? 'rgba(16, 185, 129, 0.2)' : 'rgba(59, 130, 246, 0.15)',
+                                      border: isThisPasted ? '1px solid #10B981' : '1px solid var(--adm-accent, #3B82F6)',
+                                      color: isThisPasted ? '#10B981' : 'var(--adm-accent, #3B82F6)',
+                                      borderRadius: '5px',
+                                      padding: '2px 6px',
+                                      fontSize: '0.62rem',
+                                      fontWeight: 800,
+                                      cursor: 'pointer',
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      gap: '3px',
+                                      transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
+                                    }}
+                                  >
+                                    <ClipboardCheck size={10} />
+                                    <span>{isThisPasted ? 'Colado!' : 'Colar'}</span>
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Conteúdo do Modo: Todos (Acesso Geral) vs Personalizado (Avatares) */}
+                            {(isCustomAccess || stage.visibility === 'specific') && (
+                              <div>
+                                <div
+                                  onClick={() => {
+                                    setActiveAccessModalStageId(activeAccessModalStageId === stage.id ? null : stage.id);
+                                    setAccessSearchQuery('');
+                                  }}
+                                  title="Clique para editar colaboradores permitidos nesta etapa"
+                                  style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    cursor: 'pointer',
+                                    padding: '6px 8px',
+                                    background: 'var(--adm-bg-input)',
+                                    borderRadius: '6px',
+                                    border: '1px solid var(--adm-border)',
+                                    gap: '6px',
+                                  }}
+                                >
+                                  {allowedCollabs.length === 0 ? (
+                                    <span style={{ fontSize: '0.66rem', color: '#EF4444', fontStyle: 'italic' }}>
+                                      Nenhum colaborador selecionado. Clique para escolher.
+                                    </span>
+                                  ) : (
+                                    <div style={{ display: 'flex', alignItems: 'center' }}>
+                                      {/* Mostra até 5 avatares circulares sobrepostos, igual à imagem enviada pelo usuário */}
+                                      {allowedCollabs.slice(0, 5).map((collab, i) => (
+                                        <div
+                                          key={collab.id}
+                                          title={`${collab.name} (${getCollabRoleTitle(collab)})`}
+                                          style={{
+                                            marginLeft: i === 0 ? 0 : -6,
+                                            border: '2px solid var(--adm-bg-card)',
+                                            borderRadius: '50%',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            zIndex: 5 - i,
+                                          }}
+                                        >
+                                          <SafeAvatar name={collab.name} src={collab.avatarUrl} size={24} />
+                                        </div>
+                                      ))}
+
+                                      {/* Círculo +N quando tiver mais de 5 pessoas, igual à imagem (+12) */}
+                                      {allowedCollabs.length > 5 && (
+                                        <div
+                                          style={{
+                                            marginLeft: -6,
+                                            width: '24px',
+                                            height: '24px',
+                                            borderRadius: '50%',
+                                            background: '#111b21',
+                                            border: '2px solid var(--adm-bg-card)',
+                                            color: '#FFFFFF',
+                                            fontSize: '0.60rem',
+                                            fontWeight: 800,
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            zIndex: 0,
+                                          }}
+                                        >
+                                          +{allowedCollabs.length - 5}
+                                        </div>
+                                      )}
+                                    </div>
+                                  )}
+
+                                  <span style={{ marginLeft: 'auto', fontSize: '0.62rem', fontWeight: 700, color: 'var(--adm-accent)' }}>
+                                    {allowedCollabs.length > 0 ? `${allowedCollabs.length} selecionado(s)` : 'Selecionar'}
+                                  </span>
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Dropdown / Popover Modal Contextual de Seleção de Colaboradores da Etapa */}
+                            {activeAccessModalStageId === stage.id && (
+                              <div
+                                style={{
+                                  position: 'absolute',
+                                  top: '100%',
+                                  left: 0,
+                                  right: 0,
+                                  marginTop: '6px',
+                                  background: 'var(--adm-bg-card)',
+                                  border: '1px solid var(--adm-border)',
+                                  borderRadius: '8px',
+                                  boxShadow: '0 8px 24px rgba(0,0,0,0.4)',
+                                  zIndex: 50,
+                                  padding: '10px',
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  gap: '8px',
+                                }}
+                              >
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid var(--adm-border)', paddingBottom: '6px' }}>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                    <UserCheck size={12} color="var(--adm-accent)" />
+                                    <span style={{ fontSize: '0.70rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
+                                      Colaboradores Comerciais
+                                    </span>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => setActiveAccessModalStageId(null)}
+                                    style={{ background: 'transparent', border: 'none', color: 'var(--adm-text-muted)', cursor: 'pointer', padding: 0 }}
+                                  >
+                                    <X size={12} />
+                                  </button>
+                                </div>
+
+                                <div style={{ fontSize: '0.60rem', color: 'var(--adm-text-muted)', lineHeight: 1.3 }}>
+                                  Gerentes e Master possuem acesso automático total. Selecione abaixo os colaboradores comerciais com permissão para esta coluna.
+                                </div>
+
+                                {/* Busca rápida */}
+                                <div style={{ position: 'relative' }}>
+                                  <Search size={11} style={{ position: 'absolute', left: '6px', top: '50%', transform: 'translateY(-50%)', color: 'var(--adm-text-muted)' }} />
+                                  <input
+                                    type="text"
+                                    value={accessSearchQuery}
+                                    onChange={(e) => setAccessSearchQuery(e.target.value)}
+                                    placeholder="Buscar por nome ou cargo..."
+                                    style={{
+                                      width: '100%',
+                                      padding: '4px 6px 4px 22px',
+                                      borderRadius: '4px',
+                                      background: 'var(--adm-bg-input)',
+                                      border: '1px solid var(--adm-border)',
+                                      color: 'var(--adm-text-title)',
+                                      fontSize: '0.68rem',
+                                      outline: 'none',
+                                      boxSizing: 'border-box',
+                                    }}
+                                  />
+                                </div>
+
+                                {/* Lista de Colaboradores com Checkbox */}
+                                <div style={{ maxHeight: '180px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                                  {filteredTeam.map(c => {
+                                    const isAllowed = (stage.allowedCollaboratorIds || []).includes(c.id);
+                                    return (
+                                      <div
+                                        key={c.id}
+                                        onClick={() => {
+                                          const currentAllowed = stage.allowedCollaboratorIds || [];
+                                          let nextAllowed: string[];
+                                          if (currentAllowed.includes(c.id)) {
+                                            nextAllowed = currentAllowed.filter(id => id !== c.id);
+                                          } else {
+                                            nextAllowed = [...currentAllowed, c.id];
+                                          }
+                                          setStages(prev => prev.map(s => s.id === stage.id ? { ...s, allowedCollaboratorIds: nextAllowed.length > 0 ? nextAllowed : [] } : s));
+                                        }}
+                                        style={{
+                                          display: 'flex',
+                                          alignItems: 'center',
+                                          gap: '8px',
+                                          padding: '5px 8px',
+                                          borderRadius: '6px',
+                                          background: isAllowed ? 'rgba(59, 130, 246, 0.12)' : 'transparent',
+                                          border: isAllowed ? '1px solid rgba(59, 130, 246, 0.3)' : '1px solid transparent',
+                                          cursor: 'pointer',
+                                          transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
+                                        }}
+                                        onMouseEnter={(e) => {
+                                          if (!isAllowed) e.currentTarget.style.background = 'var(--adm-bg-input)';
+                                        }}
+                                        onMouseLeave={(e) => {
+                                          if (!isAllowed) e.currentTarget.style.background = 'transparent';
+                                        }}
+                                      >
+                                        <div
+                                          style={{
+                                            width: '16px',
+                                            height: '16px',
+                                            borderRadius: '4px',
+                                            border: isAllowed ? '1.5px solid var(--adm-accent, #3B82F6)' : '1px solid var(--adm-border)',
+                                            background: isAllowed ? 'var(--adm-accent, #3B82F6)' : 'transparent',
+                                            color: '#FFFFFF',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            flexShrink: 0,
+                                          }}
+                                        >
+                                          {isAllowed && <Check size={11} strokeWidth={3} />}
+                                        </div>
+
+                                        <SafeAvatar name={c.name} src={c.avatarUrl} size={22} />
+
+                                        <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
+                                          <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--adm-text-title)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                            {c.name}
+                                          </span>
+                                          <span style={{ fontSize: '0.60rem', color: 'var(--adm-text-muted)' }}>
+                                            {getCollabRoleTitle(c)}
+                                          </span>
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+
+                                  {filteredTeam.length === 0 && (
+                                    <div style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)', textAlign: 'center', padding: '12px 0' }}>
+                                      Nenhum colaborador comercial encontrado.
+                                    </div>
+                                  )}
+                                </div>
+
+                                {/* Botão Concluir */}
+                                <button
+                                  type="button"
+                                  onClick={() => setActiveAccessModalStageId(null)}
+                                  style={{
+                                    background: 'var(--adm-accent, #3B82F6)',
+                                    color: '#FFFFFF',
+                                    border: 'none',
+                                    borderRadius: '6px',
+                                    padding: '6px',
+                                    fontSize: '0.70rem',
+                                    fontWeight: 800,
+                                    cursor: 'pointer',
+                                    marginTop: '2px',
+                                  }}
+                                >
+                                  Concluir Seleção
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
+                      </SettingsSection>
+
+                      <button
+                        type="button"
+                        onClick={() => setRightView('automations')}
+                        style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'transparent', border: 'none', padding: '2px', cursor: 'pointer', fontSize: '0.7rem', fontWeight: 700, color: (stage.triggers || []).length ? '#8B5CF6' : 'var(--adm-text-muted)' }}
+                      >
+                        <Zap size={12} />
+                        {(stage.triggers || []).length ? `${(stage.triggers || []).length} automação(ões)` : 'Sem automação'}
+                      </button>
+                    </div>
 
                     {/* Intersection Plus (+) Button directly on the column right border */}
                     {index < displayedStages.length - 1 && (
@@ -3753,6 +3441,8 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
               );
             })}
           </div>
+        </div>
+          )}
         </div>
       </div>
 

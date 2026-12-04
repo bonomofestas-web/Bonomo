@@ -2,6 +2,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { randomUUID } from 'crypto';
 import { attempt, record, loadHooks, clearWebhookCache, type HookRow } from './agent-webhook.js';
 import { cleanMessageText, mediaOf } from './agent-media.js';
+import { dispatchDue, followupNotSent, followupPayload, handleReplies } from './followup-engine.js';
 
 /**
  * Operação dos bots: fila (uma conversa por vez por bot), entrega do aviso quando chega a vez, encerramento da vez,
@@ -119,7 +120,7 @@ async function buildPayload(hook: HookRow, item: any) {
 
 /** Itens presos há mais de 2 min: se o bot respondeu, encerra; senão passa para humano. */
 export async function expireStale(agentId?: string): Promise<number> {
-  let q = db().from('agent_queue').select('id, master_id, agent_id, lead_id, started_at').eq('status', 'active')
+  let q = db().from('agent_queue').select('id, master_id, agent_id, lead_id, started_at, kind, target_id').eq('status', 'active')
     .lt('started_at', new Date(Date.now() - TURN_TIMEOUT_MS).toISOString()).limit(50);
   if (agentId) q = q.eq('agent_id', agentId);
   const { data } = await q;
@@ -127,6 +128,11 @@ export async function expireStale(agentId?: string): Promise<number> {
     const { data: st } = await db().from('agent_lead_state').select('last_bot_send_at').eq('lead_id', item.lead_id).maybeSingle();
     if (st?.last_bot_send_at && st.last_bot_send_at >= item.started_at) {
       await finishTurn(item.master_id, item.lead_id, false);
+    } else if (item.kind === 'followup') {
+      // passo de campanha: tenta mais tarde, sem virar tarefa para a equipe
+      await closeItem(item.id, 'failed', 'Sem resposta do agente em 2 minutos.');
+      await followupNotSent(item.master_id, item.target_id, 'fail', 'sem_resposta_do_agente');
+      await db().from('agent_lead_state').update({ state: 'waiting', updated_at: new Date().toISOString() }).eq('lead_id', item.lead_id).eq('owner', 'bot');
     } else {
       await closeItem(item.id, 'handoff', 'Sem resposta do agente em 2 minutos.');
       await handoffLead({ masterId: item.master_id, agentId: item.agent_id, leadId: item.lead_id, reason: 'sem_resposta', summary: 'O agente de IA não respondeu este cliente em 2 minutos. Continue o atendimento.' });
@@ -143,19 +149,25 @@ export async function pump(masterId: string, agentId: string, depth = 0): Promis
   const { data } = await db().rpc('f5_agent_claim', { p_agent: agentId });
   const item = Array.isArray(data) ? data[0] : data;
   if (!item?.id) return;
-  const payload = await buildPayload(hook, item);
+  const followup = item.kind === 'followup';
+  const payload = followup ? await followupPayload(masterId, item.target_id) : await buildPayload(hook, item);
   if (!payload) {
     await closeItem(item.id, 'canceled');
+    if (followup) await followupNotSent(masterId, item.target_id, 'fail', 'passo_cancelado');
     if (depth < 3) await pump(masterId, agentId, depth + 1);
     return;
   }
-  const res = await attempt(hook, 'message.received', payload);
+  const res = await attempt(hook, followup ? 'followup.requested' : 'message.received', payload as Record<string, unknown>);
   const paused = await record(hook, res, item.lead_id);
   if (res.ok) return; // fica em atendimento até o bot responder, encerrar a vez ou estourar o tempo
   if (!paused && item.attempts < MAX_DELIVERY_ATTEMPTS) {
     const { error } = await db().from('agent_queue').update({ status: 'queued', started_at: null, error: res.error || null, available_at: new Date(Date.now() + 60_000 * item.attempts).toISOString() }).eq('id', item.id);
     if (error) await closeItem(item.id, 'failed', res.error); // já há outra mensagem do mesmo cliente na fila
     else await db().from('agent_lead_state').update({ state: 'queued', updated_at: new Date().toISOString() }).eq('lead_id', item.lead_id).eq('owner', 'bot');
+  } else if (followup) {
+    await closeItem(item.id, 'failed', res.error);
+    await followupNotSent(masterId, item.target_id, 'fail', res.error);
+    if (paused) await releaseAgentLeads(masterId, agentId, 'bot_fora');
   } else {
     await closeItem(item.id, 'failed', res.error);
     await handoffLead({ masterId, agentId, leadId: item.lead_id, reason: 'bot_com_erro', summary: `O agente de IA está sem comunicação (${res.error || 'erro'}). Continue o atendimento.` });
@@ -167,7 +179,9 @@ export async function pump(masterId: string, agentId: string, depth = 0): Promis
 /** Encerra a vez do bot neste lead (respondeu ou não há o que responder) e chama o próximo. */
 export async function finishTurn(masterId: string, leadId: string, pumpNext = true): Promise<{ finished: boolean; agentId?: string }> {
   const { data } = await db().from('agent_queue').update({ status: 'done', finished_at: new Date().toISOString() })
-    .eq('lead_id', leadId).eq('master_id', masterId).eq('status', 'active').select('agent_id');
+    .eq('lead_id', leadId).eq('master_id', masterId).eq('status', 'active').select('agent_id, kind, target_id');
+  // encerrou sem enviar um passo de campanha (o envio já teria avançado o alvo antes de chegar aqui)
+  if (data?.[0]?.kind === 'followup' && data[0].target_id) await followupNotSent(masterId, data[0].target_id, 'skip');
   const agentId = data?.[0]?.agent_id as string | undefined;
   if (!agentId) return { finished: false };
   const { data: pending } = await db().from('agent_queue').select('first_message_at').eq('lead_id', leadId).eq('status', 'queued').limit(1);
@@ -179,7 +193,7 @@ export async function finishTurn(masterId: string, leadId: string, pumpNext = tr
 /** Bot fora do ar: quem esperava resposta vira tarefa; os demais ficam marcados "precisa de humano". Nenhum outro bot assume. */
 export async function releaseAgentLeads(masterId: string, agentId: string, reason: string, onlyLeadIds?: string[]): Promise<number> {
   if (onlyLeadIds && onlyLeadIds.length === 0) return 0;
-  const { data: pending } = await db().from('agent_queue').select('lead_id').eq('master_id', masterId).eq('agent_id', agentId).in('status', ['queued', 'active']).limit(200);
+  const { data: pending } = await db().from('agent_queue').select('lead_id').eq('master_id', masterId).eq('agent_id', agentId).eq('kind', 'reply').in('status', ['queued', 'active']).limit(200);
   const waiting = Array.from(new Set((pending || []).map((x: any) => x.lead_id as string))).filter(id => !onlyLeadIds || onlyLeadIds.includes(id));
   for (const leadId of waiting) {
     await handoffLead({ masterId, agentId, leadId, reason, summary: 'O agente de IA ficou indisponível com este cliente aguardando resposta.' });
@@ -195,8 +209,12 @@ export async function releaseAgentLeads(masterId: string, agentId: string, reaso
 /** Chamado pelo pg_cron (só quando há pendência): destrava itens presos e entrega a vez dos que esperam. */
 export async function tick(): Promise<{ expired: number; agents: number }> {
   const expired = await expireStale();
+  // campanhas: ações de quem respondeu e passos vencidos entram na fila antes da entrega
+  await handleReplies().catch(e => console.error('[agent-queue] respostas de campanha', e));
+  const released = await dispatchDue().catch(e => { console.error('[agent-queue] campanhas', e); return new Map<string, string>(); });
   const { data } = await db().from('agent_queue').select('master_id, agent_id').eq('status', 'queued').lte('available_at', new Date().toISOString()).limit(200);
   const agents = new Map<string, string>((data || []).map((x: any) => [x.agent_id, x.master_id]));
+  for (const [agentId, masterId] of released) agents.set(agentId, masterId);
   for (const [agentId, masterId] of agents) await pump(masterId, agentId);
   return { expired, agents: agents.size };
 }
@@ -220,6 +238,7 @@ export async function notifyAgents(p: { masterId?: string | null; leadId: string
     if (!act || /enviad/i.test(act.title || '')) return;
     if (!(Date.now() - new Date(act.timestamp).getTime() < MAX_MESSAGE_AGE_MS)) return; // nunca empurra mensagem velha
 
+    await handleReplies(); // quem respondeu a uma campanha pode ter de ir para a equipe antes do bot ver
     const state = await assignLead(lead.id);
     if (!state || state.owner !== 'bot') return; // lead com humano: o bot fica de fora
     const hook = hooks.find(h => h.collaborator_id === state.agent_id);

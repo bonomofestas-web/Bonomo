@@ -1,17 +1,17 @@
-import { DateRangeField, Select , MonthYearSwitcher, Switch, Checkbox } from '../ui';
+import { DateRangeField, Select , Switch, Checkbox } from '../ui';
 import { getAppointmentTheme } from '../../utils/appointmentTheme';
 import { toast } from 'sonner';
-import { formatMonthYear } from '../ui';
 import { getTodayLocalStr } from '../../utils/dateUtils';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { 
   X, Calendar, Trash2, ShieldAlert, Sparkles,
-  Check, Copy, ChevronLeft, ChevronRight,
+  Check, Copy, ChevronRight,
   Plus, Building2, UtensilsCrossed,
   Repeat, CalendarRange, ArrowRight, ArrowLeft, ArrowUp, ArrowDown,
   Edit3, CheckCircle2, AlertCircle, RotateCcw,
-  Users, UserCheck, Send, Search, LayoutGrid
-} from 'lucide-react';
+  Users, UserCheck, Send, Search, LayoutGrid, CalendarCheck2 } from 'lucide-react';
+import { AgendaMonthCalendar, DayAgenda, type DayItem } from './agenda/AgendaMonthCalendar';
+import { eventsOnDay } from '../../utils/venueEventDay';
 import { useAdminState } from '../../context/AdminStateContext';
 import { generateUuid } from '../../utils/uuid';
 import type { 
@@ -135,7 +135,9 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
     updateVenueAgendaConfig,
     tasks,
     updateTask,
-    collaborators
+    collaborators,
+    appointments,
+    venueEvents
   } = useAdminState();
 
   const [selectedVenueId, setSelectedVenueId] = useState<string>(() => {
@@ -223,7 +225,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
   const [selectedOverrideDate, setSelectedOverrideDate] = useState<string>(() => getTodayLocalStr());
 
   // Sub-estados para Data Específica / Overrides com duração, vagas e pax por data
-  const [overrideIsBlocked, setOverrideIsBlocked] = useState(true);
+  const [overrideIsBlocked, setOverrideIsBlocked] = useState(false);
   const [overrideReason, setOverrideReason] = useState('');
   const [overrideStartTime, setOverrideStartTime] = useState('09:00');
   const [overrideEndTime, setOverrideEndTime] = useState('18:00');
@@ -725,54 +727,13 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
   // Remover bloco
   const handleRemoveBlockRule = (id: string) => {
     if (confirm('Deseja realmente remover este bloco de período especial?')) {
-      setBlockRules(prev => prev.filter(b => b.id !== id));
+      const next = blockRules.filter(b => b.id !== id);
+      setBlockRules(next);
+      updateVenueAgendaConfig({ ...existingConfig, venueId: selectedVenueId, visitsRule, tastingsRule, blockRules: next, dateOverrides, updatedAt: new Date().toISOString() });
     }
   };
 
 
-  // Células do calendário mensal livre para a Configuração por Data em Split-View
-  const overrideCalendarDays = useMemo(() => {
-    const year = overrideCalendarMonth.getFullYear();
-    const month = overrideCalendarMonth.getMonth();
-
-    const firstDayOfMonth = new Date(year, month, 1);
-    const lastDayOfMonth = new Date(year, month + 1, 0);
-    const totalDays = lastDayOfMonth.getDate();
-
-    // 0=Dom, 1=Seg, ..., 6=Sab -> mapear para Seg=0 ... Dom=6
-    let firstWeekday = firstDayOfMonth.getDay() - 1;
-    if (firstWeekday < 0) firstWeekday = 6;
-
-    const cells: Array<{
-      dateStr: string;
-      dayNumber: number;
-      isCurrentMonth: boolean;
-      override?: AgendaDateOverride;
-    }> = [];
-
-    // Células vazias antes do primeiro dia
-    for (let i = 0; i < firstWeekday; i++) {
-      cells.push({
-        dateStr: '',
-        dayNumber: 0,
-        isCurrentMonth: false,
-      });
-    }
-
-    // Dias do mês atual
-    for (let day = 1; day <= totalDays; day++) {
-      const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-      const override = dateOverrides.find(o => o.date === dateStr);
-      cells.push({
-        dateStr,
-        dayNumber: day,
-        isCurrentMonth: true,
-        override,
-      });
-    }
-
-    return cells;
-  }, [overrideCalendarMonth, dateOverrides]);
 
   // Carrega os dados da data clicada no painel de Override
   const handleSelectOverrideDate = (dateStr: string) => {
@@ -925,6 +886,20 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
       return typeStr.includes(targetTypeKeyword) || titleStr.includes(targetTypeKeyword);
     });
   };
+
+  // Festas e visitas/degustações marcadas na unidade
+  const dayItems = (date: string): DayItem[] => [
+    ...eventsOnDay(venueEvents || [], selectedVenueId, date).map(ev => ({ id: ev.id, kind: 'party' as const, title: ev.title, time: ev.startTime })),
+    ...(appointments || [])
+      .filter(a => a.date === date && a.venueId === selectedVenueId && !String(a.status).toLowerCase().startsWith('cancel'))
+      .map(a => ({ id: a.id, kind: 'visit' as const, title: a.leadName ? `${a.title} · ${a.leadName}` : a.title, time: a.time })),
+  ];
+
+  useEffect(() => {
+    if (activeMode === 'override' && selectedOverrideDate) handleSelectOverrideDate(selectedOverrideDate);
+    // só ao entrar na tela ou trocar unidade/tipo
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeMode, selectedVenueId, activeType, dateOverrides]);
 
   // Salvar alterações gerais no Supabase e voltar para a tela de modos (Hub)
   const handleSave = async () => {
@@ -1091,60 +1066,14 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
     return days;
   }, [newBlockStart, newBlockEnd]);
 
-  // Grade mensal do Calendário do Bloco (Segunda a Domingo)
-  const blockCalendarDays = useMemo(() => {
-    const year = blockCalendarMonth.getFullYear();
-    const month = blockCalendarMonth.getMonth();
-    const firstDay = new Date(year, month, 1);
-    // Segunda = coluna 0 ... Domingo = coluna 6
-    const leadingBlanks = (firstDay.getDay() + 6) % 7;
-    const totalDays = new Date(year, month + 1, 0).getDate();
-
-    const cells: Array<{
-      dateStr: string;
-      dayNumber: number | null;
-      isInBlock: boolean;
-      isLeadingBlank?: boolean;
-    }> = [];
-
-    for (let i = 0; i < leadingBlanks; i++) {
-      cells.push({
-        dateStr: `blank-lead-${i}`,
-        dayNumber: null,
-        isInBlock: false,
-        isLeadingBlank: true,
-      });
-    }
-
-    for (let d = 1; d <= totalDays; d++) {
-      const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-      const isInBlock = dateStr >= newBlockStart && dateStr <= newBlockEnd;
-      cells.push({
-        dateStr,
-        dayNumber: d,
-        isInBlock,
-      });
-    }
-
-    const trailingBlanks = Math.max(0, 42 - cells.length); // sempre 6 semanas
-    for (let i = 0; i < trailingBlanks; i++) {
-      cells.push({
-        dateStr: `blank-trail-${i}`,
-        dayNumber: null,
-        isInBlock: false,
-      });
-    }
-
-    return cells;
-  }, [blockCalendarMonth, newBlockStart, newBlockEnd]);
 
   const venueName = venues.find(v => v.id === selectedVenueId)?.name || 'Todas as Unidades';
 
   const planningNavItems: { mode: PlanningMode; label: string; icon: React.ReactNode; badge?: string }[] = [
     { mode: 'hub', label: 'Visão geral', icon: <LayoutGrid size={16} /> },
     {
-      mode: 'recurring', label: 'Grade semanal', icon: <Repeat size={16} />,
-      badge: currentRule.isFreeMode ? 'Livre' : (currentRule.enabled !== false ? `${currentRule.enabledDays.length} dias` : 'Off'),
+      mode: 'recurring', label: currentRule.isFreeMode ? 'Modo livre' : 'Grade semanal', icon: currentRule.isFreeMode ? <CalendarCheck2 size={16} /> : <Repeat size={16} />,
+      badge: currentRule.isFreeMode ? 'Ativo' : (currentRule.enabled !== false ? `${currentRule.enabledDays.length} dias` : 'Off'),
     },
     { mode: 'block', label: 'Períodos', icon: <CalendarRange size={16} />, badge: activeTypeBlockRules.length > 0 ? String(activeTypeBlockRules.length) : undefined },
     { mode: 'override', label: 'Datas especiais', icon: <Calendar size={16} />, badge: dateOverrides.length > 0 ? String(dateOverrides.length) : undefined },
@@ -1290,7 +1219,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexShrink: 0 }}>
-            {(activeMode === 'block' || activeMode === 'override') && (
+            {activeMode === 'block' && blockViewMode === 'editor' && blockCreationStep === 2 && (
               <button
                 type="button"
                 onClick={handleSave}
@@ -1302,7 +1231,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                 }}
               >
                 <Check size={16} />
-                {isSaving ? 'Salvando...' : 'Salvar alterações'}
+                {isSaving ? 'Salvando...' : 'Salvar'}
               </button>
             )}
 
@@ -1453,7 +1382,16 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
           </div>
         )}
 
-        {activeMode === 'recurring' && (
+        {activeMode === 'recurring' && currentRule.isFreeMode && (
+          <div style={{ maxWidth: '520px', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '14px', padding: '20px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <strong style={{ fontSize: '1rem', color: 'var(--adm-text-title)' }}>Modo livre ativo</strong>
+            <span style={{ fontSize: '0.8rem', color: 'var(--adm-text-muted)', lineHeight: 1.45 }}>Qualquer dia e horário podem ser agendados. Períodos e datas especiais continuam valendo.</span>
+            <button type="button" onClick={() => handleToggleRecurringAutoSave(true)} style={{ alignSelf: 'flex-start', padding: '8px 14px', borderRadius: '8px', border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input)', color: 'var(--adm-text-title)', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer' }}>
+              Trocar para grade semanal
+            </button>
+          </div>
+        )}
+        {activeMode === 'recurring' && !currentRule.isFreeMode && (
           <div style={{
             background: 'var(--adm-bg-card)', borderRadius: '14px', border: '1px solid var(--adm-border, #E2E8F0)',
             display: 'flex', flexDirection: 'column', boxShadow: '0 2px 8px rgba(0,0,0,0.03)', overflow: 'hidden',
@@ -1649,7 +1587,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                   }}
                 >
                   <Check size={16} />
-                  <span>Salvar grade</span>
+                  <span>Salvar</span>
                 </button>
               </div>
             </div>
@@ -2089,71 +2027,22 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                               gap: '14px',
                               boxShadow: '0 2px 8px rgba(0,0,0,0.02)',
                             }}>
-                              {/* Barra de Navegação do Mês */}
-                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                  <button
-                                    type="button"
-                                    onClick={() => setBlockCalendarMonth(prev => new Date(prev.getFullYear(), prev.getMonth() - 1, 1))}
-                                    style={{ background: 'transparent', border: '1px solid var(--adm-border)', color: 'var(--adm-text-body)', padding: '5px 8px', borderRadius: '6px', cursor: 'pointer' }}
-                                    title="Mês Anterior"
-                                  >
-                                    <ChevronLeft size={16} />
-                                  </button>
-                                  <MonthYearSwitcher year={blockCalendarMonth.getFullYear()} month={blockCalendarMonth.getMonth()}
-                                    label={formatMonthYear(blockCalendarMonth)}
-                                    onChange={(y, m) => setBlockCalendarMonth(new Date(y, m, 1))}
-                                    style={{ fontSize: '0.95rem', fontWeight: 800, minWidth: '160px', textAlign: 'center', textTransform: 'capitalize' }} />
-                                  <button
-                                    type="button"
-                                    onClick={() => setBlockCalendarMonth(prev => new Date(prev.getFullYear(), prev.getMonth() + 1, 1))}
-                                    style={{ background: 'transparent', border: '1px solid var(--adm-border)', color: 'var(--adm-text-body)', padding: '5px 8px', borderRadius: '6px', cursor: 'pointer' }}
-                                    title="Próximo Mês"
-                                  >
-                                    <ChevronRight size={16} />
-                                  </button>
-                                </div>
+                              <AgendaMonthCalendar
+                                month={blockCalendarMonth}
+                                onMonthChange={setBlockCalendarMonth}
+                                selected={selectedBlockDate}
+                                onSelect={date => { if (date >= newBlockStart && date <= newBlockEnd) setSelectedBlockDate(date); }}
+                                getState={date => {
+                                  if (date < newBlockStart || date > newBlockEnd) return 'outside';
+                                  const cfg = blockDaysConfig[date];
+                                  return !cfg?.isConfigured ? 'pending' : cfg.enabled ? 'open' : 'closed';
+                                }}
+                                getItems={dayItems}
+                                legend={[['pending', `Pendente (${unconfiguredDaysCount})`], ['open', `Aberto (${activeDaysCount})`], ['closed', `Fechado (${deactivatedDaysCount})`]]}
+                              />
+                              {selectedBlockDate && <DayAgenda items={dayItems(selectedBlockDate)} />}
 
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const [y, m] = newBlockStart.split('-').map(Number);
-                                    setBlockCalendarMonth(new Date(y, m - 1, 1));
-                                  }}
-                                  style={{
-                                    background: 'transparent',
-                                    border: '1px solid var(--adm-border)',
-                                    padding: '4px 10px',
-                                    borderRadius: '6px',
-                                    fontSize: '0.74rem',
-                                    fontWeight: 700,
-                                    color: 'var(--adm-text-muted)',
-                                    cursor: 'pointer',
-                                  }}
-                                >
-                                  Início do Bloco
-                                </button>
-                              </div>
-
-                              {/* Legenda Visual de Status */}
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap', fontSize: '0.72rem', padding: '6px 0', borderBottom: '1px solid var(--adm-border)' }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                                  <span style={{ width: '12px', height: '12px', borderRadius: '3px', background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)' }} />
-                                  <span style={{ color: 'var(--adm-text-muted)' }}>Fora do Bloco</span>
-                                </div>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                                  <span style={{ width: '12px', height: '12px', borderRadius: '3px', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)' }} />
-                                  <span style={{ color: 'var(--adm-text-body)', fontWeight: 600 }}>Pendente ({unconfiguredDaysCount})</span>
-                                </div>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                                  <span style={{ width: '12px', height: '12px', borderRadius: '3px', background: 'rgba(34, 197, 94, 0.12)', border: '1px solid #22C55E' }} />
-                                  <span style={{ color: '#15803D', fontWeight: 700 }}>Ativo & Configurado ({activeDaysCount})</span>
-                                </div>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                                  <span style={{ width: '12px', height: '12px', borderRadius: '3px', background: 'rgba(239, 68, 68, 0.10)', border: '1px solid #EF4444' }} />
-                                  <span style={{ color: '#DC2626', fontWeight: 700 }}>Desativado ({deactivatedDaysCount})</span>
-                                </div>
-
+                              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                                 {/* Áudio 6: Botões de ação rápida para ativar ou desativar todas as datas */}
                                 <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '8px' }}>
                                   <button
@@ -2191,124 +2080,6 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                                 </div>
                               </div>
 
-                              {/* Grade de 7 Colunas: Seg a Dom */}
-                              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '8px' }}>
-                                {['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'].map(w => (
-                                  <span key={w} style={{ textAlign: 'center', fontSize: '0.72rem', fontWeight: 800, color: 'var(--adm-text-muted)', padding: '4px 0' }}>
-                                    {w}
-                                  </span>
-                                ))}
-
-                                {blockCalendarDays.map((cell, idx) => {
-                                  if (!cell.isInBlock) {
-                                    // Célula fora do bloco: cinza, sem número de dia, desabilitada
-                                    return (
-                                      <div
-                                        key={cell.dateStr || `empty-${idx}`}
-                                        style={{
-                                          minHeight: '85px',
-                                          borderRadius: '10px',
-                                          background: 'var(--adm-bg-input)',
-                                          border: '1px solid var(--adm-border)',
-                                          cursor: 'not-allowed',
-                                        }}
-                                      />
-                                    );
-                                  }
-
-                                  const cfg = blockDaysConfig[cell.dateStr];
-                                  const isConfigured = Boolean(cfg?.isConfigured);
-                                  const isEnabled = Boolean(cfg?.enabled);
-                                  const isSelected = cell.dateStr === selectedBlockDate;
-
-                                  // Cores de fundo e borda baseadas no status
-                                  let bg = 'var(--adm-bg-card)';
-                                  let borderColor = 'var(--adm-border)';
-                                  if (isConfigured) {
-                                    if (isEnabled) {
-                                      bg = 'rgba(34, 197, 94, 0.12)';
-                                      borderColor = '#22C55E';
-                                    } else {
-                                      bg = 'rgba(239, 68, 68, 0.10)';
-                                      borderColor = '#EF4444';
-                                    }
-                                  } else if (isSelected) {
-                                    // Destaca em amarelo suave enquanto pendente
-                                    bg = 'rgba(245, 158, 11, 0.14)';
-                                    borderColor = '#F59E0B';
-                                  }
-
-                                  return (
-                                    <div
-                                      key={cell.dateStr}
-                                      onClick={() => setSelectedBlockDate(cell.dateStr)}
-                                      style={{
-                                        minHeight: '85px',
-                                        borderRadius: '10px',
-                                        background: bg,
-                                        border: `1.5px solid ${borderColor}`,
-                                        padding: '8px',
-                                        display: 'flex',
-                                        flexDirection: 'column',
-                                        justifyContent: 'space-between',
-                                        cursor: 'pointer',
-                                        position: 'relative',
-                                        boxShadow: isSelected ? '0 0 0 2px var(--adm-accent), 0 4px 12px rgba(2,132,199,0.18)' : 'none',
-                                        transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
-                                      }}
-                                    >
-                                      {/* Topo da Célula com Dia */}
-                                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                                        <span style={{
-                                          fontSize: '0.90rem',
-                                          fontWeight: 800,
-                                          color: !isConfigured ? '#334155' : (isEnabled ? '#15803D' : '#DC2626'),
-                                        }}>
-                                          {cell.dayNumber}
-                                        </span>
-
-                                        {isSelected && (
-                                          <span style={{
-                                            fontSize: '0.60rem',
-                                            fontWeight: 800,
-                                            padding: '1px 5px',
-                                            borderRadius: '4px',
-                                            background: '#0284C7',
-                                            color: '#FFFFFF',
-                                          }}>
-                                            Editando
-                                          </span>
-                                        )}
-                                      </div>
-
-                                      {/* Centro da Célula com Ícone Lucide Check ou X */}
-                                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '2px', padding: '4px 0' }}>
-                                        {isConfigured ? (
-                                          isEnabled ? (
-                                            <>
-                                              <Check size={28} color="#16A34A" strokeWidth={2.8} />
-                                              <span style={{ fontSize: '0.62rem', fontWeight: 800, color: '#15803D' }}>
-                                                {cfg?.startTime}-{cfg?.endTime}
-                                              </span>
-                                            </>
-                                          ) : (
-                                            <>
-                                              <X size={28} color="#DC2626" strokeWidth={2.8} />
-                                              <span style={{ fontSize: '0.62rem', fontWeight: 800, color: '#DC2626' }}>
-                                                Desativado
-                                              </span>
-                                            </>
-                                          )
-                                        ) : (
-                                          <span style={{ fontSize: '0.66rem', fontWeight: 700, color: 'var(--adm-text-muted)', fontStyle: 'italic' }}>
-                                            Pendente
-                                          </span>
-                                        )}
-                                      </div>
-                                    </div>
-                                  );
-                                })}
-                              </div>
                             </div>
 
                             {/* COLUNA DIREITA: Card de Configuração da Data Selecionada */}
@@ -2672,207 +2443,22 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
             ═══════════════════════════════════════════════════════════════════ */}
         {activeMode === 'override' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-            {/* Cabeçalho da Configuração por Data */}
-            <div style={{
-              background: 'var(--adm-bg-card)',
-              borderRadius: '14px',
-              border: '1px solid var(--adm-border, #E2E8F0)',
-              padding: '20px 24px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: '14px',
-              boxShadow: '0 2px 8px rgba(0,0,0,0.03)',
-            }}>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <Calendar size={22} color="#DC2626" />
-                  <h3 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 900, color: 'var(--adm-text-title, #0F172A)' }}>
-                    Configuração por Data Específica (Bloqueios e Horários Especiais)
-                  </h3>
-                  <span style={{
-                    fontSize: '0.68rem',
-                    fontWeight: 800,
-                    padding: '2px 8px',
-                    borderRadius: '6px',
-                    background: dateOverrides.length > 0 ? 'rgba(239,68,68,0.12)' : 'rgba(100,116,139,0.12)',
-                    color: dateOverrides.length > 0 ? '#DC2626' : '#64748B',
-                    border: `1px solid ${dateOverrides.length > 0 ? 'rgba(239,68,68,0.25)' : 'rgba(100,116,139,0.2)'}`,
-                  }}>
-                    {dateOverrides.length} data(s) personalizada(s)
-                  </span>
-                </div>
-                <p style={{ margin: '4px 0 0', fontSize: '0.78rem', color: 'var(--adm-text-muted)' }}>
-                  Navegue livremente pelo calendário mensal à esquerda, clique em qualquer dia e ajuste os horários ou bloqueie o atendimento à direita.
-                </p>
-              </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const today = new Date().toISOString().split('T')[0];
-                    handleSelectOverrideDate(today);
-                    setOverrideCalendarMonth(new Date());
-                  }}
-                  style={{
-                    padding: '7px 14px',
-                    borderRadius: '8px',
-                    background: 'var(--adm-bg-input)',
-                    border: '1px solid var(--adm-border)',
-                    color: 'var(--adm-text-body)',
-                    fontSize: '0.78rem',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                  }}
-                >
-                  Ir para Data Atual
-                </button>
-              </div>
-            </div>
-
             {/* TELA DIVIDIDA (SPLIT-VIEW): Calendário 100% Livre à Esquerda e Painel do Dia à Direita */}
             <div style={{
               display: 'grid',
-              gridTemplateColumns: 'minmax(0, 1.8fr) minmax(280px, 0.95fr)',
-              gap: '24px',
+              gridTemplateColumns: 'minmax(0, 1.3fr) minmax(280px, 1fr)',
+              gap: '16px',
               alignItems: 'start',
             }}>
-              {/* COLUNA ESQUERDA: Calendário Mensal 100% Livre */}
-              <div style={{
-                background: 'var(--adm-bg-card)',
-                borderRadius: '14px',
-                border: '1px solid var(--adm-border, #E2E8F0)',
-                padding: '20px',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '14px',
-                boxShadow: '0 2px 8px rgba(0,0,0,0.02)',
-              }}>
-                {/* Navegação de Mês */}
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <button
-                      type="button"
-                      onClick={() => setOverrideCalendarMonth(prev => new Date(prev.getFullYear(), prev.getMonth() - 1, 1))}
-                      style={{ background: 'transparent', border: '1px solid var(--adm-border)', color: 'var(--adm-text-body)', padding: '5px 8px', borderRadius: '6px', cursor: 'pointer' }}
-                      title="Mês Anterior"
-                    >
-                      <ChevronLeft size={16} />
-                    </button>
-                    <MonthYearSwitcher year={overrideCalendarMonth.getFullYear()} month={overrideCalendarMonth.getMonth()}
-                      label={formatMonthYear(overrideCalendarMonth)}
-                      onChange={(y, m) => setOverrideCalendarMonth(new Date(y, m, 1))}
-                      style={{ fontSize: '0.95rem', fontWeight: 800, minWidth: '160px', textAlign: 'center', textTransform: 'capitalize', color: 'var(--adm-text-title)' }} />
-                    <button
-                      type="button"
-                      onClick={() => setOverrideCalendarMonth(prev => new Date(prev.getFullYear(), prev.getMonth() + 1, 1))}
-                      style={{ background: 'transparent', border: '1px solid var(--adm-border)', color: 'var(--adm-text-body)', padding: '5px 8px', borderRadius: '6px', cursor: 'pointer' }}
-                      title="Próximo Mês"
-                    >
-                      <ChevronRight size={16} />
-                    </button>
-                  </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '14px', fontSize: '0.72rem' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                      <span style={{ width: '10px', height: '10px', borderRadius: '3px', background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)' }} />
-                      <span style={{ color: 'var(--adm-text-muted)' }}>Padrão</span>
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                      <span style={{ width: '10px', height: '10px', borderRadius: '3px', background: 'rgba(34, 197, 94, 0.12)', border: '1px solid #22C55E' }} />
-                      <span style={{ color: '#15803D', fontWeight: 700 }}>Especial</span>
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                      <span style={{ width: '10px', height: '10px', borderRadius: '3px', background: 'rgba(239, 68, 68, 0.10)', border: '1px solid #EF4444' }} />
-                      <span style={{ color: '#DC2626', fontWeight: 700 }}>Bloqueado</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Grade de 7 Colunas: Seg a Dom */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '8px' }}>
-                  {['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'].map(w => (
-                    <span key={w} style={{ textAlign: 'center', fontSize: '0.72rem', fontWeight: 800, color: 'var(--adm-text-muted)', padding: '4px 0' }}>
-                      {w}
-                    </span>
-                  ))}
-
-                  {overrideCalendarDays.map((cell, idx) => {
-                    if (!cell.isCurrentMonth) {
-                      return <div key={`empty-${idx}`} style={{ minHeight: '80px', borderRadius: '8px' }} />;
-                    }
-
-                    const isSelected = selectedOverrideDate === cell.dateStr;
-                    const ov = cell.override;
-                    const isBlocked = ov?.isBlocked;
-                    const isSpecial = Boolean(ov && !ov.isBlocked);
-
-                    let bg = 'var(--adm-bg-card)';
-                    let borderColor = 'var(--adm-border)';
-                    let textColor = '#0F172A';
-
-                    if (isBlocked) {
-                      bg = 'rgba(239, 68, 68, 0.10)';
-                      borderColor = '#FCA5A5';
-                      textColor = '#DC2626';
-                    } else if (isSpecial) {
-                      bg = 'rgba(34, 197, 94, 0.12)';
-                      borderColor = '#86EFAC';
-                      textColor = '#15803D';
-                    }
-
-                    if (isSelected) {
-                      borderColor = 'var(--adm-accent)';
-                    }
-
-                    return (
-                      <div
-                        key={cell.dateStr}
-                        onClick={() => handleSelectOverrideDate(cell.dateStr)}
-                        style={{
-                          minHeight: '80px',
-                          borderRadius: '10px',
-                          border: isSelected ? '2px solid var(--adm-accent)' : `1px solid ${borderColor}`,
-                          background: bg,
-                          padding: '8px 6px',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          justifyContent: 'space-between',
-                          cursor: 'pointer',
-                          transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-                          boxShadow: isSelected ? '0 4px 12px rgba(0,0,0,0.1)' : 'none',
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                          <span style={{ fontSize: '0.84rem', fontWeight: 900, color: textColor }}>
-                            {cell.dayNumber}
-                          </span>
-                          {isBlocked && (
-                            <span style={{ fontSize: '0.58rem', fontWeight: 800, padding: '1px 4px', borderRadius: '4px', background: '#EF4444', color: '#FFFFFF' }}>
-                              Bloq
-                            </span>
-                          )}
-                          {isSpecial && (
-                            <span style={{ fontSize: '0.58rem', fontWeight: 800, padding: '1px 4px', borderRadius: '4px', background: '#10B981', color: '#FFFFFF' }}>
-                              Especial
-                            </span>
-                          )}
-                        </div>
-
-                        <div style={{ fontSize: '0.66rem', color: isBlocked ? '#DC2626' : (isSpecial ? '#15803D' : '#64748B'), lineHeight: 1.2 }}>
-                          {isBlocked 
-                            ? (ov?.reason || 'Bloqueado')
-                            : isSpecial 
-                              ? `${ov?.startTime || '09:00'} - ${ov?.endTime || '18:00'}`
-                              : 'Padrão da Casa'}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
+              <AgendaMonthCalendar
+                month={overrideCalendarMonth}
+                onMonthChange={setOverrideCalendarMonth}
+                selected={selectedOverrideDate}
+                onSelect={handleSelectOverrideDate}
+                getState={date => { const ov = dateOverrides.find(o => o.date === date); return !ov ? 'default' : ov.isBlocked ? 'closed' : 'open'; }}
+                getItems={dayItems}
+                legend={[['default', 'Padrão'], ['open', 'Horário especial'], ['closed', 'Fechado']]}
+              />
 
               {/* COLUNA DIREITA: Painel da Data Selecionada */}
               <div style={{
@@ -2894,6 +2480,8 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                   </h4>
                 </div>
 
+                <DayAgenda items={dayItems(selectedOverrideDate)} />
+
                 {/* Toggle Aberto vs Bloqueado */}
                 <div style={{
                   padding: '12px 14px',
@@ -2906,7 +2494,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                 }}>
                   <div>
                     <div style={{ fontSize: '0.82rem', fontWeight: 800, color: overrideIsBlocked ? '#DC2626' : '#15803D' }}>
-                      {overrideIsBlocked ? 'Dia Bloqueado / Sem Atendimento' : 'Dia Aberto para Atendimento'}
+                      {overrideIsBlocked ? 'Dia fechado' : 'Dia aberto'}
                     </div>
                     <div style={{ fontSize: '0.70rem', color: overrideIsBlocked ? '#B91C1C' : '#166534', marginTop: '1px' }}>
                       {overrideIsBlocked ? 'Nenhum agendamento será aceito nesta data.' : 'Horários configurados exclusivamente para este dia.'}
@@ -3137,7 +2725,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                       width: '100%',
                       padding: '9px 16px',
                       borderRadius: '8px',
-                      background: '#0F172A',
+                      background: themeColor,
                       color: '#FFFFFF',
                       border: 'none',
                       fontSize: '0.82rem',
@@ -3147,11 +2735,11 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                       alignItems: 'center',
                       justifyContent: 'center',
                       gap: '6px',
-                      boxShadow: '0 2px 8px rgba(15,23,42,0.2)',
+                      boxShadow: `0 2px 8px ${themeColor}33`,
                     }}
                   >
                     <Check size={16} />
-                    <span>Salvar Configuração Desta Data</span>
+                    <span>Salvar</span>
                   </button>
 
                   {dateOverrides.some(o => o.date === selectedOverrideDate) && (
@@ -3175,7 +2763,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                       }}
                     >
                       <RotateCcw size={14} />
-                      <span>Restaurar Regra Padrão</span>
+                      <span>Voltar ao padrão</span>
                     </button>
                   )}
                 </div>

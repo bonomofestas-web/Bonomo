@@ -10,6 +10,7 @@ import {
   funnelSenders, leadCarriedSourceIds, lastIncomingSourceId, lastInteractionSourceId, lastSystemSentSourceId,
   readManualSender, recommendSender,
 } from './senderResolver';
+import { cachedAttendantSourceId } from '../services/attendanceService';
 import { generateUuid } from './uuid';
 import type { Lead, LeadActivity } from '../types/admin';
 import type { Source } from '../types/sources';
@@ -35,14 +36,17 @@ export const cleanSenderName = (src: any) => String(src?.name || 'WhatsApp').rep
 export const resolveLeadSender = (lead: Lead, sources: Source[], funnels: any[], venueShareMembership: any): Source | null => {
   const all = (sources || []).filter(s => s.type === 'whatsapp_api' && !isFinanceSource(s) && Boolean(senderTokenOf(s) || (s.configuration as any)?.connectedPhone));
   const venueId = lead.venueId;
-  const byVenue = all.filter(s => (venueId && venueId !== 'all' && venueId !== 'multi')
+  const attendantId = cachedAttendantSourceId(lead);
+  const carried = [...leadCarriedSourceIds(lead as any, lead.activities), ...(attendantId ? [attendantId] : [])];
+  const byVenue = all.filter(s => carried.includes(s.id) || (lead.funnelId && s.funnelId === lead.funnelId) || ((venueId && venueId !== 'all' && venueId !== 'multi')
     ? expandSharedVenueIds(venueShareMembership, [venueId], 'connections').includes(s.venueId)
-    : true);
+    : true));
   const allowed = lead.funnelId
-    ? funnelSenders(byVenue as any[], funnels.find(f => f.id === lead.funnelId) || { id: lead.funnelId }, () => true, leadCarriedSourceIds(lead as any, lead.activities))
+    ? funnelSenders(byVenue as any[], funnels.find(f => f.id === lead.funnelId) || { id: lead.funnelId }, () => true, carried)
     : byVenue;
   const rec = recommendSender(allowed.map(s => s.id), {
     manualId: readManualSender(lead.id),
+    attendantId,
     lastInteractionId: lastInteractionSourceId(lead.activities),
     lastIncomingId: lastIncomingSourceId(lead.activities),
     lastSentId: lastSystemSentSourceId(lead.activities),

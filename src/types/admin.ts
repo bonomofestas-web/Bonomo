@@ -625,6 +625,7 @@ export interface Lead {
   venueName?: string;    // Nome histórico da Casa de Festas de origem (preservado mesmo se excluída)
   funnelId?: string;     // Funil comercial ao qual o lead pertence
   sourceId?: string;     // ID da Origem vinculada (Módulo de Origens)
+  entryFunnelId?: string; // Funil por onde o lead entrou (gravado no banco, não muda ao mover)
   sourceName?: string;   // Nome amigável da Origem (ex: "WhatsApp Principal", "Formulário Site")
   subSource?: string;    // Nome da Sub-origem (ex: "Instagram", "Google Ads", "Bio")
   name: string;
@@ -652,6 +653,10 @@ export interface Lead {
   estimatedGuests?: number;       // Quantidade estimada de convidados
   desiredPeriod?: string;         // Data desejada / período (caso sem data exata)
   urgencyLevel?: 'baixa' | 'media' | 'alta' | 'imediata' | 'urgente'; // Nível de urgência
+  /** Quem enviou a primeira mensagem (gravado pelo banco uma única vez; somente leitura). */
+  firstAttendantName?: string;
+  firstAttendantIsAgent?: boolean;
+  firstAttendantAt?: string;
 
   // Dados Comerciais & Qualificação
   interestService?: string;       // Qual espaço/pacote/serviço despertou interesse
@@ -1087,6 +1092,8 @@ export interface CommercialFunnel {
   venueDistributionConfig?: Record<string, {
     distributionMode?: 'manual' | 'round_robin' | 'inherit';
     assignedSdrIds?: string[];
+    queue?: string[]; // ordem de atendimento no rodízio (colaboradores e agentes de IA)
+    aiOwnerIds?: string[]; // humanos responsáveis pelos leads cuja vez é de um agente
     roundRobinNextIndex?: number;
     priorityWhatsappSourceId?: string;
   }>; // Configuração individual de roleta e WhatsApp por Casa de Festa

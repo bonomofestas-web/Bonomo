@@ -84,7 +84,9 @@ import { AdminLinkContractorModal } from './AdminLinkContractorModal';
 import { AdminLeadReadOnlyModal } from './AdminLeadReadOnlyModal';
 import { ChannelAvatar } from './ChannelBadge';
 import { channelOfLead } from '../../utils/channels';
-import { funnelSenders, leadCarriedSourceIds, lastIncomingSourceId, lastSystemSentSourceId, lastInteractionSourceId, recommendSender, readManualSender, saveManualSender } from '../../utils/senderResolver';
+import { funnelSenders, leadCarriedSourceIds, lastIncomingSourceId, lastSystemSentSourceId, lastInteractionSourceId, recommendSender, readManualSender, saveManualSender, messageSourceId } from '../../utils/senderResolver';
+import { useAttendantSourceId } from '../../services/attendanceService';
+import { groupByNumber } from './whatsapp/WaNumberBlocks';
 import { AdminNewLeadModal } from './AdminNewLeadModal';
 import { AdminTransferLeadVenueModal } from './AdminTransferLeadVenueModal';
 import { AdminTaskDetailModal, renderTaskTypeLucideIcon } from './AdminTaskDetailModal';
@@ -3784,6 +3786,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   // Instancias disponiveis para responder: as do FUNIL ATUAL do lead/contrato, com envio habilitado (check do funil).
   // Uma instancia pertence a um unico funil; lead transferido de funil so enxerga as instancias do funil novo.
   const senderFunnelId = selectedLead?.funnelId || (selectedLead?.isClient ? (activeFunnelId || undefined) : undefined);
+  // Numero prioritario do atendente neste funil (usuario logado se for responsavel, senao SDR, senao Closer)
+  const attendantSourceId = useAttendantSourceId(selectedLead, currentUser?.id);
   const venueSenderSources = useMemo(() => {
     const allWhatsappSources = (sources || []).filter(
       s => s.type === 'whatsapp_api' && !isFinanceSource(s) &&
@@ -3792,7 +3796,11 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
     // Isolamento por unidade continua valendo: só a unidade do lead e as que o Master liberou em Conexões
     const leadVenueId = selectedLead?.venueId;
+    const carried = leadCarriedSourceIds(selectedLead as any, (selectedLead as any)?.activities);
+    if (attendantSourceId) carried.push(attendantSourceId);
     const byVenue = allWhatsappSources.filter(s => {
+      // Os numeros do funil atual valem mesmo que o card esteja marcado em outra unidade; os usados pelo card tambem
+      if (carried.includes(s.id) || (senderFunnelId && s.funnelId === senderFunnelId)) return true;
       if (leadVenueId && leadVenueId !== 'all' && leadVenueId !== 'multi') return expandSharedVenueIds(venueShareMembership, [leadVenueId], 'connections').includes(s.venueId);
       if (activeVenueId && activeVenueId !== 'all' && activeVenueId !== 'multi') return expandSharedVenueIds(venueShareMembership, [activeVenueId], 'connections').includes(s.venueId);
       return true;
@@ -3800,8 +3808,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
     // Lead sem funil (funil e opcional): vale a regra por casa
     if (!senderFunnelId) return byVenue;
-    return funnelSenders(byVenue, funnels.find(f => f.id === senderFunnelId) || { id: senderFunnelId }, () => true, leadCarriedSourceIds(selectedLead as any, (selectedLead as any)?.activities));
-  }, [sources, funnels, selectedLead, selectedLead?.venueId, senderFunnelId, activeVenueId, getSourceInstanceToken, venueShareMembership]);
+    return funnelSenders(byVenue, funnels.find(f => f.id === senderFunnelId) || { id: senderFunnelId }, () => true, carried);
+  }, [attendantSourceId, sources, funnels, selectedLead, selectedLead?.venueId, senderFunnelId, activeVenueId, getSourceInstanceToken, venueShareMembership]);
 
   const [selectedSenderSourceId, setSelectedSenderSourceId] = useState<string>('');
   const manuallySelectedSenderLeadIdRef = useRef<string | null>(null);
@@ -3827,13 +3835,30 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       : readManualSender(selectedLead.id);
     const rec = recommendSender(venueSenderSources.map(s => s.id), {
       manualId,
+      attendantId: attendantSourceId,
       lastInteractionId: lastInteractionSourceIdValue,
       lastIncomingId: lastIncomingRef.current,
       lastSentId: lastSentSourceId,
       originId: selectedLead.sourceId,
     });
     setSelectedSenderSourceId(rec?.id || '');
-  }, [selectedLead?.id, selectedLead?.sourceId, lastInteractionSourceIdValue, lastSentSourceId, Boolean(lastIncomingSourceIdValue), venueSenderSources]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [selectedLead?.id, selectedLead?.sourceId, lastInteractionSourceIdValue, lastSentSourceId, Boolean(lastIncomingSourceIdValue), venueSenderSources, attendantSourceId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Responder uma mensagem usa o numero dela (o WhatsApp so cita mensagem da mesma conversa)
+  useEffect(() => {
+    if (!replyingToMessage) return;
+    const id = messageSourceId(replyingToMessage, sources || []);
+    if (!id) return;
+    const phoneOf = (s: any) => String(s?.configuration?.connectedPhone || '').replace(/\D/g, '');
+    const original = (sources || []).find(s => s.id === id);
+    // mesmo numero recadastrado em outra instancia tambem serve
+    const match = venueSenderSources.find(s => s.id === id) || venueSenderSources.find(s => phoneOf(s) && phoneOf(s) === phoneOf(original));
+    if (match) setSelectedSenderSourceId(match.id);
+    else {
+      toast.info('O número desta mensagem não está disponível neste funil; não dá para responder citando.');
+      setReplyingToMessage(null);
+    }
+  }, [replyingToMessage?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const baseSenderSource = useMemo(() => {
     return venueSenderSources.find(s => s.id === selectedSenderSourceId) || venueSenderSources[0] || null;
@@ -4589,7 +4614,11 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   const handleEndConversation = async (targetLeadId?: string) => {
     const activePhone = activeRecipient?.phone || selectedRecipientPhone || selectedLead?.phone || '';
     const activeDigits = activePhone.replace(/\D/g, '').slice(-8);
-    const matchingLead = (sourceLeads || []).find(l => (l.phone || '').replace(/\D/g, '').slice(-8) === activeDigits) || selectedLead;
+    // O card aberto tem prioridade: o mesmo telefone pode ter cards em outros funis. So busca outro card
+    // quando a conversa aberta e de um familiar (telefone diferente do titular).
+    const isOwnPhone = !activeDigits || (selectedLead?.phone || '').replace(/\D/g, '').slice(-8) === activeDigits;
+    const matchingLead = isOwnPhone ? selectedLead
+      : (sourceLeads || []).find(l => l.funnelId === selectedLead?.funnelId && (l.phone || '').replace(/\D/g, '').slice(-8) === activeDigits) || selectedLead;
     const targetLead = targetLeadId ? (sourceLeads.find(l => l.id === targetLeadId) || selectedLead) : matchingLead;
     if (!targetLead) return;
 
@@ -5862,69 +5891,9 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       return '';
     };
 
-    // Conversa por NÚMERO (Multi-Chip / Instâncias do Funil):
-    // Cada mensagem pertence estritamente à instância com a qual foi trocada.
-    // Ao alternar para outra instância (ex: ERL 9915), o chat inicia limpo como um novo WhatsApp Web daquele número.
-    const resolveMsgChip = (a: any): string => {
-      // 1. Identificador direto gravado na atividade ou nos metadados
-      const direct = a.instanceId || a.metadata?.senderSourceId || a.metadata?.sourceId || a.metadata?.instanceId;
-      if (direct) return String(direct);
-
-      // 2. Prefixo de telefone no messageId (padrão UAZAPI: '5521996803826:3EB0...' ou 'ownerPhone:...')
-      const rawMsgId = String(a.metadata?.messageId || a.messageId || a.metadata?.waId || a.metadata?.wamid || '');
-      if (rawMsgId.includes(':')) {
-        const ownerDigits = rawMsgId.split(':')[0].replace(/\D/g, '');
-        if (ownerDigits.length >= 8) {
-          const match = (sources || []).find(s => {
-            const p = String((s.configuration as any)?.connectedPhone || (s.configuration as any)?.whatsappNumber || '').replace(/\D/g, '');
-            return p && (p.includes(ownerDigits) || ownerDigits.includes(p));
-          });
-          if (match) return match.id;
-        }
-      }
-
-      // 3. Telefone explícito do remetente/instância gravado nos metadados
-      const sPhone = String(a.metadata?.senderPhone || a.metadata?.instancePhone || a.metadata?.connectedPhone || '').replace(/\D/g, '');
-      if (sPhone.length >= 8) {
-        const match = (sources || []).find(s => {
-          const p = String((s.configuration as any)?.connectedPhone || (s.configuration as any)?.whatsappNumber || '').replace(/\D/g, '');
-          return p && (p.includes(sPhone) || sPhone.includes(p));
-        });
-        if (match) return match.id;
-      }
-
-      // 4. Se a mensagem foi enviada para um número específico (inbound) gravado no destination/to/remoteJid
-      const toPhone = String(a.metadata?.to || a.metadata?.toPhone || a.metadata?.destinationJid || '').replace(/\D/g, '');
-      if (toPhone.length >= 8) {
-        const match = (sources || []).find(s => {
-          const p = String((s.configuration as any)?.connectedPhone || (s.configuration as any)?.whatsappNumber || '').replace(/\D/g, '');
-          return p && (p.includes(toPhone) || toPhone.includes(p));
-        });
-        if (match) return match.id;
-      }
-
-      // 5. Nome da fonte ou remetente gravado nos metadados (ex: "POS VENDA GLORIA")
-      const sName = String(a.metadata?.senderSourceName || '').trim().toLowerCase();
-      if (sName) {
-        const match = (sources || []).find(s => {
-          const sn = (s.name || '').toLowerCase();
-          return sn === sName || sn.includes(sName) || sName.includes(sn);
-        });
-        if (match) return match.id;
-      }
-
-      // 6. UUID da instância presente no link de áudio ou mídia no Cloudflare R2
-      const textStr = String(a.text || (a as any).description || '');
-      if (textStr.includes('/whatsapp/')) {
-        const match = (sources || []).find(s => s.id && textStr.includes(`/whatsapp/${s.id}/`));
-        if (match) return match.id;
-      }
-
-      return '';
-    };
-
-    const hasMultipleSenders = (venueSenderSources || []).length > 1 || (sources || []).filter(s => s.type === 'whatsapp_api').length > 1;
-    const selectedChipId = forcedSource ? forcedSource.id : (hasMultipleSenders ? (activeSenderSource?.id || '') : '');
+    // Chat unico: todas as mensagens do card, em blocos por numero. So a visao de numero fixo (Financeiro) filtra.
+    const resolveMsgChip = (a: any): string => messageSourceId(a, sources || []);
+    const selectedChipId = forcedSource ? forcedSource.id : '';
 
     // Filtra pelo canal setorial selecionado (Comercial) ou bilateralidade multi-decisor (Pós-Venda)
     const filteredByChannel = chatOnly.filter(a => {
@@ -6168,7 +6137,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
   const unreadByChip = useMemo<Record<string, number>>(() => {
     const out: Record<string, number> = {};
-    if (!selectedLead || chatChipSources.length < 2) return out;
+    // no chat unico tudo esta visivel: o contador por numero so vale na visao de numero fixo
+    if (!forcedSource || !selectedLead || chatChipSources.length < 2) return out;
     const seen = readChipSeen();
     for (const a of (effectiveLeadActivities || []) as any[]) {
       if (a.authorId !== 'lead') continue;
@@ -6208,7 +6178,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     try {
       // Cursor = mensagem mais antiga JÁ CARREGADA da conversa (não a da lista filtrada por chip/canal:
       // se as 40 trazidas fossem de outro chip, o cursor não andava e a mesma consulta se repetia)
-      const loadedTimes = (selectedLead?.activities || []).map(a => new Date(a.timestamp).getTime()).filter(t => Number.isFinite(t));
+      // so mensagens: uma nota antiga carregada nao pode pular as mensagens que faltam no meio
+      const loadedTimes = (selectedLead?.activities || []).filter(a => a.type === 'contact').map(a => new Date(a.timestamp).getTime()).filter(t => Number.isFinite(t));
       const oldestMs = loadedTimes.length ? Math.min(...loadedTimes) : NaN;
       const beforeTimestamp = Number.isFinite(oldestMs)
         ? new Date(oldestMs).toISOString()
@@ -6236,6 +6207,25 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       isFetchingOlderRef.current = false;
     }
   }, [selectedLeadId, selectedLead?.activities, timelineActivities, reachedBeginningMap, loadOlderLeadActivities, timelineHiddenCount]);
+
+  // So oferece "Carregar mensagens anteriores" quando ha mesmo algo antes da mensagem mais antiga carregada
+  const oldestLoadedMessageIso = useMemo(() => {
+    const times = (selectedLead?.activities || []).filter(a => a.type === 'contact').map(a => new Date(a.timestamp).getTime()).filter(t => Number.isFinite(t));
+    return times.length ? new Date(Math.min(...times)).toISOString() : '';
+  }, [selectedLead?.activities]);
+  const [olderCheck, setOlderCheck] = useState<{ key: string; has: boolean }>({ key: '', has: false });
+  const olderCheckKey = `${selectedLeadId || ''}|${oldestLoadedMessageIso}`;
+  useEffect(() => {
+    if (!selectedLeadId || !oldestLoadedMessageIso) return;
+    let alive = true;
+    // espera a carga inicial assentar antes de perguntar ao banco
+    const timer = setTimeout(() => {
+      void leadService.hasOlderMessages(selectedLeadId, oldestLoadedMessageIso).then(has => { if (alive) setOlderCheck({ key: olderCheckKey, has }); });
+    }, 600);
+    return () => { alive = false; clearTimeout(timer); };
+  }, [selectedLeadId, oldestLoadedMessageIso, olderCheckKey]);
+  const olderKnown = olderCheck.key === olderCheckKey;
+  const hasOlderInDb = olderKnown && olderCheck.has;
 
   // Mantém a ref sincronizada para acionamento durante a rolagem rápida
   useEffect(() => {
@@ -7965,20 +7955,6 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                             fallback={cleanPreviewText || (lastActivity?.title || 'Sem mensagens recentes')}
                           />
                         </span>
-                        {(() => {
-                          // Lead com mensagens de 2+ numeros: mostra por qual numero foi a ultima mensagem
-                          const chipOfAct = (a: any): string => a.instanceId || a.metadata?.senderSourceId || a.metadata?.sourceId || a.metadata?.instanceId || '';
-                          const chatActs = (lead.activities || []).filter(a => a.type === 'contact');
-                          if (new Set(chatActs.map(chipOfAct).filter(Boolean)).size < 2) return null;
-                          const lastChip = chipOfAct(chatActs[chatActs.length - 1]);
-                          const src = lastChip ? (sources || []).find(x => x.id === lastChip) : null;
-                          if (!src) return null;
-                          return (
-                            <span title={`Última mensagem pelo número ${getSourceCleanLabel(src).cleanName}`} style={{ flexShrink: 0, maxWidth: '90px', fontSize: '0.6rem', fontWeight: 700, padding: '1px 5px', borderRadius: '4px', background: 'var(--adm-bg-input)', color: 'var(--adm-text-muted)', border: '1px solid var(--adm-border)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                              via {getSourceCleanLabel(src).cleanName}
-                            </span>
-                          );
-                        })()}
                       </div>
                       {Boolean(lead.unreadCount && lead.unreadCount > 0) && (
                         <div style={{
@@ -8637,7 +8613,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                       }}
                     >
-                      <Zap size={14} fill={isPinned ? 'currentColor' : 'none'} />
+                      <Plus size={15} strokeWidth={2.5} />
                     </button>
                   );
                 })()}
@@ -9059,21 +9035,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                 flexDirection: 'column',
                 gap: '4px',
                 background: composerTab === 'whatsapp'
-                  ? (() => {
-                      // Com múltiplas instâncias na unidade/funil, o fundo muda sutilmente conforme o WhatsApp ativo
-                      const senderIdx = venueSenderSources.length > 1
-                        ? Math.max(0, venueSenderSources.findIndex(src => src.id === activeSenderSource?.id))
-                        : 0;
-                      // Paletas clássicas e elegantes adaptadas por instância:
-                      // 0: Bege clássico original do WhatsApp
-                      // 1: Esverdeado pastel sutil WhatsApp
-                      // 2: Azulado suave / Celeste
-                      // 3: Lavanda / Lilás suave
-                      // 4: Âmbar / Areia sutil
-                      const darkPalette = ['#0B141A', '#0A1815', '#0B1520', '#14121F', '#1A160E'];
-                      const lightPalette = ['#EFEAE2', '#E3ECE7', '#E5EEF5', '#ECE8F3', '#F5EFE6'];
-                      return (isDarkMode ? darkPalette : lightPalette)[senderIdx % 5];
-                    })()
+                  ? (isDarkMode ? '#0B141A' : '#EFEAE2')
                   : 'radial-gradient(ellipse at 50% 10%, rgba(212, 175, 55, 0.03) 0%, transparent 60%)',
                 transition: 'background 0.3s ease',
               }}>
@@ -9174,7 +9136,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       <Loader2 size={13} className="animate-spin" color="var(--adm-accent)" />
                       <span>Carregando mensagens anteriores...</span>
                     </div>
-                  ) : !reachedBeginningMap[selectedLeadId || ''] && timelineActivities.length > 0 ? (
+                  ) : (timelineHiddenCount > 0 || (hasOlderInDb && !reachedBeginningMap[selectedLeadId || ''])) && timelineActivities.length > 0 ? (
                     <div style={{ display: 'flex', justifyContent: 'center', margin: '4px 0 10px 0' }}>
                       <button
                         type="button"
@@ -9201,7 +9163,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         <span>Carregar mensagens anteriores</span>
                       </button>
                     </div>
-                  ) : reachedBeginningMap[selectedLeadId || ''] && timelineActivities.length > 0 ? (
+                  ) : (reachedBeginningMap[selectedLeadId || ''] || (olderKnown && !olderCheck.has)) && timelineActivities.length > 0 ? (
                     <div style={{
                       textAlign: 'center',
                       padding: '6px 12px',
@@ -9229,7 +9191,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       </div>
                     )
                   ) : (
-                    timelineActivities.map((act, idx) => {
+                    groupByNumber(timelineActivities, sources || [], isDarkMode, selectedLead?.sourceId, activeSenderSource?.id, timelineActivities.map((act, idx) => {
                       if (idx < timelineHiddenCount) return null;
                       const isIncoming = act.authorId === 'lead' ||
                         act.authorName?.toLowerCase().includes('lead') ||
@@ -9740,7 +9702,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                   onDoubleClick={() => setReplyingToMessage(act)}
                                   title="Duplo clique para responder"
                                   style={{
-                                    background: isDarkMode ? '#202c33' : '#ffffff',
+                                    background: isDarkMode ? '#202c33' : 'var(--wa-in-bg, #ffffff)',
                                     border: isDarkMode ? '1px solid rgba(255, 255, 255, 0.06)' : 'none',
                                     borderRadius: isSameAsPrev ? '12px' : '14px 14px 14px 2px',
                                     padding: '7px 11px',
@@ -9749,7 +9711,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                     display: 'flex',
                                     flexDirection: 'column',
                                     gap: '3px',
-                                    maxWidth: (act.mediaType === 'image' || effectiveMediaType === 'image') && (act.mediaUrl || effectiveMediaUrl) ? '340px' : undefined,
+                                    maxWidth: (act.mediaType === 'image' || effectiveMediaType === 'image') && (act.mediaUrl || effectiveMediaUrl) ? '304px' : undefined,
                                     width: (act.mediaType === 'image' || effectiveMediaType === 'image') && (act.mediaUrl || effectiveMediaUrl) ? 'fit-content' : undefined,
                                   }}
                                 >
@@ -9958,8 +9920,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                           src={effectiveMediaUrl}
                                           alt={act.text || 'Foto'}
                                           style={{
-                                            maxWidth: '340px',
-                                            maxHeight: '380px',
+                                            maxWidth: '280px',
+                                            maxHeight: '360px',
                                             width: '100%',
                                             height: 'auto',
                                             borderRadius: '8px',
@@ -9996,9 +9958,9 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                     <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                                       <div
                                         onClick={() => setLightboxMedia({ url: act.mediaUrl!, type: 'video', title: act.text || 'Vídeo' })}
-                                        style={{ position: 'relative', cursor: 'pointer', maxWidth: '280px', maxHeight: '240px', borderRadius: '8px', overflow: 'hidden', background: '#000' }}
+                                        style={{ position: 'relative', cursor: 'pointer', width: '280px', maxWidth: '100%', borderRadius: '8px', overflow: 'hidden', background: '#000' }}
                                       >
-                                        <video src={act.mediaUrl} style={{ width: '100%', maxHeight: '240px', objectFit: 'cover', display: 'block' }} />
+                                        <video src={act.mediaUrl} preload="metadata" style={{ width: '100%', height: 'auto', minHeight: '160px', maxHeight: '360px', objectFit: 'cover', display: 'block' }} />
                                         <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.3)' }}>
                                           <div style={{ width: '44px', height: '44px', borderRadius: '50%', background: 'rgba(0,0,0,0.65)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', boxShadow: '0 4px 12px rgba(0,0,0,0.4)' }}>
                                             <Play size={20} style={{ marginLeft: '3px' }} fill="#fff" />
@@ -10111,7 +10073,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                   style={{
                                     background: isDarkMode ? '#202c33' : '#ffffff',
                                     border: isDarkMode ? '1px solid rgba(255,255,255,0.1)' : '1px solid #d1d7db',
-                                    boxShadow: '0 2px 6px rgba(0,0,0,0.18)',
+                                    boxShadow: '0 1px 2px rgba(0,0,0,0.10)',
                                     borderRadius: '50%',
                                     width: '28px',
                                     height: '28px',
@@ -10121,7 +10083,6 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                     cursor: 'pointer',
                                     color: isDarkMode ? '#8696a0' : '#54656f',
                                     flexShrink: 0,
-                                    marginBottom: '4px',
                                     transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                                   }}
                                   onMouseEnter={(e) => {
@@ -10297,7 +10258,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                 style={{
                                   background: isDarkMode ? '#202c33' : '#ffffff',
                                   border: isDarkMode ? '1px solid rgba(255,255,255,0.1)' : '1px solid #d1d7db',
-                                  boxShadow: '0 2px 6px rgba(0,0,0,0.18)',
+                                  boxShadow: '0 1px 2px rgba(0,0,0,0.10)',
                                   borderRadius: '50%',
                                   width: '28px',
                                   height: '28px',
@@ -10422,7 +10383,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                   flexDirection: 'column',
                                   gap: '4px',
                                   position: 'relative',
-                                  maxWidth: (act.mediaType === 'image' || effectiveMediaType === 'image') && (act.mediaUrl || effectiveMediaUrl) ? '340px' : undefined,
+                                  maxWidth: (act.mediaType === 'image' || effectiveMediaType === 'image') && (act.mediaUrl || effectiveMediaUrl) ? '304px' : undefined,
                                   width: (act.mediaType === 'image' || effectiveMediaType === 'image') && (act.mediaUrl || effectiveMediaUrl) ? 'fit-content' : undefined,
                                 }}
                               >
@@ -10645,7 +10606,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                     isIncoming={false}
                                     authorName={authorName}
                                     avatarUrl={authorAvatar}
-                                    formattedTime={formattedTime}
+                                    // com cabecalho (primeira do grupo) a hora ja aparece no topo do balao
+                                    formattedTime={isSameAsPrev ? formattedTime : undefined}
                                     isDarkMode={isDarkMode}
                                     status={tickStatusOf(act.status, isFailedMsg)}
                                   />
@@ -10659,8 +10621,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                         src={act.mediaUrl || effectiveMediaUrl}
                                         alt={act.text || 'Foto'}
                                         style={{
-                                          maxWidth: '340px',
-                                          maxHeight: '380px',
+                                          maxWidth: '280px',
+                                          maxHeight: '360px',
                                           width: '100%',
                                           height: 'auto',
                                           borderRadius: '8px',
@@ -10698,9 +10660,9 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                   <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                                     <div
                                       onClick={() => setLightboxMedia({ url: act.mediaUrl!, type: 'video', title: act.text || 'Vídeo' })}
-                                      style={{ position: 'relative', cursor: 'pointer', maxWidth: '280px', maxHeight: '240px', borderRadius: '8px', overflow: 'hidden', background: '#000' }}
+                                      style={{ position: 'relative', cursor: 'pointer', width: '280px', maxWidth: '100%', borderRadius: '8px', overflow: 'hidden', background: '#000' }}
                                     >
-                                      <video src={act.mediaUrl} style={{ width: '100%', maxHeight: '240px', objectFit: 'cover', display: 'block' }} />
+                                      <video src={act.mediaUrl} preload="metadata" style={{ width: '100%', height: 'auto', minHeight: '160px', maxHeight: '360px', objectFit: 'cover', display: 'block' }} />
                                       <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.3)' }}>
                                         <div style={{ width: '44px', height: '44px', borderRadius: '50%', background: 'rgba(0,0,0,0.65)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', boxShadow: '0 4px 12px rgba(0,0,0,0.4)' }}>
                                           <Play size={20} style={{ marginLeft: '3px' }} fill="#fff" />
@@ -10922,7 +10884,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                           </div>
                         </React.Fragment>
                       );
-                    })
+                    }))
                   )}
 
                   {/* Balão animado de Digitação do Cliente (Lead) */}
