@@ -29,6 +29,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-05-v3-14',
+    version: 'v3.14.0',
+    date: '5 de Dezembro de 2026',
+    title: 'Anotações dentro da conversa',
+    type: 'feature',
+    badge: 'Novidade',
+    summary: 'Anote direto na conversa com /nota. A anotação não é enviada ao cliente.',
+    features: [
+      { name: 'Comando /nota', description: 'Digite /nota e o texto no campo de mensagem para registrar uma anotação da equipe.', status: 'new', kind: 'new', area: 'Atendimento' },
+      { name: 'Notas mais limpas', description: 'Notas do agente e da equipe aparecem como texto solto na conversa.', status: 'improved', kind: 'improved', area: 'Atendimento' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-05-v3-13-6',
     version: 'v3.13.6',
     date: '5 de Dezembro de 2026',

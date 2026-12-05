@@ -4323,6 +4323,17 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     const lastActTime = existingActs.reduce((max, a) => Math.max(max, new Date(a.timestamp || 0).getTime()), 0);
     const finalTimestampIso = new Date(Math.max(Date.now(), lastActTime + 1000)).toISOString();
 
+    // "/nota texto": anotação da equipe na própria conversa; nunca é enviada ao cliente
+    const noteCommand = /^\/nota(\s+|$)/i.exec(textToSend);
+    if (noteCommand) {
+      const note = textToSend.slice(noteCommand[0].length).trim();
+      setMessageText('');
+      if (!note) { toast.info('Escreva a anotação depois de /nota.'); return; }
+      if (selectedLead.isClient) addClientNote(selectedLead.id, note);
+      else addLeadNote(selectedLead.id, note);
+      return;
+    }
+
     if (composerTab === 'notes') {
       if (selectedLead.isClient) {
         addClientNote(selectedLead.id, textToSend);
@@ -9587,6 +9598,23 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         brokenMediaIds.has(act.id) ||
                         (isIncoming && (isAudioMsg || effectiveMediaType === 'image') && !effectiveMediaUrl && mediaIdsOf(act).length > 0)
                       );
+
+                      // anotações (agente de IA e equipe): texto solto no fundo da conversa, sem balão
+                      if (act.type === 'note' && !act.mediaUrl && act.title !== 'Mensagem Visualizada'
+                        && !(act as any).metadata?.isViewAudit && !(act as any).metadata?.isSessionEnd
+                        && !/conversa encerrada|atendimento finalizado|visualizou esta mensagem/i.test(`${act.title || ''} ${act.text || ''}`)) {
+                        return (
+                          <React.Fragment key={act.id}>
+                            {renderDateDivider()}
+                            <div id={`msg-${act.id}`} style={{ alignSelf: 'center', maxWidth: '82%', margin: '8px 0', textAlign: 'center', fontSize: '0.74rem', lineHeight: 1.5, color: isDarkMode ? '#aebac1' : '#54656f' }}>
+                              <div style={{ fontWeight: 800, color: (act as any).metadata?.via === 'ai_agent' ? '#8B5CF6' : (isDarkMode ? '#e9edef' : '#334155') }}>
+                                {(act as any).metadata?.via === 'ai_agent' ? 'Nota do agente' : 'Nota'} · {act.authorName || 'Equipe'} · {formattedTime}
+                              </div>
+                              <div style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{act.text}</div>
+                            </div>
+                          </React.Fragment>
+                        );
+                      }
 
                       // Origem do lead: anúncio (Meta) que trouxe a primeira mensagem
                       const adCard = (act as any).metadata?.adReferral && (() => {
