@@ -29,6 +29,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-05-v3-15-7',
+    version: 'v3.15.7',
+    date: '5 de Dezembro de 2026',
+    title: 'Tela não quebra com armazenamento cheio',
+    type: 'fix',
+    badge: 'Correção',
+    summary: 'Quando o navegador fica sem espaço, o sistema continua funcionando.',
+    features: [
+      { name: 'Criação de agente', description: 'O rascunho que não couber no navegador deixa de causar erro na tela.', status: 'improved', kind: 'fix', area: 'Atendimento' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-05-v3-15-6',
     version: 'v3.15.6',
     date: '5 de Dezembro de 2026',

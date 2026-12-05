@@ -15,6 +15,16 @@ window.addEventListener('vite:preloadError', (event) => {
   window.location.reload()
 })
 
+// Armazenamento do navegador cheio não pode derrubar a tela: rascunhos e caches são dispensáveis, o servidor é a fonte
+const rawSetItem = Storage.prototype.setItem
+Storage.prototype.setItem = function (key: string, value: string) {
+  try {
+    rawSetItem.call(this, key, value)
+  } catch (error) {
+    console.warn(`Armazenamento do navegador cheio: "${key}" não foi salvo.`, error)
+  }
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
