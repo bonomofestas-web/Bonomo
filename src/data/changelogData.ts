@@ -29,6 +29,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-05-v3-13-2',
+    version: 'v3.13.2',
+    date: '5 de Dezembro de 2026',
+    title: 'Anúncio e mensagem no mesmo balão',
+    type: 'fix',
+    badge: 'Correção',
+    summary: 'Nas conversas que chegam por anúncio, o anúncio aparece junto da mensagem.',
+    features: [
+      { name: 'Origem do anúncio', description: 'O cartão do anúncio fica dentro do balão do cliente, abaixo do nome e acima do texto.', status: 'improved', kind: 'improved', area: 'Atendimento' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-05-v3-13-1',
     version: 'v3.13.1',
     date: '5 de Dezembro de 2026',

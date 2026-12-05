@@ -9588,6 +9588,24 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         (isIncoming && (isAudioMsg || effectiveMediaType === 'image') && !effectiveMediaUrl && mediaIdsOf(act).length > 0)
                       );
 
+                      // Origem do lead: anúncio (Meta) que trouxe a primeira mensagem
+                      const adCard = (act as any).metadata?.adReferral && (() => {
+                                const ad = (act as any).metadata.adReferral as Record<string, string>;
+                                const link = ad.sourceUrl || ad.mediaUrl;
+                                const img = ad.storedImageUrl || ad.thumbnailUrl;
+                                return (
+                                  <a href={/^https:\/\//.test(link || '') ? link : undefined} target="_blank" rel="noopener noreferrer" data-testid="ad-referral"
+                                    style={{ display: 'flex', gap: '10px', width: '280px', maxWidth: '100%', boxSizing: 'border-box', margin: '2px 0 3px', padding: '8px', borderRadius: '8px', borderLeft: '3px solid #1877F2', background: isDarkMode ? 'rgba(0,0,0,0.28)' : 'rgba(0,0,0,0.05)', textDecoration: 'none', color: isDarkMode ? '#e9edef' : '#111b21', alignSelf: 'stretch' }}>
+                                    {img && <img src={img} alt="Imagem do anúncio" style={{ width: '56px', height: '72px', objectFit: 'cover', borderRadius: '6px', flexShrink: 0 }} onError={e => { e.currentTarget.style.display = 'none'; }} />}
+                                    <span style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                                      <span style={{ fontSize: '0.62rem', fontWeight: 800, color: '#1877F2', textTransform: 'uppercase' }}>Veio de um anúncio{ad.sourceApp ? ` • ${ad.sourceApp}` : ''}</span>
+                                      {ad.title && <span style={{ fontSize: '0.76rem', fontWeight: 700 }}>{ad.title}</span>}
+                                      {ad.body && <span style={{ fontSize: '0.68rem', color: 'var(--adm-text-muted)', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{ad.body}</span>}
+                                    </span>
+                                  </a>
+                                );
+                              })();
+
                       if (isIncoming) {
                         // Balão à Esquerda (Lead / Cliente)
                         return (
@@ -9624,23 +9642,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                 <div style={{ width: '30px', flexShrink: 0 }} />
                               )}
 
-                              {/* Origem do lead: anúncio (Meta) que trouxe a primeira mensagem */}
-                              {(act as any).metadata?.adReferral && (() => {
-                                const ad = (act as any).metadata.adReferral as Record<string, string>;
-                                const link = ad.sourceUrl || ad.mediaUrl;
-                                const img = ad.storedImageUrl || ad.thumbnailUrl;
-                                return (
-                                  <a href={/^https:\/\//.test(link || '') ? link : undefined} target="_blank" rel="noopener noreferrer" data-testid="ad-referral"
-                                    style={{ display: 'flex', gap: '10px', width: '260px', maxWidth: '100%', padding: '8px', borderRadius: '10px', border: '1px solid var(--adm-border)', borderLeft: '3px solid #1877F2', background: 'var(--adm-bg-card)', textDecoration: 'none', color: 'var(--adm-text-title)', alignSelf: 'flex-start' }}>
-                                    {img && <img src={img} alt="Imagem do anúncio" style={{ width: '56px', height: '72px', objectFit: 'cover', borderRadius: '6px', flexShrink: 0 }} onError={e => { e.currentTarget.style.display = 'none'; }} />}
-                                    <span style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                                      <span style={{ fontSize: '0.62rem', fontWeight: 800, color: '#1877F2', textTransform: 'uppercase' }}>Veio de um anúncio{ad.sourceApp ? ` • ${ad.sourceApp}` : ''}</span>
-                                      {ad.title && <span style={{ fontSize: '0.76rem', fontWeight: 700 }}>{ad.title}</span>}
-                                      {ad.body && <span style={{ fontSize: '0.68rem', color: 'var(--adm-text-muted)', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{ad.body}</span>}
-                                    </span>
-                                  </a>
-                                );
-                              })()}
+                              {/* anúncio fica dentro do balão; figurinha e contato não têm balão, então ele fica ao lado */}
+                              {((isSticker && effectiveMediaUrl) || isContactMsg) && adCard}
                               {/* Conteúdo: Sticker Solto vs Contato Solto vs Balão Clássico */}
                               {isSticker && effectiveMediaUrl ? (
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', position: 'relative' }}>
@@ -9740,6 +9743,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                       </span>
                                     </div>
                                   )}
+
+                                  {adCard}
 
                                   {/* Citação da Mensagem Respondida (Quote Box no topo do balão) */}
                                   {act.quotedMessage && (
