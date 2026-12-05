@@ -1292,8 +1292,10 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
     };
   }, [lead.primaryContactRole, lead.contacts]);
 
-  // Contato principal é o Decisor se nenhum subcontato estiver marcado e o contato principal não for Debutante
-  const isMainDecisor = !(lead.contacts || []).some(c => c.isPrimaryDecisionMaker) && lead.primaryContactRole !== 'debutante';
+  // Contato principal é o Decisor se nenhum subcontato estiver marcado e a relação dele já foi definida (e não for Debutante).
+  // Lead recém-chegado (relação indefinida) não é decisor de nada.
+  const hasMainRole = Boolean(lead.primaryContactRole && lead.primaryContactRole !== 'indefinido');
+  const isMainDecisor = !(lead.contacts || []).some(c => c.isPrimaryDecisionMaker) && hasMainRole && lead.primaryContactRole !== 'debutante';
 
   // Estágios dinâmicos obtidos diretamente do Funil do Lead
   const funnelStages = useMemo(() => {
@@ -1957,6 +1959,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
 
     handleUpdate({
       contacts: updatedContacts,
+      ...(hasMainRole ? {} : { primaryContactRole: 'responsavel' as LeadContactRole }),
       activities: [...(lead.activities || []), decisorActivity],
     });
   };
@@ -6846,6 +6849,14 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
               borderRadius: '12px',
               overflow: 'hidden',
             }}>
+              {(lead.stage === 'lost' || funnels.find(f => f.id === lead.funnelId)?.stages?.find(s => s.id === lead.stage)?.isLoss) && (
+                <div style={rowStyle}>
+                  <span style={rowLabelStyle}>Motivo da perda</span>
+                  <div style={rowValueStyle}>
+                    {lead.lossReason || lead.rejectionReason || 'Sem motivo registrado'}
+                  </div>
+                </div>
+              )}
               <div style={rowStyle}>
                 <span style={rowLabelStyle}>Origem do Lead</span>
                 <div style={rowValueStyle}>

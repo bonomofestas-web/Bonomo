@@ -417,6 +417,7 @@ export function formatLeadFromDb(row: any, leadActivities: LeadActivity[] = [], 
     isValidated: row.is_validated || false,
     pointsGranted: row.points_granted || 0,
     rejectionReason: row.rejection_reason,
+    lossReason: row.loss_reason || row.rejection_reason || undefined,
     sdrId: row.sdr_id,
     sdrName: row.sdr_name,
     closerId: row.closer_id,
@@ -881,6 +882,14 @@ export const leadService = {
       console.error('Exceção em leadService.countLeads:', err);
       return 0;
     }
+  },
+
+  // Grava também em rejection_reason: funciona mesmo antes de a coluna loss_reason existir no banco
+  async saveLossReason(id: string, reason: string): Promise<void> {
+    if (!isSupabaseConfigured || !isUuid(id)) return;
+    const value = reason || null;
+    const { error } = await supabase.from('leads').update({ loss_reason: value, rejection_reason: value }).eq('id', id);
+    if (error) await supabase.from('leads').update({ rejection_reason: value }).eq('id', id);
   },
 
   async upsert(lead: Partial<Lead> & { id: string }, masterId?: string): Promise<boolean> {

@@ -48,7 +48,6 @@ import type { FilterState } from './AdminFilterBar';
 import { AdminWhatsAppWorkspaceView } from './AdminWhatsAppWorkspaceView';
 import { CloseDealValueModal } from './CloseDealValueModal';
 import { getClosingStatus, CLOSING_STATUS_META } from '../../utils/closingStatus';
-import { AdminLostReasonModal } from './AdminLostReasonModal';
 import { AdminLeadMissingFieldsModal } from './AdminLeadMissingFieldsModal';
 import { AdminLeadDetailModal } from './AdminLeadDetailModal';
 import { AdminScheduleCommitmentModal } from './AdminScheduleCommitmentModal';
@@ -368,7 +367,6 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     addFunnel,
     duplicateFunnel,
     updateLeadStage,
-    rejectLead,
     closeLeadSaleWithValue,
     mqlQuestions,
     deleteLead,
@@ -788,8 +786,6 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
   const [isCloseDealModalOpen, setIsCloseDealModalOpen] = useState(false);
 
   // Lost Reason modal state
-  const [lostReasonLead, setLostReasonLead] = useState<Lead | null>(null);
-  const [isLostReasonModalOpen, setIsLostReasonModalOpen] = useState(false);
 
   // Missing fields for sale modal state
   const [missingFieldsLead, setMissingFieldsLead] = useState<Lead | null>(null);
@@ -1630,14 +1626,6 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
       setDealModalTargetStage(targetStage);
       setIsCloseDealModalOpen(true);
     } else {
-      const isTargetLoss = (targetStage as string) === 'lost' || (targetStage as string) === 'recusado' || (targetStage as string) === 'perdido' || (targetStage as string) === 'cancelado';
-      if (isTargetLoss) {
-        setLostReasonLead(lead);
-        setIsLostReasonModalOpen(true);
-        setDraggedLeadId(null);
-        return;
-      }
-
       updateLeadStage(leadId, targetStage as CrmStage);
 
       // Automação de Gatilho de Ação: Agendamento Automático ao mover para etapa
@@ -1713,15 +1701,6 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     });
     setDealModalLead(null);
     setDealModalTargetStage(null);
-  };
-
-  const handleConfirmLost = (reason: string, details?: string) => {
-    if (lostReasonLead) {
-      const fullReason = details?.trim() ? `${reason} - ${details.trim()}` : reason;
-      rejectLead(lostReasonLead.id, fullReason);
-      setLostReasonLead(null);
-      setIsLostReasonModalOpen(false);
-    }
   };
 
   const funnelSummary = showRemovedLeads ? <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#EF4444' }}>Mostrando removidos</span> : null;
@@ -4749,17 +4728,6 @@ return (
       lead={dealModalLead}
       targetStageId={dealModalTargetStage || undefined}
       onConfirmSale={handleConfirmSale}
-    />
-
-    {/* Mandatory Lost Reason Modal */}
-    <AdminLostReasonModal
-      isOpen={isLostReasonModalOpen}
-      onClose={() => {
-        setIsLostReasonModalOpen(false);
-        setLostReasonLead(null);
-      }}
-      lead={lostReasonLead}
-      onConfirm={handleConfirmLost}
     />
 
     {/* Missing Fields Modal */}

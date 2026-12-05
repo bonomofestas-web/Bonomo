@@ -4,7 +4,7 @@ import { tick } from './agent-queue.js';
 import { bookAppointment, getAvailableSlots } from './agent-agenda.js';
 import {
   AgentError, audit, resolveAgentByKey, type AgentCtx,
-  listLeads, getLead, getConversation, updateLead, moveLeadStage, addNote, listTeam, createTask, getContract, sendWhatsAppText, sendWhatsAppMedia, getMediaUploadLink, endTurn, handoffToHuman, addLeadContact,
+  listLeads, getLead, getConversation, updateLead, moveLeadStage, addNote, closeConversation, listTeam, createTask, getContract, sendWhatsAppText, sendWhatsAppMedia, getMediaUploadLink, endTurn, handoffToHuman, addLeadContact,
   getCampaignContext, previewAudience, saveCampaignDraft, replyChat, createCampaign, listCampaigns, registerOptOut, listCollaborators, notifyCollaborator, getKnowledge, saveKnowledge, forgetKnowledge,
 } from './mcp-scope.js';
 
@@ -124,8 +124,8 @@ const TOOLS: ToolDef[] = [
     name: 'move_lead_stage',
     description: 'Move o lead para outra etapa do seu funil (use os ids de etapa do whoami). Registra na jornada e no histórico.',
     scope: 'leads:write',
-    inputSchema: obj({ lead: leadRef, stage_id: { type: 'string' } }, ['lead', 'stage_id']),
-    run: (ctx, a) => moveLeadStage(ctx, a.lead, a.stage_id),
+    inputSchema: obj({ lead: leadRef, stage_id: { type: 'string' }, loss_reason: { type: 'string', description: 'Obrigatório quando a etapa é de perda' } }, ['lead', 'stage_id']),
+    run: (ctx, a) => moveLeadStage(ctx, a.lead, a.stage_id, a.loss_reason),
   },
   {
     name: 'add_note',
@@ -243,6 +243,13 @@ const TOOLS: ToolDef[] = [
     description: 'Encerra a sua vez neste cliente quando não há o que responder, liberando o próximo da fila. Enviar uma mensagem já encerra a vez.',
     inputSchema: obj({ lead: leadRef }, ['lead']),
     run: (ctx, a) => endTurn(ctx, a.lead),
+  },
+  {
+    name: 'close_conversation',
+    description: 'Marca a conversa como encerrada (o botão dos dois checks): fica como respondida, sem enviar nada ao cliente, e encerra a sua vez. Use quando o assunto terminou. Uma nova mensagem do cliente reabre.',
+    scope: 'activities:write',
+    inputSchema: obj({ lead: leadRef }, ['lead']),
+    run: (ctx, a) => closeConversation(ctx, a.lead),
   },
   {
     name: 'handoff_to_human',

@@ -86,7 +86,7 @@ export const PopoverPanel: React.FC<PopoverPanelProps> = ({
       className="f5-pop-in"
       style={{
         position: 'fixed', top: pos?.top ?? -9999, left: pos?.left ?? -9999, width: pos?.width, maxHeight: pos?.maxHeight,
-        zIndex: 5000, background: 'var(--adm-bg-card, #FFFFFF)', border: '1px solid var(--adm-border, #CBD5E1)',
+        zIndex: 100500, background: 'var(--adm-bg-card, #FFFFFF)', border: '1px solid var(--adm-border, #CBD5E1)',
         borderRadius: '12px', boxShadow: '0 18px 40px -6px rgba(0,0,0,0.35)', overflow: 'hidden',
         display: 'flex', flexDirection: 'column', opacity: pos ? 1 : 0,
       }}

@@ -36,11 +36,10 @@ export const AdminLostReasonModal: React.FC<AdminLostReasonModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const finalReason = selectedReason === 'Outro motivo...' 
-      ? customReasonText.trim() 
-      : (customReasonText.trim() ? `${selectedReason}: ${customReasonText.trim()}` : selectedReason);
-    if (!finalReason) {
-      setError('Por favor, informe ou selecione o motivo pelo qual este lead foi perdido.');
+    const written = customReasonText.trim();
+    const finalReason = selectedReason === 'Outro motivo...' ? written : `${selectedReason}: ${written}`;
+    if (!written) {
+      setError('Escreva o motivo pelo qual este lead foi perdido.');
       return;
     }
     if (onConfirm) {
@@ -60,7 +59,7 @@ export const AdminLostReasonModal: React.FC<AdminLostReasonModalProps> = ({
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'center',
-      zIndex: 9999,
+      zIndex: 100000,
       padding: '20px',
       animation: 'fadeIn 0.2s ease-out',
       fontFamily: "'Plus Jakarta Sans', sans-serif",
@@ -219,10 +218,10 @@ export const AdminLostReasonModal: React.FC<AdminLostReasonModalProps> = ({
                 textTransform: 'uppercase',
                 marginBottom: '6px',
               }}>
-                {selectedReason === 'Outro motivo...' ? 'Descreva o Motivo da Perda *' : 'Observações / Detalhes da Perda (Recomendado)'}
+                Escreva por que o lead foi perdido *
               </label>
               <textarea
-                required={selectedReason === 'Outro motivo...'}
+                required
                 rows={3}
                 value={customReasonText}
                 onChange={(e) => {

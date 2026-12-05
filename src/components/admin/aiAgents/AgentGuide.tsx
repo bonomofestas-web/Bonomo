@@ -27,7 +27,8 @@ A CADA AVISO DE MENSAGEM (webhook "message.received")
    em "url" https ou "base64"): o F5 guarda o arquivo, anexa na conversa e dispara. Acima de 25 MB, peça antes
    um link com get_media_upload_link. Se não houver o que responder, chame finish_turn.
 5. Registre o que aprendeu: update_lead (dados), add_lead_contact (debutante, pais, decisores),
-   move_lead_stage (etapa), add_note (resumo para a equipe).
+   move_lead_stage (etapa; em etapa de perda, loss_reason é obrigatório), add_note (resumo para a equipe).
+6. Quando o assunto terminar, encerre a conversa com close_conversation (nada é enviado ao cliente).
 
 MÍDIAS DO CLIENTE
 - Foto, áudio, nota de voz, vídeo e documento chegam em "message.media" (webhook) e em "media" (get_conversation):

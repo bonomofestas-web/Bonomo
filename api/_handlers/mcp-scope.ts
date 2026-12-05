@@ -405,7 +405,7 @@ export async function insertActivity(ctx: AgentCtx, leadId: string, a: { type: s
   return row.id as string;
 }
 
-export async function moveLeadStage(ctx: AgentCtx, leadRef: string, stageId: string) {
+export async function moveLeadStage(ctx: AgentCtx, leadRef: string, stageId: string, lossReason?: string) {
   const lead = await loadLead(ctx, leadRef, 'id, stage');
   await assertOwnership(ctx, lead.id);
   const target = funnelOf(ctx, lead).stages.find(s => s.id === stageId);
@@ -414,10 +414,18 @@ export async function moveLeadStage(ctx: AgentCtx, leadRef: string, stageId: str
     throw new AgentError('Você não tem permissão para mover leads para esta etapa.');
   }
   if (lead.stage === stageId) return { lead_id: lead.id, stage: stageId, stage_name: target.name, changed: false };
+  const isLoss = (target as { isLoss?: boolean }).isLoss === true || stageId === 'lost';
+  const reason = String(lossReason || '').trim().slice(0, 1000);
+  if (isLoss && !reason) throw new AgentError('Para mover para uma etapa de perda, informe loss_reason com o motivo.');
   const now = new Date().toISOString();
   const { error } = await db().from('leads').update({ stage: stageId, updated_at: now })
     .eq('id', lead.id).eq('master_id', ctx.masterId).eq('funnel_id', lead.funnel_id);
   if (error) throw new AgentError('Falha ao mover o lead.');
+  if (isLoss) {
+    const { error: lossError } = await db().from('leads').update({ loss_reason: reason, rejection_reason: reason })
+      .eq('id', lead.id).eq('master_id', ctx.masterId);
+    if (lossError) await db().from('leads').update({ rejection_reason: reason }).eq('id', lead.id).eq('master_id', ctx.masterId);
+  }
   // Jornada do lead (mesma regra de leadService.recordStageChange)
   await db().from('lead_stage_history').update({ left_at: now }).eq('lead_id', lead.id).eq('master_id', ctx.masterId).is('left_at', null);
   await db().from('lead_stage_history').insert({
@@ -427,10 +435,29 @@ export async function moveLeadStage(ctx: AgentCtx, leadRef: string, stageId: str
   await insertActivity(ctx, lead.id, {
     type: 'status_change',
     title: 'Etapa alterada',
-    text: `${stageName(ctx, lead, lead.stage)} → ${target.name}`,
+    text: `${stageName(ctx, lead, lead.stage)} → ${target.name}${isLoss ? `. Motivo da perda: ${reason}` : ''}`,
     metadata: { fromStage: lead.stage, toStage: stageId },
   });
   return { lead_id: lead.id, stage: stageId, stage_name: target.name, changed: true };
+}
+
+/** Mesmo registro do botão "Encerrar conversa" do Workspace: marca como respondida sem enviar nada. */
+export async function closeConversation(ctx: AgentCtx, leadRef: string) {
+  const lead = await loadLead(ctx, leadRef, 'id, phone');
+  await assertOwnership(ctx, lead.id);
+  await insertActivity(ctx, lead.id, {
+    type: 'contact',
+    title: 'Conversa Encerrada',
+    text: `Atendimento encerrado por ${ctx.agentName}`,
+    status: 'read',
+    metadata: { isSessionEnd: true, closedById: ctx.agentId, closedByName: ctx.agentName, recipientPhone: lead.phone, phone: lead.phone, fromMe: true },
+  });
+  const { error } = await db().from('leads')
+    .update({ unread_count: 0, last_message_direction: 'outgoing', updated_at: new Date().toISOString() })
+    .eq('id', lead.id).eq('master_id', ctx.masterId);
+  if (error) throw new AgentError('Falha ao encerrar a conversa.');
+  await endTurn(ctx, lead.id);
+  return { lead_id: lead.id, closed: true };
 }
 
 export async function addNote(ctx: AgentCtx, leadRef: string, text: string) {

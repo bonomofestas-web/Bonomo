@@ -496,7 +496,7 @@ export interface AdminContextType {
   unindexedLeadsCount: number;
   reassignLeadFunnel: (leadId: string, destinationFunnelId: string, stageId?: string) => Promise<boolean>;
   reassignMultipleLeadsFunnel: (leadIds: string[], destinationFunnelId: string, stageId?: string) => Promise<{ successCount: number; failedCount: number }>;
-  updateLeadStage: (leadId: string, newStage: CrmStage) => void;
+  updateLeadStage: (leadId: string, newStage: CrmStage, lossReason?: string) => void;
   addLeadNote: (leadId: string, noteText: string) => void;
   validateLead: (leadId: string) => void;
   invalidateLead: (leadId: string) => void;
@@ -770,6 +770,7 @@ export interface AdminContextType {
   forceLogout: (reason?: string) => void;
 }
 
+import { AdminLostReasonModal } from '../components/admin/AdminLostReasonModal';
 const AdminStateContext = createContext<AdminContextType | undefined>(undefined);
 
 export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -5575,6 +5576,10 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     if (!targetLead || !destFunnel) return false;
 
     const defaultStage = (stageId || destFunnel.stages?.[0]?.id || 'in_analysis') as CrmStage;
+    if (destFunnel.stages?.find(s => s.id === defaultStage)?.isLoss || defaultStage === 'lost') {
+      toast.warning('Mova o lead para outra etapa deste funil e depois marque como perdido, informando o motivo.');
+      return false;
+    }
     const oldFunnel = funnels.find(f => f.id === targetLead.funnelId);
     const oldFunnelName = oldFunnel ? oldFunnel.name : 'Sem Funil (Desindexado)';
     const now = new Date().toISOString();
@@ -6478,13 +6483,35 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
   };
 
-  const updateLeadStage = (leadId: string, newStage: CrmStage) => {
+  // Perda exige motivo por escrito: sem ele, a etapa não muda e o pedido entra nesta fila
+  const [lossPrompts, setLossPrompts] = useState<Array<{ leadId: string; stage: CrmStage }>>([]);
+
+  const isLossStage = (lead: Lead | undefined, stageId: string): boolean => {
+    const funnel = funnels.find(f => f.id === lead?.funnelId || f.name === lead?.funnelId);
+    return funnel?.stages?.find(s => s.id === stageId)?.isLoss === true
+      || ['lost', 'recusado', 'perdido', 'cancelado'].includes(stageId);
+  };
+
+  const updateLeadStage = (leadId: string, newStage: CrmStage, lossReason?: string) => {
     if (!canWriteLead(leadId)) return;
     const targetLead = leads.find(l => l.id === leadId);
 
     // Se o lead já estiver nesta etapa, não faz nada (evita duplicações de atividade)
     if (targetLead && targetLead.stage === newStage) {
       return;
+    }
+
+    const toLoss = isLossStage(targetLead, newStage);
+    const reason = lossReason?.trim() || '';
+    if (toLoss && !reason) {
+      setLossPrompts(prev => [...prev.filter(p => p.leadId !== leadId), { leadId, stage: newStage }]);
+      return;
+    }
+    // Motivo vive na própria linha do lead; sair da perda limpa o campo
+    const lossPatch = toLoss ? reason : (isLossStage(targetLead, targetLead?.stage || '') ? '' : undefined);
+    if (lossPatch !== undefined && isSupabaseConfigured) {
+      leadService.saveLossReason(leadId, lossPatch)
+        .catch(err => console.error('Erro ao salvar o motivo da perda:', err));
     }
 
     // Regra F5 System: Não é permitido retornar para "Novo Lead" após ter avançado no funil
@@ -6542,7 +6569,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       timestamp: new Date().toISOString(),
       type: 'status_change',
       title: 'Etapa Alterada',
-      text: `Status movido de "${oldStageLabel}" para "${newStageLabel}" por ${author}.`,
+      text: `Status movido de "${oldStageLabel}" para "${newStageLabel}" por ${author}.${toLoss ? ` Motivo da perda: ${reason}` : ''}`,
       authorName: author,
       authorId: authorId || 'system_bot',
       authorAvatarUrl: authorAvatar || '/logo_f5.png',
@@ -6608,6 +6635,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         ...lead,
         stage: finalStage,
         funnelId: finalFunnelId,
+        ...(lossPatch !== undefined ? { lossReason: lossPatch || undefined, rejectionReason: lossPatch || undefined } : {}),
         sdrId: shouldClaimSdr ? authorId : lead.sdrId,
         sdrName: shouldClaimSdr ? author : lead.sdrName,
         assignedTo: shouldClaimSdr ? author : lead.assignedTo,
@@ -12655,6 +12683,13 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           </div>
         </div>
       )}
+      <AdminLostReasonModal
+        key={lossPrompts[0]?.leadId || 'none'}
+        isOpen={lossPrompts.length > 0}
+        lead={leads.find(l => l.id === lossPrompts[0]?.leadId) || null}
+        onClose={() => setLossPrompts(prev => prev.slice(1))}
+        onConfirm={(reason) => updateLeadStage(lossPrompts[0].leadId, lossPrompts[0].stage, reason)}
+      />
     </AdminStateContext.Provider>
   );
 };

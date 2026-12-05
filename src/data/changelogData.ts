@@ -29,6 +29,20 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-05-v3-15',
+    version: 'v3.15.0',
+    date: '5 de Dezembro de 2026',
+    title: 'Motivo da perda obrigatório',
+    type: 'feature',
+    badge: 'Novidade',
+    summary: 'Todo lead marcado como perdido passa a ter o motivo escrito e guardado na ficha.',
+    features: [
+      { name: 'Motivo da perda', description: 'Ao mover um lead para perdido, escreva o motivo. Ele aparece na ficha do lead.', status: 'new', kind: 'new', area: 'Atendimento' },
+      { name: 'Excluir lead', description: 'A lista de motivos de exclusão volta a abrir por cima da janela.', status: 'improved', kind: 'fix', area: 'Atendimento' },
+      { name: 'Agente de IA', description: 'O agente informa o motivo ao marcar um lead como perdido e pode encerrar conversas.', status: 'improved', kind: 'improved', area: 'Atendimento' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-05-v3-14',
     version: 'v3.14.0',
     date: '5 de Dezembro de 2026',

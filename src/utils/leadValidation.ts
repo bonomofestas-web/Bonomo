@@ -19,7 +19,7 @@ export function validateLeadForWon(lead: Lead): string[] {
 
   // 2. Obrigatoriedade do Decisor Legal e seus Dados Contratuais (E-mail, CPF, Endereço)
   const designatedDecisor = (lead.contacts || []).find(c => c.isPrimaryDecisionMaker && c.role !== 'debutante');
-  const mainIsDecisor = !designatedDecisor && lead.primaryContactRole !== 'debutante';
+  const mainIsDecisor = !designatedDecisor && Boolean(lead.primaryContactRole) && lead.primaryContactRole !== 'indefinido' && lead.primaryContactRole !== 'debutante';
   const effectiveDecisor = designatedDecisor || (mainIsDecisor ? {
     name: lead.name,
     phone: lead.phone,
