@@ -146,7 +146,7 @@ export async function audit(ctx: AgentCtx, tool: string, args: unknown, status: 
 /* ───────────────────────────── Leads do funil ───────────────────────────── */
 
 const LEAD_LIST_COLS = 'id, code, name, phone, stage, temperature, unread_count, last_message_text, last_message_at, last_message_direction, event_date, is_archived';
-const LEAD_DETAIL_COLS = `${LEAD_LIST_COLS}, email, event_type, estimated_guests, desired_period, interest_service, estimated_budget, profession, notes, tags, custom_field_values, created_at, venue_id, source_id, contact_id, sdr_id, sdr_name, closer_name, assigned_to, event_year, decision_makers, debutante_name, debutante_birth_date, party_date, contacts, visit_commitment, tasting_commitment`;
+const LEAD_DETAIL_COLS = `${LEAD_LIST_COLS}, email, primary_contact_role, event_type, estimated_guests, desired_period, interest_service, estimated_budget, profession, notes, tags, custom_field_values, created_at, venue_id, source_id, contact_id, sdr_id, sdr_name, closer_name, assigned_to, event_year, decision_makers, debutante_name, debutante_birth_date, party_date, contacts, visit_commitment, tasting_commitment`;
 
 /** Lead do funil do agente (por UUID ou código LEAD-...). Fora do funil = erro "não encontrado". */
 export async function loadLead(ctx: AgentCtx, leadRef: string, cols = 'id'): Promise<any> {
@@ -274,8 +274,15 @@ const UPDATABLE: Record<string, string> = {
   event_year: 'event_year', decision_makers: 'decision_makers', debutante_name: 'debutante_name',
 };
 
+/** Relação do contato principal (o dono do número): aceita o valor gravado ou o nome em português. */
+const MAIN_ROLES: Record<string, string> = {
+  indefinido: 'indefinido', debutante: 'debutante', aniversariante: 'aniversariante', noivo: 'noivo', noiva: 'noivo', tio: 'tio', tia: 'tio',
+  mae: 'mother', mother: 'mother', pai: 'father', father: 'father', responsavel: 'responsavel', 'responsavel legal': 'responsavel',
+  dependente: 'dependent', dependent: 'dependent', outro: 'outro',
+};
+
 export async function updateLead(ctx: AgentCtx, leadRef: string, fields: Record<string, unknown>, customFields?: Record<string, unknown>) {
-  const lead = await loadLead(ctx, leadRef, 'id, custom_field_values');
+  const lead = await loadLead(ctx, leadRef, 'id, custom_field_values, contacts');
   await assertOwnership(ctx, lead.id);
   const payload: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(fields || {})) {
@@ -284,6 +291,16 @@ export async function updateLead(ctx: AgentCtx, leadRef: string, fields: Record<
     if (k === 'tags' && v !== null && !Array.isArray(v)) throw new AgentError('tags deve ser uma lista de textos.');
     if (k === 'event_year' && v !== null && !/^\d{4}$/.test(String(v))) throw new AgentError('event_year deve ser o ano com 4 dígitos.');
     payload[UPDATABLE[k]] = typeof v === 'string' ? v.slice(0, 2000) : v;
+  }
+  if (fields && fields.primary_contact_role !== undefined) {
+    const wanted = String(fields.primary_contact_role || 'indefinido').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    const role = MAIN_ROLES[wanted];
+    if (!role) throw new AgentError('primary_contact_role inválido. Use: indefinido, debutante, aniversariante, noivo, mae, pai, responsavel, tio, dependente ou outro.');
+    // no máximo um aniversariante/debutante por ficha (mesma regra da tela)
+    if ((role === 'debutante' || role === 'aniversariante') && (Array.isArray(lead.contacts) ? lead.contacts : []).some((c: any) => c?.role === 'debutante' || c?.role === 'aniversariante')) {
+      throw new AgentError('Já existe um aniversariante/debutante nos contatos desta ficha.');
+    }
+    payload.primary_contact_role = role;
   }
   if (customFields && typeof customFields === 'object') {
     const merged = { ...((lead.custom_field_values && typeof lead.custom_field_values === 'object') ? lead.custom_field_values : {}) };

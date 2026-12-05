@@ -29,6 +29,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-05-v3-13-6',
+    version: 'v3.13.6',
+    date: '5 de Dezembro de 2026',
+    title: 'Agente corrige a relação do contato principal',
+    type: 'fix',
+    badge: 'Melhoria',
+    summary: 'O agente de IA pode ajustar a relação de quem fala pelo número principal.',
+    features: [
+      { name: 'Relação do contato principal', description: 'Indefinido, noivo(a), pai, mãe, responsável legal e as demais opções da ficha.', status: 'improved', kind: 'improved', area: 'Atendimento' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-05-v3-13-5',
     version: 'v3.13.5',
     date: '5 de Dezembro de 2026',

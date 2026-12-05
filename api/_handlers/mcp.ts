@@ -81,7 +81,7 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'update_lead',
-    description: 'Preenche dados do lead. Campos aceitos em "fields": name, email, event_type, event_date (AAAA-MM-DD), event_year (AAAA), estimated_guests, desired_period, interest_service, estimated_budget, profession, temperature, notes, tags (lista), decision_makers (quem decide), debutante_name (nome do aniversariante). "custom_fields" grava campos personalizados (chave: valor). Pessoas da ficha: use add_lead_contact.',
+    description: 'Preenche dados do lead. Campos aceitos em "fields": name, email, event_type, event_date (AAAA-MM-DD), event_year (AAAA), estimated_guests, desired_period, interest_service, estimated_budget, profession, temperature, notes, tags (lista), decision_makers (quem decide), debutante_name (nome do aniversariante), primary_contact_role (relação de quem é dono do número principal: indefinido, debutante, aniversariante, noivo, mae, pai, responsavel, tio, dependente ou outro). Para limpar um tipo de evento errado, envie event_type: null. "custom_fields" grava campos personalizados (chave: valor). Pessoas da ficha: use add_lead_contact.',
     scope: 'leads:write',
     inputSchema: obj({ lead: leadRef, fields: { type: 'object' }, custom_fields: { type: 'object' } }, ['lead']),
     run: (ctx, a) => updateLead(ctx, a.lead, a.fields || {}, a.custom_fields),
