@@ -29,6 +29,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-05-v3-15-5',
+    version: 'v3.15.5',
+    date: '5 de Dezembro de 2026',
+    title: 'Notas em formato de post-it',
+    type: 'fix',
+    badge: 'Melhoria',
+    summary: 'As notas na conversa ganharam uma caixa destacada, com foto, nome e horário de quem escreveu.',
+    features: [
+      { name: 'Nota mais legível', description: 'Texto maior, centralizado, em uma caixa amarelada.', status: 'improved', kind: 'improved', area: 'Atendimento' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-05-v3-15-4',
     version: 'v3.15.4',
     date: '5 de Dezembro de 2026',

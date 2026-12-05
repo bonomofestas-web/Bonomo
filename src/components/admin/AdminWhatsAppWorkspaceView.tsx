@@ -9656,10 +9656,13 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         return (
                           <React.Fragment key={act.id}>
                             {renderDateDivider()}
-                            <div id={`msg-${act.id}`} style={{ alignSelf: 'center', maxWidth: '82%', margin: '10px 0', textAlign: 'center', opacity: 0.7, color: isDarkMode ? '#aebac1' : '#54656f' }}>
-                              <div style={{ fontSize: '0.76rem', lineHeight: 1.5, fontStyle: 'italic', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{act.text}</div>
-                              <div style={{ fontSize: '0.64rem', marginTop: 2 }}>
-                                {(act as any).metadata?.via === 'ai_agent' ? 'Nota do agente' : 'Nota'} · {act.authorName || 'Equipe'} · {formattedTime}
+                            <div id={`msg-${act.id}`} style={{ alignSelf: 'center', width: 'fit-content', minWidth: 240, maxWidth: '82%', boxSizing: 'border-box', margin: '12px 0', padding: '12px 16px', borderRadius: 12, border: `1px solid ${isDarkMode ? 'rgba(245, 158, 11, 0.35)' : '#F5DE8B'}`, background: isDarkMode ? 'rgba(245, 158, 11, 0.12)' : '#FEF6CF', boxShadow: '0 2px 6px rgba(0, 0, 0, 0.08)', color: isDarkMode ? '#e9edef' : '#4a4632' }}>
+                              <div style={{ fontSize: '0.86rem', lineHeight: 1.55, textAlign: 'center', whiteSpace: 'pre-wrap', wordBreak: 'break-word', opacity: 0.88 }}>{act.text}</div>
+                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 8, fontSize: '0.68rem', opacity: 0.7 }}>
+                                {act.authorAvatarUrl
+                                  ? <img src={act.authorAvatarUrl} alt="" style={{ width: 20, height: 20, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} onError={e => { e.currentTarget.style.display = 'none'; }} />
+                                  : <span aria-hidden style={{ width: 20, height: 20, borderRadius: '50%', display: 'grid', placeItems: 'center', background: 'rgba(0,0,0,0.12)', fontWeight: 800, flexShrink: 0 }}>{(act.authorName || 'E').charAt(0).toUpperCase()}</span>}
+                                <span><strong>{act.authorName || 'Equipe'}</strong> · {(act as any).metadata?.via === 'ai_agent' ? 'Nota do agente' : 'Nota'} · {formattedTime}</span>
                               </div>
                             </div>
                           </React.Fragment>
