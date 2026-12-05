@@ -274,7 +274,7 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'send_whatsapp_text',
-    description: 'Envia uma mensagem de texto REAL pelo WhatsApp do seu funil para o lead. Só para leads que já têm conversa. Confira a conversa antes de responder.',
+    description: 'Envia uma mensagem de texto REAL pelo WhatsApp do seu funil para o lead. Você pode iniciar a conversa com um lead que ainda não tem mensagens. Confira a conversa antes de escrever.',
     scope: 'whatsapp:send',
     inputSchema: obj({ lead: leadRef, text: { type: 'string', maxLength: 4096 }, number_id: { type: 'string', description: 'opcional: número de envio (ids em list_numbers)' } }, ['lead', 'text']),
     run: (ctx, a) => sendWhatsAppText(ctx, a.lead, a.text, a.number_id),

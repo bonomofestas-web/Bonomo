@@ -29,6 +29,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-05-v3-18',
+    version: 'v3.18.0',
+    date: '5 de Dezembro de 2026',
+    title: 'Agente inicia conversas',
+    type: 'feature',
+    badge: 'Novidade',
+    summary: 'O agente de IA pode mandar a primeira mensagem para um lead sem conversa.',
+    features: [
+      { name: 'Primeiro contato', description: 'Contatos que pediram para não receber mensagens continuam protegidos.', status: 'new', kind: 'new', area: 'Atendimento' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-05-v3-17',
     version: 'v3.17.0',
     date: '5 de Dezembro de 2026',

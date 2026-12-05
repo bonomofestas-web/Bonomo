@@ -580,7 +580,7 @@ async function prepareSend(ctx: AgentCtx, leadRef: string, numberId?: string, li
   if (await messagingPaused()) throw new AgentError('Envio de mensagens pausado no sistema.');
   const max = Number(ctx.config.max_messages_per_hour) > 0 ? Number(ctx.config.max_messages_per_hour) : 30;
   if (await countRecentSends(ctx) >= max) throw new AgentError(`Limite de ${max} mensagens por hora atingido.`);
-  const lead = await loadLead(ctx, leadRef, 'id, phone, source_id, venue_id');
+  const lead = await loadLead(ctx, leadRef, 'id, phone, source_id, venue_id, followup_opt_out_at');
   // passo de campanha: o número é o da campanha; em simulação nada é enviado nem muda a posse do lead
   const followup = await activeFollowup(ctx.masterId, ctx.agentId, lead.id);
   if (!followup?.simulate) await assertOwnership(ctx, lead.id);
@@ -589,7 +589,8 @@ async function prepareSend(ctx: AgentCtx, leadRef: string, numberId?: string, li
 
   const { data: convo } = await db().from('lead_activities').select('metadata, title, timestamp')
     .eq('lead_id', lead.id).eq('type', 'contact').order('timestamp', { ascending: false }).limit(50);
-  if (!convo || convo.length === 0) throw new AgentError('Lead sem conversa iniciada: o agente só responde conversas existentes.');
+  // o agente pode iniciar conversa; quem pediu para não ser contatado continua protegido
+  if (!convo?.length && lead.followup_opt_out_at) throw new AgentError('Este contato pediu para não receber mensagens.');
 
   // Instâncias da conta (unidades do Master) → as do funil do agente, habilitadas para envio
   const { data: venues } = await db().from('venues').select('id').eq('master_id', ctx.masterId);
@@ -601,13 +602,13 @@ async function prepareSend(ctx: AgentCtx, leadRef: string, numberId?: string, li
   const wa = (srcs || []).filter((s: any) => !isFinance(s) && s.status !== 'inactive' && tokenOf(s) && !funnelOf(ctx, lead).sendDisabledIds.includes(s.id));
   const { data: mine } = await db().from('funnel_attendant_numbers').select('source_id')
     .eq('master_id', ctx.masterId).eq('funnel_id', lead.funnel_id).eq('collaborator_id', ctx.agentId).maybeSingle();
-  const carried = new Set<string>([lead.source_id, ...convo.map((a: any) => a.metadata?.senderSourceId || a.metadata?.instanceId || a.metadata?.sourceId)].filter(Boolean));
+  const carried = new Set<string>([lead.source_id, ...(convo || []).map((a: any) => a.metadata?.senderSourceId || a.metadata?.instanceId || a.metadata?.sourceId)].filter(Boolean));
   const funnelHasOrigin = (srcs || []).some((s: any) => s.funnel_id === lead.funnel_id);
   const usable = wa.filter((s: any) => funnelHasOrigin ? s.funnel_id === lead.funnel_id : (carried.has(s.id) || s.id === mine?.source_id));
   if (usable.length === 0 && !followup) throw new AgentError('Seu funil não tem número de WhatsApp habilitado para envio.');
   if (!UAZAPI_URL && !followup?.simulate) throw new AgentError('Servidor de WhatsApp não configurado.');
   // Preferência: número do agente neste funil; senão o número pelo qual o cliente falou por último
-  const lastIncoming = convo.find((a: any) => !/enviad/i.test(a.title || '') && (a.metadata?.senderSourceId || a.metadata?.instanceId));
+  const lastIncoming = (convo || []).find((a: any) => !/enviad/i.test(a.title || '') && (a.metadata?.senderSourceId || a.metadata?.instanceId));
   const prefId = lastIncoming ? (lastIncoming.metadata.senderSourceId || lastIncoming.metadata.instanceId) : undefined;
   let source = usable.find((s: any) => s.id === mine?.source_id) || usable.find((s: any) => s.id === prefId) || usable[0];
   if (followup) {
