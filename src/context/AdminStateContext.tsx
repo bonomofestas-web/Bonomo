@@ -1,4 +1,4 @@
-import { sectorAccess, SECTOR_LABELS, type AccessSector, type SectorAccessLevel, canActOnAnyLead } from '../utils/accessPermissions';
+import { isUserDirector, sectorAccess, SECTOR_LABELS, type AccessSector, type SectorAccessLevel, canActOnAnyLead } from '../utils/accessPermissions';
 import { toast } from 'sonner';
 import { planSignalEntry } from '../utils/paymentPlan';
 import { canSeeTask } from '../utils/taskSector';
@@ -3243,7 +3243,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       // Gerentes e Masters possuem acesso total irrestrito a todas as etapas.
       // Colaboradores comuns só visualizam o lead se a etapa atual do lead NÃO for restrita
       // OU se o ID do colaborador estiver explicitamente listado em allowedCollaboratorIds da etapa!
-      if (!isManagerOrMaster && effectiveUser.id) {
+      if (!isManagerOrMaster && !isUserDirector(effectiveUser) && effectiveUser.id) {
         const rawFunnelId = l.funnelId ? l.funnelId.toLowerCase().trim() : '';
         const leadFunnel = rawFunnelId
           ? funnels.find(f => f.id === l.funnelId || f.name.toLowerCase().trim() === rawFunnelId)

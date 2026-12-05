@@ -974,6 +974,8 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     : (effectiveRole === 'admin' ? ['gerencia', 'comercial', 'pos_venda'] : effectiveRole === 'pos_venda' ? ['pos_venda', 'comercial'] : ['comercial']);
   const isManagerOrMaster = effectiveRole === 'master' || (effectiveRole === 'admin' && effectiveSectors.includes('gerencia')) || effectiveRole === 'gerencia';
   const canConfigureFunnels = isManagerOrMaster;
+  // a Diretoria não é barrada pelas restrições de acesso de funil e etapa (isso não libera configurar)
+  const bypassesRestrictions = isManagerOrMaster || isUserDirector(effectiveUser);
   const [importFunnelId, setImportFunnelId] = useState<string | null>(null);
 
   // Allowed venues for user
@@ -1091,7 +1093,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
 
     return baseFunnels.filter(funnel => {
       // 1. Collaborator Access Restriction (Managers/Master can see all; regular SDRs/Closers see only allowed)
-      if (!canConfigureFunnels && funnel.allowedCollaboratorIds && funnel.allowedCollaboratorIds.length > 0 && effectiveUser?.id) {
+      if (!bypassesRestrictions && funnel.allowedCollaboratorIds && funnel.allowedCollaboratorIds.length > 0 && effectiveUser?.id) {
         if (!funnel.allowedCollaboratorIds.includes(effectiveUser.id)) return false;
       }
 
@@ -1158,7 +1160,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
         buttonText: 'Acessar Funil',
       };
     });
-  }, [funnels, leads, venues, activeVenueId, userAllowedVenueIds, canConfigureFunnels, currentUser, isPostSaleView, hubPeriodStartMs]);
+  }, [funnels, leads, venues, activeVenueId, userAllowedVenueIds, canConfigureFunnels, bypassesRestrictions, currentUser, isPostSaleView, hubPeriodStartMs]);
 
   useEffect(() => {
     if (funnelsList.length > 0 && selectedFunnelId) {
@@ -1279,7 +1281,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
 
     // Delimitação de Acesso por Colaborador: se a etapa tiver allowedCollaboratorIds configurado,
     // apenas os colaboradores autorizados visualizam a etapa (Gerentes e Master têm acesso total irrestrito)
-    if (!isManagerOrMaster && effectiveUser?.id) {
+    if (!bypassesRestrictions && effectiveUser?.id) {
       rawStages = rawStages.filter(st => canCollaboratorSeeStage(currentFunnel, st, effectiveUser));
     }
 
@@ -1296,7 +1298,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
       isLoss: Boolean(st.isLoss),
       allowedCollaboratorIds: st.allowedCollaboratorIds,
     }));
-  }, [currentFunnel, isPostSaleView, isManagerOrMaster, effectiveUser]);
+  }, [currentFunnel, isPostSaleView, bypassesRestrictions, effectiveUser]);
 
   // Visualizações personalizadas do Kanban: só filtram/ordenam as colunas já permitidas para a pessoa
   const funnelViews = useFunnelViews(currentFunnel?.id, currentUser?.id, currentUser?.masterId || currentUser?.id,
@@ -1358,7 +1360,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
 
       // Restrição Estrita de Etapa Autorizada no Kanban:
       // Se o colaborador não é Gerente/Master, o lead só entra se sua etapa corresponder a uma coluna visível
-      if (!isManagerOrMaster && columns.length > 0) {
+      if (!bypassesRestrictions && columns.length > 0) {
         const matchedColId = getLeadMatchedColumnId(l, columns);
         if (!matchedColId) return false;
       }
@@ -1439,7 +1441,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     });
 
     return sortLeadsByCriteria(matching, filterState.sortBy || 'waiting_time', collabIdSet);
-  }, [leads, currentFunnel, activeVenueId, filterState, search, leadOwnershipFilter, currentUser, effectiveUser, isManagerOrMaster, columns, collabIdSet, showRemovedLeads, agentFilter, agentStates]);
+  }, [leads, currentFunnel, activeVenueId, filterState, search, leadOwnershipFilter, currentUser, effectiveUser, isManagerOrMaster, bypassesRestrictions, columns, collabIdSet, showRemovedLeads, agentFilter, agentStates]);
 
   // Mensagens pendentes/não lidas estritamente escopadas para os leads visíveis no funil/filtros ativos
   const totalUnreadMessages = useMemo(() => {

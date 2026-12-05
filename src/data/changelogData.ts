@@ -29,6 +29,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-05-v3-13-1',
+    version: 'v3.13.1',
+    date: '5 de Dezembro de 2026',
+    title: 'Diretoria sem barreira nos funis restritos',
+    type: 'fix',
+    badge: 'Correção',
+    summary: 'Quem é da Diretoria volta a ver os funis e as etapas com acesso restrito.',
+    features: [
+      { name: 'Funis e etapas restritos', description: 'A restrição de acesso continua valendo para a equipe, mas não barra a Diretoria nas unidades dela.', status: 'improved', kind: 'improved', area: 'Atendimento' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-04-v3-13',
     version: 'v3.13.0',
     date: '4 de Dezembro de 2026',

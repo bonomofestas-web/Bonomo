@@ -39,7 +39,7 @@ import { expandSharedVenueIds } from '../../services/venueSharingService';
 import { isDependentRole, linkDependentFromFicha } from '../../utils/familyLinkSync';
 import { AdminTransferLeadVenueModal } from './AdminTransferLeadVenueModal';
 import { AdminDuplicateLeadModal } from './AdminDuplicateLeadModal';
-import { canChangeLeadVenue } from '../../utils/accessPermissions';
+import { isUserDirector, canChangeLeadVenue } from '../../utils/accessPermissions';
 import { lastSystemSentSourceId } from '../../utils/senderResolver';
 import { collectPhoneHolders, findPhoneConflict, duplicatePhoneMessage } from '../../utils/phoneDuplicates';
 import { validateLeadForWon, getMissingLeadFieldKeys } from '../../utils/leadValidation';
@@ -1313,7 +1313,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
 
     // Delimitação Estrita de Acesso por Colaborador: se a etapa tiver allowedCollaboratorIds configurado,
     // apenas os colaboradores autorizados visualizam e podem mover o lead para a etapa (Gerentes e Master têm acesso total irrestrito)
-    if (!isManagerOrMaster && effectiveUser?.id) {
+    if (!isManagerOrMaster && !isUserDirector(effectiveUser) && effectiveUser?.id) {
       rawStages = rawStages.filter(st => {
         if (!st.allowedCollaboratorIds || st.allowedCollaboratorIds.length === 0) return true;
         return st.allowedCollaboratorIds.includes(effectiveUser.id);
@@ -3109,7 +3109,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                     ];
 
                     // Delimitação Estrita de Acesso por Colaborador nas etapas do outro funil
-                    if (!isManagerOrMaster && effectiveUser?.id) {
+                    if (!isManagerOrMaster && !isUserDirector(effectiveUser) && effectiveUser?.id) {
                       targetStages = targetStages.filter(st => {
                         if (!st.allowedCollaboratorIds || st.allowedCollaboratorIds.length === 0) return true;
                         return st.allowedCollaboratorIds.includes(effectiveUser.id);
@@ -6374,7 +6374,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                         {funnels.map(f => {
                           const isCurrent = f.id === leadFunnel?.id;
                           let allowedStagesForF = f.stages || [];
-                          if (!isManagerOrMaster && effectiveUser?.id) {
+                          if (!isManagerOrMaster && !isUserDirector(effectiveUser) && effectiveUser?.id) {
                             allowedStagesForF = allowedStagesForF.filter(st => {
                               if (!st.allowedCollaboratorIds || st.allowedCollaboratorIds.length === 0) return true;
                               return st.allowedCollaboratorIds.includes(effectiveUser.id);

@@ -1,4 +1,4 @@
-import { canActOnAnyLead } from '../../utils/accessPermissions';
+import { isUserDirector, canActOnAnyLead } from '../../utils/accessPermissions';
 import { useAgentSnapshot } from './aiAgents/agentStore';
 import { DateField, Select , MonthYearSwitcher } from '../ui';
 import { AgentComposerStrip, AgentChip } from './aiAgents/AgentStatus';
@@ -1950,7 +1950,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   const bulkAllowedStages = useMemo(() => {
     const targetFunnel = activeFunnel || funnels[0];
     let rawStages = targetFunnel?.stages || [];
-    if (!isManagerOrMaster && effectiveUser?.id) {
+    if (!isManagerOrMaster && !isUserDirector(effectiveUser) && effectiveUser?.id) {
       rawStages = rawStages.filter(st => {
         if (!st.allowedCollaboratorIds || st.allowedCollaboratorIds.length === 0) return true;
         return st.allowedCollaboratorIds.includes(effectiveUser.id);
@@ -2366,7 +2366,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       // Blindagem Estrita de Acesso por Etapa (Áudios 4 & 5):
       // Gerente e Master sempre têm acesso irrestrito a todas as etapas e funis.
       // Usuários normais só visualizam leads da etapa se ela não for restrita OU se o usuário estiver explicitamente em allowedCollaboratorIds.
-      if (!isManagerOrMaster && effectiveUser?.id) {
+      if (!isManagerOrMaster && !isUserDirector(effectiveUser) && effectiveUser?.id) {
         const leadFunnel = lead.funnelId ? funnels.find(f => f.id === lead.funnelId) : (currentFunnel || funnels[0]);
         if (leadFunnel && Array.isArray(leadFunnel.stages)) {
           const rawStage = String(lead.stage || '').trim().toLowerCase();

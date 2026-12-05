@@ -1,3 +1,4 @@
+import { isUserDirector } from './accessPermissions';
 import type { Collaborator, CommercialFunnel, FunnelStageConfig, Lead, StageResponsibility } from '../types/admin';
 
 // Regras de papel (SDR/Closer), visibilidade e responsabilidade por etapa do funil.
@@ -58,7 +59,7 @@ export function canCollaboratorSeeStage(
   stage: FunnelStageConfig | undefined,
   c: CollabLike,
 ): boolean {
-  if (isManagerLike(c)) return true;
+  if (isManagerLike(c) || isUserDirector(c as any)) return true;
   if (!stage) return true;
   if (stage.allowedCollaboratorIds && stage.allowedCollaboratorIds.length > 0) {
     return stage.allowedCollaboratorIds.includes(c.id);
