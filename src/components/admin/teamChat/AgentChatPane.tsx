@@ -36,6 +36,11 @@ export const ChatAgentAvatar: React.FC<{ agent?: ChatAgent; size: number }> = ({
   ? <img src={agent.avatarUrl} alt="" style={{ width: size, height: size, borderRadius: 999, objectFit: 'cover', flexShrink: 0, border: '2px solid #8B5CF6', boxSizing: 'border-box' }} />
   : <span style={{ width: size, height: size, borderRadius: 999, flexShrink: 0, display: 'grid', placeItems: 'center', background: '#EDE9FE', color: '#7C3AED' }}><Bot size={size / 2} /></span>;
 
+/** Texto longo que veio num bloco só ganha parágrafos de duas frases (apenas na tela). */
+const paragraphs = (text: string) => (text.includes('\n') || text.length < 220)
+  ? text
+  : text.split(/(?<=[.!?])\s+(?=[A-ZÀ-Ú])/).reduce((out, sentence, i) => out + (i === 0 ? '' : i % 2 === 0 ? '\n\n' : ' ') + sentence, '');
+
 /** Negrito e links; o resto sai como o agente escreveu. */
 const rich = (text: string) => text.split(/(\*\*[^*\n]+\*\*|https?:\/\/[^\s)]+)/g).map((part, i) => {
   if (part.startsWith('**') && part.endsWith('**') && part.length > 4) return <strong key={i}>{part.slice(2, -2)}</strong>;
@@ -176,9 +181,9 @@ export const AgentChatPane: React.FC<Props> = ({ agentId, variant = 'full', onBa
             const mine = m.author === 'user';
             const campaign = m.campaign_id ? campaigns.find(c => c.id === m.campaign_id) : null;
             return (
-              <div key={m.id} style={{ alignSelf: mine ? 'flex-end' : 'stretch', maxWidth: mine ? '85%' : '100%', fontSize: '0.84rem', lineHeight: 1.55, whiteSpace: 'pre-wrap', wordBreak: 'break-word', color: m.author === 'system' ? 'var(--adm-text-muted)' : 'var(--adm-text-title)', ...(mine ? { padding: '8px 12px', borderRadius: 14, background: 'var(--adm-accent-bg)' } : {}) }}>
+              <div key={m.id} style={{ alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '85%', fontSize: '0.84rem', lineHeight: 1.55, whiteSpace: 'pre-wrap', wordBreak: 'break-word', color: m.author === 'system' ? 'var(--adm-text-muted)' : 'var(--adm-text-title)', padding: '8px 12px', borderRadius: 14, ...(mine ? { background: 'var(--adm-accent-bg)', borderBottomRightRadius: 4 } : { background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderBottomLeftRadius: 4 }) }}>
                 {m.kind === 'notice' && <div style={{ fontSize: '0.64rem', fontWeight: 800, color: '#F59E0B', textTransform: 'uppercase' }}>Aviso</div>}
-                {rich(m.text)}
+                {rich(mine ? m.text : paragraphs(m.text))}
                 <ChatFiles files={m.attachments || []} />
                 {m.lead_id && (
                   <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('admin_open_lead', { detail: { leadId: m.lead_id } }))} style={{ ...controlStyle(), display: 'flex', marginTop: 6 }}>

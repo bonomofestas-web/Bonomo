@@ -213,7 +213,7 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'notify_collaborator',
-    description: 'Manda um aviso interno a um colaborador quando precisar de um humano (ex.: a SDR do lead marcar um agendamento). Informe "lead" para o aviso levar o link clicável do cliente. A pessoa não consegue responder: escreva completo (o que fazer, quando, contexto). Não substitui handoff_to_human quando o lead deve sair das suas mãos.',
+    description: 'Manda um aviso interno a um colaborador quando precisar de um humano (ex.: a SDR do lead marcar um agendamento). Informe "lead" para o aviso levar o link clicável do cliente. A pessoa não consegue responder: escreva completo (o que fazer, quando, contexto), em parágrafos curtos separados por quebra de linha, com listas quando houver vários itens (aceita **negrito**). Não substitui handoff_to_human quando o lead deve sair das suas mãos.',
     inputSchema: obj({ collaborator: { type: 'string', description: 'id do colaborador' }, text: { type: 'string', maxLength: 2000 }, lead: leadRef }, ['collaborator', 'text']),
     run: (ctx, a) => notifyCollaborator(ctx, a.collaborator, a.text, a.lead),
   },

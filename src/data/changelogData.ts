@@ -29,6 +29,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-05-v3-15-1',
+    version: 'v3.15.1',
+    date: '5 de Dezembro de 2026',
+    title: 'Conversa com o agente em balões',
+    type: 'fix',
+    badge: 'Correção',
+    summary: 'As mensagens do agente aparecem em balões e os avisos longos ficam em parágrafos.',
+    features: [
+      { name: 'Balões de conversa', description: 'Mensagens e avisos do agente ganharam o formato de mensagem.', status: 'improved', kind: 'improved', area: 'Atendimento' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-05-v3-15',
     version: 'v3.15.0',
     date: '5 de Dezembro de 2026',
