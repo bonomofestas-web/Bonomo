@@ -29,6 +29,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-05-v3-15-2',
+    version: 'v3.15.2',
+    date: '5 de Dezembro de 2026',
+    title: 'Nota na conversa com //',
+    type: 'fix',
+    badge: 'Correção',
+    summary: 'Comece o texto com // para anotar sem enviar ao cliente. Substitui o comando /nota.',
+    features: [
+      { name: 'Modo nota', description: 'O campo de mensagem avisa quando o texto é uma nota e permite sair do modo.', status: 'improved', kind: 'improved', area: 'Atendimento' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-05-v3-15-1',
     version: 'v3.15.1',
     date: '5 de Dezembro de 2026',

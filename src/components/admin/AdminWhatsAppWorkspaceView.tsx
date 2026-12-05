@@ -508,7 +508,7 @@ interface WhatsAppMessageInputBoxProps {
   leadId: string;
   isDarkMode: boolean;
   disabled?: boolean;
-  onSendMessageText: (text: string) => void;
+  onSendMessageText: (text: string, isNote?: boolean) => void;
   onTriggerComposing: () => void;
   onStartAudioRecording: () => void;
   isSpectator?: boolean;
@@ -531,6 +531,15 @@ const WhatsAppMessageInputBox: React.FC<WhatsAppMessageInputBoxProps> = React.me
 }) => {
   const { quickMessages } = useAdminState();
   const [hasText, setHasText] = useState(false);
+  // "//" no começo do texto liga o modo nota; "Sair" faz o mesmo texto seguir como mensagem normal
+  const [startsAsNote, setStartsAsNote] = useState(false);
+  const [noteDismissed, setNoteDismissed] = useState(false);
+  const noteMode = startsAsNote && !noteDismissed;
+  const syncNote = (value: string) => {
+    const is = value.trimStart().startsWith('//');
+    setStartsAsNote(is);
+    if (!is) setNoteDismissed(false);
+  };
   const [showFormatBar, setShowFormatBar] = useState(false);
   const [isSlashActive, setIsSlashActive] = useState(false);
   const [slashQuery, setSlashQuery] = useState('');
@@ -552,6 +561,8 @@ const WhatsAppMessageInputBox: React.FC<WhatsAppMessageInputBoxProps> = React.me
     }
     setIsSlashActive(false);
     setShowFormatBar(false);
+    setStartsAsNote(false);
+    setNoteDismissed(false);
   }, [leadId, pendingAttachmentCaption]);
 
   // Outras partes da tela (ex.: seção Pesquisas da ficha do lead) colocam um texto pronto no campo de mensagem deste lead
@@ -605,6 +616,7 @@ ${d.text}` : d.text);
     const currentHtml = editorRef.current.innerHTML;
     const text = (editorRef.current.innerText || '').trim();
     setHasText(text.length > 0 || currentHtml.includes('<img'));
+    syncNote(text);
     checkSlashTrigger();
 
     // Formatação em tempo real estilo WhatsApp:
@@ -622,7 +634,8 @@ ${d.text}` : d.text);
     }
 
     const now = Date.now();
-    if (now - lastComposingCallRef.current > 3000) {
+    // escrevendo nota, o cliente não vê "digitando"
+    if (!(text.startsWith('//') && !noteDismissed) && now - lastComposingCallRef.current > 3000) {
       lastComposingCallRef.current = now;
       onTriggerComposing();
     }
@@ -791,11 +804,18 @@ ${d.text}` : d.text);
     if (!editorRef.current) return;
     const finalFormattedText = htmlToWhatsAppText(editorRef.current.innerHTML);
     if ((finalFormattedText.trim() || hasPendingAttachment || hasStagedMedia) && !disabled && !isSpectator) {
+      const trimmed = finalFormattedText.trim();
+      const isNote = !noteDismissed && trimmed.startsWith('//');
+      const note = isNote ? trimmed.slice(2).trim() : '';
+      if (isNote && (hasPendingAttachment || hasStagedMedia)) { toast.warning('Nota não leva anexo. Remova o anexo ou saia do modo nota.'); return; }
+      if (isNote && !note) { toast.info('Escreva a anotação depois de //.'); return; }
       editorRef.current.innerHTML = '';
       setHasText(false);
+      setStartsAsNote(false);
+      setNoteDismissed(false);
       setIsSlashActive(false);
       setShowFormatBar(false);
-      onSendMessageText(finalFormattedText);
+      onSendMessageText(isNote ? note : finalFormattedText, isNote);
     }
   };
 
@@ -912,6 +932,15 @@ ${d.text}` : d.text);
         </div>
       )}
 
+      {noteMode && (
+        <div role="status" style={{ position: 'absolute', bottom: 'calc(100% + 8px)', left: 0, right: 0, zIndex: 999, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '7px 12px', borderRadius: 10, border: '1px solid #F59E0B', background: isDarkMode ? '#3b2f0b' : '#FEF3C7', color: isDarkMode ? '#FDE68A' : '#92400E', fontSize: '0.76rem', fontWeight: 700 }}>
+          <span>Modo nota: não será enviada ao cliente.</span>
+          <button type="button" onClick={() => { setNoteDismissed(true); editorRef.current?.focus(); }} style={{ border: '1px solid currentColor', borderRadius: 8, background: 'transparent', color: 'inherit', fontSize: '0.72rem', fontWeight: 800, padding: '3px 10px', cursor: 'pointer', flexShrink: 0 }}>
+            Sair do modo nota
+          </button>
+        </div>
+      )}
+
       {/* ── CAMPO DE DIGITAÇÃO COM FORMATAÇÃO VISUAL DIRETA (SEM PRÉVIA FLUTUANTE) ── */}
       <div
         ref={editorRef}
@@ -921,13 +950,14 @@ ${d.text}` : d.text);
         onKeyUp={checkSelection}
         onMouseUp={checkSelection}
         onKeyDown={handleKeyDown}
-        data-placeholder={hasStagedMedia ? "Adicionar legenda... (opcional)" : hasPendingAttachment ? "Adicionar uma legenda à foto (opcional)..." : isSpectator ? "Modo espectador (apenas leitura)" : "Digite uma mensagem ou digite / para atalhos"}
+        data-placeholder={hasStagedMedia ? "Adicionar legenda... (opcional)" : hasPendingAttachment ? "Adicionar uma legenda à foto (opcional)..." : isSpectator ? "Modo espectador (apenas leitura)" : "Mensagem, / para atalhos ou // para nota"}
         style={{
           flex: 1,
           minHeight: '24px',
           maxHeight: '120px',
           overflowY: 'auto',
-          background: 'transparent',
+          background: noteMode ? 'rgba(245, 158, 11, 0.16)' : 'transparent',
+          borderRadius: '8px',
           border: 'none',
           outline: 'none',
           color: isDarkMode ? '#e9edef' : '#111b21',
@@ -944,12 +974,12 @@ ${d.text}` : d.text);
         <button
           type="button"
           onClick={triggerSend}
-          title="Enviar mensagem (Enter)"
+          title={noteMode ? 'Salvar nota (Enter)' : 'Enviar mensagem (Enter)'}
           style={{
             width: '36px',
             height: '36px',
             borderRadius: '50%',
-            backgroundColor: '#00a884',
+            backgroundColor: noteMode ? '#F59E0B' : '#00a884',
             border: 'none',
             color: '#fff',
             display: 'flex',
@@ -4277,8 +4307,16 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   };
 
   // Handle Send Message / Note
-  const handleSendMessage = async (e?: React.FormEvent, directText?: string) => {
+  const handleSendMessage = async (e?: React.FormEvent, directText?: string, isNote?: boolean) => {
     if (e) e.preventDefault();
+    // Modo nota ("//"): anotação da equipe na própria conversa; nunca é enviada ao cliente
+    if (isNote) {
+      const note = (directText || '').trim();
+      if (!selectedLead || !note || isLeadSpectator || isSectorViewOnly) return;
+      if (selectedLead.isClient) addClientNote(selectedLead.id, note);
+      else addLeadNote(selectedLead.id, note);
+      return;
+    }
     if (isMessagingPaused()) { toast.error(MESSAGING_PAUSED_TEXT); return; } // pausa geral de mensagens
     if (isSectorViewOnly) { toast.warning('Somente visualização: você não tem cargo neste setor para enviar mensagens.'); return; }
     const textToUse = directText !== undefined ? directText : messageText;
@@ -4322,17 +4360,6 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     const existingActs = selectedLead.activities || [];
     const lastActTime = existingActs.reduce((max, a) => Math.max(max, new Date(a.timestamp || 0).getTime()), 0);
     const finalTimestampIso = new Date(Math.max(Date.now(), lastActTime + 1000)).toISOString();
-
-    // "/nota texto": anotação da equipe na própria conversa; nunca é enviada ao cliente
-    const noteCommand = /^\/nota(\s+|$)/i.exec(textToSend);
-    if (noteCommand) {
-      const note = textToSend.slice(noteCommand[0].length).trim();
-      setMessageText('');
-      if (!note) { toast.info('Escreva a anotação depois de /nota.'); return; }
-      if (selectedLead.isClient) addClientNote(selectedLead.id, note);
-      else addLeadNote(selectedLead.id, note);
-      return;
-    }
 
     if (composerTab === 'notes') {
       if (selectedLead.isClient) {
@@ -15700,7 +15727,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                           hasPendingAttachment={Boolean(pendingAttachment && (!pendingAttachment.leadId || pendingAttachment.leadId === selectedLead.id))}
                           hasStagedMedia={Boolean(stagedMedia)}
                           pendingAttachmentCaption={pendingAttachment?.caption}
-                          onSendMessageText={(text) => handleSendMessage(undefined, text)}
+                          onSendMessageText={(text, isNote) => handleSendMessage(undefined, text, isNote)}
                           onTriggerComposing={triggerComposingPresence}
                           onStartAudioRecording={startAudioRecording}
                         />
