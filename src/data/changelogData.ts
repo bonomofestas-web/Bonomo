@@ -29,6 +29,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-04-v3-13',
+    version: 'v3.13.0',
+    date: '4 de Dezembro de 2026',
+    title: 'A ficha inteira na importação',
+    type: 'feature',
+    badge: 'Novidade',
+    summary: 'A importação por CSV preenche todos os campos da ficha e já leva visitas e degustações para a agenda.',
+    features: [
+      { name: 'Todos os campos da ficha', description: 'Cartão de crédito, número de pessoas, aniversariante, pagamento, urgência e os demais podem ser ligados às colunas do arquivo.', status: 'improved', kind: 'improved', area: 'Atendimento' },
+      { name: 'Visitas e degustações', description: 'Data, horário e situação entram na ficha do lead e na agenda, inclusive as que já aconteceram.', status: 'new', kind: 'new', area: 'Atendimento' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-04-v3-12',
     version: 'v3.12.0',
     date: '4 de Dezembro de 2026',

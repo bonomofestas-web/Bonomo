@@ -6,7 +6,7 @@ import { toast } from 'sonner';
 import { Select } from '../../ui';
 import { useAdminState } from '../../../context/AdminStateContext';
 import { decodeCsv, parseCsv } from '../../../utils/csv';
-import { BASE_TARGETS, MULTI_TARGETS, guessMapping, norm, planRows, splitDuplicates, type PlannedLead } from '../../../services/leadImportPlan';
+import { BASE_TARGETS, MULTI_TARGETS, guessMapping, norm, parseDate, parseYesNo, planRows, splitDuplicates, type PlannedLead } from '../../../services/leadImportPlan';
 import { funnelPhones, importLeads, type ImportResult } from '../../../services/leadImportService';
 import { controlStyle } from '../funnelViews/FunnelToolbar';
 import type { CommercialFunnel } from '../../../types/admin';
@@ -33,6 +33,7 @@ export const LeadImportDialog: React.FC<{ funnel: CommercialFunnel; onClose: () 
   const [defaultStage, setDefaultStage] = useState(stages[0]?.id || '');
   const [ownerMap, setOwnerMap] = useState<Record<string, string>>({});
   const [defaultOwner, setDefaultOwner] = useState('');
+  const [closerMap, setCloserMap] = useState<Record<string, string>>({});
   const [review, setReview] = useState<{ ready: PlannedLead[]; skipped: { line: number; name: string; reason: string }[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(0);
@@ -45,6 +46,9 @@ export const LeadImportDialog: React.FC<{ funnel: CommercialFunnel; onClose: () 
   const planned = useMemo(() => planRows(csv.headers, csv.rows, mapping), [csv, mapping]);
   const stageValues = distinct(planned.map(p => p.stageValue));
   const ownerValues = distinct(planned.map(p => p.ownerValue));
+  const closerValues = distinct(planned.map(p => p.closerValue));
+  const closerIdOf = (value: string) => (value ? closerMap[value] ?? people.find(p => norm(p.name) === norm(value))?.id ?? '' : '');
+  const personById = (id: string) => { const p = people.find(x => x.id === id); return p ? { id: p.id, name: p.name } : null; };
   // sugestão pelo nome; o que a pessoa escolher tem prioridade
   const stageOf = (value: string) => stageMap[value] ?? stages.find(s => norm(s.name) === norm(value))?.id ?? defaultStage;
   const ownerIdOf = (value: string) => (value ? ownerMap[value] ?? people.find(p => norm(p.name) === norm(value))?.id ?? defaultOwner : defaultOwner);
@@ -58,7 +62,7 @@ export const LeadImportDialog: React.FC<{ funnel: CommercialFunnel; onClose: () 
     setFileName(file.name);
     setCsv(parsed);
     setMapping(guessMapping(parsed.headers));
-    setStageMap({}); setOwnerMap({});
+    setStageMap({}); setOwnerMap({}); setCloserMap({});
     setStep('map');
   };
 
@@ -82,7 +86,16 @@ export const LeadImportDialog: React.FC<{ funnel: CommercialFunnel; onClose: () 
     const out = await importLeads(review.ready, {
       masterId: scopedMasterId, venueId, funnelId: funnel.id, userId: currentUser.id, userName: currentUser.name, fileName,
       stageOf,
-      ownerOf: value => { const p = people.find(x => x.id === ownerIdOf(value)); return p ? { id: p.id, name: p.name } : null; },
+      ownerOf: value => personById(ownerIdOf(value)),
+      closerOf: value => personById(closerIdOf(value)),
+      venue: venues.find(v => v.id === venueId) || {},
+      customValue: (fieldId, value) => {
+        const field = funnel.customFields?.find(f => f.id === fieldId);
+        if (field?.type === 'multi_select') return value.split(/[,;|]/).map(v => v.trim()).filter(Boolean);
+        if (field?.type === 'todo') return parseYesNo(value) ?? false;
+        if (field?.type === 'date') return parseDate(value) || value;
+        return value;
+      },
     }, setDone, () => stop.current);
     setResult(out);
     setStep('done');
@@ -163,6 +176,12 @@ export const LeadImportDialog: React.FC<{ funnel: CommercialFunnel; onClose: () 
                 <div style={line}><strong>{ownerValues.length ? 'Responsável padrão (linhas sem responsável)' : 'Responsável'}</strong>{ownerSelect(defaultOwner, setDefaultOwner)}</div>
                 {ownerValues.map(v => <div key={v} style={line}><span>No arquivo: {v}</span>{ownerSelect(ownerIdOf(v), id => setOwnerMap(m => ({ ...m, [v]: id })))}</div>)}
               </div>
+              {closerValues.length > 0 && (
+                <div>
+                  <div style={line}><strong>Especialista</strong><span /></div>
+                  {closerValues.map(v => <div key={v} style={line}><span>No arquivo: {v}</span>{ownerSelect(closerIdOf(v), id => setCloserMap(m => ({ ...m, [v]: id })))}</div>)}
+                </div>
+              )}
             </>
           )}
 
@@ -170,8 +189,12 @@ export const LeadImportDialog: React.FC<{ funnel: CommercialFunnel; onClose: () 
             <>
               <p style={{ color: 'var(--adm-text-title)', margin: 0 }}><strong>{review.ready.length}</strong> lead(s) serão criados · <strong>{review.skipped.length}</strong> ficam de fora</p>
               {review.ready.slice(0, 5).map(l => (
-                <p key={l.line} style={muted}>{l.name || 'Sem nome'} · {l.phone}{l.linked.length + l.extraPhones.length ? ` · ${l.linked.length + l.extraPhones.length} agregado(s)` : ''}</p>
+                <p key={l.line} style={muted}>
+                  {l.name || 'Sem nome'} · {l.phone}{l.linked.length + l.extraPhones.length ? ` · ${l.linked.length + l.extraPhones.length} agregado(s)` : ''}
+                  {l.commitments.map(c => ` · ${c.type === 'visit' ? 'Visita' : 'Degustação'} ${c.date.split('-').reverse().join('/')} ${c.time} (${{ completed: 'realizada', scheduled: 'agendada', cancelled: 'cancelada', no_show: 'não compareceu' }[c.status]})`)}
+                </p>
               ))}
+              {review.ready.some(l => l.commitments.length) && <p style={muted}><strong>{review.ready.reduce((n, l) => n + l.commitments.length, 0)}</strong> visita(s)/degustação(ões) vão para a agenda. Sem situação no arquivo, data passada entra como realizada. Sem horário, entra 12:00.</p>}
               {skippedList(review.skipped)}
               <p style={muted}>Quem ainda não está na base de contatos é cadastrado. Nenhum agente de IA assume nem envia mensagem para os leads importados.</p>
             </>
@@ -189,7 +212,7 @@ export const LeadImportDialog: React.FC<{ funnel: CommercialFunnel; onClose: () 
           {step === 'done' && result && review && (
             <>
               <p style={{ color: 'var(--adm-text-title)', margin: 0 }}>
-                <strong>{result.created}</strong> lead(s) criados · <strong>{result.contactsCreated}</strong> contato(s) novos · {review.skipped.length} pulados · {result.failed.length} com erro
+                <strong>{result.created}</strong> lead(s) criados · <strong>{result.contactsCreated}</strong> contato(s) novos · <strong>{result.appointments}</strong> na agenda · {review.skipped.length} pulados · {result.failed.length} aviso(s)
               </p>
               {skippedList([...result.failed, ...review.skipped])}
             </>
