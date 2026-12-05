@@ -29,6 +29,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-05-v3-17',
+    version: 'v3.17.0',
+    date: '5 de Dezembro de 2026',
+    title: 'Agente escolhe o número de envio',
+    type: 'feature',
+    badge: 'Novidade',
+    summary: 'Em funis com mais de um número, o agente de IA pode escolher por qual falar com o lead.',
+    features: [
+      { name: 'Troca de número', description: 'O agente consulta os números do funil e escolhe o de envio.', status: 'new', kind: 'new', area: 'Atendimento' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-05-v3-16',
     version: 'v3.16.0',
     date: '5 de Dezembro de 2026',

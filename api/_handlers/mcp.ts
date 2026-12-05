@@ -4,7 +4,7 @@ import { tick } from './agent-queue.js';
 import { bookAppointment, getAvailableSlots } from './agent-agenda.js';
 import {
   AgentError, audit, resolveAgentByKey, type AgentCtx,
-  listLeads, getLead, getConversation, updateLead, moveLeadStage, addNote, closeConversation, getProfilePhoto, listTeam, createTask, getContract, sendWhatsAppText, sendWhatsAppMedia, getMediaUploadLink, endTurn, handoffToHuman, addLeadContact,
+  listLeads, getLead, getConversation, updateLead, moveLeadStage, addNote, closeConversation, getProfilePhoto, listNumbers, listTeam, createTask, getContract, sendWhatsAppText, sendWhatsAppMedia, getMediaUploadLink, endTurn, handoffToHuman, addLeadContact,
   getCampaignContext, previewAudience, saveCampaignDraft, replyChat, createCampaign, listCampaigns, registerOptOut, listCollaborators, notifyCollaborator, getKnowledge, saveKnowledge, forgetKnowledge,
 } from './mcp-scope.js';
 
@@ -266,11 +266,18 @@ const TOOLS: ToolDef[] = [
     run: (ctx, a) => handoffToHuman(ctx, a.lead, { kind: a.kind, summary: a.summary, dueDate: a.due_date }),
   },
   {
+    name: 'list_numbers',
+    description: 'Números de WhatsApp do funil pelos quais você pode falar com este lead. Você tem liberdade para escolher: passe number_id no envio. Sem number_id vale o padrão.',
+    scope: 'whatsapp:send',
+    inputSchema: obj({ lead: leadRef }, ['lead']),
+    run: (ctx, a) => listNumbers(ctx, a.lead),
+  },
+  {
     name: 'send_whatsapp_text',
     description: 'Envia uma mensagem de texto REAL pelo WhatsApp do seu funil para o lead. Só para leads que já têm conversa. Confira a conversa antes de responder.',
     scope: 'whatsapp:send',
-    inputSchema: obj({ lead: leadRef, text: { type: 'string', maxLength: 4096 } }, ['lead', 'text']),
-    run: (ctx, a) => sendWhatsAppText(ctx, a.lead, a.text),
+    inputSchema: obj({ lead: leadRef, text: { type: 'string', maxLength: 4096 }, number_id: { type: 'string', description: 'opcional: número de envio (ids em list_numbers)' } }, ['lead', 'text']),
+    run: (ctx, a) => sendWhatsAppText(ctx, a.lead, a.text, a.number_id),
   },
   {
     name: 'send_whatsapp_media',
@@ -284,8 +291,9 @@ const TOOLS: ToolDef[] = [
       content_type: { type: 'string', description: 'tipo do arquivo, ex.: application/pdf, image/jpeg (obrigatório com base64 se o file_name não tiver extensão)' },
       caption: { type: 'string', maxLength: 1024 },
       file_name: { type: 'string', description: 'nome do arquivo com extensão, ex.: proposta.pdf' },
+      number_id: { type: 'string', description: 'opcional: número de envio (ids em list_numbers)' },
     }, ['lead', 'type']),
-    run: (ctx, a) => sendWhatsAppMedia(ctx, a.lead, { type: a.type, url: a.url, base64: a.base64, caption: a.caption, fileName: a.file_name, contentType: a.content_type }),
+    run: (ctx, a) => sendWhatsAppMedia(ctx, a.lead, { type: a.type, url: a.url, base64: a.base64, caption: a.caption, fileName: a.file_name, contentType: a.content_type, numberId: a.number_id }),
   },
   {
     name: 'get_media_upload_link',

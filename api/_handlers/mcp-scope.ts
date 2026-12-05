@@ -576,7 +576,7 @@ export async function countRecentSends(ctx: AgentCtx): Promise<number> {
  * um funil). O número sai do lead, nunca de parâmetro. Só para quem já tem conversa (sem prospecção fria).
  * Travas comuns a texto e mídia: pausa geral, limite por hora, posse, vez na fila.
  */
-async function prepareSend(ctx: AgentCtx, leadRef: string) {
+async function prepareSend(ctx: AgentCtx, leadRef: string, numberId?: string, listOnly = false) {
   if (await messagingPaused()) throw new AgentError('Envio de mensagens pausado no sistema.');
   const max = Number(ctx.config.max_messages_per_hour) > 0 ? Number(ctx.config.max_messages_per_hour) : 30;
   if (await countRecentSends(ctx) >= max) throw new AgentError(`Limite de ${max} mensagens por hora atingido.`);
@@ -615,10 +615,27 @@ async function prepareSend(ctx: AgentCtx, leadRef: string) {
     if (!chosen) throw new AgentError('O número escolhido para esta campanha está indisponível.');
     source = chosen;
   }
+  // o agente pode escolher qualquer número habilitado do funil do lead (inclusive durante uma campanha)
+  const options = followup && !usable.some((s: any) => s.id === source.id) ? [source, ...usable] : usable;
+  if (numberId) {
+    const picked = options.find((s: any) => s.id === numberId);
+    if (!picked) throw new AgentError(`Número indisponível neste funil. Opções: ${options.map((s: any) => `${s.name} (${s.id})`).join(', ')}.`);
+    source = picked;
+  }
+  if (listOnly) return { lead, source, number: '', followup, options };
 
   const number = normalizeNumber(lead.phone);
   if (!number) throw new AgentError('Telefone do lead inválido.');
-  return { lead, source, number, followup };
+  return { lead, source, number, followup, options };
+}
+
+/** Números pelos quais o agente pode falar com este lead. */
+export async function listNumbers(ctx: AgentCtx, leadRef: string) {
+  const { lead, source, options } = await prepareSend(ctx, leadRef, undefined, true);
+  return {
+    lead_id: lead.id,
+    numbers: options.map((s: any) => ({ number_id: s.id, name: s.name, phone: s.configuration?.connectedPhone || s.configuration?.whatsappNumber || null, status: s.status, default: s.id === source.id })),
+  };
 }
 
 /** Simulação de campanha: guarda o texto no painel e encerra a vez, sem WhatsApp e sem tocar na conversa. */
@@ -664,11 +681,11 @@ async function recordSend(ctx: AgentCtx, lead: any, source: any, p: { text: stri
   return activityId;
 }
 
-export async function sendWhatsAppText(ctx: AgentCtx, leadRef: string, text: string) {
+export async function sendWhatsAppText(ctx: AgentCtx, leadRef: string, text: string, numberId?: string) {
   const body = String(text || '').trim();
   if (!body) throw new AgentError('Mensagem vazia.');
   if (body.length > 4096) throw new AgentError('Mensagem acima de 4096 caracteres.');
-  const { lead, source, number, followup } = await prepareSend(ctx, leadRef);
+  const { lead, source, number, followup } = await prepareSend(ctx, leadRef, numberId);
   if (followup?.simulate) return simulateSend(ctx, lead.id, followup.targetId, body);
   // delay (ms): a UAZAPI mostra "digitando" nesse tempo. Proporcional ao texto (1,5 a 6 s) para a resposta não parecer robótica
   const messageId = await postUazapi(ctx, lead.id, source, '/send/text', {
@@ -689,14 +706,14 @@ const asAgentError = (e: unknown) => (e instanceof MediaError ? new AgentError(e
  * padrão das mídias do chat (whatsapp/{número}/{AAAA-MM}), anexa na conversa e dispara pela UAZAPI com o NOSSO link.
  * Voz (`voice`) vai como nota de voz. Mesmas travas do texto; cada mídia conta no limite por hora.
  */
-export async function sendWhatsAppMedia(ctx: AgentCtx, leadRef: string, p: { type: string; url?: string; base64?: string; caption?: string; fileName?: string; contentType?: string }) {
+export async function sendWhatsAppMedia(ctx: AgentCtx, leadRef: string, p: { type: string; url?: string; base64?: string; caption?: string; fileName?: string; contentType?: string; numberId?: string }) {
   const type = String(p.type || '').toLowerCase() as (typeof MEDIA_TYPES)[number];
   if (!MEDIA_TYPES.includes(type)) throw new AgentError(`type deve ser um de: ${MEDIA_TYPES.join(', ')}.`);
   const rawUrl = String(p.url || '').trim();
   if (!rawUrl && !p.base64) throw new AgentError('Mande o arquivo em url (link https) ou base64.');
   if (rawUrl && (!/^https:\/\//i.test(rawUrl) || rawUrl.length > 2000)) throw new AgentError('url deve ser um link https público do arquivo.');
   const caption = String(p.caption || '').trim().slice(0, 1024);
-  const { lead, source, number, followup } = await prepareSend(ctx, leadRef);
+  const { lead, source, number, followup } = await prepareSend(ctx, leadRef, p.numberId);
   if (followup?.simulate) return simulateSend(ctx, lead.id, followup.targetId, `[${MEDIA_LABEL[type]}] ${caption}`.trim());
 
   // Já está no nosso armazenamento (ex.: enviado por get_media_upload_link)? Usa direto; senão guarda antes de enviar.
