@@ -29,6 +29,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-05-v3-15-6',
+    version: 'v3.15.6',
+    date: '5 de Dezembro de 2026',
+    title: 'Nota exibida como mensagem',
+    type: 'fix',
+    badge: 'Correção',
+    summary: 'Notas que citavam o encerramento da conversa voltam a aparecer como nota.',
+    features: [
+      { name: 'Exibição das notas', description: 'O texto escrito na nota não altera mais o formato dela na conversa.', status: 'improved', kind: 'fix', area: 'Atendimento' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-05-v3-15-5',
     version: 'v3.15.5',
     date: '5 de Dezembro de 2026',

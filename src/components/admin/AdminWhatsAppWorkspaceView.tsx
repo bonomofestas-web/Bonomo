@@ -9652,7 +9652,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       // anotações: texto discreto no fundo da conversa, sem balão nem foto; autor e horário embaixo
                       if (act.type === 'note' && !act.mediaUrl && act.title !== 'Mensagem Visualizada'
                         && !(act as any).metadata?.isViewAudit && !(act as any).metadata?.isSessionEnd
-                        && !/conversa encerrada|atendimento finalizado|visualizou esta mensagem/i.test(`${act.title || ''} ${act.text || ''}`)) {
+                        && !/conversa encerrada|atendimento finalizado|visualizada|visualizou/i.test(act.title || '')) {
                         return (
                           <React.Fragment key={act.id}>
                             {renderDateDivider()}
