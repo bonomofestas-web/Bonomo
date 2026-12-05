@@ -1089,7 +1089,8 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
 
     return baseFunnels.filter(funnel => {
       // 1. Collaborator Access Restriction (Managers/Master can see all; regular SDRs/Closers see only allowed)
-      if (!bypassesRestrictions && funnel.allowedCollaboratorIds && funnel.allowedCollaboratorIds.length > 0 && effectiveUser?.id) {
+      // Só restringe se houver pessoa na lista: agentes de IA (fora de "collaborators") não fecham o funil para a equipe
+      if (!bypassesRestrictions && effectiveUser?.id && funnel.allowedCollaboratorIds?.some(id => collaborators.some(c => c.id === id))) {
         if (!funnel.allowedCollaboratorIds.includes(effectiveUser.id)) return false;
       }
 
@@ -1156,7 +1157,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
         buttonText: 'Acessar Funil',
       };
     });
-  }, [funnels, leads, venues, activeVenueId, userAllowedVenueIds, canConfigureFunnels, bypassesRestrictions, currentUser, isPostSaleView, hubPeriodStartMs]);
+  }, [funnels, leads, venues, activeVenueId, userAllowedVenueIds, canConfigureFunnels, bypassesRestrictions, currentUser, isPostSaleView, hubPeriodStartMs, collaborators]);
 
   useEffect(() => {
     if (funnelsList.length > 0 && selectedFunnelId) {
@@ -2542,7 +2543,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
                     )}
 
                     {/* Privacy / Access Status Badge */}
-                    {funnel.allowedCollaboratorIds && funnel.allowedCollaboratorIds.length > 0 ? (
+                    {funnel.allowedCollaboratorIds?.some(id => collaborators.some(c => c.id === id)) ? (
                       <span style={{
                         fontSize: '0.62rem',
                         fontWeight: 800,
@@ -2556,7 +2557,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
                         gap: '3px',
                       }}>
                         <Lock size={9} />
-                        <span>Acesso Restrito ({funnel.allowedCollaboratorIds.length})</span>
+                        <span>Acesso Restrito ({funnel.allowedCollaboratorIds.filter(id => collaborators.some(c => c.id === id)).length})</span>
                       </span>
                     ) : funnel.allowedRoles && funnel.allowedRoles.length > 0 && !(funnel.allowedRoles as string[]).includes('all') ? (
                       <span style={{

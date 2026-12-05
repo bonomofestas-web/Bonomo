@@ -76,9 +76,10 @@ const hasVenueAccess = (c: CollabLike, venueId?: string): boolean => {
   return ids.length === 0 || ids.includes(venueId);
 };
 
-const hasFunnelAccess = (funnel: CommercialFunnel | undefined, c: CollabLike): boolean => {
+const hasFunnelAccess = (funnel: CommercialFunnel | undefined, c: CollabLike, people: CollabLike[]): boolean => {
   const allowed = funnel?.allowedCollaboratorIds;
-  return !allowed || allowed.length === 0 || allowed.includes(c.id);
+  // lista só com agentes de IA não restringe a equipe
+  return !allowed || !allowed.some(id => people.some(p => p.id === id)) || allowed.includes(c.id);
 };
 
 /** Colaboradores comerciais ativos que enxergam a etapa (sem gestao), dentro do tenant e da unidade. */
@@ -94,7 +95,7 @@ export function getStageViewers(
     isCommercialCollaborator(c) &&
     (!opts.masterId || !c.masterId || c.masterId === opts.masterId) &&
     hasVenueAccess(c, opts.venueId) &&
-    hasFunnelAccess(funnel, c) &&
+    hasFunnelAccess(funnel, c, collaborators) &&
     canCollaboratorSeeStage(funnel, stage, c),
   );
 }
@@ -155,7 +156,7 @@ export function getLeadNotificationRecipientIds(
       return c.active !== false &&
         (!opts.masterId || !c.masterId || c.masterId === opts.masterId) &&
         hasExplicitVenueLink(c, venueId) &&
-        hasFunnelAccess(funnel, c) &&
+        hasFunnelAccess(funnel, c, collaborators) &&
         canCollaboratorSeeStage(funnel, stage, c);
     })
     .map(c => c.id);

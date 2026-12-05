@@ -29,6 +29,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-05-v3-15-4',
+    version: 'v3.15.4',
+    date: '5 de Dezembro de 2026',
+    title: 'Acesso da equipe aos funis com agente',
+    type: 'fix',
+    badge: 'Correção',
+    summary: 'Ligar um agente de IA a um funil não bloqueia mais o acesso da equipe.',
+    features: [
+      { name: 'Funis liberados', description: 'Funis que estavam restritos apenas ao agente voltam a aparecer para a equipe.', status: 'improved', kind: 'fix', area: 'Atendimento' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-05-v3-15-3',
     version: 'v3.15.3',
     date: '5 de Dezembro de 2026',

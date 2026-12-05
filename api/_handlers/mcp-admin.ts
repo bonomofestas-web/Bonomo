@@ -83,7 +83,8 @@ async function syncFunnelMembership(masterId: string, agentId: string, funnelIds
   }
   for (const funnelId of funnelIds) {
     const target = await loadFunnel(masterId, funnelId);
-    if (target && !(target.allowed_collaborator_ids || []).includes(agentId)) {
+    // funil aberto (lista vazia) continua aberto: incluir o agente o fecharia para a equipe
+    if (target?.allowed_collaborator_ids?.length && !target.allowed_collaborator_ids.includes(agentId)) {
       await db().from('commercial_funnels')
         .update({ allowed_collaborator_ids: [...(target.allowed_collaborator_ids || []), agentId] })
         .eq('id', funnelId).eq('master_id', masterId);
