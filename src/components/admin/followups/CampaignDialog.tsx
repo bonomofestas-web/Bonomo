@@ -20,7 +20,7 @@ const TARGET: Record<TargetRow['status'], string> = {
 };
 const REASON: Record<string, string> = {
   opt_out: 'pediu para não ser contatado', cliente_chamou: 'chamou antes da 1ª mensagem', equipe_assumiu: 'equipe assumiu', encerrada: 'campanha encerrada',
-  arquivado: 'arquivado', mudou_de_funil: 'mudou de funil', ganho: 'ganho', sem_conversa: 'sem conversa', agente_sem_acesso: 'agente sem acesso',
+  arquivado: 'arquivado', mudou_de_funil: 'mudou de funil', ganho: 'ganho', sem_conversa: 'sem telefone válido', agente_sem_acesso: 'agente sem acesso',
   agente_nao_enviou: 'o agente preferiu não enviar', sem_resposta_do_agente: 'o agente não respondeu',
 };
 const muted: React.CSSProperties = { fontSize: '0.74rem', color: 'var(--adm-text-muted)', margin: 0 };

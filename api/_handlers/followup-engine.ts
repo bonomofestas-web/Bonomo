@@ -105,7 +105,7 @@ export async function campaignContext(campaign: Campaign) {
 export interface AudienceLead { id: string; code: string | null; name: string; phone: string; stage: string; last_message_at: string | null }
 
 export const SKIP_LABELS: Record<string, string> = {
-  sem_conversa: 'Sem conversa no WhatsApp', recente: 'Interagiu há pouco tempo', ganho: 'Já ganho', perdido: 'Perdido',
+  sem_conversa: 'Sem telefone válido para WhatsApp', recente: 'Interagiu há pouco tempo', ganho: 'Já ganho', perdido: 'Perdido',
   opt_out: 'Pediu para não ser contatado', agendado: 'Com visita ou degustação marcada', em_campanha: 'Já está em outra campanha',
   repetido: 'Telefone repetido', removido: 'Retirado por você',
 };
@@ -158,8 +158,8 @@ export async function audience(campaign: Campaign, config: CampaignConfig = camp
     if (l.stage === 'deal_closed') skip('ganho');
     else if (l.stage === 'lost' && !f.includeLost && !f.stageIds.includes('lost')) skip('perdido');
     else if (l.followup_opt_out_at) skip('opt_out');
-    else if (!key || !l.last_message_at || String(l.phone).includes('@g.us')) skip('sem_conversa');
-    else if (new Date(l.last_message_at).getTime() > limitDate) skip('recente');
+    else if (!key || String(l.phone).includes('@g.us')) skip('sem_conversa');
+    else if (l.last_message_at && new Date(l.last_message_at).getTime() > limitDate) skip('recente');
     else if (scheduled.has(l.id)) skip('agendado');
     else if (busyLead.has(l.id) || busyPhone.has(key)) skip('em_campanha');
     else if (excluded.has(l.id)) skip('removido');
@@ -318,7 +318,6 @@ export async function dispatchDue(onlyCampaignId?: string, ignoreClock = false):
       if (lead.stage === 'deal_closed') { await exit(t.id, 'ganho'); continue; }
       if (lead.followup_opt_out_at) { await exit(t.id, 'opt_out'); continue; }
       const convo = await conversationNumber(lead.id, lead.source_id || null);
-      if (!convo.has) { await exit(t.id, 'sem_conversa'); continue; }
 
       const sourceId = pickNumber({
         usable, fixed: t.source_id, conversation: convo.sourceId, keepConversation: config.numbers.keepConversation,
@@ -394,7 +393,7 @@ export async function followupPayload(masterId: string, targetId: string) {
     funnel: { id: campaign.funnel_id, name: funnel.name },
     previous_attendance: previousAttendance,
     lead: { id: lead.id, code: lead.code, name: lead.name, stage: lead.stage, stage_name: stageName, event_type: lead.event_type, event_date: lead.event_date, temperature: lead.temperature, tags: lead.tags || [] },
-    instructions: 'Leia a conversa com get_conversation antes de escrever. Envie UMA mensagem personalizada com send_whatsapp_text ou send_whatsapp_media. O F5 já passou o lead para você, mesmo que antes estivesse com uma pessoa ou outro agente (previous_attendance). Pelo histórico, decida se cabe a recuperação: se houver pendência que só uma pessoa resolve ou não fizer sentido contatar, chame finish_turn e o lead volta para quem atendia.',
+    instructions: 'Leia a conversa com get_conversation antes de escrever; se não houver mensagens, é um primeiro contato: apresente-se. Envie UMA mensagem personalizada com send_whatsapp_text ou send_whatsapp_media. O F5 já passou o lead para você, mesmo que antes estivesse com uma pessoa ou outro agente (previous_attendance). Pelo histórico, decida se cabe a recuperação: se houver pendência que só uma pessoa resolve ou não fizer sentido contatar, chame finish_turn e o lead volta para quem atendia.',
   };
 }
 

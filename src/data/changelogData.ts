@@ -29,6 +29,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-05-v3-19',
+    version: 'v3.19.0',
+    date: '5 de Dezembro de 2026',
+    title: 'Campanhas para quem nunca conversou',
+    type: 'feature',
+    badge: 'Novidade',
+    summary: 'As campanhas passam a incluir leads sem nenhuma conversa no WhatsApp.',
+    features: [
+      { name: 'Primeiro contato em campanha', description: 'Quem pediu para não receber mensagens continua fora.', status: 'new', kind: 'new', area: 'Atendimento' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-05-v3-18',
     version: 'v3.18.0',
     date: '5 de Dezembro de 2026',
