@@ -251,7 +251,8 @@ export async function getConversation(ctx: AgentCtx, leadRef: string, p: { limit
   return {
     lead_id: lead.id,
     lead_name: lead.name,
-    messages: (data || []).reverse().map((m: any) => ({
+    // cópia "do celular" de um envio do próprio agente não pode parecer um humano respondendo
+    messages: (data || []).filter((m: any) => !(!m.author_id && String(m.metadata?.track_id || '').startsWith('agent_'))).reverse().map((m: any) => ({
       id: m.id,
       at: m.timestamp,
       direction: /enviad/i.test(m.title || '') ? 'outgoing' : 'incoming',

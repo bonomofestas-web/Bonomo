@@ -2260,6 +2260,9 @@ export function mergeAndSortActivities(acts1: LeadActivity[] = [], acts2: LeadAc
     });
     if (!duplicateOf) {
       uniqueActs.push(act);
+    } else if ((act.metadata as any)?.via === 'ai_agent' && (duplicateOf.metadata as any)?.via !== 'ai_agent') {
+      // a mesma mensagem gravada duas vezes: vale sempre o registro do agente de IA, nunca a cópia
+      Object.assign(duplicateOf, act);
     } else if (duplicateOf.id && act.id && duplicateOf.id === act.id) {
       // A carga leve da lista traz a atividade SEM metadados (telefone de quem falou, canal, instancia...).
       // Ao abrir o chat, a versao completa e a mesma atividade: completa a versao pobre em vez de descartar a rica.

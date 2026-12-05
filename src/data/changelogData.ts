@@ -29,6 +29,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-05-v3-13-3',
+    version: 'v3.13.3',
+    date: '5 de Dezembro de 2026',
+    title: 'Mensagens do agente sempre identificadas',
+    type: 'fix',
+    badge: 'Correção',
+    summary: 'Mensagens enviadas pelo agente de IA não aparecem mais como se fossem do celular.',
+    features: [
+      { name: 'Identificação do agente', description: 'A recuperação de mensagens não duplica mais os envios do agente, e a conversa mostra sempre o registro dele.', status: 'improved', kind: 'improved', area: 'Atendimento' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-05-v3-13-2',
     version: 'v3.13.2',
     date: '5 de Dezembro de 2026',

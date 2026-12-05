@@ -1241,6 +1241,9 @@ export const uazapiService = {
 
       if (messages.length > 0) {
         for (const msg of messages) {
+          // Mesma regra do webhook e do SSE: envio feito pelo sistema (equipe ou agente de IA) já foi registrado
+          // por quem enviou. Recuperar aqui duplicava a mensagem como se fosse do celular.
+          if ((msg as any).wasSentByApi === true) continue;
           const msgId = msg.id || msg.key?.id;
           if (msgId && seenMsgIds.has(msgId)) continue;
           if (msgId) seenMsgIds.add(msgId);
