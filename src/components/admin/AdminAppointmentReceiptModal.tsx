@@ -1,7 +1,7 @@
 import React, { useRef, useState, useEffect, useMemo } from 'react';
 import { 
   X, Check, Download, Share2, 
-  MapPin, Users, Building2, Loader2,
+  MapPin, Building2, Loader2,
   Bell, ChevronDown, ChevronUp, Clock, CheckCircle2, XCircle, Sparkles
 } from 'lucide-react';
 import html2canvas from 'html2canvas';
@@ -358,6 +358,7 @@ export const AdminAppointmentReceiptModal: React.FC<AdminAppointmentReceiptModal
 
     await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
     await new Promise(r => setTimeout(r, 80));
+    await document.fonts?.ready;
 
     const imgs = Array.from(printableCardRef.current.querySelectorAll('img'));
     await Promise.all(
@@ -377,6 +378,12 @@ export const AdminAppointmentReceiptModal: React.FC<AdminAppointmentReceiptModal
       backgroundColor: '#FFFFFF',
       logging: false,
       imageTimeout: 15000,
+      onclone: (doc) => {
+        // o "img { display: block }" global desalinha o texto na captura do html2canvas
+        const fix = doc.createElement('style');
+        fix.textContent = 'img { display: inline-block !important; }';
+        doc.head.appendChild(fix);
+      },
     });
   };
 
@@ -501,23 +508,13 @@ export const AdminAppointmentReceiptModal: React.FC<AdminAppointmentReceiptModal
             ═══════════════════════════════════════════════════════════════════ */}
         <div
           ref={printableCardRef}
-          style={{
-            background: '#FFFFFF',
-            width: '100%',
-            display: 'flex',
-            flexDirection: 'column',
-            boxSizing: 'border-box',
-          }}
+          style={{ background: '#FFFFFF', width: '100%', flexShrink: 0, display: 'flex', flexDirection: 'column', boxSizing: 'border-box', color: '#0F172A' }}
         >
-          {/* Cabeçalho escuro: unidade, tipo e confirmação */}
-          <div style={{ background: '#0F172A', padding: '26px 30px 56px', color: '#FFFFFF', position: 'relative' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
-                <div style={{
-                  width: '48px', height: '48px', borderRadius: '12px', background: '#FFFFFF', padding: '5px',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', flexShrink: 0,
-                }}>
-                  {!venueLogoFailed && (venueLogoDataUrl || effectiveVenueLogo) ? (
+          <div style={{ height: 8, background: themeColor }} />
+
+          <div style={{ padding: '28px 32px 0', display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
+            <div style={{ width: 76, height: 76, borderRadius: 18, border: '1px solid #E2E8F0', background: '#FFFFFF', padding: 8, boxSizing: 'border-box', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+              {!venueLogoFailed && (venueLogoDataUrl || effectiveVenueLogo) ? (
                     <img
                       src={venueLogoDataUrl || effectiveVenueLogo}
                       alt={receipt.venueName || 'Unidade'}
@@ -528,75 +525,29 @@ export const AdminAppointmentReceiptModal: React.FC<AdminAppointmentReceiptModal
                   ) : (
                     <Building2 size={24} color="#0F172A" />
                   )}
-                </div>
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: '1rem', fontWeight: 800, color: '#FFFFFF' }}>{receipt.venueName}</div>
-                  {receipt.venueAddress && (
-                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: '4px', fontSize: '0.72rem', color: '#94A3B8', marginTop: '3px', lineHeight: 1.35 }}>
-                      <MapPin size={11} color="#94A3B8" style={{ marginTop: '2px', flexShrink: 0 }} />
-                      <span>{receipt.venueAddress}</span>
-                    </div>
-                  )}
-                </div>
-              </div>
-              <div style={{
-                flexShrink: 0, fontSize: '0.70rem', fontWeight: 800, letterSpacing: '0.8px', textTransform: 'uppercase',
-                color: '#FFFFFF', background: themeColor, padding: '5px 10px', borderRadius: '999px',
-              }}>
-                {theme.fullLabel}
-              </div>
             </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '26px' }}>
-              <div style={{
-                width: '34px', height: '34px', borderRadius: '50%', background: themeColor, color: '#FFFFFF',
-                display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-              }}>
-                <Check size={18} strokeWidth={3} />
-              </div>
-              <div style={{ fontSize: '1.4rem', fontWeight: 900, letterSpacing: '-0.3px' }}>Agendamento confirmado</div>
-            </div>
+            <div style={{ fontSize: '1.15rem', fontWeight: 800, lineHeight: 1.4, marginTop: 12 }}>{receipt.venueName}</div>
+            <div style={{ fontSize: '0.9rem', fontWeight: 700, lineHeight: 1.4, color: theme.text, marginTop: 14 }}>{theme.fullLabel}</div>
+            <div style={{ fontSize: '1.7rem', fontWeight: 800, lineHeight: 1.35 }}>Agendamento confirmado</div>
           </div>
 
-          {/* Bloco de data sobreposto ao cabeçalho */}
-          <div style={{ padding: '0 24px', marginTop: '-34px' }}>
-            <div style={{
-              background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', boxShadow: '0 8px 24px rgba(15,23,42,0.12)',
-              padding: '16px 20px', display: 'flex', alignItems: 'center', gap: '18px',
-            }}>
-              <div style={{
-                minWidth: '72px', textAlign: 'center', borderRadius: '12px', background: theme.soft, border: `1px solid ${theme.border}`, padding: '8px 10px',
-              }}>
-                <div style={{ fontSize: '2.1rem', fontWeight: 900, lineHeight: 1, color: theme.text }}>{receiptDay.day}</div>
-                <div style={{ fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase', color: theme.text, marginTop: '4px', letterSpacing: '0.6px' }}>{receiptDay.monthShort}</div>
-              </div>
-              <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#64748B', textTransform: 'capitalize' }}>{receiptDay.weekday}, {receiptDay.fullDate}</div>
-                <div style={{ fontSize: '1.9rem', fontWeight: 900, color: '#0F172A', lineHeight: 1.15, marginTop: '2px' }}>{receipt.timeStr}</div>
-              </div>
-            </div>
+          <div style={{ margin: '20px 32px 0', borderRadius: 18, background: theme.soft, border: `1px solid ${theme.border}`, padding: '18px 16px', textAlign: 'center' }}>
+            <div style={{ fontSize: '1rem', fontWeight: 700, lineHeight: 1.5, color: '#334155' }}>{receiptDay.weekday}</div>
+            <div style={{ fontSize: '1.45rem', fontWeight: 800, lineHeight: 1.4 }}>{receiptDay.fullDate}</div>
+            <div style={{ fontSize: '2.6rem', fontWeight: 800, lineHeight: 1.3, color: theme.text }}>{receipt.timeStr}</div>
           </div>
 
-          {/* Detalhes */}
-          <div style={{ padding: '20px 30px 8px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-              <div style={{ width: '38px', height: '38px', borderRadius: '10px', background: '#F1F5F9', color: '#475569', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                <Users size={18} />
-              </div>
-              <div>
-                <div style={{ fontSize: '0.66rem', fontWeight: 800, color: '#94A3B8', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Cliente</div>
-                <div style={{ fontSize: '0.98rem', fontWeight: 800, color: '#0F172A' }}>{receipt.leadName}</div>
-                <div style={{ fontSize: '0.76rem', color: '#64748B' }}>
-                  {receipt.pax} {receipt.pax === 1 ? 'pessoa' : 'pessoas'}{receipt.leadPhone ? ` • ${formatPhone(receipt.leadPhone) || receipt.leadPhone}` : ''}
-                </div>
+          <div style={{ padding: '8px 32px 0' }}>
+            <div style={{ padding: '16px 0', borderBottom: '1px solid #E2E8F0' }}>
+              <div style={{ fontSize: '0.85rem', fontWeight: 600, lineHeight: 1.4, color: '#475569' }}>Cliente</div>
+              <div style={{ fontSize: '1.15rem', fontWeight: 800, lineHeight: 1.45 }}>{receipt.leadName}</div>
+              <div style={{ fontSize: '0.95rem', lineHeight: 1.45, color: '#334155' }}>
+                {receipt.pax} {receipt.pax === 1 ? 'pessoa' : 'pessoas'}{receipt.leadPhone ? ` • ${formatPhone(receipt.leadPhone) || receipt.leadPhone}` : ''}
               </div>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-              <div style={{
-                width: '38px', height: '38px', borderRadius: '50%', background: '#1E293B', overflow: 'hidden', flexShrink: 0,
-                display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#FFFFFF', fontWeight: 800, fontSize: '0.82rem',
-              }}>
+            <div style={{ padding: '16px 0', borderBottom: '1px solid #E2E8F0', display: 'flex', alignItems: 'center', gap: 14 }}>
+              <div style={{ width: 52, height: 52, borderRadius: '50%', background: '#1E293B', overflow: 'hidden', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#FFFFFF', fontWeight: 800, fontSize: '0.95rem' }}>
                 {!closerPhotoFailed && (closerPhotoDataUrl || effectiveCloserPhoto) ? (
                   <img
                     src={closerPhotoDataUrl || effectiveCloserPhoto}
@@ -621,27 +572,25 @@ export const AdminAppointmentReceiptModal: React.FC<AdminAppointmentReceiptModal
                 )}
               </div>
               <div>
-                <div style={{ fontSize: '0.66rem', fontWeight: 800, color: '#94A3B8', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Seu especialista</div>
-                <div style={{ fontSize: '0.98rem', fontWeight: 800, color: '#0F172A' }}>{receipt.closerName}</div>
-                {receipt.closerRoleTitle && <div style={{ fontSize: '0.76rem', color: '#64748B' }}>{receipt.closerRoleTitle}</div>}
+                <div style={{ fontSize: '0.85rem', fontWeight: 600, lineHeight: 1.4, color: '#475569' }}>Seu especialista</div>
+                <div style={{ fontSize: '1.1rem', fontWeight: 800, lineHeight: 1.45 }}>{receipt.closerName}</div>
+                {receipt.closerRoleTitle && <div style={{ fontSize: '0.9rem', lineHeight: 1.45, color: '#334155' }}>{receipt.closerRoleTitle}</div>}
               </div>
             </div>
+
+            {receipt.venueAddress && (
+              <div style={{ padding: '16px 0', borderBottom: '1px solid #E2E8F0' }}>
+                <div style={{ fontSize: '0.85rem', fontWeight: 600, lineHeight: 1.4, color: '#475569' }}>Endereço</div>
+                <div style={{ fontSize: '1rem', fontWeight: 700, lineHeight: 1.5 }}>{receipt.venueAddress}</div>
+              </div>
+            )}
           </div>
 
-          {/* Picote do ticket + rodapé */}
-          <div style={{ position: 'relative', height: '22px', marginTop: '10px', overflow: 'hidden' }}>
-            <div style={{ position: 'absolute', top: '10px', left: '22px', right: '22px', borderTop: '2px dashed #E2E8F0' }} />
-            <div style={{ position: 'absolute', left: '-11px', top: 0, width: '22px', height: '22px', borderRadius: '50%', background: '#F1F5F9' }} />
-            <div style={{ position: 'absolute', right: '-11px', top: 0, width: '22px', height: '22px', borderRadius: '50%', background: '#F1F5F9' }} />
-          </div>
-          <div style={{ padding: '14px 30px 22px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
-            <div>
-              <div style={{ fontSize: '0.64rem', fontWeight: 800, color: '#94A3B8', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Código</div>
-              <div style={{ fontSize: '1.05rem', fontWeight: 900, color: theme.text, letterSpacing: '1px' }}>{formattedCode}</div>
-            </div>
-            <div style={{ textAlign: 'right', fontSize: '0.7rem', color: '#94A3B8', lineHeight: 1.5 }}>
-              <div>Agendado por {receipt.createdByName || 'Equipe Comercial'}</div>
-              <div>{receipt.createdAtStr ? receipt.createdAtStr : 'F5 System'}</div>
+          <div style={{ padding: '18px 32px 24px', textAlign: 'center' }}>
+            <div style={{ fontSize: '0.85rem', fontWeight: 600, lineHeight: 1.4, color: '#475569' }}>Código do agendamento</div>
+            <div style={{ fontSize: '1.3rem', fontWeight: 800, lineHeight: 1.5, color: theme.text }}>{formattedCode}</div>
+            <div style={{ fontSize: '0.78rem', lineHeight: 1.5, color: '#64748B', marginTop: 8 }}>
+              Agendado por {receipt.createdByName || 'Equipe Comercial'}{receipt.createdAtStr ? ` • ${receipt.createdAtStr}` : ''}
             </div>
           </div>
         </div>

@@ -29,6 +29,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-05-v3-13-5',
+    version: 'v3.13.5',
+    date: '5 de Dezembro de 2026',
+    title: 'Comprovante de agendamento mais legível',
+    type: 'fix',
+    badge: 'Melhoria',
+    summary: 'Novo visual do comprovante, com letras maiores e informações organizadas.',
+    features: [
+      { name: 'Comprovante', description: 'Data, horário, cliente, especialista e endereço em destaque, na tela e na imagem baixada.', status: 'improved', kind: 'improved', area: 'Atendimento' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-05-v3-13-4',
     version: 'v3.13.4',
     date: '5 de Dezembro de 2026',
