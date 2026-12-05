@@ -742,6 +742,45 @@ export async function sendWhatsAppMedia(ctx: AgentCtx, leadRef: string, p: { typ
 }
 
 /** Arquivo grande (acima de 25 MB): link de envio direto para o nosso armazenamento; depois send_whatsapp_media com o "url". */
+/** Foto de perfil do WhatsApp do lead, em resolução cheia, guardada no nosso armazenamento (o link do WhatsApp expira). */
+export async function getProfilePhoto(ctx: AgentCtx, leadRef: string) {
+  const lead = await loadLead(ctx, leadRef, 'id, phone, source_id, custom_field_values');
+  const values = (lead.custom_field_values || {}) as Record<string, any>;
+  const saved = values.profilePhoto as { url?: string; at?: string } | undefined;
+  if (saved?.url && Date.now() - new Date(saved.at || 0).getTime() < 7 * 86_400_000) {
+    return { lead_id: lead.id, available: true, url: saved.url, fetched_at: saved.at };
+  }
+  const number = normalizeNumber(lead.phone);
+  if (!number) throw new AgentError('Lead sem telefone válido.');
+  if (!UAZAPI_URL) throw new AgentError('Servidor de WhatsApp não configurado.');
+  // só números de WhatsApp da própria conta
+  const { data: venues } = await db().from('venues').select('id').eq('master_id', ctx.masterId);
+  const { data: srcs } = await db().from('sources')
+    .select('id, name, type, funnel_id, whatsapp_instance_id, configuration, status')
+    .eq('type', 'whatsapp_api').in('venue_id', (venues || []).map((v: any) => String(v.id)));
+  const usable = (srcs || []).filter((s: any) => !isFinance(s) && s.status !== 'inactive' && tokenOf(s));
+  const source: any = usable.find((s: any) => s.id === lead.source_id) || usable.find((s: any) => s.funnel_id === lead.funnel_id);
+  if (!source) throw new AgentError('Nenhum número de WhatsApp disponível para consultar a foto.');
+
+  const res = await fetch(`${UAZAPI_URL}/chat/details`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', token: tokenOf(source) },
+    body: JSON.stringify({ number, preview: false }),
+  });
+  const out: any = await res.json().catch(() => ({}));
+  const original = String(out?.image || out?.imagePreview || '');
+  if (!res.ok || !/^https:\/\//i.test(original)) {
+    return { lead_id: lead.id, available: false, reason: 'O contato não tem foto de perfil ou ela é privada.' };
+  }
+  let media: StoredMedia;
+  try { media = await storeAgentMedia(db(), source.id, { url: original, contentType: 'image/jpeg', fileName: `perfil_${lead.id}.jpg` }); }
+  catch (e) { throw asAgentError(e); }
+  const at = new Date().toISOString();
+  await db().from('leads').update({ custom_field_values: { ...values, profilePhoto: { url: media.url, at } } })
+    .eq('id', lead.id).eq('master_id', ctx.masterId);
+  return { lead_id: lead.id, available: true, url: media.url, size_bytes: media.sizeBytes, fetched_at: at };
+}
+
 export async function getMediaUploadLink(ctx: AgentCtx, leadRef: string, p: { fileName?: string; contentType?: string }) {
   const { lead, source } = await prepareSend(ctx, leadRef);
   try { return { lead_id: lead.id, ...(await mediaUploadLink(source.id, p)), next: 'Envie o arquivo com PUT no upload_url (mesmo Content-Type). Depois chame send_whatsapp_media com este "url".' }; }

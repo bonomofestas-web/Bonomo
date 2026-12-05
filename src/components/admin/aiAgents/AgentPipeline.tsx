@@ -15,7 +15,7 @@ import { BOT_COLOR, BOT_TINT } from './AgentStatus';
 export const ACTIONS: Record<string, string> = {
   whoami: 'Consultou as próprias regras', list_leads: 'Olhou a lista de clientes', get_lead: 'Abriu a ficha', get_conversation: 'Leu a conversa',
   update_lead: 'Preencheu a ficha', move_lead_stage: 'Moveu de etapa', add_note: 'Registrou uma anotação', list_team: 'Consultou a equipe',
-  create_task: 'Criou uma tarefa', get_contract: 'Consultou o contrato', send_whatsapp_text: 'Respondeu no WhatsApp', finish_turn: 'Encerrou a vez', close_conversation: 'Encerrou a conversa',
+  create_task: 'Criou uma tarefa', get_contract: 'Consultou o contrato', send_whatsapp_text: 'Respondeu no WhatsApp', finish_turn: 'Encerrou a vez', close_conversation: 'Encerrou a conversa', get_profile_photo: 'Buscou a foto de perfil',
   handoff_to_human: 'Pediu ajuda da equipe', send_whatsapp_media: 'Enviou mídia no WhatsApp', add_lead_contact: 'Adicionou pessoa na ficha',
   get_available_slots: 'Consultou horários livres', book_appointment: 'Agendou visita/degustação',
   'webhook.message.received': 'Recebeu aviso de mensagem', 'webhook.ping': 'Teste de aviso',

@@ -4,7 +4,7 @@ import { tick } from './agent-queue.js';
 import { bookAppointment, getAvailableSlots } from './agent-agenda.js';
 import {
   AgentError, audit, resolveAgentByKey, type AgentCtx,
-  listLeads, getLead, getConversation, updateLead, moveLeadStage, addNote, closeConversation, listTeam, createTask, getContract, sendWhatsAppText, sendWhatsAppMedia, getMediaUploadLink, endTurn, handoffToHuman, addLeadContact,
+  listLeads, getLead, getConversation, updateLead, moveLeadStage, addNote, closeConversation, getProfilePhoto, listTeam, createTask, getContract, sendWhatsAppText, sendWhatsAppMedia, getMediaUploadLink, endTurn, handoffToHuman, addLeadContact,
   getCampaignContext, previewAudience, saveCampaignDraft, replyChat, createCampaign, listCampaigns, registerOptOut, listCollaborators, notifyCollaborator, getKnowledge, saveKnowledge, forgetKnowledge,
 } from './mcp-scope.js';
 
@@ -78,6 +78,13 @@ const TOOLS: ToolDef[] = [
     scope: 'whatsapp:read',
     inputSchema: obj({ lead: leadRef, limit: { type: 'integer', minimum: 1, maximum: 100 }, before: { type: 'string' } }, ['lead']),
     run: (ctx, a) => getConversation(ctx, a.lead, { limit: a.limit, before: a.before }),
+  },
+  {
+    name: 'get_profile_photo',
+    description: 'Foto de perfil do WhatsApp do lead, na maior qualidade disponível, em um link https para baixar. available:false quando não há foto ou ela é privada. Use a foto somente na conversa com o próprio dono dela: nunca mostre a outra pessoa nem use em material público. Se for de criança ou adolescente (ex.: debutante), só use falando com o responsável.',
+    scope: 'leads:read',
+    inputSchema: obj({ lead: leadRef }, ['lead']),
+    run: (ctx, a) => getProfilePhoto(ctx, a.lead),
   },
   {
     name: 'update_lead',

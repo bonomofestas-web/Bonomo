@@ -29,6 +29,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-05-v3-16',
+    version: 'v3.16.0',
+    date: '5 de Dezembro de 2026',
+    title: 'Agente acessa a foto de perfil',
+    type: 'feature',
+    badge: 'Novidade',
+    summary: 'O agente de IA pode obter a foto de perfil do WhatsApp do lead para personalizar a recuperação.',
+    features: [
+      { name: 'Foto de perfil', description: 'Baixada na maior qualidade disponível e guardada no sistema.', status: 'new', kind: 'new', area: 'Atendimento' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-05-v3-15-8',
     version: 'v3.15.8',
     date: '5 de Dezembro de 2026',
