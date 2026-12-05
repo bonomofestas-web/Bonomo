@@ -1,7 +1,7 @@
 import React, { useRef, useState, useEffect, useMemo } from 'react';
 import { 
   X, Check, Download, Share2, 
-  MapPin, Building2, Loader2,
+  Building2, Loader2,
   Bell, ChevronDown, ChevronUp, Clock, CheckCircle2, XCircle, Sparkles
 } from 'lucide-react';
 import html2canvas from 'html2canvas';
