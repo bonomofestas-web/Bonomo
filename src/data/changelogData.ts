@@ -29,6 +29,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-05-v3-15-3',
+    version: 'v3.15.3',
+    date: '5 de Dezembro de 2026',
+    title: 'Notas visíveis na conversa',
+    type: 'fix',
+    badge: 'Correção',
+    summary: 'A nota escrita com // e a do agente aparecem na conversa e no histórico.',
+    features: [
+      { name: 'Nota na conversa', description: 'Texto discreto com autor e horário. Comentários feitos no histórico continuam só no histórico.', status: 'improved', kind: 'fix', area: 'Atendimento' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-05-v3-15-2',
     version: 'v3.15.2',
     date: '5 de Dezembro de 2026',

@@ -504,6 +504,10 @@ function whatsappTextToHtml(text: string): string {
     .replace(/\n/g, '<br>');
 }
 
+// Nota que também aparece na conversa: a escrita com "//" e a do agente de IA. Comentário feito no histórico fica só lá.
+const isConversationNote = (a: any): boolean =>
+  a?.type === 'note' && !a.mediaUrl && (a.metadata?.inChat === true || a.metadata?.via === 'ai_agent');
+
 interface WhatsAppMessageInputBoxProps {
   leadId: string;
   isDarkMode: boolean;
@@ -4313,8 +4317,26 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     if (isNote) {
       const note = (directText || '').trim();
       if (!selectedLead || !note || isLeadSpectator || isSectorViewOnly) return;
-      if (selectedLead.isClient) addClientNote(selectedLead.id, note);
-      else addLeadNote(selectedLead.id, note);
+      const lastTime = (selectedLead.activities || []).reduce((max, a) => Math.max(max, new Date(a.timestamp || 0).getTime()), 0);
+      const noteActivity: LeadActivity = {
+        id: generateUuid(),
+        leadId: selectedLead.id,
+        timestamp: new Date(Math.max(Date.now(), lastTime + 1000)).toISOString(),
+        type: 'note',
+        title: 'Nota Interna',
+        text: note,
+        authorName: currentUser?.name || 'Equipe',
+        authorId: currentUser?.id,
+        authorAvatarUrl: currentUser?.avatarUrl,
+        metadata: { inChat: true },
+      } as LeadActivity;
+      updateLeadData(selectedLead.id, { activities: [...(selectedLead.activities || []), noteActivity] });
+      if (isSupabaseConfigured) {
+        leadService.addActivity(selectedLead.id, noteActivity).catch(err => {
+          console.error('Erro ao salvar a nota:', err);
+          toast.error('Não foi possível salvar a nota.');
+        });
+      }
       return;
     }
     if (isMessagingPaused()) { toast.error(MESSAGING_PAUSED_TEXT); return; } // pausa geral de mensagens
@@ -5846,6 +5868,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
     // Filtra estritamente apenas mensagens reais trocadas com o lead e marcadores transitórios de caixa de mensagem (visualização e encerramento de sessão)
     const chatOnly = effectiveLeadActivities.filter(a => {
+      if (isConversationNote(a)) return true;
       // 1. Rejeita tipos de eventos internos de CRM
       if (
         a.type === 'status_change' ||
@@ -5936,7 +5959,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     // Filtra pelo canal setorial selecionado (Comercial) ou bilateralidade multi-decisor (Pós-Venda)
     const filteredByChannel = chatOnly.filter(a => {
       const isSessionMarker = Boolean((a as any).metadata?.isSessionEnd || (a as any).metadata?.isViewAudit || (a.title || '').toLowerCase().includes('conversa encerrada'));
-      if (isSessionMarker) return true;
+      if (isSessionMarker || isConversationNote(a)) return true;
 
       // Isolamento total entre instâncias (Multi-Chip)
       if (selectedChipId) {
@@ -9626,18 +9649,18 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         (isIncoming && (isAudioMsg || effectiveMediaType === 'image') && !effectiveMediaUrl && mediaIdsOf(act).length > 0)
                       );
 
-                      // anotações (agente de IA e equipe): texto solto no fundo da conversa, sem balão
+                      // anotações: texto discreto no fundo da conversa, sem balão nem foto; autor e horário embaixo
                       if (act.type === 'note' && !act.mediaUrl && act.title !== 'Mensagem Visualizada'
                         && !(act as any).metadata?.isViewAudit && !(act as any).metadata?.isSessionEnd
                         && !/conversa encerrada|atendimento finalizado|visualizou esta mensagem/i.test(`${act.title || ''} ${act.text || ''}`)) {
                         return (
                           <React.Fragment key={act.id}>
                             {renderDateDivider()}
-                            <div id={`msg-${act.id}`} style={{ alignSelf: 'center', maxWidth: '82%', margin: '8px 0', textAlign: 'center', fontSize: '0.74rem', lineHeight: 1.5, color: isDarkMode ? '#aebac1' : '#54656f' }}>
-                              <div style={{ fontWeight: 800, color: (act as any).metadata?.via === 'ai_agent' ? '#8B5CF6' : (isDarkMode ? '#e9edef' : '#334155') }}>
+                            <div id={`msg-${act.id}`} style={{ alignSelf: 'center', maxWidth: '82%', margin: '10px 0', textAlign: 'center', opacity: 0.7, color: isDarkMode ? '#aebac1' : '#54656f' }}>
+                              <div style={{ fontSize: '0.76rem', lineHeight: 1.5, fontStyle: 'italic', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{act.text}</div>
+                              <div style={{ fontSize: '0.64rem', marginTop: 2 }}>
                                 {(act as any).metadata?.via === 'ai_agent' ? 'Nota do agente' : 'Nota'} · {act.authorName || 'Equipe'} · {formattedTime}
                               </div>
-                              <div style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{act.text}</div>
                             </div>
                           </React.Fragment>
                         );
