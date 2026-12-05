@@ -29,6 +29,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-05-v3-15-8',
+    version: 'v3.15.8',
+    date: '5 de Dezembro de 2026',
+    title: 'Navegador sem lotar',
+    type: 'fix',
+    badge: 'Melhoria',
+    summary: 'O sistema passa a limitar e limpar sozinho o que guarda no navegador.',
+    features: [
+      { name: 'Limpeza automática', description: 'Não é mais preciso limpar o navegador quando o espaço enche.', status: 'improved', kind: 'improved', area: 'Atendimento' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-05-v3-15-7',
     version: 'v3.15.7',
     date: '5 de Dezembro de 2026',

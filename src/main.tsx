@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import './styles/globals.css'
 import './index.css'
 import App from './App.tsx'
+import { installStorageGuard } from './utils/storageGuard'
 
 // Depois de um deploy, uma aba aberta ainda aponta para arquivos da versão anterior (que deixaram de existir).
 // Quando o carregamento de uma tela falha por isso, recarrega a página uma vez para pegar a versão nova.
@@ -15,15 +16,7 @@ window.addEventListener('vite:preloadError', (event) => {
   window.location.reload()
 })
 
-// Armazenamento do navegador cheio não pode derrubar a tela: rascunhos e caches são dispensáveis, o servidor é a fonte
-const rawSetItem = Storage.prototype.setItem
-Storage.prototype.setItem = function (key: string, value: string) {
-  try {
-    rawSetItem.call(this, key, value)
-  } catch (error) {
-    console.warn(`Armazenamento do navegador cheio: "${key}" não foi salvo.`, error)
-  }
-}
+installStorageGuard()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

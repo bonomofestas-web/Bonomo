@@ -128,7 +128,7 @@ const STORAGE_KEY_DEBUTANTES = 'bonomo_admin_debutantes_v7';
 const STORAGE_KEY_CLIENTS = 'bonomo_admin_clients_v9';
 const STORAGE_KEY_AGENDA_CONFIGS = 'bonomo_admin_agenda_configs_v1';
 const STORAGE_KEY_APPOINTMENTS = 'bonomo_admin_appointments_v1';
-const STORAGE_KEY_LEADS = 'f5_admin_leads_v11';
+const STORAGE_KEY_LEADS = LEADS_CACHE_KEY;
 
 /**
  * Gravação dos leads no navegador com espera e em horário ocioso.
@@ -148,12 +148,20 @@ const persistLeadsSoon = (list: Lead[]) => {
     if (!data) return;
     const run = () => {
       const tsOf = (a: any) => new Date(a?.timestamp || 0).getTime() || 0;
-      const slim = data.map(l => {
+      // Com servidor, a cópia local é só para abrir rápido: leads mais recentes, até o teto de espaço
+      const recency = (l: Lead) => tsOf({ timestamp: (l as any).lastInteractionAt || l.updatedAt || l.createdAt });
+      const ordered = isSupabaseConfigured ? [...data].sort((a, b) => recency(b) - recency(a)) : data;
+      const perLead = isSupabaseConfigured ? 5 : 20;
+      const parts: string[] = [];
+      let size = 2;
+      for (const l of ordered) {
         const acts = l.activities || [];
-        if (acts.length <= 20) return l;
-        return { ...l, activities: [...acts].sort((a, b) => tsOf(b) - tsOf(a)).slice(0, 20) };
-      });
-      safeLocalStorageSet(STORAGE_KEY_LEADS, JSON.stringify(slim));
+        const json = JSON.stringify(acts.length <= perLead ? l : { ...l, activities: [...acts].sort((a, b) => tsOf(b) - tsOf(a)).slice(0, perLead) });
+        if (isSupabaseConfigured && size + json.length > LEADS_CACHE_MAX_CHARS) break;
+        parts.push(json);
+        size += json.length + 1;
+      }
+      safeLocalStorageSet(STORAGE_KEY_LEADS, `[${parts.join(',')}]`);
     };
     const ric = (globalThis as any).requestIdleCallback as undefined | ((cb: () => void, o?: { timeout: number }) => void);
     if (ric) ric(run, { timeout: 3000 }); else run();
@@ -770,6 +778,7 @@ export interface AdminContextType {
   forceLogout: (reason?: string) => void;
 }
 
+import { LEADS_CACHE_KEY, LEADS_CACHE_MAX_CHARS } from '../utils/storageGuard';
 import { AdminLostReasonModal } from '../components/admin/AdminLostReasonModal';
 const AdminStateContext = createContext<AdminContextType | undefined>(undefined);
 
