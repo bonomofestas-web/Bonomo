@@ -29,6 +29,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-05-v3-13-4',
+    version: 'v3.13.4',
+    date: '5 de Dezembro de 2026',
+    title: 'Nome de quem enviou nas conversas',
+    type: 'fix',
+    badge: 'Correção',
+    summary: 'As conversas voltam a mostrar o nome do agente ou da pessoa em vez de "Sistema".',
+    features: [
+      { name: 'Autor da mensagem', description: 'A pré-carga das conversas traz quem enviou cada mensagem.', status: 'improved', kind: 'improved', area: 'Atendimento' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-05-v3-13-3',
     version: 'v3.13.3',
     date: '5 de Dezembro de 2026',

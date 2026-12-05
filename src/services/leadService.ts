@@ -529,17 +529,17 @@ export const leadService = {
             .order('timestamp', { ascending: false })
             .limit(600);
           const [chatFirst, auditRes] = await Promise.all([
-            chatQuery('id, lead_id, type, title, text, timestamp, status, error_message, metadata, message_type'),
+            chatQuery('id, lead_id, type, title, text, timestamp, status, error_message, metadata, author_name, author_id, author_avatar_url, message_type'),
             supabase
               .from('lead_activities')
-              .select('id, lead_id, type, title, text, timestamp, status, error_message, metadata')
+              .select('id, lead_id, type, title, text, timestamp, status, error_message, metadata, author_name, author_id, author_avatar_url')
               .in('type', ['creation', 'note', 'stage_change', 'status_change'])
               .order('timestamp', { ascending: false })
               .limit(300)
           ]);
           // Banco sem a coluna message_type (migração pendente): carrega sem ela
           const chatRes = chatFirst.error && /message_type/i.test(String(chatFirst.error.message || ''))
-            ? await chatQuery('id, lead_id, type, title, text, timestamp, status, error_message, metadata')
+            ? await chatQuery('id, lead_id, type, title, text, timestamp, status, error_message, metadata, author_name, author_id, author_avatar_url')
             : chatFirst;
 
           const combinedActs = [
@@ -2268,6 +2268,12 @@ export function mergeAndSortActivities(acts1: LeadActivity[] = [], acts2: LeadAc
       // Ao abrir o chat, a versao completa e a mesma atividade: completa a versao pobre em vez de descartar a rica.
       const meta = (duplicateOf.metadata || {}) as Record<string, unknown>;
       if (Object.keys(meta).length === 0 && act.metadata && Object.keys(act.metadata).length > 0) duplicateOf.metadata = act.metadata;
+      // cópia antiga guardada sem o autor (aparecia como "Sistema"): usa o autor da versão completa
+      if (duplicateOf.authorName === 'Sistema' && act.authorName && act.authorName !== 'Sistema') {
+        duplicateOf.authorName = act.authorName;
+        duplicateOf.authorId = act.authorId;
+        duplicateOf.authorAvatarUrl = act.authorAvatarUrl;
+      }
       if (!duplicateOf.messageId && act.messageId) duplicateOf.messageId = act.messageId;
       if (!duplicateOf.channelId && act.channelId) duplicateOf.channelId = act.channelId;
       if (!duplicateOf.channelName && act.channelName) duplicateOf.channelName = act.channelName;
