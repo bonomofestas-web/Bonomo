@@ -219,6 +219,14 @@ async function main() {
 
   await engine.dispatchDue(campaignId, true);
   const { data: done } = await db.from('followup_campaigns').select('status').eq('id', campaignId).single();
+  // devolução do atendimento quando o agente não envia
+  const { data: givenBack } = await db.from('followup_targets').select('id, lead_id').eq('campaign_id', campaignId).limit(1).single();
+  await db.from('agent_lead_state').upsert({ lead_id: givenBack!.lead_id, master_id: MASTER, agent_id: AG, owner: 'bot', state: 'replying' });
+  await db.from('followup_targets').update({ status: 'queued', steps_sent: 0, previous_state: { agent_id: AG, owner: 'human', state: 'needs_human', reason: 'teste' } }).eq('id', givenBack!.id);
+  await engine.followupNotSent(MASTER, givenBack!.id, 'skip');
+  const { data: back } = await db.from('agent_lead_state').select('owner, state').eq('lead_id', givenBack!.lead_id).single();
+  check('agente não enviou: lead volta a aguardar humano', back?.owner === 'human' && back?.state === 'needs_human', back);
+
   check('sem ninguém na sequência, a campanha conclui', done?.status === 'finished', done);
 }
 

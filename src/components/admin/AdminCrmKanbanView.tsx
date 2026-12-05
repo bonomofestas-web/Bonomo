@@ -14,7 +14,7 @@ import { canCollaboratorSeeStage, isCollaboratorAssignedToLead } from '../../uti
 import { headerPrimaryButtonStyle } from './HeaderActions';
 import { toast } from 'sonner';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import {
+import { Upload,
   List, LayoutGrid, Search, Building2,
   Calendar, DollarSign,
   ChevronDown, Plus, Layers,
@@ -30,6 +30,7 @@ import {
   ArrowRightLeft, RefreshCw, CheckCircle2, Filter } from 'lucide-react';
 import { AdminNewLeadModal } from './AdminNewLeadModal';
 import { AdminFunnelSettingsView } from './AdminFunnelSettingsView';
+import { LeadImportDialog } from './import/LeadImportDialog';
 import { StageHintStrip } from './funnelSettings/StageHintStrip';
 import { AdminDuplicateLeadModal } from './AdminDuplicateLeadModal';
 import {
@@ -973,6 +974,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     : (effectiveRole === 'admin' ? ['gerencia', 'comercial', 'pos_venda'] : effectiveRole === 'pos_venda' ? ['pos_venda', 'comercial'] : ['comercial']);
   const isManagerOrMaster = effectiveRole === 'master' || (effectiveRole === 'admin' && effectiveSectors.includes('gerencia')) || effectiveRole === 'gerencia';
   const canConfigureFunnels = isManagerOrMaster;
+  const [importFunnelId, setImportFunnelId] = useState<string | null>(null);
 
   // Allowed venues for user
   const userAllowedVenueIds = useMemo(() => {
@@ -2932,12 +2934,20 @@ return (
               onSelect: () => { if (currentFunnel) togglePinFunnel(currentFunnel.id); },
             },
             {
+              id: 'import', label: 'Importar leads (CSV)', icon: <Upload size={14} />,
+              hidden: !currentFunnel || isPostSaleView || Boolean(viewingAsCollaborator)
+                || !(isManagerOrMaster || effectiveRole === 'diretor' || effectiveSectors.includes('diretoria') || currentUser?.isDev),
+              onSelect: () => setImportFunnelId(currentFunnel?.id || null),
+            },
+            {
               id: 'removed', label: showRemovedLeads ? 'Ocultar removidos' : `Ver removidos (${removedLeadsCount})`, icon: <UserX size={14} />,
               hidden: viewMode === 'workspace' || (removedLeadsCount === 0 && !showRemovedLeads), separatorBefore: true,
               onSelect: () => setShowRemovedLeads(!showRemovedLeads),
             },
           ]}
         />
+
+        {importFunnelId && currentFunnel?.id === importFunnelId && <LeadImportDialog funnel={currentFunnel} onClose={() => setImportFunnelId(null)} />}
 
         <button
           type="button"

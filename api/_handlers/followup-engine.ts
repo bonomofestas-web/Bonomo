@@ -327,6 +327,12 @@ export async function dispatchDue(onlyCampaignId?: string, ignoreClock = false):
       if (!sourceId) continue; // número ocupado ou no teto: fica para a próxima rodada
 
       if (!config.simulate) {
+        // o agente da campanha assume (mesmo de quem esperava humano ou de outro agente); guarda o anterior
+        if (t.steps_sent === 0) {
+          const { data: before } = await db().from('agent_lead_state').select('agent_id, owner, state, reason, task_id, taken_by')
+            .eq('lead_id', lead.id).eq('master_id', campaign.master_id).maybeSingle();
+          await db().from('followup_targets').update({ previous_state: before || { none: true } }).eq('id', t.id);
+        }
         const { data: ok } = await db().rpc('f5_followup_take', { p_lead: lead.id, p_agent: campaign.agent_id });
         if (!ok) { await exit(t.id, 'agente_sem_acesso'); continue; }
       }
@@ -337,6 +343,7 @@ export async function dispatchDue(onlyCampaignId?: string, ignoreClock = false):
         master_id: campaign.master_id, agent_id: campaign.agent_id, lead_id: lead.id, kind: 'followup', target_id: t.id,
       });
       if (error) { // o cliente já está na fila (mensagem dele): o follow-up espera
+        await restoreAttendance(campaign.master_id, t.id);
         await db().from('followup_targets').update({ status: 'waiting', next_at: new Date(Date.now() + RETRY_MS).toISOString() }).eq('id', t.id);
         continue;
       }
@@ -365,9 +372,13 @@ async function finishIfDone(campaign: Campaign) {
 
 /** Dados do passo para o webhook `followup.requested`. null = não vale mais (campanha parada, alvo saiu). */
 export async function followupPayload(masterId: string, targetId: string) {
-  const { data: t } = await db().from('followup_targets').select('id, campaign_id, lead_id, status, steps_sent, source_id, last_text, last_sent_at')
+  const { data: t } = await db().from('followup_targets').select('id, campaign_id, lead_id, status, steps_sent, source_id, last_text, last_sent_at, previous_state')
     .eq('id', targetId).eq('master_id', masterId).maybeSingle();
   if (!t || t.status !== 'queued') return null;
+  const before = (t as any).previous_state;
+  const previousAttendance = !before || before.none ? 'ninguem'
+    : before.owner === 'human' ? (before.state === 'needs_human' ? 'aguardando_humano' : 'humano')
+      : 'agente';
   const campaign = await loadCampaign(masterId, t.campaign_id);
   if (campaign.status !== 'running') return null;
   const step = stepAt(campaign.config, t.steps_sent);
@@ -381,8 +392,9 @@ export async function followupPayload(masterId: string, targetId: string) {
     campaign: { id: campaign.id, name: campaign.name, objective: campaign.config.objective, simulation: campaign.config.simulate },
     step: { number: t.steps_sent + 1, total: campaign.config.repeatLast ? null : campaign.config.steps.length, guidance: step.guidance, previous_message: t.last_text || null, previous_sent_at: t.last_sent_at || null },
     funnel: { id: campaign.funnel_id, name: funnel.name },
+    previous_attendance: previousAttendance,
     lead: { id: lead.id, code: lead.code, name: lead.name, stage: lead.stage, stage_name: stageName, event_type: lead.event_type, event_date: lead.event_date, temperature: lead.temperature, tags: lead.tags || [] },
-    instructions: 'Leia a conversa com get_conversation antes de escrever. Envie UMA mensagem personalizada com send_whatsapp_text ou send_whatsapp_media. Se não fizer sentido contatar, chame finish_turn.',
+    instructions: 'Leia a conversa com get_conversation antes de escrever. Envie UMA mensagem personalizada com send_whatsapp_text ou send_whatsapp_media. O F5 já passou o lead para você, mesmo que antes estivesse com uma pessoa ou outro agente (previous_attendance). Pelo histórico, decida se cabe a recuperação: se houver pendência que só uma pessoa resolve ou não fizer sentido contatar, chame finish_turn e o lead volta para quem atendia.',
   };
 }
 
@@ -414,10 +426,24 @@ export async function followupSent(masterId: string, targetId: string, sentText:
   }).eq('id', t.id).eq('status', 'queued');
 }
 
+/** Nada foi enviado por esta campanha: o lead volta para quem atendia (pessoa, outro agente ou ninguém). */
+export async function restoreAttendance(masterId: string, targetId: string) {
+  const { data: t } = await db().from('followup_targets').select('lead_id, campaign_id, steps_sent, previous_state').eq('id', targetId).eq('master_id', masterId).maybeSingle();
+  const before = t?.previous_state as any;
+  if (!t || !before || t.steps_sent > 0) return;
+  const campaign = await loadCampaign(masterId, t.campaign_id);
+  // só desfaz se o lead ainda está como a campanha deixou (ninguém mexeu depois)
+  const mine = { lead_id: t.lead_id, master_id: masterId, agent_id: campaign.agent_id, owner: 'bot' };
+  if (before.none) await db().from('agent_lead_state').delete().match(mine);
+  else await db().from('agent_lead_state').update({ ...before, queued_at: null, updated_at: nowIso() }).match(mine);
+  await db().from('followup_targets').update({ previous_state: null }).eq('id', targetId);
+}
+
 /** A vez terminou sem envio: o agente preferiu não falar (skip) ou houve falha (tenta de novo depois). */
 export async function followupNotSent(masterId: string, targetId: string, outcome: 'skip' | 'fail', error?: string) {
   const { data: t } = await db().from('followup_targets').select('id, campaign_id, attempts, status').eq('id', targetId).eq('master_id', masterId).maybeSingle();
   if (!t || t.status !== 'queued') return;
+  await restoreAttendance(masterId, t.id);
   if (outcome === 'skip') { await exit(t.id, 'agente_nao_enviou'); return; }
   const attempts = t.attempts + 1;
   await db().from('followup_targets').update(attempts >= MAX_ATTEMPTS

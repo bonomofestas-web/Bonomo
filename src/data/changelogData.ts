@@ -29,6 +29,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-04-v3-12',
+    version: 'v3.12.0',
+    date: '4 de Dezembro de 2026',
+    title: 'Importe seus leads por arquivo',
+    type: 'feature',
+    badge: 'Novidade',
+    summary: 'Leads em CSV entram direto no funil, e as campanhas podem recuperar conversas que esperavam uma pessoa.',
+    features: [
+      { name: 'Importar leads (CSV)', description: 'No menu do funil, ligue as colunas do arquivo aos campos, etapas e responsáveis. Contatos e agregados são criados juntos.', status: 'new', kind: 'new', area: 'Atendimento' },
+      { name: 'Recuperação pelo agente', description: 'Na campanha, o agente assume o lead, avalia o histórico e, se não for o caso de escrever, devolve a quem atendia.', status: 'improved', kind: 'improved', area: 'Atendimento' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-04-v3-11',
     version: 'v3.11.0',
     date: '4 de Dezembro de 2026',

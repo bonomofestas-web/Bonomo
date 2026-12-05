@@ -7,7 +7,7 @@ import { chatCache } from '../utils/chatCache';
 import type { Lead, LeadActivity, LeadParticipant, WaMessageType } from '../types/admin';
 import { WA_LABEL, documentLabel, isAudioLabel } from '../utils/whatsappMediaLabels';
 
-function mapLeadToDatabase(lead: Partial<Lead>): Record<string, any> {
+export function mapLeadToDatabase(lead: Partial<Lead>): Record<string, any> {
   const payload: Record<string, any> = {};
   if (lead.code !== undefined) payload.code = lead.code;
   if (lead.name !== undefined) payload.name = lead.name;

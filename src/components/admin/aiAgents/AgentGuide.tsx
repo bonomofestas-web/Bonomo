@@ -60,6 +60,8 @@ Precisou de um humano (agendar, conferir, decidir)? Use notify_collaborator com 
 
 CAMPANHAS: EXECUÇÃO (webhook "followup.requested")
 1. Responda 202. O aviso traz campaign.objective, step.number, step.guidance, step.previous_message e o lead.
+- Na campanha o lead passa a ser seu mesmo que esperasse uma pessoa ou fosse de outro agente (previous_attendance).
+   Decida pelo histórico: com finish_turn sem envio, ele volta para quem atendia.
 2. Leia get_conversation e escreva UMA mensagem personalizada, seguindo a orientação; não repita a anterior.
 3. Envie com send_whatsapp_text ou send_whatsapp_media (o F5 escolhe o número). Se não fizer sentido contatar,
    chame finish_turn. Você tem 2 minutos.
