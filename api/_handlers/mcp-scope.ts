@@ -410,9 +410,7 @@ export async function moveLeadStage(ctx: AgentCtx, leadRef: string, stageId: str
   await assertOwnership(ctx, lead.id);
   const target = funnelOf(ctx, lead).stages.find(s => s.id === stageId);
   if (!target) throw new AgentError('Etapa inexistente no seu funil. Use whoami para ver as etapas.');
-  if (target.allowedCollaboratorIds?.length && !target.allowedCollaboratorIds.includes(ctx.agentId)) {
-    throw new AgentError('Você não tem permissão para mover leads para esta etapa.');
-  }
+  // Agentes de IA enxergam e movem para todas as etapas do funil: a lista allowedCollaboratorIds vale só para pessoas.
   if (lead.stage === stageId) return { lead_id: lead.id, stage: stageId, stage_name: target.name, changed: false };
   const isLoss = target.isLoss === true || stageId === 'lost';
   const reason = String(lossReason || '').trim().slice(0, 1000);
