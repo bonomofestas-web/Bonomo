@@ -36,7 +36,7 @@ const notFound = () => new AgentError('Lead não encontrado no seu funil.');
 export const ALL_SCOPES = ['leads:read', 'leads:write', 'activities:write', 'tasks:write', 'whatsapp:read', 'whatsapp:send', 'agenda:write'] as const;
 export type Scope = typeof ALL_SCOPES[number];
 
-export interface FunnelStage { id: string; name: string; order?: number; allowedCollaboratorIds?: string[] }
+export interface FunnelStage { id: string; name: string; order?: number; isLoss?: boolean; allowedCollaboratorIds?: string[] }
 
 export interface AgentCtx {
   keyId: string;
@@ -110,7 +110,7 @@ export async function resolveAgentByKey(rawKey: string): Promise<AgentCtx | null
     venueId: funnel.venue_id || null,
     stages: (Array.isArray(funnel.stages) ? funnel.stages : [])
       .filter((x: any) => x && typeof x.id === 'string')
-      .map((x: any) => ({ id: x.id, name: String(x.name || x.id), order: x.order, allowedCollaboratorIds: Array.isArray(x.allowedCollaboratorIds) ? x.allowedCollaboratorIds : [] })),
+      .map((x: any) => ({ id: x.id, name: String(x.name || x.id), order: x.order, isLoss: x.isLoss === true, allowedCollaboratorIds: Array.isArray(x.allowedCollaboratorIds) ? x.allowedCollaboratorIds : [] })),
     sendDisabledIds: (funnel.duplicate_rule_config?._sendDisabledSourceIds || []) as string[],
   }));
 
@@ -414,7 +414,7 @@ export async function moveLeadStage(ctx: AgentCtx, leadRef: string, stageId: str
     throw new AgentError('Você não tem permissão para mover leads para esta etapa.');
   }
   if (lead.stage === stageId) return { lead_id: lead.id, stage: stageId, stage_name: target.name, changed: false };
-  const isLoss = (target as { isLoss?: boolean }).isLoss === true || stageId === 'lost';
+  const isLoss = target.isLoss === true || stageId === 'lost';
   const reason = String(lossReason || '').trim().slice(0, 1000);
   if (isLoss && !reason) throw new AgentError('Para mover para uma etapa de perda, informe loss_reason com o motivo.');
   const now = new Date().toISOString();

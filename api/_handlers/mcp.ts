@@ -38,7 +38,7 @@ const TOOLS: ToolDef[] = [
     inputSchema: obj({}),
     run: async ctx => ({
       agent: { id: ctx.agentId, name: ctx.agentName, area: ctx.mode === 'pos_venda' ? 'Pós-venda' : 'Comercial' },
-      funnels: ctx.funnels.map(f => ({ id: f.id, name: f.name, stages: f.stages.map(s => ({ id: s.id, name: s.name })) })),
+      funnels: ctx.funnels.map(f => ({ id: f.id, name: f.name, stages: f.stages.map(s => ({ id: s.id, name: s.name, ...(s.isLoss || s.id === 'lost' ? { is_loss: true, requires: 'loss_reason' } : {}) })) })),
       scopes: ctx.scopes,
       instructions: ctx.config.instructions || '',
       memory: (await getKnowledge(ctx)).map((k: any) => ({ id: k.id, title: k.title })),
@@ -129,7 +129,7 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'move_lead_stage',
-    description: 'Move o lead para outra etapa do seu funil (use os ids de etapa do whoami). Registra na jornada e no histórico.',
+    description: 'Move o lead para outra etapa do seu funil (use os ids de etapa do whoami). Registra na jornada e no histórico. Etapas com is_loss exigem loss_reason (motivo da perda, salvo no lead).',
     scope: 'leads:write',
     inputSchema: obj({ lead: leadRef, stage_id: { type: 'string' }, loss_reason: { type: 'string', description: 'Obrigatório quando a etapa é de perda' } }, ['lead', 'stage_id']),
     run: (ctx, a) => moveLeadStage(ctx, a.lead, a.stage_id, a.loss_reason),
