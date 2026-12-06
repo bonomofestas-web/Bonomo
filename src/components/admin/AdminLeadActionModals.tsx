@@ -42,8 +42,6 @@ export const AdminMoveFunnelModal: React.FC<AdminMoveFunnelModalProps> = ({
     }
   }, [isOpen, lead, funnels]);
 
-  if (!isOpen || !lead) return null;
-
   const { currentUser, viewingAsCollaborator } = useAdminState();
   const effectiveUser = viewingAsCollaborator || currentUser;
   const effectiveRole = effectiveUser?.role;
@@ -76,6 +74,8 @@ export const AdminMoveFunnelModal: React.FC<AdminMoveFunnelModalProps> = ({
     }
     return rawStages;
   }, [rawStages, isManagerOrMaster, effectiveUser]);
+
+  if (!isOpen || !lead) return null;
 
   const handleFunnelChange = (funnelId: string) => {
     setSelectedFunnelId(funnelId);
@@ -304,8 +304,6 @@ export const AdminBulkMoveFunnelModal: React.FC<AdminBulkMoveFunnelModalProps> =
     }
   }, [isOpen, currentFunnelId, funnels]);
 
-  if (!isOpen) return null;
-
   const { currentUser, viewingAsCollaborator } = useAdminState();
   const effectiveUser = viewingAsCollaborator || currentUser;
   const effectiveRole = effectiveUser?.role;
@@ -338,6 +336,8 @@ export const AdminBulkMoveFunnelModal: React.FC<AdminBulkMoveFunnelModalProps> =
     }
     return rawStages;
   }, [rawStages, isManagerOrMaster, effectiveUser]);
+
+  if (!isOpen) return null;
 
   const handleFunnelChange = (funnelId: string) => {
     setSelectedFunnelId(funnelId);

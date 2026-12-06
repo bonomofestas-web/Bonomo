@@ -29,6 +29,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-05-v3-19-1',
+    version: 'v3.19.1',
+    date: '5 de Dezembro de 2026',
+    title: 'Mudar de funil em massa',
+    type: 'fix',
+    badge: 'Correção',
+    summary: 'A janela de transferir leads de funil deixa de travar o sistema ao abrir.',
+    features: [
+      { name: 'Transferência de funil', description: 'Corrigido o erro que ocorria ao selecionar leads e escolher mudar de funil.', status: 'improved', kind: 'fix', area: 'Atendimento' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-05-v3-19',
     version: 'v3.19.0',
     date: '5 de Dezembro de 2026',
