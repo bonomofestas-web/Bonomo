@@ -224,7 +224,7 @@ export async function getLead(ctx: AgentCtx, leadRef: string) {
     .limit(15);
   const { data: tasks } = await db()
     .from('admin_tasks')
-    .select('id, title, status, due_date, due_time, type')
+    .select('id, title, description, status, due_date, due_time, type, created_by_id')
     .eq('master_id', ctx.masterId)
     .eq('lead_id', lead.id)
     .neq('status', 'completed')
@@ -591,6 +591,44 @@ export async function createTask(ctx: AgentCtx, leadRef: string, t: { title: str
     }, { onConflict: 'recipient_id,dedupe_key', ignoreDuplicates: true });
   }
   return { task_id: id, lead_id: lead.id, assigned_to: assignees };
+}
+
+/** Tarefa criada por ESTE agente, de lead do funil dele e do mesmo Master. Tarefas de pessoas ou de outros agentes não são tocadas. */
+async function ownTask(ctx: AgentCtx, taskId: unknown) {
+  const id = String(taskId || '').trim();
+  if (!UUID.test(id)) throw new AgentError('task_id inválido. Veja open_tasks em get_lead.');
+  const { data: task } = await db().from('admin_tasks').select('id, title, lead_id, created_by_id, master_id')
+    .eq('id', id).eq('master_id', ctx.masterId).maybeSingle();
+  if (!task || !task.lead_id) throw new AgentError('Tarefa não encontrada.');
+  if (task.created_by_id !== ctx.agentId) throw new AgentError('Você só pode editar ou apagar tarefas que você mesmo criou.');
+  const { data: lead } = await db().from('leads').select('id').eq('id', task.lead_id).eq('master_id', ctx.masterId).in('funnel_id', funnelIdsOf(ctx)).maybeSingle();
+  if (!lead) throw new AgentError('Tarefa não encontrada.');
+  return task;
+}
+
+export async function updateTask(ctx: AgentCtx, taskId: string, t: { title?: string; description?: string | null }) {
+  const task = await ownTask(ctx, taskId);
+  const patch: Record<string, unknown> = {};
+  if (t.title !== undefined) {
+    const title = String(t.title || '').trim().slice(0, 200);
+    if (!title) throw new AgentError('Título não pode ficar vazio.');
+    patch.title = title;
+  }
+  if (t.description !== undefined) patch.description = t.description === null ? null : String(t.description).slice(0, 4000);
+  if (Object.keys(patch).length === 0) throw new AgentError('Informe title e/ou description.');
+  patch.updated_at = new Date().toISOString();
+  const { error } = await db().from('admin_tasks').update(patch).eq('id', task.id).eq('master_id', ctx.masterId);
+  if (error) throw new AgentError('Falha ao editar a tarefa.');
+  await insertActivity(ctx, task.lead_id, { type: 'note', title: 'Tarefa editada pelo agente de IA', text: String(patch.title || task.title), metadata: { taskId: task.id } });
+  return { task_id: task.id, updated: Object.keys(patch).filter(k => k !== 'updated_at') };
+}
+
+export async function deleteTask(ctx: AgentCtx, taskId: string) {
+  const task = await ownTask(ctx, taskId);
+  const { error } = await db().from('admin_tasks').delete().eq('id', task.id).eq('master_id', ctx.masterId);
+  if (error) throw new AgentError('Falha ao apagar a tarefa.');
+  await insertActivity(ctx, task.lead_id, { type: 'note', title: 'Tarefa apagada pelo agente de IA', text: task.title, metadata: { taskId: task.id } });
+  return { task_id: task.id, deleted: true };
 }
 
 /** Contrato do lead (somente leitura; contrato aprovado é imutável). Só para agente de pós-venda. */

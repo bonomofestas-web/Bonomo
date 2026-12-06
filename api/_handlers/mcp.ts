@@ -4,7 +4,7 @@ import { tick } from './agent-queue.js';
 import { bookAppointment, getAvailableSlots } from './agent-agenda.js';
 import {
   AgentError, audit, resolveAgentByKey, type AgentCtx,
-  listLeads, getLead, getConversation, updateLead, moveLeadStage, addNote, closeConversation, getProfilePhoto, listNumbers, listTeam, createTask, getContract, sendWhatsAppText, sendWhatsAppMedia, getMediaUploadLink, endTurn, handoffToHuman, addLeadContact,
+  listLeads, getLead, getConversation, updateLead, moveLeadStage, addNote, closeConversation, getProfilePhoto, listNumbers, listTeam, createTask, updateTask, deleteTask, getContract, sendWhatsAppText, sendWhatsAppMedia, getMediaUploadLink, endTurn, handoffToHuman, addLeadContact,
   getCampaignContext, previewAudience, saveCampaignDraft, replyChat, createCampaign, listCampaigns, registerOptOut, listCollaborators, notifyCollaborator, getKnowledge, saveKnowledge, forgetKnowledge,
 } from './mcp-scope.js';
 
@@ -159,6 +159,20 @@ const TOOLS: ToolDef[] = [
       assign_to_ids: { type: 'array', items: { type: 'string' } }, assign_sdr: { type: 'boolean' }, assign_closer: { type: 'boolean' },
     }, ['lead', 'title']),
     run: (ctx, a) => createTask(ctx, a.lead, { title: a.title, description: a.description, dueDate: a.due_date, dueTime: a.due_time, type: a.type, priority: a.priority, assignToId: a.assign_to_id, assignToIds: a.assign_to_ids, assignSdr: a.assign_sdr === true, assignCloser: a.assign_closer === true }),
+  },
+  {
+    name: 'update_task',
+    description: 'Edita título e/ou descrição de uma tarefa que VOCÊ criou (task_id vem de open_tasks em get_lead ou do retorno de create_task). Não mexe em tarefas de pessoas ou de outros agentes.',
+    scope: 'tasks:write',
+    inputSchema: obj({ task_id: { type: 'string' }, title: { type: 'string' }, description: { type: 'string' } }, ['task_id']),
+    run: (ctx, a) => updateTask(ctx, a.task_id, { title: a.title, description: a.description }),
+  },
+  {
+    name: 'delete_task',
+    description: 'Apaga uma tarefa que VOCÊ criou (task_id de open_tasks em get_lead). Não apaga tarefas de pessoas ou de outros agentes. Fica registrado no histórico do lead.',
+    scope: 'tasks:write',
+    inputSchema: obj({ task_id: { type: 'string' } }, ['task_id']),
+    run: (ctx, a) => deleteTask(ctx, a.task_id),
   },
   {
     name: 'get_contract',
