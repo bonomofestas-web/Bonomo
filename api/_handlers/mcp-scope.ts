@@ -282,15 +282,28 @@ const MAIN_ROLES: Record<string, string> = {
 };
 
 export async function updateLead(ctx: AgentCtx, leadRef: string, fields: Record<string, unknown>, customFields?: Record<string, unknown>) {
-  const lead = await loadLead(ctx, leadRef, 'id, custom_field_values, contacts');
+  const lead = await loadLead(ctx, leadRef, 'id, custom_field_values, contacts, venue_id, sdr_id, closer_id, sdr_name, closer_name');
   await assertOwnership(ctx, lead.id);
   const payload: Record<string, unknown> = {};
+  const respLog: string[] = [];
   for (const [k, v] of Object.entries(fields || {})) {
     if (!(k in UPDATABLE) || v === undefined) continue;
     if (k === 'event_date' && v !== null && !/^\d{4}-\d{2}-\d{2}$/.test(String(v))) throw new AgentError('event_date deve ser AAAA-MM-DD.');
     if (k === 'tags' && v !== null && !Array.isArray(v)) throw new AgentError('tags deve ser uma lista de textos.');
     if (k === 'event_year' && v !== null && !/^\d{4}$/.test(String(v))) throw new AgentError('event_year deve ser o ano com 4 dígitos.');
     payload[UPDATABLE[k]] = typeof v === 'string' ? v.slice(0, 2000) : v;
+  }
+  if (fields && fields.sdr_id !== undefined && fields.sdr_id !== null) {
+    // SDR: só quando a ficha ainda não tem um
+    if (lead.sdr_id) throw new AgentError(`Este lead já tem SDR (${lead.sdr_name || lead.sdr_id}). Não altere.`);
+    const p = await resolveFunnelPerson(ctx, lead.funnel_id, fields.sdr_id, 'sdr');
+    payload.sdr_id = p.id; payload.sdr_name = p.name; respLog.push(`SDR definido: ${p.name}`);
+  }
+  if (fields && fields.closer_id !== undefined && fields.closer_id !== null) {
+    // Closer: bloqueado enquanto o rodízio (split) da unidade estiver ligado
+    if (await closerSplitActive(lead.venue_id)) throw new AgentError('O rodízio de closers (split) está ligado nesta unidade: o closer é definido pelo sistema no agendamento. Não defina closer.');
+    const p = await resolveFunnelPerson(ctx, lead.funnel_id, fields.closer_id, 'closer');
+    payload.closer_id = p.id; payload.closer_name = p.name; respLog.push(`Closer definido: ${p.name}`);
   }
   if (fields && fields.primary_contact_role !== undefined) {
     const wanted = String(fields.primary_contact_role || 'indefinido').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
@@ -314,6 +327,7 @@ export async function updateLead(ctx: AgentCtx, leadRef: string, fields: Record<
   payload.updated_at = new Date().toISOString();
   const { error } = await db().from('leads').update(payload).eq('id', lead.id).eq('master_id', ctx.masterId).eq('funnel_id', lead.funnel_id);
   if (error) throw new AgentError('Falha ao atualizar o lead.');
+  for (const text of respLog) await insertActivity(ctx, lead.id, { type: 'note', title: 'Responsável definido pelo agente de IA', text });
   return { lead_id: lead.id, updated: Object.keys(payload).filter(k => k !== 'updated_at') };
 }
 
@@ -480,22 +494,73 @@ export async function listTeam(ctx: AgentCtx, funnelId?: string | null) {
   }
   const { data } = await db().from('collaborators').select('id, name, role, is_agent, active')
     .eq('master_id', ctx.masterId).in('id', Array.from(ids));
-  return (data || []).filter((c: any) => c.active !== false).map((c: any) => ({ id: c.id, name: c.name, role: c.role, is_agent: !!c.is_agent }));
+  const roles = funnelRolesOf(rows || []);
+  return (data || []).filter((c: any) => c.active !== false).map((c: any) => ({
+    id: c.id, name: c.name, role: c.role, is_agent: !!c.is_agent,
+    funnel_roles: [roles.sdr.has(c.id) ? 'sdr' : '', roles.closer.has(c.id) ? 'closer' : ''].filter(Boolean),
+  }));
 }
 
-export async function createTask(ctx: AgentCtx, leadRef: string, t: { title: string; description?: string; dueDate?: string; dueTime?: string; type?: string; priority?: string; assignToId?: string }) {
-  const lead = await loadLead(ctx, leadRef, 'id, venue_id');
+/** SDRs e Closers vinculados ao(s) funil(is): assigned_sdr_ids/closer_ids + equipe do funil (team_member_ids vale para os dois papéis). */
+function funnelRolesOf(rows: any[]) {
+  const sdr = new Set<string>();
+  const closer = new Set<string>();
+  for (const f of rows) {
+    for (const id of (f?.assigned_sdr_ids || []) as string[]) if (isUuid(id)) sdr.add(id);
+    for (const id of (f?.closer_ids || []) as string[]) if (isUuid(id)) closer.add(id);
+    for (const id of (f?.team_member_ids || []) as string[]) if (isUuid(id)) { sdr.add(id); closer.add(id); }
+  }
+  return { sdr, closer };
+}
+
+/** Rodízio de closers (split) ligado na unidade do lead: o agente não define closer. */
+async function closerSplitActive(venueId: string | null | undefined): Promise<boolean> {
+  if (!venueId) return false;
+  const { data: row } = await db().from('venue_agenda_configs').select('closer_distribution_mode, closer_ids, visits_rule').eq('venue_id', venueId).maybeSingle();
+  if (!row) return false;
+  const visits = (row.visits_rule && typeof row.visits_rule === 'object') ? row.visits_rule as any : {};
+  const mode = row.closer_distribution_mode || visits.closerDistributionMode || 'round_robin';
+  const ids = Array.isArray(row.closer_ids) ? row.closer_ids : (Array.isArray(visits.closerIds) ? visits.closerIds : []);
+  return mode === 'round_robin' && ids.length > 0;
+}
+
+/** Valida e resolve uma pessoa (humana, ativa, do master) como SDR ou Closer do funil do lead. */
+async function resolveFunnelPerson(ctx: AgentCtx, funnelId: string, id: unknown, role: 'sdr' | 'closer') {
+  const ref = String(id || '').trim();
+  if (!isUuid(ref)) throw new AgentError(`${role === 'sdr' ? 'sdr_id' : 'closer_id'} inválido. Use um id de list_team com funnel_roles "${role}".`);
+  const { data: rows } = await db().from('commercial_funnels').select('team_member_ids, closer_ids, assigned_sdr_ids')
+    .eq('id', funnelId).eq('master_id', ctx.masterId);
+  if (!funnelRolesOf(rows || [])[role].has(ref)) throw new AgentError(`Essa pessoa não é ${role === 'sdr' ? 'SDR' : 'Closer'} vinculado ao funil do lead. Use list_team.`);
+  const { data: person } = await db().from('collaborators').select('id, name, active, is_agent').eq('id', ref).eq('master_id', ctx.masterId).maybeSingle();
+  if (!person || person.active === false || person.is_agent) throw new AgentError('Pessoa indisponível (inativa, agente de IA ou de outro Master).');
+  return { id: person.id as string, name: String(person.name || '') };
+}
+
+export async function createTask(ctx: AgentCtx, leadRef: string, t: { title: string; description?: string; dueDate?: string; dueTime?: string; type?: string; priority?: string; assignToId?: string; assignToIds?: string[]; assignSdr?: boolean; assignCloser?: boolean }) {
+  const lead = await loadLead(ctx, leadRef, 'id, venue_id, sdr_id, closer_id');
   await assertOwnership(ctx, lead.id);
   const title = String(t.title || '').trim().slice(0, 200);
   if (!title) throw new AgentError('Título obrigatório.');
   if (t.dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(t.dueDate)) throw new AgentError('dueDate deve ser AAAA-MM-DD.');
   if (t.dueTime && !/^\d{2}:\d{2}$/.test(t.dueTime)) throw new AgentError('dueTime deve ser HH:MM.');
-  let assignee = ctx.agentId;
-  if (t.assignToId) {
-    const team = await listTeam(ctx, lead.funnel_id);
-    if (!team.some(m => m.id === t.assignToId)) throw new AgentError('Responsável fora da equipe do seu funil. Use list_team.');
-    assignee = t.assignToId;
+  const wanted: string[] = [];
+  if (t.assignToId) wanted.push(String(t.assignToId));
+  for (const id of Array.isArray(t.assignToIds) ? t.assignToIds.slice(0, 10) : []) wanted.push(String(id));
+  if (t.assignSdr) {
+    if (!lead.sdr_id) throw new AgentError('Este lead ainda não tem SDR. Defina com update_lead (sdr_id) ou tire assign_sdr.');
+    wanted.push(lead.sdr_id);
   }
+  if (t.assignCloser) {
+    if (!lead.closer_id) throw new AgentError('Este lead ainda não tem closer. Ele é definido no agendamento (ou por update_lead quando não há split). Tire assign_closer.');
+    wanted.push(lead.closer_id);
+  }
+  let assignees = [ctx.agentId];
+  if (wanted.length) {
+    const team = await listTeam(ctx, lead.funnel_id);
+    for (const id of wanted) if (!team.some(m => m.id === id)) throw new AgentError('Responsável fora da equipe do seu funil. Use list_team.');
+    assignees = Array.from(new Set(wanted));
+  }
+  const assignee = assignees[0];
   const types = ['call', 'meeting', 'tasting', 'followup', 'document', 'general'];
   const priorities = ['none', 'low', 'normal', 'medium', 'high', 'urgent'];
   const id = randomUUID();
@@ -513,19 +578,19 @@ export async function createTask(ctx: AgentCtx, leadRef: string, t: { title: str
     type: types.includes(String(t.type)) ? t.type : 'general',
     created_by_id: ctx.agentId,
     created_by_name: ctx.agentName,
-    assigned_to_ids: [assignee],
+    assigned_to_ids: assignees,
     custom_properties: { masterId: ctx.masterId, createdVia: 'ai_agent' },
   });
   if (error) throw new AgentError('Falha ao criar a tarefa.');
   await insertActivity(ctx, lead.id, { type: 'task_created', title: 'Tarefa criada', text: title, metadata: { taskId: id } });
-  // A tela só gera notificação com alguém logado: o servidor avisa o responsável (se for uma pessoa)
-  if (assignee !== ctx.agentId) {
+  // A tela só gera notificação com alguém logado: o servidor avisa os responsáveis (pessoas)
+  for (const recipient of assignees.filter(a => a !== ctx.agentId)) {
     await db().from('notifications').upsert({
-      master_id: ctx.masterId, venue_id: lead.venue_id || ctx.funnel.venueId, recipient_id: assignee, type: 'task', title: 'Nova tarefa',
+      master_id: ctx.masterId, venue_id: lead.venue_id || ctx.funnel.venueId, recipient_id: recipient, type: 'task', title: 'Nova tarefa',
       body: title, entity_type: 'task', entity_id: id, payload: { taskId: id, leadId: lead.id }, dedupe_key: `task:${id}`,
     }, { onConflict: 'recipient_id,dedupe_key', ignoreDuplicates: true });
   }
-  return { task_id: id, lead_id: lead.id, assigned_to: assignee };
+  return { task_id: id, lead_id: lead.id, assigned_to: assignees };
 }
 
 /** Contrato do lead (somente leitura; contrato aprovado é imutável). Só para agente de pós-venda. */

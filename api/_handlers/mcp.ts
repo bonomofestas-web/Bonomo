@@ -88,7 +88,7 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'update_lead',
-    description: 'Preenche dados do lead. Campos aceitos em "fields": name, email, event_type, event_date (AAAA-MM-DD), event_year (AAAA), estimated_guests, desired_period, interest_service, estimated_budget, profession, temperature, notes, tags (lista), decision_makers (quem decide), debutante_name (nome do aniversariante), primary_contact_role (relação de quem é dono do número principal: indefinido, debutante, aniversariante, noivo, mae, pai, responsavel, tio, dependente ou outro). Para limpar um tipo de evento errado, envie event_type: null. "custom_fields" grava campos personalizados (chave: valor). Pessoas da ficha: use add_lead_contact.',
+    description: 'Preenche dados do lead. Campos aceitos em "fields": name, email, event_type, event_date (AAAA-MM-DD), event_year (AAAA), estimated_guests, desired_period, interest_service, estimated_budget, profession, temperature, notes, tags (lista), decision_makers (quem decide), debutante_name (nome do aniversariante), sdr_id (SDR do lead: só se a ficha ainda não tem SDR; use um id de list_team com funnel_roles "sdr"), closer_id (closer do lead: use list_team com funnel_roles "closer"; NÃO é permitido quando o rodízio de closers/split da unidade está ligado, pois o sistema define no agendamento), primary_contact_role (relação de quem é dono do número principal: indefinido, debutante, aniversariante, noivo, mae, pai, responsavel, tio, dependente ou outro). Para limpar um tipo de evento errado, envie event_type: null. "custom_fields" grava campos personalizados (chave: valor). Pessoas da ficha: use add_lead_contact.',
     scope: 'leads:write',
     inputSchema: obj({ lead: leadRef, fields: { type: 'object' }, custom_fields: { type: 'object' } }, ['lead']),
     run: (ctx, a) => updateLead(ctx, a.lead, a.fields || {}, a.custom_fields),
@@ -143,21 +143,22 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'list_team',
-    description: 'Pessoas (e agentes) da equipe do seu funil que podem receber tarefas.',
+    description: 'Pessoas (e agentes) da equipe do seu funil que podem receber tarefas. funnel_roles diz quem é SDR e/ou Closer do funil (use nos ids de sdr_id/closer_id do update_lead).',
     scope: 'tasks:write',
     inputSchema: obj({}),
     run: ctx => listTeam(ctx),
   },
   {
     name: 'create_task',
-    description: 'Cria uma tarefa vinculada ao lead. Sem "assign_to_id" a tarefa fica com você. type: call, meeting, tasting, followup, document, general. priority: low, normal, medium, high, urgent.',
+    description: 'Cria uma tarefa vinculada ao lead. Escreva um título curto e uma descrição detalhada (contexto da conversa, o que precisa ser feito, dados do cliente, prazo e próximos passos). Responsáveis: sem nenhum a tarefa fica com você; assign_sdr marca o SDR do lead; assign_closer marca o closer do lead (use em tarefa de venda); assign_to_ids marca outras pessoas de list_team. type: call, meeting, tasting, followup, document, general. priority: low, normal, medium, high, urgent.',
     scope: 'tasks:write',
     inputSchema: obj({
       lead: leadRef, title: { type: 'string' }, description: { type: 'string' },
       due_date: { type: 'string', description: 'AAAA-MM-DD' }, due_time: { type: 'string', description: 'HH:MM' },
       type: { type: 'string' }, priority: { type: 'string' }, assign_to_id: { type: 'string' },
+      assign_to_ids: { type: 'array', items: { type: 'string' } }, assign_sdr: { type: 'boolean' }, assign_closer: { type: 'boolean' },
     }, ['lead', 'title']),
-    run: (ctx, a) => createTask(ctx, a.lead, { title: a.title, description: a.description, dueDate: a.due_date, dueTime: a.due_time, type: a.type, priority: a.priority, assignToId: a.assign_to_id }),
+    run: (ctx, a) => createTask(ctx, a.lead, { title: a.title, description: a.description, dueDate: a.due_date, dueTime: a.due_time, type: a.type, priority: a.priority, assignToId: a.assign_to_id, assignToIds: a.assign_to_ids, assignSdr: a.assign_sdr === true, assignCloser: a.assign_closer === true }),
   },
   {
     name: 'get_contract',
