@@ -865,7 +865,7 @@ export const PinnedChatsBar: React.FC<PinnedChatsBarProps> = ({ onOpenLead }) =>
             style={{
               position: 'fixed',
               top: ctxMenu.y,
-              left: ctxMenu.x,
+              left: Math.min(ctxMenu.x, window.innerWidth - 200),
               zIndex: 9999,
               background: 'rgba(15, 23, 42, 0.98)',
               border: '1px solid rgba(255,255,255,0.14)',

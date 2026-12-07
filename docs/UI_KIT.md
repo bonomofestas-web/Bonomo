@@ -104,3 +104,6 @@ Componentes do módulo **OpenTask** (Marketing), vindos do projeto f5-tasks. Use
 ## Topo de funil e seleção em massa
 
 `src/components/admin/funnelViews/FunnelToolbar.tsx`: `ModeSwitch` (Kanban, Conversas, Lista), `SegmentedControl`, `controlStyle` (botão de 32px) e `BulkActionBar` (barra de seleção em uma linha). Ações secundárias vão no `DropdownMenu`.
+
+## MobileKeyboard
+`src/components/admin/MobileKeyboard.tsx`: teclado virtual do celular (multitoque, tecla ampliada, acentos por toque longo, autocorrecao pt-BR). Usado so no composer do WhatsApp (contentEditable com `inputMode="none"`). Motor em `src/utils/mobileKeyboardEngine.ts`, dicionario em `src/data/ptBrWords.ts`. Alterna para o teclado do iPhone pelo botao de teclado.

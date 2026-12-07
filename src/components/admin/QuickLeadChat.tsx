@@ -171,10 +171,11 @@ export const QuickLeadChat: React.FC<Props> = ({ lead, anchor, onClose, onOpenFu
     toast.success('Conversa encerrada');
   };
 
-  const width = 400;
-  const height = Math.min(560, window.innerHeight - anchor.bottom - 20);
-  const left = Math.max(8, Math.min(anchor.left + anchor.width / 2 - width / 2, window.innerWidth - width - 8));
-  const top = anchor.bottom + 8;
+  const isPhone = window.innerWidth <= 768;
+  const width = isPhone ? window.innerWidth - 16 : 400;
+  const height: number | string = isPhone ? 'calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 16px)' : Math.min(560, window.innerHeight - anchor.bottom - 20);
+  const left = isPhone ? 8 : Math.max(8, Math.min(anchor.left + anchor.width / 2 - width / 2, window.innerWidth - width - 8));
+  const top: number | string = isPhone ? 'calc(env(safe-area-inset-top, 0px) + 8px)' : anchor.bottom + 8;
   const fmt = (ms: number) => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
   const iconBtn: React.CSSProperties = { width: 34, height: 34, borderRadius: 10, border: 'none', background: 'transparent', color: 'var(--adm-text-muted)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 };
 

@@ -881,6 +881,7 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
               left: 0,
               marginTop: '8px',
               width: '320px',
+              maxWidth: 'calc(100vw - 24px)',
               padding: '16px',
               background: 'var(--adm-bg-card, #FFFFFF)',
               border: '1px solid var(--adm-border, #CBD5E1)',

@@ -3002,7 +3002,7 @@ return (
               cursor: isDraggingBoard ? 'grabbing' : 'grab',
               userSelect: isDraggingBoard ? 'none' : 'auto',
             }}
-            className="custom-scrollbar"
+            className="custom-scrollbar f5-kanban-board"
           >
             {columns.map(col => {
               const columnLeads = filteredLeads.filter(l => getLeadMatchedColumnId(l, columns) === col.id);

@@ -669,7 +669,7 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
         overflow: 'hidden',
       }}>
         {/* Lado Esquerdo: Lista de Contatos com Busca Local */}
-        <div style={{
+        <div className={`f5-master-list${selectedContact ? ' has-detail' : ''}`} style={{
           width: '320px',
           minWidth: '280px',
           borderRight: `1px solid ${isLight ? '#E2E8F0' : 'rgba(255, 255, 255, 0.08)'}`,
@@ -990,7 +990,7 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
         </div>
 
         {/* Lado Direito: Perfil 360 Completo */}
-        <div style={{
+        <div className={`f5-master-detail${selectedContact ? ' has-detail' : ''}`} style={{
           flex: 1,
           display: 'flex',
           flexDirection: 'column',
@@ -1000,6 +1000,9 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
         }}>
           {selectedContact ? (
             <div style={{ maxWidth: '1120px', width: '100%', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '18px' }}>
+              <button type="button" className="f5-master-back" onClick={() => setSelectedContact(null)}>
+                &larr; Voltar para a lista
+              </button>
 
               {/* Header do Contato Selecionado */}
               <div style={{

@@ -88,7 +88,8 @@ const ModuleSkeleton: React.FC = () => (
   </div>
 );
 const AdminAppsView = lazyWithReload(() => import('./apps/AdminAppsView'));
-import { Menu, X, Eye, Megaphone, Headset, ChevronDown, Check, Layers, Building2 } from 'lucide-react';
+import { Menu, X, Eye, Megaphone, Headset, ChevronDown, Check, Layers, Building2, Home, MessageCircle, CheckSquare, Users } from 'lucide-react';
+import { SafeAvatar } from './SafeAvatar';
 import { groupFunnelsByVenue } from '../../utils/funnelUtils';
 import { type FeatureFlagId, type SystemAnnouncement } from '../../types/admin';
 
@@ -232,6 +233,16 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     return undefined;
   });
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  // Celular: acompanha a altura visivel (teclado aberto encolhe a area) para o campo de texto nao ficar coberto
+  useEffect(() => {
+    const vv = typeof window !== 'undefined' ? window.visualViewport : null;
+    if (!vv || window.innerWidth > 768) return;
+    const root = document.documentElement;
+    const apply = () => { root.style.setProperty('--f5-vh', `${Math.round(vv.height)}px`); window.scrollTo(0, 0); };
+    apply();
+    vv.addEventListener('resize', apply);
+    return () => { vv.removeEventListener('resize', apply); root.style.removeProperty('--f5-vh'); };
+  }, []);
 
   // Dropdown de Funis no Breadcrumb Superior (Comercial / Pós-Venda)
   const [isBreadcrumbFunnelDropdownOpen, setIsBreadcrumbFunnelDropdownOpen] = useState(false);
@@ -1239,8 +1250,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     <>
     <div className={`admin-portal ${theme === 'light' ? 'admin-theme-light' : 'admin-theme-dark'}`} style={{
       display: 'flex',
-      height: '100vh',
-      maxHeight: '100vh',
+      height: 'var(--f5-vh, 100dvh)',
+      maxHeight: 'var(--f5-vh, 100dvh)',
       overflow: 'hidden',
       background: 'var(--adm-bg-app)',
       color: 'var(--adm-text-body)',
@@ -1335,7 +1346,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
           )}
         </div>
       ) : (
-        <div className="admin-desktop-sidebar" style={{ height: '100vh', flexShrink: 0, overflow: 'hidden' }}>
+        <div className="admin-desktop-sidebar" style={{ height: '100dvh', flexShrink: 0, overflow: 'hidden' }}>
           <AdminSidebar
             activeTab={activeTab}
             activeFunnelId={activeFunnelId}
@@ -1375,8 +1386,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         marginLeft: 0,
         display: 'flex',
         flexDirection: 'column',
-        height: '100vh',
-        maxHeight: '100vh',
+        height: 'var(--f5-vh, 100dvh)',
+        maxHeight: 'var(--f5-vh, 100dvh)',
         overflow: 'hidden',
         background: 'var(--adm-bg-app)',
         boxSizing: 'border-box',
@@ -1757,7 +1768,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
           </div>
 
           {/* Right Header Actions: Conversas Fixadas + Indicador de Espectador */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', justifyContent: 'flex-end', justifySelf: 'end', flexShrink: 0, zIndex: 11 }}>
+          <div className="admin-header-right" style={{ display: 'flex', alignItems: 'center', gap: '10px', justifyContent: 'flex-end', justifySelf: 'end', flexShrink: 0, zIndex: 11 }}>
             {viewingAsCollaborator && (
               <div
                 onClick={() => setViewingAsCollaborator(null)}
@@ -1782,7 +1793,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 <X size={12} color="#14A9D7" />
               </div>
             )}
-            <PinnedTeamChats />
+            <span className="admin-hide-on-mobile" style={{ display: 'contents' }}><PinnedTeamChats /></span>
             {allowCommunication && <PinnedChatsBar onOpenLead={handleOpenLeadInFunnel} />}
           </div>
         </header>
@@ -1796,7 +1807,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             overflowY: (activeTab === 'whatsapp' || activeTab === 'crm' || activeTab === 'opentask' || activeTab === 'team') ? 'hidden' : 'auto',
             overflowX: 'hidden',
             background: 'var(--adm-bg-app)',
-            height: 'calc(100vh - 64px)',
+            height: 'calc(100dvh - 64px)',
             display: 'flex',
             flexDirection: 'column',
             position: 'relative',
@@ -1813,6 +1824,27 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             </div>
           </AdminErrorBoundary>
         </div>
+
+        {/* Celular: navegacao inferior estilo WhatsApp (some com conversa aberta e com o menu aberto) */}
+        {!isMobileSidebarOpen && (
+          <nav className="admin-mobile-bottom-nav" aria-label="Navegação principal">
+            {([
+              { id: 'home', label: 'Início', Icon: Home },
+              ...(allowCommunication ? [{ id: 'whatsapp', label: 'Mensagens', Icon: MessageCircle }] : []),
+              { id: 'tasks', label: 'Tarefas', Icon: CheckSquare },
+              { id: 'team', label: 'Equipe', Icon: Users },
+            ] as { id: string; label: string; Icon: any }[]).map(({ id, label, Icon }) => (
+              <button key={id} type="button" onClick={() => handleSelectTab(id as any)} className={activeTab === id ? 'is-active' : ''}>
+                <Icon size={22} />
+                <span>{label}</span>
+              </button>
+            ))}
+            <button type="button" onClick={() => setIsMobileSidebarOpen(true)}>
+              <SafeAvatar src={accessUser?.avatarUrl} name={accessUser?.name || 'Você'} size={24} />
+              <span>Você</span>
+            </button>
+          </nav>
+        )}
       </main>
 
       {/* Global Modals */}
@@ -1864,6 +1896,31 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             max-width: 100% !important;
             margin: 0 !important;
           }
+        }
+        .admin-mobile-bottom-nav {
+          display: none; position: fixed; left: 12px; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); z-index: 900;
+          padding: 6px; gap: 2px; border-radius: 32px;
+          background: rgba(24, 20, 30, 0.82); -webkit-backdrop-filter: blur(22px) saturate(1.6); backdrop-filter: blur(22px) saturate(1.6);
+          border: 1px solid rgba(255,255,255,0.10); box-shadow: 0 8px 28px rgba(0,0,0,0.38);
+        }
+        .admin-mobile-bottom-nav button {
+          flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px;
+          background: transparent; border: none; border-radius: 26px; color: rgba(255,255,255,0.62); font-size: 0.64rem; font-weight: 600; cursor: pointer;
+          -webkit-tap-highlight-color: transparent;
+        }
+        .admin-mobile-bottom-nav button.is-active { color: #FFFFFF; background: rgba(255,255,255,0.14); }
+        body[data-f5-chat-open="1"] .admin-mobile-bottom-nav { display: none !important; }
+        @media (max-width: 768px) {
+          .admin-hide-on-mobile { display: none !important; }
+          .admin-portal-header { height: calc(64px + env(safe-area-inset-top, 0px)) !important; padding-top: env(safe-area-inset-top, 0px) !important; padding-left: max(12px, env(safe-area-inset-left, 0px)) !important; padding-right: max(12px, env(safe-area-inset-right, 0px)) !important; }
+          .f5-content-area { height: auto !important; min-height: 0; flex: 1 1 0 !important; }
+          .admin-mobile-bottom-nav { display: flex; }
+          .admin-portal-header { display: none !important; }
+          .f5-content-area { padding-top: calc(env(safe-area-inset-top, 0px) + 10px) !important; padding-bottom: calc(82px + env(safe-area-inset-bottom, 0px)) !important; box-sizing: border-box; }
+          body[data-f5-chat-open="1"] .f5-content-area { padding-bottom: 0 !important; }
+          .admin-mobile-menu-btn { display: none !important; }
+          .admin-header-right { min-width: 0 !important; max-width: 62vw; overflow-x: auto; flex-shrink: 1 !important; scrollbar-width: none; }
+          .admin-header-right::-webkit-scrollbar { display: none; }
         }
       `}</style>
     </div>
