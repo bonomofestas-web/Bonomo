@@ -3,6 +3,8 @@ import { Loader2, MessageSquarePlus, Users, X } from 'lucide-react';
 import type { Collaborator, Venue } from '../../../types/admin';
 import { teamChatStore } from '../../../services/teamChatStore';
 import { PeoplePicker } from './PeoplePicker';
+import { ChatAgentAvatar } from './AgentChatPane';
+import type { ChatAgent } from '../../../services/agentChatStore';
 import { ghostButtonStyle, iconButtonStyle, primaryButtonStyle } from './teamChatUi';
 
 interface Props {
@@ -12,11 +14,15 @@ interface Props {
   onlineIds: Set<string>;
   canMixUnits: boolean;
   roleTitleOf?: (c: Collaborator) => string | undefined;
+  /** Agentes de IA com quem a pessoa pode conversar (aba Agentes da conversa direta). */
+  agents?: ChatAgent[];
+  onOpenAgent?: (id: string) => void;
   onClose: () => void;
   onError: (msg: string) => void;
 }
 
-export const NewConversationModal: React.FC<Props> = ({ initialMode, people, venues, onlineIds, canMixUnits, roleTitleOf, onClose, onError }) => {
+export const NewConversationModal: React.FC<Props> = ({ initialMode, people, venues, onlineIds, canMixUnits, roleTitleOf, agents = [], onOpenAgent, onClose, onError }) => {
+  const [target, setTarget] = useState<'people' | 'agents'>('people');
   const [mode, setMode] = useState<'direct' | 'group'>(initialMode);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [title, setTitle] = useState('');
@@ -68,6 +74,7 @@ export const NewConversationModal: React.FC<Props> = ({ initialMode, people, ven
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 1100, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} onClick={onClose}>
       <div
+        className="f5-newconv"
         onClick={e => e.stopPropagation()}
         style={{ width: 'min(480px, 100%)', maxHeight: '90vh', display: 'flex', flexDirection: 'column', gap: 12, background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 16, padding: 18, boxShadow: '0 20px 50px rgba(0,0,0,0.3)' }}
       >
@@ -99,6 +106,41 @@ export const NewConversationModal: React.FC<Props> = ({ initialMode, people, ven
           </>
         )}
 
+        {mode === 'direct' && agents.length > 0 && (
+          <div style={{ display: 'flex', gap: 4, padding: 3, borderRadius: 12, background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)' }}>
+            {([['people', 'Pessoas'], ['agents', 'Agentes']] as const).map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setTarget(k)}
+                className="f5-newconv-seg"
+                style={{ flex: 1, padding: '7px 10px', borderRadius: 9, border: 'none', cursor: 'pointer', fontWeight: 700, fontSize: '0.8rem', background: target === k ? 'var(--adm-bg-card)' : 'transparent', color: target === k ? 'var(--adm-text-title)' : 'var(--adm-text-muted)', boxShadow: target === k ? '0 1px 3px rgba(0,0,0,0.12)' : 'none' }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {mode === 'direct' && target === 'agents' ? (
+          <div style={{ overflowY: 'auto', flex: 1, minHeight: 120, maxHeight: 360, display: 'flex', flexDirection: 'column', gap: 2 }}>
+            {agents.map(a => (
+              <button
+                key={a.id}
+                type="button"
+                className="f5-newconv-row"
+                onClick={() => onOpenAgent?.(a.id)}
+                style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 8px', borderRadius: 10, cursor: 'pointer', textAlign: 'left', border: '1px solid transparent', background: 'transparent', color: 'var(--adm-text-title)' }}
+              >
+                <ChatAgentAvatar agent={a} size={36} />
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <span style={{ display: 'block', fontWeight: 700, fontSize: '0.86rem' }}>{a.name}</span>
+                  <span style={{ display: 'block', fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>Agente de IA</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        ) : (
         <PeoplePicker
           people={people}
           venues={venues}
@@ -108,6 +150,7 @@ export const NewConversationModal: React.FC<Props> = ({ initialMode, people, ven
           onlineIds={onlineIds}
           roleTitleOf={roleTitleOf}
         />
+        )}
 
         {mode === 'group' && (
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>

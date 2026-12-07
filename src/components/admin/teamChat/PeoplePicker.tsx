@@ -35,8 +35,8 @@ export const PeoplePicker: React.FC<Props> = ({ people, venues, selected, onTogg
   }, [people, venues]);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minHeight: 0, flex: 1 }}>
-      <div style={{ display: 'flex', gap: 8 }}>
+    <div className="f5-people-picker" style={{ display: 'flex', flexDirection: 'column', gap: 8, minHeight: 0, flex: 1 }}>
+      <div className="f5-people-filters" style={{ display: 'flex', gap: 8 }}>
         <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 6, padding: '0 10px', borderRadius: 10, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input)' }}>
           <Search size={14} color="var(--adm-text-muted)" />
           <input
@@ -63,6 +63,7 @@ export const PeoplePicker: React.FC<Props> = ({ people, venues, selected, onTogg
             <button
               key={p.id}
               type="button"
+              className="f5-newconv-row"
               onClick={() => onToggle(p.id)}
               style={{
                 display: 'flex', alignItems: 'center', gap: 10, padding: '7px 8px', borderRadius: 10, cursor: 'pointer', textAlign: 'left',

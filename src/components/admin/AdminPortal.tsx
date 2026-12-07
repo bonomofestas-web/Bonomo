@@ -214,8 +214,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         const urlLead = params.get('lead_id');
         if (isSafeEntityId(urlLead)) return urlLead;
       }
-      const savedLead = localStorage.getItem('f5_wa_active_lead_id');
-      return isSafeEntityId(savedLead) ? savedLead : null;
+      // A ultima conversa aberta nao e restaurada: Mensagens abre na caixa de entrada
     } catch { }
     return null;
   });
@@ -272,6 +271,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         document.body.classList.remove('admin-theme-dark');
         document.documentElement.classList.remove('dark');
       }
+      // Celular: barra do navegador e fundo atras do conteudo acompanham o tema
+      const appBg = theme === 'dark' ? '#080C14' : '#F8FAFC';
+      const themeMeta = document.querySelector("meta[name='theme-color']");
+      if (themeMeta) themeMeta.setAttribute('content', appBg);
+      document.documentElement.style.backgroundColor = appBg;
+      document.body.style.backgroundColor = appBg;
     }
   }, [theme]);
 
@@ -452,9 +457,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         }
         // Parâmetros de entrada/login nunca ficam na barra depois de usados
         ['admin', 'portal', 'login', 'activate', 'email', 'token', 'mode'].forEach(k => url.searchParams.delete(k));
-        if (tab !== 'whatsapp') {
-          url.searchParams.delete('lead_id');
-        }
+        // Menu de Mensagens sempre abre a caixa de entrada (nunca a ultima conversa deixada aberta)
+        url.searchParams.delete('lead_id');
         window.history.replaceState({}, '', url.toString());
       }
     } catch { }
@@ -463,6 +467,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     try { localStorage.removeItem('f5_active_funnel_id'); } catch { }
     if (tab === 'whatsapp') {
       setActiveWhatsAppSearchQuery('');
+      setActiveWhatsAppLeadId(null);
+      try {
+        localStorage.removeItem('f5_wa_active_lead_id');
+        if (currentUser?.id) localStorage.removeItem(`f5_wa_selected_lead_${currentUser.id}`);
+      } catch { }
+      // Se a tela de Mensagens ja esta aberta com uma conversa, volta para a caixa de entrada
+      window.dispatchEvent(new Event('f5_whatsapp_go_inbox'));
     }
   };
 
@@ -1798,6 +1809,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
           </div>
         </header>
 
+        {/* Celular: faixa solida atras da barra de status (o conteudo nunca passa por baixo dela) */}
+        <div className="f5-mobile-statusbar" aria-hidden="true" />
+
         {/* Área de Conteúdo (Content Area) */}
         <div
           className="f5-content-area"
@@ -1821,6 +1835,10 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               style={{ flex: 1, minHeight: 0, minWidth: 0, display: 'flex', flexDirection: 'column' }}
             >
               {renderContent()}
+              {/* Celular: espaco no fim para o ultimo item nao ficar atras da barra flutuante */}
+              {!(activeTab === 'whatsapp' || activeTab === 'crm' || activeTab === 'opentask' || activeTab === 'team') && (
+                <div className="f5-mobile-scroll-end" aria-hidden="true" />
+              )}
             </div>
           </AdminErrorBoundary>
         </div>
@@ -1897,27 +1915,43 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             margin: 0 !important;
           }
         }
+        .f5-mobile-statusbar, .f5-mobile-scroll-end { display: none; }
         .admin-mobile-bottom-nav {
-          display: none; position: fixed; left: 12px; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); z-index: 900;
-          padding: 6px; gap: 2px; border-radius: 32px;
-          background: rgba(24, 20, 30, 0.82); -webkit-backdrop-filter: blur(22px) saturate(1.6); backdrop-filter: blur(22px) saturate(1.6);
-          border: 1px solid rgba(255,255,255,0.10); box-shadow: 0 8px 28px rgba(0,0,0,0.38);
+          display: none; position: fixed; left: 14px; right: 14px; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); z-index: 900;
+          height: 64px; padding: 5px; gap: 2px; border-radius: 32px; box-sizing: border-box;
+          background: rgba(30, 30, 36, 0.42);
+          -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%);
+          border: 1px solid rgba(255,255,255,0.14);
+          box-shadow: 0 10px 30px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.10);
+        }
+        body.admin-theme-light .admin-mobile-bottom-nav {
+          background: rgba(255, 255, 255, 0.55); border-color: rgba(255,255,255,0.7);
+          box-shadow: 0 10px 30px rgba(15,23,42,0.16), inset 0 1px 0 rgba(255,255,255,0.9);
         }
         .admin-mobile-bottom-nav button {
-          flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px;
-          background: transparent; border: none; border-radius: 26px; color: rgba(255,255,255,0.62); font-size: 0.64rem; font-weight: 600; cursor: pointer;
-          -webkit-tap-highlight-color: transparent;
+          flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; height: 100%;
+          background: transparent; border: none; border-radius: 27px; color: rgba(255,255,255,0.72); font-size: 11px; font-weight: 600; cursor: pointer;
+          -webkit-tap-highlight-color: transparent; transition: background-color 0.18s ease, color 0.18s ease;
         }
-        .admin-mobile-bottom-nav button.is-active { color: #FFFFFF; background: rgba(255,255,255,0.14); }
-        body[data-f5-chat-open="1"] .admin-mobile-bottom-nav { display: none !important; }
+        body.admin-theme-light .admin-mobile-bottom-nav button { color: rgba(15,23,42,0.62); }
+        .admin-mobile-bottom-nav button.is-active { color: #FFFFFF; background: rgba(255,255,255,0.16); }
+        body.admin-theme-light .admin-mobile-bottom-nav button.is-active { color: #0F172A; background: rgba(15,23,42,0.08); }
+        body[data-f5-fullscreen="1"] .admin-mobile-bottom-nav { display: none !important; }
         @media (max-width: 768px) {
           .admin-hide-on-mobile { display: none !important; }
           .admin-portal-header { height: calc(64px + env(safe-area-inset-top, 0px)) !important; padding-top: env(safe-area-inset-top, 0px) !important; padding-left: max(12px, env(safe-area-inset-left, 0px)) !important; padding-right: max(12px, env(safe-area-inset-right, 0px)) !important; }
           .f5-content-area { height: auto !important; min-height: 0; flex: 1 1 0 !important; }
           .admin-mobile-bottom-nav { display: flex; }
           .admin-portal-header { display: none !important; }
-          .f5-content-area { padding-top: calc(env(safe-area-inset-top, 0px) + 10px) !important; padding-bottom: calc(82px + env(safe-area-inset-bottom, 0px)) !important; box-sizing: border-box; }
-          body[data-f5-chat-open="1"] .f5-content-area { padding-bottom: 0 !important; }
+          :root { --f5-nav-space: calc(84px + env(safe-area-inset-bottom, 0px)); }
+          body[data-f5-fullscreen="1"] { --f5-nav-space: 0px; }
+          .f5-mobile-statusbar { display: block; flex-shrink: 0; height: env(safe-area-inset-top, 0px); background: var(--adm-bg-app); }
+          .f5-content-area { padding-top: 0 !important; padding-bottom: 0 !important; box-sizing: border-box; }
+          .f5-mobile-scroll-end { display: block; flex-shrink: 0; height: var(--f5-nav-space); }
+        }
+        @media (max-width: 768px) and (display-mode: standalone) {
+          /* App instalado: o texto da barra de status do iOS e sempre branco; no tema claro a faixa fica escura para ele aparecer */
+          body.admin-theme-light .f5-mobile-statusbar { background: #0B090E; }
           .admin-mobile-menu-btn { display: none !important; }
           .admin-header-right { min-width: 0 !important; max-width: 62vw; overflow-x: auto; flex-shrink: 1 !important; scrollbar-width: none; }
           .admin-header-right::-webkit-scrollbar { display: none; }

@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useIsMobile } from '../../hooks/useIsMobile';
+import { MobileSheet } from './MobileSheet';
 
 interface PopoverPanelProps {
   anchorRef: React.RefObject<HTMLElement | null>;
@@ -11,6 +13,8 @@ interface PopoverPanelProps {
   width?: number;
   maxHeight?: number;
   align?: 'left' | 'right';
+  /** Titulo da folha inferior no celular. */
+  sheetTitle?: React.ReactNode;
   children: React.ReactNode;
 }
 
@@ -20,8 +24,10 @@ interface PopoverPanelProps {
  * Base de Select e DateField (src/components/ui).
  */
 export const PopoverPanel: React.FC<PopoverPanelProps> = ({
-  anchorRef, open, onClose, minWidth, width, maxHeight = 320, align = 'left', children,
+  anchorRef, open, onClose, minWidth, width, maxHeight = 320, align = 'left', sheetTitle, children,
 }) => {
+  // Celular: o painel vira folha inferior (bottom sheet) com alvos de toque maiores
+  const isMobile = useIsMobile();
   const panelRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number; width: number; maxHeight: number } | null>(null);
 
@@ -46,15 +52,15 @@ export const PopoverPanel: React.FC<PopoverPanelProps> = ({
   }, [anchorRef, width, minWidth, maxHeight, align]);
 
   useLayoutEffect(() => {
-    if (!open) return;
+    if (!open || isMobile) return;
     place();
     // Reposiciona apos o painel medir a propria altura
     const raf = requestAnimationFrame(place);
     return () => cancelAnimationFrame(raf);
-  }, [open, place, children]);
+  }, [open, isMobile, place, children]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || isMobile) return;
     const onScroll = (e: Event) => {
       // Rolar a lista interna do proprio painel nao reposiciona
       if (panelRef.current && e.target instanceof Node && panelRef.current.contains(e.target)) return;
@@ -76,9 +82,16 @@ export const PopoverPanel: React.FC<PopoverPanelProps> = ({
       document.removeEventListener('mousedown', onDown);
       document.removeEventListener('keydown', onKey, true);
     };
-  }, [open, place, onClose, anchorRef]);
+  }, [open, isMobile, place, onClose, anchorRef]);
 
   if (!open) return null;
+  if (isMobile) {
+    return (
+      <MobileSheet open={open} onClose={onClose} title={sheetTitle} maxHeight="80dvh">
+        <div className="f5-sheet-body">{children}</div>
+      </MobileSheet>
+    );
+  }
   return createPortal(
     <div
       ref={panelRef}

@@ -12,6 +12,8 @@ interface Props {
   byId: Map<string, Collaborator>;
   replyTo?: TeamMessage | null;
   showAuthor: boolean;
+  /** Ultima bolha do bloco do mesmo autor (recebe o canto de cauda). */
+  isLastInGroup?: boolean;
   onReply: (m: TeamMessage) => void;
   onEdit: (m: TeamMessage) => void;
   onDelete: (m: TeamMessage) => void;
@@ -32,7 +34,7 @@ const linkify = (text: string): React.ReactNode[] => {
 };
 
 export const MessageBubble: React.FC<Props> = ({
-  message, conversation, myId, byId, replyTo, showAuthor,
+  message, conversation, myId, byId, replyTo, showAuthor, isLastInGroup = true,
   onReply, onEdit, onDelete, onReact, onRetry, onDiscard, onJumpTo, onOpenImage, onForward, onCopied,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -82,13 +84,13 @@ export const MessageBubble: React.FC<Props> = ({
       id={`team-msg-${message.id}`}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => { setHover(false); setPickerOpen(false); setReadersOpen(false); setMenuOpen(false); }}
-      style={{ display: 'flex', flexDirection: mine ? 'row-reverse' : 'row', alignItems: 'flex-end', gap: 8, margin: showAuthor ? '10px 0 2px' : '2px 0', position: 'relative' }}
+      style={{ display: 'flex', flexDirection: mine ? 'row-reverse' : 'row', alignItems: 'flex-end', gap: 8, margin: showAuthor ? '14px 0 1px' : '1px 0', position: 'relative' }}
     >
       {!mine && conversation.kind === 'group' && (
         <div style={{ width: 28 }}>{showAuthor && <TeamAvatar collaborator={sender} size={28} />}</div>
       )}
 
-      <div style={{ maxWidth: 'min(72%, 560px)', display: 'flex', flexDirection: 'column', alignItems: mine ? 'flex-end' : 'flex-start' }}>
+      <div style={{ maxWidth: 'min(80%, 560px)', display: 'flex', flexDirection: 'column', alignItems: mine ? 'flex-end' : 'flex-start' }}>
         {!mine && conversation.kind === 'group' && showAuthor && (
           <span style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--adm-accent)', margin: '0 0 3px 4px' }}>{sender?.name || 'Ex-colaborador'}</span>
         )}
@@ -97,7 +99,10 @@ export const MessageBubble: React.FC<Props> = ({
           background: deleted ? 'transparent' : bubbleBg,
           color: deleted ? 'var(--adm-text-muted)' : bubbleColor,
           border: deleted ? '1px dashed var(--adm-border)' : mine ? 'none' : '1px solid var(--adm-border)',
-          borderRadius: mine ? '14px 14px 4px 14px' : '14px 14px 14px 4px',
+          // Cantos por posicao no bloco: o lado do autor fica mais reto no meio do bloco e com cauda na ultima bolha
+          borderRadius: mine
+            ? `18px ${showAuthor ? 18 : 6}px ${isLastInGroup ? 4 : 6}px 18px`
+            : `${showAuthor ? 18 : 6}px 18px 18px ${isLastInGroup ? 4 : 6}px`,
           padding: images.length > 0 && !message.body ? 4 : '8px 12px',
           fontSize: '0.86rem', lineHeight: 1.45, whiteSpace: 'pre-wrap', wordBreak: 'break-word',
           opacity: message.pending ? 0.7 : 1,

@@ -107,3 +107,10 @@ Componentes do módulo **OpenTask** (Marketing), vindos do projeto f5-tasks. Use
 
 ## MobileKeyboard
 `src/components/admin/MobileKeyboard.tsx`: teclado virtual do celular (multitoque, tecla ampliada, acentos por toque longo, autocorrecao pt-BR). Usado so no composer do WhatsApp (contentEditable com `inputMode="none"`). Motor em `src/utils/mobileKeyboardEngine.ts`, dicionario em `src/data/ptBrWords.ts`. Alterna para o teclado do iPhone pelo botao de teclado.
+
+## Kit mobile (celular, <= 768px)
+- `src/components/ui/MobileSheet.tsx`: folha inferior (alça, arrastar para fechar, rodapé fixo, área segura). `PopoverPanel` vira `MobileSheet` sozinho no celular, então `Select`, `DateField`, `DateRangeField` e `DropdownMenu` já abrem como folha.
+- `src/components/ui/MobileScreen.tsx`: tela cheia com voltar, título, ações e rodapé fixo; esconde a barra inferior e responde ao voltar do sistema.
+- `src/components/ui/MobileKit.tsx`: `SegmentedTabs` (abas de 40px), `MobileListRow` (linha de 56px+), `MobilePageHeader` (título grande), `MobileIconButton` (44px).
+- `src/hooks/useMobileShell.ts`: `useMobileFullscreen(ativo)` esconde a barra inferior flutuante; `useMobileBack(ativo, fechar)` faz o voltar do sistema fechar a tela; `isInsideMobileSheet(alvo)` para cliques-fora que não devem fechar o painel quando o toque foi numa folha.
+- CSS: `--f5-nav-space` (espaço da barra inferior), `.f5-mobile-scroll-end`, `.f5-modal-fullscreen` (modal vira tela cheia), `.f5-no-sheet` (modal fica fora da regra que transforma todo overlay em folha inferior).

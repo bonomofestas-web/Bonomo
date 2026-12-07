@@ -5,6 +5,9 @@ import type { TeamAttachment, TeamMessage } from '../../../types/teamChat';
 import { teamChatService } from '../../../services/teamChatService';
 import { teamChatStore } from '../../../services/teamChatStore';
 import { formatBytes, formatDuration, iconButtonStyle } from './teamChatUi';
+import { createPortal } from 'react-dom';
+import { useIsMobile } from '../../../hooks/useIsMobile';
+import { MobileKeyboard } from '../MobileKeyboard';
 
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
 
@@ -43,6 +46,13 @@ export const Composer = React.forwardRef<ComposerHandle, Props>(({
   const [recording, setRecording] = useState(false);
   const [recordMs, setRecordMs] = useState(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  // Celular: mesmo teclado proprio do WhatsApp (preferencia compartilhada em f5_custom_keyboard)
+  const isMobile = useIsMobile();
+  const [customKb, setCustomKb] = useState<boolean>(() => {
+    try { return localStorage.getItem('f5_custom_keyboard') !== '0'; } catch { return true; }
+  });
+  const [kbOpen, setKbOpen] = useState(false);
+  const useCustomKb = isMobile && customKb;
   const fileInputRef = useRef<HTMLInputElement>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -248,7 +258,21 @@ export const Composer = React.forwardRef<ComposerHandle, Props>(({
   );
 
   return (
-    <div style={{ padding: '10px 14px 14px', borderTop: '1px solid var(--adm-border)', background: 'var(--adm-bg-card)' }}>
+    <div style={{ padding: '10px 14px calc(14px + env(safe-area-inset-bottom, 0px))', marginBottom: kbOpen ? 'var(--f5-kb-h, 0px)' : 0, borderTop: '1px solid var(--adm-border)', background: 'var(--adm-bg-card)' }}>
+      {useCustomKb && kbOpen && createPortal(
+        <MobileKeyboard
+          editorRef={textareaRef}
+          isDarkMode={document.body.classList.contains('admin-theme-dark')}
+          onHide={() => { setKbOpen(false); textareaRef.current?.blur(); }}
+          onUseNative={() => {
+            setCustomKb(false);
+            try { localStorage.setItem('f5_custom_keyboard', '0'); } catch { /* ignora */ }
+            setKbOpen(false);
+            requestAnimationFrame(() => textareaRef.current?.focus());
+          }}
+        />,
+        document.body
+      )}
       {banner}
 
       {staged.length > 0 && (
@@ -317,6 +341,9 @@ export const Composer = React.forwardRef<ComposerHandle, Props>(({
             rows={1}
             placeholder={editing ? 'Edite a mensagem' : 'Escreva uma mensagem'}
             onChange={e => updateText(e.target.value)}
+            inputMode={useCustomKb ? 'none' : undefined}
+            onFocus={() => { if (useCustomKb) setKbOpen(true); }}
+            onBlur={() => setKbOpen(false)}
             onPaste={e => {
               const files = Array.from(e.clipboardData.files || []);
               if (files.length) { e.preventDefault(); addFiles(files); }

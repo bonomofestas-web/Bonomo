@@ -12,6 +12,8 @@ import { useAgentChat } from '../../../services/agentChatStore';
 import { ConversationPane } from './ConversationPane';
 import { NewConversationModal } from './NewConversationModal';
 import { GroupSettingsDrawer } from './GroupSettingsDrawer';
+import { useIsMobile } from '../../../hooks/useIsMobile';
+import { useMobileBack, useMobileFullscreen } from '../../../hooks/useMobileShell';
 import { TeamAvatar, roleLabelOf, venueTagsOf, conversationTitle, formatListTime, iconButtonStyle, otherMemberOf, primaryButtonStyle } from './teamChatUi';
 
 const useIsNarrow = () => {
@@ -30,12 +32,14 @@ const isPendingFirstAccess = (c: Collaborator) =>
 export const TeamChatView: React.FC = () => {
   const { collaborators, venues, currentUser } = useAdminState();
   const chat = useTeamChat();
-  const narrow = useIsNarrow();
+  const isMobile = useIsMobile();
+  const narrowWindow = useIsNarrow();
+  const narrow = narrowWindow || isMobile;
   const myId = currentUser?.id || '';
   const masterId = currentUser?.masterId || currentUser?.id || '';
   const { titleOf } = useJobRoleCatalog(masterId);
   const [tab, setTab] = useState<'chats' | 'people' | 'agents'>('chats');
-  const [filter, setFilter] = useState<'all' | 'unread' | 'groups'>('all');
+  const [filter, setFilter] = useState<'all' | 'unread' | 'people' | 'groups' | 'agents'>('all');
   const [query, setQuery] = useState('');
   const [newMode, setNewMode] = useState<'direct' | 'group' | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -115,6 +119,8 @@ export const TeamChatView: React.FC = () => {
     return chat.conversations.filter(c => {
       if (filter === 'unread' && c.unreadCount === 0) return false;
       if (filter === 'groups' && c.kind !== 'group') return false;
+      if (filter === 'people' && c.kind !== 'direct') return false;
+      if (filter === 'agents') return false;
       if (!q) return true;
       return conversationTitle(c, myId, byId).toLowerCase().includes(q);
     });
@@ -133,12 +139,18 @@ export const TeamChatView: React.FC = () => {
     Notification.requestPermission().then(p => setNotifPerm(p)).catch(() => undefined);
   };
 
+  const paneOpenOnMobile = isMobile && Boolean(active || agentOpenId);
+  // Celular: conversa aberta ocupa a tela toda (sem barra inferior) e o voltar do sistema volta para a lista
+  useMobileFullscreen(paneOpenOnMobile);
+  useMobileBack(paneOpenOnMobile, () => { setAgentOpenId(null); void teamChatStore.setActive(null); });
+
   const showList = !narrow || (!active && !agentOpenId);
   const showPane = !narrow || Boolean(active || agentOpenId);
 
   const chip = (key: typeof filter, label: string) => (
     <button
       type="button"
+      className="f5-team-chip"
       onClick={() => setFilter(key)}
       style={{
         padding: '4px 10px', borderRadius: 999, fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer',
@@ -151,9 +163,9 @@ export const TeamChatView: React.FC = () => {
   );
 
   const header = (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: narrow ? '12px 14px' : '16px 24px', borderBottom: '1px solid var(--adm-border)', flexWrap: 'wrap' }}>
-      <h1 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Central de Mensagens</h1>
-      <div style={{ display: 'flex', gap: 4, padding: 3, borderRadius: 12, background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)' }}>
+    <div className="f5-team-header" style={{ display: paneOpenOnMobile ? 'none' : 'flex', alignItems: 'center', gap: 12, padding: narrow ? '12px 14px' : '16px 24px', borderBottom: '1px solid var(--adm-border)', flexWrap: 'wrap' }}>
+      <h1 style={{ margin: 0, fontSize: isMobile ? '1.75rem' : '1.25rem', fontWeight: 800, color: 'var(--adm-text-title)', flex: isMobile ? 1 : undefined }}>{isMobile ? 'Equipe' : 'Central de Mensagens'}</h1>
+      <div style={{ display: 'none', gap: 4, padding: 3, borderRadius: 12, background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)' }}>
         {([['chats', 'Conversas', MessagesSquare], ['people', 'Pessoas', Users], ...(canUseAgents ? [['agents', 'Agentes', Bot] as const] : [])] as const).map(([key, label, Icon]) => (
           <button
             key={key}
@@ -182,14 +194,28 @@ export const TeamChatView: React.FC = () => {
       {notifPerm === 'denied' && (
         <span title="Avisos bloqueados no navegador" style={{ display: 'inline-flex', color: 'var(--adm-text-muted)' }}><BellOff size={15} /></span>
       )}
-      <button type="button" style={primaryButtonStyle} onClick={() => { setTab('chats'); setNewMode('direct'); }}>
-        <MessageSquarePlus size={15} /> Nova conversa
+      <button type="button" className="f5-team-new" aria-label="Nova conversa" style={primaryButtonStyle} onClick={() => { setTab('chats'); setNewMode('direct'); }}>
+        <MessageSquarePlus size={15} /> <span className="f5-team-new-label">Nova conversa</span>
       </button>
     </div>
   );
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, width: '100%', fontFamily: "'Inter', sans-serif" }}>
+    <div className={isMobile ? 'f5-team-mobile' : undefined} style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, width: '100%', fontFamily: "'Inter', sans-serif" }}>
+      {isMobile && <style>{`
+        .f5-team-mobile .f5-team-header { padding: 10px 16px 12px !important; gap: 10px !important; border-bottom: none !important; }
+        .f5-team-mobile .f5-team-header > div:first-of-type { order: 3; width: 100%; }
+        .f5-team-mobile .f5-team-header > div:first-of-type > button { flex: 1; justify-content: center; min-height: 38px; font-size: 0.86rem !important; }
+        .f5-team-mobile .f5-team-new { width: 44px !important; height: 44px !important; padding: 0 !important; border-radius: 22px !important; justify-content: center; }
+        .f5-team-mobile .f5-team-new svg { width: 20px; height: 20px; }
+        .f5-team-mobile .f5-team-new-label { display: none; }
+        .f5-team-mobile input { font-size: 16px !important; }
+        .f5-team-mobile .f5-team-chip { min-height: 36px; padding: 0 14px !important; font-size: 0.86rem !important; }
+        .f5-team-mobile .f5-team-row { min-height: 72px; padding: 10px 10px !important; gap: 12px !important; }
+        .f5-team-mobile .f5-team-row [style*="font-size: 0.84rem"] { font-size: 1rem !important; }
+        .f5-team-mobile .f5-team-row [style*="font-size: 0.74rem"] { font-size: 0.9rem !important; }
+        .f5-team-mobile .f5-team-row [style*="font-size: 0.66rem"], .f5-team-mobile .f5-team-row [style*="font-size: 0.7rem"] { font-size: 0.78rem !important; }
+      `}</style>}
       {header}
 
       {tab === 'agents' && canUseAgents ? (
@@ -213,18 +239,20 @@ export const TeamChatView: React.FC = () => {
                   />
                   {query && <button type="button" style={{ ...iconButtonStyle, width: 22, height: 22 }} onClick={() => setQuery('')}><X size={13} /></button>}
                 </div>
-                <div style={{ display: 'flex', gap: 6 }}>
+                <div data-no-swipe style={{ display: 'flex', gap: 6, overflowX: 'auto', scrollbarWidth: 'none', alignItems: 'center' }}>
                   {chip('all', 'Todas')}
                   {chip('unread', 'Não lidas')}
+                  {chip('people', 'Pessoas')}
                   {chip('groups', 'Grupos')}
+                  {agentRows.length > 0 && chip('agents', 'Agentes')}
                   <div style={{ flex: 1 }} />
-                  <button type="button" onClick={() => setNewMode('group')} style={{ ...iconButtonStyle, width: 'auto', height: 26, padding: '0 8px', gap: 4, fontSize: '0.72rem', fontWeight: 700, color: 'var(--adm-accent)' }} title="Criar grupo">
+                  <button type="button" onClick={() => setNewMode('group')} className="f5-team-chip" style={{ ...iconButtonStyle, width: 'auto', height: 26, flexShrink: 0, padding: '0 8px', gap: 4, fontSize: '0.72rem', fontWeight: 700, color: 'var(--adm-accent)' }} title="Criar grupo">
                     <Users size={13} /> Grupo
                   </button>
                 </div>
               </div>
 
-              <div style={{ flex: 1, overflowY: 'auto', padding: '0 6px 10px' }}>
+              <div style={{ flex: 1, overflowY: 'auto', padding: '0 6px 10px', paddingBottom: isMobile ? 'calc(10px + var(--f5-nav-space, 0px))' : undefined }}>
                 {chat.loadingInbox && (
                   <div style={{ display: 'flex', justifyContent: 'center', padding: 20, color: 'var(--adm-text-muted)' }}><Loader2 size={18} className="animate-spin" /></div>
                 )}
@@ -236,12 +264,13 @@ export const TeamChatView: React.FC = () => {
                     {query || filter !== 'all' ? 'Nada encontrado.' : 'Nenhuma conversa ainda. Comece uma em "Nova conversa" ou pela aba Pessoas.'}
                   </div>
                 )}
-                {filter !== 'groups' && agentRows
+                {filter !== 'groups' && filter !== 'people' && agentRows
                   .filter(a => a.name.toLowerCase().includes(query.trim().toLowerCase()) && (filter !== 'unread' || agentChat.unread[a.id]))
                   .map(a => (
                     <button
                       key={a.id}
                       type="button"
+                      className="f5-team-row"
                       onClick={() => { setAgentOpenId(a.id); void teamChatStore.setActive(null); }}
                       style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 10, padding: '9px 8px', borderRadius: 12, cursor: 'pointer', textAlign: 'left', border: 'none', marginBottom: 2, background: a.id === agentOpenId ? 'var(--adm-accent-bg)' : 'transparent' }}
                     >
@@ -267,6 +296,7 @@ export const TeamChatView: React.FC = () => {
                     <button
                       key={c.id}
                       type="button"
+                      className="f5-team-row"
                       onClick={() => { setAgentOpenId(null); void teamChatStore.setActive(c.id); }}
                       style={{
                         width: '100%', display: 'flex', alignItems: 'center', gap: 10, padding: '9px 8px', borderRadius: 12, cursor: 'pointer', textAlign: 'left',
@@ -373,6 +403,8 @@ export const TeamChatView: React.FC = () => {
           onlineIds={onlineIds}
           canMixUnits={isDirector}
           roleTitleOf={titleOf}
+          agents={agentRows}
+          onOpenAgent={(id) => { setNewMode(null); setAgentOpenId(id); void teamChatStore.setActive(null); }}
           onClose={() => setNewMode(null)}
           onError={setToast}
         />

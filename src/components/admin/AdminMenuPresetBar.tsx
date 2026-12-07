@@ -51,7 +51,7 @@ export const MenuPresetBar: React.FC<{ preset: MenuPresetState }> = ({ preset })
   const editorList: MenuSectionId[] = editing ? [...editing.sections, ...availableSections.filter(s => !editing.sections.includes(s))] : [];
 
   return (
-    <div style={{ padding: '2px 12px 10px', position: 'relative' }}>
+    <div className="f5-preset-bar" style={{ padding: '2px 12px 10px', position: 'relative' }}>
       {/* Discreto: uma linha pequena e apagada; a lista só aparece ao clicar */}
       <button
         type="button"

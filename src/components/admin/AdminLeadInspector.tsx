@@ -1,3 +1,4 @@
+import { useIsMobile } from '../../hooks/useIsMobile';
 import { LeadJourneyTimeline } from './LeadJourneyTimeline';
 import { isRealReferralLead } from '../../utils/leadUtils';
 import { DateField, Select, Checkbox } from '../ui';
@@ -844,6 +845,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
   const [isValidateModalOpen, setIsValidateModalOpen] = useState(false);
   const [isTempDropdownOpen, setIsTempDropdownOpen] = useState(false);
   const [isCreditCardDropdownOpen, setIsCreditCardDropdownOpen] = useState(false);
+  const isMobileInspector = useIsMobile();
   const [isQuickMenuOpen, setIsQuickMenuOpen] = useState(false);
   const [isConvertToSupplierOpen, setIsConvertToSupplierOpen] = useState(false);
   const [isConvertingSupplier, setIsConvertingSupplier] = useState(false);
@@ -2279,7 +2281,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
 
 
   return (
-    <div style={{
+    <div className="f5-inspector" style={{
       width: '100%',
       height: '100%',
       display: 'flex',
@@ -2577,6 +2579,38 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                         </>
                       );
                     })()}
+                    {!readOnly && (
+                      <>
+                        <div style={{ height: 1, background: 'var(--adm-border, rgba(255,255,255,0.12))', margin: '4px 2px' }} />
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            setIsQuickMenuOpen(false);
+                            if (lead.isArchived) {
+                              if (confirm(`Deseja desarquivar o lead "${lead.name}"?`)) await unarchiveLead(lead.id);
+                            } else if (confirm(`Deseja arquivar o lead "${lead.name}"? Ele será desanexado dos funis ativos sem disparar alertas.`)) {
+                              await archiveLead(lead.id);
+                            }
+                          }}
+                          style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 10px', borderRadius: '6px', border: 'none', background: 'transparent', color: 'var(--adm-text-title, #FFFFFF)', cursor: 'pointer', textAlign: 'left', fontSize: '0.78rem', fontWeight: 600 }}
+                        >
+                          <Archive size={14} color="#A78BFA" />
+                          <span>{lead.isArchived ? 'Desarquivar este lead' : 'Arquivar este lead'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsQuickMenuOpen(false);
+                            setDeletePermanently(false);
+                            setShowDeleteConfirmModal(true);
+                          }}
+                          style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 10px', borderRadius: '6px', border: 'none', background: 'transparent', color: '#EF4444', cursor: 'pointer', textAlign: 'left', fontSize: '0.78rem', fontWeight: 600 }}
+                        >
+                          <Trash2 size={14} color="#EF4444" />
+                          <span>{isManagerOrMaster ? 'Remover do funil ou excluir' : 'Remover do funil'}</span>
+                        </button>
+                      </>
+                    )}
                   </div>
                 </>
               )}
@@ -2615,64 +2649,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
               </button>
             ) : (
               <>
-                {!readOnly && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        if (lead.isArchived) {
-                          if (confirm(`Deseja desarquivar o lead "${lead.name}"?`)) {
-                            await unarchiveLead(lead.id);
-                          }
-                        } else {
-                          if (confirm(`Deseja arquivar o lead "${lead.name}"? Ele será desanexado dos funis ativos sem disparar alertas.`)) {
-                            await archiveLead(lead.id);
-                          }
-                        }
-                      }}
-                      title={lead.isArchived ? "Desarquivar este Lead" : "Arquivar este Lead"}
-                      style={{
-                        background: lead.isArchived ? 'rgba(139, 92, 246, 0.25)' : 'rgba(139, 92, 246, 0.12)',
-                        border: '1px solid rgba(139, 92, 246, 0.35)',
-                        color: '#A78BFA',
-                        borderRadius: '6px',
-                        padding: '4px 6px',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-                      }}
-                    >
-                      <Archive size={13} />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDeletePermanently(false);
-                        setShowDeleteConfirmModal(true);
-                      }}
-                      title={isManagerOrMaster ? "Remover do Funil ou Excluir Lead" : "Remover Lead do Funil"}
-                      style={{
-                        background: 'rgba(239, 68, 68, 0.12)',
-                        border: '1px solid rgba(239, 68, 68, 0.3)',
-                        color: '#EF4444',
-                        borderRadius: '6px',
-                        padding: '4px 6px',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-                      }}
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  </>
-                )}
-
-                {onToggleCollapse && (
+                {onToggleCollapse && !isMobileInspector && (
                   <button
                     type="button"
                     onClick={onToggleCollapse}
@@ -3284,6 +3261,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
           <button
             type="button"
             disabled={!canChangeLeadVenue(currentUser)}
+            className="f5-ficha-tag"
             onClick={() => {
               if (canChangeLeadVenue(currentUser)) {
                 setIsTransferVenueModalOpen(true);
@@ -3319,7 +3297,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
 
           {/* Badge de Contrato para Pós-Venda */}
           {currentIsPostSale && (
-            <span style={{
+            <span className="f5-ficha-tag" style={{
               fontSize: '0.68rem',
               fontWeight: 800,
               padding: '2px 8px',
@@ -3338,6 +3316,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
 
           {/* Tag de Origem Fixa (Sempre a 2ª Tag, Não Removível, Sem # e Sem Ícone) */}
           <span
+            className="f5-ficha-tag"
             style={{
               fontSize: '0.68rem',
               fontWeight: 800,
@@ -3364,6 +3343,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
           {(lead.tags || []).filter(t => t.toLowerCase() !== 'indicação' && t.toLowerCase() !== originTag.toLowerCase()).map(tag => (
             <span
               key={tag}
+              className="f5-ficha-tag"
               style={{
                 fontSize: '0.68rem',
                 fontWeight: 700,
@@ -3403,6 +3383,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                   setIsTagDropdownOpen(next);
                   setShowCustomTagInput(false);
                 }}
+                className="f5-ficha-tag"
                 style={{
                   fontSize: '0.68rem',
                   fontWeight: 700,
@@ -5962,68 +5943,6 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 <CalendarIcon size={13} color="var(--adm-accent)" />
                 <span>Compromissos Comerciais</span>
               </div>
-              {!effectiveReadOnly && (
-                <div style={{ position: 'relative' }}>
-                  <button
-                    type="button"
-                    onClick={() => setIsCommitmentAddOpen(prev => !prev)}
-                    title="Registrar Visita, Degustação ou Proposta"
-                    style={{
-                      width: '24px',
-                      height: '24px',
-                      borderRadius: '6px',
-                      border: '1px solid var(--adm-border)',
-                      background: 'var(--adm-bg-card)',
-                      color: 'var(--adm-accent)',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <Plus size={14} />
-                  </button>
-                  {isCommitmentAddOpen && (
-                    <div style={{
-                      position: 'absolute',
-                      right: 0,
-                      top: '28px',
-                      zIndex: 50,
-                      minWidth: '170px',
-                      background: 'var(--adm-bg-card)',
-                      border: '1px solid var(--adm-border)',
-                      borderRadius: '10px',
-                      padding: '4px',
-                      boxShadow: '0 10px 25px rgba(0,0,0,0.28)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '2px',
-                    }}>
-                      <button
-                        type="button"
-                        onClick={() => { setIsCommitmentAddOpen(false); handleRequestSchedule('visit'); }}
-                        style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '7px 10px', borderRadius: '6px', border: 'none', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer', textAlign: 'left' }}
-                      >
-                        <CalendarIcon size={13} color="#3B82F6" /> <span>Registrar Visita</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => { setIsCommitmentAddOpen(false); handleRequestSchedule('tasting'); }}
-                        style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '7px 10px', borderRadius: '6px', border: 'none', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer', textAlign: 'left' }}
-                      >
-                        <Utensils size={13} color="#A855F7" /> <span>Registrar Degustação</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => { setIsCommitmentAddOpen(false); setProposalTrigger(n => n + 1); }}
-                        style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '7px 10px', borderRadius: '6px', border: 'none', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer', textAlign: 'left' }}
-                      >
-                        <FileText size={13} color="#0284C7" /> <span>Registrar Proposta</span>
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -6147,6 +6066,75 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 );
               })}
             </div>
+
+            {/* Botao circular (+) igual ao de contatos vinculados: abre Visita, Degustacao ou Proposta */}
+            {!effectiveReadOnly && (
+              <div style={{ display: 'flex', justifyContent: 'center', margin: '8px 0 4px 0', position: 'relative', flexDirection: 'column', alignItems: 'center' }}>
+                <button
+                  type="button"
+                  onClick={() => setIsCommitmentAddOpen(prev => !prev)}
+                  title="Registrar Visita, Degustação ou Proposta"
+                  style={{
+                    width: '34px',
+                    height: '34px',
+                    borderRadius: '50%',
+                    border: '1.5px dashed var(--adm-accent)',
+                    background: 'var(--adm-bg-card)',
+                    color: 'var(--adm-accent)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    cursor: 'pointer',
+                    boxShadow: '0 2px 6px rgba(0,0,0,0.1)',
+                    transition: 'background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease, transform 0.2s ease',
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.background = 'var(--adm-accent)';
+                    e.currentTarget.style.color = '#FFFFFF';
+                    e.currentTarget.style.transform = 'scale(1.08)';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.background = 'var(--adm-bg-card)';
+                    e.currentTarget.style.color = 'var(--adm-accent)';
+                    e.currentTarget.style.transform = 'scale(1)';
+                  }}
+                >
+                  <Plus size={16} />
+                </button>
+                {isCommitmentAddOpen && (
+                  <>
+                    <div onClick={() => setIsCommitmentAddOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 40 }} />
+                    <div role="menu" style={{
+                      position: 'absolute', top: '100%', marginTop: '6px', zIndex: 41, minWidth: '190px', padding: '6px',
+                      background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '10px',
+                      boxShadow: '0 10px 25px rgba(0,0,0,0.28)', display: 'flex', flexDirection: 'column', gap: '2px',
+                    }}>
+                      <button
+                        type="button"
+                        onClick={() => { setIsCommitmentAddOpen(false); handleRequestSchedule('visit'); }}
+                        style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '7px 10px', borderRadius: '6px', border: 'none', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer', textAlign: 'left' }}
+                      >
+                        <CalendarIcon size={13} color="#3B82F6" /> <span>Registrar Visita</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setIsCommitmentAddOpen(false); handleRequestSchedule('tasting'); }}
+                        style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '7px 10px', borderRadius: '6px', border: 'none', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer', textAlign: 'left' }}
+                      >
+                        <Utensils size={13} color="#A855F7" /> <span>Registrar Degustação</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setIsCommitmentAddOpen(false); setProposalTrigger(n => n + 1); }}
+                        style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '7px 10px', borderRadius: '6px', border: 'none', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer', textAlign: 'left' }}
+                      >
+                        <FileText size={13} color="#0284C7" /> <span>Registrar Proposta</span>
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
           </div>
         )}
 

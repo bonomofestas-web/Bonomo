@@ -343,6 +343,9 @@ const KanbanColumnMore: React.FC<{ remaining: number; onMore: () => void }> = ({
   );
 };
 
+/** Celular (<= 768px): o funil abre na caixa de entrada em vez do Kanban. */
+const isPhoneViewport = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 768px)').matches;
+
 export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
   initialLeadId,
   activeFunnelId,
@@ -737,6 +740,8 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
         const urlMode = p.get('view_mode');
         if (urlMode === 'kanban' || urlMode === 'list' || urlMode === 'workspace') return urlMode;
       }
+      // Celular: o funil abre sempre na caixa de entrada (conversas)
+      if (isPhoneViewport()) return 'workspace';
       const savedMode = localStorage.getItem('f5_crm_view_mode');
       if (savedMode === 'kanban' || savedMode === 'list' || savedMode === 'workspace') return savedMode;
     } catch { }
@@ -988,14 +993,14 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
       setSelectedFunnelId(activeFunnelId);
       setIsComoFunnelSettingsOpen(false);
       setComoFunnelId(undefined);
-      setViewMode('kanban');
+      setViewMode(isPhoneViewport() ? 'workspace' : 'kanban');
     }
   }, [activeFunnelId]);
 
   // Sempre que mudar o funil selecionado, redefinir para o modo Kanban
   useEffect(() => {
     if (selectedFunnelId && !initialLeadId) {
-      setViewMode('kanban');
+      setViewMode(isPhoneViewport() ? 'workspace' : 'kanban');
     }
   }, [selectedFunnelId]);
 
@@ -1015,7 +1020,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     setIsComoFunnelSettingsOpen(false);
     setComoFunnelId(undefined);
     setActiveLeadIdForWorkspace(null);
-    setViewMode('kanban');
+    setViewMode(isPhoneViewport() ? 'workspace' : 'kanban');
     if (onSelectFunnel) onSelectFunnel(id);
   };
 
@@ -2710,7 +2715,7 @@ return (
     )}
 
     {/* ── BARRA DE FERRAMENTAS SUPERIOR UNIFICADA (COLADA NO TOPO, SEM BORDAS BOLEADAS, COMPACTA) ── */}
-    <div style={{
+    <div className="f5-crm-toolbar" style={{
       display: 'flex',
       justifyContent: 'space-between',
       alignItems: 'center',

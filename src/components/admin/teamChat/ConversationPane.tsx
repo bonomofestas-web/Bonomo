@@ -204,10 +204,15 @@ export const ConversationPane: React.FC<Props> = ({
           const showAuthor = newDay || !prev || prev.senderId !== m.senderId || prev.kind === 'system'
             || new Date(m.createdAt).getTime() - new Date(prev.createdAt).getTime() > GROUP_WINDOW_MS;
           const showUnread = m.id === firstUnreadId;
+          // Ultima bolha do bloco (mesmo autor, sem quebra de dia/tempo): recebe o canto "de cauda"
+          const next = items[i + 1];
+          const isLastInGroup = !next || next.senderId !== m.senderId || next.kind === 'system'
+            || new Date(next.createdAt).toDateString() !== new Date(m.createdAt).toDateString()
+            || new Date(next.createdAt).getTime() - new Date(m.createdAt).getTime() > GROUP_WINDOW_MS;
           return (
             <React.Fragment key={m.id}>
               {newDay && (
-                <div style={{ display: 'flex', justifyContent: 'center', margin: '14px 0 6px' }}>
+                <div style={{ display: 'flex', justifyContent: 'center', margin: '14px 0 6px', position: 'sticky', top: 4, zIndex: 2 }}>
                   <span style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--adm-text-muted)', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', padding: '3px 10px', borderRadius: 999, textTransform: 'capitalize' }}>
                     {formatDayDivider(m.createdAt)}
                   </span>
@@ -227,6 +232,7 @@ export const ConversationPane: React.FC<Props> = ({
                 byId={byId}
                 replyTo={m.replyToId ? byMessageId.get(m.replyToId) || null : null}
                 showAuthor={showAuthor}
+                isLastInGroup={isLastInGroup}
                 onReply={msg => { setEditing(null); setReplyTo(msg); }}
                 onEdit={msg => { setReplyTo(null); setEditing(msg); }}
                 onDelete={msg => setConfirmDelete(msg)}

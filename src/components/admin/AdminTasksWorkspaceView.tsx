@@ -22,6 +22,9 @@ import { AdminCalendarWeekView } from './tasks/AdminCalendarWeekView';
 import { AdminCalendarMonthView } from './tasks/AdminCalendarMonthView';
 import { buildVenueAccentMap } from '../../utils/venueColors';
 import { openClientFromTask } from '../../utils/taskSector';
+import { useIsMobile } from '../../hooks/useIsMobile';
+import { toLocalDateStr } from '../../utils/dateUtils';
+import { TasksMobileView } from './tasks/TasksMobileView';
 import type { AdminTask, TaskDatabase, CommercialCommitmentType } from '../../types/admin';
 
 export type TaskWorkspaceContext = 'all' | 'followup' | 'visits_tastings' | 'appointments';
@@ -245,6 +248,9 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
   }, [loadDatabases]);
 
   const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
+  // Celular: data local (o todayStr acima usa UTC e vira o dia depois das 21h)
+  const isMobile = useIsMobile();
+  const mobileTodayStr = useMemo(() => toLocalDateStr(new Date()), []);
 
   // Context titles & labels (Dynamically adapts to Visits / Tastings subfilter)
   const entityLabel = useMemo(() => {
@@ -608,15 +614,63 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
     <div style={{
       display: 'flex',
       flexDirection: 'column',
-      height: '100%',
+      height: isMobile ? 'auto' : '100%',
       width: '100%',
       background: 'var(--adm-bg-app, #F8FAFC)',
       color: 'var(--adm-text-title, #0F172A)',
-      overflow: 'hidden',
+      overflow: isMobile ? 'visible' : 'hidden',
       position: 'relative',
       fontFamily: "'Inter', sans-serif",
       boxSizing: 'border-box',
     }}>
+      {isMobile ? (
+        <TasksMobileView
+          tasks={filteredTasks}
+          todayStr={mobileTodayStr}
+          title={workspaceContext === 'all' ? 'Tarefas' : entityLabel || 'Tarefas'}
+          searchTerm={searchTerm}
+          onSearch={setSearchTerm}
+          onOpenTask={handleOpenTask}
+          onToggleStatus={handleTableToggleStatus}
+          onPostpone={(task) => {
+            if (!canUserInteractWithTask(task)) { showPermissionWarning(); return; }
+            const base = task.dueDate && task.dueDate > mobileTodayStr ? task.dueDate : mobileTodayStr;
+            const d = new Date(`${base}T12:00:00`);
+            d.setDate(d.getDate() + 1);
+            updateTask(task.id, { dueDate: toLocalDateStr(d) });
+          }}
+          onNewTask={(dateStr) => {
+            if (dateStr) handleNewTaskForDate(dateStr);
+            else handleNewTask();
+          }}
+          activeFilterCount={[assigneeFilter, statusFilter, sectorFilter, venueFilter].filter(v => v !== 'all').length}
+          onResetFilters={resetFilters}
+          filters={[
+            {
+              key: 'assignee', label: 'Responsável', value: assigneeFilter, onChange: setAssigneeFilter,
+              options: [{ value: 'all', label: 'Todos' }, ...(collaborators || []).map(c => ({ value: c.id, label: c.name }))],
+            },
+            {
+              key: 'status', label: 'Situação', value: statusFilter, onChange: setStatusFilter,
+              options: [
+                { value: 'all', label: 'Todas' }, { value: 'pending', label: 'Pendentes' }, { value: 'overdue', label: 'Atrasadas' },
+                { value: 'completed', label: 'Concluídas' }, { value: 'rescheduled', label: 'Reagendadas' }, { value: 'cancelled', label: 'Canceladas' },
+              ],
+            },
+            ...(workspaceContext === 'all' ? [{
+              key: 'sector', label: 'Setor', value: sectorFilter, onChange: (v: string) => setSectorFilter(v as any),
+              options: [
+                { value: 'all', label: 'Todos' }, { value: 'comercial', label: 'Comercial' }, { value: 'pos_venda', label: 'Pós-venda' },
+                { value: 'gerencia', label: 'Gerência' }, { value: 'financeiro', label: 'Financeiro' },
+              ],
+            }] : []),
+            ...(allowedVenues.length > 1 ? [{
+              key: 'venue', label: 'Unidade', value: venueFilter, onChange: setVenueFilter,
+              options: [{ value: 'all', label: 'Todas' }, ...allowedVenues.map(v => ({ value: v.id, label: v.name }))],
+            }] : []),
+          ]}
+        />
+      ) : (<>
       {/* ── TOP MASTER BAR (Padrão Kommo / amoCRM em Light/Dark Mode) ── */}
       <div style={{
         display: 'flex',
@@ -1387,6 +1441,8 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
           />
         )}
       </div>
+
+      </>)}
 
       {/* ── PRÉ-TELA / SELETOR DE TIPO DE TAREFA (CENTRAL DE TAREFAS) ── */}
       {isTaskTypeSelectorOpen && (

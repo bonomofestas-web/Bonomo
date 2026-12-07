@@ -40,6 +40,8 @@ import { HomeNetworkSummary } from './home/HomeNetworkSummary';
 import { HomeCustomizeModal } from './home/HomeCustomizeModal';
 import { HomeAreaSummary, AREA_ICONS, type AreaSummaryItem } from './home/HomeAreaSummary';
 import { brl, isoDay as homeIsoDay, addDays as homeAddDays } from './home/HomeCard';
+import { HomeMobile } from './home/HomeMobile';
+import { useIsMobile } from '../../hooks/useIsMobile';
 
 /**
  * Nome do vinculado para exibir: os cadastros importados de contrato vêm com o título do contrato
@@ -775,6 +777,26 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
     setSelectedCalendarDate(toLocalDateStr(d));
   };
 
+  // Celular: lista "Hoje" sempre do dia atual (independe do dia escolhido na agenda do desktop)
+  const isMobile = useIsMobile();
+  const mobileTodayTasks = useMemo(
+    () => scopeTasks
+      .filter(t => t.status !== 'completed' && (isTaskOverdue(t) || t.dueDate === todayStr))
+      .sort((a, b) => String(a.dueDate || '').localeCompare(String(b.dueDate || '')) || String(a.dueTime || '99').localeCompare(String(b.dueTime || '99'))),
+    [scopeTasks, todayStr]
+  );
+  const mobileTodayParties = usePartiesInRange(isMobile ? homeVenueIds : [], todayStr, todayStr);
+  const mobileTodayAppointments = useMemo(() => {
+    if (!isMobile) return [];
+    const list: { id: string; time?: string; title?: string; debutanteName: string }[] = [];
+    for (const deb of scopedDebutantes) {
+      for (const app of (deb.appointments || [])) {
+        if (app.date === todayStr) list.push({ id: `${deb.id}_${app.id}`, time: app.time, title: app.title, debutanteName: deb.name });
+      }
+    }
+    return list;
+  }, [isMobile, scopedDebutantes, todayStr]);
+
   const handleOpenNewTask = () => {
     const newId = crypto.randomUUID();
     const newTask: AdminTask = {
@@ -883,8 +905,8 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
     <div style={{
       display: 'flex',
       flexDirection: 'column',
-      gap: '24px',
-      padding: '24px 32px 60px 32px',
+      gap: isMobile ? 0 : '24px',
+      padding: isMobile ? 0 : '24px 32px 60px 32px',
       width: '100%',
       boxSizing: 'border-box',
       animation: 'fadeIn 0.25s ease-out',
@@ -893,6 +915,23 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
       {/* Aviso fixo: envio e recebimento de mensagens pausados (chave remota whatsapp_messaging) */}
       <MessagingPausedBanner style={{ marginBottom: '-8px' }} />
 
+      {isMobile ? (
+        <HomeMobile
+          name={effectiveUser?.name || 'Colaborador'}
+          avatarUrl={effectiveUser?.avatarUrl}
+          formattedToday={formattedToday}
+          pendingCount={todayTasksCount}
+          completedCount={completedTodayCount}
+          areas={home.kind === 'geral' ? areaSummary : []}
+          stats={home.kind !== 'geral' ? homeStats : []}
+          tasks={mobileTodayTasks}
+          parties={homeAccess.parties ? mobileTodayParties : []}
+          appointments={mobileTodayAppointments}
+          onTaskClick={handleTaskClick}
+          onNewTask={handleOpenNewTask}
+          onNavigateTab={onNavigateTab}
+        />
+      ) : (<>
       {/* ── TOP HERO BANNER & GREETING (Soft & Clean Executive Layout) ── */}
       <div style={{
         display: 'flex',
@@ -2244,6 +2283,8 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
           )}
         </div>
       )}
+
+      </>)}
 
       {leadWorkspace && (
         <LeadWorkspaceModal

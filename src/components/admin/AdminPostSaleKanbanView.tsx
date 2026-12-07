@@ -286,6 +286,9 @@ const getClientMatchedColumnId = (
   return cols[0].id;
 };
 
+/** Celular (<= 768px): o funil abre na caixa de entrada em vez do Kanban. */
+const isPhoneViewport = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 768px)').matches;
+
 export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = ({
   initialFunnelId = null,
   initialClientId = null,
@@ -322,7 +325,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
   useEffect(() => {
     if (initialFunnelId !== undefined && initialFunnelId !== prevFunnelIdRef.current) {
       prevFunnelIdRef.current = initialFunnelId;
-      setViewMode('kanban');
+      setViewMode(isPhoneViewport() ? 'inbox' : 'kanban');
       if (initialFunnelId && funnels.length > 0) {
         const isPs = funnels.some(f =>
           f.id === initialFunnelId && (
@@ -344,7 +347,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
 
   const handleSelectFunnel = (id: string | null) => {
     setSelectedFunnelId(id);
-    setViewMode('kanban'); // Regra de Ouro: todo funil ao abrir reseta para Kanban
+    setViewMode(isPhoneViewport() ? 'inbox' : 'kanban'); // Regra de Ouro: todo funil ao abrir reseta para Kanban (no celular, caixa de entrada)
     if (id) {
       try { localStorage.setItem('f5_active_funnel_id', id); } catch {}
     }
@@ -352,7 +355,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
       onSelectFunnel(id);
     }
   };
-  const [viewMode, setViewMode] = useState<'kanban' | 'inbox' | 'list'>('kanban');
+  const [viewMode, setViewMode] = useState<'kanban' | 'inbox' | 'list'>(() => (isPhoneViewport() ? 'inbox' : 'kanban'));
   const [funnelViewMode, setFunnelViewMode] = useState<'cards' | 'list'>('list');
   const [search, setSearch] = useState('');
   const [funnelSearch, setFunnelSearch] = useState('');
@@ -1936,7 +1939,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
         onClose={() => setLinkLeadId(null)}
       />
       {/* ── 1. TOOLBAR COMPACTA PADRÃO COMERCIAL CRM ── */}
-      <div style={{
+      <div className="f5-crm-toolbar" style={{
         padding: '8px 16px',
         backgroundColor: 'var(--adm-bg-card)',
         borderBottom: '1px solid var(--adm-border)',

@@ -11,7 +11,7 @@ import {
   ShieldCheck, Star, X, AlertTriangle, Sliders, Headset, Settings,
   Gift, Calendar, CalendarCheck2, GripVertical, UserCheck, Zap,
   Contact as ContactIcon, FileCheck2, LogOut, MessageSquare, Wallet, ArrowDownCircle, TrendingUp, BarChart3,
-  CalendarDays, KanbanSquare, LayoutGrid, } from 'lucide-react';
+  CalendarDays, KanbanSquare, LayoutGrid, Search, } from 'lucide-react';
 import { useTeamChatUnreadTotal } from '../../services/teamChatStore';
 import { SafeAvatar } from './SafeAvatar';
 import { NotificationBell } from './notifications/NotificationBell';
@@ -184,6 +184,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
 
   // Seções recolhíveis (accordion) no menu aberto
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
+  // Celular: busca no menu (substitui o Ctrl K, que nao existe no mobile)
+  const [menuQuery, setMenuQuery] = useState('');
 
   const toggleSection = (sectionKey: string) => {
     setCollapsedSections(prev => ({
@@ -845,6 +847,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     const isSectionCollapsed = Boolean(collapsedSections[sectionKey]);
     return (
       <div
+        className="f5-nav-section"
         onClick={() => toggleSection(sectionKey)}
         title={isSectionCollapsed ? `Expandir ${title}` : `Recolher ${title}`}
         style={{
@@ -963,6 +966,10 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   };
 
   const renderNavButton = (item: { id: AdminTabType; label: string; icon: React.ReactNode }, isSubItem = false) => {
+    if (isMobileOverlay && menuQuery.trim()) {
+      const norm = (v: string) => v.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      if (!norm(item.label).includes(norm(menuQuery.trim()))) return null;
+    }
     const isActive = (item.id === 'crm' || item.id === 'post-sale-crm')
       ? activeTab === item.id && (!activeFunnelId || activeFunnelId === null)
       : activeTab === item.id;
@@ -1128,6 +1135,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
       <button
         key={item.id}
         type="button"
+        className={isSubItem ? 'f5-nav-item f5-nav-sub' : 'f5-nav-item'}
         onClick={() => handleTabClick(item.id, null)}
         style={{
           width: '100%',
@@ -1267,6 +1275,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
 
   return (
     <aside
+      className={isMobileOverlay ? 'f5-sidebar-mobile f5-no-sheet' : 'f5-no-sheet'}
       style={{
         width: sidebarWidth,
         minWidth: sidebarWidth,
@@ -1290,8 +1299,32 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         color: '#FFFFFF',
         // Sem transição de largura: animar largura recalcula a tela inteira a cada quadro (travava ao recolher)
       }}>
+      {isMobileOverlay && <style>{`
+        .f5-sidebar-mobile .f5-sidebar-top { padding: 8px 14px 4px !important; }
+        .f5-sidebar-mobile .f5-sidebar-top img[src="/f5_logo.png"] { height: 40px !important; width: auto !important; max-width: 70vw; }
+        .f5-sidebar-mobile .f5-sidebar-top button { min-height: 44px; }
+        .f5-sidebar-mobile .f5-sidebar-top button.f5-sidebar-close { width: 44px !important; min-width: 44px !important; height: 44px !important; border-radius: 50% !important; padding: 0 !important; aspect-ratio: 1 / 1; }
+        .f5-sidebar-mobile .f5-sidebar-top div:has(> svg.lucide-settings) { width: 44px !important; height: 44px !important; min-width: 44px; border-radius: 12px !important; }
+        .f5-sidebar-mobile .f5-sidebar-top svg.lucide-settings { width: 24px; height: 24px; }
+        .f5-sidebar-mobile .f5-sidebar-top [style*="min-height: 30px"] { min-height: 48px !important; }
+        .f5-sidebar-mobile .f5-sidebar-top [style*="font-size: 0.52rem"] { font-size: 0.72rem !important; }
+        .f5-sidebar-mobile .f5-sidebar-top [style*="font-size: 0.8"], .f5-sidebar-mobile .f5-sidebar-top [style*="font-size: 0.9"] { font-size: 1.05rem !important; }
+        .f5-sidebar-mobile .f5-preset-bar { padding: 0 14px 10px !important; }
+        .f5-sidebar-mobile .f5-preset-bar > button { min-height: 44px; gap: 8px !important; padding: 8px 12px !important; margin-left: 0 !important; font-size: 0.95rem !important; font-weight: 700 !important; border-radius: 12px !important; background: rgba(255,255,255,0.06) !important; color: #CBD5E1 !important; }
+        .f5-sidebar-mobile .f5-preset-bar > button svg { width: 18px; height: 18px; }
+        .f5-sidebar-mobile .f5-preset-bar [style*="z-index: 9999"] button { min-height: 48px; font-size: 1rem !important; }
+        .f5-sidebar-mobile .f5-nav-item { min-height: 52px; padding: 0 14px !important; gap: 14px !important; font-size: 1rem !important; font-weight: 600 !important; border-radius: 12px !important; }
+        .f5-sidebar-mobile .f5-nav-item > span:first-of-type svg { width: 22px; height: 22px; }
+        .f5-sidebar-mobile .f5-nav-item.f5-nav-sub { min-height: 46px; font-size: 0.94rem !important; padding-left: 26px !important; }
+        .f5-sidebar-mobile .f5-nav-item [style*="min-width: 18px"], .f5-sidebar-mobile .f5-nav-item [style*="minWidth"] { transform: scale(1.15); }
+        .f5-sidebar-mobile .f5-nav-section { font-size: 0.78rem !important; padding: 14px 10px 6px !important; letter-spacing: 0.08em !important; }
+        .f5-sidebar-mobile .f5-sidebar-footer { padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)) !important; }
+        .f5-sidebar-mobile .f5-sidebar-footer [style*="font-size: 0.80rem"] { font-size: 1rem !important; }
+        .f5-sidebar-mobile .f5-sidebar-footer [style*="font-size: 0.66rem"] { font-size: 0.82rem !important; }
+        .f5-sidebar-mobile .admin-sidebar-scroll { padding: 0 12px 16px !important; gap: 14px !important; }
+      `}</style>}
       {/* 🔒 Topo Fixo: Brand Header & Seletor de Unidades (Sempre Visível) */}
-      <div style={{
+      <div className="f5-sidebar-top" style={{
         flexShrink: 0,
         padding: isMobileOverlay
           ? '20px 14px 6px 14px'
@@ -1529,20 +1562,23 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               <button
                 type="button"
                 onClick={onCloseMobile}
+                className="f5-sidebar-close"
                 style={{
                   background: 'rgba(255, 255, 255, 0.08)',
                   border: '1px solid rgba(255, 255, 255, 0.15)',
                   color: '#FFFFFF',
                   borderRadius: '50%',
-                  width: '32px',
-                  height: '32px',
+                  width: '44px',
+                  height: '44px',
+                  padding: 0,
+                  flexShrink: 0,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   cursor: 'pointer',
                 }}
               >
-                <X size={18} />
+                <X size={22} />
               </button>
             )}
           </>
@@ -1929,8 +1965,29 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
       </div>
 
       <style>{'.f5-menu-sec:empty{display:none!important}'}</style>
-      {/* Visualização do menu (presets): abaixo das unidades, só para quem tem 2+ setores */}
-      {!isCollapsed && menuPreset.canChoose && <MenuPresetBar preset={menuPreset} />}
+      {/* Visualização do menu (presets): abaixo das unidades (no celular, abaixo da busca) */}
+      {!isCollapsed && !isMobileOverlay && menuPreset.canChoose && <MenuPresetBar preset={menuPreset} />}
+
+      {isMobileOverlay && (
+        <div style={{ padding: '6px 14px 10px', flexShrink: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, height: 44, padding: '0 12px', borderRadius: 12, background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.10)' }}>
+            <Search size={18} color="#8096A8" />
+            <input
+              value={menuQuery}
+              onChange={(e) => setMenuQuery(e.target.value)}
+              placeholder="Buscar no menu"
+              style={{ flex: 1, minWidth: 0, border: 'none', outline: 'none', background: 'transparent', color: '#FFFFFF', fontSize: 16 }}
+            />
+            {menuQuery && (
+              <button type="button" onClick={() => setMenuQuery('')} aria-label="Limpar busca" style={{ width: 32, height: 32, border: 'none', background: 'transparent', color: '#8096A8', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <X size={18} />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {isMobileOverlay && !isCollapsed && menuPreset.canChoose && <MenuPresetBar preset={menuPreset} />}
 
       {/* 📜 Miolo com Rolagem Suave entre o Topo e o Rodapé */}
       <div
@@ -2366,7 +2423,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
 
       {/* 🔒 Rodapé Executivo do Usuário (Foto, Nome, Cargo, Logoff e Atalho de Perfil) */}
       {currentUser && (
-        <div style={{
+        <div className="f5-sidebar-footer" style={{
           padding: isCollapsed ? '10px 4px' : '10px 12px',
           borderTop: '1px solid rgba(255, 255, 255, 0.08)',
           backgroundColor: 'rgb(10, 8, 14)',

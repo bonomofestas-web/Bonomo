@@ -781,3 +781,174 @@ body.admin-theme-light th {
     margin-bottom: env(safe-area-inset-bottom, 0px);
   }
 }
+
+/* ── Kit mobile (MobileSheet, MobileScreen, linhas tocaveis) ── */
+@keyframes f5SheetUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+@keyframes f5ScreenIn { from { transform: translateX(24px); opacity: 0.6; } to { transform: translateX(0); opacity: 1; } }
+@keyframes f5FadeBg { from { opacity: 0; } to { opacity: 1; } }
+.f5-sheet-backdrop { animation: f5FadeBg 0.18s ease-out; }
+.f5-sheet-up { animation: f5SheetUp 0.26s cubic-bezier(0.22, 1, 0.36, 1); }
+.f5-screen-in { animation: f5ScreenIn 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
+.f5-tap { -webkit-tap-highlight-color: transparent; transition: background-color 0.12s ease; }
+.f5-tap:active { background-color: var(--adm-bg-input); }
+/* Conteudo de popovers (Select, DateField, menus) quando abre como folha no celular: itens com alvo de toque */
+.f5-sheet-body [role="option"], .f5-sheet-body [role="menuitem"] { min-height: 48px; font-size: 1rem !important; display: flex; align-items: center; }
+.f5-sheet-body > div { max-height: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .f5-sheet-up, .f5-screen-in, .f5-sheet-backdrop { animation: none; }
+}
+
+/* ── Celular: todo modal do portal (overlay fixo em tela cheia, centralizado) vira folha inferior ──
+   Os modais montam o proprio overlay inline com "position: fixed; inset: 0". No celular o overlay alinha o
+   conteudo embaixo, sem margem, e a caixa ganha cantos de folha, largura total e area segura inferior.
+   Modais grandes (tarefa, lead, contrato...) recebem a classe .f5-modal-fullscreen ou regras proprias abaixo. */
+@media (max-width: 768px) {
+  .admin-portal [style*="position: fixed"][style*="inset: 0"][style*="align-items: center"]:not(.f5-sheet-backdrop):not(.f5-no-sheet):not(.smart-note-backdrop):has(> *) {
+    align-items: flex-end !important;
+    justify-content: center !important;
+    padding: 0 !important;
+  }
+  .admin-portal [style*="position: fixed"][style*="inset: 0"][style*="align-items: center"]:not(.f5-sheet-backdrop):not(.f5-no-sheet):not(.smart-note-backdrop) > :only-child:not(.f5-modal-fullscreen):not(.smart-note-container) {
+    width: 100% !important;
+    max-width: 100vw !important;
+    max-height: 92dvh !important;
+    margin: 0 !important;
+    border-radius: 20px 20px 0 0 !important;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    animation: f5SheetUp 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  /* Tela cheia: detalhe da tarefa e demais modais marcados */
+  .smart-note-backdrop { padding: 0 !important; align-items: stretch !important; }
+  .smart-note-container, .admin-portal .f5-modal-fullscreen {
+    max-width: 100vw !important;
+    width: 100% !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    border-radius: 0 !important;
+    border: none !important;
+    margin: 0 !important;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    box-sizing: border-box;
+  }
+  /* Propriedades da tarefa: rotulo em cima, valor embaixo */
+  .smart-note-container [style*="grid-template-columns: 170px 1fr"] {
+    grid-template-columns: 1fr !important;
+    gap: 4px;
+    padding: 6px 0;
+  }
+}
+
+/* Celular: barra do funil some quando uma conversa (ou folha) ocupa a tela; seus controles ficam tocaveis */
+@media (max-width: 768px) {
+  body[data-f5-fullscreen="1"] .f5-crm-toolbar { display: none !important; }
+  .f5-crm-toolbar { padding: 8px 12px !important; gap: 8px !important; }
+  .f5-crm-toolbar button { min-height: 40px; }
+  .f5-crm-toolbar input { font-size: 16px !important; min-height: 40px; }
+}
+
+/* ── Celular: regras gerais para as telas do conteudo (todas as rotas do portal) ──
+   Grades de 3+ colunas viram 2 (cartoes de numeros) ou 1 (formularios/cartoes largos); paddings largos encolhem;
+   linhas de filtros quebram; titulos e botoes ficam tocaveis. Calendarios (7 colunas) ficam de fora. */
+@media (max-width: 768px) {
+  .f5-content-area [style*="grid-template-columns: repeat(3"],
+  .f5-content-area [style*="grid-template-columns: repeat(4"],
+  .f5-content-area [style*="grid-template-columns: repeat(5"],
+  .f5-content-area [style*="grid-template-columns: repeat(6"] { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .f5-content-area [style*="grid-template-columns: repeat(auto-fit"],
+  .f5-content-area [style*="grid-template-columns: repeat(auto-fill"] { grid-template-columns: 1fr !important; }
+  .f5-content-area [style*="grid-template-columns: 1fr 1fr 1fr"],
+  .f5-content-area [style*="grid-template-columns: 2fr 1fr"],
+  .f5-content-area [style*="grid-template-columns: 1fr 2fr"],
+  .f5-content-area [style*="grid-template-columns: 3fr"],
+  .f5-content-area [style*="grid-template-columns: minmax(0, 1fr) 3"],
+  .f5-content-area [style*="grid-template-columns: minmax(0, 1fr) 4"] { grid-template-columns: 1fr !important; }
+  .f5-content-area [style*="padding: 24px"],
+  .f5-content-area [style*="padding: 28px"],
+  .f5-content-area [style*="padding: 32px"],
+  .f5-content-area [style*="padding: 40px"] { padding-left: 16px !important; padding-right: 16px !important; }
+  .f5-content-area [style*="padding: 20px 24px"],
+  .f5-content-area [style*="padding: 16px 24px"],
+  .f5-content-area [style*="padding: 12px 24px"] { padding-left: 16px !important; padding-right: 16px !important; }
+  /* Tabelas largas rolam na horizontal com rolagem suave */
+  .f5-content-area table { -webkit-overflow-scrolling: touch; }
+  .f5-content-area th, .f5-content-area td { white-space: nowrap; }
+  /* Campos e botoes de formulario tocaveis */
+  .f5-content-area input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  .f5-content-area select { min-height: 40px; }
+  .admin-portal button[style*="height: 28px"], .admin-portal button[style*="height: 26px"] { min-height: 36px; min-width: 36px; }
+}
+
+/* Compositor de Tarefas no formato do WhatsApp: seletores de tipo e data como botoes redondos dentro da pilula */
+.f5-task-chip-filled { color: var(--adm-accent, #0284C7) !important; background: var(--adm-accent-bg, rgba(2,132,199,0.14)) !important; }
+.f5-task-chip { height: 44px; min-width: 44px; padding: 0 !important; border-radius: 22px !important; justify-content: center; border: none !important; }
+.f5-task-chip:not(.f5-task-chip-filled) { background: transparent !important; color: var(--adm-text-muted) !important; }
+
+/* Nova conversa (Equipe): busca e unidade empilhadas, linhas e campos do tamanho do dedo */
+@media (max-width: 768px) {
+  .f5-newconv { padding: 16px !important; border-radius: 20px 20px 0 0 !important; max-height: 88dvh !important; }
+  .f5-people-filters { flex-direction: column; }
+  .f5-people-filters > div { min-height: 46px; border-radius: 12px !important; }
+  .f5-people-filters input { font-size: 16px !important; }
+  .f5-people-filters button, .f5-people-filters [role="combobox"] { width: 100% !important; min-height: 46px; }
+  .f5-people-filters > button, .f5-people-filters > div:last-child { width: 100% !important; }
+  .f5-newconv-row { min-height: 60px; padding: 8px 10px !important; gap: 12px !important; }
+  .f5-newconv-seg { min-height: 40px; font-size: 0.9rem !important; }
+  .f5-newconv-row [style*="font-size: 0.82rem"], .f5-newconv-row [style*="font-size: 0.86rem"] { font-size: 1rem !important; }
+  .f5-newconv-row [style*="font-size: 0.7rem"], .f5-newconv-row [style*="font-size: 0.72rem"] { font-size: 0.82rem !important; }
+}
+
+/* ── Ficha (lead e cliente) no celular: tudo cerca de 20% maior (zoom) e alvos de toque de 44px ──
+   As fichas usam estilos inline pequenos (10 a 13px, inclusive em px). O zoom escala texto, icones e espacamentos juntos. */
+@media (max-width: 768px) {
+  .f5-inspector { zoom: 1.08; }
+  .f5-inspector input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), .f5-inspector select, .f5-inspector textarea {
+    font-size: 15px !important; min-height: 40px; padding-top: 6px; padding-bottom: 6px; border-radius: 10px !important;
+  }
+  .f5-inspector textarea { min-height: 72px; }
+  .f5-inspector button { min-height: 38px; min-width: 38px; }
+  .f5-inspector [role="combobox"], .f5-inspector [role="button"] { min-height: 38px; }
+  .f5-inspector input[type="checkbox"], .f5-inspector input[type="radio"] { width: 20px !important; height: 20px !important; }
+}
+
+/* Celular: modais grandes (caixa com largura maxima de 700px ou mais, ou de 90% e 100%) abrem em tela cheia, nao como folha */
+@media (max-width: 768px) {
+  .admin-portal [style*="position: fixed"][style*="inset: 0"][style*="align-items: center"]:not(.f5-sheet-backdrop):not(.f5-no-sheet) > :only-child[style*="max-width: 7"],
+  .admin-portal [style*="position: fixed"][style*="inset: 0"][style*="align-items: center"]:not(.f5-sheet-backdrop):not(.f5-no-sheet) > :only-child[style*="max-width: 8"],
+  .admin-portal [style*="position: fixed"][style*="inset: 0"][style*="align-items: center"]:not(.f5-sheet-backdrop):not(.f5-no-sheet) > :only-child[style*="max-width: 9"],
+  .admin-portal [style*="position: fixed"][style*="inset: 0"][style*="align-items: center"]:not(.f5-sheet-backdrop):not(.f5-no-sheet) > :only-child[style*="max-width: 10"],
+  .admin-portal [style*="position: fixed"][style*="inset: 0"][style*="align-items: center"]:not(.f5-sheet-backdrop):not(.f5-no-sheet) > :only-child[style*="max-width: 11"],
+  .admin-portal [style*="position: fixed"][style*="inset: 0"][style*="align-items: center"]:not(.f5-sheet-backdrop):not(.f5-no-sheet) > :only-child[style*="max-width: 12"] {
+    width: 100% !important;
+    max-width: 100vw !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    border-radius: 0 !important;
+    border: none !important;
+    margin: 0 !important;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    box-sizing: border-box;
+    animation: f5ScreenIn 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
+@keyframes f5AgentPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.62; } }
+
+@keyframes f5PopIn { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: scale(1); } }
+
+/* Celular: segurar a mensagem abre o menu proprio; sem o menu nativo de copiar/selecionar do iOS */
+@media (max-width: 768px) {
+  [id^="msg-"] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+}
+
+/* Ficha: todas as tags (unidade, origem, contrato, etiquetas, + Tag) com a mesma altura, fonte e cantos */
+.f5-ficha-tag { height: 26px; box-sizing: border-box; padding: 0 10px !important; border-radius: 8px !important; font-size: 0.7rem !important; font-weight: 800 !important; display: inline-flex !important; align-items: center; gap: 5px !important; line-height: 1; white-space: nowrap; }
+.f5-ficha-tag svg { flex-shrink: 0; }
+@media (max-width: 768px) { .f5-ficha-tag { height: 28px; font-size: 0.72rem !important; } }
+
+/* Pop-up centralizado (ordenar e filtrar conversas no celular) */
+@keyframes f5PopupIn { from { opacity: 0; transform: translate(-50%, -48%) scale(0.96); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+.f5-popup-in { animation: f5PopupIn 0.18s ease-out; }

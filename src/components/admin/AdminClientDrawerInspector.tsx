@@ -924,7 +924,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
   };
 
   return (
-    <div style={{
+    <div className="f5-inspector" style={{
       width: '100%',
       height: '100%',
       display: 'flex',

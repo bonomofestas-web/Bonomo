@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useIsMobile } from '../../hooks/useIsMobile';
 import { ArrowBigUp, ChevronDown, CornerDownLeft, Delete, Keyboard } from 'lucide-react';
 import { ACCENT_ALTS, EMPTY_SUGGESTIONS, getSuggestions, learnWord, noteTypedWord } from '../../utils/mobileKeyboardEngine';
 import type { KeyboardSuggestions } from '../../utils/mobileKeyboardEngine';
@@ -24,9 +26,14 @@ const SYMBOL_ROWS = [
 
 const WORD_END = /[\s.,;:!?)\]}"”]/;
 
-/** Texto antes do cursor dentro do editor (vazio se o cursor esta fora dele). */
+type TextField = HTMLTextAreaElement | HTMLInputElement;
+const isTextField = (el: HTMLElement | null): el is TextField =>
+  Boolean(el && (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT'));
+
+/** Texto antes do cursor dentro do editor (vazio se o cursor esta fora dele). Aceita contentEditable e textarea/input. */
 const textBeforeCaret = (editor: HTMLElement | null): string => {
   if (!editor) return '';
+  if (isTextField(editor)) return editor.value.slice(0, editor.selectionStart ?? editor.value.length);
   const sel = window.getSelection();
   if (!sel || sel.rangeCount === 0 || !editor.contains(sel.anchorNode)) return '';
   const r = sel.getRangeAt(0).cloneRange();
@@ -35,6 +42,7 @@ const textBeforeCaret = (editor: HTMLElement | null): string => {
 };
 
 const hasSelection = (editor: HTMLElement | null): boolean => {
+  if (isTextField(editor)) return (editor.selectionStart ?? 0) !== (editor.selectionEnd ?? 0);
   const sel = window.getSelection();
   return Boolean(sel && editor && editor.contains(sel.anchorNode) && !sel.isCollapsed);
 };
@@ -43,6 +51,13 @@ const insertText = (text: string) => { document.execCommand('insertText', false,
 const deleteBack = () => { document.execCommand('delete'); };
 
 const replaceBefore = (len: number, replacement: string) => {
+  const active = document.activeElement as HTMLElement | null;
+  if (isTextField(active)) {
+    const end = active.selectionStart ?? active.value.length;
+    active.setSelectionRange(Math.max(0, end - len), end);
+    insertText(replacement);
+    return;
+  }
   const sel = window.getSelection() as (Selection & { modify?: (a: string, b: string, c: string) => void }) | null;
   if (!sel || typeof sel.modify !== 'function') {
     for (let i = 0; i < len; i++) deleteBack();
@@ -198,7 +213,8 @@ export const MobileKeyboard: React.FC<MobileKeyboardProps> = ({ editorRef, isDar
   const doReturn = () => {
     commitWord();
     lastCorrection.current = null;
-    if (!document.execCommand('insertLineBreak')) document.execCommand('insertParagraph');
+    if (isTextField(editorRef.current)) insertText('\n');
+    else if (!document.execCommand('insertLineBreak')) document.execCommand('insertParagraph');
     setShiftMode('once');
     refresh();
   };
@@ -462,4 +478,36 @@ export const MobileKeyboard: React.FC<MobileKeyboardProps> = ({ editorRef, isDar
       })}
     </div>
   );
+};
+
+
+/**
+ * Liga o teclado proprio a um campo de texto (input/textarea) no celular.
+ * Devolve as props para espalhar no campo e o elemento do teclado (renderizar em qualquer lugar do componente).
+ */
+export const useMobileKeyboardField = (ref: React.RefObject<HTMLElement | null>, isDarkMode: boolean) => {
+  const isMobile = useIsMobile();
+  const [open, setOpen] = useState(false);
+  let enabled = true;
+  try { enabled = localStorage.getItem('f5_custom_keyboard') !== '0'; } catch { /* ignora */ }
+  const active = isMobile && enabled;
+  const fieldProps = active
+    ? { inputMode: 'none' as const, onFocus: () => setOpen(true), onBlur: () => setOpen(false) }
+    : {};
+  const keyboard = active && open
+    ? createPortal(
+      <MobileKeyboard
+        editorRef={ref}
+        isDarkMode={isDarkMode}
+        onHide={() => { setOpen(false); (ref.current as HTMLElement | null)?.blur(); }}
+        onUseNative={() => {
+          try { localStorage.setItem('f5_custom_keyboard', '0'); } catch { /* ignora */ }
+          setOpen(false);
+          requestAnimationFrame(() => (ref.current as HTMLElement | null)?.focus());
+        }}
+      />,
+      document.body,
+    )
+    : null;
+  return { fieldProps, keyboard };
 };
