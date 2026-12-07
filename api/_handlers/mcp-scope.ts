@@ -192,6 +192,15 @@ async function ownershipOf(ctx: AgentCtx, leadIds: string[]) {
 const stageName = (ctx: AgentCtx, lead: { funnel_id?: string | null }, id?: string | null) =>
   ctx.funnels.find(f => f.id === lead.funnel_id)?.stages.find(s => s.id === id)?.name || id || '';
 
+/** Etapa por id ou pelo nome (sem diferenciar maiúsculas/acentos), em qualquer funil do agente. */
+const fold = (v: unknown) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+function stageIdsFor(ctx: AgentCtx, ref: string): string[] {
+  const k = fold(ref);
+  const ids = new Set<string>([String(ref)]);
+  for (const f of ctx.funnels) for (const st of f.stages || []) if (fold(st.id) === k || fold(st.name) === k) ids.add(st.id);
+  return Array.from(ids);
+}
+
 /** Data de entrada: "AAAA-MM-DD" = dia inteiro no horário de Brasília; data/hora ISO vale como está. */
 const BR_OFFSET = '-03:00';
 function entryBound(v: unknown, end: boolean): string | null {
@@ -219,11 +228,11 @@ function applyEntry<Q extends { gte: (c: string, v: string) => Q; lt: (c: string
 }
 
 export async function listLeads(ctx: AgentCtx, p: EntryFilter & { stageId?: string; search?: string; unreadOnly?: boolean; includeArchived?: boolean; orderBy?: string; attendance?: string; limit?: number; offset?: number }) {
-  const limit = Math.min(Math.max(Number(p.limit) || 25, 1), 100);
+  const limit = Math.min(Math.max(Number(p.limit) || 25, 1), 200);
   const offset = Math.max(Number(p.offset) || 0, 0);
-  let q = db().from('leads').select(`${LEAD_LIST_COLS}, created_at, source_name, funnel_id`).eq('master_id', ctx.masterId).in('funnel_id', funnelIdsOf(ctx));
+  let q = db().from('leads').select(`${LEAD_LIST_COLS}, created_at, source_name, event_type, estimated_guests, desired_period, interest_service, sdr_name, funnel_id`).eq('master_id', ctx.masterId).in('funnel_id', funnelIdsOf(ctx));
   if (!p.includeArchived) q = q.or('is_archived.is.null,is_archived.eq.false');
-  if (p.stageId) q = q.eq('stage', p.stageId);
+  if (p.stageId) q = q.in('stage', stageIdsFor(ctx, p.stageId));
   q = applyEntry(q, p);
   // Só os leads deste agente em um atendimento: "em_espera" (equipe atende, você acompanha) ou "voce" (você atende)
   if (p.attendance === 'em_espera' || p.attendance === 'voce') {
@@ -234,7 +243,7 @@ export async function listLeads(ctx: AgentCtx, p: EntryFilter & { stageId?: stri
     if (ids.length === 0) return [];
     q = q.in('id', ids);
   }
- q = q.gt('unread_count', 0);
+  if (p.unreadOnly) q = q.gt('unread_count', 0);
   if (p.search) {
     const s = String(p.search).replace(/[%,()]/g, ' ').trim().slice(0, 60);
     if (s) q = q.or(`name.ilike.%${s}%,phone.ilike.%${s.replace(/\D/g, '') || s}%,code.ilike.%${s}%`);
@@ -253,13 +262,13 @@ export async function listLeads(ctx: AgentCtx, p: EntryFilter & { stageId?: stri
 }
 
 /** Quantos leads entraram no funil do agente num período (padrão: hoje, horário de Brasília), por etapa e por origem. */
-export async function countLeads(ctx: AgentCtx, p: EntryFilter & { stageId?: string; includeArchived?: boolean }) {
+export async function countLeads(ctx: AgentCtx, p: EntryFilter & { stageId?: string; includeArchived?: boolean; includeLeads?: boolean }) {
   const range = { createdFrom: p.createdFrom || todayBr(), createdTo: p.createdTo || p.createdFrom || todayBr() };
   const rows: any[] = [];
   for (let from = 0; from < 20_000; from += 1000) {
-    let q = db().from('leads').select('stage, source_name, funnel_id').eq('master_id', ctx.masterId).in('funnel_id', funnelIdsOf(ctx));
+    let q = db().from('leads').select('id, code, name, phone, stage, temperature, created_at, source_name, funnel_id').eq('master_id', ctx.masterId).in('funnel_id', funnelIdsOf(ctx));
     if (!p.includeArchived) q = q.or('is_archived.is.null,is_archived.eq.false');
-    if (p.stageId) q = q.eq('stage', p.stageId);
+    if (p.stageId) q = q.in('stage', stageIdsFor(ctx, p.stageId));
     q = applyEntry(q, range);
     const { data, error } = await q.order('created_at', { ascending: true }).range(from, from + 999);
     if (error) throw new AgentError('Falha ao contar leads.');
@@ -277,6 +286,8 @@ export async function countLeads(ctx: AgentCtx, p: EntryFilter & { stageId?: str
     by_stage: tally(l => stageName(ctx, l, l.stage) || 'Sem etapa'),
     by_source: tally(l => l.source_name || 'Sem origem'),
     by_funnel: tally(l => ctx.funnels.find(f => f.id === l.funnel_id)?.name || 'Funil'),
+    // lista para relatório lead a lead (abra cada um com get_lead / get_conversation pelo code)
+    ...(p.includeLeads ? { leads: rows.slice(0, 500).map(l => ({ id: l.id, code: l.code, name: l.name, phone: l.phone, stage_name: stageName(ctx, l, l.stage), temperature: l.temperature, created_at: l.created_at, source_name: l.source_name || null })) } : {}),
   };
 }
 

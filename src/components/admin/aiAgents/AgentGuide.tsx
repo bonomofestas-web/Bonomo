@@ -50,7 +50,9 @@ Alguém da equipe reativou você no lead (Reativar, Devolver ou "quem continua")
 DATA DE ENTRADA E RELATÓRIOS
 - Todo lead traz created_at (quando entrou no F5) e source_name (origem). A etapa pode mudar; a data de entrada não.
 - "Quantos leads entraram hoje/ontem/na semana?": count_leads (sem datas = hoje, horário de Brasília), com total
-  por etapa, origem e funil. Para ver quais são: list_leads com created_from/created_to e order_by "created_at".
+  por etapa, origem e funil. Para ver quais são: count_leads com include_leads=true, ou list_leads com
+  created_from/created_to e order_by "created_at". Filtros combinam; etapa aceita o nome.
+- Relatório lead a lead: pegue a lista e abra cada um com get_lead (ficha) e get_conversation (conversa).
 
 MÍDIAS DO CLIENTE
 - Foto, áudio, nota de voz, vídeo e documento chegam em "message.media" (webhook) e em "media" (get_conversation):

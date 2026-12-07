@@ -57,7 +57,7 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'list_leads',
-    description: 'Lista os leads do seu funil. Cada lead traz created_at (data de entrada no F5) e source_name (origem). Filtros opcionais: etapa, busca (nome, telefone, código), não lidos e período de entrada (created_from/created_to em AAAA-MM-DD, horário de Brasília, dia inteiro). order_by: "last_message" (padrão, conversa mais recente primeiro) ou "created_at" (entrada mais recente primeiro). Para só contar, use count_leads.',
+    description: 'Lista os leads do seu funil. Cada lead traz created_at (data de entrada no F5) e source_name (origem). Filtros opcionais (combináveis): etapa (stage_id aceita o id ou o NOME da etapa), busca (nome, telefone, código), não lidos e período de entrada (created_from/created_to em AAAA-MM-DD, horário de Brasília, dia inteiro). order_by: "last_message" (padrão, conversa mais recente primeiro) ou "created_at" (entrada mais recente primeiro). Para só contar, use count_leads.',
     scope: 'leads:read',
     inputSchema: obj({
       stage_id: { type: 'string' }, search: { type: 'string' }, unread_only: { type: 'boolean' },
@@ -65,20 +65,21 @@ const TOOLS: ToolDef[] = [
       created_to: { type: 'string', description: 'Entrou até (AAAA-MM-DD inclui o dia todo).' },
       order_by: { type: 'string', enum: ['last_message', 'created_at'] },
       attendance: { type: 'string', enum: ['em_espera', 'voce'], description: 'em_espera = leads em que a equipe atende e você acompanha (para sua rotina de verificação); voce = leads que você atende.' },
-      include_archived: { type: 'boolean' }, limit: { type: 'integer', minimum: 1, maximum: 100 }, offset: { type: 'integer', minimum: 0 },
+      include_archived: { type: 'boolean' }, limit: { type: 'integer', minimum: 1, maximum: 200 }, offset: { type: 'integer', minimum: 0, description: 'Paginação: some o limit para buscar a próxima página.' },
     }),
     run: (ctx, a) => listLeads(ctx, { stageId: a.stage_id, search: a.search, unreadOnly: a.unread_only, createdFrom: a.created_from, createdTo: a.created_to, orderBy: a.order_by, attendance: a.attendance, includeArchived: a.include_archived, limit: a.limit, offset: a.offset }),
   },
   {
     name: 'count_leads',
-    description: 'Conta quantos leads ENTRARAM no seu funil num período, pela data de entrada (created_at), mesmo que já tenham mudado de etapa. Sem datas = hoje (horário de Brasília). Devolve total e divisão por etapa atual, origem e funil. Ex.: "quantos leads entraram hoje?" → count_leads sem argumentos.',
+    description: 'Conta quantos leads ENTRARAM no seu funil num período, pela data de entrada (created_at), mesmo que já tenham mudado de etapa. Sem datas = hoje (horário de Brasília). Devolve total e divisão por etapa atual, origem e funil. Com include_leads=true traz também a lista (code, nome, telefone, etapa, temperatura, entrada, origem) para relatório lead a lead: depois abra cada um com get_lead e get_conversation. Ex.: "quantos leads entraram hoje?" → count_leads sem argumentos.',
     scope: 'leads:read',
     inputSchema: obj({
       created_from: { type: 'string', description: 'AAAA-MM-DD (padrão: hoje).' },
       created_to: { type: 'string', description: 'AAAA-MM-DD, inclusivo (padrão: igual a created_from).' },
-      stage_id: { type: 'string' }, include_archived: { type: 'boolean' },
+      stage_id: { type: 'string', description: 'Id ou nome da etapa.' }, include_archived: { type: 'boolean' },
+      include_leads: { type: 'boolean', description: 'true = devolve também a lista dos leads contados (até 500).' },
     }),
-    run: (ctx, a) => countLeads(ctx, { createdFrom: a.created_from, createdTo: a.created_to, stageId: a.stage_id, includeArchived: a.include_archived }),
+    run: (ctx, a) => countLeads(ctx, { createdFrom: a.created_from, createdTo: a.created_to, stageId: a.stage_id, includeArchived: a.include_archived, includeLeads: a.include_leads }),
   },
   {
     name: 'get_lead',

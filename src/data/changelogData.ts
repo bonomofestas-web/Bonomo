@@ -29,6 +29,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-07-v3-28-1',
+    version: 'v3.28.1',
+    date: '7 de Dezembro de 2026',
+    title: 'Relatórios do agente de IA',
+    type: 'fix',
+    badge: 'Correção',
+    summary: 'O agente volta a listar todos os leads do funil e consegue montar relatórios lead a lead.',
+    features: [
+      { name: 'Lista de leads do agente', description: 'A lista voltou a trazer todos os leads, não só os com mensagem não lida. Filtros por data de entrada, etapa (pelo nome) e busca podem ser combinados.', status: 'improved', kind: 'fix', area: 'Agentes de IA' },
+      { name: 'Relatório lead a lead', description: 'A contagem de leads por período traz também a lista dos leads, para o agente abrir cada ficha e conversa.', status: 'new', kind: 'new', area: 'Agentes de IA' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-07-v3-28-0',
     version: 'v3.28.0',
     date: '7 de Dezembro de 2026',
