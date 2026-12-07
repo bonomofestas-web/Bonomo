@@ -99,7 +99,7 @@ export async function refreshAgentStore() {
   await start();
 }
 
-async function rpc(fn: 'f5_agent_take' | 'f5_agent_release' | 'f5_agent_standby', args: Record<string, unknown>) {
+async function rpc(fn: 'f5_agent_take' | 'f5_agent_stop' | 'f5_agent_release' | 'f5_agent_standby', args: Record<string, unknown>) {
   const { data, error } = await supabase.rpc(fn, args);
   if (error) throw new Error(error.message);
   const row = (Array.isArray(data) ? data[0] : data) as AgentLeadState | null;
@@ -120,7 +120,10 @@ async function announceReactivation(leadId: string) {
     });
   } catch { /* o agente ainda recebe a próxima mensagem do cliente normalmente */ }
 }
-export const stopAgent = (leadId: string) => rpc('f5_agent_take', { p_lead: leadId });
+/** Assumir: a pessoa conduz e o agente fica em espera (acompanha e assume se a equipe não recuperar o cliente). */
+export const assumeAgent = (leadId: string) => rpc('f5_agent_take', { p_lead: leadId });
+/** Desativar: tira o agente do lead de vez. */
+export const stopAgent = (leadId: string) => rpc('f5_agent_stop', { p_lead: leadId });
 /** Em espera (Master/Gerência): o agente fica vinculado e acompanha, sem webhook nem fila. */
 export const standbyAgent = (leadId: string, agentId?: string) => rpc('f5_agent_standby', { p_lead: leadId, p_agent: agentId || null });
 export const reactivateAgent = (leadId: string, agentId?: string) => rpc('f5_agent_release', { p_lead: leadId, p_agent: agentId || null });

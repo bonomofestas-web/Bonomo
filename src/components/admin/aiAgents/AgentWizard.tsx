@@ -340,9 +340,9 @@ export const AgentWizard: React.FC<{ onClose: () => void; onDone: () => Promise<
               <div style={{ ...box, fontSize: '0.76rem', color: 'var(--adm-text-title)', display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <strong>Regras que valem para todo agente</strong>
                 <span>Atende uma pessoa por vez; os outros clientes esperam na fila dele.</span>
-                <span>Se alguém da equipe responder ou trabalhar no cliente, o agente para. Só volta quando clicarem em "Reativar agente".</span>
+                <span>Se alguém da equipe responder ou trabalhar no cliente, o agente fica em espera e assume se a equipe demorar. Só sai do cliente quando clicarem em "Desativar agente".</span>
                 <span>Quando não consegue resolver, cria uma tarefa para a equipe, sem dizer ao cliente que vai chamar alguém.</span>
-                <span>Se não responder em 2 minutos, o cliente passa para a equipe.</span>
+                <span>Se demorar a responder, o próximo cliente da fila é atendido e este continua com o agente.</span>
               </div>
             </>
           )}

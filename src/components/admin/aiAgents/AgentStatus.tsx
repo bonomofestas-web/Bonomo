@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { Select } from '../../ui';
 import { useAdminState } from '../../../context/AdminStateContext';
 import { isUserManager } from '../../../utils/accessPermissions';
-import { queuePosition, reactivateAgent, standbyAgent, stopAgent, useAgentSnapshot, type AgentInfo, type AgentLeadState } from './agentStore';
+import { assumeAgent, queuePosition, reactivateAgent, standbyAgent, stopAgent, useAgentSnapshot, type AgentInfo, type AgentLeadState } from './agentStore';
 
 /** Cor própria do bot, usada em card, chat e ficha. */
 export const BOT_COLOR = '#8B5CF6';
@@ -57,9 +57,9 @@ function useAgentAction() {
     setBusy(true);
     try { await fn(); toast.success(ok); } catch (e: any) { toast.error(e.message || 'Não foi possível concluir.'); } finally { setBusy(false); }
   };
-  /** Assumir o atendimento: para o agente e deixa registrado no histórico do lead quem assumiu. */
+  /** Assumir o atendimento: a pessoa conduz, o agente fica em espera, e o histórico registra quem assumiu. */
   const assume = (leadId: string, agentName: string) => run(async () => {
-    await stopAgent(leadId);
+    await assumeAgent(leadId);
     try {
       addLeadActivity?.(leadId, {
         id: crypto.randomUUID(),
@@ -67,13 +67,13 @@ function useAgentAction() {
         timestamp: new Date().toISOString(),
         type: 'note',
         title: 'Atendimento assumido',
-        text: `${currentUser?.name || 'Um atendente'} assumiu o atendimento. ${agentName} parou de responder neste lead.`,
+        text: `${currentUser?.name || 'Um atendente'} assumiu o atendimento. ${agentName} ficou em espera e só assume se o cliente ficar sem resposta.`,
         authorId: currentUser?.id,
         authorName: currentUser?.name,
         authorAvatarUrl: currentUser?.avatarUrl,
       });
     } catch { /* o histórico não impede o atendimento */ }
-  }, `Você assumiu este lead; ${agentName} parou.`);
+  }, `Você assumiu este lead; ${agentName} ficou em espera.`);
   return { busy, run, assume };
 }
 
@@ -108,7 +108,7 @@ export const AgentCardBanner: React.FC<{ leadId: string; funnelId?: string; read
       <AgentFace agent={agent} size={13} color={color} />
       <div style={{ minWidth: 0, flex: 1, lineHeight: 1.25 }}>
         <div style={{ fontSize: '0.68rem', fontWeight: 800, color, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {acting ? `Em conversa · ${agent.name}` : owned ? `Aguardando o cliente · ${agent.name}${state.reason === 'esteira' ? ' · prioridade' : ''}` : needs ? `Precisa de humano · ${agent.name}` : `Agente parado · ${agent.name}`}
+          {acting ? `Em conversa · ${agent.name}` : owned ? `Aguardando o cliente · ${agent.name}${state.reason === 'esteira' ? ' · prioridade' : ''}` : needs ? `Precisa de humano · ${agent.name}` : state?.state === 'standby' ? `Em espera · ${agent.name}` : `Agente parado · ${agent.name}`}
         </div>
         {acting && <div style={{ fontSize: '0.62rem', fontWeight: 600, color: 'rgba(255,255,255,0.85)' }}>{agentStateLabel(state, position)}</div>}
       </div>
@@ -161,11 +161,12 @@ export const AgentComposerStrip: React.FC<{ leadId: string; funnelId?: string; r
   const visual = agentVisualOf(state, lastAgentAt);
   const active = state?.owner === 'bot';
   const color = visual === 'acting' ? BOT_COLOR : visual === 'waiting' ? BOT_COLOR : visual === 'needs' ? NEEDS_COLOR : MUTED;
-  const title = visual === 'acting' ? `${agent.name} em conversa` : visual === 'waiting' ? `${agent.name} aguardando o cliente` : visual === 'needs' ? `${agent.name} precisa de você` : `${agent.name} parado`;
-  const sub = visual === 'acting' ? agentStateLabel(state, position) + ' · se você responder, o agente para'
-    : visual === 'waiting' ? (state?.reason === 'esteira' ? 'O agente é a prioridade de atendimento neste lead · assuma se precisar' : 'Fica de prontidão · se você responder, o agente para')
+  const title = visual === 'acting' ? `${agent.name} em conversa` : visual === 'waiting' ? `${agent.name} aguardando o cliente` : visual === 'needs' ? `${agent.name} precisa de você` : state?.state === 'standby' ? `${agent.name} em espera` : `${agent.name} parado`;
+  const sub = visual === 'acting' ? agentStateLabel(state, position) + ' · se você responder, o agente fica em espera'
+    : visual === 'waiting' ? (state?.reason === 'esteira' ? 'O agente é a prioridade de atendimento neste lead · assuma se precisar' : 'Fica de prontidão · se você responder, o agente fica em espera')
       : visual === 'needs' ? 'Este cliente precisa de atendimento humano'
-        : state ? 'Não responde esta conversa' : 'Não está nesta conversa';
+        : state?.state === 'standby' ? 'Acompanha a conversa e assume se o cliente ficar sem resposta'
+          : state ? 'Não responde esta conversa' : 'Não está nesta conversa';
   return (
     <div className="f5-agent-strip" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 10px', borderRadius: 14, border: visual === 'acting' ? `1px solid ${color}` : `1px dashed ${color}`, background: visual === 'acting' ? BOT_TINT : visual === 'needs' ? 'rgba(217,119,6,0.08)' : 'transparent' }}>
       <span style={{ position: 'relative', display: 'inline-flex', flexShrink: 0 }}>

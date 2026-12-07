@@ -29,6 +29,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-07-v3-28-0',
+    version: 'v3.28.0',
+    date: '7 de Dezembro de 2026',
+    title: 'Assumir deixa o agente em espera',
+    type: 'feature',
+    badge: 'Melhoria',
+    summary: 'Ao assumir a conversa, o agente fica em espera para recuperar o cliente se preciso; e não passa mais o cliente para a equipe por demora de 2 minutos.',
+    features: [
+      { name: 'Assumir atendimento', description: 'Quem assume a conversa passa a conduzir, e o agente fica em espera: acompanha e assume se o cliente ficar sem resposta. Para tirar o agente de vez, use Desativar agente.', status: 'improved', kind: 'improved', area: 'Agentes de IA' },
+      { name: 'Sem transferência por demora', description: 'Se o agente demorar a responder, o próximo cliente da fila é atendido e este continua com o agente, sem virar tarefa para a equipe.', status: 'improved', kind: 'improved', area: 'Agentes de IA' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-07-v3-27-0',
     version: 'v3.27.0',
     date: '7 de Dezembro de 2026',

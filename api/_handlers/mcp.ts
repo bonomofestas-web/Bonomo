@@ -45,7 +45,7 @@ const TOOLS: ToolDef[] = [
       memory_tip: 'O que a empresa ensinou está na sua memória: antes de responder clientes ou a Diretoria sobre algo da lista, leia com get_knowledge.',
       tips: 'Se você recebe avisos por webhook e perdeu algum (serviço fora do ar), recupere chamando list_leads com unread_only=true. Antes de responder, leia a conversa com get_conversation.',
       rules: [
-        'Você atende um cliente por vez: o aviso por webhook chega quando é a vez dele. Responda (send_whatsapp_text) ou, se não houver o que responder, chame finish_turn. Sem isso em 2 minutos o cliente passa para a equipe.',
+        'Você atende um cliente por vez: o aviso por webhook chega quando é a vez dele. Responda (send_whatsapp_text) ou, se não houver o que responder, chame finish_turn. Sem isso em 2 minutos a sua vez é encerrada para o próximo cliente andar; o lead continua seu e você ainda pode responder depois.',
         'Leads com atendimento "humano" ou "outro_agente" não são seus: não aja neles.',
         'Para marcar visita ou degustação: get_available_slots (horários livres) e depois book_appointment. Se a resposta disser que não é possível (unidade sem agenda configurada), não prometa data: use handoff_to_human com kind "agendamento". Remarcar ou cancelar também é com a equipe (handoff_to_human).',
         'Debutante, pais, responsáveis e decisores entram na ficha com add_lead_contact (o "+" da ficha).',

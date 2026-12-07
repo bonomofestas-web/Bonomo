@@ -118,7 +118,7 @@ async function buildPayload(hook: HookRow, item: any) {
   };
 }
 
-/** Itens presos há mais de 2 min: se o bot respondeu, encerra; senão passa para humano. */
+/** Vez aberta há mais de 2 min: encerra a vez para a fila andar. O lead NUNCA passa para humano por isso: continua com o agente. */
 export async function expireStale(agentId?: string): Promise<number> {
   let q = db().from('agent_queue').select('id, master_id, agent_id, lead_id, started_at, kind, target_id').eq('status', 'active')
     .lt('started_at', new Date(Date.now() - TURN_TIMEOUT_MS).toISOString()).limit(50);
@@ -134,8 +134,9 @@ export async function expireStale(agentId?: string): Promise<number> {
       await followupNotSent(item.master_id, item.target_id, 'fail', 'sem_resposta_do_agente');
       await db().from('agent_lead_state').update({ state: 'waiting', updated_at: new Date().toISOString() }).eq('lead_id', item.lead_id).eq('owner', 'bot');
     } else {
-      await closeItem(item.id, 'handoff', 'Sem resposta do agente em 2 minutos.');
-      await handoffLead({ masterId: item.master_id, agentId: item.agent_id, leadId: item.lead_id, reason: 'sem_resposta', summary: 'O agente de IA não respondeu este cliente em 2 minutos. Continue o atendimento.' });
+      // sem resposta no prazo: só libera a vez (o agente ainda pode responder depois); nada de tarefa nem humano
+      await closeItem(item.id, 'done', 'Vez encerrada sem resposta do agente.');
+      await db().from('agent_lead_state').update({ state: 'waiting', queued_at: null, updated_at: new Date().toISOString() }).eq('lead_id', item.lead_id).eq('owner', 'bot');
     }
   }
   return (data || []).length;
