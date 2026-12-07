@@ -77,6 +77,7 @@ export const AdminLoadingSplash: React.FC<AdminLoadingSplashProps> = ({
 
   return (
     <div
+      className="f5-no-sheet"
       style={{
         position: 'fixed',
         inset: 0,

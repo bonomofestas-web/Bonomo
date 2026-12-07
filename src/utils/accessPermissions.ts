@@ -279,3 +279,32 @@ export const canActOnAnyLead = (user: Partial<Collaborator> | null | undefined, 
 export const SECTOR_LABELS: Record<AccessSector, string> = {
   comercial: 'Comercial', pos_venda: 'Pós-venda', financeiro: 'Financeiro', marketing: 'Marketing', gerencia: 'Gerência',
 };
+
+/**
+ * Gerente que não é diretor nem master (usado pela Agenda: vê só colaboradores das próprias unidades).
+ */
+export const isUserManagerOnly = (user?: Partial<Collaborator> | null): boolean => {
+  if (!user) return false;
+  return isUserManager(user) && !isUserDirector(user);
+};
+
+/**
+ * Colaboradores cuja agenda o usuário pode ligar na Agenda.
+ * Master: todos do tenant (a lista já vem escopada). Gerente: quem divide alguma unidade com ele.
+ * Demais papéis: nenhum (só a própria agenda).
+ */
+export const viewableAgendaCollaborators = <T extends Partial<Collaborator> & { id: string }>(
+  user: Partial<Collaborator> | null | undefined,
+  collaborators: T[],
+): T[] => {
+  if (!user) return [];
+  if (isUserMaster(user)) return collaborators.filter(c => c.id !== user.id);
+  if (!isUserManagerOnly(user)) return [];
+  const mine = new Set<string>([...(user.venueIds || []), ...(user.venueId && user.venueId !== 'all' ? [user.venueId] : [])]);
+  if (mine.size === 0) return [];
+  return collaborators.filter(c => {
+    if (c.id === user.id) return false;
+    const theirs = [...(c.venueIds || []), ...(c.venueId && c.venueId !== 'all' ? [c.venueId] : [])];
+    return theirs.some(v => mine.has(v));
+  });
+};

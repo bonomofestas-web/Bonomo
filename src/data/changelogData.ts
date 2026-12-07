@@ -29,6 +29,21 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-07-v3-25-0',
+    version: 'v3.25.0',
+    date: '7 de Dezembro de 2026',
+    title: 'Agenda do F5 e caixa de entrada mais limpa',
+    type: 'feature',
+    badge: 'Novo',
+    summary: 'Nova Agenda no Workspace reúne festas, visitas, degustações, compromissos e tarefas; a lista de conversas do celular ficou mais clara.',
+    features: [
+      { name: 'Agenda', description: 'Calendário com Dia, 3 dias, Mês, Ano e Programação. Cada pessoa liga as agendas que quer ver: Minha agenda, as unidades (festas, compromissos, degustações e visitas) e, para Master e gerência, os colaboradores.', status: 'new', kind: 'new', area: 'Workspace', details: ['Cada unidade tem a sua cor e cada tipo tem o seu ícone.', 'Clicar numa festa abre o resumo do contrato, com os campos liberados conforme a permissão.', 'Dá para criar tarefa pessoal direto na Agenda; ela é só de quem criou.', 'Tarefas de Projetos aparecem apenas para quem tem acesso ao módulo.'] },
+      { name: 'Central de Tarefas e Agenda de Eventos', description: 'Saíram do menu: a Agenda passa a cobrir as duas visões.', status: 'replaced', kind: 'improved', area: 'Workspace' },
+      { name: 'Lista de conversas no celular', description: 'Cabeçalho reorganizado, só as etiquetas de funil e unidade, estado do agente de IA abaixo das etiquetas e escolha de várias etapas ao mesmo tempo.', status: 'improved', kind: 'improved', area: 'Atendimento' },
+      { name: 'Tela de carregamento no celular', description: 'A logo volta a ficar centralizada na tela de carregamento inicial.', status: 'improved', kind: 'fix', area: 'Mobile' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-05-v3-19-1',
     version: 'v3.19.1',
     date: '5 de Dezembro de 2026',

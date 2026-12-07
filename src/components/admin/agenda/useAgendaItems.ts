@@ -1,0 +1,185 @@
+// Junta as fontes da Agenda (tarefas, compromissos do lead, agendamentos, festas, projetos) em AgendaItem,
+// deduplica visita/degustação (lead + appointment + tarefa do mural) e agrupa por data.
+import { useMemo } from 'react';
+import { useAdminState } from '../../../context/AdminStateContext';
+import { AGENDA_KIND_COLORS, type AgendaItem, type AgendaPrefs } from './agendaTypes';
+import { canSeeKindInVenue } from './agendaAccess';
+import { buildAvailabilityBlocks } from './agendaBlocks';
+import { projectTaskDueDate, projectTaskDueTime, useMyProjectTasks } from '../../../services/projectTaskService';
+import { canUseOpenTask, viewableAgendaCollaborators } from '../../../utils/accessPermissions';
+import { buildVenueAccentMap } from '../../../utils/venueColors';
+import { formatEventType } from '../../../utils/roleLabels';
+
+const addMinutes = (time: string | undefined, min: number): string | undefined => {
+  if (!time) return undefined;
+  const [h, m] = time.split(':').map(Number);
+  const t = h * 60 + m + min;
+  return `${String(Math.floor(t / 60) % 24).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+};
+
+const kindsWithOwner = new Set(['task', 'visit', 'tasting', 'appointment', 'project']);
+const COMMITMENT_STATUS: Record<string, string> = { scheduled: 'Agendado', in_progress: 'Em andamento', completed: 'Concluído' };
+const EVENT_STATUS: Record<string, string> = { scheduled: 'Agendada', confirmed: 'Confirmada', completed: 'Concluída', cancelled: 'Cancelada' };
+const PRIORITY: Record<string, string> = { none: 'Sem prioridade', low: 'Baixa', normal: 'Normal', medium: 'Média', high: 'Alta', urgent: 'Urgente' };
+const TASK_STATUS: Record<string, string> = { todo: 'A fazer', in_progress: 'Em andamento', waiting: 'Aguardando', completed: 'Concluída', no_result: 'Sem resultado', no_show: 'Não compareceu' };
+
+const compact = (rows: Array<[string, string | number | undefined | null]>) =>
+  rows.filter(([, v]) => v !== undefined && v !== null && String(v).trim() !== '').map(([label, value]) => ({ label, value: String(value) }));
+const uniq = (ids: Array<string | undefined>) => [...new Set(ids.filter(Boolean) as string[])];
+
+export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
+  const { tasks, appointments, venueEvents, leads, currentUser, viewingAsCollaborator, venues, collaborators, venueAgendaConfigs } = useAdminState() as any;
+  const me = viewingAsCollaborator || currentUser;
+  const meId: string | undefined = me?.id;
+  // Projetos (OpenTask): só quem tem acesso ao módulo (marketing e gestão) vê tarefas de projeto.
+  const canProjects = canUseOpenTask(me);
+  const projectTasks = useMyProjectTasks(Boolean(meId) && canProjects, meId);
+  const viewable = useMemo(() => viewableAgendaCollaborators(me, collaborators || []), [me, collaborators]);
+
+  const all = useMemo(() => {
+    const items: AgendaItem[] = [];
+    if (!meId) return items;
+    const venueNameOf = (id?: string) => (venues || []).find((v: any) => v.id === id)?.name;
+    const accents = buildVenueAccentMap(venues || []);
+    const nameOf = (id?: string) => (collaborators || []).find((c: any) => c.id === id)?.name;
+
+    // 1. Compromissos do lead são a fonte principal de visitas e degustações.
+    const seenAppointmentIds = new Set<string>();
+    const seenSlots = new Set<string>(); // leadId|date|time|type
+    for (const lead of (leads || [])) {
+      for (const c of [lead.visitCommitment, lead.tastingCommitment]) {
+        if (!c || !c.date) continue;
+        if (!['scheduled', 'in_progress', 'completed'].includes(c.status)) continue;
+        const kind = c.type === 'tasting' ? 'tasting' : 'visit';
+        if (c.appointmentId) seenAppointmentIds.add(c.appointmentId);
+        seenSlots.add(`${lead.id}|${c.date}|${c.time || ''}|${kind}`);
+        const resp = c.responsibleCollaboratorId || c.responsibleId;
+        const owners = uniq([resp, lead.sdrId, lead.closerId]);
+        const vId = c.venueId || lead.venueId;
+        items.push({
+          id: `lead:${lead.id}:${kind}`, kind,
+          title: `${kind === 'tasting' ? 'Degustação' : 'Visita'} · ${lead.name || 'Lead'}`,
+          subtitle: kind === 'tasting' ? 'Degustação' : 'Visita comercial',
+          date: c.date, startTime: c.time, endTime: addMinutes(c.time, c.durationMinutes || 60),
+          allDay: !c.time, venueId: vId,
+          ownerIds: owners, mine: owners.includes(meId), calendarId: `venue:${vId}`,
+          color: AGENDA_KIND_COLORS[kind], done: c.status === 'completed', statusLabel: COMMITMENT_STATUS[c.status],
+          details: compact([['Lead', lead.name], ['Telefone', lead.phone], ['Pessoas (PAX)', c.pax || undefined], ['Responsável', c.responsibleName || nameOf(resp)], ['SDR', lead.sdrName], ['Closer', lead.closerName], ['Observações', c.notes]]),
+          source: { type: 'lead', id: lead.id },
+        });
+      }
+    }
+
+    // 2. Agendamentos (descarta os já cobertos pelo lead).
+    for (const a of (appointments || [])) {
+      if (a.status === 'cancelled' || !a.date) continue;
+      if (seenAppointmentIds.has(a.id)) continue;
+      const cat = String(a.category || '').toLowerCase();
+      const kind = cat.includes('degust') || cat === 'tasting' ? 'tasting' : cat.includes('visit') ? 'visit' : 'appointment';
+      if (a.leadId && kind !== 'appointment' && seenSlots.has(`${a.leadId}|${a.date}|${a.time || ''}|${kind}`)) continue;
+      const owners = uniq([a.responsibleCollaboratorId]);
+      items.push({
+        id: `appt:${a.id}`, kind, title: a.title || 'Compromisso', subtitle: a.category ? String(a.category) : undefined,
+        date: a.date, startTime: a.time || undefined, endTime: addMinutes(a.time, 60),
+        allDay: !a.time, venueId: a.venueId, ownerIds: owners, mine: owners.includes(meId), calendarId: `venue:${a.venueId}`,
+        color: AGENDA_KIND_COLORS[kind], done: a.status === 'completed',
+        details: compact([['Lead', a.leadName], ['Debutante', a.debutanteName], ['Local', a.location], ['Responsável', a.responsibleName], ['Convidados', a.guestsCount || a.pax], ['Observações', a.notes]]),
+        source: { type: 'appointment', id: a.id },
+      });
+    }
+
+    // 3. Tarefas com data (a do mural visitas/degustações duplicada do lead é descartada).
+    for (const t of (tasks || [])) {
+      if (!t.dueDate || t.status === 'cancelled') continue;
+      if (t.databaseId === 'db_visits_tastings' && t.leadId) {
+        const k = t.type === 'tasting' ? 'tasting' : 'visit';
+        if (seenSlots.has(`${t.leadId}|${t.dueDate}|${t.dueTime || ''}|${k}`)) continue;
+      }
+      const owners: string[] = t.assignedToIds || [];
+      const personal = Boolean(t.customProperties?.personal) || (!t.leadId && !t.clientId && !t.debutanteId && owners.length === 1 && owners[0] === meId && t.createdById === meId);
+      items.push({
+        id: `task:${t.id}`, kind: 'task', personal, title: t.title, subtitle: personal ? 'Tarefa pessoal' : 'Tarefa',
+        date: t.dueDate, endDate: t.endDate, startTime: t.dueTime, endTime: t.endTime,
+        allDay: !t.dueTime, venueId: t.venueId, ownerIds: owners, mine: owners.includes(meId), calendarId: `venue:${t.venueId}`,
+        color: personal ? AGENDA_KIND_COLORS.personal : AGENDA_KIND_COLORS.task, done: t.status === 'completed', statusLabel: TASK_STATUS[t.status],
+        details: compact([['Prioridade', PRIORITY[t.priority]], ['Lead', t.leadName], ['Cliente', t.clientName], ['Responsável', t.assignedToName], ['Descrição', t.description ? String(t.description).slice(0, 160) : undefined]]),
+        source: { type: 'task', id: t.id, leadId: t.leadId },
+      });
+    }
+
+    // 4. Festas (não entram na Minha agenda).
+    for (const ev of (venueEvents || [])) {
+      if (ev.status === 'cancelled' || !ev.eventDate) continue;
+      const tipo = formatEventType(ev.eventType, 'Evento');
+      items.push({
+        id: `event:${ev.id}`, kind: 'party', title: ev.title || 'Festa', subtitle: tipo,
+        date: ev.eventDate, startTime: ev.startTime || undefined, endTime: ev.endTime || undefined,
+        allDay: !ev.startTime, venueId: ev.venueId, ownerIds: [], calendarId: `venue:${ev.venueId}`,
+        color: AGENDA_KIND_COLORS.party, done: ev.status === 'completed', statusLabel: EVENT_STATUS[ev.status],
+        details: compact([['Tipo da festa', tipo], ['Cliente', ev.clientName], ['Convidados', ev.guestCount], ['Unidade', venueNameOf(ev.venueId)], ['Observações', ev.notes]]),
+        source: { type: 'event', id: ev.id },
+      });
+    }
+
+    // 5. Tarefas de Projetos (só agenda pessoal).
+    for (const pt of (canProjects ? projectTasks.tasks || [] : [])) {
+      const date = projectTaskDueDate(pt);
+      if (!date) continue;
+      const time = projectTaskDueTime(pt) || undefined;
+      items.push({
+        id: `proj:${pt.id}`, kind: 'project', title: pt.title, subtitle: pt.spaceName, date, startTime: time, endTime: addMinutes(time, 60),
+        allDay: !time, venueId: pt.venueId || undefined, ownerIds: [meId], mine: true, calendarId: 'me',
+        color: AGENDA_KIND_COLORS.project, done: pt.statusCategory === 'done', statusLabel: pt.statusName,
+        details: compact([['Espaço', pt.spaceName], ['Lista', pt.listName], ['Tarefa principal', pt.parentTitle]]),
+        source: { type: 'project', id: pt.id },
+      });
+    }
+    for (const it of items) {
+      if (it.venueId) { const a = accents.get(it.venueId); if (a) { it.venueColor = a.color; it.venueName = a.label; } }
+    }
+    return items;
+  }, [tasks, appointments, venueEvents, leads, meId, projectTasks.tasks, venues, collaborators, canProjects]);
+
+  const visible = useMemo(() => {
+    const cal = prefs.calendars;
+    const allowedCollabs = new Set(viewable.map((c: any) => c.id).filter((id: string) => cal[`collab:${id}`]));
+    return all.filter(it => {
+      if (it.done && !prefs.showCompleted) return false;
+      const meKey = it.kind === 'task' && it.personal ? 'me:personal' : `me:${it.kind}`;
+      if (it.mine && it.kind !== 'party' && cal[meKey] !== false) return true;
+      if (it.venueId && it.kind !== 'task' && it.kind !== 'project' && cal[`venue:${it.venueId}:${it.kind}`] && canSeeKindInVenue(me, it.kind)) return true;
+      if (!it.personal && kindsWithOwner.has(it.kind) && it.ownerIds.some(o => allowedCollabs.has(o))) return true;
+      return false;
+    });
+  }, [all, prefs, me, viewable]);
+
+  const blocks = useMemo(() => {
+    const out: AgendaItem[] = [];
+    const partyDays = new Map<string, Set<string>>();
+    for (const ev of (venueEvents || [])) {
+      if (ev.status === 'cancelled' || !ev.blocksVenueDay) continue;
+      if (!partyDays.has(ev.venueId)) partyDays.set(ev.venueId, new Set());
+      partyDays.get(ev.venueId)!.add(ev.eventDate);
+    }
+    for (const v of (venues || [])) {
+      for (const type of ['visit', 'tasting'] as const) {
+        if (!prefs.calendars[`venue:${v.id}:${type}`] || !canSeeKindInVenue(me, type)) continue;
+        const cfg = (venueAgendaConfigs || []).find((c: any) => c.venueId === v.id) || null;
+        out.push(...buildAvailabilityBlocks(visibleDates, v.id, type, cfg, appointments || [], d => Boolean(partyDays.get(v.id)?.has(d))));
+      }
+    }
+    return out;
+  }, [prefs.calendars, venues, venueAgendaConfigs, appointments, venueEvents, visibleDates, me]);
+
+  const byDate = useMemo(() => {
+    const map = new Map<string, AgendaItem[]>();
+    for (const it of [...visible, ...blocks]) {
+      const list = map.get(it.date);
+      if (list) list.push(it); else map.set(it.date, [it]);
+    }
+    map.forEach(list => list.sort((a, b) => (a.startTime || '00:00').localeCompare(b.startTime || '00:00')));
+    return map;
+  }, [visible, blocks]);
+
+  return { items: visible, blocks, byDate, collaborators: viewable as any[], canProjects };
+};

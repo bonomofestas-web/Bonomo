@@ -35,6 +35,7 @@ import { FloatingChatDock } from './teamChat/FloatingChatDock';
 import { PinnedTeamChats } from './teamChat/PinnedTeamChats';
 import { teamChatStore, TEAM_CHAT_OPEN_EVENT } from '../../services/teamChatStore';
 import { AdminTasksWorkspaceView } from './AdminTasksWorkspaceView';
+import { AgendaView } from './agenda/AgendaView';
 import { AdminQuickMessagesView } from './AdminQuickMessagesView';
 import { AdminMqlConfigView } from './AdminMqlConfigView';
 
@@ -88,7 +89,7 @@ const ModuleSkeleton: React.FC = () => (
   </div>
 );
 const AdminAppsView = lazyWithReload(() => import('./apps/AdminAppsView'));
-import { Menu, X, Eye, Megaphone, Headset, ChevronDown, Check, Layers, Building2, Home, MessageCircle, CheckSquare, Users } from 'lucide-react';
+import { Menu, X, Eye, Megaphone, Headset, ChevronDown, Check, Layers, Building2, Home, MessageCircle, CalendarDays, Users } from 'lucide-react';
 import { SafeAvatar } from './SafeAvatar';
 import { groupFunnelsByVenue } from '../../utils/funnelUtils';
 import { type FeatureFlagId, type SystemAnnouncement } from '../../types/admin';
@@ -107,7 +108,7 @@ import { usePresencePublisher } from '../../hooks/usePresence';
 import { createMonogramAvatar } from '../../utils/avatarUtils';
 
 /** Telas que podem vir da URL/navegador. Qualquer outro valor é ignorado (vai para Início). */
-const VALID_TABS = new Set<string>(['home', 'tasks', 'quick-messages', 'team-calendar', 'dashboard', 'crm', 'contacts', 'leads', 'contracts', 'followups', 'whatsapp', 'post-sale-crm', 'post-sale-clients', 'vip-journey', 'post-sale-appointments', 'post-sale-visits-tastings', 'venue-events', 'team', 'sources', 'mql', 'sla-settings', 'debutantes', 'venue-goals', 'surveys', 'finance', 'finance-approval', 'finance-payables', 'finance-cashflow', 'finance-calendar', 'finance-dre', 'finance-settings', 'master-dashboard', 'system-settings', 'venues', 'benefits', 'collaborators', 'templates', 'appointments', 'notifications', 'settings', 'dev-features', 'dev-users', 'dev-announcements', 'dev-support', 'opentask', 'diretoria', 'agentes-ia', 'my-goals']);
+const VALID_TABS = new Set<string>(['home', 'agenda', 'tasks', 'quick-messages', 'team-calendar', 'dashboard', 'crm', 'contacts', 'leads', 'contracts', 'followups', 'whatsapp', 'post-sale-crm', 'post-sale-clients', 'vip-journey', 'post-sale-appointments', 'post-sale-visits-tastings', 'venue-events', 'team', 'sources', 'mql', 'sla-settings', 'debutantes', 'venue-goals', 'surveys', 'finance', 'finance-approval', 'finance-payables', 'finance-cashflow', 'finance-calendar', 'finance-dre', 'finance-settings', 'master-dashboard', 'system-settings', 'venues', 'benefits', 'collaborators', 'templates', 'appointments', 'notifications', 'settings', 'dev-features', 'dev-users', 'dev-announcements', 'dev-support', 'opentask', 'diretoria', 'agentes-ia', 'my-goals']);
 const isValidTab = (t: string | null | undefined): t is AdminTabType => Boolean(t && VALID_TABS.has(t));
 /** Ids aceitos na URL: UUID ou código do sistema (LEAD-XXXXXXXX, CTR-AAAA-XXXXXX...). Qualquer outra coisa é descartada. */
 const isSafeEntityId = (v: string | null | undefined): v is string =>
@@ -904,6 +905,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             onNavigateTab={(tab) => handleSelectTab(tab)}
           />
         );
+      case 'agenda':
+        return <AgendaView onOpenLead={(id) => handleOpenLeadFromTask(id, 'tasks')} onNavigateTab={(tab) => handleSelectTab(tab)} />;
       case 'tasks':
         return <AdminTasksWorkspaceView onOpenLead={handleOpenLeadFromTask} workspaceContext="all" />;
       case 'notifications':
@@ -1467,6 +1470,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 category = 'Inicialização';
                 title = 'Registrar Primeira Casa de Festas';
               } else if (activeTab === 'home') { category = 'Workspace'; title = 'Início'; }
+              else if (activeTab === 'agenda') { category = 'Workspace'; title = 'Agenda'; }
               else if (activeTab === 'tasks') { category = 'Workspace'; title = 'Tarefas'; }
               else if (activeTab === 'notifications') { category = 'Workspace'; title = 'Notificações'; }
               else if (activeTab === 'team') { category = 'Workspace'; title = 'Equipe'; }
@@ -1849,7 +1853,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             {([
               { id: 'home', label: 'Início', Icon: Home },
               ...(allowCommunication ? [{ id: 'whatsapp', label: 'Mensagens', Icon: MessageCircle }] : []),
-              { id: 'tasks', label: 'Tarefas', Icon: CheckSquare },
+              { id: 'agenda', label: 'Agenda', Icon: CalendarDays },
               { id: 'team', label: 'Equipe', Icon: Users },
             ] as { id: string; label: string; Icon: any }[]).map(({ id, label, Icon }) => (
               <button key={id} type="button" onClick={() => handleSelectTab(id as any)} className={activeTab === id ? 'is-active' : ''}>

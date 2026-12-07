@@ -1703,6 +1703,7 @@ export interface ContractFunnelPlacement {
 
 export type AdminTabType =
   | 'home'
+  | 'agenda'
   | 'tasks'
   | 'quick-messages'
   | 'team-calendar'

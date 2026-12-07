@@ -994,3 +994,6 @@ body.admin-theme-light th {
   .f5-funnel-metrics > div { min-width: 0 !important; }
   .f5-funnel-metrics > div div:last-child { font-size: 1.1rem !important; }
 }
+
+/* Lista de conversas: a linha do estado do agente de IA some quando o lead não tem agente */
+.f5-agent-row:empty { display: none; }

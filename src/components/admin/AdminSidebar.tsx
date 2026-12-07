@@ -26,6 +26,7 @@ import { useMyGoals } from '../../hooks/useMyGoals';
 
 export type AdminTabType =
   | 'home'
+  | 'agenda'
   | 'tasks'
   | 'quick-messages'
   | 'team-calendar'
@@ -314,6 +315,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   // 1. Workspace (Enxuto e Direto: Início com tarefas pessoais, Notificações e Equipe)
   const workspaceItems: { id: AdminTabType; label: string; icon: React.ReactNode; roles: string[]; alertBadge?: boolean }[] = [
     { id: 'home', label: 'Início', icon: <Home size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda'] },
+    { id: 'agenda', label: 'Agenda', icon: <CalendarDays size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda'] },
     { id: 'notifications', label: 'Notificações', icon: <NotificationBell size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda'], alertBadge: Boolean(announcements && announcements.length > 0) },
     { id: 'team', label: 'Equipe', icon: <Users size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda'] },
     // Metas: só aparece para quem tem meta ou regra de ganho ativa no período
@@ -339,12 +341,10 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     { id: 'post-sale-crm', label: 'Funis de Pós-Venda', icon: <Target size={15} />, roles: ['master', 'admin', 'pos_venda'] },
     { id: 'contracts', label: 'Contratos', icon: <FileCheck2 size={15} />, roles: ['master', 'admin', 'pos_venda', 'closer', 'sdr'] },
     { id: 'debutantes', label: 'App Aniversariantes', icon: <Gift size={15} />, roles: ['master', 'admin', 'pos_venda'] },
-    { id: 'venue-events', label: 'Agenda de Eventos', icon: <CalendarCheck2 size={15} />, roles: ['master', 'admin', 'pos_venda'] },
   ];
 
   // 4. Gerência: Central de Tarefas da Rede, Qualificação ICP, Origens, Metas, Dashboard Gerência
   const masterItems: { id: AdminTabType; label: string; icon: React.ReactNode; roles: string[]; alertBadge?: boolean }[] = [
-    { id: 'tasks', label: 'Central de Tarefas', icon: <CheckSquare size={15} />, roles: ['master', 'admin'] },
     { id: 'mql', label: 'Qualificação', icon: <IcpTargetUserIcon size={15} />, roles: ['master', 'admin'] },
     { id: 'sources', label: 'Origens', icon: <Compass size={15} />, roles: ['master', 'admin'], alertBadge: hasUnconfiguredSources },
     { id: 'venue-goals', label: 'Metas', icon: <Star size={15} />, roles: ['master', 'admin'] },
@@ -1003,7 +1003,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
       const hasSectorMatch = (
         (effectiveSectors.includes('comercial') && (itemRoles.includes('crm') || itemRoles.includes('sdr') || itemRoles.includes('closer') || item.id === 'post-sale-visits-tastings')) ||
         // Marketing consulta o Comercial (dashboard, funil e visitas); o modulo proprio de marketing ainda sera desenvolvido
-        (effectiveSectors.includes('marketing') && ['home', 'notifications', 'team', 'dashboard', 'crm', 'post-sale-visits-tastings', 'opentask'].includes(item.id)) ||
+        (effectiveSectors.includes('marketing') && ['home', 'agenda', 'notifications', 'team', 'dashboard', 'crm', 'post-sale-visits-tastings', 'opentask'].includes(item.id)) ||
         (effectiveSectors.includes('pos_venda') && itemRoles.includes('pos_venda')) ||
         (effectiveSectors.includes('gerencia') && (itemRoles.includes('admin') || itemRoles.includes('master')))
       );

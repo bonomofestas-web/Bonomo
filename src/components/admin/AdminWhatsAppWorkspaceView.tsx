@@ -186,16 +186,6 @@ const UPSELL_CATEGORIES: Record<string, { label: string; color: string; bg: stri
   outro: { label: 'Outro Opcional', color: '#6B7280', bg: 'rgba(107, 114, 128, 0.12)' },
 };
 
-const POST_SALE_STAGE_CONFIG: Record<string, { label: string; color: string; bg: string }> = {
-  onboarding: { label: 'ONBOARDING & BOAS-VINDAS', color: '#3B82F6', bg: 'rgba(59, 130, 246, 0.12)' },
-  planning: { label: 'PLANEJAMENTO & CRONOGRAMA', color: '#F59E0B', bg: 'rgba(245, 158, 11, 0.12)' },
-  suppliers: { label: 'DEFINIÇÃO DE FORNECEDORES', color: '#8B5CF6', bg: 'rgba(139, 92, 246, 0.12)' },
-  final_alignment: { label: 'ALINHAMENTO FINAL', color: '#6366F1', bg: 'rgba(99, 102, 241, 0.12)' },
-  party_day: { label: 'SEMANA DA FESTA', color: '#EAB308', bg: 'rgba(234, 179, 8, 0.12)' },
-  completed: { label: 'FESTA REALIZADA', color: '#10B981', bg: 'rgba(16, 185, 129, 0.12)' },
-  archived: { label: 'ARQUIVADO', color: '#6B7280', bg: 'rgba(107, 114, 128, 0.12)' },
-};
-
 const WHATSAPP_EMOJI_LIST = [
   '😀', '😃', '😄', '😁', '😆', '😅', '😂', '🤣', '😊', '😇',
   '🙂', '🙃', '😉', '😌', '😍', '🥰', '😘', '😗', '😙', '😚',
@@ -1608,12 +1598,15 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   // Detailed Filters State
   const [filterVenueId, setFilterVenueId] = useState<string>('all');
   const [filterStage, setFilterStage] = useState<string>('all');
+  // Celular: várias etapas ao mesmo tempo (ex.: só "Orçamento" e "Negociação"); vazio = todas
+  const [filterStageMulti, setFilterStageMulti] = useState<string[]>([]);
   // Trocar de funil volta a etapa para "Todas" (uma etapa do funil anterior esvaziaria a lista)
   const prevFunnelForStageRef = useRef(selectedFunnelId);
   useEffect(() => {
     if (prevFunnelForStageRef.current === selectedFunnelId) return;
     prevFunnelForStageRef.current = selectedFunnelId;
     setFilterStage(prev => (prev === 'extras' ? prev : 'all'));
+    setFilterStageMulti([]);
   }, [selectedFunnelId]);
   const [filterCollaboratorId, setFilterCollaboratorId] = useState<string>('all');
   const [filterTemperature, setFilterTemperature] = useState<string>('all');
@@ -2266,8 +2259,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
   // Filter Active check (controls gear icon color)
   const isFilterActive = useMemo(() => {
-    return showLostLeads || filterVenueId !== 'all' || filterStage !== 'all' || filterCollaboratorId !== 'all' || filterTemperature !== 'all';
-  }, [showLostLeads, filterVenueId, filterStage, filterCollaboratorId, filterTemperature]);
+    return showLostLeads || filterVenueId !== 'all' || filterStage !== 'all' || filterStageMulti.length > 0 || filterCollaboratorId !== 'all' || filterTemperature !== 'all';
+  }, [showLostLeads, filterVenueId, filterStage, filterStageMulti, filterCollaboratorId, filterTemperature]);
 
   // Set de IDs dos colaboradores para identificação precisa de mensagens da equipe
   const collabIds = useMemo(() => new Set((collaborators || []).map(c => c.id)), [collaborators]);
@@ -2792,6 +2785,12 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       }
 
       // 4b. Stage / Extras filter
+      if (filterStageMulti.length > 0) {
+        const okStage = filterStageMulti.some(id => (id === '__group_new__' || id === '__group_won__' || id === '__group_progress__')
+          ? classifyLeadStage(lead) === (id === '__group_new__' ? 'new' : id === '__group_won__' ? 'won' : 'progress')
+          : lead.stage === id);
+        if (!okStage && lead.id !== selectedLeadId && lead.id !== initialLeadId) return false;
+      }
       if (filterStage !== 'all') {
         if (filterStage === 'extras') {
           const pk = phoneKey(lead.phone);
@@ -2888,7 +2887,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       }
       return new Date(b.createdAt || '').getTime() - new Date(a.createdAt || '').getTime();
     });
-  }, [canSeeAllConversations, canAccessCommercial, canAccessPostSale, sourceLeads, activeFunnel, selectedFunnelId, postSaleFunnels, funnels, activeVenueId, isPostSaleFunnel, quickFilter, sortBy, localSortBy, filterVenueId, filterStage, filterCollaboratorId, filterTemperature, searchTerm, searchQuery, currentUser, effectiveUser, viewingAsCollaborator, selectedLeadId, initialLeadId, isEmbeddedInFunnel, collabIds, supplierPhoneKeys, collaboratorPhoneKeys, classifyLeadStage]);
+  }, [canSeeAllConversations, canAccessCommercial, canAccessPostSale, sourceLeads, activeFunnel, selectedFunnelId, postSaleFunnels, funnels, activeVenueId, isPostSaleFunnel, quickFilter, sortBy, localSortBy, filterVenueId, filterStage, filterStageMulti, filterCollaboratorId, filterTemperature, searchTerm, searchQuery, currentUser, effectiveUser, viewingAsCollaborator, selectedLeadId, initialLeadId, isEmbeddedInFunnel, collabIds, supplierPhoneKeys, collaboratorPhoneKeys, classifyLeadStage]);
 
   // ── Janela da caixa de entrada (como o WhatsApp Web): 80 conversas e +30 a cada rolagem ──────────────
   // As 40 ultimas mensagens de cada conversa visivel (e das proximas 10) sao pre-carregadas em lote para abrir sem "carregando".
@@ -2896,7 +2895,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   const INBOX_STEP = 30;
   const [visibleCount, setVisibleCount] = useState(INBOX_INITIAL);
   const inboxSentinelRef = useRef<HTMLDivElement>(null);
-  const inboxFilterSignature = `${quickFilter}|${filterVenueId}|${filterCollaboratorId}|${filterTemperature}|${filterStage}|${searchTerm}|${searchQuery}|${localSortBy}|${selectedFunnelId}`;
+  const inboxFilterSignature = `${quickFilter}|${filterVenueId}|${filterCollaboratorId}|${filterTemperature}|${filterStage}|${filterStageMulti.join(',')}|${searchTerm}|${searchQuery}|${localSortBy}|${selectedFunnelId}`;
   useEffect(() => { setVisibleCount(INBOX_INITIAL); }, [inboxFilterSignature]);
   // Conversa selecionada fora da janela: amplia a janela para ela aparecer
   useEffect(() => {
@@ -5950,6 +5949,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     setShowLostLeads(false);
     setFilterVenueId('all');
     setFilterStage('all');
+    setFilterStageMulti([]);
     setFilterCollaboratorId('all');
     setFilterTemperature('all');
   };
@@ -6768,18 +6768,18 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
         }}>
         {/* Top Header & Search Bar */}
         <div style={{
-          padding: isEmbeddedInFunnel ? '12px 16px' : '16px',
+          padding: isMobile ? '16px 16px 14px' : isEmbeddedInFunnel ? '12px 16px' : '16px',
           borderBottom: '1px solid var(--adm-border)',
           display: 'flex',
           flexDirection: 'column',
-          gap: isEmbeddedInFunnel ? '0px' : '12px',
+          gap: isMobile ? '14px' : isEmbeddedInFunnel ? '0px' : '12px',
           background: 'var(--adm-bg-input)',
         }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <div style={{ display: isEmbeddedInFunnel ? 'flex' : 'none', alignItems: 'center', gap: '8px' }}>
               <div style={{
-                width: '32px',
-                height: '32px',
+                width: isMobile ? '40px' : '32px',
+                height: isMobile ? '40px' : '32px',
                 borderRadius: '10px',
                 background: isPostSaleFunnel ? 'rgba(6, 182, 212, 0.15)' : 'rgba(99, 102, 241, 0.15)',
                 color: isPostSaleFunnel ? '#06B6D4' : 'var(--adm-accent, #6366F1)',
@@ -6790,7 +6790,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                 <MessageSquare size={16} color={isPostSaleFunnel ? '#06B6D4' : 'var(--adm-accent, #6366F1)'} />
               </div>
               <div>
-                <h2 style={{ fontSize: '1.02rem', fontWeight: 800, color: 'var(--adm-text-title)', margin: 0, whiteSpace: 'nowrap' }}>
+                <h2 style={{ fontSize: isMobile ? '1.25rem' : '1.02rem', fontWeight: 800, color: 'var(--adm-text-title)', margin: 0, whiteSpace: 'nowrap' }}>
                   Caixa de Entrada
                 </h2>
                 {isEmbeddedInFunnel && (
@@ -6844,11 +6844,11 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                 </div>
               ) : (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <div style={{ fontSize: '0.74rem', color: isPostSaleFunnel ? '#06B6D4' : 'var(--adm-text-muted)', fontWeight: 800, whiteSpace: 'nowrap' }}>
+                  <div style={{ fontSize: isMobile ? '0.8rem' : '0.74rem', color: isPostSaleFunnel ? '#06B6D4' : 'var(--adm-text-muted)', fontWeight: 800, whiteSpace: 'nowrap', ...(isMobile ? { background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '999px', padding: '5px 12px' } : {}) }}>
                     {filteredLeads.length} {isPostSaleFunnel ? (filteredLeads.length === 1 ? 'cliente' : 'clientes') : (filteredLeads.length === 1 ? 'lead' : 'leads')}
                   </div>
-                  {/* Botão de Recolher Conversas */}
-                  <button
+                  {/* Botão de Recolher Conversas (só no desktop; no celular a lista é uma tela inteira) */}
+                  {!isMobile && <button
                     type="button"
                     onClick={() => setIsConversationsCollapsed(true)}
                     title="Recolher Lista de Conversas"
@@ -6874,7 +6874,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     }}
                   >
                     <ChevronLeft size={14} />
-                  </button>
+                  </button>}
                 </div>
               )}
             </div>
@@ -7373,12 +7373,15 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
             return (
               <div data-no-swipe style={{ display: 'flex', gap: '8px', overflowX: 'auto', scrollbarWidth: 'none', margin: '0 -16px', padding: '0 16px' }}>
                 {chips.map(ch => {
-                  const active = filterStage === ch.id;
+                  const active = ch.id === 'all' ? filterStageMulti.length === 0 && filterStage === 'all' : filterStageMulti.includes(ch.id);
                   return (
                     <button
                       key={ch.id}
                       type="button"
-                      onClick={() => setFilterStage(ch.id)}
+                      onClick={() => {
+                        setFilterStage('all');
+                        setFilterStageMulti(prev => (ch.id === 'all' ? [] : prev.includes(ch.id) ? prev.filter(x => x !== ch.id) : [...prev, ch.id]));
+                      }}
                       style={{
                         flexShrink: 0, height: '36px', padding: '0 14px', borderRadius: '18px', display: 'inline-flex', alignItems: 'center', gap: '7px',
                         background: active ? 'var(--adm-accent)' : 'var(--adm-bg-card)', color: active ? '#fff' : 'var(--adm-text-title)',
@@ -7470,9 +7473,9 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                 position: 'relative',
                 background: 'var(--adm-bg-input)',
                 border: '1px solid var(--adm-border)',
-                borderRadius: '10px',
-                height: '36px',
-                padding: '0 4px 0 10px',
+                borderRadius: isMobile ? '12px' : '10px',
+                height: isMobile ? '46px' : '36px',
+                padding: '0 6px 0 12px',
                 gap: '4px',
               }}>
                 <Search size={14} color="var(--adm-text-muted)" style={{ flexShrink: 0 }} />
@@ -7487,7 +7490,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     height: '100%',
                     border: 'none',
                     background: 'transparent',
-                    fontSize: '0.76rem',
+                    fontSize: isMobile ? '16px' : '0.76rem',
                     color: 'var(--adm-text-title)',
                     outline: 'none',
                   }}
@@ -8030,7 +8033,6 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                           <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--adm-text-title)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                             {displayName}
                           </div>
-                          <AgentChip leadId={lead.id} funnelId={(lead as any).funnelId} lastAgentAt={lastAgentActivityAt(lead)} />
 
                         {/* Menu de 3 Pontinhos (Ações Rápidas do Lead); no celular abre pelo "Mais" ao arrastar a conversa */}
                         <div style={{ position: 'relative', display: isMobile ? 'none' : 'block' }}>
@@ -8526,45 +8528,6 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                           );
                         })()}
 
-                        {/* Stage Badge opcional se aplicável (não exibe 'new_lead' ou 'entry') */}
-                        {(() => {
-                          const isLeadPostSale = Boolean(
-                            lead.isClient ||
-                            lead.group === 'Pós-Venda' ||
-                            (lead.funnelId && funnels.find(f => f.id === lead.funnelId)?.isPostSale) ||
-                            (lead.funnelId && funnels.find(f => f.id === lead.funnelId)?.category === 'Pós-Venda') ||
-                            isPostSaleFunnel
-                          );
-                          const leadFunnel = funnels.find(f => f.id === lead.funnelId) || activeFunnel;
-                          const stgKey = (lead.stage as string) || '';
-                          const customStage = leadFunnel?.stages?.find(s => s.id === stgKey);
-                          const stgCfg = isLeadPostSale
-                            ? ((customStage ? { label: customStage.name, color: customStage.color || '#3B82F6', bg: `${customStage.color || '#3B82F6'}15` } : null) || POST_SALE_STAGE_CONFIG[stgKey])
-                            : (customStage ? { label: customStage.name, color: customStage.color || '#3B82F6', bg: `${customStage.color || '#3B82F6'}15` } : null);
-
-                          if (stgKey && stgKey !== 'new_lead' && stgKey !== 'entry' && stgCfg) {
-                            return (
-                              <span style={{
-                                height: '20px',
-                                boxSizing: 'border-box',
-                                fontSize: '0.58rem',
-                                fontWeight: 800,
-                                padding: '0 5px',
-                                borderRadius: '4px',
-                                background: stgCfg.bg,
-                                color: stgCfg.color,
-                                border: `1px solid ${stgCfg.color}40`,
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                whiteSpace: 'nowrap',
-                                flexShrink: 0,
-                              }}>
-                                {stgCfg.label}
-                              </span>
-                            );
-                          }
-                          return null;
-                        })()}
                       </div>
 
                       {/* Avatares do SDR & Closer (Sobrepostos se forem diferentes, Único se for o mesmo, UserPlus se desatribuído) */}
@@ -8673,6 +8636,10 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                           </div>
                         )}
                       </div>
+                    </div>
+                    {/* Estado do agente de IA (Atuando / Aguardando cliente / Precisa de humano) fica abaixo das etiquetas */}
+                    <div className="f5-agent-row" style={{ display: 'flex', marginTop: '1px', minHeight: 0 }}>
+                      <AgentChip leadId={lead.id} funnelId={(lead as any).funnelId} lastAgentAt={lastAgentActivityAt(lead)} />
                     </div>
                   </div>
                 </div>
