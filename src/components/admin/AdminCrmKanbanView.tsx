@@ -1,7 +1,7 @@
 import { canActOnAnyLead } from '../../utils/accessPermissions';
 import { isRealReferralLead } from '../../utils/leadUtils';
 import { useFunnelViews, applyFunnelView } from './funnelViews/useFunnelViews';
-import { AgentCardBanner, AgentBulkActions, AgentFunnelFilter, BOT_COLOR, BOT_TINT, type AgentFilterValue } from './aiAgents/AgentStatus';
+import { AgentCardBanner, AgentBulkActions, AgentFunnelFilter, agentVisualOf, BOT_COLOR, BOT_TINT, type AgentFilterValue } from './aiAgents/AgentStatus';
 import { useAgentSnapshot } from './aiAgents/agentStore';
 import { FunnelViewTabs } from './funnelViews/FunnelViewTabs';
 import { LeadsTable } from './funnelViews/LeadsTable';
@@ -2125,6 +2125,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
                   return (
                     <div
                       key={funnel.id}
+                      className="f5-funnel-row"
                       onClick={() => handleSelectFunnel(funnel.id)}
                       style={{
                         display: 'flex',
@@ -2145,7 +2146,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
                       }}
                     >
                       {/* Esquerda: Ícone + Nome + Badges */}
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: '220px', flex: 1 }}>
+                      <div className="f5-funnel-name-wrap" style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: '220px', flex: 1 }}>
                         <div style={{ flexShrink: 0 }}>
                           {renderFunnelVisual(funnel, 15, 30)}
                         </div>
@@ -2155,6 +2156,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
                               {funnel.name}
                             </span>
                             <span
+                              className="f5-funnel-id"
                               title={`ID do funil: ${funnel.id}`}
                               style={{
                                 fontSize: '0.58rem',
@@ -2193,14 +2195,14 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
                               </div>
                             )}
                           </div>
-                          <span style={{ fontSize: '0.68rem', color: 'var(--adm-text-muted)' }}>
+                          <span className="f5-funnel-sub" style={{ fontSize: '0.68rem', color: 'var(--adm-text-muted)' }}>
                             {funnel.stagesCount} etapas • {funnel.category || 'Comercial'}
                           </span>
                         </div>
                       </div>
 
                       {/* Centro: Métricas (Leads, Pipeline, Conversão) */}
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '24px', flexShrink: 0 }}>
+                      <div className="f5-funnel-metrics" style={{ display: 'flex', alignItems: 'center', gap: '24px', flexShrink: 0 }}>
                         <div style={{ textAlign: 'center', minWidth: '70px' }}>
                           <div style={{ fontSize: '0.58rem', color: 'var(--adm-text-muted)', fontWeight: 800, textTransform: 'uppercase' }}>Leads</div>
                           <div style={{ fontSize: '0.84rem', fontWeight: 900, color: 'var(--adm-text-title)' }}>{funnel.leadCount}</div>
@@ -2222,6 +2224,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
                         <button
                           type="button"
                           disabled={Boolean(viewingAsCollaborator)}
+                          className="f5-funnel-pin"
                           title={isPinned ? "Desafixar do Workspace" : "Fixar no Workspace"}
                           onClick={(e) => {
                             e.stopPropagation();
@@ -3274,7 +3277,8 @@ return (
                         const pendingWaitMs = getLeadPendingWaitingTime(lead, collabIdSet);
                         const sla = getLeadWaitTimeSla(pendingWaitMs, systemSlaConfig);
                         const hasSlaAlert = sla.level !== 'none';
-                        const botActive = agentStates.get(lead.id)?.owner === 'bot';
+                        // Card roxo so quando o agente esta conversando de fato (esperando o cliente, o card fica normal)
+                        const botActive = agentVisualOf(agentStates.get(lead.id)) === 'acting';
 
                         return (
                           <div

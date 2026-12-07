@@ -883,7 +883,8 @@ body.admin-theme-light th {
 
 /* Compositor de Tarefas no formato do WhatsApp: seletores de tipo e data como botoes redondos dentro da pilula */
 .f5-task-chip-filled { color: var(--adm-accent, #0284C7) !important; background: var(--adm-accent-bg, rgba(2,132,199,0.14)) !important; }
-.f5-task-chip { height: 44px; min-width: 44px; padding: 0 !important; border-radius: 22px !important; justify-content: center; border: none !important; }
+.f5-task-chip { height: 40px; min-width: 40px; padding: 0 !important; border-radius: 20px !important; justify-content: center; border: none !important; }
+@media (max-width: 768px) { .f5-task-chip { height: 34px; min-width: 34px; } }
 .f5-task-chip:not(.f5-task-chip-filled) { background: transparent !important; color: var(--adm-text-muted) !important; }
 
 /* Nova conversa (Equipe): busca e unidade empilhadas, linhas e campos do tamanho do dedo */
@@ -908,7 +909,7 @@ body.admin-theme-light th {
     font-size: 15px !important; min-height: 40px; padding-top: 6px; padding-bottom: 6px; border-radius: 10px !important;
   }
   .f5-inspector textarea { min-height: 72px; }
-  .f5-inspector button { min-height: 38px; min-width: 38px; }
+  .f5-inspector button:not(.f5-ficha-tag) { min-height: 38px; min-width: 38px; }
   .f5-inspector [role="combobox"], .f5-inspector [role="button"] { min-height: 38px; }
   .f5-inspector input[type="checkbox"], .f5-inspector input[type="radio"] { width: 20px !important; height: 20px !important; }
 }
@@ -952,3 +953,44 @@ body.admin-theme-light th {
 /* Pop-up centralizado (ordenar e filtrar conversas no celular) */
 @keyframes f5PopupIn { from { opacity: 0; transform: translate(-50%, -48%) scale(0.96); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
 .f5-popup-in { animation: f5PopupIn 0.18s ease-out; }
+
+/* Celular: o esqueleto de carregamento e a barra lateral do desktop nunca aparecem (nem antes do portal montar) */
+@media (max-width: 900px) { .admin-desktop-sidebar { display: none !important; } }
+@media (max-width: 768px) {
+  .f5-modskel-side { display: none !important; }
+  .f5-ficha-tag { height: 28px !important; min-height: 0 !important; min-width: 0 !important; }
+}
+.f5-ficha-tag { height: 26px; min-height: 0 !important; }
+
+/* Celular com teclado aberto na caixa de texto: some tudo que nao e a caixa e a origem do envio, para sobrar espaco */
+@media (max-width: 768px) {
+  body[data-f5-kb-open="1"] .f5-agent-strip,
+  body[data-f5-kb-open="1"] .f5-composer-tabs,
+  body[data-f5-kb-open="1"] .f5-stage-row { display: none !important; }
+}
+
+/* Menu de acoes da conversa (pop-up no celular): itens grandes */
+@media (max-width: 768px) {
+  .f5-lead-menu-mobile { padding: 8px !important; border-radius: 20px !important; z-index: 99999 !important; }
+  .f5-lead-menu-mobile button { min-height: 52px; font-size: 1rem !important; padding: 10px 14px !important; gap: 12px !important; border-radius: 12px !important; }
+  .f5-lead-menu-mobile svg { width: 20px; height: 20px; }
+}
+
+/* Teclado do F5 aberto: o portal ganha espaco embaixo (a tela inteira sobe) e modais/folhas ficam acima do teclado */
+@media (max-width: 768px) {
+  body[data-f5-kb-open="1"] .admin-portal { padding-bottom: var(--f5-kb-h, 0px); box-sizing: border-box; }
+  body[data-f5-kb-open="1"] [style*="position: fixed"][style*="inset: 0"][style*="align-items"]:not(.f5-no-sheet) { padding-bottom: var(--f5-kb-h, 0px) !important; box-sizing: border-box; }
+  body[data-f5-kb-open="1"] .f5-sheet-backdrop { padding-bottom: var(--f5-kb-h, 0px); box-sizing: border-box; }
+}
+
+/* Celular: a lista de funis mostra so o nome e a quantidade de leads */
+@media (max-width: 768px) {
+  .f5-funnel-row { padding: 14px 14px !important; gap: 10px !important; }
+  .f5-funnel-id, .f5-funnel-sub, .f5-funnel-pin { display: none !important; }
+  .f5-funnel-name-wrap { min-width: 0 !important; }
+  .f5-funnel-name-wrap span[style*="font-size: 0.86rem"] { font-size: 1.02rem !important; }
+  .f5-funnel-metrics { gap: 0 !important; }
+  .f5-funnel-metrics > div:nth-child(n+2) { display: none !important; }
+  .f5-funnel-metrics > div { min-width: 0 !important; }
+  .f5-funnel-metrics > div div:last-child { font-size: 1.1rem !important; }
+}

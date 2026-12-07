@@ -15,6 +15,7 @@ import { GuestCapacityModal } from './components/guests/GuestCapacityModal';
 import { ReferralFormModal } from './components/referrals/ReferralFormModal';
 import { GuestPublicLandingPage } from './components/guests/GuestPublicLandingPage';
 import { AdminPortal } from './components/admin/AdminPortal';
+import { GlobalMobileKeyboard } from './components/admin/GlobalMobileKeyboard';
 import { AdminCollabInviteView } from './components/admin/AdminCollabInviteView';
 import { WelcomeVideoIntroView } from './components/journey/WelcomeVideoIntroView';
 import { InactiveDebutanteView } from './components/common/InactiveDebutanteView';
@@ -630,6 +631,7 @@ export default function App() {
     <AdminStateProvider>
       <AppToaster />
       <RootAppRouter />
+      <GlobalMobileKeyboard />
     </AdminStateProvider>
   );
 }

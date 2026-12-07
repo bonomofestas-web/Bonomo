@@ -3402,8 +3402,30 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 <Plus size={10} /> Tag
               </button>
 
+              {isTagDropdownOpen && isMobileInspector && (
+                <div onClick={() => closeAllDropdowns()} style={{ position: 'fixed', inset: 0, zIndex: 100490, background: 'rgba(0,0,0,0.45)' }} />
+              )}
               {isTagDropdownOpen && (
-                <div style={{
+                <div style={isMobileInspector ? {
+                  // Celular: pop-up centralizado (o menu ancorado saia da tela)
+                  position: 'fixed',
+                  top: '50%',
+                  left: '50%',
+                  transform: 'translate(-50%, -50%)',
+                  width: 'min(90vw, 340px)',
+                  maxHeight: '70dvh',
+                  overflowY: 'auto',
+                  background: 'var(--adm-bg-card)',
+                  border: '1px solid var(--adm-border)',
+                  borderRadius: '18px',
+                  padding: '10px',
+                  boxShadow: '0 24px 60px rgba(0,0,0,0.5)',
+                  zIndex: 100500,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '4px',
+                  zoom: 1.12,
+                } : {
                   position: 'absolute',
                   top: '100%',
                   left: 0,

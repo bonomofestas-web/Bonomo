@@ -121,9 +121,11 @@ export const MobileKeyboard: React.FC<MobileKeyboardProps> = ({ editorRef, isDar
     const ro = new ResizeObserver(apply);
     ro.observe(el);
     window.dispatchEvent(new Event('f5:kb-opened'));
+    document.body.setAttribute('data-f5-kb-open', '1');
     return () => {
       ro.disconnect();
       document.documentElement.style.removeProperty('--f5-kb-h');
+      document.body.removeAttribute('data-f5-kb-open');
     };
   }, []);
 
@@ -213,6 +215,18 @@ export const MobileKeyboard: React.FC<MobileKeyboardProps> = ({ editorRef, isDar
   const doReturn = () => {
     commitWord();
     lastCorrection.current = null;
+    const el = editorRef.current;
+    // Campo de uma linha: Enter dispara o handler do campo e, se ninguem tratar, envia o formulario
+    if (el && el.tagName === 'INPUT') {
+      const ev = new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true });
+      const notHandled = el.dispatchEvent(ev);
+      el.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+      const form = (el as HTMLInputElement).form;
+      if (notHandled && form) { try { form.requestSubmit(); } catch { /* ignora */ } }
+      setShiftMode('once');
+      refresh();
+      return;
+    }
     if (isTextField(editorRef.current)) insertText('\n');
     else if (!document.execCommand('insertLineBreak')) document.execCommand('insertParagraph');
     setShiftMode('once');
@@ -407,7 +421,7 @@ export const MobileKeyboard: React.FC<MobileKeyboardProps> = ({ editorRef, isDar
       onPointerCancel={onPointerCancel}
       data-no-swipe
       style={{
-        position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 9000,
+        position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 200000,
         background: c.bg, touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none',
         padding: '0 3px calc(6px + env(safe-area-inset-bottom, 0px))', boxSizing: 'border-box',
         fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif',

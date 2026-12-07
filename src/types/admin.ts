@@ -1083,6 +1083,8 @@ export interface CommercialFunnel {
   allowCollaboratorsCreateTags?: boolean; // Se colaboradores podem criar novas tags no lead ou apenas selecionar predefinidas
   distributionMode?: 'manual' | 'round_robin'; // Modo de distribuição dos novos leads (manual ou roleta)
   assignedSdrIds?: string[]; // IDs dos SDRs que participam da distribuição automática deste funil
+  /** Agente de IA fica ativo (de prontidão) em todo lead novo deste funil. Padrão true; false = só quando uma pessoa ativar. */
+  agentAutoActivate?: boolean;
   teamMemberIds?: string[]; // Colaboradores que atuam assiduamente neste funil (SDRs e Closers visíveis no funil)
   closerIds?: string[]; // Closers habilitados para receber agendamentos/fechamentos neste funil
   sendDisabledSourceIds?: string[]; // Instancias WhatsApp desabilitadas para ENVIO neste funil (continuam recebendo)

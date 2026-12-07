@@ -153,7 +153,7 @@ export const TeamChatView: React.FC = () => {
       className="f5-team-chip"
       onClick={() => setFilter(key)}
       style={{
-        padding: '4px 10px', borderRadius: 999, fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer',
+        padding: '4px 10px', borderRadius: 999, fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0,
         border: `1px solid ${filter === key ? 'var(--adm-accent)' : 'var(--adm-border)'}`,
         background: filter === key ? 'var(--adm-accent-bg)' : 'transparent', color: filter === key ? 'var(--adm-accent)' : 'var(--adm-text-muted)',
       }}
@@ -212,7 +212,9 @@ export const TeamChatView: React.FC = () => {
         .f5-team-mobile input { font-size: 16px !important; }
         .f5-team-mobile .f5-team-chip { min-height: 36px; padding: 0 14px !important; font-size: 0.86rem !important; }
         .f5-team-mobile .f5-team-row { min-height: 72px; padding: 10px 10px !important; gap: 12px !important; }
-        .f5-team-mobile .f5-team-row [style*="font-size: 0.84rem"] { font-size: 1rem !important; }
+        .f5-team-mobile .f5-team-row [style*="font-size: 0.88rem"], .f5-team-mobile .f5-team-row [style*="font-size: 0.84rem"] { font-size: 1.05rem !important; }
+        .f5-team-mobile .f5-team-row [style*="font-size: 0.8rem"] { font-size: 0.95rem !important; }
+        .f5-team-mobile .f5-team-row [style*="font-size: 0.64rem"] { font-size: 0.74rem !important; }
         .f5-team-mobile .f5-team-row [style*="font-size: 0.74rem"] { font-size: 0.9rem !important; }
         .f5-team-mobile .f5-team-row [style*="font-size: 0.66rem"], .f5-team-mobile .f5-team-row [style*="font-size: 0.7rem"] { font-size: 0.78rem !important; }
       `}</style>}
@@ -305,33 +307,37 @@ export const TeamChatView: React.FC = () => {
                     >
                       <TeamAvatar collaborator={other} group={c.kind === 'group'} label={c.kind === 'group' ? null : title} size={42} online={Boolean(other && onlineIds.has(other.id))} />
                       <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <span style={{ flex: 1, fontWeight: c.unreadCount > 0 ? 800 : 700, fontSize: '0.84rem', color: 'var(--adm-text-title)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</span>
-                          {c.pinned && <Pin size={11} color="var(--adm-text-muted)" />}
-                          <span style={{ fontSize: '0.66rem', color: c.unreadCount > 0 ? 'var(--adm-accent)' : 'var(--adm-text-muted)', flexShrink: 0 }}>{formatListTime(c.lastMessageAt || c.createdAt)}</span>
+                        {/* Linha 1: nome + cargo ao lado, horario na direita */}
+                        <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, minWidth: 0 }}>
+                          <span style={{ fontWeight: c.unreadCount > 0 ? 800 : 700, fontSize: '0.88rem', color: 'var(--adm-text-title)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flexShrink: 1, minWidth: 0 }}>{title}</span>
+                          {other && roleLabelOf(other, titleOf) && (
+                            <span style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--adm-accent)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flexShrink: 2, minWidth: 0 }}>· {roleLabelOf(other, titleOf)}</span>
+                          )}
+                          <span style={{ flex: 1 }} />
+                          {c.pinned && <Pin size={11} color="var(--adm-text-muted)" style={{ flexShrink: 0 }} />}
+                          <span style={{ fontSize: '0.7rem', color: c.unreadCount > 0 ? 'var(--adm-accent)' : 'var(--adm-text-muted)', fontWeight: c.unreadCount > 0 ? 700 : 500, flexShrink: 0 }}>{formatListTime(c.lastMessageAt || c.createdAt)}</span>
                         </div>
-                        {other && (
-                          // Cargo e unidades de quem está do outro lado
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 2, minWidth: 0 }}>
-                            <span style={{ flexShrink: 0, padding: '0 6px', borderRadius: 999, fontSize: '0.6rem', fontWeight: 700, lineHeight: '15px', background: 'var(--adm-accent-bg)', color: 'var(--adm-accent)', border: '1px solid var(--adm-accent)', whiteSpace: 'nowrap' }}>
-                              {roleLabelOf(other, titleOf)}
-                            </span>
-                            <span style={{ fontSize: '0.64rem', color: 'var(--adm-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                              {venueTagsOf(other, venues).join(' · ')}
-                            </span>
-                          </div>
-                        )}
+                        {/* Linha 2: ultima mensagem + nao lidas */}
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 2 }}>
-                          <span style={{ flex: 1, fontSize: '0.74rem', color: typing ? 'var(--adm-accent)' : 'var(--adm-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: c.unreadCount > 0 ? 600 : 400 }}>
+                          <span style={{ flex: 1, fontSize: '0.8rem', color: typing ? 'var(--adm-accent)' : 'var(--adm-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: c.unreadCount > 0 ? 700 : 400 }}>
                             {typing ? 'digitando...' : c.lastMessagePreview ? `${senderPrefix}${c.lastMessagePreview}` : 'Sem mensagens'}
                           </span>
-                          {c.muted && <BellOff size={11} color="var(--adm-text-muted)" />}
+                          {c.muted && <BellOff size={12} color="var(--adm-text-muted)" />}
                           {c.unreadCount > 0 && (
-                            <span style={{ minWidth: 18, height: 18, padding: '0 5px', borderRadius: 999, background: c.muted ? 'var(--adm-text-muted)' : 'var(--adm-accent)', color: '#FFF', fontSize: '0.64rem', fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                            <span style={{ minWidth: 20, height: 20, padding: '0 6px', borderRadius: 999, background: c.muted ? 'var(--adm-text-muted)' : 'var(--adm-accent)', color: '#FFF', fontSize: '0.68rem', fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                               {c.unreadCount > 99 ? '99+' : c.unreadCount}
                             </span>
                           )}
                         </div>
+                        {/* Linha 3: unidades da pessoa em etiquetas */}
+                        {other && venueTagsOf(other, venues).length > 0 && (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 4, overflow: 'hidden', flexWrap: 'nowrap' }}>
+                            {venueTagsOf(other, venues).slice(0, 3).map(t => (
+                              <span key={t} style={{ flexShrink: 0, padding: '1px 8px', borderRadius: 6, fontSize: '0.64rem', fontWeight: 700, lineHeight: '15px', background: 'var(--adm-bg-input)', color: 'var(--adm-text-muted)', border: '1px solid var(--adm-border)', maxWidth: 140, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t}</span>
+                            ))}
+                            {venueTagsOf(other, venues).length > 3 && <span style={{ fontSize: '0.64rem', color: 'var(--adm-text-muted)', flexShrink: 0 }}>+{venueTagsOf(other, venues).length - 3}</span>}
+                          </div>
+                        )}
                       </div>
                     </button>
                   );

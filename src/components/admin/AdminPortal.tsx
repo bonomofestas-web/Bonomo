@@ -78,7 +78,7 @@ const OpenTaskView = lazyWithReload(loadOpenTaskView);
  *  (antes abrir Projetos mostrava "Iniciando F5 System..." como se o app inteiro recarregasse). */
 const ModuleSkeleton: React.FC = () => (
   <div style={{ display: 'flex', height: '100%', minHeight: 0, background: 'var(--adm-bg-app)' }} aria-busy="true" aria-label="Carregando">
-    <div style={{ width: 260, flexShrink: 0, borderRight: '1px solid var(--adm-border)', padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
+    <div className="f5-modskel-side" style={{ width: 260, flexShrink: 0, borderRight: '1px solid var(--adm-border)', padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
       {[70, 55, 80, 60, 45].map((w, i) => <div key={i} className="f5-skeleton" style={{ height: 14, width: `${w}%`, borderRadius: 6, background: 'var(--adm-bg-input)' }} />)}
     </div>
     <div style={{ flex: 1, padding: 24, display: 'flex', flexDirection: 'column', gap: 12 }}>

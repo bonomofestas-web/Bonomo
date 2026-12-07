@@ -238,6 +238,8 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
   const [isWonStageEnabled, setIsWonStageEnabled] = useState(true);
   const [distributionMode, setDistributionMode] = useState<'manual' | 'round_robin'>('manual');
   const [assignedSdrIds, setAssignedSdrIds] = useState<string[]>([]);
+  // Agente de IA: fica de prontidao automaticamente em todo lead novo deste funil
+  const [agentAutoActivate, setAgentAutoActivate] = useState(true);
   const [teamMemberIds, setTeamMemberIds] = useState<string[]>([]);
   const [funnelCloserIds, setFunnelCloserIds] = useState<string[]>([]);
   const [teamMemberSearch, setTeamMemberSearch] = useState('');
@@ -391,6 +393,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
     setIsWonStageEnabled(activeFunnel.isWonStageEnabled !== false);
     setDistributionMode(activeFunnel.distributionMode || 'manual');
     setAssignedSdrIds(activeFunnel.assignedSdrIds || []);
+    setAgentAutoActivate(activeFunnel.agentAutoActivate !== false);
     setTeamMemberIds(activeFunnel.teamMemberIds || (activeFunnel as any)?.duplicateRuleConfig?._teamMemberIds || []);
     setFunnelCloserIds(activeFunnel.closerIds || (activeFunnel as any)?.duplicateRuleConfig?._closerIds || []);
     setDetectDuplicates(activeFunnel.detectDuplicates !== false);
@@ -561,6 +564,8 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
         postSaleCustomStageNames: customStageNames || (activeFunnel as any).postSaleCustomStageNames,
         isWonStageEnabled,
         distributionMode,
+        // so envia a chave quando mudou (o banco de producao so ganha a coluna depois da migracao)
+        ...(agentAutoActivate !== (activeFunnel.agentAutoActivate !== false) ? { agentAutoActivate } : {}),
         assignedSdrIds,
         teamMemberIds,
         closerIds: funnelCloserIds,
@@ -2485,6 +2490,37 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                 );
               })()}
           </SettingsSection>
+
+          {/* Agente de IA do funil: ativacao automatica e prioridade na fila */}
+          {!isPostSale && (
+            <SettingsSection
+              title="Agente de IA"
+              icon={<Sparkles size={16} />}
+              summary={funnelAgents.length === 0 ? 'Nenhum agente vinculado' : `${funnelAgents.map(a => a.name).join(', ')} · ${agentAutoActivate ? 'ativo em todo lead novo' : 'ativação manual'}`}
+              open={openSection === 'agent'}
+              onToggle={() => toggleSection('agent')}
+            >
+              <div style={{ background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)', borderRadius: '10px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                  <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>Ativar o agente em todo lead novo</span>
+                  <Switch size="sm" checked={agentAutoActivate} onChange={(e) => setAgentAutoActivate(e.target.checked)} disabled={funnelAgents.length === 0} />
+                </div>
+                <p style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)', margin: 0, lineHeight: 1.45 }}>
+                  {funnelAgents.length === 0
+                    ? 'Vincule um agente a este funil em Agentes de IA para usar esta opção.'
+                    : agentAutoActivate
+                      ? 'Todo lead que entrar neste funil já vem com o agente de prontidão. Ativo não significa que ele inicia a conversa: isso depende da configuração do agente. Ele fica pronto para assumir quando o cliente responder ou quando uma pessoa pedir.'
+                      : 'O agente não entra sozinho nos leads novos. Uma pessoa precisa ativá-lo lead a lead (botão Ativar na conversa ou no card).'}
+                </p>
+              </div>
+              <div style={{ background: 'var(--adm-bg-input)', border: '1px dashed var(--adm-border)', borderRadius: '10px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <span style={{ fontSize: '0.76rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Agente na fila do rodízio</span>
+                <p style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)', margin: 0, lineHeight: 1.45 }}>
+                  Em "Atendimento por unidade", se o agente entrar na fila de quem recebe os leads, ele passa a ser a prioridade de atendimento naquele lead. O SDR responsável por ele aparece como secundário: o lead continua em Meus leads, marcado com "agente é a prioridade", e a pessoa pode assumir pelo botão Assumir (fica registrado no histórico). Esta regra vale mesmo com a ativação automática desligada.
+                </p>
+              </div>
+            </SettingsSection>
+          )}
 
           <SettingsSection
             title="Entrada, ganho e duplicados"

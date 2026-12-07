@@ -16,7 +16,7 @@ import { MobileKeyboard, useMobileKeyboardField } from './MobileKeyboard';
 import {
   MessageSquare, Search, SlidersHorizontal, Send, Mic,
   FileText, ChevronRight, ChevronLeft, ChevronDown, Calendar,
-  Plus, Check, X, Keyboard, Clock, PhoneCall, Eye, Building2, User, UserPlus, CheckSquare,
+  Plus, Check, X, Keyboard, MoreHorizontal, Archive, Clock, PhoneCall, Eye, Building2, User, UserPlus, CheckSquare,
   GitBranch, Users, Trash2, Zap, Smile, Image as ImageIcon,
   Headphones, Pause, Play, CheckCircle2, Edit3, AlertCircle, AlertTriangle, Copy,
   History, RefreshCw, MoreVertical, CheckCheck, DollarSign, TrendingUp, Folder,
@@ -979,7 +979,7 @@ ${d.text}` : d.text);
         data-placeholder={hasStagedMedia ? "Adicionar legenda... (opcional)" : hasPendingAttachment ? "Adicionar uma legenda à foto (opcional)..." : isSpectator ? "Modo espectador (apenas leitura)" : "Mensagem, / para atalhos ou // para nota"}
         style={{
           flex: 1,
-          minHeight: '32px',
+          minHeight: isMobileInput ? '28px' : '32px',
           maxHeight: '120px',
           overflowY: 'auto',
           background: noteMode ? 'rgba(245, 158, 11, 0.16)' : 'transparent',
@@ -988,7 +988,7 @@ ${d.text}` : d.text);
           outline: 'none',
           color: isDarkMode ? '#e9edef' : '#111b21',
           fontSize: '0.86rem',
-          padding: '9px 4px',
+          padding: isMobileInput ? '6px 4px' : '9px 4px',
           lineHeight: '1.45',
           whiteSpace: 'pre-wrap',
           wordBreak: 'break-word',
@@ -1002,9 +1002,9 @@ ${d.text}` : d.text);
           onClick={toggleCustomKb}
           aria-label={customKb ? 'Usar teclado do iPhone' : 'Usar teclado do F5'}
           title={customKb ? 'Usar teclado do iPhone' : 'Usar teclado do F5'}
-          style={{ background: 'transparent', border: 'none', color: isDarkMode ? '#8696a0' : '#54656f', width: '44px', height: '44px', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
+          style={{ background: 'transparent', border: 'none', color: isDarkMode ? '#8696a0' : '#54656f', width: '36px', height: '36px', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
         >
-          <Keyboard size={22} />
+          <Keyboard size={20} />
         </button>
       )}
       {useCustomKb && kbOpen && createPortal(
@@ -1023,8 +1023,8 @@ ${d.text}` : d.text);
           onClick={triggerSend}
           title={noteMode ? 'Salvar nota (Enter)' : 'Enviar mensagem (Enter)'}
           style={{
-            width: '44px',
-            height: '44px',
+            width: isMobileInput ? '36px' : '44px',
+            height: isMobileInput ? '36px' : '44px',
             borderRadius: '50%',
             backgroundColor: noteMode ? '#F59E0B' : '#00a884',
             border: 'none',
@@ -1037,7 +1037,7 @@ ${d.text}` : d.text);
             flexShrink: 0,
           }}
         >
-          <Send size={19} />
+          <Send size={isMobileInput ? 17 : 19} />
         </button>
       ) : (
         <button
@@ -1050,8 +1050,8 @@ ${d.text}` : d.text);
             color: isDarkMode ? '#8696a0' : '#54656f',
             cursor: 'pointer',
             padding: 0,
-            width: '44px',
-            height: '44px',
+            width: isMobileInput ? '36px' : '44px',
+            height: isMobileInput ? '36px' : '44px',
             borderRadius: '50%',
             display: 'flex',
             alignItems: 'center',
@@ -1060,7 +1060,7 @@ ${d.text}` : d.text);
             flexShrink: 0,
           }}
         >
-          <Mic size={24} />
+          <Mic size={isMobileInput ? 22 : 24} />
         </button>
       )}
     </div>
@@ -1132,6 +1132,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     activeVenueId,
     updateLeadData,
     updateLeadActivity,
+    archiveLead,
     addLeadNote,
     addClientNote,
     updateLeadStage,
@@ -1328,6 +1329,23 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   const [isFilterDropdownOpen, setIsFilterDropdownOpen] = useState(false);
   const [isFunnelSelectOpen, setIsFunnelSelectOpen] = useState(false);
   const [isLinkedRowOpen, setIsLinkedRowOpen] = useState(false);
+  // Celular: etapa e vinculados ficam recolhidos; a seta no cabecalho abre, e tocar fora recolhe
+  const [isHeaderPanelOpen, setIsHeaderPanelOpen] = useState(false);
+  useEffect(() => { setIsHeaderPanelOpen(false); }, [selectedLeadId]);
+  // Celular: arrastar a conversa da lista para a esquerda revela "Mais" e "Arquivar" (como no WhatsApp do iPhone)
+  const [swipeOpenLeadId, setSwipeOpenLeadId] = useState<string | null>(null);
+  const swipeStartRef = useRef<{ x: number; y: number; id: string; moved: boolean } | null>(null);
+  const lastSwipeAtRef = useRef(0);
+  useEffect(() => {
+    if (!isHeaderPanelOpen) return;
+    const onDown = (e: Event) => {
+      const t = e.target as Element | null;
+      if (t?.closest('[data-header-panel], [data-header-toggle], .f5-sheet-backdrop')) return;
+      setIsHeaderPanelOpen(false);
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    return () => document.removeEventListener('pointerdown', onDown, true);
+  }, [isHeaderPanelOpen]);
   const [isNoteAttachOpen, setIsNoteAttachOpen] = useState(false);
   const [isNoteEmojiOpen, setIsNoteEmojiOpen] = useState(false);
   const filterDropdownRef = useRef<HTMLDivElement>(null);
@@ -2016,10 +2034,18 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
   const isDarkMode = theme === 'dark' || currentUser?.theme === 'dark' || (typeof document !== 'undefined' && (document.body.classList.contains('admin-theme-dark') || document.documentElement.classList.contains('dark') || document.querySelector('.admin-theme-dark') !== null));
   // Celular: teclado proprio tambem nos campos de Historico (anotacao) e Tarefas (descricao)
-  const noteInputRef = useRef<HTMLInputElement>(null);
+  const noteInputRef = useRef<HTMLTextAreaElement>(null);
   const taskNoteRef = useRef<HTMLTextAreaElement>(null);
   const noteKb = useMobileKeyboardField(noteInputRef, isDarkMode);
   const taskKb = useMobileKeyboardField(taskNoteRef, isDarkMode);
+  // Campos de texto crescem para baixo conforme a digitacao (o texto nao some para dentro da caixa)
+  useEffect(() => {
+    for (const el of [noteInputRef.current, taskNoteRef.current]) {
+      if (!el) continue;
+      el.style.height = 'auto';
+      el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
+    }
+  }, [messageText, quickFollowupNote, composerTab]);
 
   // Tooltip de erro de mensagem
   const [copiedErrorId, setCopiedErrorId] = useState<string | null>(null);
@@ -7863,9 +7889,27 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                   ? (isSelected ? `4px solid ${sla.color}` : `3px solid ${sla.color}`)
                   : (isSelected ? '3px solid var(--adm-accent)' : '3px solid transparent');
 
+              const swipeOpen = isMobile && swipeOpenLeadId === lead.id;
               return (
                 <div
                   key={lead.id}
+                  data-lead-row
+                  onPointerDown={isMobile ? (e) => { if (e.pointerType !== 'touch') return; swipeStartRef.current = { x: e.clientX, y: e.clientY, id: lead.id, moved: false }; } : undefined}
+                  onPointerMove={isMobile ? (e) => {
+                    const st = swipeStartRef.current;
+                    if (!st || st.id !== lead.id) return;
+                    const dx = e.clientX - st.x; const dy = e.clientY - st.y;
+                    if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.5) st.moved = true;
+                  } : undefined}
+                  onPointerUp={isMobile ? (e) => {
+                    const st = swipeStartRef.current; swipeStartRef.current = null;
+                    if (!st || st.id !== lead.id || !st.moved) return;
+                    lastSwipeAtRef.current = Date.now();
+                    const dx = e.clientX - st.x;
+                    if (dx < -50) setSwipeOpenLeadId(lead.id);
+                    else if (dx > 30) setSwipeOpenLeadId(null);
+                  } : undefined}
+                  onPointerCancel={isMobile ? () => { swipeStartRef.current = null; } : undefined}
                   onContextMenu={(e) => {
                     e.preventDefault();
                     setActiveLeadMenuId(null);
@@ -7874,6 +7918,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     setSelectedLeadIds(prev => (prev.includes(lead.id) ? prev : [...prev, lead.id]));
                   }}
                   onClick={() => {
+                    if (Date.now() - lastSwipeAtRef.current < 450) return;
+                    if (swipeOpenLeadId) { setSwipeOpenLeadId(null); if (swipeOpenLeadId === lead.id) return; }
                     isChatClosedByUserRef.current = false;
                     if (isMultiSelectMode) {
                       toggleLeadSelection(lead.id);
@@ -7897,7 +7943,10 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     display: 'flex',
                     alignItems: 'flex-start',
                     gap: '10px',
-                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
+                    position: 'relative',
+                    touchAction: isMobile ? 'pan-y' : undefined,
+                    transform: swipeOpen ? 'translateX(-168px)' : undefined,
+                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)',
                   }}
                   onMouseEnter={(e) => {
                     if (!isSelected && !(isMultiSelectMode && isLeadSelectedInMulti)) {
@@ -7910,6 +7959,33 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     }
                   }}
                 >
+                  {/* Celular: acoes reveladas ao arrastar a conversa */}
+                  {isMobile && (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      style={{ position: 'absolute', top: 0, bottom: 0, left: '100%', width: 168, display: 'flex', visibility: swipeOpen ? 'visible' : 'hidden' }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSwipeOpenLeadId(null);
+                          setActiveLeadMenuRect({ top: 0, bottom: 0, left: 0 });
+                          setActiveLeadMenuId(lead.id);
+                        }}
+                        style={{ flex: 1, border: 'none', background: '#6B7280', color: '#fff', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, fontSize: '0.8rem', fontWeight: 600 }}
+                      >
+                        <MoreHorizontal size={22} /> Mais
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setSwipeOpenLeadId(null); if (confirm(`Arquivar "${displayName}"? Ele sai dos funis ativos sem disparar alertas.`)) void archiveLead(lead.id); }}
+                        style={{ flex: 1, border: 'none', background: '#16A34A', color: '#fff', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, fontSize: '0.8rem', fontWeight: 600 }}
+                      >
+                        <Archive size={22} /> Arquivar
+                      </button>
+                    </div>
+                  )}
+
                   {/* Multi-Select Checkbox */}
                   {isMultiSelectMode && (
                     <div
@@ -7956,8 +8032,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                           </div>
                           <AgentChip leadId={lead.id} funnelId={(lead as any).funnelId} lastAgentAt={lastAgentActivityAt(lead)} />
 
-                        {/* Menu de 3 Pontinhos (Ações Rápidas do Lead) */}
-                        <div style={{ position: 'relative' }}>
+                        {/* Menu de 3 Pontinhos (Ações Rápidas do Lead); no celular abre pelo "Mais" ao arrastar a conversa */}
+                        <div style={{ position: 'relative', display: isMobile ? 'none' : 'block' }}>
                           <button
                             type="button"
                             onClick={(e) => {
@@ -7985,16 +8061,22 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                             <MoreVertical size={13} />
                           </button>
 
+                          {activeLeadMenuId === lead.id && activeLeadMenuRect && isMobile && createPortal(
+                            <div onClick={() => setActiveLeadMenuId(null)} className="f5-sheet-backdrop" style={{ position: 'fixed', inset: 0, zIndex: 99990, background: 'rgba(0,0,0,0.45)' }} />,
+                            document.body
+                          )}
                           {activeLeadMenuId === lead.id && activeLeadMenuRect && createPortal(
                             <div
                               onClick={(e) => e.stopPropagation()}
+                              className={isMobile ? 'f5-popup f5-popup-in f5-lead-menu-mobile' : undefined}
                               style={{
                                 position: 'fixed',
-                                // abre para baixo; se nao couber (ex.: ultimas conversas), abre para cima
-                                ...(window.innerHeight - activeLeadMenuRect.bottom < 260
-                                  ? { bottom: window.innerHeight - activeLeadMenuRect.top + 4 }
-                                  : { top: activeLeadMenuRect.bottom + 4 }),
-                                left: Math.min(activeLeadMenuRect.left, window.innerWidth - 200),
+                                ...(isMobile
+                                  ? { top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: 'min(92vw, 360px)' }
+                                  : window.innerHeight - activeLeadMenuRect.bottom < 260
+                                    ? { bottom: window.innerHeight - activeLeadMenuRect.top + 4 }
+                                    : { top: activeLeadMenuRect.bottom + 4 }),
+                                ...(isMobile ? {} : { left: Math.min(activeLeadMenuRect.left, window.innerWidth - 200) }),
                                 maxHeight: 'calc(100vh - 24px)',
                                 overflowY: 'auto',
                                 zIndex: 99999,
@@ -8674,7 +8756,6 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
         minWidth: isMobile ? 0 : '360px',
         // Celular: uma tela por vez. Sem lead (lista) ou com a ficha aberta, a conversa fica oculta
         display: isMobile && (!selectedLead || isInspectorOpen) ? 'none' : 'flex',
-        paddingBottom: isMobile ? 'var(--f5-kb-h, 0px)' : undefined,
       }}>
         {isMobile && <style>{`
           .f5-nowrap-row > :not(h3) { display: none !important; }
@@ -8948,6 +9029,18 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
               {/* Right: Actions (Ficha do Contrato + Encerrar Conversa + Fechar se aplicável) */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                {isMobile && !isLeadSpectator && ((!isSelectedLeadPostSale && (selectedLeadFunnel?.stages?.length || 0) > 0) || availableRecipients.length > 1) && (
+                  <button
+                    type="button"
+                    data-header-toggle
+                    onClick={(e) => { e.stopPropagation(); setIsHeaderPanelOpen(v => !v); }}
+                    aria-label={isHeaderPanelOpen ? 'Recolher etapa e vinculados' : 'Mostrar etapa e vinculados'}
+                    aria-expanded={isHeaderPanelOpen}
+                    style={{ width: '40px', height: '40px', borderRadius: '20px', border: '1px solid var(--adm-border)', background: isHeaderPanelOpen ? 'var(--adm-accent-bg)' : 'var(--adm-bg-card)', color: isHeaderPanelOpen ? 'var(--adm-accent)' : 'var(--adm-text-title)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0, cursor: 'pointer' }}
+                  >
+                    <ChevronDown size={22} style={{ transform: isHeaderPanelOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s ease' }} />
+                  </button>
+                )}
                 {(isPostSaleFunnel || isPostSale) && !isLeadSpectator && !linkedContractDocs.length && !(currentClient as any)?.hasContract && !(currentClient as any)?.contractId && (
                   <button
                     type="button"
@@ -9093,13 +9186,13 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
             </div>
 
             {/* Celular: linha fina com a etapa do lead e, se houver, o botao de contatos vinculados (abre outra linha) */}
-            {isMobile && selectedLead && !isLeadSpectator && (() => {
+            {isMobile && isHeaderPanelOpen && selectedLead && !isLeadSpectator && (() => {
               const curStage = !isSelectedLeadPostSale ? selectedLeadFunnel?.stages?.find(st => st.id === selectedLead.stage) : undefined;
               const hasStageControl = !isSelectedLeadPostSale && (selectedLeadFunnel?.stages?.length || 0) > 0;
               const hasLinked = availableRecipients.length > 1;
               if (!hasStageControl && !hasLinked) return null;
               return (
-                <div style={{ flexShrink: 0, background: 'var(--adm-bg-input)', borderBottom: '1px solid var(--adm-border)' }}>
+                <div data-header-panel className="f5-stage-row" style={{ flexShrink: 0, background: 'var(--adm-bg-input)', borderBottom: '1px solid var(--adm-border)' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 12px' }}>
                     {hasStageControl && (
                       <button
@@ -13953,8 +14046,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       gap: '2px',
                       background: isDarkMode ? '#202c33' : '#ffffff',
                       border: isDarkMode ? '1px solid rgba(255,255,255,0.08)' : '1px solid #d1d7db',
-                      borderRadius: '28px',
-                      padding: '5px 8px 5px 6px',
+                      borderRadius: isMobile ? '22px' : '28px',
+                      padding: isMobile ? '2px 4px 2px 2px' : '5px 8px 5px 6px',
                       boxShadow: isDarkMode ? 'none' : '0 1px 2px rgba(11,20,26,0.08)',
                       position: 'relative',
                       width: '100%',
@@ -13985,7 +14078,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                               }}
                               title="Alterar tipo de follow-up"
                             >
-                              {renderTaskTypeLucideIcon(quickFollowupType, 24)}
+                              {renderTaskTypeLucideIcon(quickFollowupType, isMobile ? 20 : 24)}
                             </button>
                           ) : (
                             <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
@@ -14132,7 +14225,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                             }}
                             title="Escolher data e horário do follow-up"
                           >
-                            <Calendar size={24} />
+                            <Calendar size={isMobile ? 20 : 24} />
                           </button>
 
                           {isQuickDatePickerOpen && (
@@ -14332,15 +14425,14 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                               handleCreateQuickFollowup();
                             }
                           }}
-                          placeholder="Resumo da tarefa (opcional)"
                           rows={1}
                           style={{
                             flex: 1,
                             minWidth: 0,
-                            minHeight: '44px',
+                            minHeight: isMobile ? '32px' : '44px',
                             maxHeight: '120px',
                             fontSize: 16,
-                            padding: '11px 6px',
+                            padding: isMobile ? '7px 4px' : '11px 6px',
                             background: 'transparent',
                             color: isDarkMode ? '#e9edef' : '#111b21',
                             border: 'none',
@@ -14366,9 +14458,9 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                 type="button"
                                 onClick={() => { if (canPick) setIsQuickAssigneeOpen(v => !v); }}
                                 title={canPick ? `Responsável: ${selCollab?.name || 'Você'}` : 'Responsável: você'}
-                                style={{ width: 44, height: 44, borderRadius: '50%', border: 'none', background: 'transparent', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: canPick ? 'pointer' : 'default' }}
+                                style={{ width: isMobile ? 36 : 44, height: isMobile ? 36 : 44, borderRadius: '50%', border: 'none', background: 'transparent', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: canPick ? 'pointer' : 'default' }}
                               >
-                                <SafeAvatar src={selCollab?.avatarUrl} name={selCollab?.name || 'Você'} size={34} border="2px solid var(--adm-accent, #0284C7)" />
+                                <SafeAvatar src={selCollab?.avatarUrl} name={selCollab?.name || 'Você'} size={isMobile ? 28 : 34} border="2px solid var(--adm-accent, #0284C7)" />
                               </button>
                               {canPick && isQuickAssigneeOpen && (
                                 <>
@@ -14396,10 +14488,10 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
                         <button
                           type="submit"
-                          style={{ width: 44, height: 44, borderRadius: '50%', border: 'none', background: '#00a884', color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, cursor: 'pointer', padding: 0 }}
+                          style={{ width: isMobile ? 36 : 44, height: isMobile ? 36 : 44, borderRadius: '50%', border: 'none', background: '#00a884', color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, cursor: 'pointer', padding: 0 }}
                           title="Agendar tarefa (Enter)"
                         >
-                          <Send size={19} />
+                          <Send size={isMobile ? 17 : 19} />
                         </button>
                       </div>
                     </form>
@@ -14576,31 +14668,31 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                             ))}
                           </div>
                         )}
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px', background: isDarkMode ? '#202c33' : '#ffffff', borderRadius: 28, padding: '5px 8px 5px 6px', border: isDarkMode ? '1px solid rgba(255,255,255,0.08)' : '1px solid #d1d7db', boxShadow: isDarkMode ? 'none' : '0 1px 2px rgba(11,20,26,0.08)', width: '100%', boxSizing: 'border-box' }}>
-                          <button type="button" onClick={() => { setIsNoteAttachOpen(v => !v); setIsNoteEmojiOpen(false); }} title="Anexar foto, vídeo ou documento na nota" style={{ background: 'transparent', border: 'none', color: isNoteAttachOpen ? 'var(--adm-accent, #6366F1)' : (isDarkMode ? '#8696a0' : '#54656f'), width: 44, height: 44, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, padding: 0 }}>
-                            <Plus size={24} />
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px', background: isDarkMode ? '#202c33' : '#ffffff', borderRadius: isMobile ? 22 : 28, padding: isMobile ? '2px 4px 2px 2px' : '5px 8px 5px 6px', border: isDarkMode ? '1px solid rgba(255,255,255,0.08)' : '1px solid #d1d7db', boxShadow: isDarkMode ? 'none' : '0 1px 2px rgba(11,20,26,0.08)', width: '100%', boxSizing: 'border-box' }}>
+                          <button type="button" onClick={() => { setIsNoteAttachOpen(v => !v); setIsNoteEmojiOpen(false); }} title="Anexar foto, vídeo ou documento na nota" style={{ background: 'transparent', border: 'none', color: isNoteAttachOpen ? 'var(--adm-accent, #6366F1)' : (isDarkMode ? '#8696a0' : '#54656f'), width: isMobile ? 36 : 44, height: isMobile ? 36 : 44, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, padding: 0 }}>
+                            <Plus size={isMobile ? 22 : 24} />
                           </button>
-                          <button type="button" onClick={() => { setIsNoteEmojiOpen(v => !v); setIsNoteAttachOpen(false); }} title="Inserir emoji" style={{ background: 'transparent', border: 'none', color: isNoteEmojiOpen ? 'var(--adm-accent, #6366F1)' : (isDarkMode ? '#8696a0' : '#54656f'), width: 44, height: 44, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, padding: 0 }}>
+                          {!isMobile && <button type="button" onClick={() => { setIsNoteEmojiOpen(v => !v); setIsNoteAttachOpen(false); }} title="Inserir emoji" style={{ background: 'transparent', border: 'none', color: isNoteEmojiOpen ? 'var(--adm-accent, #6366F1)' : (isDarkMode ? '#8696a0' : '#54656f'), width: 44, height: 44, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, padding: 0 }}>
                             <Smile size={24} />
-                          </button>
+                          </button>}
                           {noteKb.keyboard}
-                          <input
+                          <textarea
                             ref={noteInputRef}
                             {...noteKb.fieldProps}
-                            type="text"
+                            rows={1}
                             value={messageText}
                             onChange={(e) => setMessageText(e.target.value)}
-                            placeholder="Escreva uma anotação do atendimento"
-                            style={{ flex: 1, minWidth: 0, height: 44, border: 'none', outline: 'none', background: 'transparent', color: isDarkMode ? '#e9edef' : '#111b21', fontSize: 16 }}
+                            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !isMobile) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }}
+                            style={{ flex: 1, minWidth: 0, minHeight: isMobile ? 32 : 44, maxHeight: 120, padding: isMobile ? '7px 4px' : '11px 4px', border: 'none', outline: 'none', resize: 'none', background: 'transparent', color: isDarkMode ? '#e9edef' : '#111b21', fontSize: 16, lineHeight: 1.35, fontFamily: 'inherit', overflowY: 'auto' }}
                           />
 
                         {messageText.trim().length > 0 ? (
                           <button
                             type="submit"
                             title="Salvar anotação"
-                            style={{ width: 44, height: 44, borderRadius: '50%', border: 'none', background: '#00a884', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, cursor: 'pointer', padding: 0 }}
+                            style={{ width: isMobile ? 36 : 44, height: isMobile ? 36 : 44, borderRadius: '50%', border: 'none', background: '#00a884', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, cursor: 'pointer', padding: 0 }}
                           >
-                            <Send size={19} />
+                            <Send size={isMobile ? 17 : 19} />
                           </button>
                         ) : (
                           <button
@@ -14633,8 +14725,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                               background: 'transparent',
                               border: 'none',
                               borderRadius: '50%',
-                              width: '44px',
-                              height: '44px',
+                              width: isMobile ? '36px' : '44px',
+                              height: isMobile ? '36px' : '44px',
                               padding: 0,
                               display: 'flex',
                               alignItems: 'center',
@@ -14644,7 +14736,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                               flexShrink: 0,
                             }}
                           >
-                            <Mic size={24} />
+                            <Mic size={isMobile ? 22 : 24} />
                           </button>
                         )}
                         </div>
@@ -16156,8 +16248,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         display: 'flex',
                         alignItems: 'center',
                         background: isDarkMode ? '#202c33' : '#ffffff',
-                        borderRadius: (Boolean(stagedMedia) || Boolean(pendingAttachment && (!pendingAttachment.leadId || pendingAttachment.leadId === selectedLead.id)) || Boolean(replyingToMessage)) ? '0 0 16px 16px' : '28px',
-                        padding: '5px 8px 5px 6px',
+                        borderRadius: (Boolean(stagedMedia) || Boolean(pendingAttachment && (!pendingAttachment.leadId || pendingAttachment.leadId === selectedLead.id)) || Boolean(replyingToMessage)) ? '0 0 16px 16px' : (isMobile ? '22px' : '28px'),
+                        padding: isMobile ? '2px 4px 2px 2px' : '5px 8px 5px 6px',
                         border: isDarkMode ? '1px solid rgba(255,255,255,0.08)' : '1px solid #d1d7db',
                         borderTop: (Boolean(stagedMedia) || Boolean(pendingAttachment && (!pendingAttachment.leadId || pendingAttachment.leadId === selectedLead.id)) || Boolean(replyingToMessage)) ? 'none' : (isDarkMode ? '1px solid rgba(255,255,255,0.08)' : '1px solid #d1d7db'),
                         boxShadow: isDarkMode ? 'none' : '0 1px 2px rgba(11,20,26,0.08)',
@@ -16180,8 +16272,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                             color: isAttachmentMenuOpen ? '#00a884' : (isDarkMode ? '#8696a0' : '#54656f'),
                             cursor: 'pointer',
                             padding: 0,
-                            width: '44px',
-                            height: '44px',
+                            width: isMobile ? '36px' : '44px',
+                            height: isMobile ? '36px' : '44px',
                             borderRadius: '50%',
                             display: 'flex',
                             alignItems: 'center',
@@ -16190,11 +16282,11 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                             flexShrink: 0,
                           }}
                         >
-                          <Plus size={24} />
+                          <Plus size={isMobile ? 22 : 24} />
                         </button>
 
-                        {/* Botão 🙂 (Emojis) */}
-                        <button
+                        {/* Botão 🙂 (Emojis): no celular o teclado nativo ja tem emoji */}
+                        {!isMobile && <button
                           ref={emojiButtonRef}
                           type="button"
                           onClick={() => {
@@ -16219,7 +16311,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                           }}
                         >
                           <Smile size={24} />
-                        </button>
+                        </button>}
 
                         {/* Campo de Texto & Botões Isolados (Zero Lentidão ao Digitar) */}
                         <WhatsAppMessageInputBox

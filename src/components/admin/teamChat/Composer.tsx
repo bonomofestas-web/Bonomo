@@ -258,7 +258,7 @@ export const Composer = React.forwardRef<ComposerHandle, Props>(({
   );
 
   return (
-    <div style={{ padding: '10px 14px calc(14px + env(safe-area-inset-bottom, 0px))', marginBottom: kbOpen ? 'var(--f5-kb-h, 0px)' : 0, borderTop: '1px solid var(--adm-border)', background: 'var(--adm-bg-card)' }}>
+    <div style={{ padding: '10px 14px calc(14px + env(safe-area-inset-bottom, 0px))', borderTop: '1px solid var(--adm-border)', background: 'var(--adm-bg-card)' }}>
       {useCustomKb && kbOpen && createPortal(
         <MobileKeyboard
           editorRef={textareaRef}

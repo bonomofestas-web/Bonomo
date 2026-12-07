@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AgentCardBanner, BOT_COLOR } from './aiAgents/AgentStatus';
+import { AgentCardBanner, agentVisualOf, BOT_COLOR } from './aiAgents/AgentStatus';
 import { useAgentSnapshot } from './aiAgents/agentStore';
 import { MoreVertical, Eye, MessageSquare, Trash2, Check, Link2, Building2, Phone, Copy } from 'lucide-react';
 import { toast } from 'sonner';
@@ -107,7 +107,7 @@ export const ClientPersonKanbanCard: React.FC<ClientPersonKanbanCardProps> = ({
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const botActive = useAgentSnapshot().states.get(client.id)?.owner === 'bot';
+  const botActive = agentVisualOf(useAgentSnapshot().states.get(client.id)) === 'acting';
 
   const menuItem: React.CSSProperties = {
     display: 'flex', alignItems: 'center', gap: 6, padding: '6px 8px', borderRadius: 5, border: 'none', background: 'transparent',

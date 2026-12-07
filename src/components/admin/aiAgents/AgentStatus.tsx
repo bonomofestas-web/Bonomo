@@ -12,14 +12,14 @@ const NEEDS_COLOR = '#D97706';
 export const BOT_LIGHT = '#A78BFA';
 
 /** Janela em que uma mensagem recente do agente conta como "atuando" (alem do estado respondendo/na fila). */
-export const AGENT_ACTING_WINDOW_MS = 10 * 60 * 1000;
+export const AGENT_ACTING_WINDOW_MS = 60 * 1000;
 
-export type AgentVisual = 'acting' | 'active' | 'needs' | 'idle';
+export type AgentVisual = 'acting' | 'waiting' | 'needs' | 'idle';
 
 /**
  * Como o agente aparece neste lead:
- * - acting: roxo forte (respondendo agora, na fila, ou mandou mensagem nos ultimos minutos)
- * - active: roxo claro (e o responsavel pelo lead, esperando o cliente)
+ * - acting: roxo forte (o agente esta conversando: respondendo agora, na fila, ou acabou de mandar mensagem). Unico caso em que o card fica roxo.
+ * - waiting: roxo pontilhado (e o responsavel pelo lead e espera o cliente). O card fica na cor normal.
  * - needs: laranja (precisa de humano)
  * - idle: sem destaque (parado / humano no comando)
  */
@@ -29,10 +29,10 @@ export const agentVisualOf = (s?: AgentLeadState | null, lastAgentAt?: string | 
   if (s.state === 'replying' || s.state === 'queued') return 'acting';
   const t = lastAgentAt ? new Date(lastAgentAt).getTime() : 0;
   if (t && Date.now() - t < AGENT_ACTING_WINDOW_MS) return 'acting';
-  return 'active';
+  return 'waiting';
 };
 
-export const agentVisualLabel = (v: AgentVisual) => (v === 'acting' ? 'Atuando' : v === 'active' ? 'Ativo' : v === 'needs' ? 'Precisa de humano' : 'Parado');
+export const agentVisualLabel = (v: AgentVisual) => (v === 'acting' ? 'Atuando' : v === 'waiting' ? 'Aguardando cliente' : v === 'needs' ? 'Precisa de humano' : 'Parado');
 const MUTED = 'var(--adm-text-muted, #64748B)';
 
 export const agentStateLabel = (s?: AgentLeadState | null, position = 0) => {
@@ -50,12 +50,30 @@ function useLeadAgent(leadId?: string, funnelId?: string) {
 }
 
 function useAgentAction() {
+  const { addLeadActivity, currentUser } = useAdminState() as any;
   const [busy, setBusy] = useState(false);
   const run = async (fn: () => Promise<void>, ok: string) => {
     setBusy(true);
     try { await fn(); toast.success(ok); } catch (e: any) { toast.error(e.message || 'Não foi possível concluir.'); } finally { setBusy(false); }
   };
-  return { busy, run };
+  /** Assumir o atendimento: para o agente e deixa registrado no histórico do lead quem assumiu. */
+  const assume = (leadId: string, agentName: string) => run(async () => {
+    await stopAgent(leadId);
+    try {
+      addLeadActivity?.(leadId, {
+        id: crypto.randomUUID(),
+        leadId,
+        timestamp: new Date().toISOString(),
+        type: 'note',
+        title: 'Atendimento assumido',
+        text: `${currentUser?.name || 'Um atendente'} assumiu o atendimento. ${agentName} parou de responder neste lead.`,
+        authorId: currentUser?.id,
+        authorName: currentUser?.name,
+        authorAvatarUrl: currentUser?.avatarUrl,
+      });
+    } catch { /* o histórico não impede o atendimento */ }
+  }, `Você assumiu este lead; ${agentName} parou.`);
+  return { busy, run, assume };
 }
 
 /** Foto do agente; sem foto, o ícone de bot. */
@@ -69,58 +87,66 @@ const smallBtn = (color: string): React.CSSProperties => ({
   border: `1px solid ${color}`, background: 'transparent', color, cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0,
 });
 
-/** Faixa no topo do card do funil: deixa claro quando é o bot que está trabalhando. */
-export const AgentCardBanner: React.FC<{ leadId: string; funnelId?: string; readOnly?: boolean }> = ({ leadId, funnelId, readOnly }) => {
+/** Faixa no topo do card do funil. Roxo cheio so quando o agente esta conversando; esperando o cliente fica pontilhado, com o card normal. */
+export const AgentCardBanner: React.FC<{ leadId: string; funnelId?: string; readOnly?: boolean; lastAgentAt?: string | null }> = ({ leadId, funnelId, readOnly, lastAgentAt }) => {
   const { state, agent, position } = useLeadAgent(leadId, funnelId);
-  const { busy, run } = useAgentAction();
+  const { busy, run, assume } = useAgentAction();
   if (!state || !agent) return null;
-  const active = state.owner === 'bot';
-  const needs = state.state === 'needs_human';
-  const color = active ? BOT_COLOR : needs ? NEEDS_COLOR : MUTED;
+  const visual = agentVisualOf(state, lastAgentAt);
+  const owned = state.owner === 'bot';
+  const acting = visual === 'acting';
+  const needs = visual === 'needs';
+  const color = acting ? '#fff' : owned ? BOT_COLOR : needs ? NEEDS_COLOR : MUTED;
+  const dashColor = owned ? BOT_COLOR : needs ? NEEDS_COLOR : MUTED;
   return (
     <div onClick={e => e.stopPropagation()} style={{
       display: 'flex', alignItems: 'center', gap: 6, padding: '5px 8px', borderRadius: 8, cursor: 'default',
-      background: active ? BOT_COLOR : 'transparent', border: active ? 'none' : `1px dashed ${color}`,
+      background: acting ? BOT_COLOR : 'transparent', border: acting ? 'none' : `1px dashed ${dashColor}`,
+      animation: acting ? 'f5AgentPulse 1.8s ease-in-out infinite' : undefined,
     }}>
-      <AgentFace agent={agent} size={13} color={active ? '#fff' : color} />
+      <AgentFace agent={agent} size={13} color={color} />
       <div style={{ minWidth: 0, flex: 1, lineHeight: 1.25 }}>
-        <div style={{ fontSize: '0.68rem', fontWeight: 800, color: active ? '#fff' : color, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {active ? `Bot em operação · ${agent.name}` : needs ? `Precisa de humano · ${agent.name}` : `Agente parado · ${agent.name}`}
+        <div style={{ fontSize: '0.68rem', fontWeight: 800, color, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {acting ? `Em conversa · ${agent.name}` : owned ? `Aguardando o cliente · ${agent.name}${state.reason === 'esteira' ? ' · prioridade' : ''}` : needs ? `Precisa de humano · ${agent.name}` : `Agente parado · ${agent.name}`}
         </div>
-        {active && <div style={{ fontSize: '0.62rem', fontWeight: 600, color: 'rgba(255,255,255,0.85)' }}>{agentStateLabel(state, position)}</div>}
+        {acting && <div style={{ fontSize: '0.62rem', fontWeight: 600, color: 'rgba(255,255,255,0.85)' }}>{agentStateLabel(state, position)}</div>}
       </div>
       {!readOnly && (
-        <button type="button" disabled={busy} style={smallBtn(active ? '#fff' : BOT_COLOR)}
-          onClick={() => (active
-            ? run(() => stopAgent(leadId), `Você assumiu este lead; ${agent.name} parou.`)
+        <button type="button" disabled={busy} style={smallBtn(acting ? '#fff' : BOT_COLOR)}
+          onClick={() => (owned
+            ? assume(leadId, agent.name)
             : run(() => reactivateAgent(leadId), `${agent.name} voltou a atender este lead.`))}>
-          {active ? <><Pause size={10} /> Parar</> : <><Play size={10} /> Reativar</>}
+          {owned ? <><Pause size={10} /> Assumir</> : <><Play size={10} /> Reativar</>}
         </button>
       )}
     </div>
   );
 };
 
-/** Marca compacta na lista de conversas: foto do agente + Ativo (roxo claro), Atuando (roxo forte) ou Precisa de humano (laranja). */
+/** Marca compacta na lista de conversas: Atuando (roxo cheio, pulsando), Aguardando cliente (roxo pontilhado) ou Precisa de humano (laranja). */
 export const AgentChip: React.FC<{ leadId: string; funnelId?: string; lastAgentAt?: string | null }> = ({ leadId, funnelId, lastAgentAt }) => {
   const { state, agent, position } = useLeadAgent(leadId, funnelId);
   if (!state || !agent) return null;
   const visual = agentVisualOf(state, lastAgentAt);
   if (visual === 'idle') return null;
-  const strong = visual === 'acting';
+  const acting = visual === 'acting';
   const needs = visual === 'needs';
-  const bg = needs ? 'rgba(217, 119, 6, 0.14)' : strong ? BOT_COLOR : 'rgba(167, 139, 250, 0.18)';
-  const fg = needs ? NEEDS_COLOR : strong ? '#fff' : '#7C3AED';
-  const border = needs ? NEEDS_COLOR : strong ? BOT_COLOR : BOT_LIGHT;
+  const fg = needs ? NEEDS_COLOR : acting ? '#fff' : '#7C3AED';
+  const border = needs ? NEEDS_COLOR : BOT_COLOR;
   return (
     <span
       className="f5-agent-chip"
-      title={`${agent.name}: ${agentStateLabel(state, position)}`}
-      style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '1px 7px 1px 2px', borderRadius: 999, fontSize: '0.64rem', fontWeight: 800, background: bg, color: fg, border: `1px solid ${border}`, whiteSpace: 'nowrap', flexShrink: 0, animation: strong ? 'f5AgentPulse 1.8s ease-in-out infinite' : undefined }}
+      title={`${agent.name}: ${agentStateLabel(state, position)}${state.owner === 'bot' && state.reason === 'esteira' ? ' · o agente é a prioridade de atendimento neste lead' : ''}`}
+      style={{
+        display: 'inline-flex', alignItems: 'center', gap: 4, padding: '1px 7px 1px 2px', borderRadius: 999, fontSize: '0.64rem', fontWeight: 800,
+        background: acting ? BOT_COLOR : needs ? 'rgba(217, 119, 6, 0.10)' : 'transparent', color: fg,
+        border: acting ? `1px solid ${BOT_COLOR}` : `1px dashed ${border}`, whiteSpace: 'nowrap', flexShrink: 0,
+        animation: acting ? 'f5AgentPulse 1.8s ease-in-out infinite' : undefined,
+      }}
     >
       {agent.avatarUrl
         ? <img src={agent.avatarUrl} alt="" style={{ width: 16, height: 16, borderRadius: '50%', objectFit: 'cover' }} />
-        : <span style={{ width: 16, height: 16, borderRadius: '50%', background: 'rgba(255,255,255,0.25)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><Bot size={10} /></span>}
+        : <span style={{ width: 16, height: 16, borderRadius: '50%', background: acting ? 'rgba(255,255,255,0.25)' : 'rgba(139,92,246,0.15)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><Bot size={10} /></span>}
       {agentVisualLabel(visual)}
     </span>
   );
@@ -129,18 +155,18 @@ export const AgentChip: React.FC<{ leadId: string; funnelId?: string; lastAgentA
 /** Faixa logo acima da caixa de mensagem: foto do agente, estado (Ativo / Atuando / Precisa de humano) e parar ou reativar. */
 export const AgentComposerStrip: React.FC<{ leadId: string; funnelId?: string; readOnly?: boolean; lastAgentAt?: string | null }> = ({ leadId, funnelId, readOnly, lastAgentAt }) => {
   const { state, agent, position } = useLeadAgent(leadId, funnelId);
-  const { busy, run } = useAgentAction();
+  const { busy, run, assume } = useAgentAction();
   if (!agent) return null;
   const visual = agentVisualOf(state, lastAgentAt);
   const active = state?.owner === 'bot';
-  const color = visual === 'acting' ? BOT_COLOR : visual === 'active' ? '#7C3AED' : visual === 'needs' ? NEEDS_COLOR : MUTED;
-  const title = visual === 'acting' ? `${agent.name} atuando` : visual === 'active' ? `${agent.name} ativo` : visual === 'needs' ? `${agent.name} precisa de você` : `${agent.name} parado`;
+  const color = visual === 'acting' ? BOT_COLOR : visual === 'waiting' ? BOT_COLOR : visual === 'needs' ? NEEDS_COLOR : MUTED;
+  const title = visual === 'acting' ? `${agent.name} em conversa` : visual === 'waiting' ? `${agent.name} aguardando o cliente` : visual === 'needs' ? `${agent.name} precisa de você` : `${agent.name} parado`;
   const sub = visual === 'acting' ? agentStateLabel(state, position) + ' · se você responder, o agente para'
-    : visual === 'active' ? 'Aguardando o cliente · se você responder, o agente para'
+    : visual === 'waiting' ? (state?.reason === 'esteira' ? 'O agente é a prioridade de atendimento neste lead · assuma se precisar' : 'Fica de prontidão · se você responder, o agente para')
       : visual === 'needs' ? 'Este cliente precisa de atendimento humano'
         : state ? 'Não responde esta conversa' : 'Não está nesta conversa';
   return (
-    <div className="f5-agent-strip" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 10px', borderRadius: 14, border: `1px solid ${color}`, background: visual === 'acting' ? BOT_TINT : visual === 'active' ? 'rgba(167,139,250,0.08)' : visual === 'needs' ? 'rgba(217,119,6,0.08)' : 'transparent' }}>
+    <div className="f5-agent-strip" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 10px', borderRadius: 14, border: visual === 'acting' ? `1px solid ${color}` : `1px dashed ${color}`, background: visual === 'acting' ? BOT_TINT : visual === 'needs' ? 'rgba(217,119,6,0.08)' : 'transparent' }}>
       <span style={{ position: 'relative', display: 'inline-flex', flexShrink: 0 }}>
         {agent.avatarUrl
           ? <img src={agent.avatarUrl} alt="" style={{ width: 34, height: 34, borderRadius: '50%', objectFit: 'cover', border: `2px solid ${color}`, opacity: active || visual === 'needs' ? 1 : 0.55 }} />
@@ -152,7 +178,7 @@ export const AgentComposerStrip: React.FC<{ leadId: string; funnelId?: string; r
         <span style={{ display: 'block', fontSize: '0.72rem', fontWeight: 600, color: 'var(--adm-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{sub}</span>
       </span>
       {!readOnly && (active
-        ? <button type="button" disabled={busy} style={{ ...smallBtn(color), minHeight: 36, padding: '4px 12px', fontSize: '0.76rem' }} onClick={() => run(() => stopAgent(leadId), `Você assumiu este lead; ${agent.name} parou.`)}><Pause size={12} /> Parar</button>
+        ? <button type="button" disabled={busy} style={{ ...smallBtn(color), minHeight: 36, padding: '4px 12px', fontSize: '0.76rem' }} onClick={() => assume(leadId, agent.name)}><Pause size={12} /> Assumir</button>
         : <button type="button" disabled={busy} style={{ ...smallBtn(BOT_COLOR), minHeight: 36, padding: '4px 12px', fontSize: '0.76rem' }} onClick={() => run(() => reactivateAgent(leadId), `${agent.name} voltou a atender este lead.`)}><Play size={12} /> {state ? 'Reativar' : 'Ativar'}</button>)}
     </div>
   );
@@ -162,7 +188,7 @@ export const AgentComposerStrip: React.FC<{ leadId: string; funnelId?: string; r
 export const AgentResponsibleField: React.FC<{ leadId: string; funnelId?: string; readOnly?: boolean; rowStyle: React.CSSProperties; labelStyle: React.CSSProperties; valueStyle: React.CSSProperties }> =
   ({ leadId, funnelId, readOnly, rowStyle, labelStyle, valueStyle }) => {
     const { state, agent, funnelAgents } = useLeadAgent(leadId, funnelId);
-    const { busy, run } = useAgentAction();
+    const { busy, run, assume } = useAgentAction();
     const [pendingAgent, setPendingAgent] = useState('');
     const { agents } = useAgentSnapshot();
     const { scopedMasterId } = useAdminState();
@@ -181,6 +207,14 @@ export const AgentResponsibleField: React.FC<{ leadId: string; funnelId?: string
         <div style={rowStyle}>
           <span style={labelStyle}>Agente</span>
           <div style={{ ...valueStyle, display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+            {!readOnly && !next && (
+              <button type="button" disabled={busy} style={smallBtn(active ? MUTED : BOT_COLOR)}
+                onClick={() => (active
+                  ? assume(leadId, agent.name)
+                  : run(() => reactivateAgent(leadId), `${agent.name} voltou a atender este lead.`))}>
+                {active ? <><Pause size={10} /> Assumir</> : <><Play size={10} /> Reativar</>}
+              </button>
+            )}
             <span style={{ opacity: active ? 1 : 0.5, display: 'inline-flex' }}><AgentFace agent={agent} size={14} color={active ? BOT_COLOR : MUTED} /></span>
             {!readOnly ? (
               <Select value={pendingAgent || agent.id} onChange={e => choose(e.target.value)} aria-label="Agente deste lead"
@@ -193,14 +227,6 @@ export const AgentResponsibleField: React.FC<{ leadId: string; funnelId?: string
               <span style={{ flex: 1, minWidth: 0, fontWeight: 700, color: active ? BOT_COLOR : MUTED, opacity: active ? 1 : 0.7 }}>
                 {agent.name}{active ? '' : ' (inativo neste lead)'}
               </span>
-            )}
-            {!readOnly && !next && (
-              <button type="button" disabled={busy} style={smallBtn(active ? MUTED : BOT_COLOR)}
-                onClick={() => (active
-                  ? run(() => stopAgent(leadId), `Você assumiu este lead; ${agent.name} parou.`)
-                  : run(() => reactivateAgent(leadId), `${agent.name} voltou a atender este lead.`))}>
-                {active ? <><Pause size={10} /> Parar</> : <><Play size={10} /> Reativar</>}
-              </button>
             )}
           </div>
         </div>

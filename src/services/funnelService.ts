@@ -66,6 +66,7 @@ export const funnelService = {
         postSaleChannels: Array.isArray(row.post_sale_channels) ? row.post_sale_channels : (row.duplicate_rule_config?._postSaleChannels || []),
         postSaleCustomStageNames: row.post_sale_custom_stage_names || row.duplicate_rule_config?._postSaleCustomStageNames || undefined,
         distributionMode: row.distribution_mode || 'manual',
+        agentAutoActivate: row.agent_auto_activate ?? true,
         assignedSdrIds: Array.isArray(row.assigned_sdr_ids) ? row.assigned_sdr_ids : [],
         teamMemberIds: Array.isArray(row.team_member_ids)
           ? row.team_member_ids
@@ -159,6 +160,7 @@ export const funnelService = {
       if (funnel.customFields !== undefined) payload.custom_fields = funnel.customFields;
       if (funnel.isWonStageEnabled !== undefined) payload.is_won_stage_enabled = funnel.isWonStageEnabled;
       if (funnel.distributionMode !== undefined) payload.distribution_mode = funnel.distributionMode;
+      if (funnel.agentAutoActivate !== undefined) payload.agent_auto_activate = funnel.agentAutoActivate;
       if (funnel.masterId !== undefined) payload.master_id = funnel.masterId;
       if (funnel.assignedSdrIds !== undefined) payload.assigned_sdr_ids = funnel.assignedSdrIds;
       if (funnel.teamMemberIds !== undefined) payload.team_member_ids = funnel.teamMemberIds;

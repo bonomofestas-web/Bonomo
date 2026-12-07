@@ -11,7 +11,7 @@ import {
   ShieldCheck, Star, X, AlertTriangle, Sliders, Headset, Settings,
   Gift, Calendar, CalendarCheck2, GripVertical, UserCheck, Zap,
   Contact as ContactIcon, FileCheck2, LogOut, MessageSquare, Wallet, ArrowDownCircle, TrendingUp, BarChart3,
-  CalendarDays, KanbanSquare, LayoutGrid, Search, } from 'lucide-react';
+  CalendarDays, KanbanSquare, LayoutGrid, } from 'lucide-react';
 import { useTeamChatUnreadTotal } from '../../services/teamChatStore';
 import { SafeAvatar } from './SafeAvatar';
 import { NotificationBell } from './notifications/NotificationBell';
@@ -185,7 +185,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   // Seções recolhíveis (accordion) no menu aberto
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
   // Celular: busca no menu (substitui o Ctrl K, que nao existe no mobile)
-  const [menuQuery, setMenuQuery] = useState('');
+  const [menuQuery] = useState('');
 
   const toggleSection = (sectionKey: string) => {
     setCollapsedSections(prev => ({
@@ -1280,7 +1280,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         width: sidebarWidth,
         minWidth: sidebarWidth,
         maxWidth: sidebarWidth,
-        background: '#0B090E',
+        background: isMobileOverlay ? 'linear-gradient(180deg, #121D30 0%, #0D1524 100%)' : '#0B090E',
         borderRight: isMobileOverlay ? 'none' : '1px solid rgba(212, 175, 55, 0.15)',
         display: 'flex',
         flexDirection: 'column',
@@ -1301,24 +1301,23 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
       }}>
       {isMobileOverlay && <style>{`
         .f5-sidebar-mobile .f5-sidebar-top { padding: 8px 14px 4px !important; }
-        .f5-sidebar-mobile .f5-sidebar-top img[src="/f5_logo.png"] { height: 40px !important; width: auto !important; max-width: 70vw; }
         .f5-sidebar-mobile .f5-sidebar-top button { min-height: 44px; }
         .f5-sidebar-mobile .f5-sidebar-top button.f5-sidebar-close { width: 44px !important; min-width: 44px !important; height: 44px !important; border-radius: 50% !important; padding: 0 !important; aspect-ratio: 1 / 1; }
-        .f5-sidebar-mobile .f5-sidebar-top div:has(> svg.lucide-settings) { width: 44px !important; height: 44px !important; min-width: 44px; border-radius: 12px !important; }
-        .f5-sidebar-mobile .f5-sidebar-top svg.lucide-settings { width: 24px; height: 24px; }
-        .f5-sidebar-mobile .f5-sidebar-top [style*="min-height: 30px"] { min-height: 48px !important; }
-        .f5-sidebar-mobile .f5-sidebar-top [style*="font-size: 0.52rem"] { font-size: 0.72rem !important; }
-        .f5-sidebar-mobile .f5-sidebar-top [style*="font-size: 0.8"], .f5-sidebar-mobile .f5-sidebar-top [style*="font-size: 0.9"] { font-size: 1.05rem !important; }
-        .f5-sidebar-mobile .f5-preset-bar { padding: 0 14px 10px !important; }
-        .f5-sidebar-mobile .f5-preset-bar > button { min-height: 44px; gap: 8px !important; padding: 8px 12px !important; margin-left: 0 !important; font-size: 0.95rem !important; font-weight: 700 !important; border-radius: 12px !important; background: rgba(255,255,255,0.06) !important; color: #CBD5E1 !important; }
-        .f5-sidebar-mobile .f5-preset-bar > button svg { width: 18px; height: 18px; }
-        .f5-sidebar-mobile .f5-preset-bar [style*="z-index: 9999"] button { min-height: 48px; font-size: 1rem !important; }
+        .f5-sidebar-mobile .f5-sidebar-top > div:first-child { min-height: 48px; gap: 8px; margin-bottom: 8px; }
+        .f5-sidebar-mobile .f5-sidebar-top > div:first-child > div[style*="min-height"] { min-height: 48px !important; }
+        .f5-sidebar-mobile [style*="background: rgb(20, 17, 24)"] { padding: 10px 12px !important; min-height: 64px; border-radius: 16px !important; gap: 12px !important; }
+        .f5-sidebar-mobile [style*="background: rgb(20, 17, 24)"] [style*="width: 26px"] { width: 42px !important; height: 42px !important; min-width: 42px; }
+        .f5-sidebar-mobile [style*="background: rgb(20, 17, 24)"] [style*="font-size: 0.52rem"] { font-size: 0.72rem !important; }
+        .f5-sidebar-mobile [style*="background: rgb(20, 17, 24)"] [style*="font-size: 0.74rem"], .f5-sidebar-mobile [style*="background: rgb(20, 17, 24)"] [style*="font-size: 0.7"] { font-size: 1.12rem !important; }
+        .f5-sidebar-mobile div:has(> svg.lucide-settings) { width: 44px !important; height: 44px !important; min-width: 44px; border-radius: 12px !important; }
+        .f5-sidebar-mobile svg.lucide-settings { width: 24px; height: 24px; }
+        .f5-sidebar-mobile .admin-sidebar-scroll { padding-top: 4px !important; }
         .f5-sidebar-mobile .f5-nav-item { min-height: 52px; padding: 0 14px !important; gap: 14px !important; font-size: 1rem !important; font-weight: 600 !important; border-radius: 12px !important; }
         .f5-sidebar-mobile .f5-nav-item > span:first-of-type svg { width: 22px; height: 22px; }
         .f5-sidebar-mobile .f5-nav-item.f5-nav-sub { min-height: 46px; font-size: 0.94rem !important; padding-left: 26px !important; }
         .f5-sidebar-mobile .f5-nav-item [style*="min-width: 18px"], .f5-sidebar-mobile .f5-nav-item [style*="minWidth"] { transform: scale(1.15); }
         .f5-sidebar-mobile .f5-nav-section { font-size: 0.78rem !important; padding: 14px 10px 6px !important; letter-spacing: 0.08em !important; }
-        .f5-sidebar-mobile .f5-sidebar-footer { padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)) !important; }
+        .f5-sidebar-mobile .f5-sidebar-footer { padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)) !important; background: #0B1320 !important; border-top: 1px solid rgba(255,255,255,0.08) !important; }
         .f5-sidebar-mobile .f5-sidebar-footer [style*="font-size: 0.80rem"] { font-size: 1rem !important; }
         .f5-sidebar-mobile .f5-sidebar-footer [style*="font-size: 0.66rem"] { font-size: 0.82rem !important; }
         .f5-sidebar-mobile .admin-sidebar-scroll { padding: 0 12px 16px !important; gap: 14px !important; }
@@ -1327,7 +1326,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
       <div className="f5-sidebar-top" style={{
         flexShrink: 0,
         padding: isMobileOverlay
-          ? '20px 14px 6px 14px'
+          ? '10px 16px 4px 16px'
           : isCollapsed
             ? '14px 6px 6px 6px'
             : '14px 10px 6px 10px',
@@ -1455,7 +1454,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  justifyContent: 'center',
+                  justifyContent: isMobileOverlay ? 'flex-start' : 'center',
                   width: '100%',
                   cursor: 'pointer',
                   transition: 'transform 0.15s ease',
@@ -1476,12 +1475,12 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     if (fb) fb.style.display = 'flex';
                   }}
                   style={{
-                    height: '24px',
+                    height: isMobileOverlay ? '40px' : '24px',
                     width: 'auto',
-                    maxWidth: '110px',
+                    maxWidth: isMobileOverlay ? '190px' : '110px',
                     objectFit: 'contain',
                     display: 'block',
-                    margin: '0 auto',
+                    margin: isMobileOverlay ? '0' : '0 auto',
                     transform: isRefreshingLogo ? 'scale(0.96)' : 'none',
                     opacity: isRefreshingLogo ? 0.75 : 1,
                     filter: isRefreshingLogo ? 'drop-shadow(0 0 8px rgba(20, 169, 215, 0.6))' : 'none',
@@ -1968,26 +1967,6 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
       {/* Visualização do menu (presets): abaixo das unidades (no celular, abaixo da busca) */}
       {!isCollapsed && !isMobileOverlay && menuPreset.canChoose && <MenuPresetBar preset={menuPreset} />}
 
-      {isMobileOverlay && (
-        <div style={{ padding: '6px 14px 10px', flexShrink: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, height: 44, padding: '0 12px', borderRadius: 12, background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.10)' }}>
-            <Search size={18} color="#8096A8" />
-            <input
-              value={menuQuery}
-              onChange={(e) => setMenuQuery(e.target.value)}
-              placeholder="Buscar no menu"
-              style={{ flex: 1, minWidth: 0, border: 'none', outline: 'none', background: 'transparent', color: '#FFFFFF', fontSize: 16 }}
-            />
-            {menuQuery && (
-              <button type="button" onClick={() => setMenuQuery('')} aria-label="Limpar busca" style={{ width: 32, height: 32, border: 'none', background: 'transparent', color: '#8096A8', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <X size={18} />
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-
-      {isMobileOverlay && !isCollapsed && menuPreset.canChoose && <MenuPresetBar preset={menuPreset} />}
 
       {/* 📜 Miolo com Rolagem Suave entre o Topo e o Rodapé */}
       <div
