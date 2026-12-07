@@ -4,7 +4,7 @@ import { tick } from './agent-queue.js';
 import { bookAppointment, getAvailableSlots } from './agent-agenda.js';
 import {
   AgentError, audit, resolveAgentByKey, type AgentCtx,
-  listLeads, getLead, getConversation, updateLead, moveLeadStage, addNote, closeConversation, getProfilePhoto, listNumbers, listTeam, createTask, updateTask, deleteTask, getContract, sendWhatsAppText, sendWhatsAppMedia, getMediaUploadLink, endTurn, handoffToHuman, addLeadContact,
+  listLeads, countLeads, getLead, getConversation, updateLead, moveLeadStage, addNote, closeConversation, getProfilePhoto, listNumbers, listTeam, createTask, updateTask, deleteTask, getContract, sendWhatsAppText, sendWhatsAppMedia, getMediaUploadLink, endTurn, handoffToHuman, addLeadContact,
   getCampaignContext, previewAudience, saveCampaignDraft, replyChat, createCampaign, listCampaigns, registerOptOut, listCollaborators, notifyCollaborator, getKnowledge, saveKnowledge, forgetKnowledge,
 } from './mcp-scope.js';
 
@@ -57,13 +57,27 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'list_leads',
-    description: 'Lista os leads do seu funil (mais recentes primeiro). Filtros opcionais por etapa, busca (nome, telefone, código) e não lidos.',
+    description: 'Lista os leads do seu funil. Cada lead traz created_at (data de entrada no F5) e source_name (origem). Filtros opcionais: etapa, busca (nome, telefone, código), não lidos e período de entrada (created_from/created_to em AAAA-MM-DD, horário de Brasília, dia inteiro). order_by: "last_message" (padrão, conversa mais recente primeiro) ou "created_at" (entrada mais recente primeiro). Para só contar, use count_leads.',
     scope: 'leads:read',
     inputSchema: obj({
       stage_id: { type: 'string' }, search: { type: 'string' }, unread_only: { type: 'boolean' },
+      created_from: { type: 'string', description: 'Entrou a partir de (AAAA-MM-DD ou data/hora ISO).' },
+      created_to: { type: 'string', description: 'Entrou até (AAAA-MM-DD inclui o dia todo).' },
+      order_by: { type: 'string', enum: ['last_message', 'created_at'] },
       include_archived: { type: 'boolean' }, limit: { type: 'integer', minimum: 1, maximum: 100 }, offset: { type: 'integer', minimum: 0 },
     }),
-    run: (ctx, a) => listLeads(ctx, { stageId: a.stage_id, search: a.search, unreadOnly: a.unread_only, includeArchived: a.include_archived, limit: a.limit, offset: a.offset }),
+    run: (ctx, a) => listLeads(ctx, { stageId: a.stage_id, search: a.search, unreadOnly: a.unread_only, createdFrom: a.created_from, createdTo: a.created_to, orderBy: a.order_by, includeArchived: a.include_archived, limit: a.limit, offset: a.offset }),
+  },
+  {
+    name: 'count_leads',
+    description: 'Conta quantos leads ENTRARAM no seu funil num período, pela data de entrada (created_at), mesmo que já tenham mudado de etapa. Sem datas = hoje (horário de Brasília). Devolve total e divisão por etapa atual, origem e funil. Ex.: "quantos leads entraram hoje?" → count_leads sem argumentos.',
+    scope: 'leads:read',
+    inputSchema: obj({
+      created_from: { type: 'string', description: 'AAAA-MM-DD (padrão: hoje).' },
+      created_to: { type: 'string', description: 'AAAA-MM-DD, inclusivo (padrão: igual a created_from).' },
+      stage_id: { type: 'string' }, include_archived: { type: 'boolean' },
+    }),
+    run: (ctx, a) => countLeads(ctx, { createdFrom: a.created_from, createdTo: a.created_to, stageId: a.stage_id, includeArchived: a.include_archived }),
   },
   {
     name: 'get_lead',

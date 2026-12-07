@@ -29,6 +29,20 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-07-v3-26-0',
+    version: 'v3.26.0',
+    date: '7 de Dezembro de 2026',
+    title: 'Agente de IA conectado a todo lead e avisado ao ser reativado',
+    type: 'feature',
+    badge: 'Novo',
+    summary: 'O agente do funil fica conectado a todo lead novo, recebe aviso quando é reativado e passa a enxergar a data de entrada e a origem dos leads.',
+    features: [
+      { name: 'Agente conectado a todo lead novo', description: 'Com a ativação automática ligada no funil, o agente fica conectado a cada lead que entra, mesmo quando a esteira dá a vez para uma pessoa.', status: 'improved', kind: 'fix', area: 'Agentes de IA' },
+      { name: 'Aviso de reativação', description: 'Ao reativar ou devolver um lead ao agente, ele recebe o aviso na hora para retomar o atendimento.', status: 'new', kind: 'new', area: 'Agentes de IA' },
+      { name: 'Data de entrada e origem', description: 'O agente vê quando cada lead entrou e por qual origem, e responde quantos leads entraram em um dia ou período.', status: 'new', kind: 'new', area: 'Agentes de IA' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-07-v3-25-0',
     version: 'v3.25.0',
     date: '7 de Dezembro de 2026',

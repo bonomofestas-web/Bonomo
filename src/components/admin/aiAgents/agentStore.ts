@@ -104,6 +104,21 @@ async function rpc(fn: 'f5_agent_take' | 'f5_agent_release', args: Record<string
   if (error) throw new Error(error.message);
   const row = (Array.isArray(data) ? data[0] : data) as AgentLeadState | null;
   if (row?.lead_id) put(row);
+  if (fn === 'f5_agent_release' && row?.lead_id && row.owner === 'bot') void announceReactivation(row.lead_id);
+}
+
+/** Devolveu ao agente: o servidor avisa a ferramenta do agente (webhook "lead.reactivated"). Falha aqui não desfaz a reativação. */
+async function announceReactivation(leadId: string) {
+  try {
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) return;
+    await fetch('/api/mcp?action=admin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', authorization: `Bearer ${token}` },
+      body: JSON.stringify({ op: 'agent_reactivated', lead_id: leadId }),
+    });
+  } catch { /* o agente ainda recebe a próxima mensagem do cliente normalmente */ }
 }
 export const stopAgent = (leadId: string) => rpc('f5_agent_take', { p_lead: leadId });
 export const reactivateAgent = (leadId: string, agentId?: string) => rpc('f5_agent_release', { p_lead: leadId, p_agent: agentId || null });

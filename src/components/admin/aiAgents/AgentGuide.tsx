@@ -30,6 +30,17 @@ A CADA AVISO DE MENSAGEM (webhook "message.received")
    move_lead_stage (etapa; em etapa de perda, loss_reason é obrigatório), add_note (resumo para a equipe).
 6. Quando o assunto terminar, encerre a conversa com close_conversation (nada é enviado ao cliente).
 
+LEAD DEVOLVIDO A VOCÊ (webhook "lead.reactivated")
+Alguém da equipe reativou você no lead (Reativar, Devolver ou "quem continua"). Responda 202 na hora e depois:
+1. Leia get_lead e get_conversation do lead.id: o aviso traz lead, reactivated_by e last_message.
+2. Decida pelo histórico: se o cliente espera resposta, retome a conversa; se não, aguarde a próxima mensagem.
+3. Se estiver atendendo outro cliente, termine aquele antes (finish_turn) e depois retome este.
+
+DATA DE ENTRADA E RELATÓRIOS
+- Todo lead traz created_at (quando entrou no F5) e source_name (origem). A etapa pode mudar; a data de entrada não.
+- "Quantos leads entraram hoje/ontem/na semana?": count_leads (sem datas = hoje, horário de Brasília), com total
+  por etapa, origem e funil. Para ver quais são: list_leads com created_from/created_to e order_by "created_at".
+
 MÍDIAS DO CLIENTE
 - Foto, áudio, nota de voz, vídeo e documento chegam em "message.media" (webhook) e em "media" (get_conversation):
   type, url (link para baixar), mimetype, file_name, caption e, nos áudios, transcription quando houver.

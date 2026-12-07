@@ -4,7 +4,7 @@ import { randomBytes, randomUUID } from 'crypto';
 import { ALL_SCOPES, hashKey, isUuid } from './mcp-scope.js';
 import { encryptSecret, decryptSecret } from './agent-crypto.js';
 import { validateWebhookUrl, generateWebhookSecret, sendPing, clearWebhookCache } from './agent-webhook.js';
-import { releaseAgentLeads } from './agent-queue.js';
+import { notifyReactivated, releaseAgentLeads } from './agent-queue.js';
 import { campaignOp } from './followup-admin.js';
 
 /**
@@ -53,6 +53,25 @@ async function resolveCaller(req: VercelRequest): Promise<{ id: string; name: st
   const masterId = me.master_id || me.id;
   if (!isUuid(masterId)) return null;
   return { id: me.id, name: me.name, masterId };
+}
+
+/** Qualquer pessoa ativa da equipe (não agente), com o Master dela. */
+async function resolveMember(req: VercelRequest): Promise<{ id: string; name: string; masterId: string } | null> {
+  const header = String(req.headers.authorization || '');
+  const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+  if (!token || token.startsWith('f5_sk_')) return null;
+  const { data: auth } = await db().auth.getUser(token);
+  const user = auth?.user;
+  if (!user) return null;
+  const email = (user.email || '').trim().toLowerCase();
+  const { data: rows } = await db().from('collaborators')
+    .select('id, name, master_id, active, is_agent')
+    .or(`id.eq.${user.id}${email ? `,email.eq.${email}` : ''}`)
+    .limit(5);
+  const me = (rows || []).find((r: any) => !r.is_agent && r.active !== false);
+  if (!me) return null;
+  const masterId = me.master_id || me.id;
+  return isUuid(masterId) ? { id: me.id, name: me.name, masterId } : null;
 }
 
 async function loadFunnel(masterId: string, funnelId: string) {
@@ -135,10 +154,18 @@ async function assignFunnelLeads(masterId: string, funnelId: string) {
 export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') return send(res, 405, { error: 'Use POST.' });
   if (!SUPABASE_URL || !SERVICE_KEY) return send(res, 500, { error: 'Servidor sem configuração do banco.' });
+  const b: any = (typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body) || {};
+  // Lead devolvido ao agente: qualquer pessoa da equipe pode reativar, então o aviso não exige cargo de gestão
+  if (String(b.op || '') === 'agent_reactivated') {
+    const member = await resolveMember(req);
+    if (!member) return send(res, 403, { error: 'Sessão inválida.' });
+    if (!isUuid(String(b.lead_id || ''))) return send(res, 400, { error: 'lead_id inválido.' });
+    const out = await notifyReactivated({ masterId: member.masterId, leadId: String(b.lead_id), by: { id: member.id, name: member.name } });
+    return send(res, 200, out);
+  }
   const caller = await resolveCaller(req);
   if (!caller) return send(res, 403, { error: 'Somente Gerência, Diretoria ou Master gerenciam agentes de IA.' });
   const m = caller.masterId;
-  const b: any = (typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body) || {};
   if (String(b.op || '').startsWith('campaign_') || String(b.op || '').startsWith('agent_chat_')) {
     const out = await campaignOp(String(b.op), b, caller);
     return send(res, out.status, out.body);
@@ -279,7 +306,7 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
           db().from('agent_queue').select('lead_id, status, first_message_at, started_at').eq('master_id', m).eq('agent_id', agent.id).in('status', ['queued', 'active']).order('first_message_at').limit(100),
           db().from('agent_lead_state').select('lead_id, owner, state, reason, since, updated_at').eq('master_id', m).eq('agent_id', agent.id).order('updated_at', { ascending: false }).limit(300),
           db().from('agent_audit_log').select('tool, result_status, error, lead_id, created_at').eq('master_id', m).eq('collaborator_id', agent.id)
-            .not('tool', 'in', '(whoami,list_leads,list_team)').order('created_at', { ascending: false }).limit(40),
+            .not('tool', 'in', '(whoami,list_leads,count_leads,list_team)').order('created_at', { ascending: false }).limit(40),
           agent.agent_funnel_ids?.length ? db().from('commercial_funnels').select('stages').in('id', agent.agent_funnel_ids).eq('master_id', m) : Promise.resolve({ data: [] } as any),
         ]);
         const ids = Array.from(new Set([...(queue || []), ...(states || []), ...(recent || [])].map((x: any) => x.lead_id).filter(isUuid)));

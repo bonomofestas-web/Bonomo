@@ -190,18 +190,46 @@ async function ownershipOf(ctx: AgentCtx, leadIds: string[]) {
 const stageName = (ctx: AgentCtx, lead: { funnel_id?: string | null }, id?: string | null) =>
   ctx.funnels.find(f => f.id === lead.funnel_id)?.stages.find(s => s.id === id)?.name || id || '';
 
-export async function listLeads(ctx: AgentCtx, p: { stageId?: string; search?: string; unreadOnly?: boolean; includeArchived?: boolean; limit?: number; offset?: number }) {
+/** Data de entrada: "AAAA-MM-DD" = dia inteiro no horário de Brasília; data/hora ISO vale como está. */
+const BR_OFFSET = '-03:00';
+function entryBound(v: unknown, end: boolean): string | null {
+  const raw = String(v ?? '').trim();
+  if (!raw) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    const d = new Date(`${raw}T00:00:00${BR_OFFSET}`);
+    if (Number.isNaN(d.getTime())) throw new AgentError(`Data inválida: ${raw}. Use AAAA-MM-DD.`);
+    return new Date(d.getTime() + (end ? 86_400_000 : 0)).toISOString();
+  }
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) throw new AgentError(`Data inválida: ${raw}. Use AAAA-MM-DD ou data/hora ISO.`);
+  return d.toISOString();
+}
+/** Hoje no horário de Brasília (AAAA-MM-DD). */
+const todayBr = () => new Date(Date.now() - 3 * 3_600_000).toISOString().slice(0, 10);
+
+type EntryFilter = { createdFrom?: string; createdTo?: string };
+function applyEntry<Q extends { gte: (c: string, v: string) => Q; lt: (c: string, v: string) => Q }>(q: Q, p: EntryFilter): Q {
+  const from = entryBound(p.createdFrom, false);
+  const to = entryBound(p.createdTo, true);
+  if (from) q = q.gte('created_at', from);
+  if (to) q = q.lt('created_at', to);
+  return q;
+}
+
+export async function listLeads(ctx: AgentCtx, p: EntryFilter & { stageId?: string; search?: string; unreadOnly?: boolean; includeArchived?: boolean; orderBy?: string; limit?: number; offset?: number }) {
   const limit = Math.min(Math.max(Number(p.limit) || 25, 1), 100);
   const offset = Math.max(Number(p.offset) || 0, 0);
-  let q = db().from('leads').select(`${LEAD_LIST_COLS}, funnel_id`).eq('master_id', ctx.masterId).in('funnel_id', funnelIdsOf(ctx));
+  let q = db().from('leads').select(`${LEAD_LIST_COLS}, created_at, source_name, funnel_id`).eq('master_id', ctx.masterId).in('funnel_id', funnelIdsOf(ctx));
   if (!p.includeArchived) q = q.or('is_archived.is.null,is_archived.eq.false');
   if (p.stageId) q = q.eq('stage', p.stageId);
+  q = applyEntry(q, p);
   if (p.unreadOnly) q = q.gt('unread_count', 0);
   if (p.search) {
     const s = String(p.search).replace(/[%,()]/g, ' ').trim().slice(0, 60);
     if (s) q = q.or(`name.ilike.%${s}%,phone.ilike.%${s.replace(/\D/g, '') || s}%,code.ilike.%${s}%`);
   }
-  const { data, error } = await q.order('last_message_at', { ascending: false, nullsFirst: false }).range(offset, offset + limit - 1);
+  const byEntry = p.orderBy === 'created_at';
+  const { data, error } = await q.order(byEntry ? 'created_at' : 'last_message_at', { ascending: false, nullsFirst: false }).range(offset, offset + limit - 1);
   if (error) throw new AgentError('Falha ao listar leads.');
   // Prévia da última mensagem é conteúdo de WhatsApp: só com a permissão de leitura de conversas
   const canSeeChat = ctx.scopes.includes('whatsapp:read');
@@ -211,6 +239,34 @@ export async function listLeads(ctx: AgentCtx, p: { stageId?: string; search?: s
     if (!canSeeChat) delete row.last_message_text;
     return row;
   });
+}
+
+/** Quantos leads entraram no funil do agente num período (padrão: hoje, horário de Brasília), por etapa e por origem. */
+export async function countLeads(ctx: AgentCtx, p: EntryFilter & { stageId?: string; includeArchived?: boolean }) {
+  const range = { createdFrom: p.createdFrom || todayBr(), createdTo: p.createdTo || p.createdFrom || todayBr() };
+  const rows: any[] = [];
+  for (let from = 0; from < 20_000; from += 1000) {
+    let q = db().from('leads').select('stage, source_name, funnel_id').eq('master_id', ctx.masterId).in('funnel_id', funnelIdsOf(ctx));
+    if (!p.includeArchived) q = q.or('is_archived.is.null,is_archived.eq.false');
+    if (p.stageId) q = q.eq('stage', p.stageId);
+    q = applyEntry(q, range);
+    const { data, error } = await q.order('created_at', { ascending: true }).range(from, from + 999);
+    if (error) throw new AgentError('Falha ao contar leads.');
+    rows.push(...(data || []));
+    if (!data || data.length < 1000) break;
+  }
+  const tally = (key: (l: any) => string) => {
+    const m = new Map<string, number>();
+    for (const l of rows) m.set(key(l), (m.get(key(l)) || 0) + 1);
+    return Array.from(m, ([name, total]) => ({ name, total })).sort((a, b) => b.total - a.total);
+  };
+  return {
+    period: { from: range.createdFrom, to: range.createdTo, timezone: 'America/Sao_Paulo' },
+    total: rows.length,
+    by_stage: tally(l => stageName(ctx, l, l.stage) || 'Sem etapa'),
+    by_source: tally(l => l.source_name || 'Sem origem'),
+    by_funnel: tally(l => ctx.funnels.find(f => f.id === l.funnel_id)?.name || 'Funil'),
+  };
 }
 
 export async function getLead(ctx: AgentCtx, leadRef: string) {

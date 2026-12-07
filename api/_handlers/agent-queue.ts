@@ -219,6 +219,46 @@ export async function tick(): Promise<{ expired: number; agents: number }> {
   return { expired, agents: agents.size };
 }
 
+/**
+ * Lead devolvido ao agente (Reativar / Devolver / quem continua = agente): avisa a ferramenta externa com
+ * o evento "lead.reactivated", para o agente retomar sem esperar nova mensagem do cliente. Nunca lança.
+ */
+export async function notifyReactivated(p: { masterId: string; leadId: string; by?: { id: string; name: string } | null }): Promise<{ sent: boolean; reason?: string }> {
+  try {
+    const { data: state } = await db().from('agent_lead_state').select('agent_id, owner, state, reason')
+      .eq('lead_id', p.leadId).eq('master_id', p.masterId).maybeSingle();
+    if (!state || state.owner !== 'bot') return { sent: false, reason: 'lead_sem_agente' };
+    const hook = (await loadHooks(p.masterId)).find(h => h.collaborator_id === state.agent_id);
+    if (!hook) return { sent: false, reason: 'agente_sem_webhook' };
+    if (!hook.enabled) return { sent: false, reason: 'webhook_pausado' };
+    const { data: lead } = await db().from('leads').select('id, code, name, stage, funnel_id, master_id, unread_count, created_at, source_name')
+      .eq('id', p.leadId).eq('master_id', p.masterId).maybeSingle();
+    if (!lead || !hook.funnelIds.includes(lead.funnel_id)) return { sent: false, reason: 'fora_do_funil' };
+    const { data: funnel } = await db().from('commercial_funnels').select('name, stages').eq('id', lead.funnel_id).eq('master_id', lead.master_id).maybeSingle();
+    const stageName = (Array.isArray(funnel?.stages) ? funnel!.stages : []).find((s: any) => s?.id === lead.stage)?.name || lead.stage;
+    const { data: last } = await db().from('lead_activities').select('id, title, text, message_type, timestamp, metadata')
+      .eq('lead_id', lead.id).eq('type', 'contact').order('timestamp', { ascending: false }).limit(1).maybeSingle();
+    const res = await attempt(hook, 'lead.reactivated', {
+      agent: { id: hook.collaborator_id, name: hook.agentName },
+      lead: {
+        id: lead.id, code: lead.code, name: lead.name, stage: lead.stage, stage_name: stageName, funnel_name: funnel?.name || null,
+        unread_count: lead.unread_count ?? 0, created_at: lead.created_at, source_name: lead.source_name || null,
+      },
+      reactivated_by: p.by ? { id: p.by.id, name: p.by.name } : null,
+      reactivated_at: new Date().toISOString(),
+      last_message: last ? {
+        id: last.id, direction: /enviad/i.test(last.title || '') ? 'outgoing' : 'incoming', type: last.message_type || 'text',
+        text: cleanMessageText(last.text), at: last.timestamp, media: mediaOf(last.text, last.message_type, last.metadata),
+      } : null,
+    });
+    await record(hook, res, lead.id);
+    return res.ok ? { sent: true } : { sent: false, reason: res.error || 'falha_no_envio' };
+  } catch (e) {
+    console.error('[agent-queue] notifyReactivated falhou:', e);
+    return { sent: false, reason: 'erro' };
+  }
+}
+
 /* ───────────────────────────── Entrada (webhook do WhatsApp) ───────────────────────────── */
 
 /**
