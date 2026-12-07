@@ -4,7 +4,7 @@ import { tick } from './agent-queue.js';
 import { bookAppointment, getAvailableSlots } from './agent-agenda.js';
 import {
   AgentError, audit, resolveAgentByKey, type AgentCtx,
-  listLeads, countLeads, getLead, getConversation, updateLead, moveLeadStage, addNote, closeConversation, getProfilePhoto, listNumbers, listTeam, createTask, updateTask, deleteTask, getContract, sendWhatsAppText, sendWhatsAppMedia, getMediaUploadLink, endTurn, handoffToHuman, addLeadContact,
+  listLeads, countLeads, getLead, getConversation, updateLead, moveLeadStage, addNote, closeConversation, getProfilePhoto, listNumbers, listTeam, createTask, updateTask, deleteTask, getContract, sendWhatsAppText, sendWhatsAppMedia, getMediaUploadLink, endTurn, handoffToHuman, takeOver, addLeadContact,
   getCampaignContext, previewAudience, saveCampaignDraft, replyChat, createCampaign, listCampaigns, registerOptOut, listCollaborators, notifyCollaborator, getKnowledge, saveKnowledge, forgetKnowledge,
 } from './mcp-scope.js';
 
@@ -64,9 +64,10 @@ const TOOLS: ToolDef[] = [
       created_from: { type: 'string', description: 'Entrou a partir de (AAAA-MM-DD ou data/hora ISO).' },
       created_to: { type: 'string', description: 'Entrou até (AAAA-MM-DD inclui o dia todo).' },
       order_by: { type: 'string', enum: ['last_message', 'created_at'] },
+      attendance: { type: 'string', enum: ['em_espera', 'voce'], description: 'em_espera = leads em que a equipe atende e você acompanha (para sua rotina de verificação); voce = leads que você atende.' },
       include_archived: { type: 'boolean' }, limit: { type: 'integer', minimum: 1, maximum: 100 }, offset: { type: 'integer', minimum: 0 },
     }),
-    run: (ctx, a) => listLeads(ctx, { stageId: a.stage_id, search: a.search, unreadOnly: a.unread_only, createdFrom: a.created_from, createdTo: a.created_to, orderBy: a.order_by, includeArchived: a.include_archived, limit: a.limit, offset: a.offset }),
+    run: (ctx, a) => listLeads(ctx, { stageId: a.stage_id, search: a.search, unreadOnly: a.unread_only, createdFrom: a.created_from, createdTo: a.created_to, orderBy: a.order_by, attendance: a.attendance, includeArchived: a.include_archived, limit: a.limit, offset: a.offset }),
   },
   {
     name: 'count_leads',
@@ -286,6 +287,13 @@ const TOOLS: ToolDef[] = [
     scope: 'activities:write',
     inputSchema: obj({ lead: leadRef }, ['lead']),
     run: (ctx, a) => closeConversation(ctx, a.lead),
+  },
+  {
+    name: 'take_over',
+    description: 'Você está EM ESPERA neste lead (atendimento "equipe_voce_em_espera"): a equipe atende e você acompanha. Use take_over para assumir quando a equipe falhar: cliente sem resposta por muito tempo, pergunta ignorada ou conversa largada. Depois de assumir, responda normalmente. Se alguém da equipe responder de novo, você volta a ficar em espera. reason: o que aconteceu (ex.: "cliente sem resposta há 6 minutos").',
+    scope: 'whatsapp:send',
+    inputSchema: obj({ lead: leadRef, reason: { type: 'string' } }, ['lead', 'reason']),
+    run: (ctx, a) => takeOver(ctx, a.lead, a.reason),
   },
   {
     name: 'handoff_to_human',

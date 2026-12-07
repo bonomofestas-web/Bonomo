@@ -29,6 +29,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-07-v3-27-0',
+    version: 'v3.27.0',
+    date: '7 de Dezembro de 2026',
+    title: 'Agente de IA em espera',
+    type: 'feature',
+    badge: 'Novo',
+    summary: 'Quando a equipe responde, o agente não sai mais do lead: fica em espera, acompanha a conversa e assume se a equipe demorar.',
+    features: [
+      { name: 'Agente em espera', description: 'Quando alguém da equipe responde ou trabalha no lead, o agente continua acompanhando a conversa e assume se o cliente ficar sem resposta. Parar o agente na tela continua tirando ele do lead.', status: 'new', kind: 'new', area: 'Agentes de IA' },
+      { name: 'Ações em massa do agente', description: 'Nos leads selecionados do funil: ativar o agente, desativar ou, para Master e Gerência, colocar em espera com confirmação.', status: 'new', kind: 'new', area: 'Agentes de IA' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-07-v3-26-0',
     version: 'v3.26.0',
     date: '7 de Dezembro de 2026',

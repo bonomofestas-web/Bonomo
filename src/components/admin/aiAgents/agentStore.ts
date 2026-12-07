@@ -12,7 +12,7 @@ export interface AgentLeadState {
   lead_id: string;
   agent_id: string;
   owner: 'bot' | 'human';
-  state: 'queued' | 'replying' | 'waiting' | 'needs_human' | 'human';
+  state: 'queued' | 'replying' | 'waiting' | 'needs_human' | 'human' | 'standby';
   reason: string | null;
   task_id: string | null;
   queued_at: string | null;
@@ -99,7 +99,7 @@ export async function refreshAgentStore() {
   await start();
 }
 
-async function rpc(fn: 'f5_agent_take' | 'f5_agent_release', args: Record<string, unknown>) {
+async function rpc(fn: 'f5_agent_take' | 'f5_agent_release' | 'f5_agent_standby', args: Record<string, unknown>) {
   const { data, error } = await supabase.rpc(fn, args);
   if (error) throw new Error(error.message);
   const row = (Array.isArray(data) ? data[0] : data) as AgentLeadState | null;
@@ -121,4 +121,6 @@ async function announceReactivation(leadId: string) {
   } catch { /* o agente ainda recebe a próxima mensagem do cliente normalmente */ }
 }
 export const stopAgent = (leadId: string) => rpc('f5_agent_take', { p_lead: leadId });
+/** Em espera (Master/Gerência): o agente fica vinculado e acompanha, sem webhook nem fila. */
+export const standbyAgent = (leadId: string, agentId?: string) => rpc('f5_agent_standby', { p_lead: leadId, p_agent: agentId || null });
 export const reactivateAgent = (leadId: string, agentId?: string) => rpc('f5_agent_release', { p_lead: leadId, p_agent: agentId || null });

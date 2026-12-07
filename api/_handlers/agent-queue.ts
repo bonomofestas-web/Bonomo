@@ -220,6 +220,26 @@ export async function tick(): Promise<{ expired: number; agents: number }> {
 }
 
 /**
+ * Agente em espera (a equipe atende): avisa cada mensagem do cliente com "message.observed", fora da fila e sem
+ * prazo de 2 minutos. O agente decide se a equipe deslizou e, se sim, assume com a tool take_over.
+ */
+async function notifyObserved(masterId: string, lead: { id: string; funnel_id: string }, activityId: string, state: LeadAgentState, hooks: HookRow[]) {
+  const hook = hooks.find(h => h.collaborator_id === state.agent_id);
+  if (!hook || !hook.enabled || !hook.funnelIds.includes(lead.funnel_id)) return;
+  const payload = await buildPayload(hook, { lead_id: lead.id, activity_id: activityId });
+  if (!payload) return;
+  const { data: st } = await db().from('agent_lead_state').select('since, taken_by').eq('lead_id', lead.id).maybeSingle();
+  const { data: who } = st?.taken_by ? await db().from('collaborators').select('name').eq('id', st.taken_by).eq('master_id', masterId).maybeSingle() : { data: null };
+  const { data: lastTeam } = await db().from('lead_activities').select('timestamp').eq('lead_id', lead.id).eq('type', 'contact')
+    .ilike('title', '%enviad%').order('timestamp', { ascending: false }).limit(1).maybeSingle();
+  const res = await attempt(hook, 'message.observed', {
+    ...payload,
+    standby: { since: st?.since || null, team_member: who?.name || null, last_team_reply_at: lastTeam?.timestamp || null },
+  } as Record<string, unknown>);
+  await record(hook, res, lead.id);
+}
+
+/**
  * Lead devolvido ao agente (Reativar / Devolver / quem continua = agente): avisa a ferramenta externa com
  * o evento "lead.reactivated", para o agente retomar sem esperar nova mensagem do cliente. Nunca lança.
  */
@@ -280,6 +300,7 @@ export async function notifyAgents(p: { masterId?: string | null; leadId: string
 
     await handleReplies(); // quem respondeu a uma campanha pode ter de ir para a equipe antes do bot ver
     const state = await assignLead(lead.id);
+    if (state && state.owner === 'human' && state.state === 'standby') { await notifyObserved(p.masterId, lead, act.id, state, hooks); return; }
     if (!state || state.owner !== 'bot') return; // lead com humano: o bot fica de fora
     const hook = hooks.find(h => h.collaborator_id === state.agent_id);
     if (!hook || !hook.funnelIds.includes(lead.funnel_id)) return; // bot sem webhook (consulta por conta própria)

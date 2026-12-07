@@ -168,6 +168,7 @@ export async function assertOwnership(ctx: AgentCtx, leadId: string) {
   const state = await assignLead(leadId);
   if (!state) return;
   if (state.agent_id !== ctx.agentId) throw new AgentError('Este lead é atendido por outro agente deste funil.');
+  if (state.owner !== 'bot' && state.state === 'standby') throw new AgentError('A equipe está atendendo este lead e você está em espera. Se a equipe demorar ou deixar o cliente sem resposta, chame take_over antes de agir.');
   if (state.owner !== 'bot') throw new AgentError('Este lead está com uma pessoa da equipe. Não aja nele; só volta para você quando liberarem.');
 }
 
@@ -183,8 +184,9 @@ async function assertTurn(ctx: AgentCtx, leadId: string) {
 
 async function ownershipOf(ctx: AgentCtx, leadIds: string[]) {
   if (leadIds.length === 0) return new Map<string, string>();
-  const { data } = await db().from('agent_lead_state').select('lead_id, agent_id, owner').eq('master_id', ctx.masterId).in('lead_id', leadIds);
-  return new Map<string, string>((data || []).map((s: any) => [s.lead_id, s.owner === 'human' ? 'humano' : s.agent_id === ctx.agentId ? 'voce' : 'outro_agente']));
+  const { data } = await db().from('agent_lead_state').select('lead_id, agent_id, owner, state').eq('master_id', ctx.masterId).in('lead_id', leadIds);
+  return new Map<string, string>((data || []).map((s: any) => [s.lead_id,
+    s.owner === 'human' ? (s.state === 'standby' && s.agent_id === ctx.agentId ? 'equipe_voce_em_espera' : 'humano') : s.agent_id === ctx.agentId ? 'voce' : 'outro_agente']));
 }
 
 const stageName = (ctx: AgentCtx, lead: { funnel_id?: string | null }, id?: string | null) =>
@@ -216,14 +218,23 @@ function applyEntry<Q extends { gte: (c: string, v: string) => Q; lt: (c: string
   return q;
 }
 
-export async function listLeads(ctx: AgentCtx, p: EntryFilter & { stageId?: string; search?: string; unreadOnly?: boolean; includeArchived?: boolean; orderBy?: string; limit?: number; offset?: number }) {
+export async function listLeads(ctx: AgentCtx, p: EntryFilter & { stageId?: string; search?: string; unreadOnly?: boolean; includeArchived?: boolean; orderBy?: string; attendance?: string; limit?: number; offset?: number }) {
   const limit = Math.min(Math.max(Number(p.limit) || 25, 1), 100);
   const offset = Math.max(Number(p.offset) || 0, 0);
   let q = db().from('leads').select(`${LEAD_LIST_COLS}, created_at, source_name, funnel_id`).eq('master_id', ctx.masterId).in('funnel_id', funnelIdsOf(ctx));
   if (!p.includeArchived) q = q.or('is_archived.is.null,is_archived.eq.false');
   if (p.stageId) q = q.eq('stage', p.stageId);
   q = applyEntry(q, p);
-  if (p.unreadOnly) q = q.gt('unread_count', 0);
+  // Só os leads deste agente em um atendimento: "em_espera" (equipe atende, você acompanha) ou "voce" (você atende)
+  if (p.attendance === 'em_espera' || p.attendance === 'voce') {
+    let st = db().from('agent_lead_state').select('lead_id').eq('master_id', ctx.masterId).eq('agent_id', ctx.agentId);
+    st = p.attendance === 'em_espera' ? st.eq('owner', 'human').eq('state', 'standby') : st.eq('owner', 'bot');
+    const { data: mine } = await st.limit(1000);
+    const ids = (mine || []).map((x: any) => x.lead_id as string);
+    if (ids.length === 0) return [];
+    q = q.in('id', ids);
+  }
+ q = q.gt('unread_count', 0);
   if (p.search) {
     const s = String(p.search).replace(/[%,()]/g, ' ').trim().slice(0, 60);
     if (s) q = q.or(`name.ilike.%${s}%,phone.ilike.%${s.replace(/\D/g, '') || s}%,code.ilike.%${s}%`);
@@ -969,6 +980,22 @@ export async function endTurn(ctx: AgentCtx, leadRef: string) {
   if (!active) return { lead_id: lead.id, finished: false };
   const r = await finishTurn(ctx.masterId, lead.id);
   return { lead_id: lead.id, finished: r.finished };
+}
+
+/** Em espera: a equipe atende, mas demorou ou deixou o cliente sem resposta. O agente assume e passa a responder. */
+export async function takeOver(ctx: AgentCtx, leadRef: string, reason?: string) {
+  const lead = await loadLead(ctx, leadRef);
+  const motivo = String(reason || '').trim().slice(0, 300);
+  if (!motivo) throw new AgentError('Informe o motivo (ex.: cliente sem resposta há 6 minutos).');
+  const { data: st } = await db().from('agent_lead_state').select('agent_id, owner, state').eq('lead_id', lead.id).eq('master_id', ctx.masterId).maybeSingle();
+  if (st?.owner === 'bot' && st.agent_id === ctx.agentId) return { lead_id: lead.id, taken_over: true, already: true };
+  if (!st || st.agent_id !== ctx.agentId) throw new AgentError('Você não está vinculado a este lead.');
+  if (st.state !== 'standby') throw new AgentError('A equipe tirou você deste lead. Só volta quando reativarem.');
+  const { data, error } = await db().rpc('f5_agent_take_over', { p_lead: lead.id, p_agent: ctx.agentId, p_reason: 'assumiu_espera' });
+  const row = Array.isArray(data) ? data[0] : data;
+  if (error || !row?.lead_id) throw new AgentError('Não foi possível assumir agora. Tente de novo.');
+  await insertActivity(ctx, lead.id, { type: 'note', title: 'Agente de IA assumiu o atendimento', text: motivo });
+  return { lead_id: lead.id, taken_over: true, next: 'Leia get_conversation e responda o cliente.' };
 }
 
 /** Passa para a equipe: cria tarefa e para de agir no lead. O cliente não é avisado. */

@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bot, Pause, Play, UserCheck, X } from 'lucide-react';
+import { Bot, Eye, Pause, Play, UserCheck, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Select } from '../../ui';
 import { useAdminState } from '../../../context/AdminStateContext';
-import { queuePosition, reactivateAgent, stopAgent, useAgentSnapshot, type AgentInfo, type AgentLeadState } from './agentStore';
+import { isUserManager } from '../../../utils/accessPermissions';
+import { queuePosition, reactivateAgent, standbyAgent, stopAgent, useAgentSnapshot, type AgentInfo, type AgentLeadState } from './agentStore';
 
 /** Cor própria do bot, usada em card, chat e ficha. */
 export const BOT_COLOR = '#8B5CF6';
@@ -21,7 +22,7 @@ export type AgentVisual = 'acting' | 'waiting' | 'needs' | 'idle';
  * - acting: roxo forte (o agente esta conversando: respondendo agora, na fila, ou acabou de mandar mensagem). Unico caso em que o card fica roxo.
  * - waiting: roxo pontilhado (e o responsavel pelo lead e espera o cliente). O card fica na cor normal.
  * - needs: laranja (precisa de humano)
- * - idle: sem destaque (parado / humano no comando)
+ * - idle: sem destaque (parado / humano no comando; em 'standby' o agente segue de olho e assume se a equipe demorar)
  */
 export const agentVisualOf = (s?: AgentLeadState | null, lastAgentAt?: string | null): AgentVisual => {
   if (!s) return 'idle';
@@ -37,7 +38,7 @@ const MUTED = 'var(--adm-text-muted, #64748B)';
 
 export const agentStateLabel = (s?: AgentLeadState | null, position = 0) => {
   if (!s) return '';
-  if (s.owner === 'human') return s.state === 'needs_human' ? 'Precisa de humano' : 'Com humano';
+  if (s.owner === 'human') return s.state === 'needs_human' ? 'Precisa de humano' : s.state === 'standby' ? 'Com humano · agente em espera' : 'Com humano';
   return s.state === 'replying' ? 'Respondendo agora' : s.state === 'queued' ? (position ? `Na fila (${position}º)` : 'Na fila') : 'Aguardando cliente';
 };
 
@@ -323,10 +324,12 @@ export const AgentFunnelFilter: React.FC<{ funnelId?: string; value: AgentFilter
   );
 };
 
-/** Parar ou reativar o agente nos leads selecionados do funil. */
+/** Ativar (gera webhook), deixar em espera (Master/Gerência, sem webhook) ou parar o agente nos leads selecionados do funil. */
 export const AgentBulkActions: React.FC<{ leadIds: string[]; funnelId?: string; onDone?: () => void; buttonStyle?: React.CSSProperties; compact?: boolean }> = ({ leadIds, funnelId, onDone, buttonStyle, compact }) => {
   const { agents } = useAgentSnapshot();
+  const { currentUser } = useAdminState() as any;
   const [busy, setBusy] = useState(false);
+  const canStandby = isUserManager(currentUser);
   if (!agents.some(a => a.active && a.funnelIds.includes(funnelId || ''))) return null;
   const apply = async (fn: (id: string) => Promise<void>, verb: string) => {
     setBusy(true);
@@ -341,8 +344,14 @@ export const AgentBulkActions: React.FC<{ leadIds: string[]; funnelId?: string; 
   const style = (color: string): React.CSSProperties => ({ ...smallBtn(color), padding: '6px 12px', fontSize: '0.76rem', ...buttonStyle, opacity: busy || !leadIds.length ? 0.45 : 1 });
   return (
     <>
-      <button type="button" disabled={busy || !leadIds.length} style={style(BOT_COLOR)} title="Reativar agente" aria-label="Reativar agente" onClick={() => apply(id => reactivateAgent(id), 'reativado')}><Play size={12} />{!compact && ' Reativar agente'}</button>
-      <button type="button" disabled={busy || !leadIds.length} style={style(MUTED)} title="Parar agente" aria-label="Parar agente" onClick={() => apply(stopAgent, 'parado')}><Pause size={12} />{!compact && ' Parar agente'}</button>
+      <button type="button" disabled={busy || !leadIds.length} style={style(BOT_COLOR)} title="Ativar agente" aria-label="Ativar agente" onClick={() => apply(id => reactivateAgent(id), 'ativado')}><Play size={12} />{!compact && ' Ativar agente'}</button>
+      {canStandby && (
+        <button type="button" disabled={busy || !leadIds.length} style={style(BOT_COLOR)} title="Agente em espera" aria-label="Agente em espera"
+          onClick={() => { if (window.confirm(`Tem certeza que deseja colocar o agente em espera (standby) em ${leadIds.length} lead(s)? Ele acompanha as conversas e só assume se a equipe demorar.`)) apply(id => standbyAgent(id), 'em espera'); }}>
+          <Eye size={12} />{!compact && ' Em espera'}
+        </button>
+      )}
+      <button type="button" disabled={busy || !leadIds.length} style={style(MUTED)} title="Desativar agente" aria-label="Desativar agente" onClick={() => apply(stopAgent, 'desativado')}><Pause size={12} />{!compact && ' Desativar agente'}</button>
     </>
   );
 };
