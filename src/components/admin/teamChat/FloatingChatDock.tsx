@@ -66,7 +66,8 @@ export const FloatingChatDock: React.FC<{ autoHide?: boolean }> = ({ autoHide = 
   if ((!teamReady && agentItems.length === 0) || narrow) return null;
   const hasBubbles = minimized.length + minimizedAgents.length > 0;
 
-  const hidden = autoHide && !revealed;
+  // janela que abriu sozinha precisa aparecer mesmo nas telas em que o dock fica escondido
+  const hidden = autoHide && !revealed && !items.some(f => f.peek);
   const hiddenUnread = items.reduce((n, f) => n + (f.conv.muted ? 0 : f.conv.unreadCount), 0)
     + agentItems.reduce((n, f) => n + (agentChat.unread[f.id] || 0), 0);
   const slide: React.CSSProperties = {
@@ -115,6 +116,10 @@ export const FloatingChatDock: React.FC<{ autoHide?: boolean }> = ({ autoHide = 
         {[...open].reverse().map(f => (
           <div
             key={f.id}
+            onPointerDownCapture={() => teamChatStore.engageFloating(f.id)}
+            onFocusCapture={() => teamChatStore.engageFloating(f.id)}
+            onMouseEnter={() => teamChatStore.holdFloating(f.id, true)}
+            onMouseLeave={() => teamChatStore.holdFloating(f.id, false)}
             style={{
               width: WINDOW_W, height: WINDOW_H, pointerEvents: 'auto', display: 'flex', flexDirection: 'column',
               borderRadius: '14px 14px 0 0', overflow: 'hidden', border: '1px solid var(--adm-border)', borderBottom: 'none',

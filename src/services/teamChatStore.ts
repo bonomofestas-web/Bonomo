@@ -32,7 +32,7 @@ export interface TeamChatState {
   threads: Record<string, ThreadState>;
   activeConversationId: string | null;
   /** Janelas flutuantes (canto inferior direito), da mais antiga para a mais nova */
-  floating: { id: string; minimized: boolean }[];
+  floating: { id: string; minimized: boolean; peek?: boolean }[];
   /** conversationId -> collaboratorId -> expira em (ms) */
   typing: Record<string, Record<string, number>>;
   error: string | null;
@@ -73,6 +73,43 @@ const autoMinimize = (conversationId: string) => {
   setState(s => ({ floating: [...s.floating, { id: conversationId, minimized: true }].slice(-8) }));
   persistFloating();
 };
+/**
+ * Mensagem nova fora da Central: a janela abre sozinha por alguns segundos e, sem interação, recolhe para o canto.
+ * Enquanto está só "espiando" não conta como lida. Devolve false quando não há janela para mostrar.
+ */
+const PEEK_MS = 4000;
+const peekTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const stopPeekTimer = (id: string) => {
+  const t = peekTimers.get(id);
+  if (t) clearTimeout(t);
+  peekTimers.delete(id);
+};
+const startPeekTimer = (id: string) => {
+  stopPeekTimer(id);
+  peekTimers.set(id, setTimeout(() => {
+    peekTimers.delete(id);
+    setState(s => ({ floating: s.floating.map(f => (f.id === id && f.peek ? { id, minimized: true } : f)) }));
+    persistFloating();
+  }, PEEK_MS));
+};
+const autoPeek = (conversationId: string): boolean => {
+  if (centralOpen || typeof window === 'undefined' || window.innerWidth < 720) {
+    autoMinimize(conversationId);
+    return false;
+  }
+  const current = state.floating.find(f => f.id === conversationId);
+  if (current && !current.minimized && !current.peek) return false; // já está aberta pela pessoa
+  if (!current?.peek && state.floating.filter(f => !f.minimized).length >= MAX_FLOATING_OPEN) {
+    autoMinimize(conversationId);
+    return false;
+  }
+  setState(s => ({ floating: [...s.floating.filter(f => f.id !== conversationId), { id: conversationId, minimized: false, peek: true }].slice(-8) }));
+  persistFloating();
+  startPeekTimer(conversationId);
+  void ensureThread(conversationId);
+  return true;
+};
+
 let nameResolver: (id: string | null) => string = () => 'Equipe';
 
 const emit = () => listeners.forEach(l => l());
@@ -116,7 +153,7 @@ const previewOf = (kind: TeamMessageKind, body: string) => {
 };
 
 const visibleConversationIds = (s: TeamChatState = state): string[] => {
-  const ids = s.floating.filter(f => !f.minimized).map(f => f.id);
+  const ids = s.floating.filter(f => !f.minimized && !f.peek).map(f => f.id);
   if (s.activeConversationId) ids.push(s.activeConversationId);
   return [...new Set(ids)];
 };
@@ -125,13 +162,13 @@ const isViewing = (conversationId: string) =>
   visibleConversationIds().includes(conversationId) && typeof document !== 'undefined' && document.visibilityState === 'visible';
 
 const persistFloating = () => {
-  try { localStorage.setItem(`${FLOATING_KEY}_${state.myId}`, JSON.stringify(state.floating)); } catch { /* ignora */ }
+  try { localStorage.setItem(`${FLOATING_KEY}_${state.myId}`, JSON.stringify(state.floating.map(f => (f.peek ? { id: f.id, minimized: true } : f)))); } catch { /* ignora */ }
 };
 
 // ---------------------------------------------------------------------------
 // Notificações do navegador
 // ---------------------------------------------------------------------------
-const notifyBrowser = (conv: TeamConversation | undefined, msg: TeamMessage) => {
+const notifyBrowser = (conv: TeamConversation | undefined, msg: TeamMessage, peeked = false) => {
   if (typeof window === 'undefined') return;
   if (conv?.muted) return;
   const sender = nameResolver(msg.senderId);
@@ -140,7 +177,8 @@ const notifyBrowser = (conv: TeamConversation | undefined, msg: TeamMessage) => 
 
   // Aviso dentro do sistema: som + cartão com "Responder aqui" (janela flutuante) ou "Abrir" (Central)
   playNotificationSound('team');
-  toast(title, {
+  // com a janela aberta sozinha, o cartão de aviso é dispensável
+  if (!peeked) toast(title, {
     id: `team-chat-${msg.conversationId}`,
     description: body,
     duration: 7000,
@@ -175,8 +213,7 @@ const handleIncomingMessage = async (raw: any) => {
       const [fresh] = await teamChatService.inbox(msg.conversationId);
       if (fresh) upsertConversation(fresh);
       if (fresh && msg.senderId !== state.myId && msg.kind !== 'system') {
-        notifyBrowser(fresh, msg);
-        if (!fresh.muted) autoMinimize(fresh.id);
+        notifyBrowser(fresh, msg, !fresh.muted && autoPeek(fresh.id));
       }
     } catch { /* recarrega no próximo inbox */ }
     return;
@@ -214,8 +251,7 @@ const handleIncomingMessage = async (raw: any) => {
     });
     if (viewing) scheduleMarkRead(conv.id);
     else {
-      notifyBrowser(conv, msg);
-      if (!conv.muted) autoMinimize(conv.id);
+      notifyBrowser(conv, msg, !conv.muted && autoPeek(conv.id));
     }
   }
 };
@@ -679,11 +715,29 @@ export const teamChatStore = {
     await teamChatStore.openFloating(id);
   },
 
+  /** A pessoa interagiu com a janela que abriu sozinha: ela fica aberta e passa a contar como lida */
+  engageFloating(conversationId: string) {
+    stopPeekTimer(conversationId);
+    if (!state.floating.some(f => f.id === conversationId && f.peek)) return;
+    setState(s => ({ floating: s.floating.map(f => (f.id === conversationId ? { id: f.id, minimized: false } : f)) }));
+    persistFloating();
+    syncConversationChannels();
+    scheduleMarkRead(conversationId);
+  },
+
+  /** Mouse em cima segura a janela; ao sair, a contagem recomeça */
+  holdFloating(conversationId: string, hold: boolean) {
+    if (!state.floating.some(f => f.id === conversationId && f.peek)) return;
+    if (hold) stopPeekTimer(conversationId);
+    else startPeekTimer(conversationId);
+  },
+
   toggleFloatingMinimized(conversationId: string) {
     const f = state.floating.find(x => x.id === conversationId);
     if (!f) return;
     if (f.minimized) { void teamChatStore.openFloating(conversationId); return; }
-    setState(s => ({ floating: s.floating.map(x => (x.id === conversationId ? { ...x, minimized: true } : x)) }));
+    stopPeekTimer(conversationId);
+    setState(s => ({ floating: s.floating.map(x => (x.id === conversationId ? { id: x.id, minimized: true } : x)) }));
     persistFloating();
     syncConversationChannels();
   },
