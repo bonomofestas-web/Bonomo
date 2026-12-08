@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { sourceService } from '../../services/sourceService';
 import type { Source } from '../../types/sources';
+import { normalizeFormFields } from '../../utils/formSource';
 
 interface PublicFormLandingViewProps {
   slug: string;
@@ -108,31 +109,43 @@ export const PublicFormLandingView: React.FC<PublicFormLandingViewProps> = ({ sl
     setIsSubmitting(true);
 
     try {
-      // O lead é criado no servidor (/api/public-form): visitante sem login não grava direto no banco
+      // O lead é criado no servidor (/api/public-form): visitante sem login não grava direto no banco.
+      // Dentro de iframe, a página onde o lead foi captado é a do site (document.referrer).
+      const inFrame = typeof window !== 'undefined' && window.self !== window.top;
+      const pageUrl = inFrame && document.referrer ? document.referrer : window.location.href;
       const resp = await fetch('/api/public-form', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ slug, formData }),
+        body: JSON.stringify({ slug, formData, pageUrl, referrer: inFrame ? '' : document.referrer }),
       });
       const result = await resp.json().catch(() => ({ ok: false }));
       if (!resp.ok || !result?.ok) throw new Error(result?.error || 'Falha no envio');
 
+      if (result.redirect_url) {
+        try { (window.top || window).location.href = result.redirect_url; } catch { window.location.href = result.redirect_url; }
+        return;
+      }
       setIsSubmitted(true);
     } catch (err: any) {
-      toast.error('Erro ao enviar formulário. Por favor tente novamente.');
+      toast.error(err?.message && err.message !== 'Falha no envio' ? err.message : 'Erro ao enviar formulário. Por favor tente novamente.');
     } finally {
       setIsSubmitting(false);
     }
   };
 
   const config = source?.configuration || {};
-  const fields = config.fields && config.fields.length > 0 ? config.fields : [
+  const fields = normalizeFormFields(config.fields && config.fields.length > 0 ? config.fields : [
     { id: 'name', label: 'Nome Completo', type: 'text' as const, required: true, placeholder: 'Seu nome completo' },
     { id: 'phone', label: 'WhatsApp', type: 'phone' as const, required: true, placeholder: '(21) 99999-9999' },
     { id: 'eventDate', label: 'Data Prevista do Evento', type: 'date' as const, required: false },
-    { id: 'guestsCount', label: 'Estimativa de Convidados', type: 'number' as const, required: false, placeholder: 'Ex: 150' },
+    { id: 'estimatedGuests', label: 'Estimativa de Convidados', type: 'number' as const, required: false, placeholder: 'Ex: 150' },
     { id: 'notes', label: 'Observações / Como nos conheceu?', type: 'textarea' as const, required: false, placeholder: 'Conte-nos sobre a sua festa...' },
-  ];
+  ]);
+  const toggleMulti = (fieldId: string, opt: string) => {
+    const cur = (formData[fieldId] || '').split(',').map(s => s.trim()).filter(Boolean);
+    const next = cur.includes(opt) ? cur.filter(o => o !== opt) : [...cur, opt];
+    handleInputChange(fieldId, next.join(', '));
+  };
 
   return (
     <div style={{
@@ -242,7 +255,42 @@ export const PublicFormLandingView: React.FC<PublicFormLandingViewProps> = ({ sl
                     {f.label} {f.required && <span style={{ color: '#EF4444' }}>*</span>}
                   </label>
 
-                  {f.type === 'textarea' ? (
+                  {f.type === 'multi_select' ? (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                      {(f.options || []).map(opt => {
+                        const on = (formData[f.id] || '').split(',').map(s => s.trim()).includes(opt);
+                        return (
+                          <button key={opt} type="button" onClick={() => toggleMulti(f.id, opt)} style={{
+                            padding: '8px 14px', borderRadius: '20px', fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit',
+                            background: on ? 'rgba(212, 175, 55, 0.2)' : 'rgba(15, 12, 22, 0.7)',
+                            border: on ? '1px solid #D4AF37' : '1px solid rgba(212, 175, 55, 0.25)',
+                            color: on ? '#D4AF37' : '#E2E8F0',
+                          }}>{opt}</button>
+                        );
+                      })}
+                    </div>
+                  ) : f.type === 'select' ? (
+                    <select
+                      value={formData[f.id] || ''}
+                      onChange={(e) => handleInputChange(f.id, e.target.value)}
+                      style={{
+                        width: '100%',
+                        height: '44px',
+                        background: 'rgba(15, 12, 22, 0.7)',
+                        border: validationErrors[f.id] ? '1px solid #EF4444' : '1px solid rgba(212, 175, 55, 0.25)',
+                        borderRadius: '12px',
+                        color: '#FFF',
+                        fontSize: '0.84rem',
+                        padding: '0 14px',
+                        outline: 'none',
+                        boxSizing: 'border-box',
+                        fontFamily: 'inherit',
+                      }}
+                    >
+                      <option value="">Selecione</option>
+                      {(f.options || []).map(opt => <option key={opt} value={opt}>{opt}</option>)}
+                    </select>
+                  ) : f.type === 'textarea' ? (
                     <textarea
                       value={formData[f.id] || ''}
                       onChange={(e) => handleInputChange(f.id, e.target.value)}

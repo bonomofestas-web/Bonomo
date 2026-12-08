@@ -29,6 +29,20 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-07-v3-29-0',
+    version: 'v3.29.0',
+    date: '7 de Dezembro de 2026',
+    title: 'Formulário de captação no site',
+    type: 'feature',
+    badge: 'Novidade',
+    summary: 'A origem do tipo Formulário passa a ter campos escolhidos pelo funil, código para incorporar no site ou para um agente de IA, captura da página e redirecionamento.',
+    features: [
+      { name: 'Campos pelo funil', description: 'Escolha quais campos o formulário pede, com base no lead e nos campos personalizados do funil de destino. Nome e WhatsApp são sempre obrigatórios.', status: 'new', kind: 'new', area: 'Origens' },
+      { name: 'Incorporar no site ou via agente de IA', description: 'Copie o HTML e CSS prontos para colar no site, ou as instruções para um agente de IA montar o formulário personalizado.', status: 'new', kind: 'new', area: 'Origens' },
+      { name: 'Página de captação e redirecionamento', description: 'Cada lead guarda a página onde preencheu o formulário (com UTMs). Depois do envio, mostra uma mensagem ou leva o visitante para outra página.', status: 'new', kind: 'new', area: 'Origens' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-07-v3-28-1',
     version: 'v3.28.1',
     date: '7 de Dezembro de 2026',

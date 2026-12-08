@@ -8,8 +8,13 @@ export interface WhatsAppSubSource {
   color?: string; // Cor opcional para badge
 }
 
-export type FormFieldType = 'text' | 'phone' | 'email' | 'date' | 'number' | 'select' | 'textarea';
+export type FormFieldType = 'text' | 'phone' | 'email' | 'date' | 'number' | 'select' | 'multi_select' | 'textarea';
 
+/**
+ * Campo do formulário. O `id` diz onde o valor é gravado no lead:
+ * nativos (name, phone, email, eventType, eventDate, estimatedGuests, desiredPeriod, notes)
+ * ou `cf_<id do campo personalizado do funil>` (custom_field_values do lead).
+ */
 export interface FormField {
   id: string;
   label: string;
@@ -41,6 +46,8 @@ export interface SourceConfiguration {
   themeColor?: string;
   successMessage?: string;
   buttonText?: string;
+  afterSubmit?: 'message' | 'redirect'; // Depois do envio: mostra a mensagem ou leva para outra página
+  redirectUrl?: string;
 
   // Referral specifics
   systemManaged?: boolean;

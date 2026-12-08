@@ -1,4 +1,4 @@
-import { Select } from '../ui';
+import { Select, Checkbox } from '../ui';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   ArrowLeft, Compass, PhoneCall, FileText,
@@ -15,6 +15,7 @@ import { isFinanceSource } from '../../utils/financeSource';
 import { AdminSourceFunnelSelectModal } from './AdminSourceFunnelSelectModal';
 import { formatPhone } from '../../utils/phoneFormatter';
 import type { Source, SourceType, FormField, WhatsAppSubSource } from '../../types/sources';
+import { buildFormFieldCatalog, normalizeFormFields, FORM_REQUIRED_IDS } from '../../utils/formSource';
 
 interface AdminSourceEditorViewProps {
   sourceToEdit?: Source | null;
@@ -100,6 +101,8 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
   const [formFields, setFormFields] = useState<FormField[]>(DEFAULT_FORM_FIELDS);
   const [successMessage, setSuccessMessage] = useState('Obrigado! Recebemos sua solicitação e entraremos em contato via WhatsApp.');
   const [buttonText, setButtonText] = useState('Enviar Solicitação');
+  const [afterSubmit, setAfterSubmit] = useState<'message' | 'redirect'>('message');
+  const [redirectUrl, setRedirectUrl] = useState('');
 
   // Error & Submit State
   const [errorMsg, setErrorMsg] = useState('');
@@ -152,7 +155,9 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
 
       setFormTitle(config.title || 'Solicite seu Orçamento');
       setFormDescription(config.description || '');
-      setFormFields(config.fields && config.fields.length > 0 ? config.fields : DEFAULT_FORM_FIELDS);
+      setFormFields(normalizeFormFields(config.fields && config.fields.length > 0 ? config.fields : DEFAULT_FORM_FIELDS));
+      setAfterSubmit(config.afterSubmit === 'redirect' ? 'redirect' : 'message');
+      setRedirectUrl(config.redirectUrl || '');
       setSuccessMessage(config.successMessage || 'Obrigado! Entraremos em contato.');
       setButtonText(config.buttonText || 'Enviar Solicitação');
     } else {
@@ -180,6 +185,8 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
       setFormFields(DEFAULT_FORM_FIELDS);
       setSuccessMessage('Obrigado! Recebemos sua solicitação e entraremos em contato via WhatsApp.');
       setButtonText('Enviar Solicitação');
+      setAfterSubmit('message');
+      setRedirectUrl('');
     }
     setErrorMsg('');
     setSuccessMsg('');
@@ -204,6 +211,16 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
       return f.venueId === venueId || shared.includes(venueId);
     });
   }, [funnels, venueId]);
+
+  // Campos que o formulário pode pedir: nativos do lead + personalizados do funil de destino
+  const formFieldCatalog = useMemo(() => buildFormFieldCatalog(funnels.find(f => f.id === funnelId)), [funnels, funnelId]);
+  const toggleFormField = (field: FormField) => {
+    if (FORM_REQUIRED_IDS.includes(field.id)) return;
+    setFormFields(prev => prev.some(f => f.id === field.id) ? prev.filter(f => f.id !== field.id) : [...prev, { ...field }]);
+  };
+  const patchFormField = (id: string, patch: Partial<FormField>) => {
+    setFormFields(prev => prev.map(f => (f.id === id ? { ...f, ...patch } : f)));
+  };
 
   // Leads captados por esta origem específica
   const originLeads = useMemo(() => {
@@ -349,6 +366,10 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
       setErrorMsg('Informe um slug único para a URL pública do formulário.');
       return null;
     }
+    if (type === 'form' && afterSubmit === 'redirect' && !/^https?:\/\/\S+\.\S+/i.test(redirectUrl.trim())) {
+      setErrorMsg('Informe o endereço completo da página de destino (começando com https://).');
+      return null;
+    }
 
     setIsSubmitting(true);
 
@@ -366,7 +387,12 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
           // Regra: um numero pertence a UM funil (origem) e nao envia por outro. Compartilhamento removido.
           senderFunnelIds: [],
         } : {}),
-        ...(type === 'form' ? { title: formTitle, description: formDescription, fields: formFields, successMessage, buttonText } : {}),
+        ...(type === 'form' ? {
+          title: formTitle, description: formDescription, successMessage, buttonText,
+          // Só os campos que existem no funil de destino (troca de funil descarta campos personalizados do anterior)
+          fields: normalizeFormFields(formFields.filter(f => formFieldCatalog.some(c => c.id === f.id))),
+          afterSubmit, redirectUrl: afterSubmit === 'redirect' ? redirectUrl.trim() : '',
+        } : {}),
       };
 
       let savedId = currentSourceId;
@@ -1808,7 +1834,7 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px' }}>
             <div>
               <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 800, color: 'var(--adm-text-title)', marginBottom: '8px' }}>
-                Mensagem de Sucesso após Envio
+                Mensagem de enviado (quando não redireciona)
               </label>
               <input
                 type="text"
@@ -1830,6 +1856,94 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
                 className="adm-input"
                 style={{ width: '100%', height: '42px', borderRadius: '10px', fontSize: '0.82rem', padding: '0 14px', boxSizing: 'border-box' }}
               />
+            </div>
+          </div>
+
+          {/* Campos do formulário (com base no funil de destino) */}
+          <div>
+            <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 800, color: 'var(--adm-text-title)', marginBottom: '4px' }}>
+              Campos do formulário
+            </label>
+            <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)', marginBottom: '10px' }}>
+              {funnelId
+                ? 'Campos do lead e do funil de destino. Nome e WhatsApp são obrigatórios (mínimo para criar o lead).'
+                : 'Escolha o funil de destino acima para ver também os campos personalizados dele.'}
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', border: '1px solid var(--adm-border)', borderRadius: '12px', overflow: 'hidden' }}>
+              {formFieldCatalog.map((field, idx) => {
+                const selected = formFields.find(f => f.id === field.id);
+                const locked = FORM_REQUIRED_IDS.includes(field.id);
+                return (
+                  <div key={field.id} style={{
+                    display: 'flex', alignItems: 'center', gap: '12px', padding: '10px 14px', flexWrap: 'wrap',
+                    borderTop: idx === 0 ? 'none' : '1px solid var(--adm-border)',
+                    background: selected ? 'var(--adm-bg-elevated)' : 'transparent',
+                  }}>
+                    <Checkbox checked={Boolean(selected)} disabled={locked} onChange={() => toggleFormField(field)} aria-label={`Incluir ${field.label}`} />
+                    {selected ? (
+                      <input
+                        type="text"
+                        value={selected.label}
+                        onChange={(e) => patchFormField(field.id, { label: e.target.value })}
+                        className="adm-input"
+                        style={{ flex: 1, minWidth: '160px', height: '36px', borderRadius: '8px', fontSize: '0.8rem', padding: '0 10px', boxSizing: 'border-box' }}
+                        title="Texto que aparece para o visitante"
+                      />
+                    ) : (
+                      <span style={{ flex: 1, minWidth: '160px', fontSize: '0.82rem', color: 'var(--adm-text-muted)', fontWeight: 600 }}>{field.label}</span>
+                    )}
+                    <span style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--adm-text-muted)', padding: '3px 8px', borderRadius: '6px', background: 'var(--adm-bg-input)' }}>
+                      {field.id.startsWith('cf_') ? 'Campo do funil' : 'Lead'}
+                    </span>
+                    {selected && (
+                      <Checkbox
+                        size={14}
+                        checked={locked || selected.required}
+                        disabled={locked}
+                        onChange={(e) => patchFormField(field.id, { required: e.target.checked })}
+                        label={<span style={{ fontSize: '0.74rem', color: 'var(--adm-text-body)' }}>Obrigatório</span>}
+                      />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Após o envio */}
+          <div>
+            <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 800, color: 'var(--adm-text-title)', marginBottom: '8px' }}>
+              Depois que o visitante envia
+            </label>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '10px' }}>
+              {([['message', 'Mostrar mensagem de enviado'], ['redirect', 'Levar para outra página']] as const).map(([val, lbl]) => (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => setAfterSubmit(val)}
+                  style={{
+                    padding: '8px 14px', borderRadius: '10px', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer',
+                    border: `1px solid ${afterSubmit === val ? 'var(--adm-accent)' : 'var(--adm-border)'}`,
+                    background: afterSubmit === val ? 'var(--adm-accent-bg)' : 'var(--adm-bg-input)',
+                    color: afterSubmit === val ? 'var(--adm-accent)' : 'var(--adm-text-body)',
+                  }}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+            {afterSubmit === 'redirect' && (
+              <input
+                type="url"
+                value={redirectUrl}
+                onChange={(e) => setRedirectUrl(e.target.value)}
+                placeholder="https://seusite.com.br/obrigado"
+                className="adm-input"
+                style={{ width: '100%', height: '42px', borderRadius: '10px', fontSize: '0.82rem', padding: '0 14px', boxSizing: 'border-box' }}
+              />
+            )}
+            <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)', marginTop: '8px' }}>
+              Todo envio guarda no lead a URL da página onde o formulário foi preenchido (com os parâmetros UTM, se houver).
             </div>
           </div>
         </div>
