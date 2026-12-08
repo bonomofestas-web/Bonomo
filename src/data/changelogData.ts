@@ -29,6 +29,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-07-v3-29-1',
+    version: 'v3.29.1',
+    date: '7 de Dezembro de 2026',
+    title: 'Agente de IA troca o responsável de tarefas',
+    type: 'feature',
+    badge: 'Melhoria',
+    summary: 'O agente de IA pode trocar o responsável de qualquer tarefa dos leads do funil dele, inclusive antigas, e voltou a editar as tarefas que criou.',
+    features: [
+      { name: 'Trocar responsável da tarefa', description: 'O agente troca o responsável de qualquer tarefa do lead, de qualquer autor e data, por alguém da equipe do funil. Fica no histórico do lead e quem recebe é avisado.', status: 'new', kind: 'new', area: 'Agentes de IA' },
+      { name: 'Editar tarefa', description: 'O agente voltou a conseguir editar título e descrição das tarefas que criou.', status: 'improved', kind: 'fix', area: 'Agentes de IA' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-07-v3-29-0',
     version: 'v3.29.0',
     date: '7 de Dezembro de 2026',

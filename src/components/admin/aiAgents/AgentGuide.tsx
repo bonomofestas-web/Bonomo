@@ -54,6 +54,11 @@ DATA DE ENTRADA E RELATÓRIOS
   created_from/created_to e order_by "created_at". Filtros combinam; etapa aceita o nome.
 - Relatório lead a lead: pegue a lista e abra cada um com get_lead (ficha) e get_conversation (conversa).
 
+TAREFAS
+- get_lead traz open_tasks (com assigned_to_ids = responsáveis atuais), das mais antigas para as mais novas.
+- Trocar responsável: reassign_task (task_id + assign_to_ids de list_team, ou assign_sdr / assign_closer, e reason).
+  Vale para qualquer tarefa do lead, de qualquer autor e data, inclusive atrasada. A lista nova substitui a anterior.
+
 MÍDIAS DO CLIENTE
 - Foto, áudio, nota de voz, vídeo e documento chegam em "message.media" (webhook) e em "media" (get_conversation):
   type, url (link para baixar), mimetype, file_name, caption e, nos áudios, transcription quando houver.

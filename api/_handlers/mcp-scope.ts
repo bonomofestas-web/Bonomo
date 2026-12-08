@@ -302,11 +302,12 @@ export async function getLead(ctx: AgentCtx, leadRef: string) {
     .limit(15);
   const { data: tasks } = await db()
     .from('admin_tasks')
-    .select('id, title, description, status, due_date, due_time, type, created_by_id')
+    .select('id, title, description, status, due_date, due_time, type, created_by_id, assigned_to_ids')
     .eq('master_id', ctx.masterId)
     .eq('lead_id', lead.id)
     .neq('status', 'completed')
-    .limit(10);
+    .order('due_date', { ascending: true, nullsFirst: false })
+    .limit(30);
   const owners = await ownershipOf(ctx, [lead.id]);
   // "Indicação Externa" é o valor de quando ninguém preencheu: para o agente, nome do aniversariante vazio
   if (lead.debutante_name === 'Indicação Externa') lead.debutante_name = null;
@@ -694,11 +695,65 @@ export async function updateTask(ctx: AgentCtx, taskId: string, t: { title?: str
   }
   if (t.description !== undefined) patch.description = t.description === null ? null : String(t.description).slice(0, 4000);
   if (Object.keys(patch).length === 0) throw new AgentError('Informe title e/ou description.');
-  patch.updated_at = new Date().toISOString();
   const { error } = await db().from('admin_tasks').update(patch).eq('id', task.id).eq('master_id', ctx.masterId);
   if (error) throw new AgentError('Falha ao editar a tarefa.');
   await insertActivity(ctx, task.lead_id, { type: 'note', title: 'Tarefa editada pelo agente de IA', text: String(patch.title || task.title), metadata: { taskId: task.id } });
-  return { task_id: task.id, updated: Object.keys(patch).filter(k => k !== 'updated_at') };
+  return { task_id: task.id, updated: Object.keys(patch) };
+}
+
+/**
+ * Troca o(s) responsável(is) de qualquer tarefa de lead do funil do agente (de qualquer autor e data, inclusive
+ * atrasada ou concluída). Novos responsáveis precisam estar na equipe do funil (list_team). Avisa quem entrou.
+ */
+export async function reassignTask(ctx: AgentCtx, taskId: string, t: { assignToIds?: string[]; assignSdr?: boolean; assignCloser?: boolean; reason?: string }) {
+  const id = String(taskId || '').trim();
+  if (!UUID.test(id)) throw new AgentError('task_id inválido. Veja open_tasks em get_lead.');
+  const { data: task } = await db().from('admin_tasks').select('id, title, lead_id, venue_id, assigned_to_ids')
+    .eq('id', id).eq('master_id', ctx.masterId).maybeSingle();
+  if (!task || !task.lead_id) throw new AgentError('Tarefa não encontrada.');
+  const { data: lead } = await db().from('leads').select('id, funnel_id, venue_id, sdr_id, closer_id')
+    .eq('id', task.lead_id).eq('master_id', ctx.masterId).in('funnel_id', funnelIdsOf(ctx)).maybeSingle();
+  if (!lead) throw new AgentError('Tarefa não encontrada (o lead não está no seu funil).');
+
+  const wanted: string[] = (Array.isArray(t.assignToIds) ? t.assignToIds.slice(0, 10) : []).map(String);
+  if (t.assignSdr) {
+    if (!lead.sdr_id) throw new AgentError('Este lead ainda não tem SDR. Defina com update_lead (sdr_id) ou tire assign_sdr.');
+    wanted.push(lead.sdr_id);
+  }
+  if (t.assignCloser) {
+    if (!lead.closer_id) throw new AgentError('Este lead ainda não tem closer. Tire assign_closer.');
+    wanted.push(lead.closer_id);
+  }
+  if (!wanted.length) throw new AgentError('Informe assign_to_ids (ids de list_team), assign_sdr ou assign_closer.');
+  const team = await listTeam(ctx, lead.funnel_id);
+  for (const pid of wanted) if (!team.some(m => m.id === pid)) throw new AgentError('Responsável fora da equipe do seu funil. Use list_team.');
+  const assignees = Array.from(new Set(wanted));
+  const before: string[] = Array.isArray(task.assigned_to_ids) ? task.assigned_to_ids : [];
+
+  const { error } = await db().from('admin_tasks').update({ assigned_to_ids: assignees })
+    .eq('id', task.id).eq('master_id', ctx.masterId);
+  if (error) throw new AgentError('Falha ao trocar o responsável da tarefa.');
+
+  const known = new Map<string, string>(team.map(m => [m.id, String(m.name || '')]));
+  const unknown = before.filter(i => !known.has(i) && isUuid(i));
+  if (unknown.length) {
+    const { data: ppl } = await db().from('collaborators').select('id, name').eq('master_id', ctx.masterId).in('id', unknown);
+    for (const p of ppl || []) known.set(p.id, String(p.name || ''));
+  }
+  const names = (ids: string[]) => ids.map(i => known.get(i) || 'outra pessoa').join(', ') || 'ninguém';
+  const reason = t.reason ? String(t.reason).trim().slice(0, 300) : '';
+  await insertActivity(ctx, task.lead_id, {
+    type: 'note', title: 'Responsável da tarefa alterado pelo agente de IA',
+    text: `${task.title}: ${names(before)} → ${names(assignees)}${reason ? `. Motivo: ${reason}` : ''}`,
+    metadata: { taskId: task.id, from: before, to: assignees },
+  });
+  for (const recipient of assignees.filter(a => a !== ctx.agentId && !before.includes(a))) {
+    await db().from('notifications').upsert({
+      master_id: ctx.masterId, venue_id: task.venue_id || lead.venue_id || ctx.funnel.venueId, recipient_id: recipient, type: 'task', title: 'Tarefa atribuída a você',
+      body: task.title, entity_type: 'task', entity_id: task.id, payload: { taskId: task.id, leadId: lead.id }, dedupe_key: `task:${task.id}:assign:${recipient}`,
+    }, { onConflict: 'recipient_id,dedupe_key', ignoreDuplicates: true });
+  }
+  return { task_id: task.id, lead_id: lead.id, assigned_to: assignees, previous: before };
 }
 
 export async function deleteTask(ctx: AgentCtx, taskId: string) {

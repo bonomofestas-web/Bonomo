@@ -15,7 +15,7 @@ import { BOT_COLOR, BOT_TINT } from './AgentStatus';
 export const ACTIONS: Record<string, string> = {
   whoami: 'Consultou as próprias regras', list_leads: 'Olhou a lista de clientes', count_leads: 'Contou os leads que entraram', get_lead: 'Abriu a ficha', get_conversation: 'Leu a conversa',
   update_lead: 'Preencheu a ficha', move_lead_stage: 'Moveu de etapa', add_note: 'Registrou uma anotação', list_team: 'Consultou a equipe',
-  create_task: 'Criou uma tarefa', get_contract: 'Consultou o contrato', send_whatsapp_text: 'Respondeu no WhatsApp', finish_turn: 'Encerrou a vez', close_conversation: 'Encerrou a conversa', get_profile_photo: 'Buscou a foto de perfil', list_numbers: 'Consultou os números',
+  create_task: 'Criou uma tarefa', reassign_task: 'Trocou o responsável da tarefa', get_contract: 'Consultou o contrato', send_whatsapp_text: 'Respondeu no WhatsApp', finish_turn: 'Encerrou a vez', close_conversation: 'Encerrou a conversa', get_profile_photo: 'Buscou a foto de perfil', list_numbers: 'Consultou os números',
   handoff_to_human: 'Pediu ajuda da equipe', take_over: 'Assumiu o atendimento da equipe', send_whatsapp_media: 'Enviou mídia no WhatsApp', add_lead_contact: 'Adicionou pessoa na ficha',
   get_available_slots: 'Consultou horários livres', book_appointment: 'Agendou visita/degustação',
   'webhook.message.received': 'Recebeu aviso de mensagem', 'webhook.lead.reactivated': 'Recebeu aviso de reativação', 'webhook.message.observed': 'Acompanhou mensagem em espera', 'webhook.ping': 'Teste de aviso',

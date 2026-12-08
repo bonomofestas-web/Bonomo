@@ -4,7 +4,7 @@ import { tick } from './agent-queue.js';
 import { bookAppointment, getAvailableSlots } from './agent-agenda.js';
 import {
   AgentError, audit, resolveAgentByKey, type AgentCtx,
-  listLeads, countLeads, getLead, getConversation, updateLead, moveLeadStage, addNote, closeConversation, getProfilePhoto, listNumbers, listTeam, createTask, updateTask, deleteTask, getContract, sendWhatsAppText, sendWhatsAppMedia, getMediaUploadLink, endTurn, handoffToHuman, takeOver, addLeadContact,
+  listLeads, countLeads, getLead, getConversation, updateLead, moveLeadStage, addNote, closeConversation, getProfilePhoto, listNumbers, listTeam, createTask, updateTask, reassignTask, deleteTask, getContract, sendWhatsAppText, sendWhatsAppMedia, getMediaUploadLink, endTurn, handoffToHuman, takeOver, addLeadContact,
   getCampaignContext, previewAudience, saveCampaignDraft, replyChat, createCampaign, listCampaigns, registerOptOut, listCollaborators, notifyCollaborator, getKnowledge, saveKnowledge, forgetKnowledge,
 } from './mcp-scope.js';
 
@@ -182,6 +182,16 @@ const TOOLS: ToolDef[] = [
     scope: 'tasks:write',
     inputSchema: obj({ task_id: { type: 'string' }, title: { type: 'string' }, description: { type: 'string' } }, ['task_id']),
     run: (ctx, a) => updateTask(ctx, a.task_id, { title: a.title, description: a.description }),
+  },
+  {
+    name: 'reassign_task',
+    description: 'Troca o(s) responsável(is) de uma tarefa de lead do seu funil: qualquer tarefa, criada por você, por pessoas ou por outros agentes, nova ou antiga (inclusive atrasada). task_id vem de open_tasks em get_lead (assigned_to_ids mostra quem está hoje). Novos responsáveis: assign_to_ids (ids de list_team), assign_sdr (SDR do lead) e/ou assign_closer (closer do lead). Substitui a lista atual. Fica registrado no histórico do lead e quem entrou é avisado.',
+    scope: 'tasks:write',
+    inputSchema: obj({
+      task_id: { type: 'string' }, assign_to_ids: { type: 'array', items: { type: 'string' } },
+      assign_sdr: { type: 'boolean' }, assign_closer: { type: 'boolean' }, reason: { type: 'string', description: 'Por que trocou (vai para o histórico).' },
+    }, ['task_id']),
+    run: (ctx, a) => reassignTask(ctx, a.task_id, { assignToIds: a.assign_to_ids, assignSdr: a.assign_sdr === true, assignCloser: a.assign_closer === true, reason: a.reason }),
   },
   {
     name: 'delete_task',
