@@ -457,6 +457,10 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
     );
   };
 
+  // Base de clientes e leads de pós-venda calculados UMA vez (antes: a lista inteira de leads era filtrada a cada funil, a cada render)
+  const baseClientsMemo = useMemo(() => (masterClients && masterClients.length > 0 ? masterClients : (clients || [])), [masterClients, clients]);
+  const extraPostSaleLeads = useMemo(() => filterExtraPostSaleLeads(leads || [], baseClientsMemo), [leads, baseClientsMemo]);
+
   // Funis de Pós-Venda Identificados no Tenant (deduplicados por ID para segurança)
   const postSaleFunnels = useMemo(() => {
     const seenIds = new Set<string>();
@@ -616,8 +620,8 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
     const linked = getLinkedVenuesForFunnel(funnel);
     const linkedVenueIds = linked.map(v => v.id);
 
-    const baseClientsList = masterClients && masterClients.length > 0 ? masterClients : (clients || []);
-    const extraClientsFromLeads = filterExtraPostSaleLeads(leads || [], baseClientsList).filter(l => {
+    const baseClientsList = baseClientsMemo;
+    const extraClientsFromLeads = extraPostSaleLeads.filter(l => {
       const explicitlyInFunnel = Boolean(
         l.funnelId && (
           l.funnelId === funnel.id ||
@@ -831,10 +835,10 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
 
   // Clientes unificados (combina tabela clients com leads marcados como pós-venda sem duplicar registros)
   const allClients = useMemo<Client[]>(() => {
-    const baseClientsList = masterClients && masterClients.length > 0 ? masterClients : (clients || []);
+    const baseClientsList = baseClientsMemo;
     const linkedVenueIds = currentFunnel ? getLinkedVenuesForFunnel(currentFunnel).map(v => v.id) : [];
 
-    const extraClientsFromLeads: Client[] = filterExtraPostSaleLeads(leads || [], baseClientsList)
+    const extraClientsFromLeads: Client[] = extraPostSaleLeads
       .filter(l => {
         // Se o cliente possui funnelId explícito pertencente ao funil atual (ou a qualquer funil pós-venda),
         // ele deve ser exibido no Kanban igual ao Modo WhatsApp
@@ -876,7 +880,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
       } as unknown as Client));
 
     return [...baseClientsList, ...extraClientsFromLeads];
-  }, [clients, masterClients, leads, currentFunnel, postSaleFunnels, defaultPostSaleId, venues]);
+  }, [baseClientsMemo, extraPostSaleLeads, currentFunnel, postSaleFunnels, defaultPostSaleId, venues]);
 
   // Filtragem completa e ordenação dos clientes
   const filteredClients = useMemo(() => {

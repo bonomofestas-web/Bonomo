@@ -29,6 +29,20 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-08-v3-31-1',
+    version: 'v3.31.1',
+    date: '8 de Dezembro de 2026',
+    title: 'Sistema mais rápido, comprovante para a SDR e caixa de mensagem compacta',
+    type: 'improvement',
+    badge: 'Melhoria',
+    summary: 'Leads e pós-venda carregam mais rápido, o comprovante de visita e degustação volta a aparecer para a SDR e a área de envio do WhatsApp ocupa menos espaço.',
+    features: [
+      { name: 'Carregamento mais rápido', description: 'A lista de leads chega em partes ao mesmo tempo e mudanças de outras contas não recarregam mais a sua tela. O pós-venda calcula os cards uma vez só.', status: 'improved', kind: 'improved', area: 'Desempenho' },
+      { name: 'Comprovante para a SDR', description: 'O botão Comprovante aparece sempre que a visita ou degustação está agendada, mesmo quando a ficha está só para leitura. Remarcar continua exigindo permissão.', status: 'improved', kind: 'fix', area: 'Agenda' },
+      { name: 'Área de envio compacta', description: 'Aviso do agente em uma linha, abas, caixa de mensagem, nota e tarefa menores no computador: sobra mais espaço para a conversa.', status: 'improved', kind: 'improved', area: 'WhatsApp' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-08-v3-31-0',
     version: 'v3.31.0',
     date: '8 de Dezembro de 2026',

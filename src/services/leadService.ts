@@ -473,7 +473,7 @@ export const leadService = {
           .order('id', { ascending: true });
         if (options?.masterId) q = q.eq('master_id', options.masterId);
         return q.range(from, to);
-      });
+      }, 1000, 4); // 4 páginas por vez: ~12 mil leads em ~3 s em vez de ~10 s
 
       if (leadsError) {
         console.error('Erro ao buscar leads:', leadsError);
@@ -523,18 +523,20 @@ export const leadService = {
         // BLINDAGEM DE EGRESS: Pré-carrega estritamente o resumo leve das atividades recentes para exibição imediata no WhatsApp
         // Seleciona exclusivamente as colunas essenciais (id, lead_id, type, title, text, timestamp, status, error_message), evitando download de metadados pesados
         try {
-          const chatQuery = (cols: string) => supabase
+          // Isolamento: só atividades do Master (master_id preenchido por trigger em lead_activities)
+          const byMaster = (q: any): any => (options?.masterId ? q.eq('master_id', options.masterId) : q);
+          const chatQuery = (cols: string) => byMaster(supabase
             .from('lead_activities')
             .select(cols as '*')
-            .in('type', ['contact', 'whatsapp'])
+            .in('type', ['contact', 'whatsapp']))
             .order('timestamp', { ascending: false })
             .limit(600);
           const [chatFirst, auditRes] = await Promise.all([
             chatQuery('id, lead_id, type, title, text, timestamp, status, error_message, metadata, author_name, author_id, author_avatar_url, message_type'),
-            supabase
+            byMaster(supabase
               .from('lead_activities')
               .select('id, lead_id, type, title, text, timestamp, status, error_message, metadata, author_name, author_id, author_avatar_url')
-              .in('type', ['creation', 'note', 'stage_change', 'status_change'])
+              .in('type', ['creation', 'note', 'stage_change', 'status_change']))
               .order('timestamp', { ascending: false })
               .limit(300)
           ]);
@@ -584,13 +586,17 @@ export const leadService = {
         partFrom += partStep;
       }
 
+      // Agrupa por lead uma vez (antes: cada lead percorria as listas inteiras, ~40 milhões de comparações com 12 mil leads)
+      const actsByLead = new Map<string, any[]>();
+      for (const a of activitiesData) { const l = actsByLead.get(a.lead_id); if (l) l.push(a); else actsByLead.set(a.lead_id, [a]); }
+      const partsByLead = new Map<string, any[]>();
+      for (const p of participantsData) { const l = partsByLead.get(p.lead_id); if (l) l.push(p); else partsByLead.set(p.lead_id, [p]); }
+
       return (leadsData || []).map(row => {
-        const leadActivities: LeadActivity[] = (activitiesData || [])
-          .filter(a => a.lead_id === row.id)
+        const leadActivities: LeadActivity[] = (actsByLead.get(row.id) || [])
           .map(a => formatActivityFromDb(a));
 
-        const leadParticipants: LeadParticipant[] = (participantsData || [])
-          .filter(p => p.lead_id === row.id)
+        const leadParticipants: LeadParticipant[] = (partsByLead.get(row.id) || [])
           .map(p => ({
             id: p.id,
             collaboratorId: p.collaborator_id,

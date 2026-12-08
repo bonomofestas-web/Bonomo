@@ -168,20 +168,20 @@ export const AgentComposerStrip: React.FC<{ leadId: string; funnelId?: string; r
         : state?.state === 'standby' ? 'Acompanha a conversa e assume se o cliente ficar sem resposta'
           : state ? 'Não responde esta conversa' : 'Não está nesta conversa';
   return (
-    <div className="f5-agent-strip" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 10px', borderRadius: 14, border: visual === 'acting' ? `1px solid ${color}` : `1px dashed ${color}`, background: visual === 'acting' ? BOT_TINT : visual === 'needs' ? 'rgba(217,119,6,0.08)' : 'transparent' }}>
+    <div className="f5-agent-strip" style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '3px 8px', borderRadius: 10, border: visual === 'acting' ? `1px solid ${color}` : `1px dashed ${color}`, background: visual === 'acting' ? BOT_TINT : visual === 'needs' ? 'rgba(217,119,6,0.08)' : 'transparent' }}>
       <span style={{ position: 'relative', display: 'inline-flex', flexShrink: 0 }}>
         {agent.avatarUrl
-          ? <img src={agent.avatarUrl} alt="" style={{ width: 34, height: 34, borderRadius: '50%', objectFit: 'cover', border: `2px solid ${color}`, opacity: active || visual === 'needs' ? 1 : 0.55 }} />
-          : <span style={{ width: 34, height: 34, borderRadius: '50%', background: BOT_TINT, border: `2px solid ${color}`, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><Bot size={18} color={color} /></span>}
-        <span style={{ position: 'absolute', right: -1, bottom: -1, width: 11, height: 11, borderRadius: '50%', background: color, border: '2px solid var(--adm-bg-input, #fff)', animation: visual === 'acting' ? 'f5AgentPulse 1.6s ease-in-out infinite' : undefined }} />
+          ? <img src={agent.avatarUrl} alt="" style={{ width: 24, height: 24, borderRadius: '50%', objectFit: 'cover', border: `2px solid ${color}`, opacity: active || visual === 'needs' ? 1 : 0.55 }} />
+          : <span style={{ width: 24, height: 24, borderRadius: '50%', background: BOT_TINT, border: `2px solid ${color}`, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><Bot size={13} color={color} /></span>}
+        <span style={{ position: 'absolute', right: -1, bottom: -1, width: 8, height: 8, borderRadius: '50%', background: color, border: '2px solid var(--adm-bg-input, #fff)', animation: visual === 'acting' ? 'f5AgentPulse 1.6s ease-in-out infinite' : undefined }} />
       </span>
-      <span style={{ flex: 1, minWidth: 0, lineHeight: 1.25 }}>
-        <span style={{ display: 'block', fontSize: '0.84rem', fontWeight: 800, color, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</span>
-        <span style={{ display: 'block', fontSize: '0.72rem', fontWeight: 600, color: 'var(--adm-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{sub}</span>
+      <span style={{ flex: 1, minWidth: 0, lineHeight: 1.25, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={`${title} · ${sub}`}>
+        <span style={{ fontSize: '0.76rem', fontWeight: 800, color }}>{title}</span>
+        <span style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--adm-text-muted)' }}> · {sub}</span>
       </span>
       {!readOnly && (active
-        ? <button type="button" disabled={busy} style={{ ...smallBtn(color), minHeight: 36, padding: '4px 12px', fontSize: '0.76rem' }} onClick={() => assume(leadId, agent.name)}><Pause size={12} /> Assumir</button>
-        : <button type="button" disabled={busy} style={{ ...smallBtn(BOT_COLOR), minHeight: 36, padding: '4px 12px', fontSize: '0.76rem' }} onClick={() => run(() => reactivateAgent(leadId), `${agent.name} voltou a atender este lead.`)}><Play size={12} /> {state ? 'Reativar' : 'Ativar'}</button>)}
+        ? <button type="button" disabled={busy} style={{ ...smallBtn(color), minHeight: 26, padding: '2px 10px', fontSize: '0.72rem' }} onClick={() => assume(leadId, agent.name)}><Pause size={12} /> Assumir</button>
+        : <button type="button" disabled={busy} style={{ ...smallBtn(BOT_COLOR), minHeight: 26, padding: '2px 10px', fontSize: '0.72rem' }} onClick={() => run(() => reactivateAgent(leadId), `${agent.name} voltou a atender este lead.`)}><Play size={12} /> {state ? 'Reativar' : 'Ativar'}</button>)}
     </div>
   );
 };

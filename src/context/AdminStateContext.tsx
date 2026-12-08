@@ -2085,6 +2085,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         // BLINDAGEM SUPREMA DE EGRESS: Atualização cirúrgica em memória (evita download de ~3.5MB de dados)
         if (eventType === 'UPDATE' && newRow?.id) {
           if (deletedLeadIdsRef.current.has(newRow.id)) return;
+          // Lead que não está na lista (outro Master/unidade): ignora sem recriar a lista inteira (evita re-render de 12 mil cards)
+          if (!leadsRef.current.some(l => l.id === newRow.id)) return;
           const freshLead = formatLeadFromDb(newRow);
           setLeads(prev => {
             const updated = prev.map(currentLead => {
@@ -2392,7 +2394,26 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           });
         }
       })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'lead_participants' }, async () => {
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'lead_participants' }, async (payload: any) => {
+        // Só os participantes do lead que mudou (antes: baixava TODOS os leads de novo a cada mudança, de qualquer conta)
+        const changedLeadId: string | undefined = payload?.new?.lead_id || payload?.old?.lead_id;
+        if (changedLeadId) {
+          if (!leadsRef.current.some(l => l.id === changedLeadId)) return; // lead de outro Master ou fora da lista
+          const { data: partRows } = await supabase
+            .from('lead_participants')
+            .select('id, lead_id, collaborator_id, collaborator_name, collaborator_role, action, timestamp')
+            .eq('lead_id', changedLeadId)
+            .order('timestamp', { ascending: false });
+          if (!isMounted || !partRows) return;
+          const parts = partRows.map((p: any) => ({
+            id: p.id, collaboratorId: p.collaborator_id, collaboratorName: p.collaborator_name,
+            collaboratorRole: p.collaborator_role, action: p.action, timestamp: p.timestamp,
+          }));
+          const merged = leadsRef.current.map(l => (l.id === changedLeadId ? { ...l, participants: parts } : l));
+          leadsRef.current = merged;
+          setLeads(merged);
+          return;
+        }
         triggerDebouncedSync(async () => {
           const activeMaster = currentUserRef.current?.masterId || currentUserRef.current?.id;
           const updated = await leadService.getAll({ includeActivities: false, masterId: activeMaster || undefined });
@@ -2404,7 +2425,10 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           }
         }, 'participants');
       })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'clients' }, async () => {
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'clients' }, async (payload: any) => {
+        // Cliente de outro Master: ignora (antes recarregava TODOS os clientes a cada mudança de qualquer conta)
+        const rowMaster = payload?.new?.master_id || payload?.old?.master_id;
+        if (rowMaster && scopedMasterIdRef.current && rowMaster !== scopedMasterIdRef.current && !currentUserRef.current?.isDev) return;
         const activeMaster = currentUserRef.current?.masterId || currentUserRef.current?.id;
         const fetched = await clientService.getAll(activeMaster || undefined);
         // Preserva etapas ainda em gravacao (evita o card voltar para a entrada / animacao vai-e-volta)
@@ -2546,7 +2570,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     const handleWindowFocus = () => {
       const now = Date.now();
       // Se o usuário alternou de aba há menos de 5 minutos, NÃO faz download (WebSocket Realtime já cuida de tudo)
-      if (now - lastFocusSyncTime < 2 * 60 * 1000) return;
+      if (now - lastFocusSyncTime < 10 * 60 * 1000) return; // Realtime já mantém tudo em dia; recarga completa no máximo a cada 10 min
       if (document.visibilityState === 'visible' && isMounted) {
         lastFocusSyncTime = now;
         const activeMaster = currentUserRef.current?.masterId || currentUserRef.current?.id;

@@ -5,15 +5,20 @@
  */
 export async function fetchAllRows<T = any>(
   build: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
-  pageSize = 1000
+  pageSize = 1000,
+  /** Páginas buscadas ao mesmo tempo (a ordem do resultado é mantida). 1 = uma por vez. */
+  concurrency = 1
 ): Promise<{ data: T[]; error: { message: string } | null }> {
   const all: T[] = [];
-  for (let from = 0; ; from += pageSize) {
-    const { data, error } = await build(from, from + pageSize - 1);
-    if (error) return { data: all, error };
-    const rows = data || [];
-    all.push(...rows);
-    if (rows.length < pageSize) break;
+  for (let from = 0; ; from += pageSize * concurrency) {
+    const batch = await Promise.all(
+      Array.from({ length: concurrency }, (_, i) => build(from + i * pageSize, from + (i + 1) * pageSize - 1))
+    );
+    for (const { data, error } of batch) {
+      if (error) return { data: all, error };
+      const rows = data || [];
+      all.push(...rows);
+      if (rows.length < pageSize) return { data: all, error: null };
+    }
   }
-  return { data: all, error: null };
 }

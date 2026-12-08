@@ -6033,8 +6033,10 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                           </span>
                         </div>
 
-                        {!effectiveReadOnly && status === 'scheduled' && (
+                        {/* Comprovante: leitura, liberado mesmo em modo somente leitura (a SDR envia ao cliente); remarcar exige edição */}
+                        {status === 'scheduled' && (
                           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                            {!effectiveReadOnly && (
                             <button
                               type="button"
                               onClick={(e) => { e.stopPropagation(); handleRequestSchedule(kind); }}
@@ -6044,6 +6046,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                               <Repeat size={12} />
                               <span>Remarcar</span>
                             </button>
+                            )}
                             <button
                               type="button"
                               onClick={(e) => { e.stopPropagation(); handleOpenReceipt(kind); }}
