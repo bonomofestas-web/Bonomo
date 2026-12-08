@@ -9,48 +9,81 @@ import type { FormField, Source } from '../types/sources';
 
 export const FORM_REQUIRED_IDS = ['name', 'phone'];
 
-export const NATIVE_FORM_FIELDS: FormField[] = [
-  { id: 'name', label: 'Nome completo', type: 'text', required: true, placeholder: 'Seu nome' },
-  { id: 'phone', label: 'WhatsApp', type: 'phone', required: true, placeholder: '(21) 99999-9999' },
-  { id: 'email', label: 'E-mail', type: 'email', required: false, placeholder: 'seu@email.com' },
-  { id: 'eventType', label: 'Tipo de festa', type: 'select', required: false, options: ['15 Anos', 'Casamento', 'Infantil', 'Formatura', 'Corporativo', 'Outro'] },
-  { id: 'eventDate', label: 'Data do evento', type: 'date', required: false },
-  { id: 'estimatedGuests', label: 'Número de convidados', type: 'number', required: false, placeholder: 'Ex.: 150' },
-  { id: 'desiredPeriod', label: 'Período desejado', type: 'text', required: false, placeholder: 'Ex.: março de 2027' },
-  { id: 'notes', label: 'Observações', type: 'textarea', required: false, placeholder: 'Conte um pouco sobre a sua festa' },
+export type FormFieldGroup = 'Contato' | 'Festa' | 'Comercial' | 'Campos do funil';
+export interface FormCatalogItem extends FormField {
+  group: FormFieldGroup;
+  /** Pode virar lista de opções no formulário; na ficha o campo continua livre para a equipe digitar. */
+  allowOptions: boolean;
+  /** Campo de número/valor: aceita só lista de uma opção; grava o primeiro número da opção (ex.: "De R$ 10.000 a R$ 25.000" -> 10000). */
+  numeric?: boolean;
+}
+
+// Gravados como código na ficha (mae, pai...): o servidor converte (RELATION_CODES em public-form.ts)
+const RELATION_OPTIONS = ['Mãe', 'Pai', 'Própria aniversariante', 'Responsável', 'Noivo(a)', 'Tio(a)', 'Outro'];
+
+/** Todos os campos da ficha do lead que o formulário pode pedir (mesma lista do servidor em api/_handlers/public-form.ts). */
+export const NATIVE_FORM_FIELDS: FormCatalogItem[] = [
+  { group: 'Contato', id: 'name', label: 'Nome completo', type: 'text', required: true, placeholder: 'Seu nome', allowOptions: false },
+  { group: 'Contato', id: 'phone', label: 'WhatsApp', type: 'phone', required: true, placeholder: '(21) 99999-9999', allowOptions: false },
+  { group: 'Contato', id: 'email', label: 'E-mail', type: 'email', required: false, placeholder: 'seu@email.com', allowOptions: false },
+  { group: 'Contato', id: 'cpf', label: 'CPF', type: 'text', required: false, placeholder: '000.000.000-00', allowOptions: false },
+  { group: 'Contato', id: 'primaryContactRole', label: 'Relação com o aniversariante', type: 'select', required: false, options: RELATION_OPTIONS, allowOptions: false },
+  { group: 'Contato', id: 'birthday', label: 'Data de nascimento', type: 'date', required: false, allowOptions: false },
+  { group: 'Contato', id: 'profession', label: 'Profissão', type: 'text', required: false, allowOptions: true },
+  { group: 'Contato', id: 'neighborhood', label: 'Bairro', type: 'text', required: false, allowOptions: true },
+  { group: 'Contato', id: 'address', label: 'Endereço', type: 'text', required: false, allowOptions: false },
+  { group: 'Festa', id: 'debutanteName', label: 'Nome da debutante / aniversariante', type: 'text', required: false, placeholder: 'Nome de quem faz a festa', allowOptions: false },
+  { group: 'Festa', id: 'debutanteBirthDate', label: 'Data de nascimento da debutante', type: 'date', required: false, allowOptions: false },
+  { group: 'Festa', id: 'eventType', label: 'Tipo de festa', type: 'select', required: false, options: ['15 Anos', 'Casamento', 'Infantil', 'Formatura', 'Corporativo', 'Outro'], allowOptions: true },
+  { group: 'Festa', id: 'eventDate', label: 'Data do evento', type: 'date', required: false, allowOptions: false },
+  { group: 'Festa', id: 'eventYear', label: 'Ano do evento', type: 'text', required: false, placeholder: 'Ex.: 2027', allowOptions: true },
+  { group: 'Festa', id: 'desiredPeriod', label: 'Período desejado', type: 'text', required: false, placeholder: 'Ex.: março de 2027', allowOptions: true },
+  { group: 'Festa', id: 'estimatedGuests', label: 'Número de convidados', type: 'number', required: false, placeholder: 'Ex.: 150', allowOptions: true, numeric: true },
+  { group: 'Comercial', id: 'estimatedBudget', label: 'Valor previsto de investimento (R$)', type: 'number', required: false, placeholder: 'Ex.: 25000', allowOptions: true, numeric: true },
+  { group: 'Comercial', id: 'interestService', label: 'Serviço de interesse', type: 'text', required: false, allowOptions: true },
+  { group: 'Comercial', id: 'packageSold', label: 'Pacote de interesse', type: 'text', required: false, allowOptions: true },
+  { group: 'Comercial', id: 'paymentMethod', label: 'Forma de pagamento', type: 'text', required: false, allowOptions: true },
+  { group: 'Comercial', id: 'downPayment', label: 'Valor de entrada (R$)', type: 'number', required: false, allowOptions: true, numeric: true },
+  { group: 'Comercial', id: 'installments', label: 'Número de parcelas', type: 'number', required: false, allowOptions: true, numeric: true },
+  { group: 'Comercial', id: 'hasCreditCard', label: 'Tem cartão de crédito?', type: 'select', required: false, options: ['Sim', 'Não'], allowOptions: false },
+  { group: 'Comercial', id: 'decisionMakers', label: 'Quem decide a contratação', type: 'text', required: false, allowOptions: true },
+  { group: 'Comercial', id: 'urgencyLevel', label: 'Para quando precisa fechar', type: 'text', required: false, allowOptions: true },
+  { group: 'Comercial', id: 'notes', label: 'Observações', type: 'textarea', required: false, placeholder: 'Conte um pouco sobre a sua festa', allowOptions: false },
 ];
 
-// Campos nativos que o funil pode ocultar (chaves de hiddenFieldKeys)
-const NATIVE_HIDE_KEYS: Record<string, string> = { email: 'email', eventType: 'eventType', eventDate: 'eventDate', estimatedGuests: 'estimatedGuests', desiredPeriod: 'desiredPeriod' };
-
-/** Campos que o formulário pode pedir, conforme o funil de destino. */
-export function buildFormFieldCatalog(funnel?: CommercialFunnel | null): FormField[] {
+/** Campos que o formulário pode pedir, conforme o funil de destino (ficha do lead + campos personalizados do funil). */
+export function buildFormFieldCatalog(funnel?: CommercialFunnel | null): FormCatalogItem[] {
   const hidden = new Set(funnel?.hiddenFieldKeys || []);
-  const natives = NATIVE_FORM_FIELDS.filter(f => !NATIVE_HIDE_KEYS[f.id] || !hidden.has(NATIVE_HIDE_KEYS[f.id]));
-  const custom: FormField[] = (funnel?.customFields || [])
+  const natives = NATIVE_FORM_FIELDS.filter(f => FORM_REQUIRED_IDS.includes(f.id) || !hidden.has(f.id));
+  const custom: FormCatalogItem[] = (funnel?.customFields || [])
     .filter(cf => cf && cf.id && cf.type !== 'todo' && !hidden.has(cf.id))
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
     .map(cf => ({
+      group: 'Campos do funil' as const,
       id: `cf_${cf.id}`,
       label: cf.label,
       type: cf.type === 'multi_select' ? 'multi_select' : cf.type === 'select' ? 'select' : cf.type === 'date' ? 'date' : cf.type === 'number' ? 'number' : 'text',
       required: false,
       placeholder: cf.placeholder,
       options: cf.options,
+      allowOptions: cf.type === 'text' || cf.type === 'number' || cf.type === 'select' || cf.type === 'multi_select',
+      numeric: cf.type === 'number',
     }));
   return [...natives, ...custom];
 }
 
-/** Ajusta campos antigos (guestsCount) e garante nome e telefone obrigatórios no topo. */
+/** Ajusta campos antigos (guestsCount) e garante nome e telefone obrigatórios, mantendo a ordem escolhida. */
 export function normalizeFormFields(fields?: FormField[] | null): FormField[] {
-  const list = (fields || []).map(f => (f.id === 'guestsCount' ? { ...f, id: 'estimatedGuests' } : f));
   const out: FormField[] = [];
-  FORM_REQUIRED_IDS.forEach(id => {
-    const found = list.find(f => f.id === id) || NATIVE_FORM_FIELDS.find(f => f.id === id)!;
-    out.push({ ...found, required: true });
+  (fields || []).forEach(raw => {
+    const f = raw.id === 'guestsCount' ? { ...raw, id: 'estimatedGuests' } : raw;
+    if (out.some(o => o.id === f.id)) return;
+    out.push(FORM_REQUIRED_IDS.includes(f.id) ? { ...f, required: true } : f);
   });
-  list.forEach(f => { if (!FORM_REQUIRED_IDS.includes(f.id) && !out.some(o => o.id === f.id)) out.push(f); });
-  return out;
+  [...FORM_REQUIRED_IDS].reverse().forEach(id => {
+    if (!out.some(o => o.id === id)) out.unshift({ ...NATIVE_FORM_FIELDS.find(f => f.id === id)!, required: true });
+  });
+  return out.map(({ group: _g, allowOptions: _a, numeric: _n, ...f }: any) => f as FormField);
 }
 
 export const formEndpoint = (origin: string) => `${origin.replace(/\/$/, '')}/api/public-form`;

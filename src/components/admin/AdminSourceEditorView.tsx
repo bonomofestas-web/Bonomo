@@ -1,4 +1,4 @@
-import { Select, Checkbox } from '../ui';
+import { Select } from '../ui';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   ArrowLeft, Compass, PhoneCall, FileText,
@@ -15,7 +15,8 @@ import { isFinanceSource } from '../../utils/financeSource';
 import { AdminSourceFunnelSelectModal } from './AdminSourceFunnelSelectModal';
 import { formatPhone } from '../../utils/phoneFormatter';
 import type { Source, SourceType, FormField, WhatsAppSubSource } from '../../types/sources';
-import { buildFormFieldCatalog, normalizeFormFields, FORM_REQUIRED_IDS } from '../../utils/formSource';
+import { buildFormFieldCatalog, normalizeFormFields } from '../../utils/formSource';
+import { AdminFormFieldsBuilder } from './AdminFormFieldsBuilder';
 
 interface AdminSourceEditorViewProps {
   sourceToEdit?: Source | null;
@@ -192,35 +193,35 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
     setSuccessMsg('');
   }, [sourceToEdit, activeVenueId, venues, funnels]);
 
-  // Agrupamento de Funis
+  // Funil da unidade escolhida (próprio ou compartilhado com ela, e não desativado nela): nada de outras unidades
+  const funnelServesVenue = (f: { venueId?: string; sharedVenueIds?: string[]; disabledVenueIds?: string[] }) => {
+    if (!venueId) return false;
+    const disabled = f.disabledVenueIds || (f as any)?.duplicateRuleConfig?._disabledVenueIds || [];
+    if (disabled.includes(venueId)) return false;
+    const shared = Array.isArray(f.sharedVenueIds) ? f.sharedVenueIds : [];
+    return f.venueId === venueId || shared.includes(venueId);
+  };
+  // Lista de funis estritamente disponíveis para esta unidade (sem vazamento de funis de outras unidades)
+  const availableVenueFunnels = useMemo(() => funnels.filter(funnelServesVenue), [funnels, venueId]);
+
+  // Agrupamento de Funis (só da unidade escolhida)
   const commercialFunnels = useMemo(() => {
-    return funnels.filter(f => !f.isPostSale && f.category !== 'Pós-Venda' && !f.name?.toLowerCase().includes('pós-venda'));
-  }, [funnels]);
+    return availableVenueFunnels.filter(f => !f.isPostSale && f.category !== 'Pós-Venda' && !f.name?.toLowerCase().includes('pós-venda'));
+  }, [availableVenueFunnels]);
 
   const postSaleFunnels = useMemo(() => {
-    return funnels.filter(f => f.isPostSale || f.category === 'Pós-Venda' || f.name?.toLowerCase().includes('pós-venda'));
-  }, [funnels]);
+    return availableVenueFunnels.filter(f => f.isPostSale || f.category === 'Pós-Venda' || f.name?.toLowerCase().includes('pós-venda'));
+  }, [availableVenueFunnels]);
 
-  // Lista de funis estritamente disponíveis para esta unidade (sem vazamento de funis de outras unidades)
-  const availableVenueFunnels = useMemo(() => {
-    if (!venueId) return [];
-    return funnels.filter(f => {
-      const disabled = f.disabledVenueIds || (f as any)?.duplicateRuleConfig?._disabledVenueIds || [];
-      if (disabled.includes(venueId)) return false;
-      const shared = Array.isArray(f.sharedVenueIds) ? f.sharedVenueIds : [];
-      return f.venueId === venueId || shared.includes(venueId);
-    });
-  }, [funnels, venueId]);
+  // Trocou a unidade: funil de outra unidade não fica selecionado
+  useEffect(() => {
+    if (!funnelId || funnelId === 'post_sale_default' || !venueId) return;
+    const f = funnels.find(x => x.id === funnelId);
+    if (f && !funnelServesVenue(f)) setFunnelId('');
+  }, [venueId, funnels]);
 
   // Campos que o formulário pode pedir: nativos do lead + personalizados do funil de destino
   const formFieldCatalog = useMemo(() => buildFormFieldCatalog(funnels.find(f => f.id === funnelId)), [funnels, funnelId]);
-  const toggleFormField = (field: FormField) => {
-    if (FORM_REQUIRED_IDS.includes(field.id)) return;
-    setFormFields(prev => prev.some(f => f.id === field.id) ? prev.filter(f => f.id !== field.id) : [...prev, { ...field }]);
-  };
-  const patchFormField = (id: string, patch: Partial<FormField>) => {
-    setFormFields(prev => prev.map(f => (f.id === id ? { ...f, ...patch } : f)));
-  };
 
   // Leads captados por esta origem específica
   const originLeads = useMemo(() => {
@@ -362,10 +363,6 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
       return null;
     }
 
-    if (type === 'form' && !slug.trim()) {
-      setErrorMsg('Informe um slug único para a URL pública do formulário.');
-      return null;
-    }
     if (type === 'form' && afterSubmit === 'redirect' && !/^https?:\/\/\S+\.\S+/i.test(redirectUrl.trim())) {
       setErrorMsg('Informe o endereço completo da página de destino (começando com https://).');
       return null;
@@ -374,7 +371,10 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
     setIsSubmitting(true);
 
     try {
-      const formattedSlug = slug.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '-');
+      // Endereço do link público (/f/...): gerado do nome na criação, com sufixo para não repetir; depois não muda
+      const slugBase = (slug.trim() || name).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9_-]+/g, '-').replace(/(^-|-$)+/g, '').slice(0, 60) || 'formulario';
+      const formattedSlug = currentSourceId && slug.trim() ? slugBase : `${slugBase}-${Math.random().toString(36).slice(2, 6)}`;
 
       const configuration = {
         ...(type === 'whatsapp_api' ? {
@@ -1175,11 +1175,7 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
                       {/* Opção 2: Funis Comerciais */}
                       {(funnels || []).filter(f => {
                         if (f.isPostSale || f.category === 'Pós-Venda' || f.category === 'pos_venda' || f.id === 'post_sale_default' || f.name?.toLowerCase().includes('pós-venda')) return false;
-                        if (venueId) {
-                          const disabled = f.disabledVenueIds || (f as any)?.duplicateRuleConfig?._disabledVenueIds || [];
-                          if (disabled.includes(venueId)) return false;
-                        }
-                        return true;
+                        return funnelServesVenue(f);
                       }).map(f => {
                         const isSelected = funnelId === f.id;
                         const fColor = f.badgeColor || '#D4AF37';
@@ -1266,11 +1262,7 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
                         const postSaleFunnels = (funnels || []).filter(f => {
                           const isPS = f.isPostSale || f.category === 'Pós-Venda' || f.category === 'pos_venda' || f.id === 'post_sale_default' || f.name?.toLowerCase().includes('pós-venda');
                           if (!isPS) return false;
-                          if (venueId) {
-                            const disabled = f.disabledVenueIds || (f as any)?.duplicateRuleConfig?._disabledVenueIds || [];
-                            if (disabled.includes(venueId)) return false;
-                          }
-                          return true;
+                          return funnelServesVenue(f);
                         });
 
                         // Se não houver funis de pós-venda cadastrados além do default, assegura opção padrão
@@ -1766,39 +1758,12 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
                 3. Configurações do Formulário Público
               </h2>
               <div style={{ fontSize: '0.78rem', color: 'var(--adm-text-muted)', marginTop: '2px' }}>
-                Personalize os campos de captura, slug da URL e textos da página de orçamento.
+                Escolha os campos, a ordem e o que acontece depois do envio.
               </div>
             </div>
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '18px' }}>
-            {/* Slug URL */}
-            <div>
-              <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 800, color: 'var(--adm-text-title)', marginBottom: '8px' }}>
-                Slug da URL Pública *
-              </label>
-              <div style={{ display: 'flex', alignItems: 'center', background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)', borderRadius: '12px', padding: '0 12px', height: '46px' }}>
-                <span style={{ fontSize: '0.78rem', color: 'var(--adm-text-muted)', fontWeight: 600 }}>/f/</span>
-                <input
-                  type="text"
-                  value={slug}
-                  onChange={(e) => setSlug(e.target.value)}
-                  placeholder="orcamento-barra"
-                  style={{
-                    flex: 1,
-                    background: 'transparent',
-                    border: 'none',
-                    outline: 'none',
-                    color: 'var(--adm-text-title)',
-                    fontSize: '0.84rem',
-                    fontWeight: 700,
-                    paddingLeft: '6px',
-                  }}
-                  required
-                />
-              </div>
-            </div>
-
             {/* Título */}
             <div>
               <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 800, color: 'var(--adm-text-title)', marginBottom: '8px' }}>
@@ -1859,55 +1824,26 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
             </div>
           </div>
 
-          {/* Campos do formulário (com base no funil de destino) */}
+          {/* Campos do formulário (qualquer campo da ficha do lead ou do funil de destino) */}
           <div>
             <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 800, color: 'var(--adm-text-title)', marginBottom: '4px' }}>
               Campos do formulário
             </label>
             <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)', marginBottom: '10px' }}>
-              {funnelId
-                ? 'Campos do lead e do funil de destino. Nome e WhatsApp são obrigatórios (mínimo para criar o lead).'
-                : 'Escolha o funil de destino acima para ver também os campos personalizados dele.'}
+              Escolha qualquer campo da ficha do lead{funnelId ? ' e do funil de destino' : ' (escolha o funil acima para ver também os campos dele)'}, arraste para definir a ordem
+              e transforme campos de texto em lista de opções. Nome e WhatsApp são obrigatórios: é o mínimo para criar o lead.
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', border: '1px solid var(--adm-border)', borderRadius: '12px', overflow: 'hidden' }}>
-              {formFieldCatalog.map((field, idx) => {
-                const selected = formFields.find(f => f.id === field.id);
-                const locked = FORM_REQUIRED_IDS.includes(field.id);
-                return (
-                  <div key={field.id} style={{
-                    display: 'flex', alignItems: 'center', gap: '12px', padding: '10px 14px', flexWrap: 'wrap',
-                    borderTop: idx === 0 ? 'none' : '1px solid var(--adm-border)',
-                    background: selected ? 'var(--adm-bg-elevated)' : 'transparent',
-                  }}>
-                    <Checkbox checked={Boolean(selected)} disabled={locked} onChange={() => toggleFormField(field)} aria-label={`Incluir ${field.label}`} />
-                    {selected ? (
-                      <input
-                        type="text"
-                        value={selected.label}
-                        onChange={(e) => patchFormField(field.id, { label: e.target.value })}
-                        className="adm-input"
-                        style={{ flex: 1, minWidth: '160px', height: '36px', borderRadius: '8px', fontSize: '0.8rem', padding: '0 10px', boxSizing: 'border-box' }}
-                        title="Texto que aparece para o visitante"
-                      />
-                    ) : (
-                      <span style={{ flex: 1, minWidth: '160px', fontSize: '0.82rem', color: 'var(--adm-text-muted)', fontWeight: 600 }}>{field.label}</span>
-                    )}
-                    <span style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--adm-text-muted)', padding: '3px 8px', borderRadius: '6px', background: 'var(--adm-bg-input)' }}>
-                      {field.id.startsWith('cf_') ? 'Campo do funil' : 'Lead'}
-                    </span>
-                    {selected && (
-                      <Checkbox
-                        size={14}
-                        checked={locked || selected.required}
-                        disabled={locked}
-                        onChange={(e) => patchFormField(field.id, { required: e.target.checked })}
-                        label={<span style={{ fontSize: '0.74rem', color: 'var(--adm-text-body)' }}>Obrigatório</span>}
-                      />
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+            <AdminFormFieldsBuilder
+              fields={formFields}
+              onChange={setFormFields}
+              catalog={formFieldCatalog}
+              canCreateFunnelField={Boolean(funnels.find(f => f.id === funnelId))}
+              onCreateFunnelField={async (field) => {
+                const target = funnels.find(f => f.id === funnelId);
+                if (!target) throw new Error('Funil não encontrado.');
+                await updateFunnel(target.id, { customFields: [...(target.customFields || []), field] });
+              }}
+            />
           </div>
 
           {/* Após o envio */}

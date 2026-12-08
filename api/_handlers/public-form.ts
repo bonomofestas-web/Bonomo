@@ -63,6 +63,60 @@ const escHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').re
 
 type FieldCfg = { id: string; label?: string; type?: string; required?: boolean };
 
+// Campos da ficha do lead -> coluna e formato (mesma lista de NATIVE_FORM_FIELDS em src/utils/formSource.ts)
+type Kind = 'text' | 'date' | 'int' | 'money' | 'bool' | 'relation';
+const NATIVE_COLUMNS: Record<string, { col: string; kind: Kind; max?: number }> = {
+  email: { col: 'email', kind: 'text', max: 200 },
+  cpf: { col: 'cpf', kind: 'text', max: 20 },
+  primaryContactRole: { col: 'primary_contact_role', kind: 'relation' },
+  birthday: { col: 'birthday', kind: 'date' },
+  profession: { col: 'profession', kind: 'text', max: 120 },
+  neighborhood: { col: 'neighborhood', kind: 'text', max: 120 },
+  address: { col: 'address', kind: 'text', max: 300 },
+  debutanteName: { col: 'debutante_name', kind: 'text', max: 200 },
+  debutanteBirthDate: { col: 'debutante_birth_date', kind: 'date' },
+  eventType: { col: 'event_type', kind: 'text', max: 80 },
+  eventDate: { col: 'event_date', kind: 'date' },
+  eventYear: { col: 'event_year', kind: 'text', max: 20 },
+  desiredPeriod: { col: 'desired_period', kind: 'text', max: 200 },
+  estimatedGuests: { col: 'estimated_guests', kind: 'int' },
+  estimatedBudget: { col: 'estimated_budget', kind: 'money' },
+  interestService: { col: 'interest_service', kind: 'text', max: 200 },
+  packageSold: { col: 'package_sold', kind: 'text', max: 200 },
+  paymentMethod: { col: 'payment_method', kind: 'text', max: 120 },
+  downPayment: { col: 'down_payment', kind: 'money' },
+  installments: { col: 'installments', kind: 'int' },
+  hasCreditCard: { col: 'has_credit_card', kind: 'bool' },
+  decisionMakers: { col: 'decision_makers', kind: 'text', max: 300 },
+  urgencyLevel: { col: 'urgency_level', kind: 'text', max: 120 },
+};
+const RELATION_CODES: Record<string, string> = {
+  'mãe': 'mae', mae: 'mae', pai: 'pai', 'própria aniversariante': 'aniversariante', 'propria aniversariante': 'aniversariante',
+  'responsável': 'responsavel', responsavel: 'responsavel', 'noivo(a)': 'noivo', 'tio(a)': 'tio', outro: 'outro',
+};
+// "R$ 25.000,50" -> 25000.5
+const toMoney = (v: string): number | null => {
+  const t = v.replace(/[^\d,.-]/g, '');
+  if (!t) return null;
+  const n = Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t.replace(/\.(?=\d{3}(\D|$))/g, ''));
+  return Number.isFinite(n) && n >= 0 ? n : null;
+};
+// Primeiro número do texto: "De R$ 10.000 a R$ 25.000" -> 10000; "50 a 100 convidados" -> 50; "10x" -> 10
+const firstNumber = (v: string): number | null => {
+  const m = v.match(/\d[\d.,]*/);
+  return m ? toMoney(m[0]) : null;
+};
+const convert = (kind: Kind, v: string, max = 500): unknown => {
+  switch (kind) {
+    case 'date': return toIsoDate(v);
+    case 'int': { const n = firstNumber(v); return n === null ? null : Math.round(n); }
+    case 'money': return firstNumber(v);
+    case 'bool': return /^(sim|s|yes|true|1)$/i.test(v) ? true : /^(n[aã]o|n|no|false|0)$/i.test(v) ? false : null;
+    case 'relation': return RELATION_CODES[v.toLowerCase()] || 'outro';
+    default: return v.slice(0, max);
+  }
+};
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -138,8 +192,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (!masterId) return reply(400, { ok: false, error: 'Formulário sem unidade configurada.' });
 
   let stage = 'new_lead';
+  // Campos numéricos do funil (no formulário podem virar lista de opções; na ficha seguem número)
+  const NUMERIC_CUSTOM = new Set<string>();
   if (source.funnel_id) {
-    const { data: f } = await supabase.from('commercial_funnels').select('stages').eq('id', source.funnel_id).maybeSingle();
+    const { data: f } = await supabase.from('commercial_funnels').select('stages, custom_fields').eq('id', source.funnel_id).maybeSingle();
+    (Array.isArray(f?.custom_fields) ? f.custom_fields : []).forEach((cf: any) => { if (cf?.id && cf.type === 'number') NUMERIC_CUSTOM.add(`cf_${cf.id}`); });
     const stages = Array.isArray(f?.stages) ? [...f.stages] : [];
     stages.sort((a: any, b: any) => (a?.order ?? 0) - (b?.order ?? 0));
     const first = stages.find((s: any) => s && !s.isLoss && !s.isWon);
@@ -165,11 +222,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!k.startsWith('cf_') || !v) return;
     const f = byId.get(k);
     customValues[k.slice(3)] = f?.type === 'multi_select' ? v.split(',').map(s => s.trim()).filter(Boolean)
-      : f?.type === 'number' && Number.isFinite(Number(v)) ? Number(v) : v;
+      : (f?.type === 'number' || NUMERIC_CUSTOM.has(k)) ? (firstNumber(v) ?? v) : v;
   });
 
-  const guests = parseInt(formData.estimatedGuests || '', 10);
-  const eventDate = formData.eventDate ? toIsoDate(formData.eventDate) : null;
+  // Campos da ficha: cada um na sua coluna, no formato certo (valor inválido fica só nas observações)
+  const columns: Record<string, unknown> = {};
+  Object.entries(NATIVE_COLUMNS).forEach(([id, c]) => {
+    const v = formData[id];
+    if (!v) return;
+    const out = convert(c.kind, v, c.max);
+    if (out !== null && out !== '') columns[c.col] = out;
+  });
 
   // Observações legíveis: página, observação do visitante e todas as respostas
   const answers = Object.entries(formData).filter(([, v]) => v).map(([k, v]) => `${byId.get(k)?.label || k}: ${v}`);
@@ -193,13 +256,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     sub_source: source.name,
     name: name.slice(0, 200),
     phone,
-    email: formData.email || null,
     stage,
     notes,
-    ...(formData.eventType ? { event_type: formData.eventType.slice(0, 80) } : {}),
-    ...(eventDate ? { event_date: eventDate } : {}),
-    ...(Number.isFinite(guests) && guests > 0 ? { estimated_guests: guests } : {}),
-    ...(formData.desiredPeriod ? { desired_period: formData.desiredPeriod.slice(0, 200) } : {}),
+    ...columns,
     custom_field_values: { ...customValues, ...tracking },
     commercial_code: leadCode,
   });

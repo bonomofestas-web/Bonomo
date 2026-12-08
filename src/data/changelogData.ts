@@ -29,6 +29,21 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-07-v3-30-0',
+    version: 'v3.30.0',
+    date: '7 de Dezembro de 2026',
+    title: 'Construtor de formulário com todos os campos da ficha',
+    type: 'feature',
+    badge: 'Melhoria',
+    summary: 'O formulário de origem usa qualquer campo da ficha do lead ou do funil, na ordem que você quiser, com alternativas no formulário. E a origem só mostra os funis da unidade escolhida.',
+    features: [
+      { name: 'Todos os campos da ficha', description: 'Nome da debutante, valor previsto, relação, CPF, pacote, pagamento e os campos do funil podem entrar no formulário. Arraste para definir a ordem e escolha os obrigatórios.', status: 'new', kind: 'new', area: 'Origens' },
+      { name: 'Alternativas só no formulário', description: 'Um campo livre na ficha pode virar lista de opções no formulário (ex.: faixas de investimento). A equipe continua digitando na ficha.', status: 'new', kind: 'new', area: 'Origens' },
+      { name: 'Campo novo pelo formulário', description: 'Crie um campo novo na ficha do funil direto do formulário; ele já entra no formulário e aparece nos leads.', status: 'new', kind: 'new', area: 'Origens' },
+      { name: 'Funis da unidade', description: 'Ao criar ou editar uma origem, a lista de funis mostra só os da unidade escolhida. O endereço do formulário é gerado sozinho.', status: 'improved', kind: 'fix', area: 'Origens' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-07-v3-29-1',
     version: 'v3.29.1',
     date: '7 de Dezembro de 2026',
