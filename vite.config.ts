@@ -1,9 +1,18 @@
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
-import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
-import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { existsSync, readFileSync } from 'node:fs';
+
+/** SOMENTE DEV: Supabase Storage do staging (.env.local), bucket media, sob local_dev/. Substitui o R2 (descontinuado). */
+async function devStorage() {
+  const env = loadEnv('development', process.cwd(), '');
+  const url = (env.VITE_SUPABASE_URL || '').replace(/\/$/, '');
+  const key = env.SUPABASE_SERVICE_ROLE_KEY || '';
+  if (!url || !key) throw new Error('VITE_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY ausentes no .env.local');
+  const { createClient } = await import('@supabase/supabase-js');
+  const sb = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+  return { bucket: sb.storage.from('media'), publicUrl: (k: string) => `${url}/storage/v1/object/public/media/${k}` };
+}
 
 function r2DevUploadPlugin() {
   return {
@@ -163,13 +172,6 @@ function r2DevUploadPlugin() {
           return;
         }
 
-        const env = loadEnv('development', process.cwd(), '');
-        const accountId = env.CLOUDFLARE_R2_ACCOUNT_ID || process.env.CLOUDFLARE_R2_ACCOUNT_ID || '';
-        const accessKeyId = env.CLOUDFLARE_R2_ACCESS_KEY_ID || process.env.CLOUDFLARE_R2_ACCESS_KEY_ID || '';
-        const secretAccessKey = env.CLOUDFLARE_R2_SECRET_ACCESS_KEY || process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY || '';
-        const bucketName = env.CLOUDFLARE_R2_BUCKET_NAME || process.env.CLOUDFLARE_R2_BUCKET_NAME || '001';
-        const publicUrl = (env.CLOUDFLARE_R2_PUBLIC_URL || process.env.CLOUDFLARE_R2_PUBLIC_URL || 'https://pub-dfdef15994014f9c933c40b4ccde124b.r2.dev').replace(/\/$/, '');
-
         let body = '';
         req.on('data', (chunk: any) => { body += chunk; });
         req.on('end', async () => {
@@ -190,25 +192,10 @@ function r2DevUploadPlugin() {
             const devFolder = `local_dev/${cleanFolder}`;
             const key = customKey ? `${devFolder}/${customKey}` : `${devFolder}/${timestamp}_${randomHex}.${ext}`;
 
-            const s3Client = new S3Client({
-              region: 'auto',
-              endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
-              credentials: {
-                accessKeyId,
-                secretAccessKey,
-              },
-            });
-
-            const presignedUrl = await getSignedUrl(
-              s3Client,
-              new PutObjectCommand({
-                Bucket: bucketName,
-                Key: key,
-                ContentType: contentType,
-                CacheControl: 'public, max-age=31536000, immutable',
-              }),
-              { expiresIn: 900 }
-            );
+            const storage = await devStorage();
+            const { data: signed, error: signErr } = await storage.bucket.createSignedUploadUrl(key, { upsert: true });
+            if (signErr || !signed) throw new Error(signErr?.message || 'Falha ao gerar URL de upload');
+            const presignedUrl = signed.signedUrl;
 
             res.statusCode = 200;
             res.setHeader('Content-Type', 'application/json');
@@ -216,11 +203,11 @@ function r2DevUploadPlugin() {
             res.end(JSON.stringify({
               success: true,
               presignedUrl,
-              publicUrl: `${publicUrl}/${key}`,
+              publicUrl: storage.publicUrl(key),
               key,
             }));
           } catch (err: any) {
-            console.error('[R2 Dev Presign Error]:', err);
+            console.error('[Storage Dev Presign Error]:', err);
             res.statusCode = 500;
             res.setHeader('Content-Type', 'application/json');
             res.end(JSON.stringify({ error: err.message || 'Falha ao gerar presigned URL' }));
@@ -237,13 +224,6 @@ function r2DevUploadPlugin() {
           return;
         }
 
-        const env = loadEnv('development', process.cwd(), '');
-        const accountId = env.CLOUDFLARE_R2_ACCOUNT_ID || process.env.CLOUDFLARE_R2_ACCOUNT_ID || '';
-        const accessKeyId = env.CLOUDFLARE_R2_ACCESS_KEY_ID || process.env.CLOUDFLARE_R2_ACCESS_KEY_ID || '';
-        const secretAccessKey = env.CLOUDFLARE_R2_SECRET_ACCESS_KEY || process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY || '';
-        const bucketName = env.CLOUDFLARE_R2_BUCKET_NAME || process.env.CLOUDFLARE_R2_BUCKET_NAME || '001';
-        const publicUrl = (env.CLOUDFLARE_R2_PUBLIC_URL || process.env.CLOUDFLARE_R2_PUBLIC_URL || 'https://pub-dfdef15994014f9c933c40b4ccde124b.r2.dev').replace(/\/$/, '');
-
         let body = '';
         req.on('data', (chunk: any) => { body += chunk; });
         req.on('end', async () => {
@@ -253,13 +233,6 @@ function r2DevUploadPlugin() {
               res.statusCode = 400;
               res.setHeader('Content-Type', 'application/json');
               res.end(JSON.stringify({ error: 'Missing fileBase64' }));
-              return;
-            }
-
-            if (!accountId || !accessKeyId || !secretAccessKey) {
-              res.statusCode = 500;
-              res.setHeader('Content-Type', 'application/json');
-              res.end(JSON.stringify({ error: 'R2 credentials not configured' }));
               return;
             }
 
@@ -273,31 +246,15 @@ function r2DevUploadPlugin() {
             const devFolder = `local_dev/${cleanFolder}`;
             const key = customKey ? `${devFolder}/${customKey}` : `${devFolder}/${timestamp}_${randomHex}.${ext}`;
 
-            const s3Client = new S3Client({
-              region: 'auto',
-              endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
-              credentials: {
-                accessKeyId,
-                secretAccessKey,
-              },
-            });
-
-            await s3Client.send(
-              new PutObjectCommand({
-                Bucket: bucketName,
-                Key: key,
-                Body: buffer,
-                ContentType: contentType || 'application/octet-stream',
-                CacheControl: 'public, max-age=31536000, immutable',
-              })
-            );
-
-            const finalUrl = `${publicUrl}/${key}`;
+            const storage = await devStorage();
+            const { error: upErr } = await storage.bucket.upload(key, buffer, { contentType: contentType || 'application/octet-stream', cacheControl: '31536000', upsert: true });
+            if (upErr) throw new Error(upErr.message);
+            const finalUrl = storage.publicUrl(key);
             res.statusCode = 200;
             res.setHeader('Content-Type', 'application/json');
             res.end(JSON.stringify({ success: true, url: finalUrl, key }));
           } catch (err: any) {
-            console.error('[R2 Dev Server Upload Error]:', err);
+            console.error('[Storage Dev Upload Error]:', err);
             res.statusCode = 500;
             res.setHeader('Content-Type', 'application/json');
             res.end(JSON.stringify({ error: err.message || 'Upload failed' }));

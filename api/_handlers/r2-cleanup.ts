@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { S3Client, DeleteObjectCommand } from '@aws-sdk/client-s3';
+import { removeMedia, storageConfigured } from './storage.js';
 import { createClient } from '@supabase/supabase-js';
 
 /**
@@ -34,15 +34,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const applyRequested = process.env.R2_CLEANUP_APPLY === 'true' && req.query.dryRun !== '1';
   const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
 
-  const accountId = process.env.CLOUDFLARE_R2_ACCOUNT_ID || '';
-  const accessKeyId = process.env.CLOUDFLARE_R2_ACCESS_KEY_ID || '';
-  const secretAccessKey = process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY || '';
-  const bucketName = process.env.CLOUDFLARE_R2_BUCKET_NAME || '';
-  const apply = applyRequested && !!(accountId && accessKeyId && secretAccessKey && bucketName);
-
-  const s3 = apply
-    ? new S3Client({ region: 'auto', endpoint: `https://${accountId}.r2.cloudflarestorage.com`, credentials: { accessKeyId, secretAccessKey } })
-    : null;
+  // Arquivos no Supabase Storage (bucket media); r2_key guarda a chave do arquivo
+  const apply = applyRequested && storageConfigured();
 
   const summary = { mode: apply ? 'apply' : 'dry-run', candidates: 0, purged: 0, freedBytes: 0, errors: 0 };
   const sample: Array<{ id: string; kind: string; sizeBytes: number | null; lastAccessedAt: string }> = [];
@@ -65,10 +58,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       for (const row of rows || []) {
         summary.candidates += 1;
         if (sample.length < 20) sample.push({ id: row.id, kind: row.kind, sizeBytes: row.size_bytes, lastAccessedAt: row.last_accessed_at });
-        if (!apply || !s3) continue;
+        if (!apply) continue;
 
         try {
-          await s3.send(new DeleteObjectCommand({ Bucket: bucketName, Key: row.r2_key as string }));
+          await removeMedia([row.r2_key as string]);
           await supabase
             .from('whatsapp_media')
             .update({ status: 'purged', purged_at: new Date().toISOString(), failure_reason: 'purged' })

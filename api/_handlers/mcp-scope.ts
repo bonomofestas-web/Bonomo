@@ -5,7 +5,7 @@ import { assignLead, finishTurn, handoffLead, pump, type HandoffKind } from './a
 import { cleanMessageText, mediaOf } from './agent-media.js';
 import { activeFollowup, audience, campaignContext, CampaignError, followupSent, loadCampaign, saveDraft, SKIP_LABELS } from './followup-engine.js';
 import { DEFAULT_CONFIG, mergeConfig, missingToStart } from './followup-rules.js';
-import { MediaError, isOurStorageUrl, mediaUploadLink, storeAgentMedia, type StoredMedia } from './agent-files.js';
+import { MediaError, isOurStorageUrl, ourStorageKey, mediaUploadLink, storeAgentMedia, type StoredMedia } from './agent-files.js';
 
 /**
  * Camada de dados dos agentes de IA (MCP). ÚNICO lugar que acessa o banco em nome de um agente.
@@ -954,9 +954,8 @@ export async function sendWhatsAppMedia(ctx: AgentCtx, leadRef: string, p: { typ
   // Já está no nosso armazenamento (ex.: enviado por get_media_upload_link)? Usa direto; senão guarda antes de enviar.
   let stored: StoredMedia;
   if (rawUrl && !p.base64 && isOurStorageUrl(rawUrl)) {
-    const pub = (process.env.CLOUDFLARE_R2_PUBLIC_URL || '').replace(/\/$/, '');
     const name = decodeURIComponent(rawUrl.split('?')[0].split('/').pop() || '').replace(/^agent_\d+_/, '');
-    stored = { url: rawUrl, r2Key: pub && rawUrl.startsWith(`${pub}/`) ? rawUrl.slice(pub.length + 1).split('?')[0] : null, mimetype: String(p.contentType || ''), fileName: name, sizeBytes: 0 };
+    stored = { url: rawUrl, r2Key: ourStorageKey(rawUrl), mimetype: String(p.contentType || ''), fileName: name, sizeBytes: 0 };
   } else {
     try { stored = await storeAgentMedia(db(), source.id, { url: rawUrl || undefined, base64: p.base64, fileName: p.fileName, contentType: p.contentType }); }
     catch (e) { throw asAgentError(e); }

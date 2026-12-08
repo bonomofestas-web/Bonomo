@@ -29,6 +29,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-08-v3-31-0',
+    version: 'v3.31.0',
+    date: '8 de Dezembro de 2026',
+    title: 'Arquivos agora ficam no armazenamento do Supabase',
+    type: 'improvement',
+    badge: 'Melhoria',
+    summary: 'Fotos, áudios, vídeos e documentos (WhatsApp, contratos, avatares, Projetos e agentes de IA) passam a ser guardados no armazenamento do Supabase. Os arquivos antigos foram copiados com o mesmo nome.',
+    features: [
+      { name: 'Novo armazenamento de arquivos', description: 'Todo arquivo enviado pelo sistema, pelo WhatsApp ou pelos agentes de IA vai para o Supabase Storage. Os links antigos continuam abrindo.', status: 'improved', kind: 'improved', area: 'Infraestrutura' },
+      { name: 'Projetos sem o limite antigo', description: 'Os anexos do Projetos (unidade sem Google Drive) ficam no armazenamento privado do Supabase, abertos só por link temporário.', status: 'improved', kind: 'improved', area: 'Projetos' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-07-v3-30-0',
     version: 'v3.30.0',
     date: '7 de Dezembro de 2026',

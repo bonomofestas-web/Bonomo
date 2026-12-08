@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { S3Client, DeleteObjectCommand } from '@aws-sdk/client-s3';
+import { removeMedia, storageConfigured } from './_handlers/storage.js';
 import { createClient } from '@supabase/supabase-js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || '';
@@ -18,14 +18,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: 'Método não permitido. Use POST.' });
   }
 
-  // Credenciais SOMENTE por variável de ambiente (nunca versionar chaves no código).
-  const accountId       = process.env.CLOUDFLARE_R2_ACCOUNT_ID       || '';
-  const accessKeyId     = process.env.CLOUDFLARE_R2_ACCESS_KEY_ID     || '';
-  const secretAccessKey = process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY || '';
-  const bucketName      = process.env.CLOUDFLARE_R2_BUCKET_NAME       || '';
-
-  if (!accountId || !accessKeyId || !secretAccessKey || !bucketName) {
-    return res.status(500).json({ error: 'Credenciais do Cloudflare R2 não configuradas no servidor.' });
+  if (!storageConfigured()) {
+    return res.status(500).json({ error: 'Armazenamento (Supabase Storage) não configurado no servidor.' });
   }
 
   // Exclusão exige usuário autenticado (JWT do Supabase): antes qualquer pessoa podia apagar qualquer objeto.
@@ -47,27 +41,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(400).json({ error: 'Chave "key" do arquivo inválida ou não fornecida.' });
     }
 
-    const s3Client = new S3Client({
-      region: 'auto',
-      endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
-      credentials: { accessKeyId, secretAccessKey },
-    });
-
-    await s3Client.send(
-      new DeleteObjectCommand({
-        Bucket: bucketName,
-        Key: key,
-      })
-    );
+    await removeMedia([key]);
 
     return res.status(200).json({
       success: true,
-      message: `Objeto ${key} excluído com sucesso do Cloudflare R2.`,
+      message: `Objeto ${key} excluído com sucesso.`,
     });
   } catch (error: any) {
-    console.error('Erro ao excluir objeto do R2:', error);
+    console.error('Erro ao excluir objeto do Storage:', error);
     return res.status(500).json({
-      error: error.message || 'Falha ao excluir objeto do Cloudflare R2.',
+      error: error.message || 'Falha ao excluir o arquivo.',
     });
   }
 }

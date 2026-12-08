@@ -23,8 +23,8 @@ const mapSticker = (r: any): WhatsappSticker => ({
 
 async function ensureR2StickerUrl(mediaUrl: string, masterId: string, venueId: string): Promise<string> {
   if (!mediaUrl) throw new Error('URL da figurinha inválida.');
-  // Já está no Cloudflare R2: reutiliza diretamente
-  if (mediaUrl.includes('.r2.dev/') || mediaUrl.includes('/whatsapp-stickers/')) {
+  // Já está no nosso armazenamento (Supabase Storage ou link antigo do R2): reutiliza diretamente
+  if (mediaUrl.includes('.r2.dev/') || mediaUrl.includes('/storage/v1/object/public/media/') || mediaUrl.includes('/whatsapp-stickers/')) {
     return mediaUrl;
   }
   const resp = await fetch(mediaUrl);

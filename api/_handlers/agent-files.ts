@@ -1,12 +1,11 @@
-import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
-import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { validateWebhookUrl } from './agent-webhook.js';
+import { MEDIA_BUCKET, mediaPublicBase, mediaKeyFromUrl, signedMediaUpload, storageConfigured } from './storage.js';
 
 /**
  * Agentes de IA: o F5 é o intermediário da mídia que o agente envia. O agente manda o arquivo (link ou base64),
  * o F5 guarda no MESMO padrão das mídias do chat (whatsapp/{número}/{AAAA-MM}/...), anexa na conversa e dispara.
- * R2 é o destino; se falhar, reserva no Supabase Storage (bucket media-fallback), como no webhook.
+ * Destino: Supabase Storage (bucket media), como no webhook.
  * Sem dependência de mcp-scope.ts (evita import circular): erros saem como MediaError e lá viram AgentError.
  */
 
@@ -27,17 +26,6 @@ const MIME_EXT: Record<string, string> = {
 };
 const EXT_MIME: Record<string, string> = { ...Object.fromEntries(Object.entries(MIME_EXT).map(([m, e]) => [e, m])), jpeg: 'image/jpeg' };
 
-function r2() {
-  const accountId = process.env.CLOUDFLARE_R2_ACCOUNT_ID || '';
-  const accessKeyId = process.env.CLOUDFLARE_R2_ACCESS_KEY_ID || '';
-  const secretAccessKey = process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY || '';
-  const bucket = process.env.CLOUDFLARE_R2_BUCKET_NAME || '';
-  const publicUrl = (process.env.CLOUDFLARE_R2_PUBLIC_URL || '').replace(/\/$/, '');
-  if (!accountId || !accessKeyId || !secretAccessKey || !bucket || !publicUrl) return null;
-  const s3 = new S3Client({ region: 'auto', endpoint: `https://${accountId}.r2.cloudflarestorage.com`, credentials: { accessKeyId, secretAccessKey } });
-  return { s3, bucket, publicUrl };
-}
-
 /** Pasta padrão das mídias do chat: whatsapp/{source}/{AAAA-MM}. */
 const folderOf = (sourceId: string) => `whatsapp/${String(sourceId || 'default').replace(/[^A-Za-z0-9_-]/g, '_')}/${new Date().toISOString().slice(0, 7)}`;
 
@@ -57,12 +45,14 @@ function mimeOf(contentType: unknown, fileName: string): string {
   return EXT_MIME[(fileName.split('.').pop() || '').toLowerCase()] || 'application/octet-stream';
 }
 
-/** Link já é do nosso armazenamento (R2 público ou reserva do Supabase)? Então não precisa guardar de novo. */
+/** Link já é do nosso armazenamento (Supabase Storage, ou link antigo do R2/reserva)? Então não precisa guardar de novo. */
 export function isOurStorageUrl(url: string): boolean {
-  const pub = (process.env.CLOUDFLARE_R2_PUBLIC_URL || '').replace(/\/$/, '');
   const sb = (process.env.VITE_SUPABASE_URL || '').replace(/\/$/, '');
-  return (!!pub && url.startsWith(`${pub}/whatsapp/`)) || (!!sb && url.startsWith(`${sb}/storage/v1/object/public/${FALLBACK_BUCKET}/whatsapp/`));
+  return url.startsWith(`${mediaPublicBase()}/whatsapp/`) || (!!sb && url.startsWith(`${sb}/storage/v1/object/public/${FALLBACK_BUCKET}/whatsapp/`));
 }
+
+/** Chave do arquivo no bucket media (null se for da reserva antiga). */
+export const ourStorageKey = (url: string): string | null => (url.startsWith(`${mediaPublicBase()}/`) ? mediaKeyFromUrl(url) : null);
 
 /** Baixa um link https público com teto de tamanho (sem seguir redirecionamento). */
 async function download(url: string): Promise<{ buf: Buffer; mime: string }> {
@@ -122,28 +112,17 @@ export async function storeAgentMedia(dbc: SupabaseClient, sourceId: string, p: 
 
   const fileName = safeName(name, mime);
   const key = `${folderOf(sourceId)}/agent_${Date.now()}_${fileName}`;
-  const store = r2();
-  try {
-    if (!store) throw new Error('R2 não configurado');
-    await store.s3.send(new PutObjectCommand({ Bucket: store.bucket, Key: key, Body: buf, ContentType: mime, CacheControl: 'public, max-age=31536000, immutable' }));
-    return { url: `${store.publicUrl}/${key}`, r2Key: key, mimetype: mime, fileName, sizeBytes: buf.length };
-  } catch (r2Err: any) {
-    console.warn('[agent-files] R2 falhou, usando Supabase Storage:', r2Err?.message || r2Err);
-    const { error } = await dbc.storage.from(FALLBACK_BUCKET).upload(key, buf, { contentType: mime, upsert: false });
-    if (error) throw new MediaError('Não consegui guardar o arquivo agora. Tente de novo em instantes.');
-    return { url: dbc.storage.from(FALLBACK_BUCKET).getPublicUrl(key).data.publicUrl, r2Key: null, mimetype: mime, fileName, sizeBytes: buf.length };
-  }
+  const { error } = await dbc.storage.from(MEDIA_BUCKET).upload(key, buf, { contentType: mime, cacheControl: '31536000', upsert: false });
+  if (error) throw new MediaError('Não consegui guardar o arquivo agora. Tente de novo em instantes.');
+  return { url: dbc.storage.from(MEDIA_BUCKET).getPublicUrl(key).data.publicUrl, r2Key: key, mimetype: mime, fileName, sizeBytes: buf.length };
 }
 
-/** Arquivo grande: link de envio (PUT, 15 min) direto para o R2, na mesma pasta padrão. */
+/** Arquivo grande: link de envio (PUT, 2 h) direto para o Storage, na mesma pasta padrão. */
 export async function mediaUploadLink(sourceId: string, p: { fileName?: string; contentType?: string }) {
-  const store = r2();
-  if (!store) throw new MediaError('Armazenamento indisponível no momento.');
+  if (!storageConfigured()) throw new MediaError('Armazenamento indisponível no momento.');
   const mime = mimeOf(p.contentType, String(p.fileName || ''));
   if (mime === 'application/octet-stream') throw new MediaError('Informe content_type (ex.: application/pdf) ou um file_name com extensão.');
   const key = `${folderOf(sourceId)}/agent_${Date.now()}_${safeName(String(p.fileName || ''), mime)}`;
-  const uploadUrl = await getSignedUrl(store.s3, new PutObjectCommand({
-    Bucket: store.bucket, Key: key, ContentType: mime, CacheControl: 'public, max-age=31536000, immutable',
-  }), { expiresIn: 900 });
-  return { upload_url: uploadUrl, method: 'PUT', headers: { 'Content-Type': mime }, expires_in_seconds: 900, url: `${store.publicUrl}/${key}` };
+  const { uploadUrl, publicUrl } = await signedMediaUpload(key);
+  return { upload_url: uploadUrl, method: 'PUT', headers: { 'Content-Type': mime }, expires_in_seconds: 7200, url: publicUrl };
 }

@@ -2,8 +2,6 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createCipheriv, createDecipheriv, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'crypto';
 import { Readable } from 'stream';
-import { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
-import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
 /**
  * /api/opentask-drive?action=... — Google Drive do OpenTask (anexos de imagem, vídeo e documentos).
@@ -22,8 +20,8 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
  *
  * Ações: accounts, connect, callback, test, disconnect, link-venue, unlink-venue (só o Master),
  *        upload-session, complete, delete-attachment, file,
- *        local-upload-session, local-complete (unidade SEM Drive: R2 primeiro, Supabase Storage como reserva),
- *        import-drive-link (cópia de arquivo do Drive compartilhado por link para o R2).
+ *        local-upload-session, local-complete (unidade SEM Drive: Supabase Storage, bucket ot-files),
+ *        import-drive-link (cópia de arquivo do Drive compartilhado por link para o ot-files).
  * O caminho /api/files/<id> (gravado nas descrições das tarefas) é reescrito para action=file (vercel.json).
  */
 
@@ -315,35 +313,12 @@ async function masterOfWorkspace(ws: string): Promise<string | null> {
   return data?.master_id ? String(data.master_id) : null;
 }
 
-/* ───────────── Armazenamento F5 (unidade sem Drive): R2 primeiro, Supabase Storage como reserva ───────────── */
+/* ───────────── Armazenamento F5 (unidade sem Drive): Supabase Storage ───────────── */
 const LOCAL_BUCKET = 'ot-files';
-const R2_MAX_FILE = 500 * 1024 * 1024;
-const SUPA_MAX_FILE = 50 * 1024 * 1024;
-/** Cópia de arquivo do Drive por link: o servidor baixa e grava dentro do tempo da função (60 s). */
-const IMPORT_MAX_FILE = Number(process.env.PROJETOS_IMPORT_MAX_MB ?? 150) * 1024 * 1024;
-const R2_MAX_TOTAL = Number(process.env.PROJETOS_R2_MAX_GB ?? 10) * 1024 * 1024 * 1024;
+/** Arquivos do Projetos ficam no Supabase Storage (bucket privado ot-files). O R2 foi descontinuado em 08/12/2026:
+ *  os anexos antigos com provider 'r2' foram copiados para o ot-files com a mesma chave. */
+const SUPA_MAX_FILE = Number(process.env.PROJETOS_MAX_MB ?? 50) * 1024 * 1024;
 const KEY_RE = /^projetos\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/[\w.-]{1,120}$/i;
-
-type R2 = { client: S3Client; bucket: string };
-let r2Client: R2 | null | undefined;
-function r2(): R2 | null {
-  if (r2Client !== undefined) return r2Client;
-  const accountId = process.env.CLOUDFLARE_R2_ACCOUNT_ID || '';
-  const accessKeyId = process.env.CLOUDFLARE_R2_ACCESS_KEY_ID || '';
-  const secretAccessKey = process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY || '';
-  const bucket = process.env.CLOUDFLARE_R2_BUCKET_NAME || '';
-  r2Client = accountId && accessKeyId && secretAccessKey && bucket
-    ? { client: new S3Client({ region: 'auto', endpoint: `https://${accountId}.r2.cloudflarestorage.com`, credentials: { accessKeyId, secretAccessKey } }), bucket }
-    : null;
-  return r2Client;
-}
-
-/** Quanto Projetos já ocupa no R2 (soma dos anexos provider='r2'); acima do teto, vai para o Supabase. */
-async function r2UsageBytes(): Promise<number> {
-  const { data, error } = await service().rpc('ot_r2_usage_bytes');
-  if (error) return Number.POSITIVE_INFINITY; // sem a conta, não arrisca estourar o R2
-  return Number(data || 0);
-}
 
 const extOf = (name: string, mime: string) => {
   const fromName = name.includes('.') ? name.split('.').pop()!.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8) : '';
@@ -355,35 +330,19 @@ const extOf = (name: string, mime: string) => {
 /** Pasta do arquivo: sempre isolada por Master > unidade > tarefa. */
 const localPrefix = (master: string, ctx: TaskCtx) => `projetos/${master}/${ctx.venueId}/${ctx.taskId}/`;
 
-async function localSignedGet(provider: string, key: string, name: string, download: boolean): Promise<string | null> {
-  const disposition = `${download ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(name)}`;
-  if (provider === 'r2') {
-    const c = r2();
-    if (!c) return null;
-    return getSignedUrl(c.client, new GetObjectCommand({ Bucket: c.bucket, Key: key, ResponseContentDisposition: disposition }), { expiresIn: 3600 });
-  }
+async function localSignedGet(_provider: string, key: string, name: string, download: boolean): Promise<string | null> {
   const { data } = await service().storage.from(LOCAL_BUCKET).createSignedUrl(key, 3600, download ? { download: name } : undefined);
   return data?.signedUrl ?? null;
 }
 
-async function localExists(provider: string, key: string): Promise<boolean> {
-  if (provider === 'r2') {
-    const c = r2();
-    if (!c) return false;
-    try { await c.client.send(new HeadObjectCommand({ Bucket: c.bucket, Key: key })); return true; } catch { return false; }
-  }
+async function localExists(_provider: string, key: string): Promise<boolean> {
   const dir = key.slice(0, key.lastIndexOf('/'));
   const file = key.slice(key.lastIndexOf('/') + 1);
   const { data } = await service().storage.from(LOCAL_BUCKET).list(dir, { search: file, limit: 5 });
   return Boolean(data?.some((o) => o.name === file));
 }
 
-async function localDelete(provider: string, key: string): Promise<void> {
-  if (provider === 'r2') {
-    const c = r2();
-    if (c) await c.client.send(new DeleteObjectCommand({ Bucket: c.bucket, Key: key }));
-    return;
-  }
+async function localDelete(_provider: string, key: string): Promise<void> {
   await service().storage.from(LOCAL_BUCKET).remove([key]);
 }
 
@@ -712,17 +671,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
     }
 
-    /* ── Armazenamento F5: unidade sem Drive. R2 primeiro; se faltar credencial, passar do teto ou o envio falhar
-          (o navegador pede de novo com fallback=1), vai para o Supabase Storage (bucket privado ot-files). ── */
+    /* ── Armazenamento F5: unidade sem Drive. Supabase Storage (bucket privado ot-files). ── */
     if (action === 'local-upload-session' && req.method === 'POST') {
       const taskId = str(body.task);
       const name = str(body.name).slice(0, 300) || 'arquivo';
       const mime = str(body.mime) || 'application/octet-stream';
       const size = Number(body.size) || 0;
-      const forceFallback = str(body.fallback) === '1' || body.fallback === true;
       if (!UUID_RE.test(taskId)) return send(res, 400, { error: 'Dados inválidos.' });
       if (s.role === 'guest') return send(res, 403, { error: 'Sem permissão para anexar.' });
-      if (size > R2_MAX_FILE) return send(res, 413, { error: `Arquivo grande demais (máximo ${R2_MAX_FILE / 1048576} MB). Conecte o Google Drive da unidade para arquivos maiores.` });
+      if (size > SUPA_MAX_FILE) return send(res, 413, { error: `Arquivo grande demais (máximo ${SUPA_MAX_FILE / 1048576} MB). Conecte o Google Drive da unidade para arquivos maiores.` });
       const ctx = await taskCtx(s, ws, taskId);
       if (!ctx) return send(res, 404, { error: 'Tarefa não encontrada.' });
       if (await connForVenue(ws, ctx.venueId)) return send(res, 409, { error: 'Esta unidade usa o Google Drive.' });
@@ -730,16 +687,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!master) return send(res, 403, { error: 'Conta não encontrada.' });
       const key = `${localPrefix(master, ctx)}${Date.now()}_${randomBytes(4).toString('hex')}.${extOf(name, mime)}`;
 
-      const c = r2();
-      if (!forceFallback && c && (await r2UsageBytes()) + size <= R2_MAX_TOTAL) {
-        try {
-          const uploadUrl = await getSignedUrl(c.client, new PutObjectCommand({ Bucket: c.bucket, Key: key, ContentType: mime }), { expiresIn: 3600 });
-          return send(res, 200, { provider: 'r2', uploadUrl, key });
-        } catch (e) {
-          console.error('[opentask-drive] R2 indisponível, usando o Supabase:', e instanceof Error ? e.message : e);
-        }
-      }
-      if (size > SUPA_MAX_FILE) return send(res, 413, { error: `Arquivo grande demais para o armazenamento reserva (máximo ${SUPA_MAX_FILE / 1048576} MB). Conecte o Google Drive da unidade.` });
       const { data: signed, error } = await service().storage.from(LOCAL_BUCKET).createSignedUploadUrl(key);
       if (error || !signed?.signedUrl) return send(res, 502, { error: 'Não foi possível preparar o envio do arquivo.' });
       return send(res, 200, { provider: 'supabase', uploadUrl: signed.signedUrl, key });
@@ -769,7 +716,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     /* ── Trazer cópia de um arquivo do Google Drive (compartilhado por link) para o armazenamento F5 ──
-          Não exige Drive vinculado: baixa o arquivo público pelo servidor e grava no R2, na pasta da tarefa.
+          Não exige Drive vinculado: baixa o arquivo público pelo servidor e grava no Storage (ot-files), na pasta da tarefa.
           Assim vídeos/imagens vindos de link ganham comentários com tempo e ponto, como um arquivo enviado. */
     if (action === 'import-drive-link' && req.method === 'POST') {
       const taskId = str(body.task);
@@ -781,8 +728,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!ctx) return send(res, 404, { error: 'Tarefa não encontrada.' });
       const master = await masterOfWorkspace(ws);
       if (!master) return send(res, 403, { error: 'Conta não encontrada.' });
-      const c = r2();
-      if (!c) return send(res, 503, { error: 'Armazenamento do F5 indisponível no momento.' });
 
       const dl = await fetch(`https://drive.usercontent.google.com/download?id=${encodeURIComponent(driveId)}&export=download&confirm=t`, { redirect: 'follow' });
       const ctype = String(dl.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
@@ -791,10 +736,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
       const size = Number(dl.headers.get('content-length') || 0);
       if (!size) return send(res, 422, { error: 'O Google Drive não informou o tamanho do arquivo. Baixe e envie pelo botão "Enviar arquivo".' });
-      if (size > IMPORT_MAX_FILE) {
-        return send(res, 413, { error: `Arquivo grande demais para trazer pelo link (máximo ${IMPORT_MAX_FILE / 1048576} MB). Baixe e envie pelo botão "Enviar arquivo".` });
+      if (size > SUPA_MAX_FILE) {
+        return send(res, 413, { error: `Arquivo grande demais para trazer pelo link (máximo ${SUPA_MAX_FILE / 1048576} MB). Baixe e envie pelo botão "Enviar arquivo".` });
       }
-      if ((await r2UsageBytes()) + size > R2_MAX_TOTAL) return send(res, 507, { error: 'O armazenamento do F5 desta conta está cheio.' });
       const disp = String(dl.headers.get('content-disposition') || '');
       const fromHeader = /filename\*=UTF-8''([^;]+)/i.exec(disp)?.[1] || /filename="?([^";]+)"?/i.exec(disp)?.[1] || '';
       let name = 'arquivo do Drive';
@@ -802,24 +746,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const mime = ctype || 'application/octet-stream';
       const key = `${localPrefix(master, ctx)}${Date.now()}_${randomBytes(4).toString('hex')}.${extOf(name, mime)}`;
       try {
-        await c.client.send(new PutObjectCommand({
-          Bucket: c.bucket,
-          Key: key,
-          ContentType: mime,
-          ContentLength: size,
-          Body: Readable.fromWeb(dl.body as unknown as import('stream/web').ReadableStream),
-        }));
+        const buf = Buffer.from(await dl.arrayBuffer());
+        const { error: upErr } = await service().storage.from(LOCAL_BUCKET).upload(key, buf, { contentType: mime, upsert: false });
+        if (upErr) throw new Error(upErr.message);
       } catch (e) {
-        console.error('[opentask-drive] import-drive-link falhou no R2:', e instanceof Error ? e.message : e);
+        console.error('[opentask-drive] import-drive-link falhou no Storage:', e instanceof Error ? e.message : e);
         return send(res, 502, { error: 'Não foi possível guardar a cópia no F5. Tente de novo.' });
       }
       const { data: att, error } = await s.db
         .from('ot_attachments')
-        .insert({ task_id: taskId, kind: 'file', provider: 'r2', name, storage_path: key, mime, size, ...(sourceUrl.startsWith('https://') ? { url: sourceUrl } : {}) })
+        .insert({ task_id: taskId, kind: 'file', provider: 'supabase', name, storage_path: key, mime, size, ...(sourceUrl.startsWith('https://') ? { url: sourceUrl } : {}) })
         .select('*')
         .single();
       if (error || !att) {
-        await localDelete('r2', key).catch(() => undefined);
+        await localDelete('supabase', key).catch(() => undefined);
         return send(res, 500, { error: 'A cópia foi feita, mas não foi possível registrá-la.' });
       }
       return send(res, 200, { attachment: att });

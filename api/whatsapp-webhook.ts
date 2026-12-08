@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
-import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
+import { putMedia, storageConfigured } from './_handlers/storage.js';
 import { waitUntil } from '@vercel/functions';
 import { notifyAgents } from './_handlers/agent-queue.js';
 
@@ -40,8 +40,6 @@ function safeEqual(a: string, b: string): boolean {
 // ── Política de armazenamento de mídia (R2 Free: 10 GB) ───────────────────────
 // Mantenha em sincronia com src/utils/mediaStoragePolicy.ts (funções serverless não importam de src/).
 const MB = 1024 * 1024;
-/** Bucket do Supabase Storage usado quando o R2 falha (ver migração 20261129160000_media_fallback_bucket.sql). */
-const MEDIA_FALLBACK_BUCKET = 'media-fallback';
 const AUTO_UPLOAD_MAX_BYTES: Record<string, number> = { image: 100 * MB, video: 200 * MB, audio: 100 * MB, document: 100 * MB, other: 100 * MB };
 const MIME_EXT: Record<string, string> = {
   'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif',
@@ -81,12 +79,6 @@ interface WebhookMediaContext {
  * pesada ou com falha fica "pendente" com peso/motivo. Sempre registra em whatsapp_media e nunca derruba o webhook.
  */
 async function handleWebhookMedia(ctx: WebhookMediaContext): Promise<void> {
-  const accountId = process.env.CLOUDFLARE_R2_ACCOUNT_ID || '';
-  const accessKeyId = process.env.CLOUDFLARE_R2_ACCESS_KEY_ID || '';
-  const secretAccessKey = process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY || '';
-  const bucketName = process.env.CLOUDFLARE_R2_BUCKET_NAME || '';
-  const publicUrl = (process.env.CLOUDFLARE_R2_PUBLIC_URL || '').replace(/\/$/, '');
-
   let status: 'stored' | 'pending' | 'unavailable' = 'pending';
   let failureReason: string | undefined;
   let sizeBytes: number | undefined;
@@ -99,7 +91,7 @@ async function handleWebhookMedia(ctx: WebhookMediaContext): Promise<void> {
   let transcription: string | undefined;
 
   try {
-    const ready = ctx.ingestNow && ctx.instanceToken && ctx.baseUrl && ctx.messageIds.length > 0 && accountId && accessKeyId && secretAccessKey && bucketName && publicUrl;
+    const ready = ctx.ingestNow && ctx.instanceToken && ctx.baseUrl && ctx.messageIds.length > 0 && storageConfigured();
     if (!ready) {
       failureReason = ctx.ingestNow ? 'config' : 'history_pending';
     } else {
@@ -152,29 +144,8 @@ async function handleWebhookMedia(ctx: WebhookMediaContext): Promise<void> {
               const safeId = ctx.messageIds[0].replace(/[^A-Za-z0-9_-]/g, '_');
               const ym = new Date().toISOString().slice(0, 7);
               r2Key = `whatsapp/${ctx.sourceId || 'default'}/${ym}/${safeId}_${Date.now()}.${ext}`;
-              const s3 = new S3Client({
-                region: 'auto',
-                endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
-                credentials: { accessKeyId, secretAccessKey },
-              });
-              try {
-                await s3.send(new PutObjectCommand({
-                  Bucket: bucketName,
-                  Key: r2Key,
-                  Body: buf,
-                  ContentType: mimetype || 'application/octet-stream',
-                }));
-                finalUrl = `${publicUrl}/${r2Key}`;
-              } catch (r2Err: any) {
-                // Reserva: R2 fora do ar ou cheio → Supabase Storage (bucket media-fallback). Sem r2_key: a limpeza do R2 não toca.
-                console.warn('[Webhook][media] R2 falhou, usando Supabase Storage:', r2Err?.message || r2Err);
-                const fbKey = r2Key;
-                const { error: fbErr } = await supabase.storage.from(MEDIA_FALLBACK_BUCKET)
-                  .upload(fbKey, buf, { contentType: mimetype || 'application/octet-stream', upsert: true });
-                if (fbErr) throw r2Err;
-                finalUrl = supabase.storage.from(MEDIA_FALLBACK_BUCKET).getPublicUrl(fbKey).data.publicUrl;
-                r2Key = undefined;
-              }
+              // Supabase Storage (bucket media); r2_key guarda a chave do arquivo para a limpeza por retenção
+              finalUrl = await putMedia(r2Key, buf, mimetype || 'application/octet-stream');
               status = 'stored';
             }
           }
@@ -619,13 +590,8 @@ async function isMessagingPausedServer(): Promise<boolean> {
  */
 /** Guarda uma cópia da imagem do anúncio no nosso armazenamento (o link do Facebook/Instagram expira). */
 async function persistAdImage(ad: Record<string, string>, sourceId: string | undefined, messageId: string): Promise<string | undefined> {
-  const accountId = process.env.CLOUDFLARE_R2_ACCOUNT_ID || '';
-  const accessKeyId = process.env.CLOUDFLARE_R2_ACCESS_KEY_ID || '';
-  const secretAccessKey = process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY || '';
-  const bucket = process.env.CLOUDFLARE_R2_BUCKET_NAME || '';
-  const publicUrl = (process.env.CLOUDFLARE_R2_PUBLIC_URL || process.env.VITE_CLOUDFLARE_R2_PUBLIC_URL || '').replace(/\/$/, '');
   const src = ad.originalImageUrl || ad.thumbnailUrl;
-  if (!src || !accountId || !accessKeyId || !secretAccessKey || !bucket || !publicUrl) return undefined;
+  if (!src || !storageConfigured()) return undefined;
   try {
     const url = new URL(src);
     // só imagens servidas pela Meta (nunca um endereço arbitrário vindo do pacote)
@@ -636,9 +602,7 @@ async function persistAdImage(ad: Record<string, string>, sourceId: string | und
     const buf = Buffer.from(await res.arrayBuffer());
     if (!buf.length || buf.length > 5 * 1024 * 1024) return undefined;
     const key = `whatsapp/${sourceId || 'default'}/ads/${messageId.replace(/[^A-Za-z0-9_-]/g, '_')}.${type.split('/')[1].replace(/[^a-z0-9]/gi, '') || 'jpg'}`;
-    const s3 = new S3Client({ region: 'auto', endpoint: `https://${accountId}.r2.cloudflarestorage.com`, credentials: { accessKeyId, secretAccessKey } });
-    await s3.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: buf, ContentType: type }));
-    return `${publicUrl}/${key}`;
+    return await putMedia(key, buf, type);
   } catch (e: any) {
     console.warn('[Webhook][anuncio] imagem não salva:', e?.message || e);
     return undefined;

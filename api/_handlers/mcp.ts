@@ -345,7 +345,7 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'get_media_upload_link',
-    description: 'Só para arquivo acima de 25 MB: devolve um upload_url (PUT, 15 min) no armazenamento do F5. Envie o arquivo nele e depois chame send_whatsapp_media com o "url" devolvido.',
+    description: 'Só para arquivo acima de 25 MB: devolve um upload_url (PUT, 2 h) no armazenamento do F5. Envie o arquivo nele e depois chame send_whatsapp_media com o "url" devolvido.',
     scope: 'whatsapp:send',
     inputSchema: obj({
       lead: leadRef,

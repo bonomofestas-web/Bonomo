@@ -1,6 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
-import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { signedMediaUpload, storageConfigured } from './_handlers/storage.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   // Allow CORS so the browser can PUT directly to R2
@@ -16,15 +15,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: 'Método não permitido. Use POST.' });
   }
 
-  // Credenciais SOMENTE por variável de ambiente (nunca versionar chaves no código).
-  const accountId       = process.env.CLOUDFLARE_R2_ACCOUNT_ID       || '';
-  const accessKeyId     = process.env.CLOUDFLARE_R2_ACCESS_KEY_ID     || '';
-  const secretAccessKey = process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY || '';
-  const bucketName      = process.env.CLOUDFLARE_R2_BUCKET_NAME       || '';
-  const publicUrl       = (process.env.CLOUDFLARE_R2_PUBLIC_URL       || '').replace(/\/$/, '');
-
-  if (!accountId || !accessKeyId || !secretAccessKey || !bucketName || !publicUrl) {
-    return res.status(500).json({ error: 'Credenciais do Cloudflare R2 não configuradas no servidor.' });
+  if (!storageConfigured()) {
+    return res.status(500).json({ error: 'Armazenamento (Supabase Storage) não configurado no servidor.' });
   }
 
   try {
@@ -52,28 +44,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const randomHex  = Math.random().toString(36).substring(2, 8);
     const key        = customKey ? `${folder}/${customKey}` : `${folder}/${timestamp}_${randomHex}.${ext}`;
 
-    const s3Client = new S3Client({
-      region: 'auto',
-      endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
-      credentials: { accessKeyId, secretAccessKey },
-    });
-
-    // Presigned PUT URL — valid for 15 minutes
-    const presignedUrl = await getSignedUrl(
-      s3Client,
-      new PutObjectCommand({
-        Bucket: bucketName,
-        Key: key,
-        ContentType: contentType,
-        CacheControl: 'public, max-age=31536000, immutable',
-      }),
-      { expiresIn: 900 }
-    );
+    // URL assinada do Supabase Storage (bucket media): o navegador envia direto por PUT
+    const { uploadUrl, publicUrl } = await signedMediaUpload(key);
 
     return res.status(200).json({
       success: true,
-      presignedUrl,
-      publicUrl: `${publicUrl}/${key}`,
+      presignedUrl: uploadUrl,
+      publicUrl,
       key,
     });
   } catch (error: any) {
