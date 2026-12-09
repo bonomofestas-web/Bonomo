@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Bot, ChevronDown, ChevronRight, Clock, Loader2, Plus, Trash2 } from 'lucide-react';
 import { Select, Switch } from '../../ui';
-import { fioreService, type FioreContact, type FioreTask, type FioreTeamMember } from '../../../services/fioreService';
+import { fioreService, type FioreContact, type FioreRecord, type FioreTask, type FioreTeamMember } from '../../../services/fioreService';
 
 const card: React.CSSProperties = { background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 18, padding: 18, display: 'flex', flexDirection: 'column', gap: 12 };
 const input: React.CSSProperties = { padding: '9px 12px', borderRadius: 10, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input, transparent)', color: 'var(--adm-text-title)', fontSize: '0.86rem', minWidth: 0 };
@@ -61,6 +61,23 @@ const FioreTasksBox: React.FC<{ contact: FioreContact; tasks: FioreTask[]; busy:
   );
 };
 
+/** Registros do número: o resumo que o Fiore salva ao fechar cada conversa (só leitura). */
+const FioreRecordsBox: React.FC<{ contactId: string }> = ({ contactId }) => {
+  const [rows, setRows] = useState<FioreRecord[] | null>(null);
+  useEffect(() => { let on = true; void fioreService.listRecords(contactId).then(r => { if (on) setRows(r.records); }).catch(() => { if (on) setRows([]); }); return () => { on = false; }; }, [contactId]);
+  return (
+    <div style={{ padding: '4px 0 12px 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--adm-text-muted)', textTransform: 'uppercase' }}>Registros das conversas</div>
+      {!rows ? <Loader2 size={16} className="spin" /> : rows.length === 0 ? <p style={hint}>Nenhum registro ainda. O Fiore salva um resumo ao fechar cada conversa.</p> : rows.map(r => (
+        <div key={r.id} style={{ borderLeft: '2px solid var(--adm-border)', paddingLeft: 10 }}>
+          <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>{new Date(r.ended_at).toLocaleString('pt-BR')}{r.duration_minutes ? ` · ${r.duration_minutes} min de conversa` : ''}</div>
+          <div style={{ ...hint, whiteSpace: 'pre-wrap', color: 'var(--adm-text-body)' }}>{r.summary}</div>
+        </div>
+      ))}
+    </div>
+  );
+};
+
 /** Números que o Fiore atende. Master: cadastra e vincula (usuário opcional, só diretor/gerente). Usuário vinculado: vê só o próprio número e cria tarefas. */
 const FioreContactsPanel: React.FC<{ master: boolean }> = ({ master }) => {
   const [rows, setRows] = useState<FioreContact[]>([]);
@@ -88,7 +105,14 @@ const FioreContactsPanel: React.FC<{ master: boolean }> = ({ master }) => {
     setBusy(true);
     try { await fn(); await load(); setError(''); } catch (e: any) { setError(e.message); } finally { setBusy(false); }
   };
-  const userName = (id: string | null) => team.find(t => t.id === id)?.name;
+  const userName = (id: string | null) => { const t = team.find(x => x.id === id); return t ? (t.self ? 'você' : t.name) : undefined; };
+  // escolher um usuário preenche nome e telefone do cadastro dele (dá para trocar por outro número antes de adicionar)
+  const pickUser = (id: string) => {
+    setLink(id);
+    const t = team.find(x => x.id === id);
+    if (t) { if (!name.trim()) setName(t.name); if (!phone.trim() && t.phone) setPhone(t.phone); }
+  };
+  const me = team.find(t => t.self);
 
   return (
     <div style={card}>
@@ -104,14 +128,23 @@ const FioreContactsPanel: React.FC<{ master: boolean }> = ({ master }) => {
           <input style={{ ...input, flex: '1 1 160px' }} placeholder="Nome" value={name} onChange={e => setName(e.target.value)} />
           <input style={{ ...input, flex: '1 1 160px' }} placeholder="WhatsApp com DDD" value={phone} onChange={e => setPhone(e.target.value)} />
           <div style={{ flex: '1 1 200px', minWidth: 160 }}>
-            <Select value={link} onChange={e => setLink(e.target.value)} placeholder="Usuário (opcional)">
+            <Select value={link} onChange={e => pickUser(e.target.value)} placeholder="Usuário (opcional)">
               <option value="">Sem usuário vinculado</option>
-              {team.map(t => <option key={t.id} value={t.id}>{t.name} · {t.role}</option>)}
+              {team.map(t => <option key={t.id} value={t.id}>{t.self ? 'Eu' : t.name} · {t.role}</option>)}
             </Select>
           </div>
           <button type="button" style={{ ...btn, opacity: busy ? 0.6 : 1 }} disabled={busy} onClick={() => void run(async () => { await fioreService.addContact(name, phone, link || null); setName(''); setPhone(''); setLink(''); })}>
             <Plus size={14} /> Adicionar
           </button>
+        </div>
+      )}
+      {master && me && !rows.some(r => r.collaborator_id === me.id) && (
+        <div>
+          <button type="button" style={{ ...btn, background: 'transparent', color: 'var(--adm-text-title)', border: '1px solid var(--adm-border)' }}
+            onClick={() => { setLink(me.id); setName(me.name); setPhone(me.phone || ''); }}>
+            Usar o meu número{me.phone ? ` (${me.phone})` : ''}
+          </button>
+          <span style={{ ...hint, marginLeft: 8 }}>Preenche com os seus dados; troque o telefone se quiser usar outro número.</span>
         </div>
       )}
       {error && <div style={{ color: 'var(--adm-red, #EF4444)', fontSize: '0.8rem' }}>{error}</div>}
@@ -134,7 +167,7 @@ const FioreContactsPanel: React.FC<{ master: boolean }> = ({ master }) => {
                     <div style={{ width: 200 }}>
                       <Select value={r.collaborator_id || ''} disabled={busy} onChange={e => void run(() => fioreService.setContactUser(r.id, e.target.value || null))} placeholder="Usuário">
                         <option value="">Sem usuário vinculado</option>
-                        {team.map(t => <option key={t.id} value={t.id}>{t.name} · {t.role}</option>)}
+                        {team.map(t => <option key={t.id} value={t.id}>{t.self ? 'Eu' : t.name} · {t.role}</option>)}
                       </Select>
                     </div>
                     <Switch size="sm" checked={r.active} disabled={busy} onChange={e => void run(() => fioreService.setContactActive(r.id, e.target.checked))} aria-label="Ativo" />
@@ -143,7 +176,7 @@ const FioreContactsPanel: React.FC<{ master: boolean }> = ({ master }) => {
                   </>
                 )}
               </div>
-              {open === r.id && <FioreTasksBox contact={r} tasks={tasks.filter(t => t.contact_id === r.id)} busy={busy} run={run} />}
+              {open === r.id && <><FioreTasksBox contact={r} tasks={tasks.filter(t => t.contact_id === r.id)} busy={busy} run={run} /><FioreRecordsBox contactId={r.id} /></>}
             </div>
           ))}
         </div>

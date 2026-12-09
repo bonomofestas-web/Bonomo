@@ -576,6 +576,38 @@ export async function runDueFioreTasks(): Promise<number> {
   return ran;
 }
 
+
+/* ───────────── Registros (memória de consulta por número) ───────────── */
+
+const SUMMARY_MAX = 2000;
+
+/** Fecha a conversa: salva um resumo do que aconteceu e encerra a vez. O registro é do número e da conta escolhida. */
+async function closeConversation(ctx: Ctx, args: any) {
+  const summary = String(args.summary || '').trim().slice(0, SUMMARY_MAX);
+  let saved = false;
+  if (summary && ctx.contactId && ctx.masterId) {
+    const { data: item } = await db().from('fiore_queue').select('first_message_at, started_at').eq('phone', ctx.phone).eq('status', 'active').order('started_at', { ascending: false }).limit(1).maybeSingle();
+    const started = item?.first_message_at || item?.started_at || null;
+    const minutes = started ? Math.max(1, Math.round((Date.now() - new Date(started).getTime()) / 60000)) : null;
+    const { error } = await db().from('fiore_records').insert({ master_id: ctx.masterId, contact_id: ctx.contactId, summary, started_at: started, duration_minutes: minutes });
+    saved = !error;
+    // mantém só os 100 registros mais recentes por número
+    if (saved) {
+      const { data: old } = await db().from('fiore_records').select('id').eq('master_id', ctx.masterId).eq('contact_id', ctx.contactId).order('ended_at', { ascending: false }).range(100, 400);
+      if (old?.length) await db().from('fiore_records').delete().in('id', old.map((r: any) => r.id));
+    }
+  }
+  return { ...(await finishTurn(ctx.phone)), record_saved: saved };
+}
+
+/** Registros anteriores deste número (só leitura; o Fiore consulta quando precisar de contexto). */
+async function listRecords(ctx: Ctx, args: any) {
+  const limit = Math.min(20, Math.max(1, Math.floor(Number(args.limit)) || 5));
+  const { data } = await db().from('fiore_records').select('summary, ended_at, duration_minutes')
+    .eq('master_id', ctx.masterId).eq('contact_id', ctx.contactId).order('ended_at', { ascending: false }).limit(limit);
+  return { records: data || [] };
+}
+
 export const FIORE_TOOLS: Record<string, (ctx: Ctx, args: any) => Promise<unknown>> = {
   reply_text: replyText,
   reply_media: replyMedia,
@@ -588,7 +620,8 @@ export const FIORE_TOOLS: Record<string, (ctx: Ctx, args: any) => Promise<unknow
   end_connection: (ctx) => endConnection(ctx),
   list_accounts: (ctx) => listAccounts(ctx),
   select_account: selectAccount,
-  finish: (ctx) => finishTurn(ctx.phone),
+  finish: closeConversation,
+  list_records: listRecords,
   create_task: createTask,
   list_tasks: (ctx) => listTasks(ctx),
 };
@@ -611,7 +644,7 @@ async function selectAccount(ctx: Ctx, args: any) {
 }
 
 /** Ferramentas que funcionam antes de a pessoa escolher a conta. */
-const NO_ACCOUNT = new Set(['list_accounts', 'select_account', 'reply_text', 'reply_media', 'finish']);
+const NO_ACCOUNT = new Set(['list_accounts', 'select_account', 'reply_text', 'reply_media', 'finish']); // finish funciona sem conta (só não grava o registro)
 
 const str = (description: string) => ({ type: 'string', description });
 const num = (description: string) => ({ type: 'number', description });
@@ -640,7 +673,8 @@ export const FIORE_TOOL_DEFS = [
     title: str('Nome da tarefa'), instructions: str('Descrição exata do que entregar'), time: str('Horário HH:MM (Brasília)'),
     weekdays: { type: 'array', items: { type: 'number' }, description: 'Dias da semana 0-6 (domingo=0); vazio = todos' }, once: { type: 'boolean', description: 'Só uma vez' },
   }, ['title', 'instructions', 'time']),
-  def('finish', 'Encerra a sua vez com este telefone e chama o próximo da fila. Chame sempre ao terminar de responder.'),
+  def('list_records', 'Registros (resumos) de conversas anteriores com este telefone na conta escolhida. Consulte quando precisar de contexto.', { limit: num('Quantos (padrão 5, máximo 20)') }),
+  def('finish', 'Fecha a conversa: salva o resumo do que aconteceu (registro) e chama o próximo da fila. Chame sempre ao terminar, com um resumo curto.', { summary: str('Resumo do que foi pedido e respondido (até 2000 caracteres). Sem dados sensíveis desnecessários.') }),
 ];
 
 /** Executa uma ferramenta: o telefone vem do token de sessão, a conta da escolha gravada (nunca de parâmetro). */
@@ -713,6 +747,34 @@ async function adminOp(req: VercelRequest, res: VercelResponse, token: string) {
         instances: instances || [], queue: { queued: queued || 0, active: active || 0 },
         key: await currentKey(), mcp_url: FIORE_MCP_URL,
       });
+    }
+    // Fila do Fiore: só identificação e tempos, nunca o conteúdo das mensagens (Central de Gestão não lê conteúdo de clientes)
+    if (op === 'platform_queue') {
+      const { data: rows } = await db().from('fiore_queue').select('id, master_id, contact_id, instance_id, phone, kind, payload, status, attempts, error, first_message_at, started_at, finished_at')
+        .order('first_message_at', { ascending: false }).limit(60);
+      const list = rows || [];
+      const contactIds = Array.from(new Set(list.map((r: any) => r.contact_id).filter(Boolean)));
+      const instIds = Array.from(new Set(list.map((r: any) => r.instance_id).filter(Boolean)));
+      const masterIds = Array.from(new Set(list.map((r: any) => r.master_id).filter(Boolean)));
+      const [{ data: cs }, { data: is }, { data: ms }, { data: ss }] = await Promise.all([
+        contactIds.length ? db().from('fiore_contacts').select('id, name').in('id', contactIds) : Promise.resolve({ data: [] as any[] }),
+        instIds.length ? db().from('fiore_instances').select('id, name').in('id', instIds) : Promise.resolve({ data: [] as any[] }),
+        masterIds.length ? db().from('collaborators').select('id, name').in('id', masterIds) : Promise.resolve({ data: [] as any[] }),
+        db().from('fiore_sessions').select('phone, selected_contact_id').in('phone', Array.from(new Set(list.map((r: any) => r.phone)))),
+      ]);
+      const pending = list.filter((r: any) => r.status === 'queued' || r.status === 'active').sort((a: any, b: any) => +new Date(a.first_message_at) - +new Date(b.first_message_at));
+      const items = list.map((r: any) => ({
+        id: r.id, kind: r.kind, status: r.status, attempts: r.attempts, error: r.error,
+        person: (cs || []).find((c: any) => c.id === r.contact_id)?.name || 'Aguardando escolher a conta',
+        account: (ms || []).find((m: any) => m.id === r.master_id)?.name || null,
+        number: (is || []).find((i: any) => i.id === r.instance_id)?.name || null,
+        phone_tail: String(r.phone || '').slice(-4),
+        messages: Array.isArray(r.payload?.messages) ? r.payload.messages.length : null,
+        position: r.status === 'queued' ? pending.findIndex((x: any) => x.id === r.id) + 1 : null,
+        first_message_at: r.first_message_at, started_at: r.started_at, finished_at: r.finished_at,
+      }));
+      void ss;
+      return send(res, 200, { items });
     }
     if (op === 'platform_set') {
       const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
@@ -813,13 +875,17 @@ async function adminOp(req: VercelRequest, res: VercelResponse, token: string) {
   }
   if (op === 'team_list') {
     const denied = masterOnly(); if (denied) return denied;
-    const { data: team } = await db().from('collaborators').select('id, name, role, permissions, is_agent, active').eq('master_id', me.masterId).eq('active', true).limit(500);
-    return send(res, 200, { team: (team || []).filter((c: any) => !c.is_agent && isLinkable(c) && c.id !== me.masterId).map((c: any) => ({ id: c.id, name: c.name, role: c.role })) });
+    const { data: team } = await db().from('collaborators').select('id, name, role, phone, permissions, is_agent, active').eq('master_id', me.masterId).eq('active', true).limit(500);
+    const { data: self } = await db().from('collaborators').select('id, name, role, phone').eq('id', me.masterId).maybeSingle();
+    const others = (team || []).filter((c: any) => !c.is_agent && isLinkable(c) && c.id !== me.masterId).map((c: any) => ({ id: c.id, name: c.name, role: c.role, phone: c.phone || null, self: false }));
+    // o próprio Master pode se vincular a qualquer número (inclusive um diferente do que está no cadastro dele)
+    return send(res, 200, { team: [...(self ? [{ id: self.id, name: self.name, role: self.role, phone: self.phone || null, self: true }] : []), ...others] });
   }
   // vínculo opcional: só diretor/gerente (ou master) da própria conta
   const checkLink = async (id: unknown): Promise<string | null | 'invalid'> => {
     if (!id) return null;
     if (!isUuid(id)) return 'invalid';
+    if (id === me.masterId) return me.masterId; // o próprio Master
     const { data: c } = await db().from('collaborators').select('id, role, permissions, is_agent, active').eq('id', id).eq('master_id', me.masterId).maybeSingle();
     return c && !c.is_agent && c.active !== false && isLinkable(c) ? c.id : 'invalid';
   };
@@ -860,6 +926,11 @@ async function adminOp(req: VercelRequest, res: VercelResponse, token: string) {
     if (linkedOnly) q = q.in('contact_id', me.contactIds);
     const { data } = await q;
     return send(res, 200, { tasks: data || [] });
+  }
+  if (op === 'records_list') {
+    if (!isUuid(body.contact_id) || !(me.isMaster || me.contactIds.includes(body.contact_id))) return send(res, 404, { error: 'Número não encontrado.' });
+    const { data } = await db().from('fiore_records').select('id, summary, ended_at, duration_minutes').eq('master_id', me.masterId).eq('contact_id', body.contact_id).order('ended_at', { ascending: false }).limit(50);
+    return send(res, 200, { records: data || [] });
   }
   const mayUse = (contactId: string) => me.isMaster || me.contactIds.includes(contactId);
   if (op === 'task_add') {

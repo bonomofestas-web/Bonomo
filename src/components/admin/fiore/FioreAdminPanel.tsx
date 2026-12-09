@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { BookOpen, Bot, CheckCircle2, ChevronDown, ChevronRight, Copy, KeyRound, Loader2, Plus, QrCode, Trash2, Webhook, X } from 'lucide-react';
+import { BookOpen, Bot, ListOrdered, RefreshCw, CheckCircle2, ChevronDown, ChevronRight, Copy, KeyRound, Loader2, Plus, QrCode, Trash2, Webhook, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Switch } from '../../ui';
-import { fioreService, type FioreSettings } from '../../../services/fioreService';
+import { fioreService, type FioreQueueItem, type FioreSettings } from '../../../services/fioreService';
 import { KeyRevealModal, WebhookSecretModal } from '../AdminAiAgentsPanel';
 import { FioreNumberModal } from './FioreNumberModal';
 import { buildFioreGuide, FIORE_WEBHOOK_PAYLOAD } from './fioreGuide';
@@ -94,6 +94,65 @@ const FioreAgentModal: React.FC<{ s: FioreSettings; onClose: () => void; onChang
   );
 };
 
+const KIND: Record<FioreQueueItem['kind'], string> = { message: 'Mensagem', task: 'Tarefa agendada', welcome: 'Boas-vindas' };
+const STATUS: Record<FioreQueueItem['status'], { text: string; color: string }> = {
+  active: { text: 'Em atendimento', color: 'var(--adm-green, #10B981)' },
+  queued: { text: 'Na fila', color: '#F59E0B' },
+  done: { text: 'Concluído', color: 'var(--adm-text-muted)' },
+  failed: { text: 'Falhou', color: 'var(--adm-red, #EF4444)' },
+};
+const mins = (a: string, b?: string | null) => { const m = Math.max(0, Math.round(((b ? +new Date(b) : Date.now()) - +new Date(a)) / 60000)); return m < 1 ? 'menos de 1 min' : `${m} min`; };
+
+/** Fila do Fiore: quem está sendo atendido e quem espera. Só identificação e tempos, nunca o conteúdo das mensagens. */
+const FioreQueuePanel: React.FC = () => {
+  const [items, setItems] = useState<FioreQueueItem[] | null>(null);
+  const [error, setError] = useState('');
+  const load = useCallback(async () => {
+    try { setItems((await fioreService.queue()).items); setError(''); } catch (e: any) { setError(e.message); }
+  }, []);
+  useEffect(() => {
+    void load();
+    const t = setInterval(() => { if (!document.hidden) void load(); }, 10_000);
+    return () => clearInterval(t);
+  }, [load]);
+  const live = (items || []).filter(i => i.status === 'active' || i.status === 'queued').sort((a, b) => (a.status === b.status ? +new Date(a.first_message_at) - +new Date(b.first_message_at) : a.status === 'active' ? -1 : 1));
+  const past = (items || []).filter(i => i.status === 'done' || i.status === 'failed').slice(0, 15);
+  const row = (i: FioreQueueItem) => (
+    <div key={i.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', borderTop: '1px solid var(--adm-border)', flexWrap: 'wrap' }}>
+      <div style={{ width: 28, textAlign: 'center', fontWeight: 800, color: 'var(--adm-text-muted)' }}>{i.position ? `${i.position}º` : ''}</div>
+      <div style={{ flex: 1, minWidth: 160 }}>
+        <div style={{ fontWeight: 700, fontSize: '0.86rem', color: 'var(--adm-text-title)' }}>{i.person}{i.account ? <span style={{ fontWeight: 500, color: 'var(--adm-text-muted)' }}> · {i.account}</span> : null}</div>
+        <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>
+          {KIND[i.kind]}{i.messages ? ` · ${i.messages} mensagem(ns)` : ''} · final {i.phone_tail}{i.number ? ` · via ${i.number}` : ''}
+          {i.status === 'queued' && ` · esperando há ${mins(i.first_message_at)}`}
+          {i.status === 'active' && ` · atendendo há ${mins(i.started_at || i.first_message_at)}`}
+          {(i.status === 'done' || i.status === 'failed') && ` · ${mins(i.first_message_at, i.finished_at)} no total`}
+          {i.attempts > 1 && ` · ${i.attempts} tentativas`}
+        </div>
+        {i.error && <div style={{ fontSize: '0.74rem', color: 'var(--adm-red, #EF4444)' }}>{i.error}</div>}
+      </div>
+      <span style={{ fontSize: '0.74rem', fontWeight: 800, color: STATUS[i.status].color }}>{STATUS[i.status].text}</span>
+    </div>
+  );
+  return (
+    <div style={card}>
+      <div style={{ ...title, justifyContent: 'space-between' }}>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><ListOrdered size={18} color="var(--adm-accent)" /> Fila do Fiore</span>
+        <button type="button" aria-label="Atualizar" style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--adm-text-muted)' }} onClick={() => void load()}><RefreshCw size={15} /></button>
+      </div>
+      <p style={hint}>Atualiza sozinha a cada 10 segundos. Mostra quem fala com o Fiore, sem o conteúdo das conversas.</p>
+      {error && <div style={red}>{error}</div>}
+      {!items ? <Loader2 size={18} className="spin" /> : (
+        <>
+          {live.length === 0 ? <p style={hint}>Ninguém na fila agora.</p> : live.map(row)}
+          {past.length > 0 && <div style={{ ...hint, fontWeight: 800, paddingTop: 8 }}>Últimos atendimentos</div>}
+          {past.map(row)}
+        </>
+      )}
+    </div>
+  );
+};
+
 /** Central de Gestão: números do Fiore (apelido + QR Code) e conexão do agente. Só admin da plataforma. */
 export const FioreAdminPanel: React.FC = () => {
   const [s, setS] = useState<FioreSettings | null>(null);
@@ -155,6 +214,7 @@ export const FioreAdminPanel: React.FC = () => {
           <button type="button" style={ghost} disabled={busy} onClick={() => void save({ max_concurrent: Number(maxc) || 1 })}>Salvar</button>
         </div>
       </div>
+      <FioreQueuePanel />
       {error && <div style={red}>{error}</div>}
 
       {numberModal && <FioreNumberModal existing={numberModal === 'new' ? undefined : numberModal} onClose={() => setNumberModal(null)} onDone={() => void load()} />}

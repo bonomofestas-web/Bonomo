@@ -5,16 +5,22 @@ import { supabase } from '../lib/supabase';
  * acesso pelo navegador. Os números cadastrados são sempre do Master de quem chama (o servidor decide, não o cliente).
  */
 export interface FioreContact { id: string; name: string; phone: string; active: boolean; collaborator_id: string | null; created_at: string }
-export interface FioreTeamMember { id: string; name: string; role: string }
+export interface FioreTeamMember { id: string; name: string; role: string; phone: string | null; self: boolean }
 export interface FioreTask {
   id: string; contact_id: string; title: string; instructions: string; run_time: string; weekdays: number[]; once: boolean;
   active: boolean; created_via: 'tela' | 'fiore'; next_run_at: string | null; last_run_at: string | null; last_error: string | null;
 }
 export interface FioreInstance { id: string; name: string; phone: string | null; status: string; created_at: string }
+export interface FioreRecord { id: string; summary: string; ended_at: string; duration_minutes: number | null }
 export interface FioreSettings {
   enabled: boolean; webhook_url: string | null; has_secret: boolean; unknown_reply: string; queue_notice: string; max_concurrent: number;
   instances: FioreInstance[]; queue: { queued: number; active: number };
   key: { key_prefix: string; created_at: string; last_used_at: string | null } | null; mcp_url: string;
+}
+export interface FioreQueueItem {
+  id: string; kind: 'message' | 'task' | 'welcome'; status: 'queued' | 'active' | 'done' | 'failed'; attempts: number; error: string | null;
+  person: string; account: string | null; number: string | null; phone_tail: string; messages: number | null; position: number | null;
+  first_message_at: string; started_at: string | null; finished_at: string | null;
 }
 export interface FioreConnectResult { ok: true; connected: boolean; phone: string | null; qrcode: string | null; pairing_code: string | null }
 
@@ -39,6 +45,7 @@ export const fioreService = {
   setContactUser: (id: string, collaborator_id: string | null) => call<{ ok: true }>('contact_update', { id, collaborator_id }),
   removeContact: (id: string) => call<{ ok: true }>('contact_remove', { id }),
   teamList: () => call<{ team: FioreTeamMember[] }>('team_list'),
+  listRecords: (contact_id: string) => call<{ records: FioreRecord[] }>('records_list', { contact_id }),
   listTasks: () => call<{ tasks: FioreTask[] }>('tasks_list'),
   addTask: (t: { contact_id: string; title: string; instructions: string; time: string; weekdays: number[]; once: boolean }) => call<{ ok: true }>('task_add', t),
   setTaskActive: (id: string, active: boolean) => call<{ ok: true }>('task_update', { id, active }),
@@ -47,6 +54,7 @@ export const fioreService = {
   platformGet: () => call<FioreSettings>('platform_get'),
   platformSet: (patch: { enabled?: boolean; webhook_url?: string; unknown_reply?: string; queue_notice?: string; max_concurrent?: number; regenerate_secret?: boolean }) =>
     call<{ ok: true; secret: string | null }>('platform_set', patch),
+  queue: () => call<{ items: FioreQueueItem[] }>('platform_queue'),
   createKey: () => call<{ ok: true; key: string; mcp_url: string }>('platform_key_create'),
   testWebhook: () => call<{ ok: boolean; status: number; error: string | null }>('platform_test'),
   createInstance: (name: string) => call<{ ok: true; id: string }>('instance_create', { name }),
