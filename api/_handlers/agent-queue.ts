@@ -51,6 +51,7 @@ export interface AgentRules {
   new_lead_minutes?: number; standby_minutes?: number;
   handoff_targets?: HandoffTarget[]; handoff_default?: HandoffTarget; handoff_person_id?: string;
   intervener_roles?: string[]; intervener_ids?: string[];
+  takeover_stages?: string[]; // etapas em que o agente age (fora delas não assume nem move)
 }
 export type HandoffTarget = 'lead_sdr' | 'agent_sdr' | 'person';
 export const HANDOFF_TARGETS: HandoffTarget[] = ['lead_sdr', 'agent_sdr', 'person'];
@@ -356,6 +357,8 @@ async function leadEventPayload(hook: HookRow, item: any) {
     ? await db().from('collaborators').select('id, name').eq('id', item.requested_by).eq('master_id', hook.master_id).maybeSingle()
     : { data: null };
   const rules: AgentRules = (funnel?.agent_rules && typeof funnel.agent_rules === 'object') ? funnel.agent_rules as AgentRules : {};
+  const { data: st } = await db().from('agent_lead_state').select('reason').eq('lead_id', lead.id).maybeSingle();
+  const idle = st?.reason === 'conversa_parada';
   return {
     agent: { id: hook.collaborator_id, name: hook.agentName },
     lead: {
@@ -364,7 +367,10 @@ async function leadEventPayload(hook: HookRow, item: any) {
       sdr: lead.sdr_id ? { id: lead.sdr_id, name: lead.sdr_name || null } : null,
     },
     ...(item.kind === 'auto_takeover'
-      ? { auto_assumed: { reason: 'cliente_sem_resposta_da_equipe', minutes: rules.standby_minutes ?? rules.new_lead_minutes ?? null, at: new Date().toISOString() } }
+      ? { auto_assumed: idle
+          // conversa sua parada: decida se dá andamento (follow-up) ou devolve com return_to_team
+          ? { reason: 'conversa_parada', minutes: rules.standby_minutes ?? null, at: new Date().toISOString(), next: 'Leia get_conversation. Se o cliente depende de resposta ou cabe follow-up, continue. Se não, use return_to_team (devolve ao SDR anterior e encerra a conversa).' }
+          : { reason: 'equipe_sem_interacao', minutes: rules.standby_minutes ?? rules.new_lead_minutes ?? null, at: new Date().toISOString() } }
       : { reactivated_by: by ? { id: by.id, name: by.name } : null, reactivated_at: new Date().toISOString() }),
     last_message: last ? {
       id: last.id, direction: /enviad/i.test(last.title || '') ? 'outgoing' : 'incoming', type: last.message_type || 'text',

@@ -29,6 +29,22 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-09-v3-32-4',
+    version: 'v3.32.4',
+    date: '9 de Dezembro de 2026',
+    title: 'Agente assumiu é posse do lead, etapas do agente e etapa sempre fechada',
+    type: 'improvement',
+    badge: 'Melhoria',
+    summary: 'Lead que o agente assumiu continua dele mesmo parado. Só volta para a equipe quando uma pessoa autorizada no funil age.',
+    features: [
+      { name: 'Posse do agente', description: 'Agente assumiu é a posse do lead: aguardando o cliente, o lead segue com o agente, card roxo e foto dele. Acionado e Escrevendo mostram o que ele está fazendo agora.', status: 'improved', kind: 'improved', area: 'Agentes de IA' },
+      { name: 'Todo lead em Standby da equipe', description: 'Todo lead nasce com o agente ligado em Standby, inclusive na vez de um SDR no rodízio. Sem interação pelo prazo do funil e com a conversa aberta, o F5 passa o lead ao agente e avisa.', status: 'improved', kind: 'improved', area: 'Agentes de IA' },
+      { name: 'Conversa do agente parada', description: 'Se a conversa do agente parar pelo prazo, ele recebe um aviso para dar andamento ou devolver o lead ao SDR anterior, encerrando a conversa.', status: 'new', kind: 'new', area: 'Agentes de IA' },
+      { name: 'Etapas do agente', description: 'No funil, marque em quais etapas o agente atua. Fora delas ele não assume, não é avisado e não move o lead; mover para perdido continua liberado.', status: 'new', kind: 'new', area: 'Funis' },
+      { name: 'Etapa sempre fechada', description: 'Nas etapas do funil, marque Sempre fechado para a coluna abrir recolhida no Kanban.', status: 'new', kind: 'new', area: 'Funis' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-08-v3-32-3',
     version: 'v3.32.3',
     date: '8 de Dezembro de 2026',

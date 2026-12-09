@@ -50,7 +50,7 @@ export const agentStepLabel = (s?: AgentLeadState | null): string => {
   if (s.state === 'standby') return 'Standby';
   if (s.state === 'queued') return 'Na fila';
   if (s.state === 'needs_human') return 'Precisa de humano';
-  return s.owner === 'bot' ? 'Aguardando cliente' : 'Desativado';
+  return s.owner === 'bot' ? 'Agente assumiu · aguardando cliente' : 'Desativado';
 };
 
 /** Minutos que faltam para o F5 passar o lead ao agente (Standby com prazo do funil). */
@@ -147,7 +147,7 @@ export const AgentCardBanner: React.FC<{ leadId: string; funnelId?: string; read
       <AgentFace agent={agent} size={13} color={color} />
       <div style={{ minWidth: 0, flex: 1, lineHeight: 1.25 }}>
         <div style={{ fontSize: '0.68rem', fontWeight: 800, color, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {acting ? `${agentStepLabel(state)} · ${agent.name}` : owned ? `Aguardando o cliente · ${agent.name}${state.reason === 'esteira' ? ' · prioridade' : ''}` : needs ? `Precisa de humano · ${agent.name}` : state?.state === 'standby' ? `Standby · ${agent.name}${state.reason === 'agente_ocioso' ? '' : ' · equipe atendendo'}` : `Agente desativado · ${agent.name}`}
+          {acting ? `${agentStepLabel(state)} · ${agent.name}` : owned ? `Agente assumiu · ${agent.name}${state.reason === 'esteira' ? ' · prioridade' : ''}` : needs ? `Precisa de humano · ${agent.name}` : state?.state === 'standby' ? `Standby · ${agent.name}${state.reason === 'agente_ocioso' ? '' : ' · equipe atendendo'}` : `Agente desativado · ${agent.name}`}
         </div>
         {acting && <div style={{ fontSize: '0.62rem', fontWeight: 600, color: 'rgba(255,255,255,0.85)' }}>{agentStateLabel(state, position)}</div>}
       </div>

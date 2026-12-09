@@ -331,7 +331,7 @@ async function markWriting(ctx: AgentCtx, leadId: string) {
 
 /** Regras do agente em cada funil dele (para o whoami): prazo de Standby e para quem pode pedir ajuda. */
 export async function agentRulesOf(ctx: AgentCtx) {
-  const out: Record<string, { standby_minutes: number | null; new_lead_minutes: number | null; handoff_targets: string[]; handoff_default: string | null }> = {};
+  const out: Record<string, { standby_minutes: number | null; new_lead_minutes: number | null; handoff_targets: string[]; handoff_default: string | null; takeover_stages: string[] | null }> = {};
   for (const f of ctx.funnels) {
     const r = await funnelRules(ctx.masterId, f.id);
     out[f.id] = {
@@ -339,6 +339,7 @@ export async function agentRulesOf(ctx: AgentCtx) {
       new_lead_minutes: typeof r.new_lead_minutes === 'number' ? r.new_lead_minutes : null,
       handoff_targets: (r.handoff_targets || []).filter(t => HANDOFF_TARGETS.includes(t)),
       handoff_default: r.handoff_default || null,
+      takeover_stages: Array.isArray(r.takeover_stages) ? r.takeover_stages : null,
     };
   }
   return out;
@@ -535,6 +536,11 @@ export async function moveLeadStage(ctx: AgentCtx, leadRef: string, stageId: str
   // Agentes de IA enxergam e movem para todas as etapas do funil: a lista allowedCollaboratorIds vale só para pessoas.
   if (lead.stage === stageId) return { lead_id: lead.id, stage: stageId, stage_name: target.name, changed: false };
   const isLoss = target.isLoss === true || stageId === 'lost';
+  // etapas do agente (regra do funil): fora delas só pode mover para perdido
+  const rules = await funnelRules(ctx.masterId, lead.funnel_id);
+  if (!isLoss && Array.isArray(rules.takeover_stages) && !rules.takeover_stages.includes(stageId)) {
+    throw new AgentError(`A etapa "${target.name}" não é do agente neste funil. Você só move para as etapas liberadas ou para perdido; o resto é da equipe.`);
+  }
   const reason = String(lossReason || '').trim().slice(0, 1000);
   if (isLoss && !reason) throw new AgentError('Para mover para uma etapa de perda, informe loss_reason com o motivo.');
   const now = new Date().toISOString();
@@ -578,6 +584,17 @@ export async function closeConversation(ctx: AgentCtx, leadRef: string) {
   if (error) throw new AgentError('Falha ao encerrar a conversa.');
   await endTurn(ctx, lead.id);
   return { lead_id: lead.id, closed: true };
+}
+
+/** Devolve o lead à equipe: encerra a conversa, volta o SDR anterior e o lead fica em Standby da equipe. */
+export async function returnToTeam(ctx: AgentCtx, leadRef: string, close = true) {
+  const lead = await loadLead(ctx, leadRef, 'id, phone');
+  await assertOwnership(ctx, lead.id);
+  if (close) await closeConversation(ctx, lead.id);
+  const { data, error } = await db().rpc('f5_agent_return_to_team', { p_lead: lead.id, p_agent: ctx.agentId });
+  if (error || data === null) throw new AgentError('Não foi possível devolver o lead agora.');
+  await endTurn(ctx, lead.id).catch(() => undefined);
+  return { lead_id: lead.id, returned_to_team: true, sdr: data || null, conversation_closed: close };
 }
 
 export async function addNote(ctx: AgentCtx, leadRef: string, text: string) {

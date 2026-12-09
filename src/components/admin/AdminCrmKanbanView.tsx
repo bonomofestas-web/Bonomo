@@ -1314,6 +1314,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
       borderColor: `${st.color || '#3B82F6'}40`,
       isWon: Boolean(st.isWon),
       isLoss: Boolean(st.isLoss),
+      alwaysCollapsed: Boolean(st.alwaysCollapsed),
       allowedCollaboratorIds: st.allowedCollaboratorIds,
     }));
   }, [currentFunnel, isPostSaleView, bypassesRestrictions, effectiveUser]);
@@ -1489,11 +1490,12 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     return `${fId}:${colId}`;
   };
 
-  const isDefaultCollapsedCol = (colId: string, col?: { isWon?: boolean; isLoss?: boolean }) => {
-    return ['deal_closed', 'contrato_fechado', 'lost', 'cancelado', 'recusado', 'perdido'].includes(colId) || Boolean(col?.isWon || col?.isLoss);
+  // "Sempre fechado" (etapa marcada no funil): abre recolhida, como ganho e perdido
+  const isDefaultCollapsedCol = (colId: string, col?: { isWon?: boolean; isLoss?: boolean; alwaysCollapsed?: boolean }) => {
+    return ['deal_closed', 'contrato_fechado', 'lost', 'cancelado', 'recusado', 'perdido'].includes(colId) || Boolean(col?.isWon || col?.isLoss || col?.alwaysCollapsed);
   };
 
-  const isColumnCollapsed = (colId: string, col?: { isWon?: boolean; isLoss?: boolean }, funnelId?: string) => {
+  const isColumnCollapsed = (colId: string, col?: { isWon?: boolean; isLoss?: boolean; alwaysCollapsed?: boolean }, funnelId?: string) => {
     const key = getFunnelColKey(colId, funnelId);
     if (collapsedColumns[key] !== undefined) {
       return Boolean(collapsedColumns[key]);

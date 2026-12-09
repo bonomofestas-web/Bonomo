@@ -4,7 +4,7 @@ import { tick } from './agent-queue.js';
 import { bookAppointment, getAvailableSlots, getEventDates } from './agent-agenda.js';
 import {
   AgentError, agentRulesOf, audit, resolveAgentByKey, type AgentCtx,
-  listLeads, countLeads, getLead, getConversation, updateLead, moveLeadStage, addNote, closeConversation, getProfilePhoto, listNumbers, listTeam, createTask, updateTask, reassignTask, deleteTask, getContract, sendWhatsAppText, sendWhatsAppMedia, getMediaUploadLink, endTurn, handoffToHuman, takeOver, addLeadContact,
+  listLeads, countLeads, getLead, getConversation, updateLead, moveLeadStage, addNote, closeConversation, returnToTeam, getProfilePhoto, listNumbers, listTeam, createTask, updateTask, reassignTask, deleteTask, getContract, sendWhatsAppText, sendWhatsAppMedia, getMediaUploadLink, endTurn, handoffToHuman, takeOver, addLeadContact,
   getCampaignContext, previewAudience, saveCampaignDraft, replyChat, createCampaign, listCampaigns, registerOptOut, listCollaborators, notifyCollaborator, getKnowledge, saveKnowledge, forgetKnowledge,
 } from './mcp-scope.js';
 
@@ -54,6 +54,8 @@ const TOOLS: ToolDef[] = [
         'Cliente da casa: se get_lead trouxer is_client (ou o aviso trouxer "client"), a pessoa já tem contrato. Cumprimente pelo nome como quem já conhece, cite a festa (aniversariante e data) e pergunte como pode ajudar. Se o assunto for de outro setor (pós-venda, financeiro), entenda o pedido e use handoff_to_human.',
         'Data da festa: consulte get_event_dates (livre, ocupado, pré-reservado) e negocie outra data se o dia pedido estiver ocupado, com as condições das suas instruções.',
         'Em Standby (atendimento "equipe_voce_em_espera") não responda o cliente. Em funil com prazo de Standby, o F5 passa o lead para você e avisa com "lead.auto_assumed".',
+        'Conversa sua parada pelo prazo do funil: chega "lead.auto_assumed" com reason "conversa_parada". Se o cliente depende de resposta ou cabe follow-up, continue; se não, use return_to_team (volta o SDR anterior e encerra a conversa).',
+        'Etapas: só mova o lead para as etapas liberadas a você no funil (whoami.agent_rules.takeover_stages) ou para perdido.',
         'Mídias do cliente (foto, áudio, voz, vídeo, documento) chegam com o link em media.url; áudios podem vir com media.transcription. Para mandar mídia use send_whatsapp_media com um link https público; pode mandar o arquivo em url ou base64 que o F5 guarda, anexa na conversa e dispara.',
         'Se não conseguir conduzir (falta contexto, análise, pedido fora do seu alcance), use handoff_to_human. NUNCA diga ao cliente que vai transferir ou chamar outra pessoa.',
       ],
@@ -312,6 +314,13 @@ const TOOLS: ToolDef[] = [
     scope: 'activities:write',
     inputSchema: obj({ lead: leadRef }, ['lead']),
     run: (ctx, a) => closeConversation(ctx, a.lead),
+  },
+  {
+    name: 'return_to_team',
+    description: 'Devolve o lead à equipe: encerra a conversa (close=false para não encerrar), volta o SDR que estava antes de você assumir e o lead fica em Standby da equipe. Use quando o F5 te avisar de conversa parada e não houver assunto em aberto nem follow-up a fazer. Não avise o cliente.',
+    scope: 'activities:write',
+    inputSchema: obj({ lead: leadRef, close: { type: 'boolean' } }, ['lead']),
+    run: (ctx, a) => returnToTeam(ctx, a.lead, a.close !== false),
   },
   {
     name: 'take_over',

@@ -16,6 +16,8 @@ interface Props {
   rules: AgentFunnelRules;
   onChange: (next: AgentFunnelRules) => void;
   people: RulePerson[];
+  /** Etapas do funil (ganho/perdido ficam de fora da escolha) */
+  stages?: Array<{ id: string; name: string; isWon?: boolean; isLoss?: boolean }>;
   disabled?: boolean;
 }
 
@@ -39,7 +41,7 @@ const TARGETS: Array<{ id: AgentHandoffTarget; label: string; hint: string }> = 
 
 const clampMin = (v: string) => Math.max(1, Math.min(1440, Math.round(Number(v) || 1)));
 
-export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, disabled }) => {
+export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, stages = [], disabled }) => {
   const set = (patch: Partial<AgentFunnelRules>) => {
     const next: AgentFunnelRules = { ...rules, ...patch };
     (Object.keys(next) as Array<keyof AgentFunnelRules>).forEach(k => { if (next[k] === undefined) delete next[k]; });
@@ -51,6 +53,10 @@ export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, disa
   const standbyOn = typeof rules.standby_minutes === 'number';
   const targets = rules.handoff_targets || [];
   const restricted = Array.isArray(rules.intervener_roles) || Array.isArray(rules.intervener_ids);
+  // ganho e perdido não se escolhem: o agente nunca age neles, mas sempre pode mover para perdido
+  const pickable = stages.filter(s => !s.isWon && !s.isLoss && s.id !== 'deal_closed' && s.id !== 'lost');
+  const stageLimited = Array.isArray(rules.takeover_stages);
+  const chosen = new Set(stageLimited ? rules.takeover_stages : pickable.map(s => s.id));
 
   return (
     <>
@@ -92,10 +98,34 @@ export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, disa
         )}
         <p style={help}>
           {standbyOn
-            ? 'O agente fica sempre vinculado ao lead. Quando alguém da equipe atende, ele entra em Standby. Cada mensagem (do cliente ou da equipe) reinicia a contagem; conversa encerrada não conta. Passado o prazo sem interação, o F5 coloca o agente como prioridade, troca o SDR responsável pelo SDR do agente e envia o webhook para a fila dele. O agente não assume por conta própria.'
+            ? 'Todo lead nasce com o agente ligado, em Standby da equipe (menos na vez do agente no rodízio). Cada mensagem do cliente ou da equipe reinicia o prazo; conversa encerrada não conta. Passado o prazo sem interação, o F5 passa o lead ao agente, troca o SDR pelo SDR do agente e envia o aviso. Na conversa do próprio agente, o prazo parado gera um aviso para ele dar andamento ou devolver o lead ao SDR anterior.'
             : 'Desligado: em Standby o agente só acompanha e decide sozinho se assume (comportamento anterior).'}
         </p>
       </div>
+
+      {pickable.length > 0 && (
+        <div style={box}>
+          <span style={title}>Etapas em que o agente atua</span>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            {pickable.map((s, i) => (
+              <div key={s.id} style={{ ...row, justifyContent: 'space-between' }}>
+                <Checkbox size={14} disabled={disabled} checked={chosen.has(s.id)}
+                  onChange={e => {
+                    const next = pickable.map(x => x.id).filter(id => (id === s.id ? e.target.checked : chosen.has(id)));
+                    set({ takeover_stages: next.length === pickable.length ? undefined : next });
+                  }}
+                  label={<span style={{ fontSize: '0.76rem', color: 'var(--adm-text-title)' }}>{s.name}</span>} />
+                <button type="button" disabled={disabled}
+                  onClick={() => { const upTo = pickable.slice(0, i + 1).map(x => x.id); set({ takeover_stages: upTo.length === pickable.length ? undefined : upTo }); }}
+                  style={{ background: 'none', border: 'none', color: 'var(--adm-accent)', fontSize: '0.68rem', fontWeight: 700, cursor: disabled ? 'default' : 'pointer', padding: 0 }}>
+                  até aqui
+                </button>
+              </div>
+            ))}
+          </div>
+          <p style={help}>Fora das etapas marcadas o agente não assume (nem pelo prazo), não recebe aviso e não move o lead: o lead fica com a equipe. Ganho e perdido não entram na escolha; o agente sempre pode mover para perdido.</p>
+        </div>
+      )}
 
       <div style={box}>
         <span style={title}>Quando o agente precisar de ajuda humana, pode chamar</span>

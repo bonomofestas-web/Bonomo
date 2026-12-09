@@ -518,6 +518,7 @@ export interface FunnelStageConfig {
   allowedCollaboratorIds?: string[]; // IDs de colaboradores autorizados a visualizar esta etapa (se vazio, todos veem)
   visibility?: StageVisibility; // Quem enxerga a etapa (padrao: 'all'). Lista especifica em allowedCollaboratorIds tem precedencia
   responsibility?: StageResponsibility; // De quem e o lead nesta etapa (padrao: 'both' = responsabilidade mutua)
+  alwaysCollapsed?: boolean; // "Sempre fechado": a coluna abre recolhida no Kanban
 }
 
 export type StageVisibility = 'all' | 'sdr' | 'closer' | 'specific';
@@ -1777,4 +1778,5 @@ export interface AgentFunnelRules {
   handoff_person_id?: string;
   intervener_roles?: string[];
   intervener_ids?: string[];
+  takeover_stages?: string[]; // etapas em que o agente age (sem a lista: todas menos ganho/perdido)
 }

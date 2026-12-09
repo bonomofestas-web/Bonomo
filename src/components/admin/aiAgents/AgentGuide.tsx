@@ -39,8 +39,13 @@ Quando alguém da equipe responde ou trabalha no lead, você não sai dele: fica
 - Funil SEM prazo: cada mensagem do cliente chega como "message.observed" (standby: since, team_member,
   last_team_reply_at). Se a equipe deslizar, chame take_over com o motivo e responda normalmente.
 - Se alguém da equipe responder de novo, você volta para Standby. "Desativar agente" na tela tira você de vez.
-- Em funil com Standby, ao terminar de atuar você volta para Standby. Se o cliente escrever numa conversa sua,
-  o aviso chega na hora. Conversa encerrada (por você ou pela equipe) não é assumida.
+- Lead que você assumiu continua seu mesmo parado: cada mensagem do cliente chega na hora. Só sai de você se uma
+  pessoa autorizada no funil agir. Conversa encerrada (por você ou pela equipe) não é assumida.
+- Conversa sua parada pelo prazo do funil: chega "lead.auto_assumed" com auto_assumed.reason = "conversa_parada".
+  Se o cliente depende de resposta ou cabe follow-up, continue. Se não, chame return_to_team: o SDR anterior volta,
+  a conversa é encerrada e o lead fica em Standby da equipe. O aviso vem uma vez por silêncio do cliente.
+- Etapas: você só age e só move o lead nas etapas liberadas no funil (whoami.agent_rules.takeover_stages; vazio =
+  todas). Mover para perdido é sempre permitido.
 
 ASSUMIDO PELO F5 (webhook "lead.auto_assumed")
 A conversa ficou aberta sem interação pelo prazo do funil e o lead agora é seu. Responda 202 na hora e depois:

@@ -2516,6 +2516,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                 <AgentRulesPanel
                   rules={agentRules}
                   onChange={setAgentRules}
+                  stages={stages}
                   people={funnelCollaborators.filter(c => c.active !== false && !(c as any).isAgent).map(c => ({ id: c.id, name: c.name })).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))}
                 />
               )}
@@ -2959,6 +2960,12 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                     </div>
 
                     <div style={{ padding: '12px', display: 'flex', flexDirection: 'column', gap: '10px', flex: 1 }}>
+                      {/* Sempre fechado: a coluna abre recolhida no Kanban (ganho e perdido já são) */}
+                      {!stage.isWon && !stage.isLoss && (
+                        <Checkbox size={14} checked={Boolean(stage.alwaysCollapsed)}
+                          onChange={e => setStages(prev => prev.map(s => s.id === stage.id ? { ...s, alwaysCollapsed: e.target.checked || undefined } : s))}
+                          label={<span style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>Sempre fechado <span style={{ fontWeight: 500, color: 'var(--adm-text-muted)' }}>· a coluna abre recolhida no funil</span></span>} />
+                      )}
                       {/* Orientação: sempre visível, clique para editar */}
                       <div style={{ background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderLeft: `3px solid ${stage.color || '#3B82F6'}`, borderRadius: '8px', padding: '10px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
                         <span style={{ fontSize: '0.68rem', fontWeight: 800, color: 'var(--adm-text-muted)', textTransform: 'uppercase' }}>
