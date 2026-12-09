@@ -700,7 +700,7 @@ async function adminOp(req: VercelRequest, res: VercelResponse, token: string) {
   const op = String(body.op || '');
 
   // Operações da plataforma (só admin da plataforma)
-  if (op.startsWith('platform_')) {
+  if (op.startsWith('platform_') || op.startsWith('instance_')) {
     if (!(await isPlatformAdmin(token))) return send(res, 404, { error: 'Not found' });
     if (op === 'platform_get') {
       const s = await settings();
