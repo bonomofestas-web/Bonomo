@@ -8,6 +8,8 @@ import type { LeadActivity } from '../../../types/admin';
  * Chat unico em blocos por TELEFONE: o bloco so se divide quando a conversa e encerrada ou o numero muda.
  * Registros de visualizacao ficam dentro do bloco. Recebe os itens ja desenhados (mesmo indice).
  */
+const KOMMO = 'kommo';
+
 export function groupByNumber(
   acts: LeadActivity[], sources: any[], dark: boolean, originId: string | undefined,
   activeSenderId: string | undefined, nodes: React.ReactNode[],
@@ -25,7 +27,8 @@ export function groupByNumber(
   // mensagem sem numero identificado segue o bloco anterior (ou a origem do lead)
   let last = originId || '';
   acts.forEach((a, i) => {
-    const chip = isMessage(a) ? (messageSourceId(a, sources) || last) : last;
+    // histórico importado do Kommo: bloco próprio "Indefinido" (não tem número do F5)
+    const chip = isMessage(a) ? ((a.metadata as any)?.importedFrom === 'kommo' ? KOMMO : (messageSourceId(a, sources) || last)) : last;
     if (isMessage(a)) last = chip;
     if (!nodes[i]) return;
     if (isEnd(a)) {
@@ -44,7 +47,7 @@ export function groupByNumber(
     }
   });
 
-  const nameOf = (id: string) => String(sourceOf(id)?.name || 'WhatsApp').replace(/\(?F5 System\)?/gi, '').trim();
+  const nameOf = (id: string) => (id === KOMMO ? 'Indefinido' : String(sourceOf(id)?.name || 'WhatsApp').replace(/\(?F5 System\)?/gi, '').trim());
   const phoneOf = (id: string) => (digitsOf(id) ? formatPhone(digitsOf(id)) : '');
 
   // caixa creme, sem sombra; os baloes recebidos ficam um tom abaixo para nao sumirem

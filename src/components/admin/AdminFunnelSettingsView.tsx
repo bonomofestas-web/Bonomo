@@ -1,4 +1,7 @@
 import { Select, Switch, Checkbox, PopoverPanel } from '../ui';
+import { AgentRulesPanel } from './funnelSettings/AgentRulesPanel';
+import { supabase } from '../../lib/supabase';
+import type { AgentFunnelRules } from '../../types/admin';
 import { toast } from 'sonner';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
@@ -240,6 +243,8 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
   const [assignedSdrIds, setAssignedSdrIds] = useState<string[]>([]);
   // Agente de IA: fica de prontidao automaticamente em todo lead novo deste funil
   const [agentAutoActivate, setAgentAutoActivate] = useState(true);
+  // Regras do agente neste funil (Standby com prazo, ajuda humana, quem pode interferir)
+  const [agentRules, setAgentRules] = useState<AgentFunnelRules>({});
   const [teamMemberIds, setTeamMemberIds] = useState<string[]>([]);
   const [funnelCloserIds, setFunnelCloserIds] = useState<string[]>([]);
   const [teamMemberSearch, setTeamMemberSearch] = useState('');
@@ -394,6 +399,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
     setDistributionMode(activeFunnel.distributionMode || 'manual');
     setAssignedSdrIds(activeFunnel.assignedSdrIds || []);
     setAgentAutoActivate(activeFunnel.agentAutoActivate !== false);
+    setAgentRules(activeFunnel.agentRules || {});
     setTeamMemberIds(activeFunnel.teamMemberIds || (activeFunnel as any)?.duplicateRuleConfig?._teamMemberIds || []);
     setFunnelCloserIds(activeFunnel.closerIds || (activeFunnel as any)?.duplicateRuleConfig?._closerIds || []);
     setDetectDuplicates(activeFunnel.detectDuplicates !== false);
@@ -519,6 +525,15 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
 
   const handleSave = async () => {
     if (!activeFunnel) return;
+    // Agente na fila de prioridade nunca sem SDR: sem a bolinha preenchida, não salva
+    const agentIds = new Set(funnelAgents.map(a => a.id));
+    const orphan = Object.entries(venueDistributionConfig).find(([, cfg]) => cfg.distributionMode === 'round_robin'
+      && (cfg.queue ?? cfg.assignedSdrIds ?? []).some(id => agentIds.has(id) && !(cfg.agentOwners || {})[id]));
+    if (orphan) {
+      toast.error('Há agente de IA na fila de prioridade sem SDR. Clique na bolinha com + ao lado do agente e escolha o SDR.');
+      return;
+    }
+    const rulesChanged = JSON.stringify(agentRules) !== JSON.stringify(activeFunnel.agentRules || {});
     // Rodízio: grava a fila de atendimento (sem SDR marcada, o banco pula a vez dos agentes)
     const distribution = Object.fromEntries(Object.entries(venueDistributionConfig).map(([venueId, cfg]) =>
       [venueId, cfg.distributionMode === 'round_robin' ? { ...cfg, queue: cfg.queue ?? cfg.assignedSdrIds ?? [] } : cfg]));
@@ -566,6 +581,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
         distributionMode,
         // so envia a chave quando mudou (o banco de producao so ganha a coluna depois da migracao)
         ...(agentAutoActivate !== (activeFunnel.agentAutoActivate !== false) ? { agentAutoActivate } : {}),
+        ...(rulesChanged ? { agentRules } : {}),
         assignedSdrIds,
         teamMemberIds,
         closerIds: funnelCloserIds,
@@ -596,6 +612,12 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
         priorityWhatsappPerVenue,
       } as any);
 
+      // Regras do agente salvas: leads abertos do funil ficam com o agente vinculado em Standby
+      if (rulesChanged && funnelAgents.length > 0 && Object.keys(agentRules).length > 0) {
+        const { data: applied, error: applyErr } = await supabase.rpc('f5_agent_apply_funnel', { p_funnel: activeFunnel.id });
+        if (applyErr) toast.warning(`Regras salvas, mas não deu para aplicar nos leads abertos: ${applyErr.message}`);
+        else if (Number(applied) > 0) toast.success(`Agente vinculado em Standby a ${applied} lead(s) aberto(s).`);
+      }
 
       setSaveSuccessMessage(true);
       if (onSaved) onSaved();
@@ -2403,7 +2425,6 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                               }).map(c => ({ id: c.id, name: c.name, avatarUrl: c.avatarUrl }));
                               const agents = funnelAgents.filter(a => !a.venueId || a.venueId === venue.id);
                               const queue = venueConfig.queue ?? venueSdrIds;
-                              const owners = venueConfig.aiOwnerIds ?? [];
                               const agentOwners = venueConfig.agentOwners ?? {};
                               // SDRs marcadas na Equipe do funil; sem equipe definida, o comercial da unidade
                               const ownerCandidates = humans.filter(h => teamMemberIds.length === 0 || teamMemberIds.includes(h.id));
@@ -2423,10 +2444,10 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                                     onOwnerChange={(agentId, ownerId) => patch({ agentOwners: { ...agentOwners, [agentId]: ownerId } })}
                                     onChange={next => patch({ queue: next, assignedSdrIds: next.filter(id => !funnelAgents.some(a => a.id === id)) })}
                                   />
-                                  {queue.some(id => funnelAgents.some(a => a.id === id) && !agentOwners[id] && owners.length === 0) && (
-                                    <span style={{ fontSize: '0.68rem', color: '#F59E0B' }}>Agente sem SDR responsável não recebe leads: clique no círculo ao lado dele.</span>
+                                  {queue.some(id => funnelAgents.some(a => a.id === id) && !agentOwners[id]) && (
+                                    <span style={{ fontSize: '0.68rem', color: '#F59E0B', fontWeight: 700 }}>O agente nunca entra na fila sem SDR: clique na bolinha com + ao lado dele e escolha o SDR. Sem isso o funil não salva.</span>
                                   )}
-                                  <DistributionPreview queue={queue} ownerIds={owners} agentOwners={agentOwners} humans={humans} agents={agents} />
+                                  <DistributionPreview queue={queue} ownerIds={[]} agentOwners={agentOwners} humans={humans} agents={agents} />
                                 </>
                               );
                             })()}
@@ -2513,10 +2534,17 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                       : 'O agente não entra sozinho nos leads novos. Uma pessoa precisa ativá-lo lead a lead (botão Ativar na conversa ou no card).'}
                 </p>
               </div>
+              {funnelAgents.length > 0 && (
+                <AgentRulesPanel
+                  rules={agentRules}
+                  onChange={setAgentRules}
+                  people={collaborators.filter(c => c.active !== false && !(c as any).isAgent).map(c => ({ id: c.id, name: c.name })).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))}
+                />
+              )}
               <div style={{ background: 'var(--adm-bg-input)', border: '1px dashed var(--adm-border)', borderRadius: '10px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
                 <span style={{ fontSize: '0.76rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Agente na fila do rodízio</span>
                 <p style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)', margin: 0, lineHeight: 1.45 }}>
-                  Em "Atendimento por unidade", se o agente entrar na fila de quem recebe os leads, ele passa a ser a prioridade de atendimento naquele lead. O SDR responsável por ele aparece como secundário: o lead continua em Meus leads, marcado com "agente é a prioridade", e a pessoa pode assumir pelo botão Assumir (fica registrado no histórico). Esta regra vale mesmo com a ativação automática desligada.
+                  Em "Atendimento por unidade", se o agente entrar na fila de quem recebe os leads, ele passa a ser a prioridade de atendimento naquele lead. O agente nunca entra na fila sem o SDR dele (bolinha com + ao lado do agente). O SDR responsável por ele aparece como secundário: o lead continua em Meus leads, marcado com "agente é a prioridade", e a pessoa pode assumir pelo botão Assumir (fica registrado no histórico). Esta regra vale mesmo com a ativação automática desligada.
                 </p>
               </div>
             </SettingsSection>

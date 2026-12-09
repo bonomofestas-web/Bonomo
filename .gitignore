@@ -39,3 +39,8 @@ scripts/*.json
 
 # SQLs de producao com dados reais de clientes (nunca versionar)
 supabase/manual/dados_reais/
+
+# Migracao Kommo: dados pessoais e logs
+scripts/import-kommo/data/
+scripts/import-kommo/logs/
+scripts/r2-to-supabase-logs/

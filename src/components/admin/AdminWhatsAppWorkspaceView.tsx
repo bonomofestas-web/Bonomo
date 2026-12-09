@@ -1,4 +1,4 @@
-import { isUserDirector, canActOnAnyLead } from '../../utils/accessPermissions';
+import { isUserDirector, canActOnAnyLead, canInterveneAgent } from '../../utils/accessPermissions';
 import { useAgentSnapshot } from './aiAgents/agentStore';
 import { DateField, Select , MonthYearSwitcher } from '../ui';
 import { AgentComposerStrip, AgentChip } from './aiAgents/AgentStatus';
@@ -4182,16 +4182,26 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     return (f?.isPostSale || f?.category === 'Pós-Venda' || selectedLead.isClient || selectedLead.group === 'Pós-Venda') ? 'pos_venda' : 'comercial';
   })();
   const isSectorViewOnly = sectorAccessOf(selectedLeadSector) === 'view';
+  // Agente de IA vinculado ao lead e a pessoa não está entre quem pode interferir (regra do funil): só visualiza
+  const { states: agentLeadStates } = useAgentSnapshot();
+  const isAgentLockedForMe = useMemo(() => {
+    if (!selectedLead) return false;
+    const st = agentLeadStates.get(selectedLead.id);
+    if (!st || (st.owner === 'human' && st.state === 'human')) return false;
+    const f = selectedLead.funnelId ? funnels.find(x => x.id === selectedLead.funnelId) : null;
+    return !canInterveneAgent((viewingAsCollaborator || effectiveUser || currentUser) as any, f?.agentRules);
+  }, [selectedLead, agentLeadStates, funnels, effectiveUser, currentUser, viewingAsCollaborator]);
   const isLeadSpectator = useMemo(() => {
     if (!selectedLead) return false;
     const viewer = (viewingAsCollaborator || effectiveUser || currentUser) as any;
     // sem cargo no setor: só visualiza, em todas as ações
     if (isReadOnlyForPosVenda || isSectorViewOnly) return true;
+    if (isAgentLockedForMe) return true;
     if (canActOnAnyLead(viewer, selectedLeadSector)) return false;
     // lead em aberto pode ser atendido; lead de colega é só visualização
     const hasAssignee = Boolean(selectedLead.sdrId || selectedLead.closerId || selectedLead.sdrName?.trim() || selectedLead.closerName?.trim() || selectedLead.assignedTo?.trim());
     return hasAssignee && !isCollaboratorAssignedToLead(selectedLead, viewer);
-  }, [selectedLead, isReadOnlyForPosVenda, isSectorViewOnly, selectedLeadSector, effectiveUser, currentUser, viewingAsCollaborator]);
+  }, [selectedLead, isReadOnlyForPosVenda, isSectorViewOnly, isAgentLockedForMe, selectedLeadSector, effectiveUser, currentUser, viewingAsCollaborator]);
 
   // Controle de rolagem do chat para não prender o usuário quando ele sobe para ler mensagens antigas
   const isUserScrolledUpRef = useRef<boolean>(false);
@@ -9212,7 +9222,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
             })()}
 
             {/* Spectator Mode Notice Banner */}
-            {isLeadSpectator && (
+            {isLeadSpectator && !isAgentLockedForMe && (
               <div style={{
                 background: 'rgba(148, 163, 184, 0.08)',
                 borderBottom: '1px solid var(--adm-border)',
@@ -10711,15 +10721,18 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       // Balão à Direita (Usuário Logado no F5 ou WhatsApp Celular/Web Oficial)
                       // Mensagem enviada por um agente de IA: foto e nome do agente + selo (nunca a foto de quem está logado)
                       const isAiAgentMsg = (act as any).metadata?.via === 'ai_agent';
-                      const isExternalWa = !isAiAgentMsg && (act.authorName === 'WhatsApp App / Web' ||
+                      // histórico importado do Kommo: selo e logo do Kommo (robô do Kommo aparece como "Kommo")
+                      const isKommoMsg = (act as any).metadata?.importedFrom === 'kommo';
+                      const isExternalWa = !isAiAgentMsg && !isKommoMsg && (act.authorName === 'WhatsApp App / Web' ||
                         act.authorId === 'whatsapp_mobile' ||
                         act.authorAvatarUrl === 'whatsapp_brand' ||
                         act.title?.toLowerCase().includes('celular') ||
                         act.title?.toLowerCase().includes('web'));
 
                       // foto atual do agente (mensagens antigas podem ter sido gravadas antes de ele ter foto)
-                      const authorAvatar = isExternalWa ? undefined : isAiAgentMsg ? aiAgents.find(a => a.id === act.authorId)?.avatarUrl || act.authorAvatarUrl || undefined : (act.authorAvatarUrl || currentUser?.avatarUrl);
-                      const authorName = isExternalWa ? 'WhatsApp App / Web' : (act.authorName || currentUser?.name || 'Você');
+                      const kommoBotMsg = isKommoMsg && (act.authorAvatarUrl === 'whatsapp_brand' || act.authorName === 'WhatsApp App / Web');
+                      const authorAvatar = isKommoMsg ? (kommoBotMsg ? '/kommo-logo.png' : collaborators.find(c => c.id === act.authorId)?.avatarUrl || '/kommo-logo.png') : isExternalWa ? undefined : isAiAgentMsg ? aiAgents.find(a => a.id === act.authorId)?.avatarUrl || act.authorAvatarUrl || undefined : (act.authorAvatarUrl || currentUser?.avatarUrl);
+                      const authorName = kommoBotMsg ? 'Kommo' : isExternalWa ? 'WhatsApp App / Web' : (act.authorName || currentUser?.name || 'Você');
                       const isFailedMsg = act.status === 'failed' || Boolean(act.errorMessage);
 
                       // Identificação da Instância de WhatsApp que disparou a mensagem internamente
@@ -10738,13 +10751,13 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       const resolvedSource = matchedSourceById || leadSource || activeSenderSource || leadVenueWa;
 
                       const cleanSourceInfo = resolvedSource ? getSourceCleanLabel(resolvedSource) : null;
-                      const displayedSenderName = meta?.senderSourceName || cleanSourceInfo?.cleanName || resolvedSource?.name || 'WhatsApp Comercial';
+                      const displayedSenderName = isKommoMsg ? 'Indefinido' : (meta?.senderSourceName || cleanSourceInfo?.cleanName || resolvedSource?.name || 'WhatsApp Comercial');
 
                       const rawPhone = meta?.senderPhone || 
                         (resolvedSource?.configuration as any)?.connectedPhone || 
                         (resolvedSource?.configuration as any)?.whatsappNumber || 
                         resolvedSource?.whatsappInstanceId || '';
-                      const displayedSenderPhone = formatPhone(rawPhone) || cleanSourceInfo?.formattedPhone || rawPhone;
+                      const displayedSenderPhone = isKommoMsg ? '' : (formatPhone(rawPhone) || cleanSourceInfo?.formattedPhone || rawPhone);
 
                       const displayedSenderAvatar = meta?.senderAvatar || (resolvedSource ? getSourceAvatar(resolvedSource) : undefined);
 
@@ -11005,6 +11018,11 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                       {isAiAgentMsg && (
                                         <span title="Mensagem enviada automaticamente por um agente de IA" style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '0.62rem', fontWeight: 800, padding: '1px 6px', borderRadius: '999px', background: 'rgba(124, 58, 237, 0.14)', color: '#7C3AED', border: '1px solid rgba(124, 58, 237, 0.35)' }}>
                                           <Bot size={10} /> Agente de IA
+                                        </span>
+                                      )}
+                                      {isKommoMsg && (
+                                        <span title="Mensagem importada do histórico do Kommo" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.62rem', fontWeight: 800, padding: '1px 6px 1px 2px', borderRadius: '999px', background: 'rgba(95, 69, 207, 0.14)', color: '#5F45CF', border: '1px solid rgba(95, 69, 207, 0.35)' }}>
+                                          <img src="/kommo-logo.png" alt="" style={{ width: 12, height: 12, borderRadius: 3 }} /> Enviado pelo Kommo
                                         </span>
                                       )}
                                       {Boolean((act as any).channelName || meta?.channelName) && (
@@ -13665,6 +13683,14 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                 <Eye size={20} color="#06B6D4" />
                 <div style={{ fontSize: '0.8rem', color: 'var(--adm-text-title)', lineHeight: 1.45 }}>
                   <strong style={{ color: '#06B6D4' }}>Somente visualização:</strong> você tem acesso ao setor {selectedLeadSector === 'pos_venda' ? 'Pós-venda' : 'Comercial'}, mas não tem cargo nele. Pode acompanhar a conversa, sem enviar mensagens.
+                </div>
+              </div>
+            ) : isAgentLockedForMe ? (
+              <div style={{ padding: '10px 16px 12px', borderTop: '1px solid var(--adm-border)', background: 'var(--adm-bg-input)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {selectedLead && <AgentComposerStrip leadId={selectedLead.id} funnelId={(selectedLead as any).funnelId} readOnly lastAgentAt={lastAgentActivityAt(selectedLead)} />}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '0.8rem', color: 'var(--adm-text-title)', lineHeight: 1.45 }}>
+                  <Eye size={18} color="#8B5CF6" />
+                  <span><strong style={{ color: '#8B5CF6' }}>Atendimento do agente de IA:</strong> somente visualização. Neste funil, só as pessoas liberadas pela gestão podem responder, assumir ou desativar o agente.</span>
                 </div>
               </div>
             ) : isLeadSpectator ? (

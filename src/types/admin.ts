@@ -25,7 +25,7 @@ export type AdminRole =
 
 export type ContractFillStage = 'pendente' | 'aguardando_assinatura' | 'juntando_documentos' | 'preenchido';
 
-export type ProposalStatus = 'active' | 'converted' | 'lost';
+export type ProposalStatus = 'active' | 'expired' | 'converted' | 'lost';
 
 /**
  * Proposta comercial (orcamento da degustacao): ativo documental ligado ao lead/contato. Nao conta como contrato fechado;
@@ -55,6 +55,12 @@ export interface Proposal {
   sdrId?: string | null;
   sdrName?: string | null;
   status: ProposalStatus;
+  /** Validade da oferta: enquanto ativa, a data da festa fica pré-reservada; vencida, vira 'expired' e a pré-reserva cai. */
+  validUntil?: string | null;
+  eventShift?: EventShift;
+  /** Proposta anterior que esta substitui (gerar nova proposta a partir de uma vencida) */
+  replacesProposalId?: string | null;
+  expiredAt?: string | null;
   lostReason?: string | null;
   convertedContractId?: string | null;
   convertedAt?: string | null;
@@ -1085,6 +1091,8 @@ export interface CommercialFunnel {
   assignedSdrIds?: string[]; // IDs dos SDRs que participam da distribuição automática deste funil
   /** Agente de IA fica ativo (de prontidão) em todo lead novo deste funil. Padrão true; false = só quando uma pessoa ativar. */
   agentAutoActivate?: boolean;
+  /** Regras do agente de IA neste funil (commercial_funnels.agent_rules), aplicadas pelo banco e pelo servidor. */
+  agentRules?: AgentFunnelRules;
   teamMemberIds?: string[]; // Colaboradores que atuam assiduamente neste funil (SDRs e Closers visíveis no funil)
   closerIds?: string[]; // Closers habilitados para receber agendamentos/fechamentos neste funil
   sendDisabledSourceIds?: string[]; // Instancias WhatsApp desabilitadas para ENVIO neste funil (continuam recebendo)
@@ -1752,7 +1760,21 @@ export type AdminTabType =
   | 'diretoria'
   | 'agentes-ia';
 
+/** Para quem o agente pode pedir ajuda: SDR do lead, SDR responsável pelo agente (fila do rodízio) ou uma pessoa fixa. */
+export type AgentHandoffTarget = 'lead_sdr' | 'agent_sdr' | 'person';
 
-
-
-
+/**
+ * Regras do agente de IA no funil. Chaves ausentes = comportamento anterior.
+ * new_lead_minutes: 0 = agente acionado na hora no lead novo; N = Standby e o F5 passa ao agente se ninguém responder em N min.
+ * standby_minutes: cliente sem resposta da equipe por N min -> o F5 passa o lead ao agente e troca o SDR pelo SDR do agente.
+ * intervener_roles/ids: quem pode interferir no agente (os demais só visualizam). Master, Diretor e Dev sempre podem.
+ */
+export interface AgentFunnelRules {
+  new_lead_minutes?: number;
+  standby_minutes?: number;
+  handoff_targets?: AgentHandoffTarget[];
+  handoff_default?: AgentHandoffTarget;
+  handoff_person_id?: string;
+  intervener_roles?: string[];
+  intervener_ids?: string[];
+}

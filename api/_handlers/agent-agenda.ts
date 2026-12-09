@@ -72,7 +72,7 @@ function freeTimes(config: any, date: string, type: CType, appts: any[], now: { 
   if (r.isBlocked) return [];
   // hoje: só horários com pelo menos 1 h de antecedência
   const minMin = date === now.date ? minutesOf(now.time) + 60 : -1;
-  return r.slots.filter(s => s.isAvailable && s.remainingPax >= pax && minutesOf(s.time) > minMin);
+  return r.slots.filter(s => s.isAvailable && s.remainingPax >= pax && minutesOf(s.time) >= minMin);
 }
 
 async function venueOfLead(ctx: AgentCtx, lead: any) {
@@ -336,5 +336,89 @@ export async function bookAppointment(ctx: AgentCtx, leadRef: string, p: { type:
     closer: closer ? { name: closer.name } : null,
     closer_notified: closerNotified,
     tip: 'Confirme ao cliente data, horário, endereço e quem vai recebê-lo.',
+  };
+}
+
+/* ───────────────────────────── Agenda de festas (datas de evento) ───────────────────────────── */
+
+const SHIFTS = ['manha', 'tarde', 'noite'] as const;
+type Shift = typeof SHIFTS[number] | 'dia_inteiro';
+const SHIFT_LABEL: Record<string, string> = { manha: 'manhã', tarde: 'tarde', noite: 'noite', dia_inteiro: 'dia inteiro' };
+const parseShift = (v: unknown): Shift => {
+  const k = String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/\s+/g, '_');
+  if (k === 'manha' || k === 'morning') return 'manha';
+  if (k === 'tarde' || k === 'afternoon') return 'tarde';
+  if (k === 'dia_inteiro' || k === 'full_day' || k === 'dia') return 'dia_inteiro';
+  return 'noite';
+};
+const weekdayOf = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay();
+
+type DayStatus = 'livre' | 'ocupado' | 'pre_reservado';
+/** Ocupação por dia e turno da unidade (sem dados de clientes). "dia_inteiro" ocupa os três turnos. */
+async function occupancy(ctx: AgentCtx, venueId: string, from: string, to: string): Promise<Map<string, Record<string, DayStatus>>> {
+  const { data, error } = await db().rpc('f5_event_days', { p_master: ctx.masterId, p_venue: venueId, p_from: from, p_to: to });
+  if (error) throw new AgentError('Não foi possível ler a agenda de eventos agora.');
+  const map = new Map<string, Record<string, DayStatus>>();
+  for (const r of (data || []) as Array<{ event_date: string; shift: string; status: DayStatus }>) {
+    const day = map.get(r.event_date) || { manha: 'livre', tarde: 'livre', noite: 'livre' };
+    const shifts = r.shift === 'dia_inteiro' ? SHIFTS : [r.shift as typeof SHIFTS[number]];
+    for (const sh of shifts) if (sh in day && day[sh] !== 'ocupado') day[sh] = r.status;
+    map.set(r.event_date, day);
+  }
+  return map;
+}
+const isFree = (day: Record<string, DayStatus> | undefined, shift: Shift) =>
+  !day || (shift === 'dia_inteiro' ? SHIFTS.every(sh => day[sh] === 'livre') : day[shift] === 'livre');
+
+/**
+ * Datas de festa da unidade do lead: livre / ocupado / pré-reservado por turno, para o agente negociar a data
+ * (ex.: sábado ocupado -> oferecer domingo ou dia de semana). Condições comerciais ficam nas instruções do agente.
+ */
+export async function getEventDates(ctx: AgentCtx, leadRef: string, p: { date?: string; shift?: string; from?: string; days?: number }) {
+  const lead = await loadLead(ctx, leadRef, 'id, venue_id, event_date, party_date, desired_period');
+  const venue = await venueOfLead(ctx, lead);
+  const today = nowLocal().date;
+  const wanted = p.date && /^\d{4}-\d{2}-\d{2}$/.test(p.date) ? p.date : (lead.event_date || lead.party_date || null);
+  const shift = parseShift(p.shift || lead.desired_period);
+  const from = p.from && /^\d{4}-\d{2}-\d{2}$/.test(p.from) && p.from >= today ? p.from : (wanted && wanted > today ? addDays(wanted, -21) : today);
+  const start = from < today ? today : from;
+  const days = Math.max(7, Math.min(Number(p.days) || 60, 120));
+  const end = addDays(start, days);
+  const occ = await occupancy(ctx, venue.id, start, wanted && wanted > end ? wanted : end);
+
+  const dayInfo = (date: string) => {
+    const wd = weekdayOf(date);
+    const d = occ.get(date);
+    return { date, weekday: WEEKDAY[wd], weekend: wd === 0 || wd === 6, friday: wd === 5, shifts: d || { manha: 'livre', tarde: 'livre', noite: 'livre' }, free_for_shift: isFree(d, shift) };
+  };
+  const busy = Array.from(occ.keys()).filter(d => d >= start && d <= end).sort().map(dayInfo);
+
+  let requested: ReturnType<typeof dayInfo> | null = null;
+  const alternatives: Record<string, string[]> = { same_week: [], weekends: [], weekdays: [] };
+  if (wanted && wanted >= today) {
+    requested = dayInfo(wanted);
+    if (!requested.free_for_shift) {
+      for (let i = -6; i <= 6 && alternatives.same_week.length < 4; i++) {
+        const d = addDays(wanted, i);
+        if (i !== 0 && d >= today && isFree(occ.get(d), shift)) alternatives.same_week.push(d);
+      }
+    }
+    for (let i = -28; i <= 42; i++) {
+      const d = addDays(wanted, i);
+      if (d < today || d === wanted || !isFree(occ.get(d), shift)) continue;
+      const wd = weekdayOf(d);
+      if ((wd === 0 || wd === 6) && alternatives.weekends.length < 6) alternatives.weekends.push(d);
+      if (wd >= 1 && wd <= 4 && alternatives.weekdays.length < 6) alternatives.weekdays.push(d);
+    }
+  }
+  return {
+    lead_id: lead.id,
+    venue: venue.name,
+    shift: SHIFT_LABEL[shift],
+    period: { from: start, to: end },
+    requested,
+    alternatives: requested ? Object.fromEntries(Object.entries(alternatives).map(([k, v]) => [k, v.map(d => ({ date: d, weekday: WEEKDAY[weekdayOf(d)] }))])) : null,
+    busy_days: busy,
+    note: 'Dias fora de busy_days estão livres. Negocie a data com o cliente usando as condições das suas instruções (ex.: dia de semana mais econômico).',
   };
 }

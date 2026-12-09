@@ -18,7 +18,7 @@ export const ACTIONS: Record<string, string> = {
   create_task: 'Criou uma tarefa', reassign_task: 'Trocou o responsável da tarefa', get_contract: 'Consultou o contrato', send_whatsapp_text: 'Respondeu no WhatsApp', finish_turn: 'Encerrou a vez', close_conversation: 'Encerrou a conversa', get_profile_photo: 'Buscou a foto de perfil', list_numbers: 'Consultou os números',
   handoff_to_human: 'Pediu ajuda da equipe', take_over: 'Assumiu o atendimento da equipe', send_whatsapp_media: 'Enviou mídia no WhatsApp', add_lead_contact: 'Adicionou pessoa na ficha',
   get_available_slots: 'Consultou horários livres', book_appointment: 'Agendou visita/degustação',
-  'webhook.message.received': 'Recebeu aviso de mensagem', 'webhook.lead.reactivated': 'Recebeu aviso de reativação', 'webhook.message.observed': 'Acompanhou mensagem em espera', 'webhook.ping': 'Teste de aviso',
+  'webhook.message.received': 'Recebeu aviso de mensagem', 'webhook.lead.reactivated': 'Recebeu aviso de ativação', 'webhook.lead.auto_assumed': 'Assumiu por falta de resposta da equipe', 'webhook.message.observed': 'Acompanhou mensagem em Standby', 'webhook.ping': 'Teste de aviso',
 };
 export const actionPhrase = (tool: string) => ACTIONS[tool] || tool;
 

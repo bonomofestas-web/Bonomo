@@ -14,6 +14,7 @@ const btn: React.CSSProperties = { display: 'inline-flex', alignItems: 'center',
 const REASON: Record<string, string> = {
   mensagem: 'alguém respondeu', trabalho: 'alguém trabalhou no cliente', assumido: 'assumido pela equipe', historico_humano: 'já era atendido por uma pessoa',
   agente_pediu: 'o agente pediu ajuda', sem_resposta: 'o agente não respondeu a tempo', bot_com_erro: 'falha de comunicação', bot_fora: 'o agente ficou desligado',
+  aguardando_equipe: 'Standby: a equipe tem o prazo do funil', regra_do_funil: 'Standby pela regra do funil', standby_manual: 'Standby definido pela gestão', desativado: 'agente desativado',
 };
 const minutes = (iso: string) => Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
 
@@ -39,7 +40,7 @@ export const AgentOperation: React.FC<{ agentId: string }> = ({ agentId }) => {
         <button type="button" style={btn} disabled={busy} onClick={load}><RefreshCw size={12} /> Atualizar</button>
       </div>
       <div style={{ ...muted, marginBottom: 6 }}>{withBot} cliente(s) com o agente · {waiting.length} na fila · {withTeam.length} com a equipe</div>
-      {active.map(q => <div key={q.lead_id} style={row}><span style={{ color: BOT_COLOR, fontWeight: 800 }}>Respondendo agora</span><span>{q.lead_name}</span></div>)}
+      {active.map(q => <div key={q.lead_id} style={row}><span style={{ color: BOT_COLOR, fontWeight: 800 }}>Agente acionado</span><span>{q.lead_name}</span></div>)}
       {waiting.map((q, i) => <div key={q.lead_id + i} style={row}><span style={{ fontWeight: 800 }}>{i + 1}º na fila</span><span style={{ flex: 1 }}>{q.lead_name}</span><span style={muted}>há {minutes(q.first_message_at)} min</span></div>)}
       {active.length === 0 && waiting.length === 0 && <p style={muted}>Ninguém esperando.</p>}
       {withTeam.length > 0 && (

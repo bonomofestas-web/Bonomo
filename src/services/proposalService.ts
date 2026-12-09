@@ -1,8 +1,8 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { generateBase36Code } from './contactService';
-import type { Proposal, ProposalStatus } from '../types/admin';
+import type { EventShift, Proposal, ProposalStatus } from '../types/admin';
 
-const COLUMNS = 'id, master_id, proposal_code, venue_id, lead_id, contact_id, title, event_type, event_date, guest_count, package_name, total_amount, payment_summary, client_snapshot, file_url, attachments, notes, closer_id, closer_name, sdr_id, sdr_name, status, lost_reason, converted_contract_id, converted_at, source, proposal_date, created_by_name, created_at, updated_at';
+const COLUMNS = 'id, master_id, proposal_code, venue_id, lead_id, contact_id, title, event_type, event_date, guest_count, package_name, total_amount, payment_summary, client_snapshot, file_url, attachments, notes, closer_id, closer_name, sdr_id, sdr_name, status, valid_until, event_shift, replaces_proposal_id, expired_at, lost_reason, converted_contract_id, converted_at, source, proposal_date, created_by_name, created_at, updated_at';
 
 const mapRow = (r: any): Proposal => ({
   id: r.id,
@@ -27,6 +27,10 @@ const mapRow = (r: any): Proposal => ({
   sdrId: r.sdr_id,
   sdrName: r.sdr_name,
   status: r.status as ProposalStatus,
+  validUntil: r.valid_until,
+  eventShift: r.event_shift || 'noite',
+  replacesProposalId: r.replaces_proposal_id,
+  expiredAt: r.expired_at,
   lostReason: r.lost_reason,
   convertedContractId: r.converted_contract_id,
   convertedAt: r.converted_at,
@@ -60,6 +64,10 @@ export interface CreateProposalParams {
   proposalDate?: string | null;
   createdByName?: string | null;
   createdById?: string | null;
+  /** Validade da oferta (AAAA-MM-DD): com data da festa, pré-reserva o dia até esta data */
+  validUntil?: string | null;
+  eventShift?: EventShift;
+  replacesProposalId?: string | null;
 }
 
 /** Propostas comerciais: ativo documental do comercial (lead/contato) que, ao evoluir, vira contrato. Sempre escopado por master_id. */
@@ -103,6 +111,9 @@ export const proposalService = {
         proposal_date: params.proposalDate || new Date().toLocaleDateString('en-CA'),
         created_by_id: params.createdById || null,
         created_by_name: params.createdByName || null,
+        valid_until: params.validUntil || null,
+        event_shift: params.eventShift || 'noite',
+        replaces_proposal_id: params.replacesProposalId || null,
       }).select(COLUMNS).single();
       if (!error && data) return mapRow(data);
       lastError = error;
@@ -111,7 +122,7 @@ export const proposalService = {
     throw new Error(lastError?.message || 'Não foi possível salvar a proposta.');
   },
 
-  async update(id: string, masterId: string, patch: Partial<Pick<CreateProposalParams, 'venueId' | 'title' | 'eventType' | 'eventDate' | 'guestCount' | 'packageName' | 'totalAmount' | 'paymentSummary' | 'clientSnapshot' | 'fileUrl' | 'notes' | 'closerId' | 'closerName' | 'sdrId' | 'sdrName'>>): Promise<Proposal> {
+  async update(id: string, masterId: string, patch: Partial<Pick<CreateProposalParams, 'venueId' | 'title' | 'eventType' | 'eventDate' | 'guestCount' | 'packageName' | 'totalAmount' | 'paymentSummary' | 'clientSnapshot' | 'fileUrl' | 'notes' | 'closerId' | 'closerName' | 'sdrId' | 'sdrName' | 'validUntil' | 'eventShift'>>): Promise<Proposal> {
     const row: Record<string, any> = { updated_at: new Date().toISOString() };
     if (patch.venueId !== undefined) row.venue_id = patch.venueId;
     if (patch.title !== undefined) row.title = patch.title;
@@ -126,14 +137,25 @@ export const proposalService = {
     if (patch.notes !== undefined) row.notes = patch.notes || null;
     if (patch.closerId !== undefined) { row.closer_id = patch.closerId || null; row.closer_name = patch.closerName || null; }
     if (patch.sdrId !== undefined) { row.sdr_id = patch.sdrId || null; row.sdr_name = patch.sdrName || null; }
+    if (patch.validUntil !== undefined) row.valid_until = patch.validUntil || null;
+    if (patch.eventShift !== undefined) row.event_shift = patch.eventShift;
     const { data, error } = await supabase.from('proposals').update(row).eq('id', id).eq('master_id', masterId).eq('status', 'active').select(COLUMNS).single();
     if (error || !data) throw new Error(error?.message || 'Proposta não encontrada ou já encerrada.');
     return mapRow(data);
   },
 
+  /** Cancela a proposta (ativa ou vencida): a pré-reserva da data cai pelo gatilho do banco. */
   async markLost(id: string, masterId: string, reason?: string): Promise<void> {
-    const { error } = await supabase.from('proposals').update({ status: 'lost', lost_reason: reason || null, updated_at: new Date().toISOString() }).eq('id', id).eq('master_id', masterId).eq('status', 'active');
+    const { error } = await supabase.from('proposals').update({ status: 'lost', lost_reason: reason || null, updated_at: new Date().toISOString() }).eq('id', id).eq('master_id', masterId).in('status', ['active', 'expired']);
     if (error) throw new Error(error.message);
+  },
+
+  /** Estende a oferta (ativa ou vencida): nova validade e a data volta a ficar pré-reservada. */
+  async extend(id: string, masterId: string, validUntil: string): Promise<void> {
+    const { data, error } = await supabase.from('proposals').update({ status: 'active', valid_until: validUntil, expired_at: null, updated_at: new Date().toISOString() })
+      .eq('id', id).eq('master_id', masterId).in('status', ['active', 'expired']).select('id');
+    if (error) throw new Error(error.message);
+    if (!data?.length) throw new Error('Proposta não encontrada ou já encerrada.');
   },
 
   async reopen(id: string, masterId: string): Promise<void> {

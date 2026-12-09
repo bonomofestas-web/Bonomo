@@ -1,5 +1,5 @@
-import React, { useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Bot, Copy, Plus, Trash2, UserPlus } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ArrowDown, ArrowUp, Bot, Copy, Plus, Trash2 } from 'lucide-react';
 import { PopoverPanel } from '../../ui';
 import { SafeAvatar } from '../SafeAvatar';
 
@@ -28,11 +28,12 @@ interface ListProps {
 const iconBtn: React.CSSProperties = { background: 'transparent', border: 'none', padding: '2px', cursor: 'pointer', color: 'var(--adm-text-muted)', display: 'inline-flex' };
 const groupTitle: React.CSSProperties = { fontSize: '0.6rem', fontWeight: 800, textTransform: 'uppercase', color: 'var(--adm-text-muted)', padding: '8px 10px 4px' };
 
-/** Círculo ao lado do agente: escolhe a SDR responsável por ele. */
-const SdrCircle: React.FC<{ owner?: QueuePerson; candidates: QueuePerson[]; onPick: (id: string) => void }> = ({ owner, candidates, onPick }) => {
+/** Bolinha com + ao lado do agente: escolhe o SDR dele. O agente nunca fica na fila sem SDR. */
+const SdrCircle: React.FC<{ owner?: QueuePerson; candidates: QueuePerson[]; onPick: (id: string) => void; autoOpen?: boolean }> = ({ owner, candidates, onPick, autoOpen }) => {
   const ref = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  const label = owner ? `SDR responsável: ${owner.name}` : 'Escolher a SDR responsável';
+  useEffect(() => { if (autoOpen && !owner) setOpen(true); }, [autoOpen, owner]);
+  const label = owner ? `SDR do agente: ${owner.name}` : 'Escolher o SDR do agente (obrigatório)';
   return (
     <>
       <button
@@ -41,13 +42,13 @@ const SdrCircle: React.FC<{ owner?: QueuePerson; candidates: QueuePerson[]; onPi
         title={label}
         aria-label={label}
         onClick={() => setOpen(v => !v)}
-        style={{ width: 24, height: 24, borderRadius: '50%', padding: 0, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, background: 'transparent', color: '#F59E0B', border: owner ? '2px solid var(--adm-accent)' : '2px dashed #F59E0B' }}
+        style={{ width: 26, height: 26, borderRadius: '50%', padding: 0, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, background: owner ? 'transparent' : 'rgba(245, 158, 11, 0.14)', color: '#F59E0B', border: owner ? '2px solid var(--adm-accent)' : '2px dashed #F59E0B' }}
       >
-        {owner ? <SafeAvatar name={owner.name} src={owner.avatarUrl} size={20} /> : <UserPlus size={12} />}
+        {owner ? <SafeAvatar name={owner.name} src={owner.avatarUrl} size={20} /> : <Plus size={14} strokeWidth={3} />}
       </button>
       <PopoverPanel anchorRef={ref} open={open} onClose={() => setOpen(false)} width={240} align="right">
         <div style={{ overflowY: 'auto', paddingBottom: '6px' }}>
-          <div style={groupTitle}>SDR responsável</div>
+          <div style={groupTitle}>SDR do agente</div>
           {candidates.map(p => (
             <button
               key={p.id}
@@ -70,6 +71,8 @@ export const OrderedPeopleList: React.FC<ListProps> = ({ title, help, ids, onCha
   const addRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
+  // agente recém-adicionado: já abre a escolha do SDR
+  const [askOwnerFor, setAskOwnerFor] = useState<string | null>(null);
   const matches = (p: QueuePerson) => p.name.toLowerCase().includes(search.trim().toLowerCase());
   const swap = (a: number, b: number) => { const next = [...ids]; [next[a], next[b]] = [next[b], next[a]]; onChange(next); };
 
@@ -80,7 +83,7 @@ export const OrderedPeopleList: React.FC<ListProps> = ({ title, help, ids, onCha
         <button
           key={p.id}
           type="button"
-          onClick={() => { onChange([...ids, p.id]); setOpen(false); }}
+          onClick={() => { onChange([...ids, p.id]); setOpen(false); if (isAgent && !agentOwners[p.id]) setAskOwnerFor(p.id); }}
           style={{ display: 'flex', alignItems: 'center', gap: '8px', width: '100%', padding: '6px 10px', background: 'transparent', border: 'none', cursor: 'pointer', textAlign: 'left', color: 'var(--adm-text-title)', fontSize: '0.74rem' }}
         >
           <SafeAvatar name={p.name} src={p.avatarUrl} size={20} />
@@ -134,7 +137,7 @@ export const OrderedPeopleList: React.FC<ListProps> = ({ title, help, ids, onCha
               {times > 1 && <span style={{ fontWeight: 600, color: 'var(--adm-text-muted)' }}>{` · ${times}x na fila`}</span>}
             </span>
             {agent && <AiAgentTag />}
-            {agent && <SdrCircle owner={ownerCandidates.find(p => p.id === agentOwners[id])} candidates={ownerCandidates} onPick={ownerId => onOwnerChange(id, ownerId)} />}
+            {agent && <SdrCircle owner={ownerCandidates.find(p => p.id === agentOwners[id])} candidates={ownerCandidates} autoOpen={askOwnerFor === id && ids.indexOf(id) === i} onPick={ownerId => { onOwnerChange(id, ownerId); setAskOwnerFor(null); }} />}
             <button type="button" aria-label="Subir" title="Subir" style={{ ...iconBtn, opacity: i === 0 ? 0.3 : 1 }} disabled={i === 0} onClick={() => swap(i, i - 1)}><ArrowUp size={13} /></button>
             <button type="button" aria-label="Descer" title="Descer" style={{ ...iconBtn, opacity: i === ids.length - 1 ? 0.3 : 1 }} disabled={i === ids.length - 1} onClick={() => swap(i, i + 1)}><ArrowDown size={13} /></button>
             <button type="button" aria-label="Repetir" title="Repetir na fila (recebe mais)" style={iconBtn} onClick={() => onChange([...ids.slice(0, i + 1), id, ...ids.slice(i + 1)])}><Copy size={13} /></button>

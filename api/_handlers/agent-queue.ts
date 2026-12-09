@@ -46,12 +46,35 @@ const KIND: Record<HandoffKind, { title: string; type: string }> = {
 
 const todayBR = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 
-/** Responsável humano: Closer do lead, senão SDR, senão alguém do funil, senão o Master. Nunca um bot. */
-async function pickHuman(masterId: string, lead: { funnel_id: string | null; sdr_id: string | null; closer_id: string | null }): Promise<string> {
+/** Regras do agente gravadas no funil (commercial_funnels.agent_rules). */
+export interface AgentRules {
+  new_lead_minutes?: number; standby_minutes?: number;
+  handoff_targets?: HandoffTarget[]; handoff_default?: HandoffTarget; handoff_person_id?: string;
+  intervener_roles?: string[]; intervener_ids?: string[];
+}
+export type HandoffTarget = 'lead_sdr' | 'agent_sdr' | 'person';
+export const HANDOFF_TARGETS: HandoffTarget[] = ['lead_sdr', 'agent_sdr', 'person'];
+
+export async function funnelRules(masterId: string, funnelId: string | null): Promise<AgentRules> {
+  if (!funnelId) return {};
+  const { data } = await db().from('commercial_funnels').select('agent_rules').eq('id', funnelId).eq('master_id', masterId).maybeSingle();
+  return (data?.agent_rules && typeof data.agent_rules === 'object') ? data.agent_rules as AgentRules : {};
+}
+
+/**
+ * Responsável humano. Com regra no funil: o destino pedido pelo agente (se permitido), senão o padrão do funil.
+ * Sem regra (ou destino vazio): Closer do lead, senão SDR, senão alguém do funil, senão o Master. Nunca um bot.
+ */
+async function pickHuman(masterId: string, lead: { funnel_id: string | null; venue_id?: string | null; sdr_id: string | null; closer_id: string | null }, agentId?: string, target?: string): Promise<string> {
   const { data: f } = await db().from('commercial_funnels')
-    .select('closer_ids, assigned_sdr_ids, team_member_ids, allowed_collaborator_ids')
+    .select('closer_ids, assigned_sdr_ids, team_member_ids, allowed_collaborator_ids, agent_rules, venue_distribution_config')
     .eq('id', lead.funnel_id as string).eq('master_id', masterId).maybeSingle();
-  const ordered = [lead.closer_id, lead.sdr_id, ...((f as any)?.assigned_sdr_ids || []), ...((f as any)?.closer_ids || []), ...((f as any)?.team_member_ids || []), ...((f as any)?.allowed_collaborator_ids || [])]
+  const rules: AgentRules = ((f as any)?.agent_rules && typeof (f as any).agent_rules === 'object') ? (f as any).agent_rules : {};
+  const allowed = (Array.isArray(rules.handoff_targets) ? rules.handoff_targets : []).filter(t => HANDOFF_TARGETS.includes(t));
+  const chosen = [target, rules.handoff_default].filter((t): t is HandoffTarget => !!t && allowed.includes(t as HandoffTarget));
+  const agentSdr = agentId && lead.venue_id ? (f as any)?.venue_distribution_config?.[lead.venue_id]?.agentOwners?.[agentId] : null;
+  const byTarget = (t: HandoffTarget) => (t === 'lead_sdr' ? lead.sdr_id : t === 'agent_sdr' ? agentSdr : rules.handoff_person_id) || null;
+  const ordered = [...chosen.map(byTarget), ...allowed.map(byTarget), lead.closer_id, lead.sdr_id, ...((f as any)?.assigned_sdr_ids || []), ...((f as any)?.closer_ids || []), ...((f as any)?.team_member_ids || []), ...((f as any)?.allowed_collaborator_ids || [])]
     .filter(Boolean) as string[];
   if (ordered.length) {
     const { data } = await db().from('collaborators').select('id').eq('master_id', masterId).eq('is_agent', false).neq('active', false).in('id', Array.from(new Set(ordered)));
@@ -63,14 +86,14 @@ async function pickHuman(masterId: string, lead: { funnel_id: string | null; sdr
 }
 
 /** Cria a tarefa para um humano, registra no histórico, avisa o responsável e tira o bot do lead. */
-export async function handoffLead(p: { masterId: string; agentId: string; leadId: string; reason: string; kind?: HandoffKind; summary?: string; dueDate?: string }) {
+export async function handoffLead(p: { masterId: string; agentId: string; leadId: string; reason: string; kind?: HandoffKind; summary?: string; dueDate?: string; target?: string }) {
   const { data: state } = await db().from('agent_lead_state').select('state, task_id').eq('lead_id', p.leadId).eq('master_id', p.masterId).maybeSingle();
   if (state?.state === 'needs_human' && state.task_id) return { task_id: state.task_id as string, assigned_to: null as string | null, already: true };
   const { data: lead } = await db().from('leads').select('id, name, venue_id, funnel_id, sdr_id, closer_id').eq('id', p.leadId).eq('master_id', p.masterId).maybeSingle();
   if (!lead) throw new Error('Lead não encontrado.');
   const { data: agent } = await db().from('collaborators').select('name, avatar_url').eq('id', p.agentId).eq('master_id', p.masterId).maybeSingle();
   const kind = KIND[p.kind || 'atendimento'] ? (p.kind || 'atendimento') : 'atendimento';
-  const assignee = await pickHuman(p.masterId, lead as any);
+  const assignee = await pickHuman(p.masterId, lead as any, p.agentId, p.target);
   const taskId = randomUUID();
   const title = `${KIND[kind].title}: ${lead.name || 'cliente'}`.slice(0, 200);
   const summary = String(p.summary || '').trim().slice(0, 4000) || 'O agente de IA não conseguiu seguir com este cliente. Leia a conversa e continue o atendimento.';
@@ -151,14 +174,15 @@ export async function pump(masterId: string, agentId: string, depth = 0): Promis
   const item = Array.isArray(data) ? data[0] : data;
   if (!item?.id) return;
   const followup = item.kind === 'followup';
-  const payload = followup ? await followupPayload(masterId, item.target_id) : await buildPayload(hook, item);
+  const leadEvent = LEAD_EVENT[item.kind as string];
+  const payload = followup ? await followupPayload(masterId, item.target_id) : leadEvent ? await leadEventPayload(hook, item) : await buildPayload(hook, item);
   if (!payload) {
     await closeItem(item.id, 'canceled');
     if (followup) await followupNotSent(masterId, item.target_id, 'fail', 'passo_cancelado');
     if (depth < 3) await pump(masterId, agentId, depth + 1);
     return;
   }
-  const res = await attempt(hook, followup ? 'followup.requested' : 'message.received', payload as Record<string, unknown>);
+  const res = await attempt(hook, followup ? 'followup.requested' : leadEvent || 'message.received', payload as Record<string, unknown>);
   const paused = await record(hook, res, item.lead_id);
   if (res.ok) return; // fica em atendimento até o bot responder, encerrar a vez ou estourar o tempo
   if (!paused && item.attempts < MAX_DELIVERY_ATTEMPTS) {
@@ -208,16 +232,42 @@ export async function releaseAgentLeads(masterId: string, agentId: string, reaso
 }
 
 /** Chamado pelo pg_cron (só quando há pendência): destrava itens presos e entrega a vez dos que esperam. */
-export async function tick(): Promise<{ expired: number; agents: number }> {
+export async function tick(): Promise<{ expired: number; agents: number; taken: number }> {
   const expired = await expireStale();
+  const taken = await autoTakeovers().catch(e => { console.error('[agent-queue] standby vencido', e); return new Map<string, string>(); });
   // campanhas: ações de quem respondeu e passos vencidos entram na fila antes da entrega
   await handleReplies().catch(e => console.error('[agent-queue] respostas de campanha', e));
   const released = await dispatchDue().catch(e => { console.error('[agent-queue] campanhas', e); return new Map<string, string>(); });
   const { data } = await db().from('agent_queue').select('master_id, agent_id').eq('status', 'queued').lte('available_at', new Date().toISOString()).limit(200);
   const agents = new Map<string, string>((data || []).map((x: any) => [x.agent_id, x.master_id]));
   for (const [agentId, masterId] of released) agents.set(agentId, masterId);
+  for (const [agentId, masterId] of taken) agents.set(agentId, masterId);
   for (const [agentId, masterId] of agents) await pump(masterId, agentId);
-  return { expired, agents: agents.size };
+  return { expired, agents: agents.size, taken: taken.size };
+}
+
+/**
+ * Standby vencido (cliente sem resposta da equipe pelo prazo do funil): o F5 passa o lead ao agente, troca o SDR
+ * pelo SDR do agente e coloca na fila com o evento "lead.auto_assumed" (tudo atômico em f5_agent_auto_takeover).
+ */
+async function autoTakeovers(): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const { data } = await db().from('agent_lead_state').select('lead_id, master_id').lte('takeover_due_at', new Date().toISOString()).limit(50);
+  for (const row of data || []) {
+    const { data: agentId, error } = await db().rpc('f5_agent_auto_takeover', { p_lead: row.lead_id });
+    if (error) { console.error('[agent-queue] auto_takeover', row.lead_id, error.message); continue; }
+    if (!agentId) continue;
+    const hook = (await loadHooks(row.master_id)).find(h => h.collaborator_id === agentId);
+    if (!hook || !hook.enabled) {
+      // agente sem aviso ativo: o lead fica com ele (consulta por conta própria), sem item preso na fila
+      await db().from('agent_queue').update({ status: 'canceled', finished_at: new Date().toISOString(), error: 'agente_sem_webhook' })
+        .eq('lead_id', row.lead_id).eq('master_id', row.master_id).eq('status', 'queued');
+      await db().from('agent_lead_state').update({ state: 'waiting', queued_at: null, updated_at: new Date().toISOString() }).eq('lead_id', row.lead_id).eq('owner', 'bot');
+      continue;
+    }
+    out.set(agentId as string, row.master_id);
+  }
+  return out;
 }
 
 /**
@@ -240,42 +290,58 @@ async function notifyObserved(masterId: string, lead: { id: string; funnel_id: s
   await record(hook, res, lead.id);
 }
 
+/** Eventos de lead que o F5 gera e entrega pela fila (na vez do agente). */
+const LEAD_EVENT: Record<string, string> = { activated: 'lead.reactivated', auto_takeover: 'lead.auto_assumed' };
+
+/** Aviso de lead (ativado pela equipe ou assumido por falta de resposta): dados do lead e a última mensagem. */
+async function leadEventPayload(hook: HookRow, item: any) {
+  const { data: lead } = await db().from('leads').select('id, code, name, stage, funnel_id, master_id, unread_count, created_at, source_name, sdr_id, sdr_name')
+    .eq('id', item.lead_id).eq('master_id', hook.master_id).maybeSingle();
+  if (!lead || !hook.funnelIds.includes(lead.funnel_id)) return null;
+  const { data: funnel } = await db().from('commercial_funnels').select('name, stages, agent_rules').eq('id', lead.funnel_id).eq('master_id', lead.master_id).maybeSingle();
+  const stageName = (Array.isArray(funnel?.stages) ? funnel!.stages : []).find((s: any) => s?.id === lead.stage)?.name || lead.stage;
+  const { data: last } = await db().from('lead_activities').select('id, title, text, message_type, timestamp, metadata')
+    .eq('lead_id', lead.id).eq('type', 'contact').order('timestamp', { ascending: false }).limit(1).maybeSingle();
+  const { data: by } = item.requested_by
+    ? await db().from('collaborators').select('id, name').eq('id', item.requested_by).eq('master_id', hook.master_id).maybeSingle()
+    : { data: null };
+  const rules: AgentRules = (funnel?.agent_rules && typeof funnel.agent_rules === 'object') ? funnel.agent_rules as AgentRules : {};
+  return {
+    agent: { id: hook.collaborator_id, name: hook.agentName },
+    lead: {
+      id: lead.id, code: lead.code, name: lead.name, stage: lead.stage, stage_name: stageName, funnel_name: funnel?.name || null,
+      unread_count: lead.unread_count ?? 0, created_at: lead.created_at, source_name: lead.source_name || null,
+      sdr: lead.sdr_id ? { id: lead.sdr_id, name: lead.sdr_name || null } : null,
+    },
+    ...(item.kind === 'auto_takeover'
+      ? { auto_assumed: { reason: 'cliente_sem_resposta_da_equipe', minutes: rules.standby_minutes ?? rules.new_lead_minutes ?? null, at: new Date().toISOString() } }
+      : { reactivated_by: by ? { id: by.id, name: by.name } : null, reactivated_at: new Date().toISOString() }),
+    last_message: last ? {
+      id: last.id, direction: /enviad/i.test(last.title || '') ? 'outgoing' : 'incoming', type: last.message_type || 'text',
+      text: cleanMessageText(last.text), at: last.timestamp, media: mediaOf(last.text, last.message_type, last.metadata),
+    } : null,
+  };
+}
+
 /**
- * Lead devolvido ao agente (Reativar / Devolver / quem continua = agente): avisa a ferramenta externa com
- * o evento "lead.reactivated", para o agente retomar sem esperar nova mensagem do cliente. Nunca lança.
+ * Agente ativado pela equipe (Ativar / Reativar / Devolver): o F5 coloca o lead na fila do agente e entrega o evento
+ * "lead.reactivated" quando chegar a vez dele (um cliente por vez). Nunca lança.
  */
-export async function notifyReactivated(p: { masterId: string; leadId: string; by?: { id: string; name: string } | null }): Promise<{ sent: boolean; reason?: string }> {
+export async function activateLead(p: { masterId: string; leadId: string; by?: { id: string; name: string } | null }): Promise<{ sent: boolean; queued?: boolean; reason?: string }> {
   try {
-    const { data: state } = await db().from('agent_lead_state').select('agent_id, owner, state, reason')
+    const { data: state } = await db().from('agent_lead_state').select('agent_id, owner')
       .eq('lead_id', p.leadId).eq('master_id', p.masterId).maybeSingle();
     if (!state || state.owner !== 'bot') return { sent: false, reason: 'lead_sem_agente' };
     const hook = (await loadHooks(p.masterId)).find(h => h.collaborator_id === state.agent_id);
     if (!hook) return { sent: false, reason: 'agente_sem_webhook' };
     if (!hook.enabled) return { sent: false, reason: 'webhook_pausado' };
-    const { data: lead } = await db().from('leads').select('id, code, name, stage, funnel_id, master_id, unread_count, created_at, source_name')
-      .eq('id', p.leadId).eq('master_id', p.masterId).maybeSingle();
-    if (!lead || !hook.funnelIds.includes(lead.funnel_id)) return { sent: false, reason: 'fora_do_funil' };
-    const { data: funnel } = await db().from('commercial_funnels').select('name, stages').eq('id', lead.funnel_id).eq('master_id', lead.master_id).maybeSingle();
-    const stageName = (Array.isArray(funnel?.stages) ? funnel!.stages : []).find((s: any) => s?.id === lead.stage)?.name || lead.stage;
-    const { data: last } = await db().from('lead_activities').select('id, title, text, message_type, timestamp, metadata')
-      .eq('lead_id', lead.id).eq('type', 'contact').order('timestamp', { ascending: false }).limit(1).maybeSingle();
-    const res = await attempt(hook, 'lead.reactivated', {
-      agent: { id: hook.collaborator_id, name: hook.agentName },
-      lead: {
-        id: lead.id, code: lead.code, name: lead.name, stage: lead.stage, stage_name: stageName, funnel_name: funnel?.name || null,
-        unread_count: lead.unread_count ?? 0, created_at: lead.created_at, source_name: lead.source_name || null,
-      },
-      reactivated_by: p.by ? { id: p.by.id, name: p.by.name } : null,
-      reactivated_at: new Date().toISOString(),
-      last_message: last ? {
-        id: last.id, direction: /enviad/i.test(last.title || '') ? 'outgoing' : 'incoming', type: last.message_type || 'text',
-        text: cleanMessageText(last.text), at: last.timestamp, media: mediaOf(last.text, last.message_type, last.metadata),
-      } : null,
-    });
-    await record(hook, res, lead.id);
-    return res.ok ? { sent: true } : { sent: false, reason: res.error || 'falha_no_envio' };
+    const { data: ok, error } = await db().rpc('f5_agent_enqueue_event', { p_lead: p.leadId, p_kind: 'activated' });
+    if (error || !ok) return { sent: false, reason: error?.message || 'fora_da_fila' };
+    if (p.by?.id) await db().from('agent_queue').update({ requested_by: p.by.id }).eq('lead_id', p.leadId).eq('master_id', p.masterId).eq('status', 'queued');
+    await pump(p.masterId, state.agent_id);
+    return { sent: true, queued: true };
   } catch (e) {
-    console.error('[agent-queue] notifyReactivated falhou:', e);
+    console.error('[agent-queue] activateLead falhou:', e);
     return { sent: false, reason: 'erro' };
   }
 }
@@ -301,7 +367,11 @@ export async function notifyAgents(p: { masterId?: string | null; leadId: string
 
     await handleReplies(); // quem respondeu a uma campanha pode ter de ir para a equipe antes do bot ver
     const state = await assignLead(lead.id);
-    if (state && state.owner === 'human' && state.state === 'standby') { await notifyObserved(p.masterId, lead, act.id, state, hooks); return; }
+    if (state && state.owner === 'human' && state.state === 'standby') {
+      // funil com prazo de Standby: quem decide assumir é o F5 (tick), o agente não é chamado para observar
+      if ((await funnelRules(p.masterId, lead.funnel_id)).standby_minutes == null) await notifyObserved(p.masterId, lead, act.id, state, hooks);
+      return;
+    }
     if (!state || state.owner !== 'bot') return; // lead com humano: o bot fica de fora
     const hook = hooks.find(h => h.collaborator_id === state.agent_id);
     if (!hook || !hook.funnelIds.includes(lead.funnel_id)) return; // bot sem webhook (consulta por conta própria)

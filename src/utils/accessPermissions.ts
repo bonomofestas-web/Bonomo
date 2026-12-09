@@ -308,3 +308,20 @@ export const viewableAgendaCollaborators = <T extends Partial<Collaborator> & { 
     return theirs.some(v => mine.has(v));
   });
 };
+
+/**
+ * Pode interferir no agente de IA deste funil (assumir, desativar, ativar, responder com o agente no lead)?
+ * Espelho de public.f5_agent_can_intervene: Master/Diretor/Admin/Dev sempre; sem regra no funil, todos;
+ * com regra, os cargos (jobRoles ou setor 'gerencia') e as pessoas liberadas em agentRules.
+ */
+export const canInterveneAgent = (
+  user?: Partial<Collaborator> | null,
+  rules?: { intervener_roles?: string[]; intervener_ids?: string[] } | null,
+): boolean => {
+  if (!user) return false;
+  if (isUserDirector(user) || (user.role || '').toLowerCase() === 'admin') return true;
+  if (!rules || (!Array.isArray(rules.intervener_roles) && !Array.isArray(rules.intervener_ids))) return true;
+  if (user.id && (rules.intervener_ids || []).includes(user.id)) return true;
+  const jobs = new Set(user.jobRoles || []);
+  return (rules.intervener_roles || []).some(r => jobs.has(r) || (r === 'gerencia' && (user.sectors || []).includes('gerencia')));
+};

@@ -29,6 +29,25 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-08-v3-32-0',
+    version: 'v3.32.0',
+    date: '8 de Dezembro de 2026',
+    title: 'Agente de IA com Standby no funil e pré-reserva pela proposta',
+    type: 'feature',
+    badge: 'Novidade',
+    summary: 'O funil define quando o agente de IA assume, quem pode interferir e quem ele chama para ajudar. A proposta com data do evento pré-reserva a data até o fim da oferta.',
+    features: [
+      { name: 'Standby com tempo', description: 'O agente fica sempre ligado aos leads do funil. Quando a equipe atua, ele entra em Standby; se o cliente ficar sem resposta pelo tempo do funil, o F5 entrega o lead ao agente, troca a SDR pela SDR do agente e envia o aviso.', status: 'new', kind: 'new', area: 'Agentes de IA' },
+      { name: 'Ativar passa pela fila', description: 'Ativar ou reativar o agente coloca o lead na fila e o F5 envia o aviso ao agente. O lead mostra as etapas Agente acionado, Escrevendo e Standby.', status: 'new', kind: 'new', area: 'Agentes de IA' },
+      { name: 'Quem pode interferir', description: 'O funil escolhe os cargos e as pessoas que podem assumir ou desligar o agente. Os demais só visualizam a conversa do agente.', status: 'new', kind: 'new', area: 'Agentes de IA' },
+      { name: 'Ajuda humana configurável', description: 'O funil escolhe quem o agente chama: a SDR do lead, a SDR do agente ou uma pessoa específica.', status: 'new', kind: 'new', area: 'Agentes de IA' },
+      { name: 'SDR obrigatória do agente', description: 'Na fila de prioridade, o agente ganha uma bolinha com + para escolher a SDR. O funil não salva agente sem SDR. As conversões contam para o agente e a SDR dele.', status: 'improved', kind: 'improved', area: 'Funis' },
+      { name: 'Agenda de festas para o agente', description: 'O agente vê as datas livres, ocupadas e pré-reservadas da unidade para negociar outra data com o cliente.', status: 'new', kind: 'new', area: 'Agentes de IA' },
+      { name: 'Pré-reserva pela proposta', description: 'A proposta exige data do evento e validade da oferta. A data fica pré-reservada no calendário até a oferta vencer; depois é liberada sozinha. Dá para estender, gerar nova proposta (fica no histórico) ou cancelar.', status: 'new', kind: 'new', area: 'Propostas' },
+      { name: 'Degustação no mesmo dia', description: 'Degustação pode ser marcada no dia com 1 hora de antecedência, inclusive pelo agente.', status: 'improved', kind: 'improved', area: 'Agenda' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-08-v3-31-1',
     version: 'v3.31.1',
     date: '8 de Dezembro de 2026',

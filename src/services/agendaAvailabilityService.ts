@@ -214,13 +214,18 @@ export const agendaAvailabilityService = {
     const today = new Date();
     let foundAvailableSlot = false;
 
-    for (let i = 1; i <= 30; i++) {
+    // Inclui HOJE (antes começava amanhã: unidade com horário só hoje dava "sem datas") e usa a data local, não UTC
+    const pad = (n: number) => String(n).padStart(2, '0');
+    // Degustação no dia: até 1 h antes do horário (regra máxima); visita: qualquer horário que ainda não passou
+    const cut = type === 'tasting' ? new Date(today.getTime() + 60 * 60 * 1000) : today;
+    const nowTime = cut.getDate() !== today.getDate() ? '23:59' : `${pad(cut.getHours())}:${pad(cut.getMinutes())}`;
+    for (let i = 0; i <= 30; i++) {
       const nextDate = new Date(today);
       nextDate.setDate(today.getDate() + i);
-      const dateStr = nextDate.toISOString().split('T')[0];
+      const dateStr = `${nextDate.getFullYear()}-${pad(nextDate.getMonth() + 1)}-${pad(nextDate.getDate())}`;
 
       const avail = this.getAvailableSlots(dateStr, type, config.venueId, appointments, config, venueEvents);
-      if (avail.isDayAvailable && avail.slots.some(s => s.isAvailable)) {
+      if (avail.isDayAvailable && avail.slots.some(s => s.isAvailable && (i > 0 || s.time >= nowTime))) {
         foundAvailableSlot = true;
         break;
       }

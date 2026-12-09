@@ -157,7 +157,7 @@ async function main() {
   check('um por vez: só A foi entregue', received.length === 1 && received[0] === QA, received);
   const q1 = await queue();
   check('fila: A em atendimento, B (mensagens juntas) em 2º, A de novo em 3º', q1.length === 3 && q1[0].lead_id === QA && q1[0].status === 'active' && q1[1].lead_id === QB && q1[2].lead_id === QA, q1);
-  check('estado: A respondendo, B na fila', (await state(QA))?.state === 'replying' && (await state(QB))?.state === 'queued');
+  check('estado: A acionado (aviso entregue), B na fila', (await state(QA))?.state === 'acionado' && (await state(QB))?.state === 'queued');
 
   check('card: B tem ordem na fila', Boolean((await state(QB))?.queued_at), await state(QB));
 

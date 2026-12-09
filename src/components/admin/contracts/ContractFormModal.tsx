@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { X, Building2, User, PartyPopper, Wallet, Users, FileText, Loader2, Save, Paperclip } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAdminState } from '../../../context/AdminStateContext';
@@ -7,7 +7,8 @@ import { proposalService } from '../../../services/proposalService';
 import { cloudflareR2Service } from '../../../lib/cloudflareR2';
 import { DateField, Select } from '../../ui';
 import { maskPhoneInput } from '../../../utils/phoneFormatter';
-import type { Contract, Proposal } from '../../../types/admin';
+import { supabase } from '../../../lib/supabase';
+import type { Contract, EventShift, Proposal } from '../../../types/admin';
 
 const EVENT_TYPES: Array<{ value: string; label: string; person: string; personPlaceholder: string }> = [
   { value: '15_anos', label: '15 Anos', person: 'Nome da debutante', personPlaceholder: 'Quem vai ser homenageada' },
@@ -27,6 +28,10 @@ const parseCurrencyInput = (v: string): number => {
   return Number.isFinite(n) ? n : 0;
 };
 const today = () => new Date().toLocaleDateString('en-CA');
+const plusDays = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA'); };
+const SHIFTS: Array<{ value: EventShift; label: string }> = [
+  { value: 'manha', label: 'Manhã' }, { value: 'tarde', label: 'Tarde' }, { value: 'noite', label: 'Noite' }, { value: 'dia_inteiro', label: 'Dia inteiro' },
+];
 
 interface Props {
   mode: 'create' | 'edit';
@@ -43,6 +48,8 @@ interface Props {
   /** Lead (e contato) a que a nova proposta fica vinculada */
   leadRef?: { leadId?: string | null; contactId?: string | null; name?: string; phone?: string; venueId?: string | null };
   onSavedProposal?: (proposal: Proposal) => void;
+  /** Gerar nova proposta a partir de uma vencida: copia os dados e a antiga fica no histórico */
+  renewFrom?: Proposal | null;
 }
 
 const labelStyle: React.CSSProperties = { display: 'block', fontSize: '0.7rem', fontWeight: 800, color: 'var(--adm-text-muted)', textTransform: 'uppercase', letterSpacing: '0.4px', marginBottom: 5 };
@@ -71,15 +78,18 @@ const Field: React.FC<{ label: string; required?: boolean; error?: string; child
  * Registro manual de contrato (e edição dos dados básicos enquanto ele está em fechamento).
  * Só unidade, contratante, telefone, homenageada, tipo de evento e valor são obrigatórios; o resto se completa depois.
  */
-export const ContractFormModal: React.FC<Props> = ({ mode, contract, masterId, onClose, onSaved, proposalMode, proposal, leadRef, onSavedProposal }) => {
+export const ContractFormModal: React.FC<Props> = ({ mode, contract, masterId, onClose, onSaved, proposalMode, proposal: proposalProp, leadRef, onSavedProposal, renewFrom }) => {
+  // Nova proposta a partir de uma vencida: os dados vêm dela, mas é criada outra (não edita a antiga)
+  const proposal = proposalProp ?? null;
+  const source = proposal ?? (proposalMode ? renewFrom ?? null : null);
   const { venues, collaborators, currentUser, addTask } = useAdminState();
   // Valores iniciais: do contrato (edicao) ou da proposta (edicao da proposta / conversao em contrato)
-  const base: Partial<Contract> | null = contract ?? (proposal ? {
-    venueId: proposal.venueId || '', eventType: proposal.eventType, eventDate: proposal.eventDate || undefined, guestCount: proposal.guestCount || undefined,
-    packageName: proposal.packageName || undefined, totalAmount: proposal.totalAmount, notes: proposal.notes || undefined,
-    sdrId: proposal.sdrId || undefined, closerId: proposal.closerId || undefined,
+  const base: Partial<Contract> | null = contract ?? (source ? {
+    venueId: source.venueId || '', eventType: source.eventType, eventDate: source.eventDate || undefined, guestCount: source.guestCount || undefined,
+    packageName: source.packageName || undefined, totalAmount: source.totalAmount, notes: source.notes || undefined,
+    sdrId: source.sdrId || undefined, closerId: source.closerId || undefined,
   } : null);
-  const snap = (contract?.clientSnapshot || proposal?.clientSnapshot || (leadRef ? { name: leadRef.name, phone: leadRef.phone } : {})) as Record<string, any>;
+  const snap = (contract?.clientSnapshot || source?.clientSnapshot || (leadRef ? { name: leadRef.name, phone: leadRef.phone } : {})) as Record<string, any>;
   const isEdit = mode === 'edit' && Boolean(contract);
   const editingProposal = Boolean(proposalMode && proposal);
   const converting = Boolean(!proposalMode && proposal);
@@ -116,6 +126,23 @@ export const ContractFormModal: React.FC<Props> = ({ mode, contract, masterId, o
   const [sdrId, setSdrId] = useState(base?.sdrId || '');
   const [closerId, setCloserId] = useState(base?.closerId || (!isEdit && selfIsCandidate ? currentUser!.id : ''));
   const [notes, setNotes] = useState(base?.notes || '');
+  // Oferta: validade (a data da festa fica pré-reservada até ela) e turno da festa
+  const [validUntil, setValidUntil] = useState((proposal?.validUntil || '').split('T')[0] || plusDays(7));
+  const [eventShift, setEventShift] = useState<EventShift>(source?.eventShift || 'noite');
+  const [dateTaken, setDateTaken] = useState(false);
+  useEffect(() => {
+    if (!proposalMode || !venueId || !eventDate || !masterId) { setDateTaken(false); return; }
+    let alive = true;
+    void (async () => {
+      const shifts = eventShift === 'dia_inteiro' ? ['manha', 'tarde', 'noite', 'dia_inteiro'] : [eventShift, 'dia_inteiro'];
+      let q = supabase.from('event_schedules').select('id').eq('master_id', masterId).eq('venue_id', venueId).eq('event_date', eventDate)
+        .in('status', ['pre_reserva', 'confirmado', 'em_andamento']).in('shift', shifts).limit(1);
+      if (proposal?.id) q = q.or(`proposal_id.is.null,proposal_id.neq.${proposal.id}`);
+      const { data } = await q;
+      if (alive) setDateTaken(Boolean(data?.length));
+    })();
+    return () => { alive = false; };
+  }, [proposalMode, venueId, eventDate, eventShift, masterId, proposal?.id]);
   // Lembrete de retomada da proposta (vira tarefa de follow-up do responsavel)
   const [reminderDays, setReminderDays] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -131,6 +158,8 @@ export const ContractFormModal: React.FC<Props> = ({ mode, contract, masterId, o
     if (!proposalMode && !honoreeName.trim()) e.honoreeName = 'Informe o nome.';
     if (!eventType) e.eventType = 'Escolha o tipo de evento.';
     if (!(parseCurrencyInput(total) > 0)) e.total = 'Informe o valor da venda.';
+    if (proposalMode && !eventDate) e.eventDate = 'A proposta precisa da data da festa.';
+    if (proposalMode && (!validUntil || validUntil < today())) e.validUntil = 'Informe até quando vale a oferta.';
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -162,12 +191,13 @@ export const ContractFormModal: React.FC<Props> = ({ mode, contract, masterId, o
           title, eventType, eventDate: eventDate || null, guestCount: Number(guestCount) || null, packageName: packageName.trim() || null,
           totalAmount, clientSnapshot, notes: notes.trim() || null,
           closerId: closerId || null, closerName: nameOf(closerId), sdrId: sdrId || null, sdrName: nameOf(sdrId),
+          validUntil, eventShift,
         };
         const saved = editingProposal && proposal
           ? await proposalService.update(proposal.id, masterId, { ...common, venueId, ...(fileUrl ? { fileUrl } : {}) })
           : await proposalService.create({
             ...common, masterId, venueId, fileUrl, leadId: leadRef?.leadId, contactId: leadRef?.contactId, source: leadRef?.leadId ? 'lead' : 'manual',
-            createdByName: currentUser?.name, createdById: currentUser?.id,
+            createdByName: currentUser?.name, createdById: currentUser?.id, replacesProposalId: renewFrom?.id || null,
           });
         if (!editingProposal && Number(reminderDays) > 0) {
           const due = new Date(); due.setDate(due.getDate() + Number(reminderDays));
@@ -302,16 +332,43 @@ export const ContractFormModal: React.FC<Props> = ({ mode, contract, masterId, o
               </Field>
             </div>
             <div style={grid3}>
-              <Field label="Data da festa">
+              <Field label="Data da festa" required={proposalMode} error={errors.eventDate}>
                 <DateField value={eventDate} onChange={e => setEventDate(e.target.value)} className="adm-input" style={inputStyle} />
               </Field>
-              <Field label="Horário">
-                <input type="time" value={eventTime} onChange={e => setEventTime(e.target.value)} style={{ ...inputStyle, colorScheme: 'light' }} />
-              </Field>
+              {proposalMode ? (
+                <Field label="Turno da festa">
+                  <Select value={eventShift} onChange={e => setEventShift(e.target.value as EventShift)} style={inputStyle}>
+                    {SHIFTS.map(sh => <option key={sh.value} value={sh.value}>{sh.label}</option>)}
+                  </Select>
+                </Field>
+              ) : (
+                <Field label="Horário">
+                  <input type="time" value={eventTime} onChange={e => setEventTime(e.target.value)} style={{ ...inputStyle, colorScheme: 'light' }} />
+                </Field>
+              )}
               <Field label="Convidados">
                 <input type="number" min={0} value={guestCount} onChange={e => setGuestCount(e.target.value)} placeholder="0" style={inputStyle} />
               </Field>
             </div>
+            {proposalMode && (
+              <div style={grid2}>
+                <Field label="Oferta válida até" required error={errors.validUntil}>
+                  <DateField value={validUntil} onChange={e => setValidUntil(e.target.value)} className="adm-input" style={inputStyle} />
+                  <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+                    {[7, 14, 21, 30].map(n => (
+                      <button key={n} type="button" onClick={() => setValidUntil(plusDays(n))}
+                        style={{ padding: '3px 9px', borderRadius: 999, border: '1px solid var(--adm-border)', background: validUntil === plusDays(n) ? 'var(--adm-accent-bg, #E0F2FE)' : 'transparent', color: 'var(--adm-text-title)', fontSize: '0.68rem', fontWeight: 700, cursor: 'pointer' }}>
+                        {n === 7 ? '1 semana' : n === 14 ? '2 semanas' : n === 21 ? '3 semanas' : '30 dias'}
+                      </button>
+                    ))}
+                  </div>
+                </Field>
+                <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)', lineHeight: 1.45, alignSelf: 'center' }}>
+                  A data da festa fica pré-reservada no calendário até o fim da oferta. Vencida a oferta, a pré-reserva é apagada e você escolhe: estender, gerar nova proposta ou cancelar.
+                  {dateTaken && <div style={{ marginTop: 6, color: '#D97706', fontWeight: 700 }}>Atenção: esta data já tem festa ou pré-reserva neste turno.</div>}
+                </div>
+              </div>
+            )}
             <div style={grid2}>
               <Field label="Pacote">
                 <input value={packageName} onChange={e => setPackageName(e.target.value)} placeholder="Ex.: Pacote Completo" style={inputStyle} />

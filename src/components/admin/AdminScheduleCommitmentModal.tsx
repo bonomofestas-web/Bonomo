@@ -89,13 +89,17 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
   const targetVenue = venues.find(v => v.id === targetVenueId);
   const venueConfig = venueAgendaConfigs.find(c => c.venueId === targetVenueId);
 
+  // Sem lead escolhido ainda, a unidade é desconhecida: não trava nenhum tipo (antes usava a 1a unidade da lista e
+  // desligava a degustação, trocando o tipo para visita antes de a pessoa escolher o lead)
   const isVisitConfigured = useMemo(() => {
+    if (!currentLead) return true;
     return agendaAvailabilityService.isCommitmentTypeConfigured(venueConfig, 'visit');
-  }, [venueConfig]);
+  }, [venueConfig, currentLead]);
 
   const isTastingConfigured = useMemo(() => {
+    if (!currentLead) return true;
     return agendaAvailabilityService.isCommitmentTypeConfigured(venueConfig, 'tasting');
-  }, [venueConfig]);
+  }, [venueConfig, currentLead]);
 
   const isCurrentTypeConfigured = type === 'visit' ? isVisitConfigured : isTastingConfigured;
 
@@ -338,6 +342,15 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
     return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   }, []);
 
+  // REGRA MÁXIMA (degustação): no dia, qualquer horário pode ser marcado até 1 h antes de começar.
+  // Visita segue a regra de sempre (qualquer horário que ainda não passou).
+  const bookingCutoffStr = useMemo(() => {
+    if (type !== 'tasting') return currentTimeStr;
+    const d = new Date(Date.now() + 60 * 60 * 1000);
+    if (d.getDate() !== new Date().getDate()) return '23:59';
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }, [type, currentTimeStr]);
+
   // Filtragem de Leads para Autocomplete
   const filteredLeadOptions = useMemo(() => {
     let pool = leads;
@@ -405,7 +418,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
         );
         // Audio 2: No dia de hoje, desconsidera horários que já passaram em relação à hora atual local
         const validSlots = dateStr === todayStr
-          ? avail.slots.filter(s => s.isAvailable && s.time > currentTimeStr)
+          ? avail.slots.filter(s => s.isAvailable && s.time >= bookingCutoffStr && s.time > currentTimeStr)
           : avail.slots.filter(s => s.isAvailable);
 
         isAvailable = avail.isDayAvailable && validSlots.length > 0;
@@ -429,7 +442,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
       firstDayIndex,
       days,
     };
-  }, [calendarMonth, todayStr, currentTimeStr, type, targetVenueId, appointments, venueConfig, venueEvents]);
+  }, [calendarMonth, todayStr, currentTimeStr, bookingCutoffStr, type, targetVenueId, appointments, venueConfig, venueEvents]);
 
   // Slots do dia selecionado
   const selectedDayAvailability = useMemo(() => {
@@ -444,7 +457,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
     );
     // Audio 2: Bloquear e ocultar horários no próprio dia de hoje que já passaram em relação à hora atual local
     if (selectedDate === todayStr) {
-      const activeSlots = avail.slots.filter(s => s.time > currentTimeStr);
+      const activeSlots = avail.slots.filter(s => s.time >= bookingCutoffStr && s.time > currentTimeStr);
       return {
         ...avail,
         slots: activeSlots,
@@ -452,7 +465,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
       };
     }
     return avail;
-  }, [selectedDate, todayStr, currentTimeStr, type, targetVenueId, appointments, venueConfig, venueEvents]);
+  }, [selectedDate, todayStr, currentTimeStr, bookingCutoffStr, type, targetVenueId, appointments, venueConfig, venueEvents]);
 
   // Limite máximo de PAX respeitando a regra configurada na agenda para o horário escolhido
   const selectedSlotPaxLimit = useMemo(() => {
@@ -507,6 +520,10 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
     }
     if (selectedDate === todayStr && selectedTime <= currentTimeStr) {
       setErrorMessage(`O horário das ${selectedTime} já passou. Escolha um horário após as ${currentTimeStr}.`);
+      return;
+    }
+    if (type === 'tasting' && selectedDate === todayStr && selectedTime < bookingCutoffStr) {
+      setErrorMessage(`Degustação no dia precisa ser marcada com 1 hora de antecedência. Escolha um horário a partir das ${bookingCutoffStr}.`);
       return;
     }
     const scheduledDateTime = new Date(`${selectedDate}T${selectedTime}:00`);
@@ -1433,7 +1450,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
                         <input
                           type="time"
                           value={selectedTime}
-                          min={selectedDate === todayStr ? currentTimeStr : undefined}
+                          min={selectedDate === todayStr ? bookingCutoffStr : undefined}
                           onChange={e => setSelectedTime(e.target.value)}
                           placeholder="HH:mm"
                           style={{
@@ -1516,7 +1533,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
                     <input
                       type="time"
                       value={selectedTime}
-                      min={selectedDate === todayStr ? currentTimeStr : undefined}
+                      min={selectedDate === todayStr ? bookingCutoffStr : undefined}
                       onChange={e => setSelectedTime(e.target.value)}
                       style={{
                         padding: '4px 8px',

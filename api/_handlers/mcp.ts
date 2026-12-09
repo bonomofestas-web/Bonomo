@@ -1,9 +1,9 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import mcpAdmin from './mcp-admin.js';
 import { tick } from './agent-queue.js';
-import { bookAppointment, getAvailableSlots } from './agent-agenda.js';
+import { bookAppointment, getAvailableSlots, getEventDates } from './agent-agenda.js';
 import {
-  AgentError, audit, resolveAgentByKey, type AgentCtx,
+  AgentError, agentRulesOf, audit, resolveAgentByKey, type AgentCtx,
   listLeads, countLeads, getLead, getConversation, updateLead, moveLeadStage, addNote, closeConversation, getProfilePhoto, listNumbers, listTeam, createTask, updateTask, reassignTask, deleteTask, getContract, sendWhatsAppText, sendWhatsAppMedia, getMediaUploadLink, endTurn, handoffToHuman, takeOver, addLeadContact,
   getCampaignContext, previewAudience, saveCampaignDraft, replyChat, createCampaign, listCampaigns, registerOptOut, listCollaborators, notifyCollaborator, getKnowledge, saveKnowledge, forgetKnowledge,
 } from './mcp-scope.js';
@@ -41,6 +41,8 @@ const TOOLS: ToolDef[] = [
       funnels: ctx.funnels.map(f => ({ id: f.id, name: f.name, stages: f.stages.map(s => ({ id: s.id, name: s.name, ...(s.isLoss || s.id === 'lost' ? { is_loss: true, requires: 'loss_reason' } : {}) })) })),
       scopes: ctx.scopes,
       instructions: ctx.config.instructions || '',
+      // regras do agente por funil: prazo de Standby (quem assume é o F5) e para quem pode pedir ajuda
+      agent_rules: await agentRulesOf(ctx),
       memory: (await getKnowledge(ctx)).map((k: any) => ({ id: k.id, title: k.title })),
       memory_tip: 'O que a empresa ensinou está na sua memória: antes de responder clientes ou a Diretoria sobre algo da lista, leia com get_knowledge.',
       tips: 'Se você recebe avisos por webhook e perdeu algum (serviço fora do ar), recupere chamando list_leads com unread_only=true. Antes de responder, leia a conversa com get_conversation.',
@@ -49,6 +51,8 @@ const TOOLS: ToolDef[] = [
         'Leads com atendimento "humano" ou "outro_agente" não são seus: não aja neles.',
         'Para marcar visita ou degustação: get_available_slots (horários livres) e depois book_appointment. Se a resposta disser que não é possível (unidade sem agenda configurada), não prometa data: use handoff_to_human com kind "agendamento". Remarcar ou cancelar também é com a equipe (handoff_to_human).',
         'Debutante, pais, responsáveis e decisores entram na ficha com add_lead_contact (o "+" da ficha).',
+        'Data da festa: consulte get_event_dates (livre, ocupado, pré-reservado) e negocie outra data se o dia pedido estiver ocupado, com as condições das suas instruções.',
+        'Em Standby (atendimento "equipe_voce_em_espera") não responda o cliente. Em funil com prazo de Standby, o F5 passa o lead para você e avisa com "lead.auto_assumed".',
         'Mídias do cliente (foto, áudio, voz, vídeo, documento) chegam com o link em media.url; áudios podem vir com media.transcription. Para mandar mídia use send_whatsapp_media com um link https público; pode mandar o arquivo em url ou base64 que o F5 guarda, anexa na conversa e dispara.',
         'Se não conseguir conduzir (falta contexto, análise, pedido fora do seu alcance), use handoff_to_human. NUNCA diga ao cliente que vai transferir ou chamar outra pessoa.',
       ],
@@ -142,6 +146,16 @@ const TOOLS: ToolDef[] = [
       pax: { type: 'integer', minimum: 1, description: 'quantas pessoas vêm (padrão 2)' }, notes: { type: 'string' },
     }, ['lead', 'type', 'date', 'time']),
     run: (ctx, a) => bookAppointment(ctx, a.lead, { type: a.type, date: a.date, time: a.time, pax: a.pax, notes: a.notes }),
+  },
+  {
+    name: 'get_event_dates',
+    description: 'Agenda de FESTAS da unidade do lead (não é visita): por dia e turno, livre / ocupado / pré-reservado, sem dados de outros clientes. Use para negociar a data: se o dia pedido estiver ocupado, ofereça as alternativas (mesma semana, fins de semana, dias de semana). Condições como desconto em dia de semana vêm das suas instruções. date: data que o cliente quer (padrão: data da festa do lead).',
+    scope: 'leads:read',
+    inputSchema: obj({
+      lead: leadRef, date: { type: 'string', description: 'AAAA-MM-DD' }, shift: { type: 'string', enum: ['manha', 'tarde', 'noite', 'dia_inteiro'] },
+      from: { type: 'string', description: 'AAAA-MM-DD' }, days: { type: 'integer', minimum: 7, maximum: 120 },
+    }, ['lead']),
+    run: (ctx, a) => getEventDates(ctx, a.lead, { date: a.date, shift: a.shift, from: a.from, days: a.days }),
   },
   {
     name: 'move_lead_stage',
@@ -301,17 +315,17 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'take_over',
-    description: 'Você está EM ESPERA neste lead (atendimento "equipe_voce_em_espera"): a equipe atende e você acompanha. Use take_over para assumir quando a equipe falhar: cliente sem resposta por muito tempo, pergunta ignorada ou conversa largada. Depois de assumir, responda normalmente. Se alguém da equipe responder de novo, você volta a ficar em espera. reason: o que aconteceu (ex.: "cliente sem resposta há 6 minutos").',
+    description: 'Você está em STANDBY neste lead (atendimento "equipe_voce_em_espera"): a equipe atende e você acompanha. Se o funil tem prazo de Standby, quem decide é o F5: passado o prazo sem resposta da equipe, ele passa o lead a você e manda o evento "lead.auto_assumed" (take_over é recusado). Sem prazo no funil, use take_over quando a equipe falhar: cliente sem resposta por muito tempo, pergunta ignorada ou conversa largada. Depois de assumir, responda normalmente. reason: o que aconteceu (ex.: "cliente sem resposta há 6 minutos").',
     scope: 'whatsapp:send',
     inputSchema: obj({ lead: leadRef, reason: { type: 'string' } }, ['lead', 'reason']),
     run: (ctx, a) => takeOver(ctx, a.lead, a.reason),
   },
   {
     name: 'handoff_to_human',
-    description: 'Passa o cliente para a equipe: cria uma tarefa para o responsável e você para de agir neste lead. Use quando não conseguir conduzir. NUNCA diga ao cliente que vai transferir ou chamar alguém. kind: agendamento, analise ou atendimento. summary: o que a equipe precisa fazer e o contexto.',
+    description: 'Passa o cliente para a equipe: cria uma tarefa para o responsável e você para de agir neste lead. Use quando não conseguir conduzir. NUNCA diga ao cliente que vai transferir ou chamar alguém. kind: agendamento, analise ou atendimento. summary: o que a equipe precisa fazer e o contexto. target (opcional, só os liberados no funil, ver whoami.handoff): lead_sdr (SDR do lead), agent_sdr (SDR responsável por você) ou person (pessoa definida no funil); sem target vale o padrão do funil.',
     scope: 'tasks:write',
-    inputSchema: obj({ lead: leadRef, kind: { type: 'string', enum: ['agendamento', 'analise', 'atendimento'] }, summary: { type: 'string' }, due_date: { type: 'string', description: 'AAAA-MM-DD' } }, ['lead', 'summary']),
-    run: (ctx, a) => handoffToHuman(ctx, a.lead, { kind: a.kind, summary: a.summary, dueDate: a.due_date }),
+    inputSchema: obj({ lead: leadRef, kind: { type: 'string', enum: ['agendamento', 'analise', 'atendimento'] }, summary: { type: 'string' }, due_date: { type: 'string', description: 'AAAA-MM-DD' }, target: { type: 'string', enum: ['lead_sdr', 'agent_sdr', 'person'] } }, ['lead', 'summary']),
+    run: (ctx, a) => handoffToHuman(ctx, a.lead, { kind: a.kind, summary: a.summary, dueDate: a.due_date, target: a.target }),
   },
   {
     name: 'list_numbers',

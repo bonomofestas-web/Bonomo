@@ -4,7 +4,7 @@ import { randomBytes, randomUUID } from 'crypto';
 import { ALL_SCOPES, hashKey, isUuid } from './mcp-scope.js';
 import { encryptSecret, decryptSecret } from './agent-crypto.js';
 import { validateWebhookUrl, generateWebhookSecret, sendPing, clearWebhookCache } from './agent-webhook.js';
-import { notifyReactivated, releaseAgentLeads } from './agent-queue.js';
+import { activateLead, releaseAgentLeads } from './agent-queue.js';
 import { campaignOp } from './followup-admin.js';
 
 /**
@@ -155,12 +155,16 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
   if (req.method !== 'POST') return send(res, 405, { error: 'Use POST.' });
   if (!SUPABASE_URL || !SERVICE_KEY) return send(res, 500, { error: 'Servidor sem configuração do banco.' });
   const b: any = (typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body) || {};
-  // Lead devolvido ao agente: qualquer pessoa da equipe pode reativar, então o aviso não exige cargo de gestão
+  // Lead ativado para o agente: quem pode interferir no agente do funil (regra do funil) põe o lead na fila dele
   if (String(b.op || '') === 'agent_reactivated') {
     const member = await resolveMember(req);
     if (!member) return send(res, 403, { error: 'Sessão inválida.' });
     if (!isUuid(String(b.lead_id || ''))) return send(res, 400, { error: 'lead_id inválido.' });
-    const out = await notifyReactivated({ masterId: member.masterId, leadId: String(b.lead_id), by: { id: member.id, name: member.name } });
+    const { data: lead } = await db().from('leads').select('funnel_id').eq('id', String(b.lead_id)).eq('master_id', member.masterId).maybeSingle();
+    if (!lead) return send(res, 404, { error: 'Lead não encontrado.' });
+    const { data: can } = await db().rpc('f5_agent_can_intervene', { p_collab: member.id, p_funnel: lead.funnel_id });
+    if (!can) return send(res, 403, { error: 'Você não pode interferir no agente deste funil.' });
+    const out = await activateLead({ masterId: member.masterId, leadId: String(b.lead_id), by: { id: member.id, name: member.name } });
     return send(res, 200, out);
   }
   const caller = await resolveCaller(req);

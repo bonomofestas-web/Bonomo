@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createHash, randomUUID } from 'crypto';
 import { waitUntil } from '@vercel/functions';
-import { assignLead, finishTurn, handoffLead, pump, type HandoffKind } from './agent-queue.js';
+import { assignLead, finishTurn, funnelRules, handoffLead, pump, HANDOFF_TARGETS, type HandoffKind } from './agent-queue.js';
 import { cleanMessageText, mediaOf } from './agent-media.js';
 import { activeFollowup, audience, campaignContext, CampaignError, followupSent, loadCampaign, saveDraft, SKIP_LABELS } from './followup-engine.js';
 import { DEFAULT_CONFIG, mergeConfig, missingToStart } from './followup-rules.js';
@@ -316,8 +316,30 @@ export async function getLead(ctx: AgentCtx, leadRef: string) {
   return out;
 }
 
+/** Etapa "Escrevendo": o agente começou a trabalhar o lead que o F5 acionou. */
+async function markWriting(ctx: AgentCtx, leadId: string) {
+  await db().from('agent_lead_state').update({ state: 'replying', updated_at: new Date().toISOString() })
+    .eq('lead_id', leadId).eq('agent_id', ctx.agentId).eq('master_id', ctx.masterId).eq('owner', 'bot').eq('state', 'acionado');
+}
+
+/** Regras do agente em cada funil dele (para o whoami): prazo de Standby e para quem pode pedir ajuda. */
+export async function agentRulesOf(ctx: AgentCtx) {
+  const out: Record<string, { standby_minutes: number | null; new_lead_minutes: number | null; handoff_targets: string[]; handoff_default: string | null }> = {};
+  for (const f of ctx.funnels) {
+    const r = await funnelRules(ctx.masterId, f.id);
+    out[f.id] = {
+      standby_minutes: typeof r.standby_minutes === 'number' ? r.standby_minutes : null,
+      new_lead_minutes: typeof r.new_lead_minutes === 'number' ? r.new_lead_minutes : null,
+      handoff_targets: (r.handoff_targets || []).filter(t => HANDOFF_TARGETS.includes(t)),
+      handoff_default: r.handoff_default || null,
+    };
+  }
+  return out;
+}
+
 export async function getConversation(ctx: AgentCtx, leadRef: string, p: { limit?: number; before?: string }) {
   const lead = await loadLead(ctx, leadRef, 'id, name');
+  await markWriting(ctx, lead.id);
   const limit = Math.min(Math.max(Number(p.limit) || 30, 1), 100);
   let q = db()
     .from('lead_activities')
@@ -882,6 +904,7 @@ async function simulateSend(ctx: AgentCtx, leadId: string, targetId: string, tex
 
 /** Chama a UAZAPI (marca o envio do bot ANTES: o eco do webhook não pode parecer um humano no celular). */
 async function postUazapi(ctx: AgentCtx, leadId: string, source: any, path: string, body: Record<string, unknown>) {
+  await markWriting(ctx, leadId);
   await db().from('agent_lead_state').update({ last_bot_send_at: new Date().toISOString() }).eq('lead_id', leadId).eq('agent_id', ctx.agentId);
   const res = await fetch(`${UAZAPI_URL}${path}`, {
     method: 'POST',
@@ -1056,6 +1079,10 @@ export async function takeOver(ctx: AgentCtx, leadRef: string, reason?: string) 
   if (st?.owner === 'bot' && st.agent_id === ctx.agentId) return { lead_id: lead.id, taken_over: true, already: true };
   if (!st || st.agent_id !== ctx.agentId) throw new AgentError('Você não está vinculado a este lead.');
   if (st.state !== 'standby') throw new AgentError('A equipe tirou você deste lead. Só volta quando reativarem.');
+  const rules = await funnelRules(ctx.masterId, lead.funnel_id);
+  if (typeof rules.standby_minutes === 'number') {
+    throw new AgentError(`Neste funil quem decide é o F5: se a equipe deixar o cliente sem resposta por ${rules.standby_minutes} min, o lead passa para você e chega o evento "lead.auto_assumed". Até lá, não aja.`);
+  }
   const { data, error } = await db().rpc('f5_agent_take_over', { p_lead: lead.id, p_agent: ctx.agentId, p_reason: 'assumiu_espera' });
   const row = Array.isArray(data) ? data[0] : data;
   if (error || !row?.lead_id) throw new AgentError('Não foi possível assumir agora. Tente de novo.');
@@ -1064,11 +1091,15 @@ export async function takeOver(ctx: AgentCtx, leadRef: string, reason?: string) 
 }
 
 /** Passa para a equipe: cria tarefa e para de agir no lead. O cliente não é avisado. */
-export async function handoffToHuman(ctx: AgentCtx, leadRef: string, p: { kind?: string; summary?: string; dueDate?: string }) {
+export async function handoffToHuman(ctx: AgentCtx, leadRef: string, p: { kind?: string; summary?: string; dueDate?: string; target?: string }) {
   const lead = await loadLead(ctx, leadRef);
   await assertOwnership(ctx, lead.id);
   if (!String(p.summary || '').trim()) throw new AgentError('Informe um resumo do que a equipe precisa fazer.');
-  const r = await handoffLead({ masterId: ctx.masterId, agentId: ctx.agentId, leadId: lead.id, reason: 'agente_pediu', kind: p.kind as HandoffKind, summary: p.summary, dueDate: p.dueDate });
+  if (p.target) {
+    const allowed = (await funnelRules(ctx.masterId, lead.funnel_id)).handoff_targets || [];
+    if (!allowed.includes(p.target as any)) throw new AgentError(`Destino "${p.target}" não liberado neste funil. Liberados: ${allowed.join(', ') || 'nenhum (use sem target)'}.`);
+  }
+  const r = await handoffLead({ masterId: ctx.masterId, agentId: ctx.agentId, leadId: lead.id, reason: 'agente_pediu', kind: p.kind as HandoffKind, summary: p.summary, dueDate: p.dueDate, target: p.target });
   waitUntil(pump(ctx.masterId, ctx.agentId).catch(e => console.error('[mcp] pump', e)));
   return { lead_id: lead.id, task_id: r.task_id, handed_off: true };
 }

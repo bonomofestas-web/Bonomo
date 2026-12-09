@@ -12,16 +12,18 @@ export interface AgentLeadState {
   lead_id: string;
   agent_id: string;
   owner: 'bot' | 'human';
-  state: 'queued' | 'replying' | 'waiting' | 'needs_human' | 'human' | 'standby';
+  state: 'queued' | 'acionado' | 'replying' | 'waiting' | 'needs_human' | 'human' | 'standby';
   reason: string | null;
   task_id: string | null;
   queued_at: string | null;
   taken_by: string | null;
+  /** Standby com prazo do funil: quando o F5 passa o lead ao agente se a equipe não responder */
+  takeover_due_at?: string | null;
 }
 export interface AgentInfo { id: string; name: string; funnelIds: string[]; active: boolean; avatarUrl: string; masterId: string }
 export interface AgentSnapshot { states: Map<string, AgentLeadState>; agents: AgentInfo[] }
 
-const COLS = 'lead_id, agent_id, owner, state, reason, task_id, queued_at, taken_by';
+const COLS = 'lead_id, agent_id, owner, state, reason, task_id, queued_at, taken_by, takeover_due_at';
 let snapshot: AgentSnapshot = { states: new Map(), agents: [] };
 const listeners = new Set<() => void>();
 let started = false;
@@ -107,7 +109,7 @@ async function rpc(fn: 'f5_agent_take' | 'f5_agent_stop' | 'f5_agent_release' | 
   if (fn === 'f5_agent_release' && row?.lead_id && row.owner === 'bot') void announceReactivation(row.lead_id);
 }
 
-/** Devolveu ao agente: o servidor avisa a ferramenta do agente (webhook "lead.reactivated"). Falha aqui não desfaz a reativação. */
+/** Ativou o agente: o servidor (F5) coloca o lead na fila dele e envia o webhook "lead.reactivated" na vez dele. Falha aqui não desfaz a ativação. */
 async function announceReactivation(leadId: string) {
   try {
     const { data } = await supabase.auth.getSession();
@@ -120,10 +122,10 @@ async function announceReactivation(leadId: string) {
     });
   } catch { /* o agente ainda recebe a próxima mensagem do cliente normalmente */ }
 }
-/** Assumir: a pessoa conduz e o agente fica em espera (acompanha e assume se a equipe não recuperar o cliente). */
+/** Assumir: a pessoa conduz e o agente fica em Standby (acompanha e assume se a equipe não responder no prazo do funil). */
 export const assumeAgent = (leadId: string) => rpc('f5_agent_take', { p_lead: leadId });
 /** Desativar: tira o agente do lead de vez. */
 export const stopAgent = (leadId: string) => rpc('f5_agent_stop', { p_lead: leadId });
-/** Em espera (Master/Gerência): o agente fica vinculado e acompanha, sem webhook nem fila. */
+/** Standby (Master/Gerência): o agente fica vinculado e acompanha, sem webhook nem fila. */
 export const standbyAgent = (leadId: string, agentId?: string) => rpc('f5_agent_standby', { p_lead: leadId, p_agent: agentId || null });
 export const reactivateAgent = (leadId: string, agentId?: string) => rpc('f5_agent_release', { p_lead: leadId, p_agent: agentId || null });
