@@ -10,6 +10,13 @@ export interface FioreTask {
   id: string; contact_id: string; title: string; instructions: string; run_time: string; weekdays: number[]; once: boolean;
   active: boolean; created_via: 'tela' | 'fiore'; next_run_at: string | null; last_run_at: string | null; last_error: string | null;
 }
+export interface FioreAlertFilters { units?: string[]; sources?: string[]; sdr?: string; closer?: string; kinds?: string[]; statuses?: string[]; stage?: string; metric?: string; thresholds?: number[] }
+export interface FioreAlert {
+  id: string; contact_id: string; event_type: string; name: string; filters: FioreAlertFilters; mode: 'instant' | 'digest'; digest_at: string | null; active: boolean;
+  created_via: string; last_sent_at: string | null; sent_count: number; last_error: string | null; created_at: string;
+}
+export interface FioreAlertType { type: string; label: string; description: string; filters: string[]; example: string }
+export interface FioreAlertRequest { id: string; request: string; created_at: string }
 export interface FioreInstance { id: string; name: string; phone: string | null; status: string; created_at: string }
 export interface FioreRecord { id: string; summary: string; ended_at: string; duration_minutes: number | null }
 export interface FioreSettings {
@@ -50,6 +57,12 @@ export const fioreService = {
   addTask: (t: { contact_id: string; title: string; instructions: string; time: string; weekdays: number[]; once: boolean }) => call<{ ok: true }>('task_add', t),
   setTaskActive: (id: string, active: boolean) => call<{ ok: true }>('task_update', { id, active }),
   removeTask: (id: string) => call<{ ok: true }>('task_remove', { id }),
+  alertTypes: () => call<{ types: FioreAlertType[] }>('alert_types'),
+  listAlerts: () => call<{ alerts: FioreAlert[] }>('alerts_list'),
+  addAlert: (a: { contact_id: string; event_type: string; filters: FioreAlertFilters; mode: 'instant' | 'digest'; digest_at?: string }) => call<{ ok: true }>('alert_add', a),
+  setAlertActive: (id: string, active: boolean) => call<{ ok: true }>('alert_update', { id, active }),
+  removeAlert: (id: string) => call<{ ok: true }>('alert_remove', { id }),
+  alertRequests: () => call<{ requests: FioreAlertRequest[] }>('platform_alert_requests'),
   accessMe: () => call<{ master: boolean; allowed: boolean }>('access_me'),
   platformGet: () => call<FioreSettings>('platform_get'),
   platformSet: (patch: { enabled?: boolean; webhook_url?: string; unknown_reply?: string; queue_notice?: string; max_concurrent?: number; regenerate_secret?: boolean }) =>

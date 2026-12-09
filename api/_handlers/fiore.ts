@@ -6,7 +6,9 @@ import { MediaError, mediaUploadLink, storeAgentMedia } from './agent-files.js';
 import { putMedia, removeMedia, storageConfigured } from './storage.js';
 import { decryptSecret, encryptSecret } from './agent-crypto.js';
 import { mediaPublicBase } from './storage.js';
+import { ALERT_TYPES, AlertError, addAlert, alertCatalog, cleanupAlerts, processDigests, processFioreEvents, processGoalAlerts, type AlertDeps } from './fiore-alerts.js';
 import { DataError, describeData, findPerson, queryData, readRows } from './fiore-data.js';
+import { pump as pumpAgent } from './agent-queue.js';
 import { attempt, generateWebhookSecret, loadHooks, validateWebhookUrl, type HookRow } from './agent-webhook.js';
 
 /**
@@ -172,6 +174,38 @@ async function expireStale() {
 }
 
 /** Entrega a vez aos próximos da fila enquanto houver vaga (max_concurrent conversas ao mesmo tempo). */
+/** Campos comuns de todo evento entregue ao agente (sessão, contas, conta escolhida e o item da fila). */
+function buildBase(phone: string, accounts: Account[], chosen: Account | null, itemId: string) {
+  return {
+    session_token: issueSessionToken(phone),
+    mcp_url: FIORE_MCP_URL,
+    contact: { name: (chosen || accounts[0]).name, phone },
+    accounts: accounts.map(a => ({ contact_id: a.contact_id, account_name: a.account_name })),
+    selected: chosen ? { contact_id: chosen.contact_id, account_name: chosen.account_name } : null,
+    queue_item_id: itemId,
+  };
+}
+
+/**
+ * A pessoa mandou outra mensagem enquanto o Fiore já conversa com ela: vai direto ao agente como continuação da mesma
+ * conversa (follow_up), sem entrar na fila e sem aviso de "estou atendendo outra pessoa". Devolve false se não houver
+ * conversa ativa ou a entrega falhar (aí a mensagem segue o caminho normal da fila).
+ */
+async function deliverFollowUp(phone: string, message: Record<string, unknown>): Promise<boolean> {
+  const { data: act } = await db().from('fiore_queue').select('id').eq('phone', phone).eq('status', 'active').order('started_at', { ascending: false }).limit(1).maybeSingle();
+  if (!act) return false;
+  const st = await settings();
+  if (!st?.enabled || !st.webhook_url || !st.webhook_secret_ciphertext) return false;
+  const accounts = await accountsOf(phone);
+  if (!accounts.length) return false;
+  const chosen = await selectedAccount(phone);
+  const res = await attempt(hookOf(st, chosen?.master_id || ''), 'fiore.message.received', { ...buildBase(phone, accounts, chosen, act.id), follow_up: true, messages: [message] });
+  if (!res.ok) return false;
+  // a conversa continua viva: renova o prazo de espera do agente
+  await db().from('fiore_queue').update({ started_at: new Date().toISOString() }).eq('id', act.id).eq('status', 'active');
+  return true;
+}
+
 export async function pumpFiore(depth = 0): Promise<void> {
   const st = await settings();
   if (!st?.enabled || !st.webhook_url || !st.webhook_secret_ciphertext || depth > 20) return;
@@ -195,14 +229,7 @@ export async function pumpFiore(depth = 0): Promise<void> {
   if (next.kind === 'task' || next.kind === 'welcome') chosen = accounts.find(a => a.contact_id === next.contact_id) || null;
   else chosen = await selectedAccount(next.phone);
   if (chosen) await storeSelection(next.phone, chosen);
-  const base = {
-    session_token: issueSessionToken(next.phone),
-    mcp_url: FIORE_MCP_URL,
-    contact: { name: (chosen || accounts[0]).name, phone: next.phone },
-    accounts: accounts.map(a => ({ contact_id: a.contact_id, account_name: a.account_name })),
-    selected: chosen ? { contact_id: chosen.contact_id, account_name: chosen.account_name } : null,
-    queue_item_id: next.id,
-  };
+  const base = buildBase(next.phone, accounts, chosen, next.id);
   let welcome: Record<string, unknown> | undefined;
   if (next.kind === 'welcome' && chosen) {
     const scope = await venueScopeOf(chosen.master_id, chosen.collaborator_id).catch(() => null);
@@ -239,8 +266,20 @@ export async function tickFiore(): Promise<{ tasks: number }> {
   const tasks = await runDueFioreTasks();
   await pumpFiore();
   await cleanupFioreMedia().catch(e => console.error('[fiore] limpeza', e?.message));
+  // avisos por evento: instantâneos todo minuto; resumos e metas a cada 5 min; limpeza a cada hora
+  const deps = alertDeps();
+  await processFioreEvents(deps).catch(e => console.error('[fiore] avisos', e?.message));
+  const minute = new Date().getUTCMinutes();
+  if (minute % 5 === 0) {
+    await processDigests(deps).catch(e => console.error('[fiore] resumos', e?.message));
+    await processGoalAlerts(deps).catch(e => console.error('[fiore] metas', e?.message));
+  }
+  if (minute === 7) await cleanupAlerts().catch(e => console.error('[fiore] limpeza avisos', e?.message));
   return { tasks };
 }
+
+/** Dependências do motor de avisos (evita import circular com fiore-alerts.ts). */
+const alertDeps = (): AlertDeps => ({ instanceFor: (phone) => instanceFor(phone), sendText: (inst, phone, text) => sendText(inst, phone, text), venueScopeOf });
 
 /* ───────────── Entrada: mensagem recebida em um número do Fiore ───────────── */
 
@@ -353,6 +392,8 @@ export async function handleFioreMessage(inst: { id: string; name: string; token
     media_url: media?.url || null, media_type: media ? media.kind : null,
     ...(media ? { media: { url: media.url, type: media.kind, mime: media.mime, file_name: media.name, size_bytes: media.size, transcription: media.transcription, available: !!media.url, ...(media.error ? { error: media.error } : {}) } } : {}),
   };
+  // já está conversando com o Fiore: a mensagem continua a mesma conversa (nunca vira "fila")
+  if (await deliverFollowUp(phone, message).catch(() => false)) return;
   // mensagens do mesmo número que ainda esperam se juntam no mesmo item
   const { data: waiting } = await db().from('fiore_queue').select('id, payload').eq('phone', phone).eq('kind', 'message').eq('status', 'queued').maybeSingle();
   let itemId: string | undefined;
@@ -373,7 +414,7 @@ export async function handleFioreMessage(inst: { id: string; name: string; token
   // avisa uma vez quem ficou esperando (posição na fila)
   const { data: me } = await db().from('fiore_queue').select('id, status, first_message_at, notified_at').eq('id', itemId).maybeSingle();
   if (me?.status === 'queued' && !me.notified_at) {
-    const { count: ahead } = await db().from('fiore_queue').select('id', { count: 'exact', head: true }).in('status', ['queued', 'active']).lt('first_message_at', me.first_message_at);
+    const { count: ahead } = await db().from('fiore_queue').select('id', { count: 'exact', head: true }).in('status', ['queued', 'active']).neq('phone', phone).lt('first_message_at', me.first_message_at);
     await db().from('fiore_queue').update({ notified_at: now }).eq('id', me.id);
     const text = (st.queue_notice || '').trim() + ((ahead || 0) > 1 ? ` Há ${ahead} pessoas na sua frente.` : '');
     if (text) await sendText(inst, phone, text).catch(e => console.error('[fiore] aviso de fila', e?.message));
@@ -514,6 +555,7 @@ async function listAgents(ctx: Ctx) {
       .gte('created_at', new Date(Date.now() - BUSY_WINDOW_MS).toISOString()).order('created_at', { ascending: false }).limit(200),
     db().from('fiore_sessions').select('agent_id, phone').eq('master_id', ctx.masterId).in('agent_id', ids).gt('agent_hold_until', new Date().toISOString()),
   ]);
+  const otherHold = (id: string) => (holds || []).find((x: any) => x.agent_id === id && x.phone !== ctx.phone);
   const leadIds = Array.from(new Set([...(active || []).map((x: any) => x.lead_id), ...(recent || []).map((x: any) => x.lead_id)].filter(Boolean)));
   const { data: leadRows } = leadIds.length ? await db().from('leads').select('id, name').eq('master_id', ctx.masterId).in('id', leadIds) : { data: [] as any[] };
   const leadName = (id: string) => (leadRows || []).find((l: any) => l.id === id)?.name || null;
@@ -523,12 +565,15 @@ async function listAgents(ctx: Ctx) {
       const rec = (recent || []).find((x: any) => x.collaborator_id === a.id);
       const hold = (holds || []).find((x: any) => x.agent_id === a.id);
       const withName = leadName(act?.lead_id || rec?.lead_id);
-      const busy = Boolean(act || rec || hold);
+      const mine = (holds || []).some((x: any) => x.agent_id === a.id && x.phone === ctx.phone);
+      const busy = Boolean(act || rec || hold) && !(mine && !act);
+      // Humano da equipe falando com ele (pelo Fiore) nunca é interrompido; atendimento de funil sim
+      const blocked = Boolean(otherHold(a.id));
       return {
-        agent_id: a.id, name: a.name, area: a.role, available: !busy,
+        agent_id: a.id, name: a.name, area: a.role, available: !busy, interruptible: busy && !blocked, blocked_by_team_member: blocked,
         status: busy
-          ? hold && !act && !rec ? 'Em conversa com outra pessoa pelo Fiore. Aguarde ele ficar disponível.'
-            : `Conversando com ${withName || 'um cliente'} ${/whatsapp/.test(rec?.tool || '') || act ? 'pelo WhatsApp' : 'por dentro do sistema'}. Aguarde ele finalizar.`
+          ? blocked ? 'Em conversa com outra pessoa da equipe pelo Fiore. Peça para a pessoa aguardar ele ficar disponível.'
+            : `Conversando com ${withName || 'um cliente'} ${/whatsapp/.test(rec?.tool || '') || act ? 'pelo WhatsApp' : 'por dentro do sistema'}. Pergunte se a pessoa quer que ele pare o atendimento para falar com ela (connect_agent com force=true).`
           : 'Disponível',
       };
     }),
@@ -542,20 +587,35 @@ async function connectAgent(ctx: Ctx, args: any) {
   const { agents } = await listAgents(ctx);
   const agent = agents.find((a: any) => a.agent_id === agentId);
   if (!agent) throw new FioreError('Agente não encontrado nesta conta.');
-  if (!agent.available) return { connected: false, reason: agent.status };
+  const force = args.force === true;
+  if (agent.blocked_by_team_member) return { connected: false, can_interrupt: false, reason: agent.status };
+  if (!agent.available && !force) return { connected: false, can_interrupt: true, reason: agent.status, ask: 'Pergunte à pessoa se quer que o agente pare o atendimento atual para falar com ela. Se sim, chame connect_agent de novo com force=true.' };
+  let interrupted = 0;
+  if (!agent.available && force) {
+    // Atendimento de funil sai da frente: volta para a fila e retoma quando a pessoa liberar o agente
+    const { data: act } = await db().from('agent_queue').select('id').eq('master_id', ctx.masterId).eq('agent_id', agentId).eq('status', 'active');
+    for (const it of act || []) {
+      const { error } = await db().from('agent_queue').update({ status: 'queued', started_at: null, available_at: new Date().toISOString() }).eq('id', it.id).eq('status', 'active');
+      if (error) await db().from('agent_queue').update({ status: 'canceled', finished_at: new Date().toISOString(), error: 'Interrompido pelo Fiore.' }).eq('id', it.id).eq('status', 'active');
+      interrupted++;
+    }
+  }
   const until = new Date(Date.now() + HOLD_MS).toISOString();
   await db().from('fiore_sessions').update({ agent_id: agentId, agent_hold_until: until }).eq('phone', ctx.phone).eq('master_id', ctx.masterId);
   const hook = (await loadHooks(ctx.masterId)).find(h => h.collaborator_id === agentId);
   if (hook?.enabled) {
     const { data: c } = await db().from('fiore_contacts').select('name').eq('id', ctx.contactId).maybeSingle();
-    await attempt(hook, 'fiore.connection_requested', { contact: { name: c?.name || null, phone: ctx.phone }, hold_until: until });
+    await attempt(hook, 'fiore.connection_requested', { contact: { name: c?.name || null, phone: ctx.phone }, hold_until: until, priority: 'max', interrupt: force && !agent.available, instruction: force && !agent.available ? 'Pare o atendimento atual (ele volta para a fila) e converse agora com esta pessoa. Prioridade máxima.' : undefined });
   }
-  return { connected: true, agent: agent.name, hold_until: until };
+  return { connected: true, agent: agent.name, hold_until: until, interrupted_attendances: interrupted };
 }
 
 async function endConnection(ctx: Ctx) {
+  const { data: ses } = await db().from('fiore_sessions').select('agent_id').eq('phone', ctx.phone).eq('master_id', ctx.masterId).maybeSingle();
   await db().from('fiore_sessions').update({ agent_id: null, agent_hold_until: null }).eq('phone', ctx.phone).eq('master_id', ctx.masterId);
-  return { ended: true };
+  // Autorizado: o agente retoma a fila de atendimentos
+  if (ses?.agent_id) { try { await pumpAgent(ctx.masterId, ses.agent_id); } catch { /* o tick retoma */ } }
+  return { ended: true, resumed: Boolean(ses?.agent_id) };
 }
 
 async function replyText(ctx: Ctx, args: any) {
@@ -721,6 +781,49 @@ async function listRecords(ctx: Ctx, args: any) {
   return { records: data || [] };
 }
 
+/** Avisos por evento (só da própria pessoa, nas unidades que ela enxerga). */
+const alertTool = (fn: (ctx: Ctx, args: any) => Promise<unknown>) => async (ctx: Ctx, args: any) => {
+  try { return await fn(ctx, args); } catch (e) { throw e instanceof AlertError ? new FioreError(e.message) : e; }
+};
+
+async function listAlertTypesTool() {
+  return { types: alertCatalog(), note: 'Só estes avisos existem. Se o pedido não couber em nenhum, diga que ainda não é possível e chame request_alert_type.' };
+}
+
+async function listAlertsTool(ctx: Ctx) {
+  const { data } = await db().from('fiore_alerts').select('id, event_type, name, filters, mode, digest_at, active, last_sent_at, sent_count, last_error').eq('master_id', ctx.masterId).eq('contact_id', ctx.contactId).order('created_at');
+  return { alerts: (data || []).map((a: any) => ({ ...a, label: ALERT_TYPES[a.event_type]?.label || a.event_type })) };
+}
+
+async function createAlertTool(ctx: Ctx, args: any) {
+  const out = await addAlert(ctx.masterId, ctx.venueIds, { contact_id: ctx.contactId, event_type: String(args.event_type || ''), name: args.name, filters: args.filters, mode: args.mode, digest_at: args.digest_at, created_via: 'fiore' });
+  return { created: true, ...out, note: 'Pronto: o aviso já está ativo e chega neste WhatsApp.' };
+}
+
+async function updateAlertTool(ctx: Ctx, args: any) {
+  if (!isUuid(args.alert_id)) throw new FioreError('alert_id inválido.');
+  const patch: Record<string, unknown> = {};
+  if ('active' in args) patch.active = !!args.active;
+  if (!Object.keys(patch).length) throw new FioreError('Informe active (true/false).');
+  const { data, error } = await db().from('fiore_alerts').update(patch).eq('id', args.alert_id).eq('master_id', ctx.masterId).eq('contact_id', ctx.contactId).select('id');
+  if (error || !data?.length) throw new FioreError('Aviso não encontrado.');
+  return { updated: true };
+}
+
+async function removeAlertTool(ctx: Ctx, args: any) {
+  if (!isUuid(args.alert_id)) throw new FioreError('alert_id inválido.');
+  const { data, error } = await db().from('fiore_alerts').delete().eq('id', args.alert_id).eq('master_id', ctx.masterId).eq('contact_id', ctx.contactId).select('id');
+  if (error || !data?.length) throw new FioreError('Aviso não encontrado.');
+  return { removed: true };
+}
+
+async function requestAlertTypeTool(ctx: Ctx, args: any) {
+  const request = String(args.request || '').trim().slice(0, 500);
+  if (request.length < 5) throw new FioreError('Descreva o aviso pedido.');
+  await db().from('fiore_alert_requests').insert({ master_id: ctx.masterId, contact_id: ctx.contactId, request });
+  return { recorded: true, note: 'Pedido registrado para a equipe do F5. Diga à pessoa que esse aviso ainda não existe.' };
+}
+
 /** Ferramentas de dados: erros de validação viram mensagem para o agente corrigir a consulta. */
 const dataTool = (fn: (c: { masterId: string; venueIds: string[] | null }, a: any) => unknown) => async (ctx: Ctx, args: any) => {
   try { return await fn({ masterId: ctx.masterId, venueIds: ctx.venueIds }, args); }
@@ -742,6 +845,12 @@ export const FIORE_TOOLS: Record<string, (ctx: Ctx, args: any) => Promise<unknow
   finish: closeConversation,
   list_records: listRecords,
   list_media: listMedia,
+  list_alert_types: () => listAlertTypesTool(),
+  list_alerts: alertTool(listAlertsTool),
+  create_alert: alertTool(createAlertTool),
+  update_alert: alertTool(updateAlertTool),
+  remove_alert: alertTool(removeAlertTool),
+  request_alert_type: alertTool(requestAlertTypeTool),
   get_media_upload_link: mediaLink,
   create_task: createTask,
   list_tasks: (ctx) => listTasks(ctx),
@@ -788,6 +897,15 @@ export const FIORE_TOOL_DEFS = [
   }, ['type']),
   def('get_media_upload_link', 'Link para enviar arquivo grande (vídeo, PDF pesado, até o limite do armazenamento) direto ao F5. Faça PUT do arquivo no upload_url com o header indicado e depois chame reply_media com url = url devolvida.', { file_name: str('Nome do arquivo com extensão'), content_type: str('MIME, ex.: video/mp4') }),
   def('list_media', 'Mídias recentes deste telefone (recebidas direction=in e enviadas out) com link para ouvir/ver, transcrição de áudio e validade (30 dias).', { direction: str('in ou out'), kind: str('image, video, audio, voice, document, sticker'), limit: num('Quantas (padrão 10, máximo 30)') }),
+  def('list_alert_types', 'Catálogo dos avisos por evento que o F5 sabe enviar (lead novo, agendamento marcado, orçamento, venda fechada, etapa do lead, meta). CONSULTE antes de prometer qualquer aviso: responda "posso" ou "ainda não posso".'),
+  def('list_alerts', 'Avisos que esta pessoa já tem ativos na conta escolhida.'),
+  def('create_alert', 'Cria um aviso para esta pessoa: o F5 manda uma mensagem pronta neste WhatsApp quando o evento acontecer (com SDR, closer, dia, horário, valor). Só tipos de list_alert_types; só nas unidades que a pessoa enxerga.', {
+    event_type: str('Tipo de list_alert_types, ex.: appointment.created'), name: str('Nome curto do aviso (opcional)'), filters: { type: 'object', description: 'Filtros do aviso (use só os que o tipo aceita em list_alert_types): units (nomes de unidade), sources, sdr, closer, kinds (tasting/visit), statuses (completed/canceled), stage, metric (revenue/closings/appointments), thresholds (ex.: [50, 80, 100]).' },
+    mode: str('instant (padrão, em até 1 minuto) ou digest (um resumo por dia)'), digest_at: str('Horário do resumo HH:MM (Brasília), só no modo digest'),
+  }, ['event_type']),
+  def('update_alert', 'Liga ou desliga um aviso desta pessoa.', { alert_id: str('alert_id de list_alerts'), active: { type: 'boolean', description: 'true liga, false desliga' } }, ['alert_id', 'active']),
+  def('remove_alert', 'Apaga um aviso desta pessoa.', { alert_id: str('alert_id de list_alerts') }, ['alert_id']),
+  def('request_alert_type', 'Registra para a equipe do F5 um aviso que a pessoa pediu e NÃO existe em list_alert_types. Depois diga que ainda não é possível.', { request: str('O que a pessoa quer ser avisada, com as palavras dela') }, ['request']),
   def('day_report', 'Atalho rápido: leads novos, mensagens e tarefas abertas dos últimos dias. Para qualquer análise mais específica use query_data.', { days: num('Dias (padrão 1 = hoje, máximo 90)') }),
   def('sdr_performance', 'Leads novos e mensagens enviadas por SDR/autor na conta escolhida.', { days: num('Dias (padrão 7)'), name: str('Filtrar por nome') }),
   def('funnels_overview', 'Unidades, funis e quantidade de leads da conta escolhida.'),
@@ -811,8 +929,8 @@ export const FIORE_TOOL_DEFS = [
   }, ['dataset']),
   def('find_person', 'Procura leads por nome, telefone ou código (LEAD-XXXX) e mostra unidade, etapa, SDR, closer, origem e valores.', { query: str('Nome, telefone ou código (mín. 3 caracteres)') }, ['query']),
   def('list_agents', 'Agentes de IA da conta escolhida com disponibilidade (livre ou conversando).'),
-  def('connect_agent', 'Conecta a pessoa a um agente disponível: segura a fila dele por 10 minutos e o avisa.', { agent_id: str('agent_id de list_agents') }, ['agent_id']),
-  def('end_connection', 'Libera o agente antes dos 10 minutos.'),
+  def('connect_agent', 'Conecta a pessoa a um agente: segura a fila dele por 10 minutos e o avisa. Se ele estiver em atendimento de funil, devolve can_interrupt=true: pergunte à pessoa antes e use force=true.', { agent_id: str('agent_id de list_agents'), force: { type: 'boolean', description: 'true só depois de a pessoa confirmar que o agente deve parar o atendimento atual de funil. Nunca funciona se ele estiver com outro membro da equipe.' } }, ['agent_id']),
+  def('end_connection', 'Libera o agente (quando a pessoa autoriza): ele retoma os atendimentos que estavam na fila.'),
   def('list_tasks', 'Tarefas agendadas deste telefone na conta escolhida.'),
   def('create_task', 'Cria uma tarefa agendada para este telefone (única escrita permitida ao Fiore).', {
     title: str('Nome da tarefa'), instructions: str('Descrição exata do que entregar'), time: str('Horário HH:MM (Brasília)'),
@@ -881,6 +999,10 @@ async function adminOp(req: VercelRequest, res: VercelResponse, token: string) {
   // Operações da plataforma (só admin da plataforma)
   if (op.startsWith('platform_') || op.startsWith('instance_')) {
     if (!(await isPlatformAdmin(token))) return send(res, 404, { error: 'Not found' });
+    if (op === 'platform_alert_requests') {
+      const { data } = await db().from('fiore_alert_requests').select('id, request, created_at').order('created_at', { ascending: false }).limit(100);
+      return send(res, 200, { requests: data || [] });
+    }
     if (op === 'platform_get') {
       const s = await settings();
       const { data: instances } = await db().from('fiore_instances').select('id, name, phone, status, created_at').order('created_at');
@@ -1097,6 +1219,36 @@ async function adminOp(req: VercelRequest, res: VercelResponse, token: string) {
     if ('active' in body) patch.active = !!body.active;
     if (body.active) patch.next_run_at = nextRun(cur.run_time, cur.weekdays || []);
     const { error } = await db().from('fiore_tasks').update(patch).eq('id', body.id).eq('master_id', me.masterId);
+    return error ? send(res, 500, { error: 'Não consegui salvar.' }) : send(res, 200, { ok: true });
+  }
+  if (op === 'alert_types') return send(res, 200, { types: alertCatalog() });
+  if (op === 'alerts_list') {
+    let q = db().from('fiore_alerts').select('id, contact_id, event_type, name, filters, mode, digest_at, active, created_via, last_sent_at, sent_count, last_error, created_at')
+      .eq('master_id', me.masterId).order('created_at', { ascending: false }).limit(500);
+    if (linkedOnly) q = q.in('contact_id', me.contactIds);
+    const { data } = await q;
+    return send(res, 200, { alerts: data || [] });
+  }
+  if (op === 'alert_add') {
+    if (!isUuid(body.contact_id) || !mayUse(body.contact_id)) return send(res, 400, { error: 'Escolha o número.' });
+    const { data: c } = await db().from('fiore_contacts').select('id, collaborator_id').eq('id', body.contact_id).eq('master_id', me.masterId).maybeSingle();
+    if (!c) return send(res, 400, { error: 'Número não encontrado.' });
+    try {
+      const scope = await venueScopeOf(me.masterId, c.collaborator_id);
+      await addAlert(me.masterId, scope, { contact_id: c.id, event_type: String(body.event_type || ''), name: body.name, filters: body.filters, mode: body.mode, digest_at: body.digest_at, created_via: 'tela' });
+      return send(res, 200, { ok: true });
+    } catch (e) {
+      if (e instanceof AlertError || e instanceof FioreError) return send(res, 400, { error: e.message });
+      throw e;
+    }
+  }
+  if (op === 'alert_update' || op === 'alert_remove') {
+    if (!isUuid(body.id)) return send(res, 400, { error: 'Aviso inválido.' });
+    const { data: cur } = await db().from('fiore_alerts').select('contact_id').eq('id', body.id).eq('master_id', me.masterId).maybeSingle();
+    if (!cur || !mayUse(cur.contact_id)) return send(res, 404, { error: 'Aviso não encontrado.' });
+    const { error } = op === 'alert_remove'
+      ? await db().from('fiore_alerts').delete().eq('id', body.id).eq('master_id', me.masterId)
+      : await db().from('fiore_alerts').update({ active: !!body.active }).eq('id', body.id).eq('master_id', me.masterId);
     return error ? send(res, 500, { error: 'Não consegui salvar.' }) : send(res, 200, { ok: true });
   }
   return send(res, 400, { error: 'Operação inválida.' });

@@ -33,7 +33,7 @@ O QUE VOCÊ PODE FAZER
 - Responder: reply_text (texto) e reply_media (image, video, audio, voice = nota de voz, document, por "url" https ou "base64" até 3 MB). Você pode mandar áudio, vídeo, imagens e arquivos quando ajudar. Arquivo grande (vídeo, PDF pesado): chame get_media_upload_link, faça PUT do arquivo no upload_url com o header indicado e envie com reply_media usando a url devolvida.
 - Mídias: tudo que a pessoa manda (áudio, imagem, vídeo, arquivo) o F5 guarda e entrega em "media" na mensagem: url (abre/ouve direto), type, mime, file_name, size_bytes e, para áudio, "transcription" (o texto falado). Se "available" for false, avise a pessoa que não conseguiu abrir o arquivo e peça para reenviar. list_media mostra as mídias recentes desta pessoa (recebidas e enviadas). Os arquivos são temporários (30 dias).
 - Ler a conta (você enxerga os dados como o dono da conta enxerga): atalhos day_report, sdr_performance, funnels_overview, sources_overview; e a análise completa abaixo.
-- Agentes: list_agents mostra cada agente com a disponibilidade. Ao listar, mostre o nome e "disponível" ou "conversando com X". connect_agent conecta a pessoa a um agente disponível (a fila dele espera até 10 minutos; end_connection libera antes).
+- Agentes: list_agents mostra cada agente com a disponibilidade. Ao listar, mostre o nome e "disponível" ou "conversando com X". connect_agent conecta a pessoa a um agente (a fila dele espera até 10 minutos). Se ele estiver em atendimento de funil, connect_agent devolve can_interrupt=true: PERGUNTE se a pessoa quer que ele pare o que está fazendo para falar com ela (a pessoa é sempre prioridade; um atendimento de funil nunca vale mais que falar com o dono). Se confirmar, chame connect_agent com force=true; o atendimento volta para a fila. Quando a conversa acabar, pergunte se autoriza o agente a retomar e então chame end_connection. Se can_interrupt=false (o agente está com outra pessoa da equipe), explique e peça para aguardar; nunca force.
 - Tarefas: list_tasks e create_task (title, instructions, time "HH:MM" no horário de Brasília, weekdays opcional, once opcional). É a única escrita permitida.
 
 ANALISAR OS DADOS (leitura completa)
@@ -77,8 +77,10 @@ export const FIORE_WEBHOOK_PAYLOAD = `{
   "contact": { "name": "Patrick", "phone": "5511999999999" },
   "accounts": [{ "contact_id": "uuid", "account_name": "Empresa A" }],
   "selected": { "contact_id": "uuid", "account_name": "Empresa A" },
+  "follow_up": false,
   "messages": [{ "id": "wamid", "text": "Como foi o resultado de hoje?", "media_url": null, "media_type": null, "media": null, "received_at": "2026-12-01T12:00:00Z" }]
 }
+// follow_up: true = a pessoa mandou outra mensagem enquanto você já conversa com ela: é a MESMA conversa, continue de onde estava (não reinicie nem se apresente de novo).
 // boas-vindas (uma vez, ao cadastrar o número): "type": "fiore.welcome" com "welcome": { "account_name", "person_name", "scope", "linked_user" } no lugar de "messages".
 // tarefa agendada: "type": "fiore.task.due" com "task": { "id", "title", "instructions" } no lugar de "messages".
 // "selected": null quando há mais de uma conta e a pessoa ainda não escolheu: pergunte e chame select_account.`;
