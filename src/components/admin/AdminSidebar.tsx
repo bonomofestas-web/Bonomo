@@ -424,7 +424,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     const isPostSale = isPostSaleFunnel(f);
     const targetTab: AdminTabType = isPostSale ? 'post-sale-crm' : 'crm';
     const isFunnelActive = activeTab === targetTab && activeFunnelId === f.id;
-    const funnelColor = isPostSale ? '#06B6D4' : (f.badgeColor || '#D4AF37');
+    const funnelColor = f.badgeColor || (isPostSale ? '#06B6D4' : '#D4AF37');
 
     if (isCollapsed && !isMobileOverlay) {
       return (
@@ -552,7 +552,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           background: isPostSale
             ? (isFunnelActive ? 'rgba(6, 182, 212, 0.28)' : 'rgba(6, 182, 212, 0.12)')
             : (isFunnelActive ? `${funnelColor}30` : 'rgba(255, 255, 255, 0.08)'),
-          color: isPostSale ? '#06B6D4' : (isFunnelActive ? funnelColor : (f.badgeColor || 'var(--adm-text-muted)')),
+          color: (isFunnelActive ? funnelColor : (f.badgeColor || (isPostSale ? '#06B6D4' : 'var(--adm-text-muted)'))),
           fontWeight: 800,
           textTransform: 'uppercase',
           letterSpacing: '0.2px',

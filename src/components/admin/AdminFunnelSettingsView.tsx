@@ -1568,29 +1568,10 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
               }}
             />
 
-            {/* Quick Color Palette Trigger */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginLeft: '6px' }}>
-              {['#3B82F6', '#10B981', '#8B5CF6', '#F59E0B', '#EC4899', '#EF4444', '#06B6D4', '#D4AF37'].map(color => (
-                <button
-                  key={color}
-                  type="button"
-                  title={`Definir cor do funil: ${color}`}
-                  onClick={() => setFunnelBadgeColor(color)}
-                  style={{
-                    width: '16px',
-                    height: '16px',
-                    borderRadius: '50%',
-                    background: color,
-                    border: funnelBadgeColor === color ? '2px solid #FFFFFF' : '1px solid rgba(255,255,255,0.2)',
-                    boxShadow: funnelBadgeColor === color ? `0 0 6px ${color}` : 'none',
-                    cursor: 'pointer',
-                    padding: 0,
-                    transition: 'transform 0.12s ease',
-                  }}
-                  onMouseEnter={(e) => e.currentTarget.style.transform = 'scale(1.2)'}
-                  onMouseLeave={(e) => e.currentTarget.style.transform = 'scale(1)'}
-                />
-              ))}
+            {/* A cor do funil e a da unidade (definida em Configuracoes > Unidades): nao e mais personalizavel por funil */}
+            <div title="A cor do funil segue a cor da unidade. Para mudar, edite a unidade." style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', marginLeft: '6px', fontSize: '0.7rem', fontWeight: 700, color: 'var(--adm-text-muted)' }}>
+              <span style={{ width: '14px', height: '14px', borderRadius: '50%', background: funnelBadgeColor || '#3B82F6', flexShrink: 0 }} />
+              Cor da unidade
             </div>
           </div>
 

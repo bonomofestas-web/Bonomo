@@ -1782,6 +1782,7 @@ export interface AgentFunnelRules {
   intervener_roles?: string[];
   intervener_ids?: string[];
   takeover_stages?: string[]; // etapas em que o agente age (sem a lista: todas menos ganho/perdido)
+  stage_priority?: Record<string, number>; // peso de prioridade de atendimento (0 a 100) por etapa; sem peso = 50
   followup_minutes?: number; // tempo que a equipe tem para iniciar o follow-up (cliente sem responder, conversa aberta)
   followup_mode?: 'agent_takes' | 'agent_follows_up'; // sem follow-up da equipe: o agente assume o lead ou só faz o follow-up
   followup_reply?: 'sdr' | 'sdr_then_agent'; // se o cliente responder ao follow-up do agente

@@ -321,7 +321,7 @@ export const AdminVenueModal: React.FC<AdminVenueModalProps> = ({
 
 
             <div style={{ marginBottom: '14px' }}>
-              <label style={labelStyle}>Cor da unidade (usada em todo o sistema: conversas, contatos, tarefas, contratos e calendários)</label>
+              <label style={labelStyle}>Cor da unidade (usada em todo o sistema: funis, conversas, contatos, tarefas, festas, contratos e calendários)</label>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                 {VENUE_CALENDAR_PALETTE.map(c => (
                   <button
@@ -340,7 +340,7 @@ export const AdminVenueModal: React.FC<AdminVenueModalProps> = ({
                 )}
               </div>
               <p style={{ fontSize: '0.70rem', color: 'var(--adm-text-muted, #94a3b8)', margin: '6px 0 0 0' }}>
-                Todo evento, tarefa, compromisso e agendamento desta casa aparece com esta cor nos calendários.
+                Funis, selos das conversas, eventos, tarefas, compromissos e agendamentos desta casa aparecem com esta cor.
               </p>
             </div>
 

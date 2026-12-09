@@ -55,6 +55,7 @@ export interface AgentRules {
   followup_mode?: 'agent_takes' | 'agent_follows_up'; followup_reply?: 'sdr' | 'sdr_then_agent';
   distribution?: 'round_robin' | 'random' | 'balanced'; rebalance_new_agent?: boolean;
   takeover_stages?: string[]; // etapas em que o agente age (fora delas não assume nem move)
+  stage_priority?: Record<string, number>; // peso de atendimento 0 a 100 por etapa (id da etapa); sem peso = 50
 }
 export type HandoffTarget = 'lead_sdr' | 'agent_sdr' | 'person';
 export const HANDOFF_TARGETS: HandoffTarget[] = ['lead_sdr', 'agent_sdr', 'person'];
@@ -221,6 +222,44 @@ export async function expireStale(agentId?: string): Promise<number> {
   return (data || []).length;
 }
 
+/** Nivel de alerta do peso de prioridade (0 a 100). */
+export const priorityLevel = (p: number): 'critica' | 'alta' | 'media' | 'baixa' => (p >= 80 ? 'critica' : p >= 50 ? 'alta' : p >= 25 ? 'media' : 'baixa');
+const priorityOf = async (leadId: string): Promise<number> => {
+  const { data } = await db().rpc('f5_agent_lead_priority', { p_lead: leadId });
+  return typeof data === 'number' ? data : 50;
+};
+
+/**
+ * Agente ocupado: se o PROXIMO da fila mudou (entrou lead de maior prioridade, ou o proximo foi atendido), avisa no meio do atendimento
+ * com queue.next_changed ("continue o que esta fazendo; o proximo e o lead X, prioridade Y%"). So avisa quando o proximo muda.
+ */
+async function announceNext(masterId: string, agentId: string, hook: HookRow): Promise<void> {
+  const { data: active } = await db().from('agent_queue').select('lead_id').eq('agent_id', agentId).eq('status', 'active').limit(1).maybeSingle();
+  if (!active) return;
+  const { data: headRows } = await db().rpc('f5_agent_queue_head', { p_agent: agentId });
+  const head = Array.isArray(headRows) ? headRows[0] : headRows;
+  const { data: marker } = await db().from('agent_queue_marker').select('head_id').eq('agent_id', agentId).maybeSingle();
+  if (!head?.id) { if (marker?.head_id) await db().from('agent_queue_marker').upsert({ agent_id: agentId, master_id: masterId, head_id: null, announced_at: new Date().toISOString() }); return; }
+  if (marker?.head_id === head.id) return;
+  const [{ data: lead }, { data: cur }] = await Promise.all([
+    db().from('leads').select('id, code, name, stage, funnel_id').eq('id', head.lead_id).eq('master_id', masterId).maybeSingle(),
+    db().from('leads').select('id, code, name').eq('id', active.lead_id).eq('master_id', masterId).maybeSingle(),
+  ]);
+  if (!lead) return;
+  const { data: funnel } = await db().from('commercial_funnels').select('stages').eq('id', lead.funnel_id).eq('master_id', masterId).maybeSingle();
+  const stageName = (Array.isArray(funnel?.stages) ? funnel!.stages : []).find((x: any) => x?.id === lead.stage)?.name || lead.stage;
+  const level = priorityLevel(head.priority);
+  const res = await attempt(hook, 'queue.next_changed', {
+    agent: { id: hook.collaborator_id, name: hook.agentName },
+    current: cur ? { lead_code: cur.code, lead_name: cur.name } : null,
+    next: { lead_id: lead.id, lead_code: lead.code, lead_name: lead.name, stage: lead.stage, stage_name: stageName, kind: head.kind, priority: { percent: head.priority, level }, waiting_since: head.first_message_at },
+    queue: { waiting: head.waiting },
+    instruction: `Continue o atendimento atual. O seu PRÓXIMO atendimento passou a ser ${lead.name || lead.code} (${stageName}), com prioridade ${head.priority}% (${level}). Ele será entregue assim que você encerrar a vez atual.`,
+  });
+  await record(hook, res);
+  if (res.ok) await db().from('agent_queue_marker').upsert({ agent_id: agentId, master_id: masterId, head_id: head.id, announced_at: new Date().toISOString() });
+}
+
 /** Entrega a vez: reserva o próximo da fila do bot (se ele estiver livre) e avisa a ferramenta externa. */
 export async function pump(masterId: string, agentId: string, depth = 0): Promise<void> {
   await expireStale(agentId);
@@ -232,7 +271,8 @@ export async function pump(masterId: string, agentId: string, depth = 0): Promis
   if (held) return;
   const { data } = await db().rpc('f5_agent_claim', { p_agent: agentId });
   const item = Array.isArray(data) ? data[0] : data;
-  if (!item?.id) return;
+  if (!item?.id) { await announceNext(masterId, agentId, hook).catch(e => console.error('[agent-queue] proximo', e?.message)); return; }
+  await db().from('agent_queue_marker').update({ head_id: null }).eq('agent_id', agentId).then(() => undefined, () => undefined);
   const followup = item.kind === 'followup';
   const leadEvent = LEAD_EVENT[item.kind as string];
   const payload = followup ? await followupPayload(masterId, item.target_id) : leadEvent ? await leadEventPayload(hook, item) : await buildPayload(hook, item);
@@ -242,7 +282,9 @@ export async function pump(masterId: string, agentId: string, depth = 0): Promis
     if (depth < 3) await pump(masterId, agentId, depth + 1);
     return;
   }
-  const res = await attempt(hook, followup ? 'followup.requested' : leadEvent || 'message.received', payload as Record<string, unknown>);
+  // nivel de prioridade do atendimento (peso da etapa em que o lead esta agora) chega junto com o aviso
+  const prio = await priorityOf(item.lead_id);
+  const res = await attempt(hook, followup ? 'followup.requested' : leadEvent || 'message.received', { ...(payload as Record<string, unknown>), priority: { percent: prio, level: priorityLevel(prio) } });
   const paused = await record(hook, res, item.lead_id);
   if (res.ok) return; // fica em atendimento até o bot responder, encerrar a vez ou estourar o tempo
   if (!paused && item.attempts < MAX_DELIVERY_ATTEMPTS) {
@@ -398,6 +440,8 @@ export function describeRules(rules: AgentRules, funnelName: string, stageNames:
   out.push(typeof rules.standby_minutes === 'number'
     ? `Standby: cliente sem resposta da equipe por ${mins(rules.standby_minutes)} com a conversa aberta, o F5 passa o lead para você (SDR de apoio: o seu). Conversa encerrada não é assumida.`
     : 'Standby sem prazo: você só acompanha e decide sozinho.');
+  const sp = rules.stage_priority && typeof rules.stage_priority === 'object' ? Object.entries(rules.stage_priority).filter(([, v]) => typeof v === 'number') : [];
+  if (sp.length) out.push(`Prioridade de atendimento por etapa (0 a 100%, sem peso = 50%): ${sp.map(([id, v]) => `${stageNames[id] || id} ${v}%`).join(', ')}. Quanto maior o peso, antes você atende; o aviso chega com "priority" e, no meio de um atendimento, queue.next_changed diz quem passou a ser o próximo.`);
   if (typeof rules.followup_minutes === 'number') {
     out.push(`Follow-up: a equipe tem ${mins(rules.followup_minutes)} para iniciar o follow-up quando a última mensagem foi da equipe e o cliente não respondeu (conversa aberta).`);
     out.push(rules.followup_mode === 'agent_takes'

@@ -213,6 +213,44 @@ export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, stag
         </div>
       )}
 
+      {pickable.length > 0 && (
+        <div style={box}>
+          <span style={title}>Prioridade de atendimento por etapa</span>
+          <p style={help}>Peso de 0 a 100% para cada etapa. A fila de execução do agente atende primeiro o lead de maior peso: se chegar um lead de etapa com 100% enquanto ele faz um follow-up de 20%, o próximo da fila já passa a ser o novo (o agente recebe o aviso no meio do atendimento). Etapa sem peso vale 50%. Leads em Standby da equipe não entram na fila.</p>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {pickable.map(s => {
+              const raw = rules.stage_priority?.[s.id];
+              const val = typeof raw === 'number' ? Math.max(0, Math.min(100, Math.round(raw))) : 50;
+              const setPrio = (n: number) => {
+                const v = Math.max(0, Math.min(100, Math.round(Number.isFinite(n) ? n : 50)));
+                const map = { ...(rules.stage_priority || {}) };
+                if (v === 50) delete map[s.id]; else map[s.id] = v;
+                set({ stage_priority: Object.keys(map).length ? map : undefined });
+              };
+              const color = val >= 80 ? '#DC2626' : val >= 50 ? '#D97706' : val >= 25 ? '#2563EB' : '#64748B';
+              return (
+                <div key={s.id} style={{ display: 'grid', gridTemplateColumns: 'minmax(110px, 1.1fr) 3fr 64px', alignItems: 'center', gap: 10 }}>
+                  <span style={{ fontSize: '0.76rem', color: 'var(--adm-text-title)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={s.name}>{s.name}</span>
+                  <input type="range" min={0} max={100} step={5} value={val} disabled={disabled} onChange={e => setPrio(Number(e.target.value))}
+                    style={{ width: '100%', accentColor: color }} aria-label={`Prioridade da etapa ${s.name}`} />
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                    <input type="number" min={0} max={100} value={val} disabled={disabled} style={{ ...num, width: 46, padding: '4px 6px', color }}
+                      onChange={e => setPrio(Number(e.target.value))} />
+                    <span style={{ ...help, color }}>%</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          {rules.stage_priority && (
+            <button type="button" disabled={disabled} onClick={() => set({ stage_priority: undefined })}
+              style={{ alignSelf: 'flex-start', background: 'none', border: 'none', color: 'var(--adm-accent)', fontSize: '0.7rem', fontWeight: 700, cursor: disabled ? 'default' : 'pointer', padding: 0 }}>
+              Voltar todas para 50%
+            </button>
+          )}
+        </div>
+      )}
+
       <div style={box}>
         <span style={title}>Quando o agente precisar de ajuda humana, pode chamar</span>
         {TARGETS.map(t => (

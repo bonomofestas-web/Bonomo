@@ -22,16 +22,6 @@ const DEFAULT_POST_SALE_STAGES: FunnelStageConfig[] = [
   { id: 'lost', name: 'CONTRATO CANCELADO', color: '#EF4444', isFixed: true, isLoss: true, order: 6 },
 ];
 
-const PRESET_COLORS = [
-  '#06B6D4', // Cyan (Default Post-Sale)
-  '#3B82F6', // Blue
-  '#8B5CF6', // Purple
-  '#10B981', // Emerald
-  '#F59E0B', // Amber
-  '#EC4899', // Pink
-  '#D4AF37', // Gold
-  '#EF4444', // Red
-];
 
 export const AdminCreatePostSaleFunnelModal: React.FC<AdminCreatePostSaleFunnelModalProps> = ({
   isOpen,
@@ -43,7 +33,7 @@ export const AdminCreatePostSaleFunnelModal: React.FC<AdminCreatePostSaleFunnelM
 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  const [selectedColor, setSelectedColor] = useState('#06B6D4');
+  const [selectedColor] = useState('#06B6D4');
   const [selectedIcon, setSelectedIcon] = useState('shield-check');
   const [isIconPickerOpen, setIsIconPickerOpen] = useState(false);
   const [selectedVenueIds, setSelectedVenueIds] = useState<string[]>([]);
@@ -247,33 +237,9 @@ export const AdminCreatePostSaleFunnelModal: React.FC<AdminCreatePostSaleFunnelM
             </div>
           </div>
 
-          {/* Seletor de Cores */}
-          <div>
-            <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: 'var(--adm-text-muted, #94A3B8)', marginBottom: '6px', textTransform: 'uppercase' }}>
-              Cor de Destaque
-            </label>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              {PRESET_COLORS.map(color => (
-                <button
-                  key={color}
-                  type="button"
-                  onClick={() => setSelectedColor(color)}
-                  style={{
-                    width: '26px',
-                    height: '26px',
-                    borderRadius: '50%',
-                    background: color,
-                    border: selectedColor === color ? '2.5px solid #FFFFFF' : '1px solid rgba(255,255,255,0.2)',
-                    boxShadow: selectedColor === color ? `0 0 10px ${color}` : 'none',
-                    cursor: 'pointer',
-                    padding: 0,
-                    transition: 'transform 0.12s ease',
-                  }}
-                  onMouseEnter={(e) => e.currentTarget.style.transform = 'scale(1.15)'}
-                  onMouseLeave={(e) => e.currentTarget.style.transform = 'scale(1)'}
-                />
-              ))}
-            </div>
+          {/* A cor do funil segue a cor da unidade (Configuracoes > Unidades) */}
+          <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted, #94A3B8)' }}>
+            A cor deste funil e a da unidade, definida na configuracao da unidade.
           </div>
 
           {/* Descrição */}

@@ -1,3 +1,4 @@
+import { buildVenueAccentMap } from '../utils/venueColors';
 import { isUserDirector, sectorAccess, SECTOR_LABELS, type AccessSector, type SectorAccessLevel, canActOnAnyLead } from '../utils/accessPermissions';
 import { toast } from 'sonner';
 import { planSignalEntry } from '../utils/paymentPlan';
@@ -3403,7 +3404,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }, [funnels]);
 
   // Funis do Tenant Ativo (Estritamente isolados por masterId e casas do Master)
-  const scopedFunnels = useMemo(() => {
+  const scopedFunnelsRaw = useMemo(() => {
     if (!effectiveUser || !scopedMasterId) return [];
 
     const masterVenueIds = new Set(scopedVenues.map(v => v.id));
@@ -3462,6 +3463,15 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       return true;
     });
   }, [funnels, funnelConnectedVenueIds, scopedMasterId, scopedVenues, activeVenueId, effectiveUser, effectiveViewingAsCollaborator]);
+
+  // Cor do funil = cor da unidade (padronizado em todo o sistema: Kanban, caixa de entrada, selos e icones). Funil sem unidade mantem a propria.
+  const scopedFunnels = useMemo(() => {
+    const accents = buildVenueAccentMap(venues.filter(v => !scopedMasterId || !v.masterId || v.masterId === scopedMasterId));
+    return scopedFunnelsRaw.map(f => {
+      const color = f.venueId ? accents.get(f.venueId)?.color : undefined;
+      return color && f.badgeColor !== color ? { ...f, badgeColor: color } : f;
+    });
+  }, [scopedFunnelsRaw, venues, scopedMasterId]);
 
   // Debutantes do Tenant Ativo
   const scopedDebutantes = useMemo(() => {
