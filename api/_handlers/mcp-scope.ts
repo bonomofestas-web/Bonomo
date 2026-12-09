@@ -165,10 +165,12 @@ export async function loadLead(ctx: AgentCtx, leadRef: string, cols = 'id'): Pro
 /* ───────────────────────────── Posse do lead (bot x humano) ───────────────────────────── */
 
 /** Escrita/envio só no lead vinculado a ESTE bot e que não esteja com um humano. */
-export async function assertOwnership(ctx: AgentCtx, leadId: string, allowTeamFollowup = false) {
+export async function assertOwnership(ctx: AgentCtx, leadId: string, allowTeamFollowup = false, allowStandby = false) {
   const state = await assignLead(leadId);
   if (!state) return;
   if (state.agent_id !== ctx.agentId) throw new AgentError('Este lead é atendido por outro agente deste funil.');
+  // Standby: a equipe conduz a conversa, mas o agente pode organizar a ficha (campos, contatos, notas, tarefas) e agendar a pedido. Nunca envia mensagem ao cliente.
+  if (allowStandby && state.owner !== 'bot' && state.state === 'standby') return;
   // follow-up da equipe: o F5 abriu uma janela para o agente ENVIAR a mensagem; o lead continua com a SDR
   if (allowTeamFollowup && state.owner !== 'bot' && state.state === 'standby' && state.followup_until && new Date(state.followup_until).getTime() > Date.now()) return;
   if (state.owner !== 'bot' && state.state === 'standby') throw new AgentError('A equipe está atendendo este lead e você está em espera. Se a equipe demorar ou deixar o cliente sem resposta, chame take_over antes de agir.');
@@ -232,6 +234,18 @@ function applyEntry<Q extends { gte: (c: string, v: string) => Q; lt: (c: string
   return q;
 }
 
+/** Anuncio que trouxe cada lead (primeira mensagem com anuncio): titulo do criativo e id do anuncio. So metadados do anuncio, nunca texto de conversa. */
+async function adsOfLeads(ctx: AgentCtx, leadIds: string[]): Promise<Map<string, { ad_title: string | null; ad_id: string | null }>> {
+  const out = new Map<string, { ad_title: string | null; ad_id: string | null }>();
+  for (let i = 0; i < leadIds.length; i += 100) {
+    const chunk = leadIds.slice(i, i + 100);
+    const { data } = await db().from('lead_activities').select('lead_id, ad_title:metadata->adReferral->>title, ad_id:metadata->adReferral->>sourceId, timestamp')
+      .in('lead_id', chunk).not('metadata->adReferral', 'is', null).order('timestamp', { ascending: true }).limit(5000);
+    for (const r of data || []) if (!out.has((r as any).lead_id)) out.set((r as any).lead_id, { ad_title: (r as any).ad_title || null, ad_id: (r as any).ad_id || null });
+  }
+  return out;
+}
+
 export async function listLeads(ctx: AgentCtx, p: EntryFilter & { stageId?: string; search?: string; unreadOnly?: boolean; includeArchived?: boolean; orderBy?: string; attendance?: string; limit?: number; offset?: number }) {
   const limit = Math.min(Math.max(Number(p.limit) || 25, 1), 200);
   const offset = Math.max(Number(p.offset) || 0, 0);
@@ -259,15 +273,16 @@ export async function listLeads(ctx: AgentCtx, p: EntryFilter & { stageId?: stri
   // Prévia da última mensagem é conteúdo de WhatsApp: só com a permissão de leitura de conversas
   const canSeeChat = ctx.scopes.includes('whatsapp:read');
   const owners = await ownershipOf(ctx, (data || []).map((l: any) => l.id));
+  const ads = await adsOfLeads(ctx, (data || []).map((l: any) => l.id));
   return (data || []).map((l: any) => {
-    const row = { ...l, stage_name: stageName(ctx, l, l.stage), funnel_name: ctx.funnels.find(f => f.id === l.funnel_id)?.name, atendimento: owners.get(l.id) || 'sem_vinculo' };
+    const row = { ...l, ad_title: ads.get(l.id)?.ad_title ?? null, ad_id: ads.get(l.id)?.ad_id ?? null, stage_name: stageName(ctx, l, l.stage), funnel_name: ctx.funnels.find(f => f.id === l.funnel_id)?.name, atendimento: owners.get(l.id) || 'sem_vinculo' };
     if (!canSeeChat) delete row.last_message_text;
     return row;
   });
 }
 
 /** Quantos leads entraram no funil do agente num período (padrão: hoje, horário de Brasília), por etapa e por origem. */
-export async function countLeads(ctx: AgentCtx, p: EntryFilter & { stageId?: string; includeArchived?: boolean; includeLeads?: boolean }) {
+export async function countLeads(ctx: AgentCtx, p: EntryFilter & { stageId?: string; includeArchived?: boolean; includeLeads?: boolean; byAd?: boolean }) {
   // Com hora na data inicial e sem data final, conta ate agora; so com data, conta o dia
   const fromHasTime = /[ T]\d{2}:\d{2}/.test(String(p.createdFrom || ''));
   const range = { createdFrom: p.createdFrom || todayBr(), createdTo: p.createdTo || (fromHasTime ? new Date().toISOString() : p.createdFrom) || todayBr() };
@@ -287,14 +302,27 @@ export async function countLeads(ctx: AgentCtx, p: EntryFilter & { stageId?: str
     for (const l of rows) m.set(key(l), (m.get(key(l)) || 0) + 1);
     return Array.from(m, ([name, total]) => ({ name, total })).sort((a, b) => b.total - a.total);
   };
+  const ads = p.byAd ? await adsOfLeads(ctx, rows.map(l => l.id)) : null;
+  let byAd: Array<{ ad_title: string; ad_id: string | null; total: number }> | undefined;
+  if (ads) {
+    const m = new Map<string, { ad_title: string; ad_id: string | null; total: number }>();
+    for (const l of rows) {
+      const a = ads.get(l.id);
+      const key = a?.ad_id || a?.ad_title || '';
+      const cur = m.get(key) || { ad_title: a ? (a.ad_title || 'Anúncio sem título') : 'Sem anúncio', ad_id: a?.ad_id || null, total: 0 };
+      cur.total++; m.set(key, cur);
+    }
+    byAd = Array.from(m.values()).sort((x, y) => y.total - x.total);
+  }
   return {
     period: { from: range.createdFrom, to: range.createdTo, timezone: 'America/Sao_Paulo' },
     total: rows.length,
     by_stage: tally(l => stageName(ctx, l, l.stage) || 'Sem etapa'),
     by_source: tally(l => l.source_name || 'Sem origem'),
     by_funnel: tally(l => ctx.funnels.find(f => f.id === l.funnel_id)?.name || 'Funil'),
+    ...(byAd ? { by_ad: byAd } : {}),
     // lista para relatório lead a lead (abra cada um com get_lead / get_conversation pelo code)
-    ...(p.includeLeads ? { leads: rows.slice(0, 500).map(l => ({ id: l.id, code: l.code, name: l.name, phone: l.phone, stage_name: stageName(ctx, l, l.stage), temperature: l.temperature, created_at: l.created_at, source_name: l.source_name || null })) } : {}),
+    ...(p.includeLeads ? { leads: rows.slice(0, 500).map(l => ({ id: l.id, code: l.code, name: l.name, phone: l.phone, stage_name: stageName(ctx, l, l.stage), temperature: l.temperature, created_at: l.created_at, source_name: l.source_name || null, ...(ads ? { ad_title: ads.get(l.id)?.ad_title ?? null, ad_id: ads.get(l.id)?.ad_id ?? null } : {}) })) } : {}),
   };
 }
 
@@ -406,7 +434,7 @@ const MAIN_ROLES: Record<string, string> = {
 
 export async function updateLead(ctx: AgentCtx, leadRef: string, fields: Record<string, unknown>, customFields?: Record<string, unknown>) {
   const lead = await loadLead(ctx, leadRef, 'id, custom_field_values, contacts, venue_id, sdr_id, closer_id, sdr_name, closer_name');
-  await assertOwnership(ctx, lead.id);
+  await assertOwnership(ctx, lead.id, false, true);
   const payload: Record<string, unknown> = {};
   const respLog: string[] = [];
   for (const [k, v] of Object.entries(fields || {})) {
@@ -479,7 +507,7 @@ export async function addLeadContact(ctx: AgentCtx, leadRef: string, p: { name: 
   if (p.eventDate && !/^\d{4}-\d{2}-\d{2}$/.test(p.eventDate)) throw new AgentError('event_date deve ser AAAA-MM-DD.');
   const phone = String(p.phone || '').trim().slice(0, 30);
   const lead = await loadLead(ctx, leadRef, 'id, phone, contacts, birthday, debutante_birth_date, event_date, party_date');
-  await assertOwnership(ctx, lead.id);
+  await assertOwnership(ctx, lead.id, false, true);
   const contacts: any[] = Array.isArray(lead.contacts) ? lead.contacts : [];
   if (contacts.some(c => String(c?.name || '').trim().toLowerCase() === name.toLowerCase() && c?.role === role)) {
     return { lead_id: lead.id, added: false, message: 'Essa pessoa já está na ficha.' };
@@ -615,7 +643,7 @@ export async function addNote(ctx: AgentCtx, leadRef: string, text: string) {
   const clean = String(text || '').trim().slice(0, 4000);
   if (!clean) throw new AgentError('Nota vazia.');
   const lead = await loadLead(ctx, leadRef);
-  await assertOwnership(ctx, lead.id);
+  await assertOwnership(ctx, lead.id, false, true);
   await insertActivity(ctx, lead.id, { type: 'note', title: 'Nota do agente de IA', text: clean });
   return { lead_id: lead.id, saved: true };
 }
@@ -677,7 +705,7 @@ async function resolveFunnelPerson(ctx: AgentCtx, funnelId: string, id: unknown,
 
 export async function createTask(ctx: AgentCtx, leadRef: string, t: { title: string; description?: string; dueDate?: string; dueTime?: string; type?: string; priority?: string; assignToId?: string; assignToIds?: string[]; assignSdr?: boolean; assignCloser?: boolean }) {
   const lead = await loadLead(ctx, leadRef, 'id, venue_id, sdr_id, closer_id');
-  await assertOwnership(ctx, lead.id);
+  await assertOwnership(ctx, lead.id, false, true);
   const title = String(t.title || '').trim().slice(0, 200);
   if (!title) throw new AgentError('Título obrigatório.');
   if (t.dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(t.dueDate)) throw new AgentError('dueDate deve ser AAAA-MM-DD.');

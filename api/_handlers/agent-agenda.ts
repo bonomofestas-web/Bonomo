@@ -183,7 +183,7 @@ export async function bookAppointment(ctx: AgentCtx, leadRef: string, p: { type:
 
   const lead = await loadLead(ctx, leadRef,
     'id, name, phone, venue_id, event_type, estimated_guests, desired_period, event_date, party_date, event_year, decision_makers, contacts, debutante_name, sdr_id, sdr_name, closer_id, visit_commitment, tasting_commitment');
-  await assertOwnership(ctx, lead.id);
+  await assertOwnership(ctx, lead.id, false, true);
 
   const missing = scheduleMissing(lead);
   if (missing.length) {
