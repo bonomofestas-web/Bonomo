@@ -727,7 +727,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
         const urlLead = p.get('lead_id') || p.get('crm_lead_id');
         if (urlLead) return urlLead;
       }
-      return localStorage.getItem('f5_crm_active_lead_id');
+      // sem lead na URL, o funil abre no quadro (o último lead não é reaberto sozinho)
     } catch { }
     return null;
   });
@@ -988,33 +988,28 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
       : ((effectiveUser as any).venueId && (effectiveUser as any).venueId !== 'all' ? [(effectiveUser as any).venueId] : []);
   }, [effectiveUser, effectiveRole]);
 
-  // Sync selected funnel with external prop
+  // Sync selected funnel with external prop (só troca feita de fora: menu/breadcrumb; não na abertura nem no eco da própria troca)
+  const funnelPropMountedRef = useRef(false);
   useEffect(() => {
-    if (activeFunnelId !== undefined) {
+    if (!funnelPropMountedRef.current) { funnelPropMountedRef.current = true; return; }
+    if (activeFunnelId !== undefined && activeFunnelId !== selectedFunnelId) {
       setSelectedFunnelId(activeFunnelId);
+      if (!activeFunnelId) setActiveLeadIdForWorkspace(null); // voltou para a central de funis: nenhum lead aberto
       setIsComoFunnelSettingsOpen(false);
       setComoFunnelId(undefined);
       setViewMode(isPhoneViewport() ? 'workspace' : 'kanban');
     }
   }, [activeFunnelId]);
 
-  // Sempre que mudar o funil selecionado, redefinir para o modo Kanban
+  // Sempre que mudar o funil selecionado, redefinir para o modo Kanban (não na abertura: o F5 com lead na URL fica no lead)
+  const funnelModeMountedRef = useRef(false);
   useEffect(() => {
+    if (!funnelModeMountedRef.current) { funnelModeMountedRef.current = true; return; }
     if (selectedFunnelId && !initialLeadId) {
       setViewMode(isPhoneViewport() ? 'workspace' : 'kanban');
     }
   }, [selectedFunnelId]);
 
-  useEffect(() => {
-    if (initialLeadId) {
-      const targetLead = leads.find(l => l.id === initialLeadId);
-      const targetFunnel = funnelsList.find(f => targetLead && f.venueId === targetLead.venueId) || funnelsList[0];
-      setSelectedFunnelId(targetFunnel?.id || null);
-      setActiveLeadIdForWorkspace(initialLeadId);
-      setViewMode('workspace');
-      if (onLeadOpened) onLeadOpened();
-    }
-  }, [initialLeadId]);
 
   const handleSelectFunnel = (id: string | null) => {
     setSelectedFunnelId(id);
@@ -1173,6 +1168,26 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
       }
     }
   }, [selectedFunnelId, funnelsList]);
+
+  useEffect(() => {
+    if (initialLeadId) {
+      const targetLead = leads.find(l => l.id === initialLeadId);
+      // o funil do próprio lead; sem o lead carregado ainda, mantém o funil já escolhido (nunca o primeiro da lista)
+      const targetFunnelId = (targetLead?.funnelId && funnelsList.some(f => f.id === targetLead.funnelId)) ? targetLead.funnelId
+        : (selectedFunnelId || funnelsList.find(f => targetLead && f.venueId === targetLead.venueId)?.id || null);
+      if (!targetFunnelId && (!targetLead || funnelsList.length === 0)) return; // espera os dados chegarem
+      if (targetFunnelId && targetFunnelId !== selectedFunnelId) setSelectedFunnelId(targetFunnelId);
+      setActiveLeadIdForWorkspace(initialLeadId);
+      setViewMode('workspace');
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set('lead_id', initialLeadId);
+        if (targetFunnelId) url.searchParams.set('funnel_id', targetFunnelId);
+        window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+      } catch { }
+      if (onLeadOpened) onLeadOpened();
+    }
+  }, [initialLeadId, leads.length > 0, funnelsList.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const renderFunnelIcon = (iconName?: string, size = 16, color?: string) => {
     return renderFunnelOrStageIcon(iconName, size, color, 'target');

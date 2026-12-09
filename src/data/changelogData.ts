@@ -29,6 +29,20 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-08-v3-32-3',
+    version: 'v3.32.3',
+    date: '8 de Dezembro de 2026',
+    title: 'Funil comercial abre na central e o F5 volta ao lead',
+    type: 'fix',
+    badge: 'Correção',
+    summary: 'O menu Funil comercial abre sempre a central de funis, atualizar a página dentro de um lead volta ao mesmo lead e funil, e no celular trocar Meus para Todos não abre conversa sozinho.',
+    features: [
+      { name: 'Central de funis', description: 'Entrar em Funil comercial pelo menu abre a central de funis, sem reabrir o último lead ou um funil aleatório.', status: 'improved', kind: 'fix', area: 'Funis' },
+      { name: 'F5 no lugar certo', description: 'O funil e o lead abertos ficam no endereço da página: ao atualizar, você volta exatamente onde estava.', status: 'improved', kind: 'fix', area: 'Funis' },
+      { name: 'Celular sem abrir sozinho', description: 'Trocar o filtro de Meus para Todos não abre mais uma conversa automaticamente.', status: 'improved', kind: 'fix', area: 'Mobile' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-08-v3-32-2',
     version: 'v3.32.2',
     date: '8 de Dezembro de 2026',

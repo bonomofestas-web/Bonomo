@@ -2961,7 +2961,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     // Fallback: se não há seleção válida e o usuário NÃO fechou intencionalmente a conversa, seleciona o primeiro disponível
     // (Apenas no modo WhatsApp standalone; quando embutido no Kanban, abre vazio aguardando o clique do usuário)
     if (!selectedLeadId && !isChatClosedByUserRef.current && filteredLeads.length > 0) {
-      if (!isEmbeddedInFunnel) {
+      // celular: nunca abre conversa sozinho (abrir = tela cheia); so no computador a primeira fica aberta
+      if (!isEmbeddedInFunnel && !(typeof window !== 'undefined' && window.innerWidth <= 768)) {
         setSelectedLeadId(filteredLeads[0].id);
       }
     } else if (!selectedLeadId) {

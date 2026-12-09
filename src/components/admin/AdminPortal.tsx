@@ -227,8 +227,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         const urlLead = params.get('crm_lead_id');
         if (isSafeEntityId(urlLead)) return urlLead;
       }
-      const savedCrmLead = localStorage.getItem('f5_crm_active_lead_id');
-      return isSafeEntityId(savedCrmLead) ? savedCrmLead : undefined;
+      // o último lead aberto não é restaurado sozinho: o F5 volta pelo lead_id da URL
+      return undefined;
     } catch { }
     return undefined;
   });
@@ -465,6 +465,10 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     } catch { }
     // Ao trocar de tela o funil aberto é esquecido; ao entrar no funil sem escolher um, abre a central
     setActiveFunnelId(tab === 'crm' || tab === 'post-sale-crm' ? (funnelId || null) : null);
+    if (!funnelId) {
+      setCrmOpenLeadId(undefined);
+      try { localStorage.removeItem('f5_crm_active_lead_id'); } catch { }
+    }
     try { localStorage.removeItem('f5_active_funnel_id'); } catch { }
     if (tab === 'whatsapp') {
       setActiveWhatsAppSearchQuery('');
@@ -519,6 +523,16 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     } catch { }
   };
 
+  // Funil escolhido dentro do Funil comercial: fica na URL para o F5 voltar ao mesmo funil
+  const selectCrmFunnel = (id: string | null) => {
+    setActiveFunnelId(id);
+    try {
+      const url = new URL(window.location.href);
+      if (id) url.searchParams.set('funnel_id', id); else { url.searchParams.delete('funnel_id'); url.searchParams.delete('lead_id'); }
+      window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+    } catch { }
+  };
+
   const handleOpenLeadFromTask = (leadId: string, section: 'followup' | 'tasks' = 'followup') => {
     handleOpenLeadInWhatsApp(leadId, section);
   };
@@ -529,8 +543,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     const targetFunnelId = funnelId || targetLead?.funnelId || targetClient?.funnelId || activeFunnelId;
     const isPostSale = Boolean(targetLead?.isClient || targetLead?.group === 'Pós-Venda' || targetClient);
     if (targetFunnelId) setActiveFunnelId(targetFunnelId);
-    setCrmOpenLeadId(leadId);
     handleSelectTab(isPostSale ? 'post-sale-crm' : 'crm', targetFunnelId);
+    setCrmOpenLeadId(leadId); // depois do handleSelectTab, que limpa o lead quando não há funil
   };
 
   // Central de notificações: clique marca como lida e leva ao destino resolvido pelo estado atual
@@ -833,7 +847,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               <AdminCrmKanbanView
                 initialLeadId={crmOpenLeadId}
                 activeFunnelId={activeFunnelId}
-                onSelectFunnel={(id) => setActiveFunnelId(id)}
+                onSelectFunnel={selectCrmFunnel}
                 onLeadOpened={() => setCrmOpenLeadId(undefined)}
                 onOpenLeadInWhatsApp={handleOpenLeadInWhatsApp}
               />
@@ -1028,7 +1042,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
           <AdminCrmKanbanView
             initialLeadId={crmOpenLeadId}
             activeFunnelId={activeFunnelId}
-            onSelectFunnel={(id) => setActiveFunnelId(id)}
+            onSelectFunnel={selectCrmFunnel}
             onLeadOpened={() => setCrmOpenLeadId(undefined)}
             onOpenLeadInWhatsApp={handleOpenLeadInWhatsApp}
           />
@@ -1067,8 +1081,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             onNavigateTab={(tab, params) => handleSelectTab(tab, params)}
             onOpenLead={(leadId, funnelId) => {
               if (funnelId) setActiveFunnelId(funnelId);
-              setCrmOpenLeadId(leadId);
               handleSelectTab('crm', funnelId);
+              setCrmOpenLeadId(leadId);
             }}
             onOpenContractKanban={(_contractId, funnelId, clientId) => {
               if (funnelId) setActiveFunnelId(funnelId);
