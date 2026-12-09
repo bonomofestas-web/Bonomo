@@ -4,6 +4,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { db, isUuid, normalizeNumber, UAZAPI_URL } from './mcp-scope.js';
 import { MediaError, storeAgentMedia } from './agent-files.js';
 import { decryptSecret, encryptSecret } from './agent-crypto.js';
+import { DataError, describeData, findPerson, queryData, readRows } from './fiore-data.js';
 import { attempt, generateWebhookSecret, loadHooks, validateWebhookUrl, type HookRow } from './agent-webhook.js';
 
 /**
@@ -356,7 +357,7 @@ async function dayReport(ctx: Ctx, args: any) {
     countContacts(ctx, '%enviad%', since),
     countContacts(ctx, '%recebid%', since),
     // tarefas da equipe não têm unidade: para quem vê só algumas unidades, o número não é informado
-    ctx.venueIds ? Promise.resolve(null) : db().from('tasks').select('id', { count: 'exact', head: true }).eq('master_id', ctx.masterId).eq('status', 'pending'),
+    ctx.venueIds ? Promise.resolve(null) : db().from('admin_tasks').select('id', { count: 'exact', head: true }).eq('master_id', ctx.masterId).neq('status', 'completed'),
   ]);
   return {
     period_days: days, since,
@@ -608,6 +609,12 @@ async function listRecords(ctx: Ctx, args: any) {
   return { records: data || [] };
 }
 
+/** Ferramentas de dados: erros de validação viram mensagem para o agente corrigir a consulta. */
+const dataTool = (fn: (c: { masterId: string; venueIds: string[] | null }, a: any) => unknown) => async (ctx: Ctx, args: any) => {
+  try { return await fn({ masterId: ctx.masterId, venueIds: ctx.venueIds }, args); }
+  catch (e) { throw e instanceof DataError ? new FioreError(e.message) : e; }
+};
+
 export const FIORE_TOOLS: Record<string, (ctx: Ctx, args: any) => Promise<unknown>> = {
   reply_text: replyText,
   reply_media: replyMedia,
@@ -624,6 +631,10 @@ export const FIORE_TOOLS: Record<string, (ctx: Ctx, args: any) => Promise<unknow
   list_records: listRecords,
   create_task: createTask,
   list_tasks: (ctx) => listTasks(ctx),
+  describe_data: dataTool(describeData),
+  query_data: dataTool(queryData),
+  read_rows: dataTool(readRows),
+  find_person: dataTool(findPerson),
 };
 
 
@@ -661,10 +672,28 @@ export const FIORE_TOOL_DEFS = [
     type: { type: 'string', enum: MEDIA_TYPES, description: 'Tipo da mídia (voice = nota de voz)' }, url: str('Link https público do arquivo'), base64: str('Arquivo em base64 (até 3 MB)'),
     caption: str('Legenda'), file_name: str('Nome do arquivo'), content_type: str('MIME, ex.: application/pdf'),
   }, ['type']),
-  def('day_report', 'Resumo do período da conta escolhida: leads novos, mensagens enviadas e recebidas, tarefas abertas.', { days: num('Dias (padrão 1 = hoje, máximo 90)') }),
+  def('day_report', 'Atalho rápido: leads novos, mensagens e tarefas abertas dos últimos dias. Para qualquer análise mais específica use query_data.', { days: num('Dias (padrão 1 = hoje, máximo 90)') }),
   def('sdr_performance', 'Leads novos e mensagens enviadas por SDR/autor na conta escolhida.', { days: num('Dias (padrão 7)'), name: str('Filtrar por nome') }),
   def('funnels_overview', 'Unidades, funis e quantidade de leads da conta escolhida.'),
   def('sources_overview', 'Leads por origem na conta escolhida.', { days: num('Dias (padrão 7)') }),
+  def('describe_data', 'Catálogo dos dados da conta: conjuntos (leads, agendamentos, mensagens, contratos, propostas, tarefas, financeiro...) e suas colunas. Chame antes de consultar um conjunto novo.', { dataset: str('Nome do conjunto para ver as colunas; vazio lista todos') }),
+  def('query_data', 'Consulta analítica no servidor (contagens, somas, médias, taxas), com filtros, agrupamento e comparativo. Use para números: o servidor calcula, não some linhas você mesmo.', {
+    dataset: str('Conjunto (describe_data)'),
+    period: str('hoje, ontem, semana, semana_passada, mes, mes_passado, ano, ano_passado, ultimos_N_dias, tudo (padrão ultimos_30_dias). Ou use from/to.'),
+    from: str('Data inicial AAAA-MM-DD'), to: str('Data final AAAA-MM-DD (inclusive)'),
+    date_field: str('Campo de data usado no período (padrão: o do conjunto; ex.: leads por entrada = created_at, agendamentos por data marcada = created_at, por data do compromisso = date)'),
+    metric: str('count (padrão), count_distinct, sum, avg, min, max'), field: str('Campo numérico/alvo da métrica'),
+    metrics: { type: 'array', description: 'Várias métricas: [{name, op, field, where}]. op ratio = fatia que cumpre where / total (taxa de conversão).', items: { type: 'object' } },
+    group_by: { type: 'array', items: { type: 'string' }, description: 'Até 3: colunas (sdr_name, source_name, unit, funnel, stage_name, responsible_name...) ou tempo ("time:day", "time:week", "time:month", "time:year", "time:weekday", "time:hour")' },
+    filters: { type: 'array', description: 'Filtros: [{field, op, value}]. op: eq, neq, in, gt, gte, lt, lte, contains, is_null, not_null. Também aceita field "unit" (nome da unidade), "funnel" e "stage_name" com o NOME.', items: { type: 'object' } }, compare: str('previous_period (período anterior) ou previous_year (mesmo período do ano anterior)'),
+    order_by: str('Nome da métrica para ordenar'), order: str('desc (padrão) ou asc'), limit: num('Máximo de grupos (padrão 100)'),
+  }, ['dataset']),
+  def('read_rows', 'Lê linhas brutas de um conjunto (máx. 200), com as colunas e filtros escolhidos. Use para listar casos específicos. Conversas (texto) não existem aqui.', {
+    dataset: str('Conjunto (describe_data)'), columns: { type: 'array', items: { type: 'string' }, description: 'Colunas desejadas (até 25)' },
+    period: str('Igual a query_data'), from: str('AAAA-MM-DD'), to: str('AAAA-MM-DD'), date_field: str('Campo de data do período'),
+    filters: { type: 'array', description: 'Filtros: [{field, op, value}]. op: eq, neq, in, gt, gte, lt, lte, contains, is_null, not_null. Também aceita field "unit" (nome da unidade), "funnel" e "stage_name" com o NOME.', items: { type: 'object' } }, order_by: str('Coluna para ordenar'), order: str('desc (padrão) ou asc'), limit: num('Linhas (padrão 50, máximo 200)'),
+  }, ['dataset']),
+  def('find_person', 'Procura leads por nome, telefone ou código (LEAD-XXXX) e mostra unidade, etapa, SDR, closer, origem e valores.', { query: str('Nome, telefone ou código (mín. 3 caracteres)') }, ['query']),
   def('list_agents', 'Agentes de IA da conta escolhida com disponibilidade (livre ou conversando).'),
   def('connect_agent', 'Conecta a pessoa a um agente disponível: segura a fila dele por 10 minutos e o avisa.', { agent_id: str('agent_id de list_agents') }, ['agent_id']),
   def('end_connection', 'Libera o agente antes dos 10 minutos.'),
