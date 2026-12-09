@@ -39,6 +39,7 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
     features: [
       { name: 'Central de funis', description: 'Entrar em Funil comercial pelo menu abre a central de funis, sem reabrir o último lead ou um funil aleatório.', status: 'improved', kind: 'fix', area: 'Funis' },
       { name: 'F5 no lugar certo', description: 'O funil e o lead abertos ficam no endereço da página: ao atualizar, você volta exatamente onde estava.', status: 'improved', kind: 'fix', area: 'Funis' },
+      { name: 'Leads do agente sempre em roxo', description: 'Lead com a conversa do agente parada também conta como do agente: card roxo e foto do agente. Só o Standby da equipe e os leads dos SDRs ficam normais.', status: 'improved', kind: 'fix', area: 'Funis' },
       { name: 'Celular sem abrir sozinho', description: 'Trocar o filtro de Meus para Todos não abre mais uma conversa automaticamente.', status: 'improved', kind: 'fix', area: 'Mobile' },
     ],
   },

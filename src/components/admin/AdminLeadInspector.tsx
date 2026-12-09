@@ -2,7 +2,7 @@ import { useIsMobile } from '../../hooks/useIsMobile';
 import { LeadJourneyTimeline } from './LeadJourneyTimeline';
 import { isRealReferralLead } from '../../utils/leadUtils';
 import { DateField, Select, Checkbox } from '../ui';
-import { AgentResponsibleField } from './aiAgents/AgentStatus';
+import { AgentResponsibleField, isAgentLead } from './aiAgents/AgentStatus';
 import { useAgentSnapshot } from './aiAgents/agentStore';
 import { FollowUpOptOutRow } from './followups/FollowUpOptOutRow';
 import { getAppointmentTheme } from '../../utils/appointmentTheme';
@@ -1230,7 +1230,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
   // lead com o agente (assumido): a ficha mostra a foto do agente no lugar do SDR de apoio
   const agentSnapForSdr = useAgentSnapshot();
   const leadAgentState = agentSnapForSdr.states.get(lead.id);
-  const ownerAgent = leadAgentState?.owner === 'bot' ? agentSnapForSdr.agents.find(a => a.id === leadAgentState.agent_id) : undefined;
+  const ownerAgent = isAgentLead(leadAgentState) ? agentSnapForSdr.agents.find(a => a.id === leadAgentState!.agent_id) : undefined;
 
   const canAccessPostSale = effectiveUser?.role === 'master' || effectiveUser?.role === 'admin' || effectiveUser?.role === 'pos_venda' || (effectiveUser as any)?.sectors?.includes('pos_venda');
 

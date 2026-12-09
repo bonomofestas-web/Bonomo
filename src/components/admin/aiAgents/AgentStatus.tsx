@@ -24,6 +24,13 @@ export type AgentVisual = 'acting' | 'waiting' | 'needs' | 'idle';
  * - needs: laranja (precisa de humano)
  * - idle: sem destaque (parado / humano no comando; em 'standby' o agente segue de olho e assume se a equipe demorar)
  */
+/**
+ * Lead do agente (card roxo e foto do agente): assumido por ele, ou a conversa dele parada (Standby do agente,
+ * que responde na hora quando o cliente escreve). Standby da equipe e leads dos SDRs humanos não contam.
+ */
+export const isAgentLead = (s?: AgentLeadState | null): boolean =>
+  !!s && (s.owner === 'bot' || (s.state === 'standby' && (s.reason === 'agente_ocioso' || s.reason === 'ajuste_ultima_msg_agente')));
+
 export const agentVisualOf = (s?: AgentLeadState | null, lastAgentAt?: string | null): AgentVisual => {
   if (!s) return 'idle';
   if (s.owner === 'human') return s.state === 'needs_human' ? 'needs' : 'idle';

@@ -1,7 +1,7 @@
 import { canActOnAnyLead } from '../../utils/accessPermissions';
 import { isRealReferralLead } from '../../utils/leadUtils';
 import { useFunnelViews, applyFunnelView } from './funnelViews/useFunnelViews';
-import { AgentCardBanner, AgentBulkActions, AgentFunnelFilter, agentVisualOf, BOT_COLOR, type AgentFilterValue } from './aiAgents/AgentStatus';
+import { AgentCardBanner, AgentBulkActions, AgentFunnelFilter, agentVisualOf, isAgentLead, BOT_COLOR, type AgentFilterValue } from './aiAgents/AgentStatus';
 import { useAgentSnapshot } from './aiAgents/agentStore';
 import { FunnelViewTabs } from './funnelViews/FunnelViewTabs';
 import { LeadsTable } from './funnelViews/LeadsTable';
@@ -1334,7 +1334,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
       if (isExtraContact) return false;
 
       // Filtro do agente de IA
-      if (agentFilter === 'bot' && agentStates.get(l.id)?.owner !== 'bot') return false;
+      if (agentFilter === 'bot' && !isAgentLead(agentStates.get(l.id))) return false;
       if (agentFilter === 'help' && agentStates.get(l.id)?.state !== 'needs_human') return false;
 
       // 0b. REGRA SUPREMA E INEGIOCIÁVEL: ISOLAMENTO TOTAL ENTRE LEADS COMERCIAIS E CLIENTES (PÓS-VENDA)
@@ -3300,7 +3300,7 @@ return (
                         // Card roxo: lead com o agente (assumido). Em Standby ou com SDR humano, o card fica normal.
                         const agentState = agentStates.get(lead.id);
                         const agentActing = agentVisualOf(agentState) === 'acting';
-                        const botActive = agentState?.owner === 'bot';
+                        const botActive = isAgentLead(agentState);
                         const ownerAgent = botActive ? agentSnap.agents.find(a => a.id === agentState!.agent_id) : undefined;
                         // no card, a foto do responsável vira a do agente (o SDR de apoio continua no lead)
                         const shownSdr: any = ownerAgent ? { id: ownerAgent.id, name: ownerAgent.name, avatarUrl: ownerAgent.avatarUrl } : sdrCollab;
