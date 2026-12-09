@@ -2,7 +2,8 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createHash, randomUUID } from 'crypto';
 import { waitUntil } from '@vercel/functions';
 import { assignLead, clientContractsOf, finishTurn, funnelRules, handoffLead, pump, HANDOFF_TARGETS, type HandoffKind } from './agent-queue.js';
-import { cleanMessageText, mediaOf } from './agent-media.js';
+import { adOf, cleanMessageText, leadAdOrigin, mediaOf } from './agent-media.js';
+import { openAd } from './agent-ad.js';
 import { activeFollowup, audience, campaignContext, CampaignError, followupSent, loadCampaign, saveDraft, SKIP_LABELS } from './followup-engine.js';
 import { DEFAULT_CONFIG, mergeConfig, missingToStart } from './followup-rules.js';
 import { MediaError, isOurStorageUrl, ourStorageKey, mediaUploadLink, storeAgentMedia, type StoredMedia } from './agent-files.js';
@@ -314,12 +315,15 @@ export async function getLead(ctx: AgentCtx, leadRef: string) {
   // "Indicação Externa" é o valor de quando ninguém preencheu: para o agente, nome do aniversariante vazio
   if (lead.debutante_name === 'Indicação Externa') lead.debutante_name = null;
   const contracts = await clientContractsOf(ctx.masterId, lead).catch(() => []);
+  // anúncio que trouxe o lead (link, título, texto): serve para personalizar o atendimento
+  const adOrigin = await leadAdOrigin(db(), lead.id).catch(() => null);
   const out = {
     ...lead, stage_name: stageName(ctx, lead, lead.stage), funnel_name: funnelOf(ctx, lead).name, atendimento: owners.get(lead.id) || 'sem_vinculo',
     // já é cliente: contrato fechado com a casa (mesmo dado que aparece na ficha do lead)
     is_client: contracts.length > 0, client_contracts: contracts,
     ...(contracts.length ? { client_tip: 'Esta pessoa já é cliente: cumprimente pelo nome, como quem já conhece, cite a festa (aniversariante e data) e pergunte como pode ajudar. Ela pode querer outro setor (pós-venda, financeiro): entenda o pedido e use handoff_to_human se não for comercial.' } : {}),
     recent_history: acts || [], open_tasks: tasks || [],
+    ad_origin: adOrigin,
   };
   if (!ctx.scopes.includes('whatsapp:read')) delete out.last_message_text;
   return out;
@@ -374,6 +378,7 @@ export async function getConversation(ctx: AgentCtx, leadRef: string, p: { limit
       type: m.message_type || 'text',
       text: cleanMessageText(m.text),
       media: mediaOf(m.text, m.message_type, m.metadata),
+      ...(adOf(m.metadata) ? { ad: adOf(m.metadata) } : {}),
       status: m.status,
     })),
   };
@@ -1039,6 +1044,26 @@ export async function sendWhatsAppMedia(ctx: AgentCtx, leadRef: string, p: { typ
 
 /** Arquivo grande (acima de 25 MB): link de envio direto para o nosso armazenamento; depois send_whatsapp_media com o "url". */
 /** Foto de perfil do WhatsApp do lead, em resolução cheia, guardada no nosso armazenamento (o link do WhatsApp expira). */
+/** Anúncio que trouxe o lead, aberto pelo F5: texto da página, imagem e vídeo guardados. Enriquece na hora quando ainda não foi aberto. */
+export async function getAd(ctx: AgentCtx, leadRef: string) {
+  const lead = await loadLead(ctx, leadRef, 'id, master_id');
+  const { data: acts } = await db().from('lead_activities').select('id, metadata, timestamp').eq('lead_id', lead.id)
+    .not('metadata->adReferral', 'is', null).order('timestamp', { ascending: true }).limit(1);
+  const act = acts?.[0];
+  if (!act) return { lead_id: lead.id, has_ad: false, note: 'Este lead não veio de um anúncio registrado.' };
+  const meta: Record<string, any> = { ...(act.metadata || {}) };
+  const ad: Record<string, any> = { ...(meta.adReferral || {}) };
+  if (!ad.page && !ad.storedVideoUrl) {
+    const opened = await openAd(ad, String(meta.senderSourceId || meta.sourceId || 'default'), String(act.id)).catch(() => ({} as Record<string, unknown>));
+    if (Object.keys(opened).length) {
+      Object.assign(ad, opened);
+      await db().from('lead_activities').update({ metadata: { ...meta, adReferral: ad } }).eq('id', act.id).eq('lead_id', lead.id);
+    }
+  }
+  const out = adOf({ adReferral: ad });
+  return { lead_id: lead.id, has_ad: true, first_message_at: act.timestamp, ad: out, ...(out && !out.opened ? { warning: 'Não consegui abrir a página do anúncio (pode exigir login). Use título, texto e imagem recebidos.' } : {}) };
+}
+
 export async function getProfilePhoto(ctx: AgentCtx, leadRef: string) {
   const lead = await loadLead(ctx, leadRef, 'id, phone, source_id, custom_field_values');
   const values = (lead.custom_field_values || {}) as Record<string, any>;

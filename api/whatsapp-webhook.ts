@@ -4,6 +4,7 @@ import { putMedia, storageConfigured } from './_handlers/storage.js';
 import { waitUntil } from '@vercel/functions';
 import { notifyAgents } from './_handlers/agent-queue.js';
 import { findFioreInstance, handleFioreMessage } from './_handlers/fiore.js';
+import { openAd } from './_handlers/agent-ad.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || '';
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
@@ -618,19 +619,44 @@ function findAdReferral(node: unknown, depth = 0): Record<string, string> | null
   }
   if (typeof node !== 'object') return null;
   const o = node as Record<string, any>;
-  const ad = o.externalAdReply || o.ctwaContext;
+  const ad = o.externalAdReply || o.ctwaContext || o.referral || o.adReply || (o.ctwaClid || o.ctwa_clid ? o : null);
   if (ad && typeof ad === 'object') {
     const out: Record<string, string> = {};
-    // a UAZAPI manda "sourceURL", "sourceID", "thumbnailURL"...: lê sem depender de maiúsculas
-    const byLower = new Map(Object.entries(ad as Record<string, unknown>).map(([k, v]) => [k.toLowerCase(), v]));
-    for (const k of ['title', 'body', 'sourceUrl', 'sourceId', 'sourceType', 'sourceApp', 'mediaType', 'mediaUrl', 'thumbnailUrl', 'originalImageUrl', 'ctwaClid', 'description']) {
-      const v = byLower.get(k.toLowerCase());
-      if ((typeof v === 'string' || typeof v === 'number') && String(v).length > 0 && String(v).length < 3000) out[k] = String(v);
+    // a UAZAPI manda "sourceURL", "sourceID", "thumbnailURL"; o formato da Meta usa source_url, headline, image_url...: lê sem depender de caixa ou sublinhado
+    const norm = (k: string) => k.toLowerCase().replace(/[_-]/g, '');
+    const byLower = new Map(Object.entries(ad as Record<string, unknown>).map(([k, v]) => [norm(k), v]));
+    const ALIAS: Record<string, string[]> = {
+      title: ['title', 'headline'], body: ['body'], sourceUrl: ['sourceurl'], sourceId: ['sourceid', 'adid'], sourceType: ['sourcetype'], sourceApp: ['sourceapp'],
+      mediaType: ['mediatype'], mediaUrl: ['mediaurl'], thumbnailUrl: ['thumbnailurl', 'thumburl'], originalImageUrl: ['originalimageurl', 'imageurl'], videoUrl: ['videourl'],
+      ctwaClid: ['ctwaclid'], description: ['description'],
+    };
+    const onlyClid = ad === o; // chave solta no pacote: só o identificador do clique, nunca campos genéricos da mensagem
+    for (const [key, names] of Object.entries(ALIAS)) {
+      if (onlyClid && key !== 'ctwaClid') continue;
+      for (const n of names) {
+        const v = byLower.get(n);
+        if ((typeof v === 'string' || typeof v === 'number') && String(v).length > 0 && String(v).length < 3000) { out[key] = String(v); break; }
+      }
     }
     if (Object.keys(out).length) return out;
   }
   for (const v of Object.values(o)) {
     const found = findAdReferral(v, depth + 1);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** Anúncio que ninguém reconheceu: guarda as chaves cruas (curtas) para diagnóstico, nunca o pacote inteiro. */
+function findRawAd(node: unknown, depth = 0): Record<string, string> | null {
+  if (!node || typeof node !== 'object' || depth > 6) return null;
+  for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
+    if (/externalAdReply|ctwa|adReply|referral/i.test(k) && v && typeof v === 'object') {
+      const out: Record<string, string> = {};
+      for (const [kk, vv] of Object.entries(v as Record<string, unknown>).slice(0, 25)) out[kk] = typeof vv === 'object' ? '[objeto]' : String(vv).slice(0, 160);
+      return out;
+    }
+    const found = findRawAd(v, depth + 1);
     if (found) return found;
   }
   return null;
@@ -1089,7 +1115,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (adReferral) {
           const stored = await persistAdImage(adReferral, String(msg.owner || payload.owner || '').replace(/\D/g, '') || undefined, String(msg.messageid || msg.id || Date.now()));
           if (stored) adReferral.storedImageUrl = stored;
+          // abre o anúncio para o agente (texto da página, imagem e vídeo guardados); no máximo 9 s para não atrasar a mensagem
+          const opened = await Promise.race([
+            openAd(adReferral, String(msg.owner || payload.owner || '').replace(/\D/g, '') || 'default', String(msg.messageid || msg.id || Date.now())).catch(() => null),
+            new Promise<null>(r => setTimeout(() => r(null), 9000)),
+          ]);
+          if (opened) Object.assign(adReferral, { ...(opened.page ? { page: opened.page } : {}), ...(opened.storedImageUrl ? { storedImageUrl: opened.storedImageUrl } : {}), ...(opened.storedVideoUrl ? { storedVideoUrl: opened.storedVideoUrl } : {}) });
         }
+        const adRaw = !adReferral ? findRawAd(msg) : null;
         // mensagem de anúncio pode chegar sem texto: não descartar (é a origem do lead)
         if (!text && adReferral) text = adReferral.body || adReferral.title || adReferral.description || 'Mensagem enviada a partir de um anúncio';
 
@@ -1564,6 +1597,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               senderAvatar: (matchedSource?.configuration as any)?.connectedAvatar || (matchedSource?.configuration as any)?.profilePicUrl,
               ...(isForwarded ? { isForwarded: true } : {}),
               ...(adReferral ? { adReferral } : {}),
+              ...(adRaw ? { adRaw } : {}),
               ...(vcardData ? {
                 isContactCard: true,
                 contactName: vcardData.contactName,
@@ -1691,6 +1725,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
                     senderAvatar: (matchedSource?.configuration as any)?.connectedAvatar || (matchedSource?.configuration as any)?.profilePicUrl,
                     ...(isForwarded ? { isForwarded: true } : {}),
               ...(adReferral ? { adReferral } : {}),
+              ...(adRaw ? { adRaw } : {}),
                     // Preserva o nome original do arquivo de documentos para renderização no frontend
                     ...(mediaType === 'document' && (msg.fileName || msg.message?.documentMessage?.fileName) ? {
                       fileName: msg.fileName || msg.message?.documentMessage?.fileName,
@@ -1949,6 +1984,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               senderAvatar: (matchedSource?.configuration as any)?.connectedAvatar || (matchedSource?.configuration as any)?.profilePicUrl,
               ...(isForwarded ? { isForwarded: true } : {}),
               ...(adReferral ? { adReferral } : {}),
+              ...(adRaw ? { adRaw } : {}),
               ...(vcardData ? {
                 isContactCard: true,
                 contactName: vcardData.contactName,

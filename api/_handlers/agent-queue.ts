@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { randomUUID } from 'crypto';
 import { attempt, record, loadHooks, clearWebhookCache, type HookRow } from './agent-webhook.js';
-import { cleanMessageText, mediaOf } from './agent-media.js';
+import { adOf, cleanMessageText, leadAdOrigin, mediaOf } from './agent-media.js';
 import { dispatchDue, followupNotSent, followupPayload, handleReplies } from './followup-engine.js';
 
 /**
@@ -190,6 +190,8 @@ async function buildPayload(hook: HookRow, item: any) {
     lead: { id: lead.id, code: lead.code, name: lead.name, stage: lead.stage, stage_name: stageName, unread_count: lead.unread_count ?? 0 },
     // já é cliente da casa (contrato fechado): fale como quem já conhece a pessoa; detalhes em get_lead / get_contract
     client: await clientSummary(lead.master_id, lead.id),
+    // anúncio que trouxe o lead (link, título e texto), para personalizar a conversa; também em get_lead (ad_origin)
+    ad: adOf(act.metadata) || await leadAdOrigin(db(), lead.id).catch(() => null),
     // mídia (imagem, áudio, voz, vídeo, documento) vai por link em `media`; `text` traz só a legenda
     message: { id: act.id, type: act.message_type || 'text', text: cleanMessageText(act.text), received_at: act.timestamp, media: mediaOf(act.text, act.message_type, act.metadata) },
   };
