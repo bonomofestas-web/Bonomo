@@ -498,9 +498,9 @@ const AgentCard: React.FC<{
   );
 };
 
-const KeyRevealModal: React.FC<{ apiKey: string; mcpUrl: string; onClose: () => void }> = ({ apiKey, mcpUrl, onClose }) => {
-  const claudeCmd = `claude mcp add --transport http f5 ${mcpUrl} --header "Authorization: Bearer ${apiKey}"`;
-  const jsonCfg = JSON.stringify({ mcpServers: { f5: { type: 'http', url: mcpUrl, headers: { Authorization: `Bearer ${apiKey}` } } } }, null, 2);
+export const KeyRevealModal: React.FC<{ apiKey: string; mcpUrl: string; onClose: () => void; serverName?: string }> = ({ apiKey, mcpUrl, onClose, serverName = 'f5' }) => {
+  const claudeCmd = `claude mcp add --transport http ${serverName} ${mcpUrl} --header "Authorization: Bearer ${apiKey}"`;
+  const jsonCfg = JSON.stringify({ mcpServers: { [serverName]: { type: 'http', url: mcpUrl, headers: { Authorization: `Bearer ${apiKey}` } } } }, null, 2);
   const copy = (t: string) => { void navigator.clipboard.writeText(t).then(() => toast.success('Copiado.')); };
   const block: React.CSSProperties = { ...input, fontFamily: 'monospace', fontSize: '0.74rem', whiteSpace: 'pre-wrap', wordBreak: 'break-all', margin: 0 };
   return (
@@ -534,7 +534,7 @@ const KeyRevealModal: React.FC<{ apiKey: string; mcpUrl: string; onClose: () => 
   );
 };
 
-const WebhookSecretModal: React.FC<{ secret: string; onClose: () => void }> = ({ secret, onClose }) => {
+export const WebhookSecretModal: React.FC<{ secret: string; onClose: () => void; payloadExample?: string; note?: string }> = ({ secret, onClose, payloadExample, note }) => {
   const copy = (t: string) => { void navigator.clipboard.writeText(t).then(() => toast.success('Copiado.')); };
   const block: React.CSSProperties = { ...input, fontFamily: 'monospace', fontSize: '0.74rem', whiteSpace: 'pre-wrap', wordBreak: 'break-all', margin: 0 };
   const verify = `// Node.js: validar a assinatura (padrão Standard Webhooks)
@@ -576,7 +576,7 @@ webhook-signature: v1,<base64(HMAC-SHA256(chave, "<id>.<timestamp>.<corpo>"))>`;
           <button type="button" style={btn} onClick={() => copy(secret)}><Copy size={13} /> Copiar</button>
         </div>
         <span style={label}>O que o seu agente recebe (POST, JSON)</span>
-        <pre style={block}>{payload}</pre>
+        <pre style={block}>{payloadExample || payload}</pre>
         <span style={label}>Cabeçalhos enviados</span>
         <pre style={block}>{headersDoc}</pre>
         <span style={label}>Como validar a assinatura (a chave é este segredo sem o "whsec_", decodificado de base64)</span>
@@ -587,7 +587,7 @@ webhook-signature: v1,<base64(HMAC-SHA256(chave, "<id>.<timestamp>.<corpo>"))>`;
         <p style={{ ...muted, margin: 0 }}>
           Responda 2xx (202 aceito, 200 duplicado) em até 3 s. Só erro temporário (5xx, 429, falha de rede) tem 1 nova tentativa, com o mesmo webhook-id;
           4xx como 401 não é repetido. O webhook pausa após 5 falhas seguidas. Entrega ao menos uma vez: deduplique por webhook-id.
-          Se o seu serviço ficar fora do ar, recupere o que perdeu com a ferramenta list_leads (unread_only).
+          {note || 'Se o seu serviço ficar fora do ar, recupere o que perdeu com a ferramenta list_leads (unread_only).'}
         </p>
         <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
           <button type="button" className="adm-btn-primary" style={btnPrimary} onClick={onClose}>Já copiei, fechar</button>

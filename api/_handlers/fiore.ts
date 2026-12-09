@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
-import { createHash, createHmac, timingSafeEqual } from 'crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { db, isUuid, normalizeNumber, UAZAPI_URL } from './mcp-scope.js';
 import { MediaError, storeAgentMedia } from './agent-files.js';
 import { decryptSecret, encryptSecret } from './agent-crypto.js';
@@ -20,14 +20,13 @@ const ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY || '';
 const UAZAPI_ADMIN_TOKEN = (process.env.UAZAPI_ADMIN_TOKEN || '').trim();
 const WEBHOOK_SECRET = (process.env.WHATSAPP_WEBHOOK_SECRET || '').trim();
 const PUBLIC_URL = (process.env.WEBHOOK_PUBLIC_URL || process.env.APP_URL || 'https://sistemaf5.com.br').trim().replace(/\/$/, '').replace(/\/api\/whatsapp-webhook.*$/, '');
-const MANAGER_ROLES = ['master', 'diretor', 'admin', 'gerencia'];
 const SESSION_TTL_MS = 6 * 3600_000;
 /** Quanto tempo a fila de um agente espera depois que alguém pede para falar com ele pelo Fiore. */
 export const HOLD_MS = 10 * 60_000;
 /** Janela em que um agente com atividade recente conta como ocupado. */
 const BUSY_WINDOW_MS = 10 * 60_000;
-/** Endereço das ferramentas, entregue ao agente externo em cada evento. */
-const FIORE_API_URL = `${(process.env.PUBLIC_APP_URL || 'https://sistemaf5.com.br').replace(/\/$/, '')}/api/fiore`;
+/** Endereço MCP do Fiore, entregue ao agente externo em cada evento. */
+const FIORE_MCP_URL = `${(process.env.PUBLIC_APP_URL || 'https://sistemaf5.com.br').replace(/\/$/, '')}/api/fiore?action=mcp`;
 const UNKNOWN_REPLY_EVERY_MS = 24 * 3600_000;
 
 const send = (res: VercelResponse, status: number, body: unknown) => {
@@ -48,25 +47,53 @@ function signKey(): Buffer {
 }
 const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64url');
 
-interface Session { m: string; p: string; c: string; exp: number }
+interface Session { p: string; exp: number }
 
-export function issueSessionToken(s: { masterId: string; phone: string; contactId: string }): string {
-  const body = b64(JSON.stringify({ m: s.masterId, p: s.phone, c: s.contactId, exp: Date.now() + SESSION_TTL_MS } satisfies Session));
+/** O token só identifica o TELEFONE; a conta (Master) vem da escolha gravada na sessão, nunca do token nem de parâmetro. */
+export function issueSessionToken(phone: string): string {
+  const body = b64(JSON.stringify({ p: phone, exp: Date.now() + SESSION_TTL_MS } satisfies Session));
   const sig = createHmac('sha256', signKey()).update(body).digest('base64url');
-  return `fs1.${body}.${sig}`;
+  return `fs2.${body}.${sig}`;
 }
 
 function readSessionToken(token: string): Session | null {
   const [v, body, sig] = token.split('.');
-  if (v !== 'fs1' || !body || !sig) return null;
+  if (v !== 'fs2' || !body || !sig) return null;
   const expected = createHmac('sha256', signKey()).update(body).digest('base64url');
   const a = Buffer.from(sig);
   const b = Buffer.from(expected);
   if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
   try {
     const s = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as Session;
-    return s.exp > Date.now() && isUuid(s.m) && isUuid(s.c) && s.p ? s : null;
+    return s.exp > Date.now() && s.p ? s : null;
   } catch { return null; }
+}
+
+/** A conta escolhida vale por 12 h sem mensagem do telefone. */
+const SELECTION_TTL_MS = 12 * 3600_000;
+
+interface Account { contact_id: string; master_id: string; name: string; account_name: string; collaborator_id: string | null }
+
+/** Contas (Masters) em que este telefone está cadastrado e ativo. */
+async function accountsOf(phone: string): Promise<Account[]> {
+  const { data: contacts } = await db().from('fiore_contacts').select('id, master_id, name, collaborator_id').eq('phone', phone).eq('active', true);
+  const list = contacts || [];
+  if (!list.length) return [];
+  const { data: masters } = await db().from('collaborators').select('id, name').in('id', list.map((c: any) => c.master_id));
+  return list.map((c: any) => ({ contact_id: c.id, master_id: c.master_id, name: c.name, account_name: (masters || []).find((m: any) => m.id === c.master_id)?.name || 'Conta', collaborator_id: c.collaborator_id || null }));
+}
+
+/** Conta escolhida na conversa: a única, ou a que a pessoa selecionou (dentro da validade). */
+async function selectedAccount(phone: string): Promise<Account | null> {
+  const accounts = await accountsOf(phone);
+  if (accounts.length === 1) return accounts[0];
+  const { data: sess } = await db().from('fiore_sessions').select('selected_contact_id, selected_at').eq('phone', phone).maybeSingle();
+  if (!sess?.selected_contact_id || !sess.selected_at || Date.now() - new Date(sess.selected_at).getTime() > SELECTION_TTL_MS) return null;
+  return accounts.find(a => a.contact_id === sess.selected_contact_id) || null;
+}
+
+async function storeSelection(phone: string, a: Account) {
+  await db().from('fiore_sessions').upsert({ phone, master_id: a.master_id, contact_id: a.contact_id, selected_contact_id: a.contact_id, selected_at: new Date().toISOString() }, { onConflict: 'phone' });
 }
 
 /* ───────────── Configuração, instâncias e envio ───────────── */
@@ -155,20 +182,35 @@ export async function pumpFiore(depth = 0): Promise<void> {
   const { data: won } = await db().from('fiore_queue').update({ status: 'active', started_at: new Date().toISOString(), attempts: (next.attempts || 0) + 1 })
     .eq('id', next.id).eq('status', 'queued').select('id');
   if (!won?.length) return pumpFiore(depth + 1);
-  const { data: contact } = await db().from('fiore_contacts').select('id, name, phone').eq('id', next.contact_id).eq('master_id', next.master_id).eq('active', true).maybeSingle();
-  if (!contact) {
+  const accounts = await accountsOf(next.phone);
+  if (!accounts.length) {
     await db().from('fiore_queue').update({ status: 'failed', finished_at: new Date().toISOString(), error: 'Número inativo ou removido.' }).eq('id', next.id);
     return pumpFiore(depth + 1);
   }
+  // tarefa: a conta é a de quem a pediu; mensagem: a única conta ou a já escolhida (senão o agente pergunta)
+  let chosen: Account | null = null;
+  if (next.kind === 'task' || next.kind === 'welcome') chosen = accounts.find(a => a.contact_id === next.contact_id) || null;
+  else chosen = await selectedAccount(next.phone);
+  if (chosen) await storeSelection(next.phone, chosen);
   const base = {
-    session_token: issueSessionToken({ masterId: next.master_id, phone: contact.phone, contactId: contact.id }),
-    api_url: FIORE_API_URL,
-    contact: { name: contact.name, phone: contact.phone },
+    session_token: issueSessionToken(next.phone),
+    mcp_url: FIORE_MCP_URL,
+    contact: { name: (chosen || accounts[0]).name, phone: next.phone },
+    accounts: accounts.map(a => ({ contact_id: a.contact_id, account_name: a.account_name })),
+    selected: chosen ? { contact_id: chosen.contact_id, account_name: chosen.account_name } : null,
     queue_item_id: next.id,
   };
-  const res = next.kind === 'task'
-    ? await attempt(hookOf(st, next.master_id), 'fiore.task.due', { ...base, task: next.payload?.task })
-    : await attempt(hookOf(st, next.master_id), 'fiore.message.received', { ...base, messages: next.payload?.messages || [] });
+  let welcome: Record<string, unknown> | undefined;
+  if (next.kind === 'welcome' && chosen) {
+    const scope = await venueScopeOf(chosen.master_id, chosen.collaborator_id).catch(() => null);
+    const { data: vs } = scope ? await db().from('venues').select('name').in('id', scope) : { data: null };
+    welcome = { account_name: chosen.account_name, person_name: chosen.name, scope: scope ? (vs || []).map((v: any) => v.name) : 'todas as unidades da conta', linked_user: !!chosen.collaborator_id };
+  }
+  const res = next.kind === 'welcome'
+    ? await attempt(hookOf(st, chosen?.master_id || ''), 'fiore.welcome', { ...base, welcome })
+    : next.kind === 'task'
+    ? await attempt(hookOf(st, chosen?.master_id || ''), 'fiore.task.due', { ...base, task: next.payload?.task })
+    : await attempt(hookOf(st, chosen?.master_id || ''), 'fiore.message.received', { ...base, messages: next.payload?.messages || [] });
   if (!res.ok) {
     if (next.attempts + 1 < MAX_DELIVERY_ATTEMPTS) {
       const { error } = await db().from('fiore_queue').update({ status: 'queued', started_at: null, error: res.error || null, available_at: new Date(Date.now() + 60_000 * (next.attempts + 1)).toISOString() }).eq('id', next.id);
@@ -182,9 +224,9 @@ export async function pumpFiore(depth = 0): Promise<void> {
 }
 
 /** Encerra a vez deste número (o agente terminou) e chama o próximo da fila. */
-async function finishTurn(phone: string, masterId: string) {
-  await db().from('fiore_queue').update({ status: 'done', finished_at: new Date().toISOString() }).eq('phone', phone).eq('master_id', masterId).eq('status', 'active');
-  await db().from('fiore_sessions').update({ status: 'idle' }).eq('phone', phone).eq('master_id', masterId);
+async function finishTurn(phone: string) {
+  await db().from('fiore_queue').update({ status: 'done', finished_at: new Date().toISOString() }).eq('phone', phone).eq('status', 'active');
+  await db().from('fiore_sessions').update({ status: 'idle' }).eq('phone', phone);
   await pumpFiore();
   return { finished: true };
 }
@@ -211,17 +253,19 @@ export async function handleFioreMessage(inst: { id: string; name: string; token
   if (!phone) return;
   const now = new Date().toISOString();
 
-  const { data: contact } = await db().from('fiore_contacts').select('id, master_id, name').eq('phone', phone).eq('active', true).maybeSingle();
-  if (!contact) {
+  const accounts = await accountsOf(phone);
+  if (!accounts.length) {
     const key = `unk:${phone}`;
     if (Date.now() - (unknownSeen.get(key) || 0) < UNKNOWN_REPLY_EVERY_MS) return;
     unknownSeen.set(key, Date.now());
     if (st.unknown_reply?.trim()) await sendText(inst, phone, st.unknown_reply.trim()).catch(e => console.error('[fiore] resposta genérica', e?.message));
     return;
   }
+  const only = accounts.length === 1 ? accounts[0] : null;
 
   await db().from('fiore_sessions').upsert({
-    phone, master_id: contact.master_id, contact_id: contact.id, instance_id: inst.id, last_message_at: now, status: 'waiting_agent',
+    phone, instance_id: inst.id, last_message_at: now, status: 'waiting_agent',
+    ...(only ? { master_id: only.master_id, contact_id: only.contact_id, selected_contact_id: only.contact_id, selected_at: now } : {}),
   }, { onConflict: 'phone' });
 
   const message = { id: m.messageId || null, text: m.text, media_url: m.mediaUrl || null, media_type: m.mediaType || null, push_name: m.pushName || null, received_at: now };
@@ -234,7 +278,7 @@ export async function handleFioreMessage(inst: { id: string; name: string; token
     itemId = waiting.id;
   } else {
     const { data: row, error } = await db().from('fiore_queue').insert({
-      master_id: contact.master_id, contact_id: contact.id, instance_id: inst.id, phone, kind: 'message', payload: { messages: [message] },
+      master_id: only?.master_id || null, contact_id: only?.contact_id || null, instance_id: inst.id, phone, kind: 'message', payload: { messages: [message] },
     }).select('id').single();
     if (error) { console.error('[fiore] fila', error.message); return; }
     itemId = row.id;
@@ -257,7 +301,39 @@ const unknownSeen = new Map<string, number>();
 
 /* ───────────── Ferramentas (escopo = master do número) ───────────── */
 
-interface Ctx { masterId: string; phone: string; contactId: string }
+/** venueIds: unidades que a pessoa pode ver (null = todas as da conta). Número sem usuário vinculado enxerga a conta toda. */
+interface Ctx { masterId: string; phone: string; contactId: string; venueIds: string[] | null }
+
+/** Unidades de quem está vinculado ao número (mesma regra do app: sem unidade definida = todas as da conta). */
+async function venueScopeOf(masterId: string, collaboratorId: string | null): Promise<string[] | null> {
+  if (!collaboratorId) return null;
+  const { data: c } = await db().from('collaborators').select('role, venue_ids, venue_id, master_id, active').eq('id', collaboratorId).maybeSingle();
+  if (!c || c.active === false || (c.master_id && c.master_id !== masterId && collaboratorId !== masterId)) throw new FioreError('Usuário vinculado indisponível.');
+  if (c.role === 'master') return null;
+  const mine = Array.isArray(c.venue_ids) && c.venue_ids.length ? c.venue_ids : (c.venue_id && c.venue_id !== 'all' ? [c.venue_id] : []);
+  if (!mine.length) return null;
+  const { data: venues } = await db().from('venues').select('id').eq('master_id', masterId).in('id', mine);
+  const ids = (venues || []).map((v: any) => String(v.id));
+  return ids.length ? ids : null;
+}
+
+/** Leads da conta, já restritos às unidades da pessoa. */
+function leadsQ(ctx: Ctx, cols: string, head = false) {
+  let q = db().from('leads').select(cols, head ? { count: 'exact', head: true } : undefined).eq('master_id', ctx.masterId);
+  if (ctx.venueIds) q = q.in('venue_id', ctx.venueIds);
+  return q;
+}
+
+/** Conta atividades de contato (enviadas/recebidas) no período, só dos leads das unidades da pessoa. */
+async function countContacts(ctx: Ctx, like: string, since: string): Promise<number> {
+  const base = () => db().from('lead_activities').select('id', { count: 'exact', head: true }).eq('master_id', ctx.masterId).eq('type', 'contact').ilike('title', like).gte('timestamp', since);
+  if (!ctx.venueIds) return (await base()).count ?? 0;
+  const { data: ids } = await db().from('leads').select('id').eq('master_id', ctx.masterId).in('venue_id', ctx.venueIds).limit(20000);
+  const list = (ids || []).map((l: any) => l.id as string);
+  let total = 0;
+  for (let i = 0; i < list.length; i += 400) total += (await base().in('lead_id', list.slice(i, i + 400))).count ?? 0;
+  return total;
+}
 
 const clampDays = (v: unknown, def = 1) => Math.min(90, Math.max(1, Math.floor(Number(v)) || def));
 const sinceDays = (days: number) => {
@@ -275,32 +351,39 @@ async function venuesOf(masterId: string) {
 async function dayReport(ctx: Ctx, args: any) {
   const days = clampDays(args.days);
   const since = sinceDays(days);
-  const head = (q: any) => q.eq('master_id', ctx.masterId).gte('created_at', since);
   const [newLeads, sent, received, tasksOpen] = await Promise.all([
-    head(db().from('leads').select('id', { count: 'exact', head: true })),
-    db().from('lead_activities').select('id', { count: 'exact', head: true }).eq('master_id', ctx.masterId).eq('type', 'contact').ilike('title', '%enviad%').gte('timestamp', since),
-    db().from('lead_activities').select('id', { count: 'exact', head: true }).eq('master_id', ctx.masterId).eq('type', 'contact').ilike('title', '%recebid%').gte('timestamp', since),
-    db().from('tasks').select('id', { count: 'exact', head: true }).eq('master_id', ctx.masterId).eq('status', 'pending'),
+    leadsQ(ctx, 'id', true).gte('created_at', since),
+    countContacts(ctx, '%enviad%', since),
+    countContacts(ctx, '%recebid%', since),
+    // tarefas da equipe não têm unidade: para quem vê só algumas unidades, o número não é informado
+    ctx.venueIds ? Promise.resolve(null) : db().from('tasks').select('id', { count: 'exact', head: true }).eq('master_id', ctx.masterId).eq('status', 'pending'),
   ]);
   return {
     period_days: days, since,
-    new_leads: newLeads.count ?? 0,
-    messages_sent: sent.count ?? 0,
-    messages_received: received.count ?? 0,
-    open_tasks: tasksOpen.error ? null : tasksOpen.count ?? 0,
+    scope: ctx.venueIds ? 'unidades do usuário' : 'todas as unidades',
+    new_leads: (newLeads as any).count ?? 0,
+    messages_sent: sent,
+    messages_received: received,
+    open_tasks: tasksOpen && !(tasksOpen as any).error ? (tasksOpen as any).count ?? 0 : null,
   };
 }
 
 async function sdrPerformance(ctx: Ctx, args: any) {
   const days = clampDays(args.days, 7);
   const since = sinceDays(days);
-  const { data: leads } = await db().from('leads').select('id, sdr_name, stage').eq('master_id', ctx.masterId).gte('created_at', since).limit(5000);
+  const { data: leads } = await leadsQ(ctx, 'id, sdr_name, stage').gte('created_at', since).limit(5000);
   const by = new Map<string, { leads: number }>();
   for (const l of leads || []) {
     const k = String((l as any).sdr_name || 'Sem SDR');
     by.set(k, { leads: (by.get(k)?.leads || 0) + 1 });
   }
-  const { data: acts } = await db().from('lead_activities').select('author_name').eq('master_id', ctx.masterId).eq('type', 'contact').ilike('title', '%enviad%').gte('timestamp', since).limit(20000);
+  let actsQ = db().from('lead_activities').select('author_name, lead_id').eq('master_id', ctx.masterId).eq('type', 'contact').ilike('title', '%enviad%').gte('timestamp', since).limit(20000);
+  let { data: acts } = await actsQ;
+  if (ctx.venueIds) {
+    const { data: vl } = await leadsQ(ctx, 'id').limit(20000);
+    const ok = new Set((vl || []).map((l: any) => l.id));
+    acts = (acts || []).filter((a: any) => ok.has(a.lead_id));
+  }
   const sentBy = new Map<string, number>();
   for (const a of acts || []) { const k = String((a as any).author_name || 'Sistema'); sentBy.set(k, (sentBy.get(k) || 0) + 1); }
   const wanted = String(args.name || '').trim().toLowerCase();
@@ -312,9 +395,11 @@ async function sdrPerformance(ctx: Ctx, args: any) {
 }
 
 async function funnelsOverview(ctx: Ctx) {
-  const venues = await venuesOf(ctx.masterId);
-  const { data: funnels } = await db().from('commercial_funnels').select('id, name, venue_id, is_post_sale').eq('master_id', ctx.masterId);
-  const { data: leads } = await db().from('leads').select('funnel_id').eq('master_id', ctx.masterId).limit(20000);
+  const venues = (await venuesOf(ctx.masterId)).filter((v: any) => !ctx.venueIds || ctx.venueIds.includes(v.id));
+  let fq = db().from('commercial_funnels').select('id, name, venue_id, is_post_sale').eq('master_id', ctx.masterId);
+  if (ctx.venueIds) fq = fq.in('venue_id', ctx.venueIds);
+  const { data: funnels } = await fq;
+  const { data: leads } = await leadsQ(ctx, 'funnel_id').limit(20000);
   const count = new Map<string, number>();
   for (const l of leads || []) count.set((l as any).funnel_id, (count.get((l as any).funnel_id) || 0) + 1);
   return {
@@ -325,7 +410,7 @@ async function funnelsOverview(ctx: Ctx) {
 
 async function sourcesOverview(ctx: Ctx, args: any) {
   const since = sinceDays(clampDays(args.days, 7));
-  const { data } = await db().from('leads').select('source_name').eq('master_id', ctx.masterId).gte('created_at', since).limit(20000);
+  const { data } = await leadsQ(ctx, 'source_name').gte('created_at', since).limit(20000);
   const m = new Map<string, number>();
   for (const l of data || []) { const k = String((l as any).source_name || 'Sem origem'); m.set(k, (m.get(k) || 0) + 1); }
   return { rows: [...m.entries()].map(([source, leads]) => ({ source, leads })).sort((a, b) => b.leads - a.leads).slice(0, 30) };
@@ -333,7 +418,9 @@ async function sourcesOverview(ctx: Ctx, args: any) {
 
 /** Agentes da conta com disponibilidade: ocupado se tem vez ativa, atividade nos últimos 10 min ou alguém do Fiore o segurando. */
 async function listAgents(ctx: Ctx) {
-  const { data: agents } = await db().from('collaborators').select('id, name, role').eq('master_id', ctx.masterId).eq('is_agent', true).eq('active', true);
+  let aq = db().from('collaborators').select('id, name, role, venue_id').eq('master_id', ctx.masterId).eq('is_agent', true).eq('active', true);
+  if (ctx.venueIds) aq = aq.in('venue_id', ctx.venueIds);
+  const { data: agents } = await aq;
   const list = agents || [];
   if (!list.length) return { agents: [] };
   const ids = list.map((a: any) => a.id);
@@ -394,7 +481,7 @@ async function replyText(ctx: Ctx, args: any) {
   const inst = await instanceFor(ctx.phone);
   if (!inst) throw new FioreError('Nenhum número do Fiore conectado.');
   const messageId = await sendText(inst, ctx.phone, text);
-  await db().from('fiore_sessions').update({ last_reply_at: new Date().toISOString(), status: 'idle' }).eq('phone', ctx.phone).eq('master_id', ctx.masterId);
+  await db().from('fiore_sessions').update({ last_reply_at: new Date().toISOString(), status: 'idle' }).eq('phone', ctx.phone);
   return { sent: true, message_id: messageId || null };
 }
 
@@ -413,7 +500,7 @@ async function replyMedia(ctx: Ctx, args: any) {
     ...(type === 'document' && stored.fileName ? { docName: stored.fileName } : {}),
     readchat: true, delay: type === 'voice' || type === 'audio' ? 3000 : 1500, track_source: 'f5_fiore', track_id: `fiore_${Date.now()}`,
   });
-  await db().from('fiore_sessions').update({ last_reply_at: new Date().toISOString(), status: 'idle' }).eq('phone', ctx.phone).eq('master_id', ctx.masterId);
+  await db().from('fiore_sessions').update({ last_reply_at: new Date().toISOString(), status: 'idle' }).eq('phone', ctx.phone);
   return { sent: true, type, url: stored.url, message_id: messageId || null };
 }
 
@@ -499,10 +586,72 @@ export const FIORE_TOOLS: Record<string, (ctx: Ctx, args: any) => Promise<unknow
   list_agents: (ctx) => listAgents(ctx),
   connect_agent: connectAgent,
   end_connection: (ctx) => endConnection(ctx),
-  finish: (ctx) => finishTurn(ctx.phone, ctx.masterId),
+  list_accounts: (ctx) => listAccounts(ctx),
+  select_account: selectAccount,
+  finish: (ctx) => finishTurn(ctx.phone),
   create_task: createTask,
   list_tasks: (ctx) => listTasks(ctx),
 };
+
+
+/** Contas do telefone e a escolhida. Com mais de uma conta, o agente pergunta e chama select_account. */
+async function listAccounts(ctx: Ctx) {
+  const accounts = await accountsOf(ctx.phone);
+  const sel = await selectedAccount(ctx.phone);
+  return { accounts: accounts.map(a => ({ contact_id: a.contact_id, account_name: a.account_name, selected: sel?.contact_id === a.contact_id })), selected: !!sel };
+}
+
+async function selectAccount(ctx: Ctx, args: any) {
+  const id = String(args.contact_id || '');
+  if (!isUuid(id)) throw new FioreError('contact_id inválido.');
+  const a = (await accountsOf(ctx.phone)).find(x => x.contact_id === id);
+  if (!a) throw new FioreError('Esta conta não está liberada para este telefone.');
+  await storeSelection(ctx.phone, a);
+  return { selected: { contact_id: a.contact_id, account_name: a.account_name } };
+}
+
+/** Ferramentas que funcionam antes de a pessoa escolher a conta. */
+const NO_ACCOUNT = new Set(['list_accounts', 'select_account', 'reply_text', 'reply_media', 'finish']);
+
+const str = (description: string) => ({ type: 'string', description });
+const num = (description: string) => ({ type: 'number', description });
+const def = (name: string, description: string, properties: Record<string, unknown> = {}, required: string[] = []) => ({
+  name, description,
+  inputSchema: { type: 'object', properties: { session: str('session_token recebido no evento do webhook (identifica o telefone que está conversando).'), ...properties }, required: ['session', ...required] },
+});
+
+export const FIORE_TOOL_DEFS = [
+  def('list_accounts', 'Contas (empresas) a que o telefone tem acesso. Se houver mais de uma e nenhuma estiver selecionada, pergunte à pessoa sobre qual quer falar e chame select_account.'),
+  def('select_account', 'Escolhe a conta da conversa (vale por 12 h sem mensagem). Só aceita contas de list_accounts.', { contact_id: str('contact_id da conta escolhida') }, ['contact_id']),
+  def('reply_text', 'Envia uma mensagem de texto ao telefone que está conversando.', { text: str('Texto da mensagem (até 4096 caracteres)') }, ['text']),
+  def('reply_media', 'Envia imagem, vídeo, áudio, nota de voz ou documento ao telefone.', {
+    type: { type: 'string', enum: MEDIA_TYPES, description: 'Tipo da mídia (voice = nota de voz)' }, url: str('Link https público do arquivo'), base64: str('Arquivo em base64 (até 3 MB)'),
+    caption: str('Legenda'), file_name: str('Nome do arquivo'), content_type: str('MIME, ex.: application/pdf'),
+  }, ['type']),
+  def('day_report', 'Resumo do período da conta escolhida: leads novos, mensagens enviadas e recebidas, tarefas abertas.', { days: num('Dias (padrão 1 = hoje, máximo 90)') }),
+  def('sdr_performance', 'Leads novos e mensagens enviadas por SDR/autor na conta escolhida.', { days: num('Dias (padrão 7)'), name: str('Filtrar por nome') }),
+  def('funnels_overview', 'Unidades, funis e quantidade de leads da conta escolhida.'),
+  def('sources_overview', 'Leads por origem na conta escolhida.', { days: num('Dias (padrão 7)') }),
+  def('list_agents', 'Agentes de IA da conta escolhida com disponibilidade (livre ou conversando).'),
+  def('connect_agent', 'Conecta a pessoa a um agente disponível: segura a fila dele por 10 minutos e o avisa.', { agent_id: str('agent_id de list_agents') }, ['agent_id']),
+  def('end_connection', 'Libera o agente antes dos 10 minutos.'),
+  def('list_tasks', 'Tarefas agendadas deste telefone na conta escolhida.'),
+  def('create_task', 'Cria uma tarefa agendada para este telefone (única escrita permitida ao Fiore).', {
+    title: str('Nome da tarefa'), instructions: str('Descrição exata do que entregar'), time: str('Horário HH:MM (Brasília)'),
+    weekdays: { type: 'array', items: { type: 'number' }, description: 'Dias da semana 0-6 (domingo=0); vazio = todos' }, once: { type: 'boolean', description: 'Só uma vez' },
+  }, ['title', 'instructions', 'time']),
+  def('finish', 'Encerra a sua vez com este telefone e chama o próximo da fila. Chame sempre ao terminar de responder.'),
+];
+
+/** Executa uma ferramenta: o telefone vem do token de sessão, a conta da escolha gravada (nunca de parâmetro). */
+async function runTool(session: Session, name: string, args: any): Promise<unknown> {
+  const fn = FIORE_TOOLS[name];
+  if (!fn) throw new FioreError('Ferramenta desconhecida.');
+  const acct = await selectedAccount(session.p);
+  if (!NO_ACCOUNT.has(name) && !acct) throw new FioreError('Nenhuma conta escolhida. Use list_accounts e select_account.');
+  const venueIds = acct ? await venueScopeOf(acct.master_id, acct.collaborator_id) : null;
+  return fn({ phone: session.p, masterId: acct?.master_id || '', contactId: acct?.contact_id || '', venueIds }, args);
+}
 
 /* ───────────── Administração (telas) ───────────── */
 
@@ -510,26 +659,28 @@ async function userClient(token: string) {
   return createClient(SUPABASE_URL, ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false }, global: { headers: { Authorization: `Bearer ${token}` } } });
 }
 
-/** Quem chama: pessoa ativa da equipe (não agente). manager = Master/Gerência/Diretoria; linked = colaborador vinculado ao Assistente. */
-async function resolveMember(token: string): Promise<{ id: string; masterId: string; manager: boolean; allowed: boolean } | null> {
+/** Cargos que podem ser vinculados a um número do Fiore (acesso de direção/gerência). */
+const LINKABLE_ROLES = ['master', 'diretor', 'diretoria', 'gerencia'];
+const isLinkable = (r: any) => LINKABLE_ROLES.includes(String(r?.role)) || (Array.isArray(r?.permissions) && r.permissions.some((p: unknown) => String(p).startsWith('jobrole:diretoria:')));
+
+/**
+ * Quem chama: pessoa ativa da equipe (não agente).
+ * isMaster = só o Master configura o acesso ao Fiore. contactIds = números vinculados a esta pessoa (dão acesso à aba Assistente).
+ */
+async function resolveMember(token: string): Promise<{ id: string; masterId: string; isMaster: boolean; contactIds: string[] } | null> {
   const { data: auth } = await db().auth.getUser(token);
   const user = auth?.user;
   if (!user) return null;
   const email = (user.email || '').trim().toLowerCase();
-  const { data: rows } = await db().from('collaborators').select('id, role, master_id, is_dev, active, is_agent, permissions')
+  const { data: rows } = await db().from('collaborators').select('id, role, master_id, active, is_agent')
     .or(`id.eq.${user.id}${email ? `,email.eq.${email}` : ''}`).limit(5);
   const me = (rows || []).find((r: any) => !r.is_agent && r.active !== false);
   if (!me) return null;
   const masterId = me.master_id || me.id;
   if (!isUuid(masterId)) return null;
-  const manager = MANAGER_ROLES.includes(String(me.role)) || !!me.is_dev
-    || (Array.isArray(me.permissions) && me.permissions.some((p: unknown) => String(p).startsWith('jobrole:diretoria:')));
-  let allowed = manager;
-  if (!allowed) {
-    const { data: link } = await db().from('fiore_access').select('id').eq('master_id', masterId).eq('collaborator_id', me.id).maybeSingle();
-    allowed = !!link;
-  }
-  return { id: me.id, masterId, manager, allowed };
+  const isMaster = String(me.role) === 'master' && masterId === me.id;
+  const { data: linked } = await db().from('fiore_contacts').select('id').eq('master_id', masterId).eq('collaborator_id', me.id);
+  return { id: me.id, masterId, isMaster, contactIds: (linked || []).map((c: any) => c.id as string) };
 }
 
 async function isPlatformAdmin(token: string): Promise<boolean> {
@@ -538,6 +689,11 @@ async function isPlatformAdmin(token: string): Promise<boolean> {
 }
 
 const cleanPhone = (v: unknown) => normalizeNumber(String(v || '')).replace(/@.*$/, '');
+
+async function currentKey() {
+  const { data } = await db().from('fiore_api_keys').select('key_prefix, created_at, last_used_at').is('revoked_at', null).order('created_at', { ascending: false }).limit(1).maybeSingle();
+  return data || null;
+}
 
 async function adminOp(req: VercelRequest, res: VercelResponse, token: string) {
   const body = (typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body) || {};
@@ -555,6 +711,7 @@ async function adminOp(req: VercelRequest, res: VercelResponse, token: string) {
         enabled: !!s?.enabled, webhook_url: s?.webhook_url || null, has_secret: !!s?.webhook_secret_ciphertext,
         unknown_reply: s?.unknown_reply || '', queue_notice: s?.queue_notice || '', max_concurrent: s?.max_concurrent || 1,
         instances: instances || [], queue: { queued: queued || 0, active: active || 0 },
+        key: await currentKey(), mcp_url: FIORE_MCP_URL,
       });
     }
     if (op === 'platform_set') {
@@ -580,6 +737,20 @@ async function adminOp(req: VercelRequest, res: VercelResponse, token: string) {
       if (error) return send(res, 500, { error: 'Não consegui salvar.' });
       if (patch.enabled) void pumpFiore().catch(() => undefined);
       return send(res, 200, { ok: true, secret: newSecret }); // o segredo aparece uma única vez
+    }
+    // Chave de liberação do Fiore (f5_fk_): só o hash fica no banco, a chave em claro aparece uma única vez
+    if (op === 'platform_key_create') {
+      const raw = `f5_fk_${randomBytes(32).toString('base64url')}`;
+      await db().from('fiore_api_keys').update({ revoked_at: new Date().toISOString() }).is('revoked_at', null);
+      const { error } = await db().from('fiore_api_keys').insert({ key_prefix: raw.slice(0, 12), key_hash: hashKey(raw) });
+      if (error) return send(res, 500, { error: 'Não consegui gerar a chave.' });
+      return send(res, 200, { ok: true, key: raw, mcp_url: FIORE_MCP_URL });
+    }
+    if (op === 'platform_test') {
+      const s = await settings();
+      if (!s?.webhook_url || !s.webhook_secret_ciphertext) return send(res, 400, { error: 'Salve a URL e gere o segredo antes de testar.' });
+      const r = await attempt(hookOf(s, ''), 'ping', { source: 'fiore', message: 'Teste de conexão do Fiore.' });
+      return send(res, 200, { ok: r.ok, status: r.status, error: r.error || null });
     }
     // Números do Fiore (instâncias próprias da F5; nunca origens de clientes)
     if (op === 'instance_create') {
@@ -628,56 +799,71 @@ async function adminOp(req: VercelRequest, res: VercelResponse, token: string) {
   // Operações do Master: números que o Fiore atende, sempre dentro do próprio Master
   const me = await resolveMember(token);
   if (!me) return send(res, 401, { error: 'Sem permissão.' });
-  if (op === 'access_me') return send(res, 200, { allowed: me.allowed, manager: me.manager });
-  if (!me.allowed) return send(res, 403, { error: 'Sem permissão.' });
-  if (op.startsWith('access_')) {
-    if (!me.manager) return send(res, 403, { error: 'Só Master, Gerência ou Diretoria vinculam colaboradores.' });
-    if (op === 'access_list') {
-      const { data: links } = await db().from('fiore_access').select('collaborator_id').eq('master_id', me.masterId);
-      const { data: team } = await db().from('collaborators').select('id, name, role, is_agent, active').eq('master_id', me.masterId).eq('active', true).limit(500);
-      const linked = new Set((links || []).map((l: any) => l.collaborator_id));
-      return send(res, 200, { team: (team || []).filter((c: any) => !c.is_agent && c.id !== me.masterId).map((c: any) => ({ id: c.id, name: c.name, role: c.role, linked: linked.has(c.id) })) });
-    }
-    if (op === 'access_set') {
-      if (!isUuid(body.collaborator_id)) return send(res, 400, { error: 'Colaborador inválido.' });
-      const { data: c } = await db().from('collaborators').select('id').eq('id', body.collaborator_id).eq('master_id', me.masterId).eq('is_agent', false).maybeSingle();
-      if (!c) return send(res, 400, { error: 'Colaborador não encontrado na sua conta.' });
-      const q = body.linked
-        ? db().from('fiore_access').upsert({ master_id: me.masterId, collaborator_id: c.id, created_by: me.id }, { onConflict: 'master_id,collaborator_id' })
-        : db().from('fiore_access').delete().eq('master_id', me.masterId).eq('collaborator_id', c.id);
-      const { error } = await q;
-      return error ? send(res, 500, { error: 'Não consegui salvar.' }) : send(res, 200, { ok: true });
-    }
-    return send(res, 400, { error: 'Operação inválida.' });
-  }
+  const linkedOnly = !me.isMaster; // usuário vinculado: só os próprios números e tarefas
+  if (op === 'access_me') return send(res, 200, { master: me.isMaster, allowed: me.isMaster || me.contactIds.length > 0 });
+  if (!me.isMaster && !me.contactIds.length) return send(res, 403, { error: 'Sem permissão.' });
+  const masterOnly = () => (me.isMaster ? null : send(res, 403, { error: 'Só o Master configura o acesso ao Fiore.' }));
+
   if (op === 'contacts_list') {
-    const { data } = await db().from('fiore_contacts').select('id, name, phone, active, created_at').eq('master_id', me.masterId).order('created_at', { ascending: false });
+    let q = db().from('fiore_contacts').select('id, name, phone, active, collaborator_id, created_at').eq('master_id', me.masterId).order('created_at', { ascending: false });
+    if (linkedOnly) q = q.in('id', me.contactIds);
+    const { data } = await q;
     const s = await settings();
     return send(res, 200, { contacts: data || [], enabled: !!s?.enabled });
   }
+  if (op === 'team_list') {
+    const denied = masterOnly(); if (denied) return denied;
+    const { data: team } = await db().from('collaborators').select('id, name, role, permissions, is_agent, active').eq('master_id', me.masterId).eq('active', true).limit(500);
+    return send(res, 200, { team: (team || []).filter((c: any) => !c.is_agent && isLinkable(c) && c.id !== me.masterId).map((c: any) => ({ id: c.id, name: c.name, role: c.role })) });
+  }
+  // vínculo opcional: só diretor/gerente (ou master) da própria conta
+  const checkLink = async (id: unknown): Promise<string | null | 'invalid'> => {
+    if (!id) return null;
+    if (!isUuid(id)) return 'invalid';
+    const { data: c } = await db().from('collaborators').select('id, role, permissions, is_agent, active').eq('id', id).eq('master_id', me.masterId).maybeSingle();
+    return c && !c.is_agent && c.active !== false && isLinkable(c) ? c.id : 'invalid';
+  };
   if (op === 'contact_add') {
+    const denied = masterOnly(); if (denied) return denied;
     const phone = cleanPhone(body.phone);
     const name = String(body.name || '').trim().slice(0, 120);
     if (!name || phone.length < 10) return send(res, 400, { error: 'Informe nome e telefone com DDD.' });
-    const { error } = await db().from('fiore_contacts').insert({ master_id: me.masterId, phone, name, created_by: me.id });
+    const link = await checkLink(body.collaborator_id);
+    if (link === 'invalid') return send(res, 400, { error: 'Só diretor ou gerente da sua conta pode ser vinculado.' });
+    const { data: row, error } = await db().from('fiore_contacts').insert({ master_id: me.masterId, phone, name, created_by: me.id, collaborator_id: link, welcomed_at: new Date().toISOString() }).select('id').single();
     if (error) return send(res, error.code === '23505' ? 409 : 500, { error: error.code === '23505' ? 'Este telefone já está cadastrado.' : 'Não consegui salvar.' });
+    // boas-vindas: acontece uma única vez, no cadastro (entra na fila do Fiore)
+    await db().from('fiore_queue').insert({ master_id: me.masterId, contact_id: row.id, phone, kind: 'welcome', payload: {} });
+    await pumpFiore().catch(e => console.error('[fiore] boas-vindas', e?.message));
     return send(res, 200, { ok: true });
   }
   if (op === 'contact_update' || op === 'contact_remove') {
+    const denied = masterOnly(); if (denied) return denied;
     if (!isUuid(body.id)) return send(res, 400, { error: 'Contato inválido.' });
-    const q = op === 'contact_remove'
-      ? db().from('fiore_contacts').delete().eq('id', body.id).eq('master_id', me.masterId)
-      : db().from('fiore_contacts').update({ active: !!body.active }).eq('id', body.id).eq('master_id', me.masterId);
-    const { error } = await q;
+    if (op === 'contact_remove') {
+      const { error } = await db().from('fiore_contacts').delete().eq('id', body.id).eq('master_id', me.masterId);
+      return error ? send(res, 500, { error: 'Não consegui salvar.' }) : send(res, 200, { ok: true });
+    }
+    const patch: Record<string, unknown> = {};
+    if ('active' in body) patch.active = !!body.active;
+    if ('collaborator_id' in body) {
+      const link = await checkLink(body.collaborator_id);
+      if (link === 'invalid') return send(res, 400, { error: 'Só diretor ou gerente da sua conta pode ser vinculado.' });
+      patch.collaborator_id = link;
+    }
+    const { error } = await db().from('fiore_contacts').update(patch).eq('id', body.id).eq('master_id', me.masterId);
     return error ? send(res, 500, { error: 'Não consegui salvar.' }) : send(res, 200, { ok: true });
   }
   if (op === 'tasks_list') {
-    const { data } = await db().from('fiore_tasks').select('id, contact_id, title, instructions, run_time, weekdays, once, active, created_via, next_run_at, last_run_at, last_error')
+    let q = db().from('fiore_tasks').select('id, contact_id, title, instructions, run_time, weekdays, once, active, created_via, next_run_at, last_run_at, last_error')
       .eq('master_id', me.masterId).order('created_at', { ascending: false }).limit(500);
+    if (linkedOnly) q = q.in('contact_id', me.contactIds);
+    const { data } = await q;
     return send(res, 200, { tasks: data || [] });
   }
+  const mayUse = (contactId: string) => me.isMaster || me.contactIds.includes(contactId);
   if (op === 'task_add') {
-    if (!isUuid(body.contact_id)) return send(res, 400, { error: 'Escolha o número.' });
+    if (!isUuid(body.contact_id) || !mayUse(body.contact_id)) return send(res, 400, { error: 'Escolha o número.' });
     const { data: c } = await db().from('fiore_contacts').select('id').eq('id', body.contact_id).eq('master_id', me.masterId).maybeSingle();
     if (!c) return send(res, 400, { error: 'Número não encontrado.' });
     await insertTask(me.masterId, c.id, body, 'tela');
@@ -685,16 +871,15 @@ async function adminOp(req: VercelRequest, res: VercelResponse, token: string) {
   }
   if (op === 'task_update' || op === 'task_remove') {
     if (!isUuid(body.id)) return send(res, 400, { error: 'Tarefa inválida.' });
+    const { data: cur } = await db().from('fiore_tasks').select('contact_id, run_time, weekdays').eq('id', body.id).eq('master_id', me.masterId).maybeSingle();
+    if (!cur || !mayUse(cur.contact_id)) return send(res, 404, { error: 'Tarefa não encontrada.' });
     if (op === 'task_remove') {
       const { error } = await db().from('fiore_tasks').delete().eq('id', body.id).eq('master_id', me.masterId);
       return error ? send(res, 500, { error: 'Não consegui salvar.' }) : send(res, 200, { ok: true });
     }
     const patch: Record<string, unknown> = {};
     if ('active' in body) patch.active = !!body.active;
-    if (body.active) {
-      const { data: cur } = await db().from('fiore_tasks').select('run_time, weekdays').eq('id', body.id).eq('master_id', me.masterId).maybeSingle();
-      if (cur) patch.next_run_at = nextRun(cur.run_time, cur.weekdays || []);
-    }
+    if (body.active) patch.next_run_at = nextRun(cur.run_time, cur.weekdays || []);
     const { error } = await db().from('fiore_tasks').update(patch).eq('id', body.id).eq('master_id', me.masterId);
     return error ? send(res, 500, { error: 'Não consegui salvar.' }) : send(res, 200, { ok: true });
   }
@@ -702,6 +887,56 @@ async function adminOp(req: VercelRequest, res: VercelResponse, token: string) {
 }
 
 /* ───────────── Rota /api/fiore ───────────── */
+
+const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
+const rpcError = (id: unknown, code: number, message: string) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
+const hashKey = (raw: string) => createHash('sha256').update(raw, 'utf8').digest('hex');
+
+async function resolveFioreKey(raw: string): Promise<boolean> {
+  if (!/^f5_fk_[A-Za-z0-9_-]{20,}$/.test(raw)) return false;
+  const { data } = await db().from('fiore_api_keys').select('id, revoked_at').eq('key_hash', hashKey(raw)).maybeSingle();
+  if (!data || data.revoked_at) return false;
+  void db().from('fiore_api_keys').update({ last_used_at: new Date().toISOString() }).eq('id', data.id);
+  return true;
+}
+
+async function handleMcpMessage(msg: any): Promise<unknown | null> {
+  if (!msg || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string') return rpcError(msg?.id, -32600, 'Requisição inválida');
+  if (msg.id === undefined || msg.id === null) return null;
+  const id = msg.id;
+  switch (msg.method) {
+    case 'initialize': {
+      const asked = String(msg.params?.protocolVersion || '');
+      return {
+        jsonrpc: '2.0', id,
+        result: {
+          protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
+          capabilities: { tools: { listChanged: false } },
+          serverInfo: { name: 'f5-fiore', version: '1.0.0' },
+          instructions: 'Você é o Fiore, assistente do F5 System no WhatsApp. Toda ferramenta pede o "session" recebido no evento. Se a pessoa tiver mais de uma conta, pergunte qual e chame select_account.',
+        },
+      };
+    }
+    case 'ping': return { jsonrpc: '2.0', id, result: {} };
+    case 'tools/list': return { jsonrpc: '2.0', id, result: { tools: FIORE_TOOL_DEFS } };
+    case 'tools/call': {
+      const name = String(msg.params?.name || '');
+      const args = (msg.params?.arguments && typeof msg.params.arguments === 'object') ? msg.params.arguments : {};
+      const fail = (text: string) => ({ jsonrpc: '2.0', id, result: { isError: true, content: [{ type: 'text', text }] } });
+      const session = readSessionToken(String(args.session || ''));
+      if (!session) return fail('Sessão inválida ou expirada. Use o session_token do evento mais recente.');
+      try {
+        const out = await runTool(session, name, args);
+        return { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(out) }] } };
+      } catch (err) {
+        if (err instanceof FioreError) return fail(err.message);
+        console.error('[fiore] tool', name, err instanceof Error ? err.message : err);
+        return fail('Erro interno ao executar a ferramenta.');
+      }
+    }
+    default: return rpcError(id, -32601, `Método não suportado: ${msg.method}`);
+  }
+}
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
@@ -713,22 +948,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (action === 'admin') return await adminOp(req, res, token);
 
-    // Ferramentas do agente: token de sessão assinado
-    const session = token.startsWith('fs1.') ? readSessionToken(token) : null;
-    if (!session) return send(res, 401, { error: 'Não autorizado.' });
-    const st = await settings();
-    if (!st?.enabled) return send(res, 403, { error: 'Fiore desligado.' });
-    const { data: contact } = await db().from('fiore_contacts').select('id').eq('id', session.c).eq('master_id', session.m).eq('phone', session.p).eq('active', true).maybeSingle();
-    if (!contact) return send(res, 401, { error: 'Contato não autorizado.' });
-
-    const body = (typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body) || {};
-    const tool = String(body.tool || '');
-    const fn = FIORE_TOOLS[tool];
-    if (!fn) return send(res, 400, { error: `Ferramenta desconhecida. Use: ${Object.keys(FIORE_TOOLS).join(', ')}.` });
-    const result = await fn({ masterId: session.m, phone: session.p, contactId: session.c }, body.args || {});
-    return send(res, 200, { ok: true, result });
+    if (action === 'mcp') {
+      if (!(await resolveFioreKey(token))) return send(res, 401, rpcError(null, -32001, 'Chave do Fiore inválida ou revogada.'));
+      const st = await settings();
+      if (!st?.enabled) return send(res, 403, rpcError(null, -32002, 'Fiore desligado.'));
+      let body: any = req.body;
+      if (typeof body === 'string') { try { body = JSON.parse(body); } catch { return send(res, 400, rpcError(null, -32700, 'JSON inválido')); } }
+      if (Array.isArray(body)) {
+        const out = (await Promise.all(body.slice(0, 20).map(handleMcpMessage))).filter(Boolean);
+        return out.length ? send(res, 200, out) : send(res, 202, undefined);
+      }
+      const out = await handleMcpMessage(body);
+      return out ? send(res, 200, out) : send(res, 202, undefined);
+    }
+    return send(res, 404, { error: 'Not found' });
   } catch (err) {
-    if (err instanceof FioreError) return send(res, 400, { error: err.message });
     console.error('[api/fiore]', err instanceof Error ? err.message : err);
     return send(res, 500, { error: 'Falha interna.' });
   }

@@ -21,7 +21,7 @@ import { UsersBrowser } from './PlatformUsers';
 import { PlatformAccountDetail } from './PlatformAccountDetail';
 import { PlatformInfra } from './PlatformInfra';
 import { PlatformProfile } from './PlatformProfile';
-import { FioreAdminPanel } from '../fiore/FioreViews';
+import { FioreAdminPanel } from '../fiore/FioreAdminPanel';
 
 type Section = 'overview' | 'accounts' | 'users' | 'online' | 'infra' | 'support' | 'announcements' | 'flags' | 'fiore' | 'tests' | 'profile';
 

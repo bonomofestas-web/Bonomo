@@ -4,7 +4,8 @@ import { supabase } from '../lib/supabase';
  * Fiore Assistente. Toda gestão passa por /api/fiore?action=admin (servidor, service role): as tabelas fiore_* não têm
  * acesso pelo navegador. Os números cadastrados são sempre do Master de quem chama (o servidor decide, não o cliente).
  */
-export interface FioreContact { id: string; name: string; phone: string; active: boolean; created_at: string }
+export interface FioreContact { id: string; name: string; phone: string; active: boolean; collaborator_id: string | null; created_at: string }
+export interface FioreTeamMember { id: string; name: string; role: string }
 export interface FioreTask {
   id: string; contact_id: string; title: string; instructions: string; run_time: string; weekdays: number[]; once: boolean;
   active: boolean; created_via: 'tela' | 'fiore'; next_run_at: string | null; last_run_at: string | null; last_error: string | null;
@@ -13,6 +14,7 @@ export interface FioreInstance { id: string; name: string; phone: string | null;
 export interface FioreSettings {
   enabled: boolean; webhook_url: string | null; has_secret: boolean; unknown_reply: string; queue_notice: string; max_concurrent: number;
   instances: FioreInstance[]; queue: { queued: number; active: number };
+  key: { key_prefix: string; created_at: string; last_used_at: string | null } | null; mcp_url: string;
 }
 export interface FioreConnectResult { ok: true; connected: boolean; phone: string | null; qrcode: string | null; pairing_code: string | null }
 
@@ -32,19 +34,21 @@ async function call<T>(op: string, payload: Record<string, unknown> = {}): Promi
 
 export const fioreService = {
   listContacts: () => call<{ contacts: FioreContact[]; enabled: boolean }>('contacts_list'),
-  addContact: (name: string, phone: string) => call<{ ok: true }>('contact_add', { name, phone }),
+  addContact: (name: string, phone: string, collaborator_id?: string | null) => call<{ ok: true }>('contact_add', { name, phone, collaborator_id: collaborator_id || null }),
   setContactActive: (id: string, active: boolean) => call<{ ok: true }>('contact_update', { id, active }),
+  setContactUser: (id: string, collaborator_id: string | null) => call<{ ok: true }>('contact_update', { id, collaborator_id }),
   removeContact: (id: string) => call<{ ok: true }>('contact_remove', { id }),
+  teamList: () => call<{ team: FioreTeamMember[] }>('team_list'),
   listTasks: () => call<{ tasks: FioreTask[] }>('tasks_list'),
   addTask: (t: { contact_id: string; title: string; instructions: string; time: string; weekdays: number[]; once: boolean }) => call<{ ok: true }>('task_add', t),
   setTaskActive: (id: string, active: boolean) => call<{ ok: true }>('task_update', { id, active }),
   removeTask: (id: string) => call<{ ok: true }>('task_remove', { id }),
-  accessMe: () => call<{ allowed: boolean; manager: boolean }>('access_me'),
-  accessList: () => call<{ team: Array<{ id: string; name: string; role: string; linked: boolean }> }>('access_list'),
-  setAccess: (collaborator_id: string, linked: boolean) => call<{ ok: true }>('access_set', { collaborator_id, linked }),
+  accessMe: () => call<{ master: boolean; allowed: boolean }>('access_me'),
   platformGet: () => call<FioreSettings>('platform_get'),
   platformSet: (patch: { enabled?: boolean; webhook_url?: string; unknown_reply?: string; queue_notice?: string; max_concurrent?: number; regenerate_secret?: boolean }) =>
     call<{ ok: true; secret: string | null }>('platform_set', patch),
+  createKey: () => call<{ ok: true; key: string; mcp_url: string }>('platform_key_create'),
+  testWebhook: () => call<{ ok: boolean; status: number; error: string | null }>('platform_test'),
   createInstance: (name: string) => call<{ ok: true; id: string }>('instance_create', { name }),
   connectInstance: (id: string) => call<FioreConnectResult>('instance_connect', { id }),
   instanceStatus: (id: string) => call<FioreConnectResult>('instance_status', { id }),

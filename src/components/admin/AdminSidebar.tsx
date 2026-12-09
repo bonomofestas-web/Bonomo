@@ -285,11 +285,11 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   }, [effectiveUser, isDevUser, userRole]);
 
   const activeVenue = venues.find(v => v.id === activeVenueId) || null;
-  // Assistente (Fiore): colaborador vinculado (não gerência) ganha o item no menu; a gerência o acessa em Configurações
+  // Assistente (Fiore) no Workspace: só o Master e o usuário (diretor/gerente) vinculado a um número
   const [fioreLinked, setFioreLinked] = useState(false);
   useEffect(() => {
     let on = true;
-    fioreService.accessMe().then(r => { if (on) setFioreLinked(r.allowed && !r.manager); }).catch(() => { if (on) setFioreLinked(false); });
+    fioreService.accessMe().then(r => { if (on) setFioreLinked(r.allowed); }).catch(() => { if (on) setFioreLinked(false); });
     return () => { on = false; };
   }, [(effectiveUser as any)?.id]);
   const myGoals = useMyGoals((effectiveUser as any)?.masterId || currentUser?.masterId || currentUser?.id, (effectiveUser as any)?.id);
