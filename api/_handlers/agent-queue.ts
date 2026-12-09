@@ -125,6 +125,54 @@ export async function handoffLead(p: { masterId: string; agentId: string; leadId
 const closeItem = (id: string, status: 'done' | 'handoff' | 'failed' | 'canceled', error?: string) =>
   db().from('agent_queue').update({ status, finished_at: new Date().toISOString(), error: error || null }).eq('id', id).eq('status', 'active');
 
+/**
+ * Contratos que esta pessoa ja fechou com a rede (mesmo Master): pelo lead, pelo contato vinculado ou pelo celular
+ * (ultimos 8 digitos, como a ficha do lead faz). Sem CPF, endereco ou contatos: so o que o agente precisa para
+ * tratar a pessoa como cliente da casa. Cancelados/recusados ficam de fora.
+ */
+export async function clientContractsOf(masterId: string, lead: { id: string; contact_id?: string | null; phone?: string | null; venue_id?: string | null }) {
+  const or = [`lead_id.eq.${lead.id}`, `origin_lead_id.eq.${lead.id}`];
+  if (lead.contact_id && /^[0-9a-f-]{36}$/i.test(lead.contact_id)) or.push(`contact_id.eq.${lead.contact_id}`);
+  const digits = String(lead.phone || '').includes('@lid') ? '' : String(lead.phone || '').replace(/\D/g, '');
+  const k = digits.length >= 8 ? digits.slice(-8) : '';
+  if (k) {
+    or.push(`client_snapshot->>phone.ilike.%${k.slice(0, 4)}%${k.slice(4)}`);
+    const { data: cs } = await db().from('contacts').select('id').eq('master_id', masterId)
+      .or(`primary_phone.ilike.%${k.slice(0, 4)}%${k.slice(4)},secondary_phone.ilike.%${k.slice(0, 4)}%${k.slice(4)}`).limit(20);
+    for (const c of cs || []) or.push(`contact_id.eq.${(c as any).id}`);
+  }
+  const { data } = await db().from('contracts')
+    .select('contract_code, approval_status, venue_id, event_type, event_title, event_date, event_time, guest_count, package_name, client_snapshot, closed_at, venue:venues(name)')
+    .eq('master_id', masterId).or(Array.from(new Set(or)).join(','))
+    .not('approval_status', 'in', '(canceled,rejected)')
+    .order('event_date', { ascending: false, nullsFirst: false }).limit(5);
+  return (data || []).map((c: any) => ({
+    contract_code: c.contract_code,
+    status: c.approval_status,
+    venue_name: c.venue?.name || null,
+    same_venue: !!lead.venue_id && c.venue_id === lead.venue_id,
+    event_type: c.event_type,
+    event_title: c.event_title,
+    event_date: c.event_date,
+    event_time: c.event_time,
+    guest_count: c.guest_count,
+    package_name: c.package_name,
+    birthday_person: c.client_snapshot?.birthdayPersonName || null,
+    holder_name: c.client_snapshot?.payerName || c.client_snapshot?.name || null,
+    closed_at: c.closed_at,
+  }));
+}
+
+/** Resumo curto de cliente para o aviso de mensagem: a pessoa ja tem contrato com a casa? */
+async function clientSummary(masterId: string, leadId: string) {
+  const { data: l } = await db().from('leads').select('id, contact_id, phone, venue_id').eq('id', leadId).eq('master_id', masterId).maybeSingle();
+  if (!l) return null;
+  const list = await clientContractsOf(masterId, l as any);
+  if (!list.length) return null;
+  const c = list[0];
+  return { contracts: list.length, contract_code: c.contract_code, birthday_person: c.birthday_person, holder_name: c.holder_name, event_type: c.event_type, event_date: c.event_date, venue_name: c.venue_name };
+}
+
 async function buildPayload(hook: HookRow, item: any) {
   const { data: lead } = await db().from('leads').select('id, code, name, stage, funnel_id, master_id, unread_count')
     .eq('id', item.lead_id).eq('master_id', hook.master_id).maybeSingle();
@@ -136,6 +184,8 @@ async function buildPayload(hook: HookRow, item: any) {
   return {
     agent: { id: hook.collaborator_id, name: hook.agentName },
     lead: { id: lead.id, code: lead.code, name: lead.name, stage: lead.stage, stage_name: stageName, unread_count: lead.unread_count ?? 0 },
+    // já é cliente da casa (contrato fechado): fale como quem já conhece a pessoa; detalhes em get_lead / get_contract
+    client: await clientSummary(lead.master_id, lead.id),
     // mídia (imagem, áudio, voz, vídeo, documento) vai por link em `media`; `text` traz só a legenda
     message: { id: act.id, type: act.message_type || 'text', text: cleanMessageText(act.text), received_at: act.timestamp, media: mediaOf(act.text, act.message_type, act.metadata) },
   };

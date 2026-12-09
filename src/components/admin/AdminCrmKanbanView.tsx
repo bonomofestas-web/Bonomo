@@ -1,7 +1,7 @@
 import { canActOnAnyLead } from '../../utils/accessPermissions';
 import { isRealReferralLead } from '../../utils/leadUtils';
 import { useFunnelViews, applyFunnelView } from './funnelViews/useFunnelViews';
-import { AgentCardBanner, AgentBulkActions, AgentFunnelFilter, agentVisualOf, BOT_COLOR, BOT_TINT, type AgentFilterValue } from './aiAgents/AgentStatus';
+import { AgentCardBanner, AgentBulkActions, AgentFunnelFilter, agentVisualOf, BOT_COLOR, type AgentFilterValue } from './aiAgents/AgentStatus';
 import { useAgentSnapshot } from './aiAgents/agentStore';
 import { FunnelViewTabs } from './funnelViews/FunnelViewTabs';
 import { LeadsTable } from './funnelViews/LeadsTable';
@@ -354,7 +354,8 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
   isPostSaleView = false,
   onOpenLeadInWhatsApp,
 }) => {
-  const agentStates = useAgentSnapshot().states;
+  const agentSnap = useAgentSnapshot();
+  const agentStates = agentSnap.states;
   const [agentFilter, setAgentFilter] = useState<AgentFilterValue>('all');
   const {
     leads,
@@ -3281,8 +3282,13 @@ return (
                         const pendingWaitMs = getLeadPendingWaitingTime(lead, collabIdSet);
                         const sla = getLeadWaitTimeSla(pendingWaitMs, systemSlaConfig);
                         const hasSlaAlert = sla.level !== 'none';
-                        // Card roxo so quando o agente esta conversando de fato (esperando o cliente, o card fica normal)
-                        const botActive = agentVisualOf(agentStates.get(lead.id)) === 'acting';
+                        // Card roxo: lead com o agente (assumido). Em Standby ou com SDR humano, o card fica normal.
+                        const agentState = agentStates.get(lead.id);
+                        const agentActing = agentVisualOf(agentState) === 'acting';
+                        const botActive = agentState?.owner === 'bot';
+                        const ownerAgent = botActive ? agentSnap.agents.find(a => a.id === agentState!.agent_id) : undefined;
+                        // no card, a foto do responsável vira a do agente (o SDR de apoio continua no lead)
+                        const shownSdr: any = ownerAgent ? { id: ownerAgent.id, name: ownerAgent.name, avatarUrl: ownerAgent.avatarUrl } : sdrCollab;
 
                         return (
                           <div
@@ -3304,7 +3310,7 @@ return (
                                 ? '1.5px solid var(--adm-accent, #6366F1)'
                                 : (hasSlaAlert ? `1.5px solid ${sla.cardBorder}` : '1px solid var(--adm-border, #E2E8F0)'),
                               ...(!isSelectedInMulti && lead.venueId && kanbanVenueAccent.get(lead.venueId) ? { borderLeft: `4px solid ${kanbanVenueAccent.get(lead.venueId)!.color}` } : {}),
-                              ...(!isSelectedInMulti && botActive ? { background: `linear-gradient(${BOT_TINT}, ${BOT_TINT}), var(--adm-bg-card, #ffffff)`, border: `2px solid ${BOT_COLOR}` } : {}),
+                              ...(!isSelectedInMulti && botActive ? { background: `linear-gradient(${agentActing ? 'rgba(139, 92, 246, 0.2)' : 'rgba(139, 92, 246, 0.13)'}, ${agentActing ? 'rgba(139, 92, 246, 0.2)' : 'rgba(139, 92, 246, 0.13)'}), var(--adm-bg-card, #ffffff)`, border: `${agentActing ? 2 : 1.5}px solid ${BOT_COLOR}` } : {}),
                               borderRadius: '12px',
                               padding: '12px 14px',
                               cursor: 'pointer',
@@ -4197,7 +4203,7 @@ return (
                                 {/* Foto dos Colaboradores Responsáveis (SDR e Closer Empilhados se distintos) */}
                                 <div style={{ display: 'flex', alignItems: 'center', flexShrink: 0 }}>
                                   {(() => {
-                                    const hasBoth = Boolean(sdrCollab && closerCollab && sdrCollab.id !== closerCollab.id);
+                                    const hasBoth = Boolean(shownSdr && closerCollab && shownSdr.id !== closerCollab.id);
 
                                     const renderCollabAvatar = (collab: typeof sdrCollab, roleLabel: string, isStacked = false) => {
                                       const avatar = collab?.avatarUrl || (collab as any)?.photoUrl;
@@ -4258,15 +4264,15 @@ return (
                                     if (hasBoth) {
                                       return (
                                         <div style={{ display: 'flex', alignItems: 'center' }}>
-                                          {renderCollabAvatar(sdrCollab, 'SDR', false)}
+                                          {renderCollabAvatar(shownSdr, ownerAgent ? 'Agente de IA' : 'SDR', false)}
                                           {renderCollabAvatar(closerCollab, 'Closer', true)}
                                         </div>
                                       );
                                     }
 
-                                    const singleCollab = sdrCollab || closerCollab || findCollaboratorMatch(collaborators, undefined, lead.assignedTo);
+                                    const singleCollab = shownSdr || closerCollab || findCollaboratorMatch(collaborators, undefined, lead.assignedTo);
                                     if (singleCollab) {
-                                      return renderCollabAvatar(singleCollab, 'Responsável', false);
+                                      return renderCollabAvatar(singleCollab, ownerAgent ? 'Agente de IA' : 'Responsável', false);
                                     }
 
                                     return (

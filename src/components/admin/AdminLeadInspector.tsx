@@ -3,6 +3,7 @@ import { LeadJourneyTimeline } from './LeadJourneyTimeline';
 import { isRealReferralLead } from '../../utils/leadUtils';
 import { DateField, Select, Checkbox } from '../ui';
 import { AgentResponsibleField } from './aiAgents/AgentStatus';
+import { useAgentSnapshot } from './aiAgents/agentStore';
 import { FollowUpOptOutRow } from './followups/FollowUpOptOutRow';
 import { getAppointmentTheme } from '../../utils/appointmentTheme';
 import { usePresenceContext } from '../../hooks/usePresence';
@@ -1226,6 +1227,10 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
   const lastSentSourceId = lastSystemSentSourceId(lead.activities);
   const lastSentSource = lastSentSourceId && lastSentSourceId !== lead.sourceId ? sources.find(s => s.id === lastSentSourceId) : undefined;
   const sdrCollab = lead.sdrId ? collaborators.find(c => c.id === lead.sdrId) : undefined;
+  // lead com o agente (assumido): a ficha mostra a foto do agente no lugar do SDR de apoio
+  const agentSnapForSdr = useAgentSnapshot();
+  const leadAgentState = agentSnapForSdr.states.get(lead.id);
+  const ownerAgent = leadAgentState?.owner === 'bot' ? agentSnapForSdr.agents.find(a => a.id === leadAgentState.agent_id) : undefined;
 
   const canAccessPostSale = effectiveUser?.role === 'master' || effectiveUser?.role === 'admin' || effectiveUser?.role === 'pos_venda' || (effectiveUser as any)?.sectors?.includes('pos_venda');
 
@@ -4043,14 +4048,14 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                           flexShrink: 0,
                           overflow: 'hidden',
                         }}>
-                          {sdrCollab?.avatarUrl ? (
-                            <img src={sdrCollab.avatarUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                          {(ownerAgent?.avatarUrl || sdrCollab?.avatarUrl) ? (
+                            <img src={ownerAgent?.avatarUrl || sdrCollab?.avatarUrl} alt="" title={ownerAgent ? `Agente de IA: ${ownerAgent.name}` : undefined} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                           ) : (
-                            (sdrCollab?.name || lead.assignedTo || 'S').charAt(0).toUpperCase()
+                            (ownerAgent?.name || sdrCollab?.name || lead.assignedTo || 'S').charAt(0).toUpperCase()
                           )}
                         </div>
-                        <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--adm-text-title)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                          {sdrCollab?.name || lead.assignedTo || 'SDR'}
+                        <span style={{ fontSize: '0.78rem', fontWeight: 700, color: ownerAgent ? '#8B5CF6' : 'var(--adm-text-title)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          {ownerAgent ? `${ownerAgent.name} · apoio ${sdrCollab?.name || lead.assignedTo || ''}`.replace(/ · apoio $/, '') : (sdrCollab?.name || lead.assignedTo || 'SDR')}
                         </span>
                       </div>
                     ) : (

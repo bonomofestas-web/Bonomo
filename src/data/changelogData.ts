@@ -29,6 +29,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-08-v3-32-2',
+    version: 'v3.32.2',
+    date: '8 de Dezembro de 2026',
+    title: 'Agente reconhece clientes e cards do agente em roxo',
+    type: 'improvement',
+    badge: 'Melhoria',
+    summary: 'O agente de IA vê quando a pessoa já tem contrato com a casa e conversa como quem já a conhece. No funil, os leads com o agente ficam em roxo e mostram a foto do agente.',
+    features: [
+      { name: 'Agente reconhece o cliente', description: 'Se a pessoa já fechou contrato (pelo lead, contato ou celular), o agente recebe a aniversariante, a data e a unidade da festa e pergunta como pode ajudar, inclusive quando o assunto é de outro setor.', status: 'new', kind: 'new', area: 'Agentes de IA' },
+      { name: 'Cards do agente em roxo', description: 'Lead com o agente fica com o card arroxeado e a foto do agente no lugar do SDR de apoio, no card e na ficha. Em Standby ou com SDR humano, o card fica normal.', status: 'improved', kind: 'improved', area: 'Funis' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-08-v3-32-1',
     version: 'v3.32.1',
     date: '8 de Dezembro de 2026',

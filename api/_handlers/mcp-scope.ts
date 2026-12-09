@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createHash, randomUUID } from 'crypto';
 import { waitUntil } from '@vercel/functions';
-import { assignLead, finishTurn, funnelRules, handoffLead, pump, HANDOFF_TARGETS, type HandoffKind } from './agent-queue.js';
+import { assignLead, clientContractsOf, finishTurn, funnelRules, handoffLead, pump, HANDOFF_TARGETS, type HandoffKind } from './agent-queue.js';
 import { cleanMessageText, mediaOf } from './agent-media.js';
 import { activeFollowup, audience, campaignContext, CampaignError, followupSent, loadCampaign, saveDraft, SKIP_LABELS } from './followup-engine.js';
 import { DEFAULT_CONFIG, mergeConfig, missingToStart } from './followup-rules.js';
@@ -311,7 +311,14 @@ export async function getLead(ctx: AgentCtx, leadRef: string) {
   const owners = await ownershipOf(ctx, [lead.id]);
   // "Indicação Externa" é o valor de quando ninguém preencheu: para o agente, nome do aniversariante vazio
   if (lead.debutante_name === 'Indicação Externa') lead.debutante_name = null;
-  const out = { ...lead, stage_name: stageName(ctx, lead, lead.stage), funnel_name: funnelOf(ctx, lead).name, atendimento: owners.get(lead.id) || 'sem_vinculo', recent_history: acts || [], open_tasks: tasks || [] };
+  const contracts = await clientContractsOf(ctx.masterId, lead).catch(() => []);
+  const out = {
+    ...lead, stage_name: stageName(ctx, lead, lead.stage), funnel_name: funnelOf(ctx, lead).name, atendimento: owners.get(lead.id) || 'sem_vinculo',
+    // já é cliente: contrato fechado com a casa (mesmo dado que aparece na ficha do lead)
+    is_client: contracts.length > 0, client_contracts: contracts,
+    ...(contracts.length ? { client_tip: 'Esta pessoa já é cliente: cumprimente pelo nome, como quem já conhece, cite a festa (aniversariante e data) e pergunte como pode ajudar. Ela pode querer outro setor (pós-venda, financeiro): entenda o pedido e use handoff_to_human se não for comercial.' } : {}),
+    recent_history: acts || [], open_tasks: tasks || [],
+  };
   if (!ctx.scopes.includes('whatsapp:read')) delete out.last_message_text;
   return out;
 }
@@ -788,15 +795,8 @@ export async function deleteTask(ctx: AgentCtx, taskId: string) {
 
 /** Contrato do lead (somente leitura; contrato aprovado é imutável). Só para agente de pós-venda. */
 export async function getContract(ctx: AgentCtx, leadRef: string) {
-  const lead = await loadLead(ctx, leadRef, 'id');
-  const { data } = await db().from('contracts')
-    .select('contract_code, approval_status, event_type, event_title, event_date, event_time, guest_count, package_name, handover_notes, closed_at')
-    .eq('master_id', ctx.masterId)
-    .or(`lead_id.eq.${lead.id},origin_lead_id.eq.${lead.id}`)
-    .neq('approval_status', 'canceled')
-    .order('created_at', { ascending: false })
-    .limit(3);
-  return { lead_id: lead.id, contracts: data || [] };
+  const lead = await loadLead(ctx, leadRef, 'id, contact_id, phone, venue_id');
+  return { lead_id: lead.id, contracts: await clientContractsOf(ctx.masterId, lead) };
 }
 
 /* ───────────────────────────── WhatsApp ───────────────────────────── */

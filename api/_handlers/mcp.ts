@@ -51,6 +51,7 @@ const TOOLS: ToolDef[] = [
         'Leads com atendimento "humano" ou "outro_agente" não são seus: não aja neles.',
         'Para marcar visita ou degustação: get_available_slots (horários livres) e depois book_appointment. Se a resposta disser que não é possível (unidade sem agenda configurada), não prometa data: use handoff_to_human com kind "agendamento". Remarcar ou cancelar também é com a equipe (handoff_to_human).',
         'Debutante, pais, responsáveis e decisores entram na ficha com add_lead_contact (o "+" da ficha).',
+        'Cliente da casa: se get_lead trouxer is_client (ou o aviso trouxer "client"), a pessoa já tem contrato. Cumprimente pelo nome como quem já conhece, cite a festa (aniversariante e data) e pergunte como pode ajudar. Se o assunto for de outro setor (pós-venda, financeiro), entenda o pedido e use handoff_to_human.',
         'Data da festa: consulte get_event_dates (livre, ocupado, pré-reservado) e negocie outra data se o dia pedido estiver ocupado, com as condições das suas instruções.',
         'Em Standby (atendimento "equipe_voce_em_espera") não responda o cliente. Em funil com prazo de Standby, o F5 passa o lead para você e avisa com "lead.auto_assumed".',
         'Mídias do cliente (foto, áudio, voz, vídeo, documento) chegam com o link em media.url; áudios podem vir com media.transcription. Para mandar mídia use send_whatsapp_media com um link https público; pode mandar o arquivo em url ou base64 que o F5 guarda, anexa na conversa e dispara.',
@@ -216,9 +217,8 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'get_contract',
-    description: 'Contrato do cliente (somente leitura: contrato aprovado não pode ser alterado).',
+    description: 'Contratos que esta pessoa já fechou com a casa (somente leitura): pelo lead, pelo contato ou pelo celular. Traz aniversariante, tipo e data da festa, unidade e pacote. Se houver contrato, trate a pessoa como cliente: cumprimente pelo nome e pergunte como pode ajudar com a festa.',
     scope: 'leads:read',
-    modes: ['pos_venda'],
     inputSchema: obj({ lead: leadRef }, ['lead']),
     run: (ctx, a) => getContract(ctx, a.lead),
   },
