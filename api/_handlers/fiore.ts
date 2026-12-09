@@ -6,7 +6,7 @@ import { MediaError, mediaUploadLink, storeAgentMedia } from './agent-files.js';
 import { putMedia, removeMedia, storageConfigured } from './storage.js';
 import { decryptSecret, encryptSecret } from './agent-crypto.js';
 import { mediaPublicBase } from './storage.js';
-import { ALERT_TYPES, AlertError, addAlert, alertCatalog, cleanupAlerts, processDigests, processFioreEvents, processGoalAlerts, type AlertDeps } from './fiore-alerts.js';
+import { ALERT_TYPES, AlertError, addAlert, alertCatalog, cleanupAlerts, processDigests, processSellerNotices, processFioreEvents, processGoalAlerts, type AlertDeps } from './fiore-alerts.js';
 import { DataError, describeData, findPerson, queryData, readRows } from './fiore-data.js';
 import { pump as pumpAgent } from './agent-queue.js';
 import { attempt, generateWebhookSecret, loadHooks, validateWebhookUrl, type HookRow } from './agent-webhook.js';
@@ -268,6 +268,7 @@ export async function tickFiore(): Promise<{ tasks: number }> {
   await cleanupFioreMedia().catch(e => console.error('[fiore] limpeza', e?.message));
   // avisos por evento: instantâneos todo minuto; resumos e metas a cada 5 min; limpeza a cada hora
   const deps = alertDeps();
+  await processSellerNotices(deps).catch(e => console.error('[fiore] vendedor', e?.message));
   await processFioreEvents(deps).catch(e => console.error('[fiore] avisos', e?.message));
   const minute = new Date().getUTCMinutes();
   if (minute % 5 === 0) {

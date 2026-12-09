@@ -11795,40 +11795,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       await leadService.update(leadId, updatePayload as any);
       leadService.addActivity(leadId, scheduleActivity).catch(err => console.error('Erro ao salvar nota de agendamento:', err));
 
-      // Envio Automático para o Colaborador Selecionado (quando habilitado no Split da Unidade)
-      const targetVId = commitmentData.venueId || targetLead.venueId || '';
-      const venueAgendaCfg = venueAgendaConfigs.find(c => c.venueId === targetVId);
-      const shouldAutoNotify = venueAgendaCfg ? venueAgendaCfg.closerAutoNotify !== false : true;
-      if (shouldAutoNotify && commitmentData.responsibleCollaboratorId) {
-        const assignedCloser = scopedCollaborators.find(c => c.id === commitmentData.responsibleCollaboratorId);
-        const closerPhone = assignedCloser?.phone?.replace(/\D/g, '');
-        if (assignedCloser && closerPhone && closerPhone.length >= 10) {
-          const activeWsSource =
-            scopedSources.find(s => s.type === 'whatsapp_api' && s.status === 'active' && s.venueId === targetVId && ((s.configuration as any)?.uazapiToken || s.whatsappInstanceId)) ||
-            scopedSources.find(s => s.type === 'whatsapp_api' && s.status === 'active' && ((s.configuration as any)?.uazapiToken || s.whatsappInstanceId));
-          const token = (activeWsSource?.configuration as any)?.uazapiToken || activeWsSource?.whatsappInstanceId;
-          if (token) {
-            const targetVName = venues.find(v => v.id === targetVId)?.name || 'Unidade';
-            const notifyMsg = [
-              `*F5 System - Novo Agendamento Atribuído*`,
-              `Olá, ${assignedCloser.name}! Você foi designado(a) para atender:`,
-              ``,
-              `*Tipo:* ${typeLabelCap}`,
-              `*Cliente:* ${targetLead.name}`,
-              `*Telefone:* ${targetLead.phone || 'Não informado'}`,
-              `*Unidade:* ${targetVName}`,
-              `*Data/Horário:* ${dateFormatted} às ${commitmentData.time}`,
-              `*Acompanhantes:* ${commitmentData.pax || 2} pessoa(s)`,
-              commitmentData.notes ? `*Observações:* ${commitmentData.notes}` : '',
-            ].filter(Boolean).join('\n');
-
-            uazapiService.sendText(token, {
-              number: closerPhone.startsWith('55') ? closerPhone : `55${closerPhone}`,
-              text: notifyMsg,
-            }).catch(err => console.warn('[AutoNotify Closer] Falha ao notificar closer via WhatsApp:', err));
-          }
-        }
-      }
+      // O aviso privado ao colaborador responsável (ficha completa) agora é enviado pelo Fiore, disparado pelo agendamento no banco.
 
       return true;
     } catch (err) {

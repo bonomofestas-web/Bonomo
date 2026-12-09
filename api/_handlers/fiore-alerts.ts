@@ -183,7 +183,7 @@ async function deliver(deps: AlertDeps, alert: AlertRow, contact: ContactRow, te
 
 /** Avisos instantâneos: eventos pendentes da caixa. Roda no tick (a cada minuto). */
 export async function processFioreEvents(deps: AlertDeps): Promise<{ events: number; sent: number }> {
-  const { data: events } = await db().from('fiore_events').select('id, master_id, event_type, venue_id, data, occurred_at').is('processed_at', null).order('occurred_at').limit(500);
+  const { data: events } = await db().from('fiore_events').select('id, master_id, event_type, venue_id, data, occurred_at').is('processed_at', null).neq('event_type', 'appointment.assigned').order('occurred_at').limit(500);
   if (!events?.length) return { events: 0, sent: 0 };
   const now = Date.now();
   const fresh = events.filter((e: any) => now - Date.parse(e.occurred_at) <= STALE_MS);
@@ -355,4 +355,65 @@ export async function addAlert(masterId: string, venueIds: string[] | null, inpu
   }).select('id').single();
   if (error) throw new AlertError('Não consegui salvar o aviso.');
   return { id: data.id as string, label: def.label, filters, mode, digest_at: at };
+}
+
+
+/* ───────────── Ficha do agendamento para o vendedor (privado) ───────────── */
+
+const SELLER_TYPE: Record<string, string> = { tasting: 'Degustação', visit: 'Visita' };
+
+/** Quando um agendamento é designado a um vendedor, o Fiore manda a ficha completa no privado dele (telefone do cadastro). */
+export async function processSellerNotices(deps: AlertDeps): Promise<{ sent: number }> {
+  const { data: events } = await db().from('fiore_events').select('id, master_id, venue_id, data, occurred_at').eq('event_type', 'appointment.assigned').is('processed_at', null).order('occurred_at').limit(100);
+  if (!events?.length) return { sent: 0 };
+  let sent = 0;
+  const finish = (id: string) => db().from('fiore_events').update({ processed_at: new Date().toISOString() }).eq('id', id);
+  for (const ev of events as any[]) {
+    if (Date.now() - Date.parse(ev.occurred_at) > STALE_MS) { await finish(ev.id); continue; }
+    const apptId = String(ev.data?.appointment_id || ''), collabId = String(ev.data?.collaborator_id || '');
+    const { data: a } = await db().from('appointments').select('id, venue_id, commitment_type, date, time, pax, notes, status, lead_id, lead_name, responsible_collaborator_id, scheduled_by_name').eq('id', apptId).maybeSingle();
+    // mudou de responsável ou foi cancelado antes do envio: não avisa
+    if (!a || a.responsible_collaborator_id !== collabId || ['cancelled', 'canceled', 'completed'].includes(String(a.status || '').toLowerCase())) { await finish(ev.id); continue; }
+    const { data: venue } = await db().from('venues').select('id, name, master_id').eq('id', a.venue_id).maybeSingle();
+    const { data: seller } = await db().from('collaborators').select('id, name, phone, master_id, active').eq('id', collabId).maybeSingle();
+    if (!venue || venue.master_id !== ev.master_id || !seller || seller.master_id !== ev.master_id || seller.active === false || !seller.phone) { await finish(ev.id); continue; }
+    const { data: cfg } = await db().from('venue_agenda_configs').select('closer_auto_notify').eq('venue_id', a.venue_id).maybeSingle();
+    if (cfg && cfg.closer_auto_notify === false) { await finish(ev.id); continue; }
+    let lead: any = null;
+    if (a.lead_id) {
+      const { data } = await db().from('leads').select('name, phone, event_type, event_date, estimated_guests, estimated_budget, decision_makers, source_name, sdr_name, code').eq('id', a.lead_id).eq('master_id', ev.master_id).maybeSingle();
+      lead = data;
+    }
+    const first = String(seller.name || '').split(/\s+/)[0] || 'time';
+    const kind = SELLER_TYPE[a.commitment_type] || 'Agendamento';
+    const text = [
+      `*${kind} designada para você*`,
+      `Olá, ${first}! Você vai atender este cliente:`,
+      '§',
+      `*Lead:* ${lead?.name || a.lead_name || '-'}${lead?.code ? ` (${lead.code})` : ''}`,
+      lead?.phone ? `*Telefone:* ${lead.phone}` : '',
+      `*Dia e horário:* ${dateBr(a.date)} às ${a.time || '-'}`,
+      `*Unidade:* ${venue.name}`,
+      a.pax ? `*Acompanhantes no dia:* ${a.pax} pessoa(s)` : '',
+      '§',
+      lead?.event_type ? `*Tipo de evento:* ${[lead.event_type, lead.event_date ? dateBr(lead.event_date) : ''].filter(Boolean).join(' · ')}` : '',
+      lead?.estimated_guests ? `*Convidados previstos:* ${lead.estimated_guests}` : '',
+      lead?.estimated_budget ? `*Investimento previsto:* ${money(lead.estimated_budget)}` : '',
+      lead?.decision_makers ? `*Decisores:* ${lead.decision_makers}` : '',
+      lead?.source_name ? `*Origem:* ${lead.source_name}` : '',
+      lead?.sdr_name ? `*SDR:* ${lead.sdr_name}` : '',
+      a.notes ? `*Observações:* ${a.notes}` : '',
+      a.scheduled_by_name ? `\n_Agendado por ${a.scheduled_by_name}._` : '',
+    ].filter(l => l !== '').map(l => (l === '§' ? '' : l)).join('\n').trim();
+    try {
+      const inst = await deps.instanceFor(String(seller.phone));
+      if (!inst) continue; // sem número do Fiore conectado: tenta de novo no próximo minuto (até 1 h)
+      await deps.sendText(inst, String(seller.phone), text);
+      sent++;
+      await finish(ev.id);
+    } catch (e: any) {
+      console.warn('[fiore] aviso ao vendedor', e?.message);
+    }
+  }
+  return { sent };
 }

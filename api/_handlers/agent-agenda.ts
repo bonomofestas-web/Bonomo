@@ -228,6 +228,8 @@ export async function bookAppointment(ctx: AgentCtx, leadRef: string, p: { type:
     responsible_collaborator_id: closer?.id || null, responsible_name: closer?.name || null, notes: notes || null,
   }).select('id').single();
   if (apptErr || !appt) throw new AgentError('Falha ao gravar o agendamento.');
+  // quem agendou (aparece na ficha do vendedor); coluna nova, então a falha nunca derruba o agendamento
+  await db().from('appointments').update({ scheduled_by_name: `Agente ${ctx.agentName}` }).eq('id', appt.id).then(() => undefined, () => undefined);
 
   // 2) lead: compromisso + Closer
   const leadPatch: Record<string, unknown> = { [type === 'visit' ? 'visit_commitment' : 'tasting_commitment']: commitment, updated_at: new Date().toISOString() };
@@ -295,34 +297,8 @@ export async function bookAppointment(ctx: AgentCtx, leadRef: string, p: { type:
   })));
   if (notices.length) await db().from('notifications').upsert(notices, { onConflict: 'recipient_id,dedupe_key', ignoreDuplicates: true });
 
-  // 5) aviso ao Closer pelo WhatsApp (quando ligado na unidade)
-  let closerNotified = false;
-  if (closer?.phone && config.closerAutoNotify && UAZAPI_URL) {
-    try {
-      const { data: srcs } = await db().from('sources').select('id, name, venue_id, status, whatsapp_instance_id, configuration').eq('type', 'whatsapp_api').eq('venue_id', venue.id);
-      const src = (srcs || []).find((s: any) => s.status !== 'inactive' && tokenOf(s) && !isFinance(s));
-      const number = normalizeNumber(closer.phone);
-      if (src && number) {
-        const msg = [
-          '*F5 System - Novo Agendamento Atribuído*',
-          `Olá, ${closer.name}! Você foi designado(a) para atender:`,
-          '',
-          `*Tipo:* ${LABEL_CAP[type]}`,
-          `*Cliente:* ${lead.name}`,
-          `*Telefone:* ${lead.phone || 'Não informado'}`,
-          `*Unidade:* ${venue.name || 'Unidade'}`,
-          `*Data/Horário:* ${fmtBr(p.date)} às ${p.time}`,
-          `*Acompanhantes:* ${pax} pessoa(s)`,
-          notes ? `*Observações:* ${notes}` : '',
-          `_Agendado pelo agente ${ctx.agentName}._`,
-        ].filter(Boolean).join('\n');
-        const r = await fetch(`${UAZAPI_URL}/send/text`, { method: 'POST', headers: { 'Content-Type': 'application/json', token: tokenOf(src) }, body: JSON.stringify({ number, text: msg }) });
-        closerNotified = r.ok;
-      }
-    } catch (e: any) {
-      console.warn('[agent-agenda] aviso ao closer', e?.message || e);
-    }
-  }
+  // 5) o aviso privado ao Closer (ficha completa) agora é do Fiore: o gatilho do agendamento o dispara
+  const closerNotified = true;
 
   // Degustação: o comprovante em imagem vai ao cliente na hora (fecha o agendamento). Visita: o agente envia com send_appointment_receipt quando fizer sentido.
   let receipt: Record<string, unknown> | undefined;
