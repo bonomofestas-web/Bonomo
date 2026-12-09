@@ -214,8 +214,10 @@ function entryBound(v: unknown, end: boolean): string | null {
     if (Number.isNaN(d.getTime())) throw new AgentError(`Data inválida: ${raw}. Use AAAA-MM-DD.`);
     return new Date(d.getTime() + (end ? 86_400_000 : 0)).toISOString();
   }
-  const d = new Date(raw);
-  if (Number.isNaN(d.getTime())) throw new AgentError(`Data inválida: ${raw}. Use AAAA-MM-DD ou data/hora ISO.`);
+  // Data com hora e sem fuso (AAAA-MM-DD HH:MM): vale o horario de Brasilia, nao o do servidor
+  const naive = raw.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})(:\d{2})?$/);
+  const d = new Date(naive ? `${naive[1]}T${naive[2]}${naive[3] || ':00'}${BR_OFFSET}` : raw);
+  if (Number.isNaN(d.getTime())) throw new AgentError(`Data inválida: ${raw}. Use AAAA-MM-DD ou AAAA-MM-DD HH:MM (horário de Brasília).`);
   return d.toISOString();
 }
 /** Hoje no horário de Brasília (AAAA-MM-DD). */
@@ -266,7 +268,9 @@ export async function listLeads(ctx: AgentCtx, p: EntryFilter & { stageId?: stri
 
 /** Quantos leads entraram no funil do agente num período (padrão: hoje, horário de Brasília), por etapa e por origem. */
 export async function countLeads(ctx: AgentCtx, p: EntryFilter & { stageId?: string; includeArchived?: boolean; includeLeads?: boolean }) {
-  const range = { createdFrom: p.createdFrom || todayBr(), createdTo: p.createdTo || p.createdFrom || todayBr() };
+  // Com hora na data inicial e sem data final, conta ate agora; so com data, conta o dia
+  const fromHasTime = /[ T]\d{2}:\d{2}/.test(String(p.createdFrom || ''));
+  const range = { createdFrom: p.createdFrom || todayBr(), createdTo: p.createdTo || (fromHasTime ? new Date().toISOString() : p.createdFrom) || todayBr() };
   const rows: any[] = [];
   for (let from = 0; from < 20_000; from += 1000) {
     let q = db().from('leads').select('id, code, name, phone, stage, temperature, created_at, source_name, funnel_id').eq('master_id', ctx.masterId).in('funnel_id', funnelIdsOf(ctx));

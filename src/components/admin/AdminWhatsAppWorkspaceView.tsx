@@ -2,7 +2,7 @@ import { isUserDirector, canActOnAnyLead, canInterveneAgent, collaboratorsOfVenu
 import { useInboxMode, readInboxMode } from '../../utils/inboxMode';
 import { useAgentSnapshot } from './aiAgents/agentStore';
 import { DateField, Select , MonthYearSwitcher } from '../ui';
-import { AgentComposerStrip, AgentChip } from './aiAgents/AgentStatus';
+import { AgentComposerStrip, AgentChip, AgentInboxFaces, AgentInboxLine, BOT_COLOR as AGENT_BOT_COLOR, isAgentLead } from './aiAgents/AgentStatus';
 import { createPortal } from 'react-dom';
 import { usePresenceContext } from '../../hooks/usePresence';
 import { animateList } from '../../utils/animateList';
@@ -25,6 +25,7 @@ import {
   Target, Lock, RotateCcw, XCircle, Flame, ArrowUpDown, ArrowUp, ArrowDown, BadgeCheck, UserCheck, Smartphone, QrCode,
   Reply, ArrowRightLeft, Link2, Forward, Filter, BookmarkPlus, MailOpen,
   Bot,
+  CalendarCheck,
 } from 'lucide-react';
 import { setListPresence, getListPresence, subscribeListPresence, clearListPresence } from '../../utils/waListPresenceStore';
 import { WA_LABEL, documentLabel, labelKind, isAudioLabel, isStickerLabel, isDefaultMediaCaption, stripLabelEmoji } from '../../utils/whatsappMediaLabels';
@@ -1155,7 +1156,27 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     systemSlaConfig,
     venueShareMembership,
     sectorAccessOf,
+    appointments,
   } = useAdminState();
+
+  // Degustacao ainda por acontecer, por lead (commitment do lead + agendamentos), para o aviso no card da caixa de entrada
+  const tastingByLead = useMemo(() => {
+    const map = new Map<string, { date: string; time?: string }>();
+    const put = (leadId: string | undefined, date?: string | null, time?: string | null) => {
+      if (!leadId || !date) return;
+      const cur = map.get(leadId);
+      if (!cur || `${date} ${time || ''}` < `${cur.date} ${cur.time || ''}`) map.set(leadId, { date, time: time || undefined });
+    };
+    for (const l of leads || []) {
+      const c = (l as any).tastingCommitment;
+      if (c && ['scheduled', 'in_progress'].includes(c.status)) put(l.id, c.date, c.time);
+    }
+    for (const a of (appointments || []) as any[]) {
+      const cat = String(a.category || '').toLowerCase();
+      if ((cat.includes('degust') || cat === 'tasting') && ['scheduled', 'confirmed', 'in_progress'].includes(String(a.status || 'scheduled'))) put(a.leadId, a.date, a.time);
+    }
+    return map;
+  }, [leads, appointments]);
 
   const hasIcpConfigured = (targetLead: Lead) => {
     // Lead ja respondido mantem o MQL da epoca; funil sem MQL vinculado = sem MQL
@@ -7899,15 +7920,20 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
               const isLeadSelectedInMulti = selectedLeadIds.includes(lead.id);
               const hasSlaAlert = sla.level !== 'none' && sla.level !== 'recent';
 
+              const cardAgentLead = isAgentLead(agentLeadStates.get(lead.id));
               const itemBg = (isMultiSelectMode && isLeadSelectedInMulti)
                 ? 'rgba(99, 102, 241, 0.12)'
-                : hasSlaAlert
+                : cardAgentLead && !hasSlaAlert
+                  ? (isSelected ? 'rgba(139, 92, 246, 0.17)' : 'rgba(139, 92, 246, 0.08)')
+                  : hasSlaAlert
                   ? (isSelected ? (sla.level === 'red' ? 'rgba(239, 68, 68, 0.12)' : sla.level === 'orange' ? 'rgba(249, 115, 22, 0.10)' : 'rgba(234, 179, 8, 0.08)') : sla.cardBg)
                   : (isSelected ? 'var(--adm-accent-bg)' : 'transparent');
 
               const itemBorderLeft = (isMultiSelectMode && isLeadSelectedInMulti)
                 ? '3px solid var(--adm-accent, #6366F1)'
-                : hasSlaAlert
+                : cardAgentLead && !hasSlaAlert
+                  ? `3px solid ${AGENT_BOT_COLOR}`
+                  : hasSlaAlert
                   ? (isSelected ? `4px solid ${sla.color}` : `3px solid ${sla.color}`)
                   : (isSelected ? '3px solid var(--adm-accent)' : '3px solid transparent');
 
@@ -8328,6 +8354,21 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{linkedContractTitle}</span>
                         </div>
                       )}
+                      {(() => {
+                        const t = tastingByLead.get(lead.id);
+                        if (!t) return null;
+                        const m = t.date.match(/^(\d{4})-(\d{2})-(\d{2})/);
+                        const when = m ? `${m[3]}/${m[2]}${t.time ? ` ${t.time.slice(0, 5)}` : ''}` : '';
+                        return (
+                          <div
+                            title={`Degustação agendada${when ? ` para ${when}` : ''}`}
+                            style={{ fontSize: '0.64rem', color: '#0D9488', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '3px', marginTop: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+                          >
+                            <CalendarCheck size={10} color="#0D9488" style={{ flexShrink: 0 }} />
+                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>Degustação agendada{when ? ` · ${when}` : ''}</span>
+                          </div>
+                        );
+                      })()}
                     </div>
 
                     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '4px', flexShrink: 0 }}>
@@ -8551,6 +8592,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
                       {/* Avatares do SDR & Closer (Sobrepostos se forem diferentes, Único se for o mesmo, UserPlus se desatribuído) */}
                       <div style={{ flexShrink: 0 }}>
+                        <AgentInboxFaces leadId={lead.id} funnelId={(lead as any).funnelId} sdr={sdrCollab || null} closer={closerCollab && closerCollab.id !== sdrCollab?.id ? closerCollab : null}>
                         {hasTwoDistinct ? (
                           <div
                             title={`SDR: ${sdrCollab!.name} | Closer: ${closerCollab!.name}`}
@@ -8654,11 +8696,12 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                             <UserPlus size={10} />
                           </div>
                         )}
+                        </AgentInboxFaces>
                       </div>
                     </div>
                     {/* Estado do agente de IA (Atuando / Aguardando cliente / Precisa de humano) fica abaixo das etiquetas */}
                     <div className="f5-agent-row" style={{ display: 'flex', marginTop: '1px', minHeight: 0 }}>
-                      <AgentChip leadId={lead.id} funnelId={(lead as any).funnelId} lastAgentAt={lastAgentActivityAt(lead)} />
+                      <AgentInboxLine leadId={lead.id} funnelId={(lead as any).funnelId} lastAgentAt={lastAgentActivityAt(lead)} />
                     </div>
                   </div>
                 </div>

@@ -1793,9 +1793,9 @@ export const leadService = {
   },
 
   /** Vincula dois leads do mesmo funil: o dependente vira contato do principal (RPC escopada ao Master do usuario). */
-  async linkLeads(parentId: string, childId: string, authorName?: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  async linkLeads(parentId: string, childId: string, authorName?: string, fields?: Record<string, string>): Promise<{ ok: true } | { ok: false; error: string }> {
     if (!isSupabaseConfigured) return { ok: false, error: 'Banco nao configurado.' };
-    const { error } = await supabase.rpc('f5_link_leads', { p_parent: parentId, p_child: childId, p_author: authorName || null });
+    const { error } = await supabase.rpc('f5_link_leads', { p_parent: parentId, p_child: childId, p_author: authorName || null, p_fields: fields || null });
     return error ? { ok: false, error: error.message } : { ok: true };
   },
 

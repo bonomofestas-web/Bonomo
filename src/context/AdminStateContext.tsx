@@ -578,7 +578,7 @@ export interface AdminContextType {
   deletedLeadsHistory: DeletedLeadRecord[];
   mergeLeads: (primaryLeadId: string, secondaryLeadId: string) => Promise<boolean>;
   /** Vincula dois leads do mesmo funil (o dependente vira contato do principal). Devolve null se deu certo, ou a mensagem de erro. */
-  linkLeads: (parentLeadId: string, childLeadId: string) => Promise<string | null>;
+  linkLeads: (parentLeadId: string, childLeadId: string, fields?: Record<string, string>) => Promise<string | null>;
   unlinkLead: (childLeadId: string) => Promise<string | null>;
   resolveDuplicateLeads: (action: DuplicateResolutionAction, currentLeadId: string, duplicateLeadId: string) => Promise<boolean>;
   consolidateAllDuplicateLeads: () => Promise<{ mergedCount: number }>;
@@ -9664,11 +9664,12 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
   };
 
-  const linkLeads = async (parentLeadId: string, childLeadId: string): Promise<string | null> => {
+  const linkLeads = async (parentLeadId: string, childLeadId: string, fields?: Record<string, string>): Promise<string | null> => {
     const parent = leadsRef.current.find(l => l.id === parentLeadId);
     const child = leadsRef.current.find(l => l.id === childLeadId);
-    const res = await leadService.linkLeads(parentLeadId, childLeadId, currentUser?.name);
+    const res = await leadService.linkLeads(parentLeadId, childLeadId, currentUser?.name, fields);
     if (!res.ok) return res.error;
+    const freshParent = await leadService.getById(parentLeadId);
     if (parent && child) {
       const hasPhone = (a: LeadActivity) => Boolean((a.metadata as any)?.fromPhone || (a.metadata as any)?.customerPhone || (a.metadata as any)?.recipientPhone || (a.metadata as any)?.phone);
       const movedActs = (child.activities || []).map(a => ({
@@ -9680,7 +9681,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         if (l.id === childLeadId) return { ...l, linkedParentId: parentLeadId, isArchived: true, funnelId: undefined, unreadCount: 0, activities: [] };
         if (l.id === parentLeadId) {
           const acts = [...(l.activities || []), ...movedActs].sort((a, b) => new Date((a as any).timestamp || (a as any).date || 0).getTime() - new Date((b as any).timestamp || (b as any).date || 0).getTime());
-          return { ...l, activities: acts, contacts: [...(l.contacts || []), ...(child.phone ? [dependentContact] : []), ...(child.contacts || [])], unreadCount: (l.unreadCount || 0) + (child.unreadCount || 0) };
+          return { ...l, ...(freshParent || {}), activities: acts, contacts: [...(l.contacts || []), ...(child.phone ? [dependentContact] : []), ...(child.contacts || [])], unreadCount: (l.unreadCount || 0) + (child.unreadCount || 0) };
         }
         return l;
       }));

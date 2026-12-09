@@ -6333,10 +6333,15 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 </>
               )}
               <OriginRow label="Entrou em">
-                {lead.funnelEnteredAt || lead.createdAt
-                  ? new Date((lead.funnelEnteredAt || lead.createdAt) as string).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+                {lead.createdAt
+                  ? new Date(lead.createdAt as string).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
                   : 'Não registrada'}
               </OriginRow>
+              {lead.funnelEnteredAt && lead.createdAt && Math.abs(new Date(lead.funnelEnteredAt).getTime() - new Date(lead.createdAt).getTime()) > 60_000 && (
+                <OriginRow label="Na etapa atual desde">
+                  {new Date(lead.funnelEnteredAt as string).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                </OriginRow>
+              )}
               <OriginRow label="1º atendimento">
                 {lead.firstAttendantName ? (
                   <>

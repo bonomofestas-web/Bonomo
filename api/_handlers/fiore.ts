@@ -611,6 +611,46 @@ async function connectAgent(ctx: Ctx, args: any) {
   return { connected: true, agent: agent.name, hold_until: until, interrupted_attendances: interrupted };
 }
 
+/** Pergunta a um agente de IA (mesmo Master e mesmas unidades da pessoa), pelo webhook dele. Espera a resposta por ate ~40 s. */
+async function askAgent(ctx: Ctx, args: any) {
+  const agentId = String(args.agent_id || '');
+  const question = String(args.question || '').trim();
+  if (!isUuid(agentId)) throw new FioreError('agent_id inválido.');
+  if (question.length < 5) throw new FioreError('Escreva a pergunta com o que precisa (período, funil, dados).');
+  if (question.length > 4000) throw new FioreError('Pergunta acima de 4000 caracteres.');
+  const { agents } = await listAgents(ctx);
+  const agent = agents.find((a: any) => a.agent_id === agentId);
+  if (!agent) throw new FioreError('Agente não encontrado nesta conta.');
+  const hook = (await loadHooks(ctx.masterId)).find(h => h.collaborator_id === agentId);
+  if (!hook?.enabled) return { asked: false, reason: 'Este agente não tem webhook ativo, então não consigo perguntar a ele.' };
+  const { data: row, error } = await db().from('fiore_agent_requests').insert({ master_id: ctx.masterId, agent_id: agentId, phone: ctx.phone, question }).select('id').single();
+  if (error || !row) throw new FioreError('Não consegui registrar a pergunta.');
+  const { data: c } = await db().from('fiore_contacts').select('name').eq('id', ctx.contactId).maybeSingle();
+  const sent = await attempt(hook, 'fiore.agent_question', {
+    question_id: row.id, question, asked_by: { name: c?.name || null, via: 'Fiore' },
+    instruction: 'Responda a esta pergunta do Fiore com os dados do seu funil (use list_leads, count_leads, get_lead...) e envie o resultado pela ferramenta answer_fiore (question_id + answer). Isto não é um lead: nada deve ser enviado a clientes.',
+  });
+  if (!sent.ok) {
+    await db().from('fiore_agent_requests').update({ status: 'failed', error: sent.error || `HTTP ${sent.status}` }).eq('id', row.id);
+    return { asked: false, reason: 'O agente não recebeu a pergunta (webhook fora do ar).' };
+  }
+  const deadline = Date.now() + 40_000;
+  while (Date.now() < deadline) {
+    await new Promise(r => setTimeout(r, 2000));
+    const { data: r } = await db().from('fiore_agent_requests').select('status, answer').eq('id', row.id).maybeSingle();
+    if (r?.status === 'answered') return { asked: true, answered: true, agent: agent.name, answer: r.answer };
+  }
+  return { asked: true, answered: false, question_id: row.id, agent: agent.name, note: 'O agente ainda não respondeu. Avise a pessoa que está aguardando e chame get_agent_answer com o question_id em instantes.' };
+}
+
+async function getAgentAnswer(ctx: Ctx, args: any) {
+  const id = String(args.question_id || '');
+  if (!isUuid(id)) throw new FioreError('question_id inválido.');
+  const { data: r } = await db().from('fiore_agent_requests').select('status, answer, error, agent_id').eq('id', id).eq('master_id', ctx.masterId).eq('phone', ctx.phone).maybeSingle();
+  if (!r) throw new FioreError('Pergunta não encontrada.');
+  return r.status === 'answered' ? { answered: true, answer: r.answer } : { answered: false, status: r.status, ...(r.error ? { error: r.error } : {}) };
+}
+
 async function endConnection(ctx: Ctx) {
   const { data: ses } = await db().from('fiore_sessions').select('agent_id').eq('phone', ctx.phone).eq('master_id', ctx.masterId).maybeSingle();
   await db().from('fiore_sessions').update({ agent_id: null, agent_hold_until: null }).eq('phone', ctx.phone).eq('master_id', ctx.masterId);
@@ -841,6 +881,8 @@ export const FIORE_TOOLS: Record<string, (ctx: Ctx, args: any) => Promise<unknow
   list_agents: (ctx) => listAgents(ctx),
   connect_agent: connectAgent,
   end_connection: (ctx) => endConnection(ctx),
+  ask_agent: askAgent,
+  get_agent_answer: getAgentAnswer,
   list_accounts: (ctx) => listAccounts(ctx),
   select_account: selectAccount,
   finish: closeConversation,
@@ -925,12 +967,14 @@ export const FIORE_TOOL_DEFS = [
   }, ['dataset']),
   def('read_rows', 'Lê linhas brutas de um conjunto (máx. 200), com as colunas e filtros escolhidos. Use para listar casos específicos. Conversas (texto) não existem aqui.', {
     dataset: str('Conjunto (describe_data)'), columns: { type: 'array', items: { type: 'string' }, description: 'Colunas desejadas (até 25)' },
-    period: str('Igual a query_data'), from: str('AAAA-MM-DD'), to: str('AAAA-MM-DD'), date_field: str('Campo de data do período'),
+    period: str('Igual a query_data'), from: str('AAAA-MM-DD ou AAAA-MM-DD HH:MM (Brasília)'), to: str('AAAA-MM-DD ou AAAA-MM-DD HH:MM (Brasília)'), date_field: str('Campo de data do período'),
     filters: { type: 'array', description: 'Filtros: [{field, op, value}]. op: eq, neq, in, gt, gte, lt, lte, contains, is_null, not_null. Também aceita field "unit" (nome da unidade), "funnel" e "stage_name" com o NOME.', items: { type: 'object' } }, order_by: str('Coluna para ordenar'), order: str('desc (padrão) ou asc'), limit: num('Linhas (padrão 50, máximo 200)'),
   }, ['dataset']),
   def('find_person', 'Procura leads por nome, telefone ou código (LEAD-XXXX) e mostra unidade, etapa, SDR, closer, origem e valores.', { query: str('Nome, telefone ou código (mín. 3 caracteres)') }, ['query']),
   def('list_agents', 'Agentes de IA da conta escolhida com disponibilidade (livre ou conversando).'),
   def('connect_agent', 'Conecta a pessoa a um agente: segura a fila dele por 10 minutos e o avisa. Se ele estiver em atendimento de funil, devolve can_interrupt=true: pergunte à pessoa antes e use force=true.', { agent_id: str('agent_id de list_agents'), force: { type: 'boolean', description: 'true só depois de a pessoa confirmar que o agente deve parar o atendimento atual de funil. Nunca funciona se ele estiver com outro membro da equipe.' } }, ['agent_id']),
+  def('ask_agent', 'Pergunta a um agente de IA (ex.: o responsável por um funil) por dados que você não tem, por dentro do sistema, sem conectar a pessoa a ele. Escreva a pergunta completa (período com data e hora, funil, o que precisa). Espera até 40 s pela resposta; se não vier, devolve question_id para get_agent_answer. Monte a resposta à pessoa com o que o agente devolveu e cite que veio dele.', { agent_id: str('agent_id (list_agents)'), question: str('Pergunta completa e objetiva') }, ['agent_id', 'question']),
+  def('get_agent_answer', 'Busca a resposta de uma pergunta feita com ask_agent que ainda estava pendente.', { question_id: str('question_id devolvido por ask_agent') }, ['question_id']),
   def('end_connection', 'Libera o agente (quando a pessoa autoriza): ele retoma os atendimentos que estavam na fila.'),
   def('list_tasks', 'Tarefas agendadas deste telefone na conta escolhida.'),
   def('create_task', 'Cria uma tarefa agendada para este telefone (única escrita permitida ao Fiore).', {

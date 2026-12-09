@@ -154,10 +154,18 @@ interface Range { from: Date; to: Date; label: string } // [from, to) em "relóg
 function resolvePeriod(p: any, from?: string, to?: string): Range {
   const today = startOfDayBr(brNow());
   if (from || to) {
-    const f = from && /^\d{4}-\d{2}-\d{2}/.test(from) ? new Date(from.slice(0, 10) + 'T00:00:00Z') : addDays(today, -29);
-    const e = to && /^\d{4}-\d{2}-\d{2}/.test(to) ? addDays(new Date(to.slice(0, 10) + 'T00:00:00Z'), 1) : addDays(today, 1);
+    // AAAA-MM-DD = dia inteiro; AAAA-MM-DD HH:MM = hora exata (horario de Brasilia). A data final com hora vale ate esse minuto.
+    const parse = (v: string | undefined) => {
+      const m = String(v || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/);
+      return m ? { d: new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], m[4] ? +m[4] : 0, m[5] ? +m[5] : 0)), time: Boolean(m[4]) } : null;
+    };
+    const pf = parse(from), pt = parse(to);
+    const f = pf ? pf.d : addDays(today, -29);
+    const e = pt ? (pt.time ? pt.d : addDays(pt.d, 1)) : (pf?.time ? new Date(brNow().getTime()) : addDays(today, 1));
     if (e <= f) throw new DataError('Período inválido: a data final é anterior à inicial.');
-    return { from: f, to: e, label: `${ymd(f)} a ${ymd(addDays(e, -1))}` };
+    const lab = (d: Date, t: boolean) => (t ? `${ymd(d)} ${d.toISOString().slice(11, 16)}` : ymd(d));
+    const timed = Boolean(pf?.time || pt?.time);
+    return { from: f, to: e, label: timed ? `${lab(f, true)} a ${lab(e, true)}` : `${ymd(f)} a ${ymd(addDays(e, -1))}` };
   }
   const key = String(p || 'ultimos_30_dias').toLowerCase().replace(/[\s-]/g, '_');
   const dow = (today.getUTCDay() + 6) % 7; // segunda = 0

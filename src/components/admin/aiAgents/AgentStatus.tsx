@@ -192,6 +192,75 @@ export const AgentChip: React.FC<{ leadId: string; funnelId?: string; lastAgentA
   );
 };
 
+/** Linha do card na caixa de entrada: so aparece quando ha interacao agora (digitando, follow-up, conversando) ou quando pede humano. */
+export const AgentInboxLine: React.FC<{ leadId: string; funnelId?: string; lastAgentAt?: string | null }> = ({ leadId, funnelId, lastAgentAt }) => {
+  const { state, agent, position } = useLeadAgent(leadId, funnelId);
+  if (!state || !agent) return null;
+  const visual = agentVisualOf(state, lastAgentAt);
+  if (visual !== 'acting' && visual !== 'needs') return null;
+  const needs = visual === 'needs';
+  const followUp = (state.reason || '').includes('followup');
+  const text = needs ? 'Aguardando atendimento humano'
+    : state.state === 'replying' ? `${agent.name} esta digitando`
+    : followUp ? `${agent.name} esta realizando o follow-up`
+    : state.state === 'acionado' ? `${agent.name} foi acionado e vai responder`
+    : state.state === 'queued' ? (position ? `Na fila do agente (${position}o)` : 'Na fila do agente')
+    : `${agent.name} esta conversando com o lead`;
+  const color = needs ? NEEDS_COLOR : '#7C3AED';
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: '0.64rem', fontWeight: 800, color, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+      <span style={{ width: 6, height: 6, borderRadius: '50%', background: color, flexShrink: 0, animation: needs ? undefined : 'f5AgentPulse 1.8s ease-in-out infinite' }} />
+      {text}
+    </span>
+  );
+};
+
+type Face = { name: string; avatarUrl?: string | null };
+const faceStyle = (size: number, extra: React.CSSProperties): React.CSSProperties => ({
+  width: size, height: size, borderRadius: '50%', border: '1.5px solid var(--adm-bg-card)', display: 'flex', alignItems: 'center', justifyContent: 'center',
+  fontSize: '0.54rem', fontWeight: 800, overflow: 'hidden', boxSizing: 'border-box', ...extra,
+});
+
+/**
+ * Fotos no canto do card da caixa de entrada.
+ * - lead do agente (ativo): agente + suporte do agente (SDR) + closer, se houver (ate 3 fotos).
+ * - lead da equipe com o agente em standby: a foto da equipe de sempre + um circulo cinza do agente.
+ */
+export const AgentInboxFaces: React.FC<{ leadId: string; funnelId?: string; sdr?: Face | null; closer?: Face | null; children?: React.ReactNode }> = ({ leadId, funnelId, sdr, closer, children }) => {
+  const { state, agent } = useLeadAgent(leadId, funnelId);
+  const size = 20;
+  if (!state || !agent) return <>{children}</>;
+  if (isAgentLead(state)) {
+    const faces: Array<{ key: string; title: string; face: Face | null | undefined; isBot?: boolean }> = [
+      { key: 'bot', title: `Agente: ${agent.name}`, face: { name: agent.name, avatarUrl: agent.avatarUrl }, isBot: true },
+      { key: 'sdr', title: sdr ? `Suporte do agente (SDR): ${sdr.name}` : '', face: sdr },
+      { key: 'closer', title: closer ? `Closer: ${closer.name}` : '', face: closer },
+    ].filter(f => f.face);
+    return (
+      <div title={faces.map(f => f.title).join(' | ')} style={{ position: 'relative', width: size + (faces.length - 1) * 13, height: size }}>
+        {faces.map((f, i) => (
+          <div key={f.key} style={faceStyle(size, { position: 'absolute', left: i * 13, top: 0, zIndex: 5 - i,
+            background: f.isBot ? BOT_COLOR : 'rgba(20,169,215,0.2)', color: f.isBot ? '#fff' : 'var(--adm-accent)', borderColor: f.isBot ? BOT_COLOR : 'var(--adm-bg-card)' })}>
+            {f.face?.avatarUrl ? <img src={f.face.avatarUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              : f.isBot ? <Bot size={12} /> : (f.face?.name || '?').charAt(0).toUpperCase()}
+          </div>
+        ))}
+      </div>
+    );
+  }
+  if (state.state === 'human') return <>{children}</>;
+  const mute = state.state === 'needs_human' ? NEEDS_COLOR : '#94A3B8';
+  return (
+    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+      {children}
+      <div title={`${agent.name}: ${state.state === 'needs_human' ? 'aguardando atendimento humano' : 'em standby, observando a equipe'}`}
+        style={faceStyle(size - 2, { background: 'rgba(148,163,184,0.18)', color: mute, border: `1px solid ${mute}` })}>
+        {agent.avatarUrl ? <img src={agent.avatarUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', filter: 'grayscale(1)', opacity: 0.7 }} /> : <Bot size={11} />}
+      </div>
+    </div>
+  );
+};
+
 /** Faixa logo acima da caixa de mensagem: foto do agente, estado (Ativo / Atuando / Precisa de humano) e parar ou reativar. */
 export const AgentComposerStrip: React.FC<{ leadId: string; funnelId?: string; readOnly?: boolean; lastAgentAt?: string | null }> = ({ leadId, funnelId, readOnly: readOnlyProp, lastAgentAt }) => {
   const { state, agent, position } = useLeadAgent(leadId, funnelId);

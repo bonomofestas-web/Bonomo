@@ -4,7 +4,7 @@ import { tick } from './agent-queue.js';
 import { tickFiore } from './fiore.js';
 import { bookAppointment, getAvailableSlots, getEventDates, sendAppointmentReceipt } from './agent-agenda.js';
 import {
-  AgentError, agentRulesOf, audit, resolveAgentByKey, type AgentCtx,
+  AgentError, agentRulesOf, audit, db, resolveAgentByKey, type AgentCtx,
   listLeads, countLeads, getLead, getConversation, updateLead, moveLeadStage, addNote, closeConversation, returnToTeam, getProfilePhoto, getAd, listNumbers, listTeam, createTask, updateTask, reassignTask, deleteTask, getContract, sendWhatsAppText, sendWhatsAppMedia, getMediaUploadLink, endTurn, handoffToHuman, takeOver, addLeadContact,
   getCampaignContext, previewAudience, saveCampaignDraft, replyChat, createCampaign, listCampaigns, registerOptOut, listCollaborators, notifyCollaborator, getKnowledge, saveKnowledge, forgetKnowledge,
 } from './mcp-scope.js';
@@ -68,12 +68,12 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'list_leads',
-    description: 'Lista os leads do seu funil. Cada lead traz created_at (data de entrada no F5) e source_name (origem). Filtros opcionais (combináveis): etapa (stage_id aceita o id ou o NOME da etapa), busca (nome, telefone, código), não lidos e período de entrada (created_from/created_to em AAAA-MM-DD, horário de Brasília, dia inteiro). order_by: "last_message" (padrão, conversa mais recente primeiro) ou "created_at" (entrada mais recente primeiro). Para só contar, use count_leads.',
+    description: 'Lista os leads do seu funil. Cada lead traz created_at (data de entrada no F5) e source_name (origem). Filtros opcionais (combináveis): etapa (stage_id aceita o id ou o NOME da etapa), busca (nome, telefone, código), não lidos e período de entrada (created_from/created_to em AAAA-MM-DD = dia inteiro, ou AAAA-MM-DD HH:MM para hora exata; sempre horário de Brasília; a data final com hora vale até aquele minuto). order_by: "last_message" (padrão, conversa mais recente primeiro) ou "created_at" (entrada mais recente primeiro). Para só contar, use count_leads.',
     scope: 'leads:read',
     inputSchema: obj({
       stage_id: { type: 'string' }, search: { type: 'string' }, unread_only: { type: 'boolean' },
-      created_from: { type: 'string', description: 'Entrou a partir de (AAAA-MM-DD ou data/hora ISO).' },
-      created_to: { type: 'string', description: 'Entrou até (AAAA-MM-DD inclui o dia todo).' },
+      created_from: { type: 'string', description: 'Entrou a partir de (AAAA-MM-DD ou AAAA-MM-DD HH:MM, horário de Brasília).' },
+      created_to: { type: 'string', description: 'Entrou até (AAAA-MM-DD inclui o dia todo; AAAA-MM-DD HH:MM vale até esse minuto). Horário de Brasília.' },
       order_by: { type: 'string', enum: ['last_message', 'created_at'] },
       attendance: { type: 'string', enum: ['em_espera', 'voce'], description: 'em_espera = leads em que a equipe atende e você acompanha (para sua rotina de verificação); voce = leads que você atende.' },
       include_archived: { type: 'boolean' }, limit: { type: 'integer', minimum: 1, maximum: 200 }, offset: { type: 'integer', minimum: 0, description: 'Paginação: some o limit para buscar a próxima página.' },
@@ -85,8 +85,8 @@ const TOOLS: ToolDef[] = [
     description: 'Conta quantos leads ENTRARAM no seu funil num período, pela data de entrada (created_at), mesmo que já tenham mudado de etapa. Sem datas = hoje (horário de Brasília). Devolve total e divisão por etapa atual, origem e funil. Com include_leads=true traz também a lista (code, nome, telefone, etapa, temperatura, entrada, origem) para relatório lead a lead: depois abra cada um com get_lead e get_conversation. Ex.: "quantos leads entraram hoje?" → count_leads sem argumentos.',
     scope: 'leads:read',
     inputSchema: obj({
-      created_from: { type: 'string', description: 'AAAA-MM-DD (padrão: hoje).' },
-      created_to: { type: 'string', description: 'AAAA-MM-DD, inclusivo (padrão: igual a created_from).' },
+      created_from: { type: 'string', description: 'AAAA-MM-DD (dia inteiro) ou AAAA-MM-DD HH:MM (a partir dessa hora; sem created_to conta até agora). Horário de Brasília. Padrão: hoje.' },
+      created_to: { type: 'string', description: 'AAAA-MM-DD (inclusivo, dia inteiro) ou AAAA-MM-DD HH:MM (até esse minuto, exclusivo). Horário de Brasília.' },
       stage_id: { type: 'string', description: 'Id ou nome da etapa.' }, include_archived: { type: 'boolean' },
       include_leads: { type: 'boolean', description: 'true = devolve também a lista dos leads contados (até 500).' },
     }),
@@ -105,6 +105,21 @@ const TOOLS: ToolDef[] = [
     scope: 'whatsapp:read',
     inputSchema: obj({ lead: leadRef, limit: { type: 'integer', minimum: 1, maximum: 100 }, before: { type: 'string' } }, ['lead']),
     run: (ctx, a) => getConversation(ctx, a.lead, { limit: a.limit, before: a.before }),
+  },
+  {
+    name: 'answer_fiore',
+    description: 'Responde a uma pergunta que o Fiore (assistente da gestão) fez a você (evento fiore.agent_question, com question_id). Envie os dados pedidos do seu funil, de forma objetiva (números, períodos, nomes). Nada disso vai para clientes.',
+    scope: 'leads:read',
+    inputSchema: obj({ question_id: { type: 'string' }, answer: { type: 'string', description: 'Resposta completa (até 8000 caracteres).' } }, ['question_id', 'answer']),
+    run: async (ctx, a) => {
+      const answer = String(a.answer || '').trim().slice(0, 8000);
+      if (!answer) throw new AgentError('Resposta vazia.');
+      const { data, error } = await db().from('fiore_agent_requests').update({ status: 'answered', answer, answered_at: new Date().toISOString() })
+        .eq('id', String(a.question_id || '')).eq('master_id', ctx.masterId).eq('agent_id', ctx.agentId).eq('status', 'pending').select('id');
+      if (error) throw new AgentError('Não consegui registrar a resposta.');
+      if (!data?.length) throw new AgentError('Pergunta não encontrada, já respondida ou de outro agente.');
+      return { answered: true };
+    },
   },
   {
     name: 'get_ad',
