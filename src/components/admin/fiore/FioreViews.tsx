@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Bot, ChevronDown, ChevronRight, Clock, Copy, Loader2, Plus, Trash2 } from 'lucide-react';
-import { Select, Switch } from '../../ui';
-import { fioreService, type FioreContact, type FioreSettings, type FioreTask } from '../../../services/fioreService';
+import { Switch } from '../../ui';
+import { fioreService, type FioreContact, type FioreInstance, type FioreSettings, type FioreTask } from '../../../services/fioreService';
 
 const card: React.CSSProperties = { background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 18, padding: 18, display: 'flex', flexDirection: 'column', gap: 12 };
 const input: React.CSSProperties = { padding: '9px 12px', borderRadius: 10, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input, transparent)', color: 'var(--adm-text-title)', fontSize: '0.86rem', minWidth: 0 };
@@ -175,6 +175,7 @@ const TOOLS: Array<[string, string]> = [
   ['list_agents', 'agentes da conta com disponibilidade'],
   ['connect_agent', '{ agent_id } segura a fila do agente por 10 min e avisa ele'],
   ['end_connection', 'libera o agente antes dos 10 min'],
+  ['finish', 'encerra a sua vez com este número e chama o próximo da fila (sempre chame ao terminar)'],
   ['list_tasks', 'tarefas agendadas deste número'],
   ['create_task', '{ title, instructions, time: "HH:MM", weekdays?: [0-6], once? } única escrita do Fiore'],
 ];
@@ -183,11 +184,12 @@ const FioreConnectGuide: React.FC = () => (
   <div style={{ ...card, maxWidth: 720 }}>
     <div style={title}>Como conectar o agente (API externa)</div>
     <ol style={{ ...hint, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 4 }}>
-      <li>Conecte o número do Fiore por QR Code em Origens (conta de gestão) e escolha essa origem acima.</li>
+      <li>Adicione um ou mais números do Fiore acima e conecte cada um por QR Code. Esses números são só da F5; nenhuma origem de cliente é usada.</li>
       <li>No seu agente, crie um endpoint https que receba POST e cole a URL em "Webhook do agente".</li>
       <li>Gere o segredo e guarde: a assinatura segue o padrão Standard Webhooks (cabeçalhos webhook-id, webhook-timestamp e webhook-signature, HMAC-SHA256).</li>
       <li>Eventos recebidos: <b>fiore.message.received</b> (mensagem de número cadastrado), <b>fiore.task.due</b> (tarefa agendada vencida) e <b>fiore.connection_requested</b> (enviado ao agente escolhido).</li>
       <li>Cada evento traz <b>session_token</b> e <b>api_url</b>. Para agir, faça POST em api_url com <code>Authorization: Bearer &lt;session_token&gt;</code> e corpo <code>{'{ "tool": "...", "args": {...} }'}</code>. O token vale 6 horas e só enxerga a conta do número que escreveu.</li>
+      <li>O Fiore tem uma <b>fila</b>: atende até o limite de conversas simultâneas e o resto espera por ordem de chegada. Ao terminar de responder, chame a ferramenta <b>finish</b> (sem ela a vez expira em 3 minutos).</li>
       <li>Ligue o interruptor "Fiore ligado".</li>
     </ol>
     <div style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--adm-text-muted)', textTransform: 'uppercase' }}>Ferramentas</div>
@@ -197,11 +199,80 @@ const FioreConnectGuide: React.FC = () => (
   </div>
 );
 
+/** Números do Fiore (instâncias próprias da F5): criar, conectar por QR Code e remover. */
+const FioreInstances: React.FC<{ instances: FioreInstance[]; onChanged: () => Promise<void> }> = ({ instances, onChanged }) => {
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [connecting, setConnecting] = useState<{ id: string; qr: string | null; code: string | null } | null>(null);
+  const timer = React.useRef<ReturnType<typeof setInterval> | null>(null);
+  const stop = () => { if (timer.current) { clearInterval(timer.current); timer.current = null; } };
+  useEffect(() => stop, []);
+
+  const startConnect = async (id: string) => {
+    stop(); setError('');
+    try {
+      const r = await fioreService.connectInstance(id);
+      if (r.connected) { setConnecting(null); await onChanged(); return; }
+      setConnecting({ id, qr: r.qrcode, code: r.pairing_code });
+      const started = Date.now();
+      timer.current = setInterval(async () => {
+        if (Date.now() - started > 180_000) { stop(); setConnecting(null); return; }
+        try {
+          const st = await fioreService.instanceStatus(id);
+          if (st.connected) { stop(); setConnecting(null); await onChanged(); }
+          else if (st.qrcode) setConnecting(c => (c && c.id === id ? { ...c, qr: st.qrcode } : c));
+        } catch { /* próxima tentativa */ }
+      }, 3000);
+    } catch (e: any) { setError(e.message); }
+  };
+  const run = async (fn: () => Promise<unknown>) => { setBusy(true); try { await fn(); await onChanged(); setError(''); } catch (e: any) { setError(e.message); } finally { setBusy(false); } };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--adm-text-muted)', textTransform: 'uppercase' }}>Números do Fiore (WhatsApp da F5)</div>
+      <p style={hint}>São números internos da F5, usados só para os clientes falarem com o Fiore. Pode ter vários. Nenhuma origem de cliente aparece aqui.</p>
+      {instances.length === 0 && <p style={hint}>Nenhum número ainda.</p>}
+      {instances.map(i => (
+        <div key={i.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', borderTop: '1px solid var(--adm-border)' }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontWeight: 700, fontSize: '0.86rem', color: 'var(--adm-text-title)' }}>{i.name}</div>
+            <div style={{ fontSize: '0.76rem', color: i.status === 'connected' ? 'var(--adm-green, #10B981)' : 'var(--adm-text-muted)' }}>
+              {i.status === 'connected' ? `Conectado${i.phone ? ` · ${i.phone}` : ''}` : 'Desconectado'}
+            </div>
+          </div>
+          {i.status !== 'connected' && <button type="button" style={btn} disabled={busy} onClick={() => void startConnect(i.id)}>Conectar (QR Code)</button>}
+          <button type="button" aria-label="Remover número" disabled={busy} onClick={() => { if (window.confirm(`Remover o número "${i.name}"?`)) void run(() => fioreService.removeInstance(i.id)); }}
+            style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--adm-text-muted)' }}><Trash2 size={16} /></button>
+        </div>
+      ))}
+      {connecting && (
+        <div style={{ padding: 14, borderRadius: 14, border: '1px solid var(--adm-border)', display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'center' }}>
+          <span style={hint}>No WhatsApp do número do Fiore: Aparelhos conectados, Conectar aparelho, e leia o código.</span>
+          {connecting.qr
+            ? <img alt="QR Code do WhatsApp" style={{ width: 220, height: 220, background: '#fff', borderRadius: 12, padding: 8 }}
+                src={connecting.qr.startsWith('data:') || connecting.qr.startsWith('http') ? connecting.qr : `data:image/png;base64,${connecting.qr}`} />
+            : <Loader2 size={20} className="spin" />}
+          {connecting.code && <code style={{ fontSize: '1rem', fontWeight: 800 }}>{connecting.code}</code>}
+          <button type="button" style={{ ...btn, background: 'transparent', color: 'var(--adm-text-title)', border: '1px solid var(--adm-border)' }} onClick={() => { stop(); setConnecting(null); }}>Fechar</button>
+        </div>
+      )}
+      <div style={{ display: 'flex', gap: 8 }}>
+        <input style={{ ...input, flex: 1 }} placeholder="Nome do novo número (ex.: Fiore 1)" value={name} onChange={e => setName(e.target.value)} />
+        <button type="button" style={btn} disabled={busy || !name.trim()} onClick={() => void run(async () => { const r = await fioreService.createInstance(name); setName(''); await startConnect(r.id); })}><Plus size={14} /> Adicionar</button>
+      </div>
+      {error && <div style={{ color: 'var(--adm-red, #EF4444)', fontSize: '0.8rem' }}>{error}</div>}
+    </div>
+  );
+};
+
 /** Seção da Central de Gestão: número do Fiore, webhook do agente e liga/desliga. Só admin da plataforma. */
 export const FioreAdminPanel: React.FC = () => {
   const [s, setS] = useState<FioreSettings | null>(null);
   const [url, setUrl] = useState('');
   const [reply, setReply] = useState('');
+  const [maxc, setMaxc] = useState('1');
+  const [notice, setNotice] = useState('');
   const [secret, setSecret] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -210,7 +281,7 @@ export const FioreAdminPanel: React.FC = () => {
   const load = useCallback(async () => {
     try {
       const r = await fioreService.platformGet();
-      setS(r); setUrl(r.webhook_url || ''); setReply(r.unknown_reply || ''); setError('');
+      setS(r); setUrl(r.webhook_url || ''); setReply(r.unknown_reply || ''); setMaxc(String(r.max_concurrent || 1)); setNotice(r.queue_notice || ''); setError('');
     } catch (e: any) { setError(e.message); }
   }, []);
   useEffect(() => { void load(); }, [load]);
@@ -234,11 +305,19 @@ export const FioreAdminPanel: React.FC = () => {
         e o agente responde pelas ferramentas de /api/fiore. Cada pessoa só enxerga os dados do próprio Master.
       </p>
       <Switch label="Fiore ligado" checked={s.enabled} disabled={busy} onChange={e => void save({ enabled: e.target.checked })} />
-      <div style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--adm-text-muted)', textTransform: 'uppercase' }}>Número do Fiore (origem)</div>
-      <Select value={s.source_id || ''} placeholder="Escolha a origem" disabled={busy} onChange={e => void save({ source_id: e.target.value || null })}>
-        <option value="">Nenhuma</option>
-        {s.sources.map(o => <option key={o.id} value={o.id}>{o.name} ({o.status})</option>)}
-      </Select>
+      <FioreInstances instances={s.instances} onChanged={load} />
+      <div style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--adm-text-muted)', textTransform: 'uppercase' }}>Fila do Fiore</div>
+      <p style={hint}>Agora: {s.queue.active} em atendimento, {s.queue.queued} esperando.</p>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <span style={hint}>Conversas ao mesmo tempo:</span>
+        <input style={{ ...input, width: 70 }} type="number" min={1} max={20} value={maxc} onChange={e => setMaxc(e.target.value)} />
+        <button type="button" style={btn} disabled={busy} onClick={() => void save({ max_concurrent: Number(maxc) || 1 })}>Salvar</button>
+      </div>
+      <div style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--adm-text-muted)', textTransform: 'uppercase' }}>Aviso para quem entra na fila</div>
+      <div style={{ display: 'flex', gap: 8 }}>
+        <input style={{ ...input, flex: 1 }} value={notice} onChange={e => setNotice(e.target.value)} />
+        <button type="button" style={btn} disabled={busy} onClick={() => void save({ queue_notice: notice })}>Salvar</button>
+      </div>
       <div style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--adm-text-muted)', textTransform: 'uppercase' }}>Webhook do agente (https)</div>
       <div style={{ display: 'flex', gap: 8 }}>
         <input style={{ ...input, flex: 1 }} value={url} onChange={e => setUrl(e.target.value)} placeholder="https://..." />

@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { putMedia, storageConfigured } from './_handlers/storage.js';
 import { waitUntil } from '@vercel/functions';
 import { notifyAgents } from './_handlers/agent-queue.js';
-import { handleFioreMessage, isFioreSource } from './_handlers/fiore.js';
+import { findFioreInstance, handleFioreMessage } from './_handlers/fiore.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || '';
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
@@ -699,6 +699,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     console.log(`[UAZAPI Webhook] Evento recebido: ${eventType} | Instância: ${instanceName || maskToken(instanceToken)}`);
 
+    // Número do Fiore (instância própria da F5): nunca entra no fluxo de origens/leads dos clientes.
+    const fioreInst = instanceToken ? await findFioreInstance(instanceToken) : null;
+
     // ── 1. TRATAMENTO DE STATUS DE CONEXÃO (100% REATIVO VIA PUSH - ZERO POLLING) ───
     if (
       eventType === 'connection' || 
@@ -722,6 +725,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       console.log(`[UAZAPI Webhook Connection] Token: ${maskToken(instanceToken)} | Status bruto: ${rawStatus} (Conectado: ${isConnected})`);
 
+      if (fioreInst) {
+        if (isConnected || isDisconnected) {
+          const ph = String(payload.phone || payload.owner || payload.data?.phone || '').replace(/\D/g, '');
+          await supabase.from('fiore_instances').update({ status: isConnected ? 'connected' : 'disconnected', ...(ph ? { phone: ph } : {}), updated_at: new Date().toISOString() }).eq('id', fioreInst.id);
+        }
+        return res.status(200).json({ success: true, connection: true, fiore: true });
+      }
       // Só pelo token (a UAZAPI sempre envia): pelo nome, uma origem homônima de outro Master teria o status trocado.
       if (instanceToken) {
         const query = supabase.from('sources').select('id, configuration, status')
@@ -1085,6 +1095,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
         if (!text && !mediaUrl && messageType !== 'reaction') continue;
 
+        // Número do Fiore: entra na fila do Fiore (só cadastrados) e nunca vira lead.
+        if (fioreInst) {
+          if (!isFromMe) {
+            const fioreMsgId = safeMessageId(msg.key?.id || msg.id || msg.messageid || payload?.messageId || payload?.id);
+            const fiorePhone = extractRealWhatsAppPhone(msg, payload);
+            if (fiorePhone) {
+              waitUntil(handleFioreMessage(fioreInst, {
+                phone: fiorePhone, text: String(text || ''), mediaUrl: mediaUrl || null, mediaType: mediaType === 'text' ? null : mediaType, messageId: fioreMsgId || null,
+                pushName: msg.senderName || msg.pushName || payload.senderName || null,
+              }).catch((e: any) => console.error('[fiore]', e?.message)));
+            }
+          }
+          continue;
+        }
+
         // 1. Busca a Origem associada à instância
         let matchedSource: any = null;
         const candidateToken = (instanceToken || '').trim();
@@ -1160,21 +1185,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         // Instância sem origem cadastrada: ignora. Nunca busca nem cria lead "no sistema inteiro" (isolamento por Master).
         if (!matchedSource) {
           console.warn(`[Webhook] Mensagem de instância sem origem cadastrada (token ${candidateToken ? '***' + candidateToken.slice(-4) : 'ausente'}, instanceName "${candidateInstanceName}"). Ignorada.`);
-          continue;
-        }
-
-        // Número do Fiore Assistente: atende gestores cadastrados e NUNCA cria lead nem entra no funil.
-        if (await isFioreSource(matchedSource.id)) {
-          if (!isFromMe) {
-            const fioreMsgId = safeMessageId(msg.key?.id || msg.id || msg.messageid || payload?.messageId || payload?.id);
-            const fiorePhone = extractRealWhatsAppPhone(msg, payload);
-            if (fiorePhone) {
-              waitUntil(handleFioreMessage(matchedSource.id, {
-                phone: fiorePhone, text: String(text || ''), mediaUrl: mediaUrl || null, mediaType: mediaType === 'text' ? null : mediaType, messageId: fioreMsgId || null,
-                pushName: msg.senderName || msg.pushName || payload.senderName || null,
-              }).catch((e: any) => console.error('[fiore]', e?.message)));
-            }
-          }
           continue;
         }
 

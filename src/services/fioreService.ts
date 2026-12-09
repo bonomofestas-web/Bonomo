@@ -9,10 +9,12 @@ export interface FioreTask {
   id: string; contact_id: string; title: string; instructions: string; run_time: string; weekdays: number[]; once: boolean;
   active: boolean; created_via: 'tela' | 'fiore'; next_run_at: string | null; last_run_at: string | null; last_error: string | null;
 }
+export interface FioreInstance { id: string; name: string; phone: string | null; status: string; created_at: string }
 export interface FioreSettings {
-  enabled: boolean; source_id: string | null; webhook_url: string | null; has_secret: boolean; unknown_reply: string;
-  sources: Array<{ id: string; name: string; status: string }>;
+  enabled: boolean; webhook_url: string | null; has_secret: boolean; unknown_reply: string; queue_notice: string; max_concurrent: number;
+  instances: FioreInstance[]; queue: { queued: number; active: number };
 }
+export interface FioreConnectResult { ok: true; connected: boolean; phone: string | null; qrcode: string | null; pairing_code: string | null }
 
 async function call<T>(op: string, payload: Record<string, unknown> = {}): Promise<T> {
   const { data } = await supabase.auth.getSession();
@@ -41,6 +43,10 @@ export const fioreService = {
   accessList: () => call<{ team: Array<{ id: string; name: string; role: string; linked: boolean }> }>('access_list'),
   setAccess: (collaborator_id: string, linked: boolean) => call<{ ok: true }>('access_set', { collaborator_id, linked }),
   platformGet: () => call<FioreSettings>('platform_get'),
-  platformSet: (patch: { enabled?: boolean; source_id?: string | null; webhook_url?: string; unknown_reply?: string; regenerate_secret?: boolean }) =>
+  platformSet: (patch: { enabled?: boolean; webhook_url?: string; unknown_reply?: string; queue_notice?: string; max_concurrent?: number; regenerate_secret?: boolean }) =>
     call<{ ok: true; secret: string | null }>('platform_set', patch),
+  createInstance: (name: string) => call<{ ok: true; id: string }>('instance_create', { name }),
+  connectInstance: (id: string) => call<FioreConnectResult>('instance_connect', { id }),
+  instanceStatus: (id: string) => call<FioreConnectResult>('instance_status', { id }),
+  removeInstance: (id: string) => call<{ ok: true }>('instance_remove', { id }),
 };

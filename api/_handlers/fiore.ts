@@ -1,9 +1,9 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
-import { createHmac, timingSafeEqual } from 'crypto';
-import { db, isUuid, normalizeNumber, tokenOf, UAZAPI_URL } from './mcp-scope.js';
+import { createHash, createHmac, timingSafeEqual } from 'crypto';
+import { db, isUuid, normalizeNumber, UAZAPI_URL } from './mcp-scope.js';
 import { MediaError, storeAgentMedia } from './agent-files.js';
-import { encryptSecret } from './agent-crypto.js';
+import { decryptSecret, encryptSecret } from './agent-crypto.js';
 import { attempt, generateWebhookSecret, loadHooks, validateWebhookUrl, type HookRow } from './agent-webhook.js';
 
 /**
@@ -17,6 +17,9 @@ import { attempt, generateWebhookSecret, loadHooks, validateWebhookUrl, type Hoo
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || '';
 const ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY || '';
+const UAZAPI_ADMIN_TOKEN = (process.env.UAZAPI_ADMIN_TOKEN || '').trim();
+const WEBHOOK_SECRET = (process.env.WHATSAPP_WEBHOOK_SECRET || '').trim();
+const PUBLIC_URL = (process.env.WEBHOOK_PUBLIC_URL || process.env.APP_URL || 'https://sistemaf5.com.br').trim().replace(/\/$/, '').replace(/\/api\/whatsapp-webhook.*$/, '');
 const MANAGER_ROLES = ['master', 'diretor', 'admin', 'gerencia'];
 const SESSION_TTL_MS = 6 * 3600_000;
 /** Quanto tempo a fila de um agente espera depois que alguém pede para falar com ele pelo Fiore. */
@@ -66,15 +69,31 @@ function readSessionToken(token: string): Session | null {
   } catch { return null; }
 }
 
-/* ───────────── Configuração e envio ───────────── */
+/* ───────────── Configuração, instâncias e envio ───────────── */
 
 async function settings() {
-  const { data } = await db().from('fiore_settings').select('source_id, webhook_url, webhook_secret_ciphertext, enabled, unknown_reply').eq('id', true).maybeSingle();
+  const { data } = await db().from('fiore_settings').select('webhook_url, webhook_secret_ciphertext, enabled, unknown_reply, max_concurrent, queue_notice').eq('id', true).maybeSingle();
   return data;
 }
 
-async function fioreSource(sourceId: string) {
-  const { data } = await db().from('sources').select('id, name, venue_id, whatsapp_instance_id, configuration').eq('id', sourceId).maybeSingle();
+const hashToken = (t: string) => createHash('sha256').update(t, 'utf8').digest('hex');
+const INSTANCE_COLS = 'id, name, phone, status, token_ciphertext';
+
+/** Instância do Fiore pelo token que a UAZAPI manda no webhook (números da F5, nunca origens de clientes). */
+export async function findFioreInstance(token: string) {
+  if (!token) return null;
+  const { data } = await db().from('fiore_instances').select(INSTANCE_COLS).eq('token_hash', hashToken(token)).maybeSingle();
+  return data;
+}
+
+/** Por qual número responder: o da última conversa do telefone; senão o primeiro conectado. */
+async function instanceFor(phone: string) {
+  const { data: sess } = await db().from('fiore_sessions').select('instance_id').eq('phone', phone).maybeSingle();
+  if (sess?.instance_id) {
+    const { data } = await db().from('fiore_instances').select(INSTANCE_COLS).eq('id', sess.instance_id).maybeSingle();
+    if (data) return data;
+  }
+  const { data } = await db().from('fiore_instances').select(INSTANCE_COLS).eq('status', 'connected').order('created_at').limit(1).maybeSingle();
   return data;
 }
 
@@ -83,12 +102,12 @@ async function messagingPaused(): Promise<boolean> {
   return data?.status === 'disabled' || data?.status === 'coming_soon';
 }
 
-async function uazapi(source: any, path: string, body: Record<string, unknown>): Promise<string | undefined> {
+async function uazapi(inst: { token_ciphertext: string }, path: string, body: Record<string, unknown>): Promise<string | undefined> {
   if (!UAZAPI_URL) throw new FioreError('Servidor de WhatsApp não configurado.');
   if (await messagingPaused()) throw new FioreError('Envio de mensagens pausado no sistema.');
   const res = await fetch(`${UAZAPI_URL}${path}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', token: tokenOf(source) },
+    headers: { 'Content-Type': 'application/json', token: decryptSecret(inst.token_ciphertext) },
     body: JSON.stringify(body),
   });
   const out: any = await res.json().catch(() => ({}));
@@ -98,33 +117,96 @@ async function uazapi(source: any, path: string, body: Record<string, unknown>):
   return String(out?.messageid || out?.messageId || out?.key?.id || out?.id || '') || undefined;
 }
 
-async function sendText(source: any, phone: string, text: string) {
+async function sendText(inst: { token_ciphertext: string }, phone: string, text: string) {
   const number = normalizeNumber(phone);
   if (!number) throw new FioreError('Telefone inválido.');
-  return uazapi(source, '/send/text', { number, text, readchat: true, delay: Math.min(5000, 1200 + text.length * 30), track_source: 'f5_fiore', track_id: `fiore_${Date.now()}` });
+  return uazapi(inst, '/send/text', { number, text, readchat: true, delay: Math.min(5000, 1200 + text.length * 30), track_source: 'f5_fiore', track_id: `fiore_${Date.now()}` });
 }
 
 const MEDIA_TYPES = ['image', 'video', 'audio', 'voice', 'document'];
 
-/* ───────────── Entrada: mensagem recebida na source do Fiore ───────────── */
+/* ───────────── Fila do Fiore ───────────── */
 
-export async function isFioreSource(sourceId: string | null | undefined): Promise<boolean> {
-  if (!sourceId) return false;
-  const s = await settings();
-  return Boolean(s?.source_id && s.source_id === sourceId);
+/** Uma conversa sem fim declarado é encerrada após este tempo para a fila andar. */
+const TURN_TIMEOUT_MS = 3 * 60_000;
+const MAX_DELIVERY_ATTEMPTS = 3;
+
+function hookOf(st: any, masterId: string): HookRow {
+  return { enabled: true, id: 'fiore', master_id: masterId, collaborator_id: 'fiore', url: st.webhook_url, secret_ciphertext: st.webhook_secret_ciphertext, consecutive_failures: 0, agentName: 'Fiore', funnelIds: [] };
 }
+
+/** Libera a vez de quem passou do tempo (o agente ainda pode responder depois; a fila só não trava). */
+async function expireStale() {
+  await db().from('fiore_queue').update({ status: 'done', finished_at: new Date().toISOString(), error: 'Vez encerrada por tempo.' })
+    .eq('status', 'active').lt('started_at', new Date(Date.now() - TURN_TIMEOUT_MS).toISOString());
+}
+
+/** Entrega a vez aos próximos da fila enquanto houver vaga (max_concurrent conversas ao mesmo tempo). */
+export async function pumpFiore(depth = 0): Promise<void> {
+  const st = await settings();
+  if (!st?.enabled || !st.webhook_url || !st.webhook_secret_ciphertext || depth > 20) return;
+  await expireStale();
+  const { count: active } = await db().from('fiore_queue').select('id', { count: 'exact', head: true }).eq('status', 'active');
+  if ((active || 0) >= (st.max_concurrent || 1)) return;
+  const { data: next } = await db().from('fiore_queue').select('id, master_id, contact_id, instance_id, phone, kind, payload, attempts')
+    .eq('status', 'queued').lte('available_at', new Date().toISOString()).order('first_message_at').limit(1).maybeSingle();
+  if (!next) return;
+  // reserva: só quem trocar queued -> active executa (ticks simultâneos não duplicam)
+  const { data: won } = await db().from('fiore_queue').update({ status: 'active', started_at: new Date().toISOString(), attempts: (next.attempts || 0) + 1 })
+    .eq('id', next.id).eq('status', 'queued').select('id');
+  if (!won?.length) return pumpFiore(depth + 1);
+  const { data: contact } = await db().from('fiore_contacts').select('id, name, phone').eq('id', next.contact_id).eq('master_id', next.master_id).eq('active', true).maybeSingle();
+  if (!contact) {
+    await db().from('fiore_queue').update({ status: 'failed', finished_at: new Date().toISOString(), error: 'Número inativo ou removido.' }).eq('id', next.id);
+    return pumpFiore(depth + 1);
+  }
+  const base = {
+    session_token: issueSessionToken({ masterId: next.master_id, phone: contact.phone, contactId: contact.id }),
+    api_url: FIORE_API_URL,
+    contact: { name: contact.name, phone: contact.phone },
+    queue_item_id: next.id,
+  };
+  const res = next.kind === 'task'
+    ? await attempt(hookOf(st, next.master_id), 'fiore.task.due', { ...base, task: next.payload?.task })
+    : await attempt(hookOf(st, next.master_id), 'fiore.message.received', { ...base, messages: next.payload?.messages || [] });
+  if (!res.ok) {
+    if (next.attempts + 1 < MAX_DELIVERY_ATTEMPTS) {
+      const { error } = await db().from('fiore_queue').update({ status: 'queued', started_at: null, error: res.error || null, available_at: new Date(Date.now() + 60_000 * (next.attempts + 1)).toISOString() }).eq('id', next.id);
+      if (error) await db().from('fiore_queue').update({ status: 'failed', finished_at: new Date().toISOString(), error: res.error || null }).eq('id', next.id);
+    } else {
+      await db().from('fiore_queue').update({ status: 'failed', finished_at: new Date().toISOString(), error: res.error || 'Agente não respondeu.' }).eq('id', next.id);
+      if (next.kind === 'task' && next.payload?.task?.id) await db().from('fiore_tasks').update({ last_error: String(res.error || 'Agente não respondeu.').slice(0, 200) }).eq('id', next.payload.task.id);
+    }
+  }
+  return pumpFiore(depth + 1);
+}
+
+/** Encerra a vez deste número (o agente terminou) e chama o próximo da fila. */
+async function finishTurn(phone: string, masterId: string) {
+  await db().from('fiore_queue').update({ status: 'done', finished_at: new Date().toISOString() }).eq('phone', phone).eq('master_id', masterId).eq('status', 'active');
+  await db().from('fiore_sessions').update({ status: 'idle' }).eq('phone', phone).eq('master_id', masterId);
+  await pumpFiore();
+  return { finished: true };
+}
+
+/** Chamado pelo tick: destrava e entrega a vez. */
+export async function tickFiore(): Promise<{ tasks: number }> {
+  const tasks = await runDueFioreTasks();
+  await pumpFiore();
+  return { tasks };
+}
+
+/* ───────────── Entrada: mensagem recebida em um número do Fiore ───────────── */
 
 export interface FioreInbound { phone: string; text: string; mediaUrl?: string | null; mediaType?: string | null; messageId?: string | null; pushName?: string | null }
 
 /**
- * Trata a mensagem recebida pelo número do Fiore. Nunca cria lead. Número cadastrado: entrega ao agente externo.
+ * Trata a mensagem recebida por um número do Fiore. Nunca cria lead. Número cadastrado: entra na FILA do Fiore.
  * Desconhecido: resposta genérica no máximo 1 vez por dia por número (evita laço e spam).
  */
-export async function handleFioreMessage(sourceId: string, m: FioreInbound): Promise<void> {
+export async function handleFioreMessage(inst: { id: string; name: string; token_ciphertext: string }, m: FioreInbound): Promise<void> {
   const st = await settings();
-  if (!st?.enabled || st.source_id !== sourceId) return;
-  const source = await fioreSource(sourceId);
-  if (!source) return;
+  if (!st?.enabled) return;
   const phone = normalizeNumber(m.phone).replace(/@.*$/, '');
   if (!phone) return;
   const now = new Date().toISOString();
@@ -132,32 +214,42 @@ export async function handleFioreMessage(sourceId: string, m: FioreInbound): Pro
   const { data: contact } = await db().from('fiore_contacts').select('id, master_id, name').eq('phone', phone).eq('active', true).maybeSingle();
   if (!contact) {
     const key = `unk:${phone}`;
-    const last = unknownSeen.get(key) || 0;
-    if (Date.now() - last < UNKNOWN_REPLY_EVERY_MS) return;
+    if (Date.now() - (unknownSeen.get(key) || 0) < UNKNOWN_REPLY_EVERY_MS) return;
     unknownSeen.set(key, Date.now());
-    if (st.unknown_reply?.trim()) await sendText(source, phone, st.unknown_reply.trim()).catch(e => console.error('[fiore] resposta genérica', e?.message));
+    if (st.unknown_reply?.trim()) await sendText(inst, phone, st.unknown_reply.trim()).catch(e => console.error('[fiore] resposta genérica', e?.message));
     return;
   }
 
   await db().from('fiore_sessions').upsert({
-    phone, master_id: contact.master_id, contact_id: contact.id, last_message_at: now, status: 'waiting_agent',
+    phone, master_id: contact.master_id, contact_id: contact.id, instance_id: inst.id, last_message_at: now, status: 'waiting_agent',
   }, { onConflict: 'phone' });
 
-  if (!st.webhook_url || !st.webhook_secret_ciphertext) {
-    console.warn('[fiore] webhook do agente não configurado');
-    return;
+  const message = { id: m.messageId || null, text: m.text, media_url: m.mediaUrl || null, media_type: m.mediaType || null, push_name: m.pushName || null, received_at: now };
+  // mensagens do mesmo número que ainda esperam se juntam no mesmo item
+  const { data: waiting } = await db().from('fiore_queue').select('id, payload').eq('phone', phone).eq('kind', 'message').eq('status', 'queued').maybeSingle();
+  let itemId: string | undefined;
+  if (waiting) {
+    const list = Array.isArray(waiting.payload?.messages) ? waiting.payload.messages : [];
+    await db().from('fiore_queue').update({ payload: { messages: [...list, message].slice(-20) } }).eq('id', waiting.id);
+    itemId = waiting.id;
+  } else {
+    const { data: row, error } = await db().from('fiore_queue').insert({
+      master_id: contact.master_id, contact_id: contact.id, instance_id: inst.id, phone, kind: 'message', payload: { messages: [message] },
+    }).select('id').single();
+    if (error) { console.error('[fiore] fila', error.message); return; }
+    itemId = row.id;
   }
-  const hook: HookRow = {
-    enabled: true, id: 'fiore', master_id: contact.master_id, collaborator_id: 'fiore', url: st.webhook_url,
-    secret_ciphertext: st.webhook_secret_ciphertext, consecutive_failures: 0, agentName: 'Fiore', funnelIds: [],
-  };
-  const res = await attempt(hook, 'fiore.message.received', {
-    session_token: issueSessionToken({ masterId: contact.master_id, phone, contactId: contact.id }),
-    api_url: FIORE_API_URL,
-    contact: { name: contact.name, phone },
-    message: { id: m.messageId || null, text: m.text, media_url: m.mediaUrl || null, media_type: m.mediaType || null, push_name: m.pushName || null },
-  });
-  if (!res.ok) console.error('[fiore] agente não respondeu:', res.error);
+
+  await pumpFiore();
+
+  // avisa uma vez quem ficou esperando (posição na fila)
+  const { data: me } = await db().from('fiore_queue').select('id, status, first_message_at, notified_at').eq('id', itemId).maybeSingle();
+  if (me?.status === 'queued' && !me.notified_at) {
+    const { count: ahead } = await db().from('fiore_queue').select('id', { count: 'exact', head: true }).in('status', ['queued', 'active']).lt('first_message_at', me.first_message_at);
+    await db().from('fiore_queue').update({ notified_at: now }).eq('id', me.id);
+    const text = (st.queue_notice || '').trim() + ((ahead || 0) > 1 ? ` Há ${ahead} pessoas na sua frente.` : '');
+    if (text) await sendText(inst, phone, text).catch(e => console.error('[fiore] aviso de fila', e?.message));
+  }
 }
 
 /** Memória do processo: limita a resposta genérica por número (a Vercel pode reiniciar; o pior caso é 1 resposta a mais). */
@@ -299,10 +391,9 @@ async function replyText(ctx: Ctx, args: any) {
   const text = String(args.text || '').trim();
   if (!text) throw new FioreError('Mensagem vazia.');
   if (text.length > 4096) throw new FioreError('Mensagem acima de 4096 caracteres.');
-  const st = await settings();
-  const source = st?.source_id ? await fioreSource(st.source_id) : null;
-  if (!source) throw new FioreError('Número do Fiore não configurado.');
-  const messageId = await sendText(source, ctx.phone, text);
+  const inst = await instanceFor(ctx.phone);
+  if (!inst) throw new FioreError('Nenhum número do Fiore conectado.');
+  const messageId = await sendText(inst, ctx.phone, text);
   await db().from('fiore_sessions').update({ last_reply_at: new Date().toISOString(), status: 'idle' }).eq('phone', ctx.phone).eq('master_id', ctx.masterId);
   return { sent: true, message_id: messageId || null };
 }
@@ -310,14 +401,13 @@ async function replyText(ctx: Ctx, args: any) {
 async function replyMedia(ctx: Ctx, args: any) {
   const type = String(args.type || '').toLowerCase();
   if (!MEDIA_TYPES.includes(type)) throw new FioreError(`type deve ser um de: ${MEDIA_TYPES.join(', ')}.`);
-  const st = await settings();
-  const source = st?.source_id ? await fioreSource(st.source_id) : null;
-  if (!source) throw new FioreError('Número do Fiore não configurado.');
+  const inst = await instanceFor(ctx.phone);
+  if (!inst) throw new FioreError('Nenhum número do Fiore conectado.');
   let stored;
-  try { stored = await storeAgentMedia(db(), source.id, { url: args.url ? String(args.url) : undefined, base64: args.base64 ? String(args.base64) : undefined, fileName: args.file_name, contentType: args.content_type }); }
+  try { stored = await storeAgentMedia(db(), `fiore_${inst.id}`, { url: args.url ? String(args.url) : undefined, base64: args.base64 ? String(args.base64) : undefined, fileName: args.file_name, contentType: args.content_type }); }
   catch (e) { throw e instanceof MediaError ? new FioreError(e.message) : e; }
   const caption = String(args.caption || '').trim().slice(0, 1024);
-  const messageId = await uazapi(source, '/send/media', {
+  const messageId = await uazapi(inst, '/send/media', {
     number: normalizeNumber(ctx.phone), type: type === 'voice' ? 'ptt' : type, file: stored.url,
     ...(caption && type !== 'voice' && type !== 'audio' ? { text: caption } : {}),
     ...(type === 'document' && stored.fileName ? { docName: stored.fileName } : {}),
@@ -374,7 +464,7 @@ async function listTasks(ctx: Ctx) {
   return { tasks: data || [] };
 }
 
-/** Varredura (tick): entrega ao agente as tarefas vencidas, cada uma ao número que a pediu. */
+/** Varredura (tick): coloca na FILA do Fiore as tarefas vencidas, cada uma para o número que a pediu. */
 export async function runDueFioreTasks(): Promise<number> {
   const st = await settings();
   if (!st?.enabled || !st.webhook_url || !st.webhook_secret_ciphertext) return 0;
@@ -388,14 +478,12 @@ export async function runDueFioreTasks(): Promise<number> {
     if (!won?.length) continue;
     const { data: contact } = await db().from('fiore_contacts').select('id, name, phone').eq('id', t.contact_id).eq('master_id', t.master_id).eq('active', true).maybeSingle();
     if (!contact) { await db().from('fiore_tasks').update({ last_error: 'Número inativo ou removido.' }).eq('id', t.id); continue; }
-    const hook: HookRow = { enabled: true, id: 'fiore', master_id: t.master_id, collaborator_id: 'fiore', url: st.webhook_url, secret_ciphertext: st.webhook_secret_ciphertext, consecutive_failures: 0, agentName: 'Fiore', funnelIds: [] };
-    const res = await attempt(hook, 'fiore.task.due', {
-      session_token: issueSessionToken({ masterId: t.master_id, phone: contact.phone, contactId: contact.id }),
-      api_url: FIORE_API_URL,
-      contact: { name: contact.name, phone: contact.phone },
-      task: { id: t.id, title: t.title, instructions: t.instructions },
+    const { data: sess } = await db().from('fiore_sessions').select('instance_id').eq('phone', contact.phone).maybeSingle();
+    const { error: qErr } = await db().from('fiore_queue').insert({
+      master_id: t.master_id, contact_id: contact.id, instance_id: sess?.instance_id || null, phone: contact.phone, kind: 'task',
+      payload: { task: { id: t.id, title: t.title, instructions: t.instructions } },
     });
-    if (!res.ok) await db().from('fiore_tasks').update({ last_error: String(res.error || 'Agente não respondeu.').slice(0, 200) }).eq('id', t.id);
+    if (qErr) await db().from('fiore_tasks').update({ last_error: 'Não consegui colocar na fila.' }).eq('id', t.id);
     ran++;
   }
   return ran;
@@ -411,6 +499,7 @@ export const FIORE_TOOLS: Record<string, (ctx: Ctx, args: any) => Promise<unknow
   list_agents: (ctx) => listAgents(ctx),
   connect_agent: connectAgent,
   end_connection: (ctx) => endConnection(ctx),
+  finish: (ctx) => finishTurn(ctx.phone, ctx.masterId),
   create_task: createTask,
   list_tasks: (ctx) => listTasks(ctx),
 };
@@ -459,20 +548,21 @@ async function adminOp(req: VercelRequest, res: VercelResponse, token: string) {
     if (!(await isPlatformAdmin(token))) return send(res, 404, { error: 'Not found' });
     if (op === 'platform_get') {
       const s = await settings();
-      const { data: sources } = await db().from('sources').select('id, name, status').eq('type', 'whatsapp_api').order('name');
+      const { data: instances } = await db().from('fiore_instances').select('id, name, phone, status, created_at').order('created_at');
+      const { count: queued } = await db().from('fiore_queue').select('id', { count: 'exact', head: true }).eq('status', 'queued');
+      const { count: active } = await db().from('fiore_queue').select('id', { count: 'exact', head: true }).eq('status', 'active');
       return send(res, 200, {
-        enabled: !!s?.enabled, source_id: s?.source_id || null, webhook_url: s?.webhook_url || null,
-        has_secret: !!s?.webhook_secret_ciphertext, unknown_reply: s?.unknown_reply || '', sources: sources || [],
+        enabled: !!s?.enabled, webhook_url: s?.webhook_url || null, has_secret: !!s?.webhook_secret_ciphertext,
+        unknown_reply: s?.unknown_reply || '', queue_notice: s?.queue_notice || '', max_concurrent: s?.max_concurrent || 1,
+        instances: instances || [], queue: { queued: queued || 0, active: active || 0 },
       });
     }
     if (op === 'platform_set') {
       const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
       if ('enabled' in body) patch.enabled = !!body.enabled;
-      if ('source_id' in body) {
-        if (body.source_id && !isUuid(body.source_id)) return send(res, 400, { error: 'Origem inválida.' });
-        patch.source_id = body.source_id || null;
-      }
       if ('unknown_reply' in body) patch.unknown_reply = String(body.unknown_reply || '').slice(0, 500);
+      if ('queue_notice' in body) patch.queue_notice = String(body.queue_notice || '').slice(0, 500);
+      if ('max_concurrent' in body) patch.max_concurrent = Math.min(20, Math.max(1, Math.floor(Number(body.max_concurrent)) || 1));
       let newSecret: string | null = null;
       if ('webhook_url' in body) {
         const url = String(body.webhook_url || '').trim();
@@ -488,7 +578,49 @@ async function adminOp(req: VercelRequest, res: VercelResponse, token: string) {
       }
       const { error } = await db().from('fiore_settings').update(patch).eq('id', true);
       if (error) return send(res, 500, { error: 'Não consegui salvar.' });
+      if (patch.enabled) void pumpFiore().catch(() => undefined);
       return send(res, 200, { ok: true, secret: newSecret }); // o segredo aparece uma única vez
+    }
+    // Números do Fiore (instâncias próprias da F5; nunca origens de clientes)
+    if (op === 'instance_create') {
+      const name = String(body.name || '').replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 40);
+      if (!name) return send(res, 400, { error: 'Dê um nome ao número.' });
+      if (!UAZAPI_URL || !UAZAPI_ADMIN_TOKEN) return send(res, 500, { error: 'UAZAPI_SERVER_URL ou UAZAPI_ADMIN_TOKEN não configurados.' });
+      const r = await fetch(`${UAZAPI_URL}/instance/create`, { method: 'POST', headers: { 'Content-Type': 'application/json', admintoken: UAZAPI_ADMIN_TOKEN }, body: JSON.stringify({ name: `fiore_${name}` }) });
+      const d: any = await r.json().catch(() => ({}));
+      const token = String(d.token || d.instance?.token || d.key || '').trim();
+      if (!r.ok || !token) return send(res, 502, { error: d.message || d.error || 'A UAZAPI não criou a instância.' });
+      const hookUrl = `${PUBLIC_URL}/api/whatsapp-webhook${WEBHOOK_SECRET ? `?k=${encodeURIComponent(WEBHOOK_SECRET)}` : ''}`;
+      await fetch(`${UAZAPI_URL}/webhook`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', token },
+        body: JSON.stringify({ enabled: true, url: hookUrl, events: ['messages', 'connection'], excludeMessages: ['wasSentByApi'], addUrlEvents: false, addUrlTypesMessages: false }),
+      }).catch(() => null);
+      const { data: row, error } = await db().from('fiore_instances').insert({ name, token_hash: hashToken(token), token_ciphertext: encryptSecret(token) }).select('id').single();
+      if (error) return send(res, 500, { error: 'Não consegui salvar o número.' });
+      return send(res, 200, { ok: true, id: row.id });
+    }
+    if (op === 'instance_connect' || op === 'instance_status' || op === 'instance_remove') {
+      if (!isUuid(body.id)) return send(res, 400, { error: 'Número inválido.' });
+      const { data: inst } = await db().from('fiore_instances').select(INSTANCE_COLS).eq('id', body.id).maybeSingle();
+      if (!inst) return send(res, 404, { error: 'Número não encontrado.' });
+      const token = decryptSecret(inst.token_ciphertext);
+      if (op === 'instance_remove') {
+        await fetch(`${UAZAPI_URL}/instance/disconnect`, { method: 'POST', headers: { token } }).catch(() => null);
+        if (UAZAPI_ADMIN_TOKEN) await fetch(`${UAZAPI_URL}/instance`, { method: 'DELETE', headers: { token } }).catch(() => null);
+        await db().from('fiore_instances').delete().eq('id', inst.id);
+        return send(res, 200, { ok: true });
+      }
+      const r = op === 'instance_connect'
+        ? await fetch(`${UAZAPI_URL}/instance/connect`, { method: 'POST', headers: { 'Content-Type': 'application/json', token }, body: '{}' })
+        : await fetch(`${UAZAPI_URL}/instance/status`, { headers: { token } });
+      const d: any = await r.json().catch(() => ({}));
+      const inn = d.instance || {};
+      const st = d.status && typeof d.status === 'object' ? d.status : {};
+      const connected = st.connected === true || d.connected === true || inn.status === 'connected' || d.status === 'connected';
+      const phone = String(st?.jid?.user || inn.owner || d.phone || '').replace(/\D/g, '') || inst.phone || null;
+      const status = connected ? 'connected' : 'connecting';
+      await db().from('fiore_instances').update({ status, phone, updated_at: new Date().toISOString() }).eq('id', inst.id);
+      return send(res, 200, { ok: true, connected, phone, qrcode: connected ? null : (inn.qrcode || d.qrcode || null), pairing_code: inn.paircode || d.paircode || null });
     }
     return send(res, 400, { error: 'Operação inválida.' });
   }

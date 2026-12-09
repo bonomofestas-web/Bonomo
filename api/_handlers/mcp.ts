@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import mcpAdmin from './mcp-admin.js';
 import { tick } from './agent-queue.js';
-import { runDueFioreTasks } from './fiore.js';
+import { tickFiore } from './fiore.js';
 import { bookAppointment, getAvailableSlots, getEventDates } from './agent-agenda.js';
 import {
   AgentError, agentRulesOf, audit, resolveAgentByKey, type AgentCtx,
@@ -451,7 +451,7 @@ export default async function mcp(req: VercelRequest, res: VercelResponse) {
     // Chamado pelo pg_cron quando há item pendente/preso na fila (mesmo segredo do replay)
     const secret = (process.env.CRON_SECRET || '').trim();
     if (!secret || String(req.headers.authorization || '') !== `Bearer ${secret}`) return send(res, 404, { error: 'Not found' });
-    const fioreTasks = await runDueFioreTasks().catch(e => { console.error('[fiore] tarefas', e?.message); return 0; });
+    const fioreTasks = await tickFiore().catch(e => { console.error('[fiore] tick', e?.message); return { tasks: 0 }; });
     return send(res, 200, { ...(await tick()), fioreTasks });
   }
 
