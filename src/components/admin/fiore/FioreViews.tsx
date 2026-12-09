@@ -106,13 +106,12 @@ const FioreContactsPanel: React.FC<{ master: boolean }> = ({ master }) => {
     try { await fn(); await load(); setError(''); } catch (e: any) { setError(e.message); } finally { setBusy(false); }
   };
   const userName = (id: string | null) => { const t = team.find(x => x.id === id); return t ? (t.self ? 'você' : t.name) : undefined; };
-  // escolher um usuário preenche nome e telefone do cadastro dele (dá para trocar por outro número antes de adicionar)
+  // escolher o usuário preenche nome e telefone do cadastro dele; os dois continuam editáveis (ex.: usar outro número)
   const pickUser = (id: string) => {
     setLink(id);
     const t = team.find(x => x.id === id);
-    if (t) { if (!name.trim()) setName(t.name); if (!phone.trim() && t.phone) setPhone(t.phone); }
+    if (t) { setName(t.name); setPhone(t.phone || ''); } else { setName(''); setPhone(''); }
   };
-  const me = team.find(t => t.self);
 
   return (
     <div style={card}>
@@ -125,26 +124,17 @@ const FioreContactsPanel: React.FC<{ master: boolean }> = ({ master }) => {
       </p>
       {master && (
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-          <input style={{ ...input, flex: '1 1 160px' }} placeholder="Nome" value={name} onChange={e => setName(e.target.value)} />
-          <input style={{ ...input, flex: '1 1 160px' }} placeholder="WhatsApp com DDD" value={phone} onChange={e => setPhone(e.target.value)} />
-          <div style={{ flex: '1 1 200px', minWidth: 160 }}>
-            <Select value={link} onChange={e => pickUser(e.target.value)} placeholder="Usuário (opcional)">
-              <option value="">Sem usuário vinculado</option>
+          <div style={{ flex: '1 1 220px', minWidth: 180 }}>
+            <Select value={link} onChange={e => pickUser(e.target.value)} placeholder="Escolha o usuário">
+              <option value="">Outra pessoa (sem usuário)</option>
               {team.map(t => <option key={t.id} value={t.id}>{t.self ? 'Eu' : t.name} · {t.role}</option>)}
             </Select>
           </div>
-          <button type="button" style={{ ...btn, opacity: busy ? 0.6 : 1 }} disabled={busy} onClick={() => void run(async () => { await fioreService.addContact(name, phone, link || null); setName(''); setPhone(''); setLink(''); })}>
-            <Plus size={14} /> Adicionar
+          <input style={{ ...input, flex: '1 1 160px' }} placeholder="Nome" value={name} onChange={e => setName(e.target.value)} />
+          <input style={{ ...input, flex: '1 1 160px' }} placeholder="WhatsApp com DDD" value={phone} onChange={e => setPhone(e.target.value)} />
+          <button type="button" style={{ ...btn, opacity: busy ? 0.6 : 1 }} disabled={busy || !name.trim() || !phone.trim()} onClick={() => void run(async () => { await fioreService.addContact(name, phone, link || null); setName(''); setPhone(''); setLink(''); })}>
+            Salvar
           </button>
-        </div>
-      )}
-      {master && me && !rows.some(r => r.collaborator_id === me.id) && (
-        <div>
-          <button type="button" style={{ ...btn, background: 'transparent', color: 'var(--adm-text-title)', border: '1px solid var(--adm-border)' }}
-            onClick={() => { setLink(me.id); setName(me.name); setPhone(me.phone || ''); }}>
-            Usar o meu número{me.phone ? ` (${me.phone})` : ''}
-          </button>
-          <span style={{ ...hint, marginLeft: 8 }}>Preenche com os seus dados; troque o telefone se quiser usar outro número.</span>
         </div>
       )}
       {error && <div style={{ color: 'var(--adm-red, #EF4444)', fontSize: '0.8rem' }}>{error}</div>}
