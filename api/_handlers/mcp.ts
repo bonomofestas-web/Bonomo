@@ -481,8 +481,10 @@ export default async function mcp(req: VercelRequest, res: VercelResponse) {
     // Chamado pelo pg_cron quando há item pendente/preso na fila (mesmo segredo do replay)
     const secret = (process.env.CRON_SECRET || '').trim();
     if (!secret || String(req.headers.authorization || '') !== `Bearer ${secret}`) return send(res, 404, { error: 'Not found' });
+    // A fila dos agentes vem primeiro: o Fiore (avisos, tarefas, envios) pode demorar e nao pode atrasar a passagem do Standby
+    const agentTick = await tick();
     const fioreTasks = await tickFiore().catch(e => { console.error('[fiore] tick', e?.message); return { tasks: 0 }; });
-    return send(res, 200, { ...(await tick()), fioreTasks });
+    return send(res, 200, { ...agentTick, fioreTasks });
   }
 
   if (req.method === 'GET' || req.method === 'DELETE') return send(res, 405, undefined, { Allow: 'POST' });

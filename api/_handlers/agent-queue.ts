@@ -293,7 +293,7 @@ export async function releaseAgentLeads(masterId: string, agentId: string, reaso
 
 /** Chamado pelo pg_cron (só quando há pendência): destrava itens presos e entrega a vez dos que esperam. */
 export async function tick(): Promise<{ expired: number; agents: number; taken: number }> {
-  const expired = await expireStale();
+  const expired = await expireStale().catch(e => { console.error('[agent-queue] expireStale', e); return 0; });
   const taken = await autoTakeovers().catch(e => { console.error('[agent-queue] standby vencido', e); return new Map<string, string>(); });
   // campanhas: ações de quem respondeu e passos vencidos entram na fila antes da entrega
   await handleReplies().catch(e => console.error('[agent-queue] respostas de campanha', e));
@@ -310,26 +310,49 @@ export async function tick(): Promise<{ expired: number; agents: number; taken: 
  * Standby vencido (cliente sem resposta da equipe pelo prazo do funil): o F5 passa o lead ao agente, troca o SDR
  * pelo SDR do agente e coloca na fila com o evento "lead.auto_assumed" (tudo atômico em f5_agent_auto_takeover).
  */
+/** Quantos leads novos um agente aceita por vez (na fila ou conversando) antes de a passagem automatica esperar. */
+const TAKEOVER_MAX_PENDING = 3;
+
 async function autoTakeovers(): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   // follow-up da equipe: cliente sem responder depois da SDR; o agente age sem assumir o lead
-  const { data: fups } = await db().from('agent_lead_state').select('lead_id, master_id').lte('followup_due_at', new Date().toISOString()).limit(50);
-  for (const row of fups || []) {
-    const { data: fAgent, error: fErr } = await db().rpc('f5_agent_followup', { p_lead: row.lead_id });
-    if (fErr) { console.error('[agent-queue] followup', row.lead_id, fErr.message); continue; }
-    if (!fAgent) continue;
-    const hook = (await loadHooks(row.master_id)).find(h => h.collaborator_id === fAgent);
-    if (!hook || !hook.enabled) {
-      await db().from('agent_queue').update({ status: 'canceled', finished_at: new Date().toISOString(), error: 'agente_sem_webhook' })
-        .eq('lead_id', row.lead_id).eq('master_id', row.master_id).eq('status', 'queued');
+  // (isolado: um erro aqui nao pode impedir a passagem do Standby vencido ao agente)
+  try {
+    const { data: fups } = await db().from('agent_lead_state').select('lead_id, master_id').lte('followup_due_at', new Date().toISOString()).order('followup_due_at', { ascending: true }).limit(200);
+    for (const row of fups || []) {
+      const { data: fAgent, error: fErr } = await db().rpc('f5_agent_followup', { p_lead: row.lead_id });
+      if (fErr) { console.error('[agent-queue] followup', row.lead_id, fErr.message); continue; }
+      if (!fAgent) continue;
+      const hook = (await loadHooks(row.master_id)).find(h => h.collaborator_id === fAgent);
+      if (!hook || !hook.enabled) {
+        await db().from('agent_queue').update({ status: 'canceled', finished_at: new Date().toISOString(), error: 'agente_sem_webhook' })
+          .eq('lead_id', row.lead_id).eq('master_id', row.master_id).eq('status', 'queued');
+        continue;
+      }
+      out.set(fAgent as string, row.master_id);
+    }
+  } catch (e) { console.error('[agent-queue] follow-up da equipe', e); }
+  // Prazo vencido num lead que nao esta em Standby da equipe nem com o agente nunca e processado (a funcao devolve nulo sem limpar):
+  // limpa para nao ocupar as vagas da varredura e travar os leads que realmente venceram.
+  await db().from('agent_lead_state').update({ takeover_due_at: null }).lte('takeover_due_at', new Date().toISOString()).eq('owner', 'human').neq('state', 'standby');
+  const { data } = await db().from('agent_lead_state').select('lead_id, master_id, agent_id').lte('takeover_due_at', new Date().toISOString()).order('takeover_due_at', { ascending: true }).limit(200);
+  // Gradual: cada agente so recebe novos leads quando tem folga (ate TAKEOVER_MAX_PENDING na fila ou conversando); o resto espera o proximo minuto
+  const pending = new Map<string, number>();
+  const agentIds = Array.from(new Set((data || []).map((r: any) => r.agent_id as string).filter(Boolean)));
+  if (agentIds.length) {
+    const { data: busy } = await db().from('agent_lead_state').select('agent_id').in('agent_id', agentIds).eq('owner', 'bot').in('state', ['queued', 'acionado', 'replying']).limit(5000);
+    for (const b of busy || []) pending.set((b as any).agent_id, (pending.get((b as any).agent_id) || 0) + 1);
+  }
+  for (const row of data || []) {
+    if ((pending.get((row as any).agent_id) || 0) >= TAKEOVER_MAX_PENDING) continue;
+    const { data: agentId, error } = await db().rpc('f5_agent_auto_takeover', { p_lead: row.lead_id });
+    if (agentId) pending.set((row as any).agent_id, (pending.get((row as any).agent_id) || 0) + 1);
+    if (error) {
+      console.error('[agent-queue] auto_takeover', row.lead_id, error.message);
+      // lead que da erro nao pode ocupar a varredura todo minuto e travar os outros: tenta de novo em 15 min
+      await db().from('agent_lead_state').update({ takeover_due_at: new Date(Date.now() + 15 * 60_000).toISOString() }).eq('lead_id', row.lead_id).lte('takeover_due_at', new Date().toISOString());
       continue;
     }
-    out.set(fAgent as string, row.master_id);
-  }
-  const { data } = await db().from('agent_lead_state').select('lead_id, master_id').lte('takeover_due_at', new Date().toISOString()).limit(50);
-  for (const row of data || []) {
-    const { data: agentId, error } = await db().rpc('f5_agent_auto_takeover', { p_lead: row.lead_id });
-    if (error) { console.error('[agent-queue] auto_takeover', row.lead_id, error.message); continue; }
     if (!agentId) continue;
     const hook = (await loadHooks(row.master_id)).find(h => h.collaborator_id === agentId);
     if (!hook || !hook.enabled) {
