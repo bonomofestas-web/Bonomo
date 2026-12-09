@@ -14,7 +14,7 @@ const btn: React.CSSProperties = { display: 'inline-flex', alignItems: 'center',
 const REASON: Record<string, string> = {
   mensagem: 'alguém respondeu', trabalho: 'alguém trabalhou no cliente', assumido: 'assumido pela equipe', historico_humano: 'já era atendido por uma pessoa',
   agente_pediu: 'o agente pediu ajuda', sem_resposta: 'o agente não respondeu a tempo', bot_com_erro: 'falha de comunicação', bot_fora: 'o agente ficou desligado',
-  aguardando_equipe: 'Standby: a equipe tem o prazo do funil', regra_do_funil: 'Standby pela regra do funil', standby_manual: 'Standby definido pela gestão', agente_ocioso: 'Standby: agente parado, responde quando o cliente escrever', sem_interacao: 'assumiu: equipe sem interação', conversa_parada: 'aviso de conversa parada', devolvido_pelo_agente: 'Standby: devolvido pelo agente à equipe', etapa_fora_do_agente: 'Standby: etapa fora do agente', agente_assumiu: 'agente assumiu', desativado: 'agente desativado',
+  aguardando_equipe: 'Standby: a equipe tem o prazo do funil', regra_do_funil: 'Standby pela regra do funil', standby_manual: 'Standby definido pela gestão', agente_ocioso: 'aguardando cliente: o lead é do agente', sem_interacao: 'assumiu: equipe sem interação', sem_followup: 'assumiu: equipe não fez o follow-up', conversa_parada: 'aviso de conversa parada', devolvido_pelo_agente: 'Standby: devolvido pelo agente', etapa_fora_do_agente: 'Standby: etapa fora do agente', agente_assumiu: 'agente assumiu', desativado: 'agente desativado',
 };
 const minutes = (iso: string) => Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
 

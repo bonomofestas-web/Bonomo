@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { Send } from 'lucide-react';
 import { Checkbox, Select, Switch } from '../../ui';
 import type { AgentFunnelRules, AgentHandoffTarget } from '../../../types/admin';
 
@@ -19,6 +20,11 @@ interface Props {
   /** Etapas do funil (ganho/perdido ficam de fora da escolha) */
   stages?: Array<{ id: string; name: string; isWon?: boolean; isLoss?: boolean }>;
   disabled?: boolean;
+  /** "Enviar para o agente": manda o aviso funnel.rules_updated com as regras salvas. */
+  onPublish?: () => void;
+  publishing?: boolean;
+  /** Há mudança nas regras que ainda não foi salva (o botão pede para salvar antes) */
+  dirty?: boolean;
 }
 
 const box: React.CSSProperties = { background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)', borderRadius: '10px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px' };
@@ -41,7 +47,8 @@ const TARGETS: Array<{ id: AgentHandoffTarget; label: string; hint: string }> = 
 
 const clampMin = (v: string) => Math.max(1, Math.min(1440, Math.round(Number(v) || 1)));
 
-export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, stages = [], disabled }) => {
+export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, stages = [], disabled, onPublish, publishing, dirty }) => {
+  const [fuUnitH, setFuUnitH] = useState<boolean | null>(null);
   const set = (patch: Partial<AgentFunnelRules>) => {
     const next: AgentFunnelRules = { ...rules, ...patch };
     (Object.keys(next) as Array<keyof AgentFunnelRules>).forEach(k => { if (next[k] === undefined) delete next[k]; });
@@ -51,6 +58,8 @@ export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, stag
 
   const newLeadWait = typeof rules.new_lead_minutes === 'number' && rules.new_lead_minutes > 0;
   const standbyOn = typeof rules.standby_minutes === 'number';
+  const followupOn = typeof rules.followup_minutes === 'number';
+  const fuHours = followupOn && (fuUnitH ?? ((rules.followup_minutes as number) >= 60 && (rules.followup_minutes as number) % 60 === 0));
   const targets = rules.handoff_targets || [];
   const restricted = Array.isArray(rules.intervener_roles) || Array.isArray(rules.intervener_ids);
   // ganho e perdido não se escolhem: o agente nunca age neles, mas sempre pode mover para perdido
@@ -60,6 +69,20 @@ export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, stag
 
   return (
     <>
+      <div style={{ ...row, justifyContent: 'space-between' }}>
+        <div>
+          <div style={{ fontSize: '0.86rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Regras do agente do funil</div>
+          <p style={help}>Tudo o que o agente segue neste funil. Depois de salvar, use o botão ao lado para avisar o agente das mudanças.</p>
+        </div>
+        {onPublish && (
+          <button type="button" onClick={onPublish} disabled={disabled || publishing || dirty}
+            title={dirty ? 'Salve o funil antes de enviar' : 'Envia as regras salvas para o agente por webhook'}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '7px 12px', borderRadius: 8, border: '1px solid var(--adm-accent)', background: 'var(--adm-accent-bg)', color: 'var(--adm-accent)', fontWeight: 800, fontSize: '0.76rem', cursor: disabled || publishing || dirty ? 'not-allowed' : 'pointer', opacity: disabled || dirty ? 0.55 : 1 }}>
+            <Send size={13} /> {publishing ? 'Enviando...' : 'Enviar para o agente'}
+          </button>
+        )}
+      </div>
+
       <div style={box}>
         <span style={title}>Lead novo</span>
         <div style={row}>
@@ -101,6 +124,69 @@ export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, stag
             ? 'Todo lead nasce com o agente ligado, em Standby da equipe (menos na vez do agente no rodízio). Cada mensagem do cliente ou da equipe reinicia o prazo; conversa encerrada não conta. Passado o prazo sem interação, o F5 passa o lead ao agente, troca o SDR pelo SDR do agente e envia o aviso. Na conversa do próprio agente, o prazo parado gera um aviso para ele dar andamento ou devolver o lead ao SDR anterior.'
             : 'Desligado: em Standby o agente só acompanha e decide sozinho se assume (comportamento anterior).'}
         </p>
+      </div>
+
+      <div style={box}>
+        <div style={{ ...row, justifyContent: 'space-between' }}>
+          <span style={title}>Follow-up</span>
+          <Switch size="sm" checked={followupOn} disabled={disabled} onChange={e => set({ followup_minutes: e.target.checked ? (rules.followup_minutes ?? 60) : undefined, followup_mode: e.target.checked ? (rules.followup_mode ?? 'agent_follows_up') : undefined, followup_reply: e.target.checked ? rules.followup_reply : undefined })} />
+        </div>
+        {followupOn && (
+          <>
+            <div style={row}>
+              <span style={help}>A equipe tem até</span>
+              <input type="number" min={1} max={fuHours ? 24 : 1440} value={fuHours ? (rules.followup_minutes as number) / 60 : rules.followup_minutes} disabled={disabled} style={num}
+                onChange={e => set({ followup_minutes: Math.min(1440, clampMin(e.target.value) * (fuHours ? 60 : 1)) })} />
+              <Select value={fuHours ? 'h' : 'm'} disabled={disabled} style={{ minWidth: 100 }}
+                onChange={e => { const h = e.target.value === 'h'; setFuUnitH(h); if (h) set({ followup_minutes: Math.max(60, Math.ceil((rules.followup_minutes as number) / 60) * 60) }); }}>
+                <option value="m">minutos</option>
+                <option value="h">horas</option>
+              </Select>
+              <span style={help}>para iniciar o follow-up depois que o cliente parar de responder</span>
+            </div>
+            <div style={row}>
+              <span style={help}>Se a equipe não iniciar:</span>
+              <Select value={rules.followup_mode || 'agent_follows_up'} disabled={disabled} style={{ minWidth: 300 }}
+                onChange={e => set({ followup_mode: e.target.value as 'agent_takes' | 'agent_follows_up' })}>
+                <option value="agent_follows_up">O agente faz o follow-up e o lead continua com o SDR</option>
+                <option value="agent_takes">O lead passa para o agente (SDR de apoio dele)</option>
+              </Select>
+            </div>
+            {(rules.followup_mode || 'agent_follows_up') === 'agent_follows_up' && (
+              <div style={row}>
+                <span style={help}>Se o cliente responder ao agente:</span>
+                <Select value={rules.followup_reply || 'sdr_then_agent'} disabled={disabled} style={{ minWidth: 300 }}
+                  onChange={e => set({ followup_reply: e.target.value as 'sdr' | 'sdr_then_agent' })}>
+                  <option value="sdr_then_agent">Volta ao SDR, que tem o prazo do Standby; se não responder, vai para o agente</option>
+                  <option value="sdr">Volta ao SDR e fica com ele (não passa para o agente)</option>
+                </Select>
+              </div>
+            )}
+          </>
+        )}
+        <p style={help}>
+          {followupOn
+            ? 'Vale quando a última mensagem foi da equipe, o cliente não respondeu e a conversa não foi encerrada. Se o SDR enviar mensagem, o tempo recomeça.'
+            : 'Desligado: qualquer silêncio da conversa aberta vale só o prazo do Standby acima, e o lead passa direto ao agente.'}
+        </p>
+      </div>
+
+      <div style={box}>
+        <span style={title}>Vários agentes no funil</span>
+        <div style={row}>
+          <span style={help}>Dividir os leads entre os agentes:</span>
+          <Select value={rules.distribution || 'round_robin'} disabled={disabled} style={{ minWidth: 220 }}
+            onChange={e => set({ distribution: e.target.value as 'round_robin' | 'random' | 'balanced' })}>
+            <option value="round_robin">Em sequência (um para cada)</option>
+            <option value="random">Aleatório</option>
+            <option value="balanced">Equilibrado (quem tem menos leads)</option>
+          </Select>
+        </div>
+        <div style={{ ...row, justifyContent: 'space-between' }}>
+          <span style={help}>Agente novo no funil pega sua parte dos leads que já estão lá (em Standby da equipe)</span>
+          <Switch size="sm" checked={rules.rebalance_new_agent !== false} disabled={disabled} onChange={e => set({ rebalance_new_agent: e.target.checked ? undefined : false })} />
+        </div>
+        <p style={help}>Leads que o agente já assumiu continuam com ele. Todo agente adicionado passa a cobrir todos os leads abertos do funil, não só os novos.</p>
       </div>
 
       {pickable.length > 0 && (

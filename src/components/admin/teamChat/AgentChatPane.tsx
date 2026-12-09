@@ -1,7 +1,7 @@
 // Conversa com um agente de IA. Diretoria/Master conversam (uma pessoa por agente); os demais só leem os avisos.
 // Usada em Conversas, na aba Agentes e na janela lateral.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Bot, BookOpen, ExternalLink, GraduationCap, Megaphone, Mic, Minus, PanelRight, Paperclip, Send, Square, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Bot, BookOpen, ExternalLink, GraduationCap, Megaphone, Mic, Minus, PanelRight, Paperclip, Send, Square, Trash2, Upload, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAdminState } from '../../../context/AdminStateContext';
 import { agentChatStore, useAgentChat, type AgentChatMessage, type AgentChatSession, type ChatAgent, type ChatFile } from '../../../services/agentChatStore';
@@ -78,6 +78,7 @@ export const AgentChatPane: React.FC<Props> = ({ agentId, variant = 'full', onBa
     if (ok.length < list.length) toast.error('Cada arquivo pode ter até 25 MB.');
     if (ok.length) setFiles(prev => [...prev, ...ok].slice(0, 10));
   };
+  const [dragOver, setDragOver] = useState(false);
   const audio = useAudioRecorder(file => addFiles([file]), msg => toast.error(msg));
   const masterId = chat.masterId;
 
@@ -134,7 +135,17 @@ export const AgentChatPane: React.FC<Props> = ({ agentId, variant = 'full', onBa
   const column: React.CSSProperties = { width: '100%', maxWidth: 760, margin: '0 auto', boxSizing: 'border-box' };
 
   return (
-    <div style={{ flex: 1, height: '100%', minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', background: 'var(--adm-bg-app)' }}>
+    <div
+      style={{ flex: 1, height: '100%', minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', background: 'var(--adm-bg-app)', position: 'relative' }}
+      onDragOver={e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragOver(true); } }}
+      onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(false); }}
+      onDrop={e => { if (!e.dataTransfer.types.includes('Files')) return; e.preventDefault(); setDragOver(false); addFiles(Array.from(e.dataTransfer.files || [])); }}
+    >
+      {dragOver && (
+        <div style={{ position: 'absolute', inset: 0, zIndex: 20, background: 'rgba(20,169,215,0.12)', border: '2px dashed var(--adm-accent)', borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none', color: 'var(--adm-accent)', fontWeight: 800, gap: 8 }}>
+          <Upload size={20} /> Solte para anexar
+        </div>
+      )}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '9px 12px', borderBottom: '1px solid var(--adm-border)', background: 'var(--adm-bg-card)' }}>
         {onBack && <button type="button" aria-label="Voltar" onClick={onBack} style={iconButtonStyle}><ArrowLeft size={15} /></button>}
         <ChatAgentAvatar agent={agent} size={32} />
@@ -234,7 +245,7 @@ export const AgentChatPane: React.FC<Props> = ({ agentId, variant = 'full', onBa
                 <button type="button" aria-label="Remover anexo" onClick={() => setFiles(files.filter((_, x) => x !== i))} style={iconButtonStyle}><X size={12} /></button>
               </div>
             ))}
-            <form onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); addFiles(Array.from(e.dataTransfer.files)); }} onSubmit={e => { e.preventDefault(); void send(text, true); }} style={{ display: 'flex', alignItems: 'flex-end', gap: 8, padding: 8, borderRadius: 16, border: `1px solid ${planning ? '#8B5CF6' : training ? '#F59E0B' : 'var(--adm-border)'}`, background: 'var(--adm-bg-card)' }}>
+            <form onSubmit={e => { e.preventDefault(); void send(text, true); }} style={{ display: 'flex', alignItems: 'flex-end', gap: 8, padding: 8, borderRadius: 16, border: `1px solid ${planning ? '#8B5CF6' : training ? '#F59E0B' : 'var(--adm-border)'}`, background: 'var(--adm-bg-card)' }}>
               <input ref={fileInput} type="file" multiple hidden onChange={e => { addFiles(Array.from(e.target.files || [])); e.target.value = ''; }} />
               <button type="button" title="Anexar arquivo ou imagem" aria-label="Anexar arquivo ou imagem" onClick={() => fileInput.current?.click()} style={{ ...iconButtonStyle, height: 34 }}><Paperclip size={15} /></button>
               {audio.recording ? (

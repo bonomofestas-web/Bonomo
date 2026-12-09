@@ -18,7 +18,7 @@ export const ACTIONS: Record<string, string> = {
   create_task: 'Criou uma tarefa', reassign_task: 'Trocou o responsável da tarefa', get_contract: 'Consultou o contrato', send_whatsapp_text: 'Respondeu no WhatsApp', finish_turn: 'Encerrou a vez', close_conversation: 'Encerrou a conversa', get_profile_photo: 'Buscou a foto de perfil', list_numbers: 'Consultou os números',
   handoff_to_human: 'Pediu ajuda da equipe', take_over: 'Assumiu o atendimento da equipe', send_whatsapp_media: 'Enviou mídia no WhatsApp', add_lead_contact: 'Adicionou pessoa na ficha',
   get_available_slots: 'Consultou horários livres', book_appointment: 'Agendou visita/degustação',
-  'webhook.message.received': 'Recebeu aviso de mensagem', 'webhook.lead.reactivated': 'Recebeu aviso de ativação', 'webhook.lead.auto_assumed': 'Assumiu por conversa parada', 'webhook.message.observed': 'Acompanhou mensagem em Standby', 'webhook.ping': 'Teste de aviso',
+  'webhook.message.received': 'Recebeu aviso de mensagem', 'webhook.lead.reactivated': 'Recebeu aviso de ativação', 'webhook.lead.auto_assumed': 'Assumiu por conversa parada', 'webhook.lead.follow_up': 'Follow-up do lead da equipe', 'webhook.message.observed': 'Acompanhou mensagem em Standby', 'webhook.ping': 'Teste de aviso',
 };
 export const actionPhrase = (tool: string) => ACTIONS[tool] || tool;
 
@@ -78,7 +78,7 @@ export const AgentPipeline: React.FC<{
       items: data.queue.filter(q => q.status === 'queued').map((q, i) => ({ ...q, badge: `${i + 1}º`, sub: `esperando ${ago(q.first_message_at).replace('há ', '')}` })),
     },
     {
-      id: 'waiting', title: 'Aguardando o cliente', hint: 'O agente respondeu', color: '#10B981', icon: <Clock size={13} />,
+      id: 'waiting', title: 'Aguardando cliente', hint: 'O lead é do agente; ele responde quando o cliente escrever', color: '#10B981', icon: <Clock size={13} />,
       items: data.leads.filter(l => l.owner === 'bot' && !inQueue.has(l.lead_id)).slice(0, 60).map(l => ({ ...l, sub: l.last_message_at ? `última mensagem ${ago(l.last_message_at)}` : '' })),
     },
     {

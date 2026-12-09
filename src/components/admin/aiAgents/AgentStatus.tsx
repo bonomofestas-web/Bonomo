@@ -40,17 +40,17 @@ export const agentVisualOf = (s?: AgentLeadState | null, lastAgentAt?: string | 
   return 'waiting';
 };
 
-export const agentVisualLabel = (v: AgentVisual) => (v === 'acting' ? 'Atuando' : v === 'waiting' ? 'Aguardando cliente' : v === 'needs' ? 'Precisa de humano' : 'Parado');
+export const agentVisualLabel = (v: AgentVisual) => (v === 'acting' ? 'Atuando' : v === 'waiting' ? 'Aguardando cliente' : v === 'needs' ? 'Aguardando atendimento humano' : 'Parado');
 
 /** Etapas do agente no lead: Agente acionado (F5 mandou o webhook) -> Escrevendo -> Standby (equipe atende, ele aguarda). */
 export const agentStepLabel = (s?: AgentLeadState | null): string => {
   if (!s) return '';
   if (s.state === 'acionado') return 'Agente acionado';
   if (s.state === 'replying') return 'Escrevendo';
-  if (s.state === 'standby') return 'Standby';
+  if (s.state === 'standby') return s.reason === 'agente_ocioso' ? 'Aguardando cliente' : 'Standby';
   if (s.state === 'queued') return 'Na fila';
-  if (s.state === 'needs_human') return 'Precisa de humano';
-  return s.owner === 'bot' ? 'Agente assumiu · aguardando cliente' : 'Desativado';
+  if (s.state === 'needs_human') return 'Aguardando atendimento humano';
+  return s.owner === 'bot' ? 'Aguardando cliente' : 'Desativado';
 };
 
 /** Minutos que faltam para o F5 passar o lead ao agente (Standby com prazo do funil). */
@@ -70,14 +70,14 @@ const MUTED = 'var(--adm-text-muted, #64748B)';
 export const agentStateLabel = (s?: AgentLeadState | null, position = 0) => {
   if (!s) return '';
   if (s.owner === 'human') {
-    if (s.state === 'needs_human') return 'Precisa de humano';
+    if (s.state === 'needs_human') return 'Aguardando atendimento humano';
     if (s.state === 'standby') {
-      if (s.reason === 'agente_ocioso') return 'Standby · responde quando o cliente escrever';
-      const m = dueIn(s); return m === null ? 'Standby · equipe atendendo' : `Standby · equipe atendendo · assume em ${m} min sem interação`;
+      if (s.reason === 'agente_ocioso') return 'Aguardando cliente · o lead é do agente';
+      const m = dueIn(s); return m === null ? 'Standby' : `Standby · assume em ${m} min sem interação`;
     }
     return 'Com humano';
   }
-  return s.state === 'acionado' ? 'Agente acionado' : s.state === 'replying' ? 'Escrevendo' : s.state === 'queued' ? (position ? `Na fila (${position}º)` : 'Na fila') : 'Aguardando cliente';
+  return s.state === 'acionado' ? 'Agente acionado' : s.state === 'replying' ? 'Escrevendo' : s.state === 'queued' ? (position ? `Na fila (${position}º)` : 'Na fila') : 'Aguardando cliente · o lead é do agente';
 };
 
 function useLeadAgent(leadId?: string, funnelId?: string) {
@@ -147,7 +147,7 @@ export const AgentCardBanner: React.FC<{ leadId: string; funnelId?: string; read
       <AgentFace agent={agent} size={13} color={color} />
       <div style={{ minWidth: 0, flex: 1, lineHeight: 1.25 }}>
         <div style={{ fontSize: '0.68rem', fontWeight: 800, color, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {acting ? `${agentStepLabel(state)} · ${agent.name}` : owned ? `Agente assumiu · ${agent.name}${state.reason === 'esteira' ? ' · prioridade' : ''}` : needs ? `Precisa de humano · ${agent.name}` : state?.state === 'standby' ? `Standby · ${agent.name}${state.reason === 'agente_ocioso' ? '' : ' · equipe atendendo'}` : `Agente desativado · ${agent.name}`}
+          {acting ? `${agentStepLabel(state)} · ${agent.name}` : owned ? `Aguardando cliente · ${agent.name}${state.reason === 'esteira' ? ' · prioridade' : ''}` : needs ? `Aguardando atendimento humano · ${agent.name}` : state?.state === 'standby' ? (state.reason === 'agente_ocioso' ? `Aguardando cliente · ${agent.name}` : `Standby · ${agent.name}`) : `Agente desativado · ${agent.name}`}
         </div>
         {acting && <div style={{ fontSize: '0.62rem', fontWeight: 600, color: 'rgba(255,255,255,0.85)' }}>{agentStateLabel(state, position)}</div>}
       </div>
@@ -202,7 +202,7 @@ export const AgentComposerStrip: React.FC<{ leadId: string; funnelId?: string; r
   const visual = agentVisualOf(state, lastAgentAt);
   const active = state?.owner === 'bot';
   const color = visual === 'acting' ? BOT_COLOR : visual === 'waiting' ? BOT_COLOR : visual === 'needs' ? NEEDS_COLOR : MUTED;
-  const title = visual === 'acting' ? `${agent.name} · ${agentStepLabel(state)}` : visual === 'waiting' ? `${agent.name} aguardando o cliente` : visual === 'needs' ? `${agent.name} precisa de você` : state?.state === 'standby' ? `${agent.name} em Standby` : `${agent.name} desativado`;
+  const title = visual === 'acting' ? `${agent.name} · ${agentStepLabel(state)}` : visual === 'waiting' ? `${agent.name} · aguardando o cliente (responsável pelo lead)` : visual === 'needs' ? `${agent.name} · aguardando atendimento humano (pediu o SDR)` : state?.state === 'standby' ? `${agent.name} · em Standby (observando a equipe)` : `${agent.name} desativado`;
   const sub = !canIntervene && state ? 'Atendimento do agente de IA: somente visualização'
     : visual === 'acting' ? agentStateLabel(state, position) + ' · se você responder, o agente fica em Standby'
     : visual === 'waiting' ? (state?.reason === 'esteira' ? 'O agente é a prioridade de atendimento neste lead · assuma se precisar' : 'Fica de prontidão · se você responder, o agente fica em Standby')

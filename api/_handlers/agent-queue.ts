@@ -24,7 +24,7 @@ const db = (): SupabaseClient => {
 
 export interface LeadAgentState {
   lead_id: string; master_id: string; agent_id: string; owner: 'bot' | 'human';
-  state: string; reason: string | null; task_id: string | null; last_bot_send_at: string | null;
+  state: string; reason: string | null; task_id: string | null; last_bot_send_at: string | null; followup_until?: string | null;
 }
 
 /** Vincula o lead a um bot do funil (se ainda não tiver) e devolve o estado. null = funil sem bot ativo. */
@@ -51,6 +51,9 @@ export interface AgentRules {
   new_lead_minutes?: number; standby_minutes?: number;
   handoff_targets?: HandoffTarget[]; handoff_default?: HandoffTarget; handoff_person_id?: string;
   intervener_roles?: string[]; intervener_ids?: string[];
+  followup_minutes?: number; // tempo que a equipe tem para iniciar o follow-up (cliente sem responder, conversa aberta)
+  followup_mode?: 'agent_takes' | 'agent_follows_up'; followup_reply?: 'sdr' | 'sdr_then_agent';
+  distribution?: 'round_robin' | 'random' | 'balanced'; rebalance_new_agent?: boolean;
   takeover_stages?: string[]; // etapas em que o agente age (fora delas não assume nem move)
 }
 export type HandoffTarget = 'lead_sdr' | 'agent_sdr' | 'person';
@@ -303,6 +306,20 @@ export async function tick(): Promise<{ expired: number; agents: number; taken: 
  */
 async function autoTakeovers(): Promise<Map<string, string>> {
   const out = new Map<string, string>();
+  // follow-up da equipe: cliente sem responder depois da SDR; o agente age sem assumir o lead
+  const { data: fups } = await db().from('agent_lead_state').select('lead_id, master_id').lte('followup_due_at', new Date().toISOString()).limit(50);
+  for (const row of fups || []) {
+    const { data: fAgent, error: fErr } = await db().rpc('f5_agent_followup', { p_lead: row.lead_id });
+    if (fErr) { console.error('[agent-queue] followup', row.lead_id, fErr.message); continue; }
+    if (!fAgent) continue;
+    const hook = (await loadHooks(row.master_id)).find(h => h.collaborator_id === fAgent);
+    if (!hook || !hook.enabled) {
+      await db().from('agent_queue').update({ status: 'canceled', finished_at: new Date().toISOString(), error: 'agente_sem_webhook' })
+        .eq('lead_id', row.lead_id).eq('master_id', row.master_id).eq('status', 'queued');
+      continue;
+    }
+    out.set(fAgent as string, row.master_id);
+  }
   const { data } = await db().from('agent_lead_state').select('lead_id, master_id').lte('takeover_due_at', new Date().toISOString()).limit(50);
   for (const row of data || []) {
     const { data: agentId, error } = await db().rpc('f5_agent_auto_takeover', { p_lead: row.lead_id });
@@ -342,7 +359,51 @@ async function notifyObserved(masterId: string, lead: { id: string; funnel_id: s
 }
 
 /** Eventos de lead que o F5 gera e entrega pela fila (na vez do agente). */
-const LEAD_EVENT: Record<string, string> = { activated: 'lead.reactivated', auto_takeover: 'lead.auto_assumed' };
+/** Regras do funil em texto simples, para o agente atualizar o que sabe (evento funnel.rules_updated). */
+export function describeRules(rules: AgentRules, funnelName: string, stageNames: Record<string, string>): string[] {
+  const mins = (m: number) => (m >= 60 && m % 60 === 0 ? `${m / 60} h` : `${m} min`);
+  const out: string[] = [`Funil: ${funnelName}.`];
+  out.push(typeof rules.new_lead_minutes === 'number' && rules.new_lead_minutes > 0
+    ? `Lead novo: entra com você em Standby; se a equipe não responder em ${mins(rules.new_lead_minutes)}, o lead passa para você.`
+    : 'Lead novo: você é acionado na hora.');
+  out.push(typeof rules.standby_minutes === 'number'
+    ? `Standby: cliente sem resposta da equipe por ${mins(rules.standby_minutes)} com a conversa aberta, o F5 passa o lead para você (SDR de apoio: o seu). Conversa encerrada não é assumida.`
+    : 'Standby sem prazo: você só acompanha e decide sozinho.');
+  if (typeof rules.followup_minutes === 'number') {
+    out.push(`Follow-up: a equipe tem ${mins(rules.followup_minutes)} para iniciar o follow-up quando a última mensagem foi da equipe e o cliente não respondeu (conversa aberta).`);
+    out.push(rules.followup_mode === 'agent_takes'
+      ? 'Se a equipe não iniciar o follow-up no tempo, o lead passa para você (o lead é seu, SDR de apoio o seu) e chega o evento lead.auto_assumed com reason followup_pendente.'
+      : `Se a equipe não iniciar o follow-up no tempo, você faz o follow-up (evento lead.follow_up) e o lead continua com o SDR. ${rules.followup_reply === 'sdr' ? 'Se o cliente responder, o lead volta ao SDR e não passa para você.' : 'Se o cliente responder, o SDR tem o prazo do Standby; se ele não responder, o lead passa para você.'}`);
+  } else out.push('Follow-up: sem tempo definido; vale só o prazo do Standby.');
+  out.push(Array.isArray(rules.takeover_stages)
+    ? `Etapas em que você atua: ${rules.takeover_stages.map(id => stageNames[id] || id).join(', ')}. Fora delas não aja; mover para perdido é sempre permitido.`
+    : 'Etapas em que você atua: todas, menos ganho e perdido.');
+  out.push(`Vários agentes no funil: divisão ${rules.distribution === 'random' ? 'aleatória' : rules.distribution === 'balanced' ? 'equilibrada (quem tem menos leads)' : 'em sequência'}.`);
+  return out;
+}
+
+/** "Enviar para o agente": entrega o aviso funnel.rules_updated (regras em texto + estruturadas) a cada agente do funil. */
+export async function publishFunnelRules(masterId: string, funnelId: string): Promise<{ sent: string[]; failed: string[] }> {
+  const { data: funnel } = await db().from('commercial_funnels').select('id, name, stages, agent_rules').eq('id', funnelId).eq('master_id', masterId).maybeSingle();
+  if (!funnel) return { sent: [], failed: [] };
+  const rules: AgentRules = (funnel.agent_rules && typeof funnel.agent_rules === 'object') ? funnel.agent_rules as AgentRules : {};
+  const stageNames = Object.fromEntries((Array.isArray(funnel.stages) ? funnel.stages : []).map((s: any) => [s?.id, s?.name]));
+  const sent: string[] = []; const failed: string[] = [];
+  for (const hook of (await loadHooks(masterId)).filter(h => h.enabled && h.funnelIds.includes(funnelId))) {
+    const res = await attempt(hook, 'funnel.rules_updated', {
+      agent: { id: hook.collaborator_id, name: hook.agentName },
+      funnel: { id: funnel.id, name: funnel.name },
+      rules_text: describeRules(rules, funnel.name, stageNames),
+      rules,
+      updated_at: new Date().toISOString(),
+    });
+    await record(hook, res);
+    (res.ok ? sent : failed).push(hook.agentName);
+  }
+  return { sent, failed };
+}
+
+const LEAD_EVENT: Record<string, string> = { activated: 'lead.reactivated', auto_takeover: 'lead.auto_assumed', team_followup: 'lead.follow_up' };
 
 /** Aviso de lead (ativado pela equipe ou assumido por falta de resposta): dados do lead e a última mensagem. */
 async function leadEventPayload(hook: HookRow, item: any) {
@@ -359,6 +420,7 @@ async function leadEventPayload(hook: HookRow, item: any) {
   const rules: AgentRules = (funnel?.agent_rules && typeof funnel.agent_rules === 'object') ? funnel.agent_rules as AgentRules : {};
   const { data: st } = await db().from('agent_lead_state').select('reason').eq('lead_id', lead.id).maybeSingle();
   const idle = st?.reason === 'conversa_parada';
+  const noFollowup = st?.reason === 'sem_followup';
   return {
     agent: { id: hook.collaborator_id, name: hook.agentName },
     lead: {
@@ -366,8 +428,12 @@ async function leadEventPayload(hook: HookRow, item: any) {
       unread_count: lead.unread_count ?? 0, created_at: lead.created_at, source_name: lead.source_name || null,
       sdr: lead.sdr_id ? { id: lead.sdr_id, name: lead.sdr_name || null } : null,
     },
-    ...(item.kind === 'auto_takeover'
-      ? { auto_assumed: idle
+    ...(item.kind === 'team_followup'
+      ? { follow_up: { silent_minutes: rules.followup_minutes ?? null, at: new Date().toISOString(), next: 'O lead continua com a SDR. Leia get_conversation e envie UM follow-up natural retomando o assunto. Não mova o lead, não troque a SDR e não use return_to_team. Se o cliente responder e a SDR não atender no prazo, o F5 passa o lead a você.' } }
+      : item.kind === 'auto_takeover'
+      ? { auto_assumed: noFollowup
+          ? { reason: 'followup_pendente', minutes: rules.followup_minutes ?? null, at: new Date().toISOString(), next: 'A equipe não iniciou o follow-up no tempo do funil e o lead agora é seu (o SDR de apoio é o seu). Leia get_conversation e faça o follow-up retomando o assunto.' }
+          : idle
           // conversa sua parada: decida se dá andamento (follow-up) ou devolve com return_to_team
           ? { reason: 'conversa_parada', minutes: rules.standby_minutes ?? null, at: new Date().toISOString(), next: 'Leia get_conversation. Se o cliente depende de resposta ou cabe follow-up, continue. Se não, use return_to_team (devolve ao SDR anterior e encerra a conversa).' }
           : { reason: 'equipe_sem_interacao', minutes: rules.standby_minutes ?? rules.new_lead_minutes ?? null, at: new Date().toISOString() } }

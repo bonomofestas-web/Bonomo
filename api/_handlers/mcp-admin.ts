@@ -4,7 +4,7 @@ import { randomBytes, randomUUID } from 'crypto';
 import { ALL_SCOPES, hashKey, isUuid } from './mcp-scope.js';
 import { encryptSecret, decryptSecret } from './agent-crypto.js';
 import { validateWebhookUrl, generateWebhookSecret, sendPing, clearWebhookCache } from './agent-webhook.js';
-import { activateLead, releaseAgentLeads } from './agent-queue.js';
+import { activateLead, publishFunnelRules, releaseAgentLeads } from './agent-queue.js';
 import { campaignOp } from './followup-admin.js';
 
 /**
@@ -177,6 +177,11 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
 
   try {
     switch (String(b.op || '')) {
+      case 'funnel_rules_publish': {
+        if (!isUuid(String(b.funnel_id || ''))) return send(res, 400, { error: 'funnel_id inválido.' });
+        if (!(await loadFunnel(m, String(b.funnel_id)))) return send(res, 404, { error: 'Funil não encontrado.' });
+        return send(res, 200, await publishFunnelRules(m, String(b.funnel_id)));
+      }
       case 'list': {
         const { data: agents } = await db().from('collaborators')
           .select('id, name, role, active, agent_funnel_id, agent_funnel_ids, agent_config, created_at, updated_at, avatar_url')

@@ -222,6 +222,24 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
   const [agentAutoActivate, setAgentAutoActivate] = useState(true);
   // Regras do agente neste funil (Standby com prazo, ajuda humana, quem pode interferir)
   const [agentRules, setAgentRules] = useState<AgentFunnelRules>({});
+  const [publishingRules, setPublishingRules] = useState(false);
+  /** "Enviar para o agente": o servidor manda o webhook funnel.rules_updated com as regras salvas deste funil. */
+  const publishAgentRules = async () => {
+    if (!activeFunnel) return;
+    setPublishingRules(true);
+    try {
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) throw new Error('Sessão expirada. Entre de novo.');
+      const res = await fetch('/api/mcp?action=admin', { method: 'POST', headers: { 'Content-Type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ op: 'funnel_rules_publish', funnel_id: activeFunnel.id }) });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(out?.error || 'Não foi possível enviar.');
+      if (out.failed?.length) toast.error(`Não chegou em: ${out.failed.join(', ')}`);
+      if (out.sent?.length) toast.success(`Regras enviadas para ${out.sent.join(', ')}`);
+      if (!out.sent?.length && !out.failed?.length) toast.warning('Nenhum agente com aviso (webhook) ativo neste funil.');
+    } catch (e: any) { toast.error(e?.message || 'Não foi possível enviar.'); }
+    finally { setPublishingRules(false); }
+  };
   const [teamMemberIds, setTeamMemberIds] = useState<string[]>([]);
   const [funnelCloserIds, setFunnelCloserIds] = useState<string[]>([]);
   const [teamMemberSearch, setTeamMemberSearch] = useState('');
@@ -2516,6 +2534,9 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                 <AgentRulesPanel
                   rules={agentRules}
                   onChange={setAgentRules}
+                  dirty={JSON.stringify(agentRules) !== JSON.stringify(activeFunnel?.agentRules || {})}
+                  publishing={publishingRules}
+                  onPublish={() => void publishAgentRules()}
                   stages={stages}
                   people={funnelCollaborators.filter(c => c.active !== false && !(c as any).isAgent).map(c => ({ id: c.id, name: c.name })).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))}
                 />

@@ -164,10 +164,12 @@ export async function loadLead(ctx: AgentCtx, leadRef: string, cols = 'id'): Pro
 /* ───────────────────────────── Posse do lead (bot x humano) ───────────────────────────── */
 
 /** Escrita/envio só no lead vinculado a ESTE bot e que não esteja com um humano. */
-export async function assertOwnership(ctx: AgentCtx, leadId: string) {
+export async function assertOwnership(ctx: AgentCtx, leadId: string, allowTeamFollowup = false) {
   const state = await assignLead(leadId);
   if (!state) return;
   if (state.agent_id !== ctx.agentId) throw new AgentError('Este lead é atendido por outro agente deste funil.');
+  // follow-up da equipe: o F5 abriu uma janela para o agente ENVIAR a mensagem; o lead continua com a SDR
+  if (allowTeamFollowup && state.owner !== 'bot' && state.state === 'standby' && state.followup_until && new Date(state.followup_until).getTime() > Date.now()) return;
   if (state.owner !== 'bot' && state.state === 'standby') throw new AgentError('A equipe está atendendo este lead e você está em espera. Se a equipe demorar ou deixar o cliente sem resposta, chame take_over antes de agir.');
   if (state.owner !== 'bot') throw new AgentError('Este lead está com uma pessoa da equipe. Não aja nele; só volta para você quando liberarem.');
 }
@@ -331,7 +333,7 @@ async function markWriting(ctx: AgentCtx, leadId: string) {
 
 /** Regras do agente em cada funil dele (para o whoami): prazo de Standby e para quem pode pedir ajuda. */
 export async function agentRulesOf(ctx: AgentCtx) {
-  const out: Record<string, { standby_minutes: number | null; new_lead_minutes: number | null; handoff_targets: string[]; handoff_default: string | null; takeover_stages: string[] | null }> = {};
+  const out: Record<string, { standby_minutes: number | null; new_lead_minutes: number | null; handoff_targets: string[]; handoff_default: string | null; takeover_stages: string[] | null; followup_minutes: number | null; followup_mode: string | null; followup_reply: string | null }> = {};
   for (const f of ctx.funnels) {
     const r = await funnelRules(ctx.masterId, f.id);
     out[f.id] = {
@@ -340,6 +342,9 @@ export async function agentRulesOf(ctx: AgentCtx) {
       handoff_targets: (r.handoff_targets || []).filter(t => HANDOFF_TARGETS.includes(t)),
       handoff_default: r.handoff_default || null,
       takeover_stages: Array.isArray(r.takeover_stages) ? r.takeover_stages : null,
+      followup_minutes: typeof r.followup_minutes === 'number' ? r.followup_minutes : null,
+      followup_mode: r.followup_mode || null,
+      followup_reply: r.followup_reply || null,
     };
   }
   return out;
@@ -856,7 +861,7 @@ async function prepareSend(ctx: AgentCtx, leadRef: string, numberId?: string, li
   const lead = await loadLead(ctx, leadRef, 'id, phone, source_id, venue_id, followup_opt_out_at');
   // passo de campanha: o número é o da campanha; em simulação nada é enviado nem muda a posse do lead
   const followup = await activeFollowup(ctx.masterId, ctx.agentId, lead.id);
-  if (!followup?.simulate) await assertOwnership(ctx, lead.id);
+  if (!followup?.simulate) await assertOwnership(ctx, lead.id, true);
   await assertTurn(ctx, lead.id);
   if (!lead.phone) throw new AgentError('Lead sem telefone.');
 

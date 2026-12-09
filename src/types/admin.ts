@@ -1779,4 +1779,9 @@ export interface AgentFunnelRules {
   intervener_roles?: string[];
   intervener_ids?: string[];
   takeover_stages?: string[]; // etapas em que o agente age (sem a lista: todas menos ganho/perdido)
+  followup_minutes?: number; // tempo que a equipe tem para iniciar o follow-up (cliente sem responder, conversa aberta)
+  followup_mode?: 'agent_takes' | 'agent_follows_up'; // sem follow-up da equipe: o agente assume o lead ou só faz o follow-up
+  followup_reply?: 'sdr' | 'sdr_then_agent'; // se o cliente responder ao follow-up do agente
+  distribution?: 'round_robin' | 'random' | 'balanced'; // divisão entre vários agentes do funil
+  rebalance_new_agent?: boolean; // agente novo pega sua parte dos leads já no funil (padrão: sim)
 }

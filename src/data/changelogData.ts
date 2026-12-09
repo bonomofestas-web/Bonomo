@@ -29,6 +29,22 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-09-v3-33-0',
+    version: 'v3.33.0',
+    date: '9 de Dezembro de 2026',
+    title: 'Follow-up configurável do agente, vários agentes por funil e arrastar arquivo nas conversas',
+    type: 'feature',
+    badge: 'Novo',
+    summary: 'No funil, "Regras do agente do funil" define quanto tempo a equipe tem para o follow-up e o que o agente faz se ela não iniciar. Um botão envia as regras para o agente.',
+    features: [
+      { name: 'Follow-up configurável', description: 'Defina em minutos ou horas o tempo que a equipe tem para iniciar o follow-up. Se não iniciar, o lead passa para o agente ou o agente só faz o follow-up e o lead segue com o SDR. Se o cliente responder, volta ao SDR com ou sem prazo de passagem ao agente.', status: 'new', kind: 'new', area: 'Agentes de IA' },
+      { name: 'Enviar para o agente', description: 'Botão exclusivo nas regras do funil: envia ao agente, por webhook, as regras salvas em frases e em formato de dados.', status: 'new', kind: 'new', area: 'Agentes de IA' },
+      { name: 'Vários agentes no funil', description: 'Divisão dos leads entre os agentes em sequência, aleatória ou equilibrada. Agente novo no funil passa a cobrir todos os leads abertos e pega a sua parte dos que estão em Standby.', status: 'new', kind: 'new', area: 'Agentes de IA' },
+      { name: 'Nomes do Standby', description: 'Standby é só quando o agente observa a equipe. Aguardando cliente é quando o lead é do agente e ele espera a resposta. Aguardando atendimento humano é quando ele pediu o SDR. Qualquer mensagem da equipe reinicia o prazo.', status: 'improved', kind: 'improved', area: 'Agentes de IA' },
+      { name: 'Arrastar arquivo nas conversas', description: 'Arraste um arquivo sobre qualquer conversa e solte para anexar. No chat rápido do lead o arquivo fica pendente, com legenda, até enviar.', status: 'improved', kind: 'improved', area: 'Conversas' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-09-v3-32-4',
     version: 'v3.32.4',
     date: '9 de Dezembro de 2026',

@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertCircle, Check, CheckCheck, CircleSlash, Clock, ExternalLink, FileText, Forward, Loader2, Mic, Paperclip, Send, Smile, Square, Trash2,
+  AlertCircle, Check, CheckCheck, CircleSlash, Clock, ExternalLink, FileText, Forward, Loader2, Mic, Paperclip, Send, Smile, Square, Trash2, Upload, X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAdminState } from '../../context/AdminStateContext';
@@ -48,6 +48,8 @@ export const QuickLeadChat: React.FC<Props> = ({ lead, anchor, onClose, onOpenFu
   const [hovered, setHovered] = useState<string | null>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [staged, setStaged] = useState<File[]>([]);
+  const [dragOver, setDragOver] = useState(false);
   const [recording, setRecording] = useState(false);
   const [recordMs, setRecordMs] = useState(0);
   const [forwardAct, setForwardAct] = useState<LeadActivity | null>(null);
@@ -102,6 +104,14 @@ export const QuickLeadChat: React.FC<Props> = ({ lead, anchor, onClose, onOpenFu
     setEmojiOpen(false);
     await sendToLead(ctx, lead, { kind: 'text', text: body });
   };
+
+  // Arquivo solto/colado/escolhido fica anexado aguardando o envio (a mensagem digitada vira legenda)
+  const stageFiles = (files: File[]) => {
+    if (!canSend) { toast.warning('Só o responsável pelo lead (ou a gestão) pode responder.'); return; }
+    const ok = files.filter(f => { if (f.size > MAX_FILE_BYTES) { toast.error(`${f.name} passa de 60 MB`); return false; } return true; });
+    if (ok.length) { setStaged(prev => [...prev, ...ok].slice(0, 10)); inputRef.current?.focus(); }
+  };
+  const sendStaged = async () => { const files = staged; setStaged([]); await sendFiles(files); };
 
   const sendFiles = async (files: File[]) => {
     if (!canSend) { toast.warning('Só o responsável pelo lead (ou a gestão) pode responder.'); return; }
@@ -184,14 +194,20 @@ export const QuickLeadChat: React.FC<Props> = ({ lead, anchor, onClose, onOpenFu
       onMouseEnter={onMouseEnter}
       onMouseLeave={() => { if (!locked) onMouseLeave(); }}
       onKeyDown={e => { if (e.key === 'Escape' && !locked) onClose(); }}
-      onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }}
-      onDrop={e => { const f = Array.from(e.dataTransfer.files || []); if (f.length) { e.preventDefault(); void sendFiles(f); } }}
+      onDragOver={e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragOver(true); } }}
+      onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(false); }}
+      onDrop={e => { setDragOver(false); const f = Array.from(e.dataTransfer.files || []); if (f.length) { e.preventDefault(); stageFiles(f); } }}
       style={{
         position: 'fixed', top, left, width, height, zIndex: 1050, display: 'flex', flexDirection: 'column',
         background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 14, overflow: 'hidden',
         boxShadow: '0 18px 48px rgba(0,0,0,0.38)', fontFamily: "'Inter', sans-serif",
       }}
     >
+      {dragOver && (
+        <div style={{ position: 'absolute', inset: 0, zIndex: 20, background: 'rgba(16,185,129,0.12)', border: '2px dashed #10B981', borderRadius: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none', color: '#10B981', fontWeight: 800, gap: 8 }}>
+          <Upload size={20} /> Solte para anexar
+        </div>
+      )}
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderBottom: '1px solid var(--adm-border)' }}>
         {lead.avatarUrl ? (
           <img src={lead.avatarUrl} alt={lead.name} style={{ width: 34, height: 34, borderRadius: '50%', objectFit: 'cover' }} />
@@ -303,6 +319,17 @@ export const QuickLeadChat: React.FC<Props> = ({ lead, anchor, onClose, onOpenFu
         </div>
       )}
 
+      {staged.length > 0 && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, padding: '8px 12px 0', borderTop: '1px solid var(--adm-border)' }}>
+          {staged.map((f, i) => (
+            <span key={`${f.name}-${i}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, maxWidth: 170, padding: '3px 8px', borderRadius: 999, background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)', fontSize: '0.7rem', color: 'var(--adm-text-title)' }}>
+              <Paperclip size={11} /><span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.name}</span>
+              <button type="button" aria-label="Remover anexo" onClick={() => setStaged(staged.filter((_, x) => x !== i))} style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: 0, display: 'flex', color: 'var(--adm-text-muted)' }}><X size={11} /></button>
+            </span>
+          ))}
+        </div>
+      )}
+
       {uploading && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px', fontSize: '0.72rem', color: 'var(--adm-text-muted)', borderTop: '1px solid var(--adm-border)' }}>
           <Loader2 size={12} className="animate-spin" /> Enviando arquivo...
@@ -322,7 +349,7 @@ export const QuickLeadChat: React.FC<Props> = ({ lead, anchor, onClose, onOpenFu
         <div style={{ display: 'flex', alignItems: 'flex-end', gap: 4, padding: 10, borderTop: '1px solid var(--adm-border)' }}>
           <button type="button" style={{ ...iconBtn, color: emojiOpen ? '#10B981' : 'var(--adm-text-muted)' }} onClick={() => setEmojiOpen(o => !o)} title="Emoji" disabled={!canSend}><Smile size={18} /></button>
           <button type="button" style={iconBtn} onClick={() => fileRef.current?.click()} title="Foto, vídeo ou documento" disabled={!canSend || uploading}><Paperclip size={18} /></button>
-          <input ref={fileRef} type="file" multiple hidden onChange={e => { const f = Array.from(e.target.files || []); e.target.value = ''; if (f.length) void sendFiles(f); }} />
+          <input ref={fileRef} type="file" multiple hidden onChange={e => { const f = Array.from(e.target.files || []); e.target.value = ''; if (f.length) stageFiles(f); }} />
           <textarea
             ref={inputRef}
             value={text}
@@ -330,9 +357,9 @@ export const QuickLeadChat: React.FC<Props> = ({ lead, anchor, onClose, onOpenFu
             disabled={!canSend}
             placeholder={canSend ? 'Mensagem (Enter envia)' : 'Somente o responsável pode responder'}
             onChange={e => { setText(e.target.value); drafts.set(lead.id, e.target.value); }}
-            onPaste={e => { const f = Array.from(e.clipboardData.files || []); if (f.length) { e.preventDefault(); void sendFiles(f); } }}
+            onPaste={e => { const f = Array.from(e.clipboardData.files || []); if (f.length) { e.preventDefault(); stageFiles(f); } }}
             onKeyDown={e => {
-              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void sendText(); }
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (staged.length) void sendStaged(); else void sendText(); }
             }}
             style={{
               flex: 1, resize: 'none', maxHeight: 110, minHeight: 36, padding: '8px 10px', borderRadius: 10, boxSizing: 'border-box',
@@ -340,8 +367,8 @@ export const QuickLeadChat: React.FC<Props> = ({ lead, anchor, onClose, onOpenFu
               fontSize: '0.82rem', fontFamily: 'inherit', outline: 'none',
             }}
           />
-          {text.trim() ? (
-            <button type="button" onClick={() => void sendText()} disabled={!canSend} title="Enviar" style={{ width: 36, height: 36, borderRadius: '50%', border: 'none', background: '#10B981', color: '#FFF', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+          {text.trim() || staged.length ? (
+            <button type="button" onClick={() => (staged.length ? void sendStaged() : void sendText())} disabled={!canSend} title="Enviar" style={{ width: 36, height: 36, borderRadius: '50%', border: 'none', background: '#10B981', color: '#FFF', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
               <Send size={15} />
             </button>
           ) : (

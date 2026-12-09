@@ -120,7 +120,7 @@ export const ConversationPane: React.FC<Props> = ({
     <div
       style={{ display: 'flex', flexDirection: 'column', height: '100%', minWidth: 0, position: 'relative', background: 'var(--adm-bg-app)' }}
       onDragOver={e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragOver(true); } }}
-      onDragLeave={e => { if (e.currentTarget === e.target) setDragOver(false); }}
+      onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(false); }}
       onDrop={handleDrop}
     >
       {/* Cabeçalho */}
