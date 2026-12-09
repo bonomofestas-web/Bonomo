@@ -1103,6 +1103,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             if (fiorePhone) {
               waitUntil(handleFioreMessage(fioreInst, {
                 phone: fiorePhone, text: String(text || ''), mediaUrl: mediaUrl || null, mediaType: mediaType === 'text' ? null : mediaType, messageId: fioreMsgId || null,
+                messageIds: [msg.id, msg.messageid, msg.key?.id, payload?.messageId, payload?.id].map(safeMessageId).filter((v, i, a): v is string => !!v && a.indexOf(v) === i),
                 pushName: msg.senderName || msg.pushName || payload.senderName || null,
               }).catch((e: any) => console.error('[fiore]', e?.message)));
             }

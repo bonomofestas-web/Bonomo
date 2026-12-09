@@ -2,8 +2,10 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { db, isUuid, normalizeNumber, UAZAPI_URL } from './mcp-scope.js';
-import { MediaError, storeAgentMedia } from './agent-files.js';
+import { MediaError, mediaUploadLink, storeAgentMedia } from './agent-files.js';
+import { putMedia, removeMedia, storageConfigured } from './storage.js';
 import { decryptSecret, encryptSecret } from './agent-crypto.js';
+import { mediaPublicBase } from './storage.js';
 import { DataError, describeData, findPerson, queryData, readRows } from './fiore-data.js';
 import { attempt, generateWebhookSecret, loadHooks, validateWebhookUrl, type HookRow } from './agent-webhook.js';
 
@@ -236,12 +238,86 @@ async function finishTurn(phone: string) {
 export async function tickFiore(): Promise<{ tasks: number }> {
   const tasks = await runDueFioreTasks();
   await pumpFiore();
+  await cleanupFioreMedia().catch(e => console.error('[fiore] limpeza', e?.message));
   return { tasks };
 }
 
 /* ───────────── Entrada: mensagem recebida em um número do Fiore ───────────── */
 
-export interface FioreInbound { phone: string; text: string; mediaUrl?: string | null; mediaType?: string | null; messageId?: string | null; pushName?: string | null }
+export interface FioreInbound { phone: string; text: string; mediaUrl?: string | null; mediaType?: string | null; messageId?: string | null; messageIds?: string[]; pushName?: string | null }
+
+const MEDIA_TTL_MS = 30 * 86_400_000;
+const MAX_INBOUND_BYTES = 100 * 1024 * 1024;
+const IN_EXT: Record<string, string> = {
+  'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm', 'video/3gpp': '3gp',
+  'audio/ogg': 'ogg', 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'audio/aac': 'aac', 'application/pdf': 'pdf', 'application/zip': 'zip', 'text/plain': 'txt',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+};
+const kindOfMedia = (type: string, mime: string) => {
+  const t = `${type} ${mime}`.toLowerCase();
+  if (/sticker/.test(t)) return 'sticker';
+  if (/ptt|voice/.test(t)) return 'voice';
+  if (/audio/.test(t)) return 'audio';
+  if (/video/.test(t)) return 'video';
+  if (/image/.test(t)) return 'image';
+  return 'document';
+};
+
+interface InboundMedia { url: string | null; kind: string; mime: string | null; name: string | null; size: number | null; transcription: string | null; error: string | null; media_id: string | null }
+
+/** Baixa a mídia recebida na UAZAPI (o link do WhatsApp não é aberto por ninguém) e guarda no Supabase Storage com link próprio. */
+async function ingestInboundMedia(inst: { id: string; token_ciphertext: string }, phone: string, masterId: string | null, m: FioreInbound): Promise<InboundMedia> {
+  const kind0 = kindOfMedia(String(m.mediaType || ''), '');
+  const base: InboundMedia = { url: null, kind: kind0, mime: null, name: null, size: null, transcription: null, error: null, media_id: null };
+  const ids = [...new Set([...(m.messageIds || []), m.messageId || ''].filter(Boolean))];
+  const fail = async (error: string) => {
+    const { data } = await db().from('fiore_media').insert({ master_id: masterId, instance_id: inst.id, phone, direction: 'in', kind: base.kind, message_id: ids[0] || null, error }).select('id').single();
+    return { ...base, error, media_id: data?.id || null };
+  };
+  if (!UAZAPI_URL || !storageConfigured() || !ids.length) return fail('Não foi possível baixar o arquivo recebido.');
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), 90_000);
+  try {
+    let body: any = null;
+    for (const id of ids) {
+      const res = await fetch(`${UAZAPI_URL}/message/download`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', token: decryptSecret(inst.token_ciphertext) }, signal: abort.signal,
+        body: JSON.stringify({ id, generate_mp3: true, ...(/audio|voice|ptt/i.test(String(m.mediaType || '')) ? { transcribe: true } : {}) }),
+      });
+      if (res.ok) { body = await res.json().catch(() => null); if (body?.fileURL) break; }
+    }
+    if (!body?.fileURL) return fail('Arquivo não disponível no WhatsApp.');
+    const file = await fetch(body.fileURL, { signal: abort.signal });
+    if (!file.ok) return fail('Falha ao baixar o arquivo.');
+    const buf = Buffer.from(await file.arrayBuffer());
+    if (!buf.length) return fail('Arquivo vazio.');
+    if (buf.length > MAX_INBOUND_BYTES) return fail('Arquivo acima de 100 MB: não foi guardado.');
+    const mime = String(body.mimetype || file.headers.get('content-type') || 'application/octet-stream').split(';')[0].trim().toLowerCase();
+    const ext = IN_EXT[mime] || (String(body.fileName || '').split('.').pop() || 'bin').replace(/[^A-Za-z0-9]/g, '').slice(0, 5) || 'bin';
+    const name = String(body.fileName || '').split(/[/\\]/).pop()?.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 100) || `arquivo.${ext}`;
+    const key = `whatsapp/fiore_${inst.id}/${new Date().toISOString().slice(0, 7)}/in_${Date.now()}_${name.includes('.') ? name : `${name}.${ext}`}`;
+    const url = await putMedia(key, buf, mime);
+    const kind = kindOfMedia(String(m.mediaType || ''), mime);
+    const transcription = typeof body.transcription === 'string' && body.transcription.trim() ? body.transcription.trim().slice(0, 8000) : null;
+    const { data } = await db().from('fiore_media').insert({
+      master_id: masterId, instance_id: inst.id, phone, direction: 'in', kind, mime, file_name: name, size_bytes: buf.length, storage_key: key, url, caption: m.text || null,
+      transcription, message_id: ids[0], expires_at: new Date(Date.now() + MEDIA_TTL_MS).toISOString(),
+    }).select('id').single();
+    return { url, kind, mime, name, size: buf.length, transcription, error: null, media_id: data?.id || null };
+  } catch (e: any) {
+    console.error('[fiore] mídia recebida', e?.message);
+    return fail(e?.name === 'AbortError' ? 'Tempo esgotado ao baixar o arquivo.' : 'Falha ao guardar o arquivo.');
+  } finally { clearTimeout(timer); }
+}
+
+/** Apaga arquivos e registros de mídia vencidos (temporários). */
+async function cleanupFioreMedia(): Promise<void> {
+  const { data } = await db().from('fiore_media').select('id, storage_key').lt('expires_at', new Date().toISOString()).limit(200);
+  if (!data?.length) return;
+  const keys = data.map((r: any) => r.storage_key).filter(Boolean) as string[];
+  if (keys.length) await removeMedia(keys).catch(e => console.error('[fiore] limpeza de mídia', e?.message));
+  await db().from('fiore_media').delete().in('id', data.map((r: any) => r.id));
+}
 
 /**
  * Trata a mensagem recebida por um número do Fiore. Nunca cria lead. Número cadastrado: entra na FILA do Fiore.
@@ -269,7 +345,14 @@ export async function handleFioreMessage(inst: { id: string; name: string; token
     ...(only ? { master_id: only.master_id, contact_id: only.contact_id, selected_contact_id: only.contact_id, selected_at: now } : {}),
   }, { onConflict: 'phone' });
 
-  const message = { id: m.messageId || null, text: m.text, media_url: m.mediaUrl || null, media_type: m.mediaType || null, push_name: m.pushName || null, received_at: now };
+  // mídia: baixa e guarda no Supabase para o agente poder abrir/ouvir pelo link (o link do WhatsApp não abre)
+  const hasMedia = !!(m.mediaType && m.mediaType !== 'text') || !!m.mediaUrl;
+  const media = hasMedia ? await ingestInboundMedia(inst, phone, only?.master_id || null, m) : null;
+  const message = {
+    id: m.messageId || null, text: m.text, push_name: m.pushName || null, received_at: now,
+    media_url: media?.url || null, media_type: media ? media.kind : null,
+    ...(media ? { media: { url: media.url, type: media.kind, mime: media.mime, file_name: media.name, size_bytes: media.size, transcription: media.transcription, available: !!media.url, ...(media.error ? { error: media.error } : {}) } } : {}),
+  };
   // mensagens do mesmo número que ainda esperam se juntam no mesmo item
   const { data: waiting } = await db().from('fiore_queue').select('id, payload').eq('phone', phone).eq('kind', 'message').eq('status', 'queued').maybeSingle();
   let itemId: string | undefined;
@@ -486,14 +569,39 @@ async function replyText(ctx: Ctx, args: any) {
   return { sent: true, message_id: messageId || null };
 }
 
+/** Link para o agente enviar arquivo grande (vídeo, PDF pesado) direto ao Storage; depois usa a url em reply_media. */
+async function mediaLink(ctx: Ctx, args: any) {
+  const inst = await instanceFor(ctx.phone);
+  if (!inst) throw new FioreError('Nenhum número do Fiore conectado.');
+  try { return await mediaUploadLink(`fiore_${inst.id}`, { fileName: args.file_name, contentType: args.content_type }); }
+  catch (e) { throw e instanceof MediaError ? new FioreError(e.message) : e; }
+}
+
+/** Mídias recentes desta pessoa (recebidas e enviadas) com link para ouvir/ver. Só deste telefone. */
+async function listMedia(ctx: Ctx, args: any) {
+  const limit = Math.min(30, Math.max(1, Math.floor(Number(args.limit)) || 10));
+  let q = db().from('fiore_media').select('direction, kind, mime, file_name, size_bytes, url, caption, transcription, error, created_at, expires_at').eq('phone', ctx.phone).not('url', 'is', null).gt('expires_at', new Date().toISOString()).order('created_at', { ascending: false }).limit(limit);
+  if (args.direction === 'in' || args.direction === 'out') q = q.eq('direction', args.direction);
+  if (args.kind) q = q.eq('kind', String(args.kind));
+  const { data } = await q;
+  return { media: data || [] };
+}
+
 async function replyMedia(ctx: Ctx, args: any) {
   const type = String(args.type || '').toLowerCase();
   if (!MEDIA_TYPES.includes(type)) throw new FioreError(`type deve ser um de: ${MEDIA_TYPES.join(', ')}.`);
   const inst = await instanceFor(ctx.phone);
   if (!inst) throw new FioreError('Nenhum número do Fiore conectado.');
   let stored;
-  try { stored = await storeAgentMedia(db(), `fiore_${inst.id}`, { url: args.url ? String(args.url) : undefined, base64: args.base64 ? String(args.base64) : undefined, fileName: args.file_name, contentType: args.content_type }); }
-  catch (e) { throw e instanceof MediaError ? new FioreError(e.message) : e; }
+  const rawUrl = args.url ? String(args.url).trim() : '';
+  const ownPrefix = `${mediaPublicBase()}/whatsapp/fiore_${inst.id}/`;
+  if (rawUrl && !args.base64 && rawUrl.startsWith(ownPrefix)) {
+    // arquivo grande enviado por get_media_upload_link (ou mídia já guardada deste número): usa direto, sem baixar de novo
+    stored = { url: rawUrl, r2Key: rawUrl.slice(mediaPublicBase().length + 1).split('?')[0], mimetype: String(args.content_type || ''), fileName: String(args.file_name || ''), sizeBytes: 0 };
+  } else {
+    try { stored = await storeAgentMedia(db(), `fiore_${inst.id}`, { url: rawUrl || undefined, base64: args.base64 ? String(args.base64) : undefined, fileName: args.file_name, contentType: args.content_type }); }
+    catch (e) { throw e instanceof MediaError ? new FioreError(e.message) : e; }
+  }
   const caption = String(args.caption || '').trim().slice(0, 1024);
   const messageId = await uazapi(inst, '/send/media', {
     number: normalizeNumber(ctx.phone), type: type === 'voice' ? 'ptt' : type, file: stored.url,
@@ -502,6 +610,10 @@ async function replyMedia(ctx: Ctx, args: any) {
     readchat: true, delay: type === 'voice' || type === 'audio' ? 3000 : 1500, track_source: 'f5_fiore', track_id: `fiore_${Date.now()}`,
   });
   await db().from('fiore_sessions').update({ last_reply_at: new Date().toISOString(), status: 'idle' }).eq('phone', ctx.phone);
+  await db().from('fiore_media').insert({
+    master_id: ctx.masterId || null, instance_id: inst.id, phone: ctx.phone, direction: 'out', kind: type, mime: stored.mimetype || null, file_name: stored.fileName || null,
+    size_bytes: stored.sizeBytes || null, storage_key: stored.r2Key, url: stored.url, caption: caption || null, message_id: messageId || null, expires_at: new Date(Date.now() + MEDIA_TTL_MS).toISOString(),
+  }).then(() => undefined, (e: any) => console.error('[fiore] registro de mídia', e?.message));
   return { sent: true, type, url: stored.url, message_id: messageId || null };
 }
 
@@ -629,6 +741,8 @@ export const FIORE_TOOLS: Record<string, (ctx: Ctx, args: any) => Promise<unknow
   select_account: selectAccount,
   finish: closeConversation,
   list_records: listRecords,
+  list_media: listMedia,
+  get_media_upload_link: mediaLink,
   create_task: createTask,
   list_tasks: (ctx) => listTasks(ctx),
   describe_data: dataTool(describeData),
@@ -655,7 +769,7 @@ async function selectAccount(ctx: Ctx, args: any) {
 }
 
 /** Ferramentas que funcionam antes de a pessoa escolher a conta. */
-const NO_ACCOUNT = new Set(['list_accounts', 'select_account', 'reply_text', 'reply_media', 'finish']); // finish funciona sem conta (só não grava o registro)
+const NO_ACCOUNT = new Set(['list_accounts', 'select_account', 'reply_text', 'reply_media', 'get_media_upload_link', 'list_media', 'finish']); // finish funciona sem conta (só não grava o registro)
 
 const str = (description: string) => ({ type: 'string', description });
 const num = (description: string) => ({ type: 'number', description });
@@ -672,6 +786,8 @@ export const FIORE_TOOL_DEFS = [
     type: { type: 'string', enum: MEDIA_TYPES, description: 'Tipo da mídia (voice = nota de voz)' }, url: str('Link https público do arquivo'), base64: str('Arquivo em base64 (até 3 MB)'),
     caption: str('Legenda'), file_name: str('Nome do arquivo'), content_type: str('MIME, ex.: application/pdf'),
   }, ['type']),
+  def('get_media_upload_link', 'Link para enviar arquivo grande (vídeo, PDF pesado, até o limite do armazenamento) direto ao F5. Faça PUT do arquivo no upload_url com o header indicado e depois chame reply_media com url = url devolvida.', { file_name: str('Nome do arquivo com extensão'), content_type: str('MIME, ex.: video/mp4') }),
+  def('list_media', 'Mídias recentes deste telefone (recebidas direction=in e enviadas out) com link para ouvir/ver, transcrição de áudio e validade (30 dias).', { direction: str('in ou out'), kind: str('image, video, audio, voice, document, sticker'), limit: num('Quantas (padrão 10, máximo 30)') }),
   def('day_report', 'Atalho rápido: leads novos, mensagens e tarefas abertas dos últimos dias. Para qualquer análise mais específica use query_data.', { days: num('Dias (padrão 1 = hoje, máximo 90)') }),
   def('sdr_performance', 'Leads novos e mensagens enviadas por SDR/autor na conta escolhida.', { days: num('Dias (padrão 7)'), name: str('Filtrar por nome') }),
   def('funnels_overview', 'Unidades, funis e quantidade de leads da conta escolhida.'),
