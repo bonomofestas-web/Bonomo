@@ -1,5 +1,6 @@
 import { usePhotoCrop } from '../ui/PhotoCropModal';
 import React, { useEffect, useRef, useState } from 'react';
+import { useInboxMode } from '../../utils/inboxMode';
 import {
   User, Lock, Moon, Sun, Bell, CheckCircle2, ShieldCheck, ArrowLeft, Save, ArrowLeftRight, LifeBuoy, Mail, Loader2,
   Pencil, Phone, Building2, KeyRound, Send, Volume2, Clock, Music, Camera, Users, Contact as ContactIcon, Target, FileCheck2, Heart,
@@ -51,6 +52,7 @@ export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ on
   const isMaster = Boolean(currentUser?.isDev || currentUser?.role === 'master');
 
   const [section, setSection] = useState<SettingsSection>('profile');
+  const [inboxMode, setInboxMode] = useInboxMode();
 
   // Perfil
   const [isEditingProfile, setIsEditingProfile] = useState(false);
@@ -632,6 +634,24 @@ export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ on
                           {[0, 1, 2, 3].map(i => <div key={i} style={{ height: 5, borderRadius: 3, background: '#475569' }} />)}
                         </div>}
                     <div style={{ flex: 1, borderRadius: 6, background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)' }} />
+                  </div>
+                )))}
+              </div>
+            </div>
+          )}
+
+          {section === 'appearance' && (
+            <div style={card}>
+              {sectionHeader('Caixa de entrada e ficha', 'Como a lista de conversas e a ficha do lead convivem na tela. Vale para este navegador e é aplicado na hora.')}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '14px' }}>
+                {([
+                  { id: 'optimized' as const, label: 'Otimizado', hint: 'Abrir a ficha recolhe a caixa de entrada, e abrir a caixa de entrada fecha a ficha. A conversa fica sempre confortável.', icon: <PanelLeftDashed size={16} /> },
+                  { id: 'free' as const, label: 'Livre', hint: 'Caixa de entrada e ficha ficam abertas ao mesmo tempo. Cada uma só fecha quando você fechar.', icon: <PanelLeft size={16} /> },
+                ]).map(opt => appearanceOption(opt.id, inboxMode === opt.id, () => setInboxMode(opt.id), opt.icon, opt.label, opt.hint, (
+                  <div style={{ height: '100%', display: 'flex', gap: 6, padding: 8, background: 'var(--adm-bg-input)', boxSizing: 'border-box' }}>
+                    {opt.id === 'free'
+                      ? <><div style={{ width: '24%', borderRadius: 6, background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)' }} /><div style={{ flex: 1, borderRadius: 6, background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)' }} /><div style={{ width: '24%', borderRadius: 6, background: 'var(--adm-bg-card)', border: '1px solid var(--adm-accent)' }} /></>
+                      : <><div style={{ width: 14, borderRadius: 4, background: 'var(--adm-accent)' }} /><div style={{ flex: 1, borderRadius: 6, background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)' }} /><div style={{ width: '30%', borderRadius: 6, background: 'var(--adm-bg-card)', border: '1px solid var(--adm-accent)' }} /></>}
                   </div>
                 )))}
               </div>

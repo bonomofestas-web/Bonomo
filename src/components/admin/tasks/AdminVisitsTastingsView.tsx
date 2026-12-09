@@ -80,6 +80,9 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
   const appointmentsList = useMemo<VisitOrTastingItem[]>(() => {
     const list: VisitOrTastingItem[] = [];
     const seenKeys = new Set<string>();
+    // mesmo compromisso vindo de fontes diferentes (agendamento, lead, tarefa): lead|tipo|data|hora
+    const seenSlots = new Set<string>();
+    const slotOf = (leadId: string | undefined, kind: string, date?: string, time?: string) => (leadId && date ? `${leadId}|${kind}|${date}|${String(time || '').slice(0, 5)}` : '');
 
     const now = new Date();
     const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
@@ -100,7 +103,9 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
       const collab = collaborators.find(c => c.id === app.responsibleCollaboratorId);
       const closerName = app.responsibleName || collab?.name || 'Equipe Bonomo';
       const closerAvatar = closerName.split(' ').map((n: string) => n[0]).slice(0, 2).join('').toUpperCase();
-      const clientName = app.leadName || app.debutanteName || 'Cliente Bonomo';
+      const clientName = app.leadName || (leads || []).find(l => l.id === app.leadId)?.name || app.debutanteName || 'Cliente Bonomo';
+      const slotA = slotOf(app.leadId, isTasting ? 'tasting' : 'visit', app.date, app.time);
+      if (slotA) seenSlots.add(slotA);
       const isToday = Boolean(app.date && app.date === todayStr);
       const rawPax = app.pax || app.guestsCount || 3;
       const cleanPax = Math.max(1, rawPax);
@@ -146,7 +151,9 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
 
       if (l.visitCommitment && l.visitCommitment.scheduled && l.visitCommitment.date) {
         const key = `lead-vst-${l.id}`;
-        if (!seenKeys.has(key)) {
+        const slotV = slotOf(l.id, 'visit', l.visitCommitment.date, l.visitCommitment.time);
+        if (!seenKeys.has(key) && !(slotV && seenSlots.has(slotV))) {
+          if (slotV) seenSlots.add(slotV);
           seenKeys.add(key);
           const isToday = l.visitCommitment.date === todayStr;
           const closerName = l.visitCommitment.responsibleName || sdrOrCloser?.name || l.sdrName || 'Equipe Bonomo';
@@ -183,7 +190,9 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
 
       if (l.tastingCommitment && l.tastingCommitment.scheduled && l.tastingCommitment.date) {
         const key = `lead-tst-${l.id}`;
-        if (!seenKeys.has(key)) {
+        const slotT = slotOf(l.id, 'tasting', l.tastingCommitment.date, l.tastingCommitment.time);
+        if (!seenKeys.has(key) && !(slotT && seenSlots.has(slotT))) {
+          if (slotT) seenSlots.add(slotT);
           seenKeys.add(key);
           const isToday = l.tastingCommitment.date === todayStr;
           const closerName = l.tastingCommitment.responsibleName || sdrOrCloser?.name || l.sdrName || 'Equipe Bonomo';
@@ -225,6 +234,8 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
       if (!typeStr.includes('visita') && !typeStr.includes('degust')) return;
       const key = `task-${t.id}`;
       if (seenKeys.has(key) || (t.id && seenKeys.has(`app-${t.id}`))) return;
+      const slotTask = slotOf(t.leadId || (t.customProperties as any)?.leadId, typeStr.includes('degust') ? 'tasting' : 'visit', t.dueDate, t.dueTime);
+      if (slotTask && seenSlots.has(slotTask)) return;
       seenKeys.add(key);
 
       const isTasting = typeStr.includes('degust');

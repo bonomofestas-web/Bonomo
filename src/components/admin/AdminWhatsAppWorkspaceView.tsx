@@ -1,4 +1,5 @@
 import { isUserDirector, canActOnAnyLead, canInterveneAgent, collaboratorsOfVenues } from '../../utils/accessPermissions';
+import { useInboxMode, readInboxMode } from '../../utils/inboxMode';
 import { useAgentSnapshot } from './aiAgents/agentStore';
 import { DateField, Select , MonthYearSwitcher } from '../ui';
 import { AgentComposerStrip, AgentChip } from './aiAgents/AgentStatus';
@@ -157,6 +158,8 @@ interface AdminWhatsAppWorkspaceViewProps {
   activeFunnelId?: string;
   searchQuery?: string;
   leadOwnershipFilter?: 'all' | 'open' | 'mine';
+  /** Filtros do Kanban (periodo, responsavel, unidade, agente) valendo na caixa de entrada do funil: so estes leads aparecem */
+  restrictToLeadIds?: Set<string> | null;
   sortBy?: string;
   onClose?: () => void;
   isEmbeddedInFunnel?: boolean;
@@ -1092,6 +1095,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   activeFunnelId,
   searchQuery = '',
   leadOwnershipFilter,
+  restrictToLeadIds,
   sortBy,
   onClose,
   isEmbeddedInFunnel = false,
@@ -1564,12 +1568,15 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
   // Coluna Lateral de Conversas: Recuada por padrão ao abrir pelo CRM / Kanban quando já há lead selecionado (Modo Foco)
   const isPostSaleWorkspace = Boolean(isPostSaleFunnel || isPostSale);
-  const [isConversationsCollapsed, setIsConversationsCollapsed] = useState<boolean>(() => isOpenedFromCrmOrKanban && Boolean(initialLeadId) && !isMobile);
+  // Modo da caixa de entrada (Configurações > Aparência): 'free' mantém lista e ficha abertas ao mesmo tempo
+  const [inboxMode] = useInboxMode();
+  const isFreeMode = inboxMode === 'free';
+  const [isConversationsCollapsed, setIsConversationsCollapsed] = useState<boolean>(() => isOpenedFromCrmOrKanban && Boolean(initialLeadId) && !isMobile && readInboxMode() !== 'free');
 
   useEffect(() => {
     // No celular a conversa abre direto (estilo WhatsApp); a ficha so abre ao tocar no nome
     if (isOpenedFromCrmOrKanban && selectedLeadId && !isMobile) {
-      setIsConversationsCollapsed(true);
+      if (!isFreeMode) setIsConversationsCollapsed(true);
       setIsInspectorOpen(true);
     }
   }, [selectedLeadId, isOpenedFromCrmOrKanban, isMobile]);
@@ -1583,7 +1590,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   useLayoutEffect(() => {
     const wasOpen = prevInspectorOpenRef.current;
     prevInspectorOpenRef.current = isInspectorOpen;
-    if (isMobile || chatOnly || hideConversationList || wasOpen === isInspectorOpen) return;
+    if (isMobile || chatOnly || hideConversationList || isFreeMode || wasOpen === isInspectorOpen) return;
     if (isInspectorOpen) {
       if (!isConversationsCollapsed) {
         setIsConversationsCollapsed(true);
@@ -1593,7 +1600,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       listAutoCollapsedRef.current = false;
       setIsConversationsCollapsed(false);
     }
-  }, [isInspectorOpen, isConversationsCollapsed, chatOnly, hideConversationList, isOpenedFromCrmOrKanban, isMobile]);
+  }, [isInspectorOpen, isConversationsCollapsed, chatOnly, hideConversationList, isOpenedFromCrmOrKanban, isMobile, isFreeMode]);
 
   // Detailed Filters State
   const [filterVenueId, setFilterVenueId] = useState<string>('all');
@@ -2530,6 +2537,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     const allowedVenueIds = new Set(venues.map(v => v.id));
 
     const result = sourceLeads.filter(lead => {
+      if (isEmbeddedInFunnel && restrictToLeadIds && !restrictToLeadIds.has(lead.id)) return false;
       // ── BLINDAGEM MULTI-TENANT (Defesa em Profundidade Absoluta) ──
       // Garante que o lead pertença obrigatoriamente às casas do usuário logado
       if (effectiveUser && !(effectiveUser as any).isDev) {
@@ -2887,7 +2895,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       }
       return new Date(b.createdAt || '').getTime() - new Date(a.createdAt || '').getTime();
     });
-  }, [canSeeAllConversations, canAccessCommercial, canAccessPostSale, sourceLeads, activeFunnel, selectedFunnelId, postSaleFunnels, funnels, activeVenueId, isPostSaleFunnel, quickFilter, sortBy, localSortBy, filterVenueId, filterStage, filterStageMulti, filterCollaboratorId, filterTemperature, searchTerm, searchQuery, currentUser, effectiveUser, viewingAsCollaborator, selectedLeadId, initialLeadId, isEmbeddedInFunnel, collabIds, supplierPhoneKeys, collaboratorPhoneKeys, classifyLeadStage]);
+  }, [canSeeAllConversations, canAccessCommercial, canAccessPostSale, sourceLeads, activeFunnel, selectedFunnelId, postSaleFunnels, funnels, activeVenueId, isPostSaleFunnel, quickFilter, sortBy, localSortBy, filterVenueId, filterStage, filterStageMulti, filterCollaboratorId, filterTemperature, searchTerm, searchQuery, restrictToLeadIds, currentUser, effectiveUser, viewingAsCollaborator, selectedLeadId, initialLeadId, isEmbeddedInFunnel, collabIds, supplierPhoneKeys, collaboratorPhoneKeys, classifyLeadStage]);
 
   // ── Janela da caixa de entrada (como o WhatsApp Web): 80 conversas e +30 a cada rolagem ──────────────
   // As 40 ultimas mensagens de cada conversa visivel (e das proximas 10) sao pre-carregadas em lote para abrir sem "carregando".
@@ -3080,7 +3088,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
   useEffect(() => {
     // Modo foco (lista recolhida) so quando embutido no Kanban; no menu Mensagens a lista fica sempre aberta
-    if (isOpenedFromCrmOrKanban && (isPostSaleWorkspace || isSelectedLeadPostSale) && selectedLeadId) {
+    if (isOpenedFromCrmOrKanban && !isFreeMode && (isPostSaleWorkspace || isSelectedLeadPostSale) && selectedLeadId) {
       setIsConversationsCollapsed(true);
     }
   }, [selectedLeadId, isPostSaleWorkspace, isSelectedLeadPostSale, isOpenedFromCrmOrKanban]);
@@ -6709,8 +6717,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
           onClick={() => {
             setIsConversationsCollapsed(false);
             listAutoCollapsedRef.current = false;
-            // Revezamento: reabrir a lista recolhe a ficha para manter a conversa confortável
-            setIsInspectorOpen(false);
+            // Revezamento (modo otimizado): reabrir a lista recolhe a ficha; no modo livre a ficha continua aberta
+            if (!isFreeMode) setIsInspectorOpen(false);
           }}
           title="Expandir Conversas / Contratos"
           style={{
@@ -6779,11 +6787,11 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
         }}>
         {/* Top Header & Search Bar */}
         <div style={{
-          padding: isMobile ? '16px 16px 14px' : isEmbeddedInFunnel ? '12px 16px' : '16px',
+          padding: isMobile ? '16px 16px 14px' : isEmbeddedInFunnel ? '16px 16px 14px' : '16px',
           borderBottom: '1px solid var(--adm-border)',
           display: 'flex',
           flexDirection: 'column',
-          gap: isMobile ? '14px' : isEmbeddedInFunnel ? '0px' : '12px',
+          gap: isMobile ? '14px' : isEmbeddedInFunnel ? '14px' : '12px',
           background: 'var(--adm-bg-input)',
         }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -7367,48 +7375,6 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
             </div>
           )}
 
-          {/* Celular: faixa de etapas do funil escolhido (com "todos os funis", so Novo Lead / Em atendimento / Ganho) */}
-          {isMobile && (() => {
-            const isCommercialAggregate = !activeFunnel && !isPostSaleFunnel && !isExtrasSelection && (selectedFunnelId === 'all' || selectedFunnelId === 'all_commercial' || (venueFilter?.group === 'commercial'));
-            const chips: { id: string; label: string; color?: string; count?: number }[] = [{ id: 'all', label: 'Todas' }];
-            if (activeFunnel?.stages?.length) {
-              [...activeFunnel.stages]
-                .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
-                .filter(st => showLostLeads || !st.isLoss)
-                .forEach(st => chips.push({ id: st.id, label: st.name, color: st.color, count: sourceLeads.filter(l => l.funnelId === activeFunnel.id && l.stage === st.id).length }));
-            } else if (isCommercialAggregate) {
-              chips.push({ id: '__group_new__', label: 'Novo Lead' }, { id: '__group_progress__', label: 'Em atendimento' }, { id: '__group_won__', label: 'Ganho' });
-            } else {
-              return null;
-            }
-            return (
-              <div data-no-swipe style={{ display: 'flex', gap: '8px', overflowX: 'auto', scrollbarWidth: 'none', margin: '0 -16px', padding: '0 16px' }}>
-                {chips.map(ch => {
-                  const active = ch.id === 'all' ? filterStageMulti.length === 0 && filterStage === 'all' : filterStageMulti.includes(ch.id);
-                  return (
-                    <button
-                      key={ch.id}
-                      type="button"
-                      onClick={() => {
-                        setFilterStage('all');
-                        setFilterStageMulti(prev => (ch.id === 'all' ? [] : prev.includes(ch.id) ? prev.filter(x => x !== ch.id) : [...prev, ch.id]));
-                      }}
-                      style={{
-                        flexShrink: 0, height: '36px', padding: '0 14px', borderRadius: '18px', display: 'inline-flex', alignItems: 'center', gap: '7px',
-                        background: active ? 'var(--adm-accent)' : 'var(--adm-bg-card)', color: active ? '#fff' : 'var(--adm-text-title)',
-                        border: active ? '1px solid var(--adm-accent)' : '1px solid var(--adm-border)', fontSize: '0.86rem', fontWeight: 700, whiteSpace: 'nowrap', cursor: 'pointer',
-                      }}
-                    >
-                      {ch.color && <span style={{ width: 8, height: 8, borderRadius: 4, background: active ? '#fff' : ch.color }} />}
-                      {ch.label}
-                      {typeof ch.count === 'number' && ch.count > 0 && <span style={{ fontSize: '0.74rem', opacity: 0.8 }}>{ch.count}</span>}
-                    </button>
-                  );
-                })}
-              </div>
-            );
-          })()}
-
               {/* Quick Filter Tabs: Em aberto | Meus | Todos */}
               <div className="f5-quick-tabs" style={{
                 display: 'flex',
@@ -7476,6 +7442,48 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                 </button>
                 )}
               </div>
+
+          {/* Faixa de etapas do funil (celular e caixa de entrada dentro do funil), entre as abas e a busca (com "todos os funis", so Novo Lead / Em atendimento / Ganho) */}
+          {(isMobile || isEmbeddedInFunnel) && (() => {
+            const isCommercialAggregate = !activeFunnel && !isPostSaleFunnel && !isExtrasSelection && (selectedFunnelId === 'all' || selectedFunnelId === 'all_commercial' || (venueFilter?.group === 'commercial'));
+            const chips: { id: string; label: string; color?: string; count?: number }[] = [{ id: 'all', label: 'Todas' }];
+            if (activeFunnel?.stages?.length) {
+              [...activeFunnel.stages]
+                .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+                .filter(st => showLostLeads || !st.isLoss)
+                .forEach(st => chips.push({ id: st.id, label: st.name, color: st.color, count: sourceLeads.filter(l => l.funnelId === activeFunnel.id && l.stage === st.id).length }));
+            } else if (isCommercialAggregate) {
+              chips.push({ id: '__group_new__', label: 'Novo Lead' }, { id: '__group_progress__', label: 'Em atendimento' }, { id: '__group_won__', label: 'Ganho' });
+            } else {
+              return null;
+            }
+            return (
+              <div data-no-swipe style={{ display: 'flex', gap: '8px', overflowX: 'auto', scrollbarWidth: 'none', margin: '0 -16px', padding: '2px 16px' }}>
+                {chips.map(ch => {
+                  const active = ch.id === 'all' ? filterStageMulti.length === 0 && filterStage === 'all' : filterStageMulti.includes(ch.id);
+                  return (
+                    <button
+                      key={ch.id}
+                      type="button"
+                      onClick={() => {
+                        setFilterStage('all');
+                        setFilterStageMulti(prev => (ch.id === 'all' ? [] : prev.includes(ch.id) ? prev.filter(x => x !== ch.id) : [...prev, ch.id]));
+                      }}
+                      style={{
+                        flexShrink: 0, height: isMobile ? '36px' : '30px', padding: isMobile ? '0 14px' : '0 12px', borderRadius: '18px', display: 'inline-flex', alignItems: 'center', gap: '7px',
+                        background: active ? 'var(--adm-accent)' : 'var(--adm-bg-card)', color: active ? '#fff' : 'var(--adm-text-title)',
+                        border: active ? '1px solid var(--adm-accent)' : '1px solid var(--adm-border)', fontSize: isMobile ? '0.86rem' : '0.76rem', fontWeight: 700, whiteSpace: 'nowrap', cursor: 'pointer',
+                      }}
+                    >
+                      {ch.color && <span style={{ width: 8, height: 8, borderRadius: 4, background: active ? '#fff' : ch.color }} />}
+                      {ch.label}
+                      {typeof ch.count === 'number' && ch.count > 0 && <span style={{ fontSize: '0.74rem', opacity: 0.8 }}>{ch.count}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })()}
 
               {/* Busca compacta com Ordenar e Filtros integrados */}
               <div className="f5-search-box" style={{
@@ -7943,7 +7951,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     setSelectedLeadId(lead.id);
                     if (isOpenedFromCrmOrKanban) {
                       setIsInspectorOpen(true);
-                      setIsConversationsCollapsed(true);
+                      if (!isFreeMode) setIsConversationsCollapsed(true);
                     } else {
                       setIsInspectorOpen(false);
                     }

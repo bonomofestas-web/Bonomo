@@ -92,7 +92,7 @@ export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
     for (const t of (tasks || [])) {
       if (!t.dueDate || t.status === 'cancelled') continue;
       if (t.databaseId === 'db_visits_tastings' && t.leadId) {
-        const k = t.type === 'tasting' ? 'tasting' : 'visit';
+        const k = t.customProperties?.commitmentType === 'tasting' || /degust/i.test(String(t.customType || t.title || '')) ? 'tasting' : 'visit';
         if (seenSlots.has(`${t.leadId}|${t.dueDate}|${t.dueTime || ''}|${k}`)) continue;
       }
       const owners: string[] = t.assignedToIds || [];

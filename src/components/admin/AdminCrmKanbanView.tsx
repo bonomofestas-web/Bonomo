@@ -1462,6 +1462,13 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     return sortLeadsByCriteria(matching, filterState.sortBy || 'waiting_time', collabIdSet);
   }, [leads, currentFunnel, activeVenueId, filterState, search, leadOwnershipFilter, currentUser, effectiveUser, isManagerOrMaster, bypassesRestrictions, columns, collabIdSet, showRemovedLeads, agentFilter, agentStates]);
 
+  // Filtros do Kanban (periodo, responsavel, unidade, debutante, agente) tambem valem na caixa de entrada do funil
+  const inboxRestrictIds = useMemo(() => {
+    const active = filterState.period !== 'all' || filterState.collaboratorId !== 'all' || filterState.venueId !== 'all'
+      || Boolean(filterState.debutanteId && filterState.debutanteId !== 'all') || agentFilter !== 'all';
+    return active ? new Set((filteredLeads || []).map(l => l.id)) : null;
+  }, [filterState, agentFilter, filteredLeads]);
+
   // Mensagens pendentes/não lidas estritamente escopadas para os leads visíveis no funil/filtros ativos
   const totalUnreadMessages = useMemo(() => {
     return (filteredLeads || []).reduce((acc, l) => {
@@ -2985,6 +2992,7 @@ return (
         initialComposerTab={initialWorkspaceTab}
         searchQuery={search}
         leadOwnershipFilter={leadOwnershipFilter}
+        restrictToLeadIds={inboxRestrictIds}
         sortBy={filterState.sortBy}
         onClose={() => {
           setViewMode('kanban');
