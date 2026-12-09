@@ -7,8 +7,10 @@
 import { randomUUID } from 'crypto';
 import { computeAvailableSlots, isCommitmentTypeConfigured } from '../../src/utils/agendaSlots.js';
 import {
-  AgentError, assertOwnership, db, insertActivity, isFinance, loadLead, normalizeNumber, tokenOf, UAZAPI_URL, type AgentCtx,
+  AgentError, assertOwnership, db, insertActivity, isFinance, loadLead, normalizeNumber, sendWhatsAppMedia, tokenOf, UAZAPI_URL, type AgentCtx,
 } from './mcp-scope.js';
+import { putMedia, storageConfigured } from './storage.js';
+import { renderReceiptPng, type ReceiptData } from './agent-receipt.js';
 
 type CType = 'visit' | 'tasting';
 
@@ -78,7 +80,7 @@ function freeTimes(config: any, date: string, type: CType, appts: any[], now: { 
 async function venueOfLead(ctx: AgentCtx, lead: any) {
   const venueId = lead.venue_id || ctx.funnel.venueId;
   if (!venueId) throw new AgentError('O lead não tem unidade definida: não dá para consultar a agenda.');
-  const { data: venue } = await db().from('venues').select('id, name, address, google_maps_link, master_id').eq('id', venueId).maybeSingle();
+  const { data: venue } = await db().from('venues').select('id, name, address, google_maps_link, master_id, logo_url').eq('id', venueId).maybeSingle();
   if (!venue || venue.master_id !== ctx.masterId) throw new AgentError('Unidade do lead não encontrada.');
   return venue;
 }
@@ -322,11 +324,23 @@ export async function bookAppointment(ctx: AgentCtx, leadRef: string, p: { type:
     }
   }
 
+  // Degustação: o comprovante em imagem vai ao cliente na hora (fecha o agendamento). Visita: o agente envia com send_appointment_receipt quando fizer sentido.
+  let receipt: Record<string, unknown> | undefined;
+  if (type === 'tasting') {
+    const card = await closerCard(closer?.id);
+    receipt = await deliverReceipt(ctx, lead, {
+      type, code, leadName: lead.name, leadPhone: lead.phone, venueName: venue.name || 'Unidade', venueAddress: venue.address, venueLogoUrl: venue.logo_url,
+      dateStr: p.date, timeStr: p.time, pax, closerName: closer?.name || 'Equipe Comercial', closerRoleTitle: card.role, closerPhotoUrl: card.photo,
+      createdByName: ctx.agentName, createdAtStr: stampBr(),
+    }, venue.id);
+  }
+
   return {
     lead_id: lead.id,
     booked: true,
     type,
     code,
+    ...(receipt ? { receipt_sent: receipt, ...(receipt.sent === false ? { receipt_tip: 'O comprovante não foi enviado: chame send_appointment_receipt para tentar de novo.' } : {}) } : {}),
     date: p.date,
     weekday: WEEKDAY[new Date(`${p.date}T12:00:00Z`).getUTCDay()],
     time: p.time,
@@ -335,8 +349,61 @@ export async function bookAppointment(ctx: AgentCtx, leadRef: string, p: { type:
     venue: { name: venue.name, address: venue.address || null, maps: venue.google_maps_link || null },
     closer: closer ? { name: closer.name } : null,
     closer_notified: closerNotified,
-    tip: 'Confirme ao cliente data, horário, endereço e quem vai recebê-lo.',
+    tip: type === 'tasting' ? 'O comprovante em imagem já foi enviado ao cliente (receipt_sent). Confirme em texto data, horário e quem vai recebê-lo, sem repetir todos os dados.' : 'Confirme ao cliente data, horário, endereço e quem vai recebê-lo. Se quiser, envie o comprovante com send_appointment_receipt.',
   };
+}
+
+
+/* ───────────────────────────── Comprovante em imagem ───────────────────────────── */
+
+const stampBr = () => new Intl.DateTimeFormat('pt-BR', { timeZone: TZ, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date()).replace(', ', ' às ');
+
+/** Gera o comprovante (mesmo desenho da tela), guarda no armazenamento e envia ao cliente pelo WhatsApp do funil. */
+async function deliverReceipt(ctx: AgentCtx, lead: { id: string; name: string; phone?: string | null }, data: ReceiptData, venueId: string) {
+  if (!ctx.scopes.includes('whatsapp:send')) return { sent: false, reason: 'O agente não tem permissão de enviar WhatsApp (whatsapp:send).' };
+  if (!storageConfigured()) return { sent: false, reason: 'Armazenamento indisponível.' };
+  try {
+    const png = await renderReceiptPng(data);
+    const clean = data.code.replace(/[^a-zA-Z0-9_-]/g, '') || 'agendamento';
+    const key = `whatsapp/receipts/${venueId}/${new Date().toISOString().slice(0, 7)}/comprovante_${clean}_${Date.now()}.png`;
+    const url = await putMedia(key, png, 'image/png');
+    const label = data.type === 'tasting' ? 'Degustação Gastronômica' : 'Visita Comercial';
+    const caption = `Olá, ${lead.name}! Segue o seu comprovante oficial de agendamento de ${label} (${data.code.startsWith('#') ? data.code : '#' + data.code}) na ${data.venueName}.`;
+    const out: any = await sendWhatsAppMedia(ctx, lead.id, { type: 'image', url, caption, fileName: `comprovante_${clean}.png`, contentType: 'image/png' });
+    return { sent: true, url, ...(out?.simulated ? { simulated: true } : {}) };
+  } catch (e: any) {
+    console.error('[agent-agenda] comprovante', e?.message || e);
+    return { sent: false, reason: e instanceof AgentError ? e.message : 'Não consegui gerar ou enviar o comprovante agora.' };
+  }
+}
+
+async function closerCard(id: string | null | undefined) {
+  if (!id) return { photo: null as string | null, role: null as string | null };
+  const { data } = await db().from('collaborators').select('avatar_url, custom_job_title, role').eq('id', id).maybeSingle();
+  const ROLES: Record<string, string> = { closer: 'Closer', sdr: 'SDR', master: 'Diretoria', diretor: 'Diretoria', gerencia: 'Gerência' };
+  return { photo: (data as any)?.avatar_url || null, role: (data as any)?.custom_job_title || ROLES[String((data as any)?.role || '')] || 'Anfitrião' };
+}
+
+/** Reenvia (ou envia) o comprovante do compromisso marcado: o mais recente do lead, ou do tipo pedido. */
+export async function sendAppointmentReceipt(ctx: AgentCtx, leadRef: string, p: { type?: unknown } = {}) {
+  const lead = await loadLead(ctx, leadRef, 'id, name, phone, venue_id, visit_commitment, tasting_commitment');
+  await assertOwnership(ctx, lead.id);
+  const wanted: CType | null = p.type ? parseType(p.type) : null;
+  const pick = (t: CType) => { const c = t === 'visit' ? lead.visit_commitment : lead.tasting_commitment; return c && c.status === 'scheduled' ? { t, c } : null; };
+  const found = (wanted ? [pick(wanted)] : [pick('tasting'), pick('visit')]).find(Boolean);
+  if (!found) return { lead_id: lead.id, sent: false, reason: 'sem_agendamento', message: 'Este lead não tem visita ou degustação marcada para gerar o comprovante.' };
+  const { t: type, c } = found;
+  const venue = await venueOfLead(ctx, lead);
+  const { data: tk } = await db().from('admin_tasks').select('custom_properties').eq('master_id', ctx.masterId).eq('lead_id', lead.id).eq('database_id', 'db_visits_tastings')
+    .eq('custom_properties->>commitmentType', type).order('created_at', { ascending: false }).limit(1).maybeSingle();
+  const code = String((tk?.custom_properties as any)?.receiptCode || `#${type === 'visit' ? 'AGV' : 'AGD'}-${String(c.id || '').replace(/\D/g, '').slice(0, 5).padEnd(5, '0')}`);
+  const card = await closerCard(c.responsibleCollaboratorId);
+  const sent = await deliverReceipt(ctx, lead, {
+    type, code, leadName: lead.name, leadPhone: lead.phone, venueName: venue.name || 'Unidade', venueAddress: venue.address, venueLogoUrl: venue.logo_url,
+    dateStr: c.date, timeStr: c.time, pax: Number(c.pax) || 2, closerName: c.responsibleName || 'Equipe Comercial', closerRoleTitle: card.role, closerPhotoUrl: card.photo,
+    createdByName: ctx.agentName, createdAtStr: stampBr(),
+  }, venue.id);
+  return { lead_id: lead.id, type, code, ...sent };
 }
 
 /* ───────────────────────────── Agenda de festas (datas de evento) ───────────────────────────── */
