@@ -224,6 +224,10 @@ export async function pump(masterId: string, agentId: string, depth = 0): Promis
   await expireStale(agentId);
   const hook = (await loadHooks(masterId)).find(h => h.collaborator_id === agentId);
   if (!hook || !hook.enabled) return;
+  // Prioridade do Fiore: alguém pediu para falar com este agente; a fila dele espera (o tick retoma quando o prazo acaba)
+  const { count: held } = await db().from('fiore_sessions').select('phone', { count: 'exact', head: true })
+    .eq('agent_id', agentId).gt('agent_hold_until', new Date().toISOString());
+  if (held) return;
   const { data } = await db().rpc('f5_agent_claim', { p_agent: agentId });
   const item = Array.isArray(data) ? data[0] : data;
   if (!item?.id) return;

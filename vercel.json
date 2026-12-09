@@ -33,6 +33,10 @@
       "destination": "/api/hub?__fn=mcp"
     },
     {
+      "source": "/api/fiore",
+      "destination": "/api/hub?__fn=fiore"
+    },
+    {
       "source": "/api/(.*)",
       "destination": "/api/$1"
     },

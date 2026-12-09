@@ -2,7 +2,7 @@
 // Mostra NÚMEROS de todas as contas e a identificação dos usuários (nome, e-mail, foto, estado), nunca o conteúdo delas.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Activity, AlertTriangle, ArrowLeft, Building2, CheckCircle2, Cloud, Database, FlaskConical, HardDrive, Headset, LayoutDashboard, Loader2,
+  Activity, AlertTriangle, ArrowLeft, Bot, Building2, CheckCircle2, Cloud, Database, FlaskConical, HardDrive, Headset, LayoutDashboard, Loader2,
   LogOut, Megaphone, MessageCircle, Moon, RefreshCw, Search, Server, Sliders, Sun, UserCog, Users, Wifi, FileSignature, UserPlus,
 } from 'lucide-react';
 import { useAdminState } from '../../../context/AdminStateContext';
@@ -21,8 +21,9 @@ import { UsersBrowser } from './PlatformUsers';
 import { PlatformAccountDetail } from './PlatformAccountDetail';
 import { PlatformInfra } from './PlatformInfra';
 import { PlatformProfile } from './PlatformProfile';
+import { FioreAdminPanel } from '../fiore/FioreViews';
 
-type Section = 'overview' | 'accounts' | 'users' | 'online' | 'infra' | 'support' | 'announcements' | 'flags' | 'tests' | 'profile';
+type Section = 'overview' | 'accounts' | 'users' | 'online' | 'infra' | 'support' | 'announcements' | 'flags' | 'fiore' | 'tests' | 'profile';
 
 const NAV: Array<{ id: Section; label: string; icon: React.ReactNode; group?: string }> = [
   { id: 'overview', label: 'Visão geral', icon: <LayoutDashboard size={16} />, group: 'Plataforma' },
@@ -33,6 +34,7 @@ const NAV: Array<{ id: Section; label: string; icon: React.ReactNode; group?: st
   { id: 'support', label: 'Suporte', icon: <Headset size={16} /> },
   { id: 'announcements', label: 'Avisos', icon: <Megaphone size={16} /> },
   { id: 'flags', label: 'Feature flags', icon: <Sliders size={16} /> },
+  { id: 'fiore', label: 'Fiore Assistente', icon: <Bot size={16} /> },
   { id: 'tests', label: 'Espaço de testes', icon: <FlaskConical size={16} /> },
   { id: 'profile', label: 'Minha conta', icon: <UserCog size={16} />, group: 'Conta' },
 ];
@@ -167,11 +169,11 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
     <div style={{ display: 'flex', minHeight: '100vh', background: 'var(--adm-bg-app)', color: 'var(--adm-text-body)', fontFamily: "'Inter', sans-serif" }}>
       {/* navegação */}
       <aside style={{ width: 236, flexShrink: 0, borderRight: '1px solid var(--adm-border)', background: 'var(--adm-bg-sidebar)', display: 'flex', flexDirection: 'column', position: 'sticky', top: 0, height: '100vh' }}>
-        <div style={{ padding: '18px 16px 14px', display: 'flex', alignItems: 'center', gap: 10 }}>
-          <span style={{ width: 32, height: 32, borderRadius: 10, display: 'grid', placeItems: 'center', background: 'var(--adm-accent)', color: '#fff', fontWeight: 900, fontSize: '0.8rem' }}>F5</span>
-          <div>
-            <div style={{ fontSize: '0.9rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Central de Gestão</div>
-            <div style={{ fontSize: '0.68rem', color: 'var(--adm-text-muted)' }}>Plataforma F5 System</div>
+        <div style={{ padding: '20px 16px 16px', display: 'flex', alignItems: 'center', gap: 12, borderBottom: '1px solid var(--adm-border)', marginBottom: 6 }}>
+          <img src="/f5_mark.png" alt="F5 System" style={{ height: 38, width: 'auto', display: 'block', flexShrink: 0 }} />
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: '0.95rem', fontWeight: 800, letterSpacing: '-0.01em', color: 'var(--adm-text-title)', lineHeight: 1.2 }}>F5 System</div>
+            <div style={{ fontSize: '0.68rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--adm-text-muted)', marginTop: 2 }}>Central de Gestão</div>
           </div>
         </div>
         <nav style={{ flex: 1, padding: '6px 10px', display: 'flex', flexDirection: 'column', gap: 2, overflowY: 'auto' }}>
@@ -418,6 +420,7 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
         {section === 'support' && <AdminDevSupportView />}
         {section === 'announcements' && <AdminDevAnnouncementsView />}
         {section === 'flags' && <AdminDevFeatureFlagsView />}
+        {section === 'fiore' && <FioreAdminPanel />}
         {section === 'profile' && <PlatformProfile key={profile?.id || 'p'} profile={profile} onSaved={setProfile} />}
 
         {section === 'tests' && (

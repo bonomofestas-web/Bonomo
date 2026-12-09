@@ -20,6 +20,7 @@ import { AdminCrmKanbanView } from './AdminCrmKanbanView';
 import { AdminAppointmentsView } from './AdminAppointmentsView';
 import { AdminVenueEventsView } from './AdminVenueEventsView';
 import { AdminSystemSettingsView } from './AdminSystemSettingsView';
+import { FioreAssistantView } from './fiore/FioreViews';
 import { AdminJourneysConfigView } from './AdminJourneysConfigView';
 import { AdminBenefitsCatalogView } from './AdminBenefitsCatalogView';
 import { AdminLoginView } from './AdminLoginView';
@@ -108,7 +109,7 @@ import { usePresencePublisher } from '../../hooks/usePresence';
 import { createMonogramAvatar } from '../../utils/avatarUtils';
 
 /** Telas que podem vir da URL/navegador. Qualquer outro valor é ignorado (vai para Início). */
-const VALID_TABS = new Set<string>(['home', 'agenda', 'tasks', 'quick-messages', 'team-calendar', 'dashboard', 'crm', 'contacts', 'leads', 'contracts', 'followups', 'whatsapp', 'post-sale-crm', 'post-sale-clients', 'vip-journey', 'post-sale-appointments', 'post-sale-visits-tastings', 'venue-events', 'team', 'sources', 'mql', 'sla-settings', 'debutantes', 'venue-goals', 'surveys', 'finance', 'finance-approval', 'finance-payables', 'finance-cashflow', 'finance-calendar', 'finance-dre', 'finance-settings', 'master-dashboard', 'system-settings', 'venues', 'benefits', 'collaborators', 'templates', 'appointments', 'notifications', 'settings', 'dev-features', 'dev-users', 'dev-announcements', 'dev-support', 'opentask', 'diretoria', 'agentes-ia', 'my-goals']);
+const VALID_TABS = new Set<string>(['home', 'agenda', 'tasks', 'quick-messages', 'team-calendar', 'dashboard', 'crm', 'contacts', 'leads', 'contracts', 'followups', 'whatsapp', 'post-sale-crm', 'post-sale-clients', 'vip-journey', 'post-sale-appointments', 'post-sale-visits-tastings', 'venue-events', 'team', 'sources', 'mql', 'sla-settings', 'debutantes', 'venue-goals', 'surveys', 'finance', 'finance-approval', 'finance-payables', 'finance-cashflow', 'finance-calendar', 'finance-dre', 'finance-settings', 'master-dashboard', 'system-settings', 'venues', 'benefits', 'collaborators', 'templates', 'appointments', 'notifications', 'settings', 'dev-features', 'dev-users', 'dev-announcements', 'dev-support', 'opentask', 'diretoria', 'agentes-ia', 'assistente', 'my-goals']);
 const isValidTab = (t: string | null | undefined): t is AdminTabType => Boolean(t && VALID_TABS.has(t));
 /** Ids aceitos na URL: UUID ou código do sistema (LEAD-XXXXXXXX, CTR-AAAA-XXXXXX...). Qualquer outra coisa é descartada. */
 const isSafeEntityId = (v: string | null | undefined): v is string =>
@@ -882,6 +883,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     switch (activeTab) {
       case 'my-goals':
         return <AdminMyGoalsView />;
+      case 'assistente':
+        return <FioreAssistantView />;
       case 'opentask':
         return (
           <React.Suspense fallback={<ModuleSkeleton />}>

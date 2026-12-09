@@ -23,6 +23,7 @@ import { getLeadPendingWaitingTime } from '../../utils/leadSorting';
 import { MenuPresetBar } from './AdminMenuPresetBar';
 import { useMenuPreset } from '../../hooks/useMenuPreset';
 import { useMyGoals } from '../../hooks/useMyGoals';
+import { fioreService } from '../../services/fioreService';
 
 export type AdminTabType =
   | 'home'
@@ -73,7 +74,8 @@ export type AdminTabType =
   | 'opentask'
   | 'my-goals'
   | 'diretoria'
-  | 'agentes-ia';
+  | 'agentes-ia'
+  | 'assistente';
 
 interface AdminSidebarProps {
   activeTab: AdminTabType;
@@ -283,6 +285,13 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   }, [effectiveUser, isDevUser, userRole]);
 
   const activeVenue = venues.find(v => v.id === activeVenueId) || null;
+  // Assistente (Fiore): colaborador vinculado (não gerência) ganha o item no menu; a gerência o acessa em Configurações
+  const [fioreLinked, setFioreLinked] = useState(false);
+  useEffect(() => {
+    let on = true;
+    fioreService.accessMe().then(r => { if (on) setFioreLinked(r.allowed && !r.manager); }).catch(() => { if (on) setFioreLinked(false); });
+    return () => { on = false; };
+  }, [(effectiveUser as any)?.id]);
   const myGoals = useMyGoals((effectiveUser as any)?.masterId || currentUser?.masterId || currentUser?.id, (effectiveUser as any)?.id);
 
   // Presets do menu: só reordenam/escondem seções que a pessoa já pode ver (o acesso continua decidido abaixo)
@@ -318,6 +327,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     { id: 'agenda', label: 'Agenda', icon: <CalendarDays size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda'] },
     { id: 'notifications', label: 'Notificações', icon: <NotificationBell size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda'], alertBadge: Boolean(announcements && announcements.length > 0) },
     { id: 'team', label: 'Equipe', icon: <Users size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda'] },
+    ...(fioreLinked ? [{ id: 'assistente' as AdminTabType, label: 'Assistente', icon: <Sparkles size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda', 'financeiro', 'marketing', 'diretor', 'diretoria', 'gerencia'] }] : []),
     // Metas: só aparece para quem tem meta ou regra de ganho ativa no período
     ...(myGoals.hasGoals ? [{ id: 'my-goals' as AdminTabType, label: 'Metas', icon: <Trophy size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda', 'financeiro', 'marketing', 'diretor', 'diretoria', 'gerencia'] }] : []),
   ];

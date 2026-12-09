@@ -1759,7 +1759,8 @@ export type AdminTabType =
   | 'opentask'
   | 'my-goals'
   | 'diretoria'
-  | 'agentes-ia';
+  | 'agentes-ia'
+  | 'assistente';
 
 /** Para quem o agente pode pedir ajuda: SDR do lead, SDR responsável pelo agente (fila do rodízio) ou uma pessoa fixa. */
 export type AgentHandoffTarget = 'lead_sdr' | 'agent_sdr' | 'person';
