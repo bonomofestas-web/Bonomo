@@ -1,4 +1,5 @@
 import { DateField, Select } from '../ui';
+import { collaboratorsOfVenues } from '../../utils/accessPermissions';
 import { usePresenceContext } from '../../hooks/usePresence';
 import { toast } from 'sonner';
 import React, { useState, useRef, useEffect, useMemo } from 'react';
@@ -907,7 +908,9 @@ export const AdminTaskDetailModal: React.FC<AdminTaskDetailModalProps> = ({
   }, [assignedToIds, collaborators]);
 
   const sdrCollaborators = useMemo(() => {
-    return collaborators.filter(c => {
+    // só quem é da unidade do lead da tarefa
+    const leadVenue = leads.find(l => l.id === selectedLeadId)?.venueId;
+    return collaboratorsOfVenues(collaborators, leadVenue).filter(c => {
       if (!c.active) return false;
       if (c.role === 'master') return true;
       if (c.sectors && c.sectors.length > 0) {
@@ -915,7 +918,7 @@ export const AdminTaskDetailModal: React.FC<AdminTaskDetailModalProps> = ({
       }
       return ['comercial', 'sdr', 'closer', 'crm'].includes(c.role || '');
     });
-  }, [collaborators]);
+  }, [collaborators, leads, selectedLeadId]);
 
   const selectedSdr = useMemo(() => {
     return collaborators.find(c => c.id === sdrAssigneeId);

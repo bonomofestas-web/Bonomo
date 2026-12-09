@@ -29,6 +29,20 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-08-v3-32-1',
+    version: 'v3.32.1',
+    date: '8 de Dezembro de 2026',
+    title: 'Colaboradores só da unidade e agente assume conversa parada',
+    type: 'improvement',
+    badge: 'Melhoria',
+    summary: 'Filtros e seletores de responsável mostram só a equipe da unidade do funil, lead ou contrato. E o agente em Standby assume quando a conversa aberta fica sem interação pelo prazo do funil.',
+    features: [
+      { name: 'Equipe da unidade', description: 'Funil, Kanban, lista de leads, WhatsApp, tarefas, agenda, contratos e regras do agente listam só os colaboradores das unidades envolvidas. Atribuição em massa mostra quem atende todas as unidades dos leads escolhidos.', status: 'improved', kind: 'fix', area: 'Equipe' },
+      { name: 'Standby por conversa parada', description: 'Com o agente em Standby e a conversa aberta, qualquer mensagem do cliente ou da equipe reinicia a contagem. Passado o prazo sem interação, o F5 passa o lead ao agente. Conversa encerrada não conta.', status: 'improved', kind: 'improved', area: 'Agentes de IA' },
+      { name: 'Standby em todos os leads', description: 'Ao salvar o funil com Standby ligado, todos os leads abertos ficam em Standby, inclusive os que o agente tinha assumido e estão parados. O agente só conta como atuando enquanto responde; depois volta para Standby e, se o cliente escrever, responde na hora.', status: 'improved', kind: 'improved', area: 'Agentes de IA' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-08-v3-32-0',
     version: 'v3.32.0',
     date: '8 de Dezembro de 2026',

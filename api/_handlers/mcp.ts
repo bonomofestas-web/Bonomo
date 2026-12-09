@@ -315,7 +315,7 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'take_over',
-    description: 'Você está em STANDBY neste lead (atendimento "equipe_voce_em_espera"): a equipe atende e você acompanha. Se o funil tem prazo de Standby, quem decide é o F5: passado o prazo sem resposta da equipe, ele passa o lead a você e manda o evento "lead.auto_assumed" (take_over é recusado). Sem prazo no funil, use take_over quando a equipe falhar: cliente sem resposta por muito tempo, pergunta ignorada ou conversa largada. Depois de assumir, responda normalmente. reason: o que aconteceu (ex.: "cliente sem resposta há 6 minutos").',
+    description: 'Você está em STANDBY neste lead (atendimento "equipe_voce_em_espera"): a equipe atende e você acompanha. Se o funil tem prazo de Standby, quem decide é o F5: passado o prazo com a conversa aberta e sem nenhuma interação, ele passa o lead a você e manda o evento "lead.auto_assumed" (take_over é recusado). Sem prazo no funil, use take_over quando a equipe falhar: cliente sem resposta por muito tempo, pergunta ignorada ou conversa largada. Depois de assumir, responda normalmente. reason: o que aconteceu (ex.: "cliente sem resposta há 6 minutos").',
     scope: 'whatsapp:send',
     inputSchema: obj({ lead: leadRef, reason: { type: 'string' } }, ['lead', 'reason']),
     run: (ctx, a) => takeOver(ctx, a.lead, a.reason),

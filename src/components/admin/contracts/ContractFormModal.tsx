@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { collaboratorsOfVenues } from '../../../utils/accessPermissions';
 import { X, Building2, User, PartyPopper, Wallet, Users, FileText, Loader2, Save, Paperclip } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAdminState } from '../../../context/AdminStateContext';
@@ -428,13 +429,13 @@ export const ContractFormModal: React.FC<Props> = ({ mode, contract, masterId, o
               <Field label="Especialista (quem fechou)">
                 <Select value={closerId} onChange={e => setCloserId(e.target.value)} style={inputStyle}>
                   <option value="">Sem especialista</option>
-                  {people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  {collaboratorsOfVenues(people, venueId).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </Select>
               </Field>
               <Field label="SDR (quem atendeu primeiro)">
                 <Select value={sdrId} onChange={e => setSdrId(e.target.value)} style={inputStyle}>
                   <option value="">Sem SDR</option>
-                  {people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  {collaboratorsOfVenues(people, venueId).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </Select>
               </Field>
             </div>

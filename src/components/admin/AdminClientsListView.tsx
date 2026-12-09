@@ -1,4 +1,5 @@
 import { Select } from '../ui';
+import { collaboratorsOfVenues } from '../../utils/accessPermissions';
 import { useScreenSearch } from '../../utils/screenSearch';
 import React, { useState, useMemo, useEffect } from 'react';
 import { 
@@ -579,7 +580,7 @@ export const AdminClientsListView: React.FC<AdminClientsListViewProps> = ({
           }}
         >
           <option value="all">Todos os Responsáveis</option>
-          {collaborators.map(c => (
+          {collaboratorsOfVenues(collaborators, selectedVenueFilter).map(c => (
             <option key={c.id} value={c.id}>{c.name}</option>
           ))}
         </Select>

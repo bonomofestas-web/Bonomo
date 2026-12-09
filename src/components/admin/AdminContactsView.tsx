@@ -18,7 +18,7 @@ import { DateRangeField } from '../ui';
 import { useScreenSearch } from '../../utils/screenSearch';
 import { SupplierPanel } from './contacts/SupplierPanel';
 import { ConvertContactModal } from './contacts/ConvertContactModal';
-import { canAccessFinance, canViewContractDocument } from '../../utils/accessPermissions';
+import { canAccessFinance, canViewContractDocument, collaboratorsOfVenues } from '../../utils/accessPermissions';
 import { findPhoneConflict, duplicatePhoneMessage } from '../../utils/phoneDuplicates';
 import { ContractQuickViewModal } from './ContractQuickViewModal';
 
@@ -1687,7 +1687,7 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                             style={{ width: '100%', height: '34px', fontSize: '0.78rem' }}
                           >
                             <option value="">Selecionar colaborador da equipe...</option>
-                            {collaborators.map(col => (
+                            {collaboratorsOfVenues(collaborators, venueFilter).map(col => (
                               <option key={col.id} value={col.id}>
                                 {col.name} {col.role ? `(${col.role})` : ''}
                               </option>

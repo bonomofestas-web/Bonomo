@@ -1,4 +1,5 @@
 import { DateField } from '../ui';
+import { collaboratorsOfVenues } from '../../utils/accessPermissions';
 import React, { useState, useEffect, useRef } from 'react';
 import { 
   X, CheckSquare, 
@@ -762,7 +763,7 @@ export const AdminTaskModal: React.FC<AdminTaskModalProps> = ({
                 maxHeight: '130px',
                 overflowY: 'auto',
               }}>
-                {collaborators.map(c => {
+                {collaboratorsOfVenues(collaborators, selectedLead?.venueId).map(c => {
                   const isCurrentUser = c.id === currentUser?.id;
                   const isSelected = assignedToIds.includes(c.id) || (!isManager && isCurrentUser);
                   const isLocked = !isManager && isCurrentUser;

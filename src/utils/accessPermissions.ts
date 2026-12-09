@@ -309,6 +309,34 @@ export const viewableAgendaCollaborators = <T extends Partial<Collaborator> & { 
   });
 };
 
+/** Unidades de um colaborador (venueIds + venueId principal). Vazio = sem restrição ('all' ou sem cadastro). */
+export const collaboratorVenueIds = (c: Partial<Collaborator>): string[] => {
+  if (c.venueId === 'all') return [];
+  return Array.from(new Set([...(c.venueIds || []), ...(c.venueId ? [c.venueId] : [])].filter(v => v && v !== 'all')));
+};
+
+/** Unidades de um funil: a principal + as compartilhadas, sem as desativadas. Vazio = funil global. */
+export const funnelVenueIds = (f?: { venueId?: string; sharedVenueIds?: string[]; disabledVenueIds?: string[] } | null): string[] => {
+  if (!f || !f.venueId || f.venueId === 'all') return [];
+  const off = new Set(f.disabledVenueIds || []);
+  return Array.from(new Set([f.venueId, ...(f.sharedVenueIds || [])])).filter(v => v && v !== 'all' && !off.has(v));
+};
+
+/**
+ * REGRA GERAL: em tudo que é de uma ou mais unidades (funil, lead, contrato, agenda), só aparecem os colaboradores
+ * dessas unidades. Master do tenant sempre aparece. Sem unidade no contexto (vazio/'all'), não filtra.
+ */
+export const collaboratorsOfVenues = <T extends Partial<Collaborator>>(collaborators: T[], venueIds?: Array<string | null | undefined> | string | null): T[] => {
+  const list = (Array.isArray(venueIds) ? venueIds : [venueIds]).filter((v): v is string => !!v && v !== 'all');
+  if (list.length === 0) return collaborators;
+  const want = new Set(list);
+  return collaborators.filter(c => {
+    if (c.role === 'master') return true;
+    const theirs = collaboratorVenueIds(c);
+    return theirs.length === 0 || theirs.some(v => want.has(v));
+  });
+};
+
 /**
  * Pode interferir no agente de IA deste funil (assumir, desativar, ativar, responder com o agente no lead)?
  * Espelho de public.f5_agent_can_intervene: Master/Diretor/Admin/Dev sempre; sem regra no funil, todos;

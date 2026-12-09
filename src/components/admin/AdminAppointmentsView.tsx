@@ -1,4 +1,5 @@
 import { DateField, Select, MonthYearSwitcher } from '../ui';
+import { collaboratorsOfVenues } from '../../utils/accessPermissions';
 import { formatMonthYear } from '../ui';
 import React, { useState, useMemo } from 'react';
 import { HeaderActions } from './HeaderActions';
@@ -1391,7 +1392,7 @@ export const AdminAppointmentsView: React.FC<AdminAppointmentsViewProps> = ({ on
                       }}
                     >
                       <option value="">Selecione um Closer</option>
-                      {collaborators.map(c => (
+                      {collaboratorsOfVenues(collaborators, editVenueId || selectedVenueFilter).map(c => (
                         <option key={c.id} value={c.id}>{c.name}</option>
                       ))}
                     </Select>

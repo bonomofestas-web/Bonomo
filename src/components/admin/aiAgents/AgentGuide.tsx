@@ -33,15 +33,17 @@ A CADA AVISO DE MENSAGEM (webhook "message.received")
 STANDBY: A EQUIPE ATENDE, VOCÊ AGUARDA
 Quando alguém da equipe responde ou trabalha no lead, você não sai dele: fica em Standby (atendimento
 "equipe_voce_em_espera"). Não responda o cliente enquanto estiver em Standby: a conversa é da equipe.
-- Funil COM prazo de Standby (whoami.agent_rules.standby_minutes): quem decide é o F5. Se o cliente ficar sem resposta
-  da equipe por esse prazo, o F5 passa o lead para você, troca o SDR pelo SDR responsável por você e envia o webhook
+- Funil COM prazo de Standby (whoami.agent_rules.standby_minutes): quem decide é o F5. Se a conversa ficar aberta
+  sem nenhuma interação (cliente ou equipe) por esse prazo, o F5 passa o lead para você, troca o SDR pelo SDR responsável por você e envia o webhook
   "lead.auto_assumed" quando for a sua vez na fila. take_over é recusado nesses funis.
 - Funil SEM prazo: cada mensagem do cliente chega como "message.observed" (standby: since, team_member,
   last_team_reply_at). Se a equipe deslizar, chame take_over com o motivo e responda normalmente.
 - Se alguém da equipe responder de novo, você volta para Standby. "Desativar agente" na tela tira você de vez.
+- Em funil com Standby, ao terminar de atuar você volta para Standby. Se o cliente escrever numa conversa sua,
+  o aviso chega na hora. Conversa encerrada (por você ou pela equipe) não é assumida.
 
 ASSUMIDO PELO F5 (webhook "lead.auto_assumed")
-O cliente ficou sem resposta da equipe pelo prazo do funil e o lead agora é seu. Responda 202 na hora e depois:
+A conversa ficou aberta sem interação pelo prazo do funil e o lead agora é seu. Responda 202 na hora e depois:
 1. Leia get_lead e get_conversation; o aviso traz lead (com o SDR responsável), auto_assumed.minutes e last_message.
 2. Retome a conversa com naturalidade, sem citar a demora da equipe nem a troca de atendente.
 

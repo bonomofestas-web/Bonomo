@@ -1,4 +1,4 @@
-import { isUserDirector, canActOnAnyLead, canInterveneAgent } from '../../utils/accessPermissions';
+import { isUserDirector, canActOnAnyLead, canInterveneAgent, collaboratorsOfVenues } from '../../utils/accessPermissions';
 import { useAgentSnapshot } from './aiAgents/agentStore';
 import { DateField, Select , MonthYearSwitcher } from '../ui';
 import { AgentComposerStrip, AgentChip } from './aiAgents/AgentStatus';
@@ -6671,7 +6671,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       field('collab', <UserCheck size={12} />, 'Atendente / Responsável', (
         <Select value={filterCollaboratorId} onChange={(e) => setFilterCollaboratorId(e.target.value)} style={base} title="Atendente / Responsável">
           <option value="all">Todos os Atendentes</option>
-          {collaborators.map(c => (<option key={c.id} value={c.id}>{c.name}</option>))}
+          {collaboratorsOfVenues(collaborators, filterVenueId).map(c => (<option key={c.id} value={c.id}>{c.name}</option>))}
         </Select>
       ), 1.1),
       field('temp', <Flame size={12} />, 'Temperatura do Lead', (
@@ -16681,7 +16681,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
         isOpen={bulkAssigneeModalOpen}
         onClose={() => setBulkAssigneeModalOpen(false)}
         count={selectedLeadIds.length}
-        collaborators={collaborators}
+        // só quem atende todas as unidades dos leads selecionados
+        collaborators={Array.from(new Set(leads.filter(l => selectedLeadIds.includes(l.id)).map(l => l.venueId))).reduce((acc, v) => collaboratorsOfVenues(acc, v), collaborators)}
         onConfirm={handleBulkAssignCollab}
       />
 
@@ -17276,7 +17277,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                   className="adm-input"
                   style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', fontSize: '0.82rem' }}
                 >
-                  {collaborators.filter(c => c.active !== false).map(c => (
+                  {collaboratorsOfVenues(collaborators.filter(c => c.active !== false), (currentClient as any)?.venueId || selectedLead?.venueId).map(c => (
                     <option key={c.id} value={c.id}>{c.name} ({c.role})</option>
                   ))}
                 </Select>

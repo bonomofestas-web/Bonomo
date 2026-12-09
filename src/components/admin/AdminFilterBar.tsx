@@ -5,6 +5,7 @@ import {
   ChevronDown, X, Check, ArrowUpDown
 } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
+import { collaboratorsOfVenues } from '../../utils/accessPermissions';
 import { VenueLogoImage } from '../common/VenueLogoImage';
 
 export type PeriodFilterType = '7d' | 'today' | 'yesterday' | '30d' | 'this_month' | '6m' | 'all' | 'custom';
@@ -588,7 +589,7 @@ export const AdminFilterBar: React.FC<AdminFilterBarProps> = ({
                     </button>
                   </div>
 
-                  {collaborators.map(c => {
+                  {collaboratorsOfVenues(collaborators, selectedVenueIds.length ? selectedVenueIds : (userAllowedVenues.length < venues.length ? userAllowedVenues.map(v => v.id) : [])).map(c => {
                     const isSelected = selectedCollabIds.includes(c.id);
                     return (
                       <div

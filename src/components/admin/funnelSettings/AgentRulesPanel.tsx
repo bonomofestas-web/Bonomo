@@ -5,7 +5,7 @@ import type { AgentFunnelRules, AgentHandoffTarget } from '../../../types/admin'
 /**
  * Regras do agente de IA no funil (commercial_funnels.agent_rules). Quem aplica é o banco/servidor:
  * - Lead novo: agente acionado na hora ou em Standby até N min sem resposta da equipe.
- * - Standby: cliente sem resposta da equipe por N min -> o F5 passa ao agente, troca o SDR pelo SDR do agente e manda o webhook.
+ * - Standby: conversa aberta sem nenhuma interação por N min -> o F5 passa ao agente, troca o SDR pelo SDR do agente e manda o webhook.
  * - Ajuda humana: para quem o agente pode pedir.
  * - Quem pode interferir: os demais só visualizam a conversa (sem enviar, sem assumir/desativar).
  */
@@ -79,12 +79,12 @@ export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, disa
 
       <div style={box}>
         <div style={{ ...row, justifyContent: 'space-between' }}>
-          <span style={title}>Standby: assumir quando a equipe demorar</span>
+          <span style={title}>Standby: assumir quando a conversa parar</span>
           <Switch size="sm" checked={standbyOn} disabled={disabled} onChange={e => set({ standby_minutes: e.target.checked ? (rules.standby_minutes ?? 5) : undefined })} />
         </div>
         {standbyOn && (
           <div style={row}>
-            <span style={help}>Cliente sem resposta da equipe por</span>
+            <span style={help}>Conversa aberta sem nenhuma interação por</span>
             <input type="number" min={1} max={1440} value={rules.standby_minutes} disabled={disabled} style={num}
               onChange={e => set({ standby_minutes: clampMin(e.target.value) })} />
             <span style={help}>min</span>
@@ -92,7 +92,7 @@ export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, disa
         )}
         <p style={help}>
           {standbyOn
-            ? 'O agente fica sempre vinculado ao lead. Quando alguém da equipe atende, ele entra em Standby. Passado o prazo sem resposta, o F5 coloca o agente como prioridade, troca o SDR responsável pelo SDR do agente e envia o webhook para a fila dele. O agente não assume por conta própria.'
+            ? 'O agente fica sempre vinculado ao lead. Quando alguém da equipe atende, ele entra em Standby. Cada mensagem (do cliente ou da equipe) reinicia a contagem; conversa encerrada não conta. Passado o prazo sem interação, o F5 coloca o agente como prioridade, troca o SDR responsável pelo SDR do agente e envia o webhook para a fila dele. O agente não assume por conta própria.'
             : 'Desligado: em Standby o agente só acompanha e decide sozinho se assume (comportamento anterior).'}
         </p>
       </div>

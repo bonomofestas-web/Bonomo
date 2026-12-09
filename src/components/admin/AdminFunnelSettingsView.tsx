@@ -21,6 +21,7 @@ import { FunnelAttendancePanel } from './FunnelAttendancePanel';
 import { SettingsSection } from './funnelSettings/SettingsSection';
 import { OrderedPeopleList, DistributionPreview, AiAgentTag, type QueuePerson } from './funnelSettings/DistributionQueue';
 import { attendanceService } from '../../services/attendanceService';
+import { collaboratorsOfVenues, funnelVenueIds } from '../../utils/accessPermissions';
 import { formatPhone } from '../../utils/phoneFormatter';
 import { 
   FUNNEL_AND_STAGE_ICONS, 
@@ -136,35 +137,11 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
   }, [currentUser, activeFunnel]);
 
   // Colaboradores vinculados às unidades físicas do funil ativo (Áudio 4)
-  const funnelCollaborators = useMemo(() => {
-    if (!activeFunnel) return collaborators;
-
-    const vId = activeFunnel.venueId;
-    const sharedIds: string[] = Array.isArray(activeFunnel.sharedVenueIds) 
-      ? activeFunnel.sharedVenueIds 
-      : Array.isArray((activeFunnel as any).shared_venue_ids)
-        ? (activeFunnel as any).shared_venue_ids
-        : [];
-    
-    const targetVenueIds = [
-      ...(vId && vId !== 'all' ? [vId] : []),
-      ...sharedIds
-    ].filter(Boolean);
-
-    // Se o funil não tem casa específica (ou é global para todas as unidades)
-    if (targetVenueIds.length === 0 || vId === 'all') {
-      return collaborators;
-    }
-
-    return collaborators.filter(c => {
-      // Masters e administradores têm visibilidade ampla
-      if (c.role === 'master' || c.role === 'admin' || (c as any).isDev) return true;
-      // Colaboradores sem restrição de casas também veem
-      if (!c.venueIds || c.venueIds.length === 0) return true;
-      // Colaborador deve estar vinculado a pelo menos uma das unidades do funil
-      return c.venueIds.some(venueId => targetVenueIds.includes(venueId));
-    });
-  }, [collaborators, activeFunnel]);
+  // Só colaboradores das unidades do funil (regra geral de unidade)
+  const funnelCollaborators = useMemo(
+    () => collaboratorsOfVenues(collaborators, funnelVenueIds(activeFunnel)),
+    [collaborators, activeFunnel],
+  );
 
   useEffect(() => {
     const funnelId = activeFunnel?.id;
@@ -613,10 +590,11 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
       } as any);
 
       // Regras do agente salvas: leads abertos do funil ficam com o agente vinculado em Standby
-      if (rulesChanged && funnelAgents.length > 0 && Object.keys(agentRules).length > 0) {
+      // com Standby ligado, todo salvar reaplica: todos os leads abertos ficam em Standby
+      if (funnelAgents.length > 0 && (typeof (agentRules as any).standby_minutes === 'number' || (rulesChanged && Object.keys(agentRules).length > 0))) {
         const { data: applied, error: applyErr } = await supabase.rpc('f5_agent_apply_funnel', { p_funnel: activeFunnel.id });
         if (applyErr) toast.warning(`Regras salvas, mas não deu para aplicar nos leads abertos: ${applyErr.message}`);
-        else if (Number(applied) > 0) toast.success(`Agente vinculado em Standby a ${applied} lead(s) aberto(s).`);
+        else if (Number(applied) > 0) toast.success(`Agente em Standby em ${applied} lead(s) aberto(s).`);
       }
 
       setSaveSuccessMessage(true);
@@ -2538,7 +2516,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                 <AgentRulesPanel
                   rules={agentRules}
                   onChange={setAgentRules}
-                  people={collaborators.filter(c => c.active !== false && !(c as any).isAgent).map(c => ({ id: c.id, name: c.name })).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))}
+                  people={funnelCollaborators.filter(c => c.active !== false && !(c as any).isAgent).map(c => ({ id: c.id, name: c.name })).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))}
                 />
               )}
               <div style={{ background: 'var(--adm-bg-input)', border: '1px dashed var(--adm-border)', borderRadius: '10px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '6px' }}>

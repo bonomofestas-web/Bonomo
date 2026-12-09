@@ -7,7 +7,7 @@ import { FunnelViewTabs } from './funnelViews/FunnelViewTabs';
 import { LeadsTable } from './funnelViews/LeadsTable';
 import { ModeSwitch, SegmentedControl, BulkActionBar, controlStyle } from './funnelViews/FunnelToolbar';
 import { DropdownMenu } from '../ui';
-import { isUserDirector, isUserManager } from '../../utils/accessPermissions';
+import { isUserDirector, isUserManager, collaboratorsOfVenues, funnelVenueIds } from '../../utils/accessPermissions';
 import { Select } from '../ui';
 import { animateList } from '../../utils/animateList';
 import { canCollaboratorSeeStage, isCollaboratorAssignedToLead } from '../../utils/funnelResponsibility';
@@ -2870,7 +2870,11 @@ return (
                     value={filterState.collaboratorId}
                     options={[
                       { id: 'all', label: 'Todos Colab.' },
-                      ...collaborators.filter(c => c.active).map(c => ({ id: c.id, label: c.name }))
+                      // só quem é da unidade filtrada (ou das unidades do funil aberto)
+                      ...collaboratorsOfVenues(
+                        collaborators.filter(c => c.active),
+                        filterState.venueId && filterState.venueId !== 'all' ? filterState.venueId : funnelVenueIds(funnels.find(f => f.id === selectedFunnelId)),
+                      ).map(c => ({ id: c.id, label: c.name }))
                     ]}
                     onChange={(val) => setFilterState(prev => ({ ...prev, collaboratorId: val }))}
                   />
@@ -4899,7 +4903,8 @@ return (
       isOpen={bulkAssigneeModalOpen}
       onClose={() => setBulkAssigneeModalOpen(false)}
       count={selectedLeadIds.length}
-      collaborators={collaborators}
+      // só quem atende todas as unidades dos leads selecionados
+      collaborators={Array.from(new Set(leads.filter(l => selectedLeadIds.includes(l.id)).map(l => l.venueId))).reduce((acc, v) => collaboratorsOfVenues(acc, v), collaborators)}
       onConfirm={handleBulkAssignCollab}
     />
 

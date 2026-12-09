@@ -23,6 +23,7 @@ import {
   Check
 } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
+import { collaboratorsOfVenues, funnelVenueIds } from '../../utils/accessPermissions';
 import { formatPhone } from '../../utils/phoneFormatter';
 import { getLeadStageLabel } from '../../utils/leadUtils';
 import { SafeAvatar } from './SafeAvatar';
@@ -857,7 +858,7 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
               }}
             >
               <option value="all">Todos os Colaboradores</option>
-              {collaborators.map(c => (
+              {collaboratorsOfVenues(collaborators, selectedVenueFilter !== 'all' ? selectedVenueFilter : funnelVenueIds(funnels.find(f => f.id === selectedFunnelFilter))).map(c => (
                 <option key={c.id} value={c.id}>{c.name} ({c.role.toUpperCase()})</option>
               ))}
             </Select>

@@ -2,7 +2,7 @@ import { useFunnelViews, applyFunnelView } from './funnelViews/useFunnelViews';
 import { FunnelViewTabs } from './funnelViews/FunnelViewTabs';
 import { ModeSwitch, SegmentedControl, controlStyle } from './funnelViews/FunnelToolbar';
 import { DropdownMenu } from '../ui';
-import { isUserDirector, isUserManager } from '../../utils/accessPermissions';
+import { isUserDirector, isUserManager, collaboratorsOfVenues, funnelVenueIds } from '../../utils/accessPermissions';
 import { Select } from '../ui';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { 
@@ -2095,7 +2095,10 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                       value={filterState.collaboratorId}
                       options={[
                         { id: 'all', label: 'Todos Colab.' },
-                        ...collaborators.filter(c => c.active).map(c => ({ id: c.id, label: c.name }))
+                        ...collaboratorsOfVenues(
+                          collaborators.filter(c => c.active),
+                          filterState.venueId && filterState.venueId !== 'all' ? filterState.venueId : funnelVenueIds(postSaleFunnels.find(f => f.id === selectedFunnelId) as any),
+                        ).map(c => ({ id: c.id, label: c.name }))
                       ]}
                       onChange={(val) => setFilterState(prev => ({ ...prev, collaboratorId: val }))}
                     />

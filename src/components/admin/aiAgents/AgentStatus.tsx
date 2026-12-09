@@ -64,7 +64,10 @@ export const agentStateLabel = (s?: AgentLeadState | null, position = 0) => {
   if (!s) return '';
   if (s.owner === 'human') {
     if (s.state === 'needs_human') return 'Precisa de humano';
-    if (s.state === 'standby') { const m = dueIn(s); return m === null ? 'Com humano · agente em Standby' : `Standby · assume em ${m} min sem resposta`; }
+    if (s.state === 'standby') {
+      if (s.reason === 'agente_ocioso') return 'Standby · responde quando o cliente escrever';
+      const m = dueIn(s); return m === null ? 'Standby · equipe atendendo' : `Standby · equipe atendendo · assume em ${m} min sem interação`;
+    }
     return 'Com humano';
   }
   return s.state === 'acionado' ? 'Agente acionado' : s.state === 'replying' ? 'Escrevendo' : s.state === 'queued' ? (position ? `Na fila (${position}º)` : 'Na fila') : 'Aguardando cliente';
@@ -137,7 +140,7 @@ export const AgentCardBanner: React.FC<{ leadId: string; funnelId?: string; read
       <AgentFace agent={agent} size={13} color={color} />
       <div style={{ minWidth: 0, flex: 1, lineHeight: 1.25 }}>
         <div style={{ fontSize: '0.68rem', fontWeight: 800, color, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {acting ? `${agentStepLabel(state)} · ${agent.name}` : owned ? `Aguardando o cliente · ${agent.name}${state.reason === 'esteira' ? ' · prioridade' : ''}` : needs ? `Precisa de humano · ${agent.name}` : state?.state === 'standby' ? `Standby · ${agent.name}` : `Agente desativado · ${agent.name}`}
+          {acting ? `${agentStepLabel(state)} · ${agent.name}` : owned ? `Aguardando o cliente · ${agent.name}${state.reason === 'esteira' ? ' · prioridade' : ''}` : needs ? `Precisa de humano · ${agent.name}` : state?.state === 'standby' ? `Standby · ${agent.name}${state.reason === 'agente_ocioso' ? '' : ' · equipe atendendo'}` : `Agente desativado · ${agent.name}`}
         </div>
         {acting && <div style={{ fontSize: '0.62rem', fontWeight: 600, color: 'rgba(255,255,255,0.85)' }}>{agentStateLabel(state, position)}</div>}
       </div>
@@ -197,7 +200,7 @@ export const AgentComposerStrip: React.FC<{ leadId: string; funnelId?: string; r
     : visual === 'acting' ? agentStateLabel(state, position) + ' · se você responder, o agente fica em Standby'
     : visual === 'waiting' ? (state?.reason === 'esteira' ? 'O agente é a prioridade de atendimento neste lead · assuma se precisar' : 'Fica de prontidão · se você responder, o agente fica em Standby')
       : visual === 'needs' ? 'Este cliente precisa de atendimento humano'
-        : state?.state === 'standby' ? (dueIn(state) !== null ? `Assume em ${dueIn(state)} min se o cliente ficar sem resposta` : 'Acompanha a conversa e assume se o cliente ficar sem resposta')
+        : state?.state === 'standby' ? (state.reason === 'agente_ocioso' ? 'Agente parado: responde na hora quando o cliente escrever' : dueIn(state) !== null ? `Equipe atendendo · assume em ${dueIn(state)} min se a conversa parar` : 'Equipe atendendo · o prazo conta a partir da próxima mensagem')
           : state ? 'Não responde esta conversa' : 'Não está nesta conversa';
   return (
     <div className="f5-agent-strip" style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '3px 8px', borderRadius: 10, border: visual === 'acting' ? `1px solid ${color}` : `1px dashed ${color}`, background: visual === 'acting' ? BOT_TINT : visual === 'needs' ? 'rgba(217,119,6,0.08)' : 'transparent' }}>

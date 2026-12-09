@@ -40,7 +40,7 @@ import { expandSharedVenueIds } from '../../services/venueSharingService';
 import { isDependentRole, linkDependentFromFicha } from '../../utils/familyLinkSync';
 import { AdminTransferLeadVenueModal } from './AdminTransferLeadVenueModal';
 import { AdminDuplicateLeadModal } from './AdminDuplicateLeadModal';
-import { isUserDirector, canChangeLeadVenue } from '../../utils/accessPermissions';
+import { isUserDirector, canChangeLeadVenue, collaboratorsOfVenues } from '../../utils/accessPermissions';
 import { lastSystemSentSourceId } from '../../utils/senderResolver';
 import { collectPhoneHolders, findPhoneConflict, duplicatePhoneMessage } from '../../utils/phoneDuplicates';
 import { validateLeadForWon, getMissingLeadFieldKeys } from '../../utils/leadValidation';
@@ -1230,7 +1230,8 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
   const canAccessPostSale = effectiveUser?.role === 'master' || effectiveUser?.role === 'admin' || effectiveUser?.role === 'pos_venda' || (effectiveUser as any)?.sectors?.includes('pos_venda');
 
   const commercialCollaborators = useMemo(() => {
-    return collaborators.filter(c => {
+    // só quem é da unidade do lead
+    return collaboratorsOfVenues(collaborators, lead.venueId).filter(c => {
       if (!c.active) return false;
       if ((c as any).isDev) return false;
       if (c.role === 'financeiro' || c.department === 'financeiro') return false;
@@ -1240,7 +1241,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
       }
       return ['comercial', 'sdr', 'closer', 'crm'].includes(c.role || '');
     });
-  }, [collaborators]);
+  }, [collaborators, lead.venueId]);
 
   const sdrList = useMemo(() => {
     const teamIds = leadFunnel?.teamMemberIds || (leadFunnel as any)?.duplicateRuleConfig?._teamMemberIds || [];

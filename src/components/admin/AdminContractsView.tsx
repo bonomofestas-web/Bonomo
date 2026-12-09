@@ -14,7 +14,7 @@ import { toast } from 'sonner';
 import { contractService } from '../../services/contractService';
 import { getExtraContractDocuments } from '../../utils/contractDocuments';
 import { ContractTeamAssignModal } from './ContractTeamAssignModal';
-import { canEditContractTeam, canSeeApprovedContracts, canViewContractDocument } from '../../utils/accessPermissions';
+import { canEditContractTeam, canSeeApprovedContracts, canViewContractDocument, collaboratorsOfVenues } from '../../utils/accessPermissions';
 import { ContractClosingWorkspace } from './contracts/ContractClosingWorkspace';
 import { ContractFormModal } from './contracts/ContractFormModal';
 import { paymentTextLines } from '../../utils/paymentPlan';
@@ -646,7 +646,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
             )}
             <Select value={responsibleFilter} onChange={e => setResponsibleFilter(e.target.value)} style={filterSelectStyle} title="Especialista ou SDR responsável">
               <option value="">Todos os responsáveis</option>
-              {responsibleOptions.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+              {collaboratorsOfVenues(responsibleOptions, selectedVenueFilter).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </Select>
             <Select value={eventTypeFilter} onChange={e => setEventTypeFilter(e.target.value)} style={filterSelectStyle} title="Tipo de evento">
               <option value="">Todos os tipos</option>
@@ -2064,7 +2064,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
         <ContractTeamAssignModal
           contractIds={teamModalIds}
           masterId={scopedMasterId || ''}
-          collaborators={collaborators}
+          collaborators={Array.from(new Set(contracts.filter(c => (teamModalIds || []).includes(c.id)).map(c => c.venueId))).reduce((acc, v) => collaboratorsOfVenues(acc, v), collaborators)}
           author={{ id: currentUser?.id, name: currentUser?.name, role: currentUser?.role }}
           titles={Object.fromEntries(contracts.map(c => [c.id, c.contractTitle || c.title || c.contractCode]))}
           onClose={() => setTeamModalIds(null)}

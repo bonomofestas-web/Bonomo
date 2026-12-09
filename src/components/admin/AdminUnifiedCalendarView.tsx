@@ -1,4 +1,5 @@
 import { DateField, Select , MonthYearSwitcher } from '../ui';
+import { collaboratorsOfVenues } from '../../utils/accessPermissions';
 import { formatMonthYear } from '../ui';
 import { getTodayLocalStr } from '../../utils/dateUtils';
 import React, { useState, useMemo } from 'react';
@@ -469,7 +470,7 @@ export const AdminUnifiedCalendarView: React.FC<AdminUnifiedCalendarViewProps> =
                 }}
               >
                 <option value="all" style={{ background: '#1A1622' }}>Toda a Equipe</option>
-                {collaborators.map(c => (
+                {collaboratorsOfVenues(collaborators, activeVenueId).map(c => (
                   <option key={c.id} value={c.id} style={{ background: '#1A1622' }}>
                     {c.name} {c.id === currentUser?.id ? '(Você)' : ''}
                   </option>
@@ -1481,7 +1482,7 @@ export const AdminUnifiedCalendarView: React.FC<AdminUnifiedCalendarViewProps> =
                       marginTop: '6px',
                     }}
                   >
-                    {collaborators.map(c => (
+                    {collaboratorsOfVenues(collaborators, formVenueId).map(c => (
                       <option key={c.id} value={c.id}>{c.name} ({c.role})</option>
                     ))}
                   </Select>

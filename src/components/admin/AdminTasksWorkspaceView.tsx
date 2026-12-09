@@ -1,4 +1,5 @@
 import { Select } from '../ui';
+import { collaboratorsOfVenues } from '../../utils/accessPermissions';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { 
   Plus, Search, Filter, List, Calendar as CalendarIcon, Utensils,
@@ -981,7 +982,7 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
                   }}
                 >
                   <option value="all">Todos os responsáveis</option>
-                  {collaborators.map(c => (
+                  {collaboratorsOfVenues(collaborators, venueFilter).map(c => (
                     <option key={c.id} value={c.id}>{c.name}</option>
                   ))}
                 </Select>

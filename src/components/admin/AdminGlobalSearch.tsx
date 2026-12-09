@@ -1,4 +1,5 @@
 import { Select } from '../ui';
+import { collaboratorsOfVenues } from '../../utils/accessPermissions';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   Search, X, Users, Briefcase, FileText,
@@ -1279,7 +1280,7 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
                     }}
                   >
                     <option value="all">Todos Colaboradores</option>
-                    {collaborators.map(c => (
+                    {collaboratorsOfVenues(collaborators, selectedVenueFilter).map(c => (
                       <option key={c.id} value={c.id}>{c.name}</option>
                     ))}
                   </Select>
