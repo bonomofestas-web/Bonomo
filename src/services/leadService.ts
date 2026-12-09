@@ -438,6 +438,7 @@ export function formatLeadFromDb(row: any, leadActivities: LeadActivity[] = [], 
     createdBy: row.created_by || undefined,
     createdByName: row.created_by_name || undefined,
     createdByAvatar: row.created_by_avatar || undefined,
+    linkedParentId: row.linked_parent_id || undefined,
     isArchived: Boolean(row.is_archived ?? row.custom_field_values?.is_archived ?? false),
     archivedAt: row.archived_at || row.custom_field_values?.archived_at || undefined,
     isRemovedFromFunnel: Boolean(row.custom_field_values?.is_removed_from_funnel),
@@ -1789,6 +1790,19 @@ export const leadService = {
       console.error('❌ Falha em leadService.deleteMultiple:', err);
       return false;
     }
+  },
+
+  /** Vincula dois leads do mesmo funil: o dependente vira contato do principal (RPC escopada ao Master do usuario). */
+  async linkLeads(parentId: string, childId: string, authorName?: string): Promise<{ ok: true } | { ok: false; error: string }> {
+    if (!isSupabaseConfigured) return { ok: false, error: 'Banco nao configurado.' };
+    const { error } = await supabase.rpc('f5_link_leads', { p_parent: parentId, p_child: childId, p_author: authorName || null });
+    return error ? { ok: false, error: error.message } : { ok: true };
+  },
+
+  async unlinkLead(childId: string, authorName?: string): Promise<{ ok: true } | { ok: false; error: string }> {
+    if (!isSupabaseConfigured) return { ok: false, error: 'Banco nao configurado.' };
+    const { error } = await supabase.rpc('f5_unlink_lead', { p_child: childId, p_author: authorName || null });
+    return error ? { ok: false, error: error.message } : { ok: true };
   },
 
   async archive(id: string, masterId?: string): Promise<boolean> {

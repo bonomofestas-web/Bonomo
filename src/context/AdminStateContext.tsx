@@ -577,6 +577,9 @@ export interface AdminContextType {
   unarchiveLead: (leadId: string, funnelId?: string, stageId?: string) => Promise<boolean>;
   deletedLeadsHistory: DeletedLeadRecord[];
   mergeLeads: (primaryLeadId: string, secondaryLeadId: string) => Promise<boolean>;
+  /** Vincula dois leads do mesmo funil (o dependente vira contato do principal). Devolve null se deu certo, ou a mensagem de erro. */
+  linkLeads: (parentLeadId: string, childLeadId: string) => Promise<string | null>;
+  unlinkLead: (childLeadId: string) => Promise<string | null>;
   resolveDuplicateLeads: (action: DuplicateResolutionAction, currentLeadId: string, duplicateLeadId: string) => Promise<boolean>;
   consolidateAllDuplicateLeads: () => Promise<{ mergedCount: number }>;
   syncWhatsAppHistoryGap: (options?: {
@@ -9661,6 +9664,49 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
   };
 
+  const linkLeads = async (parentLeadId: string, childLeadId: string): Promise<string | null> => {
+    const parent = leadsRef.current.find(l => l.id === parentLeadId);
+    const child = leadsRef.current.find(l => l.id === childLeadId);
+    const res = await leadService.linkLeads(parentLeadId, childLeadId, currentUser?.name);
+    if (!res.ok) return res.error;
+    if (parent && child) {
+      const hasPhone = (a: LeadActivity) => Boolean((a.metadata as any)?.fromPhone || (a.metadata as any)?.customerPhone || (a.metadata as any)?.recipientPhone || (a.metadata as any)?.phone);
+      const movedActs = (child.activities || []).map(a => ({
+        ...a, leadId: parentLeadId,
+        metadata: { ...((a.metadata as any) || {}), ...(a.type === 'contact' && !hasPhone(a) && child.phone ? { customerPhone: child.phone } : {}), linkedFromLeadId: childLeadId },
+      })) as LeadActivity[];
+      const dependentContact: LeadContact = { id: generateUuid(), name: child.name || 'Lead vinculado', phone: child.phone || '', role: 'outro', roleCustomName: 'Lead vinculado', linkedLeadId: childLeadId };
+      setLeads(prev => prev.map(l => {
+        if (l.id === childLeadId) return { ...l, linkedParentId: parentLeadId, isArchived: true, funnelId: undefined, unreadCount: 0, activities: [] };
+        if (l.id === parentLeadId) {
+          const acts = [...(l.activities || []), ...movedActs].sort((a, b) => new Date((a as any).timestamp || (a as any).date || 0).getTime() - new Date((b as any).timestamp || (b as any).date || 0).getTime());
+          return { ...l, activities: acts, contacts: [...(l.contacts || []), ...(child.phone ? [dependentContact] : []), ...(child.contacts || [])], unreadCount: (l.unreadCount || 0) + (child.unreadCount || 0) };
+        }
+        return l;
+      }));
+      setTasks(prev => prev.map(t => (t.leadId === childLeadId ? { ...t, leadId: parentLeadId } : t)));
+    }
+    return null;
+  };
+
+  const unlinkLead = async (childLeadId: string): Promise<string | null> => {
+    const res = await leadService.unlinkLead(childLeadId, currentUser?.name);
+    if (!res.ok) return res.error;
+    const fresh = await leadService.getById(childLeadId);
+    const parentId = leadsRef.current.find(l => l.id === childLeadId)?.linkedParentId;
+    setLeads(prev => {
+      const parent = prev.find(l => l.id === parentId);
+      const back = (parent?.activities || []).filter(a => (a.metadata as any)?.linkedFromLeadId === childLeadId)
+        .map(a => { const md = { ...((a.metadata as any) || {}) }; delete md.linkedFromLeadId; return { ...a, leadId: childLeadId, metadata: md }; }) as LeadActivity[];
+      return prev.map(l => {
+        if (l.id === childLeadId) return { ...l, ...(fresh || {}), linkedParentId: undefined, isArchived: false, activities: back };
+        if (l.id === parentId) return { ...l, contacts: (l.contacts || []).filter(c => c.linkedLeadId !== childLeadId), activities: (l.activities || []).filter(a => (a.metadata as any)?.linkedFromLeadId !== childLeadId) };
+        return l;
+      });
+    });
+    return null;
+  };
+
   const resolveDuplicateLeads = async (
     action: DuplicateResolutionAction,
     currentLeadId: string,
@@ -12491,6 +12537,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       unarchiveLead,
       deletedLeadsHistory: scopedDeletedLeadsHistory,
       mergeLeads,
+      linkLeads,
+      unlinkLead,
       resolveDuplicateLeads,
       consolidateAllDuplicateLeads,
       syncWhatsAppHistoryGap,

@@ -691,6 +691,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
     venueEvents,
     appointments,
     systemSlaConfig,
+    unlinkLead,
   } = useAdminState();
   usePresenceContext(lead ? { type: 'lead', id: lead.id, label: lead.debutanteName } : null);
 
@@ -1974,6 +1975,12 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
 
   const handleRemoveSubContact = (contactId: string) => {
     const removedContact = (lead.contacts || []).find(c => c.id === contactId);
+    // contato criado ao vincular outro lead: remover = desvincular (o lead volta ao funil com as mensagens dele)
+    if (removedContact?.linkedLeadId) {
+      if (!window.confirm(`Desvincular "${removedContact.name}"? O lead volta para o funil com as mensagens dele.`)) return;
+      void unlinkLead(removedContact.linkedLeadId).then(err => { if (err) window.alert(err); });
+      return;
+    }
     const author = currentUser?.name || 'Administrador';
     const authorId = currentUser?.id;
     const authorAvatar = currentUser?.avatarUrl;

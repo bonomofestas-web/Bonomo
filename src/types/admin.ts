@@ -479,6 +479,7 @@ export interface LeadContact {
   role: LeadContactRole;
   roleCustomName?: string;
   isPrimaryDecisionMaker?: boolean;
+  linkedLeadId?: string;       // contato criado ao vincular outro lead: id do lead dependente
 }
 
 export interface PodiumTargetConfig {
@@ -735,6 +736,7 @@ export interface Lead {
   createdByName?: string;     // Nome legível do autor do cadastro manual
   createdByAvatar?: string;   // Foto/avatar do autor do cadastro manual
   isClient?: boolean;         // Flag que indica se o registro se origina do módulo de clientes (Pós-Venda)
+  linkedParentId?: string;    // Lead vinculado: este lead e dependente do lead principal (some do funil, conversa dentro do principal)
   isArchived?: boolean;       // Lead arquivado (desanexado de funil ativo sem disparar alerta de 'Sem Funil')
   archivedAt?: string;        // Data em que o lead foi arquivado
   lastInteractionAt?: string; // Timestamp ISO da última interação / mensagem enviada ou recebida

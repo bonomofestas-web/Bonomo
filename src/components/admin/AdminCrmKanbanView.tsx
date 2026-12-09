@@ -6,6 +6,7 @@ import { useAgentSnapshot } from './aiAgents/agentStore';
 import { FunnelViewTabs } from './funnelViews/FunnelViewTabs';
 import { LeadsTable } from './funnelViews/LeadsTable';
 import { ModeSwitch, SegmentedControl, BulkActionBar, controlStyle } from './funnelViews/FunnelToolbar';
+import { AdminLinkLeadsModal } from './AdminLinkLeadsModal';
 import { DropdownMenu } from '../ui';
 import { isUserDirector, isUserManager, collaboratorsOfVenues, funnelVenueIds } from '../../utils/accessPermissions';
 import { Select } from '../ui';
@@ -852,6 +853,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
   // Estados para Seleção Múltipla / Ações em Massa no Funil
   const [isMultiSelectMode, setIsMultiSelectMode] = useState(false);
   const [selectedLeadIds, setSelectedLeadIds] = useState<string[]>([]);
+  const [linkLeadsOpen, setLinkLeadsOpen] = useState(false);
   const [bulkStageModalOpen, setBulkStageModalOpen] = useState(false);
   const [bulkAssigneeModalOpen, setBulkAssigneeModalOpen] = useState(false);
   const [bulkFunnelModalOpen, setBulkFunnelModalOpen] = useState(false);
@@ -4896,6 +4898,7 @@ return (
           { id: 'stage', label: 'Mover etapa', icon: <GitBranch size={14} />, onClick: () => setBulkStageModalOpen(true) },
           { id: 'funnel', label: 'Mudar funil', icon: <ArrowRightLeft size={14} />, onClick: () => setBulkFunnelModalOpen(true) },
           { id: 'assign', label: 'Responsável', icon: <Users size={14} />, onClick: () => setBulkAssigneeModalOpen(true) },
+          { id: 'link', label: 'Vincular 2 leads', icon: <Link2 size={14} />, hidden: selectedLeadIds.length !== 2 || isPostSaleView, onClick: () => setLinkLeadsOpen(true) },
           {
             id: 'client', label: 'Para cliente', icon: <ShieldCheck size={14} />,
             hidden: !(currentUser?.role === 'master' || currentUser?.role === 'admin' || (currentUser as any)?.accessPostSale || (currentUser as any)?.access_post_sale),
@@ -4911,6 +4914,13 @@ return (
         extra={compact => <AgentBulkActions leadIds={selectedLeadIds} funnelId={currentFunnel?.id} buttonStyle={{ ...controlStyle(), background: 'var(--adm-bg-card)' }} compact={compact} />}
       />
     )}
+
+    <AdminLinkLeadsModal
+      isOpen={linkLeadsOpen}
+      onClose={() => setLinkLeadsOpen(false)}
+      leads={selectedLeadIds.length === 2 && selectedLeadIds.every(id => leads.some(l => l.id === id)) ? [leads.find(l => l.id === selectedLeadIds[0])!, leads.find(l => l.id === selectedLeadIds[1])!] : null}
+      onLinked={() => { setSelectedLeadIds([]); setIsMultiSelectMode(false); }}
+    />
 
     {/* Modais de Ações em Massa */}
     <AdminBulkMoveFunnelModal
