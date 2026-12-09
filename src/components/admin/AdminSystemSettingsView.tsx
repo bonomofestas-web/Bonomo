@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { Bot, Building2, Users } from 'lucide-react';
+import { Bot, Building2, Sparkles, Users } from 'lucide-react';
+import { FioreSettingsPanel } from './fiore/FioreSettingsPanel';
 import { AdminVenuesView } from './AdminVenuesView';
 import { AdminCollaboratorsView } from './AdminCollaboratorsView';
 import { AdminAiAgentsPanel } from './AdminAiAgentsPanel';
 
-type SystemSection = 'unidades' | 'colaboradores' | 'agentes';
+type SystemSection = 'unidades' | 'colaboradores' | 'agentes' | 'assistente';
 
 interface AdminSystemSettingsViewProps {
   initialSection?: SystemSection;
@@ -17,6 +18,7 @@ const SECTIONS: Array<{ id: SystemSection; label: string; description: string; i
   { id: 'unidades', label: 'Unidades', description: 'Casas de festa, dados de contato, metas e métricas base.', icon: <Building2 size={15} /> },
   { id: 'colaboradores', label: 'Colaboradores', description: 'Equipe, cargos, permissões e unidades de cada pessoa.', icon: <Users size={15} /> },
   { id: 'agentes', label: 'Agentes', description: 'Agentes de IA da equipe: unidade, funis, conexão e permissões.', icon: <Bot size={15} /> },
+  { id: 'assistente', label: 'Assistente', description: 'Pessoas com acesso ao Fiore, vínculos e histórico das conversas.', icon: <Sparkles size={15} /> },
 ];
 
 /**
@@ -99,6 +101,8 @@ export const AdminSystemSettingsView: React.FC<AdminSystemSettingsViewProps> = (
           <AdminVenuesView onNavigateToFunnel={onNavigateToFunnel} />
         ) : activeSection === 'colaboradores' ? (
           <AdminCollaboratorsView onNavigateTab={onNavigateTab as any} />
+        ) : activeSection === 'assistente' ? (
+          <FioreSettingsPanel />
         ) : (
           <div style={{ padding: '24px 32px 60px', width: '100%', boxSizing: 'border-box' }}>
             <AdminAiAgentsPanel onOpenLead={onOpenLead} />
