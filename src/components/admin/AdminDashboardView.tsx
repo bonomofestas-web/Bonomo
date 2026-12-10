@@ -32,6 +32,15 @@ const SkeletonBlock: React.FC<{ height: number }> = ({ height }) => (
   }} />
 );
 
+const GroupTitle: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <h2 style={{
+    margin: '8px 0 -6px', paddingBottom: '8px', borderBottom: '1px solid var(--adm-border)', fontSize: '0.78rem',
+    fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--adm-text-muted)',
+  }}>
+    {children}
+  </h2>
+);
+
 const responseColor = (current: number | null, target: number | null): string | undefined => {
   if (current === null || !target) return undefined;
   if (current <= target) return '#10B981';
@@ -90,32 +99,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
         </>
       ) : (
         <>
-          {/* 1. Faturamento fechado vs meta */}
-          <PacingThermometer
-            pacing={data.pacing}
-            revenuePct={kpis.revenue.pct}
-            comparedLabel={resolved.comparedLabel}
-            onConfigureGoals={onNavigateTab ? () => onNavigateTab('venue-goals') : undefined}
-            venueRows={data.venueRows}
-          />
-
-          {/* 1b. Entrada em caixa no periodo (logo abaixo do faturamento) */}
-          <EntryCashCard revenue={data.kpis.revenue} entry={data.entry} comparedLabel={resolved.comparedLabel} />
-
-          {/* 1c. Vendido ainda em fechamento (contrato nao aprovado pelo financeiro) */}
-          <ClosingPipelineCard masterId={currentUser?.masterId || currentUser?.id || ''} venueIds={venueScope !== 'all' ? [venueScope] : venues.map(v => v.id)} />
-
-          {/* 2. Alertas (so icone + texto curto) */}
-          <AlertsPanel data={data} />
-
-          {/* 3. Podios */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '16px' }}>
-            <ClosersPodium closers={data.closers} />
-            <SdrsPodium sdrs={data.sdrs} />
-          </div>
-
-          {/* 4. KPIs principais: contratos fechados ... taxa de perda */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px' }}>
+          {/* 1. Indicadores principais */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '12px' }}>
             <KpiCard
               label="Contratos fechados"
               icon={<Award {...iconProps} />}
@@ -145,6 +130,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
                 </>
               }
             />
+            <DeepKpiRow deep={data.deep} targets={data.targets} show={['leads']} />
             <KpiCard
               label="Conversão lead → contrato"
               icon={<Percent {...iconProps} />}
@@ -153,6 +139,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
               hasCurrent={kpis.conversion.current > 0}
               previousLabel={`${(Math.round(kpis.conversion.previous * 10) / 10).toLocaleString('pt-BR')}%`}
             />
+            <DeepKpiRow deep={data.deep} targets={data.targets} show={['ticket']} />
             <KpiCard
               label="Tempo médio 1ª resposta"
               icon={<Clock {...iconProps} />}
@@ -164,6 +151,46 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
               previousLabel={formatMinutes(kpis.response.previous)}
               detail={kpis.response.target ? <>Meta: <strong>{formatMinutes(kpis.response.target)}</strong></> : 'Sem meta de tempo definida'}
             />
+          </div>
+
+          {/* 2. Dinheiro: faturamento vs meta ao lado da entrada e do que esta em fechamento */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 420px), 1fr))', gap: '16px', alignItems: 'start' }}>
+            <PacingThermometer
+              pacing={data.pacing}
+              revenuePct={kpis.revenue.pct}
+              comparedLabel={resolved.comparedLabel}
+              onConfigureGoals={onNavigateTab ? () => onNavigateTab('venue-goals') : undefined}
+              venueRows={data.venueRows}
+            />
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', minWidth: 0 }}>
+              <EntryCashCard revenue={data.kpis.revenue} entry={data.entry} comparedLabel={resolved.comparedLabel} />
+              <ClosingPipelineCard masterId={currentUser?.masterId || currentUser?.id || ''} venueIds={venueScope !== 'all' ? [venueScope] : venues.map(v => v.id)} />
+            </div>
+          </div>
+
+          {/* 3. Feedback do periodo (caixa unica, fechada por padrao) */}
+          <AlertsPanel data={data} />
+
+          <GroupTitle>Equipe</GroupTitle>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '16px' }}>
+            <ClosersPodium closers={data.closers} />
+            <SdrsPodium sdrs={data.sdrs} />
+          </div>
+          <GoalTrack rows={data.collaborators} expectedPct={data.pacing.expectedPct} />
+          <CollaboratorRadar rows={data.collaborators} loadingPresence={data.loadingPresence} truncated={data.presenceTruncated} />
+
+          <GroupTitle>Funil e origens</GroupTitle>
+          <LeadJourneyPanel journey={data.journey} targets={data.targets} />
+          <FunnelStrip steps={data.funnel} />
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '16px' }}>
+            <EvolutionChart data={data.evolution} currentLabel={resolved.currentLabel} comparedLabel={resolved.comparedLabel} />
+            <TopSources sources={data.sources} />
+          </div>
+          <AppointmentsChart data={data.evolution} />
+          <SourceEfficiencyTable rows={data.sourceEfficiency} />
+
+          <GroupTitle>Atendimento e qualidade</GroupTitle>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px' }}>
             <KpiCard
               label="Tempo médio de resposta"
               icon={<Timer {...iconProps} />}
@@ -177,36 +204,15 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
                 ? <>Meta: <strong>{formatMinutes(kpis.avgResponse.target)}</strong></>
                 : 'Qualquer mensagem, só comercial'}
             />
+            <DeepKpiRow deep={data.deep} targets={data.targets} show={['cycle', 'show', 'loss']} />
           </div>
-
-          <DeepKpiRow deep={data.deep} targets={data.targets} />
-
-          <LeadJourneyPanel journey={data.journey} targets={data.targets} />
-
-          {/* 5. Esteira de metas da equipe e radar */}
-          <GoalTrack rows={data.collaborators} expectedPct={data.pacing.expectedPct} />
-
-          <CollaboratorRadar rows={data.collaborators} loadingPresence={data.loadingPresence} truncated={data.presenceTruncated} />
-
-          {/* 6. Funil, evolucao e origens */}
-          <FunnelStrip steps={data.funnel} />
-
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '16px' }}>
-            <EvolutionChart data={data.evolution} currentLabel={resolved.currentLabel} comparedLabel={resolved.comparedLabel} />
-            <TopSources sources={data.sources} />
-          </div>
-
-          <AppointmentsChart data={data.evolution} />
-
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '16px' }}>
             <PipelinePanel pipeline={data.pipeline} />
             <LossReasons reasons={data.lossReasons} total={data.lostCount} />
             <LeadHeatmap matrix={data.heatmap} />
           </div>
 
-          <SourceEfficiencyTable rows={data.sourceEfficiency} />
           <VenueComparison rows={data.venueRows} />
-
         </>
       )}
     </div>

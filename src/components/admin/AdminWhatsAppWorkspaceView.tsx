@@ -1,4 +1,4 @@
-import { isUserDirector, canActOnAnyLead, canInterveneAgent, collaboratorsOfVenues } from '../../utils/accessPermissions';
+import { isUserDirector, canActOnAnyLead, canInterveneAgent, collaboratorsOfVenues, canManageCommercial } from '../../utils/accessPermissions';
 import { useInboxMode, readInboxMode } from '../../utils/inboxMode';
 import { useAgentSnapshot } from './aiAgents/agentStore';
 import { DateField, Select , MonthYearSwitcher, MultiSelect } from '../ui';
@@ -1360,13 +1360,15 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     } catch {}
     return null;
   });
+  // Mensagens: diretoria e gerencia comercial abrem em "Todos"; os demais (SDR) em "Meus"
+  const defaultQuickFilter = canManageCommercial(viewingAsCollaborator || currentUser) ? 'all' : 'my';
   // Menu "Mensagens" tocado com a tela ja aberta: volta para a caixa de entrada
   useEffect(() => {
     if (hideConversationList || isEmbeddedInFunnel) return;
-    const goInbox = () => { isChatClosedByUserRef.current = true; setSelectedLeadId(null); setQuickFilter('my'); };
+    const goInbox = () => { isChatClosedByUserRef.current = true; setSelectedLeadId(null); setQuickFilter(defaultQuickFilter); };
     window.addEventListener('f5_whatsapp_go_inbox', goInbox);
     return () => window.removeEventListener('f5_whatsapp_go_inbox', goInbox);
-  }, [hideConversationList, isEmbeddedInFunnel]);
+  }, [hideConversationList, isEmbeddedInFunnel, defaultQuickFilter]);
   const [isFilterDropdownOpen, setIsFilterDropdownOpen] = useState(false);
   const [isFunnelSelectOpen, setIsFunnelSelectOpen] = useState(false);
   const [isLinkedRowOpen, setIsLinkedRowOpen] = useState(false);
@@ -1501,15 +1503,15 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   // Quick Filter Tabs State: 'open' | 'my' | 'all'
   // Dentro do funil vale só o filtro do topo (o mesmo do Kanban e da Lista); no menu Mensagens, as abas da caixa de entrada
   const funnelFilter = isEmbeddedInFunnel && leadOwnershipFilter ? (leadOwnershipFilter === 'mine' ? 'my' : leadOwnershipFilter) : null;
-  // Mensagens sempre abre em "Meus" (a escolha feita durante a sessao continua valendo ate sair da tela)
-  const [ownQuickFilter, setQuickFilter] = useState<'open' | 'my' | 'all'>('my');
+  // A escolha feita durante a sessao continua valendo ate sair da tela
+  const [ownQuickFilter, setQuickFilter] = useState<'open' | 'my' | 'all'>(defaultQuickFilter);
   const quickFilter = funnelFilter ?? ownQuickFilter;
 
   const isExtrasSelection = selectedFunnelId === 'all_extras' || selectedFunnelId === 'extras_suppliers' || selectedFunnelId === 'extras_collaborators';
-  // Trocar de funil em Mensagens volta para "Meus" (embutido no Kanban segue o filtro do funil)
+  // Trocar de funil em Mensagens volta ao padrao do cargo (embutido no Kanban segue o filtro do funil)
   useEffect(() => {
-    if (!isEmbeddedInFunnel && !isExtrasSelection) setQuickFilter('my');
-  }, [selectedFunnelId]);
+    if (!isEmbeddedInFunnel && !isExtrasSelection) setQuickFilter(defaultQuickFilter);
+  }, [selectedFunnelId, defaultQuickFilter]);
   // Permissões estritas de setor (Comercial vs Pós-Venda)
   const userSectorsList = getUserTaskSectors(effectiveUser || currentUser);
   const effectiveRoleLower = String((effectiveUser || currentUser)?.role || '').toLowerCase();

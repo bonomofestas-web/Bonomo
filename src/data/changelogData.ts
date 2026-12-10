@@ -29,6 +29,20 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-10-v3-42-0',
+    version: 'v3.42.0',
+    date: '10 de Dezembro de 2026',
+    title: 'Dashboard reorganizado',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'Indicadores principais no topo, feedback em uma caixa só e funil abrindo conforme o cargo.',
+    features: [
+      { name: 'Dashboard', description: 'Indicadores principais no topo e blocos agrupados por assunto.', status: 'improved', kind: 'improved', area: 'Dashboard' },
+      { name: 'Feedback do período', description: 'Todos os avisos em uma caixa que abre e fecha.', status: 'improved', kind: 'improved', area: 'Dashboard' },
+      { name: 'Funil por cargo', description: 'Diretoria e gerência abrem no quadro e em Todos; SDR continua em Meus.', status: 'improved', kind: 'improved', area: 'CRM' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-10-v3-41-1',
     version: 'v3.41.1',
     date: '10 de Dezembro de 2026',

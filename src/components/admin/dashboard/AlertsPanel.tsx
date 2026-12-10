@@ -1,5 +1,5 @@
-import React from 'react';
-import { AlertOctagon, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import React, { useState } from 'react';
+import { AlertOctagon, AlertTriangle, CheckCircle2, ChevronDown } from 'lucide-react';
 import { formatMinutes } from './DashboardKpi';
 import { getPacingLevel } from './PacingThermometer';
 import type { CommercialDashboardData } from '../../../hooks/useCommercialDashboardData';
@@ -106,27 +106,66 @@ const LEVEL_STYLE: Record<Alert['level'], { color: string; Icon: typeof AlertOct
   positive: { color: '#10B981', Icon: CheckCircle2 },
 };
 
-/** Faixa de alertas sem titulo: o proprio icone/cor comunica o nivel (positivo, mediano, negativo). */
+const OPEN_KEY = 'f5_dash_feedback_open';
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** Todo o feedback do periodo em uma caixa so; abre e fecha, e a escolha fica salva no navegador. */
 export const AlertsPanel: React.FC<{ data: CommercialDashboardData }> = ({ data }) => {
   const alerts = buildAlerts(data);
-  const shown: Alert[] = alerts.length === 0
-    ? [{ id: 'none', level: 'positive', text: 'Nenhum alerta no período.' }]
-    : alerts;
+  const [open, setOpen] = useState(() => { try { return localStorage.getItem(OPEN_KEY) === '1'; } catch { return false; } });
+  const toggle = () => {
+    setOpen(!open);
+    try { localStorage.setItem(OPEN_KEY, open ? '0' : '1'); } catch { /* sem armazenamento: vale so nesta tela */ }
+  };
+
+  const count = (level: Alert['level']) => alerts.filter(a => a.level === level).length;
+  const critical = count('critical');
+  const warning = count('warning');
+  const positive = count('positive');
+  const top: Alert['level'] = critical ? 'critical' : warning ? 'warning' : 'positive';
+  const { color, Icon } = LEVEL_STYLE[top];
+  const summary = alerts.length === 0
+    ? 'Nenhum alerta no período.'
+    : [
+      critical && plural(critical, 'ponto crítico', 'pontos críticos'),
+      warning && plural(warning, 'ponto de atenção', 'pontos de atenção'),
+      positive && plural(positive, 'ponto positivo', 'pontos positivos'),
+    ].filter(Boolean).join(' · ');
+
   return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-      {shown.map(a => {
-        const { color, Icon } = LEVEL_STYLE[a.level];
-        return (
-          <div key={a.id} title={a.text} style={{
-            display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '7px 12px', borderRadius: '999px',
-            border: `1px solid ${color}55`, background: `${color}14`, fontSize: '0.76rem', color: 'var(--adm-text-title)',
-            maxWidth: '100%',
-          }}>
-            <Icon size={15} color={color} style={{ flexShrink: 0 }} />
-            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.text}</span>
-          </div>
-        );
-      })}
+    <div style={{ border: `1px solid ${color}55`, background: `${color}10`, borderRadius: '14px', overflow: 'hidden' }}>
+      <button
+        type="button"
+        onClick={toggle}
+        disabled={alerts.length === 0}
+        aria-expanded={open}
+        style={{
+          display: 'flex', alignItems: 'center', gap: '10px', width: '100%', padding: '14px 18px', textAlign: 'left',
+          background: 'transparent', border: 'none', cursor: alerts.length ? 'pointer' : 'default', color: 'var(--adm-text-title)',
+        }}
+      >
+        <Icon size={18} color={color} style={{ flexShrink: 0 }} />
+        <span style={{ flex: 1, minWidth: 0 }}>
+          <strong style={{ fontSize: '0.9rem' }}>Feedback do período</strong>
+          <span style={{ display: 'block', fontSize: '0.76rem', color: 'var(--adm-text-muted)' }}>{summary}</span>
+        </span>
+        {alerts.length > 0 && (
+          <ChevronDown size={18} color="var(--adm-text-muted)" style={{ flexShrink: 0, transform: open ? 'rotate(180deg)' : 'none' }} />
+        )}
+      </button>
+      {open && alerts.length > 0 && (
+        <ul style={{ listStyle: 'none', margin: 0, padding: '0 18px 14px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          {alerts.map(a => {
+            const item = LEVEL_STYLE[a.level];
+            return (
+              <li key={a.id} style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: '0.8rem', color: 'var(--adm-text-title)' }}>
+                <item.Icon size={15} color={item.color} style={{ flexShrink: 0, marginTop: 2 }} />
+                <span>{a.text}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </div>
   );
 };

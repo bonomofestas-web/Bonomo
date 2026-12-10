@@ -17,42 +17,43 @@ const td: React.CSSProperties = {
   fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap',
 };
 
-/* Linha secundaria de KPIs: volume, ticket, ciclo, comparecimento e perda */
-export const DeepKpiRow: React.FC<{ deep: CommercialDashboardData['deep']; targets?: CommercialDashboardData['targets'] }> = ({ deep, targets }) => {
+/* Cartoes de volume, ticket, ciclo, comparecimento e perda; o dashboard escolhe quais vao em cada grade */
+export type DeepKpiKey = 'leads' | 'ticket' | 'cycle' | 'show' | 'loss';
+export const DeepKpiRow: React.FC<{ deep: CommercialDashboardData['deep']; targets?: CommercialDashboardData['targets']; show: DeepKpiKey[] }> = ({ deep, targets, show }) => {
   const iconProps = { size: 15 } as const;
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px' }}>
-      <KpiCard
+    <>
+      {show.includes('leads') && <KpiCard
         label="Leads captados" icon={<Users {...iconProps} />}
         value={deep.leads.current.toLocaleString('pt-BR')} pct={deep.leads.pct}
         hasCurrent={deep.leads.current > 0} previousLabel={String(deep.leads.previous)}
-      />
-      <KpiCard
+      />}
+      {show.includes('ticket') && <KpiCard
         label="Ticket médio" icon={<Receipt {...iconProps} />}
         value={formatBRL(deep.avgTicket.current)} pct={deep.avgTicket.pct}
         hasCurrent={deep.avgTicket.current > 0} previousLabel={formatBRL(deep.avgTicket.previous)}
-      />
-      <KpiCard
+      />}
+      {show.includes('cycle') && <KpiCard
         label="Ciclo de venda" icon={<Hourglass {...iconProps} />}
         value={days1(deep.salesCycleDays.current)} pct={deep.salesCycleDays.pct}
         hasCurrent={deep.salesCycleDays.current !== null} lowerIsBetter
         previousLabel={days1(deep.salesCycleDays.previous)}
         detail="Da criação do lead ao fechamento"
-      />
-      <KpiCard
+      />}
+      {show.includes('show') && <KpiCard
         label="Taxa de comparecimento" icon={<CalendarCheck {...iconProps} />}
         value={deep.showRate.current === null ? '—' : pct1(deep.showRate.current)} pct={deep.showRate.pct}
         hasCurrent={deep.showRate.current !== null}
         previousLabel={deep.showRate.previous === null ? undefined : pct1(deep.showRate.previous)}
         detail={`${deep.showRate.sample} agendamentos finalizados${targets?.attendanceRate ? ` · Meta ${Math.round(targets.attendanceRate * 10) / 10}%` : ' (realizados, faltas e cancelados)'}`}
-      />
-      <KpiCard
+      />}
+      {show.includes('loss') && <KpiCard
         label="Taxa de perda" icon={<TrendingDown {...iconProps} />}
         value={pct1(deep.lossRate.current)} pct={deep.lossRate.pct} lowerIsBetter
         hasCurrent={deep.lossRate.current > 0} previousLabel={pct1(deep.lossRate.previous)}
         detail="Leads criados no período que foram perdidos"
-      />
-    </div>
+      />}
+    </>
   );
 };
 

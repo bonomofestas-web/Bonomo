@@ -744,6 +744,8 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
       }
       // Celular: o funil abre sempre na caixa de entrada (conversas)
       if (isPhoneViewport()) return 'workspace';
+      // Diretoria e gerência comercial abrem sempre no quadro
+      if (canManageCommercial(viewingAsCollaborator || currentUser)) return 'kanban';
       const savedMode = localStorage.getItem('f5_crm_view_mode');
       if (savedMode === 'kanban' || savedMode === 'list' || savedMode === 'workspace') return savedMode;
     } catch { }
@@ -767,7 +769,9 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     sortBy: 'waiting_time',
   });
   const [extraFilters, setExtraFilters] = useState<{ tasting: string; visit: string }>({ tasting: 'all', visit: 'all' });
-  const [leadOwnershipFilter, setLeadOwnershipFilter] = useState<'all' | 'open' | 'mine'>('mine');
+  // Diretoria e gerência comercial abrem em "Todos"; os demais (SDR) em "Meus"
+  const defaultOwnership = canManageCommercial(viewingAsCollaborator || currentUser) ? 'all' : 'mine';
+  const [leadOwnershipFilter, setLeadOwnershipFilter] = useState<'all' | 'open' | 'mine'>(defaultOwnership);
   const [isFilterBarExpanded, setIsFilterBarExpanded] = useState(false);
 
   const sortOptions = [
@@ -1243,8 +1247,8 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     return funnelsList.find(f => f.id === selectedFunnelId) || funnelsList[0];
   }, [funnelsList, selectedFunnelId]);
 
-  // Todo funil abre em "Meus"; a escolha vale enquanto estiver no mesmo funil
-  useEffect(() => { setLeadOwnershipFilter('mine'); }, [currentFunnel?.id]);
+  // Todo funil volta ao padrão do cargo; a escolha vale enquanto estiver no mesmo funil
+  useEffect(() => { setLeadOwnershipFilter(defaultOwnership); }, [currentFunnel?.id, defaultOwnership]);
 
   const isPostSaleFunnel = useMemo(() => {
     if (!currentFunnel) return false;

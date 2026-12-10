@@ -2,7 +2,7 @@ import { useFunnelViews, applyFunnelView } from './funnelViews/useFunnelViews';
 import { FunnelViewTabs } from './funnelViews/FunnelViewTabs';
 import { ModeSwitch, SegmentedControl, controlStyle } from './funnelViews/FunnelToolbar';
 import { DropdownMenu, FunnelSummaryBar } from '../ui';
-import { isUserDirector, isUserManager, collaboratorsOfVenues, funnelVenueIds } from '../../utils/accessPermissions';
+import { isUserDirector, isUserManager, collaboratorsOfVenues, funnelVenueIds, canManageCommercial } from '../../utils/accessPermissions';
 import { Select } from '../ui';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { 
@@ -408,7 +408,9 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
 
   // Filtros Avançados Inline na Barra
   const [isFilterBarExpanded, setIsFilterBarExpanded] = useState(false);
-  const [clientOwnershipFilter, setClientOwnershipFilter] = useState<'all' | 'open' | 'mine'>('mine');
+  // Diretoria e gerência comercial abrem em "Todos"; os demais em "Meus"
+  const defaultOwnership = canManageCommercial(viewingAsCollaborator || currentUser) ? 'all' : 'mine';
+  const [clientOwnershipFilter, setClientOwnershipFilter] = useState<'all' | 'open' | 'mine'>(defaultOwnership);
   const [filterState, setFilterState] = useState<{
     period: 'all' | '7d' | '30d' | '90d' | 'this_year';
     venueId: string;
@@ -490,8 +492,8 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
     return null;
   }, [postSaleFunnels, selectedFunnelId]);
 
-  // Todo funil abre em "Meus"; a escolha vale enquanto estiver no mesmo funil
-  useEffect(() => { setClientOwnershipFilter('mine'); }, [currentFunnel?.id]);
+  // Todo funil volta ao padrão do cargo; a escolha vale enquanto estiver no mesmo funil
+  useEffect(() => { setClientOwnershipFilter(defaultOwnership); }, [currentFunnel?.id, defaultOwnership]);
 
   // Recupera unidades vinculadas manualmente a este funil de pós-venda (vínculo estrito, sem inferência automática)
   const getLinkedVenuesForFunnel = (targetFunnel: CommercialFunnel) => {
