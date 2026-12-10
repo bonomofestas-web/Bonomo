@@ -1,4 +1,4 @@
-// Conversa com um agente de IA. Diretoria/Master conversam (uma pessoa por agente); os demais só leem os avisos.
+// Conversa com um agente de IA. Diretoria/Master e quem a Diretoria liberou conversam (uma pessoa por agente); os demais só leem os avisos.
 // Usada em Conversas, na aba Agentes e na janela lateral.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Bot, BookOpen, ExternalLink, GraduationCap, Megaphone, Mic, Minus, PanelRight, Paperclip, Send, Square, Trash2, Upload, X } from 'lucide-react';
@@ -60,7 +60,10 @@ interface Props {
 export const AgentChatPane: React.FC<Props> = ({ agentId, variant = 'full', onBack, onMinimize, onClose, header }) => {
   const { funnels, currentUser } = useAdminState();
   const chat = useAgentChat();
-  const canChat = useCanChatWithAgents();
+  const isDirector = useCanChatWithAgents();
+  const level = chat.access[agentId];
+  const canChat = isDirector || Boolean(level);
+  const canTrain = isDirector || level === 'train';
   const agent = chat.agents.find(a => a.id === agentId);
   const [messages, setMessages] = useState<AgentChatMessage[]>([]);
   const [session, setSession] = useState<AgentChatSession | null>(null);
@@ -88,12 +91,12 @@ export const AgentChatPane: React.FC<Props> = ({ agentId, variant = 'full', onBa
       const [msgs, live, rows] = await Promise.all([
         agentChatStore.messages(agentId),
         canChat ? agentChatStore.session(agentId) : Promise.resolve(null),
-        canChat ? followupCampaignService.list(masterId, agentId) : Promise.resolve([]),
+        isDirector ? followupCampaignService.list(masterId, agentId) : Promise.resolve([]),
       ]);
       setMessages(msgs); setSession(live); setCampaigns(rows);
       void agentChatStore.markRead(agentId);
     } catch (e) { toast.error(errorText(e)); }
-  }, [agentId, masterId, canChat]);
+  }, [agentId, masterId, canChat, isDirector]);
 
   useEffect(() => { setMessages([]); setSession(null); setCampaigns([]); setText(''); setFiles([]); setShowMemory(false); }, [agentId]);
   useEffect(() => { void load(); }, [load, chat.version, now]);
@@ -108,7 +111,8 @@ export const AgentChatPane: React.FC<Props> = ({ agentId, variant = 'full', onBa
   const last = messages[messages.length - 1];
   const waiting = canChat && !busyWith && last?.author === 'user';
   const options = !busyWith && last?.author === 'agent' && last.kind === 'chat' ? last.options || [] : [];
-  const suggestions = text.startsWith('/') && !text.includes(' ') ? COMMANDS.filter(c => c.name.startsWith(text.toLowerCase())) : [];
+  const suggestions = text.startsWith('/') && !text.includes(' ') ? COMMANDS.filter(c => c.name.startsWith(text.toLowerCase())
+    && (isDirector || c.name === '/clear' || (c.name === '/treino' && canTrain))) : [];
 
   const send = async (value: string, withFiles = false) => {
     const body = value.trim();
@@ -154,12 +158,12 @@ export const AgentChatPane: React.FC<Props> = ({ agentId, variant = 'full', onBa
           <span style={{ ...muted, fontSize: '0.66rem' }}>Agente de IA{planning ? ' · modo plano' : training ? ' · modo treino' : ''}</span>
         </div>
         {variant === 'full' && header}
-        {canChat && !busyWith && (
+        {canTrain && !busyWith && (
           <button type="button" disabled={busy} aria-pressed={training} onClick={() => void send(training ? '/treino sair' : '/treino')} style={controlStyle(training)} title={training ? 'Sair do modo treino' : 'Ensinar o agente'}>
             <GraduationCap size={14} /> {variant === 'full' ? 'Treinar' : ''}
           </button>
         )}
-        {canChat && (
+        {canTrain && (
           <button type="button" aria-pressed={showMemory} title="Memória do agente" aria-label="Memória do agente" onClick={() => setShowMemory(v => !v)} style={{ ...iconButtonStyle, ...(showMemory ? { color: 'var(--adm-accent)', background: 'var(--adm-accent-bg)' } : {}) }}><BookOpen size={15} /></button>
         )}
         {canChat && session?.user_id === currentUser?.id && (

@@ -16,11 +16,14 @@ export interface AgentChatMessage {
   leads: { name: string | null; code: string | null } | null;
 }
 export interface AgentChatSession { user_id: string; user_name: string; mode: 'chat' | 'plan' | 'train'; last_activity_at: string }
+export type ChatLevel = 'chat' | 'train';
 export const SESSION_IDLE_MS = 10 * 60_000;
 
 interface State {
   masterId: string; myId: string;
   agents: ChatAgent[];
+  /** agentes que a Diretoria liberou para mim */
+  access: Record<string, ChatLevel>;
   unread: Record<string, number>;
   /** agentes que já me mandaram algo */
   contacted: string[];
@@ -28,7 +31,7 @@ interface State {
   version: number;
 }
 
-let state: State = { masterId: '', myId: '', agents: [], unread: {}, contacted: [], floating: [], version: 0 };
+let state: State = { masterId: '', myId: '', agents: [], access: {}, unread: {}, contacted: [], floating: [], version: 0 };
 const listeners = new Set<() => void>();
 const set = (patch: Partial<State>) => {
   state = { ...state, ...patch };
@@ -42,16 +45,18 @@ export const useAgentChat = () => useSyncExternalStore(l => { listeners.add(l); 
 async function refresh() {
   const { masterId, myId } = state;
   if (!masterId || !myId) return;
-  const [{ data: agents }, { data: rows }] = await Promise.all([
+  const [{ data: agents }, { data: rows }, { data: mine }] = await Promise.all([
     supabase.from('collaborators').select('id, name, avatar_url, active, agent_config').eq('master_id', masterId).eq('is_agent', true).order('name'),
     supabase.from('agent_chat_messages').select('agent_id, author, read_at').eq('master_id', masterId).eq('thread_user_id', myId)
       .order('created_at', { ascending: false }).limit(300),
+    supabase.from('agent_chat_access').select('agent_id, level').eq('master_id', masterId).eq('user_id', myId),
   ]);
   if (state.myId !== myId) return;
   const unread: Record<string, number> = {};
   for (const r of rows || []) if (r.author !== 'user' && !r.read_at) unread[r.agent_id] = (unread[r.agent_id] || 0) + 1;
   set({
     agents: (agents || []).map((a: any) => ({ id: a.id, name: a.name, avatarUrl: a.avatar_url, active: a.active !== false, external: a.agent_config?.mode !== 'internal' })),
+    access: Object.fromEntries((mine || []).map(r => [r.agent_id as string, r.level as ChatLevel])),
     unread, contacted: [...new Set((rows || []).map(r => r.agent_id as string))],
   });
 }
@@ -73,7 +78,7 @@ export const agentChatStore = {
     if (!isSupabaseConfigured || !masterId || !myId) return () => undefined;
     let saved: State['floating'] = [];
     try { saved = JSON.parse(localStorage.getItem(`f5_agent_floating_${myId}`) || '[]'); } catch { /* ignora */ }
-    set({ masterId, myId, agents: [], unread: {}, contacted: [], floating: Array.isArray(saved) ? saved : [] });
+    set({ masterId, myId, agents: [], access: {}, unread: {}, contacted: [], floating: Array.isArray(saved) ? saved : [] });
     void refresh();
     const channel = supabase.channel(`agent-chat-me-${myId}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'agent_chat_messages', filter: `thread_user_id=eq.${myId}` }, payload => {
@@ -107,6 +112,13 @@ export const agentChatStore = {
     if (error) throw new Error('Não foi possível carregar a memória.');
     return (data || []) as Knowledge[];
   },
+  /** Diretoria: quem pode conversar com este agente (a leitura é protegida por RLS). */
+  async accessOf(masterId: string, agentId: string): Promise<Record<string, ChatLevel>> {
+    const { data, error } = await supabase.from('agent_chat_access').select('user_id, level').eq('master_id', masterId).eq('agent_id', agentId);
+    if (error) throw new Error('Não foi possível carregar os acessos.');
+    return Object.fromEntries((data || []).map(r => [r.user_id as string, r.level as ChatLevel]));
+  },
+  setAccess: (agentId: string, userId: string, level: ChatLevel | '') => call('agent_chat_access_save', { agentId, userId, level }),
   forget: (knowledgeId: string) => call('agent_chat_forget', { knowledgeId }),
   async send(agentId: string, text: string, attachments: ChatFile[] = []) { await call('agent_chat_send', { agentId, text, attachments }); set({ version: state.version + 1 }); void refresh(); },
   async release(agentId: string) { await call('agent_chat_close', { agentId }); set({ version: state.version + 1 }); },

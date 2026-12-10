@@ -1,4 +1,7 @@
 // Memória do agente (o que foi ensinado no modo treino). Diretoria/Master conferem e apagam.
+import { useAdminState } from '../../../context/AdminStateContext';
+import { isTeamChatDirector } from '../../../services/teamChatStore';
+import type { Collaborator } from '../../../types/admin';
 import React, { useEffect, useState } from 'react';
 import { Paperclip, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -24,6 +27,9 @@ export const ChatFiles: React.FC<{ files: ChatFile[] }> = ({ files }) => (
 export const AgentMemory: React.FC<{ agentId: string; version: number }> = ({ agentId, version }) => {
   const [items, setItems] = useState<Knowledge[] | null>(null);
   const [removed, setRemoved] = useState(0);
+  const { collaborators, currentUser } = useAdminState();
+  // apagar da memória é só da Diretoria (o servidor confere)
+  const canForget = isTeamChatDirector(collaborators.find(c => c.id === currentUser?.id) || (currentUser as unknown as Collaborator));
   useEffect(() => {
     let alive = true;
     agentChatStore.knowledge(agentId).then(r => { if (alive) setItems(r); }).catch(e => { if (alive) { setItems([]); toast.error(e.message); } });
@@ -45,7 +51,7 @@ export const AgentMemory: React.FC<{ agentId: string; version: number }> = ({ ag
         <div key={k.id} style={{ border: '1px solid var(--adm-border)', borderRadius: 12, padding: 10, background: 'var(--adm-bg-card)', fontSize: '0.8rem', color: 'var(--adm-text-title)' }}>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <strong style={{ flex: 1 }}>{k.title}</strong>
-            <button type="button" title="Apagar da memória" aria-label="Apagar da memória" onClick={() => void forget(k)} style={{ ...iconButtonStyle, color: '#EF4444' }}><Trash2 size={13} /></button>
+            {canForget && <button type="button" title="Apagar da memória" aria-label="Apagar da memória" onClick={() => void forget(k)} style={{ ...iconButtonStyle, color: '#EF4444' }}><Trash2 size={13} /></button>}
           </div>
           <div style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', maxHeight: 160, overflowY: 'auto' }}>{k.content}</div>
           <ChatFiles files={k.attachments || []} />

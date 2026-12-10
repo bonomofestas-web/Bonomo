@@ -167,6 +167,13 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
     const out = await activateLead({ masterId: member.masterId, leadId: String(b.lead_id), by: { id: member.id, name: member.name } });
     return send(res, 200, out);
   }
+  // conversa com o agente: qualquer pessoa da conta chega aqui; quem confere o acesso liberado é o próprio chat
+  if (['agent_chat_send', 'agent_chat_close'].includes(String(b.op || ''))) {
+    const member = await resolveMember(req);
+    if (!member) return send(res, 403, { error: 'Sessão inválida.' });
+    const out = await campaignOp(String(b.op), b, member);
+    return send(res, out.status, out.body);
+  }
   const caller = await resolveCaller(req);
   if (!caller) return send(res, 403, { error: 'Somente Gerência, Diretoria ou Master gerenciam agentes de IA.' });
   const m = caller.masterId;

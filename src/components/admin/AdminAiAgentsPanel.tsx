@@ -3,10 +3,12 @@ import { ImageUploadField } from './ImageUploadField';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AgentGuide } from './aiAgents/AgentGuide';
 import { AgentWizard } from './aiAgents/AgentWizard';
+import { AgentTeamAccess } from './aiAgents/AgentTeamAccess';
+import { useCanChatWithAgents } from './teamChat/AgentChatPane';
 import { AgentPipeline, actionPhrase } from './aiAgents/AgentPipeline';
 import { BOT_COLOR, BOT_TINT } from './aiAgents/AgentStatus';
 import { AgentAvatar, AgentStatusDots } from './aiAgents/agentPresence';
-import { ArrowLeft, Bot, KeyRound, Copy, Plus, ChevronDown, ChevronRight, ShieldCheck, Activity, Trash2, Webhook, Building2, Settings2, Workflow, PlugZap, Server, Save } from 'lucide-react';
+import { ArrowLeft, Bot, KeyRound, Copy, Plus, ChevronDown, ChevronRight, ShieldCheck, Activity, Trash2, Webhook, Building2, Settings2, Workflow, PlugZap, Server, Save, MessageCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { Select, Checkbox, Switch } from '../ui';
 import { useAdminState } from '../../context/AdminStateContext';
@@ -198,6 +200,7 @@ const AgentCard: React.FC<{
   onOpenLead?: OpenLead;
 }> = ({ agent, venueId, open, onToggle, funnelName, onChanged, onKeyCreated, onWebhookSecret, onResume, onOpenLead }) => {
   const { funnels, venues } = useAdminState();
+  const isDirector = useCanChatWithAgents();
   const [tab, setTab] = useState<Tab>('pipeline');
   const [edit, setEdit] = useState({
     venueId: venueId || '', funnelIds: agent.agent_funnel_ids?.length ? agent.agent_funnel_ids : agent.agent_funnel_id ? [agent.agent_funnel_id] : [], max: agent.agent_config.max_messages_per_hour || 30,
@@ -318,6 +321,13 @@ const AgentCard: React.FC<{
                   </div>
                 )}
               </div>
+
+              {!isInternal && isDirector && (
+                <div style={section}>
+                  <div style={sectionTitle}><MessageCircle size={14} /> Conversa na Central de Equipe</div>
+                  <AgentTeamAccess agentId={agent.id} />
+                </div>
+              )}
 
               {isInternal ? (
                 <>

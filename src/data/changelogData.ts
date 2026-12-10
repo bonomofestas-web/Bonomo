@@ -29,6 +29,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-10-v3-36-0',
+    version: 'v3.36.0',
+    date: '10 de Dezembro de 2026',
+    title: 'Conversa com o agente liberada por pessoa',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'A Diretoria escolhe quem pode conversar com cada agente de IA na Central de Equipe, só conversa ou conversa e treino.',
+    features: [
+      { name: 'Conversa na Central de Equipe', description: 'Em Configurações > Agentes > Configuração, a Diretoria libera cada pessoa como Conversa ou Conversa e treino. Campanhas continuam só com a Diretoria.', status: 'new', kind: 'new', area: 'Equipe' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-10-v3-35-3',
     version: 'v3.35.3',
     date: '10 de Dezembro de 2026',

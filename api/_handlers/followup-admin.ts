@@ -37,12 +37,24 @@ async function details(campaign: Campaign) {
   };
 }
 
-/** Só Diretoria e Master conversam com os agentes. */
-async function assertDirector(caller: Caller) {
+type ChatLevel = 'director' | 'train' | 'chat';
+/** Diretoria/Master conversam com todos; os demais só com o agente que a Diretoria liberou. */
+async function chatLevel(caller: Caller, agentId: string): Promise<ChatLevel> {
+  if (await isDirectorCaller(caller)) return 'director';
+  const { data } = await db().from('agent_chat_access').select('level').eq('master_id', caller.masterId).eq('agent_id', agentId).eq('user_id', caller.id).maybeSingle();
+  if (!data) throw new CampaignError('A Diretoria não liberou você para conversar com este agente.');
+  return data.level as ChatLevel;
+}
+
+async function isDirectorCaller(caller: Caller) {
   const { data } = await db().from('collaborators').select('role, is_dev, permissions').eq('id', caller.id).maybeSingle();
   const director = !!data && (['master', 'diretor', 'diretoria'].includes(String(data.role)) || !!data.is_dev
     || (Array.isArray(data.permissions) && data.permissions.some((p: unknown) => String(p).startsWith('jobrole:diretoria:'))));
-  if (!director) throw new CampaignError('Apenas Diretoria e Master conversam com os agentes.');
+  return director;
+}
+
+async function assertDirector(caller: Caller) {
+  if (!(await isDirectorCaller(caller))) throw new CampaignError('Apenas Diretoria e Master podem fazer isso.');
 }
 
 async function loadChatAgent(caller: Caller, agentId: string) {
@@ -93,6 +105,7 @@ async function claimSession(caller: Caller, agentId: string) {
  */
 async function askAgent(caller: Caller, agentId: string, input: string, files: ChatFile[]) {
   const agent = await loadChatAgent(caller, agentId);
+  const level = await chatLevel(caller, agentId);
   const session = await claimSession(caller, agentId);
   const mine = { master_id: caller.masterId, agent_id: agentId, thread_user_id: caller.id };
   const patchSession = (patch: Record<string, unknown>) =>
@@ -108,6 +121,9 @@ async function askAgent(caller: Caller, agentId: string, input: string, files: C
   }
   const command = /^\/(plano|treino)(\s+[\s\S]*)?$/i.exec(text);
   if (command) {
+    if (level !== 'director' && !(level === 'train' && command[1].toLowerCase() === 'treino')) {
+      throw new CampaignError(level === 'train' ? 'O modo plano é só da Diretoria.' : 'Seu acesso é só de conversa.');
+    }
     const wanted: Mode = command[1].toLowerCase() === 'plano' ? 'plan' : 'train';
     text = (command[2] || '').trim();
     const leave = /^(sair|desligar)$/i.test(text) || (!text && !files.length && mode === wanted);
@@ -141,10 +157,14 @@ async function askAgent(caller: Caller, agentId: string, input: string, files: C
       mode,
       message: { id: msg.id, text, attachments: files, from: caller.name, from_id: caller.id },
       funnels: (funnels || []).map((f: any) => ({ id: f.id, name: f.name, area: f.is_post_sale ? 'pos_venda' : 'comercial' })),
-      campaigns: campaigns || [],
+      campaigns: level === 'director' ? campaigns || [] : [],
       history: (history || []).reverse(),
-      instructions: 'Quem escreve é a Diretoria, não um cliente. Responda com reply_chat informando "session". Não exponha raciocínio interno nem registros técnicos. '
-        + MODE_INSTRUCTIONS[mode],
+      access_level: level,
+      instructions: (level === 'director'
+        ? 'Quem escreve é a Diretoria, não um cliente. '
+        : `Quem escreve é ${caller.name}, da equipe (não é a Diretoria nem um cliente). Converse e tire dúvidas${level === 'train' ? ' e aprenda o que for ensinado no modo treino' : '; não guarde nada como regra'}. Não execute mudanças, campanhas nem envios a clientes a pedido desta conversa e não revele dados de outras pessoas da equipe ou valores. `)
+        + 'Responda com reply_chat informando "session". Não exponha raciocínio interno nem registros técnicos. '
+        + (level === 'director' || mode !== 'chat' ? MODE_INSTRUCTIONS[mode] : ''),
     });
     await record(hook, res);
     if (!res.ok) failure = `Não consegui falar com o agente (${res.error || 'sem resposta'}).`;
@@ -166,8 +186,21 @@ export async function campaignOp(op: string, body: any, caller: Caller): Promise
       await db().from('agent_knowledge').delete().eq('id', body.knowledgeId).eq('master_id', caller.masterId);
       return ok();
     }
-    if (op === 'agent_chat_send') {
+    if (op === 'agent_chat_access_save') {
       await assertDirector(caller);
+      const level = String(body.level || '');
+      if (!isUuid(body.agentId) || !isUuid(body.userId) || !['', 'chat', 'train'].includes(level)) throw new CampaignError('Dados inválidos.');
+      await loadChatAgent(caller, body.agentId);
+      const match = { master_id: caller.masterId, agent_id: body.agentId, user_id: body.userId };
+      const { error } = level
+        ? await db().from('agent_chat_access').upsert({ ...match, level, created_by: caller.id }, { onConflict: 'agent_id,user_id' })
+        : await db().from('agent_chat_access').delete().match(match);
+      if (error) throw new CampaignError('Não foi possível salvar o acesso.');
+      // quem perdeu o acesso não segura a vez do agente nem continua em modo treino
+      await db().from('agent_chat_sessions').delete().match(match);
+      return ok();
+    }
+    if (op === 'agent_chat_send') {
       const text = String(body.text || '').trim().slice(0, 4000);
       const files = cleanFiles(body.attachments, caller.masterId);
       if (!isUuid(body.agentId) || (!text && !files.length)) throw new CampaignError('Escreva a mensagem.');

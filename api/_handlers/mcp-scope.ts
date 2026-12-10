@@ -1306,7 +1306,12 @@ async function chatThread(ctx: AgentCtx, session?: string): Promise<{ userId: st
 }
 
 async function assertNotPlanning(ctx: AgentCtx) {
-  const { data } = await db().from('agent_chat_sessions').select('mode, last_activity_at').eq('master_id', ctx.masterId).eq('agent_id', ctx.agentId).maybeSingle();
+  const { data } = await db().from('agent_chat_sessions').select('user_id, mode, last_activity_at').eq('master_id', ctx.masterId).eq('agent_id', ctx.agentId).maybeSingle();
+  if (data && Date.now() - new Date(data.last_activity_at).getTime() < 10 * 60_000) {
+    // quem foi liberado pela Diretoria só conversa e treina
+    const { data: guest } = await db().from('agent_chat_access').select('level').eq('master_id', ctx.masterId).eq('agent_id', ctx.agentId).eq('user_id', data.user_id).maybeSingle();
+    if (guest) throw new AgentError('Pedido de uma pessoa da equipe: campanhas são só da Diretoria.');
+  }
   if (data && data.mode !== 'chat' && Date.now() - new Date(data.last_activity_at).getTime() < 10 * 60_000) {
     throw new AgentError('Conversa em modo plano ou treino: não execute. A pessoa precisa sair do modo antes.');
   }

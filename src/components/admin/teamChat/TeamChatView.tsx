@@ -56,7 +56,7 @@ export const TeamChatView: React.FC = () => {
   const canUseAgents = useCanChatWithAgents();
   const agentChat = useAgentChat();
   const [agentOpenId, setAgentOpenId] = useState<string | null>(null);
-  const agentRows = agentChat.agents.filter(a => (canUseAgents ? a.active && a.external : false) || agentChat.contacted.includes(a.id));
+  const agentRows = agentChat.agents.filter(a => ((canUseAgents || Boolean(agentChat.access[a.id])) && a.active && a.external) || agentChat.contacted.includes(a.id));
   const reachable = useMemo(
     () => collaborators
       .filter(c => c.active && !isPendingFirstAccess(c) && canTeamChatReach(me, c))
