@@ -56,6 +56,7 @@ export interface AgentRules {
   distribution?: 'round_robin' | 'random' | 'balanced'; rebalance_new_agent?: boolean;
   takeover_stages?: string[]; // etapas em que o agente age (fora delas não assume nem move)
   stage_priority?: Record<string, number>; // peso de atendimento 0 a 100 por etapa (id da etapa); sem peso = 50
+  off_hours?: { enabled: boolean; windows: Array<{ days: number[]; from: string; to: string }> }; // atende fora do expediente da equipe sem tirar o SDR
 }
 export type HandoffTarget = 'lead_sdr' | 'agent_sdr' | 'person';
 export const HANDOFF_TARGETS: HandoffTarget[] = ['lead_sdr', 'agent_sdr', 'person'];
@@ -336,6 +337,8 @@ export async function releaseAgentLeads(masterId: string, agentId: string, reaso
 /** Chamado pelo pg_cron (só quando há pendência): destrava itens presos e entrega a vez dos que esperam. */
 export async function tick(): Promise<{ expired: number; agents: number; taken: number }> {
   const expired = await expireStale().catch(e => { console.error('[agent-queue] expireStale', e); return 0; });
+  // fora do expediente da equipe: devolve o que acabou e arma a passagem imediata do que chegou (so funis com a regra ligada)
+  await db().rpc('f5_agent_off_hours_tick').then(({ error }) => { if (error) console.error('[agent-queue] fora do expediente', error.message); });
   const taken = await autoTakeovers().catch(e => { console.error('[agent-queue] standby vencido', e); return new Map<string, string>(); });
   // campanhas: ações de quem respondeu e passos vencidos entram na fila antes da entrega
   await handleReplies().catch(e => console.error('[agent-queue] respostas de campanha', e));
@@ -377,7 +380,7 @@ async function autoTakeovers(): Promise<Map<string, string>> {
   // Prazo vencido num lead que nao esta em Standby da equipe nem com o agente nunca e processado (a funcao devolve nulo sem limpar):
   // limpa para nao ocupar as vagas da varredura e travar os leads que realmente venceram.
   await db().from('agent_lead_state').update({ takeover_due_at: null }).lte('takeover_due_at', new Date().toISOString()).eq('owner', 'human').neq('state', 'standby');
-  const { data } = await db().from('agent_lead_state').select('lead_id, master_id, agent_id').lte('takeover_due_at', new Date().toISOString()).order('takeover_due_at', { ascending: true }).limit(200);
+  const { data } = await db().from('agent_lead_state').select('lead_id, master_id, agent_id, reason').lte('takeover_due_at', new Date().toISOString()).order('takeover_due_at', { ascending: true }).limit(400);
   // Gradual: cada agente so recebe novos leads quando tem folga (ate TAKEOVER_MAX_PENDING na fila ou conversando); o resto espera o proximo minuto
   const pending = new Map<string, number>();
   const agentIds = Array.from(new Set((data || []).map((r: any) => r.agent_id as string).filter(Boolean)));
@@ -385,26 +388,32 @@ async function autoTakeovers(): Promise<Map<string, string>> {
     const { data: busy } = await db().from('agent_lead_state').select('agent_id').in('agent_id', agentIds).eq('owner', 'bot').in('state', ['queued', 'acionado', 'replying']).limit(5000);
     for (const b of busy || []) pending.set((b as any).agent_id, (pending.get((b as any).agent_id) || 0) + 1);
   }
-  for (const row of data || []) {
-    if ((pending.get((row as any).agent_id) || 0) >= TAKEOVER_MAX_PENDING) continue;
+  const handleRow = async (row: any) => {
     const { data: agentId, error } = await db().rpc('f5_agent_auto_takeover', { p_lead: row.lead_id });
     if (agentId) pending.set((row as any).agent_id, (pending.get((row as any).agent_id) || 0) + 1);
     if (error) {
       console.error('[agent-queue] auto_takeover', row.lead_id, error.message);
       // lead que da erro nao pode ocupar a varredura todo minuto e travar os outros: tenta de novo em 15 min
       await db().from('agent_lead_state').update({ takeover_due_at: new Date(Date.now() + 15 * 60_000).toISOString() }).eq('lead_id', row.lead_id).lte('takeover_due_at', new Date().toISOString());
-      continue;
+      return;
     }
-    if (!agentId) continue;
+    if (!agentId) return;
     const hook = (await loadHooks(row.master_id)).find(h => h.collaborator_id === agentId);
     if (!hook || !hook.enabled) {
       // agente sem aviso ativo: o lead fica com ele (consulta por conta própria), sem item preso na fila
       await db().from('agent_queue').update({ status: 'canceled', finished_at: new Date().toISOString(), error: 'agente_sem_webhook' })
         .eq('lead_id', row.lead_id).eq('master_id', row.master_id).eq('status', 'queued');
       await db().from('agent_lead_state').update({ state: 'waiting', queued_at: null, updated_at: new Date().toISOString() }).eq('lead_id', row.lead_id).eq('owner', 'bot');
-      continue;
+      return;
     }
     out.set(agentId as string, row.master_id);
+  };
+  // fora do expediente: todos os leads de uma vez (em lotes paralelos), sem esperar vaga; o resto segue gradual
+  const offRows = (data || []).filter((r: any) => r.reason === 'fora_do_expediente');
+  for (let i = 0; i < offRows.length; i += 10) await Promise.all(offRows.slice(i, i + 10).map(handleRow));
+  for (const row of (data || []).filter((r: any) => r.reason !== 'fora_do_expediente')) {
+    if ((pending.get((row as any).agent_id) || 0) >= TAKEOVER_MAX_PENDING) continue;
+    await handleRow(row);
   }
   return out;
 }
@@ -448,6 +457,11 @@ export function describeRules(rules: AgentRules, funnelName: string, stageNames:
       ? 'Se a equipe não iniciar o follow-up no tempo, o lead passa para você (o lead é seu, SDR de apoio o seu) e chega o evento lead.auto_assumed com reason followup_pendente.'
       : `Se a equipe não iniciar o follow-up no tempo, você faz o follow-up (evento lead.follow_up) e o lead continua com o SDR. ${rules.followup_reply === 'sdr' ? 'Se o cliente responder, o lead volta ao SDR e não passa para você.' : 'Se o cliente responder, o SDR tem o prazo do Standby; se ele não responder, o lead passa para você.'}`);
   } else out.push('Follow-up: sem tempo definido; vale só o prazo do Standby.');
+  const oh = rules.off_hours;
+  if (oh?.enabled && Array.isArray(oh.windows) && oh.windows.length) {
+    const dn = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+    out.push(`Fora do expediente da equipe (${oh.windows.map(w => `${(w.days || []).map(d => dn[d]).join(', ')} ${w.from === w.to ? 'o dia todo' : `das ${w.from} às ${w.to}`}`).join('; ')}, horário de Brasília): quando o horário começa você assume TODOS os leads do funil com conversa aberta (cliente aguardando resposta ou candidato a follow-up) e eles ficam seus de uma vez; monte sua fila pela prioridade das etapas, atenda com prioridade total e decida quem vale recuperar. O SDR responsável NÃO muda (você entra como participante e o resultado conta para os dois). Chega o evento lead.auto_assumed com reason fora_do_expediente; ao fim do horário o lead volta ao SDR.`);
+  }
   out.push(Array.isArray(rules.takeover_stages)
     ? `Etapas em que você atua: ${rules.takeover_stages.map(id => stageNames[id] || id).join(', ')}. Fora delas não aja; mover para perdido é sempre permitido.`
     : 'Etapas em que você atua: todas, menos ganho e perdido.');
@@ -494,6 +508,7 @@ async function leadEventPayload(hook: HookRow, item: any) {
   const { data: st } = await db().from('agent_lead_state').select('reason').eq('lead_id', lead.id).maybeSingle();
   const idle = st?.reason === 'conversa_parada';
   const noFollowup = st?.reason === 'sem_followup';
+  const offHours = st?.reason === 'fora_do_expediente';
   return {
     agent: { id: hook.collaborator_id, name: hook.agentName },
     lead: {
@@ -504,7 +519,9 @@ async function leadEventPayload(hook: HookRow, item: any) {
     ...(item.kind === 'team_followup'
       ? { follow_up: { silent_minutes: rules.followup_minutes ?? null, at: new Date().toISOString(), next: 'O lead continua com a SDR. Leia get_conversation e envie UM follow-up natural retomando o assunto. Não mova o lead, não troque a SDR e não use return_to_team. Se o cliente responder e a SDR não atender no prazo, o F5 passa o lead a você.' } }
       : item.kind === 'auto_takeover'
-      ? { auto_assumed: noFollowup
+      ? { auto_assumed: offHours
+          ? { reason: 'fora_do_expediente', at: new Date().toISOString(), sdr_kept: true, pending_reply: last ? !/enviad/i.test(last.title || '') : null, next: 'Fora do expediente da equipe: você recebeu TODOS os leads do funil com conversa aberta (pending_reply true = cliente aguardando resposta; false = candidato a follow-up). O lead continua com o SDR responsável (não troque o SDR) e você atende em colaboração, com prioridade total, na ordem da sua fila. Leia get_conversation, atenda dentro das regras do funil e decida se vale recuperar o lead; se não vale, use return_to_team. Quando o expediente da equipe voltar, o lead retorna ao SDR automaticamente.' }
+          : noFollowup
           ? { reason: 'followup_pendente', minutes: rules.followup_minutes ?? null, at: new Date().toISOString(), next: 'A equipe não iniciou o follow-up no tempo do funil e o lead agora é seu (o SDR de apoio é o seu). Leia get_conversation e faça o follow-up retomando o assunto.' }
           : idle
           // conversa sua parada: decida se dá andamento (follow-up) ou devolve com return_to_team

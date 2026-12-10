@@ -2,23 +2,25 @@
 import React, { useState } from 'react';
 import { ArrowDown, ArrowUp, Check, Copy, Eye, Loader2, Pencil, Plus, Star, Trash2, Users, X } from 'lucide-react';
 import { toast } from 'sonner';
+import { Select, DateRangeField } from '../../ui';
 import { ALL_STAGES_VIEW, type FunnelViewsState } from './useFunnelViews';
+import { COMMITMENT_FILTER_OPTIONS, VIEW_PERIOD_OPTIONS, VIEW_SORT_OPTIONS, cleanViewFilters, viewFiltersOf, type ViewFilters } from './viewFilters';
 
 export interface ViewStageOption { id: string; title: string; color?: string }
 
-interface Draft { id?: string; name: string; stageIds: string[]; visibility: 'private' | 'shared'; isDefault: boolean }
+interface Draft { id?: string; name: string; stageIds: string[]; visibility: 'private' | 'shared'; isDefault: boolean; filters: ViewFilters }
 
-export const FunnelViewTabs: React.FC<{ state: FunnelViewsState; stages: ViewStageOption[]; right?: React.ReactNode }> = ({ state, stages, right }) => {
+export const FunnelViewTabs: React.FC<{ state: FunnelViewsState; stages: ViewStageOption[]; right?: React.ReactNode; collaborators?: { id: string; name: string }[]; withFilters?: boolean }> = ({ state, stages, right, collaborators = [], withFilters = false }) => {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
   const { views, activeId, setActive, canShare, userId } = state;
 
-  const openNew = () => setDraft({ name: '', stageIds: stages.map(s => s.id), visibility: 'private', isDefault: false });
+  const openNew = () => setDraft({ name: '', stageIds: stages.map(s => s.id), visibility: 'private', isDefault: false, filters: {} });
   const openEdit = (id: string, duplicate = false) => {
     const v = views.find(x => x.id === id);
     if (!v) return;
     const ids = v.stageIds.filter(s => stages.some(st => st.id === s));
-    setDraft({ id: duplicate ? undefined : v.id, name: duplicate ? `${v.name} (cópia)` : v.name, stageIds: ids.length ? ids : stages.map(s => s.id), visibility: duplicate ? 'private' : v.visibility, isDefault: duplicate ? false : v.isDefault });
+    setDraft({ id: duplicate ? undefined : v.id, name: duplicate ? `${v.name} (cópia)` : v.name, stageIds: ids.length ? ids : stages.map(s => s.id), visibility: duplicate ? 'private' : v.visibility, isDefault: duplicate ? false : v.isDefault , filters: viewFiltersOf(v)});
   };
 
   const save = async () => {
@@ -26,7 +28,7 @@ export const FunnelViewTabs: React.FC<{ state: FunnelViewsState; stages: ViewSta
     if (!draft.name.trim()) { toast.error('Dê um nome à visualização.'); return; }
     if (!draft.stageIds.length) { toast.error('Escolha pelo menos uma etapa.'); return; }
     setSaving(true);
-    try { await state.save(draft); toast.success('Visualização salva.'); setDraft(null); }
+    try { await state.save({ ...draft, filters: cleanViewFilters(draft.filters) }); toast.success('Visualização salva.'); setDraft(null); }
     catch (e) { toast.error(e instanceof Error ? e.message : 'Não foi possível salvar.'); }
     finally { setSaving(false); }
   };
@@ -42,6 +44,8 @@ export const FunnelViewTabs: React.FC<{ state: FunnelViewsState; stages: ViewSta
     );
   };
   const btn: React.CSSProperties = { width: 26, height: 26, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', borderRadius: 7, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-card)', color: 'var(--adm-text-title)', cursor: 'pointer' };
+  const setFilter = (patch: Partial<ViewFilters>) => setDraft(d => (d ? { ...d, filters: { ...d.filters, ...patch } } : d));
+  const lbl: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.7rem', fontWeight: 700, color: 'var(--adm-text-muted)' };
   const list = draft ? [...draft.stageIds.map(id => stages.find(s => s.id === id)).filter(Boolean) as ViewStageOption[], ...stages.filter(s => !draft.stageIds.includes(s.id))] : [];
   const active = views.find(v => v.id === activeId);
   const isMine = active && active.ownerId === userId;
@@ -101,6 +105,43 @@ export const FunnelViewTabs: React.FC<{ state: FunnelViewsState; stages: ViewSta
                 })}
               </div>
             </div>
+
+
+            {withFilters && <div>
+              <div style={{ fontSize: '0.68rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--adm-text-muted)', marginBottom: 6 }}>Filtros fixos da visualização</div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {([
+                  ['Período dos leads', <Select key="p" value={draft.filters.period || 'all'} onChange={e => setFilter({ period: e.target.value === 'all' ? undefined : e.target.value as ViewFilters['period'] })}>{VIEW_PERIOD_OPTIONS.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}</Select>],
+                ] as [string, React.ReactNode][]).map(([l, n]) => <label key={l} style={lbl}>{l}{n}</label>)}
+                {draft.filters.period === 'custom' && (
+                  <DateRangeField start={draft.filters.customStartDate} end={draft.filters.customEndDate} onChange={(a, b) => setFilter({ customStartDate: a, customEndDate: b })} />
+                )}
+                <label style={lbl}>Ordem fixa
+                  <Select value={draft.filters.sortBy || 'default'} onChange={e => setFilter({ sortBy: e.target.value === 'default' ? undefined : e.target.value })}>
+                    {VIEW_SORT_OPTIONS.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
+                  </Select>
+                </label>
+                {collaborators.length > 0 && (
+                  <label style={lbl}>Responsável (SDR, closer ou participante)
+                    <Select value={draft.filters.collaboratorId || 'all'} onChange={e => setFilter({ collaboratorId: e.target.value === 'all' ? undefined : e.target.value })}>
+                      <option value="all">Todos</option>
+                      {collaborators.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    </Select>
+                  </label>
+                )}
+                <label style={lbl}>Degustação
+                  <Select value={draft.filters.tasting || 'all'} onChange={e => setFilter({ tasting: e.target.value === 'all' ? undefined : e.target.value as ViewFilters['tasting'] })}>
+                    {COMMITMENT_FILTER_OPTIONS.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
+                  </Select>
+                </label>
+                <label style={lbl}>Visita
+                  <Select value={draft.filters.visit || 'all'} onChange={e => setFilter({ visit: e.target.value === 'all' ? undefined : e.target.value as ViewFilters['visit'] })}>
+                    {COMMITMENT_FILTER_OPTIONS.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
+                  </Select>
+                </label>
+                <div style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)' }}>Esses filtros valem sempre que a visualização estiver aberta. Períodos como "últimos 7 dias" e "esta semana" andam sozinhos com o calendário.</div>
+              </div>
+            </div>}
 
             {canShare ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>

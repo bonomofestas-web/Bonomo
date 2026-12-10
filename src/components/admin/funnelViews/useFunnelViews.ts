@@ -31,7 +31,7 @@ export const useFunnelViews = (funnelId: string | undefined | null, userId: stri
     if (userId && funnelId) try { localStorage.setItem(activeKey(userId, funnelId), id); } catch { /* ignore */ }
   }, [userId, funnelId]);
 
-  const save = useCallback(async (v: { id?: string; name: string; stageIds: string[]; visibility: 'private' | 'shared'; isDefault?: boolean }) => {
+  const save = useCallback(async (v: { id?: string; name: string; stageIds: string[]; visibility: 'private' | 'shared'; isDefault?: boolean; filters?: Record<string, unknown> }) => {
     if (!funnelId || !userId || !masterId) throw new Error('Funil ou usuário não identificado.');
     const saved = await funnelViewService.save(masterId, userId, { ...v, funnelId, visibility: canShare ? v.visibility : 'private', isDefault: canShare && v.isDefault, position: v.id ? undefined : views.length });
     setViews(prev => {

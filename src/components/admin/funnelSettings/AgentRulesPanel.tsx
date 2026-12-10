@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Send } from 'lucide-react';
 import { Checkbox, Select, Switch } from '../../ui';
-import type { AgentFunnelRules, AgentHandoffTarget } from '../../../types/admin';
+import type { AgentFunnelRules, AgentHandoffTarget, AgentOffHoursWindow } from '../../../types/admin';
 
 /**
  * Regras do agente de IA no funil (commercial_funnels.agent_rules). Quem aplica é o banco/servidor:
@@ -44,6 +44,11 @@ const TARGETS: Array<{ id: AgentHandoffTarget; label: string; hint: string }> = 
   { id: 'agent_sdr', label: 'SDR do agente', hint: 'a pessoa marcada na bolinha do agente na fila de prioridade' },
   { id: 'person', label: 'Pessoa específica', hint: 'escolha abaixo' },
 ];
+
+const WEEKDAYS: Array<{ d: number; label: string }> = [
+  { d: 1, label: 'Seg' }, { d: 2, label: 'Ter' }, { d: 3, label: 'Qua' }, { d: 4, label: 'Qui' }, { d: 5, label: 'Sex' }, { d: 6, label: 'Sáb' }, { d: 0, label: 'Dom' },
+];
+const HALF_HOURS = Array.from({ length: 48 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`);
 
 const clampMin = (v: string) => Math.max(1, Math.min(1440, Math.round(Number(v) || 1)));
 
@@ -250,6 +255,61 @@ export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, stag
           )}
         </div>
       )}
+
+      <div style={box}>
+        <div style={{ ...row, justifyContent: 'space-between' }}>
+          <span style={title}>Fora do expediente: o agente atende livremente</span>
+          <Switch size="sm" checked={Boolean(rules.off_hours?.enabled)} disabled={disabled}
+            onChange={e => set({ off_hours: e.target.checked ? { enabled: true, windows: rules.off_hours?.windows?.length ? rules.off_hours.windows : [{ days: [1, 2, 3, 4, 5], from: '18:00', to: '08:00' }, { days: [0, 6], from: '00:00', to: '00:00' }] } : undefined })} />
+        </div>
+        {rules.off_hours?.enabled && (
+          <>
+            {rules.off_hours.windows.map((w, i) => {
+              const upd = (patch: Partial<AgentOffHoursWindow>) => set({ off_hours: { enabled: true, windows: rules.off_hours!.windows.map((x, j) => (j === i ? { ...x, ...patch } : x)) } });
+              const allDay = w.from === w.to;
+              return (
+                <div key={i} style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 8, borderRadius: 8, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-card)' }}>
+                  <div style={{ ...row, gap: 4 }}>
+                    {WEEKDAYS.map(wd => {
+                      const on = w.days.includes(wd.d);
+                      return (
+                        <button key={wd.d} type="button" disabled={disabled} onClick={() => upd({ days: on ? w.days.filter(x => x !== wd.d) : [...w.days, wd.d].sort() })}
+                          style={{ padding: '4px 9px', borderRadius: 8, fontSize: '0.7rem', fontWeight: 700, cursor: disabled ? 'default' : 'pointer', border: `1px solid ${on ? 'var(--adm-accent)' : 'var(--adm-border)'}`, background: on ? 'var(--adm-accent-bg)' : 'transparent', color: on ? 'var(--adm-accent)' : 'var(--adm-text-muted)' }}>
+                          {wd.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div style={row}>
+                    <Checkbox size={14} disabled={disabled} checked={allDay} onChange={e => upd(e.target.checked ? { from: '00:00', to: '00:00' } : { from: '18:00', to: '08:00' })}
+                      label={<span style={{ fontSize: '0.74rem', color: 'var(--adm-text-title)' }}>Dia inteiro</span>} />
+                    {!allDay && (
+                      <>
+                        <span style={help}>das</span>
+                        <div style={{ width: 92 }}><Select value={w.from} disabled={disabled} onChange={e => upd({ from: e.target.value })}>{HALF_HOURS.map(h => <option key={h} value={h}>{h}</option>)}</Select></div>
+                        <span style={help}>às</span>
+                        <div style={{ width: 92 }}><Select value={w.to} disabled={disabled} onChange={e => upd({ to: e.target.value })}>{HALF_HOURS.map(h => <option key={h} value={h}>{h}</option>)}</Select></div>
+                        {w.from > w.to && <span style={help}>(termina no dia seguinte)</span>}
+                      </>
+                    )}
+                    <button type="button" disabled={disabled} onClick={() => { const next = rules.off_hours!.windows.filter((_, j) => j !== i); set({ off_hours: next.length ? { enabled: true, windows: next } : undefined }); }}
+                      style={{ marginLeft: 'auto', background: 'none', border: 'none', color: '#EF4444', fontSize: '0.7rem', fontWeight: 700, cursor: disabled ? 'default' : 'pointer' }}>Remover</button>
+                  </div>
+                </div>
+              );
+            })}
+            <button type="button" disabled={disabled} onClick={() => set({ off_hours: { enabled: true, windows: [...rules.off_hours!.windows, { days: [1, 2, 3, 4, 5], from: '18:00', to: '08:00' }] } })}
+              style={{ alignSelf: 'flex-start', background: 'none', border: 'none', color: 'var(--adm-accent)', fontSize: '0.72rem', fontWeight: 700, cursor: disabled ? 'default' : 'pointer', padding: 0 }}>
+              Adicionar horário
+            </button>
+          </>
+        )}
+        <p style={help}>
+          {rules.off_hours?.enabled
+            ? 'Quando o horário começa, o agente assume de uma vez todos os leads do funil com conversa aberta (cliente aguardando resposta ou candidato a follow-up): todos ficam roxos e ele monta a fila pela prioridade das etapas. Conversa encerrada, ganho, perdido e conversa parada há mais de 30 dias ficam de fora. Mensagens novas durante o horário também chegam a ele na hora. O SDR responsável continua o mesmo: o agente entra como participante e o resultado conta para os dois. Quando o horário termina, os leads voltam para a equipe. O dia da semana é o dia em que o horário começa (sex 18:00 às 08:00 vai até sábado de manhã).'
+            : 'Desligado: o agente só assume pelas regras de Standby e Follow-up. Ligue para ele atender fora da jornada da equipe sem tirar o lead do SDR.'}
+        </p>
+      </div>
 
       <div style={box}>
         <span style={title}>Quando o agente precisar de ajuda humana, pode chamar</span>

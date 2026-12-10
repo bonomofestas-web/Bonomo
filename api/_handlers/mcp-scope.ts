@@ -369,7 +369,7 @@ async function markWriting(ctx: AgentCtx, leadId: string) {
 
 /** Regras do agente em cada funil dele (para o whoami): prazo de Standby e para quem pode pedir ajuda. */
 export async function agentRulesOf(ctx: AgentCtx) {
-  const out: Record<string, { standby_minutes: number | null; new_lead_minutes: number | null; handoff_targets: string[]; handoff_default: string | null; takeover_stages: string[] | null; followup_minutes: number | null; followup_mode: string | null; stage_priority: Record<string, number> | null; followup_reply: string | null }> = {};
+  const out: Record<string, { standby_minutes: number | null; new_lead_minutes: number | null; handoff_targets: string[]; handoff_default: string | null; takeover_stages: string[] | null; followup_minutes: number | null; followup_mode: string | null; stage_priority: Record<string, number> | null; followup_reply: string | null; off_hours: unknown | null }> = {};
   for (const f of ctx.funnels) {
     const r = await funnelRules(ctx.masterId, f.id);
     out[f.id] = {
@@ -382,6 +382,7 @@ export async function agentRulesOf(ctx: AgentCtx) {
       followup_mode: r.followup_mode || null,
       followup_reply: r.followup_reply || null,
       stage_priority: r.stage_priority && typeof r.stage_priority === 'object' ? r.stage_priority : null,
+      off_hours: r.off_hours && typeof r.off_hours === 'object' ? r.off_hours : null,
     };
   }
   return out;

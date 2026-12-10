@@ -28,9 +28,9 @@ export const funnelViewService = {
     if (error) return []; // tabela ainda não migrada
     return (data || []).map(map);
   },
-  async save(masterId: string, ownerId: string, v: { id?: string; funnelId: string; name: string; stageIds: string[]; visibility: 'private' | 'shared'; isDefault?: boolean; position?: number }): Promise<FunnelView> {
+  async save(masterId: string, ownerId: string, v: { id?: string; funnelId: string; name: string; stageIds: string[]; visibility: 'private' | 'shared'; isDefault?: boolean; position?: number; filters?: Record<string, unknown> }): Promise<FunnelView> {
     const row: Record<string, unknown> = {
-      master_id: masterId, owner_id: ownerId, funnel_id: v.funnelId, name: v.name.trim().slice(0, 40), stage_ids: v.stageIds,
+      master_id: masterId, owner_id: ownerId, funnel_id: v.funnelId, name: v.name.trim().slice(0, 40), stage_ids: v.stageIds, filters: v.filters || {},
       visibility: v.visibility, is_default: Boolean(v.isDefault && v.visibility === 'shared'), updated_at: new Date().toISOString(),
     };
     if (v.position !== undefined) row.position = v.position;

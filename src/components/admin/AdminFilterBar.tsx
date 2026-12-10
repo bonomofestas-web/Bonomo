@@ -8,7 +8,7 @@ import { useAdminState } from '../../context/AdminStateContext';
 import { collaboratorsOfVenues } from '../../utils/accessPermissions';
 import { VenueLogoImage } from '../common/VenueLogoImage';
 
-export type PeriodFilterType = '7d' | 'today' | 'yesterday' | '30d' | 'this_month' | '6m' | 'all' | 'custom';
+export type PeriodFilterType = '7d' | 'today' | 'yesterday' | '30d' | 'this_month' | 'this_week' | '6m' | 'all' | 'custom';
 
 export interface FilterState {
   period: PeriodFilterType;

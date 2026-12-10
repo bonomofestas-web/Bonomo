@@ -1773,6 +1773,10 @@ export type AgentHandoffTarget = 'lead_sdr' | 'agent_sdr' | 'person';
  * standby_minutes: cliente sem resposta da equipe por N min -> o F5 passa o lead ao agente e troca o SDR pelo SDR do agente.
  * intervener_roles/ids: quem pode interferir no agente (os demais só visualizam). Master, Diretor e Dev sempre podem.
  */
+/** Janela do expediente fora de hora: days 0=domingo..6=sabado (dia em que COMECA); from > to atravessa a meia-noite; from = to = dia inteiro. Fuso America/Sao_Paulo. */
+export interface AgentOffHoursWindow { days: number[]; from: string; to: string }
+export interface AgentOffHours { enabled: boolean; windows: AgentOffHoursWindow[] }
+
 export interface AgentFunnelRules {
   new_lead_minutes?: number;
   standby_minutes?: number;
@@ -1783,6 +1787,7 @@ export interface AgentFunnelRules {
   intervener_ids?: string[];
   takeover_stages?: string[]; // etapas em que o agente age (sem a lista: todas menos ganho/perdido)
   stage_priority?: Record<string, number>; // peso de prioridade de atendimento (0 a 100) por etapa; sem peso = 50
+  off_hours?: AgentOffHours; // horarios em que o agente atende livremente, sem tirar o SDR
   followup_minutes?: number; // tempo que a equipe tem para iniciar o follow-up (cliente sem responder, conversa aberta)
   followup_mode?: 'agent_takes' | 'agent_follows_up'; // sem follow-up da equipe: o agente assume o lead ou só faz o follow-up
   followup_reply?: 'sdr' | 'sdr_then_agent'; // se o cliente responder ao follow-up do agente

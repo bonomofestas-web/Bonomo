@@ -1,6 +1,8 @@
 import { canActOnAnyLead } from '../../utils/accessPermissions';
 import { isRealReferralLead } from '../../utils/leadUtils';
 import { useFunnelViews, applyFunnelView } from './funnelViews/useFunnelViews';
+import { viewFiltersOf, periodMatches, commitmentMatches, COMMITMENT_FILTER_OPTIONS } from './funnelViews/viewFilters';
+import { DateRangeField } from '../ui';
 import { AgentCardBanner, AgentBulkActions, AgentFunnelFilter, agentVisualOf, isAgentLead, BOT_COLOR, type AgentFilterValue } from './aiAgents/AgentStatus';
 import { useAgentSnapshot } from './aiAgents/agentStore';
 import { FunnelViewTabs } from './funnelViews/FunnelViewTabs';
@@ -766,6 +768,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     debutanteId: 'all',
     sortBy: 'waiting_time',
   });
+  const [extraFilters, setExtraFilters] = useState<{ tasting: string; visit: string }>({ tasting: 'all', visit: 'all' });
   const [leadOwnershipFilter, setLeadOwnershipFilter] = useState<'all' | 'open' | 'mine'>('all');
   const [isFilterBarExpanded, setIsFilterBarExpanded] = useState(false);
 
@@ -784,7 +787,9 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     { id: 'today', label: 'Hoje' },
     { id: '7d', label: 'Últimos 7 dias' },
     { id: '30d', label: 'Últimos 30 dias' },
+    { id: 'this_week', label: 'Esta semana' },
     { id: 'this_month', label: 'Este mês' },
+    { id: 'custom', label: 'Período personalizado' },
   ];
 
   // Close Deal modal state
@@ -1325,6 +1330,18 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
   const funnelViews = useFunnelViews(currentFunnel?.id, currentUser?.id, currentUser?.masterId || currentUser?.id,
     Boolean(currentUser && (isUserDirector(currentUser as any) || isUserManager(currentUser as any))));
   const columns = useMemo(() => applyFunnelView(baseColumns, funnelViews.active), [baseColumns, funnelViews.active]);
+  // Filtros fixos da visualização aberta mandam sobre os filtros manuais (so os campos que ela define)
+  const viewF = useMemo(() => viewFiltersOf(funnelViews.active), [funnelViews.active]);
+  const eff = useMemo(() => ({
+    ...filterState,
+    period: (viewF.period || filterState.period) as FilterState['period'],
+    customStartDate: viewF.period ? viewF.customStartDate : filterState.customStartDate,
+    customEndDate: viewF.period ? viewF.customEndDate : filterState.customEndDate,
+    collaboratorId: viewF.collaboratorId || filterState.collaboratorId,
+    sortBy: viewF.sortBy || filterState.sortBy,
+    tasting: viewF.tasting || extraFilters.tasting,
+    visit: viewF.visit || extraFilters.visit,
+  }), [filterState, viewF, extraFilters]);
 
   // Filter and Sort leads strictly isolated for the selected Funnel
   const filteredLeads = useMemo(() => {
@@ -1406,20 +1423,20 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
       }
 
       // 2. Debutante Filter
-      if (filterState.debutanteId && filterState.debutanteId !== 'all' && l.debutanteId !== filterState.debutanteId) return false;
+      if (eff.debutanteId && eff.debutanteId !== 'all' && l.debutanteId !== eff.debutanteId) return false;
 
       // 3. Collaborator / SDR / Closer Filter
-      if (filterState.collaboratorId !== 'all') {
-        const targetCollab = collaborators.find(c => c.id === filterState.collaboratorId);
+      if (eff.collaboratorId !== 'all') {
+        const targetCollab = collaborators.find(c => c.id === eff.collaboratorId);
         const targetCollabName = (targetCollab?.name || '').trim().toLowerCase();
         const matchesCollabName = (stored?: string) => {
           if (!stored || !targetCollabName) return false;
           const s = stored.trim().toLowerCase();
           return s === targetCollabName || targetCollabName.includes(s) || s.includes(targetCollabName) || (s.length >= 3 && targetCollabName.split(' ')[0] === s.split(' ')[0]);
         };
-        const matchesCollab = l.sdrId === filterState.collaboratorId ||
-          l.closerId === filterState.collaboratorId ||
-          (l.participants || []).some(p => p.collaboratorId === filterState.collaboratorId) ||
+        const matchesCollab = l.sdrId === eff.collaboratorId ||
+          l.closerId === eff.collaboratorId ||
+          (l.participants || []).some(p => p.collaboratorId === eff.collaboratorId) ||
           matchesCollabName(l.sdrName) ||
           matchesCollabName(l.closerName) ||
           matchesCollabName(l.assignedTo);
@@ -1439,37 +1456,25 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
         if (!matchesName && !matchesPhone && !matchesDeb && !matchesCode) return false;
       }
 
-      // 5. Period Filter
-      if (filterState.period !== 'all') {
-        const leadDate = new Date(l.createdAt || Date.now());
-        const today = new Date();
-        const diffDays = Math.ceil((today.getTime() - leadDate.getTime()) / (1000 * 60 * 60 * 24));
-        const todayStr = today.toISOString().split('T')[0];
+      // 5. Period Filter (janela movel: semana/mes viram sozinhos)
+      if (!periodMatches(eff.period, l.createdAt, eff.customStartDate, eff.customEndDate)) return false;
 
-        if (filterState.period === 'today' && (l.createdAt || '').split('T')[0] !== todayStr) return false;
-        if (filterState.period === '7d' && (diffDays < 0 || diffDays > 7)) return false;
-        if (filterState.period === '30d' && (diffDays < 0 || diffDays > 30)) return false;
-        if (filterState.period === 'this_month') {
-          if (leadDate.getMonth() !== today.getMonth() || leadDate.getFullYear() !== today.getFullYear()) return false;
-        }
-        if (filterState.period === 'custom' && filterState.customStartDate && filterState.customEndDate) {
-          const leadDateStr = (l.createdAt || '').split('T')[0];
-          if (leadDateStr < filterState.customStartDate || leadDateStr > filterState.customEndDate) return false;
-        }
-      }
+      // 6. Degustacao / Visita
+      if (!commitmentMatches(eff.tasting, l.tastingCommitment)) return false;
+      if (!commitmentMatches(eff.visit, l.visitCommitment)) return false;
 
       return true;
     });
 
-    return sortLeadsByCriteria(matching, filterState.sortBy || 'waiting_time', collabIdSet);
-  }, [leads, currentFunnel, activeVenueId, filterState, search, leadOwnershipFilter, currentUser, effectiveUser, isManagerOrMaster, bypassesRestrictions, columns, collabIdSet, showRemovedLeads, agentFilter, agentStates]);
+    return sortLeadsByCriteria(matching, eff.sortBy || 'waiting_time', collabIdSet);
+  }, [leads, currentFunnel, activeVenueId, eff, search, leadOwnershipFilter, currentUser, effectiveUser, isManagerOrMaster, bypassesRestrictions, columns, collabIdSet, showRemovedLeads, agentFilter, agentStates]);
 
   // Filtros do Kanban (periodo, responsavel, unidade, debutante, agente) tambem valem na caixa de entrada do funil
   const inboxRestrictIds = useMemo(() => {
-    const active = filterState.period !== 'all' || filterState.collaboratorId !== 'all' || filterState.venueId !== 'all'
-      || Boolean(filterState.debutanteId && filterState.debutanteId !== 'all') || agentFilter !== 'all';
+    const active = eff.period !== 'all' || eff.tasting !== 'all' || eff.visit !== 'all' || eff.collaboratorId !== 'all' || eff.venueId !== 'all'
+      || Boolean(eff.debutanteId && eff.debutanteId !== 'all') || agentFilter !== 'all';
     return active ? new Set((filteredLeads || []).map(l => l.id)) : null;
-  }, [filterState, agentFilter, filteredLeads]);
+  }, [eff, agentFilter, filteredLeads]);
 
   // Mensagens pendentes/não lidas estritamente escopadas para os leads visíveis no funil/filtros ativos
   const totalUnreadMessages = useMemo(() => {
@@ -2824,7 +2829,7 @@ return (
           >
             <Filter size={13} />
             <span>Filtros</span>
-            {(filterState.period !== 'all' || filterState.venueId !== 'all' || filterState.collaboratorId !== 'all') && (
+            {(filterState.period !== 'all' || filterState.venueId !== 'all' || filterState.collaboratorId !== 'all' || extraFilters.tasting !== 'all' || extraFilters.visit !== 'all') && (
               <span style={{
                 width: '6px',
                 height: '6px',
@@ -2855,10 +2860,10 @@ return (
             }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid var(--adm-border)', paddingBottom: '6px' }}>
                 <span style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--adm-text-title)', textTransform: 'uppercase' }}>Filtros</span>
-                {(filterState.period !== 'all' || filterState.venueId !== 'all' || filterState.collaboratorId !== 'all') && (
+                {(filterState.period !== 'all' || filterState.venueId !== 'all' || filterState.collaboratorId !== 'all' || extraFilters.tasting !== 'all' || extraFilters.visit !== 'all') && (
                   <button
                     type="button"
-                    onClick={() => setFilterState({ period: 'all', venueId: 'all', collaboratorId: 'all', debutanteId: 'all', sortBy: filterState.sortBy })}
+                    onClick={() => { setFilterState({ period: 'all', venueId: 'all', collaboratorId: 'all', debutanteId: 'all', sortBy: filterState.sortBy }); setExtraFilters({ tasting: 'all', visit: 'all' }); }}
                     style={{ background: 'transparent', border: 'none', color: '#EF4444', fontSize: '0.68rem', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '3px' }}
                   >
                     <X size={11} />
@@ -2875,6 +2880,15 @@ return (
                     options={periodOptions}
                     onChange={(val) => setFilterState(prev => ({ ...prev, period: val as any }))}
                   />
+                  {filterState.period === 'custom' && (
+                    <div style={{ marginTop: '6px' }}>
+                      <DateRangeField
+                        start={filterState.customStartDate}
+                        end={filterState.customEndDate}
+                        onChange={(a, b) => setFilterState(prev => ({ ...prev, customStartDate: a, customEndDate: b }))}
+                      />
+                    </div>
+                  )}
                 </div>
 
                 {venues.length > 1 && (
@@ -2907,6 +2921,20 @@ return (
                   />
                 </div>
 
+                <div>
+                  <div style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)', fontWeight: 700, marginBottom: '3px' }}>Degustação:</div>
+                  <AdminFilterDropdown value={extraFilters.tasting} options={COMMITMENT_FILTER_OPTIONS} onChange={(val) => setExtraFilters(prev => ({ ...prev, tasting: val }))} />
+                </div>
+
+                <div>
+                  <div style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)', fontWeight: 700, marginBottom: '3px' }}>Visita:</div>
+                  <AdminFilterDropdown value={extraFilters.visit} options={COMMITMENT_FILTER_OPTIONS} onChange={(val) => setExtraFilters(prev => ({ ...prev, visit: val }))} />
+                </div>
+
+                {funnelViews.active && Object.keys(funnelViews.active.filters || {}).length > 0 && (
+                  <div style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)' }}>A visualização "{funnelViews.active.name}" tem filtros fixos que valem sobre estes.</div>
+                )}
+
               </div>
             </div>
           )}
@@ -2915,7 +2943,7 @@ return (
         {/* Ordenação */}
         <div style={{ position: 'relative', flexShrink: 0 }}>
           <AdminFilterDropdown
-            value={filterState.sortBy || 'waiting_time'}
+            value={eff.sortBy || 'waiting_time'}
             options={sortOptions}
             onChange={(val) => setFilterState(prev => ({ ...prev, sortBy: val as any }))}
             maxWidth="215px"
@@ -2983,7 +3011,7 @@ return (
     </div>
 
     {currentFunnel && viewMode === 'kanban' && (
-      <FunnelViewTabs state={funnelViews} stages={baseColumns.map(c => ({ id: c.id, title: c.title, color: c.headerColor }))} right={funnelSummary} />
+      <FunnelViewTabs state={funnelViews} stages={baseColumns.map(c => ({ id: c.id, title: c.title, color: c.headerColor }))} right={funnelSummary} withFilters collaborators={collaboratorsOfVenues(collaborators.filter(c => c.active), funnelVenueIds(currentFunnel)).map(c => ({ id: c.id, name: c.name }))} />
     )}
 
     {viewMode === 'workspace' ? (
@@ -2995,7 +3023,7 @@ return (
         searchQuery={search}
         leadOwnershipFilter={leadOwnershipFilter}
         restrictToLeadIds={inboxRestrictIds}
-        sortBy={filterState.sortBy}
+        sortBy={eff.sortBy}
         onClose={() => {
           setViewMode('kanban');
           setActiveLeadIdForWorkspace(null);
