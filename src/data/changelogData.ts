@@ -29,6 +29,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-10-v3-39-1',
+    version: 'v3.39.1',
+    date: '10 de Dezembro de 2026',
+    title: 'Agenda completa',
+    type: 'fix',
+    badge: 'Correções',
+    summary: 'A agenda carrega todos os agendamentos, mesmo acima de mil.',
+    features: [
+      { name: 'Agenda sem corte', description: 'Com muito histórico, os agendamentos mais novos continuam aparecendo.', status: 'fixed', kind: 'fixed', area: 'Agenda' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-10-v3-39-0',
     version: 'v3.39.0',
     date: '10 de Dezembro de 2026',

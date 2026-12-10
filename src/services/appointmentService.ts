@@ -8,17 +8,25 @@ export const appointmentService = {
   async getAll(): Promise<(Appointment & { debutanteId?: string; leadId?: string; venueId?: string })[]> {
     if (!isSupabaseConfigured) return [];
     try {
-      const { data, error } = await supabase
-        .from('appointments')
-        .select('*')
-        .order('date', { ascending: true });
+      // O Supabase corta em 1000 linhas por leitura: busca em páginas para a agenda não perder os mais novos
+      const data: any[] = [];
+      for (let from = 0; from < 20000; from += 1000) {
+        const { data: page, error } = await supabase
+          .from('appointments')
+          .select('*')
+          .order('date', { ascending: true })
+          .order('id')
+          .range(from, from + 999);
 
-      if (error) {
-        console.error('Erro ao buscar compromissos:', error);
-        return [];
+        if (error) {
+          console.error('Erro ao buscar compromissos:', error);
+          return [];
+        }
+        data.push(...(page || []));
+        if (!page || page.length < 1000) break;
       }
 
-      return (data || []).map(a => ({
+      return data.map(a => ({
         id: a.id,
         debutanteId: a.debutante_id || undefined,
         leadId: a.lead_id || undefined,
