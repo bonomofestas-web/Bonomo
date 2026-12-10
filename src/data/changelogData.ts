@@ -29,6 +29,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-10-v3-36-1',
+    version: 'v3.36.1',
+    date: '10 de Dezembro de 2026',
+    title: 'SDR trabalha o lead em standby e Meus leads mais fiel',
+    type: 'fix',
+    badge: 'Correções',
+    summary: 'Com o agente em standby ou aguardando a equipe, o SDR atende normalmente, e Meus leads mostra só os leads dos responsáveis atuais.',
+    features: [
+      { name: 'Lead em standby', description: 'Em standby ou aguardando a equipe, a restrição do agente não vale: o SDR atende e a ação dele conta como atendimento.', status: 'improved', kind: 'fix', area: 'WhatsApp' },
+      { name: 'Meus leads', description: 'Vale o SDR e o Especialista atuais do lead. Quem era SDR antes ou só mexeu no lead não o vê mais como seu.', status: 'improved', kind: 'fix', area: 'Funil' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-10-v3-36-0',
     version: 'v3.36.0',
     date: '10 de Dezembro de 2026',

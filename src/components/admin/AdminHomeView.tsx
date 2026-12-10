@@ -1,3 +1,4 @@
+import { isCollaboratorAssignedToLead } from '../../utils/funnelResponsibility';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   CheckSquare, Calendar, Clock, Plus, Check, 
@@ -428,11 +429,6 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
     const uid = effectiveUser?.id;
     const uname = (effectiveUser?.name || '').trim().toLowerCase();
     if (!uid && !uname) return [];
-    const sameName = (stored?: string) => {
-      if (!stored || !uname) return false;
-      const v = stored.trim().toLowerCase();
-      return v === uname || (v.length >= 3 && uname.split(' ')[0] === v.split(' ')[0] && (uname.includes(v) || v.includes(uname)));
-    };
     const lossStages = new Set<string>();
     funnels.forEach(f => (f.stages || []).forEach(st => { if (st.isLoss) lossStages.add(st.id); }));
     return leads
@@ -440,9 +436,7 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
         if (l.isRemovedFromFunnel || l.stage === 'lost' || lossStages.has(String(l.stage))) return false;
         if (activeVenueId && l.venueId !== activeVenueId) return false;
         if (userAllowedVenueIds !== null && l.venueId && !userAllowedVenueIds.includes(l.venueId)) return false;
-        return Boolean(uid && (l.sdrId === uid || l.closerId === uid))
-          || sameName(l.sdrName) || sameName(l.closerName) || sameName(l.assignedTo)
-          || Boolean(uid && (l.participants || []).some(p => p.collaboratorId === uid));
+        return isCollaboratorAssignedToLead(l, effectiveUser);
       })
       .sort((a, b) => {
         const ua = (a.unreadCount || 0) > 0 ? 1 : 0;

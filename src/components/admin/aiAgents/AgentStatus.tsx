@@ -61,11 +61,13 @@ const dueIn = (s?: AgentLeadState | null) => {
   return Math.max(0, Math.ceil((new Date(s.takeover_due_at).getTime() - Date.now()) / 60000));
 };
 
-/** A pessoa logada pode interferir no agente deste funil (regra do funil). Sem permissão: só visualiza. */
+/** A regra do funil só vale com o lead nas mãos do agente; em standby ou aguardando a equipe, todos trabalham. */
 export function useCanInterveneAgent(funnelId?: string, leadId?: string): boolean {
   const { currentUser, funnels, leads } = useAdminState() as any;
   const funnel = (funnels || []).find((f: any) => f.id === funnelId);
   const lead = leadId ? (leads || []).find((l: any) => l.id === leadId) : null;
+  const { states } = useAgentSnapshot();
+  if (leadId && states.get(leadId)?.owner === 'human') return true;
   return canInterveneAgent(currentUser, funnel?.agentRules, lead);
 }
 /** Ativar, reativar, trocar e desativar o agente: só a gestão do comercial (assumir segue a regra de cima). */

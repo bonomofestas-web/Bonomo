@@ -2751,33 +2751,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
           }
         }
       } else if (effectiveOwnership === 'my') {
-        const targetUserId = effectiveUser?.id || currentUser?.id;
-        const targetUserName = (effectiveUser?.name || currentUser?.name || '').trim().toLowerCase();
-        const collabMatchesTarget = (storedId?: string, storedName?: string) => {
-          if (targetUserId && storedId === targetUserId) return true;
-          if (targetUserName && storedName) {
-            const s = storedName.trim().toLowerCase();
-            if (s === targetUserName || targetUserName.includes(s) || s.includes(targetUserName) || (s.length >= 3 && targetUserName.split(' ')[0] === s.split(' ')[0])) {
-              return true;
-            }
-          }
-          return false;
-        };
-
-        if (isPostSaleFunnel) {
-          const isMyClient =
-            collabMatchesTarget(lead.sdrId, lead.sdrName) ||
-            collabMatchesTarget(lead.closerId, lead.closerName) ||
-            collabMatchesTarget(undefined, lead.assignedTo);
-          if (!isMyClient && lead.id !== selectedLeadId && lead.id !== initialLeadId) return false;
-        } else {
-          // Estritamente leads atribuídos ao usuário logado (NUNCA trazer leads de terceiros)
-          const isMyLead =
-            collabMatchesTarget(lead.sdrId, lead.sdrName) ||
-            collabMatchesTarget(lead.closerId, lead.closerName) ||
-            collabMatchesTarget(undefined, lead.assignedTo);
-          if (!isMyLead && lead.id !== selectedLeadId && lead.id !== initialLeadId) return false;
-        }
+        // só os leads do usuário logado (mesma regra de "Meus" em todo o sistema)
+        if (!isCollaboratorAssignedToLead(lead, effectiveUser || currentUser) && lead.id !== selectedLeadId && lead.id !== initialLeadId) return false;
       } else if (!canSeeAllConversations) {
         // "Todos" para usuario comum: apenas leads proprios ou ainda sem responsavel
         const targetUserId = effectiveUser?.id || currentUser?.id;
@@ -4258,7 +4233,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   const isAgentLockedForMe = useMemo(() => {
     if (!selectedLead) return false;
     const st = agentLeadStates.get(selectedLead.id);
-    if (!st || (st.owner === 'human' && st.state === 'human')) return false;
+    // em standby ou aguardando a equipe o agente não está conduzindo: o SDR trabalha normalmente
+    if (!st || st.owner !== 'bot') return false;
     const f = selectedLead.funnelId ? funnels.find(x => x.id === selectedLead.funnelId) : null;
     return !canInterveneAgent((viewingAsCollaborator || effectiveUser || currentUser) as any, f?.agentRules, selectedLead);
   }, [selectedLead, agentLeadStates, funnels, effectiveUser, currentUser, viewingAsCollaborator]);

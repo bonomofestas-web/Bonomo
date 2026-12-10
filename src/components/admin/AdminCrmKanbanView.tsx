@@ -1401,18 +1401,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
 
       // Ownership Filter: Meus Leads vs Em Aberto vs Todos
       if (leadOwnershipFilter === 'mine') {
-        const targetUserId = effectiveUser?.id || currentUser?.id;
-        const targetUserName = (effectiveUser?.name || currentUser?.name || '').trim().toLowerCase();
-        const matchesTargetName = (stored?: string) => {
-          if (!stored || !targetUserName) return false;
-          const s = stored.trim().toLowerCase();
-          return s === targetUserName || targetUserName.includes(s) || s.includes(targetUserName) || (s.length >= 3 && targetUserName.split(' ')[0] === s.split(' ')[0]);
-        };
-        const isMine =
-          Boolean(targetUserId && (l.sdrId === targetUserId || l.closerId === targetUserId)) ||
-          Boolean(targetUserName && (matchesTargetName(l.sdrName) || matchesTargetName(l.closerName) || matchesTargetName(l.assignedTo))) ||
-          Boolean(targetUserId && (l.participants || []).some(p => p.collaboratorId === targetUserId));
-        if (!isMine) return false;
+        if (!isCollaboratorAssignedToLead(l, effectiveUser || currentUser)) return false;
       } else if (leadOwnershipFilter === 'open') {
         const s = (l.stage || '').toLowerCase();
         if (s === 'contract_signed' || s === 'deal_closed' || s === 'contrato_fechado' || s === 'lost' || s === 'cancelado') return false;

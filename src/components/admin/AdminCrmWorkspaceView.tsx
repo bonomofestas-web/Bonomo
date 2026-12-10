@@ -1,3 +1,4 @@
+import { isCollaboratorAssignedToLead } from '../../utils/funnelResponsibility';
 import { useAgentSnapshot } from './aiAgents/agentStore';
 import { DateField } from '../ui';
 import React, { useState, useEffect, useMemo } from 'react';
@@ -98,9 +99,7 @@ export const AdminCrmWorkspaceView: React.FC<AdminCrmWorkspaceViewProps> = ({
 
       if (filterTab === 'mine') {
         // Aba "Minhas": leads atribuídos ao usuário logado
-        const isMine = (currentUser?.id && (l.sdrId === currentUser.id || l.closerId === currentUser.id)) ||
-          (currentUser?.name && l.assignedTo?.toLowerCase() === currentUser.name.toLowerCase());
-        if (!isMine) return false;
+        if (!isCollaboratorAssignedToLead(l, currentUser)) return false;
       }
 
       if (searchQuery.trim()) {
