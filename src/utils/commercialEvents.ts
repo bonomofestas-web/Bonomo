@@ -27,6 +27,8 @@ export function commitmentType(category?: string | null, type?: string | null): 
 
 const finish = (r: EventRow): CommercialEvent => ({
   ...r,
+  // ninguém marca depois da visita: registro lançado depois (importação) vale pela data da visita
+  createdAt: r.date && (!r.createdAt || r.createdAt.slice(0, 10) > r.date.slice(0, 10)) ? r.date : r.createdAt,
   booked: !/cancel|resched|not_scheduled/i.test(r.status),
   done: r.status === 'completed',
   finished: r.status === 'completed' || r.status === 'no_show' || r.status === 'cancelled',

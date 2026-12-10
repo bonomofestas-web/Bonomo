@@ -1,4 +1,5 @@
 import { rankSdrs } from '../utils/sdrScore';
+import { buildSales, type Sale } from '../utils/sales';
 import { buildCommercialEvents, commitmentType, type EventRow } from '../utils/commercialEvents';
 import { useEffect, useMemo, useRef, useState, useDeferredValue } from 'react';
 import { responseTimeService, summarizeResponsePairs, type ResponsePair } from '../services/responseTimeService';
@@ -347,7 +348,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
   }, []);
 
   // Contratos fechados (data de fechamento) e entradas pagas: alimentam faturamento sem lead e a metrica de entrada
-  const [contractFacts, setContractFacts] = useState<Array<{ id: string; venueId: string; total: number; entry: number; closedAt: string; originLeadId: string | null }>>([]);
+  const [contractFacts, setContractFacts] = useState<Awaited<ReturnType<typeof metricsService.getClosedContractFacts>>>([]);
   const [entryCashFacts, setEntryCashFacts] = useState<Array<{ date: string; net: number; venueId: string }>>([]);
   const venueIdsKey = venueIds.join(',');
   useEffect(() => {
@@ -491,8 +492,6 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
 
     // Etapas ganhas configuradas nos funis comerciais do escopo
     const commercialFunnels: CommercialFunnel[] = funnels.filter(f => !f.isPostSale && (venueIds.includes(f.venueId) || (f.sharedVenueIds || []).some(id => venueIds.includes(id))));
-    const closedDate = (l: Lead): string | undefined =>
-      l.contractDate || clientByLead.get(l.id)?.contractDate || l.updatedAt || l.createdAt;
     const wonStageIds = new Set<string>();
     commercialFunnels.forEach(f => (f.stages || []).forEach(s => { if (s.isWon) wonStageIds.add(s.id); }));
 
@@ -505,9 +504,14 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
 
     const closedLeads = scopedLeads.filter(isClosed);
 
-    // Contratos que NAO vieram de um lead fechado (ex.: importados) tambem contam, pela data de fechamento
-    const closedLeadIdSet = new Set(closedLeads.map(l => l.id));
-    const extraContracts = contractFacts.filter(c => !c.originLeadId || !closedLeadIdSet.has(c.originLeadId));
+    // Vendas (contratos aprovados + leads ganhos sem contrato). Sem data de fechamento não entra em período nenhum.
+    const { sales, undated } = buildSales(contractFacts, closedLeads.map(l => ({
+      id: l.id, venueId: l.venueId, contactId: l.contactId, phone: l.phone, value: valueOf(l), closerId: l.closerId, sdrId: l.sdrId,
+      date: l.contractDate || clientByLead.get(l.id)?.contractDate,
+    })));
+    const leadById = new Map(scopedLeads.map(l => [l.id, l]));
+    const salesIn = (range: DateRange, list: Sale[] = sales) => list.filter(s => inRange(s.day, range));
+    const sumSales = (list: Sale[]) => list.reduce((a, s) => a + s.total, 0);
     const contractDay = (c: { closedAt: string }) => `${c.closedAt}T12:00:00`;
 
     const lossStageIds = new Set<string>();
@@ -525,8 +529,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
     /* KPIs por janela */
     const kpisFor = (range: DateRange): WindowKpis => {
       const created = scopedLeads.filter(l => inRange(l.createdAt, range));
-      const closed = closedLeads.filter(l => inRange(closedDate(l), range));
-      const extraClosed = extraContracts.filter(c => inRange(contractDay(c), range));
+      const sold = salesIn(range);
       const cohortClosed = created.filter(isClosed).length;
       const doneIn = events.filter(e => e.done && inRange(e.date, range));
       const visits = doneIn.filter(e => e.type === 'visit').length;
@@ -534,8 +537,8 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       const booked = events.filter(e => e.booked && inRange(e.createdAt, range)).length;
       return {
         leadsCreated: created.length,
-        closings: closed.length + extraClosed.length,
-        revenue: closed.reduce((s, l) => s + valueOf(l), 0) + extraClosed.reduce((a, c) => a + c.total, 0),
+        closings: sold.length,
+        revenue: sumSales(sold),
         visits,
         tastings,
         appointments: visits + tastings,
@@ -681,19 +684,11 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       const pi = bucketIndex(e.date, compared, granularity);
       if (pi >= 0 && pi < n) evo[pi][kind === 'visits' ? 'visitsPrev' : 'tastingsPrev'] += 1;
     });
-    closedLeads.forEach(l => {
-      const d = closedDate(l);
-      const ci = bucketIndex(d, current, granularity);
-      if (ci >= 0 && ci < n) { evo[ci].closings += 1; evo[ci].revenue += valueOf(l); }
-      const pi = bucketIndex(d, compared, granularity);
-      if (pi >= 0 && pi < n) { evo[pi].closingsPrev += 1; evo[pi].revenuePrev += valueOf(l); }
-    });
-    extraContracts.forEach(c => {
-      const d = contractDay(c);
-      const ci = bucketIndex(d, current, granularity);
-      if (ci >= 0 && ci < n) { evo[ci].closings += 1; evo[ci].revenue += c.total; }
-      const pi = bucketIndex(d, compared, granularity);
-      if (pi >= 0 && pi < n) { evo[pi].closingsPrev += 1; evo[pi].revenuePrev += c.total; }
+    sales.forEach(x => {
+      const ci = bucketIndex(x.day, current, granularity);
+      if (ci >= 0 && ci < n) { evo[ci].closings += 1; evo[ci].revenue += x.total; }
+      const pi = bucketIndex(x.day, compared, granularity);
+      if (pi >= 0 && pi < n) { evo[pi].closingsPrev += 1; evo[pi].revenuePrev += x.total; }
     });
     // Nao exibe buckets futuros do periodo atual (ex.: dias que ainda nao aconteceram)
     const now = Date.now();
@@ -741,11 +736,11 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
 
     /* Origens que geraram contratos fechados */
     const sourceMap = new Map<string, SourceRank>();
-    closedLeads.filter(l => inRange(closedDate(l), current)).forEach(l => {
-      const key = String(l.source || 'nao_informada');
+    salesIn(current).forEach(x => {
+      const key = String(leadById.get(x.leadId)?.source || 'nao_informada');
       const row = sourceMap.get(key) || { source: key, closings: 0, revenue: 0 };
       row.closings += 1;
-      row.revenue += valueOf(l);
+      row.revenue += x.total;
       sourceMap.set(key, row);
     });
     const sources = [...sourceMap.values()].sort((a, b) => b.closings - a.closings || b.revenue - a.revenue);
@@ -755,17 +750,17 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
 
     const deepFor = (range: DateRange) => {
       const created = scopedLeads.filter(l => inRange(l.createdAt, range));
-      const closed = closedLeads.filter(l => inRange(closedDate(l), range));
-      const revenue = closed.reduce((s, l) => s + valueOf(l), 0);
-      const cycles = closed
-        .map(l => (new Date(closedDate(l) as string).getTime() - new Date(l.createdAt).getTime()) / DAY_MS)
+      const sold = salesIn(range);
+      const revenue = sumSales(sold);
+      const cycles = sold
+        .map(x => { const l = leadById.get(x.leadId); return l ? (parseTs(x.day) - new Date(l.createdAt).getTime()) / DAY_MS : NaN; })
         .filter(v => Number.isFinite(v) && v >= 0);
       const finished = events.filter(e => e.finished && inRange(e.date, range));
       const total = finished.length;
       const done = finished.filter(e => e.done).length;
       return {
         leads: created.length,
-        avgTicket: closed.length > 0 ? revenue / closed.length : 0,
+        avgTicket: sold.length > 0 ? revenue / sold.length : 0,
         cycle: mean(cycles),
         show: total > 0 ? (done / total) * 100 : null,
         showSample: total,
@@ -880,20 +875,17 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       ? venueIds.map(id => {
           const vLeads = scopedLeads.filter(l => l.venueId === id);
           const created = vLeads.filter(l => inRange(l.createdAt, current));
-          const closedCur = vLeads.filter(l => isClosed(l) && inRange(closedDate(l), current));
-          const closedPrev = vLeads.filter(l => isClosed(l) && inRange(closedDate(l), compared));
-          const vExtra = extraContracts.filter(c => c.venueId === id);
-          const extraCur = vExtra.filter(c => inRange(contractDay(c), current));
-          const extraPrev = vExtra.filter(c => inRange(contractDay(c), compared));
-          const revenue = closedCur.reduce((s, l) => s + valueOf(l), 0) + extraCur.reduce((a, c) => a + c.total, 0);
-          const closingsTotal = closedCur.length + extraCur.length;
+          const vSales = sales.filter(x => x.venueId === id);
+          const soldCur = salesIn(current, vSales);
+          const revenue = sumSales(soldCur);
+          const closingsTotal = soldCur.length;
           return {
             id,
             name: venues.find(v => v.id === id)?.name || 'Unidade',
             leads: created.length,
             closings: closingsTotal,
             revenue,
-            revenuePrev: closedPrev.reduce((s, l) => s + valueOf(l), 0) + extraPrev.reduce((a, c) => a + c.total, 0),
+            revenuePrev: sumSales(salesIn(compared, vSales)),
             conversion: created.length > 0 ? (created.filter(isClosed).length / created.length) * 100 : 0,
             avgTicket: closingsTotal > 0 ? revenue / closingsTotal : 0,
           };
@@ -911,19 +903,18 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       }
       return row;
     };
-    closedLeads.forEach(l => {
-      if (!l.closerId) return;
-      const d = closedDate(l);
-      const inCur = inRange(d, current);
-      const inPrev = inRange(d, compared);
+    sales.forEach(x => {
+      if (!x.closerId) return;
+      const inCur = inRange(x.day, current);
+      const inPrev = inRange(x.day, compared);
       if (!inCur && !inPrev) return;
-      const row = ensureCloser(l.closerId, nameOf(l.closerId, l.closerName));
+      const row = ensureCloser(x.closerId, nameOf(x.closerId, leadById.get(x.leadId)?.closerName));
       if (inCur) {
         row.closings += 1;
-        row.revenue += valueOf(l);
-        if (l.sdrId && l.sdrId !== l.closerId) row.partners.set(l.sdrId, (row.partners.get(l.sdrId) || 0) + 1);
+        row.revenue += x.total;
+        if (x.sdrId && x.sdrId !== x.closerId) row.partners.set(x.sdrId, (row.partners.get(x.sdrId) || 0) + 1);
       }
-      if (inPrev) { row.closingsPrev += 1; row.revenuePrev += valueOf(l); }
+      if (inPrev) { row.closingsPrev += 1; row.revenuePrev += x.total; }
     });
     const closers: CloserRank[] = [...closerMap.values()]
       .map(({ partners, ...row }) => {
@@ -950,8 +941,8 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       }
       return row;
     };
-    scopedLeads.forEach(l => {
-      if (l.sdrId && isClosed(l) && inRange(closedDate(l), current)) ensureSdr(l.sdrId, nameOf(l.sdrId, l.sdrName)).closingParticipations += 1;
+    salesIn(current).forEach(x => {
+      if (x.sdrId && collaborators.some(c => c.id === x.sdrId)) ensureSdr(x.sdrId, nameOf(x.sdrId)).closingParticipations += 1;
     });
     // Marcados e realizados: creditados ao SDR gravado no agendamento
     events.forEach(e => {
@@ -996,13 +987,13 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
     const collabRows: CollaboratorRow[] = scopedCollabs.map(c => {
       const flags = roleFlags(c);
       const isCloser = flags.closer && (!flags.sdr || (leadsByCloser.get(c.id)?.length || 0) >= (leadsBySdr.get(c.id)?.length || 0));
-      const mine = (isCloser ? leadsByCloser : leadsBySdr).get(c.id) || [];
-      const closedMine = mine.filter(l => isClosed(l) && inRange(closedDate(l), current));
+      const mySales = sales.filter(x => x.closerId === c.id);
+      const closedMine = salesIn(current, mySales);
       const deliveries = isCloser
         ? closedMine.length
         : (sdrMap.get(c.id)?.appointments ?? 0);
       const deliveriesPrev = isCloser
-        ? mine.filter(l => isClosed(l) && inRange(closedDate(l), compared)).length
+        ? salesIn(compared, mySales).length
         : (sdrMap.get(c.id)?.appointmentsPrev ?? 0);
       const g = c.goals;
       let goalPct: number | null = null;
@@ -1027,7 +1018,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       const hasPlan = plan.revenue > 0 || plan.closings > 0 || plan.appointments > 0;
       const planResponse = plan.response.length ? Math.round(plan.response.reduce((a, b) => a + b, 0) / plan.response.length) : null;
       if (hasPlan) {
-        const revenueMine = closedMine.reduce((s, l) => s + valueOf(l), 0);
+        const revenueMine = sumSales(closedMine);
         if (plan.revenue > 0) {
           goalPct = Math.round((revenueMine / plan.revenue) * 100);
           goalDetail = `${money(revenueMine)} de ${money(plan.revenue)}`;
@@ -1039,7 +1030,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
           goalDetail = `${deliveries} de ${Math.round(plan.appointments * 10) / 10} agendamentos`;
         }
       } else if (g) {
-        const revenueMine = closedMine.reduce((s, l) => s + valueOf(l), 0);
+        const revenueMine = sumSales(closedMine);
         // Metas individuais mensais dividem pelos dias reais de cada mes; semanais por 7 dias.
         const scale = Math.max(g.cycle === 'weekly' ? rangeDays(current) / 7 : monthsEquivalent(current), 0.0001);
         if (g.revenueTarget) {
@@ -1075,9 +1066,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       };
     });
 
-    const closedWithoutDate = closedLeads.filter(
-      l => inRange(closedDate(l), current) && !l.contractDate && !clientByLead.get(l.id)?.contractDate,
-    ).length;
+    const closedWithoutDate = undated.length;
 
     return {
       loading: loadingGoals,

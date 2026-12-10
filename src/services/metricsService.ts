@@ -29,11 +29,11 @@ export const metricsService = {
    * Contratos aprovados do Master com a data de FECHAMENTO (closed_at; cai em approved_at e created_at se faltar).
    * O dashboard comercial usa isto para contar fechamentos que nao tem lead (ex.: contratos importados).
    */
-  async getClosedContractFacts(masterId: string, venueIds: string[]): Promise<Array<{ id: string; venueId: string; total: number; entry: number; closedAt: string; originLeadId: string | null }>> {
+  async getClosedContractFacts(masterId: string, venueIds: string[]): Promise<Array<{ id: string; venueId: string; total: number; entry: number; closedAt: string; originLeadId: string | null; contactId: string | null; phone: string | null; closerId: string | null; sdrId: string | null }>> {
     if (!isSupabaseConfigured || !masterId || venueIds.length === 0) return [];
     const { data, error } = await supabase
       .from('contracts')
-      .select('id, venue_id, total_amount, entry_amount, signal_amount, closed_at, approved_at, created_at, origin_lead_id, import_key:commercial_fields_snapshot->>importKey')
+      .select('id, venue_id, total_amount, entry_amount, signal_amount, closed_at, approved_at, created_at, origin_lead_id, lead_id, contact_id, closer_id, sdr_id, phone:client_snapshot->>phone, import_key:commercial_fields_snapshot->>importKey')
       .eq('master_id', masterId)
       .in('approval_status', ['approved', 'completed'])
       .in('venue_id', venueIds)
@@ -42,7 +42,8 @@ export const metricsService = {
     // Contrato importado sem data de fechamento nao entra (a data de criacao e a da importacao e distorceria o mes): vira tarefa para preencher
     return (data || []).filter((c: any) => c.closed_at || !c.import_key).map((c: any) => ({
       id: c.id, venueId: c.venue_id, total: Number(c.total_amount || 0), entry: Number(c.entry_amount || 0) + Number(c.signal_amount || 0),
-      closedAt: String(c.closed_at || c.approved_at || c.created_at || '').slice(0, 10), originLeadId: c.origin_lead_id || null,
+      closedAt: String(c.closed_at || c.approved_at || c.created_at || '').slice(0, 10), originLeadId: c.origin_lead_id || c.lead_id || null,
+      contactId: c.contact_id || null, phone: c.phone || null, closerId: c.closer_id || null, sdrId: c.sdr_id || null,
     })).filter(c => c.closedAt);
   },
 

@@ -78,7 +78,7 @@ export const buildAlerts = (d: CommercialDashboardData): Alert[] => {
   if (d.closedWithoutDate > 0) {
     out.push({
       id: 'no-date', level: 'warning',
-      text: `${d.closedWithoutDate} contrato(s) sem data de fechamento: o dashboard usa a data da última edição e o período pode ficar impreciso.`,
+      text: `${d.closedWithoutDate} venda(s) em lead ganho sem data de fechamento: não entram em nenhum período até a data ser preenchida.`,
     });
   }
 
