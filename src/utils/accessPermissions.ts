@@ -357,8 +357,11 @@ export const collaboratorsOfVenues = <T extends Partial<Collaborator>>(collabora
 export const canInterveneAgent = (
   user?: Partial<Collaborator> | null,
   rules?: { intervener_roles?: string[]; intervener_ids?: string[] } | null,
+  lead?: { closerId?: string | null } | null,
 ): boolean => {
   if (!user) return false;
+  // o especialista do proprio lead sempre atende (o banco aplica a mesma regra)
+  if (user.id && lead?.closerId === user.id) return true;
   if (isUserDirector(user) || (user.role || '').toLowerCase() === 'admin') return true;
   if (!rules || (!Array.isArray(rules.intervener_roles) && !Array.isArray(rules.intervener_ids))) return true;
   if (user.id && (rules.intervener_ids || []).includes(user.id)) return true;

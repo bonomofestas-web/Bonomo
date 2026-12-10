@@ -62,10 +62,11 @@ const dueIn = (s?: AgentLeadState | null) => {
 };
 
 /** A pessoa logada pode interferir no agente deste funil (regra do funil). Sem permissão: só visualiza. */
-export function useCanInterveneAgent(funnelId?: string): boolean {
-  const { currentUser, funnels } = useAdminState() as any;
+export function useCanInterveneAgent(funnelId?: string, leadId?: string): boolean {
+  const { currentUser, funnels, leads } = useAdminState() as any;
   const funnel = (funnels || []).find((f: any) => f.id === funnelId);
-  return canInterveneAgent(currentUser, funnel?.agentRules);
+  const lead = leadId ? (leads || []).find((l: any) => l.id === leadId) : null;
+  return canInterveneAgent(currentUser, funnel?.agentRules, lead);
 }
 const MUTED = 'var(--adm-text-muted, #64748B)';
 
@@ -132,7 +133,7 @@ const smallBtn = (color: string): React.CSSProperties => ({
 export const AgentCardBanner: React.FC<{ leadId: string; funnelId?: string; readOnly?: boolean; lastAgentAt?: string | null }> = ({ leadId, funnelId, readOnly: readOnlyProp, lastAgentAt }) => {
   const { state, agent, position } = useLeadAgent(leadId, funnelId);
   const { busy, run, assume } = useAgentAction();
-  const readOnly = readOnlyProp || !useCanInterveneAgent(funnelId);
+  const readOnly = readOnlyProp || !useCanInterveneAgent(funnelId, leadId);
   if (!state || !agent) return null;
   const visual = agentVisualOf(state, lastAgentAt);
   const owned = state.owner === 'bot';
@@ -267,7 +268,7 @@ export const AgentInboxFaces: React.FC<{ leadId: string; funnelId?: string; sdr?
 export const AgentComposerStrip: React.FC<{ leadId: string; funnelId?: string; readOnly?: boolean; lastAgentAt?: string | null }> = ({ leadId, funnelId, readOnly: readOnlyProp, lastAgentAt }) => {
   const { state, agent, position } = useLeadAgent(leadId, funnelId);
   const { busy, run, assume } = useAgentAction();
-  const canIntervene = useCanInterveneAgent(funnelId);
+  const canIntervene = useCanInterveneAgent(funnelId, leadId);
   const readOnly = readOnlyProp || !canIntervene;
   if (!agent) return null;
   const visual = agentVisualOf(state, lastAgentAt);
@@ -303,7 +304,7 @@ export const AgentComposerStrip: React.FC<{ leadId: string; funnelId?: string; r
 export const AgentResponsibleField: React.FC<{ leadId: string; funnelId?: string; readOnly?: boolean; rowStyle: React.CSSProperties; labelStyle: React.CSSProperties; valueStyle: React.CSSProperties }> =
   ({ leadId, funnelId, readOnly: readOnlyProp, rowStyle, labelStyle, valueStyle }) => {
     const { state, agent, funnelAgents } = useLeadAgent(leadId, funnelId);
-    const readOnly = readOnlyProp || !useCanInterveneAgent(funnelId);
+    const readOnly = readOnlyProp || !useCanInterveneAgent(funnelId, leadId);
     const { busy, run, assume } = useAgentAction();
     const [pendingAgent, setPendingAgent] = useState('');
     const { agents } = useAgentSnapshot();

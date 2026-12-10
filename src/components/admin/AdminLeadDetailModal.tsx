@@ -24,7 +24,7 @@ export const AdminLeadDetailModal: React.FC<AdminLeadDetailModalProps> = ({
     <div style={{
       position: 'fixed',
       inset: 0,
-      background: 'rgba(0, 0, 0, 0.88)',
+      background: 'rgba(8, 12, 24, 0.65)',
       backdropFilter: 'blur(10px)',
       display: 'flex',
       alignItems: 'center',
@@ -32,10 +32,10 @@ export const AdminLeadDetailModal: React.FC<AdminLeadDetailModalProps> = ({
       zIndex: 1200,
       padding: '20px',
       animation: 'fadeIn 0.2s ease-out',
-    }}>
+    }} onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
       <div style={{
-        background: '#120F16',
-        border: '1.5px solid rgba(212, 175, 55, 0.4)',
+        background: 'var(--adm-bg-card)',
+        border: '1px solid var(--adm-border)',
         borderRadius: '24px',
         maxWidth: '560px',
         width: '100%',
@@ -44,7 +44,7 @@ export const AdminLeadDetailModal: React.FC<AdminLeadDetailModalProps> = ({
         overflow: 'hidden',
         display: 'flex',
         flexDirection: 'column',
-        boxShadow: '0 24px 64px rgba(0,0,0,0.9), 0 0 30px rgba(212, 175, 55, 0.15)',
+        boxShadow: '0 24px 64px rgba(0,0,0,0.5)',
         position: 'relative',
       }}>
         {/* Lead Inspector Component (Full 3 Tabs: Principal | Origem | MQL) */}

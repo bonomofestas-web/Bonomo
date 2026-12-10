@@ -4260,7 +4260,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     const st = agentLeadStates.get(selectedLead.id);
     if (!st || (st.owner === 'human' && st.state === 'human')) return false;
     const f = selectedLead.funnelId ? funnels.find(x => x.id === selectedLead.funnelId) : null;
-    return !canInterveneAgent((viewingAsCollaborator || effectiveUser || currentUser) as any, f?.agentRules);
+    return !canInterveneAgent((viewingAsCollaborator || effectiveUser || currentUser) as any, f?.agentRules, selectedLead);
   }, [selectedLead, agentLeadStates, funnels, effectiveUser, currentUser, viewingAsCollaborator]);
   const isLeadSpectator = useMemo(() => {
     if (!selectedLead) return false;

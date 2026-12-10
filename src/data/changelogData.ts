@@ -29,6 +29,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-10-v3-35-1',
+    version: 'v3.35.1',
+    date: '10 de Dezembro de 2026',
+    title: 'Especialista do lead no atendimento e lead aberto em pop-up',
+    type: 'fix',
+    badge: 'Correções',
+    summary: 'O especialista do lead sempre pode conversar e assumir o atendimento do agente, e a Agenda e as Visitas & Degustações abrem o lead em pop-up.',
+    features: [
+      { name: 'Especialista do lead', description: 'Quem é o especialista do lead pode enviar mensagem e assumir um atendimento do agente de IA, mesmo fora da lista de quem interfere no funil.', status: 'improved', kind: 'fix', area: 'WhatsApp' },
+      { name: 'Lead em pop-up', description: 'Na Agenda e em Visitas & Degustações, abrir um lead mostra a ficha em pop-up, sem levar à caixa de entrada.', status: 'improved', kind: 'improved', area: 'Agenda' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-10-v3-35-0',
     version: 'v3.35.0',
     date: '10 de Dezembro de 2026',

@@ -38,6 +38,7 @@ import { PinnedTeamChats } from './teamChat/PinnedTeamChats';
 import { teamChatStore, TEAM_CHAT_OPEN_EVENT } from '../../services/teamChatStore';
 import { AdminTasksWorkspaceView } from './AdminTasksWorkspaceView';
 import { AgendaView } from './agenda/AgendaView';
+import { AdminLeadDetailModal } from './AdminLeadDetailModal';
 import { AdminQuickMessagesView } from './AdminQuickMessagesView';
 import { AdminMqlConfigView } from './AdminMqlConfigView';
 
@@ -540,6 +541,15 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     handleOpenLeadInWhatsApp(leadId, section);
   };
 
+  // Agenda e Visitas & Degustacoes abrem a ficha por cima da propria tela, sem ir para a caixa de entrada
+  const [popupLeadId, setPopupLeadId] = useState<string | null>(null);
+  const popupLead = popupLeadId ? leads.find(l => l.id === popupLeadId) || null : null;
+  const openLeadPopup = (leadId: string) => {
+    // cliente de pos-venda ou lead que nao esta carregado: segue o caminho de sempre
+    if (leads.some(l => l.id === leadId)) setPopupLeadId(leadId);
+    else handleOpenLeadFromTask(leadId);
+  };
+
   const handleOpenLeadInFunnel = (leadId: string, funnelId?: string) => {
     const targetLead = leads.find(l => l.id === leadId);
     const targetClient = !targetLead ? clients.find(c => c.id === leadId) : undefined;
@@ -926,7 +936,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
           />
         );
       case 'agenda':
-        return <AgendaView onOpenLead={(id) => handleOpenLeadFromTask(id, 'tasks')} onNavigateTab={(tab) => handleSelectTab(tab)} />;
+        return <AgendaView onOpenLead={openLeadPopup} onNavigateTab={(tab) => handleSelectTab(tab)} />;
       case 'tasks':
         return <AdminTasksWorkspaceView onOpenLead={handleOpenLeadFromTask} workspaceContext="all" />;
       case 'notifications':
@@ -1157,7 +1167,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       case 'post-sale-appointments':
         return <AdminTasksWorkspaceView onOpenLead={handleOpenLeadFromTask} workspaceContext="appointments" />;
       case 'post-sale-visits-tastings':
-        return <AdminTasksWorkspaceView onOpenLead={handleOpenLeadFromTask} workspaceContext="visits_tastings" onNavigateTab={(tab) => handleSelectTab(tab as any)} />;
+        return <AdminTasksWorkspaceView onOpenLead={openLeadPopup} workspaceContext="visits_tastings" onNavigateTab={(tab) => handleSelectTab(tab as any)} />;
       case 'team':
         return <TeamChatView />;
       case 'sources':
@@ -1987,6 +1997,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         }
       `}</style>
     </div>
+    <AdminLeadDetailModal isOpen={Boolean(popupLead)} lead={popupLead} onClose={() => setPopupLeadId(null)} />
     {isPlatformAdmin && <PlatformTestsBar onBack={() => setPlatformMode('console')} />}
     <AgentReturnPrompt />
       <FloatingChatDock autoHide={['whatsapp', 'crm', 'post-sale-crm', 'opentask'].includes(String(activeTab))} />
