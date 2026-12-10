@@ -83,7 +83,7 @@ export const ContractFormModal: React.FC<Props> = ({ mode, contract, masterId, o
   // Nova proposta a partir de uma vencida: os dados vêm dela, mas é criada outra (não edita a antiga)
   const proposal = proposalProp ?? null;
   const source = proposal ?? (proposalMode ? renewFrom ?? null : null);
-  const { venues, collaborators, currentUser, addTask } = useAdminState();
+  const { venues, collaborators, currentUser, addTask, markLeadWon } = useAdminState();
   // Valores iniciais: do contrato (edicao) ou da proposta (edicao da proposta / conversao em contrato)
   const base: Partial<Contract> | null = contract ?? (source ? {
     venueId: source.venueId || '', eventType: source.eventType, eventDate: source.eventDate || undefined, guestCount: source.guestCount || undefined,
@@ -160,6 +160,7 @@ export const ContractFormModal: React.FC<Props> = ({ mode, contract, masterId, o
     if (!eventType) e.eventType = 'Escolha o tipo de evento.';
     if (!(parseCurrencyInput(total) > 0)) e.total = 'Informe o valor da venda.';
     if (proposalMode && !eventDate) e.eventDate = 'A proposta precisa da data da festa.';
+    if (converting && !eventDate) e.eventDate = 'Informe a data do evento para fechar a venda.';
     if (proposalMode && (!validUntil || validUntil < today())) e.validUntil = 'Informe até quando vale a oferta.';
     setErrors(e);
     return Object.keys(e).length === 0;
@@ -282,6 +283,7 @@ export const ContractFormModal: React.FC<Props> = ({ mode, contract, masterId, o
       if (!created) throw new Error('Não foi possível registrar o contrato.');
       // A proposta morre ao virar contrato: fica convertida e ligada ao contrato que nasceu dela
       if (proposal) await proposalService.markConverted(proposal.id, masterId, created.id);
+      if (proposal?.leadId && eventDate) markLeadWon(proposal.leadId, { dealValue: totalAmount, packageSold: packageName.trim() || undefined, eventDate, eventType, guestCount: Number(guestCount) || undefined });
       toast.success(converting ? 'Proposta virou contrato. Complete os dados e os documentos no fechamento.' : 'Contrato registrado. Complete os dados e os documentos no fechamento.');
       onSaved(created);
     } catch (err: any) {
@@ -333,7 +335,7 @@ export const ContractFormModal: React.FC<Props> = ({ mode, contract, masterId, o
               </Field>
             </div>
             <div style={grid3}>
-              <Field label="Data da festa" required={proposalMode} error={errors.eventDate}>
+              <Field label="Data da festa" required={proposalMode || converting} error={errors.eventDate}>
                 <DateField value={eventDate} onChange={e => setEventDate(e.target.value)} className="adm-input" style={inputStyle} />
               </Field>
               {proposalMode ? (

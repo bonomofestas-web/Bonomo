@@ -1,3 +1,5 @@
+import { proposalService } from '../services/proposalService';
+import { formatEventType } from '../utils/roleLabels';
 import { buildVenueAccentMap } from '../utils/venueColors';
 import { isUserDirector, sectorAccess, SECTOR_LABELS, type AccessSector, type SectorAccessLevel, canActOnAnyLead } from '../utils/accessPermissions';
 import { toast } from 'sonner';
@@ -592,6 +594,8 @@ export interface AdminContextType {
     createMissingLeads?: boolean;
   }) => Promise<{ recoveredCount: number; newLeadsCount: number; updatedLeadsCount: number }>;
   closeLeadSale: (leadId: string) => void;
+  /** Move o lead para Ganho quando o contrato já foi criado por outro caminho (proposta virou contrato). */
+  markLeadWon: (leadId: string, sale: { dealValue: number; packageSold?: string; eventDate: string; eventType?: string; guestCount?: number }) => void;
   closeLeadSaleWithValue: (
     leadId: string,
     dealValue: number,
@@ -694,6 +698,8 @@ export interface AdminContextType {
   updateVenueAgendaConfig: (config: VenueAgendaConfig) => Promise<boolean>;
   getNextCloserRoundRobinPreview: (venueId: string) => Collaborator | null;
   consumeCloserRoundRobinSlot: (venueId: string) => Promise<Collaborator | null>;
+  updateCommercialCommitment: (leadId: string, type: 'visit' | 'tasting', patch: { time: string; pax: number; responsibleCollaboratorId?: string; responsibleName?: string; notes?: string }) => Promise<boolean>;
+  deleteCommercialCommitment: (leadId: string, type: 'visit' | 'tasting') => Promise<boolean>;
   scheduleCommercialCommitment: (leadId: string, type: 'visit' | 'tasting', commitmentData: {
     date: string;
     time: string;
@@ -6538,12 +6544,25 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       || ['lost', 'recusado', 'perdido', 'cancelado'].includes(stageId);
   };
 
+  const isCommercialWonStage = (lead: Lead, stageId: string): boolean => {
+    const funnel = funnels.find(f => f.id === lead.funnelId || f.name === lead.funnelId);
+    if (funnel?.isPostSale) return false;
+    return funnel?.stages?.find(s => s.id === stageId)?.isWon === true
+      || ['contract_signed', 'deal_closed', 'contrato_fechado', 'ganho'].includes(stageId);
+  };
+
   const updateLeadStage = (leadId: string, newStage: CrmStage, lossReason?: string) => {
     if (!canWriteLead(leadId)) return;
     const targetLead = leads.find(l => l.id === leadId);
 
     // Se o lead já estiver nesta etapa, não faz nada (evita duplicações de atividade)
     if (targetLead && targetLead.stage === newStage) {
+      return;
+    }
+
+    // Ganho só pela tela de fechamento (contratante, data, tipo, valor e proposta aceita): bloqueia arraste em massa e seletores diretos
+    if (targetLead && isCommercialWonStage(targetLead, newStage) && !isCommercialWonStage(targetLead, targetLead.stage)) {
+      toast.warning('Para marcar como Ganho, mova o lead individualmente e preencha o fechamento da venda.', { id: 'won-guard' });
       return;
     }
 
@@ -9797,6 +9816,10 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       paymentTerms?: string;
       promises?: string;
       specialConditions?: { financeiro?: string; decoracao?: string; outros?: string };
+      eventDate?: string;
+      eventType?: string;
+      proposalId?: string;
+      proposalCode?: string;
     }
   ) => {
     const author = currentUser?.name || 'Administrador';
@@ -9818,7 +9841,14 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       authorAvatarUrl: authorAvatar,
     };
 
-    const currentLead = leads.find(l => l.id === leadId);
+    const storedLead = leads.find(l => l.id === leadId);
+    // Data e tipo informados no fechamento valem sobre o que estava na ficha
+    const currentLead = storedLead && {
+      ...storedLead,
+      partyDate: extraOptions?.eventDate || storedLead.partyDate,
+      eventDate: extraOptions?.eventDate || storedLead.eventDate,
+      eventType: (extraOptions?.eventType || storedLead.eventType) as Lead['eventType'],
+    };
     const currentLeadFunnel = funnels.find(f => f.id === currentLead?.funnelId || f.name === currentLead?.funnelId);
     const wonStageInFunnel = currentLeadFunnel?.stages?.find(s => s.isWon || s.id === 'deal_closed' || s.id === 'contrato_fechado' || s.name?.toLowerCase().includes('ganho') || s.name?.toLowerCase().includes('contrato fechado'));
     const finalWonStage = extraOptions?.targetStageId || wonStageInFunnel?.id || 'deal_closed';
@@ -9847,6 +9877,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         dealValue,
         packageSold,
         contractDate: cDate,
+        ...(extraOptions?.eventDate ? { eventDate: extraOptions.eventDate, partyDate: extraOptions.eventDate } : {}),
+        ...(extraOptions?.eventType ? { eventType: extraOptions.eventType as Lead['eventType'] } : {}),
         downPayment: extraOptions?.downPayment ?? lead.downPayment,
         installments: extraOptions?.installmentsCount ?? lead.installments,
         hasCreditCard: extraOptions?.hasCreditCard ?? lead.hasCreditCard,
@@ -9907,13 +9939,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       const formattedParcel = parcelVal > 0
         ? new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(parcelVal)
         : 'R$ 0,00';
-      const eventTypeLabel = (currentLead.eventType as any) === 'casamento'
-        ? 'Casamento'
-        : (currentLead.eventType as any) === 'corporativo'
-          ? 'Corporativo'
-          : (currentLead.eventType as any) === 'infantil'
-            ? 'Festa Infantil'
-            : '15 Anos (Debutante)';
+      const eventTypeLabel = formatEventType(currentLead.eventType, '15 Anos');
       const formattedPartyDate = currentLead.partyDate || currentLead.eventDate || cDate;
 
       // Novo Padrão Oficial: [Homenageados] [Evento] (Casamento: Noivo e Noiva / 15 anos: Nome Sobrenome 15 anos)
@@ -10068,6 +10094,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             contractFileUrl: finalContractFileUrl || updated[existingIdx].contractFileUrl,
             paymentFileUrl: finalPaymentFileUrl || updated[existingIdx].paymentFileUrl,
             guestCount: gCount || updated[existingIdx].guestCount,
+            eventDate: extraOptions?.eventDate || updated[existingIdx].eventDate,
+            eventType: extraOptions?.eventType || updated[existingIdx].eventType,
             eventYear: eYear || updated[existingIdx].eventYear,
             profession: leadProfession || updated[existingIdx].profession,
             payerName: payer || updated[existingIdx].payerName,
@@ -10222,6 +10250,9 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           estimatedGuests: gCount,
           eventYear: eYear ? String(eYear) : undefined,
           paymentMethod: agreedPaymentTerms,
+          eventDate: extraOptions?.eventDate,
+          partyDate: extraOptions?.eventDate,
+          eventType: extraOptions?.eventType as Lead['eventType'],
         }).catch(err => {
           console.error('❌ Erro ao atualizar lead fechado no Supabase:', err);
           leadService.upsert({
@@ -10335,9 +10366,14 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
               closerNotes: closerNotes || '',
               familyPromises: extraOptions?.promises || '',
               specialConditions: extraOptions?.specialConditions || {},
+              ...(extraOptions?.proposalId ? { propostaOrigem: { id: extraOptions.proposalId, codigo: extraOptions.proposalCode } } : {}),
               capturedAt: new Date().toISOString(),
             },
-          }).then(createdContract => {
+          }).then(async createdContract => {
+            if (createdContract && extraOptions?.proposalId) {
+              await proposalService.markConverted(extraOptions.proposalId, effectiveMaster, createdContract.id)
+                .catch(err => console.error('Erro ao encerrar a proposta aceita:', err));
+            }
             if (createdContract) {
               console.log('✅ Contrato oficial criado com sucesso na tabela contracts:', createdContract.contractCode);
             }
@@ -10348,6 +10384,43 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         }
       }
     }
+  };
+
+  const markLeadWon = (leadId: string, sale: { dealValue: number; packageSold?: string; eventDate: string; eventType?: string; guestCount?: number }) => {
+    const lead = leads.find(l => l.id === leadId);
+    if (!lead || !canWriteLead(leadId)) return;
+    const funnel = funnels.find(f => f.id === lead.funnelId || f.name === lead.funnelId);
+    if (funnel?.isPostSale || isCommercialWonStage(lead, lead.stage)) return;
+    const stage = (funnel?.stages?.find(s => isCommercialWonStage(lead, s.id) || s.name?.toLowerCase().includes('ganho'))?.id || 'deal_closed') as CrmStage;
+    const author = currentUser?.name || 'Administrador';
+    const formatted = sale.dealValue.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    const patch: Partial<Lead> = {
+      stage,
+      dealValue: sale.dealValue,
+      eventDate: sale.eventDate,
+      partyDate: sale.eventDate,
+      contractDate: new Date().toISOString().split('T')[0],
+      ...(sale.packageSold ? { packageSold: sale.packageSold } : {}),
+      ...(sale.eventType ? { eventType: sale.eventType as Lead['eventType'] } : {}),
+      ...(sale.guestCount ? { estimatedGuests: sale.guestCount } : {}),
+    };
+    const activity: LeadActivity = {
+      id: generateUuid(), leadId, timestamp: new Date().toISOString(), type: 'deal_closed',
+      title: `Venda Concretizada (Ganho): ${formatted}`,
+      text: `Proposta virou contrato. Valor: ${formatted}.`,
+      authorName: author, authorId: currentUser?.id, authorAvatarUrl: currentUser?.avatarUrl,
+    };
+    setLeads(prev => prev.map(l => l.id === leadId ? { ...l, ...patch, activities: [activity, ...l.activities] } : l));
+    if (!isSupabaseConfigured) return;
+    leadService.update(leadId, patch).catch(err => {
+      console.error('Erro ao mover lead para Ganho:', err);
+      toast.error('Contrato criado, mas o lead não foi movido para Ganho. Recarregue a página e confira.');
+    });
+    leadService.addActivity(leadId, activity).catch(err => console.error('Erro ao registrar atividade de ganho:', err));
+    leadService.recordStageChange({
+      leadId, masterId: lead.masterId || scopedMasterId || undefined, funnelId: lead.funnelId,
+      stageId: stage, movedById: currentUser?.id, movedByName: author,
+    }).catch(() => { });
   };
 
   const closeLeadSale = (leadId: string) => {
@@ -11705,6 +11778,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       responsibleName?: string;
       notes?: string;
       venueId?: string;
+      /** Limite do horário; ausente = agenda livre */
+      capacity?: { maxConcurrent: number; maxPax?: number };
     }
   ): Promise<boolean> => {
     const targetLead = leads.find(l => l.id === leadId);
@@ -11766,32 +11841,6 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       authorAvatarUrl: authorAvatar,
     };
 
-    // Atualização otimista no Lead (atualizando também Closer e SDR se informados)
-    setLeads(prev => {
-      const next = prev.map(l => {
-        if (l.id === leadId) {
-          const currentActs = l.activities || [];
-          const updatedLead: Lead = {
-            ...l,
-            ...(commitmentData.responsibleCollaboratorId ? {
-              closerId: commitmentData.responsibleCollaboratorId,
-              closerName: commitmentData.responsibleName,
-            } : {}),
-            ...((commitmentData as any).sdrId ? {
-              sdrId: (commitmentData as any).sdrId,
-              sdrName: (commitmentData as any).sdrName,
-            } : {}),
-            ...(type === 'visit' ? { visitCommitment: newCommitment } : { tastingCommitment: newCommitment }),
-            activities: [...currentActs, scheduleActivity],
-          };
-          return updatedLead;
-        }
-        return l;
-      });
-      persistLeadsSoon(next);
-      return next;
-    });
-
     // Localiza debutante vinculada (seja por lead, por cliente de pós-venda ou por telefone)
     const associatedDebutanteId = (targetLead as any).debutanteId ||
       clients.find(c => c.commercialLeadId === targetLead.id)?.debutanteId ||
@@ -11820,18 +11869,16 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       notes: commitmentData.notes,
     });
 
-    // Se houver debutante vinculada, reflete imediatamente na conta da debutante
-    if (associatedDebutanteId && createdApp) {
-      setDebutantes(prevDebs => prevDebs.map(deb => {
-        if (deb.id === associatedDebutanteId || deb.slug === associatedDebutanteId) {
-          const debApps = deb.appointments || [];
-          return {
-            ...deb,
-            appointments: [...debApps.filter(a => a.id !== createdApp.id), createdApp],
-          };
-        }
-        return deb;
-      }));
+    // A agenda grava primeiro: sem vaga garantida no banco, nada muda na ficha
+    if (!createdApp || (isSupabaseConfigured && createdApp.id.startsWith('app_'))) {
+      if (createdApp) await deleteAppointment(createdApp.id);
+      return false;
+    }
+    if (commitmentData.capacity && commitmentData.venueId && await appointmentService.isSlotOverbooked(createdApp.id, {
+      venueId: commitmentData.venueId, date: commitmentData.date, time: commitmentData.time, type, ...commitmentData.capacity,
+    })) {
+      await deleteAppointment(createdApp.id);
+      return false;
     }
 
     // Persistência no Lead no Supabase
@@ -11850,6 +11897,52 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       }
 
       await leadService.update(leadId, updatePayload as any);
+
+      // Remarcação: o horário anterior deixa de ocupar vaga
+      for (const old of pendingAppointmentsOf(leadId, type)) {
+        if (old.id !== createdApp.id) await updateAppointment(old.id, { status: 'rescheduled' });
+      }
+
+    // Atualização otimista no Lead (atualizando também Closer e SDR se informados)
+    setLeads(prev => {
+      const next = prev.map(l => {
+        if (l.id === leadId) {
+          const currentActs = l.activities || [];
+          const updatedLead: Lead = {
+            ...l,
+            ...(commitmentData.responsibleCollaboratorId ? {
+              closerId: commitmentData.responsibleCollaboratorId,
+              closerName: commitmentData.responsibleName,
+            } : {}),
+            ...((commitmentData as any).sdrId ? {
+              sdrId: (commitmentData as any).sdrId,
+              sdrName: (commitmentData as any).sdrName,
+            } : {}),
+            ...(type === 'visit' ? { visitCommitment: newCommitment } : { tastingCommitment: newCommitment }),
+            activities: [...currentActs, scheduleActivity],
+          };
+          return updatedLead;
+        }
+        return l;
+      });
+      persistLeadsSoon(next);
+      return next;
+    });
+
+    // Se houver debutante vinculada, reflete imediatamente na conta da debutante
+    if (associatedDebutanteId && createdApp) {
+      setDebutantes(prevDebs => prevDebs.map(deb => {
+        if (deb.id === associatedDebutanteId || deb.slug === associatedDebutanteId) {
+          const debApps = deb.appointments || [];
+          return {
+            ...deb,
+            appointments: [...debApps.filter(a => a.id !== createdApp.id), createdApp],
+          };
+        }
+        return deb;
+      }));
+    }
+
       leadService.addActivity(leadId, scheduleActivity).catch(err => console.error('Erro ao salvar nota de agendamento:', err));
 
       // O aviso privado ao colaborador responsável (ficha completa) agora é enviado pelo Fiore, disparado pelo agendamento no banco.
@@ -11857,8 +11950,69 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       return true;
     } catch (err) {
       console.error('Falha ao persistir compromisso comercial no lead:', err);
-      return true;
+      await deleteAppointment(createdApp.id);
+      return false;
     }
+  };
+
+  const pendingAppointmentsOf = (leadId: string, type: 'visit' | 'tasting') =>
+    appointments.filter(a => (a as any).leadId === leadId && !['completed', 'cancelled', 'no_show', 'rescheduled'].includes(a.status) && /degust/i.test(a.category || '') === (type === 'tasting'));
+
+  const commitmentTasksOf = (leadId: string, type: 'visit' | 'tasting') => {
+    const label = type === 'visit' ? /visita/i : /degusta/i;
+    return tasks.filter(t => t.leadId === leadId && t.status !== 'completed' && label.test(t.title || '') &&
+      (t.databaseId === 'db_visits_tastings' || (t.databaseId === 'db_follow_ups' && /^Confirma/i.test(t.title || ''))));
+  };
+
+  /** Correção de um agendamento (sem registrar remarcação): atualiza ficha, agenda e tarefa. */
+  const updateCommercialCommitment = async (
+    leadId: string,
+    type: 'visit' | 'tasting',
+    patch: { time: string; pax: number; responsibleCollaboratorId?: string; responsibleName?: string; notes?: string }
+  ): Promise<boolean> => {
+    const lead = leadsRef.current.find(l => l.id === leadId);
+    const current = type === 'visit' ? lead?.visitCommitment : lead?.tastingCommitment;
+    if (!lead || !current) return false;
+    const next: CommercialCommitment = { ...current, ...patch };
+    const key = type === 'visit' ? 'visitCommitment' : 'tastingCommitment';
+    await leadService.update(leadId, { [key]: next } as any);
+    setLeads(prev => prev.map(l => l.id === leadId ? { ...l, [key]: next } : l));
+    for (const a of pendingAppointmentsOf(leadId, type)) {
+      await updateAppointment(a.id, {
+        time: patch.time, pax: patch.pax, notes: patch.notes,
+        responsibleCollaboratorId: patch.responsibleCollaboratorId, responsibleName: patch.responsibleName,
+      } as Partial<Appointment>);
+    }
+    commitmentTasksOf(leadId, type).filter(t => t.databaseId === 'db_visits_tastings')
+      .forEach(t => updateTask(t.id, { dueTime: patch.time }));
+    const label = type === 'visit' ? 'Visita' : 'Degustação';
+    addLeadActivity(leadId, {
+      type: 'note', title: `${currentUser?.name || 'Administrador'} (Edição de ${label})`,
+      text: `${label} corrigida: ${current.time} com ${current.pax} pessoas passou para ${patch.time} com ${patch.pax} pessoas. Especialista: ${patch.responsibleName || 'a definir'}.${patch.notes ? ` Observações: "${patch.notes}".` : ''}`,
+      authorName: currentUser?.name || 'Administrador', authorId: currentUser?.id,
+    });
+    return true;
+  };
+
+  /** Apaga um agendamento marcado por engano: ficha, agenda e tarefas abertas. */
+  const deleteCommercialCommitment = async (leadId: string, type: 'visit' | 'tasting'): Promise<boolean> => {
+    const lead = leadsRef.current.find(l => l.id === leadId);
+    const current = type === 'visit' ? lead?.visitCommitment : lead?.tastingCommitment;
+    if (!lead || !current) return false;
+    const key = type === 'visit' ? 'visitCommitment' : 'tastingCommitment';
+    for (const a of pendingAppointmentsOf(leadId, type)) {
+      if (!(await deleteAppointment(a.id))) return false;
+    }
+    await leadService.update(leadId, { [key]: null } as any);
+    setLeads(prev => prev.map(l => l.id === leadId ? { ...l, [key]: undefined } : l));
+    commitmentTasksOf(leadId, type).forEach(t => deleteTask(t.id));
+    const label = type === 'visit' ? 'Visita' : 'Degustação';
+    addLeadActivity(leadId, {
+      type: 'note', title: `${currentUser?.name || 'Administrador'} (Exclusão de ${label})`,
+      text: `${label} de ${new Date(current.date + 'T12:00:00').toLocaleDateString('pt-BR')} às ${current.time} excluída.`,
+      authorName: currentUser?.name || 'Administrador', authorId: currentUser?.id,
+    });
+    return true;
   };
 
   const completeCommercialCommitment = async (
@@ -11914,17 +12068,10 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       return next;
     });
 
-    // Atualiza appointments relacionados
-    setAppointments(prev => {
-      const next = prev.map(a => {
-        if (a.leadId === leadId && (type === 'visit' ? a.title.includes('Visita') : a.title.includes('Degustação'))) {
-          return { ...a, status: 'completed' as const };
-        }
-        return a;
-      });
-      safeLocalStorageSet(STORAGE_KEY_APPOINTMENTS, JSON.stringify(next));
-      return next;
-    });
+    // Atualiza a agenda no banco (libera ou fecha a vaga)
+    for (const a of pendingAppointmentsOf(leadId, type)) {
+      await updateAppointment(a.id, { status: 'completed' });
+    }
 
     try {
       const updatePayload = type === 'visit'
@@ -11935,7 +12082,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       return true;
     } catch (err) {
       console.error('Falha ao concluir compromisso no Supabase:', err);
-      return true;
+      toast.error('Não foi possível salvar a conclusão. Tente novamente.');
+      return false;
     }
   };
 
@@ -11997,17 +12145,10 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       return next;
     });
 
-    // Atualiza appointments relacionados
-    setAppointments(prev => {
-      const next = prev.map(a => {
-        if (a.leadId === leadId && (type === 'visit' ? a.title.includes('Visita') : a.title.includes('Degustação'))) {
-          return { ...a, status: 'cancelled' as const };
-        }
-        return a;
-      });
-      safeLocalStorageSet(STORAGE_KEY_APPOINTMENTS, JSON.stringify(next));
-      return next;
-    });
+    // Atualiza a agenda no banco (libera ou fecha a vaga)
+    for (const a of pendingAppointmentsOf(leadId, type)) {
+      await updateAppointment(a.id, { status: finalStatus });
+    }
 
     try {
       const updatePayload = type === 'visit'
@@ -12017,7 +12158,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       return true;
     } catch (err) {
       console.error('Falha ao atualizar status de cancelamento/no-show no Supabase:', err);
-      return true;
+      toast.error('Não foi possível salvar o cancelamento. Tente novamente.');
+      return false;
     }
   };
 
@@ -12555,6 +12697,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       syncWhatsAppHistoryGap,
       closeLeadSale,
       closeLeadSaleWithValue,
+      markLeadWon,
       updateLeadData,
       updateLeadActivity,
       assignLead,
@@ -12607,6 +12750,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       getNextCloserRoundRobinPreview,
       consumeCloserRoundRobinSlot,
       scheduleCommercialCommitment,
+      updateCommercialCommitment,
+      deleteCommercialCommitment,
       completeCommercialCommitment,
       cancelCommercialCommitment,
       venueEvents: scopedVenueEvents,

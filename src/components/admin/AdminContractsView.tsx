@@ -59,10 +59,8 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
     theme,
     collaborators,
     leads,
-    getFeatureStatus,
   } = useAdminState();
-  // Com o Financeiro ligado, a aprovacao e dele; desligado (producao inicial), a gerencia homologa como antes
-  const financeEnabled = getFeatureStatus('finance') === 'active';
+  // A aprovacao pelo Financeiro esta desativada no codigo: quem homologa e a gerencia, com o modulo ligado ou nao
   const canSeeApproved = canSeeApprovedContracts(currentUser);
   const canViewDocs = canViewContractDocument(currentUser);
   const canEditClosing = (currentUser?.role || '').toLowerCase() !== 'financeiro';
@@ -717,6 +715,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
                 selectedId={closingId}
                 onSelect={setClosingId}
                 onBack={() => setClosingId(null)}
+                onReview={canApproveContract ? (c) => { setClosingId(null); handleOpenContract(c); } : undefined}
                 height="100%"
                 onChanged={() => loadContracts()}
               />
@@ -1589,7 +1588,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
                 </button>
               )}
 
-              {selectedContract.approvalStatus === 'pending_approval' && !financeEnabled && canApproveContract && (selectedContract.fillStage || 'pendente') === 'preenchido' && (
+              {selectedContract.approvalStatus === 'pending_approval' && canApproveContract && (selectedContract.fillStage || 'pendente') === 'preenchido' && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                   {/* Botão Solicitar Ajuste / Devolver */}
                   <button

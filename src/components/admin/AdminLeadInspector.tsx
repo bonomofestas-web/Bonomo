@@ -8,7 +8,7 @@ import { FollowUpOptOutRow } from './followups/FollowUpOptOutRow';
 import { getAppointmentTheme } from '../../utils/appointmentTheme';
 import { usePresenceContext } from '../../hooks/usePresence';
 import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
-import {
+import { Pencil,
   ChevronDown, Trash2, Check, Archive,
   ChevronLeft, ChevronRight, Plus,
   Shield, PartyPopper, Users,
@@ -28,14 +28,12 @@ import { agendaAvailabilityService } from '../../services/agendaAvailabilityServ
 import { IcpTargetUserIcon } from './IcpTargetUserIcon';
 import { renderFunnelOrStageIcon } from '../../utils/funnelIconLibrary';
 import { AdminScheduleCommitmentModal } from './AdminScheduleCommitmentModal';
+import { AdminEditCommitmentModal } from './AdminEditCommitmentModal';
 import { AdminAgendaUnavailableModal } from './AdminAgendaUnavailableModal';
 import { AdminAgendaAvailabilityModal } from './AdminAgendaAvailabilityModal';
 import { AdminAppointmentReceiptModal } from './AdminAppointmentReceiptModal';
 import type { AppointmentReceiptData } from './AdminAppointmentReceiptModal';
 import { CloseDealValueModal } from './CloseDealValueModal';
-import { ScheduleRequirementsModal } from './ScheduleRequirementsModal';
-import { getScheduleMissing, type ScheduleFieldKey } from '../../utils/scheduleRequirements';
-import { AdminLeadMissingFieldsModal } from './AdminLeadMissingFieldsModal';
 import { toast } from 'sonner';
 import { expandSharedVenueIds } from '../../services/venueSharingService';
 import { isDependentRole, linkDependentFromFicha } from '../../utils/familyLinkSync';
@@ -44,7 +42,7 @@ import { AdminDuplicateLeadModal } from './AdminDuplicateLeadModal';
 import { isUserDirector, canChangeLeadVenue, collaboratorsOfVenues } from '../../utils/accessPermissions';
 import { lastSystemSentSourceId } from '../../utils/senderResolver';
 import { collectPhoneHolders, findPhoneConflict, duplicatePhoneMessage } from '../../utils/phoneDuplicates';
-import { validateLeadForWon, getMissingLeadFieldKeys } from '../../utils/leadValidation';
+import { getMissingLeadFieldKeys } from '../../utils/leadValidation';
 import { useAdminState } from '../../context/AdminStateContext';
 import { maskPhoneInput, formatPhone, sanitizeBrazilianPhone } from '../../utils/phoneFormatter';
 import { isPhoneMatch } from '../../services/leadService';
@@ -393,6 +391,24 @@ const SubContactCard: React.FC<SubContactCardProps> = ({
         </div>
       </div>
 
+      {/* Sem número a pessoa é só um pré-cadastro da ficha; com número vira contato na base */}
+      {!sanitizeBrazilianPhone(contact.phone || '') && (
+        <div style={{ fontSize: '0.68rem', fontWeight: 700, color: '#F59E0B', background: 'rgba(245, 158, 11, 0.12)', border: '1px solid rgba(245, 158, 11, 0.35)', borderRadius: '6px', padding: '4px 8px' }}>
+          Pré-cadastro: falta o número para virar contato
+        </div>
+      )}
+
+      {contact.contactCode && sanitizeBrazilianPhone(contact.phone || '') && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '0.68rem', fontWeight: 700, color: 'var(--adm-text-muted)' }}>
+          <Users size={11} />
+          <span>
+            Na base: {contact.contactCode}
+            {contact.baseName && contact.baseName.trim().toLowerCase() !== (contact.name || '').trim().toLowerCase() ? ` (como ${contact.baseName})` : ''}
+            {contact.contactId !== lead.contactId ? ` · grupo familiar de ${lead.name}` : ''}
+          </span>
+        </div>
+      )}
+
       {/* Relação / Papel do Contato */}
       <div style={cardRowStyle}>
         <span style={cardLabelStyle}>Relação</span>
@@ -692,12 +708,12 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
     appointments,
     systemSlaConfig,
     unlinkLead,
+    linkLeads,
+    deleteCommercialCommitment,
   } = useAdminState();
   usePresenceContext(lead ? { type: 'lead', id: lead.id, label: lead.debutanteName } : null);
 
   const [isCloseDealModalOpen, setIsCloseDealModalOpen] = useState(false);
-  const [isMissingFieldsModalOpen, setIsMissingFieldsModalOpen] = useState(false);
-  const [missingFieldsList, setMissingFieldsList] = useState<string[]>([]);
   const [localHighlightMissing, setLocalHighlightMissing] = useState(false);
   const shouldHighlightMissing = Boolean(highlightMissingFields || localHighlightMissing);
 
@@ -751,6 +767,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
   }, [lead.id, lead.funnelId, lead.stage]);
 
   const [scheduleCommitmentType, setScheduleCommitmentType] = useState<CommercialCommitmentType | null>(null);
+  const [editCommitmentType, setEditCommitmentType] = useState<'visit' | 'tasting' | null>(null);
   const [activeReceiptModal, setActiveReceiptModal] = useState<AppointmentReceiptData | null>(null);
   const [isDuplicateModalOpen, setIsDuplicateModalOpen] = useState(false);
 
@@ -811,13 +828,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
   } | null>(null);
 
   // Manipulador prévio para requisição de agendamento/remarcação (Anti-frustração)
-  const [scheduleGate, setScheduleGate] = useState<{ type: 'visit' | 'tasting'; missing: ScheduleFieldKey[] } | null>(null);
-  const handleRequestSchedule = useCallback((reqType: 'visit' | 'tasting', skipGate = false) => {
-    // Dados obrigatórios: sem eles não há visita nem degustação
-    if (!skipGate) {
-      const missingFields = getScheduleMissing(lead);
-      if (missingFields.length > 0) { setScheduleGate({ type: reqType, missing: missingFields }); return; }
-    }
+  const handleRequestSchedule = useCallback((reqType: 'visit' | 'tasting') => {
     const availabilityCheck = agendaAvailabilityService.hasUpcomingAvailableSlots(
       leadVenueConfig,
       reqType,
@@ -1546,14 +1557,6 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
     );
 
     if (isTargetWon) {
-      // Validação estrita da ficha completa (sem obrigatoriedade de data do evento)
-      const missing = validateLeadForWon(lead);
-      if (missing.length > 0) {
-        setMissingFieldsList(missing);
-        setIsMissingFieldsModalOpen(true);
-        setIsStageDropdownOpen(false);
-        return;
-      }
       setIsCloseDealModalOpen(true);
       setIsStageDropdownOpen(false);
       return;
@@ -1837,6 +1840,14 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
         if (otherFunnelNames.length > 0) {
           toast.info(`Este telefone também está em: ${otherFunnelNames.join(', ')}.`);
         }
+      }
+
+      // O número é o principal de outro lead deste funil: é a mesma negociação, então unifica (não transfere o número)
+      if (conflict?.phone && isPhoneMatch(conflict.phone, trimmedPhone)) {
+        if (window.confirm(`Este número é do lead "${conflict.name}"${conflict.code ? ` (${conflict.code})` : ''}. Unificar as duas fichas? Ele vira um contato deste lead, com a conversa e os compromissos dele.`)) {
+          void linkLeads(lead.id, conflict.id).then(err => { if (err) window.alert(err); else toast.success('Fichas unificadas.'); });
+        }
+        return;
       }
 
       if (conflict) {
@@ -6052,6 +6063,17 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                             {!effectiveReadOnly && (
                             <button
                               type="button"
+                              onClick={(e) => { e.stopPropagation(); setEditCommitmentType(kind); }}
+                              style={{ ...actionBtn, background: 'transparent', border: '1px solid var(--adm-border)', color: 'var(--adm-text-body)' }}
+                              title="Corrigir horário, número de pessoas, especialista ou observações"
+                            >
+                              <Pencil size={12} />
+                              <span>Editar</span>
+                            </button>
+                            )}
+                            {!effectiveReadOnly && (
+                            <button
+                              type="button"
                               onClick={(e) => { e.stopPropagation(); handleRequestSchedule(kind); }}
                               style={{ ...actionBtn, background: kindTheme.soft, border: `1px solid ${kindTheme.border}`, color: kindTheme.text, fontWeight: 800 }}
                               title={`Remarcar ${kindTheme.label.toLowerCase()} para outra data ou horário`}
@@ -6070,6 +6092,21 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                               <span>Comprovante</span>
                             </button>
                           </div>
+                        )}
+
+                        {!effectiveReadOnly && status !== 'completed' && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (!window.confirm(`Excluir esta ${kindTheme.label.toLowerCase()}? Ela sai da agenda e das tarefas. Para mudar a data mantendo o histórico, use Remarcar.`)) return;
+                              void deleteCommercialCommitment(lead.id, kind).then(ok => { if (ok) toast.success('Agendamento excluído.'); else toast.error('Não foi possível excluir o agendamento.'); });
+                            }}
+                            style={{ ...actionBtn, alignSelf: 'flex-start', background: 'transparent', border: '1px solid rgba(239,68,68,0.4)', color: '#EF4444' }}
+                          >
+                            <Trash2 size={12} />
+                            <span>Excluir</span>
+                          </button>
                         )}
 
                         {!effectiveReadOnly && canReschedule && (
@@ -7080,19 +7117,8 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
         />
       )}
 
-      {scheduleGate && (
-        <ScheduleRequirementsModal
-          lead={lead}
-          missing={scheduleGate.missing}
-          type={scheduleGate.type}
-          onClose={() => setScheduleGate(null)}
-          onSave={(patch) => {
-            updateLeadData(lead.id, patch);
-            const t = scheduleGate.type;
-            setScheduleGate(null);
-            handleRequestSchedule(t, true);
-          }}
-        />
+      {editCommitmentType && (
+        <AdminEditCommitmentModal lead={lead} type={editCommitmentType} onClose={() => setEditCommitmentType(null)} />
       )}
 
       {/* ── MODAL DE AVISO: AGENDA SEM HORÁRIOS / NÃO CONFIGURADA ── */}
@@ -7577,23 +7603,9 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
         onConfirmSale={(leadId, dealValue, packageSold, closerNotes, extraOptions) => {
           closeLeadSaleWithValue(leadId, dealValue, packageSold, undefined, closerNotes, extraOptions);
           setIsCloseDealModalOpen(false);
-          if (onStageChange) {
-            onStageChange('contract_signed');
-          }
         }}
       />
 
-      {/* Modal de Pendências / Campos Faltantes da Ficha */}
-      <AdminLeadMissingFieldsModal
-        isOpen={isMissingFieldsModalOpen}
-        onClose={() => setIsMissingFieldsModalOpen(false)}
-        lead={lead}
-        missingFields={missingFieldsList}
-        onOpenInspector={() => {
-          setIsMissingFieldsModalOpen(false);
-          setLocalHighlightMissing(true);
-        }}
-      />
 
       {/* Modal Inteligente de Transferência de Unidade (Restrito a Gerência e Master) */}
       <AdminTransferLeadVenueModal

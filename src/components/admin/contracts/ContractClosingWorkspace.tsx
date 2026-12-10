@@ -37,6 +37,8 @@ interface Props {
   /** Volta para o quadro */
   onBack: () => void;
   onChanged: () => void;
+  /** Quem pode homologar: abre a ficha de aprovação do contrato já preenchido */
+  onReview?: (contract: Contract) => void;
   /** Altura da area (padrao: tela inteira menos a barra superior) */
   height?: string;
 }
@@ -45,7 +47,7 @@ interface Props {
  * Contratos em fechamento (comercial): mesma estrutura da aprovacao do financeiro. Lista recuavel a esquerda,
  * ficha ocupando a area de conteudo, documentos e WhatsApp (pela instancia que o vendedor ja usava) a direita.
  */
-export const ContractClosingWorkspace: React.FC<Props> = ({ contracts, masterId, canEdit, canViewDocs, selectedId, onSelect, onBack, onChanged, height }) => {
+export const ContractClosingWorkspace: React.FC<Props> = ({ contracts, masterId, canEdit, canViewDocs, selectedId, onSelect, onBack, onChanged, onReview, height }) => {
   const { venues, leads } = useAdminState();
   const accents = useMemo(() => buildVenueAccentMap(venues), [venues]);
   const [collapsed, setCollapsed] = useState(true);
@@ -253,6 +255,9 @@ export const ContractClosingWorkspace: React.FC<Props> = ({ contracts, masterId,
                   <button type="button" onClick={savePlan} disabled={busy} style={{ padding: '9px 14px', borderRadius: 9, border: '1px solid var(--adm-border)', background: 'transparent', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>Salvar condições</button>
                   <button type="button" onClick={sendToFinance} disabled={busy || stage === 'preenchido'} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '9px 18px', borderRadius: 9, border: 'none', background: '#0284C7', color: '#fff', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 800, opacity: busy || stage === 'preenchido' ? 0.5 : 1 }}><Send size={14} /> Enviar ao financeiro</button>
                 </div>
+              )}
+              {onReview && stage === 'preenchido' && (
+                <button type="button" onClick={() => onReview(selected)} disabled={busy} style={{ padding: '9px 18px', borderRadius: 9, border: 'none', background: '#059669', color: '#fff', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 800 }}>Revisar e homologar</button>
               )}
             </div>
           </div>

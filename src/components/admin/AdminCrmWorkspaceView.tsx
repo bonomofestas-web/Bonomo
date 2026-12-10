@@ -9,12 +9,10 @@ import {
 import { useAdminState } from '../../context/AdminStateContext';
 import { CloseDealValueModal } from './CloseDealValueModal';
 import { AdminConfirmModal } from './AdminConfirmModal';
-import { AdminLeadMissingFieldsModal } from './AdminLeadMissingFieldsModal';
 import { AdminTaskDetailModal } from './AdminTaskDetailModal';
 import { AdminTaskCompletionModal } from './AdminTaskCompletionModal';
 import { AdminLeadInspector } from './AdminLeadInspector';
 import { formatPhone } from '../../utils/phoneFormatter';
-import { validateLeadForWon } from '../../utils/leadValidation';
 import { sortLeadsByCriteria, getLeadPendingWaitingTime, getLeadWaitTimeSla } from '../../utils/leadSorting';
 import type { Lead, CrmStage, AdminTask, TaskStatus } from '../../types/admin';
 
@@ -49,7 +47,7 @@ export const AdminCrmWorkspaceView: React.FC<AdminCrmWorkspaceViewProps> = ({
 }) => {
   const { agents: aiAgents } = useAgentSnapshot();
   const { 
-    leads, venues, collaborators, currentUser, activeVenueId,
+    leads, venues, collaborators, currentUser, activeVenueId, funnels,
     updateLeadStage, closeLeadSaleWithValue, addLeadNote,
     assignLeadSdr,
     tasks, addTask, updateTask, deleteTask, completeTaskWithFeedback,
@@ -67,8 +65,6 @@ export const AdminCrmWorkspaceView: React.FC<AdminCrmWorkspaceViewProps> = ({
   const [activeTabCol3, setActiveTabCol3] = useState<'whatsapp' | 'history' | 'tasks'>('history');
   const [noteText, setNoteText] = useState('');
   const [isCloseDealModalOpen, setIsCloseDealModalOpen] = useState(false);
-  const [isMissingFieldsModalOpen, setIsMissingFieldsModalOpen] = useState(false);
-  const [missingFieldsList, setMissingFieldsList] = useState<string[]>([]);
   const [isHighlightMissingActive, setIsHighlightMissingActive] = useState(false);
 
   // ── Task detail modal & completion state ───────────────────────────────────
@@ -142,14 +138,9 @@ export const AdminCrmWorkspaceView: React.FC<AdminCrmWorkspaceViewProps> = ({
       assignLeadSdr(currentLead.id, currentUser.id);
     }
 
-    const isTargetWon = newStage === 'contract_signed' || (newStage as string) === 'deal_closed' || (newStage as string) === 'contrato_fechado' || (newStage as string) === 'ganho';
+    const leadFunnel = funnels.find(f => f.id === currentLead.funnelId || f.name === currentLead.funnelId);
+    const isTargetWon = leadFunnel?.stages?.find(st => st.id === newStage)?.isWon === true || newStage === 'contract_signed' || (newStage as string) === 'deal_closed' || (newStage as string) === 'contrato_fechado' || (newStage as string) === 'ganho';
     if (isTargetWon) { 
-      const missing = validateLeadForWon(currentLead);
-      if (missing.length > 0) {
-        setMissingFieldsList(missing);
-        setIsMissingFieldsModalOpen(true);
-        return;
-      }
       setIsCloseDealModalOpen(true); 
     } else { 
       updateLeadStage(currentLead.id, newStage); 
@@ -1206,18 +1197,6 @@ export const AdminCrmWorkspaceView: React.FC<AdminCrmWorkspaceViewProps> = ({
         />
       )}
 
-      {/* Modal Campos Obrigatórios Pendentes para Ganho */}
-      <AdminLeadMissingFieldsModal
-        isOpen={isMissingFieldsModalOpen}
-        onClose={() => setIsMissingFieldsModalOpen(false)}
-        lead={currentLead}
-        missingFields={missingFieldsList}
-        onOpenInspector={() => {
-          setIsMissingFieldsModalOpen(false);
-          setIsMiddleCollapsed(false);
-          setIsHighlightMissingActive(true);
-        }}
-      />
 
       {/* Modal Nova / Editar Tarefa com AdminTaskDetailModal */}
       {isTaskModalOpen && currentLead && (

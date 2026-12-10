@@ -626,7 +626,14 @@ const AppToaster: React.FC = () => {
   return <Toaster position="top-right" richColors closeButton theme={theme === 'light' ? 'light' : 'dark'} />;
 };
 
+// Modo TV por link externo: fora do portal (sem login, sem estado do admin, sem acesso ao banco)
+const TvPublicPage = React.lazy(() => import('./components/admin/tv/TvPublicPage'));
+
 export default function App() {
+  const tvToken = window.location.pathname.match(/^\/tv\/([a-f0-9]+)\/?$/)?.[1];
+  if (tvToken) {
+    return <React.Suspense fallback={null}><TvPublicPage token={tvToken} /></React.Suspense>;
+  }
   return (
     <AdminStateProvider>
       <AppToaster />

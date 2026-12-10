@@ -1485,7 +1485,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             existingLead = matchedLeads[0];
 
             // Vincula o LID ao lead encontrado para que as próximas mensagens batam de primeira
-            if (isLid && existingLead) {
+            // LID so e do lead quando o numero e o dele: mensagem de um contato da ficha nao pode trocar o LID do principal
+            if (isLid && existingLead && (!resolvedPhone || isSamePhoneCandidate(existingLead.phone, targetSearchPhone))) {
               const updatedCustom = {
                 ...(existingLead.custom_field_values || {}),
                 whatsappLid: cleanPhone,

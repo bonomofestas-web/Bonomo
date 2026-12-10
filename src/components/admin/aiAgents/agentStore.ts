@@ -19,11 +19,14 @@ export interface AgentLeadState {
   taken_by: string | null;
   /** Standby com prazo do funil: quando o F5 passa o lead ao agente se a equipe não responder */
   takeover_due_at?: string | null;
+  /** Agente em follow-up neste lead: sai quando o cliente responde ou uma pessoa fala com ele */
+  followup_since?: string | null;
 }
 export interface AgentInfo { id: string; name: string; funnelIds: string[]; active: boolean; avatarUrl: string; masterId: string }
 export interface AgentSnapshot { states: Map<string, AgentLeadState>; agents: AgentInfo[] }
 
-const COLS = 'lead_id, agent_id, owner, state, reason, task_id, queued_at, taken_by, takeover_due_at';
+const BASE_COLS = 'lead_id, agent_id, owner, state, reason, task_id, queued_at, taken_by, takeover_due_at';
+const COLS = `${BASE_COLS}, followup_since`;
 let snapshot: AgentSnapshot = { states: new Map(), agents: [] };
 const listeners = new Set<() => void>();
 let started = false;
@@ -47,7 +50,9 @@ async function start() {
   started = true;
   await loadAgents();
   if (snapshot.agents.length === 0) return; // conta sem bot: nada de lista nem canal
-  const { data } = await fetchAllRows<AgentLeadState>((from, to) => supabase.from('agent_lead_state').select(COLS).order('lead_id').range(from, to) as any);
+  const load = (cols: string) => fetchAllRows<AgentLeadState>((from, to) => supabase.from('agent_lead_state').select(cols).order('lead_id').range(from, to) as any);
+  let { data, error } = await load(COLS);
+  if (error) ({ data } = await load(BASE_COLS)); // banco ainda sem a migration 20261231190000
   emit({ states: new Map((data || []).map(r => [r.lead_id, r])) });
   channel = supabase.channel('f5-agent-lead-state')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'agent_lead_state' }, (p: any) => {

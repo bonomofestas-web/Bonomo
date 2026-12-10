@@ -1,7 +1,10 @@
 import { PaymentPlanEditor, type CardTerminalOption } from './finance/PaymentPlanEditor';
 import { EMPTY_PLAN, parsePlan, planFromLegacy, type PaymentPlan, type PlanValidation } from '../../utils/paymentPlan';
 import { financeService } from '../../services/financeService';
-import { DateField } from '../ui';
+import { DateField, Select } from '../ui';
+import { proposalService } from '../../services/proposalService';
+import { cloudflareR2Service } from '../../lib/cloudflareR2';
+import type { Proposal } from '../../types/admin';
 import React, { useState, useMemo, useEffect } from 'react';
 import { X, DollarSign, Package, FileText, UserCheck, User, ChevronDown, ChevronUp } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
@@ -46,9 +49,22 @@ interface CloseDealValueModalProps {
       paymentTerms?: string;
       promises?: string;
       specialConditions?: { financeiro?: string; decoracao?: string; outros?: string };
+      eventDate?: string;
+      eventType?: string;
+      proposalId?: string;
+      proposalCode?: string;
     }
   ) => void;
 }
+
+const EVENT_TYPE_VALUES = ['15_anos', 'casamento', 'aniversario', 'bodas', 'corporativo', 'outro'];
+
+const proposalNotes = (p: Proposal): string => [
+  `Proposta aceita: ${p.proposalCode}`,
+  [p.packageName, p.guestCount ? `${p.guestCount} convidados` : ''].filter(Boolean).join(' • '),
+  p.paymentSummary ? `Pagamento: ${p.paymentSummary}` : '',
+  p.notes || '',
+].filter(Boolean).join('\n');
 
 export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
   isOpen,
@@ -57,7 +73,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
   targetStageId,
   onConfirmSale,
 }) => {
-  const { currentUser, clients, funnels } = useAdminState();
+  const { currentUser, clients, funnels, scopedMasterId } = useAdminState();
   const birthdayContact = (lead?.contacts || []).find(c => c.role === 'debutante' || (c.role as any) === 'aniversariante');
   const birthdayName = birthdayContact?.name?.trim() || (lead as any)?.birthdayPersonName?.trim() || (lead?.primaryContactRole === 'debutante' || lead?.primaryContactRole === 'aniversariante' ? lead?.name?.trim() : (lead?.debutanteName && lead.debutanteName !== 'Indicação Externa' ? lead.debutanteName.trim() : lead?.name?.trim())) || 'Aniversariante';
 
@@ -160,6 +176,13 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
   const [paymentFileUrl, setPaymentFileUrl] = useState<string>('');
   const [paymentFileName, setPaymentFileName] = useState<string>('');
   const [error, setError] = useState('');
+  const [eventDate, setEventDate] = useState('');
+  const [eventType, setEventType] = useState('');
+  // Propostas em aberto do lead: se houver, é obrigatório dizer qual foi aceita
+  const [proposals, setProposals] = useState<Proposal[]>([]);
+  const [proposalsLoading, setProposalsLoading] = useState(false);
+  const [proposalId, setProposalId] = useState('');
+  const [uploading, setUploading] = useState(false);
 
   // Dados do Contratante e da Homenageada para Passagem de Bastão completa
   const [payerName, setPayerName] = useState('');
@@ -202,6 +225,9 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
       setPaymentFileName('');
       setError('');
       setUpdateExistingMode('update');
+      setEventDate(String(lead.partyDate || lead.eventDate || '').slice(0, 10));
+      setEventType(lead.eventType || '');
+      setProposalId('');
 
       const bContact = (lead.contacts || []).find(c => c.role === 'debutante' || (c.role as any) === 'aniversariante');
       const bName = bContact?.name?.trim() || (lead as any)?.birthdayPersonName?.trim() || (lead.primaryContactRole === 'debutante' || lead.primaryContactRole === 'aniversariante' ? lead.name?.trim() : (lead.debutanteName && lead.debutanteName !== 'Indicação Externa' ? lead.debutanteName.trim() : lead.name?.trim())) || '';
@@ -241,49 +267,83 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
     }
   }, [lead?.id, isOpen]);
 
+  useEffect(() => {
+    setProposals([]);
+    const masterId = lead?.masterId || scopedMasterId;
+    if (!isOpen || !lead?.id || !masterId) return;
+    let alive = true;
+    setProposalsLoading(true);
+    proposalService.list({ masterId, leadId: lead.id, status: 'active' })
+      .then(list => { if (alive) setProposals(list); })
+      .finally(() => { if (alive) setProposalsLoading(false); });
+    return () => { alive = false; };
+  }, [lead?.id, isOpen, scopedMasterId]);
+
   if (!isOpen || !lead) return null;
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setContractSignedFileName(file.name);
-    const reader = new FileReader();
-    reader.onload = () => {
-      setContractSignedFileUrl(reader.result as string);
-    };
-    reader.readAsDataURL(file);
+  const applyProposal = (id: string) => {
+    setProposalId(id);
+    setError('');
+    const p = proposals.find(x => x.id === id);
+    if (!p) return;
+    if (p.totalAmount > 0) setDealValueStr(String(p.totalAmount).replace('.', ','));
+    if (p.packageName) setPackageSold(p.packageName);
+    if (p.guestCount) setGuestCount(p.guestCount);
+    if (p.eventDate) { setEventDate(p.eventDate.slice(0, 10)); setEventYear(p.eventDate.slice(0, 4)); }
+    if (p.eventType) setEventType(p.eventType);
+    if (p.paymentSummary) setPaymentTerms(p.paymentSummary);
+    setCloserNotes(proposalNotes(p));
   };
 
-  const handlePaymentFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const uploadAttachment = async (e: React.ChangeEvent<HTMLInputElement>, setName: (v: string) => void, setUrl: (v: string) => void) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setPaymentFileName(file.name);
-    const reader = new FileReader();
-    reader.onload = () => {
-      setPaymentFileUrl(reader.result as string);
-    };
-    reader.readAsDataURL(file);
+    setUploading(true);
+    setName(file.name);
+    setUrl('');
+    try {
+      setUrl(await cloudflareR2Service.uploadFile(file, 'contratos'));
+    } catch (err) {
+      console.error('Erro ao enviar anexo do fechamento:', err);
+      setName('');
+      setError('Não foi possível enviar o arquivo. Tente novamente.');
+    } finally {
+      setUploading(false);
+    }
   };
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => uploadAttachment(e, setContractSignedFileName, setContractSignedFileUrl);
+  const handlePaymentFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => uploadAttachment(e, setPaymentFileName, setPaymentFileUrl);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (proposalsLoading || uploading) {
+      setError(uploading ? 'Aguarde o envio do arquivo terminar.' : 'Aguarde: carregando as propostas deste lead.');
+      return;
+    }
+    if (proposals.length > 0 && !proposalId) {
+      setError('Selecione qual proposta foi aceita.');
+      return;
+    }
     const valueNum = parseFloat(dealValueStr.replace(/\./g, '').replace(',', '.'));
     if (isNaN(valueNum) || valueNum <= 0) {
       setError('Por favor, informe o valor real do contrato fechado em R$ (maior que zero).');
       return;
     }
 
-    // Obrigatorios na venda: contratante (nome e telefone) e aniversariante. Contrato, pagamento e documentos ficam para o fechamento.
-    if (!payerName.trim() || !payerPhone.trim()) {
-      setError('Informe o nome e o telefone do contratante.');
+    // Obrigatórios para o Ganho: contratante (nome e telefone), data, tipo e valor. O resto fica para a etapa contratual.
+    if (!payerName.trim() || payerPhone.replace(/\D/g, '').length < 10) {
+      setShowTransferDetails(true);
+      setError('Informe o nome e o telefone (com DDD) do contratante.');
       return;
     }
-    if (!birthdayPersonName.trim()) {
-      setError('Informe o nome do aniversariante.');
+    if (!eventDate) {
+      setError('Informe a data do evento.');
       return;
     }
-    // Venda enxuta: so o valor e obrigatorio. Pacote, relatorio, sinal, entrada e parcelamento
-    // podem ser completados depois, na aba Contratos (fechamento).
+    if (!eventType) {
+      setError('Escolha o tipo de evento.');
+      return;
+    }
 
     // Cada pessoa precisa de um numero proprio: contratante e debutante nao podem repetir o telefone
     if (samePhone(payerPhone, birthdayPersonPhone)) {
@@ -311,7 +371,11 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
       paymentFileUrl: paymentFileUrl || undefined,
       paymentFileName: paymentFileName || undefined,
       guestCount: Number(guestCount) || 150,
-      eventYear: eventYear || undefined,
+      eventYear: eventDate.slice(0, 4) || eventYear || undefined,
+      eventDate,
+      eventType,
+      proposalId: proposalId || undefined,
+      proposalCode: proposals.find(p => p.id === proposalId)?.proposalCode,
       updateExistingClient: Boolean(existingClient ? updateExistingMode === 'update' : true),
       existingClientId: existingClient?.id,
       targetStageId: targetStageId || undefined,
@@ -538,6 +602,37 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
             </div>
           )}
 
+          {proposals.length > 0 && (
+            <div>
+              <label style={labelStyle}>Proposta aceita *</label>
+              <Select value={proposalId} onChange={(e) => applyProposal(e.target.value)}>
+                <option value="">Selecione a proposta que o cliente aceitou</option>
+                {proposals.map(p => (
+                  <option key={p.id} value={p.id}>{`${p.proposalCode} • ${p.title} • ${p.totalAmount.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`}</option>
+                ))}
+              </Select>
+              <div style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)', marginTop: 4 }}>
+                Valor, pacote, convidados, data e observações são preenchidos pela proposta e podem ser editados.
+              </div>
+            </div>
+          )}
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px' }}>
+            <div>
+              <label style={labelStyle}>Data do Evento *</label>
+              <DateField value={eventDate} onChange={(e) => { setEventDate(e.target.value); if (e.target.value) setEventYear(e.target.value.slice(0, 4)); setError(''); }} style={inputStyle} />
+            </div>
+            <div>
+              <label style={labelStyle}>Tipo de Evento *</label>
+              <Select value={eventType} onChange={(e) => { setEventType(e.target.value); setError(''); }}>
+                <option value="">Selecione</option>
+                {[...EVENT_TYPE_VALUES, ...(eventType && !EVENT_TYPE_VALUES.includes(eventType) ? [eventType] : [])].map(v => (
+                  <option key={v} value={v}>{formatEventType(v)}</option>
+                ))}
+              </Select>
+            </div>
+          </div>
+
           {/* Título Oficial do Contrato */}
           <div>
             <label style={labelStyle}>
@@ -602,8 +697,8 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
               onChange={(p) => { setPlan(p); setError(''); }}
               total={valueNum}
               terminals={terminals}
-              hasEventDate={Boolean(lead?.partyDate || lead?.eventDate)}
-              eventDate={(lead?.partyDate || lead?.eventDate || null) as string | null}
+              hasEventDate={Boolean(eventDate)}
+              eventDate={eventDate || null}
               onValidation={setPlanValidation}
             />
           </div>
@@ -709,7 +804,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
                 {/* Contratante Pagante */}
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
                   <div>
-                    <label style={labelStyle}>Nome do Contratante (Pagante)</label>
+                    <label style={labelStyle}>Nome do Contratante (Pagante) *</label>
                     <input
                       type="text"
                       value={payerName}
@@ -719,7 +814,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
                     />
                   </div>
                   <div>
-                    <label style={labelStyle}>WhatsApp / Telefone Pagante</label>
+                    <label style={labelStyle}>WhatsApp / Telefone Pagante *</label>
                     <input
                       type="text"
                       value={payerPhone}
@@ -1004,7 +1099,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
             </button>
 
             <button
-              type="submit" disabled={samePhone(payerPhone, birthdayPersonPhone)}
+              type="submit" disabled={uploading || proposalsLoading || samePhone(payerPhone, birthdayPersonPhone)}
               className="adm-btn-primary"
               style={{
                 flex: 2,
@@ -1015,7 +1110,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
                 background: 'linear-gradient(135deg, #10B981 0%, #059669 100%)',
               }}
             >
-              Concretizar Venda e Criar Cliente
+              {uploading ? 'Enviando arquivo...' : 'Concretizar Venda e Criar Cliente'}
             </button>
           </div>
         </form>

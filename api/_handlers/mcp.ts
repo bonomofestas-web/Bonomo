@@ -48,7 +48,9 @@ const TOOLS: ToolDef[] = [
       memory_tip: 'O que a empresa ensinou está na sua memória: antes de responder clientes ou a Diretoria sobre algo da lista, leia com get_knowledge.',
       tips: 'Se você recebe avisos por webhook e perdeu algum (serviço fora do ar), recupere chamando list_leads com unread_only=true. Antes de responder, leia a conversa com get_conversation.',
       rules: [
-        'Você atende um cliente por vez: o aviso por webhook chega quando é a vez dele. Responda (send_whatsapp_text) ou, se não houver o que responder, chame finish_turn. Sem isso em 2 minutos a sua vez é encerrada para o próximo cliente andar; o lead continua seu e você ainda pode responder depois.',
+        'Os avisos de resposta chegam um por vez, e quem está esperando resposta vem primeiro. Responda (send_whatsapp_text, que já encerra a vez) ou chame finish_turn. Você pode enviar a qualquer momento para um lead que é seu; sem resposta em 2 minutos o próximo aviso é entregue.',
+        'Follow-up e organização você puxa quando quiser com list_leads (list = followup_due, incomplete ou waiting_reply). O lead com follow-up vencido passa a ser seu no momento do envio.',
+        'Eventos shift.started / shift.ended avisam o começo e o fim do horário fora do expediente, com o que é permitido no período.',
         'Leads com atendimento "humano" ou "outro_agente" não são seus: não aja neles.',
         'Para marcar visita ou degustação: get_available_slots (horários livres) e depois book_appointment. Ao marcar DEGUSTAÇÃO o F5 já envia o comprovante em imagem ao cliente (receipt_sent): não envie de novo; se receipt_sent.sent for false, chame send_appointment_receipt. Para visita use send_appointment_receipt se quiser mandar o comprovante. Se a resposta disser que não é possível (unidade sem agenda configurada), não prometa data: use handoff_to_human com kind "agendamento". Remarcar ou cancelar também é com a equipe (handoff_to_human).',
         'Debutante, pais, responsáveis e decisores entram na ficha com add_lead_contact (o "+" da ficha).',
@@ -76,9 +78,11 @@ const TOOLS: ToolDef[] = [
       created_to: { type: 'string', description: 'Entrou até (AAAA-MM-DD inclui o dia todo; AAAA-MM-DD HH:MM vale até esse minuto). Horário de Brasília.' },
       order_by: { type: 'string', enum: ['last_message', 'created_at'] },
       attendance: { type: 'string', enum: ['em_espera', 'voce'], description: 'em_espera = leads em que a equipe atende e você acompanha (para sua rotina de verificação); voce = leads que você atende.' },
+      list: { type: 'string', enum: ['waiting_reply', 'followup_due', 'incomplete'], description: 'Lista pronta: waiting_reply = cliente esperando resposta; followup_due = prazo de follow-up do funil vencido; incomplete = ficha sem tipo de evento, convidados ou período.' },
+      compact: { type: 'boolean', description: 'Só os campos essenciais (padrão quando list é usado).' },
       include_archived: { type: 'boolean' }, limit: { type: 'integer', minimum: 1, maximum: 200 }, offset: { type: 'integer', minimum: 0, description: 'Paginação: some o limit para buscar a próxima página.' },
     }),
-    run: (ctx, a) => listLeads(ctx, { stageId: a.stage_id, search: a.search, unreadOnly: a.unread_only, createdFrom: a.created_from, createdTo: a.created_to, orderBy: a.order_by, attendance: a.attendance, includeArchived: a.include_archived, limit: a.limit, offset: a.offset }),
+    run: (ctx, a) => listLeads(ctx, { stageId: a.stage_id, search: a.search, unreadOnly: a.unread_only, createdFrom: a.created_from, createdTo: a.created_to, orderBy: a.order_by, attendance: a.attendance, list: a.list, compact: a.compact, includeArchived: a.include_archived, limit: a.limit, offset: a.offset }),
   },
   {
     name: 'count_leads',

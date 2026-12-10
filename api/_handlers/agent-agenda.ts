@@ -65,7 +65,7 @@ async function loadAgendaConfig(venueId: string): Promise<any | null> {
 /** Agendamentos pendentes da unidade no período (para descontar vagas). */
 async function loadAppointments(venueId: string, from: string, to: string) {
   const { data } = await db().from('appointments').select('id, title, category, date, time, status, pax')
-    .eq('venue_id', venueId).gte('date', from).lte('date', to).neq('status', 'cancelled');
+    .eq('venue_id', venueId).gte('date', from).lte('date', to).not('status', 'in', '(cancelled,no_show,rescheduled)');
   return (data || []).map((a: any) => ({ ...a, location: '', pax: a.pax ?? undefined, guestsCount: a.pax ?? undefined }));
 }
 
@@ -193,6 +193,18 @@ export async function bookAppointment(ctx: AgentCtx, leadRef: string, p: { type:
   const now = nowLocal();
   if (current && current.status === 'scheduled' && current.date >= now.date) {
     return { lead_id: lead.id, booked: false, reason: 'ja_agendado', message: `Este cliente já tem ${LABEL[type]} marcada em ${fmtBr(current.date)} às ${current.time}. Para remarcar ou cancelar, use handoff_to_human com kind "agendamento".` };
+  }
+
+  // a mesma família pode ter outra ficha (um número em comum): não marca duas vezes
+  const tails = (l: any): string[] => [l.phone, ...(Array.isArray(l.contacts) ? l.contacts.map((c: any) => c?.phone) : [])]
+    .map(v => String(v || '').replace(/\D/g, '').slice(-8)).filter(v => v.length === 8);
+  const mine = new Set(tails(lead));
+  const column = type === 'visit' ? 'visit_commitment' : 'tasting_commitment';
+  const { data: booked } = await db().from('leads').select(`id, code, name, phone, contacts, ${column}`)
+    .eq('master_id', ctx.masterId).eq('funnel_id', lead.funnel_id).neq('id', lead.id).not(column, 'is', null);
+  const twin: any = (booked || []).find((l: any) => l[column]?.status === 'scheduled' && l[column]?.date >= now.date && tails(l).some(t => mine.has(t)));
+  if (twin) {
+    return { lead_id: lead.id, booked: false, reason: 'ja_agendado', message: `A ficha ${twin.code} (${twin.name}) é da mesma família (mesmo telefone) e já tem ${LABEL[type]} em ${fmtBr(twin[column].date)} às ${twin[column].time}. Não marque outra; use handoff_to_human com kind "agendamento" para a equipe unir as fichas.` };
   }
 
   const venue = await venueOfLead(ctx, lead);

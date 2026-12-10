@@ -51,7 +51,6 @@ import type { FilterState } from './AdminFilterBar';
 import { AdminWhatsAppWorkspaceView } from './AdminWhatsAppWorkspaceView';
 import { CloseDealValueModal } from './CloseDealValueModal';
 import { getClosingStatus, CLOSING_STATUS_META } from '../../utils/closingStatus';
-import { AdminLeadMissingFieldsModal } from './AdminLeadMissingFieldsModal';
 import { AdminLeadDetailModal } from './AdminLeadDetailModal';
 import { AdminScheduleCommitmentModal } from './AdminScheduleCommitmentModal';
 import { AdminAgendaUnavailableModal } from './AdminAgendaUnavailableModal';
@@ -60,7 +59,6 @@ import { agendaAvailabilityService } from '../../services/agendaAvailabilityServ
 import { renderFunnelOrStageIcon } from '../../utils/funnelIconLibrary';
 import { formatPhone } from '../../utils/phoneFormatter';
 import { MQL_BAND_STYLE, hasMqlAnswers, mqlBand } from '../../utils/mqlScore';
-import { validateLeadForWon } from '../../utils/leadValidation';
 import { sortLeadsByCriteria, getLeadPendingWaitingTime, getLeadWaitTimeSla } from '../../utils/leadSorting';
 import { findCollaboratorMatch } from '../../utils/collaboratorAssets';
 import { isPhoneMatch } from '../../services/leadService';
@@ -355,7 +353,6 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
   onSelectFunnel,
   onLeadOpened,
   isPostSaleView = false,
-  onOpenLeadInWhatsApp,
 }) => {
   const agentSnap = useAgentSnapshot();
   const agentStates = agentSnap.states;
@@ -800,9 +797,6 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
   // Lost Reason modal state
 
   // Missing fields for sale modal state
-  const [missingFieldsLead, setMissingFieldsLead] = useState<Lead | null>(null);
-  const [missingFieldsList, setMissingFieldsList] = useState<string[]>([]);
-  const [isMissingFieldsModalOpen, setIsMissingFieldsModalOpen] = useState(false);
   const [detailModalLead, setDetailModalLead] = useState<Lead | null>(null);
   const [detailModalHighlightMissing, setDetailModalHighlightMissing] = useState(false);
 
@@ -1649,16 +1643,6 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     }
 
     if (isTargetWon) {
-      // Validar requisitos obrigatórios para Ganho (Data do Evento NÃO é obrigatória conforme áudio do usuário)
-      const missing = validateLeadForWon(lead);
-
-      if (missing.length > 0) {
-        setMissingFieldsLead(lead);
-        setMissingFieldsList(missing);
-        setIsMissingFieldsModalOpen(true);
-        setDraggedLeadId(null);
-        return;
-      }
 
       setDealModalLead(lead);
       setDealModalTargetStage(targetStage);
@@ -4805,25 +4789,6 @@ return (
       onConfirmSale={handleConfirmSale}
     />
 
-    {/* Missing Fields Modal */}
-    <AdminLeadMissingFieldsModal
-      isOpen={isMissingFieldsModalOpen}
-      onClose={() => setIsMissingFieldsModalOpen(false)}
-      onOpenInspector={() => {
-        if (missingFieldsLead) {
-          const target = missingFieldsLead;
-          setIsMissingFieldsModalOpen(false);
-          if (onOpenLeadInWhatsApp) {
-            onOpenLeadInWhatsApp(target.id, 'won_missing');
-          } else {
-            setDetailModalLead(target);
-            setDetailModalHighlightMissing(true);
-          }
-        }
-      }}
-      lead={missingFieldsLead}
-      missingFields={missingFieldsList}
-    />
 
     {/* Modal Ficha do Lead com Destaque de Campos Faltantes (Escopo Exclusivo deste Lead) */}
     <AdminLeadDetailModal

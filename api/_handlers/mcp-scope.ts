@@ -37,7 +37,7 @@ const notFound = () => new AgentError('Lead não encontrado no seu funil.');
 export const ALL_SCOPES = ['leads:read', 'leads:write', 'activities:write', 'tasks:write', 'whatsapp:read', 'whatsapp:send', 'agenda:write'] as const;
 export type Scope = typeof ALL_SCOPES[number];
 
-export interface FunnelStage { id: string; name: string; order?: number; isLoss?: boolean; allowedCollaboratorIds?: string[] }
+export interface FunnelStage { id: string; name: string; order?: number; isLoss?: boolean; isWon?: boolean; allowedCollaboratorIds?: string[] }
 
 export interface AgentCtx {
   keyId: string;
@@ -111,7 +111,7 @@ export async function resolveAgentByKey(rawKey: string): Promise<AgentCtx | null
     venueId: funnel.venue_id || null,
     stages: (Array.isArray(funnel.stages) ? funnel.stages : [])
       .filter((x: any) => x && typeof x.id === 'string')
-      .map((x: any) => ({ id: x.id, name: String(x.name || x.id), order: x.order, isLoss: x.isLoss === true, allowedCollaboratorIds: Array.isArray(x.allowedCollaboratorIds) ? x.allowedCollaboratorIds : [] })),
+      .map((x: any) => ({ id: x.id, name: String(x.name || x.id), order: x.order, isLoss: x.isLoss === true, isWon: x.isWon === true, allowedCollaboratorIds: Array.isArray(x.allowedCollaboratorIds) ? x.allowedCollaboratorIds : [] })),
     sendDisabledIds: (funnel.duplicate_rule_config?._sendDisabledSourceIds || []) as string[],
   }));
 
@@ -164,27 +164,39 @@ export async function loadLead(ctx: AgentCtx, leadRef: string, cols = 'id'): Pro
 
 /* ───────────────────────────── Posse do lead (bot x humano) ───────────────────────────── */
 
-/** Escrita/envio só no lead vinculado a ESTE bot e que não esteja com um humano. */
-export async function assertOwnership(ctx: AgentCtx, leadId: string, allowTeamFollowup = false, allowStandby = false) {
-  const state = await assignLead(leadId);
-  if (!state) return;
-  if (state.agent_id !== ctx.agentId) throw new AgentError('Este lead é atendido por outro agente deste funil.');
-  // Standby: a equipe conduz a conversa, mas o agente pode organizar a ficha (campos, contatos, notas, tarefas) e agendar a pedido. Nunca envia mensagem ao cliente.
-  if (allowStandby && state.owner !== 'bot' && state.state === 'standby') return;
-  // follow-up da equipe: o F5 abriu uma janela para o agente ENVIAR a mensagem; o lead continua com a SDR
-  if (allowTeamFollowup && state.owner !== 'bot' && state.state === 'standby' && state.followup_until && new Date(state.followup_until).getTime() > Date.now()) return;
-  if (state.owner !== 'bot' && state.state === 'standby') throw new AgentError('A equipe está atendendo este lead e você está em espera. Se a equipe demorar ou deixar o cliente sem resposta, chame take_over antes de agir.');
-  if (state.owner !== 'bot') throw new AgentError('Este lead está com uma pessoa da equipe. Não aja nele; só volta para você quando liberarem.');
+/** Janela fora do expediente aberta com varredura liberada: o agente pode organizar qualquer lead dos funis dele. */
+async function sweepOpen(ctx: AgentCtx, leadId: string): Promise<boolean> {
+  const { data: lead } = await db().from('leads').select('funnel_id').eq('id', leadId).eq('master_id', ctx.masterId).maybeSingle();
+  if (!lead?.funnel_id || !funnelIdsOf(ctx).includes(lead.funnel_id)) return false;
+  if ((await funnelRules(ctx.masterId, lead.funnel_id)).off_hours?.sweep === false) return false;
+  const { data } = await db().rpc('f5_agent_off_hours', { p_funnel: lead.funnel_id });
+  return data === true;
 }
 
-/** Um cliente por vez: com outro lead em atendimento, só pode enviar para quem acabou de ser atendido (continuação). */
-async function assertTurn(ctx: AgentCtx, leadId: string) {
-  const { data: active } = await db().from('agent_queue').select('lead_id').eq('master_id', ctx.masterId).eq('agent_id', ctx.agentId).eq('status', 'active').maybeSingle();
-  if (!active || active.lead_id === leadId) return;
-  const { data: recent } = await db().from('agent_queue').select('id').eq('agent_id', ctx.agentId).eq('lead_id', leadId)
-    .eq('status', 'done').gte('finished_at', new Date(Date.now() - 90_000).toISOString()).limit(1);
-  if (recent?.length) return;
-  throw new AgentError('Você está atendendo outro cliente agora. Responda ou chame finish_turn nele antes de falar com este.');
+/**
+ * Escrita/envio só no lead vinculado a ESTE bot e que não esteja com um humano.
+ * allowStandby: organizar a ficha com a equipe atendendo. allowSweep: também vale na varredura fora do expediente.
+ * claimFollowup: no envio, o agente pode pegar um follow-up vencido.
+ */
+export async function assertOwnership(ctx: AgentCtx, leadId: string, allowTeamFollowup = false, allowStandby = false, allowSweep = allowStandby, claimFollowup = false) {
+  const state = await assignLead(leadId);
+  if (state && state.agent_id !== ctx.agentId) throw new AgentError('Este lead é atendido por outro agente deste funil.');
+  if (state?.owner === 'bot') return;
+  // quem uma pessoa tirou do agente (state human) fica de fora em qualquer horário
+  if (allowSweep && state?.state !== 'human' && await sweepOpen(ctx, leadId)) return;
+  if (!state) throw new AgentError('Este lead não está vinculado a você. Fora do expediente ele pode ser organizado, e passa a ser seu quando o cliente escrever.');
+  // Standby: a equipe conduz a conversa, mas o agente pode organizar a ficha (campos, contatos, notas, tarefas) e agendar a pedido. Nunca envia mensagem ao cliente.
+  if (allowStandby && state.state === 'standby') return;
+  // follow-up da equipe: o F5 abriu uma janela para o agente ENVIAR a mensagem; o lead continua com a SDR
+  if (allowTeamFollowup && state.state === 'standby') {
+    if (state.followup_until && new Date(state.followup_until).getTime() > Date.now()) return;
+    if (claimFollowup) {
+      const { data } = await db().rpc('f5_agent_followup_claim', { p_lead: leadId, p_agent: ctx.agentId });
+      if (data === true) return;
+    }
+  }
+  if (state.state === 'standby') throw new AgentError('A equipe está atendendo este lead e você está em espera: o prazo da equipe (resposta ou follow-up) ainda não venceu.');
+  throw new AgentError('Este lead está com uma pessoa da equipe. Não aja nele; só volta para você quando liberarem.');
 }
 
 async function ownershipOf(ctx: AgentCtx, leadIds: string[]) {
@@ -246,7 +258,7 @@ async function adsOfLeads(ctx: AgentCtx, leadIds: string[]): Promise<Map<string,
   return out;
 }
 
-export async function listLeads(ctx: AgentCtx, p: EntryFilter & { stageId?: string; search?: string; unreadOnly?: boolean; includeArchived?: boolean; orderBy?: string; attendance?: string; limit?: number; offset?: number }) {
+export async function listLeads(ctx: AgentCtx, p: EntryFilter & { stageId?: string; search?: string; unreadOnly?: boolean; includeArchived?: boolean; orderBy?: string; attendance?: string; list?: string; compact?: boolean; limit?: number; offset?: number }) {
   const limit = Math.min(Math.max(Number(p.limit) || 25, 1), 200);
   const offset = Math.max(Number(p.offset) || 0, 0);
   let q = db().from('leads').select(`${LEAD_LIST_COLS}, created_at, source_name, event_type, estimated_guests, desired_period, interest_service, sdr_name, funnel_id`).eq('master_id', ctx.masterId).in('funnel_id', funnelIdsOf(ctx));
@@ -263,6 +275,18 @@ export async function listLeads(ctx: AgentCtx, p: EntryFilter & { stageId?: stri
     q = q.in('id', ids);
   }
   if (p.unreadOnly) q = q.gt('unread_count', 0);
+  // Listas prontas (calculadas pelo F5, para o agente não precisar descobrir)
+  if (p.list === 'waiting_reply') q = q.eq('last_message_direction', 'incoming');
+  if (p.list === 'incomplete') q = q.or('event_type.is.null,estimated_guests.is.null,desired_period.is.null');
+  if (p.list === 'followup_due') {
+    const due: string[] = [];
+    for (const f of ctx.funnels) {
+      const min = (await funnelRules(ctx.masterId, f.id)).followup_minutes;
+      if (typeof min === 'number') due.push(`and(funnel_id.eq.${f.id},last_message_at.lte.${new Date(Date.now() - min * 60_000).toISOString()})`);
+    }
+    if (!due.length) return [];
+    q = q.eq('last_message_direction', 'outgoing').or(due.join(','));
+  }
   if (p.search) {
     const s = String(p.search).replace(/[%,()]/g, ' ').trim().slice(0, 60);
     if (s) q = q.or(`name.ilike.%${s}%,phone.ilike.%${s.replace(/\D/g, '') || s}%,code.ilike.%${s}%`);
@@ -277,6 +301,8 @@ export async function listLeads(ctx: AgentCtx, p: EntryFilter & { stageId?: stri
   return (data || []).map((l: any) => {
     const row = { ...l, ad_title: ads.get(l.id)?.ad_title ?? null, ad_id: ads.get(l.id)?.ad_id ?? null, stage_name: stageName(ctx, l, l.stage), funnel_name: ctx.funnels.find(f => f.id === l.funnel_id)?.name, atendimento: owners.get(l.id) || 'sem_vinculo' };
     if (!canSeeChat) delete row.last_message_text;
+    // lista pronta ou compact: só o essencial, para o agente ler barato
+    if (p.compact ?? Boolean(p.list)) return { code: row.code, name: row.name, stage_name: row.stage_name, funnel_name: row.funnel_name, atendimento: row.atendimento, last_message_at: row.last_message_at };
     return row;
   });
 }
@@ -389,7 +415,7 @@ export async function agentRulesOf(ctx: AgentCtx) {
 }
 
 export async function getConversation(ctx: AgentCtx, leadRef: string, p: { limit?: number; before?: string }) {
-  const lead = await loadLead(ctx, leadRef, 'id, name');
+  const lead = await loadLead(ctx, leadRef, 'id, name, phone, contacts');
   await markWriting(ctx, lead.id);
   const limit = Math.min(Math.max(Number(p.limit) || 30, 1), 100);
   let q = db()
@@ -409,6 +435,12 @@ export async function getConversation(ctx: AgentCtx, leadRef: string, p: { limit
       at: m.timestamp,
       direction: /enviad/i.test(m.title || '') ? 'outgoing' : 'incoming',
       author: m.author_name,
+      // número de um contato da ficha (não o do cliente): diz de quem é a mensagem
+      ...(() => {
+        const p = m.metadata?.fromPhone || m.metadata?.recipientPhone;
+        const c = p && !samePhone(p, lead.phone) ? (Array.isArray(lead.contacts) ? lead.contacts : []).find((x: any) => x?.phone && samePhone(p, x.phone)) : null;
+        return c ? { contact: c.name } : {};
+      })(),
       type: m.message_type || 'text',
       text: cleanMessageText(m.text),
       media: mediaOf(m.text, m.message_type, m.metadata),
@@ -574,15 +606,16 @@ export async function insertActivity(ctx: AgentCtx, leadId: string, a: { type: s
 
 export async function moveLeadStage(ctx: AgentCtx, leadRef: string, stageId: string, lossReason?: string) {
   const lead = await loadLead(ctx, leadRef, 'id, stage');
-  await assertOwnership(ctx, lead.id);
+  await assertOwnership(ctx, lead.id, false, false, true);
   const target = funnelOf(ctx, lead).stages.find(s => s.id === stageId);
   if (!target) throw new AgentError('Etapa inexistente no seu funil. Use whoami para ver as etapas.');
+  if (target.isWon === true || stageId === 'deal_closed') throw new AgentError('Ganho é só da equipe, pelo contrato. Anote o que aconteceu e peça ajuda (handoff_to_human).');
   // Agentes de IA enxergam e movem para todas as etapas do funil: a lista allowedCollaboratorIds vale só para pessoas.
   if (lead.stage === stageId) return { lead_id: lead.id, stage: stageId, stage_name: target.name, changed: false };
   const isLoss = target.isLoss === true || stageId === 'lost';
   // etapas do agente (regra do funil): fora delas só pode mover para perdido
   const rules = await funnelRules(ctx.masterId, lead.funnel_id);
-  if (!isLoss && Array.isArray(rules.takeover_stages) && !rules.takeover_stages.includes(stageId)) {
+  if (!isLoss && Array.isArray(rules.takeover_stages) && !rules.takeover_stages.includes(stageId) && !(await sweepOpen(ctx, lead.id))) {
     throw new AgentError(`A etapa "${target.name}" não é do agente neste funil. Você só move para as etapas liberadas ou para perdido; o resto é da equipe.`);
   }
   const reason = String(lossReason || '').trim().slice(0, 1000);
@@ -897,15 +930,26 @@ async function prepareSend(ctx: AgentCtx, leadRef: string, numberId?: string, li
   if (await messagingPaused()) throw new AgentError('Envio de mensagens pausado no sistema.');
   const max = Number(ctx.config.max_messages_per_hour) > 0 ? Number(ctx.config.max_messages_per_hour) : 30;
   if (await countRecentSends(ctx) >= max) throw new AgentError(`Limite de ${max} mensagens por hora atingido.`);
-  const lead = await loadLead(ctx, leadRef, 'id, phone, source_id, venue_id, followup_opt_out_at');
+  const lead = await loadLead(ctx, leadRef, 'id, phone, contacts, source_id, venue_id, followup_opt_out_at');
   // passo de campanha: o número é o da campanha; em simulação nada é enviado nem muda a posse do lead
   const followup = await activeFollowup(ctx.masterId, ctx.agentId, lead.id);
-  if (!followup?.simulate) await assertOwnership(ctx, lead.id, true);
-  await assertTurn(ctx, lead.id);
+  // sem trava de vez: o agente envia a qualquer momento para quem é dele (a fila só ordena os avisos)
+  if (!followup?.simulate) await assertOwnership(ctx, lead.id, true, false, false, !listOnly);
   if (!lead.phone) throw new AgentError('Lead sem telefone.');
 
   const { data: convo } = await db().from('lead_activities').select('metadata, title, timestamp')
     .eq('lead_id', lead.id).eq('type', 'contact').order('timestamp', { ascending: false }).limit(50);
+  // conversa parada (última mensagem foi nossa há mais de 1 h) = follow-up; sem conversa = primeiro contato
+  const last: any = convo?.[0];
+  const isFollowup = Boolean(followup) || Boolean(last && /enviad/i.test(last.title || '') && Date.now() - Date.parse(last.timestamp) > 3600_000);
+  if (!listOnly && !followup && (isFollowup || !last)) {
+    const rules = await funnelRules(ctx.masterId, lead.funnel_id);
+    if (rules.proactive_send_until) {
+      const hm = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }).format(new Date());
+      const from = rules.proactive_send_from || '08:00';
+      if (hm < from || hm >= rules.proactive_send_until) throw new AgentError(`Fora do horário de mensagem por iniciativa própria neste funil (${from} às ${rules.proactive_send_until}). Respostas ao cliente continuam liberadas.`);
+    }
+  }
   // o agente pode iniciar conversa; quem pediu para não ser contatado continua protegido
   if (!convo?.length && lead.followup_opt_out_at) throw new AgentError('Este contato pediu para não receber mensagens.');
 
@@ -940,11 +984,17 @@ async function prepareSend(ctx: AgentCtx, leadRef: string, numberId?: string, li
     if (!picked) throw new AgentError(`Número indisponível neste funil. Opções: ${options.map((s: any) => `${s.name} (${s.id})`).join(', ')}.`);
     source = picked;
   }
-  if (listOnly) return { lead, source, number: '', followup, options };
+  if (listOnly) return { lead, source, number: '', followup, isFollowup, options };
 
+  // resposta vai para quem escreveu por último: o cliente ou um contato da ficha
+  const writer = (convo || []).find((a: any) => !/enviad/i.test(a.title || ''))?.metadata?.fromPhone;
+  const contact = writer && !followup && !samePhone(writer, lead.phone)
+    ? (Array.isArray(lead.contacts) ? lead.contacts : []).find((c: any) => c?.phone && samePhone(writer, c.phone))
+    : undefined;
+  if (contact) lead.phone = contact.phone;
   const number = normalizeNumber(lead.phone);
   if (!number) throw new AgentError('Telefone do lead inválido.');
-  return { lead, source, number, followup, options };
+  return { lead, source, number, followup, isFollowup, options };
 }
 
 /** Números pelos quais o agente pode falar com este lead. */
@@ -980,7 +1030,7 @@ async function postUazapi(ctx: AgentCtx, leadId: string, source: any, path: stri
 }
 
 /** Registra o envio no histórico e no lead e encerra a vez (chama o próximo da fila). */
-async function recordSend(ctx: AgentCtx, lead: any, source: any, p: { text: string; preview: string; messageId?: string; messageType?: string; metadata?: Record<string, unknown> }) {
+async function recordSend(ctx: AgentCtx, lead: any, source: any, p: { text: string; preview: string; messageId?: string; messageType?: string; metadata?: Record<string, unknown>; followup?: boolean }) {
   const activityId = await insertActivity(ctx, lead.id, {
     type: 'contact',
     title: 'Mensagem enviada via WhatsApp',
@@ -995,6 +1045,11 @@ async function recordSend(ctx: AgentCtx, lead: any, source: any, p: { text: stri
     last_interaction_at: now, last_message_at: now, last_message_direction: 'outgoing',
     last_message_text: p.preview.slice(0, 200), unread_count: 0, updated_at: now,
   }).eq('id', lead.id).eq('master_id', ctx.masterId).eq('funnel_id', lead.funnel_id);
+  // Card e conversa mostram "Em follow-up" até o cliente responder ou uma pessoa assumir
+  if (p.followup) {
+    await db().from('agent_lead_state').update({ followup_since: now, followup_replied_at: null, updated_at: now })
+      .eq('lead_id', lead.id).eq('master_id', ctx.masterId).is('followup_since', null);
+  }
   // Respondeu: encerra a vez e chama o próximo da fila (sem segurar a resposta da ferramenta)
   waitUntil(finishTurn(ctx.masterId, lead.id).then(() => undefined).catch(e => console.error('[mcp] finishTurn', e)));
   return activityId;
@@ -1004,14 +1059,14 @@ export async function sendWhatsAppText(ctx: AgentCtx, leadRef: string, text: str
   const body = String(text || '').trim();
   if (!body) throw new AgentError('Mensagem vazia.');
   if (body.length > 4096) throw new AgentError('Mensagem acima de 4096 caracteres.');
-  const { lead, source, number, followup } = await prepareSend(ctx, leadRef, numberId);
+  const { lead, source, number, followup, isFollowup } = await prepareSend(ctx, leadRef, numberId);
   if (followup?.simulate) return simulateSend(ctx, lead.id, followup.targetId, body);
   // delay (ms): a UAZAPI mostra "digitando" nesse tempo. Proporcional ao texto (1,5 a 6 s) para a resposta não parecer robótica
   const messageId = await postUazapi(ctx, lead.id, source, '/send/text', {
     number, text: body, readchat: true, delay: Math.min(6000, 1500 + body.length * 40), track_source: 'f5_system', track_id: `agent_${Date.now()}`,
   });
   if (followup) await followupSent(ctx.masterId, followup.targetId, body);
-  await recordSend(ctx, lead, source, { text: body, preview: body, messageId });
+  await recordSend(ctx, lead, source, { text: body, preview: body, messageId, followup: isFollowup });
   return { lead_id: lead.id, sent: true, message_id: messageId || null, via: source.name };
 }
 
@@ -1032,7 +1087,7 @@ export async function sendWhatsAppMedia(ctx: AgentCtx, leadRef: string, p: { typ
   if (!rawUrl && !p.base64) throw new AgentError('Mande o arquivo em url (link https) ou base64.');
   if (rawUrl && (!/^https:\/\//i.test(rawUrl) || rawUrl.length > 2000)) throw new AgentError('url deve ser um link https público do arquivo.');
   const caption = String(p.caption || '').trim().slice(0, 1024);
-  const { lead, source, number, followup } = await prepareSend(ctx, leadRef, p.numberId);
+  const { lead, source, number, followup, isFollowup } = await prepareSend(ctx, leadRef, p.numberId);
   if (followup?.simulate) return simulateSend(ctx, lead.id, followup.targetId, `[${MEDIA_LABEL[type]}] ${caption}`.trim());
 
   // Já está no nosso armazenamento (ex.: enviado por get_media_upload_link)? Usa direto; senão guarda antes de enviar.
@@ -1062,6 +1117,7 @@ export async function sendWhatsAppMedia(ctx: AgentCtx, leadRef: string, p: { typ
   const text = `[media:${stored.url}|${storedType}]${caption ? ` ${caption}` : ''}`;
   if (followup) await followupSent(ctx.masterId, followup.targetId, caption || `[${MEDIA_LABEL[type]}]`);
   const activityId = await recordSend(ctx, lead, source, {
+    followup: isFollowup,
     text, preview: caption || MEDIA_LABEL[type], messageId, messageType: type === 'voice' ? 'voice' : type,
     metadata: { permanentR2Url: stored.url, needsManualDownload: false, ...(stored.mimetype ? { mediaMime: stored.mimetype } : {}), ...(fileName ? { mediaFileName: fileName } : {}) },
   });
@@ -1146,7 +1202,7 @@ export async function getMediaUploadLink(ctx: AgentCtx, leadRef: string, p: { fi
 export async function endTurn(ctx: AgentCtx, leadRef: string) {
   const lead = await loadLead(ctx, leadRef);
   const { data: active } = await db().from('agent_queue').select('id').eq('agent_id', ctx.agentId).eq('lead_id', lead.id).eq('status', 'active').maybeSingle();
-  if (!active) return { lead_id: lead.id, finished: false };
+  if (!active) return { lead_id: lead.id, finished: true, already: true, reason: 'Sua vez neste cliente já estava encerrada (enviar mensagem encerra a vez).' };
   const r = await finishTurn(ctx.masterId, lead.id);
   return { lead_id: lead.id, finished: r.finished };
 }

@@ -1,3 +1,4 @@
+import { rankSdrs } from '../utils/sdrScore';
 import { useEffect, useMemo, useRef, useState, useDeferredValue } from 'react';
 import { responseTimeService, summarizeResponsePairs, type ResponsePair } from '../services/responseTimeService';
 import { useAdminState } from '../context/AdminStateContext';
@@ -112,10 +113,8 @@ export interface LeadJourney {
 }
 
 export { MQL_QUALIFIED_MIN };
-/** Pesos da nota do SDR (so o que ele controla): qualificado->agendado e agendado->compareceu. */
-export const SDR_SCORE_WEIGHTS = { qualToSched: 0.4, schedToAttend: 0.6 } as const;
-/** Forca da suavizacao rumo a media do time (tentativas "virtuais"): evita 1 de 1 = 100%, sem excluir ninguem. */
-export const SDR_SMOOTHING_K = 5;
+
+export { SDR_SCORE_WEIGHTS, SDR_SMOOTHING_K } from '../utils/sdrScore';
 
 export interface CollaboratorRow {
   id: string;
@@ -977,40 +976,9 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       r.qualified += 1;
       if (wasScheduled(l)) r.scheduledLeads += 1;
     });
-    // Nota do SDR (so agendamento e comparecimento; fechamento e do Closer). Fica no calculo, nao e exibida.
-    // Cada taxa e suavizada rumo a media do time no periodo: (acertos + k*media) / (tentativas + k).
-    // Nao ha volume minimo: amostra pequena apenas pesa menos, entao 1 de 1 nao vira 100%.
-    const sdrList = [...sdrMap.values()];
-    const sum = (pick: (r: SdrRank) => number) => sdrList.reduce((s, r) => s + pick(r), 0);
-    const teamQualToSched = rate(sum(r => r.scheduledLeads), sum(r => r.qualified));
-    const teamSchedToAttend = rate(sum(r => r.attendedDone), sum(r => r.attendedFinished));
-    const smooth = (wins: number, tries: number, bench: number | null): number | null => {
-      if (bench === null) return tries > 0 ? (wins / tries) * 100 : null;
-      return ((wins + (SDR_SMOOTHING_K * bench) / 100) / (tries + SDR_SMOOTHING_K)) * 100;
-    };
-    const sdrs = sdrList
-      .map(r => {
-        const qualToSchedRate = rate(r.scheduledLeads, r.qualified);
-        const schedToAttendRate = rate(r.attendedDone, r.attendedFinished);
-        const closingRate = rate(r.closingParticipations, r.qualified);
-        const adjSched = smooth(r.scheduledLeads, r.qualified, teamQualToSched);
-        const adjAttend = smooth(r.attendedDone, r.attendedFinished, teamSchedToAttend);
-        const score = adjSched !== null && adjAttend !== null
-          ? SDR_SCORE_WEIGHTS.qualToSched * Math.min(100, adjSched) + SDR_SCORE_WEIGHTS.schedToAttend * Math.min(100, adjAttend)
-          : adjSched ?? adjAttend;
-        return {
-          ...r, qualToSchedRate, schedToAttendRate, closingRate, score,
-          ranked: score !== null,
-          avatarUrl: collaborators.find(c => c.id === r.id)?.avatarUrl,
-        };
-      })
-      .filter(r => r.scheduledLeads > 0 || r.attendedFinished > 0 || r.appointments > 0)
-      .sort((a, b) =>
-        Number(b.ranked) - Number(a.ranked)
-        || (b.score ?? -1) - (a.score ?? -1)
-        || b.closingParticipations - a.closingParticipations // desempate: maior participacao em venda
-        || b.attendedDone - a.attendedDone
-        || b.appointments - a.appointments);
+    // Nota do SDR (regra unica com o Modo TV, em utils/sdrScore). Fica no calculo, nao e exibida.
+    const sdrs = rankSdrs([...sdrMap.values()])
+      .map(r => ({ ...r, avatarUrl: collaborators.find(c => c.id === r.id)?.avatarUrl }));
 
     /* Linhas por colaborador (TMA, entregas, progresso da meta individual) */
     const inVenueScope = (c: (typeof collaborators)[number]): boolean =>

@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { randomUUID } from 'crypto';
-import { attempt, record, loadHooks, clearWebhookCache, type HookRow } from './agent-webhook.js';
+import { attempt, record, loadHooks, clearWebhookCache, sendPing, type HookRow } from './agent-webhook.js';
 import { adOf, cleanMessageText, leadAdOrigin, mediaOf } from './agent-media.js';
 import { dispatchDue, followupNotSent, followupPayload, handleReplies } from './followup-engine.js';
 
@@ -14,6 +14,8 @@ const SUPABASE_URL = process.env.VITE_SUPABASE_URL || '';
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 const TURN_TIMEOUT_MS = 2 * 60 * 1000;
 const MAX_MESSAGE_AGE_MS = 10 * 60 * 1000;
+/** Espera para juntar mensagens seguidas do cliente num sinal so (o banco segura a fila por 20 s). */
+const DEBOUNCE_MS = 21_000;
 const MAX_DELIVERY_ATTEMPTS = 3;
 
 let client: SupabaseClient | null = null;
@@ -56,7 +58,13 @@ export interface AgentRules {
   distribution?: 'round_robin' | 'random' | 'balanced'; rebalance_new_agent?: boolean;
   takeover_stages?: string[]; // etapas em que o agente age (fora delas não assume nem move)
   stage_priority?: Record<string, number>; // peso de atendimento 0 a 100 por etapa (id da etapa); sem peso = 50
-  off_hours?: { enabled: boolean; windows: Array<{ days: number[]; from: string; to: string }> }; // atende fora do expediente da equipe sem tirar o SDR
+  off_hours?: {
+    enabled: boolean; windows: Array<{ days: number[]; from: string; to: string }>; // atende fora do expediente da equipe sem tirar o SDR
+    sweep?: boolean; // pode organizar qualquer lead do funil no periodo (padrao: sim)
+  };
+  takeover_limit?: { max_age_hours?: number; stages?: string[] }; // limite do que o prazo pode tomar no horario comercial
+  followup_reply_stage?: string; // etapa para onde o agente move quem respondeu ao follow-up
+  proactive_send_from?: string; proactive_send_until?: string; // HH:mm: mensagem por iniciativa propria (resposta nao tem limite)
 }
 export type HandoffTarget = 'lead_sdr' | 'agent_sdr' | 'person';
 export const HANDOFF_TARGETS: HandoffTarget[] = ['lead_sdr', 'agent_sdr', 'person'];
@@ -230,6 +238,22 @@ const priorityOf = async (leadId: string): Promise<number> => {
   return typeof data === 'number' ? data : 50;
 };
 
+/** O basico em todo sinal: de quem e o atendimento e, se o cliente respondeu a um follow-up, para onde mover. */
+async function signalContext(masterId: string, leadId: string) {
+  const { data: st } = await db().from('agent_lead_state').select('owner, state, followup_replied_at').eq('lead_id', leadId).eq('master_id', masterId).maybeSingle();
+  if (!st) return {};
+  const replied = st.followup_replied_at && Date.now() - Date.parse(st.followup_replied_at) < 15 * 60_000;
+  let moveTo: string | null = null;
+  if (replied) {
+    const { data: lead } = await db().from('leads').select('funnel_id').eq('id', leadId).eq('master_id', masterId).maybeSingle();
+    moveTo = (await funnelRules(masterId, lead?.funnel_id || null)).followup_reply_stage || null;
+  }
+  return {
+    attendance: { yours: st.owner === 'bot', standby: st.owner === 'human' && st.state === 'standby' },
+    ...(replied ? { follow_up_reply: { was_follow_up: true, move_to_stage: moveTo, next: moveTo ? 'O cliente respondeu ao seu follow-up: mova o lead para move_to_stage (move_lead_stage) e responda.' : 'O cliente respondeu ao seu follow-up: responda e ajuste a etapa se for o caso.' } } : {}),
+  };
+}
+
 /**
  * Agente ocupado: se o PROXIMO da fila mudou (entrou lead de maior prioridade, ou o proximo foi atendido), avisa no meio do atendimento
  * com queue.next_changed ("continue o que esta fazendo; o proximo e o lead X, prioridade Y%"). So avisa quando o proximo muda.
@@ -285,7 +309,8 @@ export async function pump(masterId: string, agentId: string, depth = 0): Promis
   }
   // nivel de prioridade do atendimento (peso da etapa em que o lead esta agora) chega junto com o aviso
   const prio = await priorityOf(item.lead_id);
-  const res = await attempt(hook, followup ? 'followup.requested' : leadEvent || 'message.received', { ...(payload as Record<string, unknown>), priority: { percent: prio, level: priorityLevel(prio) } });
+  const context = followup ? {} : await signalContext(masterId, item.lead_id);
+  const res = await attempt(hook, followup ? 'followup.requested' : leadEvent || 'message.received', { ...(payload as Record<string, unknown>), ...context, priority: { percent: prio, level: priorityLevel(prio) } }, item.id);
   const paused = await record(hook, res, item.lead_id);
   if (res.ok) return; // fica em atendimento até o bot responder, encerrar a vez ou estourar o tempo
   if (!paused && item.attempts < MAX_DELIVERY_ATTEMPTS) {
@@ -337,6 +362,8 @@ export async function releaseAgentLeads(masterId: string, agentId: string, reaso
 /** Chamado pelo pg_cron (só quando há pendência): destrava itens presos e entrega a vez dos que esperam. */
 export async function tick(): Promise<{ expired: number; agents: number; taken: number }> {
   const expired = await expireStale().catch(e => { console.error('[agent-queue] expireStale', e); return 0; });
+  await reviveHooks().catch(e => console.error('[agent-queue] religar webhook', e));
+  await announceShifts().catch(e => console.error('[agent-queue] expediente', e));
   // fora do expediente da equipe: devolve o que acabou e arma a passagem imediata do que chegou (so funis com a regra ligada)
   await db().rpc('f5_agent_off_hours_tick').then(({ error }) => { if (error) console.error('[agent-queue] fora do expediente', error.message); });
   const taken = await autoTakeovers().catch(e => { console.error('[agent-queue] standby vencido', e); return new Map<string, string>(); });
@@ -349,6 +376,62 @@ export async function tick(): Promise<{ expired: number; agents: number; taken: 
   for (const [agentId, masterId] of taken) agents.set(agentId, masterId);
   for (const [agentId, masterId] of agents) await pump(masterId, agentId);
   return { expired, agents: agents.size, taken: taken.size };
+}
+
+/** Webhook desligado por falhas seguidas: testa de novo a cada 10 min e religa quando responder. */
+async function reviveHooks(): Promise<void> {
+  const { data } = await db().from('agent_webhooks').select('id, master_id, collaborator_id').eq('enabled', false)
+    .gte('consecutive_failures', 5).lt('last_delivery_at', new Date(Date.now() - 10 * 60_000).toISOString()).limit(5);
+  for (const h of data || []) {
+    const res = await sendPing(h.master_id, h.collaborator_id);
+    if (!res.ok) continue;
+    await db().from('agent_webhooks').update({ enabled: true, consecutive_failures: 0, last_error: null }).eq('id', h.id).eq('master_id', h.master_id);
+    clearWebhookCache(h.master_id);
+  }
+}
+
+/** Totais das listas que o agente pode puxar neste funil. */
+async function listTotals(masterId: string, funnelId: string, rules: AgentRules) {
+  const base = () => db().from('leads').select('id', { count: 'exact', head: true }).eq('master_id', masterId).eq('funnel_id', funnelId).or('is_archived.is.null,is_archived.eq.false');
+  const [waiting, followup, incomplete] = await Promise.all([
+    base().eq('last_message_direction', 'incoming'),
+    typeof rules.followup_minutes === 'number'
+      ? base().eq('last_message_direction', 'outgoing').lte('last_message_at', new Date(Date.now() - rules.followup_minutes * 60_000).toISOString())
+      : Promise.resolve({ count: 0 }),
+    base().or('event_type.is.null,estimated_guests.is.null,desired_period.is.null'),
+  ]);
+  return { waiting_reply: waiting.count || 0, followup_due: followup.count || 0, incomplete: incomplete.count || 0 };
+}
+
+/** Um aviso quando o horario fora do expediente comeca (shift.started) e um quando termina (shift.ended). */
+async function announceShifts(): Promise<void> {
+  const { data: funnels, error } = await db().from('commercial_funnels').select('id, master_id, name, agent_rules, agent_shift_open')
+    .or('agent_shift_open.eq.true,agent_rules->off_hours->>enabled.eq.true').limit(100);
+  if (error) throw new Error(error.message);
+  for (const f of funnels || []) {
+    const rules: AgentRules = f.agent_rules && typeof f.agent_rules === 'object' ? f.agent_rules as AgentRules : {};
+    const { data: open } = await db().rpc('f5_agent_off_hours', { p_funnel: f.id });
+    if (Boolean(open) === Boolean(f.agent_shift_open)) continue;
+    // marca antes de enviar, de forma condicional: dois ticks nao mandam o aviso duas vezes
+    const { data: mine } = await db().from('commercial_funnels').update({ agent_shift_open: Boolean(open) })
+      .eq('id', f.id).eq('agent_shift_open', Boolean(f.agent_shift_open)).select('id');
+    if (!mine?.length) continue;
+    const hooks = (await loadHooks(f.master_id)).filter(h => h.enabled && h.funnelIds.includes(f.id));
+    if (!hooks.length) continue;
+    const totals = open ? await listTotals(f.master_id, f.id, rules) : null;
+    for (const hook of hooks) {
+      const res = await attempt(hook, open ? 'shift.started' : 'shift.ended', {
+        agent: { id: hook.collaborator_id, name: hook.agentName },
+        funnel: { id: f.id, name: f.name },
+        ...(open ? {
+          permissions: { reply_any_time: true, organize_any_lead: rules.off_hours?.sweep !== false, mark_won: false, proactive_send_from: rules.proactive_send_from || null, proactive_send_until: rules.proactive_send_until || null },
+          lists: totals,
+          next: 'Fora do expediente da equipe. Puxe as listas com list_leads (list = waiting_reply, followup_due ou incomplete) e trabalhe no seu ritmo.',
+        } : { next: 'O horário da equipe voltou. Atue só nos leads que são seus.' }),
+      });
+      await record(hook, res);
+    }
+  }
 }
 
 /**
@@ -385,7 +468,8 @@ async function autoTakeovers(): Promise<Map<string, string>> {
   const pending = new Map<string, number>();
   const agentIds = Array.from(new Set((data || []).map((r: any) => r.agent_id as string).filter(Boolean)));
   if (agentIds.length) {
-    const { data: busy } = await db().from('agent_lead_state').select('agent_id').in('agent_id', agentIds).eq('owner', 'bot').in('state', ['queued', 'acionado', 'replying']).limit(5000);
+    // conta so o que esta de fato na fila: estado preso (aviso cancelado) nao pode ocupar vaga para sempre
+    const { data: busy } = await db().from('agent_queue').select('agent_id').in('agent_id', agentIds).in('status', ['queued', 'active']).limit(5000);
     for (const b of busy || []) pending.set((b as any).agent_id, (pending.get((b as any).agent_id) || 0) + 1);
   }
   const handleRow = async (row: any) => {
@@ -460,11 +544,13 @@ export function describeRules(rules: AgentRules, funnelName: string, stageNames:
   const oh = rules.off_hours;
   if (oh?.enabled && Array.isArray(oh.windows) && oh.windows.length) {
     const dn = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
-    out.push(`Fora do expediente da equipe (${oh.windows.map(w => `${(w.days || []).map(d => dn[d]).join(', ')} ${w.from === w.to ? 'o dia todo' : `das ${w.from} às ${w.to}`}`).join('; ')}, horário de Brasília): quando o horário começa você assume TODOS os leads do funil com conversa aberta (cliente aguardando resposta ou candidato a follow-up) e eles ficam seus de uma vez; monte sua fila pela prioridade das etapas, atenda com prioridade total e decida quem vale recuperar. O SDR responsável NÃO muda (você entra como participante e o resultado conta para os dois). Chega o evento lead.auto_assumed com reason fora_do_expediente; ao fim do horário o lead volta ao SDR.`);
+    out.push(`Fora do expediente da equipe (${oh.windows.map(w => `${(w.days || []).map(d => dn[d]).join(', ')} ${w.from === w.to ? 'o dia todo' : `das ${w.from} às ${w.to}`}`).join('; ')}, horário de Brasília): quem está esperando resposta passa para você e a mensagem chega na hora; lead novo é distribuído só entre agentes. O SDR dos leads que já eram da equipe não muda e eles voltam ao fim do horário. Follow-up e organização: puxe as listas com list_leads; o lead só vira seu quando você age. Chegam os eventos shift.started e shift.ended.${oh.sweep !== false ? ' No período você pode preencher ficha, anotar, criar tarefa e mover etapa (inclusive perdido, nunca ganho) em qualquer lead do funil.' : ''}`);
   }
   out.push(Array.isArray(rules.takeover_stages)
     ? `Etapas em que você atua: ${rules.takeover_stages.map(id => stageNames[id] || id).join(', ')}. Fora delas não aja; mover para perdido é sempre permitido.`
     : 'Etapas em que você atua: todas, menos ganho e perdido.');
+  if (rules.proactive_send_until) out.push(`Mensagem por iniciativa própria só das ${rules.proactive_send_from || '08:00'} às ${rules.proactive_send_until}. Resposta a cliente não tem limite de horário.`);
+  if (rules.followup_reply_stage) out.push(`Quem responder ao seu follow-up vai para a etapa ${stageNames[rules.followup_reply_stage] || rules.followup_reply_stage} (você move).`);
   out.push(`Vários agentes no funil: divisão ${rules.distribution === 'random' ? 'aleatória' : rules.distribution === 'balanced' ? 'equilibrada (quem tem menos leads)' : 'em sequência'}.`);
   return out;
 }
@@ -578,7 +664,13 @@ export async function notifyAgents(p: { masterId?: string | null; leadId: string
     if (!(Date.now() - new Date(act.timestamp).getTime() < MAX_MESSAGE_AGE_MS)) return; // nunca empurra mensagem velha
 
     await handleReplies(); // quem respondeu a uma campanha pode ter de ir para a equipe antes do bot ver
-    const state = await assignLead(lead.id);
+    let state = await assignLead(lead.id);
+    if (!state || state.owner !== 'bot') {
+      // fora do expediente o lead passa ao agente na mesma hora (a funcao confere a janela do funil)
+      const { data: claimed, error } = await db().rpc('f5_agent_off_hours_claim', { p_lead: lead.id });
+      if (error) console.error('[agent-queue] fora do expediente', error.message);
+      if (claimed) state = await assignLead(lead.id);
+    }
     if (state && state.owner === 'human' && state.state === 'standby') {
       // funil com prazo de Standby: quem decide assumir é o F5 (tick), o agente não é chamado para observar
       if ((await funnelRules(p.masterId, lead.funnel_id)).standby_minutes == null) await notifyObserved(p.masterId, lead, act.id, state, hooks);
@@ -592,6 +684,7 @@ export async function notifyAgents(p: { masterId?: string | null; leadId: string
       return;
     }
     await db().rpc('f5_agent_enqueue', { p_lead: lead.id, p_activity: act.id });
+    await new Promise(r => setTimeout(r, DEBOUNCE_MS)); // mensagens seguidas chegam num sinal so; o agendador cobre se isto falhar
     await pump(p.masterId, state.agent_id);
   } catch (e) {
     console.error('[agent-queue] notifyAgents falhou:', e);

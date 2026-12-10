@@ -256,6 +256,64 @@ export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, stag
         </div>
       )}
 
+      {pickable.length > 0 && (
+        <div style={box}>
+          <div style={{ ...row, justifyContent: 'space-between' }}>
+            <span style={title}>Horário comercial: limitar o que o prazo pode tomar</span>
+            <Switch size="sm" checked={Boolean(rules.takeover_limit)} disabled={disabled}
+              onChange={e => set({ takeover_limit: e.target.checked ? { max_age_hours: 48 } : undefined })} />
+          </div>
+          {rules.takeover_limit && (
+            <>
+              <div style={row}>
+                <span style={help}>Só leads que entraram nas últimas</span>
+                <input type="number" min={1} value={rules.takeover_limit.max_age_hours ?? ''} placeholder="sem limite" disabled={disabled} style={{ ...num, width: 90 }}
+                  onChange={e => set({ takeover_limit: { ...rules.takeover_limit, max_age_hours: e.target.value ? Math.max(1, Math.round(Number(e.target.value))) : undefined } })} />
+                <span style={help}>horas, e nas etapas:</span>
+              </div>
+              {pickable.map(s => {
+                const picked = rules.takeover_limit!.stages;
+                return (
+                  <Checkbox key={s.id} size={14} disabled={disabled} checked={!picked || picked.includes(s.id)}
+                    onChange={e => {
+                      const next = pickable.map(x => x.id).filter(id => (id === s.id ? e.target.checked : !picked || picked.includes(id)));
+                      set({ takeover_limit: { ...rules.takeover_limit, stages: next.length === pickable.length ? undefined : next } });
+                    }}
+                    label={<span style={{ fontSize: '0.76rem', color: 'var(--adm-text-title)' }}>{s.name}</span>} />
+                );
+              })}
+            </>
+          )}
+          <p style={help}>
+            {rules.takeover_limit
+              ? 'Fora desse limite o prazo vence e o lead continua com a equipe.'
+              : 'Desligado: vencido o prazo, o agente toma qualquer lead das etapas em que ele atua.'}
+          </p>
+        </div>
+      )}
+
+      <div style={box}>
+        <span style={title}>Follow-up e mensagens por iniciativa do agente</span>
+        <div style={row}>
+          <span style={help}>Quem responder ao follow-up do agente vai para</span>
+          <Select value={rules.followup_reply_stage || ''} disabled={disabled} style={{ minWidth: 200 }}
+            onChange={e => set({ followup_reply_stage: e.target.value || undefined })}>
+            <option value="">O agente decide</option>
+            {pickable.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </Select>
+        </div>
+        <div style={row}>
+          <span style={help}>Só envia por conta própria das</span>
+          <div style={{ width: 92 }}><Select value={rules.proactive_send_from || '08:00'} disabled={disabled || !rules.proactive_send_until} onChange={e => set({ proactive_send_from: e.target.value })}>{HALF_HOURS.map(h => <option key={h} value={h}>{h}</option>)}</Select></div>
+          <span style={help}>às</span>
+          <div style={{ width: 120 }}><Select value={rules.proactive_send_until || ''} disabled={disabled} onChange={e => set({ proactive_send_until: e.target.value || undefined })}>
+            <option value="">Sem limite</option>
+            {HALF_HOURS.map(h => <option key={h} value={h}>{h}</option>)}
+          </Select></div>
+        </div>
+        <p style={help}>Resposta a cliente não tem limite de horário.</p>
+      </div>
+
       <div style={box}>
         <div style={{ ...row, justifyContent: 'space-between' }}>
           <span style={title}>Fora do expediente: o agente atende livremente</span>
@@ -265,7 +323,7 @@ export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, stag
         {rules.off_hours?.enabled && (
           <>
             {rules.off_hours.windows.map((w, i) => {
-              const upd = (patch: Partial<AgentOffHoursWindow>) => set({ off_hours: { enabled: true, windows: rules.off_hours!.windows.map((x, j) => (j === i ? { ...x, ...patch } : x)) } });
+              const upd = (patch: Partial<AgentOffHoursWindow>) => set({ off_hours: { ...rules.off_hours!, windows: rules.off_hours!.windows.map((x, j) => (j === i ? { ...x, ...patch } : x)) } });
               const allDay = w.from === w.to;
               return (
                 <div key={i} style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 8, borderRadius: 8, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-card)' }}>
@@ -292,21 +350,26 @@ export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, stag
                         {w.from > w.to && <span style={help}>(termina no dia seguinte)</span>}
                       </>
                     )}
-                    <button type="button" disabled={disabled} onClick={() => { const next = rules.off_hours!.windows.filter((_, j) => j !== i); set({ off_hours: next.length ? { enabled: true, windows: next } : undefined }); }}
+                    <button type="button" disabled={disabled} onClick={() => { const next = rules.off_hours!.windows.filter((_, j) => j !== i); set({ off_hours: next.length ? { ...rules.off_hours!, windows: next } : undefined }); }}
                       style={{ marginLeft: 'auto', background: 'none', border: 'none', color: '#EF4444', fontSize: '0.7rem', fontWeight: 700, cursor: disabled ? 'default' : 'pointer' }}>Remover</button>
                   </div>
                 </div>
               );
             })}
-            <button type="button" disabled={disabled} onClick={() => set({ off_hours: { enabled: true, windows: [...rules.off_hours!.windows, { days: [1, 2, 3, 4, 5], from: '18:00', to: '08:00' }] } })}
+            <button type="button" disabled={disabled} onClick={() => set({ off_hours: { ...rules.off_hours!, windows: [...rules.off_hours!.windows, { days: [1, 2, 3, 4, 5], from: '18:00', to: '08:00' }] } })}
               style={{ alignSelf: 'flex-start', background: 'none', border: 'none', color: 'var(--adm-accent)', fontSize: '0.72rem', fontWeight: 700, cursor: disabled ? 'default' : 'pointer', padding: 0 }}>
               Adicionar horário
             </button>
+            <div style={{ ...row, justifyContent: 'space-between' }}>
+              <span style={help}>Pode organizar qualquer lead no período (ficha, notas, tarefas e etapa, inclusive perdido; ganho nunca)</span>
+              <Switch size="sm" checked={rules.off_hours.sweep !== false} disabled={disabled}
+                onChange={e => set({ off_hours: { ...rules.off_hours!, sweep: e.target.checked ? undefined : false } })} />
+            </div>
           </>
         )}
         <p style={help}>
           {rules.off_hours?.enabled
-            ? 'Quando o horário começa, o agente assume de uma vez todos os leads do funil com conversa aberta (cliente aguardando resposta ou candidato a follow-up): todos ficam roxos e ele monta a fila pela prioridade das etapas. Conversa encerrada, ganho, perdido e conversa parada há mais de 30 dias ficam de fora. Mensagens novas durante o horário também chegam a ele na hora. O SDR responsável continua o mesmo: o agente entra como participante e o resultado conta para os dois. Quando o horário termina, os leads voltam para a equipe. O dia da semana é o dia em que o horário começa (sex 18:00 às 08:00 vai até sábado de manhã).'
+            ? 'No horário, quem está esperando resposta passa para o agente e cada mensagem nova chega a ele na hora, em qualquer etapa. Lead novo é distribuído só entre os agentes e continua com eles. Nos leads que já eram da equipe o SDR não muda, e eles voltam quando o horário termina. Follow-up não é tomado em massa: o agente puxa a lista e o lead só vira dele quando ele envia. O dia da semana é o dia em que o horário começa (sex 18:00 às 08:00 vai até sábado de manhã).'
             : 'Desligado: o agente só assume pelas regras de Standby e Follow-up. Ligue para ele atender fora da jornada da equipe sem tirar o lead do SDR.'}
         </p>
       </div>

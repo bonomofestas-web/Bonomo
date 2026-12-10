@@ -37,6 +37,10 @@
       "destination": "/api/hub?__fn=fiore"
     },
     {
+      "source": "/api/tv",
+      "destination": "/api/hub?__fn=tv"
+    },
+    {
       "source": "/api/(.*)",
       "destination": "/api/$1"
     },

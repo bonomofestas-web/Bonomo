@@ -122,6 +122,26 @@ function r2DevUploadPlugin() {
         });
       });
 
+      // 0a3. Endpoint /api/tv (Modo TV: link externo e pré-visualização) em desenvolvimento
+      server.middlewares.use('/api/tv', (req: any, res: any) => {
+        const env = loadEnv('development', process.cwd(), '');
+        for (const k of ['VITE_SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY']) if (env[k]) process.env[k] = env[k];
+        let raw = '';
+        req.on('data', (chunk: any) => { raw += chunk; });
+        req.on('end', async () => {
+          try {
+            let body: any = undefined;
+            if (raw) { try { body = JSON.parse(raw); } catch { body = raw; } }
+            const mod = await server.ssrLoadModule('/api/_handlers/tv.ts');
+            await mod.default({ method: req.method, body, query: {}, headers: req.headers, socket: req.socket }, res);
+          } catch (err: any) {
+            res.statusCode = 500;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ error: err?.message || 'Erro na TV.' }));
+          }
+        });
+      });
+
       // 0b. Endpoint /api/survey (pesquisas publicas) em desenvolvimento: mesmo handler serverless de api/survey.ts
       server.middlewares.use('/api/survey', async (req: any, res: any) => {
         const env = loadEnv('development', process.cwd(), '');

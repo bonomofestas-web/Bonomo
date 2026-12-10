@@ -368,7 +368,7 @@ export function computeAvailableSlots(
 
   const dayAppointments = existingAppointments.filter(a => {
     if (a.date !== dateStr) return false;
-    if (a.status === 'cancelled') return false;
+    if (a.status === 'cancelled' || a.status === 'no_show' || a.status === 'rescheduled') return false;
     const cat = (a.category || '').toLowerCase();
     const title = (a.title || '').toLowerCase();
     return targetCategory.some(tc => cat.includes(tc) || title.includes(tc));

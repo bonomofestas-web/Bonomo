@@ -29,10 +29,11 @@ export type AgentVisual = 'acting' | 'waiting' | 'needs' | 'idle';
  * que responde na hora quando o cliente escreve). Standby da equipe e leads dos SDRs humanos não contam.
  */
 export const isAgentLead = (s?: AgentLeadState | null): boolean =>
-  !!s && (s.owner === 'bot' || (s.state === 'standby' && (s.reason === 'agente_ocioso' || s.reason === 'ajuste_ultima_msg_agente')));
+  !!s && (s.owner === 'bot' || !!s.followup_since || (s.state === 'standby' && (s.reason === 'agente_ocioso' || s.reason === 'ajuste_ultima_msg_agente')));
 
 export const agentVisualOf = (s?: AgentLeadState | null, lastAgentAt?: string | null): AgentVisual => {
   if (!s) return 'idle';
+  if (s.followup_since && !['replying', 'queued', 'acionado'].includes(s.state)) return 'waiting';
   if (s.owner === 'human') return s.state === 'needs_human' ? 'needs' : 'idle';
   if (s.state === 'replying' || s.state === 'queued' || s.state === 'acionado') return 'acting';
   const t = lastAgentAt ? new Date(lastAgentAt).getTime() : 0;
@@ -47,6 +48,7 @@ export const agentStepLabel = (s?: AgentLeadState | null): string => {
   if (!s) return '';
   if (s.state === 'acionado') return 'Agente acionado';
   if (s.state === 'replying') return 'Escrevendo';
+  if (s.followup_since) return 'Em follow-up';
   if (s.state === 'standby') return s.reason === 'agente_ocioso' ? 'Aguardando cliente' : 'Standby';
   if (s.state === 'queued') return 'Na fila';
   if (s.state === 'needs_human') return 'Aguardando atendimento humano';
@@ -147,7 +149,7 @@ export const AgentCardBanner: React.FC<{ leadId: string; funnelId?: string; read
       <AgentFace agent={agent} size={13} color={color} />
       <div style={{ minWidth: 0, flex: 1, lineHeight: 1.25 }}>
         <div style={{ fontSize: '0.68rem', fontWeight: 800, color, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {acting ? `${agentStepLabel(state)} · ${agent.name}` : owned ? `Aguardando cliente · ${agent.name}${state.reason === 'esteira' ? ' · prioridade' : ''}` : needs ? `Aguardando atendimento humano · ${agent.name}` : state?.state === 'standby' ? (state.reason === 'agente_ocioso' ? `Aguardando cliente · ${agent.name}` : `Standby · ${agent.name}`) : `Agente desativado · ${agent.name}`}
+          {acting ? `${agentStepLabel(state)} · ${agent.name}` : state?.followup_since ? `Em follow-up · ${agent.name}` : owned ? `Aguardando cliente · ${agent.name}${state.reason === 'esteira' ? ' · prioridade' : ''}` : needs ? `Aguardando atendimento humano · ${agent.name}` : state?.state === 'standby' ? (state.reason === 'agente_ocioso' ? `Aguardando cliente · ${agent.name}` : `Standby · ${agent.name}`) : `Agente desativado · ${agent.name}`}
         </div>
         {acting && <div style={{ fontSize: '0.62rem', fontWeight: 600, color: 'rgba(255,255,255,0.85)' }}>{agentStateLabel(state, position)}</div>}
       </div>
@@ -187,7 +189,7 @@ export const AgentChip: React.FC<{ leadId: string; funnelId?: string; lastAgentA
       {agent.avatarUrl
         ? <img src={agent.avatarUrl} alt="" style={{ width: 16, height: 16, borderRadius: '50%', objectFit: 'cover' }} />
         : <span style={{ width: 16, height: 16, borderRadius: '50%', background: acting ? 'rgba(255,255,255,0.25)' : 'rgba(139,92,246,0.15)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><Bot size={10} /></span>}
-      {acting ? agentStepLabel(state) : agentVisualLabel(visual)}
+      {acting ? agentStepLabel(state) : state.followup_since ? 'Em follow-up' : agentVisualLabel(visual)}
     </span>
   );
 };
@@ -197,9 +199,9 @@ export const AgentInboxLine: React.FC<{ leadId: string; funnelId?: string; lastA
   const { state, agent, position } = useLeadAgent(leadId, funnelId);
   if (!state || !agent) return null;
   const visual = agentVisualOf(state, lastAgentAt);
-  if (visual !== 'acting' && visual !== 'needs') return null;
+  if (visual !== 'acting' && visual !== 'needs' && !state.followup_since) return null;
   const needs = visual === 'needs';
-  const followUp = (state.reason || '').includes('followup');
+  const followUp = Boolean(state.followup_since) || (state.reason || '').includes('followup');
   const text = needs ? 'Aguardando atendimento humano'
     : state.state === 'replying' ? `${agent.name} esta digitando`
     : followUp ? `${agent.name} esta realizando o follow-up`
@@ -271,7 +273,7 @@ export const AgentComposerStrip: React.FC<{ leadId: string; funnelId?: string; r
   const visual = agentVisualOf(state, lastAgentAt);
   const active = state?.owner === 'bot';
   const color = visual === 'acting' ? BOT_COLOR : visual === 'waiting' ? BOT_COLOR : visual === 'needs' ? NEEDS_COLOR : MUTED;
-  const title = visual === 'acting' ? `${agent.name} · ${agentStepLabel(state)}` : visual === 'waiting' ? `${agent.name} · aguardando o cliente (responsável pelo lead)` : visual === 'needs' ? `${agent.name} · aguardando atendimento humano (pediu o SDR)` : state?.state === 'standby' ? `${agent.name} · em Standby (observando a equipe)` : `${agent.name} desativado`;
+  const title = visual === 'acting' ? `${agent.name} · ${agentStepLabel(state)}` : state?.followup_since ? `${agent.name} · em follow-up` : visual === 'waiting' ? `${agent.name} · aguardando o cliente (responsável pelo lead)` : visual === 'needs' ? `${agent.name} · aguardando atendimento humano (pediu o SDR)` : state?.state === 'standby' ? `${agent.name} · em Standby (observando a equipe)` : `${agent.name} desativado`;
   const sub = !canIntervene && state ? 'Atendimento do agente de IA: somente visualização'
     : visual === 'acting' ? agentStateLabel(state, position) + ' · se você responder, o agente fica em Standby'
     : visual === 'waiting' ? (state?.reason === 'esteira' ? 'O agente é a prioridade de atendimento neste lead · assuma se precisar' : 'Fica de prontidão · se você responder, o agente fica em Standby')

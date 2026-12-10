@@ -12,6 +12,8 @@ import {
 } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
 import type { Lead, CommercialCommitmentType } from '../../types/admin';
+import { getScheduleValues, SCHEDULE_FIELD_KEYS, SCHEDULE_FIELD_LABELS, type ScheduleValues } from '../../utils/scheduleRequirements';
+import { formatEventType } from '../../utils/roleLabels';
 import { agendaAvailabilityService } from '../../services/agendaAvailabilityService';
 import { appointmentService } from '../../services/appointmentService';
 import { AdminAppointmentReceiptModal } from './AdminAppointmentReceiptModal';
@@ -26,6 +28,8 @@ interface AdminScheduleCommitmentModalProps {
 }
 
 const WEEKDAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+
+const EVENT_TYPE_VALUES = ['15_anos', 'casamento', 'aniversario', 'infantil', 'formatura', 'corporativo', 'bodas', 'outro'];
 
 export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModalProps> = ({
   lead: initialLead,
@@ -46,6 +50,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
     refreshAppointments,
     addTask,
     scheduleCommercialCommitment,
+    updateLeadData,
     getNextCloserRoundRobinPreview,
     consumeCloserRoundRobinSlot
   } = useAdminState();
@@ -57,11 +62,11 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
   // Tipo ativo: Visita Comercial ou Degustação Gastronômica
   const [type, setType] = useState<CommercialCommitmentType>(initialType);
 
-  type WizardStepKey = 'lead_select' | 'datetime' | 'pax_closer' | 'confirmations';
+  type WizardStepKey = 'lead_select' | 'ficha' | 'datetime' | 'pax_closer' | 'confirmations';
   const wizardSteps: WizardStepKey[] = useMemo(() => {
     return initialLead
-      ? ['datetime', 'pax_closer', 'confirmations']
-      : ['lead_select', 'datetime', 'pax_closer', 'confirmations'];
+      ? ['ficha', 'datetime', 'pax_closer', 'confirmations']
+      : ['lead_select', 'ficha', 'datetime', 'pax_closer', 'confirmations'];
   }, [initialLead]);
 
   const [currentStepIdx, setCurrentStepIdx] = useState<number>(0);
@@ -83,6 +88,22 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
   const currentLead = useMemo(() => {
     return leads.find(l => l.id === selectedLeadId) || initialLead || null;
   }, [leads, selectedLeadId, initialLead]);
+
+  // Dados obrigatórios do agendamento: vêm da ficha; o que faltar é preenchido aqui e volta para ela
+  const [fichaValues, setFichaValues] = useState<ScheduleValues>(() => getScheduleValues(currentLead));
+  useEffect(() => {
+    setFichaValues(getScheduleValues(currentLead));
+  }, [currentLead?.id]);
+  const fichaMissing = SCHEDULE_FIELD_KEYS.filter(k => !fichaValues[k].trim() || (k === 'estimatedGuests' && !(Number(fichaValues[k]) > 0)));
+  const saveFicha = () => {
+    if (!currentLead) return;
+    const patch: Record<string, any> = {};
+    SCHEDULE_FIELD_KEYS.forEach(k => {
+      const value = fichaValues[k].trim();
+      if (value !== String((currentLead as any)[k] ?? '')) patch[k] = k === 'estimatedGuests' ? Number(value) : value;
+    });
+    if (Object.keys(patch).length > 0) updateLeadData(currentLead.id, patch);
+  };
 
   // A casa é detectada automaticamente do lead
   const targetVenueId = currentLead?.venueId || venues[0]?.id || 'all';
@@ -493,11 +514,21 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
     }
   }, [selectedSlotPaxLimit.isLimited, selectedSlotPaxLimit.maxAllowedPax, pax]);
 
+  const isStepBlocked = (activeStepKey === 'lead_select' && !currentLead)
+    || (activeStepKey === 'ficha' && fichaMissing.length > 0)
+    || (activeStepKey === 'datetime' && (!isCurrentTypeConfigured || !selectedDate || !selectedTime))
+    || (activeStepKey === 'pax_closer' && !isCloserFixed && !isAutoSplitConfigured && !responsibleId);
+
   // Submissão do agendamento com validação atômica em tempo real (Anti-Race Condition)
   const handleConfirmSchedule = async () => {
     if (!currentLead) {
       setErrorMessage('Selecione o lead ou cliente para continuar.');
       setCurrentStepIdx(0);
+      return;
+    }
+    if (fichaMissing.length > 0) {
+      setErrorMessage(`Preencha: ${fichaMissing.map(k => SCHEDULE_FIELD_LABELS[k]).join(', ')}.`);
+      setCurrentStepIdx(wizardSteps.indexOf('ficha'));
       return;
     }
     if (!selectedDate) {
@@ -544,6 +575,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
     try {
       // 1. CHECAGEM ATÔMICA EM TEMPO REAL DIRETAMENTE NO SUPABASE
       // Previne que dois consultores salvem o mesmo horário simultaneamente
+      const chosenSlot = selectedDayAvailability.slots.find(s => s.time === selectedTime);
       const activeRule = venueConfig ? (type === 'visit' ? venueConfig.visitsRule : venueConfig.tastingsRule) : undefined;
       const realtimeCheck = await appointmentService.checkSlotAvailabilityRealtime({
         venueId: targetVenueId,
@@ -551,8 +583,8 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
         time: selectedTime,
         type,
         pax,
-        maxConcurrent: activeRule?.maxConcurrentPerSlot,
-        maxPax: activeRule?.maxPaxPerSlot,
+        maxConcurrent: selectedDayAvailability.isFreeMode ? Number.MAX_SAFE_INTEGER : (chosenSlot?.maxBookings ?? activeRule?.maxConcurrentPerSlot),
+        maxPax: selectedDayAvailability.isFreeMode ? Number.MAX_SAFE_INTEGER : (chosenSlot?.maxPax ?? activeRule?.maxPaxPerSlot),
       });
 
       if (!realtimeCheck.available) {
@@ -597,7 +629,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
 
       // Agenda no Lead / Supabase (atualiza Closer e SDR no lead automaticamente)
       if (scheduleCommercialCommitment) {
-        await scheduleCommercialCommitment(currentLead.id, type, {
+        const saved = await scheduleCommercialCommitment(currentLead.id, type, {
           date: selectedDate,
           time: selectedTime,
           pax,
@@ -609,7 +641,12 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
           sdrName: sdrUser?.name || undefined,
           reminder1: cleanReminder1,
           reminder2: cleanReminder2,
+          capacity: !selectedDayAvailability.isFreeMode && chosenSlot ? { maxConcurrent: chosenSlot.maxBookings, maxPax: chosenSlot.maxPax } : undefined,
         } as any);
+        if (!saved) {
+          await refreshAppointments();
+          throw new Error('Não foi possível confirmar este horário (pode ter acabado de lotar). Escolha o horário novamente e tente de novo.');
+        }
       }
 
       // Cria a tarefa no mural de agendamentos (db_visits_tastings)
@@ -864,6 +901,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
               const current = idx === currentStepIdx;
               const stepLabel =
                 stepKey === 'lead_select' ? 'Lead ou cliente' :
+                stepKey === 'ficha' ? 'Dados da festa' :
                 stepKey === 'datetime' ? 'Data e horário' :
                 stepKey === 'pax_closer' ? 'Pessoas e especialista' : 'Confirmações';
               return (
@@ -905,6 +943,39 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
         </aside>
 
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+          {activeStepKey === 'ficha' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <div style={{ fontSize: '0.78rem', color: '#64748B' }}>
+                Todos são obrigatórios para agendar. O que já está na ficha vem preenchido e pode ser corrigido.
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
+                {SCHEDULE_FIELD_KEYS.map(k => (
+                  <div key={k}>
+                    <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase', color: '#475569', marginBottom: 5 }}>
+                      {SCHEDULE_FIELD_LABELS[k]} *
+                    </label>
+                    {k === 'eventType' ? (
+                      <Select value={fichaValues.eventType} onChange={(e) => setFichaValues(p => ({ ...p, eventType: e.target.value }))}>
+                        <option value="">Selecione</option>
+                        {[...EVENT_TYPE_VALUES, ...(fichaValues.eventType && !EVENT_TYPE_VALUES.includes(fichaValues.eventType) ? [fichaValues.eventType] : [])].map(v => (
+                          <option key={v} value={v}>{formatEventType(v)}</option>
+                        ))}
+                      </Select>
+                    ) : (
+                      <input
+                        type={k === 'estimatedGuests' ? 'number' : 'text'}
+                        value={fichaValues[k]}
+                        onChange={(e) => setFichaValues(p => ({ ...p, [k]: e.target.value }))}
+                        placeholder={k === 'eventYear' ? 'Ex: 2027' : k === 'desiredPeriod' ? 'Ex: segundo semestre' : k === 'decisionMakers' ? 'Ex: mãe e pai' : ''}
+                        style={{ width: '100%', boxSizing: 'border-box', padding: '9px 12px', borderRadius: 8, border: `1px solid ${fichaValues[k].trim() ? '#CBD5E1' : '#F59E0B'}`, background: '#FFFFFF', color: '#0F172A', fontSize: '0.84rem' }}
+                      />
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
         {/* Cabeçalho da etapa */}
         <div style={{
           padding: '16px 24px',
@@ -920,6 +991,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
             </span>
             <h2 style={{ margin: '2px 0 0', fontSize: '1.2rem', fontWeight: 900, color: '#0F172A' }}>
               {activeStepKey === 'lead_select' && 'Quem é o lead ou cliente?'}
+              {activeStepKey === 'ficha' && 'Dados da festa'}
               {activeStepKey === 'datetime' && 'Escolha a data e o horário'}
               {activeStepKey === 'pax_closer' && (isCloserFixed || isAutoSplitConfigured ? 'Número de pessoas (PAX)' : 'Número de pessoas e especialista')}
               {activeStepKey === 'confirmations' && 'Confirmações e notificações'}
@@ -2114,12 +2186,11 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
             <button
               type="button"
               disabled={
-                (activeStepKey === 'lead_select' && !currentLead) ||
-                (activeStepKey === 'datetime' && (!isCurrentTypeConfigured || !selectedDate || !selectedTime)) ||
-                (activeStepKey === 'pax_closer' && !isCloserFixed && !isAutoSplitConfigured && !responsibleId)
+                isStepBlocked
               }
               onClick={() => {
                 setErrorMessage('');
+                if (activeStepKey === 'ficha') saveFicha();
                 setCurrentStepIdx(prev => Math.min(wizardSteps.length - 1, prev + 1));
               }}
               style={{
@@ -2129,18 +2200,14 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
                 padding: '10px 22px',
                 borderRadius: '8px',
                 background: (
-                  (activeStepKey === 'lead_select' && !currentLead) ||
-                  (activeStepKey === 'datetime' && (!isCurrentTypeConfigured || !selectedDate || !selectedTime)) ||
-                  (activeStepKey === 'pax_closer' && !isCloserFixed && !isAutoSplitConfigured && !responsibleId)
+                  isStepBlocked
                 ) ? '#CBD5E1' : themeColor,
                 color: '#FFFFFF',
                 border: 'none',
                 fontSize: '0.84rem',
                 fontWeight: 800,
                 cursor: (
-                  (activeStepKey === 'lead_select' && !currentLead) ||
-                  (activeStepKey === 'datetime' && (!isCurrentTypeConfigured || !selectedDate || !selectedTime)) ||
-                  (activeStepKey === 'pax_closer' && !isCloserFixed && !isAutoSplitConfigured && !responsibleId)
+                  isStepBlocked
                 ) ? 'not-allowed' : 'pointer',
                 boxShadow: `0 4px 14px ${themeColor}33`,
               }}

@@ -29,6 +29,27 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-10-v3-34-0',
+    version: 'v3.34.0',
+    date: '10 de Dezembro de 2026',
+    title: 'Modo TV, fechamento de venda simplificado, agendamento com dados obrigatórios e fichas com contatos',
+    type: 'major',
+    badge: 'Grande Atualização',
+    summary: 'Telas de TV com pódios de SDR e Closer, Ganho que pede só o essencial, agendamento com os dados da festa e a agenda protegida.',
+    features: [
+      { name: 'Modo TV', description: 'Telas por unidade, com link somente leitura para a televisão: metas, funil, agenda, lotação de degustações e avisos de venda e agendamento com som. Em cada quadro dá para trocar o conteúdo e o tipo de gráfico.', status: 'new', kind: 'new', area: 'Gestão' },
+      { name: 'Pódios de SDR e Closer', description: 'SDR ordenado pela nota de agendamento e comparecimento; Closer pelo valor vendido, com o SDR parceiro.', status: 'new', kind: 'new', area: 'Gestão' },
+      { name: 'Fechamento de venda', description: 'Para marcar Ganho: contratante, data, tipo de evento e valor. Com proposta em aberto, escolha a aceita e os dados vêm preenchidos. O restante fica para a etapa contratual.', status: 'improved', kind: 'improved', area: 'Funis' },
+      { name: 'Dados obrigatórios para agendar', description: 'Tipo de evento, convidados, período, ano, decisor e aniversariante. O que está na ficha vem preenchido.', status: 'improved', kind: 'improved', area: 'Agenda' },
+      { name: 'Editar e excluir agendamento', description: 'Visita e degustação podem ser corrigidas ou excluídas, além de remarcadas.', status: 'new', kind: 'new', area: 'Agenda' },
+      { name: 'Agenda gravada corretamente', description: 'Cancelamento, falta e conclusão ficam salvos, remarcar libera o horário antigo e o horário não passa do limite.', status: 'improved', kind: 'fix', area: 'Agenda' },
+      { name: 'Ficha e contatos', description: 'Cada ficha pode ter vários contatos. A mensagem de um contato aparece em linha própria na caixa de entrada e abre a mesma ficha.', status: 'improved', kind: 'improved', area: 'Conversas' },
+      { name: 'Regras do agente', description: 'O sistema avisa o agente no momento certo e aplica no servidor o que ele pode fazer, com filas de espera, follow-up e ficha incompleta.', status: 'improved', kind: 'improved', area: 'Agentes de IA' },
+      { name: 'Homologação de contratos', description: 'Revisar e homologar na própria tela de fechamento, restrito a quem tem autorização.', status: 'improved', kind: 'improved', area: 'Contratos' },
+      { name: 'Proteção da agenda', description: 'Compromissos comerciais deixaram de ser legíveis sem login.', status: 'improved', kind: 'security', area: 'Segurança' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-09-v3-33-0',
     version: 'v3.33.0',
     date: '9 de Dezembro de 2026',

@@ -166,8 +166,9 @@ export interface HookRow {
 }
 
 /** Entrega com até 2 tentativas. Retorna o resultado final (nunca lança). */
-export async function attempt(hook: HookRow, event: string, payload: Record<string, unknown>): Promise<{ ok: boolean; status: number; error?: string }> {
-  const deliveryId = randomUUID();
+export async function attempt(hook: HookRow, event: string, payload: Record<string, unknown>, stableId?: string): Promise<{ ok: boolean; status: number; error?: string }> {
+  // mesmo aviso reenviado leva o mesmo id: o agente nao abre outro atendimento
+  const deliveryId = stableId || randomUUID();
   // "type" na raiz (Standard Webhooks). O mesmo texto é assinado e enviado: nunca reserializar depois de assinar.
   const body = JSON.stringify({ type: event, delivery_id: deliveryId, occurred_at: new Date().toISOString(), ...payload });
   let secret: string;

@@ -162,7 +162,7 @@ async function main() {
   check('card: B tem ordem na fila', Boolean((await state(QB))?.queued_at), await state(QB));
 
   const busy = await tool('send_whatsapp_text', { lead: QB, text: 'oi' });
-  check('bot não fala com outro cliente enquanto atende A', busy.isError && /outro cliente/i.test(busy.text), busy.text);
+  check('sem trava de vez: atendendo A, o envio para B só para no que for real (número)', !/outro cliente/i.test(busy.text), busy.text);
   const humanLead = await tool('add_note', { lead: H1, text: 'x' });
   check('bot não age em lead com humano', humanLead.isError && /equipe/i.test(humanLead.text), humanLead.text);
 

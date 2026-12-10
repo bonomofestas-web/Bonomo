@@ -2,7 +2,7 @@ import { canAccessFinance, isUserDirector, canUseCommunication, canUseOpenTask, 
 import React, { useLayoutEffect, useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { useJobRoleCatalog } from '../../hooks/useJobRoleCatalog';
 import { motion } from 'motion/react';
-import {
+import { Tv,
   LayoutDashboard, Building2, Users, Target, Trophy,
   CheckSquare, Home, DollarSign, SlidersHorizontal,
   ChevronRight, ChevronLeft,
@@ -50,6 +50,7 @@ export type AdminTabType =
   | 'sla-settings'
   | 'debutantes'
   | 'venue-goals'
+  | 'tv-mode'
   | 'surveys'
   | 'finance'
   | 'finance-approval'
@@ -358,6 +359,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     { id: 'mql', label: 'Qualificação', icon: <IcpTargetUserIcon size={15} />, roles: ['master', 'admin'] },
     { id: 'sources', label: 'Origens', icon: <Compass size={15} />, roles: ['master', 'admin'], alertBadge: hasUnconfiguredSources },
     { id: 'venue-goals', label: 'Metas', icon: <Star size={15} />, roles: ['master', 'admin'] },
+    { id: 'tv-mode', label: 'Modo TV', icon: <Tv size={15} />, roles: ['master', 'admin'] },
     { id: 'surveys', label: 'Pesquisa', icon: <ClipboardList size={15} />, roles: ['master', 'admin'] },
     { id: 'master-dashboard', label: 'Dashboard Gerência', icon: <LayoutDashboard size={15} />, roles: ['master', 'admin'] },
   ];
@@ -762,7 +764,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
       }
     } else if (sector === 'gerencia') {
       accentColor = '#14A9D7';
-      isSectorActive = ['mql', 'sources', 'venue-goals', 'surveys', 'master-dashboard', 'collaborators', 'venues'].includes(activeTab);
+      isSectorActive = ['mql', 'sources', 'venue-goals', 'tv-mode', 'surveys', 'master-dashboard', 'collaborators', 'venues'].includes(activeTab);
       // Ícone dinâmico da Gerência
       switch (activeTab) {
         case 'mql':
@@ -773,6 +775,9 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           break;
         case 'venue-goals':
           icon = <Star size={18} />;
+          break;
+        case 'tv-mode':
+          icon = <Tv size={18} />;
           break;
         case 'surveys':
           icon = <ClipboardList size={18} />;

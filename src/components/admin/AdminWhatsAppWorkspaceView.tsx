@@ -118,6 +118,7 @@ import { renderFunnelOrStageIcon } from '../../utils/funnelIconLibrary';
 import { getDefaultPostSaleFunnelId, filterExtraPostSaleLeads, groupFunnelsByVenue } from '../../utils/funnelUtils';
 import { buildVenueAccentMap } from '../../utils/venueColors';
 import type { Lead, LeadActivity, CrmStage, ClientStage, AdminTask, TaskStatus, ClientUpsellSale, ClientDocument, PostSaleChannelConfig, LeadEventType } from '../../types/admin';
+import { splitByContact, phoneTail } from '../../utils/inboxContactRows';
 
 export const formatWhatsAppDateDivider = (timestamp?: string | number | Date): string => {
   if (!timestamp) return '';
@@ -2454,6 +2455,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
     for (const lead of combined) {
       if (!lead || !lead.id) continue;
+      if (lead.linkedParentId) continue; // lead unido: a conversa vive dentro do lead principal
       const phoneDigits = (lead.phone || '').replace(/\D/g, '').slice(-8);
       const contractKey = (lead.isClient || lead.group === 'Pós-Venda')
         ? (lead.contractId || (lead as any).associated_contract_id || (lead as any).migratedToContractId || (lead as any).contractNumber || '')
@@ -2932,7 +2934,13 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     const idx = filteredLeads.findIndex(l => l.id === selectedLeadId);
     if (idx >= visibleCount) setVisibleCount(idx + INBOX_STEP);
   }, [selectedLeadId, filteredLeads]); // eslint-disable-line react-hooks/exhaustive-deps
-  const visibleLeads = useMemo(() => filteredLeads.slice(0, visibleCount), [filteredLeads, visibleCount]);
+  // Uma linha por contato com conversa; todas abrem a mesma ficha
+  const visibleLeads = useMemo(() => {
+    const rows = filteredLeads.slice(0, visibleCount).flatMap(splitByContact);
+    if (localSortBy === 'recent' || localSortBy === 'message_recent') rows.sort((a, b) => getLeadConversationTime(b) - getLeadConversationTime(a));
+    return rows;
+  }, [filteredLeads, visibleCount, localSortBy]);
+  const pendingContactRef = useRef<{ leadId: string; tail: string } | null>(null);
   useEffect(() => {
     void prefetchLeadConversations(filteredLeads.slice(0, visibleCount + INBOX_STEP).map(l => l.id), 40);
   }, [filteredLeads, visibleCount, prefetchLeadConversations]);
@@ -3396,7 +3404,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       noPhone?: boolean;
     }> = [];
     const seenPhones = new Set<string>();
-    const normPhone = (p?: string) => (p || '').replace(/\D/g, '').slice(-9);
+    const normPhone = (p?: string) => (p || '').replace(/\D/g, '').slice(-8); // com ou sem o 9, e o mesmo numero
     const leadAny = selectedLead as any;
     const mainPhone = (selectedLead.phone || leadAny.whatsapp || leadAny.payerPhone)?.trim();
 
@@ -3751,7 +3759,19 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
         return;
       }
       // Padrao: o contato pelo qual o cliente escreveu por ultimo; senao o que ja estava; senao o primeiro (decisor)
-      const tail = (p?: string) => (p || '').replace(/\D/g, '').slice(-9);
+      const tail = (p?: string) => (p || '').replace(/\D/g, '').slice(-8);
+      // clicou na linha de um contato na caixa de entrada: abre na conversa dele
+      const wanted = pendingContactRef.current;
+      if (wanted && wanted.leadId === selectedLead?.id) {
+        const r = availableRecipients.find(x => tail(x.phone) === wanted.tail);
+        if (r) {
+          pendingContactRef.current = null;
+          recipientTouchedRef.current = wanted.leadId;
+          setSelectedRecipientKey(r.key);
+          setSelectedRecipientPhone(r.phone);
+          return;
+        }
+      }
       const byLast = lastInboundPhone ? availableRecipients.find(r => tail(r.phone) && tail(r.phone) === tail(lastInboundPhone)) : undefined;
       const pick = byLast || keep || availableRecipients[0];
       setSelectedRecipientKey(pick.key);
@@ -7774,7 +7794,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
             </div>
           ) : (
             visibleLeads.map(lead => {
-              const isSelected = selectedLeadId === lead.id;
+              const isSelected = selectedLeadId === lead.id && (!lead.rowTail || phoneTail(activeRecipient?.phone) === lead.rowTail);
               const venue = venues.find(v => v.id === lead.venueId);
               const lastActivity = lead.activities?.[lead.activities.length - 1];
 
@@ -7888,7 +7908,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
               const sla = getLeadWaitTimeSla(pendingWaitMs, systemSlaConfig);
 
               const hasRealName = Boolean(lead.name && lead.name.trim() !== '' && !lead.name.startsWith('LEAD-') && lead.name !== lead.code);
-              const displayName = hasRealName ? lead.name : (lead.code || 'Lead sem nome');
+              const leadName = hasRealName ? lead.name : (lead.code || 'Lead sem nome');
+              const displayName = lead.rowContact?.name || leadName;
 
               // Contrato vinculado (seja titular pagante, dependente ou lead com contrato associado)
               const linkedContract = (() => {
@@ -7940,7 +7961,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
               const swipeOpen = isMobile && swipeOpenLeadId === lead.id;
               return (
                 <div
-                  key={lead.id}
+                  key={lead.rowKey}
                   data-lead-row
                   onPointerDown={isMobile ? (e) => { if (e.pointerType !== 'touch') return; swipeStartRef.current = { x: e.clientX, y: e.clientY, id: lead.id, moved: false }; } : undefined}
                   onPointerMove={isMobile ? (e) => {
@@ -7974,6 +7995,17 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       return;
                     }
                     // Abre a conversa primeiro; marcar como lida (recibo, contador) acontece no efeito de abertura, depois do desenho
+                    if (lead.rowTail) {
+                      pendingContactRef.current = { leadId: lead.id, tail: lead.rowTail };
+                      // ficha já aberta: troca a conversa na hora
+                      const open = selectedLeadId === lead.id ? availableRecipients.find(r => phoneTail(r.phone) === lead.rowTail) : undefined;
+                      if (open) {
+                        pendingContactRef.current = null;
+                        recipientTouchedRef.current = lead.id;
+                        setSelectedRecipientKey(open.key);
+                        setSelectedRecipientPhone(open.phone);
+                      }
+                    }
                     setSelectedLeadId(lead.id);
                     if (isOpenedFromCrmOrKanban) {
                       setIsInspectorOpen(true);
@@ -8080,7 +8112,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                           </div>
 
                         {/* Menu de 3 Pontinhos (Ações Rápidas do Lead); no celular abre pelo "Mais" ao arrastar a conversa */}
-                        <div style={{ position: 'relative', display: isMobile ? 'none' : 'block' }}>
+                        <div style={{ position: 'relative', display: isMobile || lead.rowExtra ? 'none' : 'block' }}>
                           <button
                             type="button"
                             onClick={(e) => {
@@ -8332,6 +8364,13 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                           )}
                         </div>
                       </div>
+
+                      {/* Mesma ficha, outro número: mostra sempre de qual lead é a conversa */}
+                      {lead.rowTail && (
+                        <div style={{ fontSize: '0.64rem', color: 'var(--adm-text-muted)', fontWeight: 600, marginTop: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          {[lead.rowContact ? `Contato de ${leadName}` : 'Principal', lead.code !== leadName ? lead.code : '', lead.rowContact?.phone || lead.phone].filter(Boolean).join(' · ')}
+                        </div>
+                      )}
 
                       {/* Contrato Vinculado exibido pequenininho logo abaixo do nome */}
                       {linkedContractTitle && (

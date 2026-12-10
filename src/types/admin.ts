@@ -467,6 +467,9 @@ export type LeadContactRole =
   | string;
 
 export interface LeadContact {
+  contactId?: string;      // preenchido pelo banco quando a pessoa tem numero (contato na base)
+  contactCode?: string;
+  baseName?: string;       // nome com que o contato ja estava na base
   id: string;
   name: string;
   phone: string;
@@ -1713,6 +1716,7 @@ export interface ContractFunnelPlacement {
 }
 
 export type AdminTabType =
+  | 'tv-mode'
   | 'home'
   | 'agenda'
   | 'tasks'
@@ -1775,7 +1779,7 @@ export type AgentHandoffTarget = 'lead_sdr' | 'agent_sdr' | 'person';
  */
 /** Janela do expediente fora de hora: days 0=domingo..6=sabado (dia em que COMECA); from > to atravessa a meia-noite; from = to = dia inteiro. Fuso America/Sao_Paulo. */
 export interface AgentOffHoursWindow { days: number[]; from: string; to: string }
-export interface AgentOffHours { enabled: boolean; windows: AgentOffHoursWindow[] }
+export interface AgentOffHours { enabled: boolean; windows: AgentOffHoursWindow[]; sweep?: boolean }
 
 export interface AgentFunnelRules {
   new_lead_minutes?: number;
@@ -1788,6 +1792,9 @@ export interface AgentFunnelRules {
   takeover_stages?: string[]; // etapas em que o agente age (sem a lista: todas menos ganho/perdido)
   stage_priority?: Record<string, number>; // peso de prioridade de atendimento (0 a 100) por etapa; sem peso = 50
   off_hours?: AgentOffHours; // horarios em que o agente atende livremente, sem tirar o SDR
+  takeover_limit?: { max_age_hours?: number; stages?: string[] }; // o que o prazo pode tomar no horario comercial
+  followup_reply_stage?: string; // etapa para onde o agente move quem respondeu ao follow-up
+  proactive_send_from?: string; proactive_send_until?: string; // mensagem por iniciativa propria
   followup_minutes?: number; // tempo que a equipe tem para iniciar o follow-up (cliente sem responder, conversa aberta)
   followup_mode?: 'agent_takes' | 'agent_follows_up'; // sem follow-up da equipe: o agente assume o lead ou só faz o follow-up
   followup_reply?: 'sdr' | 'sdr_then_agent'; // se o cliente responder ao follow-up do agente

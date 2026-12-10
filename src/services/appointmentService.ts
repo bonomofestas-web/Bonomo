@@ -79,17 +79,20 @@ export const appointmentService = {
     }
 
     try {
-      // 1. Busca todos os agendamentos da data no Supabase (não cancelados)
-      const { data, error } = await supabase
+      // 1. Agendamentos da data que ocupam vaga, só da unidade
+      let query = supabase
         .from('appointments')
         .select('*')
         .eq('date', params.date)
-        .neq('status', 'cancelled');
+        .not('status', 'in', '(cancelled,no_show,rescheduled)');
+      if (params.venueId && params.venueId !== 'all') query = query.eq('venue_id', params.venueId);
+      const { data, error } = await query;
 
       if (error) {
         console.error('Erro ao verificar disponibilidade em tempo real:', error);
         return {
-          available: true,
+          available: false,
+          reason: 'Não foi possível conferir a disponibilidade agora. Tente novamente.',
           currentBookings: 0,
           maxBookings: params.maxConcurrent || 3,
           currentPax: 0,
@@ -168,8 +171,8 @@ export const appointmentService = {
         };
       }
 
-      // Checagem de limite de PAX para degustações
-      if (isTasting && (currentPax + newPax > maxPax)) {
+      // Checagem de limite de PAX (degustação sempre; visita quando a agenda define)
+      if ((isTasting || params.maxPax !== undefined) && (currentPax + newPax > maxPax)) {
         return {
           available: false,
           reason: `A capacidade máxima de degustação para o horário das ${params.time} foi atingida (${currentPax}/${maxPax} PAX ocupados).`,
@@ -192,13 +195,37 @@ export const appointmentService = {
     } catch (err: any) {
       console.error('Falha em checkSlotAvailabilityRealtime:', err);
       return {
-        available: true,
+        available: false,
+        reason: 'Não foi possível conferir a disponibilidade agora. Tente novamente.',
         currentBookings: 0,
         maxBookings: params.maxConcurrent || 3,
         currentPax: 0,
         freshAppointments: [],
       };
     }
+  },
+
+  /**
+   * Depois de gravar: confere se o próprio agendamento coube no horário. Entre dois gravados ao mesmo tempo,
+   * vale quem entrou primeiro; o que passou do limite devolve true e deve ser desfeito.
+   */
+  async isSlotOverbooked(appointmentId: string, slot: {
+    venueId: string; date: string; time: string; type: 'visit' | 'tasting'; maxConcurrent: number; maxPax?: number;
+  }): Promise<boolean> {
+    if (!isSupabaseConfigured) return false;
+    const { data, error } = await supabase
+      .from('appointments')
+      .select('id, category, title, pax')
+      .eq('venue_id', slot.venueId).eq('date', slot.date).eq('time', slot.time)
+      .not('status', 'in', '(cancelled,no_show,rescheduled)')
+      .order('created_at', { ascending: true }).order('id', { ascending: true });
+    if (error || !data) return false;
+    const sameType = data.filter(a => /degust|buffet/i.test(`${a.category || ''} ${a.title || ''}`) === (slot.type === 'tasting'));
+    const mine = sameType.findIndex(a => a.id === appointmentId);
+    if (mine < 0) return false;
+    const upToMine = sameType.slice(0, mine + 1);
+    const pax = upToMine.reduce((acc, a) => acc + Number(a.pax ?? (slot.type === 'tasting' ? 4 : 2)), 0);
+    return upToMine.length > slot.maxConcurrent || (slot.maxPax !== undefined && pax > slot.maxPax);
   },
 
   async create(data: {

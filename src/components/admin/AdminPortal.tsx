@@ -90,6 +90,7 @@ const ModuleSkeleton: React.FC = () => (
   </div>
 );
 const AdminAppsView = lazyWithReload(() => import('./apps/AdminAppsView'));
+const AdminTvView = lazyWithReload(() => import('./tv/AdminTvView'));
 import { Menu, X, Eye, Megaphone, Headset, ChevronDown, Check, Layers, Building2, Home, MessageCircle, CalendarDays, Users } from 'lucide-react';
 import { SafeAvatar } from './SafeAvatar';
 import { groupFunnelsByVenue } from '../../utils/funnelUtils';
@@ -109,7 +110,7 @@ import { usePresencePublisher } from '../../hooks/usePresence';
 import { createMonogramAvatar } from '../../utils/avatarUtils';
 
 /** Telas que podem vir da URL/navegador. Qualquer outro valor é ignorado (vai para Início). */
-const VALID_TABS = new Set<string>(['home', 'agenda', 'tasks', 'quick-messages', 'team-calendar', 'dashboard', 'crm', 'contacts', 'leads', 'contracts', 'followups', 'whatsapp', 'post-sale-crm', 'post-sale-clients', 'vip-journey', 'post-sale-appointments', 'post-sale-visits-tastings', 'venue-events', 'team', 'sources', 'mql', 'sla-settings', 'debutantes', 'venue-goals', 'surveys', 'finance', 'finance-approval', 'finance-payables', 'finance-cashflow', 'finance-calendar', 'finance-dre', 'finance-settings', 'master-dashboard', 'system-settings', 'venues', 'benefits', 'collaborators', 'templates', 'appointments', 'notifications', 'settings', 'dev-features', 'dev-users', 'dev-announcements', 'dev-support', 'opentask', 'diretoria', 'agentes-ia', 'assistente', 'my-goals']);
+const VALID_TABS = new Set<string>(['home', 'agenda', 'tasks', 'quick-messages', 'team-calendar', 'dashboard', 'crm', 'contacts', 'leads', 'contracts', 'followups', 'whatsapp', 'post-sale-crm', 'post-sale-clients', 'vip-journey', 'post-sale-appointments', 'post-sale-visits-tastings', 'venue-events', 'team', 'sources', 'mql', 'sla-settings', 'debutantes', 'venue-goals', 'tv-mode', 'surveys', 'finance', 'finance-approval', 'finance-payables', 'finance-cashflow', 'finance-calendar', 'finance-dre', 'finance-settings', 'master-dashboard', 'system-settings', 'venues', 'benefits', 'collaborators', 'templates', 'appointments', 'notifications', 'settings', 'dev-features', 'dev-users', 'dev-announcements', 'dev-support', 'opentask', 'diretoria', 'agentes-ia', 'assistente', 'my-goals']);
 const isValidTab = (t: string | null | undefined): t is AdminTabType => Boolean(t && VALID_TABS.has(t));
 /** Ids aceitos na URL: UUID ou código do sistema (LEAD-XXXXXXXX, CTR-AAAA-XXXXXX...). Qualquer outra coisa é descartada. */
 const isSafeEntityId = (v: string | null | undefined): v is string =>
@@ -644,6 +645,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       'followups',
       'dashboard',
       'venue-goals',
+      'tv-mode',
       'surveys',
       'sources',
       'mql',
@@ -660,7 +662,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       if (['post-sale-crm', 'debutantes'].includes(tab)) {
         if (!effectiveSectors.includes('pos_venda')) continue;
       }
-      if (tab === 'master-dashboard' || tab === 'collaborators' || tab === 'venues' || tab === 'sources' || tab === 'mql' || tab === 'venue-goals' || tab === 'surveys') {
+      if (tab === 'master-dashboard' || tab === 'collaborators' || tab === 'venues' || tab === 'sources' || tab === 'mql' || tab === 'venue-goals' || tab === 'tv-mode' || tab === 'surveys') {
         if (effectiveRole !== 'master' && !effectiveSectors.includes('gerencia')) continue;
       }
 
@@ -695,7 +697,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       return;
     }
     const commercialTabs: AdminTabType[] = ['dashboard', 'whatsapp', 'crm', 'leads', 'followups'];
-    const gerenciaTabs: AdminTabType[] = ['agentes-ia', 'system-settings', 'collaborators', 'venues', 'master-dashboard', 'sources', 'mql', 'venue-goals', 'surveys', 'templates', 'dev-features', 'dev-users', 'dev-announcements', 'dev-support'];
+    const gerenciaTabs: AdminTabType[] = ['agentes-ia', 'system-settings', 'collaborators', 'venues', 'master-dashboard', 'sources', 'mql', 'venue-goals', 'tv-mode', 'surveys', 'templates', 'dev-features', 'dev-users', 'dev-announcements', 'dev-support'];
     const posVendaTabs: AdminTabType[] = ['post-sale-crm', 'debutantes'];
 
     if (commercialTabs.includes(activeTab) && !effectiveSectors.includes('comercial')) {
@@ -1231,6 +1233,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         return <AdminFinanceView section="soon" soonTitle="Configurações do financeiro" soonText="Categorias, contas bancárias, maquininhas e tabelas de taxa de cartão." />;
       case 'venue-goals':
         return <AdminVenueGoalsView />;
+      case 'tv-mode':
+        return <React.Suspense fallback={<ModuleSkeleton />}><AdminTvView /></React.Suspense>;
       case 'surveys':
         return <AdminSurveysView />;
       case 'master-dashboard':
