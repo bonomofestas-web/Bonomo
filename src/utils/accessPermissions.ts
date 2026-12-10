@@ -353,8 +353,13 @@ export const collaboratorsOfVenues = <T extends Partial<Collaborator>>(collabora
  * Gestão do comercial: gerente comercial, gerência geral, diretoria e Master.
  * Vale para configurar a agenda e o funil comercial, vaga extra, horário fora da grade e ativar/trocar o agente.
  */
-export const canManageCommercial = (user?: Partial<Collaborator> | null): boolean =>
-  !!user && (isUserManager(user) || hasJobRole(user as any, 'comercial:gerente'));
+export const canManageCommercial = (user?: Partial<Collaborator> | null): boolean => {
+  if (!user) return false;
+  if (isUserDirector(user) || hasJobRole(user as any, 'comercial:gerente')) return true;
+  // SDR nunca, mesmo com o setor Gerência marcado no cadastro
+  const isSdr = (user.role || '').toLowerCase() === 'sdr' || hasJobRole(user as any, 'comercial:sdr');
+  return !isSdr && isUserManager(user);
+};
 
 /**
  * Pode interferir no agente de IA deste funil (assumir, desativar, ativar, responder com o agente no lead)?

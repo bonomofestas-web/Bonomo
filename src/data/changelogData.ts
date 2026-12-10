@@ -29,6 +29,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-10-v3-36-2',
+    version: 'v3.36.2',
+    date: '10 de Dezembro de 2026',
+    title: 'SDR não gerencia o agente de IA',
+    type: 'security',
+    badge: 'Correções',
+    summary: 'SDR não ativa, reativa, troca nem desativa o agente, mesmo com o setor Gerência marcado no cadastro.',
+    features: [
+      { name: 'Gestão do agente', description: 'Só passa quem é gerente comercial, diretoria ou gerência geral que não seja SDR.', status: 'improved', kind: 'security', area: 'WhatsApp' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-10-v3-36-1',
     version: 'v3.36.1',
     date: '10 de Dezembro de 2026',
