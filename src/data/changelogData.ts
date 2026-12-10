@@ -37,7 +37,7 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
     badge: 'Correções',
     summary: 'A agenda carrega todos os agendamentos, mesmo acima de mil.',
     features: [
-      { name: 'Agenda sem corte', description: 'Com muito histórico, os agendamentos mais novos continuam aparecendo.', status: 'fixed', kind: 'fixed', area: 'Agenda' },
+      { name: 'Agenda sem corte', description: 'Com muito histórico, os agendamentos mais novos continuam aparecendo.', status: 'improved', kind: 'fix', area: 'Agenda' },
     ],
   },
   {
