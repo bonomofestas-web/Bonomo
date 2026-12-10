@@ -29,6 +29,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-10-v3-42-1',
+    version: 'v3.42.1',
+    date: '10 de Dezembro de 2026',
+    title: 'Fotos na conversa e carga do dashboard',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'Nome e número ao passar o mouse nas fotos, e dashboard que só mostra números completos.',
+    features: [
+      { name: 'Fotos na conversa', description: 'Nome e número ao passar o mouse; cada pessoa do time com a própria foto.', status: 'improved', kind: 'improved', area: 'WhatsApp' },
+      { name: 'Dashboard', description: 'Mostra que está carregando até os dados chegarem completos.', status: 'improved', kind: 'fix', area: 'Dashboard' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-10-v3-42-0',
     version: 'v3.42.0',
     date: '10 de Dezembro de 2026',

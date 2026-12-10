@@ -1,5 +1,6 @@
 import { rankSdrs } from '../utils/sdrScore';
 import { buildSales, type Sale } from '../utils/sales';
+import { isSupabaseConfigured } from '../lib/supabase';
 import { buildCommercialEvents, commitmentType, type EventRow } from '../utils/commercialEvents';
 import { useEffect, useMemo, useRef, useState, useDeferredValue } from 'react';
 import { responseTimeService, summarizeResponsePairs, type ResponsePair } from '../services/responseTimeService';
@@ -301,7 +302,7 @@ const clientLeadKey =(c: Client): string | undefined => c.commercialLeadId || c.
 /* ───────────── Hook ───────────── */
 
 export const useCommercialDashboardData = (selection: PeriodSelection, venueScope: string = 'all'): CommercialDashboardData => {
-  const { leads: liveLeads, clients: liveClients, appointments, collaborators, funnels, venues, activeVenueId, currentUser } = useAdminState();
+  const { leads: liveLeads, clients: liveClients, appointments, collaborators, funnels, venues, activeVenueId, currentUser, isInitialSyncComplete } = useAdminState();
   // Cálculos pesados com prioridade baixa: o carregamento das conversas em segundo plano (que atualiza leads a cada lote)
   // não trava mais a tela do Dashboard; ela recalcula quando o navegador está livre.
   const leads = useDeferredValue(liveLeads);
@@ -351,12 +352,13 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
   const [contractFacts, setContractFacts] = useState<Awaited<ReturnType<typeof metricsService.getClosedContractFacts>>>([]);
   const [entryCashFacts, setEntryCashFacts] = useState<Array<{ date: string; net: number; venueId: string }>>([]);
   const venueIdsKey = venueIds.join(',');
+  const [factsKey, setFactsKey] = useState<string | null>(null); // unidades cujos contratos ja chegaram
   useEffect(() => {
     let cancelled = false;
     if (!masterId) return;
     Promise.all([metricsService.getClosedContractFacts(masterId, venueIds), metricsService.getEntryCashFacts(masterId, venueIds)])
-      .then(([c, e]) => { if (!cancelled) { setContractFacts(c); setEntryCashFacts(e); } })
-      .catch(() => { if (!cancelled) { setContractFacts([]); setEntryCashFacts([]); } });
+      .then(([c, e]) => { if (!cancelled) { setContractFacts(c); setEntryCashFacts(e); setFactsKey(venueIdsKey); } })
+      .catch(() => { if (!cancelled) { setContractFacts([]); setEntryCashFacts([]); setFactsKey(venueIdsKey); } });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [masterId, venueIdsKey, realtimeTick]);
@@ -1069,7 +1071,8 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
     const closedWithoutDate = undated.length;
 
     return {
-      loading: loadingGoals,
+      // numeros so aparecem completos: antes disso a tela mostraria o cache antigo ou parcial
+      loading: loadingGoals || (isSupabaseConfigured && !isInitialSyncComplete) || (Boolean(masterId) && factsKey !== venueIdsKey),
       responseTruncated,
       targets,
       closedWithoutDate,
@@ -1126,5 +1129,5 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       collaborators: collabRows,
       hasData: scopedLeads.length > 0,
     };
-  }, [resolved, leads, clients, appointments, collaborators, funnels, venueIds, venueGoals, loadingGoals, presence, presenceTruncated, loadingPresence, wantsBaseline, baselines, goalPeriods, collabGoals, responsePairs, responseInput, responseTruncated, contractFacts, entryCashFacts]);
+  }, [resolved, leads, clients, appointments, collaborators, funnels, venueIds, venueGoals, loadingGoals, presence, presenceTruncated, loadingPresence, wantsBaseline, baselines, goalPeriods, collabGoals, responsePairs, responseInput, responseTruncated, contractFacts, entryCashFacts, isInitialSyncComplete, factsKey, venueIdsKey, masterId]);
 };

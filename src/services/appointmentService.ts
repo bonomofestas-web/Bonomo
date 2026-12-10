@@ -1,5 +1,6 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import type { Appointment } from '../types';
+import { fetchAllRows } from '../utils/fetchAllRows';
 
 /** Status de compromisso ainda não realizado. */
 export const APPOINTMENT_PENDING_STATUSES = ['scheduled', 'confirmed', 'rescheduled', 'reschedule_target'];
@@ -8,22 +9,17 @@ export const appointmentService = {
   async getAll(): Promise<(Appointment & { debutanteId?: string; leadId?: string; venueId?: string })[]> {
     if (!isSupabaseConfigured) return [];
     try {
-      // O Supabase corta em 1000 linhas por leitura: busca em páginas para a agenda não perder os mais novos
-      const data: any[] = [];
-      for (let from = 0; from < 20000; from += 1000) {
-        const { data: page, error } = await supabase
-          .from('appointments')
-          .select('*')
-          .order('date', { ascending: true })
-          .order('id')
-          .range(from, from + 999);
+      // O Supabase corta em 1000 linhas por leitura: busca em páginas, 3 por vez, para a agenda carregar rápido
+      const { data, error } = await fetchAllRows<any>((from, to) => supabase
+        .from('appointments')
+        .select('*')
+        .order('date', { ascending: true })
+        .order('id')
+        .range(from, to), 1000, 3);
 
-        if (error) {
-          console.error('Erro ao buscar compromissos:', error);
-          return [];
-        }
-        data.push(...(page || []));
-        if (!page || page.length < 1000) break;
+      if (error) {
+        console.error('Erro ao buscar compromissos:', error);
+        return [];
       }
 
       return data.map(a => ({

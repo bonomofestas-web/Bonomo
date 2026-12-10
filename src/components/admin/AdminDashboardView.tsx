@@ -93,6 +93,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
 
       {data.loading ? (
         <>
+          <div role="status" style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--adm-text-muted)' }}>Carregando os números...</div>
           <SkeletonBlock height={170} />
           <SkeletonBlock height={120} />
           <SkeletonBlock height={320} />

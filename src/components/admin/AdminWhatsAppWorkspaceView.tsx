@@ -3779,6 +3779,13 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     }
     return chatPeer;
   }, [availableRecipients, peerOfRecipient, chatPeer]);
+  /** Texto ao passar o mouse na foto de quem escreveu pelo lado do cliente: nome e numero. */
+  const peerTitle = (act: any): string => {
+    const m = act?.metadata || {};
+    const raw = String(act?.recipientPhone || m.recipientPhone || m.fromPhone || m.senderPhone || m.phone || '').replace(/\D/g, '');
+    const phone = formatPhone(raw.length >= 10 && raw.length <= 13 ? raw : selectedLead?.phone || '');
+    return [peerOfActivity(act).name, phone].filter(Boolean).join('\n');
+  };
 
   useEffect(() => {
     if (availableRecipients.length > 0) {
@@ -9963,6 +9970,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         !isDifferentDayFromPrev &&
                         !isBot && prevAct && !checkIsBot(prevAct) &&
                         checkIsIncoming(prevAct) === isIncoming &&
+                        (isIncoming || prevAct.authorId === act.authorId) &&
                         // troca entre pessoa e agente sempre abre um novo cabeçalho (foto e nome de quem enviou)
                         (prevAct as any).metadata?.via === (act as any).metadata?.via &&
                         ((act as any).metadata?.via !== 'ai_agent' || prevAct.authorId === act.authorId) &&
@@ -9972,6 +9980,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       const isSameAsNext = Boolean(
                         !isBot && nextAct && !checkIsBot(nextAct) &&
                         checkIsIncoming(nextAct) === isIncoming &&
+                        (isIncoming || nextAct.authorId === act.authorId) &&
                         Math.abs(nextTime - actTime) < 120000
                       );
 
@@ -10369,10 +10378,11 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                   <img
                                     src={peerOfActivity(act).avatarUrl}
                                     alt={peerOfActivity(act).name}
+                                    title={peerTitle(act)}
                                     style={{ width: '30px', height: '30px', borderRadius: '50%', objectFit: 'cover', border: isDarkMode ? '1.5px solid rgba(255,255,255,0.1)' : '1.5px solid rgba(0,0,0,0.1)', flexShrink: 0 }}
                                   />
                                 ) : (
-                                  <div style={{ width: '30px', height: '30px', borderRadius: '50%', background: isDarkMode ? 'rgba(59, 130, 246, 0.2)' : '#e0e7ff', color: '#3B82F6', fontWeight: 800, fontSize: '0.74rem', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, border: '1.5px solid rgba(59, 130, 246, 0.35)' }}>
+                                  <div title={peerTitle(act)} style={{ width: '30px', height: '30px', borderRadius: '50%', background: isDarkMode ? 'rgba(59, 130, 246, 0.2)' : '#e0e7ff', color: '#3B82F6', fontWeight: 800, fontSize: '0.74rem', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, border: '1.5px solid rgba(59, 130, 246, 0.35)' }}>
                                     {(peerOfActivity(act).name || 'L').charAt(0).toUpperCase()}
                                   </div>
                                 )
@@ -10874,8 +10884,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
                       // foto atual do agente (mensagens antigas podem ter sido gravadas antes de ele ter foto)
                       const kommoBotMsg = isKommoMsg && (act.authorAvatarUrl === 'whatsapp_brand' || act.authorName === 'WhatsApp App / Web');
-                      const authorAvatar = isKommoMsg ? (kommoBotMsg ? '/kommo-logo.png' : collaborators.find(c => c.id === act.authorId)?.avatarUrl || '/kommo-logo.png') : isExternalWa ? undefined : isAiAgentMsg ? aiAgents.find(a => a.id === act.authorId)?.avatarUrl || act.authorAvatarUrl || undefined : (act.authorAvatarUrl || currentUser?.avatarUrl);
-                      const authorName = kommoBotMsg ? 'Kommo' : isExternalWa ? 'WhatsApp App / Web' : (act.authorName || currentUser?.name || 'Você');
+                      const authorAvatar = isKommoMsg ? (kommoBotMsg ? '/kommo-logo.png' : collaborators.find(c => c.id === act.authorId)?.avatarUrl || '/kommo-logo.png') : isExternalWa ? undefined : isAiAgentMsg ? aiAgents.find(a => a.id === act.authorId)?.avatarUrl || act.authorAvatarUrl || undefined : (collaborators.find(c => c.id === act.authorId)?.avatarUrl || act.authorAvatarUrl || (!act.authorId || act.authorId === currentUser?.id ? currentUser?.avatarUrl : undefined));
+                      const authorName = kommoBotMsg ? 'Kommo' : isExternalWa ? 'WhatsApp App / Web' : (act.authorName || collaborators.find(c => c.id === act.authorId)?.name || currentUser?.name || 'Você');
                       const isFailedMsg = act.status === 'failed' || Boolean(act.errorMessage);
 
                       // Identificação da Instância de WhatsApp que disparou a mensagem internamente
@@ -11606,7 +11616,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                             {isMobile ? null : !isSameAsNext ? (
                               isExternalWa ? (
                                 <div
-                                  title={`Mensagem enviada pelo celular ou WhatsApp Web (${displayedSenderName})`}
+                                  title={`Enviada pelo celular ou WhatsApp Web\n${displayedSenderName}${displayedSenderPhone ? `\n${displayedSenderPhone}` : ''}`}
                                   style={{
                                     width: '30px',
                                     height: '30px',
@@ -11623,12 +11633,14 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                   <WhatsAppBrandIcon size={16} color="#FFFFFF" />
                                 </div>
                               ) : (
-                                <SafeAvatar
-                                  src={authorAvatar}
-                                  name={authorName}
-                                  size={30}
-                                  border="1.5px solid #00a884"
-                                />
+                                <span title={`${authorName}${displayedSenderPhone ? `\n${displayedSenderPhone}` : ''}`} style={{ display: 'inline-flex', flexShrink: 0 }}>
+                                  <SafeAvatar
+                                    src={authorAvatar}
+                                    name={authorName}
+                                    size={30}
+                                    border="1.5px solid #00a884"
+                                  />
+                                </span>
                               )
                             ) : (
                               <div style={{ width: '30px', flexShrink: 0 }} />
