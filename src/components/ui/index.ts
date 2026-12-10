@@ -16,3 +16,4 @@ export { MonthYearSwitcher, MonthYearPanel, MONTH_NAMES, formatMonthYear } from 
 export { MobileSheet } from './MobileSheet';
 export { MobileScreen } from './MobileScreen';
 export { SegmentedTabs, MobileListRow, MobilePageHeader, MobileIconButton } from './MobileKit';
+export { FunnelSummaryBar } from './FunnelSummaryBar';

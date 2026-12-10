@@ -115,3 +115,9 @@ Componentes do módulo **OpenTask** (Marketing), vindos do projeto f5-tasks. Use
 - `src/hooks/useMobileShell.ts`: `useMobileFullscreen(ativo)` esconde a barra inferior flutuante; `useMobileBack(ativo, fechar)` faz o voltar do sistema fechar a tela; `isInsideMobileSheet(alvo)` para cliques-fora que não devem fechar o painel quando o toque foi numa folha.
 - CSS: `--f5-nav-space` (espaço da barra inferior), `.f5-mobile-scroll-end`, `.f5-modal-fullscreen` (modal vira tela cheia), `.f5-no-sheet` (modal fica fora da regra que transforma todo overlay em folha inferior).
 - `src/components/admin/agenda/`: Agenda do F5 (somente leitura). `AgendaView` (casca, preferências em `localStorage` `f5_agenda_prefs_<userId>`), `AgendaViews` (Mês, grade de horas, Programação, Ano), `AgendaItemSheet` (detalhe), `useAgendaItems` (junção e deduplicação), `agendaBlocks` (disponibilidade), `agendaAccess` (visibilidade por setor).
+
+### `FunnelSummaryBar`
+Faixa no topo de um funil: quantidade à esquerda; fechamentos e faturamento à direita. Receba os números já calculados sobre a lista filtrada da tela.
+```tsx
+<FunnelSummaryBar count={filteredLeads.length} noun={['lead', 'leads']} closings={closings} revenue={revenue} />
+```

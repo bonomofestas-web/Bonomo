@@ -1,7 +1,7 @@
 import { useFunnelViews, applyFunnelView } from './funnelViews/useFunnelViews';
 import { FunnelViewTabs } from './funnelViews/FunnelViewTabs';
 import { ModeSwitch, SegmentedControl, controlStyle } from './funnelViews/FunnelToolbar';
-import { DropdownMenu } from '../ui';
+import { DropdownMenu, FunnelSummaryBar } from '../ui';
 import { isUserDirector, isUserManager, collaboratorsOfVenues, funnelVenueIds } from '../../utils/accessPermissions';
 import { Select } from '../ui';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
@@ -886,6 +886,9 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
   }, [baseClientsMemo, extraPostSaleLeads, currentFunnel, postSaleFunnels, defaultPostSaleId, venues]);
 
   // Filtragem completa e ordenação dos clientes
+  // Card de contrato oficial (conta como fechamento no resumo do topo)
+  const isContractCard = (c: Client) => contractClientIds ? contractClientIds.has(c.id) : Boolean(c.code?.startsWith('CTR-') || (c.contractTitle && !c.payerRelationship));
+
   const filteredClients = useMemo(() => {
     const baseClientsList = masterClients && masterClients.length > 0 ? masterClients : (clients || []);
     let list = allClients.filter(client => {
@@ -2161,6 +2164,13 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
       {/* Top bar separator */}
 
       {/* ── 3. MAIN CONTENT: Kanban, Inbox, or List ── */}
+      {currentFunnel && (
+        <FunnelSummaryBar
+          count={filteredClients.length} noun={['cliente', 'clientes']}
+          closings={filteredClients.filter(isContractCard).length}
+          revenue={filteredClients.filter(isContractCard).reduce((sum, c) => sum + Number(c.baseContractValue || c.dealValue || 0), 0)}
+        />
+      )}
       {currentFunnel && viewMode === 'kanban' && (
         <FunnelViewTabs state={funnelViews} stages={(baseStageColumns as any[]).map(c => ({ id: String(c.id), title: c.title, color: c.color || c.headerColor }))} />
       )}

@@ -2,7 +2,7 @@ import { canActOnAnyLead } from '../../utils/accessPermissions';
 import { isRealReferralLead } from '../../utils/leadUtils';
 import { useFunnelViews, applyFunnelView } from './funnelViews/useFunnelViews';
 import { viewFiltersOf, periodMatches, commitmentMatches, COMMITMENT_FILTER_OPTIONS } from './funnelViews/viewFilters';
-import { DateRangeField } from '../ui';
+import { DateRangeField, FunnelSummaryBar } from '../ui';
 import { AgentCardBanner, AgentBulkActions, AgentFunnelFilter, agentVisualOf, isAgentLead, BOT_COLOR, type AgentFilterValue } from './aiAgents/AgentStatus';
 import { useAgentSnapshot } from './aiAgents/agentStore';
 import { FunnelViewTabs } from './funnelViews/FunnelViewTabs';
@@ -359,6 +359,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
   const [agentFilter, setAgentFilter] = useState<AgentFilterValue>('all');
   const {
     leads,
+    clients,
     venues,
     collaborators,
     currentUser,
@@ -1460,6 +1461,22 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
 
     return sortLeadsByCriteria(matching, eff.sortBy || 'waiting_time', collabIdSet);
   }, [leads, currentFunnel, activeVenueId, eff, search, leadOwnershipFilter, currentUser, effectiveUser, isManagerOrMaster, bypassesRestrictions, columns, collabIdSet, showRemovedLeads, agentFilter, agentStates]);
+
+  // Resumo do topo: sempre sobre os leads que estão na tela (filtros, busca e responsável)
+  const funnelTotals = useMemo(() => {
+    const won = new Set<string>(['contract_signed', 'deal_closed', 'contrato_fechado']);
+    (currentFunnel?.stages || []).forEach(s => { if (s.isWon) won.add(String(s.id)); });
+    const contractValue = new Map<string, number>();
+    (clients || []).forEach(c => { if (c.commercialLeadId) contractValue.set(c.commercialLeadId, Number(c.baseContractValue || c.dealValue || 0)); });
+    let closings = 0;
+    let revenue = 0;
+    filteredLeads.forEach(l => {
+      if (!won.has(String(l.stage))) return;
+      closings += 1;
+      revenue += contractValue.get(l.id) || Number(l.dealValue || 0);
+    });
+    return { closings, revenue };
+  }, [filteredLeads, currentFunnel, clients]);
 
   // Filtros do Kanban (periodo, responsavel, unidade, debutante, agente) tambem valem na caixa de entrada do funil
   const inboxRestrictIds = useMemo(() => {
@@ -2991,6 +3008,10 @@ return (
         </button>
       </div>
     </div>
+
+    {currentFunnel && (
+      <FunnelSummaryBar count={filteredLeads.length} noun={['lead', 'leads']} closings={funnelTotals.closings} revenue={funnelTotals.revenue} />
+    )}
 
     {currentFunnel && viewMode === 'kanban' && (
       <FunnelViewTabs state={funnelViews} stages={baseColumns.map(c => ({ id: c.id, title: c.title, color: c.headerColor }))} right={funnelSummary} withFilters collaborators={collaboratorsOfVenues(collaborators.filter(c => c.active), funnelVenueIds(currentFunnel)).map(c => ({ id: c.id, name: c.name }))} />
