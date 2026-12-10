@@ -29,6 +29,20 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-10-v3-35-3',
+    version: 'v3.35.3',
+    date: '10 de Dezembro de 2026',
+    title: 'Mais autonomia para o gerente comercial',
+    type: 'improvement',
+    badge: 'Novidades',
+    summary: 'O gerente comercial configura a agenda e o funil comercial, agenda vaga extra e fora da grade, e a gestão do agente de IA fica com a gerência e a diretoria.',
+    features: [
+      { name: 'Gerente comercial', description: 'Configura a agenda de visitas e degustações e o funil comercial das suas unidades.', status: 'improved', kind: 'improved', area: 'Agenda' },
+      { name: 'Vaga extra e fora da grade', description: 'Gerente comercial, gerência e diretoria agendam em horário lotado ou fora da grade. SDR e Especialista usam os horários com vaga.', status: 'improved', kind: 'improved', area: 'Agenda' },
+      { name: 'Gestão do agente de IA', description: 'Ativar, trocar, desativar e colocar em Standby é do gerente comercial, gerência e diretoria. Assumir o atendimento continua como antes.', status: 'improved', kind: 'security', area: 'WhatsApp' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-10-v3-35-2',
     version: 'v3.35.2',
     date: '10 de Dezembro de 2026',

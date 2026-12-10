@@ -21,7 +21,7 @@ import { FunnelAttendancePanel } from './FunnelAttendancePanel';
 import { SettingsSection } from './funnelSettings/SettingsSection';
 import { OrderedPeopleList, DistributionPreview, AiAgentTag, type QueuePerson } from './funnelSettings/DistributionQueue';
 import { attendanceService } from '../../services/attendanceService';
-import { collaboratorsOfVenues, funnelVenueIds } from '../../utils/accessPermissions';
+import { collaboratorsOfVenues, funnelVenueIds, canManageCommercial } from '../../utils/accessPermissions';
 import { formatPhone } from '../../utils/phoneFormatter';
 import { 
   FUNNEL_AND_STAGE_ICONS, 
@@ -130,6 +130,12 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
     if (!currentUser) return false;
     if (currentUser.role === 'master' || (currentUser as any).isDev) return true;
     if (currentUser.role === 'admin') {
+      if (!activeFunnel?.venueId || activeFunnel.venueId === 'all') return true;
+      return currentUser.venueIds?.includes(activeFunnel.venueId) ?? false;
+    }
+    // gerente comercial: só funil comercial das unidades dele
+    const isPostSale = activeFunnel?.isPostSale || activeFunnel?.category === 'Pós-Venda' || (activeFunnel?.category as string) === 'pos_venda';
+    if (canManageCommercial(currentUser) && !isPostSale) {
       if (!activeFunnel?.venueId || activeFunnel.venueId === 'all') return true;
       return currentUser.venueIds?.includes(activeFunnel.venueId) ?? false;
     }

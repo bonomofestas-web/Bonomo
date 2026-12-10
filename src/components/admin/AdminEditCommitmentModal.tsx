@@ -3,6 +3,8 @@ import { X } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
 import type { Lead } from '../../types/admin';
 import { Select } from '../ui';
+import { canManageCommercial } from '../../utils/accessPermissions';
+import { agendaAvailabilityService } from '../../services/agendaAvailabilityService';
 
 interface Props {
   lead: Lead;
@@ -18,7 +20,7 @@ const label: React.CSSProperties = { display: 'flex', flexDirection: 'column', g
 
 /** Corrige um agendamento ja marcado (a data muda por "Remarcar", que guarda o historico). */
 export const AdminEditCommitmentModal: React.FC<Props> = ({ lead, type, onClose }) => {
-  const { collaborators, updateCommercialCommitment } = useAdminState();
+  const { collaborators, updateCommercialCommitment, currentUser, appointments, venueAgendaConfigs, venueEvents } = useAdminState();
   const current = type === 'visit' ? lead.visitCommitment : lead.tastingCommitment;
   const [time, setTime] = useState(current?.time || '');
   const [pax, setPax] = useState(String(current?.pax || 2));
@@ -27,6 +29,14 @@ export const AdminEditCommitmentModal: React.FC<Props> = ({ lead, type, onClose 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   if (!current) return null;
+
+  // fora da gestão do comercial, só horários da grade com vaga (o atual continua valendo)
+  const config = venueAgendaConfigs.find(c => c.venueId === lead.venueId);
+  const avail = lead.venueId
+    ? agendaAvailabilityService.getAvailableSlots(current.date, type, lead.venueId, appointments.filter(a => a.leadId !== lead.id), config, venueEvents)
+    : null;
+  const anyTime = canManageCommercial(currentUser) || !avail || Boolean(avail.isFreeMode);
+  const slotTimes = Array.from(new Set([current.time, ...(avail?.slots.filter(s => s.isAvailable).map(s => s.time) || [])].filter(Boolean))).sort();
 
   // so a equipe com acesso a unidade do lead (a lista ja vem escopada pelo Master)
   const team = collaborators.filter(c => c.active !== false && !(c as any).isDev &&
@@ -55,7 +65,15 @@ export const AdminEditCommitmentModal: React.FC<Props> = ({ lead, type, onClose 
           </strong>
           <button type="button" onClick={onClose} aria-label="Fechar" style={{ background: 'none', border: 'none', color: 'var(--adm-text-muted)', cursor: 'pointer' }}><X size={16} /></button>
         </div>
-        <label style={label}>Horário<input type="time" value={time} onChange={e => setTime(e.target.value)} style={field} /></label>
+        {anyTime ? (
+          <label style={label}>Horário<input type="time" value={time} onChange={e => setTime(e.target.value)} style={field} /></label>
+        ) : (
+          <div style={label}>Horário
+            <Select value={time} onChange={e => setTime(e.target.value)} aria-label="Horário">
+              {slotTimes.map(t => <option key={t} value={t}>{t}</option>)}
+            </Select>
+          </div>
+        )}
         <label style={label}>Número de pessoas<input type="number" min={1} value={pax} onChange={e => setPax(e.target.value)} style={field} /></label>
         <div style={label}>Especialista
           <Select value={responsibleId} onChange={e => setResponsibleId(e.target.value)} placeholder="A definir">

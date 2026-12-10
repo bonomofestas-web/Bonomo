@@ -32,7 +32,7 @@ import { agendaAvailabilityService } from '../../services/agendaAvailabilityServ
 import { ContractQuickViewModal } from './ContractQuickViewModal';
 import { AdminAgendaAvailabilityModal } from './AdminAgendaAvailabilityModal';
 import { contractService } from '../../services/contractService';
-import { canAccessContractFromAgenda } from '../../utils/accessPermissions';
+import { canAccessContractFromAgenda, canManageCommercial } from '../../utils/accessPermissions';
 import type { Contract } from '../../types/admin';
 import { AdminCalendarWeekView } from './tasks/AdminCalendarWeekView';
 import { AdminCalendarDayView } from './tasks/AdminCalendarDayView';
@@ -569,7 +569,7 @@ export const AdminVenueEventsView: React.FC = () => {
               <p style={{ margin: '2px 0 0', fontSize: '0.78rem', color: 'var(--adm-text-muted)' }}>Calendário de festas, disponibilidade e reservas por unidade.</p>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-              {(currentUser?.role === 'master' || currentUser?.role === 'admin' || (currentUser as any)?.role === 'manager' || canManageEvents) && (
+              {(currentUser?.role === 'master' || currentUser?.role === 'admin' || (currentUser as any)?.role === 'manager' || canManageEvents || canManageCommercial(currentUser)) && (
                 <button type="button" title="Grade e regras de disponibilidade" onClick={() => setIsAvailabilityModalOpen(true)} style={controlStyle()}>
                   <Settings size={14} />
                   <span>Disponibilidade</span>

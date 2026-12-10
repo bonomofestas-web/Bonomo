@@ -10,7 +10,7 @@ import { LeadsTable } from './funnelViews/LeadsTable';
 import { ModeSwitch, SegmentedControl, BulkActionBar, controlStyle } from './funnelViews/FunnelToolbar';
 import { AdminLinkLeadsModal } from './AdminLinkLeadsModal';
 import { DropdownMenu } from '../ui';
-import { isUserDirector, isUserManager, collaboratorsOfVenues, funnelVenueIds } from '../../utils/accessPermissions';
+import { isUserDirector, isUserManager, canManageCommercial, collaboratorsOfVenues, funnelVenueIds } from '../../utils/accessPermissions';
 import { Select } from '../ui';
 import { animateList } from '../../utils/animateList';
 import { canCollaboratorSeeStage, isCollaboratorAssignedToLead } from '../../utils/funnelResponsibility';
@@ -976,9 +976,11 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     ? (effectiveUser as any).sectors
     : (effectiveRole === 'admin' ? ['gerencia', 'comercial', 'pos_venda'] : effectiveRole === 'pos_venda' ? ['pos_venda', 'comercial'] : ['comercial']);
   const isManagerOrMaster = effectiveRole === 'master' || (effectiveRole === 'admin' && effectiveSectors.includes('gerencia')) || effectiveRole === 'gerencia';
-  const canConfigureFunnels = isManagerOrMaster;
+  // gerente comercial configura e enxerga tudo no funil comercial (não no pós-venda)
+  const isCommercialLead = !isPostSaleView && canManageCommercial(effectiveUser as any);
+  const canConfigureFunnels = isManagerOrMaster || isCommercialLead;
   // a Diretoria não é barrada pelas restrições de acesso de funil e etapa (isso não libera configurar)
-  const bypassesRestrictions = isManagerOrMaster || isUserDirector(effectiveUser);
+  const bypassesRestrictions = isManagerOrMaster || isCommercialLead || isUserDirector(effectiveUser);
   const [importFunnelId, setImportFunnelId] = useState<string | null>(null);
 
   // Allowed venues for user
@@ -1663,7 +1665,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
           venueEvents
         );
 
-        if (!availabilityCheck.available) {
+        if (!availabilityCheck.available && !(canManageCommercial(currentUser) && agendaAvailabilityService.isCommitmentTypeConfigured(leadVenueConfig, scheduleType))) {
           setUnavailableModal({
             isOpen: true,
             type: scheduleType,

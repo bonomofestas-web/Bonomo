@@ -1,5 +1,5 @@
 import { Select } from '../ui';
-import { collaboratorsOfVenues } from '../../utils/accessPermissions';
+import { collaboratorsOfVenues, canManageCommercial } from '../../utils/accessPermissions';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { 
   Plus, Search, Filter, List, Calendar as CalendarIcon, Utensils,
@@ -1173,7 +1173,7 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
           </span>
 
           {/* Grade & Disponibilidade Semanal (Visitas & Degustações - Exclusivo Gerência / Admin) */}
-          {workspaceContext === 'visits_tastings' && (currentUser?.role === 'master' || currentUser?.role === 'admin' || (currentUser as any)?.role === 'manager') && (
+          {workspaceContext === 'visits_tastings' && canManageCommercial(currentUser) && (
             <button
               type="button"
               onClick={() => onNavigateTab ? onNavigateTab('venues') : setIsAgendaTypeSelectorOpen(true)}

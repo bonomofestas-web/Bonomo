@@ -3,7 +3,7 @@ import { Bot, Eye, Pause, Play, UserCheck, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Select } from '../../ui';
 import { useAdminState } from '../../../context/AdminStateContext';
-import { canInterveneAgent, isUserManager } from '../../../utils/accessPermissions';
+import { canInterveneAgent, canManageCommercial } from '../../../utils/accessPermissions';
 import { assumeAgent, queuePosition, reactivateAgent, standbyAgent, stopAgent, useAgentSnapshot, type AgentInfo, type AgentLeadState } from './agentStore';
 
 /** Cor própria do bot, usada em card, chat e ficha. */
@@ -67,6 +67,11 @@ export function useCanInterveneAgent(funnelId?: string, leadId?: string): boolea
   const funnel = (funnels || []).find((f: any) => f.id === funnelId);
   const lead = leadId ? (leads || []).find((l: any) => l.id === leadId) : null;
   return canInterveneAgent(currentUser, funnel?.agentRules, lead);
+}
+/** Ativar, reativar, trocar e desativar o agente: só a gestão do comercial (assumir segue a regra de cima). */
+function useCanManageAgent(): boolean {
+  const { currentUser } = useAdminState() as any;
+  return canManageCommercial(currentUser);
 }
 const MUTED = 'var(--adm-text-muted, #64748B)';
 
@@ -134,6 +139,7 @@ export const AgentCardBanner: React.FC<{ leadId: string; funnelId?: string; read
   const { state, agent, position } = useLeadAgent(leadId, funnelId);
   const { busy, run, assume } = useAgentAction();
   const readOnly = readOnlyProp || !useCanInterveneAgent(funnelId, leadId);
+  const canManage = useCanManageAgent();
   if (!state || !agent) return null;
   const visual = agentVisualOf(state, lastAgentAt);
   const owned = state.owner === 'bot';
@@ -154,7 +160,7 @@ export const AgentCardBanner: React.FC<{ leadId: string; funnelId?: string; read
         </div>
         {acting && <div style={{ fontSize: '0.62rem', fontWeight: 600, color: 'rgba(255,255,255,0.85)' }}>{agentStateLabel(state, position)}</div>}
       </div>
-      {!readOnly && (
+      {!readOnly && (owned || canManage) && (
         <button type="button" disabled={busy} style={smallBtn(acting ? '#fff' : BOT_COLOR)}
           onClick={() => (owned
             ? assume(leadId, agent.name)
@@ -270,6 +276,7 @@ export const AgentComposerStrip: React.FC<{ leadId: string; funnelId?: string; r
   const { busy, run, assume } = useAgentAction();
   const canIntervene = useCanInterveneAgent(funnelId, leadId);
   const readOnly = readOnlyProp || !canIntervene;
+  const canManage = useCanManageAgent();
   if (!agent) return null;
   const visual = agentVisualOf(state, lastAgentAt);
   const active = state?.owner === 'bot';
@@ -293,7 +300,7 @@ export const AgentComposerStrip: React.FC<{ leadId: string; funnelId?: string; r
         <span style={{ fontSize: '0.76rem', fontWeight: 800, color }}>{title}</span>
         <span style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--adm-text-muted)' }}> · {sub}</span>
       </span>
-      {!readOnly && (active
+      {!readOnly && (active || canManage) && (active
         ? <button type="button" disabled={busy} style={{ ...smallBtn(color), minHeight: 26, padding: '2px 10px', fontSize: '0.72rem' }} onClick={() => assume(leadId, agent.name)}><Pause size={12} /> Assumir</button>
         : <button type="button" disabled={busy} style={{ ...smallBtn(BOT_COLOR), minHeight: 26, padding: '2px 10px', fontSize: '0.72rem' }} onClick={() => run(() => reactivateAgent(leadId), `${agent.name} voltou a atender este lead.`)}><Play size={12} /> {state ? 'Reativar' : 'Ativar'}</button>)}
     </div>
@@ -309,6 +316,7 @@ export const AgentResponsibleField: React.FC<{ leadId: string; funnelId?: string
     const [pendingAgent, setPendingAgent] = useState('');
     const { agents } = useAgentSnapshot();
     const { scopedMasterId } = useAdminState();
+    const canManage = useCanManageAgent();
     if (!agent) return null;
     // agentes da mesma conta que ainda não atendem este funil: aparecem para a pessoa saber onde liberar
     const outside = agents.filter(a => a.active && a.masterId === scopedMasterId && a.id !== agent.id && !funnelAgents.some(f => f.id === a.id));
@@ -324,7 +332,7 @@ export const AgentResponsibleField: React.FC<{ leadId: string; funnelId?: string
         <div style={rowStyle}>
           <span style={labelStyle}>Agente</span>
           <div style={{ ...valueStyle, display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-            {!readOnly && !next && (
+            {!readOnly && !next && (active || canManage) && (
               <button type="button" disabled={busy} style={smallBtn(active ? MUTED : BOT_COLOR)}
                 onClick={() => (active
                   ? assume(leadId, agent.name)
@@ -333,7 +341,7 @@ export const AgentResponsibleField: React.FC<{ leadId: string; funnelId?: string
               </button>
             )}
             <span style={{ opacity: active ? 1 : 0.5, display: 'inline-flex' }}><AgentFace agent={agent} size={14} color={active ? BOT_COLOR : MUTED} /></span>
-            {!readOnly ? (
+            {!readOnly && canManage ? (
               <Select value={pendingAgent || agent.id} onChange={e => choose(e.target.value)} aria-label="Agente deste lead"
                 style={{ flex: 1, minWidth: 0, background: 'transparent', border: 'none', fontSize: '0.78rem', fontWeight: 700, opacity: active ? 1 : 0.55 }}>
                 {!funnelAgents.some(a => a.id === agent.id) && <option value={agent.id}>{agent.name}</option>}
@@ -365,6 +373,7 @@ export const AgentReturnPrompt: React.FC = () => {
   const { tasks, currentUser, leads } = useAdminState();
   const { agents, states } = useAgentSnapshot();
   const { busy, run } = useAgentAction();
+  const canManage = useCanManageAgent();
   const known = useRef(new Map<string, string>());
   const [ask, setAsk] = useState<{ leadId: string; agentId: string } | null>(null);
   const owners = useRef(new Map<string, string>());
@@ -379,10 +388,10 @@ export const AgentReturnPrompt: React.FC = () => {
       const lead = (leads as any[]).find(l => l.id === s.lead_id)?.name || 'este lead';
       toast.info(`Você assumiu ${lead}; ${name} parou.`, {
         duration: 8000,
-        action: { label: 'Devolver', onClick: () => { reactivateAgent(s.lead_id).then(() => toast.success(`${name} voltou a atender.`)).catch((e: any) => toast.error(e.message)); } },
+        action: !canManage ? undefined : { label: 'Devolver', onClick: () => { reactivateAgent(s.lead_id).then(() => toast.success(`${name} voltou a atender.`)).catch((e: any) => toast.error(e.message)); } },
       });
     });
-  }, [states, agents, leads, currentUser?.id]);
+  }, [states, agents, leads, currentUser?.id, canManage]);
 
   useEffect(() => {
     for (const t of tasks as any[]) {
@@ -396,7 +405,7 @@ export const AgentReturnPrompt: React.FC = () => {
     }
   }, [tasks, currentUser?.id]);
 
-  if (!ask) return null;
+  if (!ask || !canManage) return null;
   const agent = agents.find(a => a.id === ask.agentId);
   if (!agent || states.get(ask.leadId)?.owner === 'bot') return null;
   const name = (leads as any[]).find(l => l.id === ask.leadId)?.name || 'este cliente';
@@ -443,11 +452,10 @@ export const AgentFunnelFilter: React.FC<{ funnelId?: string; value: AgentFilter
 /** Ativar (gera webhook), deixar em Standby (Master/Gerência, sem webhook) ou parar o agente nos leads selecionados do funil. */
 export const AgentBulkActions: React.FC<{ leadIds: string[]; funnelId?: string; onDone?: () => void; buttonStyle?: React.CSSProperties; compact?: boolean }> = ({ leadIds, funnelId, onDone, buttonStyle, compact }) => {
   const { agents } = useAgentSnapshot();
-  const { currentUser } = useAdminState() as any;
   const [busy, setBusy] = useState(false);
-  const canStandby = isUserManager(currentUser);
+  const canManage = useCanManageAgent();
   const canIntervene = useCanInterveneAgent(funnelId);
-  if (!canIntervene || !agents.some(a => a.active && a.funnelIds.includes(funnelId || ''))) return null;
+  if (!canManage || !canIntervene || !agents.some(a => a.active && a.funnelIds.includes(funnelId || ''))) return null;
   const apply = async (fn: (id: string) => Promise<void>, verb: string) => {
     setBusy(true);
     let ok = 0;
@@ -462,7 +470,7 @@ export const AgentBulkActions: React.FC<{ leadIds: string[]; funnelId?: string; 
   return (
     <>
       <button type="button" disabled={busy || !leadIds.length} style={style(BOT_COLOR)} title="Ativar agente" aria-label="Ativar agente" onClick={() => apply(id => reactivateAgent(id), 'ativado')}><Play size={12} />{!compact && ' Ativar agente'}</button>
-      {canStandby && (
+      {canManage && (
         <button type="button" disabled={busy || !leadIds.length} style={style(BOT_COLOR)} title="Agente em Standby" aria-label="Agente em Standby"
           onClick={() => { if (window.confirm(`Tem certeza que deseja colocar o agente em Standby em ${leadIds.length} lead(s)? Ele acompanha as conversas e assume se a equipe demorar.`)) apply(id => standbyAgent(id), 'em Standby'); }}>
           <Eye size={12} />{!compact && ' Standby'}

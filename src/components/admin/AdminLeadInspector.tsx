@@ -39,7 +39,7 @@ import { expandSharedVenueIds } from '../../services/venueSharingService';
 import { isDependentRole, linkDependentFromFicha } from '../../utils/familyLinkSync';
 import { AdminTransferLeadVenueModal } from './AdminTransferLeadVenueModal';
 import { AdminDuplicateLeadModal } from './AdminDuplicateLeadModal';
-import { isUserDirector, canChangeLeadVenue, collaboratorsOfVenues } from '../../utils/accessPermissions';
+import { isUserDirector, canChangeLeadVenue, collaboratorsOfVenues, canManageCommercial } from '../../utils/accessPermissions';
 import { lastSystemSentSourceId } from '../../utils/senderResolver';
 import { ContactExtraPhones } from './ContactExtraPhones';
 import { collectPhoneHolders, findPhoneConflict, duplicatePhoneMessage } from '../../utils/phoneDuplicates';
@@ -837,7 +837,8 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
       venueEvents
     );
 
-    if (!availabilityCheck.available) {
+    // gestão do comercial agenda mesmo sem vaga na grade (vaga extra ou fora do horário)
+    if (!availabilityCheck.available && !(canManageCommercial(currentUser) && agendaAvailabilityService.isCommitmentTypeConfigured(leadVenueConfig, reqType))) {
       // NÃO abre a tela do PAX, dispara imediatamente o pop-up com a mensagem padronizada
       setUnavailableModal({
         isOpen: true,
@@ -1105,7 +1106,8 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
     effectiveSectors.includes('diretoria') ||
     ((effectiveUser as any)?.roleTitle || '').toLowerCase().includes('geren') ||
     ((effectiveUser as any)?.roleTitle || '').toLowerCase().includes('direto') ||
-    (effectiveUser as any)?.isDev
+    (effectiveUser as any)?.isDev ||
+    canManageCommercial(effectiveUser as any)
   );
 
   const isCloserLockedBySplit = isSplitActiveForLead && !isManagerOrMaster;

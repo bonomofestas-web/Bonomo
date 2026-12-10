@@ -1,4 +1,5 @@
 import { Select , MonthYearSwitcher } from '../ui';
+import { canManageCommercial } from '../../utils/accessPermissions';
 import { getAppointmentTheme } from '../../utils/appointmentTheme';
 import { formatMonthYear } from '../ui';
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
@@ -83,6 +84,8 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
     currentUser?.role === 'admin' || 
     (currentUser as any)?.role === 'pos_venda' || 
     (currentUser as any)?.group === 'Pós-Venda';
+  // vaga extra em horário lotado e horário/dia fora da grade: só a gestão do comercial
+  const canOverride = canManageCommercial(currentUser);
   const [targetCategoryMode, setTargetCategoryMode] = useState<'lead' | 'client'>('lead');
 
   const currentLead = useMemo(() => {
@@ -490,7 +493,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
 
   // Limite máximo de PAX respeitando a regra configurada na agenda para o horário escolhido
   const selectedSlotPaxLimit = useMemo(() => {
-    if (selectedDayAvailability.isFreeMode) {
+    if (selectedDayAvailability.isFreeMode || canOverride) {
       return { isLimited: false, maxAllowedPax: 50, totalSlotMaxPax: undefined as number | undefined };
     }
     const matchingSlot = selectedTime
@@ -506,7 +509,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
       };
     }
     return { isLimited: false, maxAllowedPax: 50, totalSlotMaxPax: undefined as number | undefined };
-  }, [selectedDayAvailability, selectedTime, type, venueConfig]);
+  }, [selectedDayAvailability, selectedTime, type, venueConfig, canOverride]);
 
   useEffect(() => {
     if (selectedSlotPaxLimit.isLimited && pax > selectedSlotPaxLimit.maxAllowedPax) {
@@ -583,8 +586,8 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
         time: selectedTime,
         type,
         pax,
-        maxConcurrent: selectedDayAvailability.isFreeMode ? Number.MAX_SAFE_INTEGER : (chosenSlot?.maxBookings ?? activeRule?.maxConcurrentPerSlot),
-        maxPax: selectedDayAvailability.isFreeMode ? Number.MAX_SAFE_INTEGER : (chosenSlot?.maxPax ?? activeRule?.maxPaxPerSlot),
+        maxConcurrent: selectedDayAvailability.isFreeMode || canOverride ? Number.MAX_SAFE_INTEGER : (chosenSlot?.maxBookings ?? activeRule?.maxConcurrentPerSlot),
+        maxPax: selectedDayAvailability.isFreeMode || canOverride ? Number.MAX_SAFE_INTEGER : (chosenSlot?.maxPax ?? activeRule?.maxPaxPerSlot),
       });
 
       if (!realtimeCheck.available) {
@@ -641,7 +644,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
           sdrName: sdrUser?.name || undefined,
           reminder1: cleanReminder1,
           reminder2: cleanReminder2,
-          capacity: !selectedDayAvailability.isFreeMode && chosenSlot ? { maxConcurrent: chosenSlot.maxBookings, maxPax: chosenSlot.maxPax } : undefined,
+          capacity: !selectedDayAvailability.isFreeMode && !canOverride && chosenSlot ? { maxConcurrent: chosenSlot.maxBookings, maxPax: chosenSlot.maxPax } : undefined,
         } as any);
         if (!saved) {
           await refreshAppointments();
@@ -1359,7 +1362,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
                       <button
                         key={d.dateStr}
                         type="button"
-                        disabled={d.isPast || !d.isAvailable}
+                        disabled={d.isPast || (!d.isAvailable && !canOverride)}
                         onClick={() => {
                           setSelectedDate(d.dateStr);
                           setSelectedTime('');
@@ -1372,7 +1375,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
                           color: isSelected ? themeColor : (d.isAvailable ? '#15803D' : '#CBD5E1'),
                           fontSize: '0.80rem',
                           fontWeight: isSelected ? 900 : 700,
-                          cursor: d.isAvailable ? 'pointer' : 'not-allowed',
+                          cursor: d.isAvailable || (canOverride && !d.isPast) ? 'pointer' : 'not-allowed',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
@@ -1555,16 +1558,17 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                         {selectedDayAvailability.slots.map(s => {
                           const isSelected = selectedTime === s.time;
+                          const blocked = !s.isAvailable && !canOverride;
                           return (
                             <button
                               key={s.time}
                               type="button"
-                              disabled={!s.isAvailable}
+                              disabled={blocked}
                               onClick={() => {
                                 setSelectedTime(s.time);
                                 if (realtimeBookingConflict) setRealtimeBookingConflict(null);
                               }}
-                              title={s.isAvailable ? `${s.remainingSpots} vaga(s) disponível(is)` : 'Horário esgotado'}
+                              title={s.isAvailable ? `${s.remainingSpots} vaga(s) disponível(is)` : blocked ? 'Horário esgotado' : 'Lotado: agendar como vaga extra'}
                               style={{
                                 padding: '6px 14px',
                                 borderRadius: '8px',
@@ -1574,12 +1578,13 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
                                 color: isSelected ? '#FFFFFF' : (s.isAvailable ? '#0F172A' : '#94A3B8'),
                                 fontSize: '0.80rem',
                                 fontWeight: 800,
-                                cursor: s.isAvailable ? 'pointer' : 'not-allowed',
-                                opacity: s.isAvailable ? 1 : 0.55,
-                                textDecoration: s.isAvailable ? 'none' : 'line-through',
+                                cursor: blocked ? 'not-allowed' : 'pointer',
+                                opacity: s.isAvailable || isSelected ? 1 : 0.55,
+                                textDecoration: blocked ? 'line-through' : 'none',
+                                borderStyle: !s.isAvailable && !blocked ? 'dashed' : 'solid',
                               }}
                             >
-                              {s.time} {!s.isAvailable && '(Lotado)'}
+                              {s.time} {!s.isAvailable && (blocked ? '(Lotado)' : '(Lotado · vaga extra)')}
                             </button>
                           );
                         })}
@@ -1588,6 +1593,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
                   )}
 
                   {/* Campo de Horário Livre / Customizado */}
+                  {(canOverride || selectedDayAvailability.isFreeMode) && (
                   <div style={{
                     marginTop: '12px',
                     display: 'flex',
@@ -1624,6 +1630,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
                       </span>
                     )}
                   </div>
+                  )}
                 </div>
               </div>
                 </>

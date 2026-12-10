@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { useAdminState } from '../../../context/AdminStateContext';
 import { AdminScheduleCommitmentModal } from '../AdminScheduleCommitmentModal';
+import { canManageCommercial } from '../../../utils/accessPermissions';
 import { AdminAgendaAvailabilityModal } from '../AdminAgendaAvailabilityModal';
 import { AdminAppointmentReceiptModal } from '../AdminAppointmentReceiptModal';
 import type { CommercialCommitmentType } from '../../../types/admin';
@@ -47,7 +48,6 @@ interface AdminVisitsTastingsViewProps {
 
 export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = ({
   onOpenLead,
-  onNavigateTab,
 }) => {
   const { 
     venues = [], 
@@ -438,10 +438,10 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
           {/* Botão de Planejamento da Grade */}
-          {(currentUser?.role === 'master' || currentUser?.role === 'admin' || (currentUser as any)?.role === 'manager') && (
+          {canManageCommercial(currentUser) && (
             <button
               type="button"
-              onClick={() => onNavigateTab ? onNavigateTab('venues') : setIsAgendaModalOpen(true)}
+              onClick={() => setIsAgendaModalOpen(true)}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
