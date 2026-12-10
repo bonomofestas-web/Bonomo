@@ -29,6 +29,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-10-v3-39-0',
+    version: 'v3.39.0',
+    date: '10 de Dezembro de 2026',
+    title: 'Um filtro só no funil',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'Kanban, Mensagens e Lista usam o mesmo filtro, no topo do funil.',
+    features: [
+      { name: 'Filtro único', description: 'As abas de dentro da caixa de entrada saíram; vale o filtro do topo.', status: 'improved', kind: 'improved', area: 'CRM' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-10-v3-38-0',
     version: 'v3.38.0',
     date: '10 de Dezembro de 2026',

@@ -1497,11 +1497,11 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   };
 
   // Quick Filter Tabs State: 'open' | 'my' | 'all'
-  const [quickFilter, setQuickFilter] = useState<'open' | 'my' | 'all'>(() => {
-    if (isEmbeddedInFunnel && leadOwnershipFilter) return leadOwnershipFilter === 'mine' ? 'my' : leadOwnershipFilter;
-    // Mensagens sempre abre em "Meus" (a escolha feita durante a sessao continua valendo ate sair da tela)
-    return 'my';
-  });
+  // Dentro do funil vale só o filtro do topo (o mesmo do Kanban e da Lista); no menu Mensagens, as abas da caixa de entrada
+  const funnelFilter = isEmbeddedInFunnel && leadOwnershipFilter ? (leadOwnershipFilter === 'mine' ? 'my' : leadOwnershipFilter) : null;
+  // Mensagens sempre abre em "Meus" (a escolha feita durante a sessao continua valendo ate sair da tela)
+  const [ownQuickFilter, setQuickFilter] = useState<'open' | 'my' | 'all'>('my');
+  const quickFilter = funnelFilter ?? ownQuickFilter;
 
   const isExtrasSelection = selectedFunnelId === 'all_extras' || selectedFunnelId === 'extras_suppliers' || selectedFunnelId === 'extras_collaborators';
   // Trocar de funil em Mensagens volta para "Meus" (embutido no Kanban segue o filtro do funil)
@@ -2759,7 +2759,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
           (lead.sdrName && lead.sdrName.trim()) || 
           (lead.closerName && lead.closerName.trim())
         );
-        if (hasAssignee && lead.id !== selectedLeadId && lead.id !== initialLeadId) {
+        if (!funnelFilter && hasAssignee && lead.id !== selectedLeadId && lead.id !== initialLeadId) {
           return false;
         }
 
@@ -7444,6 +7444,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
           )}
 
               {/* Quick Filter Tabs: Em aberto | Meus | Todos */}
+              {!funnelFilter && (
               <div className="f5-quick-tabs" style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -7510,6 +7511,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                 </button>
                 )}
               </div>
+              )}
 
           {/* Faixa de etapas do funil (celular e caixa de entrada dentro do funil), entre as abas e a busca (com "todos os funis", so Novo Lead / Em atendimento / Ganho) */}
           {(isMobile || isEmbeddedInFunnel) && (() => {
@@ -7805,7 +7807,9 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
             <div style={{ padding: '40px 20px', textAlign: 'center', color: 'var(--adm-text-muted)' }}>
               <MessageSquare size={32} style={{ opacity: 0.3, marginBottom: '8px' }} />
               <div style={{ fontSize: '0.86rem', fontWeight: 700 }}>Nenhuma conversa encontrada</div>
-              {quickFilter === 'open' ? (
+              {funnelFilter ? (
+                <div style={{ fontSize: '0.72rem', marginTop: '2px' }}>Ajuste o filtro no topo do funil ou o termo de busca</div>
+              ) : quickFilter === 'open' ? (
                 <>
                   <div style={{ fontSize: '0.72rem', marginTop: '4px', lineHeight: 1.5 }}>"Em aberto" mostra só conversas sem responsável. Neste filtro, todas já têm alguém atendendo.</div>
                   <div style={{ display: 'flex', gap: '6px', justifyContent: 'center', marginTop: '10px' }}>
