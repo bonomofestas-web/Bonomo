@@ -951,9 +951,13 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
   };
 
   const handleBulkMoveFunnel = async (targetFunnelId: string, targetStageId?: string) => {
-    for (const id of selectedLeadIds) {
-      await reassignLeadFunnel(id, targetFunnelId, targetStageId);
+    const ids = [...selectedLeadIds];
+    let moved = 0;
+    for (const id of ids) {
+      if (await reassignLeadFunnel(id, targetFunnelId, targetStageId)) moved += 1;
     }
+    if (moved === ids.length) toast.success(`${moved} ${moved === 1 ? 'lead movido' : 'leads movidos'}.`);
+    else toast.error(`${moved} de ${ids.length} leads movidos. ${ids.length - moved} não puderam ser movidos.`);
     setBulkFunnelModalOpen(false);
     setSelectedLeadIds([]);
     setIsMultiSelectMode(false);

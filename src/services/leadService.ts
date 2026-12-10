@@ -979,11 +979,6 @@ export const leadService = {
         }
       }
 
-      // Garante commercial_code no formato LEAD-XXXXXXXX
-      if (!payload.commercial_code) {
-        payload.commercial_code = (lead as any).commercialCode || generateBase36Code('LEAD', 8);
-      }
-
       // 1. Tenta por ID
       if (isUuid(lead.id)) {
         let updateQ = supabase.from('leads').update(payload).eq('id', lead.id);
@@ -1077,6 +1072,8 @@ export const leadService = {
       }
 
       payload.id = isUuid(lead.id) ? lead.id : generateUuid();
+      // Código comercial só no cadastro: numa atualização ele não pode ser trocado
+      if (!payload.commercial_code) payload.commercial_code = (lead as any).commercialCode || generateBase36Code('LEAD', 8);
       if (!payload.code) payload.code = lead.code || (!isUuid(lead.id) ? lead.id : `LEAD-${Math.random().toString(36).substring(2, 8).toUpperCase()}`);
       if (!payload.name) payload.name = lead.name || 'Sem nome';
       if (!payload.phone) payload.phone = lead.phone || '';

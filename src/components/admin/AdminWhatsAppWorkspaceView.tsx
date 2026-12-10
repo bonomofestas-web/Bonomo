@@ -2256,9 +2256,13 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   };
 
   const handleBulkMoveFunnel = async (targetFunnelId: string, targetStageId?: string) => {
-    for (const id of selectedLeadIds) {
-      await reassignLeadFunnel(id, targetFunnelId, targetStageId);
+    const ids = [...selectedLeadIds];
+    let moved = 0;
+    for (const id of ids) {
+      if (await reassignLeadFunnel(id, targetFunnelId, targetStageId)) moved += 1;
     }
+    if (moved === ids.length) toast.success(`${moved} ${moved === 1 ? 'lead movido' : 'leads movidos'}.`);
+    else toast.error(`${moved} de ${ids.length} leads movidos. ${ids.length - moved} não puderam ser movidos.`);
     setBulkFunnelModalOpen(false);
     setSelectedLeadIds([]);
     setIsMultiSelectMode(false);
@@ -2483,6 +2487,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     for (const lead of combined) {
       if (!lead || !lead.id) continue;
       if (lead.linkedParentId) continue; // lead unido: a conversa vive dentro do lead principal
+      // O lead aberto (ou pedido pelo Kanban) nunca é escondido por repetir o telefone de outro
+      if (lead.id === selectedLeadId || lead.id === initialLeadId) { deduped.push(lead); continue; }
       const phoneDigits = (lead.phone || '').replace(/\D/g, '').slice(-8);
       const contractKey = (lead.isClient || lead.group === 'Pós-Venda')
         ? (lead.contractId || (lead as any).associated_contract_id || (lead as any).migratedToContractId || (lead as any).contractNumber || '')
@@ -2509,7 +2515,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     }
 
     return deduped;
-  }, [isPostSaleFunnel, clientsAsLeads, leads, clients, activeFunnel]);
+  }, [isPostSaleFunnel, clientsAsLeads, leads, clients, activeFunnel, selectedLeadId, initialLeadId]);
 
   // Filtered Leads List
   // Celular: segurar a mensagem abre a folha de reacoes e acoes (no lugar dos botoes laterais)

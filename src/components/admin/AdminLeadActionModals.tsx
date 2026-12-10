@@ -40,7 +40,10 @@ export const AdminMoveFunnelModal: React.FC<AdminMoveFunnelModalProps> = ({
       setSelectedFunnelId(initialFunnel.id);
       setSelectedStageId(initialFunnel.stages?.[0]?.id || 'new_lead');
     }
-  }, [isOpen, lead, funnels]);
+
+    // Só na abertura: as listas são recriadas a cada atualização em tempo real e apagariam a escolha
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, lead?.id]);
 
   const { currentUser, viewingAsCollaborator } = useAdminState();
   const effectiveUser = viewingAsCollaborator || currentUser;
@@ -302,7 +305,10 @@ export const AdminBulkMoveFunnelModal: React.FC<AdminBulkMoveFunnelModalProps> =
       setSelectedFunnelId(initialFunnel.id);
       setSelectedStageId(initialFunnel.stages?.[0]?.id || 'new_lead');
     }
-  }, [isOpen, currentFunnelId, funnels]);
+
+    // Só na abertura: as listas são recriadas a cada atualização em tempo real e apagariam a escolha
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
 
   const { currentUser, viewingAsCollaborator } = useAdminState();
   const effectiveUser = viewingAsCollaborator || currentUser;
@@ -975,7 +981,10 @@ export const AdminBulkMoveStageModal: React.FC<AdminBulkMoveStageModalProps> = (
     if (isOpen && allowedStages.length > 0) {
       setSelectedStage(allowedStages[0].id);
     }
-  }, [isOpen, allowedStages]);
+
+    // Só na abertura: as listas são recriadas a cada atualização em tempo real e apagariam a escolha
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -1132,7 +1141,10 @@ export const AdminBulkAssignModal: React.FC<AdminBulkAssignModalProps> = ({
     if (isOpen && collaborators.length > 0) {
       setSelectedCollabId(collaborators[0].id);
     }
-  }, [isOpen, collaborators]);
+
+    // Só na abertura: as listas são recriadas a cada atualização em tempo real e apagariam a escolha
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
 
   if (!isOpen) return null;
 

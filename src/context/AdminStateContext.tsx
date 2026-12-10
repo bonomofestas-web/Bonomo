@@ -6852,9 +6852,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     // Sincronização 100% no Supabase
     if (isSupabaseConfigured) {
       const updatePayload: any = {
-        id: leadId,
         stage: finalStage,
-        funnel_id: finalFunnelId,
+        funnelId: finalFunnelId,
       };
       if (shouldClaimSdr) {
         updatePayload.sdrId = authorId;
@@ -6862,9 +6861,14 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         updatePayload.assignedTo = author;
       }
 
-      leadService.upsert(updatePayload).catch(err => {
-        console.error('❌ Erro ao atualizar etapa do lead no Supabase:', err);
-      });
+      // Só os campos alterados. Se o banco recusar, o card volta e a pessoa é avisada.
+      if (targetLead) {
+        void leadService.update(leadId, updatePayload, targetLead.masterId || scopedMasterId || undefined).then(ok => {
+          if (ok) return;
+          setLeads(prev => prev.map(l => l.id === leadId ? { ...l, stage: targetLead.stage, funnelId: targetLead.funnelId } : l));
+          toast.error(`Não foi possível mover "${targetLead.name}". O lead voltou para a etapa anterior.`, { id: `move-${leadId}` });
+        });
+      }
 
       // Historico de etapas (jornada do lead): fecha a etapa anterior e abre a nova
       if (finalStage !== targetLead?.stage || finalFunnelId !== targetLead?.funnelId) {
