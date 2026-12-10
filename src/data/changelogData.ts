@@ -29,6 +29,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-10-v3-35-2',
+    version: 'v3.35.2',
+    date: '10 de Dezembro de 2026',
+    title: 'Restrição do agente de IA somente para SDR',
+    type: 'fix',
+    badge: 'Correções',
+    summary: 'A restrição de quem interfere no agente passa a valer somente para SDR. Especialistas e demais cargos não ficam mais apenas visualizando.',
+    features: [
+      { name: 'Agente de IA e equipe', description: 'Especialistas e demais cargos enviam mensagem, assumem e desativam o agente. O SDR continua seguindo a regra do funil.', status: 'improved', kind: 'fix', area: 'WhatsApp' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-10-v3-35-1',
     version: 'v3.35.1',
     date: '10 de Dezembro de 2026',

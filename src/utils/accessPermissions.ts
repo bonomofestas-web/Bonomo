@@ -351,8 +351,8 @@ export const collaboratorsOfVenues = <T extends Partial<Collaborator>>(collabora
 
 /**
  * Pode interferir no agente de IA deste funil (assumir, desativar, ativar, responder com o agente no lead)?
- * Espelho de public.f5_agent_can_intervene: Master/Diretor/Admin/Dev sempre; sem regra no funil, todos;
- * com regra, os cargos (jobRoles ou setor 'gerencia') e as pessoas liberadas em agentRules.
+ * Espelho de public.f5_agent_can_intervene: a trava vale somente para SDR (que não seja também Especialista).
+ * Master/Diretor/Admin/Dev sempre; sem regra no funil, todos; com regra, para o SDR, os cargos (jobRoles ou setor 'gerencia') e as pessoas liberadas em agentRules.
  */
 export const canInterveneAgent = (
   user?: Partial<Collaborator> | null,
@@ -363,8 +363,10 @@ export const canInterveneAgent = (
   // o especialista do proprio lead sempre atende (o banco aplica a mesma regra)
   if (user.id && lead?.closerId === user.id) return true;
   if (isUserDirector(user) || (user.role || '').toLowerCase() === 'admin') return true;
+  const jobs = new Set(user.jobRoles || []);
+  const isSdr = (user.role || '').toLowerCase() === 'sdr' || jobs.has('comercial:sdr');
+  if (!isSdr || jobs.has('comercial:closer')) return true;
   if (!rules || (!Array.isArray(rules.intervener_roles) && !Array.isArray(rules.intervener_ids))) return true;
   if (user.id && (rules.intervener_ids || []).includes(user.id)) return true;
-  const jobs = new Set(user.jobRoles || []);
   return (rules.intervener_roles || []).some(r => jobs.has(r) || (r === 'gerencia' && (user.sectors || []).includes('gerencia')));
 };

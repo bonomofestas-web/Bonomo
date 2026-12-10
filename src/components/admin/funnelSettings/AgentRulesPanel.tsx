@@ -8,7 +8,7 @@ import type { AgentFunnelRules, AgentHandoffTarget, AgentOffHoursWindow } from '
  * - Lead novo: agente acionado na hora ou em Standby até N min sem resposta da equipe.
  * - Standby: conversa aberta sem nenhuma interação por N min -> o F5 passa ao agente, troca o SDR pelo SDR do agente e manda o webhook.
  * - Ajuda humana: para quem o agente pode pedir.
- * - Quem pode interferir: os demais só visualizam a conversa (sem enviar, sem assumir/desativar).
+ * - Quem pode interferir (restrição só para SDR): o SDR não liberado só visualiza a conversa (sem enviar, sem assumir/desativar).
  */
 
 export interface RulePerson { id: string; name: string }
@@ -424,10 +424,10 @@ export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, stag
                   label={<span style={{ fontSize: '0.74rem', color: 'var(--adm-text-title)' }}>{p.name}</span>} />
               ))}
             </div>
-            <p style={help}>Quem não está liberado só visualiza a conversa enquanto o agente estiver no lead: não envia mensagem, não assume, não desativa nem ativa o agente. Master e Diretor sempre podem.</p>
+            <p style={help}>A restrição vale somente para SDR: o SDR não liberado só visualiza a conversa enquanto o agente estiver no lead (não envia mensagem, não assume, não desativa nem ativa o agente). Especialistas e os demais cargos sempre podem.</p>
           </>
         ) : (
-          <p style={help}>Desligado: qualquer pessoa da equipe pode assumir, desativar ou ativar o agente.</p>
+          <p style={help}>Desligado: qualquer pessoa da equipe pode assumir, desativar ou ativar o agente. Ligado, a restrição atinge somente SDR.</p>
         )}
       </div>
     </>
