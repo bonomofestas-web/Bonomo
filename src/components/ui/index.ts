@@ -17,3 +17,5 @@ export { MobileSheet } from './MobileSheet';
 export { MobileScreen } from './MobileScreen';
 export { SegmentedTabs, MobileListRow, MobilePageHeader, MobileIconButton } from './MobileKit';
 export { FunnelSummaryBar } from './FunnelSummaryBar';
+export { MultiSelect } from './MultiSelect';
+export type { MultiSelectOption } from './MultiSelect';

@@ -1,7 +1,7 @@
 import { isUserDirector, canActOnAnyLead, canInterveneAgent, collaboratorsOfVenues } from '../../utils/accessPermissions';
 import { useInboxMode, readInboxMode } from '../../utils/inboxMode';
 import { useAgentSnapshot } from './aiAgents/agentStore';
-import { DateField, Select , MonthYearSwitcher } from '../ui';
+import { DateField, Select , MonthYearSwitcher, MultiSelect } from '../ui';
 import { AgentComposerStrip, AgentChip, AgentInboxFaces, AgentInboxLine, BOT_COLOR as AGENT_BOT_COLOR, isAgentLead } from './aiAgents/AgentStatus';
 import { createPortal } from 'react-dom';
 import { usePresenceContext } from '../../hooks/usePresence';
@@ -7535,6 +7535,17 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
             } else {
               return null;
             }
+            // No computador a faixa nao rola bem com o mouse: vira lista de multipla escolha
+            if (!isMobile) {
+              return (
+                <MultiSelect
+                  label="Etapas"
+                  options={chips.filter(ch => ch.id !== 'all')}
+                  value={filterStageMulti}
+                  onChange={next => { setFilterStage('all'); setFilterStageMulti(next); }}
+                />
+              );
+            }
             return (
               <div data-no-swipe style={{ display: 'flex', gap: '8px', overflowX: 'auto', scrollbarWidth: 'none', margin: '0 -16px', padding: '2px 16px' }}>
                 {chips.map(ch => {
@@ -7548,9 +7559,9 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         setFilterStageMulti(prev => (ch.id === 'all' ? [] : prev.includes(ch.id) ? prev.filter(x => x !== ch.id) : [...prev, ch.id]));
                       }}
                       style={{
-                        flexShrink: 0, height: isMobile ? '36px' : '30px', padding: isMobile ? '0 14px' : '0 12px', borderRadius: '18px', display: 'inline-flex', alignItems: 'center', gap: '7px',
+                        flexShrink: 0, height: '36px', padding: '0 14px', borderRadius: '18px', display: 'inline-flex', alignItems: 'center', gap: '7px',
                         background: active ? 'var(--adm-accent)' : 'var(--adm-bg-card)', color: active ? '#fff' : 'var(--adm-text-title)',
-                        border: active ? '1px solid var(--adm-accent)' : '1px solid var(--adm-border)', fontSize: isMobile ? '0.86rem' : '0.76rem', fontWeight: 700, whiteSpace: 'nowrap', cursor: 'pointer',
+                        border: active ? '1px solid var(--adm-accent)' : '1px solid var(--adm-border)', fontSize: '0.86rem', fontWeight: 700, whiteSpace: 'nowrap', cursor: 'pointer',
                       }}
                     >
                       {ch.color && <span style={{ width: 8, height: 8, borderRadius: 4, background: active ? '#fff' : ch.color }} />}

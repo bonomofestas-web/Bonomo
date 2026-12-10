@@ -29,6 +29,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-10-v3-41-1',
+    version: 'v3.41.1',
+    date: '10 de Dezembro de 2026',
+    title: 'Etapas do funil em lista',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'No computador, o filtro de etapas da caixa de entrada do funil virou uma lista de múltipla escolha.',
+    features: [
+      { name: 'Filtro de etapas', description: 'Marque várias etapas de uma vez, com a contagem de leads de cada uma.', status: 'improved', kind: 'improved', area: 'WhatsApp' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-10-v3-41-0',
     version: 'v3.41.0',
     date: '10 de Dezembro de 2026',

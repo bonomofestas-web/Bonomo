@@ -64,6 +64,13 @@ Padrão obrigatório para foto de perfil (usuário, colaborador, agente): posici
 2. Se for criar, mantenha a API parecida com o elemento nativo equivalente (migração mais simples) e o visual do app (`--adm-*`, `adm-input`).
 3. Registre aqui.
 
+### `MultiSelect`
+Lista de múltipla escolha que não fecha ao marcar (ex.: etapas na caixa de entrada do funil). Lista vazia = todos.
+```tsx
+<MultiSelect label="Etapas" value={ids} onChange={setIds}
+  options={[{ id: 'a', label: 'Novo lead', color: '#06B6D4', count: 43 }]} />
+```
+
 ### `DropdownMenu`
 Menu de ações ("⋯") para linhas e cards com várias ações. Lista em portal, teclado (setas, Enter, Esc).
 ```tsx
