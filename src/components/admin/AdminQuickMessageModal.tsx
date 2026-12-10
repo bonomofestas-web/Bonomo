@@ -4,6 +4,7 @@ import { useAdminState } from '../../context/AdminStateContext';
 import { renderWhatsAppFormattedText } from '../../utils/whatsappFormatter';
 import { WhatsAppFormattingToolbar } from './WhatsAppFormattingToolbar';
 import type { QuickMessage } from '../../types/admin';
+import { Select } from '../ui';
 
 interface AdminQuickMessageModalProps {
   isOpen: boolean;
@@ -16,7 +17,9 @@ export const AdminQuickMessageModal: React.FC<AdminQuickMessageModalProps> = ({
   onClose,
   messageToEdit,
 }) => {
-  const { currentUser, addQuickMessage, updateQuickMessage, quickMessages } = useAdminState();
+  const { currentUser, addQuickMessage, updateQuickMessage, quickMessages, venues, activeVenueId } = useAdminState();
+  const [venueId, setVenueId] = useState('');
+  const [visibility, setVisibility] = useState<'team' | 'private'>('team');
 
   const [keyword, setKeyword] = useState('');
   const [messageText, setMessageText] = useState('');
@@ -32,10 +35,14 @@ export const AdminQuickMessageModal: React.FC<AdminQuickMessageModalProps> = ({
         setKeyword(messageToEdit.keyword);
         setMessageText(messageToEdit.message);
         setIsActive(messageToEdit.isActive);
+        setVenueId(messageToEdit.venueId || '');
+        setVisibility(messageToEdit.visibility || 'team');
       } else {
         setKeyword('');
         setMessageText('');
         setIsActive(true);
+        setVenueId(venues.some(v => v.id === activeVenueId) ? String(activeVenueId) : '');
+        setVisibility('team');
       }
       setError(null);
       setIsSubmitting(false);
@@ -86,6 +93,10 @@ export const AdminQuickMessageModal: React.FC<AdminQuickMessageModalProps> = ({
           keyword: cleanKeyword,
           message: messageText.trim(),
           isActive,
+          venueId: venueId || null,
+          visibility,
+          // quem torna privada passa a ser o dono
+          ownerId: visibility === 'private' ? currentUser?.id : messageToEdit.ownerId,
         });
       } else {
         await addQuickMessage({
@@ -93,6 +104,9 @@ export const AdminQuickMessageModal: React.FC<AdminQuickMessageModalProps> = ({
           message: messageText.trim(),
           createdBy: currentUser?.name || 'Administrador',
           isActive,
+          venueId: venueId || null,
+          visibility,
+          ownerId: currentUser?.id,
         });
       }
       onClose();
@@ -255,6 +269,24 @@ export const AdminQuickMessageModal: React.FC<AdminQuickMessageModalProps> = ({
             <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted, #94a3b8)', marginTop: '4px' }}>
               Sem espaços. No chat, basta digitar <strong style={{ color: '#14A9D7' }}>/{keyword || 'palavra'}</strong> para selecionar este modelo.
             </div>
+          </div>
+
+          {/* Unidade e quem pode usar */}
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
+            <label style={{ flex: '1 1 200px', fontSize: '0.82rem', fontWeight: 600, color: 'var(--adm-text-title, #f8fafc)' }}>
+              Unidade
+              <Select className="adm-input" value={venueId} onChange={e => setVenueId(e.target.value)} style={{ width: '100%', marginTop: '6px' }}>
+                <option value="">Todas as unidades</option>
+                {venues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
+              </Select>
+            </label>
+            <label style={{ flex: '1 1 200px', fontSize: '0.82rem', fontWeight: 600, color: 'var(--adm-text-title, #f8fafc)' }}>
+              Quem pode usar
+              <Select className="adm-input" value={visibility} onChange={e => setVisibility(e.target.value as 'team' | 'private')} style={{ width: '100%', marginTop: '6px' }}>
+                <option value="team">Time</option>
+                <option value="private">Só eu</option>
+              </Select>
+            </label>
           </div>
 
           {/* Mensagem e Barra de Formatação */}

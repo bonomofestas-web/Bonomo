@@ -10,7 +10,8 @@ import { renderWhatsAppFormattedText } from '../../utils/whatsappFormatter';
 import type { QuickMessage } from '../../types/admin';
 
 export const AdminQuickMessagesView: React.FC = () => {
-  const { quickMessages, deleteQuickMessage, toggleQuickMessageActive } = useAdminState();
+  const { quickMessages, deleteQuickMessage, toggleQuickMessageActive, venues } = useAdminState();
+  const scopeLabel = (m: QuickMessage) => `${m.visibility === 'private' ? 'Só eu' : 'Time'} · ${venues.find(x => x.id === m.venueId)?.name || 'Todas as unidades'}`;
 
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
@@ -416,7 +417,7 @@ export const AdminQuickMessagesView: React.FC = () => {
                 {/* Criado por & Data */}
                 <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted, #94a3b8)', display: 'flex', flexDirection: 'column', gap: '2px' }}>
                   <span style={{ color: 'var(--adm-text-title, #f8fafc)', fontWeight: 500, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                    <User size={12} /> {msg.createdBy || 'Sistema'}
+                    <User size={12} /> {msg.createdBy || 'Sistema'} · {scopeLabel(msg)}
                   </span>
                   <span style={{ fontSize: '0.70rem', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                     <Calendar size={11} /> {formatCreationDate(msg.createdAt)}
@@ -697,7 +698,7 @@ export const AdminQuickMessagesView: React.FC = () => {
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                   <User size={12} />
-                  <span>{msg.createdBy || 'Sistema'}</span>
+                  <span>{msg.createdBy || 'Sistema'} · {scopeLabel(msg)}</span>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                   <Calendar size={12} />

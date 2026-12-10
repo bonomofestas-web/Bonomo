@@ -3561,6 +3561,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     return quickMessages.filter(qm => {
       if (qm.masterId && scopedMasterId && qm.masterId !== scopedMasterId) return false;
       if (activeVenueId && activeVenueId !== 'all' && qm.venueId && qm.venueId !== activeVenueId) return false;
+      if (qm.visibility === 'private' && qm.ownerId !== currentUser.id) return false; // privada: só quem criou
       return true;
     });
   }, [quickMessages, scopedMasterId, activeVenueId, currentUser]);

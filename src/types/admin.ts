@@ -1451,6 +1451,8 @@ export interface QuickMessage {
   createdAt: string;
   updatedAt?: string;
   isActive: boolean;
+  ownerId?: string | null;
+  visibility?: 'team' | 'private'; // time da unidade ou só quem criou
 }
 
 // ==============================================================================

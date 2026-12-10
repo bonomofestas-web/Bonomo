@@ -509,6 +509,7 @@ const isConversationNote = (a: any): boolean =>
 
 interface WhatsAppMessageInputBoxProps {
   leadId: string;
+  venueId?: string;
   isDarkMode: boolean;
   disabled?: boolean;
   onSendMessageText: (text: string, isNote?: boolean) => void;
@@ -522,6 +523,7 @@ interface WhatsAppMessageInputBoxProps {
 
 const WhatsAppMessageInputBox: React.FC<WhatsAppMessageInputBoxProps> = React.memo(({
   leadId,
+  venueId,
   isDarkMode,
   disabled,
   onSendMessageText,
@@ -627,10 +629,10 @@ ${d.text}` : d.text);
     if (!isSlashActive) return [];
     const q = slashQuery.toLowerCase();
     const filtered = (quickMessages || []).filter(qm =>
-      qm.isActive && qm.keyword.toLowerCase().startsWith(q)
+      qm.isActive && qm.keyword.toLowerCase().startsWith(q) && (!qm.venueId || !venueId || qm.venueId === venueId) // da unidade do lead
     );
     return filtered.slice(0, 3);
-  }, [quickMessages, isSlashActive, slashQuery]);
+  }, [quickMessages, isSlashActive, slashQuery, venueId]);
 
   const checkSlashTrigger = () => {
     if (!editorRef.current) return;
@@ -16442,6 +16444,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                           leadId={selectedLead.id}
                           isDarkMode={isDarkMode}
                           disabled={!activeSenderToken || isSenderDisconnected}
+                          venueId={selectedLead.venueId}
                           isSpectator={isLeadSpectator}
                           hasPendingAttachment={Boolean(pendingAttachment && (!pendingAttachment.leadId || pendingAttachment.leadId === selectedLead.id))}
                           hasStagedMedia={Boolean(stagedMedia)}

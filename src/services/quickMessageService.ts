@@ -25,6 +25,8 @@ export const quickMessageService = {
         createdAt: row.created_at || new Date().toISOString(),
         updatedAt: row.updated_at,
         isActive: row.is_active ?? true,
+        ownerId: row.owner_id || null,
+        visibility: row.visibility === 'private' ? 'private' : 'team',
       }));
     } catch {
       return [];
@@ -50,11 +52,18 @@ export const quickMessageService = {
       if (quickMsg.masterId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(quickMsg.masterId)) {
         payload.master_id = quickMsg.masterId;
       }
-      if (quickMsg.venueId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(quickMsg.venueId)) {
-        payload.venue_id = quickMsg.venueId;
-      }
+      // Sem unidade = vale para todas (precisa gravar nulo ao trocar de uma unidade para "todas")
+      payload.venue_id = quickMsg.venueId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(quickMsg.venueId) ? quickMsg.venueId : null;
+      payload.owner_id = quickMsg.ownerId || null;
+      payload.visibility = quickMsg.visibility || 'team';
 
-      const { error } = await supabase.from('quick_messages').upsert(payload, { onConflict: 'id' });
+      let { error } = await supabase.from('quick_messages').upsert(payload, { onConflict: 'id' });
+      // Banco ainda sem as colunas novas: salva como antes. Privada não salva, para não virar do time.
+      if (error && /owner_id|visibility/.test(error.message || '') && payload.visibility === 'team') {
+        delete payload.owner_id;
+        delete payload.visibility;
+        ({ error } = await supabase.from('quick_messages').upsert(payload, { onConflict: 'id' }));
+      }
       if (error) {
         console.warn('Erro ao salvar quick_message no Supabase:', error);
         return false;
