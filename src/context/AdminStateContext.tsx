@@ -2,6 +2,8 @@ import { proposalService } from '../services/proposalService';
 import { formatEventType } from '../utils/roleLabels';
 import { buildVenueAccentMap } from '../utils/venueColors';
 import { isUserDirector, sectorAccess, SECTOR_LABELS, type AccessSector, type SectorAccessLevel, canActOnAnyLead } from '../utils/accessPermissions';
+import { hasJobRole } from '../utils/jobRoles';
+import { agentOwnerOf } from '../components/admin/aiAgents/agentStore';
 import { toast } from 'sonner';
 import { planSignalEntry } from '../utils/paymentPlan';
 import { canSeeTask } from '../utils/taskSector';
@@ -2944,8 +2946,17 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     const lead: any = leadsRef.current.find(x => x.id === leadId) || clientsRef.current.find((x: any) => x.id === leadId);
     const current = lead?.[slot] || null;
     const ok = targetId ? targetId === me?.id && (!current || current === me?.id) : current === me?.id;
-    if (!ok) toast.warning('Só o gerente do setor pode trocar o responsável de outra pessoa.');
-    return ok;
+    if (ok) return true;
+    // Liberação por funil: SDR troca o responsável, menos enquanto o agente de IA atende o lead
+    const funnel: any = funnelsRef.current.find(f => f.id === lead?.funnelId);
+    const isSdr = String(me?.role || '').toLowerCase() === 'sdr' || hasJobRole(me, 'comercial:sdr');
+    if (isSdr && funnel && !funnel.isPostSale && funnel.duplicateRuleConfig?._sdrCanReassign) {
+      if (agentOwnerOf(leadId) !== 'bot') return true;
+      toast.warning('O agente de IA está atendendo este lead. O responsável não pode ser trocado agora.');
+      return false;
+    }
+    toast.warning('Só o gerente do setor pode trocar o responsável de outra pessoa.');
+    return false;
   };
 
   // Proteção / Autocorreção: se houver resquício de impersonação antiga no localStorage, limpa e restaura

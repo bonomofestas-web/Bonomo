@@ -29,6 +29,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-10-v3-37-0',
+    version: 'v3.37.0',
+    date: '10 de Dezembro de 2026',
+    title: 'Troca de responsável pelo SDR, por funil',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'Cada funil comercial pode liberar o SDR para trocar o responsável do lead. Os emojis voltam a entrar na mensagem.',
+    features: [
+      { name: 'SDR pode trocar o responsável', description: 'Em Configurações do funil, Equipe do funil. Master, diretoria e gerência ligam. O SDR troca SDR e especialista, menos enquanto o agente de IA atende o lead.', status: 'new', kind: 'new', area: 'CRM' },
+      { name: 'Emojis na conversa', description: 'O emoji escolhido volta a entrar na mensagem, na posição do cursor.', status: 'improved', kind: 'fix', area: 'WhatsApp' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-10-v3-36-2',
     version: 'v3.36.2',
     date: '10 de Dezembro de 2026',

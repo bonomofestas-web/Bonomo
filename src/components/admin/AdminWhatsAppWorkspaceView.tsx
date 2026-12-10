@@ -586,8 +586,31 @@ const WhatsAppMessageInputBox: React.FC<WhatsAppMessageInputBoxProps> = React.me
   // Outras partes da tela (ex.: seção Pesquisas da ficha do lead) colocam um texto pronto no campo de mensagem deste lead
   useEffect(() => {
     const onInsert = (e: Event) => {
-      const d = (e as CustomEvent<{ leadId?: string; text?: string; handled?: boolean }>).detail;
+      const d = (e as CustomEvent<{ leadId?: string; text?: string; handled?: boolean; inline?: boolean }>).detail;
       if (!d?.text || d.leadId !== leadId || !editorRef.current) return;
+      // emoji do seletor: entra onde está o cursor (ou no fim), sem quebrar linha
+      if (d.inline) {
+        const el = editorRef.current;
+        if (!el.isContentEditable) return;
+        el.focus();
+        const sel = window.getSelection();
+        if (!sel) return;
+        let range = sel.rangeCount ? sel.getRangeAt(0) : null;
+        if (!range || !el.contains(range.commonAncestorContainer)) {
+          range = document.createRange();
+          range.selectNodeContents(el);
+          range.collapse(false);
+        }
+        const node = document.createTextNode(d.text);
+        range.deleteContents();
+        range.insertNode(node);
+        range.setStartAfter(node);
+        range.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(range);
+        setHasText(true);
+        return;
+      }
       const current = editorRef.current.innerText || '';
       editorRef.current.innerHTML = whatsappTextToHtml(current.trim() ? `${current.trim()}
 ${d.text}` : d.text);
@@ -15809,8 +15832,10 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                 <button
                                   key={idx}
                                   type="button"
+                                  // sem tirar o cursor da caixa de mensagem
+                                  onMouseDown={e => e.preventDefault()}
                                   onClick={() => {
-                                    setMessageText(prev => prev + emoji);
+                                    window.dispatchEvent(new CustomEvent('f5:composer-insert', { detail: { leadId: selectedLead?.id, text: emoji, inline: true } }));
                                     setIsEmojiPickerOpen(false);
                                   }}
                                   style={{
@@ -16373,6 +16398,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         {!isMobile && <button
                           ref={emojiButtonRef}
                           type="button"
+                          onMouseDown={e => e.preventDefault()}
                           onClick={() => {
                             setIsEmojiPickerOpen(!isEmojiPickerOpen);
                             setIsAttachmentMenuOpen(false);

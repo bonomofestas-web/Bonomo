@@ -226,6 +226,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
   const [assignedSdrIds, setAssignedSdrIds] = useState<string[]>([]);
   // Agente de IA: fica de prontidao automaticamente em todo lead novo deste funil
   const [agentAutoActivate, setAgentAutoActivate] = useState(true);
+  const [sdrCanReassign, setSdrCanReassign] = useState(false);
   // Regras do agente neste funil (Standby com prazo, ajuda humana, quem pode interferir)
   const [agentRules, setAgentRules] = useState<AgentFunnelRules>({});
   const [publishingRules, setPublishingRules] = useState(false);
@@ -400,6 +401,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
     setDistributionMode(activeFunnel.distributionMode || 'manual');
     setAssignedSdrIds(activeFunnel.assignedSdrIds || []);
     setAgentAutoActivate(activeFunnel.agentAutoActivate !== false);
+    setSdrCanReassign(Boolean((activeFunnel.duplicateRuleConfig as any)?._sdrCanReassign));
     setAgentRules(activeFunnel.agentRules || {});
     setTeamMemberIds(activeFunnel.teamMemberIds || (activeFunnel as any)?.duplicateRuleConfig?._teamMemberIds || []);
     setFunnelCloserIds(activeFunnel.closerIds || (activeFunnel as any)?.duplicateRuleConfig?._closerIds || []);
@@ -598,6 +600,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
           _postSaleCustomStageNames: customStageNames || (activeFunnel as any).postSaleCustomStageNames,
           _teamMemberIds: teamMemberIds,
           _closerIds: funnelCloserIds,
+          _sdrCanReassign: sdrCanReassign,
           ['_hiddenFieldKeys' as any]: hiddenFieldKeys,
         },
         enabledWhatsAppSourceIds,
@@ -1828,6 +1831,17 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
             open={openSection === 'team'}
             onToggle={() => toggleSection('team')}
           >
+            {!isPostSale && (
+              <div style={{ background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)', borderRadius: '10px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                  <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>SDR pode trocar o responsável</span>
+                  <Switch size="sm" checked={sdrCanReassign} onChange={(e) => setSdrCanReassign(e.target.checked)} />
+                </div>
+                <p style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)', margin: 0, lineHeight: 1.45 }}>
+                  Ligado, o SDR troca o SDR e o especialista dos leads deste funil, inclusive de outra pessoa. Não vale enquanto o agente de IA está atendendo o lead.
+                </p>
+              </div>
+            )}
             {/* 6. EQUIPE ATUANTE NESTE FUNIL (SDRs & Closers Autorizados) */}
             <div style={{
               display: 'flex',

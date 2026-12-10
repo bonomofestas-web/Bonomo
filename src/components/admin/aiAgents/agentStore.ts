@@ -96,6 +96,9 @@ export function queuePosition(states: Map<string, AgentLeadState>, s?: AgentLead
   return ahead + 1;
 }
 
+/** Quem atende o lead agora, para checagens fora da tela (a carga vem de quem usa o hook). */
+export const agentOwnerOf = (leadId: string) => snapshot.states.get(leadId)?.owner;
+
 export const useAgentSnapshot = (): AgentSnapshot => useSyncExternalStore(subscribe, () => snapshot, () => snapshot);
 
 /** Depois de criar ou editar um bot na tela. */
