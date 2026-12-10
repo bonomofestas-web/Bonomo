@@ -82,7 +82,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
       name: lead?.name,
       phone: lead?.phone,
       role: lead?.primaryContactRole || 'responsavel',
-    } : (lead?.contacts || []).find(c => c.role !== 'debutante')) || (lead?.contacts || [])[0];
+    } : (lead?.contacts || []).find(c => c.role !== 'debutante' && !c.phoneOf)) || (lead?.contacts || []).find(c => !c.phoneOf);
 
   // ── DETECÇÃO DE SEGURANÇA EM TODOS OS FUNIS DE PÓS-VENDA ──
   // Verifica se este lead já possui cliente cadastrado no pós-venda para evitar duplicidades
@@ -246,7 +246,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
           cpf: lead.cpf,
           address: lead.address,
           neighborhood: lead.neighborhood,
-        } : (lead.contacts || []).find(c => c.role !== 'debutante')) || (lead.contacts || [])[0];
+        } : (lead.contacts || []).find(c => c.role !== 'debutante' && !c.phoneOf)) || (lead.contacts || []).find(c => !c.phoneOf);
 
       const pName = pDecisor?.name?.trim() || (lead as any).decisionMakerName?.trim() || (lead as any).payerName?.trim() || (lead.primaryContactRole !== 'debutante' ? lead.name?.trim() : '') || '';
       const payer = pName || 'Contratante';

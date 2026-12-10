@@ -69,6 +69,7 @@ export interface TvRules {
   fillSteps: number[];
   fillAll: boolean;      // todas as proximas datas; falso = so as escolhidas
   fillDates: string[];   // fillId das datas no radar
+  excludedFunnelIds: string[]; // funis cuja base nao conta nos numeros de leads (vazio = todos contam)
 }
 
 export const DEFAULT_RULES: TvRules = {
@@ -90,6 +91,7 @@ export const DEFAULT_RULES: TvRules = {
   fillSteps: [50, 100],
   fillAll: true,
   fillDates: [],
+  excludedFunnelIds: [],
 };
 
 export const mergeRules = (raw: any): TvRules => ({

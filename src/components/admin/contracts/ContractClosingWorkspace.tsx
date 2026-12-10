@@ -9,6 +9,7 @@ import { EMPTY_PLAN, parsePlan, type PaymentPlan, type PlanValidation } from '..
 import { buildVenueAccentMap } from '../../../utils/venueColors';
 import { PaymentPlanEditor } from '../finance/PaymentPlanEditor';
 import { ContractFormModal } from './ContractFormModal';
+import { ContractHistory } from './ContractHistory';
 import { ContractSideList, type SideItem } from '../finance/ContractSideList';
 import { EmbeddedDocViewer } from '../EmbeddedDocViewer';
 import { FILL_STAGES } from './ContractBoard';
@@ -215,6 +216,8 @@ export const ContractClosingWorkspace: React.FC<Props> = ({ contracts, masterId,
                   <div style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--adm-text-title)', marginBottom: 6 }}>Plano de pagamento</div>
                   <PaymentPlanEditor value={plan} onChange={setPlan} total={selected.totalAmount || 0} hasEventDate={Boolean(selected.eventDate)} eventDate={selected.eventDate || null} readOnly={!canEdit} onValidation={setValidation} />
                 </div>
+
+                <ContractHistory contractId={selected.id} masterId={masterId} refreshKey={selected.updatedAt} />
               </div>
 
               {/* DIREITA: documentos e WhatsApp */}

@@ -41,6 +41,7 @@ import { AdminTransferLeadVenueModal } from './AdminTransferLeadVenueModal';
 import { AdminDuplicateLeadModal } from './AdminDuplicateLeadModal';
 import { isUserDirector, canChangeLeadVenue, collaboratorsOfVenues } from '../../utils/accessPermissions';
 import { lastSystemSentSourceId } from '../../utils/senderResolver';
+import { ContactExtraPhones } from './ContactExtraPhones';
 import { collectPhoneHolders, findPhoneConflict, duplicatePhoneMessage } from '../../utils/phoneDuplicates';
 import { getMissingLeadFieldKeys } from '../../utils/leadValidation';
 import { useAdminState } from '../../context/AdminStateContext';
@@ -1882,6 +1883,47 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
     });
   };
 
+  // Numero extra da mesma pessoa (principal ou um contato da ficha): so mais uma forma de falar com ela
+  const extraPhonesOf = (ownerId: string) => (lead.contacts || []).filter(c => c.phoneOf === ownerId);
+
+  const handleAddExtraPhone = (ownerId: string, ownerName: string, raw: string): boolean => {
+    const phone = sanitizeBrazilianPhone(raw);
+    if (phone.replace(/\D/g, '').length < 10) { toast.error('Informe o número com DDD.'); return false; }
+    const inside = findPhoneConflict(phone, collectPhoneHolders(lead));
+    if (inside) { toast.error(duplicatePhoneMessage(inside, 'lead')); return false; }
+    const other = (leads || []).find(l => l.id !== lead.id && l.funnelId === lead.funnelId && !l.linkedParentId && (
+      Boolean(l.phone && isPhoneMatch(l.phone, phone)) || (l.contacts || []).some(c => c.phone && isPhoneMatch(c.phone, phone))
+    ));
+    if (other) {
+      if (ownerId === 'main' && other.phone && isPhoneMatch(other.phone, phone)) {
+        if (!window.confirm(`Este número é da ficha "${other.name}"${other.code ? ` (${other.code})` : ''}. É a mesma pessoa? As duas fichas viram uma só, com os dois números e o histórico junto.`)) return false;
+        void linkLeads(lead.id, other.id, { same_person: 'true' }).then(err => { if (err) window.alert(err); else toast.success('Fichas unificadas.'); });
+        return true;
+      }
+      toast.error(`Este número está na ficha "${other.name}". Junte as fichas antes em "Vincular leads".`);
+      return false;
+    }
+    handleUpdate({ contacts: [...(lead.contacts || []), { id: generateUuid(), name: ownerName, phone, role: 'outro', roleCustomName: 'Outro número', phoneOf: ownerId }] });
+    return true;
+  };
+
+  const handleRemoveExtraPhone = (contactId: string) => {
+    const extra = (lead.contacts || []).find(c => c.id === contactId);
+    if (extra?.linkedLeadId) { handleRemoveSubContact(contactId); return; }
+    if (!window.confirm('Remover este número?')) return;
+    handleUpdate({ contacts: (lead.contacts || []).filter(c => c.id !== contactId) });
+  };
+
+  // Ficha vinculada antes como "outra pessoa", mas que e o proprio cliente: vira numero dele
+  const handleMarkSamePerson = (contactId: string) => {
+    if (!window.confirm('Este contato é o próprio cliente? Ele deixa de ser outra pessoa e o número passa a ser dele.')) return;
+    handleUpdate({
+      contacts: (lead.contacts || []).map(c => c.id === contactId
+        ? { ...c, name: lead.name, role: 'outro' as LeadContactRole, roleCustomName: 'Outro número', phoneOf: 'main', isPrimaryDecisionMaker: false, contactId: undefined, contactCode: undefined, baseName: undefined }
+        : c),
+    });
+  };
+
   const handleResolveDuplicateConflict = (confirmTransfer: boolean) => {
     if (!duplicateConflict) return;
 
@@ -2009,7 +2051,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
     };
 
     handleUpdate({
-      contacts: (lead.contacts || []).filter(c => c.id !== contactId),
+      contacts: (lead.contacts || []).filter(c => c.id !== contactId && c.phoneOf !== contactId),
       activities: [...(lead.activities || []), removeActivity],
     });
   };
@@ -5584,10 +5626,17 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 )}
               </div>
 
+              <ContactExtraPhones
+                phones={extraPhonesOf('main')}
+                readOnly={effectiveReadOnly}
+                onAdd={v => handleAddExtraPhone('main', lead.name, v)}
+                onRemove={handleRemoveExtraPhone}
+              />
+
               {/* DEMAIS CONTATOS VINCULADOS: CADA UM EM SEU PRÓPRIO CARD MODULAR */}
-              {(lead.contacts || []).map((contact) => (
+              {(lead.contacts || []).filter(c => !c.phoneOf).map((contact) => (
+                <React.Fragment key={contact.id}>
                 <SubContactCard
-                  key={contact.id}
                   contact={contact}
                   lead={lead}
                   effectiveReadOnly={effectiveReadOnly}
@@ -5607,6 +5656,21 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                   cardValueStyle={cardValueStyle}
                   seamlessInputStyle={seamlessInputStyle}
                 />
+                {contact.linkedLeadId && !effectiveReadOnly && (
+                  <button type="button" onClick={() => handleMarkSamePerson(contact.id)}
+                    style={{ alignSelf: 'flex-start', border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--adm-accent)', fontSize: '0.72rem', fontWeight: 700, fontFamily: 'inherit', padding: '0 4px' }}>
+                    É o próprio cliente (juntar como número dele)
+                  </button>
+                )}
+                {contact.phone && (
+                  <ContactExtraPhones
+                    phones={extraPhonesOf(contact.id)}
+                    readOnly={effectiveReadOnly}
+                    onAdd={v => handleAddExtraPhone(contact.id, contact.name, v)}
+                    onRemove={handleRemoveExtraPhone}
+                  />
+                )}
+                </React.Fragment>
               ))}
 
               {/* BOTÃO CIRCULAR (+) CENTRALIZADO FORA DOS RETÂNGULOS */}

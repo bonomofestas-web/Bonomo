@@ -29,6 +29,22 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-10-v3-35-0',
+    version: 'v3.35.0',
+    date: '10 de Dezembro de 2026',
+    title: 'Horário das festas pelo Pós-Venda, histórico de contratos, números extras e ajustes no Modo TV',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'O Pós-Venda ajusta o horário da festa em um caminho próprio, todo contrato guarda o histórico de alterações e a mesma pessoa pode ter mais de um número.',
+    features: [
+      { name: 'Horários das Festas', description: 'Em Pós-Venda > Horários das Festas: ajuste de início e término, com motivo, sem abrir valores nem dados pessoais. Vale também para contrato aprovado.', status: 'new', kind: 'new', area: 'Contratos' },
+      { name: 'Histórico de alterações do contrato', description: 'Toda alteração fica registrada no próprio contrato, com quem fez e quando.', status: 'new', kind: 'security', area: 'Contratos' },
+      { name: 'Mais de um número por pessoa', description: 'Adicione o 2º e o 3º número na ficha, ou una duas fichas da mesma pessoa em Vincular leads. A conversa fica junta e nenhum dependente é criado.', status: 'new', kind: 'new', area: 'Conversas' },
+      { name: 'Modo TV: funis que contam', description: 'Escolha quais funis entram nos números de leads de cada tela.', status: 'improved', kind: 'improved', area: 'Gestão' },
+      { name: 'Modo TV: funil de qualificação', description: 'O quadro passou a ter formato de funil.', status: 'improved', kind: 'improved', area: 'Gestão' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-10-v3-34-0',
     version: 'v3.34.0',
     date: '10 de Dezembro de 2026',

@@ -118,7 +118,7 @@ import { renderFunnelOrStageIcon } from '../../utils/funnelIconLibrary';
 import { getDefaultPostSaleFunnelId, filterExtraPostSaleLeads, groupFunnelsByVenue } from '../../utils/funnelUtils';
 import { buildVenueAccentMap } from '../../utils/venueColors';
 import type { Lead, LeadActivity, CrmStage, ClientStage, AdminTask, TaskStatus, ClientUpsellSale, ClientDocument, PostSaleChannelConfig, LeadEventType } from '../../types/admin';
-import { splitByContact, phoneTail } from '../../utils/inboxContactRows';
+import { splitByContact, phoneTail, personByTail } from '../../utils/inboxContactRows';
 
 export const formatWhatsAppDateDivider = (timestamp?: string | number | Date): string => {
   if (!timestamp) return '';
@@ -2940,7 +2940,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     if (localSortBy === 'recent' || localSortBy === 'message_recent') rows.sort((a, b) => getLeadConversationTime(b) - getLeadConversationTime(a));
     return rows;
   }, [filteredLeads, visibleCount, localSortBy]);
-  const pendingContactRef = useRef<{ leadId: string; tail: string } | null>(null);
+  const pendingContactRef = useRef<{ leadId: string; tails: string[] } | null>(null);
   useEffect(() => {
     void prefetchLeadConversations(filteredLeads.slice(0, visibleCount + INBOX_STEP).map(l => l.id), 40);
   }, [filteredLeads, visibleCount, prefetchLeadConversations]);
@@ -3677,6 +3677,25 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       return latest;
     };
 
+    // Numero extra de uma pessoa (nao e outra pessoa): leva o nome do dono e a posicao do numero
+    const persons = personByTail(selectedLead);
+    const extraTails = new Set((selectedLead.contacts || []).filter(c => c.phoneOf).map(c => phoneTail(c.phone)));
+    const countByPerson = new Map<string, number>();
+    list.forEach(r => {
+      const tail = phoneTail(r.phone);
+      if (r.isMain || !extraTails.has(tail)) return;
+      const who = persons.get(tail);
+      const owner = who === 'main' ? list.find(x => x.isMain) : list.find(x => !extraTails.has(phoneTail(x.phone)) && persons.get(phoneTail(x.phone)) === who);
+      if (!who || !owner) return;
+      const n = (countByPerson.get(who) || 1) + 1;
+      countByPerson.set(who, n);
+      r.name = owner.name;
+      r.label = `${owner.name} (${n}º número)`;
+      r.roleBadge = `${n}º número`;
+      r.role = owner.role;
+      r.avatarUrl = r.avatarUrl || owner.avatarUrl;
+    });
+
     list.sort((a, b) => {
       const timeA = getPhoneLastInteractionTime(a.phone);
       const timeB = getPhoneLastInteractionTime(b.phone);
@@ -3763,7 +3782,9 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       // clicou na linha de um contato na caixa de entrada: abre na conversa dele
       const wanted = pendingContactRef.current;
       if (wanted && wanted.leadId === selectedLead?.id) {
-        const r = availableRecipients.find(x => tail(x.phone) === wanted.tail);
+        // a pessoa pode ter mais de um numero: abre no que escreveu por ultimo
+        const hit = (x: { phone: string }) => wanted.tails.includes(tail(x.phone));
+        const r = availableRecipients.find(x => hit(x) && tail(x.phone) === tail(lastInboundPhone)) || availableRecipients.find(hit);
         if (r) {
           pendingContactRef.current = null;
           recipientTouchedRef.current = wanted.leadId;
@@ -6227,7 +6248,10 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     const knownRecipients = (availableRecipients || []).filter(r => !r.noPhone && phoneDigits(r.phone).length >= 8);
     const distinctRecipientPhones: string[] = [];
     knownRecipients.forEach(r => { if (!distinctRecipientPhones.some(p => isPhoneMatch(p, r.phone))) distinctRecipientPhones.push(r.phone); });
-    const splitByContact = distinctRecipientPhones.length > 1;
+    // os numeros da mesma pessoa formam uma conversa so
+    const persons = selectedLead ? personByTail(selectedLead) : new Map<string, string>();
+    const personOf = (p: string) => persons.get(phoneTail(p)) || phoneTail(p);
+    const splitByContact = new Set(distinctRecipientPhones.map(personOf)).size > 1;
     const selectedChatPhone = activeRecipient?.phone || '';
     const primaryChatPhone = (knownRecipients.find(r => r.isMain) || knownRecipients[0])?.phone || '';
     const activityContactPhone = (a: any): string => {
@@ -6286,13 +6310,13 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
         const ap = activityContactPhone(a);
         const ownerPhone = ap.length >= 8 ? distinctRecipientPhones.find(p => isPhoneMatch(p, ap)) : undefined;
         if (ownerPhone) {
-          if (!isPhoneMatch(ownerPhone, selectedChatPhone)) return false;
+          if (personOf(ownerPhone) !== personOf(selectedChatPhone)) return false;
         } else {
           // Se não encontrou pelo ap, verifica metadata ou leadId original
           const rawP = ((a as any).recipientPhone || (a as any).metadata?.recipientPhone || (a as any).metadata?.fromPhone || (a as any).metadata?.phone || '').replace(/\D/g, '');
-          if (rawP.length >= 8 && isPhoneMatch(rawP, selectedChatPhone)) {
+          if (rawP.length >= 8 && personOf(rawP) === personOf(selectedChatPhone)) {
             // Pertence ao contato selecionado!
-          } else if (!isPhoneMatch(primaryChatPhone, selectedChatPhone)) {
+          } else if (personOf(primaryChatPhone) !== personOf(selectedChatPhone)) {
             return false;
           }
         }
@@ -6317,7 +6341,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
           // Se for telefone de uma de nossas instâncias, não é o telefone de um contato divergente
           const actPhone = isInstancePhone(rawActPhone) ? '' : rawActPhone;
 
-          if (actPhone && cleanRec && actPhone.length >= 8 && cleanRec.length >= 8 && !isPhoneMatch(actPhone, cleanRec)) {
+          if (actPhone && cleanRec && actPhone.length >= 8 && cleanRec.length >= 8 && !isPhoneMatch(actPhone, cleanRec) && personOf(actPhone) !== personOf(cleanRec)) {
             return false;
           }
         }
@@ -7794,7 +7818,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
             </div>
           ) : (
             visibleLeads.map(lead => {
-              const isSelected = selectedLeadId === lead.id && (!lead.rowTail || phoneTail(activeRecipient?.phone) === lead.rowTail);
+              const isSelected = selectedLeadId === lead.id && (!lead.rowTail || (lead.rowTails || []).includes(phoneTail(activeRecipient?.phone)));
               const venue = venues.find(v => v.id === lead.venueId);
               const lastActivity = lead.activities?.[lead.activities.length - 1];
 
@@ -7996,9 +8020,9 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     }
                     // Abre a conversa primeiro; marcar como lida (recibo, contador) acontece no efeito de abertura, depois do desenho
                     if (lead.rowTail) {
-                      pendingContactRef.current = { leadId: lead.id, tail: lead.rowTail };
+                      pendingContactRef.current = { leadId: lead.id, tails: lead.rowTails || [lead.rowTail] };
                       // ficha já aberta: troca a conversa na hora
-                      const open = selectedLeadId === lead.id ? availableRecipients.find(r => phoneTail(r.phone) === lead.rowTail) : undefined;
+                      const open = selectedLeadId === lead.id ? availableRecipients.find(r => (lead.rowTails || []).includes(phoneTail(r.phone))) : undefined;
                       if (open) {
                         pendingContactRef.current = null;
                         recipientTouchedRef.current = lead.id;

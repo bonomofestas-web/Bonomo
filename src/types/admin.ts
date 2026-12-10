@@ -483,6 +483,8 @@ export interface LeadContact {
   roleCustomName?: string;
   isPrimaryDecisionMaker?: boolean;
   linkedLeadId?: string;       // contato criado ao vincular outro lead: id do lead dependente
+  /** Numero extra da mesma pessoa: 'main' (contato principal) ou o id de outro contato da ficha. Nao e outra pessoa nem dependente. */
+  phoneOf?: string;
 }
 
 export interface PodiumTargetConfig {
@@ -1734,7 +1736,7 @@ export type AdminTabType =
   | 'vip-journey'
   | 'post-sale-appointments'
   | 'post-sale-visits-tastings'
-  | 'venue-events'
+  | 'venue-events' | 'event-times'
   | 'team'
   | 'sources'
   | 'mql'

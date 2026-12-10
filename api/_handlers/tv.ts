@@ -43,6 +43,16 @@ const clientName = (name: string | null | undefined, rules: TvRules) => {
   return rules.showClientNames ? n : n.split(/\s+/)[0];
 };
 
+/** Funis marcados para nao contar (ex.: base de pos-venda). `entry` = por onde o lead entrou; `now` = onde ele esta. */
+const funnelFilter = (rules: TvRules) => {
+  const out = new Set((rules.excludedFunnelIds || []).map(String));
+  return {
+    active: out.size > 0,
+    entry: (l: any) => !out.has(String(l?.entry_funnel_id || l?.funnel_id || '')),
+    now: (l: any) => !out.has(String(l?.funnel_id || '')),
+  };
+};
+
 /** Unidades pedidas que sao mesmo da conta. */
 async function venuesOf(masterId: string, ids: string[]): Promise<string[]> {
   const { data } = await db().from('venues').select('id').eq('master_id', masterId);
@@ -69,12 +79,12 @@ async function team(masterId: string) {
 }
 
 async function waitingList(s: Scope, people: Awaited<ReturnType<typeof team>>): Promise<TvWaiting[]> {
-  const { data, error } = await db().from('leads').select('id, name, awaiting_reply_since, sdr_id, closer_id, is_archived')
+  const { data, error } = await db().from('leads').select('id, name, awaiting_reply_since, sdr_id, closer_id, is_archived, funnel_id')
     .eq('master_id', s.masterId).in('venue_id', s.venueIds)
     .gt('awaiting_reply_since', new Date(Date.now() - 24 * 3600_000).toISOString())
     .order('awaiting_reply_since').limit(100);
   if (error) return [];
-  return (data || []).filter((l: any) => !l.is_archived).map((l: any) => ({
+  return (data || []).filter((l: any) => !l.is_archived && funnelFilter(s.rules).now(l)).map((l: any) => ({
     id: l.id, name: clientName(l.name, s.rules), since: l.awaiting_reply_since,
     owner: people.get(String(l.sdr_id || l.closer_id))?.name,
   }));
@@ -86,9 +96,9 @@ const PERIODS: TvPeriod[] = ['today', 'week', 'month', 'quarter'];
 async function cohortData(s: Scope, from: Record<TvPeriod, string>, until: Record<'today' | 'week' | 'month', string>, used: boolean) {
   const first = [from.quarter, from.month].sort()[0];
   const leads = used ? await pages(() => db().from('leads')
-    .select('id, created_at, source_name, mql_score, mql_answers, import_batch_id, vs:visit_commitment->>status, ts:tasting_commitment->>status')
+    .select('id, funnel_id, entry_funnel_id, created_at, source_name, mql_score, mql_answers, import_batch_id, vs:visit_commitment->>status, ts:tasting_commitment->>status')
     .eq('master_id', s.masterId).in('venue_id', s.venueIds).gte('created_at', `${first}T00:00:00-03:00`).order('id')) : [];
-  const rows = leads.filter((l: any) => !l.import_batch_id).map((l: any) => ({ ...l, day: dayOf(l.created_at) }));
+  const rows = leads.filter((l: any) => !l.import_batch_id && funnelFilter(s.rules).entry(l)).map((l: any) => ({ ...l, day: dayOf(l.created_at) }));
   const won = new Set<string>();
   const inAgenda = new Set<string>();
   const ids = rows.map((l: any) => String(l.id));
@@ -131,9 +141,9 @@ async function cohortData(s: Scope, from: Record<TvPeriod, string>, until: Recor
  */
 async function podiumData(s: Scope, within: (day: string) => boolean, funnels: any[], people: Awaited<ReturnType<typeof team>>): Promise<TvData['ranking']> {
   const leads = await pages(() => db().from('leads')
-    .select('id, sdr_id, closer_id, stage, deal_value, contract_date, created_at, updated_at, mql_score, mql_answers, visit_commitment, tasting_commitment, removed:custom_field_values->>is_removed_from_funnel')
+    .select('id, funnel_id, entry_funnel_id, sdr_id, closer_id, stage, deal_value, contract_date, created_at, updated_at, mql_score, mql_answers, visit_commitment, tasting_commitment, removed:custom_field_values->>is_removed_from_funnel')
     .eq('master_id', s.masterId).in('venue_id', s.venueIds).or('sdr_id.not.is.null,closer_id.not.is.null,mql_score.gt.0').order('id'));
-  const scoped = leads.filter((l: any) => String(l.removed) !== 'true');
+  const scoped = leads.filter((l: any) => String(l.removed) !== 'true' && funnelFilter(s.rules).entry(l));
   const day = (v: any) => !v ? '' : String(v).length === 10 ? String(v) : dayOf(v);
   const wonStages = new Set<string>(['contract_signed']);
   funnels.filter(f => !f.is_post_sale).forEach(f => (Array.isArray(f.stages) ? f.stages : []).forEach((st: any) => { if (st.isWon) wonStages.add(String(st.id)); }));
@@ -285,7 +295,7 @@ async function buildData(s: Scope, people: Awaited<ReturnType<typeof team>>, wai
       .eq('master_id', s.masterId).in('approval_status', ['approved', 'completed']).in('venue_id', s.venueIds).gte('created_at', yearAgo).order('id')),
     pages(() => db().from('leads').select('id, funnel_id, stage, temperature, created_at')
       .eq('master_id', s.masterId).in('venue_id', s.venueIds).eq('is_archived', false).not('funnel_id', 'is', null).order('id')),
-    pages(() => db().from('leads').select('id, sdr_id, created_at, import_batch_id')
+    pages(() => db().from('leads').select('id, funnel_id, entry_funnel_id, sdr_id, created_at, import_batch_id')
       .eq('master_id', s.masterId).in('venue_id', s.venueIds).gte('created_at', sinceIso).order('id')),
     pages(() => db().from('appointments').select('id, lead_id, lead_name, category, commitment_type, date, time, status, created_at')
       .in('venue_id', s.venueIds).not('lead_id', 'is', null).or(`created_at.gte.${sinceIso},date.eq.${today}`).order('id')),
@@ -296,20 +306,23 @@ async function buildData(s: Scope, people: Awaited<ReturnType<typeof team>>, wai
     day: c.closed_at ? String(c.closed_at).slice(0, 10) : dayOf(c.approved_at || c.created_at),
     closerId: c.closer_id ? String(c.closer_id) : '', sdrId: c.sdr_id ? String(c.sdr_id) : '',
   }));
-  const newLeads = recent.filter((l: any) => !l.import_batch_id).map((l: any) => ({ day: dayOf(l.created_at), sdrId: String(l.sdr_id || '') }));
+  const counted = funnelFilter(s.rules);
+  const newLeads = recent.filter((l: any) => !l.import_batch_id && counted.entry(l)).map((l: any) => ({ day: dayOf(l.created_at), sdrId: String(l.sdr_id || '') }));
   const isTasting = (a: any) => a.commitment_type === 'tasting' || /degusta/i.test(a.category || '');
   const isCommitment = (a: any) => isTasting(a) || a.commitment_type === 'visit' || /visita/i.test(a.category || '');
   // registro lancado depois (historico importado) nao e agendamento novo
-  const booked = appts.filter((a: any) => isCommitment(a) && !/cancel|resched/i.test(a.status || '')
+  let booked = appts.filter((a: any) => isCommitment(a) && !/cancel|resched/i.test(a.status || '')
     && String(a.date || '') >= addDays(dayOf(a.created_at), -7));
 
   // SDR de quem foi agendado
   const sdrByLead = new Map<string, string>();
   const ids = Array.from(new Set(booked.map((a: any) => String(a.lead_id))));
+  const outside = new Set<string>();
   for (let i = 0; i < ids.length; i += 200) {
-    const { data } = await db().from('leads').select('id, sdr_id').eq('master_id', s.masterId).in('id', ids.slice(i, i + 200));
-    (data || []).forEach((l: any) => sdrByLead.set(String(l.id), String(l.sdr_id || '')));
+    const { data } = await db().from('leads').select('id, sdr_id, funnel_id, entry_funnel_id').eq('master_id', s.masterId).in('id', ids.slice(i, i + 200));
+    (data || []).forEach((l: any) => { sdrByLead.set(String(l.id), String(l.sdr_id || '')); if (!counted.entry(l)) outside.add(String(l.id)); });
   }
+  booked = booked.filter((a: any) => !outside.has(String(a.lead_id)));
 
   const counts = (key: 'today' | 'week' | 'month'): TvCounts => {
     const inside = (day: string) => day >= from[key] && day <= until[key];
@@ -353,7 +366,8 @@ async function buildData(s: Scope, people: Awaited<ReturnType<typeof team>>, wai
   const named = <T>(entries: Array<[string, T]>) => entries.filter(([id]) => people.has(id)).map(([id, v]) => ({ ...people.get(id)!, ...v }));
 
   // Funis comerciais das unidades da tela
-  const funnels: any[] = (funnelsRes.data || []).filter((f: any) => !f.is_post_sale && !/p[oó]s.?venda/i.test(f.category || ''));
+  const commercial: any[] = (funnelsRes.data || []).filter((f: any) => !f.is_post_sale && !/p[oó]s.?venda/i.test(f.category || ''));
+  const funnels = commercial.filter(f => !(s.rules.excludedFunnelIds || []).includes(String(f.id)));
   const byFunnel = new Map<string, Map<string, number>>();
   const inPeriod = open.filter((l: any) => within(dayOf(l.created_at)));
   inPeriod.forEach((l: any) => {
@@ -404,7 +418,7 @@ async function buildData(s: Scope, people: Awaited<ReturnType<typeof team>>, wai
     team: named(Array.from(perPerson.entries()).map(([id, v]) => [id, { leads: v.leads, visits: v.visits, tastings: v.tastings, sales: v.sales }] as [string, TvCounts]))
       .sort((a, b) => b.sales - a.sales || (b.visits + b.tastings) - (a.visits + a.tastings) || b.leads - a.leads).slice(0, 8),
     evolution: days.map(day => ({ day, leads: newLeads.filter(l => l.day === day).length, sales: sales.filter(x => x.day === day).length })),
-    funnels: funnels.filter(f => wanted.has(f.id)).map(f => ({
+    funnels: commercial.filter(f => wanted.has(f.id)).map(f => ({
       id: f.id,
       stages: openStages(f).map((st: any) => ({ name: st.name, count: byFunnel.get(String(f.id))?.get(String(st.id)) || 0 })),
     })),
@@ -419,12 +433,29 @@ async function buildData(s: Scope, people: Awaited<ReturnType<typeof team>>, wai
 }
 
 async function eventsSince(s: Scope, since: string, people: Awaited<ReturnType<typeof team>>): Promise<{ events: TvEvent[]; cursor: string }> {
-  const { data, error } = await db().from('tv_events').select('id, venue_id, type, actor_id, payload, created_at')
+  const { data, error } = await db().from('tv_events').select('id, venue_id, type, ref_id, actor_id, payload, created_at')
     .eq('master_id', s.masterId).in('venue_id', s.venueIds).gt('created_at', since).order('created_at').limit(30);
   if (error || !data?.length) return { events: [], cursor: since };
   const person = (id?: string | null, name?: string | null) =>
     (id && people.get(String(id))) || (name ? { name: String(name) } : undefined);
-  const events = data.filter((e: any) => s.rules.alerts[e.type as TvEvent['type']]?.enabled).map((e: any) => {
+  // aviso de lead novo ou agendamento de um funil que nao conta tambem fica de fora
+  const outside = new Set<string>();
+  const counted = funnelFilter(s.rules);
+  if (counted.active) {
+    const appointmentIds = data.filter((e: any) => e.type === 'visit' || e.type === 'tasting').map((e: any) => String(e.ref_id));
+    const { data: marked } = appointmentIds.length
+      ? await db().from('appointments').select('id, lead_id').in('venue_id', s.venueIds).in('id', appointmentIds)
+      : { data: [] as any[] };
+    const leadOf = new Map<string, string>(data.filter((e: any) => e.type === 'new_lead').map((e: any) => [String(e.ref_id), String(e.ref_id)]));
+    (marked || []).forEach((a: any) => leadOf.set(String(a.id), String(a.lead_id)));
+    const leadIds = Array.from(new Set(leadOf.values()));
+    const { data: rows } = leadIds.length
+      ? await db().from('leads').select('id, funnel_id, entry_funnel_id').eq('master_id', s.masterId).in('id', leadIds)
+      : { data: [] as any[] };
+    const hidden = new Set((rows || []).filter((l: any) => !counted.entry(l)).map((l: any) => String(l.id)));
+    leadOf.forEach((leadId, ref) => { if (hidden.has(leadId)) outside.add(ref); });
+  }
+  const events = data.filter((e: any) => s.rules.alerts[e.type as TvEvent['type']]?.enabled && !outside.has(String(e.ref_id))).map((e: any) => {
     const p = e.payload || {};
     const sale = e.type === 'sale';
     return {

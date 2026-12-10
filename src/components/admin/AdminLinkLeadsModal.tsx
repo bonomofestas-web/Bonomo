@@ -69,11 +69,15 @@ export const AdminLinkLeadsModal: React.FC<AdminLinkLeadsModalProps> = ({ isOpen
   const [overrides, setOverrides] = useState<Record<string, Side>>({});
   const [notesChoice, setNotesChoice] = useState<'parent' | 'child' | 'both'>('both');
   const [open, setOpen] = useState<string | null>(null);
+  const [samePerson, setSamePerson] = useState(false);
 
   useEffect(() => {
     if (!isOpen || !leads) return;
     setError(''); setBusy(false); setMode('auto'); setPrevail('parent'); setOverrides({}); setNotesChoice('both'); setOpen(null);
     const [a, b] = leads;
+    // mesmo primeiro nome: sugere que e a mesma pessoa com outro numero (a pessoa confirma antes de vincular)
+    const first = (n?: string) => String(n || '').normalize('NFD').replace(/[^a-zA-Z ]/g, '').trim().split(/\s+/)[0]?.toLowerCase() || '';
+    setSamePerson(Boolean(first(a.name)) && first(a.name) === first(b.name));
     setParentId(new Date(a.createdAt || 0).getTime() <= new Date(b.createdAt || 0).getTime() ? a.id : b.id);
   }, [isOpen, leads]);
 
@@ -107,6 +111,7 @@ export const AdminLinkLeadsModal: React.FC<AdminLinkLeadsModalProps> = ({ isOpen
     const fields: Record<string, string> = {};
     rows.forEach(r => r.def.keys.forEach(k => { fields[k] = r.choice as string; }));
     fields.notes = notesDiverge ? notesChoice : (isEmpty(parent.notes) ? 'child' : 'parent');
+    if (samePerson) fields.same_person = 'true';
     const err = await linkLeads(parent.id, child.id, fields);
     if (err) { setError(err); setBusy(false); return; }
     onLinked?.();
@@ -174,7 +179,7 @@ export const AdminLinkLeadsModal: React.FC<AdminLinkLeadsModalProps> = ({ isOpen
           <div style={{ width: 34, height: 34, borderRadius: 11, display: 'grid', placeItems: 'center', background: 'color-mix(in srgb, var(--adm-accent) 14%, transparent)', color: 'var(--adm-accent)' }}><Link2 size={17} /></div>
           <div style={{ flex: 1 }}>
             <div style={{ fontWeight: 800, fontSize: '1rem', color: 'var(--adm-text-title)' }}>Vincular leads</div>
-            <div style={{ fontSize: '0.76rem', color: 'var(--adm-text-muted)' }}>O dependente vira contato do principal, com conversa propria. Da para desvincular depois.</div>
+            <div style={{ fontSize: '0.76rem', color: 'var(--adm-text-muted)' }}>As duas fichas viram uma, no principal. Da para desvincular depois.</div>
           </div>
           <button type="button" aria-label="Fechar" onClick={onClose} disabled={busy} style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--adm-text-muted)' }}><X size={18} /></button>
         </div>
@@ -185,6 +190,15 @@ export const AdminLinkLeadsModal: React.FC<AdminLinkLeadsModalProps> = ({ isOpen
             <button type="button" title="Trocar principal e dependente" onClick={() => { setParentId(child.id); setOverrides({}); }}
               style={{ ...card, width: 34, height: 34, display: 'grid', placeItems: 'center', cursor: 'pointer', flexShrink: 0, color: 'var(--adm-text-muted)' }}><ArrowLeftRight size={15} /></button>
             {person(child, 'Dependente', false)}
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: '0.78rem', color: 'var(--adm-text-muted)' }}>
+            Quem é o segundo número?
+            <div style={{ display: 'inline-flex', padding: 3, borderRadius: 11, border: '1px solid var(--adm-border)' }}>
+              <button type="button" style={seg(samePerson)} onClick={() => setSamePerson(true)}>A mesma pessoa</button>
+              <button type="button" style={seg(!samePerson)} onClick={() => setSamePerson(false)}>Outra pessoa</button>
+            </div>
+            <span style={{ flexBasis: '100%' }}>{samePerson ? 'Fica uma ficha só, com número 1 e número 2 e a conversa junta. Não cria dependente.' : 'Vira um contato da ficha, com conversa própria.'}</span>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>

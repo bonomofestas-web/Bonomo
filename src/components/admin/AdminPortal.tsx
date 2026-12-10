@@ -19,6 +19,7 @@ import { AdminDebutantesView } from './AdminDebutantesView';
 import { AdminCrmKanbanView } from './AdminCrmKanbanView';
 import { AdminAppointmentsView } from './AdminAppointmentsView';
 import { AdminVenueEventsView } from './AdminVenueEventsView';
+import { AdminEventTimesView } from './AdminEventTimesView';
 import { AdminSystemSettingsView } from './AdminSystemSettingsView';
 import { FioreAssistantView } from './fiore/FioreViews';
 import { AdminJourneysConfigView } from './AdminJourneysConfigView';
@@ -110,7 +111,7 @@ import { usePresencePublisher } from '../../hooks/usePresence';
 import { createMonogramAvatar } from '../../utils/avatarUtils';
 
 /** Telas que podem vir da URL/navegador. Qualquer outro valor é ignorado (vai para Início). */
-const VALID_TABS = new Set<string>(['home', 'agenda', 'tasks', 'quick-messages', 'team-calendar', 'dashboard', 'crm', 'contacts', 'leads', 'contracts', 'followups', 'whatsapp', 'post-sale-crm', 'post-sale-clients', 'vip-journey', 'post-sale-appointments', 'post-sale-visits-tastings', 'venue-events', 'team', 'sources', 'mql', 'sla-settings', 'debutantes', 'venue-goals', 'tv-mode', 'surveys', 'finance', 'finance-approval', 'finance-payables', 'finance-cashflow', 'finance-calendar', 'finance-dre', 'finance-settings', 'master-dashboard', 'system-settings', 'venues', 'benefits', 'collaborators', 'templates', 'appointments', 'notifications', 'settings', 'dev-features', 'dev-users', 'dev-announcements', 'dev-support', 'opentask', 'diretoria', 'agentes-ia', 'assistente', 'my-goals']);
+const VALID_TABS = new Set<string>(['home', 'agenda', 'tasks', 'quick-messages', 'team-calendar', 'dashboard', 'crm', 'contacts', 'leads', 'contracts', 'followups', 'whatsapp', 'post-sale-crm', 'post-sale-clients', 'vip-journey', 'post-sale-appointments', 'post-sale-visits-tastings', 'venue-events', 'event-times', 'team', 'sources', 'mql', 'sla-settings', 'debutantes', 'venue-goals', 'tv-mode', 'surveys', 'finance', 'finance-approval', 'finance-payables', 'finance-cashflow', 'finance-calendar', 'finance-dre', 'finance-settings', 'master-dashboard', 'system-settings', 'venues', 'benefits', 'collaborators', 'templates', 'appointments', 'notifications', 'settings', 'dev-features', 'dev-users', 'dev-announcements', 'dev-support', 'opentask', 'diretoria', 'agentes-ia', 'assistente', 'my-goals']);
 const isValidTab = (t: string | null | undefined): t is AdminTabType => Boolean(t && VALID_TABS.has(t));
 /** Ids aceitos na URL: UUID ou código do sistema (LEAD-XXXXXXXX, CTR-AAAA-XXXXXX...). Qualquer outra coisa é descartada. */
 const isSafeEntityId = (v: string | null | undefined): v is string =>
@@ -1247,6 +1248,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         return <AdminJourneysConfigView onBack={() => handleSelectTab('debutantes')} />;
       case 'appointments':
         return <AdminAppointmentsView />;
+      case 'event-times':
+        return <AdminEventTimesView />;
       case 'venue-events':
         return <AdminVenueEventsView />;
       case 'settings':
@@ -1509,6 +1512,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               else if (activeTab === 'post-sale-visits-tastings') { category = 'Comercial'; title = 'Agendamentos'; }
               else if (activeTab === 'post-sale-appointments') { category = 'Pós-Venda'; title = 'Compromissos'; }
               else if (activeTab === 'venue-events') { category = 'Pós-Venda'; title = 'Agenda de Eventos'; }
+              else if (activeTab === 'event-times') { category = 'Pós-Venda'; title = 'Horários das Festas'; }
               else if (activeTab === 'master-dashboard') { category = 'Gerência'; title = 'Dashboard Gerência'; }
               else if (activeTab === 'opentask') { category = 'Marketing'; title = 'Projetos'; }
               else if (activeTab === 'diretoria') { category = 'Diretoria'; title = 'Aplicativos'; }

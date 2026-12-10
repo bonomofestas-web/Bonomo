@@ -102,6 +102,18 @@ export const canChangeEventType = (user?: Partial<Collaborator> | null): boolean
   return hasJobRole(user as any, 'pos_venda:gerente') || hasJobRole(user as any, 'gerencia:gerente_geral') || hasJobRole(user as any, 'diretoria:diretor');
 };
 
+/** Ajustar o horario da festa: Pos-Venda, Gerencia, Diretoria e Master (o banco confere de novo). */
+export const canAdjustEventTime = (user?: Partial<Collaborator> | null): boolean => {
+  if (!user) return false;
+  if (isUserDirector(user) || isUserManager(user)) return true;
+  const role = String(user.role || '').toLowerCase();
+  const sectors: string[] = (user.sectors || []) as string[];
+  return ['admin', 'pos_venda', 'gerente', 'gerencia'].includes(role)
+    || ['pos_venda', 'gerencia', 'diretoria'].includes(String(user.department || ''))
+    || sectors.some(s => s === 'pos_venda' || s === 'gerencia' || s === 'diretoria')
+    || Boolean((user as any).jobRoles?.some((r: string) => /^(pos_venda|gerencia|diretoria):/.test(r)));
+};
+
 /**
  * REGRA MANDATÓRIA: Somente Gerência, Diretor e Master podem mudar um lead de unidade!
  * Usuários de Pós-Venda e Comercial NÃO possuem essa permissão.

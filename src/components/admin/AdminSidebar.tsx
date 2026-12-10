@@ -2,7 +2,8 @@ import { canAccessFinance, isUserDirector, canUseCommunication, canUseOpenTask, 
 import React, { useLayoutEffect, useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { useJobRoleCatalog } from '../../hooks/useJobRoleCatalog';
 import { motion } from 'motion/react';
-import { Tv,
+import {
+  Clock, Tv,
   LayoutDashboard, Building2, Users, Target, Trophy,
   CheckSquare, Home, DollarSign, SlidersHorizontal,
   ChevronRight, ChevronLeft,
@@ -44,6 +45,7 @@ export type AdminTabType =
   | 'post-sale-appointments'
   | 'post-sale-visits-tastings'
   | 'venue-events'
+  | 'event-times'
   | 'team'
   | 'sources'
   | 'mql'
@@ -351,6 +353,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   const postSaleItems: { id: AdminTabType; label: string; icon: React.ReactNode; roles: string[] }[] = [
     { id: 'post-sale-crm', label: 'Funis de Pós-Venda', icon: <Target size={15} />, roles: ['master', 'admin', 'pos_venda'] },
     { id: 'contracts', label: 'Contratos', icon: <FileCheck2 size={15} />, roles: ['master', 'admin', 'pos_venda', 'closer', 'sdr'] },
+    { id: 'event-times', label: 'Horários das Festas', icon: <Clock size={15} />, roles: ['master', 'admin', 'pos_venda'] },
     { id: 'debutantes', label: 'App Aniversariantes', icon: <Gift size={15} />, roles: ['master', 'admin', 'pos_venda'] },
   ];
 
@@ -737,7 +740,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
       }
     } else if (sector === 'pos_venda') {
       accentColor = '#06B6D4';
-      isSectorActive = isPinnedPostSaleActive || ['post-sale-crm', 'contracts', 'post-sale-clients', 'debutantes', 'post-sale-appointments', 'venue-events'].includes(activeTab);
+      isSectorActive = isPinnedPostSaleActive || ['post-sale-crm', 'contracts', 'post-sale-clients', 'debutantes', 'post-sale-appointments', 'venue-events', 'event-times'].includes(activeTab);
       // Ícone dinâmico do Pós-Venda
       switch (activeTab) {
         case 'post-sale-crm':
@@ -754,6 +757,9 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           break;
         case 'post-sale-appointments':
           icon = <CheckSquare size={18} />;
+          break;
+        case 'event-times':
+          icon = <Clock size={18} />;
           break;
         case 'venue-events':
           icon = <CalendarCheck2 size={18} />;

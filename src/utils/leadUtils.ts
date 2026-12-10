@@ -85,8 +85,8 @@ export const buildHandoverActivity = (
   authorId?: string
 ): LeadActivity & ClientActivity => {
   const now = new Date().toISOString();
-  const payer = (lead as any).payerName || (lead.contacts?.[0]?.name) || lead.name;
-  const payerPhone = (lead as any).payerPhone || (lead.contacts?.[0]?.phone) || lead.phone;
+  const payer = (lead as any).payerName || (lead.contacts?.find(c => !c.phoneOf)?.name) || lead.name;
+  const payerPhone = (lead as any).payerPhone || (lead.contacts?.find(c => !c.phoneOf)?.phone) || lead.phone;
   const dealValFormatted = (lead.dealValue || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   const eventDateFormatted = lead.partyDate ? lead.partyDate.split('-').reverse().join('/') : (lead.eventDate || 'A definir');
 

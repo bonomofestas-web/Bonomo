@@ -17,6 +17,7 @@ import { ContractTeamAssignModal } from './ContractTeamAssignModal';
 import { canEditContractTeam, canSeeApprovedContracts, canViewContractDocument, collaboratorsOfVenues } from '../../utils/accessPermissions';
 import { ContractClosingWorkspace } from './contracts/ContractClosingWorkspace';
 import { ContractFormModal } from './contracts/ContractFormModal';
+import { ContractHistory } from './contracts/ContractHistory';
 import { paymentTextLines } from '../../utils/paymentPlan';
 import { PaymentTextList } from './contracts/PaymentTextList';
 import { ContractBoard, type BoardCard } from './contracts/ContractBoard';
@@ -1499,6 +1500,8 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
                   </div>
                 </div>
               </div>
+
+              <ContractHistory contractId={selectedContract.id} masterId={scopedMasterId || ''} refreshKey={selectedContract.updatedAt} />
 
               {/* Bloco 6: Funis de Pós-Venda vinculados (clique para abrir o contrato no funil) */}
               {(selectedContract.approvalStatus === 'approved' || selectedContract.approvalStatus === 'completed') && (

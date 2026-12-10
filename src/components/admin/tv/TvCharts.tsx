@@ -61,15 +61,32 @@ export const Chart: React.FC<{ rows: ChartRow[]; kind: TvChart }> = ({ rows, kin
   }
 
   if (kind === 'funnel') {
+    // formato de funil: a boca e larga e cada etapa estreita; o numero fica dentro e o nome ao lado, sem cortar
+    const n = rows.length;
+    const width = (i: number) => 100 - (66 * i) / n;
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '1.2cqh' }}>
-        {rows.map((r, i) => (
-          <div key={r.name} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.4cqh' }}>
-            <div className="tv-small" style={{ width: `${(r.count / max) * 100}%`, minWidth: 'max-content', paddingInline: '1.5cqw', background: colorOf(r, i), color: '#fff', borderRadius: 8, padding: '1.2cqh 0', textAlign: 'center', fontWeight: 700, whiteSpace: 'nowrap' }}>
-              {r.name}: <strong>{r.count}</strong>{r.note ? ` · ${r.note}` : ''}
+      <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: '0.7cqh' }}>
+        {rows.map((r, i) => {
+          const top = (100 - width(i)) / 2;
+          const bottom = (100 - width(i + 1)) / 2;
+          const color = colorOf(r, i);
+          return (
+            <div key={r.name} style={{ flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', gap: '2cqw' }}>
+              <div style={{ position: 'relative', flex: '0 0 62%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <div style={{
+                  position: 'absolute', inset: 0,
+                  clipPath: `polygon(${top}% 0, ${100 - top}% 0, ${100 - bottom}% 100%, ${bottom}% 100%)`,
+                  background: `linear-gradient(180deg, color-mix(in srgb, ${color} 100%, #fff 18%), ${color} 55%, color-mix(in srgb, ${color} 78%, #000))`,
+                }} />
+                <strong className="tv-mid" style={{ position: 'relative', color: '#fff', textShadow: '0 1px 3px rgba(0,0,0,0.45)' }}>{r.count}</strong>
+              </div>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div className="tv-small" style={{ ...ellipsis, color: 'var(--tv-text)', fontWeight: 700 }}>{r.name}</div>
+                {r.note && <div className="tv-note" style={ellipsis}>{r.note}</div>}
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     );
   }

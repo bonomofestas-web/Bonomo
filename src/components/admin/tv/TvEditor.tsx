@@ -96,7 +96,7 @@ export const TvEditor: React.FC<{
   const setConfig = (patch: TvBlock['config']) => selected && setBlock(selected.id, { config: { ...selected.config, ...patch } });
 
   // Numeros reais na pre-visualizacao (mesmo calculo do link externo)
-  const dataKey = JSON.stringify([draft.venueIds, draft.rules.periodMode, draft.rules.periodRef, draft.rules.showValues, draft.rules.showClientNames, draft.slides.flatMap(x => x.blocks.map(b => `${b.type}:${b.config.funnelId || ''}`))]);
+  const dataKey = JSON.stringify([draft.venueIds, draft.rules.periodMode, draft.rules.periodRef, draft.rules.showValues, draft.rules.showClientNames, draft.rules.excludedFunnelIds, draft.slides.flatMap(x => x.blocks.map(b => `${b.type}:${b.config.funnelId || ''}`))]);
   useEffect(() => {
     const t = window.setTimeout(() => {
       tvService.preview(draft.venueIds, draft.slides, draft.rules)
@@ -419,6 +419,19 @@ export const TvEditor: React.FC<{
               />
             ))}
           </div>
+          {unitFunnels.length > 0 && (
+            <div style={label}>Funis que contam nos números
+              {unitFunnels.map(f => (
+                <Checkbox
+                  key={f.id}
+                  checked={!draft.rules.excludedFunnelIds.includes(f.id)}
+                  onChange={e => setRules({ excludedFunnelIds: e.target.checked ? draft.rules.excludedFunnelIds.filter(id => id !== f.id) : [...draft.rules.excludedFunnelIds, f.id] })}
+                  label={draft.venueIds.length > 1 && f.venueId ? `${f.name} · ${venues.find(v => v.id === f.venueId)?.name || ''}` : f.name}
+                />
+              ))}
+              <span style={{ fontWeight: 500 }}>Desmarque os de pós-venda ou base antiga: os leads deles não entram na entrada, no time, no pódio nem nos avisos. Vendas e meta continuam vindo dos contratos.</span>
+            </div>
+          )}
           <label style={label}>Fundo
             <Select value={draft.theme} onChange={e => set({ theme: e.target.value as 'dark' | 'light' })}>
               <option value="dark">Escuro</option>

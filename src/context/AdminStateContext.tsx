@@ -9380,7 +9380,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     const newCode = generateClientCode();
 
     const primaryContact = (lead.contacts && lead.contacts.length > 0)
-      ? lead.contacts.find(c => c.isPrimaryDecisionMaker) || lead.contacts[0]
+      ? lead.contacts.find(c => c.isPrimaryDecisionMaker) || lead.contacts.find(c => !c.phoneOf)
       : undefined;
 
     const payerName = (lead as any).payerName || primaryContact?.name || lead.name;
@@ -9705,12 +9705,16 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         ...a, leadId: parentLeadId,
         metadata: { ...((a.metadata as any) || {}), ...(a.type === 'contact' && !hasPhone(a) && child.phone ? { customerPhone: child.phone } : {}), linkedFromLeadId: childLeadId },
       })) as LeadActivity[];
-      const dependentContact: LeadContact = { id: generateUuid(), name: child.name || 'Lead vinculado', phone: child.phone || '', role: 'outro', roleCustomName: 'Lead vinculado', linkedLeadId: childLeadId };
+      const samePerson = fields?.same_person === 'true';
+      const dependentContact: LeadContact = samePerson
+        ? { id: generateUuid(), name: parent.name, phone: child.phone || '', role: 'outro', roleCustomName: 'Outro número', linkedLeadId: childLeadId, phoneOf: 'main' }
+        : { id: generateUuid(), name: child.name || 'Lead vinculado', phone: child.phone || '', role: 'outro', roleCustomName: 'Lead vinculado', linkedLeadId: childLeadId };
+      const childContacts = (child.contacts || []).map(c => (!samePerson && c.phoneOf === 'main' ? { ...c, phoneOf: dependentContact.id } : c));
       setLeads(prev => prev.map(l => {
         if (l.id === childLeadId) return { ...l, linkedParentId: parentLeadId, isArchived: true, funnelId: undefined, unreadCount: 0, activities: [] };
         if (l.id === parentLeadId) {
           const acts = [...(l.activities || []), ...movedActs].sort((a, b) => new Date((a as any).timestamp || (a as any).date || 0).getTime() - new Date((b as any).timestamp || (b as any).date || 0).getTime());
-          return { ...l, ...(freshParent || {}), activities: acts, contacts: [...(l.contacts || []), ...(child.phone ? [dependentContact] : []), ...(child.contacts || [])], unreadCount: (l.unreadCount || 0) + (child.unreadCount || 0) };
+          return { ...l, ...(freshParent || {}), activities: acts, contacts: [...(l.contacts || []), ...(child.phone ? [dependentContact] : []), ...childContacts], unreadCount: (l.unreadCount || 0) + (child.unreadCount || 0) };
         }
         return l;
       }));
@@ -9917,7 +9921,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           cpf: currentLead.cpf,
           address: currentLead.address,
           neighborhood: currentLead.neighborhood,
-        } : (currentLead.contacts || []).find(c => c.role !== 'debutante')) || (currentLead.contacts || [])[0];
+        } : (currentLead.contacts || []).find(c => c.role !== 'debutante' && !c.phoneOf)) || (currentLead.contacts || []).find(c => !c.phoneOf);
 
       const payer = extraOptions?.payerName?.trim() || primaryDecisor?.name?.trim() || (currentLead as any).decisionMakerName?.trim() || (currentLead as any).payerName?.trim() || `${currentLead.name.trim()} (Responsável)`;
       const payerPhone = extraOptions?.payerPhone?.trim() || primaryDecisor?.phone?.trim() || currentLead.phone?.trim() || '';
