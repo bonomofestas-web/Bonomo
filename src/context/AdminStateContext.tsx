@@ -11876,6 +11876,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       leadId: targetLead.id,
       leadName: targetLead.name,
       debutanteId: associatedDebutanteId,
+      sdrId: (commitmentData as any).sdrId || targetLead.sdrId || undefined,
       pax: Number(commitmentData.pax || 2),
       guestsCount: Number(commitmentData.pax || 2),
       venueId: commitmentData.venueId || targetLead.venueId,

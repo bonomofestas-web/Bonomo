@@ -145,19 +145,19 @@ export const SdrsPodium: React.FC<{ sdrs: SdrRank[] }> = ({ sdrs }) => {
   const toItem = (s: SdrRank): PodiumItem => ({
     id: s.id, name: s.name, avatarUrl: s.avatarUrl, role: 'sdr',
     // A nota (score) fica so no calculo; o pódio exibe os resultados e a ordem ja vem dela.
-    main: `${s.appointments} agend.`,
-    sub: `Comparecimento ${pctTxt(s.schedToAttendRate)}`,
+    main: `${s.booked} ${s.booked === 1 ? 'marcado' : 'marcados'}`,
+    sub: `${s.appointments} ${s.appointments === 1 ? 'realizado' : 'realizados'}`,
     extra: (
       <span style={{ marginTop: '4px', fontSize: '0.64rem', fontWeight: 700, color: 'var(--adm-text-muted)' }}>
-        Agendamento {pctTxt(s.qualToSchedRate)}
+        Comparecimento {pctTxt(s.schedToAttendRate)}
       </span>
     ),
-    pct: pctDelta(s.appointments, s.appointmentsPrev), hasCurrent: s.appointments > 0,
+    pct: pctDelta(s.booked, s.bookedPrev), hasCurrent: s.booked > 0,
   });
   return (
     <Podium
       title="Pódio de SDRs"
-      hint="Ordenado pela nota de desempenho do período"
+      hint="Ordenado pelos agendamentos marcados no período"
       empty="Nenhuma atividade de SDR no período."
       items={sdrs.slice(0, 6).map(toItem)}
     />

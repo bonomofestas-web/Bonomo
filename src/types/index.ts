@@ -229,6 +229,9 @@ export interface Appointment {
   debutanteName?: string;
   guestsCount?: number;
   pax?: number;
+  commitmentType?: string;
+  createdAt?: string;
+  sdrId?: string; // SDR que marcou (indicadores)
 }
 
 export interface Benefit {

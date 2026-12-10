@@ -29,6 +29,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-10-v3-40-0',
+    version: 'v3.40.0',
+    date: '10 de Dezembro de 2026',
+    title: 'Dashboard e TV pela agenda',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'Visitas e degustações são contadas pela agenda, creditando o SDR que marcou cada uma.',
+    features: [
+      { name: 'Contagem por agendamento', description: 'Cada visita e degustação conta, não só a última de cada lead.', status: 'improved', kind: 'improved', area: 'Dashboard' },
+      { name: 'Pódio de SDRs', description: 'Mostra marcados e realizados, ordenado pelos marcados.', status: 'improved', kind: 'improved', area: 'Dashboard' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-10-v3-39-1',
     version: 'v3.39.1',
     date: '10 de Dezembro de 2026',

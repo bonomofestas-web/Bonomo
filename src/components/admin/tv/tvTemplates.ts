@@ -81,7 +81,7 @@ export const BLOCK_OPTIONS: Array<{ key: string; label: string; hint: string; ty
   { key: 'evolution', label: 'Evolução diária', hint: 'Leads e vendas dia a dia no período', type: 'evolution', config: {} },
   { key: 'team', label: 'Desempenho do time', hint: 'Cada pessoa no período', type: 'team', config: {} },
   { key: 'rank-closer', label: 'Pódio de vendas (Closer)', hint: 'Por valor vendido', type: 'ranking', config: { role: 'closer', title: 'Pódio de vendas (Closer)' } },
-  { key: 'rank-sdr', label: 'Pódio de agendamentos (SDR)', hint: 'Pela nota de agendamento e comparecimento', type: 'ranking', config: { role: 'sdr', title: 'Pódio de agendamentos (SDR)' } },
+  { key: 'rank-sdr', label: 'Pódio de agendamentos (SDR)', hint: 'Por agendamentos marcados', type: 'ranking', config: { role: 'sdr', title: 'Pódio de agendamentos (SDR)' } },
   { key: 'opportunities', label: 'Oportunidades em aberto', hint: 'Em aberto, quentes e por etapa', type: 'opportunities', config: {} },
   { key: 'funnel', label: 'Etapas de um funil', hint: 'Leads em cada etapa do funil escolhido', type: 'funnel', config: {} },
   { key: 'waiting', label: 'Aguardando resposta', hint: 'Quem está sem retorno', type: 'waiting', config: {} },

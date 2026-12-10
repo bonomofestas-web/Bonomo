@@ -7,7 +7,7 @@ export const SDR_SMOOTHING_K = 5;
 
 export interface SdrCounts {
   qualified: number; scheduledLeads: number; attendedFinished: number; attendedDone: number;
-  closingParticipations: number; appointments: number;
+  closingParticipations: number; appointments: number; booked: number;
 }
 
 export type SdrScored<T> = T & {
@@ -42,11 +42,10 @@ export function rankSdrs<T extends SdrCounts>(list: T[]): SdrScored<T>[] {
         ranked: score !== null,
       };
     })
-    .filter(r => r.scheduledLeads > 0 || r.attendedFinished > 0 || r.appointments > 0)
+    .filter(r => r.scheduledLeads > 0 || r.attendedFinished > 0 || r.appointments > 0 || r.booked > 0)
     .sort((a, b) =>
-      Number(b.ranked) - Number(a.ranked)
-      || (b.score ?? -1) - (a.score ?? -1)
-      || b.closingParticipations - a.closingParticipations // desempate: maior participação em venda
+      b.booked - a.booked // o pódio é por agendamentos marcados; a nota só desempata
       || b.attendedDone - a.attendedDone
-      || b.appointments - a.appointments);
+      || (b.score ?? -1) - (a.score ?? -1)
+      || b.closingParticipations - a.closingParticipations);
 }

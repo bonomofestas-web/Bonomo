@@ -1,4 +1,5 @@
 import { rankSdrs } from '../utils/sdrScore';
+import { buildCommercialEvents, commitmentType, type EventRow } from '../utils/commercialEvents';
 import { useEffect, useMemo, useRef, useState, useDeferredValue } from 'react';
 import { responseTimeService, summarizeResponsePairs, type ResponsePair } from '../services/responseTimeService';
 import { useAdminState } from '../context/AdminStateContext';
@@ -17,7 +18,7 @@ import {
   bucketCount, bucketIndex, bucketLabel, inRange as baseInRange, pctDelta, pickGranularity, rangeDays, resolvePeriod,
   type DateRange, type PeriodSelection, type ResolvedPeriod,
 } from '../utils/dashboardPeriod';
-import type { Client, CollaboratorGoals, CommercialCommitment, CommercialFunnel, Lead } from '../types/admin';
+import type { Client, CollaboratorGoals, CommercialFunnel, Lead } from '../types/admin';
 
 /* ───────────── Tipos de saida ───────────── */
 
@@ -79,6 +80,8 @@ export interface SdrRank {
   tastings: number;
   appointments: number;
   appointmentsPrev: number;
+  booked: number;             // marcados no periodo (data em que marcou)
+  bookedPrev: number;
   closingParticipations: number;
   avatarUrl?: string;
   qualified: number;          // leads criados na janela dentro da base de qualificacao
@@ -232,7 +235,6 @@ const inRange = (iso: string | undefined | null, range: DateRange): boolean => {
 };
 void baseInRange;
 
-const commitmentDate = (c?: CommercialCommitment): string | undefined => c?.completedAt || c?.date || c?.scheduledAt;
 
 const mean = (values: number[]): number | null =>
   values.length === 0 ? null : values.reduce((s, v) => s + v, 0) / values.length;
@@ -298,7 +300,7 @@ const clientLeadKey =(c: Client): string | undefined => c.commercialLeadId || c.
 /* ───────────── Hook ───────────── */
 
 export const useCommercialDashboardData = (selection: PeriodSelection, venueScope: string = 'all'): CommercialDashboardData => {
-  const { leads: liveLeads, clients: liveClients, collaborators, funnels, venues, activeVenueId, currentUser } = useAdminState();
+  const { leads: liveLeads, clients: liveClients, appointments, collaborators, funnels, venues, activeVenueId, currentUser } = useAdminState();
   // Cálculos pesados com prioridade baixa: o carregamento das conversas em segundo plano (que atualiza leads a cada lote)
   // não trava mais a tela do Dashboard; ela recalcula quando o navegador está livre.
   const leads = useDeferredValue(liveLeads);
@@ -512,22 +514,24 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
     commercialFunnels.forEach(f => (f.stages || []).forEach(s => { if (s.isLoss) lossStageIds.add(s.id); }));
     const isLost = (l: Lead): boolean => !isClosed(l) && (lossStageIds.has(String(l.stage)) || l.stage === 'lost' || (lossStageIds.size === 0 && !!l.lossReason));
 
+    // Visitas e degustações: cada agendamento da agenda (a ficha do lead só complementa o que não está lá)
+    const eventRows: EventRow[] = [];
+    appointments.forEach(a => {
+      const type = commitmentType(a.category, a.commitmentType);
+      if (type && a.leadId) eventRows.push({ leadId: a.leadId, type, status: a.status, date: a.date, createdAt: a.createdAt || a.date, sdrId: a.sdrId || '' });
+    });
+    const events = buildCommercialEvents(eventRows, scopedLeads.map(l => ({ id: l.id, sdrId: l.sdrId, visit: l.visitCommitment, tasting: l.tastingCommitment })));
+
     /* KPIs por janela */
     const kpisFor = (range: DateRange): WindowKpis => {
       const created = scopedLeads.filter(l => inRange(l.createdAt, range));
       const closed = closedLeads.filter(l => inRange(closedDate(l), range));
       const extraClosed = extraContracts.filter(c => inRange(contractDay(c), range));
       const cohortClosed = created.filter(isClosed).length;
-      let visits = 0;
-      let tastings = 0;
-      let booked = 0;
-      scopedLeads.forEach(l => {
-        [l.visitCommitment, l.tastingCommitment].forEach(c => {
-          if (c && c.status !== 'cancelled' && c.status !== 'not_scheduled' && inRange(c.createdAt || c.scheduledAt, range)) booked += 1;
-        });
-        if (commitmentDone(l.visitCommitment) && inRange(commitmentDate(l.visitCommitment), range)) visits += 1;
-        if (commitmentDone(l.tastingCommitment) && inRange(commitmentDate(l.tastingCommitment), range)) tastings += 1;
-      });
+      const doneIn = events.filter(e => e.done && inRange(e.date, range));
+      const visits = doneIn.filter(e => e.type === 'visit').length;
+      const tastings = doneIn.length - visits;
+      const booked = events.filter(e => e.booked && inRange(e.createdAt, range)).length;
       return {
         leadsCreated: created.length,
         closings: closed.length + extraClosed.length,
@@ -669,16 +673,13 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       closings: 0, closingsPrev: 0, revenue: 0, revenuePrev: 0,
       visits: 0, visitsPrev: 0, tastings: 0, tastingsPrev: 0,
     }));
-    scopedLeads.forEach(l => {
-      (['visits', 'tastings'] as const).forEach(kind => {
-        const c = kind === 'visits' ? l.visitCommitment : l.tastingCommitment;
-        if (!commitmentDone(c)) return;
-        const d = commitmentDate(c);
-        const ci = bucketIndex(d, current, granularity);
-        if (ci >= 0 && ci < n) evo[ci][kind] += 1;
-        const pi = bucketIndex(d, compared, granularity);
-        if (pi >= 0 && pi < n) evo[pi][kind === 'visits' ? 'visitsPrev' : 'tastingsPrev'] += 1;
-      });
+    events.forEach(e => {
+      if (!e.done) return;
+      const kind = e.type === 'visit' ? 'visits' : 'tastings';
+      const ci = bucketIndex(e.date, current, granularity);
+      if (ci >= 0 && ci < n) evo[ci][kind] += 1;
+      const pi = bucketIndex(e.date, compared, granularity);
+      if (pi >= 0 && pi < n) evo[pi][kind === 'visits' ? 'visitsPrev' : 'tastingsPrev'] += 1;
     });
     closedLeads.forEach(l => {
       const d = closedDate(l);
@@ -759,15 +760,9 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       const cycles = closed
         .map(l => (new Date(closedDate(l) as string).getTime() - new Date(l.createdAt).getTime()) / DAY_MS)
         .filter(v => Number.isFinite(v) && v >= 0);
-      let done = 0;
-      let total = 0;
-      scopedLeads.forEach(l => {
-        [l.visitCommitment, l.tastingCommitment].forEach(c => {
-          if (!c || !inRange(commitmentDate(c), range)) return;
-          if (c.status === 'completed') { done += 1; total += 1; }
-          else if (c.status === 'no_show' || c.status === 'cancelled') total += 1;
-        });
-      });
+      const finished = events.filter(e => e.finished && inRange(e.date, range));
+      const total = finished.length;
+      const done = finished.filter(e => e.done).length;
       return {
         leads: created.length,
         avgTicket: closed.length > 0 ? revenue / closed.length : 0,
@@ -947,7 +942,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       let row = sdrMap.get(id);
       if (!row) {
         row = {
-          id, name, visits: 0, tastings: 0, appointments: 0, appointmentsPrev: 0, closingParticipations: 0,
+          id, name, visits: 0, tastings: 0, appointments: 0, appointmentsPrev: 0, booked: 0, bookedPrev: 0, closingParticipations: 0,
           qualified: 0, scheduledLeads: 0, attendedFinished: 0, attendedDone: 0,
           qualToSchedRate: null, schedToAttendRate: null, closingRate: null, score: null, ranked: false,
         };
@@ -956,27 +951,17 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       return row;
     };
     scopedLeads.forEach(l => {
-      if (!l.sdrId) return;
-      const sdrName = nameOf(l.sdrId, l.sdrName);
-      const v = l.visitCommitment;
-      const t = l.tastingCommitment;
-      if (commitmentDone(v)) {
-        const d = commitmentDate(v);
-        if (inRange(d, current)) { const r = ensureSdr(l.sdrId, sdrName); r.visits += 1; r.appointments += 1; }
-        if (inRange(d, compared)) ensureSdr(l.sdrId, sdrName).appointmentsPrev += 1;
-      }
-      if (commitmentDone(t)) {
-        const d = commitmentDate(t);
-        if (inRange(d, current)) { const r = ensureSdr(l.sdrId, sdrName); r.tastings += 1; r.appointments += 1; }
-        if (inRange(d, compared)) ensureSdr(l.sdrId, sdrName).appointmentsPrev += 1;
-      }
-      if (isClosed(l) && inRange(closedDate(l), current)) ensureSdr(l.sdrId, sdrName).closingParticipations += 1;
-      // Comparecimento: agendamentos finalizados na janela (realizado, falta ou cancelado)
-      [v, t].forEach(c => {
-        if (!c || !inRange(commitmentDate(c), current)) return;
-        if (c.status === 'completed') { const r = ensureSdr(l.sdrId as string, sdrName); r.attendedDone += 1; r.attendedFinished += 1; }
-        else if (c.status === 'no_show' || c.status === 'cancelled') ensureSdr(l.sdrId as string, sdrName).attendedFinished += 1;
-      });
+      if (l.sdrId && isClosed(l) && inRange(closedDate(l), current)) ensureSdr(l.sdrId, nameOf(l.sdrId, l.sdrName)).closingParticipations += 1;
+    });
+    // Marcados e realizados: creditados ao SDR gravado no agendamento
+    events.forEach(e => {
+      if (!e.sdrId || !collaborators.some(c => c.id === e.sdrId)) return;
+      const row = () => ensureSdr(e.sdrId, nameOf(e.sdrId));
+      if (e.booked && inRange(e.createdAt, current)) row().booked += 1;
+      if (e.booked && inRange(e.createdAt, compared)) row().bookedPrev += 1;
+      if (e.done && inRange(e.date, current)) { const r = row(); r[e.type === 'visit' ? 'visits' : 'tastings'] += 1; r.appointments += 1; }
+      if (e.done && inRange(e.date, compared)) row().appointmentsPrev += 1;
+      if (e.finished && inRange(e.date, current)) { const r = row(); r.attendedFinished += 1; if (e.done) r.attendedDone += 1; }
     });
     // Qualificados e agendados: coorte de leads do SDR criados na janela
     jCur.base.forEach(l => {
@@ -1152,5 +1137,5 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       collaborators: collabRows,
       hasData: scopedLeads.length > 0,
     };
-  }, [resolved, leads, clients, collaborators, funnels, venueIds, venueGoals, loadingGoals, presence, presenceTruncated, loadingPresence, wantsBaseline, baselines, goalPeriods, collabGoals, responsePairs, responseInput, responseTruncated, contractFacts, entryCashFacts]);
+  }, [resolved, leads, clients, appointments, collaborators, funnels, venueIds, venueGoals, loadingGoals, presence, presenceTruncated, loadingPresence, wantsBaseline, baselines, goalPeriods, collabGoals, responsePairs, responseInput, responseTruncated, contractFacts, entryCashFacts]);
 };

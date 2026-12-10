@@ -115,7 +115,7 @@ export interface TvData {
   tastingDates: Array<{ venueId: string; venue: string; dates: Array<{ date: string; families: number; pax: number; capacity: number | null; paxCapacity: number | null }> }>;
   ranking: {
     closer: Array<TvPerson & { count: number; total?: number; partner?: string; partnerCount?: number }>;
-    sdr: Array<TvPerson & { count: number; schedRate: number | null; attendRate: number | null }>;
+    sdr: Array<TvPerson & { count: number; done: number; schedRate: number | null; attendRate: number | null }>;
   };
   team: Array<TvPerson & TvCounts>;
   evolution: Array<{ day: string; leads: number; sales: number }>;

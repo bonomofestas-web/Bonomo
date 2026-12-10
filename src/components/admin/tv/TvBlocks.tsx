@@ -164,8 +164,8 @@ const Ranking: React.FC<{ block: TvBlock; data: TvData }> = ({ block, data }) =>
   const sdr = block.config.role === 'sdr';
   const places = sdr
     ? data.ranking.sdr.map(r => ({
-        name: r.name, avatar: r.avatar, count: r.count, main: `${r.count} agend.`,
-        lines: [`Agendamento ${pctText(r.schedRate)}`, `Comparecimento ${pctText(r.attendRate)}`],
+        name: r.name, avatar: r.avatar, count: r.count, main: `${r.count} ${r.count === 1 ? 'marcado' : 'marcados'}`,
+        lines: [`${r.done ?? 0} ${r.done === 1 ? 'realizado' : 'realizados'}`, `Comparecimento ${pctText(r.attendRate)}`],
       }))
     : data.ranking.closer.map(r => ({
         name: r.name, avatar: r.avatar, count: r.total ?? r.count,
@@ -176,8 +176,7 @@ const Ranking: React.FC<{ block: TvBlock; data: TvData }> = ({ block, data }) =>
         ],
       }));
   if (!places.length) return <Empty text={sdr ? 'Ainda sem atividade de SDR no período.' : 'Ainda sem venda de Closer no período.'} />;
-  // A ordem do SDR vem da nota, não da quantidade: quem está no topo pode ter menos agendamentos
-  const footnote = sdr ? 'Ordem pela nota: 40% agendamento + 60% comparecimento' : 'Ordem pelo valor vendido no período';
+  const footnote = sdr ? 'Ordem pelos agendamentos marcados no período' : 'Ordem pelo valor vendido no período';
   const chart = chartOf(block);
   if (chart === 'podium') return <Podium places={places.slice(0, 5)} footnote={footnote} />;
   return (

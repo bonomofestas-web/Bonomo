@@ -243,6 +243,8 @@ export async function bookAppointment(ctx: AgentCtx, leadRef: string, p: { type:
   // quem agendou (aparece na ficha do vendedor); coluna nova, então a falha nunca derruba o agendamento
   await db().from('appointments').update({ scheduled_by_name: `Agente ${ctx.agentName}` }).eq('id', appt.id).then(() => undefined, () => undefined);
 
+  if (sdrId) await db().from('appointments').update({ sdr_id: sdrId }).eq('id', appt.id).then(() => undefined, () => undefined);
+
   // 2) lead: compromisso + Closer
   const leadPatch: Record<string, unknown> = { [type === 'visit' ? 'visit_commitment' : 'tasting_commitment']: commitment, updated_at: new Date().toISOString() };
   if (closer) { leadPatch.closer_id = closer.id; leadPatch.closer_name = closer.name; }

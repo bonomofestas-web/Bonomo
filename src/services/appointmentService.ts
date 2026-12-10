@@ -27,6 +27,9 @@ export const appointmentService = {
       }
 
       return data.map(a => ({
+        commitmentType: a.commitment_type || undefined,
+        createdAt: a.created_at || undefined,
+        sdrId: a.sdr_id || undefined,
         id: a.id,
         debutanteId: a.debutante_id || undefined,
         leadId: a.lead_id || undefined,
@@ -343,7 +346,14 @@ export const appointmentService = {
         return null;
       }
 
+      // SDR de quem marcou, para os indicadores; coluna nova, então a falha nunca derruba o agendamento
+      const sdrId = (data.appointment as { sdrId?: string }).sdrId;
+      if (sdrId) await supabase.from('appointments').update({ sdr_id: sdrId }).eq('id', inserted.id).then(() => undefined, () => undefined);
+
       return {
+        commitmentType: inserted.commitment_type || undefined,
+        createdAt: inserted.created_at || undefined,
+        sdrId,
         id: inserted.id,
         title: inserted.title,
         category: inserted.category,
