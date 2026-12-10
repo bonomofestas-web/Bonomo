@@ -29,6 +29,22 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-10-v3-41-0',
+    version: 'v3.41.0',
+    date: '10 de Dezembro de 2026',
+    title: 'Funil, mensagens rápidas e números do dashboard',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'Resumo no topo do funil, mensagens rápidas privadas e correções em mover leads e no dashboard.',
+    features: [
+      { name: 'Resumo do funil', description: 'Quantidade de leads, fechamentos e faturamento do que está na tela.', status: 'new', kind: 'new', area: 'CRM' },
+      { name: 'Mensagens rápidas', description: 'Por unidade, para o time ou só para você.', status: 'improved', kind: 'improved', area: 'WhatsApp' },
+      { name: 'Mover leads', description: 'O funil escolhido não troca sozinho e uma falha ao gravar é avisada.', status: 'improved', kind: 'fix', area: 'CRM' },
+      { name: 'Abrir lead', description: 'Lead com telefone repetido não fica mais escondido na caixa de entrada.', status: 'improved', kind: 'fix', area: 'WhatsApp' },
+      { name: 'Dashboard e TV', description: 'Cada venda conta uma vez, venda sem data fica fora do período e importações não inflam os marcados.', status: 'improved', kind: 'fix', area: 'Dashboard' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-10-v3-40-0',
     version: 'v3.40.0',
     date: '10 de Dezembro de 2026',
