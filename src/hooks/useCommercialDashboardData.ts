@@ -27,6 +27,7 @@ export interface WindowKpis {
   revenue: number;
   visits: number;     // Visitas comerciais realizadas
   tastings: number;   // Degustacoes realizadas
+  booked: number;     // Visitas e degustacoes marcadas no periodo
   appointments: number;
   conversionRate: number;      // % de leads criados na janela que viraram contrato
   avgResponseMinutes: number | null;
@@ -191,6 +192,8 @@ export interface CommercialDashboardData {
     appointments: Delta;
     visits: Delta;
     tastings: Delta;
+    /** Visitas e degustacoes MARCADAS no periodo (data em que foram agendadas, nao a do compromisso). */
+    booked: Delta;
     conversion: Delta;
     response: { current: number | null; previous: number | null; pct: number | null; target: number | null };
     /** Tempo medio de resposta a QUALQUER mensagem (so comercial; "Conversa Encerrada" conta como respondida). */
@@ -517,7 +520,11 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       const cohortClosed = created.filter(isClosed).length;
       let visits = 0;
       let tastings = 0;
+      let booked = 0;
       scopedLeads.forEach(l => {
+        [l.visitCommitment, l.tastingCommitment].forEach(c => {
+          if (c && c.status !== 'cancelled' && c.status !== 'not_scheduled' && inRange(c.createdAt || c.scheduledAt, range)) booked += 1;
+        });
         if (commitmentDone(l.visitCommitment) && inRange(commitmentDate(l.visitCommitment), range)) visits += 1;
         if (commitmentDone(l.tastingCommitment) && inRange(commitmentDate(l.tastingCommitment), range)) tastings += 1;
       });
@@ -528,6 +535,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
         visits,
         tastings,
         appointments: visits + tastings,
+        booked,
         conversionRate: created.length > 0 ? (cohortClosed / created.length) * 100 : 0,
         avgResponseMinutes: null, // preenchido abaixo com o tempo real de 1a resposta (responseTimeService)
       };
@@ -579,6 +587,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
           appointments: scaled(bl.appointments),
           visits: 0,
           tastings: 0,
+          booked: 0,
           conversionRate: bl.conversion ?? 0,
           avgResponseMinutes: bl.response,
         }
@@ -1108,6 +1117,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
         appointments: delta(cur.appointments, prev.appointments),
         visits: delta(cur.visits, prev.visits),
         tastings: delta(cur.tastings, prev.tastings),
+        booked: delta(cur.booked, prev.booked),
         conversion: delta(cur.conversionRate, prev.conversionRate),
         response: {
           current: cur.avgResponseMinutes,

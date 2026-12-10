@@ -1504,6 +1504,10 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   });
 
   const isExtrasSelection = selectedFunnelId === 'all_extras' || selectedFunnelId === 'extras_suppliers' || selectedFunnelId === 'extras_collaborators';
+  // Trocar de funil em Mensagens volta para "Meus" (embutido no Kanban segue o filtro do funil)
+  useEffect(() => {
+    if (!isEmbeddedInFunnel && !isExtrasSelection) setQuickFilter('my');
+  }, [selectedFunnelId]);
   // Permissões estritas de setor (Comercial vs Pós-Venda)
   const userSectorsList = getUserTaskSectors(effectiveUser || currentUser);
   const effectiveRoleLower = String((effectiveUser || currentUser)?.role || '').toLowerCase();

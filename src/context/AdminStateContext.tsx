@@ -12164,6 +12164,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     for (const a of pendingAppointmentsOf(leadId, type)) {
       await updateAppointment(a.id, { status: finalStatus });
     }
+    // Cancelado: os lembretes e confirmações em aberto deste compromisso saem das tarefas
+    if (finalStatus === 'cancelled') commitmentTasksOf(leadId, type).forEach(t => deleteTask(t.id));
 
     try {
       const updatePayload = type === 'visit'

@@ -6148,6 +6148,17 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                               <span>Remarcar</span>
                             </button>
                             )}
+                            {!effectiveReadOnly && (
+                            <button
+                              type="button"
+                              onClick={(e) => { e.stopPropagation(); setCancellationReason(''); setCancellingCommitmentType(kind); }}
+                              style={{ ...actionBtn, background: 'transparent', border: '1px solid rgba(239,68,68,0.4)', color: '#EF4444' }}
+                              title={`Cancelar ${kindTheme.label.toLowerCase()}: libera o horário e fica no histórico`}
+                            >
+                              <X size={12} />
+                              <span>Cancelar</span>
+                            </button>
+                            )}
                             <button
                               type="button"
                               onClick={(e) => { e.stopPropagation(); handleOpenReceipt(kind); }}
@@ -7422,7 +7433,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 type="button"
                 onClick={async () => {
                   if (cancellingCommitmentType) {
-                    await cancelCommercialCommitment(lead.id, cancellingCommitmentType, cancellationReason);
+                    if (await cancelCommercialCommitment(lead.id, cancellingCommitmentType, cancellationReason)) toast.success('Agendamento cancelado.');
                     setCancellingCommitmentType(null);
                     setCancellationReason('');
                   }

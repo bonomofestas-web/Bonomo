@@ -89,7 +89,7 @@ export const TvStage = React.forwardRef<TvStageHandle, {
     push,
     test: kind => {
       unlockAudio();
-      // o teste entra na frente, para ver na hora
+      // o teste entra na frente, para ver na hora; o que estava na fila continua depois
       const key = `test-${Date.now()}`;
       const step = rules.fillSteps.length ? Math.min(...rules.fillSteps) : 50;
       const notice: TvNotice = kind === 'waiting'
@@ -97,7 +97,7 @@ export const TvStage = React.forwardRef<TvStageHandle, {
         : kind === 'fill'
           ? { key, kind, step, fill: { venueId: '', venue: data?.tastingDates[0]?.venue || '', date: new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10), families: Math.ceil(step / 10), capacity: 10, pct: step } }
           : { key, kind, event: sample(kind, data) };
-      setQueue([notice]);
+      setQueue(q => [notice, ...q]);
     },
   }), [push, data, rules.waitingMinutes, rules.fillSteps]);
 

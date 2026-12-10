@@ -408,7 +408,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
 
   // Filtros Avançados Inline na Barra
   const [isFilterBarExpanded, setIsFilterBarExpanded] = useState(false);
-  const [clientOwnershipFilter, setClientOwnershipFilter] = useState<'all' | 'open' | 'mine'>('all');
+  const [clientOwnershipFilter, setClientOwnershipFilter] = useState<'all' | 'open' | 'mine'>('mine');
   const [filterState, setFilterState] = useState<{
     period: 'all' | '7d' | '30d' | '90d' | 'this_year';
     venueId: string;
@@ -489,6 +489,9 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
     }
     return null;
   }, [postSaleFunnels, selectedFunnelId]);
+
+  // Todo funil abre em "Meus"; a escolha vale enquanto estiver no mesmo funil
+  useEffect(() => { setClientOwnershipFilter('mine'); }, [currentFunnel?.id]);
 
   // Recupera unidades vinculadas manualmente a este funil de pós-venda (vínculo estrito, sem inferência automática)
   const getLinkedVenuesForFunnel = (targetFunnel: CommercialFunnel) => {

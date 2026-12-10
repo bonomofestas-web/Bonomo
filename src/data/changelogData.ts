@@ -29,6 +29,22 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-10-v3-38-0',
+    version: 'v3.38.0',
+    date: '10 de Dezembro de 2026',
+    title: 'Cancelar visita e degustação, TV na hora e tela mais leve',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'Cancelamento pela ficha, funis abrindo em Meus, aviso instantâneo na TV, marcados no dashboard e salvar funil sem travar o sistema.',
+    features: [
+      { name: 'Cancelar agendamento', description: 'Botão Cancelar na ficha do lead, com motivo. O horário é liberado e fica no histórico.', status: 'new', kind: 'new', area: 'CRM' },
+      { name: 'Abrir em Meus', description: 'Funis comerciais, pós-venda e Mensagens abrem mostrando os leads de quem está logado.', status: 'improved', kind: 'improved', area: 'CRM' },
+      { name: 'Aviso na TV', description: 'O Modo TV busca o aviso assim que o evento acontece.', status: 'improved', kind: 'improved', area: 'Modo TV' },
+      { name: 'Marcados no dashboard', description: 'O card de agendamentos mostra também quantos foram marcados no período.', status: 'new', kind: 'new', area: 'Dashboard' },
+      { name: 'Salvar funil', description: 'O Standby só é reaplicado nos leads quando as regras do agente mudam, e a tela processa mudanças em massa de uma vez.', status: 'improved', kind: 'fix', area: 'WhatsApp' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-10-v3-37-0',
     version: 'v3.37.0',
     date: '10 de Dezembro de 2026',

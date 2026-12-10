@@ -141,6 +141,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
                   Visita comercial <strong>{kpis.visits.current}</strong>
                   {' · '}Degustação <strong>{kpis.tastings.current}</strong>
                   {data.targets.appointments !== null && <>{' · '}Meta <strong>{Math.round(data.targets.appointments * 10) / 10}</strong></>}
+                  <br />Marcados no período <strong>{kpis.booked.current}</strong>
                 </>
               }
             />

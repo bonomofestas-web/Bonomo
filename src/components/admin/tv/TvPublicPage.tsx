@@ -2,6 +2,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { TvData, TvFill, TvScreenView, TvWaiting } from '../../../types/tv';
 import { TvStage, type TvStageHandle } from './TvStage';
+import { supabase } from '../../../lib/supabase';
 
 const LIVE_MS = 8_000;
 const FULL_MS = 60_000;
@@ -19,7 +20,14 @@ export const TvPublicPage: React.FC<{ token: string }> = ({ token }) => {
     let on = true;
     let timer = 0;
     let lastFull = 0;
+    // sinal instantâneo: o banco avisa pelo canal que chegou novidade; a consulta de 8s continua como reserva
+    let busy = false;
+    let again = false;
+    let channel: ReturnType<typeof supabase.channel> | null = null;
     const loop = async () => {
+      if (busy) { again = true; return; }
+      busy = true;
+      window.clearTimeout(timer);
       const full = Date.now() - lastFull >= FULL_MS;
       try {
         const res = await fetch('/api/tv', {
@@ -31,6 +39,7 @@ export const TvPublicPage: React.FC<{ token: string }> = ({ token }) => {
         if (res.status === 404) { setScreen(null); setError(body.error || 'Link inválido.'); }
         else if (res.ok) {
           setError('');
+          if (body.channel && !channel) channel = supabase.channel(body.channel).on('broadcast', { event: 'ping' }, () => void loop()).subscribe();
           if (body.screen) { setScreen(body.screen); setData(body.data); lastFull = Date.now(); }
           setWaiting(body.waiting || []);
           setFills(body.fills || []);
@@ -42,10 +51,13 @@ export const TvPublicPage: React.FC<{ token: string }> = ({ token }) => {
       } catch {
         // rede caiu: mantem o que esta na tela e tenta de novo
       }
-      if (on) timer = window.setTimeout(loop, LIVE_MS);
+      busy = false;
+      // sinal que chegou durante a consulta: busca de novo logo em seguida
+      if (on) timer = window.setTimeout(loop, again ? 1000 : LIVE_MS);
+      again = false;
     };
     void loop();
-    return () => { on = false; window.clearTimeout(timer); };
+    return () => { on = false; window.clearTimeout(timer); if (channel) void supabase.removeChannel(channel); };
   }, [token]);
 
   useEffect(() => { document.title = screen?.name || 'Modo TV'; }, [screen?.name]);

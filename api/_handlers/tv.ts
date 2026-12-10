@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { mergeRules, type TvData, type TvEvent, type TvRules, type TvScreenView, type TvSlide, type TvWaiting, type TvCounts, type TvPeriod, type TvFill } from '../../src/types/tv.js';
@@ -540,7 +541,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const calendar = needsCalendar ? await tastingCalendar(scope, dayOf(new Date().toISOString())) : [];
     const fills = scope.rules.alerts.fill.enabled ? fillsOf(calendar) : [];
     if (body.part === 'live') return send(res, 200, { waiting, events, cursor, fills });
-    return send(res, 200, { screen, data: await buildData(scope, people, waiting.length, calendar), waiting, events, cursor, fills });
+    // canal do sinal instantaneo (migration 20261231320000): o banco calcula o mesmo hash do token
+    const channel = `tv:${createHash('sha256').update(token).digest('hex')}`;
+    return send(res, 200, { channel, screen, data: await buildData(scope, people, waiting.length, calendar), waiting, events, cursor, fills });
   } catch (err: any) {
     console.error('[tv]', err?.message || err);
     return send(res, 500, { error: 'Não foi possível carregar a tela.' });

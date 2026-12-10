@@ -35,9 +35,25 @@ let channel: ReturnType<typeof supabase.channel> | null = null;
 const emit = (next: Partial<AgentSnapshot>) => { snapshot = { ...snapshot, ...next }; listeners.forEach(l => l()); };
 
 const put = (row: AgentLeadState) => {
+  pending.delete(row.lead_id);
   const states = new Map(snapshot.states);
   states.set(row.lead_id, row);
   emit({ states });
+};
+
+// Alterações em massa chegam uma a uma pelo Realtime: junta e redesenha a tela uma vez só
+const pending = new Map<string, AgentLeadState>();
+let flushTimer: ReturnType<typeof setTimeout> | null = null;
+const putSoon = (row: AgentLeadState) => {
+  pending.set(row.lead_id, row);
+  flushTimer ??= setTimeout(() => {
+    flushTimer = null;
+    if (!pending.size) return;
+    const states = new Map(snapshot.states);
+    pending.forEach((r, id) => states.set(id, r));
+    pending.clear();
+    emit({ states });
+  }, 300);
 };
 
 async function loadAgents() {
@@ -59,11 +75,12 @@ async function start() {
       if (p.eventType === 'DELETE') {
         const states = new Map(snapshot.states);
         states.delete(p.old?.lead_id);
+        pending.delete(p.old?.lead_id);
         emit({ states });
         return;
       }
       if (p.new?.lead_id) {
-        put(p.new as AgentLeadState);
+        putSoon(p.new as AgentLeadState);
         if (!snapshot.agents.some(a => a.id === p.new.agent_id)) void loadAgents();
       }
     })
@@ -77,6 +94,7 @@ if (isSupabaseConfigured) {
     if (channel) void supabase.removeChannel(channel);
     channel = null;
     started = false;
+    pending.clear();
     emit({ states: new Map(), agents: [] });
     if (event === 'SIGNED_IN' && listeners.size) void start();
   });

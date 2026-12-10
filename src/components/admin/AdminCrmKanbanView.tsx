@@ -766,7 +766,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     sortBy: 'waiting_time',
   });
   const [extraFilters, setExtraFilters] = useState<{ tasting: string; visit: string }>({ tasting: 'all', visit: 'all' });
-  const [leadOwnershipFilter, setLeadOwnershipFilter] = useState<'all' | 'open' | 'mine'>('all');
+  const [leadOwnershipFilter, setLeadOwnershipFilter] = useState<'all' | 'open' | 'mine'>('mine');
   const [isFilterBarExpanded, setIsFilterBarExpanded] = useState(false);
 
   const sortOptions = [
@@ -1237,6 +1237,9 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
   const currentFunnel = useMemo(() => {
     return funnelsList.find(f => f.id === selectedFunnelId) || funnelsList[0];
   }, [funnelsList, selectedFunnelId]);
+
+  // Todo funil abre em "Meus"; a escolha vale enquanto estiver no mesmo funil
+  useEffect(() => { setLeadOwnershipFilter('mine'); }, [currentFunnel?.id]);
 
   const isPostSaleFunnel = useMemo(() => {
     if (!currentFunnel) return false;

@@ -617,8 +617,8 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
       } as any);
 
       // Regras do agente salvas: leads abertos do funil ficam com o agente vinculado em Standby
-      // com Standby ligado, todo salvar reaplica: todos os leads abertos ficam em Standby
-      if (funnelAgents.length > 0 && (typeof (agentRules as any).standby_minutes === 'number' || (rulesChanged && Object.keys(agentRules).length > 0))) {
+      // só reaplica nos leads abertos quando as regras do agente mudam: reaplicar a cada salvar altera milhares de leads de uma vez
+      if (funnelAgents.length > 0 && rulesChanged && Object.keys(agentRules).length > 0) {
         const { data: applied, error: applyErr } = await supabase.rpc('f5_agent_apply_funnel', { p_funnel: activeFunnel.id });
         if (applyErr) toast.warning(`Regras salvas, mas não deu para aplicar nos leads abertos: ${applyErr.message}`);
         else if (Number(applied) > 0) toast.success(`Agente em Standby em ${applied} lead(s) aberto(s).`);
