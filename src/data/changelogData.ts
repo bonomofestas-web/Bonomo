@@ -29,6 +29,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-11-v3-45-0',
+    version: 'v3.45.0',
+    date: '11 de Dezembro de 2026',
+    title: 'Vários WhatsApps da mesma pessoa',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'Uma aba por pessoa, número do cliente em cada bloco da conversa e números editáveis na ficha.',
+    features: [
+      { name: 'Conversa unificada', description: 'Quem tem dois números fica em uma aba só, com o WhatsApp do cliente indicado em cada bloco.', status: 'improved', kind: 'improved', area: 'WhatsApp' },
+      { name: 'Números na ficha', description: 'WhatsApp 1 e 2 alinhados, com botão de destinatário. Para apagar, basta limpar o campo.', status: 'improved', kind: 'improved', area: 'CRM' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-11-v3-44-0',
     version: 'v3.44.0',
     date: '11 de Dezembro de 2026',

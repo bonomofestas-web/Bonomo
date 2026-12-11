@@ -43,7 +43,7 @@ import { isUserDirector, canChangeLeadVenue, collaboratorsOfVenues, canManageCom
 import { lastSystemSentSourceId } from '../../utils/senderResolver';
 import { ContactExtraPhones } from './ContactExtraPhones';
 import { AdminLinkLeadsModal } from './AdminLinkLeadsModal';
-import { collectPhoneHolders, findPhoneConflict, duplicatePhoneMessage } from '../../utils/phoneDuplicates';
+import { collectPhoneHolders, findPhoneConflict, duplicatePhoneMessage, samePhone } from '../../utils/phoneDuplicates';
 import { getMissingLeadFieldKeys } from '../../utils/leadValidation';
 import { useAdminState } from '../../context/AdminStateContext';
 import { maskPhoneInput, formatPhone, sanitizeBrazilianPhone } from '../../utils/phoneFormatter';
@@ -161,6 +161,8 @@ interface SubContactCardProps {
   seamlessInputStyle: React.CSSProperties;
   /** Números extras da pessoa, dentro do próprio cartão */
   extraPhones?: React.ReactNode;
+  /** Campo do número apagado; devolve false quando nada foi apagado */
+  onClearPhone: (contact: LeadContact) => boolean;
 }
 
 const SubContactCard: React.FC<SubContactCardProps> = ({
@@ -180,6 +182,7 @@ const SubContactCard: React.FC<SubContactCardProps> = ({
   cardValueStyle,
   seamlessInputStyle,
   extraPhones,
+  onClearPhone,
 }) => {
   const isAniversariante = contact.role === 'debutante' || (contact.role as any) === 'aniversariante';
   const isDebutante = contact.role === 'debutante';
@@ -228,9 +231,13 @@ const SubContactCard: React.FC<SubContactCardProps> = ({
   const commitPhone = () => {
     const cleanDigits = sanitizeBrazilianPhone(draftPhone);
     const oldCleanDigits = sanitizeBrazilianPhone(contact.phone || '');
+    if (!cleanDigits && oldCleanDigits) {
+      if (!onClearPhone(contact)) setDraftPhone(formatPhone(contact.phone));
+      return;
+    }
     if (cleanDigits !== oldCleanDigits) {
       onUpdateSubContact(contact.id, { phone: cleanDigits });
-      if (cleanDigits && onSelectRecipientPhone && selectedRecipientPhone === contact.phone) {
+      if (cleanDigits && onSelectRecipientPhone && samePhone(selectedRecipientPhone, contact.phone)) {
         onSelectRecipientPhone(cleanDigits);
       }
     }
@@ -484,11 +491,11 @@ const SubContactCard: React.FC<SubContactCardProps> = ({
             <button
               type="button"
               onClick={() => onSelectRecipientPhone(contact.phone)}
-              title={selectedRecipientPhone === contact.phone ? "Destinatário ativo no chat" : "Definir este contato como destinatário para envio"}
+              title={samePhone(selectedRecipientPhone, contact.phone) ? "Destinatário ativo no chat" : "Definir este contato como destinatário para envio"}
               style={{
-                background: selectedRecipientPhone === contact.phone ? 'rgba(16, 185, 129, 0.2)' : 'var(--adm-bg-input)',
-                border: `1px solid ${selectedRecipientPhone === contact.phone ? '#10B981' : 'var(--adm-border)'}`,
-                color: selectedRecipientPhone === contact.phone ? '#10B981' : 'var(--adm-text-muted)',
+                background: samePhone(selectedRecipientPhone, contact.phone) ? 'rgba(16, 185, 129, 0.2)' : 'var(--adm-bg-input)',
+                border: `1px solid ${samePhone(selectedRecipientPhone, contact.phone) ? '#10B981' : 'var(--adm-border)'}`,
+                color: samePhone(selectedRecipientPhone, contact.phone) ? '#10B981' : 'var(--adm-text-muted)',
                 borderRadius: '6px',
                 padding: '3px 7px',
                 cursor: 'pointer',
@@ -501,8 +508,8 @@ const SubContactCard: React.FC<SubContactCardProps> = ({
                 transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
             >
-              <Send size={10} color={selectedRecipientPhone === contact.phone ? '#10B981' : 'var(--adm-text-muted)'} />
-              <span>{selectedRecipientPhone === contact.phone ? 'Ativo' : 'Enviar'}</span>
+              <Send size={10} color={samePhone(selectedRecipientPhone, contact.phone) ? '#10B981' : 'var(--adm-text-muted)'} />
+              <span>{samePhone(selectedRecipientPhone, contact.phone) ? 'Ativo' : 'Enviar'}</span>
             </button>
           )}
           {contact.phone && (
@@ -1927,14 +1934,62 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
     return true;
   };
 
-  const handleRemoveExtraPhone = (contactId: string) => {
+  // Número extra: editar ou apagar (campo vazio)
+  const handleChangeExtraPhone = (contactId: string, raw: string): boolean => {
     const extra = (lead.contacts || []).find(c => c.id === contactId);
-    if (extra?.linkedLeadId) { handleRemoveSubContact(contactId); return; }
-    if (!window.confirm('Remover este número?')) return;
-    handleUpdate({ contacts: (lead.contacts || []).filter(c => c.id !== contactId) });
+    if (!extra) return false;
+    if (!raw.replace(/\D/g, '')) {
+      // número que veio de outra ficha: apagar é desvincular (tem a própria confirmação)
+      if (extra.linkedLeadId) { handleRemoveSubContact(contactId); return false; }
+      if (!window.confirm('Deseja apagar este número?')) return false;
+      handleUpdate({ contacts: (lead.contacts || []).filter(c => c.id !== contactId) });
+      return true;
+    }
+    const phone = sanitizeBrazilianPhone(raw);
+    if (phone.replace(/\D/g, '').length < 10) { toast.error('Informe o número com DDD.'); return false; }
+    const inside = findPhoneConflict(phone, collectPhoneHolders(lead), contactId);
+    if (inside) { toast.error(duplicatePhoneMessage(inside, 'lead')); return false; }
+    handleUpdate({ contacts: (lead.contacts || []).map(c => c.id === contactId ? { ...c, phone } : c) });
+    return true;
   };
 
-  // Ficha vinculada antes como "outra pessoa", mas que e o proprio cliente: vira numero dele
+  // WhatsApp 1 de um contato apagado: o 2 assume; sem outro número, a pessoa vira pré-cadastro
+  const handleClearContactPhone = (contact: LeadContact): boolean => {
+    if (!window.confirm('Deseja apagar este número?')) return false;
+    const next = extraPhonesOf(contact.id)[0];
+    handleUpdate({
+      contacts: (lead.contacts || []).filter(c => c.id !== next?.id).map(c => c.id === contact.id ? { ...c, phone: next?.phone || '' } : c),
+    });
+    return true;
+  };
+
+  // WhatsApp 1 do lead apagado. Sendo o único número da ficha, apagar é apagar o lead (só quem pode excluir lead).
+  const handleClearMainPhone = (): boolean => {
+    const next = extraPhonesOf('main')[0];
+    if (next) {
+      if (!window.confirm('Deseja apagar este número?')) return false;
+      handleUpdate({ phone: next.phone, contacts: (lead.contacts || []).filter(c => c.id !== next.id) });
+      return true;
+    }
+    if ((lead.contacts || []).some(c => String(c.phone || '').replace(/\D/g, '').length >= 8)) {
+      if (!window.confirm('Deseja apagar este número?')) return false;
+      handleUpdate({ phone: '' });
+      return true;
+    }
+    const closed = lead.stage === 'contract_signed' || (lead.stage as string) === 'deal_closed' || lead.stage === 'lost';
+    const allowed = currentUser?.role === 'master' || currentUser?.role === 'admin' || Boolean(currentUser?.isDev);
+    if (!allowed || closed) {
+      toast.error(closed
+        ? 'Este é o único número do lead, e leads ganhos ou perdidos não podem ser apagados.'
+        : 'Este é o único número do lead. Apagá-lo apaga o lead, e você não tem permissão para isso.');
+      return false;
+    }
+    if (!window.confirm('Ao apagar este número, você apagará este lead. Deseja continuar?')) return false;
+    deleteLead(lead.id, 'Único número apagado na ficha');
+    onClose?.();
+    return true;
+  };
+
   const handleMarkSamePerson = (contactId: string) => {
     if (!window.confirm('Este contato é o próprio cliente? Ele deixa de ser outra pessoa e o número passa a ser dele.')) return;
     handleUpdate({
@@ -2310,6 +2365,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
     fontFamily: "'Plus Jakarta Sans', sans-serif",
     transition: 'border-color 0.15s ease',
   };
+  const phoneRowStyles = { row: cardRowStyle, label: cardLabelStyle, value: cardValueStyle, input: seamlessInputStyle };
 
   const cardSelectStyle: React.CSSProperties = {
     background: 'var(--adm-bg-input)',
@@ -5355,6 +5411,10 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                       onBlur={() => {
                         const cleanDraft = sanitizeBrazilianPhone(draftPhone);
                         const cleanLead = sanitizeBrazilianPhone(lead.phone || '');
+                        if (!cleanDraft && cleanLead) {
+                          if (!handleClearMainPhone()) setDraftPhone(formatPhone(lead.phone || ''));
+                          return;
+                        }
                         if (cleanDraft !== cleanLead) {
                           // O numero principal (decisor/contratante) nao pode repetir o de outra pessoa do mesmo lead
                           const dup = findPhoneConflict(cleanDraft, collectPhoneHolders({ ...lead, phone: undefined, payerPhone: undefined }));
@@ -5379,11 +5439,11 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                       <button
                         type="button"
                         onClick={() => onSelectRecipientPhone(lead.phone!)}
-                        title={selectedRecipientPhone === lead.phone ? "Destinatário ativo no chat" : "Definir este número como destinatário para envio"}
+                        title={samePhone(selectedRecipientPhone, lead.phone) ? "Destinatário ativo no chat" : "Definir este número como destinatário para envio"}
                         style={{
-                          background: selectedRecipientPhone === lead.phone ? 'rgba(16, 185, 129, 0.2)' : 'var(--adm-bg-input)',
-                          border: `1px solid ${selectedRecipientPhone === lead.phone ? '#10B981' : 'var(--adm-border)'}`,
-                          color: selectedRecipientPhone === lead.phone ? '#10B981' : 'var(--adm-text-muted)',
+                          background: samePhone(selectedRecipientPhone, lead.phone) ? 'rgba(16, 185, 129, 0.2)' : 'var(--adm-bg-input)',
+                          border: `1px solid ${samePhone(selectedRecipientPhone, lead.phone) ? '#10B981' : 'var(--adm-border)'}`,
+                          color: samePhone(selectedRecipientPhone, lead.phone) ? '#10B981' : 'var(--adm-text-muted)',
                           borderRadius: '6px',
                           padding: '3px 7px',
                           cursor: 'pointer',
@@ -5396,8 +5456,8 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                           transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                         }}
                       >
-                        <Send size={10} color={selectedRecipientPhone === lead.phone ? '#10B981' : 'var(--adm-text-muted)'} />
-                        <span>{selectedRecipientPhone === lead.phone ? 'Ativo' : 'Enviar'}</span>
+                        <Send size={10} color={samePhone(selectedRecipientPhone, lead.phone) ? '#10B981' : 'var(--adm-text-muted)'} />
+                        <span>{samePhone(selectedRecipientPhone, lead.phone) ? 'Ativo' : 'Enviar'}</span>
                       </button>
                     )}
                   </div>
@@ -5406,8 +5466,12 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 <ContactExtraPhones
                   phones={extraPhonesOf('main')}
                   readOnly={effectiveReadOnly}
+                  styles={phoneRowStyles}
+                  selectedPhone={selectedRecipientPhone}
+                  onSelect={onSelectRecipientPhone}
+                  onDirect={handleDirectWhatsApp}
                   onAdd={v => handleAddExtraPhone('main', lead.name, v)}
-                  onRemove={handleRemoveExtraPhone}
+                  onChange={handleChangeExtraPhone}
                 />
 
                 {/* Campos de Aniversário & Data Evento: Exibidos APENAS se o papel for Aniversariante/Debutante */}
@@ -5682,12 +5746,17 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                   cardLabelStyle={cardLabelStyle}
                   cardValueStyle={cardValueStyle}
                   seamlessInputStyle={seamlessInputStyle}
+                  onClearPhone={handleClearContactPhone}
                   extraPhones={contact.phone ? (
                     <ContactExtraPhones
                       phones={extraPhonesOf(contact.id)}
                       readOnly={effectiveReadOnly}
+                      styles={phoneRowStyles}
+                      selectedPhone={selectedRecipientPhone}
+                      onSelect={onSelectRecipientPhone}
+                      onDirect={handleDirectWhatsApp}
                       onAdd={v => handleAddExtraPhone(contact.id, contact.name, v)}
-                      onRemove={handleRemoveExtraPhone}
+                      onChange={handleChangeExtraPhone}
                     />
                   ) : null}
                 />

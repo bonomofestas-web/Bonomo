@@ -3731,6 +3731,43 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   // Apenas quem tem telefone proprio pode receber mensagem; os demais so aparecem como chip informativo
   const availableRecipients = useMemo(() => allRecipientsWithInfo.filter(r => !r.noPhone), [allRecipientsWithInfo]);
 
+  /** Uma aba por pessoa: os números dela formam uma conversa só. `current` é o destinatário em uso. */
+  const onePerPerson = useCallback(<T extends { key?: string; phone: string; noPhone?: boolean; roleBadge: string; isDecisor?: boolean; isMain?: boolean }>(list: T[], current?: { key?: string; phone: string } | null): T[] => {
+    if (!selectedLead) return list;
+    const persons = personByTail(selectedLead);
+    const personOf = (r: { key?: string; phone: string }) => persons.get(phoneTail(r.phone)) || phoneTail(r.phone) || r.key || '';
+    const groups = new Map<string, T[]>();
+    list.forEach(r => { const k = r.noPhone ? `np:${r.key}` : personOf(r); groups.set(k, [...(groups.get(k) || []), r]); });
+    return [...groups.values()].map(group => {
+      const chosen = group.find(r => current && r.key === current.key) || group[0];
+      const owner = group.find(r => !/º número$/.test(r.roleBadge)) || chosen;
+      return { ...chosen, roleBadge: owner.roleBadge, isDecisor: group.some(r => r.isDecisor), isMain: group.some(r => r.isMain) };
+    });
+  }, [selectedLead]);
+  /** Número do cliente de cada mensagem, para os blocos da conversa ("WhatsApp 2"). */
+  const clientNumberOf = useMemo(() => {
+    const byTail = new Map<string, { tail: string; label: string; phone: string }>();
+    if (selectedLead) {
+      const persons = personByTail(selectedLead);
+      const extras = new Set((selectedLead.contacts || []).filter(c => c.phoneOf).map(c => phoneTail(c.phone)));
+      const all = [selectedLead.phone, ...(selectedLead.contacts || []).map(c => c.phone)].filter(Boolean) as string[];
+      const perPerson = new Map<string, string[]>();
+      persons.forEach((who, tail) => perPerson.set(who, [...(perPerson.get(who) || []), tail]));
+      perPerson.forEach(tails => {
+        // o número principal da pessoa é o 1; os extras vêm depois
+        const ordered = [...tails].sort((a, b) => Number(extras.has(a)) - Number(extras.has(b)));
+        ordered.forEach((tail, i) => byTail.set(tail, { tail, label: ordered.length > 1 ? `WhatsApp ${i + 1}` : 'WhatsApp', phone: formatPhone(all.find(p => phoneTail(p) === tail) || tail) }));
+      });
+    }
+    return (a: LeadActivity) => {
+      const m = ((a as any).metadata || {}) as Record<string, string>;
+      const incoming = /recebid/i.test(a.title || '') || a.authorId === 'lead';
+      const candidates = incoming ? [m.fromPhone, m.customerPhone, m.phone, m.remoteJid] : [(a as any).recipientPhone, m.recipientPhone, m.customerPhone, m.contactPhone, m.phone, m.remoteJid];
+      for (const c of candidates) { const hit = byTail.get(phoneTail(c)); if (hit) return hit; }
+      return null;
+    };
+  }, [selectedLead]);
+
   const [selectedRecipientKey, setSelectedRecipientKey] = useState<string>('');
   // Quando o usuario escolhe um contato manualmente nesta conversa, a escolha dele prevalece sobre o "ultimo que escreveu"
   const recipientTouchedRef = useRef<string | null>(null);
@@ -8879,8 +8916,13 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                 setHighlightMissingFields(false);
               }}
               readOnly={isReadOnlyForPosVenda || isLeadSpectator}
-              selectedRecipientPhone={selectedRecipientPhone || selectedLead?.phone}
-              onSelectRecipientPhone={(phone) => setSelectedRecipientPhone(phone)}
+              selectedRecipientPhone={activeRecipient?.phone || selectedRecipientPhone || selectedLead?.phone}
+              onSelectRecipientPhone={(phone) => {
+                const rec = availableRecipients.find(r => phoneTail(r.phone) === phoneTail(phone));
+                recipientTouchedRef.current = selectedLead?.id || null;
+                setSelectedRecipientKey(rec?.key || '');
+                setSelectedRecipientPhone(rec?.phone || phone);
+              }}
             />
           )}
         </div>
@@ -9168,7 +9210,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
               {/* Right: Actions (Ficha do Contrato + Encerrar Conversa + Fechar se aplicável) */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
-                {isMobile && !isLeadSpectator && ((!isSelectedLeadPostSale && (selectedLeadFunnel?.stages?.length || 0) > 0) || availableRecipients.length > 1) && (
+                {isMobile && !isLeadSpectator && ((!isSelectedLeadPostSale && (selectedLeadFunnel?.stages?.length || 0) > 0) || onePerPerson(availableRecipients).length > 1) && (
                   <button
                     type="button"
                     data-header-toggle
@@ -9328,7 +9370,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
             {isMobile && isHeaderPanelOpen && selectedLead && !isLeadSpectator && (() => {
               const curStage = !isSelectedLeadPostSale ? selectedLeadFunnel?.stages?.find(st => st.id === selectedLead.stage) : undefined;
               const hasStageControl = !isSelectedLeadPostSale && (selectedLeadFunnel?.stages?.length || 0) > 0;
-              const hasLinked = availableRecipients.length > 1;
+              const hasLinked = onePerPerson(availableRecipients).length > 1;
               if (!hasStageControl && !hasLinked) return null;
               return (
                 <div data-header-panel className="f5-stage-row" style={{ flexShrink: 0, background: 'var(--adm-bg-input)', borderBottom: '1px solid var(--adm-border)' }}>
@@ -9353,13 +9395,13 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         style={{ position: 'relative', width: '40px', height: '40px', flexShrink: 0, borderRadius: '20px', background: isLinkedRowOpen ? 'var(--adm-accent-bg)' : 'var(--adm-bg-card)', border: isLinkedRowOpen ? '1.5px solid var(--adm-accent)' : '1px solid var(--adm-border)', color: isLinkedRowOpen ? 'var(--adm-accent)' : 'var(--adm-text-title)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
                       >
                         <Users size={19} />
-                        <span style={{ position: 'absolute', top: -3, right: -3, minWidth: 18, height: 18, padding: '0 4px', borderRadius: 9, background: 'var(--adm-accent)', color: '#fff', fontSize: '0.68rem', fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{availableRecipients.length}</span>
+                        <span style={{ position: 'absolute', top: -3, right: -3, minWidth: 18, height: 18, padding: '0 4px', borderRadius: 9, background: 'var(--adm-accent)', color: '#fff', fontSize: '0.68rem', fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{onePerPerson(availableRecipients).length}</span>
                       </button>
                     )}
                   </div>
                   {hasLinked && isLinkedRowOpen && (
                     <div data-no-swipe style={{ display: 'flex', gap: '8px', overflowX: 'auto', scrollbarWidth: 'none', padding: '0 12px 10px' }}>
-                      {availableRecipients.map(rec => {
+                      {onePerPerson(availableRecipients, activeRecipient).map(rec => {
                         const isSel = activeRecipient?.key ? activeRecipient.key === rec.key : (selectedRecipientPhone || selectedLead.phone) === rec.phone;
                         return (
                           <button
@@ -9452,7 +9494,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     <MessageSquare size={14} color="var(--adm-accent, #06B6D4)" />
                   </div>
 
-                  {(availableRecipients.length > 0 ? allRecipientsWithInfo : [{
+                  {(availableRecipients.length > 0 ? onePerPerson(allRecipientsWithInfo, activeRecipient) : [{
                     key: 'default-contractor',
                     phone: selectedLead?.phone || '',
                     name: selectedLead?.name || (isPostSaleNoContract ? 'Cliente' : 'Contratante'),
@@ -11660,7 +11702,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                           </div>
                         </React.Fragment>
                       );
-                    }))
+                    }), clientNumberOf)
                   )}
 
                   {/* Balão animado de Digitação do Cliente (Lead) */}
