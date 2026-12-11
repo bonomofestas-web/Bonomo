@@ -8,6 +8,7 @@ import { DateRangeField, FunnelSummaryBar } from '../ui';
 import { AgentCardBanner, AgentBulkActions, AgentFunnelFilter, agentVisualOf, isAgentLead, BOT_COLOR, type AgentFilterValue } from './aiAgents/AgentStatus';
 import { useAgentSnapshot } from './aiAgents/agentStore';
 import { useIsMobile } from '../../hooks/useIsMobile';
+import { KanbanColumnMore, KANBAN_COLUMN_INITIAL, KANBAN_COLUMN_STEP } from './KanbanColumnMore';
 import { FunnelViewTabs } from './funnelViews/FunnelViewTabs';
 import { LeadsTable } from './funnelViews/LeadsTable';
 import { ModeSwitch, SegmentedControl, BulkActionBar, controlStyle } from './funnelViews/FunnelToolbar';
@@ -323,32 +324,6 @@ const formatCardLeadName = (name: string): string => {
     return `${parts[0]} ${parts[1]}`;
   }
   return trimmed;
-};
-
-/** Cards por etapa carregados de inicio e a cada rolagem (como a caixa de entrada do WhatsApp). */
-const KANBAN_COLUMN_INITIAL = 20;
-const KANBAN_COLUMN_STEP = 20;
-
-/** Rodape da coluna: ao aparecer na rolagem libera mais cards; tambem funciona como botao. */
-const KanbanColumnMore: React.FC<{ remaining: number; onMore: () => void }> = ({ remaining, onMore }) => {
-  const ref = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || typeof IntersectionObserver === 'undefined') return;
-    const io = new IntersectionObserver(entries => { if (entries.some(e => e.isIntersecting)) onMore(); }, { rootMargin: '200px' });
-    io.observe(el);
-    return () => io.disconnect();
-  }, [onMore, remaining]);
-  return (
-    <button
-      ref={ref}
-      type="button"
-      onClick={onMore}
-      style={{ flexShrink: 0, width: '100%', padding: '8px 6px', background: 'transparent', border: '1px dashed var(--adm-border)', borderRadius: '8px', color: 'var(--adm-text-muted)', fontSize: '0.68rem', fontWeight: 700, cursor: 'pointer' }}
-    >
-      Carregar mais ({remaining})
-    </button>
-  );
 };
 
 /** Celular (<= 768px): o funil abre na caixa de entrada em vez do Kanban. */

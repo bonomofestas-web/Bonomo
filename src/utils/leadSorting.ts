@@ -462,64 +462,44 @@ export function calculateTeamAverageResponseTimeMinutes(leads: Lead[], collabora
   return Math.round((total / allDurations.length) / 60000);
 }
 
+/** Última mensagem por lead, contrato e telefone: montado uma vez para ordenar sem varrer os leads a cada comparação. */
+export function buildFamilyMessageIndex(leadsList: Lead[]) {
+  const byId = new Map<string, number>();
+  const byContract = new Map<string, number>();
+  const byPhone = new Map<string, number>();
+  const keep = (map: Map<string, number>, key: string, time: number) => { if (time > (map.get(key) || 0)) map.set(key, time); };
+  for (const l of leadsList || []) {
+    const time = getLeadConversationTime(l);
+    if (time <= 0) continue;
+    keep(byId, l.id, time);
+    const contractId = (l as any).associated_contract_id;
+    if (contractId) keep(byContract, contractId, time);
+    const digits = (l.phone || '').replace(/\D/g, '').slice(-8);
+    if (digits.length === 8) keep(byPhone, digits, time);
+  }
+  return { byId, byContract, byPhone };
+}
+
 /**
- * Retorna o timestamp da mensagem mais recente trocada com QUALQUER membro da família do contrato de Pós-Venda:
- * Se o card possuir 3 WhatsApps (Mãe, Pai e Filha), busca as conversas de todos eles e elege a mensagem mais recente.
- * Caso nenhum membro tenha trocado mensagem ainda, utiliza como fallback a data de entrada no funil ou criação.
+ * Última mensagem trocada com qualquer membro da família do card (titular e contatos vinculados).
+ * Sem nenhuma mensagem, usa a data de entrada no funil ou de criação.
  */
-export function getClientFamilyLatestMessageTime(client: Client, leadsList: Lead[]): number {
-  let latestTime = 0;
-
-  // 1. Coleta todos os telefones de contato da família vinculados ao card
-  const phones: string[] = [];
-  if (client.payerPhone) phones.push(client.payerPhone);
-  if (Array.isArray(client.contacts)) {
-    client.contacts.forEach(c => {
-      if (c && c.phone) phones.push(c.phone);
-    });
+export function getClientFamilyLatestMessageTime(client: Client, index: ReturnType<typeof buildFamilyMessageIndex>): number {
+  let latestTime = Math.max(
+    index.byId.get(client.id) || 0,
+    index.byContract.get(client.id) || 0,
+    (client.commercialLeadId && index.byId.get(client.commercialLeadId)) || 0,
+  );
+  const phones = [client.payerPhone, ...(Array.isArray(client.contacts) ? client.contacts.map(c => c?.phone) : [])];
+  for (const phone of phones) {
+    const digits = (phone || '').replace(/\D/g, '').slice(-8);
+    if (digits.length === 8) latestTime = Math.max(latestTime, index.byPhone.get(digits) || 0);
   }
-
-  // 2. Normaliza os 8 últimos dígitos para busca rápida
-  const digitSets = phones
-    .map(p => (p || '').replace(/\D/g, '').slice(-8))
-    .filter(d => d.length === 8);
-
-  // 3. Ids conhecidos associados ao cliente
-  const directLeadIds = new Set<string>();
-  if (client.id) directLeadIds.add(client.id);
-  if (client.commercialLeadId) directLeadIds.add(client.commercialLeadId);
-
-  // 4. Varre os leads para encontrar todos os que pertencem a esta família
-  for (const l of (leadsList || [])) {
-    let matches = false;
-    if (directLeadIds.has(l.id)) {
-      matches = true;
-    } else if ((l as any).associated_contract_id === client.id) {
-      matches = true;
-    } else if (l.phone) {
-      const lDigits = l.phone.replace(/\D/g, '').slice(-8);
-      if (lDigits.length === 8 && digitSets.includes(lDigits)) {
-        matches = true;
-      }
-    }
-
-    if (matches) {
-      const msgTime = getLeadConversationTime(l);
-      if (msgTime > latestTime) {
-        latestTime = msgTime;
-      }
-    }
-  }
-
-  // Fallback: se nenhum membro trocou mensagem ainda, usa a data de entrada no funil ou criação
   if (latestTime === 0) {
     const fallbackDate = client.funnelEnteredAt || client.contractDate || client.createdAt;
-    if (fallbackDate) {
-      const t = new Date(fallbackDate).getTime();
-      if (Number.isFinite(t)) latestTime = t;
-    }
+    const t = fallbackDate ? new Date(fallbackDate).getTime() : NaN;
+    if (Number.isFinite(t)) latestTime = t;
   }
-
   return latestTime;
 }
 

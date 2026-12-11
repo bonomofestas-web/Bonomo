@@ -26,7 +26,8 @@ import { AdminLeadInspector } from './AdminLeadInspector';
 import { AdminCreatePostSaleFunnelModal } from './AdminCreatePostSaleFunnelModal';
 import { renderFunnelOrStageIcon } from '../../utils/funnelIconLibrary';
 import { getDefaultPostSaleFunnelId, filterExtraPostSaleLeads, matchesFunnelStrict as matchesFunnelStrictHelper } from '../../utils/funnelUtils';
-import { getClientFamilyLatestMessageTime } from '../../utils/leadSorting';
+import { buildFamilyMessageIndex, getClientFamilyLatestMessageTime } from '../../utils/leadSorting';
+import { KanbanColumnMore, KANBAN_COLUMN_INITIAL, KANBAN_COLUMN_STEP } from './KanbanColumnMore';
 import { AdminContractKanbanCard } from './AdminContractKanbanCard';
 import { ClientPersonKanbanCard } from './ClientPersonKanbanCard';
 import { SafeAvatar } from './SafeAvatar';
@@ -414,6 +415,8 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
   // Filtros Avançados Inline na Barra
   const [isFilterBarExpanded, setIsFilterBarExpanded] = useState(false);
   const filterBarRef = useRef<HTMLDivElement>(null);
+  const [colVisible, setColVisible] = useState<Record<string, number>>({});
+  const showMoreInColumn = (colId: string) => setColVisible(prev => ({ ...prev, [colId]: (prev[colId] ?? KANBAN_COLUMN_INITIAL) + KANBAN_COLUMN_STEP }));
   useCloseOnOutside(filterBarRef, isFilterBarExpanded, useCallback(() => setIsFilterBarExpanded(false), []));
   const isMobile = useIsMobile();
   // Diretoria e gerência comercial abrem em "Todos"; os demais em "Meus"
@@ -899,8 +902,25 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
   // Card de contrato oficial (conta como fechamento no resumo do topo)
   const isContractCard = (c: Client) => contractClientIds ? contractClientIds.has(c.id) : Boolean(c.code?.startsWith('CTR-') || (c.contractTitle && !c.payerRelationship));
 
+  // Chaves dos cards de contrato oficiais (título, ids de contrato, telefones): consultadas em vez de varrer todos os clientes por card
+  const officialCardKeys = useMemo(() => {
+    const keys = new Map<string, Set<string>>();
+    const add = (key: string, owner: string) => { const set = keys.get(key); if (set) set.add(owner); else keys.set(key, new Set([owner])); };
+    const digits = (v?: string) => (v || '').replace(/\D/g, '').slice(-8);
+    baseClientsMemo.forEach((c: any) => {
+      const official = contractClientIds ? contractClientIds.has(c.id) : (c.code?.startsWith('CTR-') || Boolean(c.contractTitle && !c.payerRelationship));
+      if (!official && !c.code?.startsWith('CTR-')) return;
+      if (c.contractTitle) add(`t:${c.contractTitle.trim().toLowerCase()}`, c.id);
+      [c.id, c.contractId, c.contract_id, c.migrated_to_contract_id, c.migratedToContractId, c.contractCode].forEach(v => { if (v) add(`i:${v}`, c.id); });
+      [c.payerPhone || c.payer_phone || c.phone, ...(Array.isArray(c.contacts) ? c.contacts.map((ct: any) => ct?.phone) : [])]
+        .forEach(p => { const d = digits(p); if (d.length === 8) add(`p:${d}`, c.id); });
+    });
+    return keys;
+  }, [baseClientsMemo, contractClientIds]);
+
+  const messageIndex = useMemo(() => buildFamilyMessageIndex(leads || []), [leads]);
+
   const filteredClients = useMemo(() => {
-    const baseClientsList = masterClients && masterClients.length > 0 ? masterClients : (clients || []);
     let list = allClients.filter(client => {
       if ((client as any).isRemovedFromFunnel || client.stage === 'archived') return false;
 
@@ -916,73 +936,21 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
       const isSecondaryOrLoose = !isOfficialContractCard || client.code?.startsWith('CLI-');
 
       if (isSecondaryOrLoose) {
-        // Checagem se o contrato oficial deste evento já está presente na esteira
-        const contractCardAlreadyOnBoard = baseClientsList.some(c => {
-          if (c.id === client.id) return false;
-          const isTargetOfficial = contractClientIds
-            ? contractClientIds.has(c.id)
-            : (c.code?.startsWith('CTR-') || Boolean(c.contractTitle && !c.payerRelationship));
-          if (!isTargetOfficial && !c.code?.startsWith('CTR-')) return false;
-
-          // 1. Título do Contrato Coincidente (ex: "Vitória Rodrigues 15 anos")
-          if (
-            client.contractTitle &&
-            c.contractTitle &&
-            client.contractTitle.trim().toLowerCase() === c.contractTitle.trim().toLowerCase()
-          ) {
-            return true;
-          }
-
-          // 2. Checagem direta por ID de contrato vinculado
-          const assocContractId =
-            (client as any).contractId ||
-            (client as any).contract_id ||
-            (client as any).associated_contract_id ||
-            (client as any).migrated_to_contract_id ||
-            (client as any).migratedToContractId;
-
-          if (assocContractId) {
-            if (
-              c.id === assocContractId ||
-              (c as any).contractId === assocContractId ||
-              (c as any).contract_id === assocContractId ||
-              (c as any).migrated_to_contract_id === assocContractId ||
-              (c as any).migratedToContractId === assocContractId ||
-              (c as any).contractCode === assocContractId
-            ) {
-              return true;
-            }
-          }
-
-          // 3. Checagem por telefone vinculado na família/contatos do contrato
-          const rawPhone = client.payerPhone || (client as any).phone || (client as any).payer_phone || '';
-          const cPhoneDigits = rawPhone.replace(/\D/g, '').slice(-8);
-          if (cPhoneDigits.length >= 8) {
-            const pDigits = (c.payerPhone || (c as any).payer_phone || (c as any).phone || '').replace(/\D/g, '').slice(-8);
-            if (pDigits === cPhoneDigits) return true;
-            const contactsList = c.contacts || (c as any).contacts;
-            if (Array.isArray(contactsList) && contactsList.some((ct: any) => (ct?.phone || '').replace(/\D/g, '').slice(-8) === cPhoneDigits)) {
-              return true;
-            }
-          }
-
-          // 4. Telefone de qualquer subcontato do card secundário batendo com o contrato
-          if (Array.isArray(client.contacts)) {
-            const subDigits = client.contacts
-              .map((ct: any) => (ct?.phone || '').replace(/\D/g, '').slice(-8))
-              .filter((d: string) => d.length >= 8);
-            if (subDigits.length > 0) {
-              const cDigits = (c.payerPhone || (c as any).payer_phone || (c as any).phone || '').replace(/\D/g, '').slice(-8);
-              if (subDigits.includes(cDigits)) return true;
-              const cContactsList = c.contacts || (c as any).contacts;
-              if (Array.isArray(cContactsList) && cContactsList.some((ct: any) => subDigits.includes((ct?.phone || '').replace(/\D/g, '').slice(-8)))) {
-                return true;
-              }
-            }
-          }
-
-          return false;
-        });
+        // Checagem se o contrato oficial deste evento já está presente na esteira: por título, id de contrato
+        // vinculado ou telefone de qualquer pessoa da família
+        const onOtherCard = (key: string) => {
+          const owners = officialCardKeys.get(key);
+          return Boolean(owners && (owners.size > 1 || !owners.has(client.id)));
+        };
+        const anyClient = client as any;
+        const assocContractId = anyClient.contractId || anyClient.contract_id || anyClient.associated_contract_id || anyClient.migrated_to_contract_id || anyClient.migratedToContractId;
+        const familyPhones = [client.payerPhone || anyClient.phone || anyClient.payer_phone, ...(Array.isArray(client.contacts) ? client.contacts.map((ct: any) => ct?.phone) : [])]
+          .map(p => (p || '').replace(/\D/g, '').slice(-8))
+          .filter(d => d.length === 8);
+        const contractCardAlreadyOnBoard =
+          Boolean(client.contractTitle && onOtherCard(`t:${client.contractTitle.trim().toLowerCase()}`)) ||
+          Boolean(assocContractId && onOtherCard(`i:${assocContractId}`)) ||
+          familyPhones.some(d => onOtherCard(`p:${d}`));
 
         if (contractCardAlreadyOnBoard) return false;
       }
@@ -1065,8 +1033,8 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
     list = [...list].sort((a, b) => {
       // 1. Mensagem mais recente trocada com QUALQUER membro da família do contrato
       if (filterState.sortBy === 'message_recent') {
-        const timeA = getClientFamilyLatestMessageTime(a, leads || []);
-        const timeB = getClientFamilyLatestMessageTime(b, leads || []);
+        const timeA = getClientFamilyLatestMessageTime(a, messageIndex);
+        const timeB = getClientFamilyLatestMessageTime(b, messageIndex);
         return timeB - timeA;
       }
       if (filterState.sortBy === 'party_date') {
@@ -1091,7 +1059,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
     });
 
     return list;
-  }, [allClients, currentFunnel, defaultPostSaleId, activeVenueId, filterState, clientOwnershipFilter, search, currentUser, venues, leads]);
+  }, [allClients, currentFunnel, defaultPostSaleId, activeVenueId, filterState, clientOwnershipFilter, search, currentUser, venues, officialCardKeys, messageIndex]);
 
   // Os filtros do topo valem também na Caixa de Entrada (que lista o cliente ou o lead que o originou)
   const inboxRestrictIds = useMemo(() => {
@@ -2460,7 +2428,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                       pointerEvents: isSlim ? 'none' : 'auto',
                     }}
                   >
-                    {stageClients.map(client => {
+                    {stageClients.slice(0, colVisible[column.id] ?? KANBAN_COLUMN_INITIAL).map(client => {
                       const isSelectedInMulti = selectedClientIds.includes(client.id);
                       const clientTasks = (tasks || []).filter(t =>
                         Boolean(client.id && t.customProperties?.clientId === client.id) ||
@@ -2534,6 +2502,10 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                         />
                       );
                     })}
+
+                    {stageClients.length > (colVisible[column.id] ?? KANBAN_COLUMN_INITIAL) && (
+                      <KanbanColumnMore remaining={stageClients.length - (colVisible[column.id] ?? KANBAN_COLUMN_INITIAL)} onMore={() => showMoreInColumn(column.id)} />
+                    )}
 
                     {stageClients.length === 0 ? (
                       <div 

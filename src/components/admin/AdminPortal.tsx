@@ -1,4 +1,3 @@
-import { AdminMyGoalsView } from './AdminMyGoalsView';
 import { AgentReturnPrompt } from './aiAgents/AgentStatus';
 import { accessSectorsOf, canAccessFinance, isUserDirector } from '../../utils/accessPermissions';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -11,72 +10,25 @@ import { NotificationDiagnostics } from './notifications/NotificationDiagnostics
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { AdminSidebar, type AdminTabType } from './AdminSidebar';
 import { AdminHomeView } from './AdminHomeView';
-import { AdminDashboardView } from './AdminDashboardView';
 import { AppUpdateNotice } from './AppUpdateNotice';
-import { AdminFinanceView } from './finance/AdminFinanceView';
-import { FinanceCalendarView } from './finance/FinanceCalendarView';
-import { AdminVenuesView } from './AdminVenuesView';
-import { AdminDebutantesView } from './AdminDebutantesView';
-import { AdminCrmKanbanView } from './AdminCrmKanbanView';
-import { AdminAppointmentsView } from './AdminAppointmentsView';
-import { AdminVenueEventsView } from './AdminVenueEventsView';
-import { AdminEventTimesView } from './AdminEventTimesView';
-import { AdminSystemSettingsView } from './AdminSystemSettingsView';
-import { FioreAssistantView } from './fiore/FioreViews';
-import { AdminJourneysConfigView } from './AdminJourneysConfigView';
-import { AdminBenefitsCatalogView } from './AdminBenefitsCatalogView';
 import { AdminLoginView } from './AdminLoginView';
 import { AdminVenueModal } from './AdminVenueModal';
 import { AdminDebutanteModal } from './AdminDebutanteModal';
-import { AdminVenueGoalsView } from './AdminVenueGoalsView';
-import { AdminSurveysView } from './AdminSurveysView';
-import { AdminMasterDashboardView } from './AdminMasterDashboardView';
-import { AdminSourcesView } from './AdminSourcesView';
-import { AdminWhatsAppWorkspaceView } from './AdminWhatsAppWorkspaceView';
-import { TeamChatView } from './teamChat/TeamChatView';
 import { FloatingChatDock } from './teamChat/FloatingChatDock';
 import { PinnedTeamChats } from './teamChat/PinnedTeamChats';
 import { teamChatStore, TEAM_CHAT_OPEN_EVENT } from '../../services/teamChatStore';
-import { AdminTasksWorkspaceView } from './AdminTasksWorkspaceView';
-import { AgendaView } from './agenda/AgendaView';
 import { AdminLeadDetailModal } from './AdminLeadDetailModal';
-import { AdminQuickMessagesView } from './AdminQuickMessagesView';
-import { AdminMqlConfigView } from './AdminMqlConfigView';
 
-import { AdminUserSettingsView } from './AdminUserSettingsView';
-import { AdminDevFeatureFlagsView } from './AdminDevFeatureFlagsView';
-import { AdminDevUsersManagerView } from './AdminDevUsersManagerView';
-import { AdminDevAnnouncementsView } from './AdminDevAnnouncementsView';
-import { AdminDevSupportView } from './AdminDevSupportView';
 import { AdminAnnouncementModal } from './AdminAnnouncementModal';
 import { AdminSupportWidget } from './AdminSupportWidget';
 import { AdminLoadingSplash } from './AdminLoadingSplash';
 import { AdminErrorBoundary } from './AdminErrorBoundary';
 import { ComingSoonOverlay } from './ComingSoonOverlay';
-import { AdminPostSaleKanbanView } from './AdminPostSaleKanbanView';
-import { AdminVipJourneyUnifiedView } from './AdminVipJourneyUnifiedView';
-import { AdminLeadsListView } from './AdminLeadsListView';
-import { AdminClientsListView } from './AdminClientsListView';
-import { AdminContactsView } from './AdminContactsView';
-import { AdminContractsView } from './AdminContractsView';
 import { AdminGlobalSearch } from './AdminGlobalSearch';
-import { PlatformConsole, PlatformTestsBar } from './platform/PlatformConsole';
 import { ProjectsHeaderSearch } from '../opentask/components/shell/header-search';
 import { PinnedChatsBar } from './PinnedChatsBar';
 import { canUseCommunication, canUseOpenTask } from '../../utils/accessPermissions';
 
-// Tela sob demanda: se o arquivo for de uma versão anterior (deploy novo), recarrega a página uma vez
-const lazyWithReload = <T extends React.ComponentType<any>>(load: () => Promise<{ default: T }>) =>
-  React.lazy(() => load().catch((err) => {
-    const key = 'f5_chunk_reload_at';
-    const last = Number(sessionStorage.getItem(key) || 0);
-    if (Date.now() - last > 30000) {
-      sessionStorage.setItem(key, String(Date.now()));
-      window.location.reload();
-      return new Promise<{ default: T }>(() => { /* aguarda o recarregamento */ });
-    }
-    throw err;
-  }));
 const loadOpenTaskView = () => import('../opentask/OpenTaskView');
 const OpenTaskView = lazyWithReload(loadOpenTaskView);
 /** Carregamento de módulo dentro do portal: esqueleto leve no lugar da tela de abertura do sistema
@@ -94,6 +46,50 @@ const ModuleSkeleton: React.FC = () => (
 );
 const AdminAppsView = lazyWithReload(() => import('./apps/AdminAppsView'));
 const AdminTvView = lazyWithReload(() => import('./tv/AdminTvView'));
+const PlatformConsole = lazyNamed(() => import('./platform/PlatformConsole'), 'PlatformConsole');
+const PlatformTestsBar = lazyNamed(() => import('./platform/PlatformConsole'), 'PlatformTestsBar');
+// Telas mais usadas: baixadas com o navegador ocioso, para a primeira troca ser imediata
+const preloadMainViews = () => {
+  const run = () => { void import('./AdminCrmKanbanView'); void import('./AdminTasksWorkspaceView'); void import('./AdminDashboardView'); };
+  const idle = (window as any).requestIdleCallback as undefined | ((cb: () => void, o?: { timeout: number }) => void);
+  if (idle) idle(run, { timeout: 5000 }); else window.setTimeout(run, 2500);
+};
+const AdminDashboardView = lazyNamed(() => import('./AdminDashboardView'), 'AdminDashboardView');
+const AdminFinanceView = lazyNamed(() => import('./finance/AdminFinanceView'), 'AdminFinanceView');
+const FinanceCalendarView = lazyNamed(() => import('./finance/FinanceCalendarView'), 'FinanceCalendarView');
+const AdminVenuesView = lazyNamed(() => import('./AdminVenuesView'), 'AdminVenuesView');
+const AdminDebutantesView = lazyNamed(() => import('./AdminDebutantesView'), 'AdminDebutantesView');
+const AdminCrmKanbanView = lazyNamed(() => import('./AdminCrmKanbanView'), 'AdminCrmKanbanView');
+const AdminAppointmentsView = lazyNamed(() => import('./AdminAppointmentsView'), 'AdminAppointmentsView');
+const AdminVenueEventsView = lazyNamed(() => import('./AdminVenueEventsView'), 'AdminVenueEventsView');
+const AdminEventTimesView = lazyNamed(() => import('./AdminEventTimesView'), 'AdminEventTimesView');
+const AdminSystemSettingsView = lazyNamed(() => import('./AdminSystemSettingsView'), 'AdminSystemSettingsView');
+const FioreAssistantView = lazyNamed(() => import('./fiore/FioreViews'), 'FioreAssistantView');
+const AdminJourneysConfigView = lazyNamed(() => import('./AdminJourneysConfigView'), 'AdminJourneysConfigView');
+const AdminBenefitsCatalogView = lazyNamed(() => import('./AdminBenefitsCatalogView'), 'AdminBenefitsCatalogView');
+const AdminVenueGoalsView = lazyNamed(() => import('./AdminVenueGoalsView'), 'AdminVenueGoalsView');
+const AdminSurveysView = lazyNamed(() => import('./AdminSurveysView'), 'AdminSurveysView');
+const AdminMasterDashboardView = lazyNamed(() => import('./AdminMasterDashboardView'), 'AdminMasterDashboardView');
+const AdminSourcesView = lazyNamed(() => import('./AdminSourcesView'), 'AdminSourcesView');
+const AdminWhatsAppWorkspaceView = lazyNamed(() => import('./AdminWhatsAppWorkspaceView'), 'AdminWhatsAppWorkspaceView');
+const TeamChatView = lazyNamed(() => import('./teamChat/TeamChatView'), 'TeamChatView');
+const AdminTasksWorkspaceView = lazyNamed(() => import('./AdminTasksWorkspaceView'), 'AdminTasksWorkspaceView');
+const AgendaView = lazyNamed(() => import('./agenda/AgendaView'), 'AgendaView');
+const AdminQuickMessagesView = lazyNamed(() => import('./AdminQuickMessagesView'), 'AdminQuickMessagesView');
+const AdminMqlConfigView = lazyNamed(() => import('./AdminMqlConfigView'), 'AdminMqlConfigView');
+const AdminUserSettingsView = lazyNamed(() => import('./AdminUserSettingsView'), 'AdminUserSettingsView');
+const AdminDevFeatureFlagsView = lazyNamed(() => import('./AdminDevFeatureFlagsView'), 'AdminDevFeatureFlagsView');
+const AdminDevUsersManagerView = lazyNamed(() => import('./AdminDevUsersManagerView'), 'AdminDevUsersManagerView');
+const AdminDevAnnouncementsView = lazyNamed(() => import('./AdminDevAnnouncementsView'), 'AdminDevAnnouncementsView');
+const AdminDevSupportView = lazyNamed(() => import('./AdminDevSupportView'), 'AdminDevSupportView');
+const AdminPostSaleKanbanView = lazyNamed(() => import('./AdminPostSaleKanbanView'), 'AdminPostSaleKanbanView');
+const AdminVipJourneyUnifiedView = lazyNamed(() => import('./AdminVipJourneyUnifiedView'), 'AdminVipJourneyUnifiedView');
+const AdminLeadsListView = lazyNamed(() => import('./AdminLeadsListView'), 'AdminLeadsListView');
+const AdminClientsListView = lazyNamed(() => import('./AdminClientsListView'), 'AdminClientsListView');
+const AdminContactsView = lazyNamed(() => import('./AdminContactsView'), 'AdminContactsView');
+const AdminContractsView = lazyNamed(() => import('./AdminContractsView'), 'AdminContractsView');
+const AdminMyGoalsView = lazyNamed(() => import('./AdminMyGoalsView'), 'AdminMyGoalsView');
+import { lazyNamed, lazyWithReload } from '../../utils/lazyWithReload';
 import { Menu, X, Eye, Megaphone, Headset, ChevronDown, Check, Layers, Building2, Home, MessageCircle, CalendarDays, Users } from 'lucide-react';
 import { SafeAvatar } from './SafeAvatar';
 import { groupFunnelsByVenue } from '../../utils/funnelUtils';
@@ -122,6 +118,7 @@ const isSafeEntityId = (v: string | null | undefined): v is string =>
 export const AdminPortal: React.FC<AdminPortalProps> = ({
   onOpenDebutanteApp,
 }) => {
+  useEffect(() => { preloadMainViews(); }, []);
   const {
     currentUser,
     viewingAsCollaborator,
@@ -813,7 +810,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   if (isPlatformAdmin && platformMode === 'console') {
     return (
       <div className={theme === 'light' ? 'admin-theme-light' : 'admin-theme-dark'}>
-        <PlatformConsole onEnterTests={() => setPlatformMode('tests')} />
+        <React.Suspense fallback={<ModuleSkeleton />}><PlatformConsole onEnterTests={() => setPlatformMode('tests')} /></React.Suspense>
       </div>
     );
   }
@@ -1877,7 +1874,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               className="f5-fade-in"
               style={{ flex: 1, minHeight: 0, minWidth: 0, display: 'flex', flexDirection: 'column' }}
             >
-              {renderContent()}
+              <React.Suspense fallback={<ModuleSkeleton />}>{renderContent()}</React.Suspense>
               {/* Celular: espaco no fim para o ultimo item nao ficar atras da barra flutuante */}
               {!(activeTab === 'whatsapp' || activeTab === 'crm' || activeTab === 'opentask' || activeTab === 'team') && (
                 <div className="f5-mobile-scroll-end" aria-hidden="true" />
@@ -2002,7 +1999,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       `}</style>
     </div>
     <AdminLeadDetailModal isOpen={Boolean(popupLead)} lead={popupLead} onClose={() => setPopupLeadId(null)} />
-    {isPlatformAdmin && <PlatformTestsBar onBack={() => setPlatformMode('console')} />}
+    {isPlatformAdmin && <React.Suspense fallback={null}><PlatformTestsBar onBack={() => setPlatformMode('console')} /></React.Suspense>}
     <AgentReturnPrompt />
       <FloatingChatDock autoHide={['whatsapp', 'crm', 'post-sale-crm', 'opentask'].includes(String(activeTab))} />
     </>

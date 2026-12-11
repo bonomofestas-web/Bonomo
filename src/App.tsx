@@ -13,16 +13,9 @@ import { VipConquestModal } from './components/journey/VipConquestModal';
 import { CycleRenewalSuccessModal } from './components/journey/CycleRenewalSuccessModal';
 import { GuestCapacityModal } from './components/guests/GuestCapacityModal';
 import { ReferralFormModal } from './components/referrals/ReferralFormModal';
-import { GuestPublicLandingPage } from './components/guests/GuestPublicLandingPage';
-import { AdminPortal } from './components/admin/AdminPortal';
 import { GlobalMobileKeyboard } from './components/admin/GlobalMobileKeyboard';
-import { AdminCollabInviteView } from './components/admin/AdminCollabInviteView';
 import { WelcomeVideoIntroView } from './components/journey/WelcomeVideoIntroView';
 import { InactiveDebutanteView } from './components/common/InactiveDebutanteView';
-import { PublicTrackingRedirectView } from './components/public/PublicTrackingRedirectView';
-import { PublicFormLandingView } from './components/public/PublicFormLandingView';
-import { PublicSurveyView } from './components/public/PublicSurveyView';
-import { PublicChangelogView } from './components/public/PublicChangelogView';
 import { debutanteService } from './services/debutanteService';
 import { venueService } from './services/venueService';
 import type { Venue } from './types/admin';
@@ -326,6 +319,16 @@ const parseRouteFromLocation = (): {
 };
 
 import { generateBlackGoldPwaIcon } from './utils/avatarUtils';
+import { lazyNamed } from './utils/lazyWithReload';
+
+// Cada tipo de página baixa só o próprio código
+const AdminPortal = lazyNamed(() => import('./components/admin/AdminPortal'), 'AdminPortal');
+const AdminCollabInviteView = lazyNamed(() => import('./components/admin/AdminCollabInviteView'), 'AdminCollabInviteView');
+const PublicTrackingRedirectView = lazyNamed(() => import('./components/public/PublicTrackingRedirectView'), 'PublicTrackingRedirectView');
+const PublicFormLandingView = lazyNamed(() => import('./components/public/PublicFormLandingView'), 'PublicFormLandingView');
+const PublicSurveyView = lazyNamed(() => import('./components/public/PublicSurveyView'), 'PublicSurveyView');
+const PublicChangelogView = lazyNamed(() => import('./components/public/PublicChangelogView'), 'PublicChangelogView');
+const GuestPublicLandingPage = lazyNamed(() => import('./components/guests/GuestPublicLandingPage'), 'GuestPublicLandingPage');
 
 
 const RootAppRouter: React.FC = () => {
@@ -637,7 +640,9 @@ export default function App() {
   return (
     <AdminStateProvider>
       <AppToaster />
-      <RootAppRouter />
+      <React.Suspense fallback={null}>
+        <RootAppRouter />
+      </React.Suspense>
       <GlobalMobileKeyboard />
     </AdminStateProvider>
   );
