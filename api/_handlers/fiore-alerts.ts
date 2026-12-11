@@ -450,7 +450,7 @@ export async function catchUpWeekTastings(deps: AlertDeps): Promise<number> {
     if (finished) continue;
     const { data: contact } = await db().from('fiore_contacts').select('id, phone, name, collaborator_id, master_id, active').eq('id', alert.contact_id).maybeSingle();
     if (!contact || contact.active === false || contact.master_id !== alert.master_id) continue;
-    const scope = await deps.venueScopeOf(contact.master_id, contact.collaborator_id).catch(() => []);
+    const scope: string[] | null = await deps.venueScopeOf(contact.master_id, contact.collaborator_id).catch((): string[] => []);
     if (scope && scope.length === 0) continue;
 
     // Só unidades do Master do aviso (e do alcance da pessoa)
