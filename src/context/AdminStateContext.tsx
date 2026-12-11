@@ -91,6 +91,7 @@ import { mediaStorageService } from '../services/mediaStorageService';
 import { uazapiSseService, isLidIdentifier } from '../services/uazapiSseService';
 import { ensureMessagingEnabled, refreshMessagingPause, setMessagingPausedFromFlag } from '../utils/messagingPause';
 import { chatCache } from '../utils/chatCache';
+import { leadRowCache } from '../utils/leadRowCache';
 import { getLeadConversationTime } from '../utils/leadSorting';
 import { createMonogramAvatar } from '../utils/avatarUtils';
 import { generateLeadCode, generateClientCode, buildHandoverActivity } from '../utils/leadUtils';
@@ -245,6 +246,7 @@ export const purgeAllTenantStorage = () => {
     sessionStorage.clear();
   } catch { }
   void chatCache.clearAll(); // cache local de conversas (IndexedDB) tambem sai no logout/troca de Master
+  void leadRowCache.clearAll();
 };
 
 export const createDefaultMqlQuestionsForVenue = (venueId: string): MqlQuestion[] => [
@@ -2080,12 +2082,12 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     // Setup Realtime WebSocket Listener with Debounce
     // Um timer por tipo de evento: um evento de outra tabela não cancela a sincronização pendente de leads.
     const debounceTimers = new Map<string, any>();
-    const triggerDebouncedSync = (fn: () => Promise<void>, key: string = 'default') => {
+    const triggerDebouncedSync = (fn: () => Promise<void>, key: string = 'default', waitMs = 150) => {
       clearTimeout(debounceTimers.get(key));
       debounceTimers.set(key, setTimeout(() => {
         debounceTimers.delete(key);
         if (isMounted) fn();
-      }, 150));
+      }, waitMs));
     };
 
     const realtimeChannel = supabase
@@ -2170,13 +2172,15 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           }
         }, 'leads');
       })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'debutantes' }, async () => {
-        const updated = await debutanteService.getAll();
-        if (isMounted) {
-          const filtered = updated.filter(d => !deletedDebutanteIdsRef.current.has(d.id) && !deletedDebutanteIdsRef.current.has(d.slug));
-          setDebutantes(filtered);
-          safeLocalStorageSet(STORAGE_KEY_DEBUTANTES, JSON.stringify(filtered));
-        }
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'debutantes' }, () => {
+        triggerDebouncedSync(async () => {
+          const updated = await debutanteService.getAll();
+          if (isMounted) {
+            const filtered = updated.filter(d => !deletedDebutanteIdsRef.current.has(d.id) && !deletedDebutanteIdsRef.current.has(d.slug));
+            setDebutantes(filtered);
+            safeLocalStorageSet(STORAGE_KEY_DEBUTANTES, JSON.stringify(filtered));
+          }
+        }, 'debutantes-full', 1500);
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'referrals' }, async () => {
         // Debutante cadastrou indicação -> atualiza debutantes e leads em tempo real
@@ -2196,7 +2200,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             safeLocalStorageSet(STORAGE_KEY_DEBUTANTES, JSON.stringify(filteredDebs));
             persistLeadsSoon(mergedLeads);
           }
-        }, 'referrals');
+        }, 'referrals', 1500);
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'guests' }, async () => {
         // Convidado confirmou -> atualiza lista de convidados em tempo real
@@ -2207,7 +2211,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             setDebutantes(filteredDebs);
             safeLocalStorageSet(STORAGE_KEY_DEBUTANTES, JSON.stringify(filteredDebs));
           }
-        });
+        }, 'guests', 1500);
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'appointments' }, async (payload: any) => {
         if (!isMounted) return;
@@ -2228,7 +2232,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             setDebutantes(filteredDebs);
             safeLocalStorageSet(STORAGE_KEY_DEBUTANTES, JSON.stringify(filteredDebs));
           }
-        });
+        }, 'appointments', 1000);
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'venue_agenda_configs' }, async () => {
         // Horários, bloqueios e novas datas criadas na agenda da unidade
@@ -2451,27 +2455,29 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         // Cliente de outro Master: ignora (antes recarregava TODOS os clientes a cada mudança de qualquer conta)
         const rowMaster = payload?.new?.master_id || payload?.old?.master_id;
         if (rowMaster && scopedMasterIdRef.current && rowMaster !== scopedMasterIdRef.current && !currentUserRef.current?.isDev) return;
-        const activeMaster = currentUserRef.current?.masterId || currentUserRef.current?.id;
-        const fetched = await clientService.getAll(activeMaster || undefined);
-        // Preserva etapas ainda em gravacao (evita o card voltar para a entrada / animacao vai-e-volta)
-        const pending = pendingClientStageRef.current;
-        const chatPending = clientChatPersistTimersRef.current;
-        const localById = chatPending.size > 0 ? new Map(clientsRef.current.map(c => [c.id, c])) : null;
-        const updated = (pending.size === 0 && chatPending.size === 0)
-          ? fetched
-          : fetched.map(c => {
-            let next = c;
-            if (pending.has(c.id)) next = { ...next, stage: pending.get(c.id) as ClientStage };
-            // Conversa ainda nao gravada: mantem as atividades locais (evita a mensagem enviada sumir)
-            if (chatPending.has(c.id) && localById?.get(c.id)) {
-              next = { ...next, activities: (localById.get(c.id) as Client).activities };
-            }
-            return next;
-          });
-        if (isMounted) {
-          setClients(updated);
-          safeLocalStorageSet(STORAGE_KEY_CLIENTS, JSON.stringify(updated));
-        }
+        triggerDebouncedSync(async () => {
+          const activeMaster = currentUserRef.current?.masterId || currentUserRef.current?.id;
+          const fetched = await clientService.getAll(activeMaster || undefined);
+          // Preserva etapas ainda em gravacao (evita o card voltar para a entrada / animacao vai-e-volta)
+          const pending = pendingClientStageRef.current;
+          const chatPending = clientChatPersistTimersRef.current;
+          const localById = chatPending.size > 0 ? new Map(clientsRef.current.map(c => [c.id, c])) : null;
+          const updated = (pending.size === 0 && chatPending.size === 0)
+            ? fetched
+            : fetched.map(c => {
+              let next = c;
+              if (pending.has(c.id)) next = { ...next, stage: pending.get(c.id) as ClientStage };
+              // Conversa ainda nao gravada: mantem as atividades locais (evita a mensagem enviada sumir)
+              if (chatPending.has(c.id) && localById?.get(c.id)) {
+                next = { ...next, activities: (localById.get(c.id) as Client).activities };
+              }
+              return next;
+            });
+          if (isMounted) {
+            setClients(updated);
+            safeLocalStorageSet(STORAGE_KEY_CLIENTS, JSON.stringify(updated));
+          }
+        }, 'clients-full', 1500);
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'contracts' }, (payload: any) => {
         if (!isMounted) return;
@@ -2484,29 +2490,31 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       .on('postgres_changes', { event: '*', schema: 'public', table: 'contract_funnel_placements' }, () => {
         window.dispatchEvent(new CustomEvent('f5:contracts-changed'));
       })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'collaborators' }, async () => {
-        const updated = await collaboratorService.getAll();
-        if (isMounted) {
-          const filtered = updated.filter(c => !deletedCollabIdsRef.current.has(c.id));
-          setCollaborators(filtered);
-          safeLocalStorageSet(STORAGE_KEY_COLLABORATORS, JSON.stringify(filtered));
-          setCurrentUser(prev => {
-            if (!prev) return null;
-            const me = updated.find(c => c.id === prev.id || c.email.toLowerCase() === prev.email.toLowerCase());
-            if (me) {
-              if (me.active === false) {
-                setTimeout(() => {
-                  logout();
-                  toast.warning('Sua conta de acesso foi suspensa ou desativada pelo administrador.');
-                }, 50);
-                return null;
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'collaborators' }, () => {
+        triggerDebouncedSync(async () => {
+          const updated = await collaboratorService.getAll();
+          if (isMounted) {
+            const filtered = updated.filter(c => !deletedCollabIdsRef.current.has(c.id));
+            setCollaborators(filtered);
+            safeLocalStorageSet(STORAGE_KEY_COLLABORATORS, JSON.stringify(filtered));
+            setCurrentUser(prev => {
+              if (!prev) return null;
+              const me = updated.find(c => c.id === prev.id || c.email.toLowerCase() === prev.email.toLowerCase());
+              if (me) {
+                if (me.active === false) {
+                  setTimeout(() => {
+                    logout();
+                    toast.warning('Sua conta de acesso foi suspensa ou desativada pelo administrador.');
+                  }, 50);
+                  return null;
+                }
+                safeLocalStorageSet(STORAGE_KEY_USER, JSON.stringify(me));
+                return me;
               }
-              safeLocalStorageSet(STORAGE_KEY_USER, JSON.stringify(me));
-              return me;
-            }
-            return prev;
-          });
-        }
+              return prev;
+            });
+          }
+        }, 'collaborators-full', 1500);
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'benefit_catalog_items' }, async () => {
         const updated = await catalogService.getAllBenefits();
@@ -2538,9 +2546,11 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           }
         }
       })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'sources' }, async () => {
-        const updated = await sourceService.getAll();
-        if (isMounted && updated.length > 0) setSources(updated);
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'sources' }, () => {
+        triggerDebouncedSync(async () => {
+          const updated = await sourceService.getAll();
+          if (isMounted && updated.length > 0) setSources(updated);
+        }, 'sources-full', 1500);
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'system_feature_flags' }, async () => {
         const { flags, descriptions } = await featureFlagService.getAll();

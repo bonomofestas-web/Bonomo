@@ -4,6 +4,7 @@ import { generateBase36Code, contactService } from './contactService';
 import { isLidIdentifier, sanitizeBrazilianPhone } from '../utils/phoneFormatter';
 import { fetchAllRows } from '../utils/fetchAllRows';
 import { chatCache } from '../utils/chatCache';
+import { leadRowCache } from '../utils/leadRowCache';
 import type { Lead, LeadActivity, LeadParticipant, WaMessageType } from '../types/admin';
 import { WA_LABEL, documentLabel, isAudioLabel } from '../utils/whatsappMediaLabels';
 
@@ -461,20 +462,58 @@ export function formatLeadFromDb(row: any, leadActivities: LeadActivity[] = [], 
 const RECEIPT_TITLE = 'Mensagem Visualizada';
 const RECEIPT_TITLE_FILTER = '"Mensagem Visualizada"';
 
+const fetchAllLeadRows = (masterId?: string) => fetchAllRows((from, to) => {
+  let q = supabase.from('leads').select('*').order('created_at', { ascending: false }).order('id', { ascending: true });
+  if (masterId) q = q.eq('master_id', masterId);
+  return q.range(from, to);
+}, 1000, 4); // 4 páginas por vez
+
+/**
+ * Linhas de `leads` do Master. Com cópia local: baixa só os alterados desde a última visita (`updated_at`) e a lista
+ * de ids, que remove o que foi apagado ou saiu do acesso. Qualquer erro volta para a carga completa.
+ */
+async function loadLeadRows(masterId?: string): Promise<{ data: any[]; error: { message: string } | null }> {
+  const userId = masterId ? (await supabase.auth.getSession()).data.session?.user.id : undefined;
+  const scope = masterId && userId ? `${masterId}:${userId}` : '';
+  const snap = scope ? await leadRowCache.load(scope) : null;
+
+  if (snap) {
+    const newest = snap.rows.reduce((max, r) => Math.max(max, Date.parse(r.updated_at) || 0), 0);
+    const since = new Date(newest - 5 * 60 * 1000).toISOString(); // folga para gravações longas
+    const [changed, ids] = await Promise.all([
+      fetchAllRows<any>((from, to) => supabase.from('leads').select('*').eq('master_id', masterId!).gt('updated_at', since).order('id').range(from, to)),
+      fetchAllRows<any>((from, to) => supabase.from('leads').select('id').eq('master_id', masterId!).order('id').range(from, to), 1000, 4),
+    ]);
+    if (!changed.error && !ids.error && ids.data.length) {
+      const byId = new Map<string, any>(snap.rows.map(r => [r.id, r]));
+      changed.data.forEach(r => byId.set(r.id, r));
+      const missing = ids.data.map(r => r.id).filter(id => !byId.has(id));
+      let missingFailed = false;
+      for (let i = 0; i < missing.length && !missingFailed; i += 200) {
+        const { data, error } = await supabase.from('leads').select('*').eq('master_id', masterId!).in('id', missing.slice(i, i + 200));
+        if (error) missingFailed = true;
+        else (data || []).forEach(r => byId.set(r.id, r));
+      }
+      if (!missingFailed) {
+        const rows = ids.data.map(r => byId.get(r.id)).filter(Boolean)
+          .sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : a.id < b.id ? -1 : 1));
+        void leadRowCache.save(scope, rows, snap.fullAt);
+        return { data: rows, error: null };
+      }
+    }
+  }
+
+  const full = await fetchAllLeadRows(masterId);
+  if (scope && !full.error && full.data.length) void leadRowCache.save(scope, full.data, Date.now());
+  return full;
+}
+
 export const leadService = {
   async getAll(options?: { messageDays?: number; includeActivities?: boolean; masterId?: string }): Promise<Lead[]> {
     if (!isSupabaseConfigured) return [];
     try {
-      // Traz TODOS os leads do banco (o Supabase corta em 1.000 linhas por consulta: pagina até acabar)
-      const { data: leadsData, error: leadsError } = await fetchAllRows((from, to) => {
-        let q = supabase
-          .from('leads')
-          .select('*')
-          .order('created_at', { ascending: false })
-          .order('id', { ascending: true });
-        if (options?.masterId) q = q.eq('master_id', options.masterId);
-        return q.range(from, to);
-      }, 1000, 4); // 4 páginas por vez: ~12 mil leads em ~3 s em vez de ~10 s
+      // Todos os leads do Master: do cache local mais o que mudou no banco; sem cache, baixa tudo
+      const { data: leadsData, error: leadsError } = await loadLeadRows(options?.masterId);
 
       if (leadsError) {
         console.error('Erro ao buscar leads:', leadsError);
