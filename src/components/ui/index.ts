@@ -19,3 +19,4 @@ export { SegmentedTabs, MobileListRow, MobilePageHeader, MobileIconButton } from
 export { FunnelSummaryBar } from './FunnelSummaryBar';
 export { MultiSelect } from './MultiSelect';
 export type { MultiSelectOption } from './MultiSelect';
+export { ClampRows } from './ClampRows';

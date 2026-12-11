@@ -64,6 +64,14 @@ Padrão obrigatório para foto de perfil (usuário, colaborador, agente): posici
 2. Se for criar, mantenha a API parecida com o elemento nativo equivalente (migração mais simples) e o visual do app (`--adm-*`, `adm-input`).
 3. Registre aqui.
 
+### `ClampRows`
+
+Etiquetas em no máximo 2 linhas, com seta para abrir o restante no próprio card.
+
+```tsx
+<ClampRows>{chips}</ClampRows>
+```
+
 ### `MultiSelect`
 Lista de múltipla escolha que não fecha ao marcar (ex.: etapas na caixa de entrada do funil). Lista vazia = todos.
 ```tsx

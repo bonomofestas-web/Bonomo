@@ -164,6 +164,8 @@ interface AdminWhatsAppWorkspaceViewProps {
   leadOwnershipFilter?: 'all' | 'open' | 'mine';
   /** Filtros do Kanban (periodo, responsavel, unidade, agente) valendo na caixa de entrada do funil: so estes leads aparecem */
   restrictToLeadIds?: Set<string> | null;
+  /** Leads que o funil esconde de quem está vendo (visualização aberta ou assumidos pela gerência). */
+  hiddenLeadIds?: Set<string> | null;
   sortBy?: string;
   onClose?: () => void;
   isEmbeddedInFunnel?: boolean;
@@ -1125,6 +1127,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   searchQuery = '',
   leadOwnershipFilter,
   restrictToLeadIds,
+  hiddenLeadIds,
   sortBy,
   onClose,
   isEmbeddedInFunnel = false,
@@ -2603,6 +2606,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
     const result = sourceLeads.filter(lead => {
       if (isEmbeddedInFunnel && restrictToLeadIds && !restrictToLeadIds.has(lead.id)) return false;
+      if (isEmbeddedInFunnel && hiddenLeadIds?.has(lead.id)) return false;
       // ── BLINDAGEM MULTI-TENANT (Defesa em Profundidade Absoluta) ──
       // Garante que o lead pertença obrigatoriamente às casas do usuário logado
       if (effectiveUser && !(effectiveUser as any).isDev) {
@@ -2940,7 +2944,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       }
       return new Date(b.createdAt || '').getTime() - new Date(a.createdAt || '').getTime();
     });
-  }, [canSeeAllConversations, canAccessCommercial, canAccessPostSale, sourceLeads, activeFunnel, selectedFunnelId, postSaleFunnels, funnels, activeVenueId, isPostSaleFunnel, quickFilter, sortBy, localSortBy, filterVenueId, filterStage, filterStageMulti, filterCollaboratorId, filterTemperature, searchTerm, searchQuery, restrictToLeadIds, currentUser, effectiveUser, viewingAsCollaborator, selectedLeadId, initialLeadId, isEmbeddedInFunnel, collabIds, supplierPhoneKeys, collaboratorPhoneKeys, classifyLeadStage, messageHits]);
+  }, [canSeeAllConversations, canAccessCommercial, canAccessPostSale, sourceLeads, activeFunnel, selectedFunnelId, postSaleFunnels, funnels, activeVenueId, isPostSaleFunnel, quickFilter, sortBy, localSortBy, filterVenueId, filterStage, filterStageMulti, filterCollaboratorId, filterTemperature, searchTerm, searchQuery, restrictToLeadIds, hiddenLeadIds, currentUser, effectiveUser, viewingAsCollaborator, selectedLeadId, initialLeadId, isEmbeddedInFunnel, collabIds, supplierPhoneKeys, collaboratorPhoneKeys, classifyLeadStage, messageHits]);
 
   // ── Janela da caixa de entrada (como o WhatsApp Web): 80 conversas e +30 a cada rolagem ──────────────
   // As 40 ultimas mensagens de cada conversa visivel (e das proximas 10) sao pre-carregadas em lote para abrir sem "carregando".
@@ -7683,8 +7687,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                   </button>
                 )}
 
-                {/* Ordenar: integrado dentro da barra */}
-                <div ref={sortDropdownRef} style={{ position: 'relative', flexShrink: 0 }}>
+                {/* Ordenar: no funil quem manda é a barra do topo (a mesma do Kanban) */}
+                <div ref={sortDropdownRef} style={{ position: 'relative', flexShrink: 0, display: isEmbeddedInFunnel && !isMobile ? 'none' : undefined }}>
                   <button
                     type="button"
                     onClick={() => setIsSortDropdownOpen(v => !v)}

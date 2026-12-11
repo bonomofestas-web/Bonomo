@@ -39,6 +39,12 @@ export const COMMITMENT_FILTER_OPTIONS = [
   { id: 'none', label: 'Sem agendamento' },
 ];
 
+/** Pessoas anexadas a uma visualização da equipe (vazio = toda a equipe do funil). */
+export function viewPeopleOf(view: FunnelView | null): string[] {
+  const p = view?.filters?.people;
+  return Array.isArray(p) ? p.map(String) : [];
+}
+
 export function viewFiltersOf(view: FunnelView | null): ViewFilters {
   const f = (view?.filters || {}) as Record<string, unknown>;
   const out: ViewFilters = {};

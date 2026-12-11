@@ -29,6 +29,22 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-11-v3-47-0',
+    version: 'v3.47.0',
+    date: '11 de Dezembro de 2026',
+    title: 'Funil mais prático',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'Mesmos comandos no Kanban e na caixa de entrada, visualizações por pessoa e cards mais limpos.',
+    features: [
+      { name: 'Barra única no funil', description: 'A caixa de entrada usa os mesmos filtros, ordenação e visualizações do Kanban.', status: 'improved', kind: 'improved', area: 'CRM' },
+      { name: 'Visualizações por pessoa', description: 'Escolha quem vê cada visualização e defina o padrão dessas pessoas.', status: 'new', kind: 'new', area: 'CRM' },
+      { name: 'Etiquetas no card', description: 'No máximo duas linhas, com seta para ver todas.', status: 'improved', kind: 'improved', area: 'CRM' },
+      { name: 'Quadro do SDR', description: 'Leads assumidos pela gerência saem do quadro de quem não participa deles.', status: 'improved', kind: 'improved', area: 'CRM' },
+      { name: 'Filtros', description: 'O painel fecha ao clicar fora e o botão de ordenação segue o padrão dos demais.', status: 'improved', kind: 'fix', area: 'CRM' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-11-v3-46-0',
     version: 'v3.46.0',
     date: '11 de Dezembro de 2026',

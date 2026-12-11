@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { funnelViewService, type FunnelView } from '../../../services/funnelViewService';
+import { viewPeopleOf } from './viewFilters';
 
 const activeKey = (userId: string, funnelId: string) => `f5_funnel_view_${userId}_${funnelId}`;
 export const ALL_STAGES_VIEW = '__all__';
@@ -17,14 +18,17 @@ export const useFunnelViews = (funnelId: string | undefined | null, userId: stri
     if (!funnelId || !userId) { setActiveIdState(ALL_STAGES_VIEW); return; }
     let alive = true;
     const saved = (() => { try { return localStorage.getItem(activeKey(userId, funnelId)); } catch { return null; } })();
-    void funnelViewService.list(funnelId).then(list => {
+    void funnelViewService.list(funnelId).then(all => {
       if (!alive) return;
+      // Visualização com pessoas anexadas só aparece para elas, para quem criou e para quem gerencia
+      const list = all.filter(v => v.ownerId === userId || canShare || !viewPeopleOf(v).length || viewPeopleOf(v).includes(userId));
       setViews(list);
+      const assigned = list.find(v => v.filters?.peopleDefault === true && viewPeopleOf(v).includes(userId))?.id;
       const fallback = list.find(v => v.isDefault)?.id || ALL_STAGES_VIEW;
-      setActiveIdState(saved && (saved === ALL_STAGES_VIEW || list.some(v => v.id === saved)) ? saved : fallback);
+      setActiveIdState(assigned || (saved && (saved === ALL_STAGES_VIEW || list.some(v => v.id === saved)) ? saved : fallback));
     });
     return () => { alive = false; };
-  }, [funnelId, userId]);
+  }, [funnelId, userId, canShare]);
 
   const setActive = useCallback((id: string) => {
     setActiveIdState(id);

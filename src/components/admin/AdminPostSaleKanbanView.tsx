@@ -1,10 +1,12 @@
 import { useFunnelViews, applyFunnelView } from './funnelViews/useFunnelViews';
+import { useCloseOnOutside } from '../../hooks/useCloseOnOutside';
+import { useIsMobile } from '../../hooks/useIsMobile';
 import { FunnelViewTabs } from './funnelViews/FunnelViewTabs';
 import { ModeSwitch, SegmentedControl, controlStyle } from './funnelViews/FunnelToolbar';
 import { DropdownMenu, FunnelSummaryBar } from '../ui';
 import { isUserDirector, isUserManager, collaboratorsOfVenues, funnelVenueIds, canManageCommercial } from '../../utils/accessPermissions';
 import { Select } from '../ui';
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useCallback, useState, useMemo, useEffect, useRef } from 'react';
 import { 
   Plus, Search, List, LayoutGrid,
   Settings, CheckCircle2,
@@ -109,6 +111,7 @@ interface AdminFilterDropdownProps {
   options: { id: string; label: string }[];
   onChange: (val: string) => void;
   maxWidth?: string;
+  triggerStyle?: (open: boolean) => React.CSSProperties;
 }
 
 const AdminFilterDropdown: React.FC<AdminFilterDropdownProps> = ({
@@ -116,6 +119,7 @@ const AdminFilterDropdown: React.FC<AdminFilterDropdownProps> = ({
   options,
   onChange,
   maxWidth = '150px',
+  triggerStyle,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -155,6 +159,7 @@ const AdminFilterDropdown: React.FC<AdminFilterDropdownProps> = ({
           overflow: 'hidden',
           textOverflow: 'ellipsis',
           transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
+          ...triggerStyle?.(isOpen),
         }}
       >
         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -408,6 +413,9 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
 
   // Filtros Avançados Inline na Barra
   const [isFilterBarExpanded, setIsFilterBarExpanded] = useState(false);
+  const filterBarRef = useRef<HTMLDivElement>(null);
+  useCloseOnOutside(filterBarRef, isFilterBarExpanded, useCallback(() => setIsFilterBarExpanded(false), []));
+  const isMobile = useIsMobile();
   // Diretoria e gerência comercial abrem em "Todos"; os demais em "Meus"
   const defaultOwnership = canManageCommercial(viewingAsCollaborator || currentUser) ? 'all' : 'mine';
   const [clientOwnershipFilter, setClientOwnershipFilter] = useState<'all' | 'open' | 'mine'>(defaultOwnership);
@@ -1084,6 +1092,12 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
 
     return list;
   }, [allClients, currentFunnel, defaultPostSaleId, activeVenueId, filterState, clientOwnershipFilter, search, currentUser, venues, leads]);
+
+  // Os filtros do topo valem também na Caixa de Entrada (que lista o cliente ou o lead que o originou)
+  const inboxRestrictIds = useMemo(() => {
+    const active = filterState.period !== 'all' || filterState.venueId !== 'all' || filterState.collaboratorId !== 'all';
+    return active ? new Set(filteredClients.flatMap(c => (c.commercialLeadId ? [c.id, c.commercialLeadId] : [c.id]))) : null;
+  }, [filterState.period, filterState.venueId, filterState.collaboratorId, filteredClients]);
 
   // Handlers para Drag-to-Scroll horizontal do Kanban (arraste livre com a mãozinha)
   const handleBoardMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -1976,7 +1990,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
             }}
           />
 
-          {viewMode !== 'inbox' && (
+          {(viewMode !== 'inbox' || !isMobile) && (
             <>
           {/* Chip de Filtro de Busca Ativa (Alinhado com a Busca Global do Header) */}
           {search.trim() && (
@@ -2021,7 +2035,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
           />
 
           {/* Botão de Filtros com Popover Flutuante (Anti-quebra de linha) */}
-          <div style={{ position: 'relative' }}>
+          <div ref={filterBarRef} style={{ position: 'relative' }}>
             <button
               type="button"
               onClick={() => setIsFilterBarExpanded(!isFilterBarExpanded)}
@@ -2124,6 +2138,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
               options={sortOptions}
               onChange={(val) => setFilterState(prev => ({ ...prev, sortBy: val as any }))}
               maxWidth="195px"
+              triggerStyle={controlStyle}
             />
           </div>
             </>
@@ -2173,8 +2188,8 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
           revenue={filteredClients.filter(isContractCard).reduce((sum, c) => sum + Number(c.baseContractValue || c.dealValue || 0), 0)}
         />
       )}
-      {currentFunnel && viewMode === 'kanban' && (
-        <FunnelViewTabs state={funnelViews} stages={(baseStageColumns as any[]).map(c => ({ id: String(c.id), title: c.title, color: c.color || c.headerColor }))} />
+      {currentFunnel && (viewMode !== 'inbox' || !isMobile) && (
+        <FunnelViewTabs state={funnelViews} stages={(baseStageColumns as any[]).map(c => ({ id: String(c.id), title: c.title, color: c.color || c.headerColor }))} collaborators={collaboratorsOfVenues(collaborators.filter(c => c.active), funnelVenueIds(currentFunnel as any)).map(c => ({ id: c.id, name: c.name }))} />
       )}
       <div style={{ flex: 1, overflow: 'hidden', padding: viewMode === 'inbox' ? 0 : '8px 16px 8px', minHeight: 0, display: 'flex', flexDirection: 'column' }}>
         {viewMode === 'inbox' ? (
@@ -2185,6 +2200,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
             isEmbeddedInFunnel={true}
             searchQuery={search}
             leadOwnershipFilter={clientOwnershipFilter}
+            restrictToLeadIds={inboxRestrictIds}
             sortBy={filterState.sortBy}
             onClose={() => setViewMode('kanban')}
             onOpenDebutanteApp={onOpenDebutanteApp}

@@ -1,34 +1,52 @@
 // Abas de visualização do Kanban + editor (criar, editar, excluir, duplicar). Mesmo componente no comercial e no pós-venda.
 import React, { useState } from 'react';
-import { ArrowDown, ArrowUp, Check, Copy, Eye, Loader2, Pencil, Plus, Star, Trash2, Users, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, ChevronDown, Copy, Eye, Loader2, Pencil, Plus, Star, Trash2, Users, X } from 'lucide-react';
 import { toast } from 'sonner';
-import { Select, DateRangeField } from '../../ui';
+import { Select, DateRangeField, Checkbox } from '../../ui';
+import { MultiSelect } from '../../ui/MultiSelect';
 import { ALL_STAGES_VIEW, type FunnelViewsState } from './useFunnelViews';
-import { COMMITMENT_FILTER_OPTIONS, VIEW_PERIOD_OPTIONS, VIEW_SORT_OPTIONS, cleanViewFilters, viewFiltersOf, type ViewFilters } from './viewFilters';
+import { COMMITMENT_FILTER_OPTIONS, VIEW_PERIOD_OPTIONS, VIEW_SORT_OPTIONS, cleanViewFilters, viewFiltersOf, viewPeopleOf, type ViewFilters } from './viewFilters';
 
 export interface ViewStageOption { id: string; title: string; color?: string }
 
-interface Draft { id?: string; name: string; stageIds: string[]; visibility: 'private' | 'shared'; isDefault: boolean; filters: ViewFilters }
+type Audience = 'private' | 'team' | 'people';
+interface Draft { id?: string; name: string; stageIds: string[]; audience: Audience; people: string[]; isDefault: boolean; filters: ViewFilters }
+
+const AUDIENCES: [Audience, string][] = [['private', 'Só para mim'], ['people', 'Pessoas escolhidas'], ['team', 'Toda a equipe']];
+const sectionTitle: React.CSSProperties = { fontSize: '0.68rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--adm-text-muted)' };
 
 export const FunnelViewTabs: React.FC<{ state: FunnelViewsState; stages: ViewStageOption[]; right?: React.ReactNode; collaborators?: { id: string; name: string }[]; withFilters?: boolean }> = ({ state, stages, right, collaborators = [], withFilters = false }) => {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
+  const [stagesOpen, setStagesOpen] = useState(false);
   const { views, activeId, setActive, canShare, userId } = state;
 
-  const openNew = () => setDraft({ name: '', stageIds: stages.map(s => s.id), visibility: 'private', isDefault: false, filters: {} });
+  const openNew = () => { setStagesOpen(true); setDraft({ name: '', stageIds: stages.map(s => s.id), audience: 'private', people: [], isDefault: false, filters: {} }); };
   const openEdit = (id: string, duplicate = false) => {
     const v = views.find(x => x.id === id);
     if (!v) return;
     const ids = v.stageIds.filter(s => stages.some(st => st.id === s));
-    setDraft({ id: duplicate ? undefined : v.id, name: duplicate ? `${v.name} (cópia)` : v.name, stageIds: ids.length ? ids : stages.map(s => s.id), visibility: duplicate ? 'private' : v.visibility, isDefault: duplicate ? false : v.isDefault , filters: viewFiltersOf(v)});
+    const people = duplicate ? [] : viewPeopleOf(v);
+    const audience: Audience = duplicate || v.visibility === 'private' ? 'private' : people.length ? 'people' : 'team';
+    setStagesOpen(false);
+    setDraft({ id: duplicate ? undefined : v.id, name: duplicate ? `${v.name} (cópia)` : v.name, stageIds: ids.length ? ids : stages.map(s => s.id), audience, people, isDefault: duplicate ? false : audience === 'people' ? v.filters?.peopleDefault === true : v.isDefault, filters: viewFiltersOf(v) });
   };
 
   const save = async () => {
     if (!draft) return;
     if (!draft.name.trim()) { toast.error('Dê um nome à visualização.'); return; }
     if (!draft.stageIds.length) { toast.error('Escolha pelo menos uma etapa.'); return; }
+    if (canShare && draft.audience === 'people' && !draft.people.length) { toast.error('Escolha pelo menos uma pessoa.'); return; }
     setSaving(true);
-    try { await state.save({ ...draft, filters: cleanViewFilters(draft.filters) }); toast.success('Visualização salva.'); setDraft(null); }
+    const forPeople = draft.audience === 'people';
+    try {
+      await state.save({
+        id: draft.id, name: draft.name, stageIds: draft.stageIds,
+        visibility: draft.audience === 'private' ? 'private' : 'shared',
+        // com pessoas escolhidas, o "abrir por padrão" vale só para elas
+        isDefault: draft.audience === 'team' && draft.isDefault,
+        filters: { ...cleanViewFilters(draft.filters), ...(forPeople ? { people: draft.people, peopleDefault: draft.isDefault } : {}) },
+      }); toast.success('Visualização salva.'); setDraft(null); }
     catch (e) { toast.error(e instanceof Error ? e.message : 'Não foi possível salvar.'); }
     finally { setSaving(false); }
   };
@@ -58,7 +76,7 @@ export const FunnelViewTabs: React.FC<{ state: FunnelViewsState; stages: ViewSta
         <>
           {v.isDefault && <Star size={10} />}
           {v.visibility === 'shared'
-            ? <span title="Visível para a equipe do funil" style={{ display: 'inline-flex' }}><Users size={10} /></span>
+            ? <span title={viewPeopleOf(v).length ? `Visível para ${viewPeopleOf(v).length} pessoa(s)` : 'Visível para a equipe do funil'} style={{ display: 'inline-flex' }}><Users size={10} /></span>
             : <span style={{ fontSize: '0.6rem', fontWeight: 700, opacity: 0.7 }}>só eu</span>}
         </>
       )))}
@@ -75,7 +93,7 @@ export const FunnelViewTabs: React.FC<{ state: FunnelViewsState; stages: ViewSta
 
       {draft && (
         <div onClick={() => setDraft(null)} style={{ position: 'fixed', inset: 0, zIndex: 10000, background: 'rgba(15,23,42,0.45)', display: 'grid', placeItems: 'center' }}>
-          <div onClick={e => e.stopPropagation()} style={{ width: 440, maxWidth: '94vw', maxHeight: '88vh', overflowY: 'auto', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 18, padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div onClick={e => e.stopPropagation()} style={{ width: 480, maxWidth: '94vw', maxHeight: '88vh', overflowY: 'auto', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 18, padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <span style={{ flex: 1, fontSize: '1rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{draft.id ? 'Editar visualização' : 'Nova visualização'}</span>
               <button type="button" aria-label="Fechar" onClick={() => setDraft(null)} style={btn}><X size={14} /></button>
@@ -84,8 +102,12 @@ export const FunnelViewTabs: React.FC<{ state: FunnelViewsState; stages: ViewSta
               style={{ padding: '10px 12px', borderRadius: 12, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input)', color: 'var(--adm-text-title)', fontSize: '0.88rem', fontFamily: 'inherit', outline: 'none' }} />
 
             <div>
-              <div style={{ fontSize: '0.68rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--adm-text-muted)', marginBottom: 6 }}>Etapas visíveis e ordem</div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <button type="button" onClick={() => setStagesOpen(o => !o)} aria-expanded={stagesOpen} style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', padding: '10px 12px', borderRadius: 12, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input)', cursor: 'pointer' }}>
+                <span style={sectionTitle}>Etapas visíveis e ordem</span>
+                <span style={{ marginLeft: 'auto', fontSize: '0.76rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>{draft.stageIds.length} de {stages.length}</span>
+                <ChevronDown size={14} color="var(--adm-text-muted)" style={{ transform: stagesOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s ease' }} />
+              </button>
+              <div style={{ display: stagesOpen ? 'flex' : 'none', flexDirection: 'column', gap: 6, marginTop: 6 }}>
                 {list.map(st => {
                   const on = draft.stageIds.includes(st.id);
                   const idx = draft.stageIds.indexOf(st.id);
@@ -144,20 +166,24 @@ export const FunnelViewTabs: React.FC<{ state: FunnelViewsState; stages: ViewSta
             </div>}
 
             {canShare ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <div style={{ fontSize: '0.68rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--adm-text-muted)' }}>Quem vê</div>
-                <div style={{ display: 'flex', gap: 6 }}>
-                  {(['private', 'shared'] as const).map(v => (
-                    <button key={v} type="button" onClick={() => setDraft({ ...draft, visibility: v, isDefault: v === 'private' ? false : draft.isDefault })} style={{ flex: 1, padding: '8px 10px', borderRadius: 10, cursor: 'pointer', fontSize: '0.78rem', fontWeight: 700, border: `1px solid ${draft.visibility === v ? 'var(--adm-accent)' : 'var(--adm-border)'}`, background: draft.visibility === v ? 'var(--adm-accent-bg)' : 'transparent', color: draft.visibility === v ? 'var(--adm-accent)' : 'var(--adm-text-body)' }}>
-                      {v === 'private' ? 'Só para mim' : 'Para toda a equipe do funil'}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={sectionTitle}>Quem vê</div>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {AUDIENCES.map(([v, text]) => (
+                    <button key={v} type="button" onClick={() => setDraft({ ...draft, audience: v, isDefault: v === 'private' ? false : v === 'people' ? true : draft.isDefault })} style={{ flex: 1, minWidth: 120, padding: '8px 10px', borderRadius: 10, cursor: 'pointer', fontSize: '0.78rem', fontWeight: 700, border: `1px solid ${draft.audience === v ? 'var(--adm-accent)' : 'var(--adm-border)'}`, background: draft.audience === v ? 'var(--adm-accent-bg)' : 'transparent', color: draft.audience === v ? 'var(--adm-accent)' : 'var(--adm-text-body)' }}>
+                      {text}
                     </button>
                   ))}
                 </div>
-                {draft.visibility === 'shared' && (
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.78rem', color: 'var(--adm-text-body)', cursor: 'pointer' }}>
-                    <input type="checkbox" checked={draft.isDefault} onChange={e => setDraft({ ...draft, isDefault: e.target.checked })} style={{ accentColor: 'var(--adm-accent)' }} />
-                    Abrir esta visualização por padrão para quem entra no funil
-                  </label>
+                {draft.audience === 'people' && (
+                  <MultiSelect label="Pessoas" allLabel="Escolha quem vê" options={collaborators.map(c => ({ id: c.id, label: c.name }))} value={draft.people} onChange={people => setDraft({ ...draft, people })} />
+                )}
+                {draft.audience !== 'private' && (
+                  <Checkbox
+                    checked={draft.isDefault}
+                    onChange={e => setDraft({ ...draft, isDefault: e.target.checked })}
+                    label={<span style={{ fontSize: '0.78rem', color: 'var(--adm-text-body)' }}>{draft.audience === 'people' ? 'Abrir como padrão para essas pessoas' : 'Abrir esta visualização por padrão para quem entra no funil'}</span>}
+                  />
                 )}
               </div>
             ) : (

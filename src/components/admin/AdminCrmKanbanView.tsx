@@ -1,10 +1,13 @@
 import { canActOnAnyLead } from '../../utils/accessPermissions';
 import { isRealReferralLead } from '../../utils/leadUtils';
+import { useCloseOnOutside } from '../../hooks/useCloseOnOutside';
+import { ClampRows } from '../ui/ClampRows';
 import { useFunnelViews, applyFunnelView } from './funnelViews/useFunnelViews';
 import { viewFiltersOf, periodMatches, commitmentMatches, COMMITMENT_FILTER_OPTIONS } from './funnelViews/viewFilters';
 import { DateRangeField, FunnelSummaryBar } from '../ui';
 import { AgentCardBanner, AgentBulkActions, AgentFunnelFilter, agentVisualOf, isAgentLead, BOT_COLOR, type AgentFilterValue } from './aiAgents/AgentStatus';
 import { useAgentSnapshot } from './aiAgents/agentStore';
+import { useIsMobile } from '../../hooks/useIsMobile';
 import { FunnelViewTabs } from './funnelViews/FunnelViewTabs';
 import { LeadsTable } from './funnelViews/LeadsTable';
 import { ModeSwitch, SegmentedControl, BulkActionBar, controlStyle } from './funnelViews/FunnelToolbar';
@@ -16,7 +19,7 @@ import { animateList } from '../../utils/animateList';
 import { canCollaboratorSeeStage, isCollaboratorAssignedToLead } from '../../utils/funnelResponsibility';
 import { headerPrimaryButtonStyle } from './HeaderActions';
 import { toast } from 'sonner';
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useCallback, useState, useEffect, useMemo, useRef } from 'react';
 import { Upload,
   List, LayoutGrid, Search, Building2,
   Calendar, DollarSign,
@@ -98,6 +101,8 @@ interface AdminFilterDropdownProps {
   options: { id: string; label: string }[];
   onChange: (val: string) => void;
   maxWidth?: string;
+  /** Aparencia do gatilho quando ele fica na barra do topo, ao lado dos outros botoes. */
+  triggerStyle?: (open: boolean) => React.CSSProperties;
 }
 
 const AdminFilterDropdown: React.FC<AdminFilterDropdownProps> = ({
@@ -105,6 +110,7 @@ const AdminFilterDropdown: React.FC<AdminFilterDropdownProps> = ({
   options,
   onChange,
   maxWidth = '150px',
+  triggerStyle,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -144,6 +150,7 @@ const AdminFilterDropdown: React.FC<AdminFilterDropdownProps> = ({
           overflow: 'hidden',
           textOverflow: 'ellipsis',
           transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
+          ...triggerStyle?.(isOpen),
         }}
       >
         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -773,6 +780,9 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
   const defaultOwnership = canManageCommercial(viewingAsCollaborator || currentUser) ? 'all' : 'mine';
   const [leadOwnershipFilter, setLeadOwnershipFilter] = useState<'all' | 'open' | 'mine'>(defaultOwnership);
   const [isFilterBarExpanded, setIsFilterBarExpanded] = useState(false);
+  const filterBarRef = useRef<HTMLDivElement>(null);
+  useCloseOnOutside(filterBarRef, isFilterBarExpanded, useCallback(() => setIsFilterBarExpanded(false), []));
+  const isMobile = useIsMobile();
 
   const sortOptions = [
     { id: 'message_recent', label: 'Mensagem Mais Recente' },
@@ -1338,6 +1348,27 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
   const funnelViews = useFunnelViews(currentFunnel?.id, currentUser?.id, currentUser?.masterId || currentUser?.id,
     Boolean(currentUser && (isUserDirector(currentUser as any) || isUserManager(currentUser as any))));
   const columns = useMemo(() => applyFunnelView(baseColumns, funnelViews.active), [baseColumns, funnelViews.active]);
+  // Etapa escondida pela visualização vale também para a Lista, o resumo e a Caixa de Entrada
+  const outOfView = useCallback((l: Lead) => {
+    if (!funnelViews.active) return false;
+    const col = getLeadMatchedColumnId(l, baseColumns);
+    return Boolean(col) && !columns.some(c => c.id === col);
+  }, [funnelViews.active, baseColumns, columns]);
+
+  // SDR: lead que a gerência assumiu inteiro sai do quadro; continua aparecendo quando o SDR também participa dele
+  const managementOnlyIds = useMemo(() => {
+    const viewer = (effectiveUser || currentUser) as any;
+    const ids = new Set<string>();
+    const sector = isPostSaleFunnel ? 'pos_venda' : 'comercial';
+    if (!viewer || canManageCommercial(viewer) || canActOnAnyLead(viewer, sector)) return ids;
+    const management = new Set((collaborators || []).filter(c => canManageCommercial(c as any)).map(c => c.id));
+    if (viewer.masterId) management.add(viewer.masterId);
+    leads.forEach(l => {
+      const responsible = l.sdrId || l.closerId;
+      if (responsible && management.has(responsible) && !isCollaboratorAssignedToLead(l, viewer)) ids.add(l.id);
+    });
+    return ids;
+  }, [leads, collaborators, effectiveUser, currentUser, isPostSaleFunnel]);
   // Filtros fixos da visualização aberta mandam sobre os filtros manuais (so os campos que ela define)
   const viewF = useMemo(() => viewFiltersOf(funnelViews.active), [funnelViews.active]);
   const eff = useMemo(() => ({
@@ -1360,6 +1391,8 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
         (Array.isArray(l.tags) && l.tags.some(t => { const low = t.toLowerCase(); return low === 'fornecedor' || low === 'colaborador'; }))
       );
       if (isExtraContact) return false;
+
+      if (managementOnlyIds.has(l.id) || outOfView(l)) return false;
 
       // Filtro do agente de IA
       if (agentFilter === 'bot' && !isAgentLead(agentStates.get(l.id))) return false;
@@ -1467,7 +1500,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     });
 
     return sortLeadsByCriteria(matching, eff.sortBy || 'waiting_time', collabIdSet);
-  }, [leads, currentFunnel, activeVenueId, eff, search, leadOwnershipFilter, currentUser, effectiveUser, isManagerOrMaster, bypassesRestrictions, columns, collabIdSet, showRemovedLeads, agentFilter, agentStates]);
+  }, [leads, currentFunnel, activeVenueId, eff, search, leadOwnershipFilter, currentUser, effectiveUser, isManagerOrMaster, bypassesRestrictions, columns, collabIdSet, showRemovedLeads, agentFilter, agentStates, managementOnlyIds, outOfView]);
 
   // Resumo do topo: sempre sobre os leads que estão na tela (filtros, busca e responsável)
   const funnelTotals = useMemo(() => {
@@ -1491,6 +1524,12 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
       || Boolean(eff.debutanteId && eff.debutanteId !== 'all') || agentFilter !== 'all';
     return active ? new Set((filteredLeads || []).map(l => l.id)) : null;
   }, [eff, agentFilter, filteredLeads]);
+
+  const inboxHiddenIds = useMemo(() => {
+    const ids = new Set(managementOnlyIds);
+    if (currentFunnel) leads.forEach(l => { if (l.funnelId === currentFunnel.id && outOfView(l)) ids.add(l.id); });
+    return ids.size ? ids : null;
+  }, [leads, currentFunnel, managementOnlyIds, outOfView]);
 
   // Mensagens pendentes/não lidas estritamente escopadas para os leads visíveis no funil/filtros ativos
   const totalUnreadMessages = useMemo(() => {
@@ -2780,8 +2819,8 @@ return (
           }}
         />
 
-        {/* Em Conversas valem os filtros da própria Caixa de Entrada */}
-        {viewMode !== 'workspace' && (
+        {/* Os mesmos comandos do Kanban valem na Caixa de Entrada (no celular a barra fica só com o seletor) */}
+        {(viewMode !== 'workspace' || !isMobile) && (
           <>
         {/* Chip de Filtro de Busca Ativa (Alinhado com a Busca Global do Header) */}
         {search.trim() && (
@@ -2826,7 +2865,7 @@ return (
         />
 
         {/* Botão de Filtros com Popover Flutuante (Anti-quebra de linha) */}
-        <div style={{ position: 'relative' }}>
+        <div ref={filterBarRef} style={{ position: 'relative' }}>
           <button
             type="button"
             onClick={() => setIsFilterBarExpanded(!isFilterBarExpanded)}
@@ -2937,7 +2976,7 @@ return (
                   <AdminFilterDropdown value={extraFilters.visit} options={COMMITMENT_FILTER_OPTIONS} onChange={(val) => setExtraFilters(prev => ({ ...prev, visit: val }))} />
                 </div>
 
-                {funnelViews.active && Object.keys(funnelViews.active.filters || {}).length > 0 && (
+                {funnelViews.active && Object.keys(viewF).length > 0 && (
                   <div style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)' }}>A visualização "{funnelViews.active.name}" tem filtros fixos que valem sobre estes.</div>
                 )}
 
@@ -2953,6 +2992,7 @@ return (
             options={sortOptions}
             onChange={(val) => setFilterState(prev => ({ ...prev, sortBy: val as any }))}
             maxWidth="215px"
+            triggerStyle={controlStyle}
           />
         </div>
         <AgentFunnelFilter funnelId={currentFunnel?.id} value={agentFilter} onChange={setAgentFilter} />
@@ -3020,7 +3060,7 @@ return (
       <FunnelSummaryBar count={filteredLeads.length} noun={['lead', 'leads']} closings={funnelTotals.closings} revenue={funnelTotals.revenue} />
     )}
 
-    {currentFunnel && viewMode === 'kanban' && (
+    {currentFunnel && (viewMode !== 'workspace' || !isMobile) && (
       <FunnelViewTabs state={funnelViews} stages={baseColumns.map(c => ({ id: c.id, title: c.title, color: c.headerColor }))} right={funnelSummary} withFilters collaborators={collaboratorsOfVenues(collaborators.filter(c => c.active), funnelVenueIds(currentFunnel)).map(c => ({ id: c.id, name: c.name }))} />
     )}
 
@@ -3033,6 +3073,7 @@ return (
         searchQuery={search}
         leadOwnershipFilter={leadOwnershipFilter}
         restrictToLeadIds={inboxRestrictIds}
+        hiddenLeadIds={inboxHiddenIds}
         sortBy={eff.sortBy}
         onClose={() => {
           setViewMode('kanban');
@@ -3952,13 +3993,7 @@ return (
                               });
 
                               return (
-                                <div style={{
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  gap: '4px',
-                                  flexWrap: 'wrap',
-                                  minWidth: 0,
-                                }}>
+                                <ClampRows>
                                   {chips.map(chip => (
                                     chip.onClick ? (
                                       <button
@@ -4254,7 +4289,7 @@ return (
                                       </div>
                                     )}
                                   </div>
-                                </div>
+                                </ClampRows>
                               );
                             })()}
 
