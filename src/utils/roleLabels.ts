@@ -14,7 +14,8 @@ export function relationshipLabel(role?: string | null, fallback = 'Responsável
     case 'dependent': case 'dependente': return 'Dependente';
     case 'payer': case 'contractor': case 'contratante': case 'pagante': return 'Contratante';
     case 'tio': return 'Tio(a)';
-    case 'noivo': return 'Noivo(a)';
+    case 'noivo': return 'Noivo';
+    case 'noiva': return 'Noiva';
     case 'debutante': return 'Debutante';
     case 'aniversariante': return 'Aniversariante';
     case 'other': case 'outro': return 'Contato';

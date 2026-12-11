@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeftRight, ChevronDown, Link2, Loader2, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { ArrowLeftRight, ChevronDown, Link2, Loader2, Search, X } from 'lucide-react';
 import type { Lead } from '../../types/admin';
 import { useAdminState } from '../../context/AdminStateContext';
 
@@ -8,6 +9,8 @@ interface AdminLinkLeadsModalProps {
   onClose: () => void;
   /** Os dois leads selecionados no funil */
   leads: [Lead, Lead] | null;
+  /** Aberto de dentro de uma ficha: ela é a principal e, sem `leads`, o outro lead é escolhido numa busca. */
+  baseLead?: Lead | null;
   onLinked?: () => void;
 }
 
@@ -54,13 +57,17 @@ const fmt = (v: unknown, kind: Kind = 'text') => {
 };
 const tagsOf = (l: Lead) => (Array.isArray(l.tags) ? l.tags : []).map(t => String(t));
 
+const overlay: React.CSSProperties = { position: 'fixed', inset: 0, background: 'rgba(8,12,24,0.6)', backdropFilter: 'blur(3px)', zIndex: 100400, display: 'grid', placeItems: 'center', padding: 16 };
 const card: React.CSSProperties = { background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 14 };
 const seg = (on: boolean): React.CSSProperties => ({ padding: '6px 12px', borderRadius: 9, border: 'none', cursor: 'pointer', fontFamily: 'inherit', fontSize: '0.78rem', fontWeight: 700,
   background: on ? 'var(--adm-accent)' : 'transparent', color: on ? '#fff' : 'var(--adm-text-muted)' });
 
 /** Vincular dois leads do mesmo funil: o principal continua no funil; o dependente vira um contato dele. Campos divergentes: automatico ou manual. */
-export const AdminLinkLeadsModal: React.FC<AdminLinkLeadsModalProps> = ({ isOpen, onClose, leads, onLinked }) => {
-  const { linkLeads } = useAdminState();
+export const AdminLinkLeadsModal: React.FC<AdminLinkLeadsModalProps> = ({ isOpen, onClose, leads: pair, baseLead, onLinked }) => {
+  const { linkLeads, leads: allLeads } = useAdminState();
+  const [picked, setPicked] = useState<[Lead, Lead] | null>(null);
+  const [term, setTerm] = useState('');
+  const leads = pair || picked;
   const [parentId, setParentId] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -69,17 +76,23 @@ export const AdminLinkLeadsModal: React.FC<AdminLinkLeadsModalProps> = ({ isOpen
   const [overrides, setOverrides] = useState<Record<string, Side>>({});
   const [notesChoice, setNotesChoice] = useState<'parent' | 'child' | 'both'>('both');
   const [open, setOpen] = useState<string | null>(null);
-  const [samePerson, setSamePerson] = useState(false);
+  // sem resposta nao vincula: o usuario precisa dizer se é a mesma pessoa
+  const [samePerson, setSamePerson] = useState<boolean | null>(null);
 
+  useEffect(() => {
+    if (!isOpen) { setPicked(null); setTerm(''); }
+  }, [isOpen]);
+
+  // so os ids: uma atualizacao em tempo real nao pode apagar o que ja foi escolhido na janela
+  const pairKey = leads ? leads.map(l => l.id).join('|') : '';
   useEffect(() => {
     if (!isOpen || !leads) return;
     setError(''); setBusy(false); setMode('auto'); setPrevail('parent'); setOverrides({}); setNotesChoice('both'); setOpen(null);
+    setSamePerson(null);
     const [a, b] = leads;
-    // mesmo primeiro nome: sugere que e a mesma pessoa com outro numero (a pessoa confirma antes de vincular)
-    const first = (n?: string) => String(n || '').normalize('NFD').replace(/[^a-zA-Z ]/g, '').trim().split(/\s+/)[0]?.toLowerCase() || '';
-    setSamePerson(Boolean(first(a.name)) && first(a.name) === first(b.name));
-    setParentId(new Date(a.createdAt || 0).getTime() <= new Date(b.createdAt || 0).getTime() ? a.id : b.id);
-  }, [isOpen, leads]);
+    setParentId(baseLead ? a.id : new Date(a.createdAt || 0).getTime() <= new Date(b.createdAt || 0).getTime() ? a.id : b.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, pairKey]);
 
   const parent = leads ? (leads.find(l => l.id === parentId) || leads[0]) : null;
   const child = leads && parent ? (leads.find(l => l.id !== parent.id) || leads[1]) : null;
@@ -98,6 +111,49 @@ export const AdminLinkLeadsModal: React.FC<AdminLinkLeadsModalProps> = ({ isOpen
     }));
     return out;
   }, [parent, child, mode, prevail, overrides]);
+
+  if (isOpen && !leads && baseLead) {
+    const norm = (v?: string) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const q = norm(term.trim());
+    const digits = term.replace(/\D/g, '');
+    const found = q.length < 2 ? [] : allLeads.filter(l => l.id !== baseLead.id && l.funnelId === baseLead.funnelId && !l.linkedParentId && !l.isArchived && (
+      norm(l.name).includes(q) || norm(l.code).includes(q) || (digits.length >= 4 && String(l.phone || '').replace(/\D/g, '').includes(digits))
+    )).slice(0, 20);
+    return createPortal(
+      <div style={overlay} onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
+        <div role="dialog" aria-modal="true" style={{ ...card, borderRadius: 18, width: 'min(520px, 100%)', maxHeight: 'calc(100vh - 32px)', display: 'flex', flexDirection: 'column', padding: 18, gap: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <Link2 size={17} color="var(--adm-accent)" />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 800, color: 'var(--adm-text-title)' }}>Juntar com outro lead</div>
+              <div style={{ fontSize: '0.76rem', color: 'var(--adm-text-muted)' }}>Leads do mesmo funil de {baseLead.name}.</div>
+            </div>
+            <button type="button" aria-label="Fechar" onClick={onClose} style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--adm-text-muted)' }}><X size={18} /></button>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input)', borderRadius: 11, padding: '0 12px', height: 40 }}>
+            <Search size={15} color="var(--adm-text-muted)" />
+            <input autoFocus value={term} onChange={e => setTerm(e.target.value)} placeholder="Nome, WhatsApp ou código"
+              style={{ flex: 1, minWidth: 0, border: 'none', outline: 'none', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.84rem' }} />
+          </div>
+          <div style={{ overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6, minHeight: 60 }}>
+            {found.map(l => (
+              <button key={l.id} type="button" onClick={() => setPicked([baseLead, l])}
+                style={{ ...card, borderRadius: 10, padding: '8px 12px', textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit' }}>
+                <div style={{ fontWeight: 700, fontSize: '0.84rem', color: 'var(--adm-text-title)' }}>{l.name}</div>
+                <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>{l.phone || 'Sem WhatsApp'}{l.code ? ` · ${l.code}` : ''}</div>
+              </button>
+            ))}
+            {found.length === 0 && (
+              <div style={{ fontSize: '0.78rem', color: 'var(--adm-text-muted)', textAlign: 'center', padding: 12 }}>
+                {q.length < 2 ? 'Digite para buscar.' : 'Nenhum lead deste funil encontrado.'}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>,
+      document.body,
+    );
+  }
 
   if (!isOpen || !leads || !parent || !child) return null;
   const sameFunnel = Boolean(parent.funnelId && parent.funnelId === child.funnelId);
@@ -122,7 +178,7 @@ export const AdminLinkLeadsModal: React.FC<AdminLinkLeadsModalProps> = ({ isOpen
     <div style={{ flex: 1, minWidth: 0, padding: '10px 12px', borderRadius: 12, border: `1px solid ${main ? 'var(--adm-accent)' : 'var(--adm-border)'}`, background: main ? 'color-mix(in srgb, var(--adm-accent) 9%, var(--adm-bg-card))' : 'transparent' }}>
       <div style={{ fontSize: '0.64rem', fontWeight: 800, letterSpacing: '0.05em', textTransform: 'uppercase', color: main ? 'var(--adm-accent)' : 'var(--adm-text-muted)' }}>{role}</div>
       <div style={{ fontWeight: 800, color: 'var(--adm-text-title)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: '0.9rem' }}>{l.name}</div>
-      <div style={{ fontSize: '0.76rem', color: 'var(--adm-text-muted)' }}>{l.phone || 'Sem telefone'}</div>
+      <div style={{ fontSize: '0.76rem', color: 'var(--adm-text-muted)' }}>{l.phone || 'Sem WhatsApp'}</div>
     </div>
   );
 
@@ -172,8 +228,8 @@ export const AdminLinkLeadsModal: React.FC<AdminLinkLeadsModalProps> = ({ isOpen
     <button key={v} type="button" onClick={() => setNotesChoice(v)} style={{ ...seg(notesChoice === v), border: '1px solid var(--adm-border)' }}>{label}</button>
   );
 
-  return (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(8,12,24,0.6)', backdropFilter: 'blur(3px)', zIndex: 1000, display: 'grid', placeItems: 'center', padding: 16 }} onMouseDown={e => { if (e.target === e.currentTarget && !busy) onClose(); }}>
+  return createPortal(
+    <div style={overlay} onMouseDown={e => { if (e.target === e.currentTarget && !busy) onClose(); }}>
       <div role="dialog" aria-modal="true" style={{ ...card, borderRadius: 18, width: 'min(640px, 100%)', maxHeight: 'calc(100vh - 32px)', display: 'flex', flexDirection: 'column', boxShadow: '0 24px 70px rgba(0,0,0,0.35)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 20px', borderBottom: '1px solid var(--adm-border)' }}>
           <div style={{ width: 34, height: 34, borderRadius: 11, display: 'grid', placeItems: 'center', background: 'color-mix(in srgb, var(--adm-accent) 14%, transparent)', color: 'var(--adm-accent)' }}><Link2 size={17} /></div>
@@ -186,19 +242,28 @@ export const AdminLinkLeadsModal: React.FC<AdminLinkLeadsModalProps> = ({ isOpen
 
         <div style={{ padding: '14px 20px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            {person(parent, 'Principal (fica no funil, mantem o telefone)', true)}
+            {person(parent, 'Principal (fica no funil, mantem o WhatsApp 1)', true)}
             <button type="button" title="Trocar principal e dependente" onClick={() => { setParentId(child.id); setOverrides({}); }}
               style={{ ...card, width: 34, height: 34, display: 'grid', placeItems: 'center', cursor: 'pointer', flexShrink: 0, color: 'var(--adm-text-muted)' }}><ArrowLeftRight size={15} /></button>
             {person(child, 'Dependente', false)}
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: '0.78rem', color: 'var(--adm-text-muted)' }}>
-            Quem é o segundo número?
-            <div style={{ display: 'inline-flex', padding: 3, borderRadius: 11, border: '1px solid var(--adm-border)' }}>
-              <button type="button" style={seg(samePerson)} onClick={() => setSamePerson(true)}>A mesma pessoa</button>
-              <button type="button" style={seg(!samePerson)} onClick={() => setSamePerson(false)}>Outra pessoa</button>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div style={{ fontSize: '0.86rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>É a mesma pessoa?</div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 8 }}>
+              {([
+                [true, 'Sim, a mesma pessoa em outro número', 'Fica uma ficha só, com WhatsApp 1 e WhatsApp 2 e a conversa junta.'],
+                [false, 'Não, são pessoas diferentes', 'Participam da mesma negociação (ex.: mãe, pai, aniversariante). Vira um contato da ficha, com conversa própria.'],
+              ] as const).map(([value, title, hint]) => (
+                <button key={title} type="button" aria-pressed={samePerson === value} onClick={() => setSamePerson(value)}
+                  style={{ textAlign: 'left', padding: '10px 12px', borderRadius: 12, cursor: 'pointer', fontFamily: 'inherit',
+                    border: `1.5px solid ${samePerson === value ? 'var(--adm-accent)' : 'var(--adm-border)'}`,
+                    background: samePerson === value ? 'color-mix(in srgb, var(--adm-accent) 10%, transparent)' : 'transparent' }}>
+                  <div style={{ fontSize: '0.82rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{title}</div>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)', marginTop: 2 }}>{hint}</div>
+                </button>
+              ))}
             </div>
-            <span style={{ flexBasis: '100%' }}>{samePerson ? 'Fica uma ficha só, com número 1 e número 2 e a conversa junta. Não cria dependente.' : 'Vira um contato da ficha, com conversa própria.'}</span>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
@@ -235,12 +300,13 @@ export const AdminLinkLeadsModal: React.FC<AdminLinkLeadsModalProps> = ({ isOpen
 
         <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', padding: '12px 20px', borderTop: '1px solid var(--adm-border)' }}>
           <button type="button" onClick={onClose} disabled={busy} style={{ padding: '9px 16px', borderRadius: 11, border: '1px solid var(--adm-border)', background: 'transparent', color: 'var(--adm-text-title)', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>Cancelar</button>
-          <button type="button" onClick={() => void confirm()} disabled={busy || !sameFunnel}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 7, padding: '9px 16px', borderRadius: 11, border: 'none', background: 'var(--adm-accent)', color: '#fff', fontWeight: 700, cursor: 'pointer', opacity: busy || !sameFunnel ? 0.55 : 1, fontFamily: 'inherit' }}>
+          <button type="button" onClick={() => void confirm()} disabled={busy || !sameFunnel || samePerson === null}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 7, padding: '9px 16px', borderRadius: 11, border: 'none', background: 'var(--adm-accent)', color: '#fff', fontWeight: 700, cursor: 'pointer', opacity: busy || !sameFunnel || samePerson === null ? 0.55 : 1, fontFamily: 'inherit' }}>
             {busy ? <Loader2 size={15} className="spin" /> : <Link2 size={15} />} Vincular
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };

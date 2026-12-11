@@ -42,6 +42,7 @@ import { AdminDuplicateLeadModal } from './AdminDuplicateLeadModal';
 import { isUserDirector, canChangeLeadVenue, collaboratorsOfVenues, canManageCommercial } from '../../utils/accessPermissions';
 import { lastSystemSentSourceId } from '../../utils/senderResolver';
 import { ContactExtraPhones } from './ContactExtraPhones';
+import { AdminLinkLeadsModal } from './AdminLinkLeadsModal';
 import { collectPhoneHolders, findPhoneConflict, duplicatePhoneMessage } from '../../utils/phoneDuplicates';
 import { getMissingLeadFieldKeys } from '../../utils/leadValidation';
 import { useAdminState } from '../../context/AdminStateContext';
@@ -98,6 +99,9 @@ const STAGE_CONFIGS: Record<CrmStage, { label: string; color: string; bg: string
   lost: { label: 'Perdido', color: '#EF4444', bg: 'rgba(239,68,68,0.12)', border: '#EF4444' },
 };
 
+/** Quem é homenageado na festa; os demais são contatos. */
+const HONOREE_ROLES = ['debutante', 'aniversariante', 'noivo', 'noiva'];
+
 const CONTACT_ROLE_LABELS: Record<string, string> = {
   indefinido: 'Indefinido',
   aniversariante: 'Aniversariante',
@@ -109,7 +113,8 @@ const CONTACT_ROLE_LABELS: Record<string, string> = {
   responsavel: 'Responsável Legal',
   dependent: 'Dependente Familiar',
   decision_maker: 'Responsável / Decisor',
-  noivo: 'Noivo(a)',
+  noivo: 'Noivo',
+  noiva: 'Noiva',
   tio: 'Tio(a)',
   outro: 'Outro',
   other: 'Outro',
@@ -154,6 +159,8 @@ interface SubContactCardProps {
   cardLabelStyle: React.CSSProperties;
   cardValueStyle: React.CSSProperties;
   seamlessInputStyle: React.CSSProperties;
+  /** Números extras da pessoa, dentro do próprio cartão */
+  extraPhones?: React.ReactNode;
 }
 
 const SubContactCard: React.FC<SubContactCardProps> = ({
@@ -172,6 +179,7 @@ const SubContactCard: React.FC<SubContactCardProps> = ({
   cardLabelStyle,
   cardValueStyle,
   seamlessInputStyle,
+  extraPhones,
 }) => {
   const isAniversariante = contact.role === 'debutante' || (contact.role as any) === 'aniversariante';
   const isDebutante = contact.role === 'debutante';
@@ -448,7 +456,8 @@ const SubContactCard: React.FC<SubContactCardProps> = ({
             <option value="mother">Mãe</option>
             <option value="father">Pai</option>
             <option value="responsavel">Responsável Legal</option>
-            <option value="noivo">Noivo(a)</option>
+            <option value="noivo">Noivo</option>
+            <option value="noiva">Noiva</option>
             <option value="tio">Tio(a)</option>
             <option value="outro">Outro</option>
           </Select>
@@ -457,13 +466,13 @@ const SubContactCard: React.FC<SubContactCardProps> = ({
 
       {/* Telefone */}
       <div style={cardRowStyle}>
-        <span style={cardLabelStyle}>Telefone</span>
+        <span style={cardLabelStyle}>{(lead.contacts || []).some(c => c.phoneOf === contact.id) ? 'WhatsApp 1' : 'WhatsApp'}</span>
         <div style={cardValueStyle}>
           <input
             type="text"
             value={draftPhone}
             disabled={effectiveReadOnly}
-            placeholder="Sem telefone cadastrado"
+            placeholder="Sem WhatsApp cadastrado"
             onChange={(e) => setDraftPhone(maskPhoneInput(e.target.value))}
             onBlur={commitPhone}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.currentTarget.blur(); } }}
@@ -516,6 +525,7 @@ const SubContactCard: React.FC<SubContactCardProps> = ({
           )}
         </div>
       </div>
+      {extraPhones}
 
       {/* Se for Aniversariante / Debutante, exibir Aniversário e Data do Evento */}
       {isAniversariante && (
@@ -709,7 +719,6 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
     appointments,
     systemSlaConfig,
     unlinkLead,
-    linkLeads,
     deleteCommercialCommitment,
   } = useAdminState();
   usePresenceContext(lead ? { type: 'lead', id: lead.id, label: lead.debutanteName } : null);
@@ -771,6 +780,8 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
   const [editCommitmentType, setEditCommitmentType] = useState<'visit' | 'tasting' | null>(null);
   const [activeReceiptModal, setActiveReceiptModal] = useState<AppointmentReceiptData | null>(null);
   const [isDuplicateModalOpen, setIsDuplicateModalOpen] = useState(false);
+  // juntar fichas: `other` vazio abre a busca
+  const [linkRequest, setLinkRequest] = useState<{ other: Lead | null } | null>(null);
 
   const handleOpenReceipt = useCallback((type: 'visit' | 'tasting') => {
     const commitment = type === 'visit' ? lead.visitCommitment : lead.tastingCommitment;
@@ -1320,6 +1331,16 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
   const hasMainRole = Boolean(lead.primaryContactRole && lead.primaryContactRole !== 'indefinido');
   const isMainDecisor = !(lead.contacts || []).some(c => c.isPrimaryDecisionMaker) && hasMainRole && lead.primaryContactRole !== 'debutante';
 
+  // Contatos e homenageados na mesma seção: o grupo de quem decide vem em cima e, dentro dele, o decisor primeiro.
+  // Ordem negativa: o que vem depois dos cartões (botão +, formulário) fica no lugar.
+  const mainIsHonoree = HONOREE_ROLES.includes(String(lead.primaryContactRole || ''));
+  const people = (lead.contacts || []).filter(c => !c.phoneOf);
+  const decisorIsHonoree = (isMainDecisor && mainIsHonoree) || people.some(c => c.isPrimaryDecisionMaker && HONOREE_ROLES.includes(String(c.role)));
+  const hasHonorees = mainIsHonoree || people.some(c => HONOREE_ROLES.includes(String(c.role)));
+  const hasOthers = !mainIsHonoree || people.some(c => !HONOREE_ROLES.includes(String(c.role)));
+  const groupOrder = (honoree: boolean) => (honoree === decisorIsHonoree ? -60 : -30);
+  const contactOrder = (honoree: boolean, decisor: boolean) => groupOrder(honoree) + (decisor ? 1 : 2);
+
   // Estágios dinâmicos obtidos diretamente do Funil do Lead
   const funnelStages = useMemo(() => {
     let rawStages = leadFunnel?.stages || [];
@@ -1841,15 +1862,13 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
           .map(l => funnels.find(f => f.id === l.funnelId)?.name)
           .filter(Boolean)));
         if (otherFunnelNames.length > 0) {
-          toast.info(`Este telefone também está em: ${otherFunnelNames.join(', ')}.`);
+          toast.info(`Este WhatsApp também está em: ${otherFunnelNames.join(', ')}.`);
         }
       }
 
       // O número é o principal de outro lead deste funil: é a mesma negociação, então unifica (não transfere o número)
       if (conflict?.phone && isPhoneMatch(conflict.phone, trimmedPhone)) {
-        if (window.confirm(`Este número é do lead "${conflict.name}"${conflict.code ? ` (${conflict.code})` : ''}. Unificar as duas fichas? Ele vira um contato deste lead, com a conversa e os compromissos dele.`)) {
-          void linkLeads(lead.id, conflict.id).then(err => { if (err) window.alert(err); else toast.success('Fichas unificadas.'); });
-        }
+        setLinkRequest({ other: conflict });
         return;
       }
 
@@ -1898,8 +1917,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
     ));
     if (other) {
       if (ownerId === 'main' && other.phone && isPhoneMatch(other.phone, phone)) {
-        if (!window.confirm(`Este número é da ficha "${other.name}"${other.code ? ` (${other.code})` : ''}. É a mesma pessoa? As duas fichas viram uma só, com os dois números e o histórico junto.`)) return false;
-        void linkLeads(lead.id, other.id, { same_person: 'true' }).then(err => { if (err) window.alert(err); else toast.success('Fichas unificadas.'); });
+        setLinkRequest({ other });
         return true;
       }
       toast.error(`Este número está na ficha "${other.name}". Junte as fichas antes em "Vincular leads".`);
@@ -5061,7 +5079,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
             {/* ── SEÇÃO 2: ANIVERSARIANTE & CONTATOS VINCULADOS ── */}
             <div style={{ ...sectionTitleStyle, marginTop: '6px' }}>
               <Users size={13} color="var(--adm-accent)" />
-              <span>Aniversariante & Contatos Vinculados</span>
+              <span>Contatos Vinculados & Homenageados</span>
             </div>
 
             {/* Modal de Conflito de Telefone Duplicado */}
@@ -5105,7 +5123,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                     </div>
                     <div>
                       <h4 style={{ margin: 0, fontSize: '0.92rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
-                        Telefone Já Cadastrado
+                        WhatsApp Já Cadastrado
                       </h4>
                       <p style={{ margin: '2px 0 0 0', fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>
                         Conflito de vínculo de contato
@@ -5114,7 +5132,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                   </div>
 
                   <p style={{ margin: 0, fontSize: '0.80rem', color: 'var(--adm-text-body)', lineHeight: 1.5 }}>
-                    O telefone <strong>{formatPhone(duplicateConflict.phone)}</strong> já está vinculado ao lead <strong>"{duplicateConflict.existingLead.name}"</strong>.
+                    O WhatsApp <strong>{formatPhone(duplicateConflict.phone)}</strong> já está vinculado ao lead <strong>"{duplicateConflict.existingLead.name}"</strong>.
                   </p>
 
                   <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--adm-text-muted)', lineHeight: 1.4 }}>
@@ -5162,8 +5180,14 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
 
             {/* LISTAGEM MODULAR DE CONTATOS */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              {[false, true].map(honoree => (honoree ? hasHonorees : hasOthers) && (
+                <div key={String(honoree)} style={{ order: groupOrder(honoree), fontSize: '0.68rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--adm-text-muted)' }}>
+                  {honoree ? 'Homenageados' : 'Contatos'}
+                </div>
+              ))}
+
               {/* CARD 1: CONTATO PRINCIPAL (LEAD) */}
-              <div style={cardStyle}>
+              <div style={{ ...cardStyle, order: contactOrder(mainIsHonoree, isMainDecisor) }}>
                 {/* Header do Contato Principal */}
                 <div style={{
                   display: 'flex',
@@ -5309,7 +5333,8 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                       <option value="father">Pai</option>
                       <option value="responsavel">Responsável Legal</option>
                       <option value="dependent">Dependente Familiar</option>
-                      <option value="noivo">Noivo(a)</option>
+                      <option value="noivo">Noivo</option>
+                      <option value="noiva">Noiva</option>
                       <option value="tio">Tio(a)</option>
                       <option value="outro">Outro</option>
                     </Select>
@@ -5319,7 +5344,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 {/* Telefone */}
                 <div style={{ ...cardRowStyle, ...getMissingHighlightStyle('phone') }}>
                   <span style={cardLabelStyle}>
-                    Telefone {isFieldMissing('phone') && <span style={{ color: '#EF4444' }}>*</span>}
+                    {extraPhonesOf('main').length ? 'WhatsApp 1' : 'WhatsApp'} {isFieldMissing('phone') && <span style={{ color: '#EF4444' }}>*</span>}
                   </span>
                   <div style={cardValueStyle}>
                     <input
@@ -5377,6 +5402,13 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                     )}
                   </div>
                 </div>
+
+                <ContactExtraPhones
+                  phones={extraPhonesOf('main')}
+                  readOnly={effectiveReadOnly}
+                  onAdd={v => handleAddExtraPhone('main', lead.name, v)}
+                  onRemove={handleRemoveExtraPhone}
+                />
 
                 {/* Campos de Aniversário & Data Evento: Exibidos APENAS se o papel for Aniversariante/Debutante */}
                 {(lead.primaryContactRole === 'debutante' || lead.primaryContactRole === 'aniversariante') && (
@@ -5628,16 +5660,9 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 )}
               </div>
 
-              <ContactExtraPhones
-                phones={extraPhonesOf('main')}
-                readOnly={effectiveReadOnly}
-                onAdd={v => handleAddExtraPhone('main', lead.name, v)}
-                onRemove={handleRemoveExtraPhone}
-              />
-
               {/* DEMAIS CONTATOS VINCULADOS: CADA UM EM SEU PRÓPRIO CARD MODULAR */}
               {(lead.contacts || []).filter(c => !c.phoneOf).map((contact) => (
-                <React.Fragment key={contact.id}>
+                <div key={contact.id} style={{ display: 'flex', flexDirection: 'column', gap: '4px', order: contactOrder(HONOREE_ROLES.includes(String(contact.role)), Boolean(contact.isPrimaryDecisionMaker)) }}>
                 <SubContactCard
                   contact={contact}
                   lead={lead}
@@ -5657,6 +5682,14 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                   cardLabelStyle={cardLabelStyle}
                   cardValueStyle={cardValueStyle}
                   seamlessInputStyle={seamlessInputStyle}
+                  extraPhones={contact.phone ? (
+                    <ContactExtraPhones
+                      phones={extraPhonesOf(contact.id)}
+                      readOnly={effectiveReadOnly}
+                      onAdd={v => handleAddExtraPhone(contact.id, contact.name, v)}
+                      onRemove={handleRemoveExtraPhone}
+                    />
+                  ) : null}
                 />
                 {contact.linkedLeadId && !effectiveReadOnly && (
                   <button type="button" onClick={() => handleMarkSamePerson(contact.id)}
@@ -5664,15 +5697,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                     É o próprio cliente (juntar como número dele)
                   </button>
                 )}
-                {contact.phone && (
-                  <ContactExtraPhones
-                    phones={extraPhonesOf(contact.id)}
-                    readOnly={effectiveReadOnly}
-                    onAdd={v => handleAddExtraPhone(contact.id, contact.name, v)}
-                    onRemove={handleRemoveExtraPhone}
-                  />
-                )}
-                </React.Fragment>
+                </div>
               ))}
 
               {/* BOTÃO CIRCULAR (+) CENTRALIZADO FORA DOS RETÂNGULOS */}
@@ -5720,9 +5745,15 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                         {[
                           { id: 'contact', label: 'Novo contato', hint: 'Mãe, pai, responsável...', role: alreadyHasDebutanteOrAniversariante.hasAny ? 'mother' : 'debutante' },
                           { id: 'dependent', label: 'Dependente', hint: 'Entra no grupo familiar', role: 'dependent' },
+                          ...(!isPostSale && !lead.isClient && lead.funnelId ? [{ id: 'link', label: 'Juntar com outro lead', hint: 'Mesma pessoa ou mesma negociação', role: '' }] : []),
                         ].map(opt => (
                           <button key={opt.id} type="button" role="menuitem"
-                            onClick={() => { setNewContactRole(opt.role as LeadContactRole); setIsAddContactChooserOpen(false); setIsAddingContact(true); }}
+                            onClick={() => {
+                              setIsAddContactChooserOpen(false);
+                              if (opt.id === 'link') { setLinkRequest({ other: null }); return; }
+                              setNewContactRole(opt.role as LeadContactRole);
+                              setIsAddingContact(true);
+                            }}
                             style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '1px', padding: '8px 10px', borderRadius: '8px', border: 'none', background: 'transparent', cursor: 'pointer', textAlign: 'left' }}
                             onMouseEnter={e => { e.currentTarget.style.background = 'var(--adm-bg-input)'; }}
                             onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}
@@ -5828,7 +5859,8 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                       <option value="father">Pai</option>
                       <option value="responsavel">Responsável Legal</option>
                       <option value="dependent">Dependente Familiar</option>
-                      <option value="noivo">Noivo(a)</option>
+                      <option value="noivo">Noivo</option>
+                      <option value="noiva">Noiva</option>
                       <option value="tio">Tio(a)</option>
                       <option value="outro">Outro</option>
                     </Select>
@@ -6312,7 +6344,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 {payerInfo?.kinship ? ` (${payerInfo.kinship})` : ''}
               </div>
               <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-body)', display: 'flex', flexDirection: 'column', gap: '3px' }}>
-                <span><strong>Telefone:</strong> {payerInfo?.contact?.primaryPhone || lead.phone}</span>
+                <span><strong>WhatsApp:</strong> {payerInfo?.contact?.primaryPhone || lead.phone}</span>
                 {payerInfo?.contact?.email && <span><strong>E-mail:</strong> {payerInfo.contact.email}</span>}
                 {payerInfo?.contact?.cpf && <span><strong>CPF:</strong> {payerInfo.contact.cpf}</span>}
                 {payerInfo?.contact?.neighborhood && <span><strong>Bairro:</strong> {payerInfo.contact.neighborhood}</span>}
@@ -7698,6 +7730,14 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
           onClose={() => setActiveReceiptModal(null)}
         />
       )}
+
+      <AdminLinkLeadsModal
+        isOpen={Boolean(linkRequest)}
+        onClose={() => setLinkRequest(null)}
+        baseLead={lead}
+        leads={linkRequest?.other ? [lead, linkRequest.other] : null}
+        onLinked={() => toast.success('Fichas unificadas.')}
+      />
 
       {/* Modal de Resolução de Lead Duplicado */}
       <AdminDuplicateLeadModal

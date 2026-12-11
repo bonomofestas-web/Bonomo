@@ -29,6 +29,20 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-11-v3-44-0',
+    version: 'v3.44.0',
+    date: '11 de Dezembro de 2026',
+    title: 'Ficha do lead: juntar leads e homenageados',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'Junte dois leads pela própria ficha e veja contatos e homenageados separados.',
+    features: [
+      { name: 'Juntar com outro lead', description: 'Pela ficha, dizendo se é a mesma pessoa em outro número ou outra pessoa na negociação.', status: 'new', kind: 'new', area: 'CRM' },
+      { name: 'Contatos e homenageados', description: 'Grupos separados, com quem decide em cima. Novo papel Noiva.', status: 'improved', kind: 'improved', area: 'CRM' },
+      { name: 'WhatsApp na ficha', description: 'Números identificados como WhatsApp 1 e 2, dentro do cartão da pessoa.', status: 'improved', kind: 'improved', area: 'CRM' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-11-v3-43-0',
     version: 'v3.43.0',
     date: '11 de Dezembro de 2026',
