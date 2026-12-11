@@ -1542,83 +1542,60 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       refreshDataRef.current = loadLiveSupabaseData;
       try {
         const activeMaster = currentUser?.masterId || currentUser?.id;
-        const results = await Promise.allSettled([
-          venueService.getAll(),             // 0
-          funnelService.getAll(),            // 1
-          leadService.getAll({ includeActivities: false, masterId: activeMaster || undefined }), // 2 - Levíssimo e blindado por master_id
-          debutanteService.getAll(),         // 3
-          taskService.getAll(),              // 4
-          collaboratorService.getAll(),      // 5
-          catalogService.getAllBenefits(),   // 6
-          catalogService.getAllVipRewards(), // 7
-          journeyTemplateService.getAll(),   // 8
-          sourceService.getAll(),            // 9
-          mqlService.getAll(),               // 10
-          clientService.getAll(activeMaster || undefined), // 11 - Blindado por master_id
-          agendaAvailabilityService.getAllConfigs(), // 12
-          appointmentService.getAll(),       // 13
-          quickMessageService.getAll(),      // 14
-          venueEventService.getAll(),        // 15
-        ]);
-
-        const dbVenues = results[0].status === 'fulfilled' ? results[0].value : [];
-        const dbFunnels = results[1].status === 'fulfilled' ? results[1].value : [];
-        const dbLeads = results[2].status === 'fulfilled' ? results[2].value : [];
-        const dbDebutantes = results[3].status === 'fulfilled' ? results[3].value : [];
-        const dbTasks = results[4].status === 'fulfilled' ? results[4].value : [];
-        const dbCollabs = results[5].status === 'fulfilled' ? results[5].value : [];
-        const dbBenefits = results[6].status === 'fulfilled' ? results[6].value : [];
-        const dbVip = results[7].status === 'fulfilled' ? results[7].value : [];
-        const dbTemplates = results[8].status === 'fulfilled' ? results[8].value : [];
-        const dbSources = results[9].status === 'fulfilled' ? results[9].value : [];
-        const dbMql = results[10].status === 'fulfilled' ? results[10].value : [];
-        const dbClients = results[11].status === 'fulfilled' ? results[11].value : [];
-        const dbAgendaConfigs = results[12].status === 'fulfilled' ? results[12].value : [];
-        const dbAppointments = results[13].status === 'fulfilled' ? results[13].value : [];
-        const dbQuickMessages = results[14]?.status === 'fulfilled' ? results[14].value : [];
-        const dbVenueEvents = results[15]?.status === 'fulfilled' ? results[15].value : [];
-
-        const serviceNames = ['venues', 'funnels', 'leads', 'debutantes', 'tasks', 'collaborators', 'benefits', 'vip', 'templates', 'sources', 'mql', 'clients', 'agendaConfigs', 'appointments', 'quickMessages', 'venueEvents'];
-        results.forEach((res, idx) => {
-          if (res.status === 'rejected') {
-            console.warn(`[Supabase Sync] Falha ao carregar ${serviceNames[idx]}:`, res.reason);
-          }
+        // Duas levas: o que a primeira tela precisa (casas, funis, leads, equipe, origens, clientes, agenda) aparece
+        // assim que chega; o restante já está baixando em paralelo e entra em seguida.
+        const settled = <T,>(request: Promise<T>): Promise<PromiseSettledResult<T>> =>
+          request.then(value => ({ status: 'fulfilled' as const, value }), reason => ({ status: 'rejected' as const, reason }));
+        const warnFailed = (entries: [string, PromiseSettledResult<unknown>][]) => entries.forEach(([name, res]) => {
+          if (res.status === 'rejected') console.warn(`[Supabase Sync] Falha ao carregar ${name}:`, res.reason);
         });
 
+        const venuesReq = settled(venueService.getAll());
+        const funnelsReq = settled(funnelService.getAll());
+        const leadsReq = settled(leadService.getAll({ includeActivities: false, masterId: activeMaster || undefined })); // blindado por master_id
+        const collabsReq = settled(collaboratorService.getAll());
+        const sourcesReq = settled(sourceService.getAll());
+        const clientsReq = settled(clientService.getAll(activeMaster || undefined)); // blindado por master_id
+        const appointmentsReq = settled(appointmentService.getAll());
+        const debutantesReq = settled(debutanteService.getAll());
+        const tasksReq = settled(taskService.getAll());
+        const benefitsReq = settled(catalogService.getAllBenefits());
+        const vipReq = settled(catalogService.getAllVipRewards());
+        const templatesReq = settled(journeyTemplateService.getAll());
+        const mqlReq = settled(mqlService.getAll());
+        const agendaReq = settled(agendaAvailabilityService.getAllConfigs());
+        const quickReq = settled(quickMessageService.getAll());
+        const eventsReq = settled(venueEventService.getAll());
+
+        const [venuesRes, funnelsRes, leadsRes, collabsRes, sourcesRes, clientsRes, appointmentsRes] = await Promise.all([
+          venuesReq, funnelsReq, leadsReq, collabsReq, sourcesReq, clientsReq, appointmentsReq,
+        ]);
+        const dbVenues = venuesRes.status === 'fulfilled' ? venuesRes.value : [];
+        const dbFunnels = funnelsRes.status === 'fulfilled' ? funnelsRes.value : [];
+        const dbLeads = leadsRes.status === 'fulfilled' ? leadsRes.value : [];
+        const dbCollabs = collabsRes.status === 'fulfilled' ? collabsRes.value : [];
+        const dbSources = sourcesRes.status === 'fulfilled' ? sourcesRes.value : [];
+        const dbClients = clientsRes.status === 'fulfilled' ? clientsRes.value : [];
+        const dbAppointments = appointmentsRes.status === 'fulfilled' ? appointmentsRes.value : [];
+        warnFailed([['venues', venuesRes], ['funnels', funnelsRes], ['leads', leadsRes], ['collaborators', collabsRes], ['sources', sourcesRes], ['clients', clientsRes], ['appointments', appointmentsRes]]);
+
         if (isMounted) {
-          let syncedFunnels = dbFunnels;
-          let syncedSources: Source[] = dbSources;
-          if (results[0].status === 'fulfilled' && dbVenues.length > 0) {
+          const syncedFunnels = dbFunnels;
+          const syncedSources: Source[] = dbSources;
+          if (dbVenues.length > 0) {
             setVenues(dbVenues);
             safeLocalStorageSet(STORAGE_KEY_VENUES, JSON.stringify(dbVenues));
-            // Garante que toda casa possua funil comercial primário cadastrado no Supabase
-            syncedFunnels = await funnelService.ensureDefaultFunnels(dbVenues, dbFunnels);
-            if (syncedFunnels.length > 0) {
-              setFunnels(syncedFunnels);
-              safeLocalStorageSet(STORAGE_KEY_FUNNELS, JSON.stringify(syncedFunnels));
-            }
-            // Garante que cada casa possua origem nativa de indicação vinculada ao seu funil primário
-            await sourceService.ensureDefaultReferralSources(dbVenues, syncedFunnels);
-            // Conexao fixa do WhatsApp do Financeiro (uma por casa)
-            await sourceService.ensureFinanceSources(dbVenues);
-            const freshSources = await sourceService.getAll();
-            if (freshSources.length > 0) {
-              syncedSources = freshSources;
-              setSources(freshSources);
-              safeLocalStorageSet(STORAGE_KEY_SOURCES, JSON.stringify(freshSources));
-            }
-          } else {
-            if (results[1].status === 'fulfilled' && dbFunnels.length > 0) {
-              setFunnels(dbFunnels);
-              safeLocalStorageSet(STORAGE_KEY_FUNNELS, JSON.stringify(dbFunnels));
-            }
-            if (results[9].status === 'fulfilled' && dbSources.length > 0) {
-              setSources(dbSources);
-              safeLocalStorageSet(STORAGE_KEY_SOURCES, JSON.stringify(dbSources));
-            }
+          }
+          if (dbFunnels.length > 0) {
+            setFunnels(dbFunnels);
+            safeLocalStorageSet(STORAGE_KEY_FUNNELS, JSON.stringify(dbFunnels));
+          }
+          if (dbSources.length > 0) {
+            setSources(dbSources);
+            safeLocalStorageSet(STORAGE_KEY_SOURCES, JSON.stringify(dbSources));
           }
 
-          if (results[2].status === 'fulfilled' && Array.isArray(dbLeads)) {
+          if (leadsRes.status === 'fulfilled' && Array.isArray(dbLeads)) {
             const funnelNameMap = new Map<string, string>();
             syncedFunnels.forEach(f => {
               funnelNameMap.set(f.name.toLowerCase().trim(), f.id);
@@ -1651,7 +1628,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
                 const targetFId = sourceFunnelMap.get(l.sourceId)!;
                 const isTargetPostSale = Boolean(sourceIsPostSaleMap.get(l.sourceId));
                 const hasValidCurrentFunnel = Boolean(funnelId && syncedFunnels.some(f => f.id === funnelId));
-                if (!hasValidCurrentFunnel || (!isTargetPostSale && (isClient || group === 'Pós-Venda'))) {
+                if (syncedFunnels.length > 0 && (!hasValidCurrentFunnel || (!isTargetPostSale && (isClient || group === 'Pós-Venda')))) {
                   funnelId = targetFId;
                   const updates: Partial<Lead> = { funnelId: targetFId };
                   if (!isTargetPostSale) {
@@ -1774,27 +1751,12 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             }, 3000);
           }
 
-          if (results[10].status === 'fulfilled') {
-            setMqlQuestions(dbMql);
-            safeLocalStorageSet(STORAGE_KEY_MQL_QUESTIONS, JSON.stringify(dbMql));
-          }
-
-          if (results[3].status === 'fulfilled' && Array.isArray(dbDebutantes)) {
-            setDebutantes(dbDebutantes);
-            safeLocalStorageSet(STORAGE_KEY_DEBUTANTES, JSON.stringify(dbDebutantes));
-          }
-
-          if (results[4].status === 'fulfilled' && Array.isArray(dbTasks)) {
-            setTasks(dbTasks);
-            safeLocalStorageSet(STORAGE_KEY_TASKS, JSON.stringify(dbTasks));
-          }
-
-          if (results[11].status === 'fulfilled' && Array.isArray(dbClients)) {
+          if (clientsRes.status === 'fulfilled' && Array.isArray(dbClients)) {
             setClients(dbClients);
             safeLocalStorageSet(STORAGE_KEY_CLIENTS, JSON.stringify(dbClients));
           }
 
-          if (results[5].status === 'fulfilled' && Array.isArray(dbCollabs)) {
+          if (collabsRes.status === 'fulfilled' && Array.isArray(dbCollabs)) {
             setCollaborators(dbCollabs);
             safeLocalStorageSet(STORAGE_KEY_COLLABORATORS, JSON.stringify(dbCollabs));
             const activeEmail = currentUser?.email;
@@ -1831,6 +1793,41 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
               }
             }
           }
+          if (Array.isArray(dbAppointments)) {
+            setAppointments(dbAppointments);
+            safeLocalStorageSet(STORAGE_KEY_APPOINTMENTS, JSON.stringify(dbAppointments));
+          }
+
+          const [debutantesRes, tasksRes, benefitsRes, vipRes, templatesRes, mqlRes, agendaRes, quickRes, eventsRes] = await Promise.all([
+            debutantesReq, tasksReq, benefitsReq, vipReq, templatesReq, mqlReq, agendaReq, quickReq, eventsReq,
+          ]);
+          if (!isMounted) return;
+          const dbDebutantes = debutantesRes.status === 'fulfilled' ? debutantesRes.value : [];
+          const dbTasks = tasksRes.status === 'fulfilled' ? tasksRes.value : [];
+          const dbBenefits = benefitsRes.status === 'fulfilled' ? benefitsRes.value : [];
+          const dbVip = vipRes.status === 'fulfilled' ? vipRes.value : [];
+          const dbTemplates = templatesRes.status === 'fulfilled' ? templatesRes.value : [];
+          const dbMql = mqlRes.status === 'fulfilled' ? mqlRes.value : [];
+          const dbAgendaConfigs = agendaRes.status === 'fulfilled' ? agendaRes.value : [];
+          const dbQuickMessages = quickRes.status === 'fulfilled' ? quickRes.value : [];
+          const dbVenueEvents = eventsRes.status === 'fulfilled' ? eventsRes.value : [];
+          warnFailed([['debutantes', debutantesRes], ['tasks', tasksRes], ['benefits', benefitsRes], ['vip', vipRes], ['templates', templatesRes], ['mql', mqlRes], ['agendaConfigs', agendaRes], ['quickMessages', quickRes], ['venueEvents', eventsRes]]);
+
+          if (mqlRes.status === 'fulfilled') {
+            setMqlQuestions(dbMql);
+            safeLocalStorageSet(STORAGE_KEY_MQL_QUESTIONS, JSON.stringify(dbMql));
+          }
+
+          if (debutantesRes.status === 'fulfilled' && Array.isArray(dbDebutantes)) {
+            setDebutantes(dbDebutantes);
+            safeLocalStorageSet(STORAGE_KEY_DEBUTANTES, JSON.stringify(dbDebutantes));
+          }
+
+          if (tasksRes.status === 'fulfilled' && Array.isArray(dbTasks)) {
+            setTasks(dbTasks);
+            safeLocalStorageSet(STORAGE_KEY_TASKS, JSON.stringify(dbTasks));
+          }
+
           if (dbBenefits.length > 0) setBenefitsCatalog(dbBenefits);
           if (dbVip.length > 0) setVipCatalog(dbVip);
           if (dbTemplates.length > 0) {
@@ -1843,11 +1840,6 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           if (Array.isArray(dbAgendaConfigs) && dbAgendaConfigs.length > 0) {
             setVenueAgendaConfigs(dbAgendaConfigs);
             safeLocalStorageSet(STORAGE_KEY_AGENDA_CONFIGS, JSON.stringify(dbAgendaConfigs));
-          }
-
-          if (Array.isArray(dbAppointments)) {
-            setAppointments(dbAppointments);
-            safeLocalStorageSet(STORAGE_KEY_APPOINTMENTS, JSON.stringify(dbAppointments));
           }
 
           if (Array.isArray(dbVenueEvents)) {
@@ -1886,6 +1878,24 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           }
           setIsFlagsLoaded(true);
           setIsInitialSyncComplete(true);
+
+          // Manutenção em segundo plano: funil padrão, origem de indicação e conexão do Financeiro de cada casa
+          if (dbVenues.length > 0 && funnelsRes.status === 'fulfilled') {
+            void (async () => {
+              const ensured = await funnelService.ensureDefaultFunnels(dbVenues, dbFunnels);
+              if (isMounted && ensured.length > dbFunnels.length) {
+                setFunnels(ensured);
+                safeLocalStorageSet(STORAGE_KEY_FUNNELS, JSON.stringify(ensured));
+              }
+              await sourceService.ensureDefaultReferralSources(dbVenues, ensured);
+              await sourceService.ensureFinanceSources(dbVenues);
+              const freshSources = await sourceService.getAll();
+              if (isMounted && freshSources.length > dbSources.length) {
+                setSources(freshSources);
+                safeLocalStorageSet(STORAGE_KEY_SOURCES, JSON.stringify(freshSources));
+              }
+            })().catch(e => console.warn('[Supabase Sync] Falha na manutenção de funis e origens:', e));
+          }
 
           // Load support tickets
           const dbTickets = await supportService.getAll();
