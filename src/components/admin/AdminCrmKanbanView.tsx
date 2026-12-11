@@ -1387,6 +1387,9 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
         }
       }
 
+      // Lead unido a outro: vive dentro do card principal e não pode ter card próprio
+      if (l.linkedParentId) return false;
+
       // Filtro de Leads Removidos do Funil
       if (showRemovedLeads) {
         if (!l.isRemovedFromFunnel) return false;

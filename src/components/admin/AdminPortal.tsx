@@ -502,7 +502,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     return () => window.removeEventListener(TEAM_CHAT_OPEN_EVENT, onOpen);
   }); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const handleOpenLeadInWhatsApp = (leadId: string, section?: 'followup' | 'won_missing' | 'tasks') => {
+  const handleOpenLeadInWhatsApp = (requestedId: string, section?: 'followup' | 'won_missing' | 'tasks') => {
+    // lead unido a outro: abre o principal, onde está a conversa
+    const leadId = leads.find(l => l.id === requestedId)?.linkedParentId || requestedId;
     // Marketing puro não acessa o WhatsApp: abre o lead no funil
     if (!allowCommunication) { handleOpenLeadInFunnel(leadId); return; }
     setActiveWhatsAppLeadId(leadId);

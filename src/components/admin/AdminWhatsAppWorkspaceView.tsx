@@ -1,5 +1,7 @@
 import { isUserDirector, canActOnAnyLead, canInterveneAgent, collaboratorsOfVenues, canManageCommercial } from '../../utils/accessPermissions';
 import { useInboxMode, readInboxMode } from '../../utils/inboxMode';
+import { leadSearchScore } from '../../utils/leadSearch';
+import { useMessageSearch } from '../../hooks/useMessageSearch';
 import { useAgentSnapshot } from './aiAgents/agentStore';
 import { DateField, Select , MonthYearSwitcher, MultiSelect } from '../ui';
 import { AgentComposerStrip, AgentChip, AgentInboxFaces, AgentInboxLine, BOT_COLOR as AGENT_BOT_COLOR, isAgentLead } from './aiAgents/AgentStatus';
@@ -1342,6 +1344,9 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   }, [currentUser, viewingAsCollaborator]);
 
   const [searchTerm, setSearchTerm] = useState(searchQuery);
+  // Mensagens trocadas que contêm o que foi digitado (como a busca do WhatsApp)
+  const activeSearch = (isEmbeddedInFunnel && searchQuery) ? searchQuery : searchTerm;
+  const messageHits = useMessageSearch(activeSearch, scopedMasterId || currentUser?.masterId || currentUser?.id);
   const [isSortDropdownOpen, setIsSortDropdownOpen] = useState(false);
   const sortDropdownRef = useRef<HTMLDivElement>(null);
   const [isNewLeadModalOpen, setIsNewLeadModalOpen] = useState(false);
@@ -2663,17 +2668,11 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
       // 0. Busca textual digitada pelo usuário: filtra pelo termo respeitando o funil e a casa selecionados
       if (hasSearch) {
-        const matchesName = (lead.name || '').toLowerCase().includes(cleanSearch);
-        const leadDigits = (lead.phone || '').replace(/\D/g, '');
-        const matchesPhone = cleanDigits.length >= 4 && (leadDigits.includes(cleanDigits) || (leadDigits.length >= 8 && cleanDigits.includes(leadDigits.slice(-8))));
         const matchesJid = Boolean(lead.whatsappJid && lead.whatsappJid.toLowerCase().includes(cleanSearch));
         const lidStr = (lead.whatsappLid || (lead.customFieldValues as any)?.whatsappLid || (lead.customFieldValues as any)?.whatsapp_lid || '');
         const matchesLid = Boolean(lidStr && (lidStr.toLowerCase().includes(cleanSearch) || (cleanDigits.length >= 4 && lidStr.replace(/\D/g, '').includes(cleanDigits))));
-        const matchesDeb = (lead.debutanteName || '').toLowerCase().includes(cleanSearch);
-        const matchesPayer = ((lead as any).payerName || '').toLowerCase().includes(cleanSearch);
-        const matchesCode = (lead.code || '').toLowerCase().includes(cleanSearch);
 
-        const isMatched = matchesName || matchesPhone || matchesJid || matchesLid || matchesDeb || matchesPayer || matchesCode;
+        const isMatched = leadSearchScore(lead, term) > 0 || matchesJid || matchesLid || messageHits.has(lead.id);
         if (!isMatched) {
           return false;
         }
@@ -2872,7 +2871,18 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       return true;
     });
 
-    return result.sort((a, b) => {
+    const scores = new Map<string, number>();
+    if (hasSearch) for (const l of result) scores.set(l.id, leadSearchScore(l, term));
+    const bestScore = Math.max(0, ...scores.values());
+    const relevant = hasSearch && bestScore >= 90
+      ? result.filter(l => (scores.get(l.id) || 0) >= 75 || messageHits.has(l.id))
+      : result;
+
+    return relevant.sort((a, b) => {
+      if (hasSearch) {
+        const byRelevance = (scores.get(b.id) || 0) - (scores.get(a.id) || 0);
+        if (byRelevance !== 0) return byRelevance;
+      }
       // vale a ordenação escolhida aqui (o funil só define o ponto de partida)
       const effectiveSort = localSortBy;
 
@@ -2930,7 +2940,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       }
       return new Date(b.createdAt || '').getTime() - new Date(a.createdAt || '').getTime();
     });
-  }, [canSeeAllConversations, canAccessCommercial, canAccessPostSale, sourceLeads, activeFunnel, selectedFunnelId, postSaleFunnels, funnels, activeVenueId, isPostSaleFunnel, quickFilter, sortBy, localSortBy, filterVenueId, filterStage, filterStageMulti, filterCollaboratorId, filterTemperature, searchTerm, searchQuery, restrictToLeadIds, currentUser, effectiveUser, viewingAsCollaborator, selectedLeadId, initialLeadId, isEmbeddedInFunnel, collabIds, supplierPhoneKeys, collaboratorPhoneKeys, classifyLeadStage]);
+  }, [canSeeAllConversations, canAccessCommercial, canAccessPostSale, sourceLeads, activeFunnel, selectedFunnelId, postSaleFunnels, funnels, activeVenueId, isPostSaleFunnel, quickFilter, sortBy, localSortBy, filterVenueId, filterStage, filterStageMulti, filterCollaboratorId, filterTemperature, searchTerm, searchQuery, restrictToLeadIds, currentUser, effectiveUser, viewingAsCollaborator, selectedLeadId, initialLeadId, isEmbeddedInFunnel, collabIds, supplierPhoneKeys, collaboratorPhoneKeys, classifyLeadStage, messageHits]);
 
   // ── Janela da caixa de entrada (como o WhatsApp Web): 80 conversas e +30 a cada rolagem ──────────────
   // As 40 ultimas mensagens de cada conversa visivel (e das proximas 10) sao pre-carregadas em lote para abrir sem "carregando".
@@ -2949,7 +2959,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   // Uma linha por contato com conversa; todas abrem a mesma ficha
   const visibleLeads = useMemo(() => {
     const rows = filteredLeads.slice(0, visibleCount).flatMap(splitByContact);
-    if (localSortBy === 'recent' || localSortBy === 'message_recent') rows.sort((a, b) => getLeadConversationTime(b) - getLeadConversationTime(a));
+    if (!activeSearch.trim() && (localSortBy === 'recent' || localSortBy === 'message_recent')) rows.sort((a, b) => getLeadConversationTime(b) - getLeadConversationTime(a));
     return rows;
   }, [filteredLeads, visibleCount, localSortBy]);
   const pendingContactRef = useRef<{ leadId: string; tails: string[] } | null>(null);
@@ -7868,6 +7878,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                 new Date(lead.lastMessageAt || 0).getTime() > new Date(lastMessageActivity.timestamp || 0).getTime()
               );
               let rawMessageText = persistedPreviewIsNewer ? (lead.lastMessageText || '') : (lastMessageActivity?.text || '');
+              const messageHit = activeSearch.trim() && !leadSearchScore(lead, activeSearch) ? messageHits.get(lead.id) : undefined;
+              if (messageHit) rawMessageText = messageHit.snippet;
 
               // Fallback 1: Se não houver mensagem em activities, recuperar do lead.notes apenas se for mensagem real capturada pelo webhook
               if (!rawMessageText && lead.notes && typeof lead.notes === 'string') {

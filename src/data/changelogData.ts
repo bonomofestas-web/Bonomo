@@ -29,6 +29,20 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-11-v3-43-0',
+    version: 'v3.43.0',
+    date: '11 de Dezembro de 2026',
+    title: 'Busca mais certeira e dentro das mensagens',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'O nome certo aparece primeiro, a busca encontra conversas pelo texto e leads unidos deixam de aparecer duplicados.',
+    features: [
+      { name: 'Busca por nome', description: 'Nome exato primeiro, sem depender de acento ou emoji.', status: 'improved', kind: 'improved', area: 'WhatsApp' },
+      { name: 'Busca nas mensagens', description: 'A partir de 3 letras, encontra o lead pelo texto trocado na conversa e mostra o trecho.', status: 'new', kind: 'new', area: 'WhatsApp' },
+      { name: 'Leads unidos', description: 'Lead unido a outro não ganha mais card próprio no funil.', status: 'improved', kind: 'fix', area: 'Funil' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-10-v3-42-1',
     version: 'v3.42.1',
     date: '10 de Dezembro de 2026',

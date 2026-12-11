@@ -101,6 +101,7 @@ export function filterExtraPostSaleLeads(leads: Lead[], clients: Client[], optio
     }
 
     if ((l as any).isRemovedFromFunnel) return false;
+    if (l.linkedParentId) return false; // unido a outro lead: aparece só no principal
 
     const isLeadCode = Boolean(l.code && l.code.startsWith('LEAD-'));
     const isRealClient = Boolean(
