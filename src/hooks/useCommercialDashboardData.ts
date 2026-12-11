@@ -302,7 +302,7 @@ const clientLeadKey =(c: Client): string | undefined => c.commercialLeadId || c.
 /* ───────────── Hook ───────────── */
 
 export const useCommercialDashboardData = (selection: PeriodSelection, venueScope: string = 'all'): CommercialDashboardData => {
-  const { leads: liveLeads, clients: liveClients, appointments, collaborators, funnels, venues, activeVenueId, currentUser, isInitialSyncComplete } = useAdminState();
+  const { leads: liveLeads, clients: liveClients, appointments, collaborators, funnels, venues, activeVenueId, currentUser, isInitialSyncComplete, hasCachedData } = useAdminState();
   // Cálculos pesados com prioridade baixa: o carregamento das conversas em segundo plano (que atualiza leads a cada lote)
   // não trava mais a tela do Dashboard; ela recalcula quando o navegador está livre.
   const leads = useDeferredValue(liveLeads);
@@ -1072,7 +1072,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
 
     return {
       // numeros so aparecem completos: antes disso a tela mostraria o cache antigo ou parcial
-      loading: loadingGoals || (isSupabaseConfigured && !isInitialSyncComplete) || (Boolean(masterId) && factsKey !== venueIdsKey),
+      loading: loadingGoals || (isSupabaseConfigured && !isInitialSyncComplete && !hasCachedData) || (Boolean(masterId) && factsKey !== venueIdsKey),
       responseTruncated,
       targets,
       closedWithoutDate,
@@ -1129,5 +1129,5 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       collaborators: collabRows,
       hasData: scopedLeads.length > 0,
     };
-  }, [resolved, leads, clients, appointments, collaborators, funnels, venueIds, venueGoals, loadingGoals, presence, presenceTruncated, loadingPresence, wantsBaseline, baselines, goalPeriods, collabGoals, responsePairs, responseInput, responseTruncated, contractFacts, entryCashFacts, isInitialSyncComplete, factsKey, venueIdsKey, masterId]);
+  }, [resolved, leads, clients, appointments, collaborators, funnels, venueIds, venueGoals, loadingGoals, presence, presenceTruncated, loadingPresence, wantsBaseline, baselines, goalPeriods, collabGoals, responsePairs, responseInput, responseTruncated, contractFacts, entryCashFacts, isInitialSyncComplete, hasCachedData, factsKey, venueIdsKey, masterId]);
 };

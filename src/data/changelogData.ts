@@ -29,6 +29,20 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-11-v3-48-0',
+    version: 'v3.48.0',
+    date: '11 de Dezembro de 2026',
+    title: 'Sistema mais rápido',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'Pós-venda sem travar, telas que abrem sob demanda e dados que aparecem na hora.',
+    features: [
+      { name: 'Pós-venda', description: 'O quadro abre sem travar e carrega os cards conforme você rola.', status: 'improved', kind: 'improved', area: 'Pós-venda' },
+      { name: 'Abertura do sistema', description: 'Cada tela é baixada só quando usada, e os leads da última visita aparecem de imediato.', status: 'improved', kind: 'improved', area: 'Sistema' },
+      { name: 'Sincronização', description: 'Só o que mudou é baixado do banco.', status: 'improved', kind: 'improved', area: 'Sistema' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-11-v3-47-0',
     version: 'v3.47.0',
     date: '11 de Dezembro de 2026',

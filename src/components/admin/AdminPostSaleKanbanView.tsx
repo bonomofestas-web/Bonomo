@@ -6,7 +6,7 @@ import { ModeSwitch, SegmentedControl, controlStyle } from './funnelViews/Funnel
 import { DropdownMenu, FunnelSummaryBar } from '../ui';
 import { isUserDirector, isUserManager, collaboratorsOfVenues, funnelVenueIds, canManageCommercial } from '../../utils/accessPermissions';
 import { Select } from '../ui';
-import React, { useCallback, useState, useMemo, useEffect, useRef } from 'react';
+import React, { useDeferredValue, useCallback, useState, useMemo, useEffect, useRef } from 'react';
 import { 
   Plus, Search, List, LayoutGrid,
   Settings, CheckCircle2,
@@ -918,7 +918,9 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
     return keys;
   }, [baseClientsMemo, contractClientIds]);
 
-  const messageIndex = useMemo(() => buildFamilyMessageIndex(leads || []), [leads]);
+  // adiado: uma mensagem chegando não segura o clique enquanto a ordem é recalculada
+  const deferredLeads = useDeferredValue(leads);
+  const messageIndex = useMemo(() => buildFamilyMessageIndex(deferredLeads || []), [deferredLeads]);
 
   const filteredClients = useMemo(() => {
     let list = allClients.filter(client => {

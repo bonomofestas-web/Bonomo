@@ -472,12 +472,16 @@ const fetchAllLeadRows = (masterId?: string) => fetchAllRows((from, to) => {
  * Linhas de `leads` do Master. Com cópia local: baixa só os alterados desde a última visita (`updated_at`) e a lista
  * de ids, que remove o que foi apagado ou saiu do acesso. Qualquer erro volta para a carga completa.
  */
-async function loadLeadRows(masterId?: string): Promise<{ data: any[]; error: { message: string } | null }> {
+async function leadCacheScope(masterId?: string): Promise<string> {
   const userId = masterId ? (await supabase.auth.getSession()).data.session?.user.id : undefined;
-  const scope = masterId && userId ? `${masterId}:${userId}` : '';
+  return masterId && userId ? `${masterId}:${userId}` : '';
+}
+
+async function loadLeadRows(masterId?: string): Promise<{ data: any[]; error: { message: string } | null; save?: (parts: any[]) => void }> {
+  const scope = await leadCacheScope(masterId);
   const snap = scope ? await leadRowCache.load(scope) : null;
 
-  if (snap) {
+  if (snap?.reusable) {
     const newest = snap.rows.reduce((max, r) => Math.max(max, Date.parse(r.updated_at) || 0), 0);
     const since = new Date(newest - 5 * 60 * 1000).toISOString(); // folga para gravações longas
     const [changed, ids] = await Promise.all([
@@ -497,15 +501,14 @@ async function loadLeadRows(masterId?: string): Promise<{ data: any[]; error: { 
       if (!missingFailed) {
         const rows = ids.data.map(r => byId.get(r.id)).filter(Boolean)
           .sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : a.id < b.id ? -1 : 1));
-        void leadRowCache.save(scope, rows, snap.fullAt);
-        return { data: rows, error: null };
+        return { data: rows, error: null, save: parts => void leadRowCache.save(scope, rows, snap.fullAt, parts) };
       }
     }
   }
 
   const full = await fetchAllLeadRows(masterId);
-  if (scope && !full.error && full.data.length) void leadRowCache.save(scope, full.data, Date.now());
-  return full;
+  if (!scope || full.error || !full.data.length) return full;
+  return { ...full, save: parts => void leadRowCache.save(scope, full.data, Date.now(), parts) };
 }
 
 export const leadService = {
@@ -513,7 +516,7 @@ export const leadService = {
     if (!isSupabaseConfigured) return [];
     try {
       // Todos os leads do Master: do cache local mais o que mudou no banco; sem cache, baixa tudo
-      const { data: leadsData, error: leadsError } = await loadLeadRows(options?.masterId);
+      const { data: leadsData, error: leadsError, save: saveLeadCache } = await loadLeadRows(options?.masterId);
 
       if (leadsError) {
         console.error('Erro ao buscar leads:', leadsError);
@@ -626,6 +629,8 @@ export const leadService = {
         partFrom += partStep;
       }
 
+      saveLeadCache?.(participantsData);
+
       // Agrupa por lead uma vez (antes: cada lead percorria as listas inteiras, ~40 milhões de comparações com 12 mil leads)
       const actsByLead = new Map<string, any[]>();
       for (const a of activitiesData) { const l = actsByLead.get(a.lead_id); if (l) l.push(a); else actsByLead.set(a.lead_id, [a]); }
@@ -651,6 +656,24 @@ export const leadService = {
       });
     } catch (err) {
       console.error('Falha em leadService.getAll:', err);
+      return [];
+    }
+  },
+
+  /** Leads da última visita, direto do aparelho: servem para abrir a tela enquanto o banco responde. */
+  async getCached(masterId: string): Promise<Lead[]> {
+    try {
+      const scope = await leadCacheScope(masterId);
+      const snap = scope ? await leadRowCache.load(scope) : null;
+      if (!snap) return [];
+      const partsByLead = new Map<string, LeadParticipant[]>();
+      for (const p of snap.parts || []) {
+        const part: LeadParticipant = { id: p.id, collaboratorId: p.collaborator_id, collaboratorName: p.collaborator_name, collaboratorRole: p.collaborator_role, action: p.action, timestamp: p.timestamp } as LeadParticipant;
+        const list = partsByLead.get(p.lead_id);
+        if (list) list.push(part); else partsByLead.set(p.lead_id, [part]);
+      }
+      return snap.rows.map(row => formatLeadFromDb(row, [], partsByLead.get(row.id) || []));
+    } catch {
       return [];
     }
   },

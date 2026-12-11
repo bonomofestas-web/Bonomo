@@ -775,6 +775,7 @@ export interface AdminContextType {
   addMasterAccount: (name: string, email: string) => string;
   toggleMasterAccountStatus: (masterId: string, active: boolean) => void;
   isInitialSyncComplete: boolean;
+  hasCachedData: boolean;
   sendCollaboratorInvite: (
     email: string,
     name?: string,
@@ -1213,6 +1214,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const [isFlagsLoaded, setIsFlagsLoaded] = useState<boolean>(false);
   const [isInitialSyncComplete, setIsInitialSyncComplete] = useState<boolean>(false);
+  // Lista completa da última visita já na tela: dashboard e funis não esperam o banco
+  const [hasCachedData, setHasCachedData] = useState<boolean>(false);
 
   const [supportTickets, setSupportTickets] = useState<SupportTicket[]>(() => {
     const saved = localStorage.getItem(STORAGE_KEY_SUPPORT_TICKETS);
@@ -1552,6 +1555,18 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           if (res.status === 'rejected') console.warn(`[Supabase Sync] Falha ao carregar ${name}:`, res.reason);
         });
 
+        // Primeiro o que já está no aparelho (só o Master e o usuário atuais); o banco corrige em seguida
+        let freshLeadsArrived = false;
+        if (activeMaster) {
+          void leadService.getCached(activeMaster).then(cached => {
+            if (!isMounted || freshLeadsArrived || !cached.length) return;
+            const merged = mergeLeadsKeepingActivities(cached, leadsRef.current);
+            leadsRef.current = merged;
+            setLeads(merged);
+            setHasCachedData(true);
+          });
+        }
+
         const venuesReq = settled(venueService.getAll());
         const funnelsReq = settled(funnelService.getAll());
         const leadsReq = settled(leadService.getAll({ includeActivities: false, masterId: activeMaster || undefined })); // blindado por master_id
@@ -1572,6 +1587,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         const [venuesRes, funnelsRes, leadsRes, collabsRes, sourcesRes, clientsRes, appointmentsRes] = await Promise.all([
           venuesReq, funnelsReq, leadsReq, collabsReq, sourcesReq, clientsReq, appointmentsReq,
         ]);
+        freshLeadsArrived = true;
         const dbVenues = venuesRes.status === 'fulfilled' ? venuesRes.value : [];
         const dbFunnels = funnelsRes.status === 'fulfilled' ? funnelsRes.value : [];
         const dbLeads = leadsRes.status === 'fulfilled' ? leadsRes.value : [];
@@ -1614,6 +1630,9 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
               }
             });
 
+            // Índices do que já está na tela (procurar lead a lead custava dezenas de milhões de comparações)
+            const localById = new Map(leadsRef.current.map(l => [l.id, l]));
+            const localByCode = new Map(leadsRef.current.filter(l => l.code).map(l => [l.code, l]));
             const enrichedLeads = dbLeads.map(l => {
               const code = l.code || generateLeadCode();
               const name = (!l.name || l.name.trim() === '' || l.name === 'Sem nome' || l.name === 'Lead Sem Nome')
@@ -1693,7 +1712,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
               if (funnelId && funnelNameMap.has(funnelId.toLowerCase().trim())) {
                 funnelId = funnelNameMap.get(funnelId.toLowerCase().trim())!;
               }
-              const localMatch = leads.find(prev => prev.id === l.id || prev.code === code);
+              const localMatch = localById.get(l.id) || localByCode.get(code);
               const phone = l.phone || localMatch?.phone || '';
               const avatarUrl = l.avatarUrl || (l.customFieldValues as any)?.avatarUrl || localMatch?.avatarUrl;
               return { ...l, code, name, funnelId, venueId, phone, avatarUrl, isClient, group, tags, sdrId, sdrName, assignedTo };
@@ -12840,6 +12859,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       addMasterAccount,
       toggleMasterAccountStatus,
       isInitialSyncComplete,
+      hasCachedData,
       sendCollaboratorInvite,
       activateCollabFirstAccess,
       showSystemAlert,
