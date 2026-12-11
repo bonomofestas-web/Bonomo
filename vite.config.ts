@@ -712,7 +712,18 @@ function platformDevPlugin() {
   };
 }
 
+// Identificacao do build: vai dentro do app e em /version.json, para as telas abertas saberem que saiu versao nova
+const buildId = process.env.VERCEL_GIT_COMMIT_SHA || String(Date.now());
+const buildVersion = readFileSync('src/data/changelogData.ts', 'utf-8').match(/version: '(v[\d.]+)'/)?.[1] || '';
+const versionFilePlugin = () => ({
+  name: 'f5-version-file',
+  generateBundle(this: any) {
+    this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ id: buildId, version: buildVersion }) });
+  },
+});
+
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), tailwindcss(), r2DevUploadPlugin(), inviteDevPlugin(), r2ImageProxyPlugin(), activateDevPlugin(), openTaskDriveDevPlugin(), platformDevPlugin()],
+  define: { __BUILD_ID__: JSON.stringify(buildId) },
+  plugins: [versionFilePlugin(), react(), tailwindcss(), r2DevUploadPlugin(), inviteDevPlugin(), r2ImageProxyPlugin(), activateDevPlugin(), openTaskDriveDevPlugin(), platformDevPlugin()],
 });

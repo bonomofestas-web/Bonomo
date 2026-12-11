@@ -12,6 +12,7 @@ import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { AdminSidebar, type AdminTabType } from './AdminSidebar';
 import { AdminHomeView } from './AdminHomeView';
 import { AdminDashboardView } from './AdminDashboardView';
+import { AppUpdateNotice } from './AppUpdateNotice';
 import { AdminFinanceView } from './finance/AdminFinanceView';
 import { FinanceCalendarView } from './finance/FinanceCalendarView';
 import { AdminVenuesView } from './AdminVenuesView';
@@ -1442,6 +1443,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         background: 'var(--adm-bg-app)',
         boxSizing: 'border-box',
       }}>
+        <AppUpdateNotice />
         {/* Top Header Bar (Fixed & Always Black #0B090E as specified in Audio 1) */}
         <header className="admin-portal-header" style={{
           position: 'sticky',

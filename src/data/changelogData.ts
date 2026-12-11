@@ -29,6 +29,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-11-v3-46-0',
+    version: 'v3.46.0',
+    date: '11 de Dezembro de 2026',
+    title: 'Aviso de nova atualização',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'O sistema avisa quando sai uma versão nova, para você atualizar quando puder.',
+    features: [
+      { name: 'Aviso de atualização', description: 'Janela com atualizar agora ou depois; quem adia vê uma faixa fixa no topo.', status: 'new', kind: 'new', area: 'Sistema' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-11-v3-45-0',
     version: 'v3.45.0',
     date: '11 de Dezembro de 2026',
