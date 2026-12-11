@@ -103,16 +103,28 @@ const line = (k: string, v: unknown) => (v == null || v === '' ? '' : `\n${k}: $
 const KIND_LABEL: Record<string, string> = { tasting: 'Degustação', visit: 'Visita' };
 const STATUS_LABEL: Record<string, string> = { completed: 'realizada', canceled: 'cancelada', cancelled: 'cancelada', scheduled: 'marcada', confirmed: 'confirmada', no_show: 'não compareceu' };
 
+/** Tipo do agendamento: o campo do banco quando existe; senão, pelo nome ("Degustação Gastronômica • Fulana"). */
+const kindOf = (d: Record<string, any>): string => {
+  const k = String(d.kind || '').toLowerCase();
+  if (k === 'tasting' || k === 'visit') return k;
+  const t = `${d.title || ''} ${d.category || ''}`;
+  if (/degust|tasting/i.test(t)) return 'tasting';
+  if (/visit/i.test(t)) return 'visit';
+  return k;
+};
+/** Nome do cliente: o campo do agendamento ou o que vem depois do "•" no título. */
+const clientOf = (d: Record<string, any>): string => String(d.lead_name || '').trim() || String(d.title || '').split('•').slice(1).join('•').trim() || '-';
+
 export function eventText(type: string, d: Record<string, any>): string {
   switch (type) {
     case 'lead.created': return `*Novo lead*\n${d.name || 'Sem nome'}${line('Unidade', d.unit)}${line('Origem', d.source)}${line('SDR', d.sdr)}${line('Funil', d.funnel)}`;
     case 'appointment.created': {
-      const k = KIND_LABEL[d.kind] || d.category || 'Agendamento';
-      return `*${k} marcada*\nCliente: ${d.lead_name || '-'}\nDia: ${dateBr(d.date)} às ${d.time || '-'}${line('Pessoas', d.pax)}${line('SDR', d.sdr)}${line('Closer', d.closer)}${line('Unidade', d.unit)}`;
+      const k = KIND_LABEL[kindOf(d)] || d.category || 'Agendamento';
+      return `*${k} marcada*\nCliente: ${clientOf(d)}\nDia: ${dateBr(d.date)} às ${d.time || '-'}${line('Pessoas', d.pax)}${line('SDR', d.sdr)}${line('Closer', d.closer)}${line('Unidade', d.unit)}`;
     }
     case 'appointment.status': {
-      const k = KIND_LABEL[d.kind] || d.category || 'Agendamento';
-      return `*${k} ${STATUS_LABEL[d.status] || d.status}*\nCliente: ${d.lead_name || '-'}\nDia: ${dateBr(d.date)} às ${d.time || '-'}${line('SDR', d.sdr)}${line('Closer', d.closer)}${line('Unidade', d.unit)}`;
+      const k = KIND_LABEL[kindOf(d)] || d.category || 'Agendamento';
+      return `*${k} ${STATUS_LABEL[d.status] || d.status}*\nCliente: ${clientOf(d)}\nDia: ${dateBr(d.date)} às ${d.time || '-'}${line('SDR', d.sdr)}${line('Closer', d.closer)}${line('Unidade', d.unit)}`;
     }
     case 'proposal.created': return `*Orçamento registrado*\nCliente: ${d.name || '-'}${d.amount ? `\nValor: ${money(d.amount)}` : ''}${line('Pacote', d.package)}${line('Evento', [d.event_type, d.event_date ? dateBr(d.event_date) : ''].filter(Boolean).join(' - '))}${line('SDR', d.sdr)}${line('Closer', d.closer)}${line('Unidade', d.unit)}`;
     case 'contract.closed': return `*Venda fechada*\nCliente: ${d.name || '-'}${d.amount ? `\nValor: ${money(d.amount)}` : ''}${line('Pacote', d.package)}${line('Evento', [d.event_type, d.event_date ? dateBr(d.event_date) : ''].filter(Boolean).join(' - '))}${line('SDR', d.sdr)}${line('Closer', d.closer)}${line('Unidade', d.unit)}`;
@@ -144,7 +156,7 @@ function matches(f: AlertFilters, ev: { venue_id: string | null; data: Record<st
   if (scope && (!ev.venue_id || !scope.includes(ev.venue_id))) return false;
   if (f.units?.length && (!ev.venue_id || !f.units.includes(ev.venue_id))) return false;
   const d = ev.data;
-  if (f.kinds?.length && !f.kinds.includes(String(d.kind || '')) && !f.kinds.some(k => has(d.category, k))) return false;
+  if (f.kinds?.length && !f.kinds.includes(kindOf(d)) && !f.kinds.some(k => has(d.category, k))) return false;
   if (f.statuses?.length && !f.statuses.includes(String(d.status || '').toLowerCase())) return false;
   if (!has(d.sdr, f.sdr) || !has(d.closer || d.responsible, f.closer) || !has(d.to, f.stage)) return false;
   if (f.sources?.length && !f.sources.some(s => has(d.source, s))) return false;
@@ -416,4 +428,72 @@ export async function processSellerNotices(deps: AlertDeps): Promise<{ sent: num
     }
   }
   return { sent };
+}
+
+/* ───────────── Recuperação única: degustações marcadas na última semana ───────────── */
+
+// Os avisos ficaram parados (o relógio do banco não acordava o servidor para eventos). Uma vez, cada aviso de agendamento
+// que já existia recebe as degustações marcadas nos últimos 7 dias, em mensagens agrupadas. Nunca repete (chave no log)
+// e avisos criados depois da data de corte não recebem.
+const CATCHUP_KEY = 'catchup:tasting-7d:2026-12-11';
+const CATCHUP_ALERTS_BEFORE = '2026-12-12T00:00:00Z';
+
+export async function catchUpWeekTastings(deps: AlertDeps): Promise<number> {
+  const { data: alertsRaw } = await db().from('fiore_alerts').select('id, master_id, contact_id, event_type, filters, mode, digest_at, last_sent_at, sent_count')
+    .eq('active', true).eq('mode', 'instant').eq('event_type', 'appointment.created').lt('created_at', CATCHUP_ALERTS_BEFORE);
+  const alerts = (alertsRaw || []) as AlertRow[];
+  let sent = 0;
+  for (const alert of alerts) {
+    const kinds = alert.filters?.kinds;
+    if (kinds?.length && !kinds.includes('tasting')) continue;
+    const { data: finished } = await db().from('fiore_alert_log').select('id').eq('alert_id', alert.id).eq('dedupe_key', CATCHUP_KEY).maybeSingle();
+    if (finished) continue;
+    const { data: contact } = await db().from('fiore_contacts').select('id, phone, name, collaborator_id, master_id, active').eq('id', alert.contact_id).maybeSingle();
+    if (!contact || contact.active === false || contact.master_id !== alert.master_id) continue;
+    const scope = await deps.venueScopeOf(contact.master_id, contact.collaborator_id).catch(() => []);
+    if (scope && scope.length === 0) continue;
+
+    // Só unidades do Master do aviso (e do alcance da pessoa)
+    const { data: venues } = await db().from('venues').select('id, name').eq('master_id', alert.master_id);
+    const venueName = new Map<string, string>(((venues || []) as any[]).filter(v => !scope || scope.includes(v.id)).map(v => [v.id, v.name] as [string, string]));
+    if (!venueName.size) continue;
+    const since = new Date(Date.now() - 7 * 86_400_000).toISOString();
+    const { data: appts } = await db().from('appointments')
+      .select('id, venue_id, title, category, commitment_type, lead_id, lead_name, status, date, time, pax, responsible_name, created_at')
+      .in('venue_id', [...venueName.keys()]).gte('created_at', since).order('created_at').limit(300);
+    const tastings = (appts || []).filter((a: any) => !/cancel/i.test(String(a.status || '')) && kindOf({ kind: a.commitment_type, title: a.title, category: a.category }) === 'tasting');
+    const leadIds = [...new Set(tastings.map((a: any) => a.lead_id).filter(Boolean))] as string[];
+    const { data: leads } = leadIds.length ? await db().from('leads').select('id, name, sdr_name, closer_name').eq('master_id', alert.master_id).in('id', leadIds) : { data: [] as any[] };
+    const leadById = new Map<string, any>((leads || []).map((l: any) => [l.id, l]));
+    const items = tastings.map((a: any) => {
+      const l = a.lead_id ? leadById.get(a.lead_id) : null;
+      return { id: a.id as string, venue_id: a.venue_id as string, data: { kind: 'tasting', title: a.title, category: a.category, lead_name: a.lead_name || l?.name || null, date: a.date, time: a.time, pax: a.pax, sdr: l?.sdr_name || null, closer: a.responsible_name || l?.closer_name || null, unit: venueName.get(a.venue_id) } as Record<string, any> };
+    }).filter(i => matches(alert.filters || {}, i, scope));
+
+    const keys: string[] = [CATCHUP_KEY];
+    if (items.length) {
+      // os eventos desses agendamentos já estão na caixa: marca como entregues para não chegarem de novo
+      const { data: evs } = await db().from('fiore_events').select('id').eq('master_id', alert.master_id).eq('event_type', 'appointment.created').in('entity_id', items.map(i => i.id));
+      (evs || []).forEach((e: any) => keys.push(`evt:${e.id}`));
+      const blocks = items.map(i => eventText('appointment.created', i.data));
+      const chunks: string[] = [];
+      let cur = '';
+      for (const b of blocks) {
+        if (cur && (cur + '\n\n' + b).length > 3300) { chunks.push(cur); cur = ''; }
+        cur = cur ? `${cur}\n\n${b}` : b;
+      }
+      if (cur) chunks.push(cur);
+      let failed = false;
+      for (let i = 0; i < chunks.length && !failed; i++) {
+        const stepKey = `${CATCHUP_KEY}:${i}`;
+        const { data: did } = await db().from('fiore_alert_log').select('id').eq('alert_id', alert.id).eq('dedupe_key', stepKey).maybeSingle();
+        if (did) continue;
+        const head = i === 0 ? `*Degustações marcadas nos últimos 7 dias (${items.length})*\n\n` : '';
+        if (await deliver(deps, alert, contact as ContactRow, head + chunks[i], [stepKey, ...(i === 0 ? keys.filter(k => k !== CATCHUP_KEY) : [])])) sent++; else failed = true;
+      }
+      if (failed) continue; // tenta de novo no próximo minuto, sem repetir o que já saiu
+    }
+    await db().from('fiore_alert_log').upsert([{ contact_id: contact.id, alert_id: alert.id, dedupe_key: CATCHUP_KEY, kind: 'event' as const }], { onConflict: 'alert_id,dedupe_key', ignoreDuplicates: true });
+  }
+  return sent;
 }

@@ -29,6 +29,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-11-v3-48-1',
+    version: 'v3.48.1',
+    date: '11 de Dezembro de 2026',
+    title: 'Avisos do Fiore voltam a chegar',
+    type: 'improvement',
+    badge: 'Correções',
+    summary: 'Os avisos de agendamento, venda e outros eventos agora chegam pelo Fiore, e as degustações da última semana foram reenviadas.',
+    features: [
+      { name: 'Avisos do Fiore', description: 'O servidor passou a ser acordado quando há aviso pendente e reconhece degustações sem tipo preenchido.', status: 'improved', kind: 'fix', area: 'Fiore' },
+      { name: 'Degustações da semana', description: 'Quem tem aviso de degustação recebeu uma vez as marcadas nos últimos 7 dias.', status: 'new', kind: 'new', area: 'Fiore' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-11-v3-48-0',
     version: 'v3.48.0',
     date: '11 de Dezembro de 2026',
