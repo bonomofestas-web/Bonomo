@@ -29,6 +29,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-12-v3-49-5',
+    version: 'v3.49.5',
+    date: '12 de Dezembro de 2026',
+    title: 'Lead do dashboard abre com ficha e WhatsApp',
+    type: 'fix',
+    badge: 'Correções',
+    summary: 'Ao clicar num lead no dashboard, abre o painel completo, com a ficha, o WhatsApp, o histórico e as tarefas, por cima da tela.',
+    features: [
+      { name: 'Painel completo do lead', description: 'O mesmo painel das tarefas da tela inicial: ficha de um lado e conversa do WhatsApp com histórico do outro.', status: 'improved', kind: 'fix', area: 'Dashboard' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-12-v3-49-4',
     version: 'v3.49.4',
     date: '12 de Dezembro de 2026',

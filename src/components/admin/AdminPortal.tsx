@@ -71,6 +71,7 @@ const AdminVenueGoalsView = lazyNamed(() => import('./AdminVenueGoalsView'), 'Ad
 const AdminSurveysView = lazyNamed(() => import('./AdminSurveysView'), 'AdminSurveysView');
 const AdminMasterDashboardView = lazyNamed(() => import('./AdminMasterDashboardView'), 'AdminMasterDashboardView');
 const AdminSourcesView = lazyNamed(() => import('./AdminSourcesView'), 'AdminSourcesView');
+const LeadWorkspaceModal = lazyNamed(() => import('./LeadWorkspaceModal'), 'LeadWorkspaceModal');
 const AdminWhatsAppWorkspaceView = lazyNamed(() => import('./AdminWhatsAppWorkspaceView'), 'AdminWhatsAppWorkspaceView');
 const TeamChatView = lazyNamed(() => import('./teamChat/TeamChatView'), 'TeamChatView');
 const AdminTasksWorkspaceView = lazyNamed(() => import('./AdminTasksWorkspaceView'), 'AdminTasksWorkspaceView');
@@ -549,6 +550,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   };
 
   // Agenda e Visitas & Degustacoes abrem a ficha por cima da propria tela, sem ir para a caixa de entrada
+  const [workspaceLeadId, setWorkspaceLeadId] = useState<string | null>(null);
+  const workspaceLead = workspaceLeadId ? leads.find(l => l.id === workspaceLeadId) || null : null;
   const [popupLeadId, setPopupLeadId] = useState<string | null>(null);
   const popupLead = popupLeadId ? leads.find(l => l.id === popupLeadId) || null : null;
   const openLeadPopup = (leadId: string) => {
@@ -1067,7 +1070,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         return (
           <AdminDashboardView
             onNavigateTab={(tab) => handleSelectTab(tab)}
-            onOpenLead={openLeadPopup}
+            onOpenLead={(id) => { if (leads.some(l => l.id === id)) setWorkspaceLeadId(id); else handleOpenLeadFromTask(id); }}
           />
         );
       case 'crm':
@@ -2015,6 +2018,14 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         }
       `}</style>
     </div>
+    {workspaceLead && (
+      <React.Suspense fallback={null}>
+        <LeadWorkspaceModal
+          items={[{ key: workspaceLead.id, leadId: workspaceLead.id, funnelId: workspaceLead.funnelId, title: workspaceLead.name || workspaceLead.phone || 'Lead' }]}
+          onClose={() => setWorkspaceLeadId(null)}
+        />
+      </React.Suspense>
+    )}
     <AdminLeadDetailModal isOpen={Boolean(popupLead)} lead={popupLead} onClose={() => setPopupLeadId(null)} />
     {isPlatformAdmin && <React.Suspense fallback={null}><PlatformTestsBar onBack={() => setPlatformMode('console')} /></React.Suspense>}
     <AgentReturnPrompt />
