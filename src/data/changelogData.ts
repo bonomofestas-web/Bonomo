@@ -29,6 +29,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-12-v3-49-4',
+    version: 'v3.49.4',
+    date: '12 de Dezembro de 2026',
+    title: 'Lead do dashboard abre em pop-up',
+    type: 'fix',
+    badge: 'Correções',
+    summary: 'Ao clicar num lead na lista de um número do dashboard, a ficha abre em pop-up por cima, como na tela inicial.',
+    features: [
+      { name: 'Lead em pop-up', description: 'O lead abre em pop-up sobre o dashboard, sem trocar de tela.', status: 'improved', kind: 'fix', area: 'Dashboard' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-12-v3-49-3',
     version: 'v3.49.3',
     date: '12 de Dezembro de 2026',
@@ -51,7 +63,7 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
     badge: 'Novidades',
     summary: 'Detalhe do dashboard em pop-up com nomes, KPIs de degustação, mapa de clientes, Agenda com canceladas e remarcadas, histórico de agendamentos na ficha, transferência por cópia e origens do contato.',
     features: [
-      { name: 'Dashboard', description: 'Detalhe abre em pop-up no número, com nome do lead ou cliente; a esteira de metas só mostra quem tem meta; novos KPIs de degustação (marcadas, canceladas, remarcadas, não compareceu) com visão do dia; o mapa alterna entre leads e clientes. Ao clicar num lead, abre o WhatsApp com a ficha.', status: 'new', kind: 'new', area: 'Dashboard' },
+      { name: 'Dashboard', description: 'Detalhe abre em pop-up no número, com nome do lead ou cliente; a esteira de metas só mostra quem tem meta; novos KPIs de degustação (marcadas, canceladas, remarcadas, não compareceu) com visão do dia; o mapa alterna entre leads e clientes. Ao clicar num lead, abre o pop-up do lead por cima do dashboard.', status: 'new', kind: 'new', area: 'Dashboard' },
       { name: 'Agenda', description: 'Canceladas, remarcadas e não compareceu aparecem na Agenda, com filtro para ocultar.', status: 'improved', kind: 'fix', area: 'Agenda' },
       { name: 'Ajuste pela gestão', description: 'Diretor e gerente comercial ajustam data, horário, status e especialista de degustações e visitas, inclusive realizadas.', status: 'new', kind: 'new', area: 'Comercial' },
       { name: 'Histórico de agendamentos', description: 'A ficha lista todas as degustações e visitas do lead, com remarcações e cancelamentos. Só pode haver uma em aberto por unidade.', status: 'new', kind: 'new', area: 'Comercial' },
