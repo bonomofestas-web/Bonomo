@@ -17,6 +17,7 @@ import { ClosersPodium, SdrsPodium } from './dashboard/TeamPodiums';
 import { CollaboratorRadar } from './dashboard/CollaboratorRadar';
 import { UsagePanel } from './dashboard/UsagePanel';
 import { RioMap } from './dashboard/RioMap';
+import { bairroInText } from '../../utils/rioNeighborhoods';
 import { AppointmentKpis } from './dashboard/AppointmentKpis';
 import { GoalTrack } from './dashboard/GoalTrack';
 import { AlertsPanel } from './dashboard/AlertsPanel';
@@ -242,7 +243,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
           <VenueComparison rows={data.venueRows} />
 
           <GroupTitle>Origem geográfica</GroupTitle>
-          <RioMap leads={data.bairros} clients={data.bairrosClients} selected={neighborhood} onSelect={setNeighborhood} />
+          <RioMap leads={data.bairros} clients={data.bairrosClients} selected={neighborhood} onSelect={setNeighborhood}
+            pins={venues.filter(v => venueScope === 'all' || v.id === venueScope).flatMap(v => { const bairro = bairroInText(v.address); return bairro ? [{ id: v.id, name: v.name, bairro }] : []; })} />
         </>
       )}
     </div>

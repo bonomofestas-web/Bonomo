@@ -29,6 +29,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-12-v3-49-6',
+    version: 'v3.49.6',
+    date: '12 de Dezembro de 2026',
+    title: 'Pino de cada unidade no mapa do Rio',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'O mapa do dashboard mostra um pino em cada unidade, no bairro do endereço cadastrado. Ao filtrar uma unidade, fica só o pino dela.',
+    features: [
+      { name: 'Pino das unidades', description: 'Cada unidade aparece no bairro do endereço cadastrado em Casas de Festa; o filtro de unidade deixa só o pino escolhido.', status: 'new', kind: 'new', area: 'Dashboard' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-12-v3-49-5',
     version: 'v3.49.5',
     date: '12 de Dezembro de 2026',

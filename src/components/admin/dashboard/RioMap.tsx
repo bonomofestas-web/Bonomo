@@ -15,7 +15,16 @@ const shade = (n: number, max: number): string => {
 };
 
 /** Mapa do Rio de Janeiro: de onde vieram os leads. Clicar num bairro filtra o dashboard inteiro. */
-export const RioMap: React.FC<{ leads: BairroMap; clients: BairroMap; selected: string | null; onSelect: (bairro: string | null) => void }> = ({ leads, clients, selected, onSelect }) => {
+export interface VenuePin { id: string; name: string; bairro: string }
+
+/** Centro do retangulo que contem o bairro (basta para posicionar o pino). */
+const pathCenter = (d: string): { x: number; y: number } => {
+  const n = (d.match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
+  const xs = n.filter((_, i) => i % 2 === 0), ys = n.filter((_, i) => i % 2 === 1);
+  return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
+};
+
+export const RioMap: React.FC<{ leads: BairroMap; clients: BairroMap; selected: string | null; onSelect: (bairro: string | null) => void; pins?: VenuePin[] }> = ({ leads, clients, selected, onSelect, pins = [] }) => {
   const [mode, setMode] = useState<'lead' | 'client'>('lead');
   const map = mode === 'lead' ? leads : clients;
   const noun = mode === 'lead' ? ['lead', 'leads'] : ['contrato', 'contratos'];
@@ -65,6 +74,18 @@ export const RioMap: React.FC<{ leads: BairroMap; clients: BairroMap; selected: 
                     >
                       <title>{`${b.name}: ${n} ${n === 1 ? noun[0] : noun[1]}`}</title>
                     </path>
+                  );
+                })}
+                {pins.map(p => {
+                  const b = geo.bairros.find(x => x.name === p.bairro);
+                  if (!b) return null;
+                  const c = pathCenter(b.d);
+                  return (
+                    <g key={p.id} transform={`translate(${c.x.toFixed(1)} ${c.y.toFixed(1)})`} style={{ pointerEvents: 'none' }}>
+                      <path d="M0 0C-7 -9 -9 -13 -9 -17A9 9 0 1 1 9 -17C9 -13 7 -9 0 0Z" fill="#D4AF37" stroke="#fff" strokeWidth="1.4" />
+                      <circle cy="-17" r="3.4" fill="#fff" />
+                      <text y="10" textAnchor="middle" fontSize="9" fontWeight="800" fill="var(--adm-text-title)" stroke="var(--adm-bg-card)" strokeWidth="2.4" paintOrder="stroke">{p.name}</text>
+                    </g>
                   );
                 })}
               </svg>
