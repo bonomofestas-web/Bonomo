@@ -485,7 +485,14 @@ export default async function mcp(req: VercelRequest, res: VercelResponse) {
   if (String(req.query.action || '') === 'tick') {
     // Chamado pelo pg_cron quando há item pendente/preso na fila (mesmo segredo do replay)
     const secret = (process.env.CRON_SECRET || '').trim();
-    if (!secret || String(req.headers.authorization || '') !== `Bearer ${secret}`) return send(res, 404, { error: 'Not found' });
+    const header = String(req.headers.authorization || '');
+    let allowed = Boolean(secret) && header === `Bearer ${secret}`;
+    // O relógio do banco usa o segredo do cofre: se for diferente do CRON_SECRET da Vercel, quem decide é o banco
+    if (!allowed && header.startsWith('Bearer ')) {
+      const { data } = await db().rpc('f5_cron_secret_ok', { p_secret: header.slice(7).trim() });
+      allowed = data === true;
+    }
+    if (!allowed) return send(res, 404, { error: 'Not found' });
     // A fila dos agentes vem primeiro: o Fiore (avisos, tarefas, envios) pode demorar e nao pode atrasar a passagem do Standby
     const agentTick = await tick();
     const fioreTasks = await tickFiore().catch(e => { console.error('[fiore] tick', e?.message); return { tasks: 0 }; });
