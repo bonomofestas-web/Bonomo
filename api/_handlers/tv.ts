@@ -455,6 +455,30 @@ async function buildData(s: Scope, people: Awaited<ReturnType<typeof team>>, wai
   };
 }
 
+/**
+ * Blocos que escolheram um subconjunto das unidades da tela: os numeros sao recalculados so para elas.
+ * O subconjunto e sempre cortado pelas unidades da propria tela (e do Master), nunca alem delas.
+ */
+async function withScoped(s: Scope, people: Awaited<ReturnType<typeof team>>, data: TvData): Promise<TvData> {
+  const allowed = new Set(s.venueIds);
+  const key = (ids: string[]) => [...ids].sort().join(',');
+  const full = key(s.venueIds);
+  const sets = new Map<string, string[]>();
+  s.slides.forEach(sl => (sl.blocks || []).forEach(b => {
+    const ids: string[] = Array.isArray(b?.config?.venueIds) ? Array.from(new Set(b.config.venueIds.map(String).filter((id: string) => allowed.has(id)))) : [];
+    if (ids.length && key(ids) !== full) sets.set(key(ids), ids);
+  }));
+  if (!sets.size) return data;
+  const today = dayOf(new Date().toISOString());
+  const scoped: Record<string, TvData> = {};
+  for (const [k, ids] of Array.from(sets.entries()).slice(0, 8)) {
+    const sub: Scope = { ...s, venueIds: ids };
+    const [waiting, calendar] = await Promise.all([waitingList(sub, people), tastingCalendar(sub, today)]);
+    scoped[k] = await buildData(sub, people, waiting.length, calendar);
+  }
+  return { ...data, scoped };
+}
+
 async function eventsSince(s: Scope, since: string, people: Awaited<ReturnType<typeof team>>): Promise<{ events: TvEvent[]; cursor: string }> {
   const { data, error } = await db().from('tv_events').select('id, venue_id, type, ref_id, actor_id, payload, created_at')
     .eq('master_id', s.masterId).in('venue_id', s.venueIds).gt('created_at', since).order('created_at').limit(30);
@@ -534,7 +558,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const people = await team(scope.masterId);
       const waiting = await waitingList(scope, people);
       const calendar = await tastingCalendar(scope, dayOf(new Date().toISOString()));
-      return send(res, 200, { data: await buildData(scope, people, waiting.length, calendar), waiting, fills: fillsOf(calendar) });
+      const base = await buildData(scope, people, waiting.length, calendar);
+      return send(res, 200, { data: await withScoped(scope, people, base), waiting, fills: fillsOf(calendar) });
     }
 
     const token = String(body.token || '');
@@ -565,7 +590,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (body.part === 'live') return send(res, 200, { waiting, events, cursor, fills });
     // canal do sinal instantaneo (migration 20261231320000): o banco calcula o mesmo hash do token
     const channel = `tv:${createHash('sha256').update(token).digest('hex')}`;
-    return send(res, 200, { channel, screen, data: await buildData(scope, people, waiting.length, calendar), waiting, events, cursor, fills });
+    const base = await buildData(scope, people, waiting.length, calendar);
+    return send(res, 200, { channel, screen, data: await withScoped(scope, people, base), waiting, events, cursor, fills });
   } catch (err: any) {
     console.error('[tv]', err?.message || err);
     return send(res, 500, { error: 'Não foi possível carregar a tela.' });

@@ -1,7 +1,7 @@
 import React from 'react';
 import { SafeAvatar } from '../SafeAvatar';
 import { Chart, Podium } from './TvCharts';
-import { TV_COLS, TV_ROWS, type TvChart, type TvBlock, type TvBlockType, type TvData, type TvPeriod, type TvRules, type TvWaiting } from '../../../types/tv';
+import { TV_COLS, TV_ROWS, tvScopeKey, type TvChart, type TvBlock, type TvBlockType, type TvData, type TvPeriod, type TvRules, type TvWaiting } from '../../../types/tv';
 
 export const BLOCK_LABEL: Record<TvBlockType, string> = {
   goal: 'Meta do período',
@@ -300,7 +300,10 @@ const Clock: React.FC = () => {
   );
 };
 
-export const TvBlockContent: React.FC<{ block: TvBlock; data: TvData | null; waiting: TvWaiting[]; rules: TvRules }> = ({ block, data, waiting, rules }) => {
+export const TvBlockContent: React.FC<{ block: TvBlock; data: TvData | null; waiting: TvWaiting[]; rules: TvRules }> = ({ block, data: screenData, waiting, rules }) => {
+  // bloco com unidades proprias le os numeros calculados so para elas
+  const ids = block.config.venueIds || [];
+  const data = (ids.length && screenData?.scoped?.[tvScopeKey(ids)]) || screenData;
   const title = block.config.title ?? BLOCK_LABEL[block.type];
   if (block.type === 'image') {
     return block.config.imageUrl

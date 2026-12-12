@@ -26,6 +26,7 @@ export interface TvBlock {
     text?: string;
     imageUrl?: string;
     chart?: TvChart; // vazio = o padrao do tipo
+    venueIds?: string[]; // unidades deste bloco (subconjunto das da tela); vazio = todas as da tela
   };
 }
 
@@ -105,8 +106,13 @@ export const mergeRules = (raw: any): TvRules => ({
 export interface TvPerson { name: string; avatar?: string }
 export interface TvCounts { leads: number; visits: number; tastings: number; sales: number }
 
+/** Chave de um conjunto de unidades (ordem nao importa). */
+export const tvScopeKey = (ids: string[]): string => [...ids].sort().join(',');
+
 /** Tudo o que a TV mostra, ja calculado e com a privacidade aplicada no servidor. */
 export interface TvData {
+  /** Numeros recalculados so para as unidades de blocos que escolheram um subconjunto (chave = tvScopeKey). */
+  scoped?: Record<string, TvData>;
   periodLabel: string;
   goal: { closings: { actual: number; target: number }; revenue: { pct: number; actual?: number; target?: number } | null };
   numbers: Record<'today' | 'week' | 'month', TvCounts>;

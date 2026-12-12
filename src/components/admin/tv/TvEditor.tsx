@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, ChevronLeft, ChevronRight, Play, Plus, Repeat, Save, Square, Trash2, Upload, Volume2, X } from 'lucide-react';
-import { Checkbox, Select, Switch } from '../../ui';
+import { Checkbox, MultiSelect, Select, Switch } from '../../ui';
 import { cloudflareR2Service } from '../../../lib/cloudflareR2';
 import { useAdminState } from '../../../context/AdminStateContext';
 import { tvService, type TvMedia, type TvScreen } from '../../../services/tvService';
@@ -96,7 +96,7 @@ export const TvEditor: React.FC<{
   const setConfig = (patch: TvBlock['config']) => selected && setBlock(selected.id, { config: { ...selected.config, ...patch } });
 
   // Numeros reais na pre-visualizacao (mesmo calculo do link externo)
-  const dataKey = JSON.stringify([draft.venueIds, draft.rules.periodMode, draft.rules.periodRef, draft.rules.showValues, draft.rules.showClientNames, draft.rules.excludedFunnelIds, draft.slides.flatMap(x => x.blocks.map(b => `${b.type}:${b.config.funnelId || ''}`))]);
+  const dataKey = JSON.stringify([draft.venueIds, draft.rules.periodMode, draft.rules.periodRef, draft.rules.showValues, draft.rules.showClientNames, draft.rules.excludedFunnelIds, draft.slides.flatMap(x => x.blocks.map(b => `${b.type}:${b.config.funnelId || ''}:${(b.config.venueIds || []).join('+')}`))]);
   useEffect(() => {
     const t = window.setTimeout(() => {
       tvService.preview(draft.venueIds, draft.slides, draft.rules)
@@ -330,6 +330,18 @@ export const TvEditor: React.FC<{
           {selected && (
             <>
               <button style={{ ...tvPrimary, alignSelf: 'flex-start' }} onClick={() => setPicker(selected.id)}><Repeat size={15} /> Trocar o que aparece</button>
+              {draft.venueIds.length > 1 && !['image', 'clock', 'text', 'waiting'].includes(selected.type) && (
+                <div style={label}>Unidades deste bloco
+                  <MultiSelect
+                    label="Unidades"
+                    allLabel="Todas da tela"
+                    options={draft.venueIds.map(id => ({ id, label: venues.find(v => v.id === id)?.name || 'Unidade' }))}
+                    value={(selected.config.venueIds || []).filter(id => draft.venueIds.includes(id))}
+                    onChange={ids => setConfig({ venueIds: ids.length === draft.venueIds.length ? undefined : ids })}
+                  />
+                  <span style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>Deixe em "Todas da tela" para somar tudo, ou escolha uma unidade para este bloco mostrar só ela.</span>
+                </div>
+              )}
               {selected.type !== 'image' && selected.type !== 'clock' && (
                 <label style={label}>Título
                   <input style={input} value={selected.config.title ?? BLOCK_LABEL[selected.type]} onChange={e => setConfig({ title: e.target.value })} />
