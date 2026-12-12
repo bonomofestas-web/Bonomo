@@ -1,0 +1,20 @@
+/** Detalhe de cada número do dashboard: a lista que formou o valor (fonte única com o cálculo). */
+export interface DrillItem {
+  id: string;
+  leadId?: string;       // quando existe, o nome abre a ficha do lead
+  name: string;
+  detail?: string;       // etapa, tipo do agendamento, origem...
+  when?: string;         // data ISO ou yyyy-mm-dd
+  who?: string;          // responsável
+  value?: number;        // valor em reais, quando o número é financeiro
+}
+
+export interface DrillResult {
+  title: string;
+  items: DrillItem[];
+  note?: string;
+  /** soma dos valores, quando o número é financeiro */
+  sumValue?: boolean;
+}
+
+export type DrillFn = (key: string) => DrillResult | null;

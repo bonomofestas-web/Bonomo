@@ -1,6 +1,7 @@
 import React from 'react';
 import { ArrowDownRight, ArrowUpRight, Minus } from 'lucide-react';
 import { Area, AreaChart, ResponsiveContainer } from 'recharts';
+import { DrillTarget } from './DrillDown';
 
 export const formatBRL = (v: number): string =>
   v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
@@ -59,10 +60,12 @@ interface KpiCardProps {
   /** Serie curta para a sparkline (um ponto por bucket do periodo). */
   spark?: number[];
   sparkColor?: string;
+  /** Chave do detalhe: clicar no numero abre a lista que o formou. */
+  drill?: string;
 }
 
 export const KpiCard: React.FC<KpiCardProps> = ({
-  label, value, icon, pct, hasCurrent, lowerIsBetter, detail, valueColor, previousLabel, spark, sparkColor = '#14A9D7',
+  label, value, icon, pct, hasCurrent, lowerIsBetter, detail, valueColor, previousLabel, spark, sparkColor = '#14A9D7', drill,
 }) => (
   <div style={{
     background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '14px',
@@ -76,7 +79,7 @@ export const KpiCard: React.FC<KpiCardProps> = ({
       fontSize: '1.6rem', fontWeight: 800, lineHeight: 1.1, fontVariantNumeric: 'tabular-nums',
       color: valueColor || 'var(--adm-text-title)',
     }}>
-      {value}
+      <DrillTarget k={drill} style={{ padding: '0 4px', margin: '0 -4px' }}>{value}</DrillTarget>
     </div>
     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
       <DeltaBadge pct={pct} lowerIsBetter={lowerIsBetter} hasCurrent={hasCurrent} />

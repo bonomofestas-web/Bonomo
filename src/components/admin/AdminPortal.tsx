@@ -1051,6 +1051,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         return (
           <AdminDashboardView
             onNavigateTab={(tab) => handleSelectTab(tab)}
+            onOpenLead={openLeadPopup}
           />
         );
       case 'crm':

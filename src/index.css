@@ -997,3 +997,7 @@ body.admin-theme-light th {
 
 /* Lista de conversas: a linha do estado do agente de IA some quando o lead não tem agente */
 .f5-agent-row:empty { display: none; }
+
+/* Numeros do dashboard clicaveis (detalhe do que foi contado) */
+.adm-drill-target { transition: background-color .12s ease, box-shadow .12s ease; }
+.adm-drill-target:hover, .adm-drill-target:focus-visible { background: rgba(20, 169, 215, 0.10); box-shadow: 0 0 0 3px rgba(20, 169, 215, 0.10); outline: none; }

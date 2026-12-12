@@ -1,4 +1,5 @@
 import React from 'react';
+import { DrillTarget } from './DrillDown';
 import { Cell, Pie, PieChart, ResponsiveContainer } from 'recharts';
 import { EmptyHint, Panel, SectionTitle, formatBRL } from './DashboardKpi';
 import type { SourceRank } from '../../../hooks/useCommercialDashboardData';
@@ -58,7 +59,7 @@ export const TopSources: React.FC<{ sources: SourceRank[] }> = ({ sources }) => 
                   {sourceLabel(s.source)}
                 </span>
                 <span style={{ color: 'var(--adm-text-muted)', whiteSpace: 'nowrap' }}>
-                  <strong style={{ color: 'var(--adm-text-title)' }}>{s.closings}</strong> · {formatBRL(s.revenue)}
+                  <strong style={{ color: 'var(--adm-text-title)' }}><DrillTarget k={`src|${s.source}`} style={{ padding: '0 4px' }}>{s.closings}</DrillTarget></strong> · {formatBRL(s.revenue)}
                 </span>
               </div>
             ))}

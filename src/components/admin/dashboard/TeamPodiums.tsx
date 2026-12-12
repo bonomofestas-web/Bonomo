@@ -4,6 +4,7 @@ import { DeltaBadge, EmptyHint, Panel, SectionTitle, formatBRL } from './Dashboa
 import { pctDelta } from '../../../utils/dashboardPeriod';
 import type { CloserRank, SdrRank } from '../../../hooks/useCommercialDashboardData';
 import { roleLabel } from './CollaboratorIdentity';
+import { DrillTarget } from './DrillDown';
 
 const GOLD = '#D4AF37';
 const SILVER = '#CBD5E1';
@@ -35,6 +36,8 @@ interface PodiumItem {
   extra?: React.ReactNode;
   pct: number | null;
   hasCurrent: boolean;
+  drillMain?: string; // detalhe do valor principal
+  drillSub?: string;  // detalhe da linha secundaria
 }
 
 const PodiumColumn: React.FC<{ item: PodiumItem; place: 0 | 1 | 2 }> = ({ item, place }) => {
@@ -57,7 +60,7 @@ const PodiumColumn: React.FC<{ item: PodiumItem; place: 0 | 1 | 2 }> = ({ item, 
           background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)',
         }}>{roleLabel(item.role)}</span>
       )}
-      <div style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)', fontVariantNumeric: 'tabular-nums', textAlign: 'center' }}>{item.sub}</div>
+      <div style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)', fontVariantNumeric: 'tabular-nums', textAlign: 'center' }}><DrillTarget k={item.drillSub} style={{ padding: '0 4px' }}>{item.sub}</DrillTarget></div>
       {item.extra}
       <div style={{
         marginTop: '8px', width: '100%', height: PLATFORM_H[place], borderRadius: '10px 10px 0 0',
@@ -67,7 +70,7 @@ const PodiumColumn: React.FC<{ item: PodiumItem; place: 0 | 1 | 2 }> = ({ item, 
       }}>
         <span style={{ fontSize: '1.7rem', fontWeight: 800, lineHeight: 1, color, fontVariantNumeric: 'tabular-nums' }}>{place + 1}º</span>
         <span style={{ fontSize: place === 0 ? '0.9rem' : '0.8rem', fontWeight: 800, color: 'var(--adm-text-title)', fontVariantNumeric: 'tabular-nums' }}>
-          {item.main}
+          <DrillTarget k={item.drillMain} style={{ padding: '0 4px' }}>{item.main}</DrillTarget>
         </span>
         <DeltaBadge pct={item.pct} hasCurrent={item.hasCurrent} />
       </div>
@@ -106,7 +109,7 @@ const Podium: React.FC<{
                   <span style={{ width: '22px', fontSize: '0.74rem', fontWeight: 800, color: 'var(--adm-text-muted)' }}>{i + 4}º</span>
                   <Avatar name={r.name} url={r.avatarUrl} size={26} />
                   <span style={{ flex: 1, minWidth: 0, fontSize: '0.78rem', fontWeight: 700, color: 'var(--adm-text-title)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.name}</span>
-                  <span style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{r.main}</span>
+                  <span style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--adm-text-title)' }}><DrillTarget k={r.drillMain} style={{ padding: '0 4px' }}>{r.main}</DrillTarget></span>
                   <DeltaBadge pct={r.pct} hasCurrent={r.hasCurrent} />
                 </div>
               ))}
@@ -135,6 +138,7 @@ export const ClosersPodium: React.FC<{ closers: CloserRank[] }> = ({ closers }) 
         </span>
       ) : undefined,
       pct: pctDelta(c.revenue, c.revenuePrev), hasCurrent: c.revenue > 0,
+      drillMain: `closer|${c.id}`, drillSub: `closer|${c.id}`,
     }))}
   />
 );
@@ -153,6 +157,7 @@ export const SdrsPodium: React.FC<{ sdrs: SdrRank[] }> = ({ sdrs }) => {
       </span>
     ),
     pct: pctDelta(s.booked, s.bookedPrev), hasCurrent: s.booked > 0,
+    drillMain: `sdr|${s.id}|booked`, drillSub: `sdr|${s.id}|done`,
   });
   return (
     <Podium

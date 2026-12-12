@@ -1,5 +1,6 @@
 import React from 'react';
 import { EmptyHint, Panel, SectionTitle } from './DashboardKpi';
+import { DrillTarget } from './DrillDown';
 import type { FunnelStep } from '../../../hooks/useCommercialDashboardData';
 
 const passColor = (rate: number | null): string => {
@@ -35,7 +36,7 @@ export const FunnelStrip: React.FC<{ steps: FunnelStep[] }> = ({ steps }) => {
                     {s.name}
                   </div>
                   <div style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--adm-text-title)', fontVariantNumeric: 'tabular-nums' }}>
-                    {s.count.toLocaleString('pt-BR')}
+                    <DrillTarget k={s.count > 0 ? `funnel|${s.id}` : undefined} style={{ padding: '0 4px', margin: '0 -4px' }}>{s.count.toLocaleString('pt-BR')}</DrillTarget>
                   </div>
                 </div>
                 <div style={{

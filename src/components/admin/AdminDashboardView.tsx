@@ -8,6 +8,7 @@ import { useCommercialDashboardData } from '../../hooks/useCommercialDashboardDa
 import { DEFAULT_PERIOD, type PeriodSelection } from '../../utils/dashboardPeriod';
 import { DashboardPeriodSelector } from './dashboard/DashboardPeriodSelector';
 import { KpiCard, formatMinutes } from './dashboard/DashboardKpi';
+import { DrillProvider, DrillTarget } from './dashboard/DrillDown';
 import { PacingThermometer } from './dashboard/PacingThermometer';
 import { FunnelStrip } from './dashboard/FunnelStrip';
 import { EvolutionChart } from './dashboard/EvolutionChart';
@@ -24,6 +25,8 @@ import type { AdminTabType } from './AdminSidebar';
 
 interface AdminDashboardViewProps {
   onNavigateTab?: (tab: AdminTabType) => void;
+  /** Abre a ficha do lead (clique no nome dentro do detalhe de um numero). */
+  onOpenLead?: (leadId: string) => void;
 }
 
 const SkeletonBlock: React.FC<{ height: number }> = ({ height }) => (
@@ -48,7 +51,7 @@ const responseColor = (current: number | null, target: number | null): string | 
   return '#EF4444';
 };
 
-export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNavigateTab }) => {
+export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNavigateTab, onOpenLead }) => {
   const { venues, currentUser } = useAdminState();
   const [period, setPeriod] = useState<PeriodSelection>(DEFAULT_PERIOD);
   const [venueScope, setVenueScope] = useState<string>('all');
@@ -58,6 +61,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
   const iconProps = { size: 15 } as const;
 
   return (
+    <DrillProvider drill={data.loading ? null : data.drill} onOpenLead={onOpenLead}>
     <div style={{
       display: 'flex', flexDirection: 'column', gap: '20px', padding: '16px 28px 60px', width: '100%',
       boxSizing: 'border-box',
@@ -110,7 +114,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
               hasCurrent={kpis.closings.current > 0}
               previousLabel={String(kpis.closings.previous)}
               spark={data.evolution.map(e => e.closings)}
-              sparkColor="#D4AF37"
+              sparkColor="#D4AF37" drill="closings"
               detail={data.targets.closings !== null ? <>Meta: <strong>{Math.round(data.targets.closings * 10) / 10}</strong></> : undefined}
             />
             <KpiCard
@@ -121,13 +125,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
               hasCurrent={kpis.appointments.current > 0}
               previousLabel={String(kpis.appointments.previous)}
               spark={data.evolution.map(e => e.visits + e.tastings)}
-              sparkColor="#14A9D7"
+              sparkColor="#14A9D7" drill="appointments"
               detail={
                 <>
-                  Visita comercial <strong>{kpis.visits.current}</strong>
-                  {' · '}Degustação <strong>{kpis.tastings.current}</strong>
+                  Visita comercial <DrillTarget k="visits"><strong>{kpis.visits.current}</strong></DrillTarget>
+                  {' · '}Degustação <DrillTarget k="tastings"><strong>{kpis.tastings.current}</strong></DrillTarget>
                   {data.targets.appointments !== null && <>{' · '}Meta <strong>{Math.round(data.targets.appointments * 10) / 10}</strong></>}
-                  <br />Marcados no período <strong>{kpis.booked.current}</strong>
+                  <br />Marcados no período <DrillTarget k="booked"><strong>{kpis.booked.current}</strong></DrillTarget>
                 </>
               }
             />
@@ -139,6 +143,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
               pct={kpis.conversion.pct}
               hasCurrent={kpis.conversion.current > 0}
               previousLabel={`${(Math.round(kpis.conversion.previous * 10) / 10).toLocaleString('pt-BR')}%`}
+              drill="conversion"
             />
             <DeepKpiRow deep={data.deep} targets={data.targets} show={['ticket']} />
             <KpiCard
@@ -149,7 +154,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
               pct={kpis.response.pct}
               hasCurrent={kpis.response.current !== null}
               lowerIsBetter
-              previousLabel={formatMinutes(kpis.response.previous)}
+              previousLabel={formatMinutes(kpis.response.previous)} drill="response"
               detail={kpis.response.target ? <>Meta: <strong>{formatMinutes(kpis.response.target)}</strong></> : 'Sem meta de tempo definida'}
             />
           </div>
@@ -200,7 +205,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
               pct={kpis.avgResponse.pct}
               hasCurrent={kpis.avgResponse.current !== null}
               lowerIsBetter
-              previousLabel={formatMinutes(kpis.avgResponse.previous)}
+              previousLabel={formatMinutes(kpis.avgResponse.previous)} drill="response"
               detail={kpis.avgResponse.target
                 ? <>Meta: <strong>{formatMinutes(kpis.avgResponse.target)}</strong></>
                 : 'Qualquer mensagem, só comercial'}
@@ -217,5 +222,6 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
         </>
       )}
     </div>
+    </DrillProvider>
   );
 };

@@ -4,6 +4,7 @@ import {
   type TooltipProps,
 } from 'recharts';
 import { EmptyHint, Panel, SectionTitle, formatBRL } from './DashboardKpi';
+import { useDrill } from './DrillDown';
 import type { EvolutionPoint } from '../../../hooks/useCommercialDashboardData';
 
 const GOLD = '#D4AF37';
@@ -56,6 +57,7 @@ const DarkTooltip: React.FC<TooltipProps<number, string> & { currentLabel: strin
 };
 
 export const EvolutionChart: React.FC<Props> = ({ data, currentLabel, comparedLabel }) => {
+  const { open } = useDrill();
   const hasAny = data.some(d => d.closings || d.closingsPrev || d.revenue || d.revenuePrev);
   return (
     <Panel>
@@ -65,7 +67,8 @@ export const EvolutionChart: React.FC<Props> = ({ data, currentLabel, comparedLa
       ) : (
         <div style={{ width: '100%', height: 280 }}>
           <ResponsiveContainer>
-            <ComposedChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+            <ComposedChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} style={{ cursor: 'pointer' }}
+              onClick={(st: any) => { const i = Number(st?.activeTooltipIndex); if (Number.isInteger(i) && i >= 0) open(`evo|${i}|closings`); }}>
               <defs>
                 <linearGradient id="evoGold" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor={GOLD} stopOpacity={0.35} />

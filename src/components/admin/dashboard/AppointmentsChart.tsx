@@ -1,6 +1,7 @@
 import React from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis, type TooltipProps } from 'recharts';
 import { EmptyHint, Panel, SectionTitle } from './DashboardKpi';
+import { useDrill } from './DrillDown';
 import type { EvolutionPoint } from '../../../hooks/useCommercialDashboardData';
 
 const GOLD = '#D4AF37';
@@ -35,6 +36,7 @@ const DarkTooltip: React.FC<TooltipProps<number, string>> = ({ active, payload, 
 };
 
 export const AppointmentsChart: React.FC<{ data: EvolutionPoint[] }> = ({ data }) => {
+  const { open } = useDrill();
   const hasAny = data.some(d => d.visits || d.tastings || d.visitsPrev || d.tastingsPrev);
   const rows = data.map(d => ({ ...d, total: d.visits + d.tastings, totalPrev: d.visitsPrev + d.tastingsPrev }));
   return (
@@ -61,8 +63,8 @@ export const AppointmentsChart: React.FC<{ data: EvolutionPoint[] }> = ({ data }
               <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#94A3B8' }} tickLine={false} axisLine={false} width={32} />
               <Tooltip content={<DarkTooltip />} cursor={{ fill: 'rgba(148,163,184,0.12)' }} />
               <Legend wrapperStyle={{ fontSize: 11 }} formatter={(v: string) => NAMES[v] || v} />
-              <Bar dataKey="visits" stackId="cur" fill="url(#apGold)" />
-              <Bar dataKey="tastings" stackId="cur" fill="url(#apCyan)" radius={[3, 3, 0, 0]} />
+              <Bar dataKey="visits" stackId="cur" fill="url(#apGold)" cursor="pointer" onClick={(_: unknown, i: number) => open(`evo|${i}|visits`)} />
+              <Bar dataKey="tastings" stackId="cur" fill="url(#apCyan)" radius={[3, 3, 0, 0]} cursor="pointer" onClick={(_: unknown, i: number) => open(`evo|${i}|tastings`)} />
             </BarChart>
           </ResponsiveContainer>
         </div>

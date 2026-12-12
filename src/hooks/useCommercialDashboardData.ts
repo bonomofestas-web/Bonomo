@@ -21,6 +21,7 @@ import {
   type DateRange, type PeriodSelection, type ResolvedPeriod,
 } from '../utils/dashboardPeriod';
 import type { Client, CollaboratorGoals, CommercialFunnel, Lead } from '../types/admin';
+import type { DrillFn, DrillItem, DrillResult } from '../utils/dashboardDrill';
 
 /* ───────────── Tipos de saida ───────────── */
 
@@ -175,6 +176,8 @@ export interface VenueRow {
 
 export interface CommercialDashboardData {
   loading: boolean;
+  /** Lista de itens que formou cada número (chave -> detalhe). */
+  drill: DrillFn;
   /** Metas do periodo ativo, proporcionais a janela (null = sem meta). */
   targets: { closings: number | null; appointments: number | null; schedulingRate: number | null; attendanceRate: number | null; closingRate: number | null };
   responseTruncated: boolean; // leitura de conversas atingiu o limite: tempos de resposta podem estar incompletos
@@ -710,6 +713,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
     })();
     const funnelStages = (dominantFunnel?.stages || []).filter(s => !s.isLoss);
     const funnelSteps: FunnelStep[] = [];
+    const funnelStepLeads = new Map<string, Lead[]>();
     if (dominantFunnel && funnelStages.length > 0) {
       const ordered = [...funnelStages].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
       const wonIdx = ordered.findIndex(s => s.isWon || s.id === 'contract_signed');
@@ -728,7 +732,9 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
         return isLost(l) && hadMeeting && meetingIdx >= 0 ? meetingIdx : 0;
       };
       steps.forEach((s, i) => {
-        const count = funnelCohort.filter(l => reachedIdx(l) >= i).length;
+        const reached = funnelCohort.filter(l => reachedIdx(l) >= i);
+        funnelStepLeads.set(s.id, i === 0 ? funnelCohort : reached);
+        const count = reached.length;
         funnelSteps.push({ id: s.id, name: s.name, count: i === 0 ? funnelCohort.length : count, passRate: null });
       });
       funnelSteps.forEach((st, i) => {
@@ -1068,11 +1074,98 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       };
     });
 
+    /* ───── Detalhe de cada número (mesmas listas e regras usadas acima) ───── */
+    const allLeadById = new Map(leads.map(l => [l.id, l]));
+    const stageLabel = (l: Lead): string => {
+      const f = funnels.find(x => x.id === l.funnelId);
+      return f?.stages?.find(st => st.id === l.stage)?.name || String(l.stage || '');
+    };
+    const leadItem = (l: Lead, extra: Partial<DrillItem> = {}): DrillItem => ({
+      id: l.id, leadId: l.id, name: l.debutanteName || 'Sem nome', detail: [stageLabel(l), l.source ? String(l.source) : ''].filter(Boolean).join(' · '),
+      when: l.createdAt, who: l.sdrName || nameOf(l.sdrId, '') || undefined, ...extra,
+    });
+    const saleItem = (x: Sale): DrillItem => {
+      const l = allLeadById.get(x.leadId);
+      return { id: x.key, leadId: l?.id, name: l?.debutanteName || 'Contrato sem lead vinculado', detail: 'Contrato fechado', when: x.day, who: nameOf(x.closerId, '') || undefined, value: x.total };
+    };
+    const eventItem = (e: (typeof events)[number]): DrillItem => {
+      const l = allLeadById.get(e.leadId);
+      return { id: `${e.leadId}|${e.type}|${e.date}|${e.createdAt}`, leadId: l?.id, name: l?.debutanteName || 'Lead não encontrado', detail: e.type === 'visit' ? 'Visita comercial' : 'Degustação', when: e.date, who: nameOf(e.sdrId || l?.sdrId, '') || undefined };
+    };
+    const byWhenDesc = (a: DrillItem, b: DrillItem) => String(b.when || '').localeCompare(String(a.when || ''));
+    const mk = (title: string, items: DrillItem[], extra: Partial<DrillResult> = {}): DrillResult => ({ title, items: [...items].sort(byWhenDesc), ...extra });
+    const doneCur = events.filter(e => e.done && inRange(e.date, current));
+    const leadsIn = (list: Lead[], title: string, note?: string) => mk(title, list.map(l => leadItem(l)), { note });
+    const drill: DrillFn = (key) => {
+      const [kind, a, b] = key.split('|');
+      switch (kind) {
+        case 'leads': return leadsIn(cohort, 'Leads criados no período');
+        case 'closings': return mk('Contratos fechados no período', salesIn(current).map(saleItem), { sumValue: true });
+        case 'revenue': return mk('Faturamento: contratos fechados no período', salesIn(current).map(saleItem), { sumValue: true });
+        case 'avgTicket': return mk('Contratos usados no ticket médio', salesIn(current).map(saleItem), { sumValue: true });
+        case 'cycle': return mk('Contratos usados no ciclo de venda', salesIn(current).map(saleItem), { sumValue: true, note: 'Ciclo = dias entre a criação do lead e o fechamento.' });
+        case 'appointments': return mk('Agendamentos realizados', doneCur.map(eventItem));
+        case 'visits': return mk('Visitas realizadas', doneCur.filter(e => e.type === 'visit').map(eventItem));
+        case 'tastings': return mk('Degustações realizadas', doneCur.filter(e => e.type === 'tasting').map(eventItem));
+        case 'booked': return mk('Visitas e degustações marcadas no período', events.filter(e => e.booked && inRange(e.createdAt, current)).map(e => ({ ...eventItem(e), when: e.createdAt })), { note: 'Data = quando foi marcado.' });
+        case 'show': return mk('Compromissos finalizados (realizados, faltas e cancelados)', events.filter(e => e.finished && inRange(e.date, current)).map(e => ({ ...eventItem(e), detail: `${e.type === 'visit' ? 'Visita' : 'Degustação'} · ${e.done ? 'realizado' : 'não realizado'}` })));
+        case 'conversion': return leadsIn(cohort, 'Leads criados no período', `${cohort.filter(isClosed).length} deles viraram contrato.`);
+        case 'response': return leadsIn(cohort, 'Leads do período (base do tempo de resposta)', 'O tempo vem das conversas desses leads.');
+        case 'loss': return leadsIn(lostCohort, 'Leads perdidos do período');
+        case 'j': {
+          const map: Record<string, [string, Lead[]]> = {
+            captured: ['Leads captados', jCur.coh],
+            qualified: ['Leads qualificados', jCur.mqlInUse ? jCur.base : []],
+            disqualified: ['Desqualificados pelo MQL', jCur.coh.filter(isDisqualified)],
+            withoutMql: ['Sem MQL respondido', jCur.mqlInUse ? jCur.coh.filter(l => !hasMql(l)) : jCur.coh],
+            scheduled: ['Leads que agendaram', jCur.scheduled],
+            attended: ['Leads que compareceram', jCur.attended],
+            won: ['Leads que fecharam', jCur.won],
+            lost: ['Leads perdidos', jCur.lost],
+            open: ['Leads em aberto', jCur.coh.filter(l => !isClosed(l) && !isLost(l))],
+          };
+          const hit = map[a];
+          return hit ? leadsIn(hit[1], hit[0]) : null;
+        }
+        case 'drop': {
+          const pick = (l: Lead) => isDisqualified(l) ? 'Desqualificado pelo MQL' : wasAttended(l) ? 'Compareceu, não fechou' : wasScheduled(l) ? 'Agendado, não compareceu' : 'Antes do agendamento';
+          return leadsIn(jCur.lost.filter(l => pick(l) === a), `Perdidos: ${a}`);
+        }
+        case 'pipe': return a === 'stalled' ? leadsIn(stalled, 'Leads abertos sem interação há mais de 7 dias') : leadsIn(openLeads, 'Leads em aberto agora');
+        case 'lossReason': return leadsIn(lostCohort.filter(l => ((l.lossReason || '').trim() || 'Não informado') === a), `Perdidos: ${a}`);
+        case 'src': return mk(`Contratos da origem ${a}`, salesIn(current).filter(x => String(leadById.get(x.leadId)?.source || 'nao_informada') === a).map(saleItem), { sumValue: true });
+        case 'eff': return leadsIn(cohort.filter(l => String(l.source || 'nao_informada') === a), `Leads da origem ${a}`);
+        case 'venue': {
+          const vLeads = scopedLeads.filter(l => l.venueId === a);
+          if (b === 'closings') return mk(`Contratos: ${venues.find(v => v.id === a)?.name || 'Unidade'}`, salesIn(current, sales.filter(x => x.venueId === a)).map(saleItem), { sumValue: true });
+          return leadsIn(vLeads.filter(l => inRange(l.createdAt, current)), `Leads: ${venues.find(v => v.id === a)?.name || 'Unidade'}`);
+        }
+        case 'closer': return mk(`Contratos de ${nameOf(a)}`, salesIn(current, sales.filter(x => x.closerId === a)).map(saleItem), { sumValue: true });
+        case 'sdr': {
+          const mine = events.filter(e => e.sdrId === a);
+          if (b === 'booked') return mk(`Marcados por ${nameOf(a)}`, mine.filter(e => e.booked && inRange(e.createdAt, current)).map(e => ({ ...eventItem(e), when: e.createdAt })));
+          if (b === 'closings') return mk(`Contratos com ${nameOf(a)}`, salesIn(current, sales.filter(x => x.sdrId === a)).map(saleItem), { sumValue: true });
+          return mk(`Realizados por ${nameOf(a)}`, mine.filter(e => e.done && inRange(e.date, current)).map(eventItem));
+        }
+        case 'funnel': return funnelStepLeads.has(a) ? leadsIn(funnelStepLeads.get(a) || [], `Leads que chegaram em ${funnelSteps.find(st => st.id === a)?.name || 'esta etapa'}`) : null;
+        case 'heat': return leadsIn(cohort.filter(l => { const d = new Date(l.createdAt); return !Number.isNaN(d.getTime()) && d.getDay() === Number(a) && Math.min(3, Math.floor(d.getHours() / 6)) === Number(b); }), 'Leads criados neste dia e faixa de horário');
+        case 'evo': {
+          const i = Number(a);
+          const inBucket = (d: string) => bucketIndex(d, current, granularity) === i;
+          const label = evo[i]?.label || '';
+          if (b === 'closings' || b === 'revenue') return mk(`Contratos em ${label}`, sales.filter(x => inBucket(x.day)).map(saleItem), { sumValue: true });
+          return mk(`${b === 'visits' ? 'Visitas' : 'Degustações'} em ${label}`, events.filter(e => e.done && e.type === (b === 'visits' ? 'visit' : 'tasting') && inBucket(e.date)).map(eventItem));
+        }
+        default: return null;
+      }
+    };
+
     const closedWithoutDate = undated.length;
 
     return {
       // numeros so aparecem completos: antes disso a tela mostraria o cache antigo ou parcial
       loading: loadingGoals || (isSupabaseConfigured && !isInitialSyncComplete && !hasCachedData) || (Boolean(masterId) && factsKey !== venueIdsKey),
+      drill,
       responseTruncated,
       targets,
       closedWithoutDate,

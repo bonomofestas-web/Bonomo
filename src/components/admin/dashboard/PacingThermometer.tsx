@@ -2,6 +2,7 @@ import React from 'react';
 import { Target } from 'lucide-react';
 import { Cell, Pie, PieChart, ResponsiveContainer } from 'recharts';
 import { DeltaBadge, Panel, formatBRL } from './DashboardKpi';
+import { DrillTarget } from './DrillDown';
 import type { CommercialDashboardData, VenueRow } from '../../../hooks/useCommercialDashboardData';
 
 const UNIT_COLORS = ['#14A9D7', '#D4AF37', '#8B5CF6', '#10B981', '#F59E0B', '#EC4899', '#06B6D4'];
@@ -61,7 +62,7 @@ export const PacingThermometer: React.FC<Props> = ({ pacing, revenuePct, compare
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap' }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px', flexWrap: 'wrap' }}>
         <span style={{ fontSize: '2rem', fontWeight: 800, color: 'var(--adm-text-title)', fontVariantNumeric: 'tabular-nums' }}>
-          {formatBRL(pacing.revenue)}
+          <DrillTarget k="revenue" style={{ padding: '0 4px' }}>{formatBRL(pacing.revenue)}</DrillTarget>
         </span>
         {pacing.target > 0 && (
           <span style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--adm-text-muted)', fontVariantNumeric: 'tabular-nums' }}>

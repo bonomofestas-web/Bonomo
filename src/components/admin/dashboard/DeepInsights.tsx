@@ -2,6 +2,7 @@ import React from 'react';
 import { CalendarCheck, Hourglass, Receipt, TrendingDown, Users } from 'lucide-react';
 import { DeltaBadge, EmptyHint, KpiCard, Panel, SectionTitle, formatBRL } from './DashboardKpi';
 import { sourceLabel } from './TopSources';
+import { DrillTarget, useDrill } from './DrillDown';
 import { pctDelta } from '../../../utils/dashboardPeriod';
 import type { CommercialDashboardData } from '../../../hooks/useCommercialDashboardData';
 
@@ -26,24 +27,24 @@ export const DeepKpiRow: React.FC<{ deep: CommercialDashboardData['deep']; targe
       {show.includes('leads') && <KpiCard
         label="Leads captados" icon={<Users {...iconProps} />}
         value={deep.leads.current.toLocaleString('pt-BR')} pct={deep.leads.pct}
-        hasCurrent={deep.leads.current > 0} previousLabel={String(deep.leads.previous)}
+        hasCurrent={deep.leads.current > 0} previousLabel={String(deep.leads.previous)} drill="leads"
       />}
       {show.includes('ticket') && <KpiCard
         label="Ticket médio" icon={<Receipt {...iconProps} />}
         value={formatBRL(deep.avgTicket.current)} pct={deep.avgTicket.pct}
-        hasCurrent={deep.avgTicket.current > 0} previousLabel={formatBRL(deep.avgTicket.previous)}
+        hasCurrent={deep.avgTicket.current > 0} previousLabel={formatBRL(deep.avgTicket.previous)} drill="avgTicket"
       />}
       {show.includes('cycle') && <KpiCard
         label="Ciclo de venda" icon={<Hourglass {...iconProps} />}
         value={days1(deep.salesCycleDays.current)} pct={deep.salesCycleDays.pct}
         hasCurrent={deep.salesCycleDays.current !== null} lowerIsBetter
         previousLabel={days1(deep.salesCycleDays.previous)}
-        detail="Da criação do lead ao fechamento"
+        detail="Da criação do lead ao fechamento" drill="cycle"
       />}
       {show.includes('show') && <KpiCard
         label="Taxa de comparecimento" icon={<CalendarCheck {...iconProps} />}
         value={deep.showRate.current === null ? '—' : pct1(deep.showRate.current)} pct={deep.showRate.pct}
-        hasCurrent={deep.showRate.current !== null}
+        hasCurrent={deep.showRate.current !== null} drill="show"
         previousLabel={deep.showRate.previous === null ? undefined : pct1(deep.showRate.previous)}
         detail={`${deep.showRate.sample} agendamentos finalizados${targets?.attendanceRate ? ` · Meta ${Math.round(targets.attendanceRate * 10) / 10}%` : ' (realizados, faltas e cancelados)'}`}
       />}
@@ -51,7 +52,7 @@ export const DeepKpiRow: React.FC<{ deep: CommercialDashboardData['deep']; targe
         label="Taxa de perda" icon={<TrendingDown {...iconProps} />}
         value={pct1(deep.lossRate.current)} pct={deep.lossRate.pct} lowerIsBetter
         hasCurrent={deep.lossRate.current > 0} previousLabel={pct1(deep.lossRate.previous)}
-        detail="Leads criados no período que foram perdidos"
+        detail="Leads criados no período que foram perdidos" drill="loss"
       />}
     </>
   );
@@ -60,13 +61,13 @@ export const DeepKpiRow: React.FC<{ deep: CommercialDashboardData['deep']; targe
 /* Esteira do lead: captados -> qualificados -> agendados -> compareceram -> ganhos, com perdidos e desistencias */
 export const LeadJourneyPanel: React.FC<{ journey: CommercialDashboardData['journey']; targets?: CommercialDashboardData['targets'] }> = ({ journey: j, targets }) => {
   const rateTxt = (v: number | null) => (v === null ? '—' : pct1(v));
-  const Tile: React.FC<{ label: string; value: number | string; color?: string; hint?: string }> = ({ label, value, color, hint }) => (
+  const Tile: React.FC<{ label: string; value: number | string; color?: string; hint?: string; k?: string }> = ({ label, value, color, hint, k }) => (
     <div title={hint} style={{
       padding: '10px 12px', borderRadius: '10px', border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input)',
       display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0,
     }}>
       <span style={{ fontSize: '1.3rem', fontWeight: 800, lineHeight: 1.1, color: color || 'var(--adm-text-title)', fontVariantNumeric: 'tabular-nums' }}>
-        {typeof value === 'number' ? value.toLocaleString('pt-BR') : value}
+        <DrillTarget k={typeof value === 'number' && value > 0 ? k : undefined} style={{ padding: '0 4px', margin: '0 -4px' }}>{typeof value === 'number' ? value.toLocaleString('pt-BR') : value}</DrillTarget>
       </span>
       <span style={{ fontSize: '0.66rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--adm-text-muted)' }}>{label}</span>
     </div>
@@ -90,14 +91,14 @@ export const LeadJourneyPanel: React.FC<{ journey: CommercialDashboardData['jour
     <Panel>
       <SectionTitle hint="Leads criados no período e até onde chegaram">Esteira do lead</SectionTitle>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '10px' }}>
-        <Tile label="Captados" value={j.captured.current} />
-        <Tile label="Não desqualificados" value={j.notDisqualified} hint="Captados menos os com MQL abaixo de 10%" />
-        <Tile label="Qualificados" value={j.mqlInUse ? j.qualified : '—'} hint={j.mqlInUse ? 'MQL de 10% ou mais' : 'Nenhum lead com MQL respondido'} />
-        <Tile label="Agendados" value={j.scheduled} />
-        <Tile label="Compareceram" value={j.attended} />
-        <Tile label="Ganhos" value={j.won} color="#10B981" />
-        <Tile label="Perdidos" value={j.lost} color="#EF4444" />
-        <Tile label="Em aberto" value={j.open} />
+        <Tile k="j|captured" label="Captados" value={j.captured.current} />
+        <Tile k="j|captured" label="Não desqualificados" value={j.notDisqualified} hint="Captados menos os com MQL abaixo de 10%" />
+        <Tile k="j|qualified" label="Qualificados" value={j.mqlInUse ? j.qualified : '—'} hint={j.mqlInUse ? 'MQL de 10% ou mais' : 'Nenhum lead com MQL respondido'} />
+        <Tile k="j|scheduled" label="Agendados" value={j.scheduled} />
+        <Tile k="j|attended" label="Compareceram" value={j.attended} />
+        <Tile k="j|won" label="Ganhos" value={j.won} color="#10B981" />
+        <Tile k="j|lost" label="Perdidos" value={j.lost} color="#EF4444" />
+        <Tile k="j|open" label="Em aberto" value={j.open} />
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', marginTop: '14px' }}>
         <Rate label="Qualificado → agendado" value={j.qualToSchedRate} target={targets?.schedulingRate} />
@@ -118,7 +119,7 @@ export const LeadJourneyPanel: React.FC<{ journey: CommercialDashboardData['jour
                 <div style={{ flex: 1, height: '6px', borderRadius: '3px', background: 'var(--adm-bg-input)' }}>
                   <div style={{ width: `${maxDrop > 0 ? (d.count / maxDrop) * 100 : 0}%`, height: '100%', borderRadius: '3px', background: 'linear-gradient(90deg, #F59E0B, #EF4444)' }} />
                 </div>
-                <strong style={{ width: '28px', textAlign: 'right', color: 'var(--adm-text-title)' }}>{d.count}</strong>
+                <strong style={{ minWidth: '28px', textAlign: 'right', color: 'var(--adm-text-title)' }}><DrillTarget k={`drop|${d.stage}`} style={{ padding: '0 4px' }}>{d.count}</DrillTarget></strong>
               </div>
             ))}
           </div>
@@ -144,13 +145,13 @@ export const PipelinePanel: React.FC<{ pipeline: CommercialDashboardData['pipeli
               {formatBRL(pipeline.openValue)}
             </div>
             <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>
-              em {pipeline.openLeads.toLocaleString('pt-BR')} leads abertos (valor informado nos leads)
+              em <DrillTarget k="pipe|open" style={{ fontWeight: 800 }}>{pipeline.openLeads.toLocaleString('pt-BR')} leads abertos</DrillTarget> (valor informado nos leads)
             </div>
           </div>
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.74rem', fontVariantNumeric: 'tabular-nums' }}>
               <span style={{ fontWeight: 700, color: 'var(--adm-text-title)' }}>
-                Parados há mais de 7 dias: {pipeline.stalledLeads.toLocaleString('pt-BR')}
+                Parados há mais de 7 dias: <DrillTarget k="pipe|stalled">{pipeline.stalledLeads.toLocaleString('pt-BR')}</DrillTarget>
               </span>
               <span style={{ color, fontWeight: 800 }}>{pct1(stalledShare)}</span>
             </div>
@@ -185,7 +186,7 @@ export const LossReasons: React.FC<{ reasons: CommercialDashboardData['lossReaso
                   {r.reason}
                 </span>
                 <span style={{ color: 'var(--adm-text-muted)' }}>
-                  <strong style={{ color: 'var(--adm-text-title)' }}>{r.count}</strong> · {pct1((r.count / total) * 100)}
+                  <strong style={{ color: 'var(--adm-text-title)' }}><DrillTarget k={`lossReason|${r.reason}`} style={{ padding: '0 4px' }}>{r.count}</DrillTarget></strong> · {pct1((r.count / total) * 100)}
                 </span>
               </div>
               <div style={{ height: '6px', borderRadius: '3px', background: 'var(--adm-bg-input)' }}>
@@ -204,6 +205,7 @@ const DAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const BANDS = ['00–06h', '06–12h', '12–18h', '18–24h'];
 
 export const LeadHeatmap: React.FC<{ matrix: number[][] }> = ({ matrix }) => {
+  const { open } = useDrill();
   const max = Math.max(0, ...matrix.flat());
   return (
     <Panel>
@@ -226,7 +228,9 @@ export const LeadHeatmap: React.FC<{ matrix: number[][] }> = ({ matrix }) => {
                   <div
                     key={d}
                     title={`${d} ${band}: ${v} ${v === 1 ? 'lead' : 'leads'}`}
+                    onClick={v > 0 ? () => open(`heat|${day}|${b}`) : undefined}
                     style={{
+                      cursor: v > 0 ? 'pointer' : 'default',
                       height: '34px', borderRadius: '6px', display: 'flex', alignItems: 'center', justifyContent: 'center',
                       fontSize: '0.7rem', fontWeight: 800, fontVariantNumeric: 'tabular-nums',
                       background: v === 0 ? 'var(--adm-bg-input)' : `rgba(20,169,215,${0.18 + intensity * 0.72})`,
@@ -279,7 +283,7 @@ export const SourceEfficiencyTable: React.FC<{ rows: CommercialDashboardData['so
             {rows.slice(0, 8).map(r => (
               <tr key={r.source}>
                 <td style={{ ...td, fontWeight: 700 }}>{sourceLabel(r.source)}</td>
-                <td style={{ ...td, textAlign: 'right' }}>{r.leads}</td>
+                <td style={{ ...td, textAlign: 'right' }}><DrillTarget k={`eff|${r.source}`} style={{ padding: '0 4px' }}>{r.leads}</DrillTarget></td>
                 <td style={{ ...td, textAlign: 'right' }}>{r.closed}</td>
                 <td style={{
                   ...td, textAlign: 'right', fontWeight: 800,
@@ -320,8 +324,8 @@ export const VenueComparison: React.FC<{ rows: CommercialDashboardData['venueRow
             {rows.map(r => (
               <tr key={r.id}>
                 <td style={{ ...td, fontWeight: 800 }}>{r.name}</td>
-                <td style={{ ...td, textAlign: 'right' }}>{r.leads}</td>
-                <td style={{ ...td, textAlign: 'right' }}>{r.closings}</td>
+                <td style={{ ...td, textAlign: 'right' }}><DrillTarget k={`venue|${r.id}|leads`} style={{ padding: '0 4px' }}>{r.leads}</DrillTarget></td>
+                <td style={{ ...td, textAlign: 'right' }}><DrillTarget k={`venue|${r.id}|closings`} style={{ padding: '0 4px' }}>{r.closings}</DrillTarget></td>
                 <td style={{ ...td, textAlign: 'right' }}>{pct1(r.conversion)}</td>
                 <td style={{ ...td, textAlign: 'right' }}>{formatBRL(r.avgTicket)}</td>
                 <td style={{ ...td, textAlign: 'right', fontWeight: 800 }}>{formatBRL(r.revenue)}</td>

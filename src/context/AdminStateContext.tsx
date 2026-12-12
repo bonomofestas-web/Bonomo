@@ -2604,7 +2604,56 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           safeLocalStorageSet(STORAGE_KEY_SUPPORT_TICKETS, JSON.stringify(updated));
         }
       })
-      .subscribe();
+      .subscribe((status: string) => {
+        // Reconexao do tempo real: o que chegou enquanto estava fora nao volta sozinho, entao busca o intervalo perdido
+        if (status === 'SUBSCRIBED') {
+          if (realtimeWasDown) { realtimeWasDown = false; void resyncRecentActivities(); }
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          realtimeWasDown = true;
+        }
+      });
+
+    // Recupera mensagens e notas gravadas pelo servidor (agente de IA, webhook) que o tempo real nao entregou.
+    // Janela curta a partir da ultima recuperacao (teto de 3 h), sempre limitada ao Master visto.
+    let realtimeWasDown = false;
+    let lastActivitySyncAt = Date.now();
+    let resyncRunning = false;
+    const resyncRecentActivities = async () => {
+      const masterId = scopedMasterIdRef.current || currentUserRef.current?.masterId || currentUserRef.current?.id;
+      if (!isMounted || resyncRunning || !masterId) return;
+      resyncRunning = true;
+      const startedAt = Date.now();
+      try {
+        const since = new Date(Math.max(lastActivitySyncAt - 60_000, startedAt - 3 * 3600_000)).toISOString();
+        const { data, error } = await supabase.from('lead_activities').select('*')
+          .eq('master_id', masterId).gt('timestamp', since).order('timestamp', { ascending: true }).limit(500);
+        if (error || !data || !isMounted) return;
+        lastActivitySyncAt = startedAt;
+        if (data.length === 0) return;
+        const byLead = new Map<string, LeadActivity[]>();
+        data.forEach((row: any) => {
+          const list = byLead.get(row.lead_id) || [];
+          list.push(formatActivityFromDb(row));
+          byLead.set(row.lead_id, list);
+        });
+        const mergeInto = <T extends { id: string; activities?: LeadActivity[] }>(list: T[]): T[] => list.map(item => {
+          const incoming = byLead.get(item.id);
+          if (!incoming) return item;
+          const current = item.activities || [];
+          const known = new Set(current.map(a => a.id));
+          const knownMsg = new Set(current.map(a => normalizeMessageId(a.messageId || (a.metadata as any)?.messageId)).filter(Boolean));
+          const fresh = incoming.filter(a => !known.has(a.id) && !knownMsg.has(normalizeMessageId(a.messageId || (a.metadata as any)?.messageId)));
+          if (fresh.length === 0) return item;
+          const acts = [...current, ...fresh].sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
+          return { ...item, activities: acts, lastInteractionAt: acts[acts.length - 1]?.timestamp || (item as any).lastInteractionAt };
+        });
+        setLeads(prev => { const next = mergeInto(prev as any[]) as typeof prev; leadsRef.current = next; return next; });
+        setClients(prev => mergeInto(prev as any[]) as typeof prev);
+      } catch { /* tenta de novo na proxima volta */ } finally { resyncRunning = false; }
+    };
+    const onBackOnline = () => { if (document.visibilityState === 'visible') void resyncRecentActivities(); };
+    document.addEventListener('visibilitychange', onBackOnline);
+    window.addEventListener('online', onBackOnline);
 
     const handleLocalFlagChanged = (e: any) => {
       if (e.detail?.flags) {
@@ -2619,6 +2668,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     // Sincronização sob demanda ao retornar à aba protegida por Throttling estrito de 5 minutos
     let lastFocusSyncTime = Date.now();
     const handleWindowFocus = () => {
+      void resyncRecentActivities();
       const now = Date.now();
       // Se o usuário alternou de aba há menos de 5 minutos, NÃO faz download (WebSocket Realtime já cuida de tudo)
       if (now - lastFocusSyncTime < 10 * 60 * 1000) return; // Realtime já mantém tudo em dia; recarga completa no máximo a cada 10 min
@@ -2667,6 +2717,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       debounceTimers.forEach(t => clearTimeout(t));
       debounceTimers.clear();
       window.removeEventListener('focus', handleWindowFocus);
+      document.removeEventListener('visibilitychange', onBackOnline);
+      window.removeEventListener('online', onBackOnline);
       window.removeEventListener('bonomo_feature_flag_changed', handleLocalFlagChanged);
       supabase.removeChannel(realtimeChannel);
       authListener?.subscription?.unsubscribe();
