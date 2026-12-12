@@ -16,6 +16,8 @@ export interface AgendaItem {
   calendarId: string;
   color: string;
   done?: boolean;
+  /** Cancelado, remarcado ou não compareceu: continua no histórico, mas fora do caminho. */
+  inactive?: boolean;
   /** Referência de origem para abrir o card existente. */
   source: { type: 'lead' | 'task' | 'event' | 'appointment' | 'project'; id: string; leadId?: string };
   statusLabel?: string;
@@ -38,6 +40,8 @@ export interface AgendaPrefs {
   view: AgendaViewId;
   showWeekends: boolean;
   showCompleted: boolean;
+  /** Cancelados, remarcados e não compareceu (padrão: mostrar). */
+  showCanceled?: boolean;
   /** Seções da lateral recolhidas/abertas pelo usuário ('me', 'collabs', 'venue:<id>'). */
   open?: Record<string, boolean>;
 }

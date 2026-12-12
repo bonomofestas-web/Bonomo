@@ -5,6 +5,8 @@ export interface ContractSale {
   id: string; venueId: string; total: number; closedAt: string;
   originLeadId?: string | null; contactId?: string | null; phone?: string | null;
   closerId?: string | null; sdrId?: string | null;
+  clientName?: string | null; // nome do cadastro do contrato (para as listas do dashboard)
+  clientAddress?: string | null; // endereco do cadastro do contrato (para o mapa de clientes)
 }
 
 export interface WonLead {
@@ -16,6 +18,8 @@ export interface WonLead {
 export interface Sale {
   key: string; venueId: string; day: string; total: number;
   closerId: string; sdrId: string; leadId: string; // '' quando não há
+  name?: string; // nome do cliente no contrato
+  address?: string; // endereco do cliente no contrato
 }
 
 const tail = (phone?: string | null) => {
@@ -48,6 +52,7 @@ export function buildSales(contracts: ContractSale[], leads: WonLead[]): { sales
     return {
       key: c.id, venueId: c.venueId, day: c.closedAt.slice(0, 10), total: c.total,
       closerId: c.closerId || lead?.closerId || '', sdrId: c.sdrId || lead?.sdrId || '', leadId: lead?.id || c.originLeadId || '',
+      name: c.clientName || undefined, address: c.clientAddress || undefined,
     };
   });
   const undated: WonLead[] = [];

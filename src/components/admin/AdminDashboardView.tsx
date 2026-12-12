@@ -17,6 +17,7 @@ import { ClosersPodium, SdrsPodium } from './dashboard/TeamPodiums';
 import { CollaboratorRadar } from './dashboard/CollaboratorRadar';
 import { UsagePanel } from './dashboard/UsagePanel';
 import { RioMap } from './dashboard/RioMap';
+import { AppointmentKpis } from './dashboard/AppointmentKpis';
 import { GoalTrack } from './dashboard/GoalTrack';
 import { AlertsPanel } from './dashboard/AlertsPanel';
 import { AppointmentsChart } from './dashboard/AppointmentsChart';
@@ -169,6 +170,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
             />
           </div>
 
+          <AppointmentKpis appts={data.appts} />
+
           {/* 2. Dinheiro: faturamento vs meta ao lado da entrada e do que esta em fechamento */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 420px), 1fr))', gap: '16px', alignItems: 'start' }}>
             <PacingThermometer
@@ -239,7 +242,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
           <VenueComparison rows={data.venueRows} />
 
           <GroupTitle>Origem geográfica</GroupTitle>
-          <RioMap map={data.bairros} selected={neighborhood} onSelect={setNeighborhood} />
+          <RioMap leads={data.bairros} clients={data.bairrosClients} selected={neighborhood} onSelect={setNeighborhood} />
         </>
       )}
     </div>

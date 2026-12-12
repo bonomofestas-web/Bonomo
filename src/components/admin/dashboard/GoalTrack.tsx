@@ -1,6 +1,6 @@
 import React from 'react';
 import { Flag, Trophy } from 'lucide-react';
-import { EmptyHint, Panel, SectionTitle } from './DashboardKpi';
+import { Panel, SectionTitle } from './DashboardKpi';
 import { Avatar } from './TeamPodiums';
 import { CollaboratorIdentity } from './CollaboratorIdentity';
 import { getGoalStatus } from '../../../utils/goalStatus';
@@ -70,28 +70,20 @@ const TrackRow: React.FC<{ row: CollaboratorRow; expectedPct: number }> = ({ row
   );
 };
 
+/** So quem tem meta ativa aparece na esteira; sem ninguem com meta, o bloco inteiro some. */
 export const GoalTrack: React.FC<{ rows: CollaboratorRow[]; expectedPct: number }> = ({ rows, expectedPct }) => {
-  const sorted = [...rows].sort((a, b) => {
-    if (a.goalPct === null && b.goalPct === null) return a.name.localeCompare(b.name);
-    if (a.goalPct === null) return 1;
-    if (b.goalPct === null) return -1;
-    return b.goalPct - a.goalPct;
-  });
-  const withGoal = sorted.filter(r => r.goalPct !== null).length;
+  const sorted = rows.filter(r => r.goalPct !== null).sort((a, b) => (b.goalPct as number) - (a.goalPct as number));
+  if (sorted.length === 0) return null;
   return (
     <Panel>
-      <SectionTitle hint={`${withGoal} de ${rows.length} com meta · a marca vertical é o ritmo esperado (${expectedPct}%)`}>
+      <SectionTitle hint={`${sorted.length} ${sorted.length === 1 ? 'pessoa com meta' : 'pessoas com meta'} · a marca vertical é o ritmo esperado (${expectedPct}%)`}>
         Esteira de metas da equipe
       </SectionTitle>
-      {rows.length === 0 ? (
-        <EmptyHint>Nenhum SDR ou Closer ativo no escopo.</EmptyHint>
-      ) : (
-        <div style={{ overflowX: 'auto' }}>
-          <div style={{ minWidth: '520px' }}>
-            {sorted.map(r => <TrackRow key={r.id} row={r} expectedPct={expectedPct} />)}
-          </div>
+      <div style={{ overflowX: 'auto' }}>
+        <div style={{ minWidth: '520px' }}>
+          {sorted.map(r => <TrackRow key={r.id} row={r} expectedPct={expectedPct} />)}
         </div>
-      )}
+      </div>
     </Panel>
   );
 };

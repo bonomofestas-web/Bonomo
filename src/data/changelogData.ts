@@ -29,6 +29,23 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-12-v3-49-2',
+    version: 'v3.49.2',
+    date: '12 de Dezembro de 2026',
+    title: 'Dashboard com pop-up, degustações no histórico e transferência por cópia',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'Detalhe do dashboard em pop-up com nomes, KPIs de degustação, mapa de clientes, Agenda com canceladas e remarcadas, histórico de agendamentos na ficha, transferência por cópia e origens do contato.',
+    features: [
+      { name: 'Dashboard', description: 'Detalhe abre em pop-up no número, com nome do lead ou cliente; a esteira de metas só mostra quem tem meta; novos KPIs de degustação (marcadas, canceladas, remarcadas, não compareceu) com visão do dia; o mapa alterna entre leads e clientes. Ao clicar num lead, abre o WhatsApp com a ficha.', status: 'new', kind: 'new', area: 'Dashboard' },
+      { name: 'Agenda', description: 'Canceladas, remarcadas e não compareceu aparecem na Agenda, com filtro para ocultar.', status: 'improved', kind: 'fix', area: 'Agenda' },
+      { name: 'Ajuste pela gestão', description: 'Diretor e gerente comercial ajustam data, horário, status e especialista de degustações e visitas, inclusive realizadas.', status: 'new', kind: 'new', area: 'Comercial' },
+      { name: 'Histórico de agendamentos', description: 'A ficha lista todas as degustações e visitas do lead, com remarcações e cancelamentos. Só pode haver uma em aberto por unidade.', status: 'new', kind: 'new', area: 'Comercial' },
+      { name: 'Transferência', description: 'Só diretor e gerente comercial transferem. Novo modo "Enviar cópia": o lead fica na origem e vai também para a outra unidade, com a origem original registrada.', status: 'new', kind: 'new', area: 'CRM' },
+      { name: 'Origens do contato', description: 'A ficha do contato lista cada vez que ele virou lead, com origem, unidade, data e transferência.', status: 'new', kind: 'new', area: 'Contatos' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-12-v3-49-1',
     version: 'v3.49.1',
     date: '12 de Dezembro de 2026',

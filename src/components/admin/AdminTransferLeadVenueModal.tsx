@@ -38,12 +38,14 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
     allFunnels,
     collaborators, 
     updateLeadData,
+    createLead,
     showSystemAlert 
   } = useAdminState();
 
   const [selectedVenueId, setSelectedVenueId] = useState<string>('');
   const [selectedFunnelId, setSelectedFunnelId] = useState<string>('');
   const [keepCurrentFunnel, setKeepCurrentFunnel] = useState<boolean>(true);
+  const [mode, setMode] = useState<'move' | 'copy'>('move');
   const [transferReason, setTransferReason] = useState<string>('');
   const [reasonError, setReasonError] = useState<string | null>(null);
 
@@ -118,6 +120,7 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
       const initialTargetId = otherVenue?.id || venues[0]?.id || '';
       setSelectedVenueId(initialTargetId);
       setTransferReason('');
+      setMode('move');
       setReasonError(null);
       setIsVenueDropdownOpen(false);
       setIsFunnelDropdownOpen(false);
@@ -317,6 +320,42 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
         authorAvatarUrl: currentUser?.avatarUrl,
       };
 
+      if (mode === 'copy') {
+        const origName = lead.sourceName || (lead.source ? String(lead.source) : 'Origem não informada');
+        const origin = [origName, lead.subSource].filter(Boolean).join(' · ');
+        const newId = await createLead({
+          name: lead.name, phone: lead.phone, email: lead.email,
+          venueId: targetVenue.id, funnelId: destinationFunnel.id, stage: initialStageId as any,
+          source: lead.source,
+          sourceName: `Transferência da unidade ${currentVenueName}`,
+          subSource: origin,
+          eventType: lead.eventType, eventDate: lead.eventDate, estimatedGuests: lead.estimatedGuests,
+          estimatedBudget: lead.estimatedBudget, temperature: lead.temperature,
+          notes: lead.notes, debutanteBirthDate: lead.debutanteBirthDate,
+          customFieldValues: {
+            ...(lead.customFieldValues || {}),
+            f5_transfer: {
+              fromVenueId: lead.venueId, fromVenueName: currentVenueName, fromLeadId: lead.id,
+              originalSourceName: lead.sourceName || null, originalSubSource: lead.subSource || null,
+              originalSource: lead.source || null, at: new Date().toISOString(), by: authorName,
+            },
+          },
+          tags: ['Transferência'],
+        });
+        if (lead.contactId) updateLeadData(newId, { contactId: lead.contactId });
+        updateLeadData(newId, {
+          activities: [{ ...auditActivity, id: generateUuid(), leadId: newId, title: 'Cópia recebida de outra unidade',
+            text: `Cópia recebida da unidade "${currentVenueName}" por ${authorName}.\nOrigem original: ${origin}.\nMotivo: "${transferReason.trim()}"` }],
+        });
+        updateLeadData(lead.id, {
+          activities: [...(lead.activities || []), { ...auditActivity, title: 'Cópia enviada para outra unidade',
+            text: `Cópia enviada para "${targetVenue.name}" (funil "${destinationFunnel.name}") por ${authorName}. Este lead continua nesta unidade.\nMotivo: "${transferReason.trim()}"` }],
+        });
+        showSystemAlert(`Cópia de "${lead.name}" criada na unidade "${targetVenue.name}". O lead original continua aqui.`, 'Cópia Concluída', 'success');
+        onClose();
+        return;
+      }
+
       const updates: Partial<Lead> = {
         venueId: targetVenue.id,
         venueName: targetVenue.name,
@@ -496,6 +535,24 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
                 Funil atual: <strong>{currentLeadFunnel?.name || 'Comercial'}</strong>
               </div>
             </div>
+          </div>
+
+          {/* 0. Tipo de transferência */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+            {([
+              { id: 'move', title: 'Transferir', desc: 'O lead sai desta unidade e vai para a outra.' },
+              { id: 'copy', title: 'Enviar cópia', desc: 'Fica aqui e também vai para a outra, com a origem registrada.' },
+            ] as const).map(o => (
+              <button key={o.id} type="button" onClick={() => setMode(o.id)} style={{
+                textAlign: 'left', padding: '10px 12px', borderRadius: '10px', cursor: 'pointer',
+                background: mode === o.id ? 'rgba(20, 169, 215, 0.14)' : 'transparent',
+                border: `1.5px solid ${mode === o.id ? 'var(--adm-accent, #14A9D7)' : 'var(--adm-border, rgba(255,255,255,0.1))'}`,
+                color: 'var(--adm-text-title, #fff)',
+              }}>
+                <div style={{ fontSize: '0.8rem', fontWeight: 800 }}>{o.title}</div>
+                <div style={{ fontSize: '0.68rem', color: 'var(--adm-text-muted, #94A3B8)', marginTop: '2px' }}>{o.desc}</div>
+              </button>
+            ))}
           </div>
 
           {/* 1. Seleção da Nova Casa de Festas */}
@@ -1013,7 +1070,7 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
             ) : (
               <>
                 <ArrowRightLeft size={16} />
-                Confirmar Transferência
+                {mode === 'copy' ? 'Enviar cópia' : 'Confirmar Transferência'}
               </>
             )}
           </button>

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { X } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
 import type { Lead } from '../../types/admin';
-import { Select } from '../ui';
+import { Select, DateField } from '../ui';
 import { canManageCommercial } from '../../utils/accessPermissions';
 import { agendaAvailabilityService } from '../../services/agendaAvailabilityService';
 
@@ -25,6 +25,8 @@ export const AdminEditCommitmentModal: React.FC<Props> = ({ lead, type, onClose 
   const [time, setTime] = useState(current?.time || '');
   const [pax, setPax] = useState(String(current?.pax || 2));
   const [responsibleId, setResponsibleId] = useState(current?.responsibleCollaboratorId || '');
+  const [date, setDate] = useState(current?.date || '');
+  const [status, setStatus] = useState<string>(current?.status || 'scheduled');
   const [notes, setNotes] = useState(current?.notes || '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -48,7 +50,7 @@ export const AdminEditCommitmentModal: React.FC<Props> = ({ lead, type, onClose 
     setSaving(true);
     const chosen = team.find(c => c.id === responsibleId);
     const ok = await updateCommercialCommitment(lead.id, type, {
-      time, pax: Number(pax), notes: notes.trim() || undefined,
+      time, pax: Number(pax), ...(canManageCommercial(currentUser) ? { date: date || current.date, status: status as any } : {}), notes: notes.trim() || undefined,
       responsibleCollaboratorId: responsibleId || undefined,
       responsibleName: chosen?.name || current.responsibleName,
     });
@@ -65,6 +67,19 @@ export const AdminEditCommitmentModal: React.FC<Props> = ({ lead, type, onClose 
           </strong>
           <button type="button" onClick={onClose} aria-label="Fechar" style={{ background: 'none', border: 'none', color: 'var(--adm-text-muted)', cursor: 'pointer' }}><X size={16} /></button>
         </div>
+        {canManageCommercial(currentUser) && (
+          <>
+            <label style={label}>Data<DateField value={date} onChange={e => setDate(e.target.value)} /></label>
+            <div style={label}>Status
+              <Select value={status} onChange={e => setStatus(e.target.value)} aria-label="Status">
+                <option value="scheduled">Agendada</option>
+                <option value="completed">Realizada</option>
+                <option value="no_show">Não compareceu</option>
+                <option value="cancelled">Cancelada</option>
+              </Select>
+            </div>
+          </>
+        )}
         {anyTime ? (
           <label style={label}>Horário<input type="time" value={time} onChange={e => setTime(e.target.value)} style={field} /></label>
         ) : (

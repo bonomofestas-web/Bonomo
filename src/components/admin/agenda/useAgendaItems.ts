@@ -19,6 +19,7 @@ const addMinutes = (time: string | undefined, min: number): string | undefined =
 
 const kindsWithOwner = new Set(['task', 'visit', 'tasting', 'appointment', 'project']);
 const COMMITMENT_STATUS: Record<string, string> = { scheduled: 'Agendado', in_progress: 'Em andamento', completed: 'Concluído' };
+const APPOINTMENT_STATUS: Record<string, string> = { scheduled: 'Agendado', confirmed: 'Confirmado', completed: 'Concluído', cancelled: 'Cancelado', rescheduled: 'Remarcado', no_show: 'Não compareceu' };
 const EVENT_STATUS: Record<string, string> = { scheduled: 'Agendada', confirmed: 'Confirmada', completed: 'Concluída', cancelled: 'Cancelada' };
 const PRIORITY: Record<string, string> = { none: 'Sem prioridade', low: 'Baixa', normal: 'Normal', medium: 'Média', high: 'Alta', urgent: 'Urgente' };
 const TASK_STATUS: Record<string, string> = { todo: 'A fazer', in_progress: 'Em andamento', waiting: 'Aguardando', completed: 'Concluída', no_result: 'Sem resultado', no_show: 'Não compareceu' };
@@ -72,7 +73,7 @@ export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
 
     // 2. Agendamentos (descarta os já cobertos pelo lead).
     for (const a of (appointments || [])) {
-      if (a.status === 'cancelled' || !a.date) continue;
+      if (!a.date) continue;
       if (seenAppointmentIds.has(a.id)) continue;
       const cat = String(a.category || '').toLowerCase();
       const kind = cat.includes('degust') || cat === 'tasting' ? 'tasting' : cat.includes('visit') ? 'visit' : 'appointment';
@@ -83,6 +84,7 @@ export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
         date: a.date, startTime: a.time || undefined, endTime: addMinutes(a.time, 60),
         allDay: !a.time, venueId: a.venueId, ownerIds: owners, mine: owners.includes(meId), calendarId: `venue:${a.venueId}`,
         color: AGENDA_KIND_COLORS[kind], done: a.status === 'completed',
+        inactive: ['cancelled', 'rescheduled', 'no_show'].includes(a.status), statusLabel: APPOINTMENT_STATUS[a.status],
         details: compact([['Lead', a.leadName], ['Debutante', a.debutanteName], ['Local', a.location], ['Responsável', a.responsibleName], ['Convidados', a.guestsCount || a.pax], ['Observações', a.notes]]),
         source: { type: 'appointment', id: a.id },
       });
@@ -145,6 +147,7 @@ export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
     const allowedCollabs = new Set(viewable.map((c: any) => c.id).filter((id: string) => cal[`collab:${id}`]));
     return all.filter(it => {
       if (it.done && !prefs.showCompleted) return false;
+      if (it.inactive && prefs.showCanceled === false) return false;
       const meKey = it.kind === 'task' && it.personal ? 'me:personal' : `me:${it.kind}`;
       if (it.mine && it.kind !== 'party' && cal[meKey] !== false) return true;
       if (it.venueId && it.kind !== 'task' && it.kind !== 'project' && cal[`venue:${it.venueId}:${it.kind}`] && canSeeKindInVenue(me, it.kind)) return true;

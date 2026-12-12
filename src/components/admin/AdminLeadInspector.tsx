@@ -847,6 +847,23 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
   } | null>(null);
 
   // Manipulador prévio para requisição de agendamento/remarcação (Anti-frustração)
+  /** Histórico de visitas/degustações do lead (agendamentos gravados, inclusive remarcados e cancelados). */
+  const isTastingApp = (a: any) => /degust|buffet/i.test(a.category || '');
+  const OPEN_APP_STATUS = ['scheduled', 'confirmed', 'in_progress'];
+  const hasOpenCommitment = (reqType: 'visit' | 'tasting') => {
+    const c = reqType === 'visit' ? lead.visitCommitment : lead.tastingCommitment;
+    if (c && c.status === 'scheduled') return true;
+    return appointments.some((a: any) => a.leadId === lead.id && (!a.venueId || a.venueId === lead.venueId)
+      && isTastingApp(a) === (reqType === 'tasting') && OPEN_APP_STATUS.includes(a.status));
+  };
+  const commitmentHistory = useMemo(() => {
+    const cur = new Set([lead.visitCommitment?.appointmentId, lead.tastingCommitment?.appointmentId].filter(Boolean));
+    return appointments
+      .filter((a: any) => a.leadId === lead.id && a.date && !cur.has(a.id)
+        && !(() => { const c = isTastingApp(a) ? lead.tastingCommitment : lead.visitCommitment; return Boolean(c && c.date === a.date && (!c.time || !a.time || c.time === a.time)); })())
+      .sort((x: any, y: any) => `${y.date} ${y.time || ''}`.localeCompare(`${x.date} ${x.time || ''}`));
+  }, [appointments, lead.id, lead.visitCommitment, lead.tastingCommitment]);
+
   const handleRequestSchedule = useCallback((reqType: 'visit' | 'tasting') => {
     const availabilityCheck = agendaAvailabilityService.hasUpcomingAvailableSlots(
       leadVenueConfig,
@@ -6225,6 +6242,17 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                         </div>
 
                         {/* Comprovante: leitura, liberado mesmo em modo somente leitura (a SDR envia ao cliente); remarcar exige edição */}
+                        {status !== 'scheduled' && canManageCommercial(currentUser) && (
+                          <button
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); setEditCommitmentType(kind); }}
+                            style={{ ...actionBtn, alignSelf: 'flex-start', background: 'transparent', border: '1px solid var(--adm-border)', color: 'var(--adm-text-body)' }}
+                            title="Gestão: ajustar data, horário, status e especialista, mesmo de realizadas"
+                          >
+                            <Pencil size={12} />
+                            <span>Ajustar</span>
+                          </button>
+                        )}
                         {status === 'scheduled' && (
                           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                             {!effectiveReadOnly && (
@@ -6320,6 +6348,31 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
               })}
             </div>
 
+            {commitmentHistory.length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginTop: '8px' }}>
+                <span style={{ fontSize: '0.68rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.3px', color: 'var(--adm-text-muted)' }}>
+                  Histórico de agendamentos ({commitmentHistory.length})
+                </span>
+                {commitmentHistory.map((a: any) => {
+                  const st: Record<string, [string, string]> = {
+                    completed: ['Realizada', '#10B981'], no_show: ['Não compareceu', '#EF4444'], cancelled: ['Cancelada', '#EF4444'],
+                    rescheduled: ['Remarcada', '#F59E0B'], scheduled: ['Agendada', '#3B82F6'], confirmed: ['Confirmada', '#3B82F6'], in_progress: ['Em andamento', '#3B82F6'],
+                  };
+                  const [lbl, col] = st[a.status] || [a.status, '#94A3B8'];
+                  return (
+                    <div key={a.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', padding: '6px 10px', borderRadius: '8px', border: '1px solid var(--adm-border)', fontSize: '0.74rem', color: 'var(--adm-text-body)' }}>
+                      <span>
+                        <strong style={{ color: 'var(--adm-text-title)' }}>{isTastingApp(a) ? 'Degustação' : 'Visita'}</strong>
+                        {' · '}{new Date(a.date + 'T12:00:00').toLocaleDateString('pt-BR')}{a.time ? ` às ${a.time}` : ''}
+                        {a.responsibleName ? ` · ${a.responsibleName}` : ''}
+                      </span>
+                      <span style={{ fontSize: '0.64rem', fontWeight: 800, padding: '2px 8px', borderRadius: '999px', textTransform: 'uppercase', background: `${col}1f`, color: col, border: `1px solid ${col}66`, whiteSpace: 'nowrap' }}>{lbl}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
             {/* Botao circular (+) igual ao de contatos vinculados: abre Visita, Degustacao ou Proposta */}
             {!effectiveReadOnly && (
               <div style={{ display: 'flex', justifyContent: 'center', margin: '8px 0 4px 0', position: 'relative', flexDirection: 'column', alignItems: 'center' }}>
@@ -6364,14 +6417,14 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                     }}>
                       <button
                         type="button"
-                        onClick={() => { setIsCommitmentAddOpen(false); handleRequestSchedule('visit'); }}
+                        onClick={() => { setIsCommitmentAddOpen(false); if (hasOpenCommitment('visit')) { toast.error('Já existe uma visita em aberto nesta unidade. Remarque ou cancele antes de marcar outra.'); return; } handleRequestSchedule('visit'); }}
                         style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '7px 10px', borderRadius: '6px', border: 'none', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer', textAlign: 'left' }}
                       >
                         <CalendarIcon size={13} color="#3B82F6" /> <span>Registrar Visita</span>
                       </button>
                       <button
                         type="button"
-                        onClick={() => { setIsCommitmentAddOpen(false); handleRequestSchedule('tasting'); }}
+                        onClick={() => { setIsCommitmentAddOpen(false); if (hasOpenCommitment('tasting')) { toast.error('Já existe uma degustação em aberto nesta unidade. Remarque ou cancele antes de marcar outra.'); return; } handleRequestSchedule('tasting'); }}
                         style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '7px 10px', borderRadius: '6px', border: 'none', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer', textAlign: 'left' }}
                       >
                         <Utensils size={13} color="#A855F7" /> <span>Registrar Degustação</span>

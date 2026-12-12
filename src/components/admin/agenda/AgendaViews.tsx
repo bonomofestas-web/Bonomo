@@ -40,16 +40,16 @@ const Chip: React.FC<{ it: AgendaItem; onOpen: OnOpen; compact?: boolean }> = ({
   return (
     <div role="button" tabIndex={0} onClick={e => { e.stopPropagation(); onOpen(it); }} title={[it.venueName, it.title].filter(Boolean).join(' · ')}
       style={{ cursor: 'pointer', marginBottom: '3px', padding: compact ? '3px 6px' : '3px 6px', borderRadius: '6px', fontSize: '0.7rem', lineHeight: 1.2, display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0,
-        background: `${it.color}1F`, border: `1px solid ${it.color}40`, borderLeft: `4px solid ${bar}`, opacity: it.done ? 0.6 : 1, color: 'var(--adm-text-title)' }}>
+        background: `${it.color}1F`, border: `1px solid ${it.color}40`, borderLeft: `4px solid ${bar}`, opacity: it.done || it.inactive ? 0.6 : 1, color: 'var(--adm-text-title)' }}>
       {!compact && it.venueName && (
         <div style={{ fontSize: '0.6rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.3px', color: bar, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.venueName}</div>
       )}
-      <div style={{ fontWeight: 800, display: 'flex', alignItems: 'center', gap: '4px', textDecoration: it.done ? 'line-through' : 'none' }}>
+      <div style={{ fontWeight: 800, display: 'flex', alignItems: 'center', gap: '4px', textDecoration: it.done || it.inactive ? 'line-through' : 'none' }}>
         <Icon size={11} color={it.color} style={{ flexShrink: 0 }} />
         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{it.title}</span>
       </div>
       {!compact && (t || it.subtitle) && (
-        <div style={{ fontSize: '0.62rem', fontWeight: 700, color: it.color, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', paddingLeft: '15px' }}>{[t, it.subtitle].filter(Boolean).join(' • ') || '\u00A0'}</div>
+        <div style={{ fontSize: '0.62rem', fontWeight: 700, color: it.color, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', paddingLeft: '15px' }}>{[t, it.inactive ? it.statusLabel : it.subtitle].filter(Boolean).join(' • ') || '\u00A0'}</div>
       )}
     </div>
   );
@@ -150,7 +150,7 @@ export const TimeGridView: React.FC<{ days: string[]; byDate: Map<string, Agenda
                   const Icon = iconFor(it);
                   return (
                     <div key={it.id} role="button" tabIndex={0} onClick={ev => { ev.stopPropagation(); onOpen(it); }} title={it.title}
-                      style={{ position: 'absolute', top: s / 60 * HOUR_H, height: Math.max(22, (e - s) / 60 * HOUR_H - 2), left: `calc(${lane / lanes * 100}% + 2px)`, width: `calc(${100 / lanes}% - 4px)`, background: `${it.color}2E`, border: `1px solid ${it.color}40`, borderLeft: `4px solid ${it.venueColor || it.color}`, color: 'var(--adm-text-title)', borderRadius: '6px', padding: '2px 5px', fontSize: '0.7rem', overflow: 'hidden', cursor: 'pointer', opacity: it.done ? 0.6 : 1, textDecoration: it.done ? 'line-through' : 'none', boxSizing: 'border-box', zIndex: 1 }}>
+                      style={{ position: 'absolute', top: s / 60 * HOUR_H, height: Math.max(22, (e - s) / 60 * HOUR_H - 2), left: `calc(${lane / lanes * 100}% + 2px)`, width: `calc(${100 / lanes}% - 4px)`, background: `${it.color}2E`, border: `1px solid ${it.color}40`, borderLeft: `4px solid ${it.venueColor || it.color}`, color: 'var(--adm-text-title)', borderRadius: '6px', padding: '2px 5px', fontSize: '0.7rem', overflow: 'hidden', cursor: 'pointer', opacity: it.done || it.inactive ? 0.6 : 1, textDecoration: it.done || it.inactive ? 'line-through' : 'none', boxSizing: 'border-box', zIndex: 1 }}>
                       {it.venueName && <div style={{ fontSize: '0.58rem', fontWeight: 800, textTransform: 'uppercase', color: it.venueColor || it.color, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.venueName}</div>}
                       <div style={{ display: 'flex', gap: '4px', alignItems: 'flex-start', fontWeight: 700 }}><Icon size={11} color={it.color} style={{ flexShrink: 0, marginTop: '1px' }} /><span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{it.startTime} {it.title}</span></div>
                       {it.subtitle && e - s >= 60 && <div style={{ fontSize: '0.62rem', fontWeight: 700, color: it.color, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.subtitle}</div>}
@@ -192,7 +192,7 @@ export const ScheduleView: React.FC<{ dates: string[]; byDate: Map<string, Agend
                     <span style={{ fontSize: '0.78rem', color: MUTED, width: '84px', flexShrink: 0 }}>{it.allDay ? 'Dia todo' : `${it.startTime}${it.endTime ? ` – ${it.endTime}` : ''}`}</span>
                     <Icon size={14} color={it.color} style={{ flexShrink: 0 }} />
                     <div style={{ minWidth: 0, flex: 1 }}>
-                      <div style={{ fontSize: '0.85rem', color: TITLE, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textDecoration: it.done ? 'line-through' : 'none' }}>{it.title}</div>
+                      <div style={{ fontSize: '0.85rem', color: TITLE, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textDecoration: it.done || it.inactive ? 'line-through' : 'none' }}>{it.title}</div>
                       <div style={{ fontSize: '0.68rem', color: MUTED, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{[it.venueName, it.subtitle].filter(Boolean).join(' · ')}</div>
                     </div>
                   </div>

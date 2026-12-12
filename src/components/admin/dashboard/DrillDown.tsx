@@ -1,8 +1,17 @@
-import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ExternalLink, Search, X } from 'lucide-react';
 import type { DrillFn, DrillItem, DrillResult } from '../../../utils/dashboardDrill';
 
-interface DrillCtx { open: (key: string) => void; enabled: boolean }
+/** Onde o pop-up nasce: o retangulo do numero clicado (ou o ponto do clique, nos graficos). */
+export interface DrillAnchor { x: number; y: number; w: number; h: number }
+export const anchorOf = (e: { currentTarget?: unknown; clientX?: number; clientY?: number } | null | undefined): DrillAnchor | undefined => {
+  const el = e?.currentTarget as { getBoundingClientRect?: () => DOMRect } | undefined;
+  if (el?.getBoundingClientRect) { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }
+  if (typeof e?.clientX === 'number' && typeof e?.clientY === 'number') return { x: e.clientX, y: e.clientY, w: 0, h: 0 };
+  return undefined;
+};
+
+interface DrillCtx { open: (key: string, anchor?: DrillAnchor) => void; enabled: boolean }
 const Ctx = createContext<DrillCtx>({ open: () => undefined, enabled: false });
 
 export const useDrill = () => useContext(Ctx);
@@ -21,8 +30,8 @@ export const DrillTarget: React.FC<{ k?: string; children: React.ReactNode; styl
   return (
     <span
       role="button" tabIndex={0} title="Ver de onde vem este número"
-      onClick={e => { e.stopPropagation(); open(k); }}
-      onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(k); } }}
+      onClick={e => { e.stopPropagation(); open(k, anchorOf(e)); }}
+      onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(k, anchorOf(e as unknown as React.SyntheticEvent)); } }}
       style={{ cursor: 'pointer', display: block ? 'block' : 'inline-block', borderRadius: '6px', ...style }}
       className="adm-drill-target"
     >
@@ -31,8 +40,33 @@ export const DrillTarget: React.FC<{ k?: string; children: React.ReactNode; styl
   );
 };
 
-const Panel: React.FC<{ result: DrillResult; onClose: () => void; onOpenLead?: (id: string) => void }> = ({ result, onClose, onOpenLead }) => {
+const POP_W = 400;
+const Popup: React.FC<{ result: DrillResult; anchor?: DrillAnchor; onClose: () => void; onOpenLead?: (id: string) => void }> = ({ result, anchor, onClose, onOpenLead }) => {
   const [q, setQ] = useState('');
+  const ref = useRef<HTMLDivElement>(null);
+  const vw = typeof window !== 'undefined' ? window.innerWidth : 1200;
+  const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+  const width = Math.min(POP_W, vw - 16);
+  const maxH = Math.min(460, Math.round(vh * 0.7));
+  // abaixo do numero; se nao couber, acima; se nao couber em nenhum, encosta na borda
+  let left = anchor ? Math.min(Math.max(8, anchor.x + anchor.w / 2 - width / 2), vw - width - 8) : Math.round((vw - width) / 2);
+  let top = anchor ? anchor.y + anchor.h + 8 : Math.round((vh - maxH) / 2);
+  if (anchor && top + maxH > vh - 8) top = anchor.y - maxH - 8 >= 8 ? anchor.y - maxH - 8 : Math.max(8, vh - maxH - 8);
+  left = Math.max(8, left);
+
+  useEffect(() => {
+    const down = (e: MouseEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (ref.current?.contains(t as Node) || t?.closest?.('.adm-drill-target')) return;
+      onClose();
+    };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('mousedown', down);
+    document.addEventListener('keydown', key);
+    const scroll = (e: Event) => { if (!ref.current?.contains(e.target as Node)) onClose(); };
+    window.addEventListener('scroll', scroll, true);
+    return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', key); window.removeEventListener('scroll', scroll, true); };
+  }, [onClose]);
   const items = useMemo(() => {
     const term = q.trim().toLowerCase();
     return term ? result.items.filter(i => `${i.name} ${i.detail || ''} ${i.who || ''}`.toLowerCase().includes(term)) : result.items;
@@ -62,18 +96,17 @@ const Panel: React.FC<{ result: DrillResult; onClose: () => void; onOpenLead?: (
     );
   };
   return (
-    <div style={{ position: 'fixed', inset: 0, zIndex: 9000, display: 'flex', justifyContent: 'flex-end' }}>
-      <div onClick={onClose} style={{ position: 'absolute', inset: 0, background: 'rgba(15,23,42,0.35)' }} />
-      <aside
-        role="dialog" aria-label={result.title}
-        style={{
-          position: 'relative', width: 'min(460px, 100%)', height: '100%', display: 'flex', flexDirection: 'column',
-          background: 'var(--adm-bg-card)', borderLeft: '1px solid var(--adm-border)', boxShadow: '-12px 0 32px rgba(0,0,0,0.18)',
-        }}
-      >
-        <header style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', padding: '16px 16px 10px' }}>
+    <div
+      ref={ref} role="dialog" aria-label={result.title}
+      style={{
+        position: 'fixed', left, top, width, maxHeight: maxH, zIndex: 9000, display: 'flex', flexDirection: 'column',
+        background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '12px', boxShadow: '0 14px 40px rgba(0,0,0,0.22)',
+      }}
+    >
+      <div style={{ display: 'contents' }}>
+        <header style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', padding: '12px 14px 8px' }}>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <h3 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{result.title}</h3>
+            <h3 style={{ margin: 0, fontSize: '0.9rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{result.title}</h3>
             <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)', marginTop: '2px' }}>
               {result.items.length.toLocaleString('pt-BR')} {result.items.length === 1 ? 'item' : 'itens'}
               {total !== null && <> · total <strong>{money(total)}</strong></>}
@@ -85,7 +118,7 @@ const Panel: React.FC<{ result: DrillResult; onClose: () => void; onOpenLead?: (
           </button>
         </header>
         {result.items.length > 8 && (
-          <label style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: '0 16px 8px', padding: '0 10px', height: '34px', border: '1px solid var(--adm-border)', borderRadius: '8px' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: '0 14px 8px', padding: '0 10px', height: '32px', border: '1px solid var(--adm-border)', borderRadius: '8px' }}>
             <Search size={14} color="var(--adm-text-muted)" />
             <input
               value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar nesta lista"
@@ -99,20 +132,21 @@ const Panel: React.FC<{ result: DrillResult; onClose: () => void; onOpenLead?: (
             : items.slice(0, 500).map(row)}
           {items.length > 500 && <div style={{ padding: '10px 16px', fontSize: '0.7rem', color: 'var(--adm-text-muted)' }}>Mostrando 500 de {items.length}. Use a busca para filtrar.</div>}
         </div>
-      </aside>
+      </div>
     </div>
   );
 };
 
 export const DrillProvider: React.FC<{ drill: DrillFn | null; onOpenLead?: (leadId: string) => void; children: React.ReactNode }> = ({ drill, onOpenLead, children }) => {
-  const [key, setKey] = useState<string | null>(null);
-  const open = useCallback((k: string) => setKey(k), []);
+  const [shown, setShown] = useState<{ key: string; anchor?: DrillAnchor } | null>(null);
+  const open = useCallback((k: string, anchor?: DrillAnchor) => setShown({ key: k, anchor }), []);
+  const close = useCallback(() => setShown(null), []);
   const value = useMemo(() => ({ open, enabled: Boolean(drill) }), [open, drill]);
-  const result = key && drill ? drill(key) : null;
+  const result = shown && drill ? drill(shown.key) : null;
   return (
     <Ctx.Provider value={value}>
       {children}
-      {result && <Panel result={result} onClose={() => setKey(null)} onOpenLead={onOpenLead} />}
+      {result && shown && <Popup key={shown.key} result={result} anchor={shown.anchor} onClose={close} onOpenLead={onOpenLead} />}
     </Ctx.Provider>
   );
 };

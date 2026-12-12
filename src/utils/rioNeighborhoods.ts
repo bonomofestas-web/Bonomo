@@ -38,3 +38,16 @@ export const rioBairroOf = (raw?: string | null): string | null => {
 /** Bairro de um lead: campo proprio ou, se vazio, o que veio nos campos extras. */
 export const leadBairro = (l: { neighborhood?: string | null; customFieldValues?: Record<string, unknown> | null }): string | null =>
   rioBairroOf(l.neighborhood || (l.customFieldValues && (l.customFieldValues as Record<string, unknown>).neighborhood as string) || '');
+
+const ADDRESS_NAMES = RIO_BAIRROS
+  .map(n => ({ official: OFFICIAL.get(key(n)) || n, k: key(n) }))
+  // nomes curtos ou genericos aparecem em qualquer endereco ("Centro Empresarial"): ficam de fora da leitura de endereco
+  .filter(x => x.k.length >= 5 && x.k !== 'centro')
+  .sort((a, b) => b.k.length - a.k.length);
+
+/** Procura um bairro do Rio dentro de um endereco escrito livremente ("Rua X, 12 - Freguesia - Rio de Janeiro"). */
+export const bairroInText = (text?: string | null): string | null => {
+  const t = ` ${key(String(text || ''))} `;
+  if (t.trim().length < 5) return null;
+  return ADDRESS_NAMES.find(x => t.includes(` ${x.k} `))?.official || null;
+};

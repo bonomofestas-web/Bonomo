@@ -2,7 +2,7 @@ import React from 'react';
 import { CalendarCheck, Hourglass, Receipt, TrendingDown, Users } from 'lucide-react';
 import { DeltaBadge, EmptyHint, KpiCard, Panel, SectionTitle, formatBRL } from './DashboardKpi';
 import { sourceLabel } from './TopSources';
-import { DrillTarget, useDrill } from './DrillDown';
+import { DrillTarget, anchorOf, useDrill } from './DrillDown';
 import { pctDelta } from '../../../utils/dashboardPeriod';
 import type { CommercialDashboardData } from '../../../hooks/useCommercialDashboardData';
 
@@ -228,7 +228,7 @@ export const LeadHeatmap: React.FC<{ matrix: number[][] }> = ({ matrix }) => {
                   <div
                     key={d}
                     title={`${d} ${band}: ${v} ${v === 1 ? 'lead' : 'leads'}`}
-                    onClick={v > 0 ? () => open(`heat|${day}|${b}`) : undefined}
+                    onClick={v > 0 ? (e) => open(`heat|${day}|${b}`, anchorOf(e)) : undefined}
                     style={{
                       cursor: v > 0 ? 'pointer' : 'default',
                       height: '34px', borderRadius: '6px', display: 'flex', alignItems: 'center', justifyContent: 'center',

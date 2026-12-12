@@ -1,7 +1,7 @@
 import { proposalService } from '../services/proposalService';
 import { formatEventType } from '../utils/roleLabels';
 import { buildVenueAccentMap } from '../utils/venueColors';
-import { isUserDirector, sectorAccess, SECTOR_LABELS, type AccessSector, type SectorAccessLevel, canActOnAnyLead } from '../utils/accessPermissions';
+import { isUserDirector, sectorAccess, SECTOR_LABELS, type AccessSector, type SectorAccessLevel, canActOnAnyLead, canManageCommercial } from '../utils/accessPermissions';
 import { hasJobRole } from '../utils/jobRoles';
 import { agentOwnerOf } from '../components/admin/aiAgents/agentStore';
 import { toast } from 'sonner';
@@ -702,7 +702,7 @@ export interface AdminContextType {
   updateVenueAgendaConfig: (config: VenueAgendaConfig) => Promise<boolean>;
   getNextCloserRoundRobinPreview: (venueId: string) => Collaborator | null;
   consumeCloserRoundRobinSlot: (venueId: string) => Promise<Collaborator | null>;
-  updateCommercialCommitment: (leadId: string, type: 'visit' | 'tasting', patch: { time: string; pax: number; responsibleCollaboratorId?: string; responsibleName?: string; notes?: string }) => Promise<boolean>;
+  updateCommercialCommitment: (leadId: string, type: 'visit' | 'tasting', patch: { time: string; pax: number; responsibleCollaboratorId?: string; responsibleName?: string; notes?: string; date?: string; status?: CommercialCommitment['status'] }) => Promise<boolean>;
   deleteCommercialCommitment: (leadId: string, type: 'visit' | 'tasting') => Promise<boolean>;
   scheduleCommercialCommitment: (leadId: string, type: 'visit' | 'tasting', commitmentData: {
     date: string;
@@ -12080,19 +12080,30 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const updateCommercialCommitment = async (
     leadId: string,
     type: 'visit' | 'tasting',
-    patch: { time: string; pax: number; responsibleCollaboratorId?: string; responsibleName?: string; notes?: string }
+    patch: { time: string; pax: number; responsibleCollaboratorId?: string; responsibleName?: string; notes?: string; date?: string; status?: CommercialCommitment['status'] }
   ): Promise<boolean> => {
     const lead = leadsRef.current.find(l => l.id === leadId);
     const current = type === 'visit' ? lead?.visitCommitment : lead?.tastingCommitment;
     if (!lead || !current) return false;
-    const next: CommercialCommitment = { ...current, ...patch };
+    // data e status (inclusive de realizadas) só pela gestão do comercial
+    const adjust = canManageCommercial(currentUser);
+    const newDate = adjust && patch.date ? patch.date : undefined;
+    const newStatus = adjust && patch.status && patch.status !== current.status ? patch.status : undefined;
+    const { date: _d, status: _s, ...base } = patch;
+    const next: CommercialCommitment = { ...current, ...base, ...(newDate ? { date: newDate } : {}), ...(newStatus ? { status: newStatus } : {}) };
     const key = type === 'visit' ? 'visitCommitment' : 'tastingCommitment';
     await leadService.update(leadId, { [key]: next } as any);
     setLeads(prev => prev.map(l => l.id === leadId ? { ...l, [key]: next } : l));
-    for (const a of pendingAppointmentsOf(leadId, type)) {
+    const isTasting = type === 'tasting';
+    const targets = adjust
+      ? appointments.filter(a => (a as any).leadId === leadId && /degust/i.test(a.category || '') === isTasting
+          && (a.id === current.appointmentId || a.date === current.date) && a.status !== 'rescheduled')
+      : pendingAppointmentsOf(leadId, type);
+    for (const a of targets) {
       await updateAppointment(a.id, {
         time: patch.time, pax: patch.pax, notes: patch.notes,
         responsibleCollaboratorId: patch.responsibleCollaboratorId, responsibleName: patch.responsibleName,
+        ...(newDate ? { date: newDate } : {}), ...(newStatus ? { status: newStatus } : {}),
       } as Partial<Appointment>);
     }
     commitmentTasksOf(leadId, type).filter(t => t.databaseId === 'db_visits_tastings')
@@ -12100,7 +12111,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     const label = type === 'visit' ? 'Visita' : 'Degustação';
     addLeadActivity(leadId, {
       type: 'note', title: `${currentUser?.name || 'Administrador'} (Edição de ${label})`,
-      text: `${label} corrigida: ${current.time} com ${current.pax} pessoas passou para ${patch.time} com ${patch.pax} pessoas. Especialista: ${patch.responsibleName || 'a definir'}.${patch.notes ? ` Observações: "${patch.notes}".` : ''}`,
+      text: `${label} corrigida: ${current.date ? new Date(current.date + 'T12:00:00').toLocaleDateString('pt-BR') + ' ' : ''}${current.time} com ${current.pax} pessoas passou para ${newDate ? new Date(newDate + 'T12:00:00').toLocaleDateString('pt-BR') + ' ' : ''}${patch.time} com ${patch.pax} pessoas.${newStatus ? ` Status: ${current.status} para ${newStatus}.` : ''} Especialista: ${patch.responsibleName || 'a definir'}.${patch.notes ? ` Observações: "${patch.notes}".` : ''}`,
       authorName: currentUser?.name || 'Administrador', authorId: currentUser?.id,
     });
     return true;

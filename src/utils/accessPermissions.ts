@@ -115,12 +115,12 @@ export const canAdjustEventTime = (user?: Partial<Collaborator> | null): boolean
 };
 
 /**
- * REGRA MANDATÓRIA: Somente Gerência, Diretor e Master podem mudar um lead de unidade!
+ * REGRA MANDATÓRIA: somente Diretor (e Master) e Gerente Comercial podem transferir um lead de unidade!
  * Usuários de Pós-Venda e Comercial NÃO possuem essa permissão.
  */
 export const canChangeLeadVenue = (user?: Partial<Collaborator> | null): boolean => {
   if (!user) return false;
-  return isUserMaster(user) || isUserDirector(user) || isUserManager(user);
+  return isUserMaster(user) || isUserDirector(user) || hasJobRole(user as any, 'comercial:gerente');
 };
 
 /**

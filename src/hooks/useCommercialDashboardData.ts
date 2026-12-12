@@ -22,7 +22,7 @@ import {
 } from '../utils/dashboardPeriod';
 import type { Client, CollaboratorGoals, CommercialFunnel, Lead } from '../types/admin';
 import type { DrillFn, DrillItem, DrillResult } from '../utils/dashboardDrill';
-import { leadBairro } from '../utils/rioNeighborhoods';
+import { bairroInText, leadBairro } from '../utils/rioNeighborhoods';
 
 /* ───────────── Tipos de saida ───────────── */
 
@@ -176,14 +176,30 @@ export interface VenueRow {
 }
 
 export interface BairroMap {
-  counts: Record<string, number>; // bairro oficial -> leads criados no periodo
+  counts: Record<string, number>; // bairro oficial -> leads (ou contratos) do periodo
   unrecognized: number;           // tem texto, mas nao e um bairro do Rio
   empty: number;                  // sem bairro informado
   total: number;
 }
 
+/** Visitas e degustacoes: marcadas, agendadas, realizadas, faltas, canceladas e remarcadas (periodo e dia de hoje). */
+export interface ApptStats {
+  booked: Delta;      // marcadas no periodo (quando foram marcadas)
+  scheduled: Delta;   // compromissos com data no periodo, sem os cancelados e remarcados
+  done: Delta;
+  noShow: Delta;
+  canceled: Delta;
+  resched: Delta;
+  noShowRate: { current: number | null; previous: number | null; pct: number | null }; // faltas / finalizados
+  today: { scheduled: number; done: number; noShow: number; pending: number; canceled: number; resched: number };
+}
+export type ApptKind = 'all' | 'tasting' | 'visit';
+
 export interface CommercialDashboardData {
   loading: boolean;
+  /** Leads criados no periodo por bairro (mesmo formato do mapa de leads), mas para os contratos fechados. */
+  bairrosClients: BairroMap;
+  appts: Record<ApptKind, ApptStats>;
   /** Leads do periodo por bairro (nunca afetado pelo filtro de bairro, para o mapa nao sumir). */
   bairros: BairroMap;
   /** Lista de itens que formou cada número (chave -> detalhe). */
@@ -511,7 +527,12 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       if (b) bairros.counts[b] = (bairros.counts[b] || 0) + 1; else bairros.unrecognized += 1;
     });
     const scopedLeads = neighborhood ? venueLeads.filter(l => leadBairro(l) === neighborhood) : venueLeads;
-    const scopedIds = new Set(scopedLeads.map(l => l.id));
+    // bairro de uma venda (contrato): o do lead ligado ou, sem lead, o que aparece no endereco do contrato
+    const allLeadById = new Map(leads.map(l => [l.id, l]));
+    const saleBairro = (x: Sale): string | null => {
+      const l = x.leadId ? allLeadById.get(x.leadId) : undefined;
+      return (l ? leadBairro(l) : null) || bairroInText(x.address) || null;
+    };
     const clientByLead = new Map<string, Client>();
     clients.forEach(c => {
       const key = clientLeadKey(c);
@@ -538,9 +559,19 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       date: l.contractDate || clientByLead.get(l.id)?.contractDate,
     })));
     // com bairro escolhido, so entram contratos ligados aos leads daquele bairro
-    const sales = neighborhood ? built.sales.filter(x => x.leadId && scopedIds.has(x.leadId)) : built.sales;
+    const sales = neighborhood ? built.sales.filter(x => saleBairro(x) === neighborhood) : built.sales;
+    // mapa de clientes: contratos fechados no periodo por bairro (sem o filtro de bairro)
+    const bairrosClients: BairroMap = { counts: {}, unrecognized: 0, empty: 0, total: 0 };
+    built.sales.filter(x => inRange(x.day, current)).forEach(x => {
+      bairrosClients.total += 1;
+      const b = saleBairro(x);
+      if (b) { bairrosClients.counts[b] = (bairrosClients.counts[b] || 0) + 1; return; }
+      const l = x.leadId ? allLeadById.get(x.leadId) : undefined;
+      if (x.address || (l && (l.neighborhood || '').trim())) bairrosClients.unrecognized += 1; else bairrosClients.empty += 1;
+    });
     const undated = built.undated;
     const leadById = new Map(scopedLeads.map(l => [l.id, l]));
+    const scopedLeadIds = new Set(scopedLeads.map(l => l.id));
     const salesIn = (range: DateRange, list: Sale[] = sales) => list.filter(s => inRange(s.day, range));
     const sumSales = (list: Sale[]) => list.reduce((a, s) => a + s.total, 0);
     const contractDay = (c: { closedAt: string }) => `${c.closedAt}T12:00:00`;
@@ -553,9 +584,44 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
     const eventRows: EventRow[] = [];
     appointments.forEach(a => {
       const type = commitmentType(a.category, a.commitmentType);
-      if (type && a.leadId && (!neighborhood || scopedIds.has(a.leadId))) eventRows.push({ leadId: a.leadId, type, status: a.status, date: a.date, createdAt: a.createdAt || a.date, sdrId: a.sdrId || '' });
+      if (type && a.leadId && (!neighborhood || scopedLeadIds.has(a.leadId))) eventRows.push({ leadId: a.leadId, type, status: a.status, date: a.date, createdAt: a.createdAt || a.date, sdrId: a.sdrId || '' });
     });
     const events = buildCommercialEvents(eventRows, scopedLeads.map(l => ({ id: l.id, sdrId: l.sdrId, visit: l.visitCommitment, tasting: l.tastingCommitment })));
+
+    /* Visitas e degustacoes: marcadas, agendadas, realizadas, faltas, canceladas e remarcadas */
+    const todayISO = toISO(new Date());
+    const isCanc = (e: (typeof events)[number]) => /cancel/i.test(e.status);
+    const isResched = (e: (typeof events)[number]) => /resched/i.test(e.status);
+    const isNoShow = (e: (typeof events)[number]) => e.status === 'no_show';
+    const apptList = (kind: ApptKind) => events.filter(e => kind === 'all' || e.type === (kind === 'tasting' ? 'tasting' : 'visit'));
+    const apptStatsFor = (kind: ApptKind): ApptStats => {
+      const list = apptList(kind);
+      const count = (r: DateRange) => {
+        const inDate = list.filter(e => inRange(e.date, r));
+        const finished = inDate.filter(e => e.finished).length;
+        const noShow = inDate.filter(isNoShow).length;
+        return {
+          booked: list.filter(e => e.booked && inRange(e.createdAt, r)).length,
+          scheduled: inDate.filter(e => !isCanc(e) && !isResched(e)).length,
+          done: inDate.filter(e => e.done).length,
+          noShow, canceled: inDate.filter(isCanc).length, resched: inDate.filter(isResched).length,
+          rate: finished > 0 ? (noShow / finished) * 100 : null,
+        };
+      };
+      const c = count(current);
+      const p = count(compared);
+      const day = list.filter(e => String(e.date || '').slice(0, 10) === todayISO);
+      return {
+        booked: delta(c.booked, p.booked), scheduled: delta(c.scheduled, p.scheduled), done: delta(c.done, p.done),
+        noShow: delta(c.noShow, p.noShow), canceled: delta(c.canceled, p.canceled), resched: delta(c.resched, p.resched),
+        noShowRate: { current: c.rate, previous: p.rate, pct: c.rate !== null && p.rate !== null ? pctDelta(c.rate, p.rate) : null },
+        today: {
+          scheduled: day.filter(e => !isCanc(e) && !isResched(e)).length, done: day.filter(e => e.done).length, noShow: day.filter(isNoShow).length,
+          pending: day.filter(e => !e.finished && !isCanc(e) && !isResched(e)).length, canceled: day.filter(isCanc).length, resched: day.filter(isResched).length,
+        },
+      };
+    };
+    const appts: Record<ApptKind, ApptStats> = { all: apptStatsFor('all'), tasting: apptStatsFor('tasting'), visit: apptStatsFor('visit') };
 
     /* KPIs por janela */
     const kpisFor = (range: DateRange): WindowKpis => {
@@ -1101,18 +1167,18 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
     });
 
     /* ───── Detalhe de cada número (mesmas listas e regras usadas acima) ───── */
-    const allLeadById = new Map(leads.map(l => [l.id, l]));
     const stageLabel = (l: Lead): string => {
       const f = funnels.find(x => x.id === l.funnelId);
       return f?.stages?.find(st => st.id === l.stage)?.name || String(l.stage || '');
     };
     const leadItem = (l: Lead, extra: Partial<DrillItem> = {}): DrillItem => ({
-      id: l.id, leadId: l.id, name: l.debutanteName || 'Sem nome', detail: [stageLabel(l), l.source ? String(l.source) : ''].filter(Boolean).join(' · '),
+      id: l.id, leadId: l.id, name: l.debutanteName?.trim() || l.phone || 'Lead sem nome', detail: [stageLabel(l), l.source ? String(l.source) : ''].filter(Boolean).join(' · '),
       when: l.createdAt, who: l.sdrName || nameOf(l.sdrId, '') || undefined, ...extra,
     });
     const saleItem = (x: Sale): DrillItem => {
       const l = allLeadById.get(x.leadId);
-      return { id: x.key, leadId: l?.id, name: l?.debutanteName || 'Contrato sem lead vinculado', detail: 'Contrato fechado', when: x.day, who: nameOf(x.closerId, '') || undefined, value: x.total };
+      // o nome vem do lead; contrato criado direto no sistema nao tem lead, entao vale o nome do cadastro do contrato
+      return { id: x.key, leadId: l?.id, name: l?.debutanteName?.trim() || x.name || 'Contrato sem nome', detail: l ? 'Contrato fechado' : 'Contrato fechado · sem lead vinculado', when: x.day, who: nameOf(x.closerId, '') || undefined, value: x.total };
     };
     const eventItem = (e: (typeof events)[number]): DrillItem => {
       const l = allLeadById.get(e.leadId);
@@ -1123,8 +1189,34 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
     const doneCur = events.filter(e => e.done && inRange(e.date, current));
     const leadsIn = (list: Lead[], title: string, note?: string) => mk(title, list.map(l => leadItem(l)), { note });
     const drill: DrillFn = (key) => {
-      const [kind, a, b] = key.split('|');
+      const [kind, a, b, c] = key.split('|');
       switch (kind) {
+        case 'ev': {
+          // ev|<tipo>|<o que>|<periodo ou hoje>
+          const list = apptList((a as ApptKind) || 'all');
+          const today = c === 'today';
+          const inScope = (e: (typeof events)[number]) => today ? String(e.date || '').slice(0, 10) === todayISO : inRange(e.date, current);
+          const label = a === 'tasting' ? 'Degustações' : a === 'visit' ? 'Visitas' : 'Visitas e degustações';
+          const when = today ? 'de hoje' : 'do período';
+          const statusText = (e: (typeof events)[number]) => isNoShow(e) ? 'não compareceu' : isCanc(e) ? 'cancelado' : isResched(e) ? 'remarcado' : e.done ? 'realizado' : 'agendado';
+          const withStatus = (e: (typeof events)[number]): DrillItem => { const it = eventItem(e); return { ...it, detail: `${it.detail} · ${statusText(e)}` }; };
+          const pick: Record<string, [string, (e: (typeof events)[number]) => boolean]> = {
+            scheduled: ['agendadas', e => inScope(e) && !isCanc(e) && !isResched(e)],
+            done: ['realizadas', e => inScope(e) && e.done],
+            noshow: ['sem comparecimento', e => inScope(e) && isNoShow(e)],
+            canceled: ['canceladas', e => inScope(e) && isCanc(e)],
+            resched: ['remarcadas', e => inScope(e) && isResched(e)],
+            pending: ['ainda por acontecer', e => inScope(e) && !e.finished && !isCanc(e) && !isResched(e)],
+          };
+          if (b === 'booked') return mk(`${label} marcadas no período`, list.filter(e => e.booked && inRange(e.createdAt, current)).map(e => ({ ...withStatus(e), when: e.createdAt })), { note: 'Data = quando foi marcado.' });
+          const hit = pick[b];
+          return hit ? mk(`${label} ${hit[0]} ${when}`, list.filter(hit[1]).map(withStatus)) : null;
+        }
+        case 'bairro': {
+          // bairro|lead ou client|<nome>
+          if (a === 'client') return mk(`Contratos fechados: ${b}`, salesIn(current, built.sales.filter(x => saleBairro(x) === b)).map(saleItem), { sumValue: true });
+          return leadsIn(venueLeads.filter(l => inRange(l.createdAt, current) && leadBairro(l) === b), `Leads: ${b}`);
+        }
         case 'leads': return leadsIn(cohort, 'Leads criados no período');
         case 'closings': return mk('Contratos fechados no período', salesIn(current).map(saleItem), { sumValue: true });
         case 'revenue': return mk('Faturamento: contratos fechados no período', salesIn(current).map(saleItem), { sumValue: true });
@@ -1193,6 +1285,8 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       loading: loadingGoals || (isSupabaseConfigured && !isInitialSyncComplete && !hasCachedData) || (Boolean(masterId) && factsKey !== venueIdsKey),
       drill,
       bairros,
+      bairrosClients,
+      appts,
       responseTruncated,
       targets,
       closedWithoutDate,

@@ -222,6 +222,7 @@ export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab }) => {
         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
           <Checkbox size={14} checked={prefs.showWeekends} onChange={e => updatePrefs({ showWeekends: e.target.checked })} label="Mostrar fins de semana" />
           <Checkbox size={14} checked={prefs.showCompleted} onChange={e => updatePrefs({ showCompleted: e.target.checked })} label="Mostrar concluídos" />
+          <Checkbox size={14} checked={prefs.showCanceled !== false} onChange={e => updatePrefs({ showCanceled: e.target.checked })} label="Mostrar cancelados e remarcados" />
         </div>
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 12px', fontSize: '0.7rem', color: MUTED, padding: '0 4px' }}>

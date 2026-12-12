@@ -635,6 +635,22 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
     });
   }, [contactAssets.leads, funnels]);
 
+  // Origens do contato: cada vez que virou lead (anúncio, WhatsApp, transferência...), da mais antiga para a mais nova
+  const contactOrigins = useMemo(() => {
+    return [...(contactAssets.leads || [])]
+      .sort((x, y) => String(x.createdAt || '').localeCompare(String(y.createdAt || '')))
+      .map(l => {
+        const tr = (l.customFieldValues as any)?.f5_transfer;
+        const venueName = venues.find(v => v.id === l.venueId)?.name || l.venueName || 'Unidade';
+        const own = [l.sourceName || (l.source ? String(l.source) : ''), l.subSource].filter(Boolean).join(' · ');
+        return {
+          id: l.id, date: l.createdAt, venueName,
+          transferFrom: tr?.fromVenueName as string | undefined,
+          origin: tr ? [tr.originalSourceName || tr.originalSource, tr.originalSubSource].filter(Boolean).join(' · ') : own,
+        };
+      });
+  }, [contactAssets.leads, venues]);
+
   // Idade calculada
   const calculateAge = (birthDateStr?: string) => {
     if (!birthDateStr) return null;
@@ -1861,6 +1877,32 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                         </div>
                       )}
                     </div>
+
+                    {/* Origens do contato (histórico de entradas) */}
+                    {contactOrigins.length > 0 && (
+                      <div style={{
+                        backgroundColor: isLight ? '#FFFFFF' : '#111C2E',
+                        border: `1px solid ${isLight ? '#E2E8F0' : 'rgba(255, 255, 255, 0.08)'}`,
+                        borderRadius: '8px', padding: '20px', marginBottom: '16px',
+                      }}>
+                        <h3 style={{ margin: '0 0 12px 0', fontSize: '0.94rem', fontWeight: 700, color: isLight ? '#0F172A' : '#FFFFFF' }}>
+                          Origens do contato ({contactOrigins.length})
+                        </h3>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                          {contactOrigins.map(o => (
+                            <div key={o.id} style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap', fontSize: '0.78rem', color: isLight ? '#0F172A' : '#E2E8F0' }}>
+                              <span>
+                                <strong>{o.origin || 'Origem não informada'}</strong>
+                                {o.transferFrom && <span style={{ color: isLight ? '#64748B' : '#94A3B8' }}> · transferido da unidade {o.transferFrom}</span>}
+                              </span>
+                              <span style={{ color: isLight ? '#64748B' : '#94A3B8' }}>
+                                {o.venueName}{o.date ? ` · ${String(o.date).slice(0, 10).split('-').reverse().join('/')}` : ''}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
 
                     {/* SESSÃO 1B: LEADS COMERCIAIS ATIVOS */}
                     <div style={{

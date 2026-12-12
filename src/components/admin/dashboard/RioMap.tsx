@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { MapPin, X } from 'lucide-react';
 import { EmptyHint, Panel, SectionTitle } from './DashboardKpi';
+import { SegmentedControl } from '../funnelViews/FunnelToolbar';
+import { DrillTarget } from './DrillDown';
 import type { BairroMap } from '../../../hooks/useCommercialDashboardData';
 
 interface Geo { w: number; h: number; bairros: Array<{ name: string; ra: string; d: string }> }
@@ -13,7 +15,10 @@ const shade = (n: number, max: number): string => {
 };
 
 /** Mapa do Rio de Janeiro: de onde vieram os leads. Clicar num bairro filtra o dashboard inteiro. */
-export const RioMap: React.FC<{ map: BairroMap; selected: string | null; onSelect: (bairro: string | null) => void }> = ({ map, selected, onSelect }) => {
+export const RioMap: React.FC<{ leads: BairroMap; clients: BairroMap; selected: string | null; onSelect: (bairro: string | null) => void }> = ({ leads, clients, selected, onSelect }) => {
+  const [mode, setMode] = useState<'lead' | 'client'>('lead');
+  const map = mode === 'lead' ? leads : clients;
+  const noun = mode === 'lead' ? ['lead', 'leads'] : ['contrato', 'contratos'];
   const [geo, setGeo] = useState<Geo | null>(null);
   const [hover, setHover] = useState<string | null>(null);
 
@@ -31,11 +36,14 @@ export const RioMap: React.FC<{ map: BairroMap; selected: string | null; onSelec
 
   return (
     <Panel>
-      <SectionTitle hint={`${located.toLocaleString('pt-BR')} de ${map.total.toLocaleString('pt-BR')} leads do período com bairro do Rio`}>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '7px' }}><MapPin size={16} /> De onde vêm os leads</span>
+      <SectionTitle hint={`${located.toLocaleString('pt-BR')} de ${map.total.toLocaleString('pt-BR')} ${noun[1]} do período com bairro do Rio`}>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '7px' }}><MapPin size={16} /> {mode === 'lead' ? 'De onde vêm os leads' : 'De onde vêm os clientes'}</span>
       </SectionTitle>
+      <div style={{ marginBottom: '12px' }}>
+        <SegmentedControl<'lead' | 'client'> value={mode} onChange={setMode} options={[['lead', 'Leads'], ['client', 'Clientes (contratos)']]} />
+      </div>
       {located === 0 ? (
-        <EmptyHint>Nenhum lead do período tem bairro informado. Preencha o bairro na ficha do lead para o mapa acender.</EmptyHint>
+        <EmptyHint>{mode === 'lead' ? 'Nenhum lead do período tem bairro informado. Preencha o bairro na ficha do lead para o mapa acender.' : 'Nenhum contrato do período tem bairro identificado. O bairro vem do lead ligado ao contrato ou do endereço do cliente.'}</EmptyHint>
       ) : (
         <div style={{ display: 'flex', gap: '18px', flexWrap: 'wrap', alignItems: 'flex-start' }}>
           <div style={{ flex: '2 1 420px', minWidth: 0, position: 'relative' }}>
@@ -55,19 +63,19 @@ export const RioMap: React.FC<{ map: BairroMap; selected: string | null; onSelec
                       onMouseEnter={() => setHover(b.name)} onMouseLeave={() => setHover(null)}
                       onClick={() => { if (n > 0 || active) onSelect(active ? null : b.name); }}
                     >
-                      <title>{`${b.name}: ${n} ${n === 1 ? 'lead' : 'leads'}`}</title>
+                      <title>{`${b.name}: ${n} ${n === 1 ? noun[0] : noun[1]}`}</title>
                     </path>
                   );
                 })}
               </svg>
             )}
             <div style={{ position: 'absolute', left: 0, top: 0, fontSize: '0.8rem', fontWeight: 800, color: 'var(--adm-text-title)', pointerEvents: 'none' }}>
-              {label && <>{label} <span style={{ color: 'var(--adm-text-muted)', fontWeight: 600 }}>· {labelCount} {labelCount === 1 ? 'lead' : 'leads'}</span></>}
+              {label && <>{label} <span style={{ color: 'var(--adm-text-muted)', fontWeight: 600 }}>· {labelCount} {labelCount === 1 ? noun[0] : noun[1]}</span></>}
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '6px', fontSize: '0.64rem', color: 'var(--adm-text-muted)' }}>
               menos
               <span style={{ flex: 1, maxWidth: '140px', height: '6px', borderRadius: '3px', background: 'linear-gradient(90deg, rgba(20,169,215,0.22), rgba(20,169,215,1))' }} />
-              mais leads
+              mais {noun[1]}
             </div>
           </div>
           <div style={{ flex: '1 1 220px', minWidth: 0 }}>
@@ -79,14 +87,14 @@ export const RioMap: React.FC<{ map: BairroMap; selected: string | null; onSelec
                 Filtrando: {selected} <X size={13} />
               </button>
             )}
-            <div style={{ fontSize: '0.66rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--adm-text-muted)', marginBottom: '6px' }}>Bairros com mais leads</div>
+            <div style={{ fontSize: '0.66rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--adm-text-muted)', marginBottom: '6px' }}>Bairros com mais {noun[1]}</div>
             {ranking.slice(0, 10).map(([name, n]) => (
               <button
                 key={name} type="button" onClick={() => onSelect(selected === name ? null : name)}
                 style={{ display: 'flex', alignItems: 'center', gap: '8px', width: '100%', padding: '5px 4px', background: selected === name ? 'rgba(212,175,55,0.12)' : 'transparent', border: 0, borderRadius: '6px', cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left' }}
               >
                 <span style={{ flex: 1, minWidth: 0, fontSize: '0.78rem', fontWeight: 700, color: 'var(--adm-text-title)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{name}</span>
-                <strong style={{ fontSize: '0.78rem', color: 'var(--adm-text-title)', fontVariantNumeric: 'tabular-nums' }}>{n}</strong>
+                <strong style={{ fontSize: '0.78rem', color: 'var(--adm-text-title)', fontVariantNumeric: 'tabular-nums' }}><DrillTarget k={`bairro|${mode}|${name}`} style={{ padding: '0 4px' }}>{n}</DrillTarget></strong>
               </button>
             ))}
             <div style={{ marginTop: '10px', fontSize: '0.68rem', color: 'var(--adm-text-muted)', lineHeight: 1.5 }}>
