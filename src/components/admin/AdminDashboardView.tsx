@@ -16,6 +16,7 @@ import { TopSources } from './dashboard/TopSources';
 import { ClosersPodium, SdrsPodium } from './dashboard/TeamPodiums';
 import { CollaboratorRadar } from './dashboard/CollaboratorRadar';
 import { UsagePanel } from './dashboard/UsagePanel';
+import { RioMap } from './dashboard/RioMap';
 import { GoalTrack } from './dashboard/GoalTrack';
 import { AlertsPanel } from './dashboard/AlertsPanel';
 import { AppointmentsChart } from './dashboard/AppointmentsChart';
@@ -56,7 +57,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
   const { venues, currentUser, collaborators } = useAdminState();
   const [period, setPeriod] = useState<PeriodSelection>(DEFAULT_PERIOD);
   const [venueScope, setVenueScope] = useState<string>('all');
-  const data = useCommercialDashboardData(period, venueScope);
+  const [neighborhood, setNeighborhood] = useState<string | null>(null);
+  const data = useCommercialDashboardData(period, venueScope, neighborhood);
   const { kpis, resolved } = data;
 
   const iconProps = { size: 15 } as const;
@@ -86,6 +88,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
           </label>
         )}
       </div>
+
+      {neighborhood && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '8px 12px', borderRadius: '10px', border: '1px solid #D4AF37', background: 'rgba(212,175,55,0.10)', fontSize: '0.8rem', color: 'var(--adm-text-title)' }}>
+          <span>Dashboard filtrado pelo bairro <strong>{neighborhood}</strong></span>
+          <button type="button" onClick={() => setNeighborhood(null)} style={{ marginLeft: 'auto', border: 0, background: 'transparent', cursor: 'pointer', fontWeight: 800, color: 'var(--adm-text-title)', fontFamily: 'inherit' }}>Limpar filtro</button>
+        </div>
+      )}
 
       {period.compareMode === 'baseline' && data.baselineMissing && !data.loading && (
         <div style={{
@@ -228,6 +237,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
           </div>
 
           <VenueComparison rows={data.venueRows} />
+
+          <GroupTitle>Origem geográfica</GroupTitle>
+          <RioMap map={data.bairros} selected={neighborhood} onSelect={setNeighborhood} />
         </>
       )}
     </div>

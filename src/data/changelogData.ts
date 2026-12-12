@@ -29,6 +29,22 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-12-v3-49-0',
+    version: 'v3.49.0',
+    date: '12 de Dezembro de 2026',
+    title: 'Dashboard auditável, tempo de uso e mapa do Rio',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'Todo número do dashboard abre a lista que o formou, a equipe ganha tempo online e produtivo, o mapa do Rio filtra por bairro e o Modo TV aceita unidade por bloco.',
+    features: [
+      { name: 'Detalhe em todo número', description: 'Clique em qualquer número do dashboard para ver os leads, contratos ou agendamentos que o formaram. Clicar no nome abre a ficha do lead.', status: 'new', kind: 'new', area: 'Dashboard' },
+      { name: 'Tempo de uso da equipe', description: 'Tempo online (sistema aberto) e produtivo (mexendo, clicando ou lendo conversa) por pessoa e por dia, com aproveitamento e tela mais usada. Mede a partir desta versão.', status: 'new', kind: 'new', area: 'Dashboard' },
+      { name: 'Mapa do Rio por bairro', description: 'Mapa com os bairros coloridos pela quantidade de leads. Clicar em um bairro filtra o dashboard inteiro.', status: 'new', kind: 'new', area: 'Dashboard' },
+      { name: 'Modo TV por unidade', description: 'Cada bloco da TV pode mostrar só uma unidade, para montar slides da Viena, da Realizar e um com tudo.', status: 'new', kind: 'new', area: 'Modo TV' },
+      { name: 'Mensagens do agente', description: 'Mensagens gravadas pelo servidor que o tempo real não entregou passam a ser buscadas ao voltar para a aba ou reconectar.', status: 'improved', kind: 'fix', area: 'WhatsApp' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-11-v3-48-1',
     version: 'v3.48.1',
     date: '11 de Dezembro de 2026',

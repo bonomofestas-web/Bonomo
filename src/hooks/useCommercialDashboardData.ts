@@ -22,6 +22,7 @@ import {
 } from '../utils/dashboardPeriod';
 import type { Client, CollaboratorGoals, CommercialFunnel, Lead } from '../types/admin';
 import type { DrillFn, DrillItem, DrillResult } from '../utils/dashboardDrill';
+import { leadBairro } from '../utils/rioNeighborhoods';
 
 /* ───────────── Tipos de saida ───────────── */
 
@@ -174,8 +175,17 @@ export interface VenueRow {
   avgTicket: number;
 }
 
+export interface BairroMap {
+  counts: Record<string, number>; // bairro oficial -> leads criados no periodo
+  unrecognized: number;           // tem texto, mas nao e um bairro do Rio
+  empty: number;                  // sem bairro informado
+  total: number;
+}
+
 export interface CommercialDashboardData {
   loading: boolean;
+  /** Leads do periodo por bairro (nunca afetado pelo filtro de bairro, para o mapa nao sumir). */
+  bairros: BairroMap;
   /** Lista de itens que formou cada número (chave -> detalhe). */
   drill: DrillFn;
   /** Metas do periodo ativo, proporcionais a janela (null = sem meta). */
@@ -304,7 +314,7 @@ const clientLeadKey =(c: Client): string | undefined => c.commercialLeadId || c.
 
 /* ───────────── Hook ───────────── */
 
-export const useCommercialDashboardData = (selection: PeriodSelection, venueScope: string = 'all'): CommercialDashboardData => {
+export const useCommercialDashboardData = (selection: PeriodSelection, venueScope: string = 'all', neighborhood: string | null = null): CommercialDashboardData => {
   const { leads: liveLeads, clients: liveClients, appointments, collaborators, funnels, venues, activeVenueId, currentUser, isInitialSyncComplete, hasCachedData } = useAdminState();
   // Cálculos pesados com prioridade baixa: o carregamento das conversas em segundo plano (que atualiza leads a cada lote)
   // não trava mais a tela do Dashboard; ela recalcula quando o navegador está livre.
@@ -413,6 +423,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
     const owner = new Map<string, string>();
     leads.forEach(l => {
       if (!venueIds.includes(l.venueId) || l.isRemovedFromFunnel) return;
+      if (neighborhood && leadBairro(l) !== neighborhood) return;
       if (l.funnelId && !commercialFunnelIds.has(l.funnelId)) return; // funil de pos-venda (ou fora do escopo): fora
       ids.push(l.id);
       created.set(l.id, new Date(l.createdAt).getTime());
@@ -420,7 +431,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       if (o) owner.set(l.id, o);
     });
     return { ids, created, owner };
-  }, [leads, venueIds, commercialFunnelIds]);
+  }, [leads, venueIds, commercialFunnelIds, neighborhood]);
   const responseInputRef = useRef(responseInput);
   responseInputRef.current = responseInput;
   const collaboratorsRef = useRef(collaborators);
@@ -430,7 +441,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
   const [responseTruncated, setResponseTruncated] = useState(false);
   const respStart = Math.min(resolved.current.start.getTime(), resolved.compared.start.getTime());
   const respEnd = Math.max(resolved.current.end.getTime(), resolved.compared.end.getTime());
-  const respKey = `${masterId}|${venueIds.join(',')}|${respStart}|${respEnd}|${responseInput.ids.length}`;
+  const respKey = `${masterId}|${venueIds.join(',')}|${neighborhood || ''}|${respStart}|${respEnd}|${responseInput.ids.length}`;
   useEffect(() => {
     let cancelled = false;
     const { ids, owner } = responseInputRef.current;
@@ -488,7 +499,19 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
   return useMemo<CommercialDashboardData>(() => {
     const { current, compared } = resolved;
 
-    const scopedLeads = leads.filter(l => venueIds.includes(l.venueId) && !l.isRemovedFromFunnel);
+    const venueLeads = leads.filter(l => venueIds.includes(l.venueId) && !l.isRemovedFromFunnel);
+    // mapa por bairro: leads criados no periodo, sem o filtro de bairro (o mapa mostra o total e destaca o escolhido)
+    const bairros: BairroMap = { counts: {}, unrecognized: 0, empty: 0, total: 0 };
+    venueLeads.forEach(l => {
+      if (!inRange(l.createdAt, current)) return;
+      bairros.total += 1;
+      const raw = String(l.neighborhood || (l.customFieldValues as Record<string, unknown> | undefined)?.neighborhood || '').trim();
+      if (!raw) { bairros.empty += 1; return; }
+      const b = leadBairro(l);
+      if (b) bairros.counts[b] = (bairros.counts[b] || 0) + 1; else bairros.unrecognized += 1;
+    });
+    const scopedLeads = neighborhood ? venueLeads.filter(l => leadBairro(l) === neighborhood) : venueLeads;
+    const scopedIds = new Set(scopedLeads.map(l => l.id));
     const clientByLead = new Map<string, Client>();
     clients.forEach(c => {
       const key = clientLeadKey(c);
@@ -510,10 +533,13 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
     const closedLeads = scopedLeads.filter(isClosed);
 
     // Vendas (contratos aprovados + leads ganhos sem contrato). Sem data de fechamento não entra em período nenhum.
-    const { sales, undated } = buildSales(contractFacts, closedLeads.map(l => ({
+    const built = buildSales(contractFacts, closedLeads.map(l => ({
       id: l.id, venueId: l.venueId, contactId: l.contactId, phone: l.phone, value: valueOf(l), closerId: l.closerId, sdrId: l.sdrId,
       date: l.contractDate || clientByLead.get(l.id)?.contractDate,
     })));
+    // com bairro escolhido, so entram contratos ligados aos leads daquele bairro
+    const sales = neighborhood ? built.sales.filter(x => x.leadId && scopedIds.has(x.leadId)) : built.sales;
+    const undated = built.undated;
     const leadById = new Map(scopedLeads.map(l => [l.id, l]));
     const salesIn = (range: DateRange, list: Sale[] = sales) => list.filter(s => inRange(s.day, range));
     const sumSales = (list: Sale[]) => list.reduce((a, s) => a + s.total, 0);
@@ -527,7 +553,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
     const eventRows: EventRow[] = [];
     appointments.forEach(a => {
       const type = commitmentType(a.category, a.commitmentType);
-      if (type && a.leadId) eventRows.push({ leadId: a.leadId, type, status: a.status, date: a.date, createdAt: a.createdAt || a.date, sdrId: a.sdrId || '' });
+      if (type && a.leadId && (!neighborhood || scopedIds.has(a.leadId))) eventRows.push({ leadId: a.leadId, type, status: a.status, date: a.date, createdAt: a.createdAt || a.date, sdrId: a.sdrId || '' });
     });
     const events = buildCommercialEvents(eventRows, scopedLeads.map(l => ({ id: l.id, sdrId: l.sdrId, visit: l.visitCommitment, tasting: l.tastingCommitment })));
 
@@ -1166,6 +1192,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       // numeros so aparecem completos: antes disso a tela mostraria o cache antigo ou parcial
       loading: loadingGoals || (isSupabaseConfigured && !isInitialSyncComplete && !hasCachedData) || (Boolean(masterId) && factsKey !== venueIdsKey),
       drill,
+      bairros,
       responseTruncated,
       targets,
       closedWithoutDate,
@@ -1222,5 +1249,5 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       collaborators: collabRows,
       hasData: scopedLeads.length > 0,
     };
-  }, [resolved, leads, clients, appointments, collaborators, funnels, venueIds, venueGoals, loadingGoals, presence, presenceTruncated, loadingPresence, wantsBaseline, baselines, goalPeriods, collabGoals, responsePairs, responseInput, responseTruncated, contractFacts, entryCashFacts, isInitialSyncComplete, hasCachedData, factsKey, venueIdsKey, masterId]);
+  }, [resolved, leads, clients, appointments, collaborators, funnels, venueIds, venueGoals, loadingGoals, presence, presenceTruncated, loadingPresence, wantsBaseline, baselines, goalPeriods, collabGoals, responsePairs, responseInput, responseTruncated, contractFacts, entryCashFacts, isInitialSyncComplete, hasCachedData, factsKey, venueIdsKey, masterId, neighborhood]);
 };
