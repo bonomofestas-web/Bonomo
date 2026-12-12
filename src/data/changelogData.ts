@@ -29,6 +29,20 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-12-v3-49-3',
+    version: 'v3.49.3',
+    date: '12 de Dezembro de 2026',
+    title: 'Agendamento sempre na unidade do lead e nome correto no dashboard',
+    type: 'fix',
+    badge: 'Correções',
+    summary: 'Agendamento de uma unidade não fica mais preso a lead de outra, o dashboard mostra o nome do lead e a ficha dá acesso rápido ao contato.',
+    features: [
+      { name: 'Unidade do agendamento', description: 'O banco recusa agendamento em unidade diferente da do lead e cancela o que estava aberto quando o lead muda de unidade.', status: 'improved', kind: 'fix', area: 'Agenda' },
+      { name: 'Nome no dashboard', description: 'As listas do dashboard mostram o nome do lead, sem "Indicação externa".', status: 'improved', kind: 'fix', area: 'Dashboard' },
+      { name: 'Contato na ficha', description: 'A ficha do lead abre o contato e avisa quando o mesmo telefone é lead em outra unidade.', status: 'new', kind: 'new', area: 'CRM' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-12-v3-49-2',
     version: 'v3.49.2',
     date: '12 de Dezembro de 2026',

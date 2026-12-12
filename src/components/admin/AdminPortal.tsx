@@ -770,6 +770,15 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     return () => window.removeEventListener('admin_switch_tab', handleSwitchTab);
   }, [handleOpenLeadInWhatsApp]);
 
+  // Abrir o contato (Central de Contatos) a partir da ficha do lead
+  useEffect(() => {
+    const onOpenContact = (e: any) => {
+      if (e.detail?.contactId) { setOpenContactId(e.detail.contactId); handleSelectTab('contacts'); }
+    };
+    window.addEventListener('admin_open_contact', onOpenContact);
+    return () => window.removeEventListener('admin_open_contact', onOpenContact);
+  });
+
   // Abrir um lead no funil a partir de telas filhas (ex.: detalhe da origem)
   useEffect(() => {
     const onOpenLead = (e: any) => {

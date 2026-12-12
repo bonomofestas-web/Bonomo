@@ -850,6 +850,11 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
   /** Histórico de visitas/degustações do lead (agendamentos gravados, inclusive remarcados e cancelados). */
   const isTastingApp = (a: any) => /degust|buffet/i.test(a.category || '');
   const OPEN_APP_STATUS = ['scheduled', 'confirmed', 'in_progress'];
+  const sameContactElsewhere = useMemo(() => {
+    const d = String(lead.phone || '').replace(/\D/g, '').slice(-9);
+    if (d.length < 9) return [];
+    return leads.filter(o => o.id !== lead.id && o.venueId !== lead.venueId && String(o.phone || '').replace(/\D/g, '').slice(-9) === d);
+  }, [leads, lead.id, lead.phone, lead.venueId]);
   const hasOpenCommitment = (reqType: 'visit' | 'tasting') => {
     const c = reqType === 'visit' ? lead.visitCommitment : lead.tastingCommitment;
     if (c && c.status === 'scheduled') return true;
@@ -6626,6 +6631,22 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                       <ArrowRightLeft size={12} />
                     </button>
                   )}
+                </span>
+              </OriginRow>
+              <OriginRow label="Contato">
+                <span style={{ display: 'inline-flex', flexDirection: 'column', gap: '4px' }}>
+                  {lead.contactId ? (
+                    <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('admin_open_contact', { detail: { contactId: lead.contactId } }))}
+                      style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'var(--adm-accent)', fontWeight: 700, fontSize: '0.8rem', textAlign: 'left' }}>
+                      Abrir contato
+                    </button>
+                  ) : <span style={{ fontWeight: 500, color: 'var(--adm-text-muted)' }}>Sem contato vinculado</span>}
+                  {sameContactElsewhere.map(o => (
+                    <button key={o.id} type="button" onClick={() => window.dispatchEvent(new CustomEvent('admin_open_lead', { detail: { leadId: o.id, funnelId: o.funnelId } }))}
+                      title="Mesmo telefone em outra unidade" style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: '#F59E0B', fontWeight: 700, fontSize: '0.72rem', textAlign: 'left' }}>
+                      Também em {venues.find(v => v.id === o.venueId)?.name || 'outra unidade'} ({o.code || o.name})
+                    </button>
+                  ))}
                 </span>
               </OriginRow>
               <OriginRow label="Funil">

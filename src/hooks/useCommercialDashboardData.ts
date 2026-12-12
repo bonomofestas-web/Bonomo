@@ -1171,18 +1171,23 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       const f = funnels.find(x => x.id === l.funnelId);
       return f?.stages?.find(st => st.id === l.stage)?.name || String(l.stage || '');
     };
+    // nome do lead (nunca o campo do aniversariante, que vem como "Indicação Externa" quando ninguém preencheu)
+    const leadLabel = (l: Lead) => {
+      const pick = [l.name, l.debutanteName].map(v => (v || '').trim()).find(v => v && !/^(indica[cç][aã]o externa|whatsapp direto|sem indica[cç][aã]o|direto|teste)$/i.test(v));
+      return pick || l.phone || 'Lead sem nome';
+    };
     const leadItem = (l: Lead, extra: Partial<DrillItem> = {}): DrillItem => ({
-      id: l.id, leadId: l.id, name: l.debutanteName?.trim() || l.phone || 'Lead sem nome', detail: [stageLabel(l), l.source ? String(l.source) : ''].filter(Boolean).join(' · '),
+      id: l.id, leadId: l.id, name: leadLabel(l), detail: [stageLabel(l), l.source ? String(l.source) : ''].filter(Boolean).join(' · '),
       when: l.createdAt, who: l.sdrName || nameOf(l.sdrId, '') || undefined, ...extra,
     });
     const saleItem = (x: Sale): DrillItem => {
       const l = allLeadById.get(x.leadId);
       // o nome vem do lead; contrato criado direto no sistema nao tem lead, entao vale o nome do cadastro do contrato
-      return { id: x.key, leadId: l?.id, name: l?.debutanteName?.trim() || x.name || 'Contrato sem nome', detail: l ? 'Contrato fechado' : 'Contrato fechado · sem lead vinculado', when: x.day, who: nameOf(x.closerId, '') || undefined, value: x.total };
+      return { id: x.key, leadId: l?.id, name: (l ? leadLabel(l) : '') || x.name || 'Contrato sem nome', detail: l ? 'Contrato fechado' : 'Contrato fechado · sem lead vinculado', when: x.day, who: nameOf(x.closerId, '') || undefined, value: x.total };
     };
     const eventItem = (e: (typeof events)[number]): DrillItem => {
       const l = allLeadById.get(e.leadId);
-      return { id: `${e.leadId}|${e.type}|${e.date}|${e.createdAt}`, leadId: l?.id, name: l?.debutanteName || 'Lead não encontrado', detail: e.type === 'visit' ? 'Visita comercial' : 'Degustação', when: e.date, who: nameOf(e.sdrId || l?.sdrId, '') || undefined };
+      return { id: `${e.leadId}|${e.type}|${e.date}|${e.createdAt}`, leadId: l?.id, name: l ? leadLabel(l) : 'Lead não encontrado', detail: e.type === 'visit' ? 'Visita comercial' : 'Degustação', when: e.date, who: nameOf(e.sdrId || l?.sdrId, '') || undefined };
     };
     const byWhenDesc = (a: DrillItem, b: DrillItem) => String(b.when || '').localeCompare(String(a.when || ''));
     const mk = (title: string, items: DrillItem[], extra: Partial<DrillResult> = {}): DrillResult => ({ title, items: [...items].sort(byWhenDesc), ...extra });
