@@ -1,0 +1,35 @@
+import { supabase, isSupabaseConfigured } from '../lib/supabase';
+
+export interface UsageDay {
+  collaboratorId: string;
+  day: string;              // yyyy-mm-dd
+  onlineSeconds: number;
+  productiveSeconds: number;
+  byView: Record<string, number>; // segundos produtivos por tela
+}
+
+/** Tempo de uso: gravacao so pela funcao do banco (usa o usuario logado); leitura filtrada pelo Master. */
+export const usageService = {
+  async add(view: string, onlineSeconds: number, productiveSeconds: number): Promise<boolean> {
+    if (!isSupabaseConfigured || onlineSeconds <= 0) return true;
+    const { error } = await supabase.rpc('f5_usage_add', { p_online: Math.round(onlineSeconds), p_productive: Math.round(productiveSeconds), p_view: view });
+    return !error;
+  },
+
+  async list(masterId: string, fromDay: string, toDay: string): Promise<UsageDay[]> {
+    if (!isSupabaseConfigured || !masterId) return [];
+    const { data, error } = await supabase
+      .from('collaborator_usage_daily')
+      .select('collaborator_id, day, online_seconds, productive_seconds, by_view')
+      .eq('master_id', masterId)
+      .gte('day', fromDay)
+      .lte('day', toDay)
+      .order('day', { ascending: false })
+      .limit(5000);
+    if (error) return [];
+    return (data || []).map((r: any) => ({
+      collaboratorId: r.collaborator_id, day: r.day, onlineSeconds: r.online_seconds || 0,
+      productiveSeconds: r.productive_seconds || 0, byView: r.by_view || {},
+    }));
+  },
+};

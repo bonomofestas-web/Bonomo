@@ -105,6 +105,7 @@ const TAB_FEATURE_FLAG: Partial<Record<AdminTabType, FeatureFlagId>> = {
 
 
 import { useActiveTimeTracker } from '../../hooks/useActiveTimeTracker';
+import { useUsageTracker } from '../../hooks/useUsageTracker';
 import { usePresencePublisher } from '../../hooks/usePresence';
 import { createMonogramAvatar } from '../../utils/avatarUtils';
 
@@ -195,6 +196,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     collaboratorId: currentUser?.id,
     masterId: currentUser?.masterId || currentUser?.id,
     venueId: currentUser?.venueIds?.length === 1 ? currentUser.venueIds[0] : null,
+    view: String(activeTab),
+  });
+  // Tempo online e produtivo por pessoa (junto da mesma chave remota da presenca)
+  useUsageTracker({
+    enabled: featureFlags.team_presence !== 'disabled' && featureFlags.team_presence !== 'coming_soon' && Boolean(currentUser),
+    userId: currentUser?.id,
     view: String(activeTab),
   });
   const [isSplashDismissed, setIsSplashDismissed] = useState(false);

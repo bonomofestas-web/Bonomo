@@ -15,6 +15,7 @@ import { EvolutionChart } from './dashboard/EvolutionChart';
 import { TopSources } from './dashboard/TopSources';
 import { ClosersPodium, SdrsPodium } from './dashboard/TeamPodiums';
 import { CollaboratorRadar } from './dashboard/CollaboratorRadar';
+import { UsagePanel } from './dashboard/UsagePanel';
 import { GoalTrack } from './dashboard/GoalTrack';
 import { AlertsPanel } from './dashboard/AlertsPanel';
 import { AppointmentsChart } from './dashboard/AppointmentsChart';
@@ -52,7 +53,7 @@ const responseColor = (current: number | null, target: number | null): string | 
 };
 
 export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNavigateTab, onOpenLead }) => {
-  const { venues, currentUser } = useAdminState();
+  const { venues, currentUser, collaborators } = useAdminState();
   const [period, setPeriod] = useState<PeriodSelection>(DEFAULT_PERIOD);
   const [venueScope, setVenueScope] = useState<string>('all');
   const data = useCommercialDashboardData(period, venueScope);
@@ -184,6 +185,14 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
           </div>
           <GoalTrack rows={data.collaborators} expectedPct={data.pacing.expectedPct} />
           <CollaboratorRadar rows={data.collaborators} loadingPresence={data.loadingPresence} truncated={data.presenceTruncated} />
+          <UsagePanel
+            masterId={currentUser?.masterId || currentUser?.id || ''}
+            start={resolved.current.start}
+            end={resolved.current.end}
+            people={collaborators
+              .filter(c => c.active !== false && !(c as { isAgent?: boolean }).isAgent && (venueScope === 'all' || !c.venueId || c.venueId === 'all' || c.venueId === venueScope || (c.venueIds || []).includes(venueScope)))
+              .map(c => ({ id: c.id, name: c.name, avatarUrl: c.avatarUrl }))}
+          />
 
           <GroupTitle>Funil e origens</GroupTitle>
           <LeadJourneyPanel journey={data.journey} targets={data.targets} />
