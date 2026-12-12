@@ -263,6 +263,10 @@ async function finishTurn(phone: string) {
 
 /** Chamado pelo tick: destrava e entrega a vez. */
 export async function tickFiore(): Promise<{ tasks: number }> {
+  // Mais de um job do relogio do banco chama o tick ao mesmo tempo: so um roda (senao o aviso sai em dobro).
+  // Se a trava nao existir ainda no banco, segue sem ela.
+  const { data: locked } = await db().rpc('f5_tick_lock', { p_name: 'fiore-tick', p_seconds: 45 });
+  if (locked === false) return { tasks: 0 };
   const tasks = await runDueFioreTasks();
   await pumpFiore();
   await cleanupFioreMedia().catch(e => console.error('[fiore] limpeza', e?.message));

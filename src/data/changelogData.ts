@@ -29,6 +29,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-12-v3-49-1',
+    version: 'v3.49.1',
+    date: '12 de Dezembro de 2026',
+    title: 'Aviso do Fiore chega uma vez só',
+    type: 'fix',
+    badge: 'Correções',
+    summary: 'Cada aviso do Fiore passa a ser enviado uma única vez, mesmo com dois relógios do banco chamando ao mesmo tempo.',
+    features: [
+      { name: 'Aviso duplicado', description: 'O envio agora é reservado antes de sair e só um relógio roda por vez, então o mesmo aviso não chega em dobro.', status: 'improved', kind: 'fix', area: 'Fiore' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-12-v3-49-0',
     version: 'v3.49.0',
     date: '12 de Dezembro de 2026',

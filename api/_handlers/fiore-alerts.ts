@@ -176,6 +176,17 @@ async function sentLastHour(contactId: string): Promise<number> {
 }
 
 /** Envia o aviso e registra (não repete, conta no teto por hora). Devolve false se o envio falhou. */
+/** Reserva as chaves no registro (indice unico): so quem consegue inserir pode enviar. */
+async function reserveKeys(alert: AlertRow, contact: ContactRow, keys: string[]): Promise<Set<string>> {
+  const { data } = await db().from('fiore_alert_log')
+    .upsert(keys.map(k => ({ contact_id: contact.id, alert_id: alert.id, dedupe_key: k, kind: 'event' as const })), { onConflict: 'alert_id,dedupe_key', ignoreDuplicates: true })
+    .select('dedupe_key');
+  return new Set((data || []).map((r: any) => r.dedupe_key));
+}
+async function releaseKeys(alert: AlertRow, keys: string[]): Promise<void> {
+  await db().from('fiore_alert_log').delete().eq('alert_id', alert.id).in('dedupe_key', keys);
+}
+
 async function deliver(deps: AlertDeps, alert: AlertRow, contact: ContactRow, text: string, keys: string[]): Promise<boolean> {
   const inst = await deps.instanceFor(contact.phone);
   if (!inst) { await db().from('fiore_alerts').update({ last_error: 'Nenhum número do Fiore conectado.' }).eq('id', alert.id); return false; }
@@ -232,6 +243,14 @@ export async function processFioreEvents(deps: AlertDeps): Promise<{ events: num
 
     const budget = Math.max(0, MAX_PER_HOUR - await sentLastHour(contact.id));
     if (budget === 0) { todo.forEach((e: any) => failedEvents.add(e.id)); continue; }
+    // Reserva antes de enviar: se outro tick pegou o mesmo evento ao mesmo tempo, este nao envia (nem marca como feito)
+    const reserved = await reserveKeys(alert, contact, todo.map((e: any) => `evt:${e.id}`));
+    todo.splice(0, todo.length, ...todo.filter((e: any) => {
+      const mineNow = reserved.has(`evt:${e.id}`);
+      if (!mineNow) failedEvents.add(e.id);
+      return mineNow;
+    }));
+    if (!todo.length) continue;
     const keys = todo.map((e: any) => `evt:${e.id}`);
     let ok: boolean;
     if (todo.length > MAX_INDIVIDUAL || todo.length > budget) {
@@ -244,7 +263,10 @@ export async function processFioreEvents(deps: AlertDeps): Promise<{ events: num
         if (one) sent++; else { ok = false; failedEvents.add(e.id); }
       }
     }
-    if (!ok) todo.forEach((e: any) => failedEvents.add(e.id));
+    if (!ok) {
+      todo.forEach((e: any) => failedEvents.add(e.id));
+      await releaseKeys(alert, keys); // falhou: libera para a proxima tentativa
+    }
   }
   // evento fica pendente (nova tentativa no próximo minuto, até 1 h) só se algum envio falhou ou o teto da hora barrou
   const done = fresh.filter((e: any) => !failedEvents.has(e.id)).map((e: any) => e.id);
