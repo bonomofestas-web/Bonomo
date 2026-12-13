@@ -235,6 +235,23 @@ export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab }) => {
   const mobileViews = Object.keys(VIEW_LABELS) as AgendaViewId[];
   const segViews = Object.keys(VIEW_LABELS) as AgendaViewId[];
 
+  // Resumo das degustações do período visível, por situação.
+  const tastingSummary = useMemo(() => {
+    if (view === 'year') return '';
+    const label: Record<string, string> = { scheduled: 'agendadas', confirmed: 'confirmadas', completed: 'realizadas', no_show: 'não compareceram', cancelled: 'canceladas', rescheduled: 'remarcadas' };
+    const seen = new Set(visibleDates);
+    const counts: Record<string, number> = {};
+    let total = 0;
+    for (const it of items) {
+      if (it.kind !== 'tasting' || !seen.has(it.date)) continue;
+      const st = it.apptStatus || (it.done ? 'completed' : 'scheduled');
+      counts[st] = (counts[st] || 0) + 1; total++;
+    }
+    if (!total) return '';
+    const parts = Object.keys(label).filter(k => counts[k]).map(k => `${counts[k]} ${label[k]}`);
+    return `${total} degustaç${total === 1 ? 'ão' : 'ões'} no período: ${parts.join(', ')}`;
+  }, [items, visibleDates, view]);
+
   let body: React.ReactNode;
   if (searchResults) {
     body = <ScheduleView dates={[...searchResults.keys()].sort()} byDate={searchResults} mobile={mobile} onOpen={openItem} emptyText="Nenhum item encontrado." />;
@@ -282,6 +299,7 @@ export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab }) => {
               </div>
             )}
           </header>
+          {tastingSummary && <div style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--adm-text-muted)' }}>{tastingSummary}</div>}
           <div style={{ flex: '1 0 auto', display: 'flex', flexDirection: 'column' }}>{body}</div>
         </section>
       </div>
@@ -304,7 +322,7 @@ export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab }) => {
           onAccessContract={canAccessContractFromAgenda(currentUser) ? () => { const id = partySummary.contract.id; setPartySummary(null); window.dispatchEvent(new CustomEvent('admin_switch_tab', { detail: { tab: 'contracts', contractId: id } })); } : undefined}
         />
       )}
-      <AgendaItemSheet item={selected} mobile={mobile} venueName={venueName(selected?.venueId)} ownerNames={selected ? ownerNames(selected) : []} onClose={() => setSelected(null)} onOpenSource={openSource} />
+      <AgendaItemSheet item={selected} mobile={mobile} venueName={venueName(selected?.venueId)} ownerNames={selected ? ownerNames(selected) : []} onClose={() => setSelected(null)} onOpenSource={openSource} onOpenLead={onOpenLead} />
     </div>
   );
 };

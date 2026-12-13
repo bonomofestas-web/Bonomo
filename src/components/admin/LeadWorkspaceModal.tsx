@@ -27,6 +27,8 @@ interface Props {
   completeLabel?: string;
   /** Faixa extra logo abaixo do titulo (ex.: dados da proposta) */
   headerExtra?: (item: WorkspaceItem) => React.ReactNode;
+  /** Sem a barra de cima: o X da propria conversa fecha o painel todo (dashboard, Agenda) */
+  bare?: boolean;
 }
 
 const iconBtn = (disabled: boolean): React.CSSProperties => ({
@@ -40,7 +42,7 @@ const iconBtn = (disabled: boolean): React.CSSProperties => ({
  * de conversas). Seta para pular para o proximo item, que ja abre o lead dele. Serve para resolver follow-ups sem sair da tela
  * inicial e para conversar com o lead de uma proposta.
  */
-export const LeadWorkspaceModal: React.FC<Props> = ({ items, startIndex = 0, onClose, onComplete, completeLabel = 'Concluir e ir para a próxima', headerExtra, requireFeedback = false }) => {
+export const LeadWorkspaceModal: React.FC<Props> = ({ items, startIndex = 0, onClose, onComplete, completeLabel = 'Concluir e ir para a próxima', headerExtra, requireFeedback = false, bare = false }) => {
   const [index, setIndex] = useState(Math.min(Math.max(startIndex, 0), Math.max(items.length - 1, 0)));
   const [doneKeys, setDoneKeys] = useState<Set<string>>(new Set());
   const [askingFeedback, setAskingFeedback] = useState(false);
@@ -74,6 +76,7 @@ export const LeadWorkspaceModal: React.FC<Props> = ({ items, startIndex = 0, onC
       onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}
     >
       <div style={{ position: 'absolute', inset: '3vh 3vw', display: 'flex', flexDirection: 'column', borderRadius: 16, overflow: 'hidden', background: 'var(--adm-bg-card, #fff)', border: '1px solid var(--adm-border)', boxShadow: '0 24px 60px rgba(0,0,0,0.35)' }}>
+        {!bare && (
         <header style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 16px', borderBottom: '1px solid var(--adm-border)', background: 'var(--adm-bg-surface, #F8FAFC)', flexShrink: 0 }}>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: '0.95rem', fontWeight: 800, color: 'var(--adm-text-title)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.title}</div>
@@ -104,10 +107,11 @@ export const LeadWorkspaceModal: React.FC<Props> = ({ items, startIndex = 0, onC
           {isDone && <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#059669' }}>Concluída</span>}
           <button type="button" onClick={onClose} aria-label="Fechar" title="Fechar (Esc)" style={iconBtn(false)}><X size={16} /></button>
         </header>
+        )}
         {headerExtra && <div style={{ flexShrink: 0, borderBottom: '1px solid var(--adm-border)' }}>{headerExtra(item)}</div>}
         <div key={item.key} className="f5-fade-in" style={{ flex: 1, minHeight: 0 }}>
           {/* key = lead: ao pular para o proximo item o painel reabre ja no lead dele (com esmaecimento leve, sem piscar) */}
-          <AdminWhatsAppWorkspaceView key={item.leadId} initialLeadId={item.leadId} activeFunnelId={item.funnelId} isEmbeddedInFunnel hideConversationList />
+          <AdminWhatsAppWorkspaceView key={item.leadId} initialLeadId={item.leadId} activeFunnelId={item.funnelId} isEmbeddedInFunnel hideConversationList onClose={bare ? onClose : undefined} />
         </div>
       </div>
 

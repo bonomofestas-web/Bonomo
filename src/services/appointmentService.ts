@@ -6,6 +6,14 @@ import { fetchAllRows } from '../utils/fetchAllRows';
 export const APPOINTMENT_PENDING_STATUSES = ['scheduled', 'confirmed', 'rescheduled', 'reschedule_target'];
 
 export const appointmentService = {
+  /** Muda o status pelo banco (confere SDR/closer/responsável vinculado ou gerência/diretoria). */
+  async setStatus(id: string, status: 'scheduled' | 'confirmed' | 'completed' | 'no_show' | 'cancelled', reason?: string): Promise<{ ok: boolean; error?: string }> {
+    if (!isSupabaseConfigured) return { ok: false, error: 'Banco não configurado' };
+    const { data, error } = await supabase.rpc('f5_set_appointment_status', { p_appointment: id, p_status: status, p_reason: reason || null });
+    if (error) return { ok: false, error: error.message };
+    return (data && (data as any).ok === false) ? { ok: false, error: String((data as any).error || 'Não permitido') } : { ok: true };
+  },
+
   async getAll(): Promise<(Appointment & { debutanteId?: string; leadId?: string; venueId?: string })[]> {
     if (!isSupabaseConfigured) return [];
     try {

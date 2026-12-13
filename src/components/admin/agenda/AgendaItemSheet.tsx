@@ -4,6 +4,7 @@ import { X } from 'lucide-react';
 import { MobileSheet } from '../../ui/MobileSheet';
 import { fromLocalDateStr } from '../../../utils/dateUtils';
 import { KIND_LABEL, type AgendaItem } from './agendaTypes';
+import { AgendaPresenceActions } from './AgendaPresenceActions';
 import { MONTHS, WEEKDAYS_SHORT, iconFor } from './AgendaViews';
 
 interface Props {
@@ -13,6 +14,7 @@ interface Props {
   ownerNames: string[];
   onClose: () => void;
   onOpenSource: (it: AgendaItem) => void;
+  onOpenLead?: (leadId: string) => void;
 }
 
 const OPEN_LABEL: Record<string, string> = { lead: 'Abrir lead', task: 'Abrir tarefa', event: 'Abrir agenda de eventos', appointment: 'Abrir agendamentos', project: 'Abrir projeto' };
@@ -24,7 +26,7 @@ const Detail: React.FC<{ label: string; value: string }> = ({ label, value }) =>
   </div>
 );
 
-export const AgendaItemSheet: React.FC<Props> = ({ item, mobile, venueName, ownerNames, onClose, onOpenSource }) => {
+export const AgendaItemSheet: React.FC<Props> = ({ item, mobile, venueName, ownerNames, onClose, onOpenSource, onOpenLead }) => {
   if (!item) return null;
   const Icon = iconFor(item);
   const d = fromLocalDateStr(item.date);
@@ -39,6 +41,7 @@ export const AgendaItemSheet: React.FC<Props> = ({ item, mobile, venueName, owne
     ...(item.statusLabel ? [{ label: 'Status', value: item.statusLabel }] : item.done ? [{ label: 'Status', value: 'Concluído' }] : []),
     ...(item.details || []),
   ];
+  const presence = !!onOpenLead && !!item.apptId && (item.kind === 'tasting' || item.kind === 'visit');
   const wide = (label: string) => label === 'Observações' || label === 'Descrição';
 
   const content = (
@@ -58,7 +61,9 @@ export const AgendaItemSheet: React.FC<Props> = ({ item, mobile, venueName, owne
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '14px 16px', padding: '14px', borderRadius: '12px', background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)' }}>
           {rows.map(r => <div key={r.label} style={{ gridColumn: wide(r.label) ? '1 / -1' : 'auto' }}><Detail label={r.label} value={r.value} /></div>)}
         </div>
+        {presence ? <AgendaPresenceActions item={item} onDone={onClose} onOpenLead={id => { onClose(); onOpenLead!(id); }} /> : (
         <button type="button" onClick={() => onOpenSource(item)} style={{ marginTop: '16px', width: '100%', minHeight: '44px', borderRadius: '10px', border: 'none', background: 'var(--adm-accent)', color: '#fff', fontWeight: 700, fontSize: '0.9rem', cursor: 'pointer' }}>{OPEN_LABEL[item.source.type] || 'Abrir'}</button>
+        )}
       </div>
     </div>
   );

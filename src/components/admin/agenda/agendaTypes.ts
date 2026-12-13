@@ -21,6 +21,11 @@ export interface AgendaItem {
   /** Referência de origem para abrir o card existente. */
   source: { type: 'lead' | 'task' | 'event' | 'appointment' | 'project'; id: string; leadId?: string };
   statusLabel?: string;
+  /** Agendamento (appointments) por trás do item e quem pode agir sobre ele. */
+  apptId?: string;
+  leadId?: string;
+  actors?: string[];
+  apptStatus?: string;
   subtitle?: string;
   details?: { label: string; value: string }[];
   venueColor?: string;

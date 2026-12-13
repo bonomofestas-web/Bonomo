@@ -554,6 +554,10 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const workspaceLead = workspaceLeadId ? leads.find(l => l.id === workspaceLeadId) || null : null;
   const [popupLeadId, setPopupLeadId] = useState<string | null>(null);
   const popupLead = popupLeadId ? leads.find(l => l.id === popupLeadId) || null : null;
+  const openLeadWorkspace = (leadId: string) => {
+    if (leads.some(l => l.id === leadId)) setWorkspaceLeadId(leadId);
+    else handleOpenLeadFromTask(leadId);
+  };
   const openLeadPopup = (leadId: string) => {
     // cliente de pos-venda ou lead que nao esta carregado: segue o caminho de sempre
     if (leads.some(l => l.id === leadId)) setPopupLeadId(leadId);
@@ -955,7 +959,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
           />
         );
       case 'agenda':
-        return <AgendaView onOpenLead={openLeadPopup} onNavigateTab={(tab) => handleSelectTab(tab)} />;
+        return <AgendaView onOpenLead={openLeadWorkspace} onNavigateTab={(tab) => handleSelectTab(tab)} />;
       case 'tasks':
         return <AdminTasksWorkspaceView onOpenLead={handleOpenLeadFromTask} workspaceContext="all" />;
       case 'notifications':
@@ -1070,7 +1074,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         return (
           <AdminDashboardView
             onNavigateTab={(tab) => handleSelectTab(tab)}
-            onOpenLead={(id) => { if (leads.some(l => l.id === id)) setWorkspaceLeadId(id); else handleOpenLeadFromTask(id); }}
+            onOpenLead={openLeadWorkspace}
           />
         );
       case 'crm':
@@ -2023,6 +2027,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         <LeadWorkspaceModal
           items={[{ key: workspaceLead.id, leadId: workspaceLead.id, funnelId: workspaceLead.funnelId, title: workspaceLead.name || workspaceLead.phone || 'Lead' }]}
           onClose={() => setWorkspaceLeadId(null)}
+          bare
         />
       </React.Suspense>
     )}

@@ -22,7 +22,7 @@ interface AlertTypeDef { label: string; plural: string; desc: string; filters: s
 export const ALERT_TYPES: Record<string, AlertTypeDef> = {
   'lead.created': { label: 'Lead novo', plural: 'novos leads', desc: 'Avisa quando chega um lead novo (não conta importações).', filters: ['units', 'sources', 'sdr'], example: 'Me avise sempre que chegar um lead novo no Espaço Realizar.' },
   'appointment.created': { label: 'Agendamento marcado', plural: 'agendamentos marcados', desc: 'Avisa quando alguém marca visita, degustação ou outro compromisso, com SDR, closer, dia e horário.', filters: ['units', 'kinds', 'sdr', 'closer'], example: 'Me avise quando marcarem uma degustação.' },
-  'appointment.status': { label: 'Agendamento realizado ou cancelado', plural: 'mudanças de agendamento', desc: 'Avisa quando uma visita ou degustação é realizada ou cancelada.', filters: ['units', 'kinds', 'statuses', 'sdr', 'closer'], example: 'Me avise quando cancelarem uma visita.' },
+  'appointment.status': { label: 'Mudança de agendamento', plural: 'mudanças de agendamento', desc: 'Avisa quando uma visita ou degustação é confirmada, realizada, não comparece, é cancelada ou remarcada (inclusive a troca de data ou horário).', filters: ['units', 'kinds', 'statuses', 'sdr', 'closer'], example: 'Me avise quando cancelarem uma visita.' },
   'proposal.created': { label: 'Orçamento registrado', plural: 'orçamentos registrados', desc: 'Avisa quando um orçamento (proposta) é registrado, com valor, closer e SDR.', filters: ['units', 'sdr', 'closer'], example: 'Me avise de todo orçamento registrado.' },
   'contract.closed': { label: 'Venda fechada', plural: 'vendas fechadas', desc: 'Avisa quando um contrato é aprovado (venda fechada), com valor, SDR e closer.', filters: ['units', 'sdr', 'closer'], example: 'Me avise quando fecharem uma venda.' },
   'lead.stage_changed': { label: 'Lead mudou de etapa', plural: 'mudanças de etapa', desc: 'Avisa quando um lead chega a uma etapa do funil (ex.: Proposta enviada, Perdido).', filters: ['units', 'stage', 'sdr', 'closer'], example: 'Me avise quando um lead for para Proposta enviada.' },
@@ -101,7 +101,7 @@ const money = (n: unknown) => Number(n || 0).toLocaleString('pt-BR', { style: 'c
 const line = (k: string, v: unknown) => (v == null || v === '' ? '' : `\n${k}: ${v}`);
 
 const KIND_LABEL: Record<string, string> = { tasting: 'Degustação', visit: 'Visita' };
-const STATUS_LABEL: Record<string, string> = { completed: 'realizada', canceled: 'cancelada', cancelled: 'cancelada', scheduled: 'marcada', confirmed: 'confirmada', no_show: 'não compareceu' };
+const STATUS_LABEL: Record<string, string> = { completed: 'realizada', canceled: 'cancelada', cancelled: 'cancelada', scheduled: 'marcada', confirmed: 'confirmada', no_show: 'não compareceu', rescheduled: 'remarcada', in_progress: 'em andamento' };
 
 /** Tipo do agendamento: o campo do banco quando existe; senão, pelo nome ("Degustação Gastronômica • Fulana"). */
 const kindOf = (d: Record<string, any>): string => {
@@ -124,7 +124,8 @@ export function eventText(type: string, d: Record<string, any>): string {
     }
     case 'appointment.status': {
       const k = KIND_LABEL[kindOf(d)] || d.category || 'Agendamento';
-      return `*${k} ${STATUS_LABEL[d.status] || d.status}*\nCliente: ${clientOf(d)}\nDia: ${dateBr(d.date)} às ${d.time || '-'}${line('SDR', d.sdr)}${line('Closer', d.closer)}${line('Unidade', d.unit)}`;
+      const was = d.prev_date ? `\nEra: ${dateBr(d.prev_date)} às ${d.prev_time || '-'}` : '';
+      return `*${k} ${STATUS_LABEL[d.status] || d.status}*\nCliente: ${clientOf(d)}\nDia: ${dateBr(d.date)} às ${d.time || '-'}${was}${line('SDR', d.sdr)}${line('Closer', d.closer)}${line('Unidade', d.unit)}`;
     }
     case 'proposal.created': return `*Orçamento registrado*\nCliente: ${d.name || '-'}${d.amount ? `\nValor: ${money(d.amount)}` : ''}${line('Pacote', d.package)}${line('Evento', [d.event_type, d.event_date ? dateBr(d.event_date) : ''].filter(Boolean).join(' - '))}${line('SDR', d.sdr)}${line('Closer', d.closer)}${line('Unidade', d.unit)}`;
     case 'contract.closed': return `*Venda fechada*\nCliente: ${d.name || '-'}${d.amount ? `\nValor: ${money(d.amount)}` : ''}${line('Pacote', d.package)}${line('Evento', [d.event_type, d.event_date ? dateBr(d.event_date) : ''].filter(Boolean).join(' - '))}${line('SDR', d.sdr)}${line('Closer', d.closer)}${line('Unidade', d.unit)}`;

@@ -47,6 +47,7 @@ export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
     // 1. Compromissos do lead são a fonte principal de visitas e degustações.
     const seenAppointmentIds = new Set<string>();
     const seenSlots = new Set<string>(); // leadId|date|time|type
+    const apptById = new Map<string, any>((appointments || []).map((a: any) => [a.id, a] as [string, any]));
     for (const lead of (leads || [])) {
       for (const c of [lead.visitCommitment, lead.tastingCommitment]) {
         if (!c || !c.date) continue;
@@ -64,9 +65,10 @@ export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
           date: c.date, startTime: c.time, endTime: addMinutes(c.time, c.durationMinutes || 60),
           allDay: !c.time, venueId: vId,
           ownerIds: owners, mine: owners.includes(meId), calendarId: `venue:${vId}`,
-          color: AGENDA_KIND_COLORS[kind], done: c.status === 'completed', statusLabel: COMMITMENT_STATUS[c.status],
+          color: AGENDA_KIND_COLORS[kind], done: c.status === 'completed', statusLabel: (c.status === 'scheduled' && apptById.get(c.appointmentId || '')?.status === 'confirmed') ? 'Confirmado' : COMMITMENT_STATUS[c.status],
           details: compact([['Lead', lead.name], ['Telefone', lead.phone], ['Pessoas (PAX)', c.pax || undefined], ['Responsável', c.responsibleName || nameOf(resp)], ['SDR', lead.sdrName], ['Closer', lead.closerName], ['Observações', c.notes]]),
           source: { type: 'lead', id: lead.id },
+          apptId: c.appointmentId || undefined, apptStatus: (apptById.get(c.appointmentId || '') as any)?.status, leadId: lead.id, actors: uniq([resp, lead.sdrId, lead.closerId]),
         });
       }
     }
@@ -87,6 +89,7 @@ export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
         inactive: ['cancelled', 'rescheduled', 'no_show'].includes(a.status), statusLabel: APPOINTMENT_STATUS[a.status],
         details: compact([['Lead', a.leadName], ['Debutante', a.debutanteName], ['Local', a.location], ['Responsável', a.responsibleName], ['Convidados', a.guestsCount || a.pax], ['Observações', a.notes]]),
         source: { type: 'appointment', id: a.id },
+        apptId: a.id, leadId: a.leadId || undefined, apptStatus: a.status, actors: uniq([a.responsibleCollaboratorId, a.sdrId]),
       });
     }
 

@@ -29,6 +29,21 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-13-v3-50-0',
+    version: 'v3.50.0',
+    date: '13 de Dezembro de 2026',
+    title: 'Presença das degustações na Agenda e avisos do Fiore para cada mudança',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'A Agenda agora confirma presença, cancela e remarca degustações, e o Fiore avisa o grupo de cada mudança.',
+    features: [
+      { name: 'Ações na Agenda', description: 'Confirmou que vem, Compareceu, Não compareceu, Cancelar e Remarcar direto no pop-up da degustação ou visita, para SDR, closer ou responsável vinculado, gerência e diretoria. O banco confere a permissão.', status: 'new', kind: 'new', area: 'Agenda' },
+      { name: 'Resumo do período', description: 'A Agenda mostra quantas degustações há no período e quantas estão agendadas, confirmadas, remarcadas ou canceladas.', status: 'new', kind: 'new', area: 'Agenda' },
+      { name: 'Lead sem barra de topo', description: 'O lead aberto pelo dashboard e pela Agenda não tem mais a barra com X; o X da conversa fecha o painel todo.', status: 'improved', kind: 'improved', area: 'Leads' },
+      { name: 'Avisos do Fiore', description: 'Quem recebe o aviso de agendamento marcado passa a receber também confirmada, realizada, não compareceu, cancelada e remarcada (com a data anterior).', status: 'new', kind: 'new', area: 'Fiore' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-13-v3-49-7',
     version: 'v3.49.7',
     date: '13 de Dezembro de 2026',
