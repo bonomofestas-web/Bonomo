@@ -2,6 +2,7 @@
 import React, { useEffect, useRef } from 'react';
 import { fromLocalDateStr, toLocalDateStr } from '../../../utils/dateUtils';
 import { CalendarClock, CheckSquare, FolderKanban, MapPin, PartyPopper, Plus, UserRound, Utensils } from 'lucide-react';
+import { SafeAvatar } from '../SafeAvatar';
 import type { AgendaItem, AgendaItemKind } from './agendaTypes';
 
 export const KIND_ICON: Record<AgendaItemKind, React.ElementType> = {
@@ -26,6 +27,18 @@ export const addDays = (date: string, n: number): string => {
 const toMin = (t?: string) => { if (!t) return 0; const [h, m] = t.split(':').map(Number); return h * 60 + m; };
 
 type OnOpen = (it: AgendaItem) => void;
+/** Fotos dos responsáveis no canto inferior direito (até 3 e "+N"). */
+const OwnerAvatars: React.FC<{ it: AgendaItem; size?: number }> = ({ it, size = 16 }) => {
+  const list = it.owners || [];
+  if (!list.length) return null;
+  const shown = list.slice(0, 3);
+  return (
+    <div title={list.map(o => o.name).join(', ')} style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', marginTop: '1px' }}>
+      {shown.map((o, i) => <span key={o.id} style={{ marginLeft: i ? -5 : 0, display: 'inline-flex' }}><SafeAvatar src={o.avatarUrl} name={o.name} size={size} border="1.5px solid var(--adm-bg-card)" /></span>)}
+      {list.length > 3 && <span style={{ fontSize: '0.56rem', fontWeight: 800, marginLeft: '3px', color: 'var(--adm-text-muted)' }}>+{list.length - 3}</span>}
+    </div>
+  );
+};
 const Chip: React.FC<{ it: AgendaItem; onOpen: OnOpen; compact?: boolean }> = ({ it, onOpen, compact }) => {
   if (it.blockOf) {
     return (
@@ -51,6 +64,7 @@ const Chip: React.FC<{ it: AgendaItem; onOpen: OnOpen; compact?: boolean }> = ({
       {!compact && (t || it.subtitle) && (
         <div style={{ fontSize: '0.62rem', fontWeight: 700, color: it.color, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', paddingLeft: '15px' }}>{[t, it.inactive ? it.statusLabel : it.subtitle].filter(Boolean).join(' • ') || '\u00A0'}</div>
       )}
+      {!compact && <OwnerAvatars it={it} />}
     </div>
   );
 };
@@ -148,12 +162,14 @@ export const TimeGridView: React.FC<{ days: string[]; byDate: Map<string, Agenda
                 })}
                 {items.map(({ it, s, e, lane, lanes }) => {
                   const Icon = iconFor(it);
+                  const boxH = Math.max(22, (e - s) / 60 * HOUR_H - 2);
                   return (
                     <div key={it.id} role="button" tabIndex={0} onClick={ev => { ev.stopPropagation(); onOpen(it); }} title={it.title}
                       style={{ position: 'absolute', top: s / 60 * HOUR_H, height: Math.max(22, (e - s) / 60 * HOUR_H - 2), left: `calc(${lane / lanes * 100}% + 2px)`, width: `calc(${100 / lanes}% - 4px)`, background: `${it.color}2E`, border: `1px solid ${it.color}40`, borderLeft: `4px solid ${it.venueColor || it.color}`, color: 'var(--adm-text-title)', borderRadius: '6px', padding: '2px 5px', fontSize: '0.7rem', overflow: 'hidden', cursor: 'pointer', opacity: it.done || it.inactive ? 0.6 : 1, textDecoration: it.done || it.inactive ? 'line-through' : 'none', boxSizing: 'border-box', zIndex: 1 }}>
-                      {it.venueName && <div style={{ fontSize: '0.58rem', fontWeight: 800, textTransform: 'uppercase', color: it.venueColor || it.color, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.venueName}</div>}
+                      {it.venueName && boxH >= 44 && <div style={{ fontSize: '0.58rem', fontWeight: 800, textTransform: 'uppercase', color: it.venueColor || it.color, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.venueName}</div>}
                       <div style={{ display: 'flex', gap: '4px', alignItems: 'flex-start', fontWeight: 700 }}><Icon size={11} color={it.color} style={{ flexShrink: 0, marginTop: '1px' }} /><span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{it.startTime} {it.title}</span></div>
-                      {it.subtitle && e - s >= 60 && <div style={{ fontSize: '0.62rem', fontWeight: 700, color: it.color, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.subtitle}</div>}
+                      {boxH >= 40 && (it.owners || []).length > 0 && <div style={{ position: 'absolute', right: '3px', bottom: '2px' }}><OwnerAvatars it={it} size={15} /></div>}
+                      {it.subtitle && boxH >= 58 && <div style={{ fontSize: '0.62rem', fontWeight: 700, color: it.color, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.subtitle}</div>}
                     </div>
                   );
                 })}

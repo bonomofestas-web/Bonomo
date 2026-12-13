@@ -268,7 +268,7 @@ export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab }) => {
   return (
     <div ref={rootRef} style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, padding: mobile ? '10px' : '16px 24px', gap: '12px' }}>
       <div style={{ display: 'flex', flex: 1, minHeight: 0, gap: '18px' }}>
-        {!mobile && isOpen('sidebar') && <aside style={{ width: '256px', flexShrink: 0, overflowY: 'auto' }}>{sidebar}</aside>}
+        {!mobile && isOpen('sidebar') && <aside style={{ width: '256px', flexShrink: 0, overflowY: 'auto', position: 'sticky', top: 0, alignSelf: 'flex-start', maxHeight: 'calc(100vh - 120px)' }}>{sidebar}</aside>}
         <section style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <header style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: mobile ? 'nowrap' : 'wrap' }}>
             {mobile && <button type="button" aria-label="Menu da agenda" onClick={() => setDrawer(true)} style={btn}><Menu size={20} /></button>}
@@ -281,7 +281,7 @@ export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab }) => {
                 <button type="button" aria-label="Próximo" onClick={() => step(1)} style={btn}><ChevronRight size={18} /></button>
               </div>
             )}
-            <h2 style={{ margin: 0, flex: 1, fontSize: mobile ? '1.05rem' : '1.15rem', fontWeight: 800, color: TITLE, textTransform: 'capitalize', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{mobile || !isOpen('sidebar') ? titleNode : null}</h2>
+            <h2 style={{ margin: 0, flex: 1, fontSize: mobile ? '1.05rem' : '1.15rem', fontWeight: 800, color: TITLE, textTransform: 'capitalize', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{titleNode}</h2>
             {searchOpen || !mobile ? (
               <div style={{ ...pill, gap: '6px', padding: '0 10px' }}>
                 <Search size={14} color="var(--adm-text-muted)" />

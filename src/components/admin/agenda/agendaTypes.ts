@@ -22,6 +22,8 @@ export interface AgendaItem {
   source: { type: 'lead' | 'task' | 'event' | 'appointment' | 'project'; id: string; leadId?: string };
   statusLabel?: string;
   /** Agendamento (appointments) por trás do item e quem pode agir sobre ele. */
+  /** Responsáveis mostrados como fotos no canto do item. */
+  owners?: { id: string; name: string; avatarUrl?: string }[];
   apptId?: string;
   leadId?: string;
   actors?: string[];

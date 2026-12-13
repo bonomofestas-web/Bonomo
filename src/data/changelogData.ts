@@ -29,6 +29,21 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-13-v3-50-1',
+    version: 'v3.50.1',
+    date: '13 de Dezembro de 2026',
+    title: 'Agenda com fotos dos responsáveis, mês sempre visível e lateral fixa',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'Cada item da Agenda mostra quem cuida dele, o nome do mês fica sempre no topo e a barra lateral não rola mais junto.',
+    features: [
+      { name: 'Fotos dos responsáveis', description: 'Até 3 fotos no canto de cada item (e +N), com o nome ao passar o mouse.', status: 'new', kind: 'new', area: 'Agenda' },
+      { name: 'Mês no cabeçalho', description: 'O nome do mês aparece sempre entre as setas e a busca, mesmo com a lateral aberta.', status: 'improved', kind: 'improved', area: 'Agenda' },
+      { name: 'Lateral fixa', description: 'A barra lateral da Agenda fica parada enquanto só a agenda rola.', status: 'improved', kind: 'improved', area: 'Agenda' },
+      { name: 'Itens curtos', description: 'Nos itens de pouca altura o texto não se sobrepõe mais.', status: 'improved', kind: 'fix', area: 'Agenda' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-13-v3-50-0',
     version: 'v3.50.0',
     date: '13 de Dezembro de 2026',

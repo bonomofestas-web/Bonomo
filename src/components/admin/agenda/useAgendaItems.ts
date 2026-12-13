@@ -139,7 +139,9 @@ export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
         source: { type: 'project', id: pt.id },
       });
     }
+    const collabById = new Map<string, any>((collaborators || []).map((c: any) => [c.id, c] as [string, any]));
     for (const it of items) {
+      it.owners = it.ownerIds.map(id => collabById.get(id)).filter(Boolean).map((c: any) => ({ id: c.id, name: c.name, avatarUrl: c.avatarUrl }));
       if (it.venueId) { const a = accents.get(it.venueId); if (a) { it.venueColor = a.color; it.venueName = a.label; } }
     }
     return items;
