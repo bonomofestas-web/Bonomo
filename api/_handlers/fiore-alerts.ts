@@ -405,7 +405,7 @@ export async function processSellerNotices(deps: AlertDeps): Promise<{ sent: num
   for (const ev of events as any[]) {
     if (Date.now() - Date.parse(ev.occurred_at) > STALE_MS) { await finish(ev.id); continue; }
     const apptId = String(ev.data?.appointment_id || ''), collabId = String(ev.data?.collaborator_id || '');
-    const { data: a } = await db().from('appointments').select('id, venue_id, commitment_type, date, time, pax, notes, status, lead_id, lead_name, responsible_collaborator_id, scheduled_by_name').eq('id', apptId).maybeSingle();
+    const { data: a } = await db().from('appointments').select('id, venue_id, commitment_type, category, title, date, time, pax, notes, status, lead_id, lead_name, responsible_collaborator_id, scheduled_by_name').eq('id', apptId).maybeSingle();
     // mudou de responsável ou foi cancelado antes do envio: não avisa
     if (!a || a.responsible_collaborator_id !== collabId || ['cancelled', 'canceled', 'completed'].includes(String(a.status || '').toLowerCase())) { await finish(ev.id); continue; }
     const { data: venue } = await db().from('venues').select('id, name, master_id').eq('id', a.venue_id).maybeSingle();
@@ -419,7 +419,8 @@ export async function processSellerNotices(deps: AlertDeps): Promise<{ sent: num
       lead = data;
     }
     const first = String(seller.name || '').split(/\s+/)[0] || 'time';
-    const kind = SELLER_TYPE[a.commitment_type] || 'Agendamento';
+    const typeKey = a.commitment_type || (/degust|tasting|buffet/i.test(`${a.title || ''} ${a.category || ''}`) ? 'tasting' : /visit/i.test(`${a.title || ''} ${a.category || ''}`) ? 'visit' : '');
+    const kind = SELLER_TYPE[typeKey] || 'Agendamento';
     const text = [
       `*${kind} designada para você*`,
       `Olá, ${first}! Você vai atender este cliente:`,

@@ -29,6 +29,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-13-v3-49-7',
+    version: 'v3.49.7',
+    date: '13 de Dezembro de 2026',
+    title: 'Fiore avisa o vendedor também nos agendamentos feitos por pessoas',
+    type: 'fix',
+    badge: 'Correções',
+    summary: 'O aviso privado com a ficha do agendamento só saía quando o agente marcava. Agora sai também quando a equipe marca pela tela.',
+    features: [
+      { name: 'Aviso ao vendedor', description: 'Agendamentos marcados pela equipe passam a gerar a ficha no privado do vendedor, como os do agente.', status: 'improved', kind: 'fix', area: 'Fiore' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-12-v3-49-6',
     version: 'v3.49.6',
     date: '12 de Dezembro de 2026',
