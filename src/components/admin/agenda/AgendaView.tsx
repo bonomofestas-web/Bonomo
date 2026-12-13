@@ -19,7 +19,7 @@ import type { AdminTask, Contract, VenueEvent } from '../../../types/admin';
 import { AgendaItemSheet } from './AgendaItemSheet';
 import { MonthYearSwitcher } from '../../ui/MonthYearSwitcher';
 import { MONTHS, MonthView, ScheduleView, TimeGridView, YearView, addDays } from './AgendaViews';
-import { AGENDA_KIND_COLORS, KIND_LABEL, ME_KINDS, VENUE_KINDS, type AgendaItem, type AgendaPrefs, type AgendaViewId } from './agendaTypes';
+import { AGENDA_KIND_COLORS, KIND_LABEL, STATUS_FILTERS, ME_KINDS, VENUE_KINDS, type AgendaItem, type AgendaPrefs, type AgendaViewId } from './agendaTypes';
 import { useAgendaItems } from './useAgendaItems';
 
 const VIEW_LABELS: Record<AgendaViewId, string> = { day: 'Dia', days3: '3 dias', month: 'Mês', year: 'Ano', schedule: 'Programação' };
@@ -219,10 +219,15 @@ export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab }) => {
             {viewable.map((col: any) => <Checkbox key={col.id} size={14} checked={Boolean(prefs.calendars[`collab:${col.id}`])} onChange={e => toggleCal(`collab:${col.id}`, e.target.checked)} label={col.name} />)}
           </Section>
         )}
+        <Section id="status" title="Situação dos agendamentos" count="">
+          {STATUS_FILTERS.map(f => {
+            const on = prefs.statuses ? prefs.statuses[f.key] !== false : !(prefs.showCanceled === false && ['cancelled', 'rescheduled', 'no_show'].includes(f.key));
+            return <Checkbox key={f.key} size={14} checked={on} onChange={e => updatePrefs({ statuses: { ...Object.fromEntries(STATUS_FILTERS.map(x => [x.key, prefs.statuses ? prefs.statuses[x.key] !== false : !(prefs.showCanceled === false && ['cancelled', 'rescheduled', 'no_show'].includes(x.key))])), [f.key]: e.target.checked } })} label={<span style={{ display: 'inline-flex', alignItems: 'center' }}>{dot(f.color)}{f.label}</span>} />;
+          })}
+        </Section>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
           <Checkbox size={14} checked={prefs.showWeekends} onChange={e => updatePrefs({ showWeekends: e.target.checked })} label="Mostrar fins de semana" />
           <Checkbox size={14} checked={prefs.showCompleted} onChange={e => updatePrefs({ showCompleted: e.target.checked })} label="Mostrar concluídos" />
-          <Checkbox size={14} checked={prefs.showCanceled !== false} onChange={e => updatePrefs({ showCanceled: e.target.checked })} label="Mostrar cancelados e remarcados" />
         </div>
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 12px', fontSize: '0.7rem', color: MUTED, padding: '0 4px' }}>
@@ -322,7 +327,7 @@ export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab }) => {
           onAccessContract={canAccessContractFromAgenda(currentUser) ? () => { const id = partySummary.contract.id; setPartySummary(null); window.dispatchEvent(new CustomEvent('admin_switch_tab', { detail: { tab: 'contracts', contractId: id } })); } : undefined}
         />
       )}
-      <AgendaItemSheet item={selected} mobile={mobile} venueName={venueName(selected?.venueId)} ownerNames={selected ? ownerNames(selected) : []} onClose={() => setSelected(null)} onOpenSource={openSource} onOpenLead={onOpenLead} />
+      <AgendaItemSheet item={selected} mobile={mobile} venueName={venueName(selected?.venueId)} ownerNames={selected ? ownerNames(selected) : []} onClose={() => setSelected(null)} onOpenSource={openSource} onOpenLead={onOpenLead} onPickAppt={id => { const it = items.find((x: AgendaItem) => x.apptId === id); if (it) setSelected(it); }} />
     </div>
   );
 };

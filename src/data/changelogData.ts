@@ -29,6 +29,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-13-v3-51-1',
+    version: 'v3.51.1',
+    date: '13 de Dezembro de 2026',
+    title: 'Agenda: filtro por situação e outros agendamentos do lead',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'A lateral da Agenda ganha o filtro de situação (agendadas, confirmadas, remarcadas, canceladas, não compareceram) e o pop-up mostra os outros agendamentos do lead.',
+    features: [
+      { name: 'Situação dos agendamentos', description: 'Liga e desliga cada situação na lateral da Agenda. Cancelados e remarcados agora também aparecem para o SDR do agendamento.', status: 'improved', kind: 'improved', area: 'Agenda' },
+      { name: 'Outros agendamentos do lead', description: 'Ao abrir um agendamento, o pop-up lista os outros do mesmo lead, com data, hora e situação, e permite abrir cada um.', status: 'new', kind: 'new', area: 'Agenda' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-13-v3-51-0',
     version: 'v3.51.0',
     date: '13 de Dezembro de 2026',

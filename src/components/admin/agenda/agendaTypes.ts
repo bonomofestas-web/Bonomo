@@ -28,6 +28,8 @@ export interface AgendaItem {
   leadId?: string;
   actors?: string[];
   apptStatus?: string;
+  /** Situacao do agendamento para o filtro da lateral (agendada, confirmada, remarcada, cancelada, nao compareceu, realizada). */
+  statusKey?: string;
   subtitle?: string;
   details?: { label: string; value: string }[];
   venueColor?: string;
@@ -49,6 +51,8 @@ export interface AgendaPrefs {
   showCompleted: boolean;
   /** Cancelados, remarcados e não compareceu (padrão: mostrar). */
   showCanceled?: boolean;
+  /** Situacoes dos agendamentos a mostrar (padrao: todas). */
+  statuses?: Record<string, boolean>;
   /** Seções da lateral recolhidas/abertas pelo usuário ('me', 'collabs', 'venue:<id>'). */
   open?: Record<string, boolean>;
 }
@@ -66,6 +70,14 @@ export const VENUE_KINDS: { kind: 'party' | 'appointment' | 'tasting' | 'visit';
   { kind: 'appointment', label: 'Compromissos' },
   { kind: 'tasting', label: 'Degustações' },
   { kind: 'visit', label: 'Visitas' },
+];
+/** Situacoes do agendamento que a pessoa liga e desliga na lateral (realizadas seguem em "Mostrar concluidos"). */
+export const STATUS_FILTERS: { key: string; label: string; color: string }[] = [
+  { key: 'scheduled', label: 'Agendadas', color: '#3B82F6' },
+  { key: 'confirmed', label: 'Confirmadas', color: '#16A34A' },
+  { key: 'rescheduled', label: 'Remarcadas', color: '#D97706' },
+  { key: 'cancelled', label: 'Canceladas', color: '#DC2626' },
+  { key: 'no_show', label: 'Não compareceram', color: '#7C3AED' },
 ];
 export const KIND_LABEL: Record<AgendaItemKind, string> = {
   task: 'Tarefa', appointment: 'Compromisso', visit: 'Visita', tasting: 'Degustação', party: 'Festa', project: 'Tarefa de projeto', availability: 'Disponibilidade',

@@ -68,7 +68,7 @@ export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
           color: AGENDA_KIND_COLORS[kind], done: c.status === 'completed', statusLabel: (c.status === 'scheduled' && apptById.get(c.appointmentId || '')?.status === 'confirmed') ? 'Confirmado' : COMMITMENT_STATUS[c.status],
           details: compact([['Lead', lead.name], ['Telefone', lead.phone], ['Pessoas (PAX)', c.pax || undefined], ['Responsável', c.responsibleName || nameOf(resp)], ['SDR', lead.sdrName], ['Closer', lead.closerName], ['Observações', c.notes]]),
           source: { type: 'lead', id: lead.id },
-          apptId: c.appointmentId || undefined, apptStatus: (apptById.get(c.appointmentId || '') as any)?.status, leadId: lead.id, actors: uniq([resp, lead.sdrId, lead.closerId]),
+          statusKey: c.status === 'completed' ? 'completed' : (apptById.get(c.appointmentId || '') as any)?.status === 'confirmed' ? 'confirmed' : 'scheduled', apptId: c.appointmentId || undefined, apptStatus: (apptById.get(c.appointmentId || '') as any)?.status, leadId: lead.id, actors: uniq([resp, lead.sdrId, lead.closerId]),
         });
       }
     }
@@ -80,7 +80,8 @@ export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
       const cat = String(a.category || '').toLowerCase();
       const kind = cat.includes('degust') || cat === 'tasting' ? 'tasting' : cat.includes('visit') ? 'visit' : 'appointment';
       if (a.leadId && kind !== 'appointment' && seenSlots.has(`${a.leadId}|${a.date}|${a.time || ''}|${kind}`)) continue;
-      const owners = uniq([a.responsibleCollaboratorId]);
+      // o SDR do agendamento tambem enxerga (cancelados e remarcados saem so por aqui)
+      const owners = uniq([a.responsibleCollaboratorId, a.sdrId]);
       items.push({
         id: `appt:${a.id}`, kind, title: a.title || 'Compromisso', subtitle: a.category ? String(a.category) : undefined,
         date: a.date, startTime: a.time || undefined, endTime: addMinutes(a.time, 60),
@@ -89,7 +90,7 @@ export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
         inactive: ['cancelled', 'rescheduled', 'no_show'].includes(a.status), statusLabel: APPOINTMENT_STATUS[a.status],
         details: compact([['Lead', a.leadName], ['Debutante', a.debutanteName], ['Local', a.location], ['Responsável', a.responsibleName], ['Marcado por', a.scheduledByName], ['Convidados', a.guestsCount || a.pax], ['Observações', a.notes]]),
         source: { type: 'appointment', id: a.id },
-        apptId: a.id, leadId: a.leadId || undefined, apptStatus: a.status, actors: uniq([a.responsibleCollaboratorId, a.sdrId]),
+        statusKey: a.status === 'reschedule_target' || a.status === 'in_progress' ? 'scheduled' : a.status, apptId: a.id, leadId: a.leadId || undefined, apptStatus: a.status, actors: uniq([a.responsibleCollaboratorId, a.sdrId]),
       });
     }
 
@@ -152,7 +153,10 @@ export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
     const allowedCollabs = new Set(viewable.map((c: any) => c.id).filter((id: string) => cal[`collab:${id}`]));
     return all.filter(it => {
       if (it.done && !prefs.showCompleted) return false;
-      if (it.inactive && prefs.showCanceled === false) return false;
+      if (it.statusKey) {
+        const legacyOff = prefs.showCanceled === false && ['cancelled', 'rescheduled', 'no_show'].includes(it.statusKey);
+        if (prefs.statuses ? prefs.statuses[it.statusKey] === false : legacyOff) return false;
+      }
       const meKey = it.kind === 'task' && it.personal ? 'me:personal' : `me:${it.kind}`;
       if (it.mine && it.kind !== 'party' && cal[meKey] !== false) return true;
       if (it.venueId && it.kind !== 'task' && it.kind !== 'project' && cal[`venue:${it.venueId}:${it.kind}`] && canSeeKindInVenue(me, it.kind)) return true;

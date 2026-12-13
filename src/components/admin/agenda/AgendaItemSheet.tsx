@@ -1,5 +1,6 @@
 // Detalhe de um item da Agenda (somente leitura) com o botão "Abrir" que leva ao card existente.
-import React from 'react';
+import React, { useMemo } from 'react';
+import { useAdminState } from '../../../context/AdminStateContext';
 import { X } from 'lucide-react';
 import { MobileSheet } from '../../ui/MobileSheet';
 import { fromLocalDateStr } from '../../../utils/dateUtils';
@@ -15,8 +16,11 @@ interface Props {
   onClose: () => void;
   onOpenSource: (it: AgendaItem) => void;
   onOpenLead?: (leadId: string) => void;
+  /** Abre outro agendamento do mesmo lead dentro do pop-up. */
+  onPickAppt?: (apptId: string) => void;
 }
 
+const STATUS_TEXT: Record<string, string> = { scheduled: 'Agendada', confirmed: 'Confirmada', in_progress: 'Em andamento', completed: 'Realizada', no_show: 'Não compareceu', cancelled: 'Cancelada', rescheduled: 'Remarcada', reschedule_target: 'Agendada' };
 const OPEN_LABEL: Record<string, string> = { lead: 'Abrir lead', task: 'Abrir tarefa', event: 'Abrir agenda de eventos', appointment: 'Abrir agendamentos', project: 'Abrir projeto' };
 
 const Detail: React.FC<{ label: string; value: string }> = ({ label, value }) => (
@@ -26,7 +30,15 @@ const Detail: React.FC<{ label: string; value: string }> = ({ label, value }) =>
   </div>
 );
 
-export const AgendaItemSheet: React.FC<Props> = ({ item, mobile, venueName, ownerNames, onClose, onOpenSource, onOpenLead }) => {
+export const AgendaItemSheet: React.FC<Props> = ({ item, mobile, venueName, ownerNames, onClose, onOpenSource, onOpenLead, onPickAppt }) => {
+  const { appointments } = useAdminState() as any;
+  // Outros agendamentos do mesmo lead (do mais novo ao mais antigo), com a situacao de cada um
+  const others = useMemo(() => {
+    if (!item?.leadId) return [];
+    return (appointments || [])
+      .filter((a: any) => a.leadId === item.leadId && a.id !== item.apptId && a.date && (a.commitmentType || /degust|visit/i.test(a.category || '')))
+      .sort((a: any, b: any) => `${b.date} ${b.time || ''}`.localeCompare(`${a.date} ${a.time || ''}`));
+  }, [appointments, item?.leadId, item?.apptId]);
   if (!item) return null;
   const Icon = iconFor(item);
   const d = fromLocalDateStr(item.date);
@@ -61,6 +73,27 @@ export const AgendaItemSheet: React.FC<Props> = ({ item, mobile, venueName, owne
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '14px 16px', padding: '14px', borderRadius: '12px', background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)' }}>
           {rows.map(r => <div key={r.label} style={{ gridColumn: wide(r.label) ? '1 / -1' : 'auto' }}><Detail label={r.label} value={r.value} /></div>)}
         </div>
+        {others.length > 0 && (
+          <div style={{ marginTop: '14px' }}>
+            <div style={{ fontSize: '0.66rem', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--adm-text-muted)', marginBottom: '6px' }}>Outros agendamentos deste lead ({others.length})</div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', maxHeight: '170px', overflowY: 'auto' }}>
+              {others.map((a: any) => {
+                const d = fromLocalDateStr(a.date);
+                const dText = d ? `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}` : a.date;
+                const st = STATUS_TEXT[a.status] || a.status;
+                const tone = a.status === 'cancelled' ? '#DC2626' : a.status === 'rescheduled' ? '#D97706' : a.status === 'no_show' ? '#7C3AED' : a.status === 'completed' ? '#16A34A' : 'var(--adm-text-title)';
+                const kind = /visit/i.test(`${a.commitmentType || ''} ${a.category || ''}`) ? 'Visita' : 'Degustação';
+                return (
+                  <button key={a.id} type="button" onClick={() => onPickAppt?.(a.id)} style={{ display: 'flex', alignItems: 'center', gap: '10px', width: '100%', textAlign: 'left', padding: '8px 10px', borderRadius: '8px', border: '1px solid var(--adm-border)', background: 'transparent', cursor: onPickAppt ? 'pointer' : 'default', color: 'var(--adm-text-title)', fontFamily: 'inherit' }}>
+                    <span style={{ fontSize: '0.8rem', fontWeight: 700, minWidth: '118px' }}>{dText}{a.time ? ` às ${String(a.time).slice(0, 5)}` : ''}</span>
+                    <span style={{ fontSize: '0.76rem', color: 'var(--adm-text-muted)', flex: 1 }}>{kind}{a.responsibleName ? ` · ${a.responsibleName}` : ''}</span>
+                    <span style={{ fontSize: '0.72rem', fontWeight: 800, color: tone }}>{st}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
         {presence ? <AgendaPresenceActions item={item} onDone={onClose} onOpenLead={id => { onClose(); onOpenLead!(id); }} /> : (
         <button type="button" onClick={() => onOpenSource(item)} style={{ marginTop: '16px', width: '100%', minHeight: '44px', borderRadius: '10px', border: 'none', background: 'var(--adm-accent)', color: '#fff', fontWeight: 700, fontSize: '0.9rem', cursor: 'pointer' }}>{OPEN_LABEL[item.source.type] || 'Abrir'}</button>
         )}
