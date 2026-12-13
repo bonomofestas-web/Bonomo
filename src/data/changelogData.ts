@@ -29,6 +29,25 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-13-v3-51-0',
+    version: 'v3.51.0',
+    date: '13 de Dezembro de 2026',
+    title: 'Agente de IA no placar, recuperações, jornada do lead e festas editáveis',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'Dashboard com agentes de IA, recuperações, período x origem e jornada do lead; data e horário da festa no resumo; botão Voltar do navegador.',
+    features: [
+      { name: 'Agentes de IA no dashboard', description: 'Mensagens enviadas, leads conversados e agendamentos marcados por cada agente, e o agente aparece no pódio de SDRs e no radar ao lado dos humanos. O agendamento guarda quem marcou, e o Fiore mostra "Marcado por" e o SDR de apoio.', status: 'new', kind: 'new', area: 'Dashboard' },
+      { name: 'Recuperações', description: 'Lead parado há mais de 72 horas que voltou a conversar. Mostra quem mais recuperou (pessoa ou agente) e quantos andaram no funil, agendaram, fecharam ou foram para perdido.', status: 'new', kind: 'new', area: 'Dashboard' },
+      { name: 'Jornada do lead e período x origem', description: 'Tempo até fechar, tempo em cada etapa e o que aconteceu no período separado entre leads do período e de meses anteriores.', status: 'new', kind: 'new', area: 'Dashboard' },
+      { name: 'Seletor de blocos e detalhe por equipe', description: 'O dashboard mostra tudo ou só os blocos escolhidos, e o tempo de resposta e o radar abrem o detalhe por pessoa.', status: 'new', kind: 'new', area: 'Dashboard' },
+      { name: 'Tempo online real', description: 'O tempo online agora vem só da medição de uso (corrigida: antes não gravava para a maioria da equipe). Antes da medição fica indefinido.', status: 'improved', kind: 'fix', area: 'Dashboard' },
+      { name: 'Data e horário da festa', description: 'O resumo da festa permite ajustar data e horário, com motivo e histórico. A tela Horários das Festas foi removida.', status: 'improved', kind: 'improved', area: 'Festas' },
+      { name: 'Botão Voltar do navegador', description: 'No computador, trocar de aba, de funil ou de conversa vira uma entrada do histórico: Voltar e Avançar andam pelas telas do sistema.', status: 'new', kind: 'new', area: 'Sistema' },
+      { name: 'Agente fora das etapas dele', description: 'Nas etapas do funil sem agente, os botões do agente somem e a ficha só marca que ele participou do atendimento.', status: 'improved', kind: 'improved', area: 'Agentes' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-13-v3-50-1',
     version: 'v3.50.1',
     date: '13 de Dezembro de 2026',

@@ -1738,7 +1738,7 @@ export type AdminTabType =
   | 'vip-journey'
   | 'post-sale-appointments'
   | 'post-sale-visits-tastings'
-  | 'venue-events' | 'event-times'
+  | 'venue-events'
   | 'team'
   | 'sources'
   | 'mql'

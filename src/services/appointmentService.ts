@@ -34,6 +34,8 @@ export const appointmentService = {
         commitmentType: a.commitment_type || undefined,
         createdAt: a.created_at || undefined,
         sdrId: a.sdr_id || undefined,
+        scheduledById: a.scheduled_by_id || undefined,
+        scheduledByName: a.scheduled_by_name || undefined,
         id: a.id,
         debutanteId: a.debutante_id || undefined,
         leadId: a.lead_id || undefined,

@@ -1567,6 +1567,23 @@ export const leadService = {
     }
   },
 
+  /** Passagens por etapa que comecaram na janela (todas as do Master; o painel filtra pelos leads do escopo). */
+  async getStageDurations(masterId: string, startISO: string, endISO: string): Promise<{ rows: Array<{ leadId: string; stageId: string; stageName: string; funnelId?: string; enteredAt: string; leftAt?: string }>; truncated: boolean }> {
+    if (!isSupabaseConfigured || !masterId) return { rows: [], truncated: false };
+    const PAGE = 1000; const MAX = 10;
+    const out: Array<{ leadId: string; stageId: string; stageName: string; funnelId?: string; enteredAt: string; leftAt?: string }> = [];
+    for (let page = 0; page < MAX; page++) {
+      const { data, error } = await supabase.from('lead_stage_history')
+        .select('lead_id, stage_id, stage_name, funnel_id, entered_at, left_at')
+        .eq('master_id', masterId).gte('entered_at', startISO).lte('entered_at', endISO)
+        .order('entered_at', { ascending: true }).range(page * PAGE, page * PAGE + PAGE - 1);
+      if (error || !data) return { rows: out, truncated: false };
+      data.forEach((r: any) => out.push({ leadId: r.lead_id, stageId: r.stage_id, stageName: r.stage_name || r.stage_id, funnelId: r.funnel_id || undefined, enteredAt: r.entered_at, leftAt: r.left_at || undefined }));
+      if (data.length < PAGE) return { rows: out, truncated: false };
+    }
+    return { rows: out, truncated: true };
+  },
+
   async getStageHistory(leadId: string, masterId: string): Promise<Array<{
     stageId: string; stageName?: string; funnelId?: string; enteredAt: string; leftAt?: string; movedByName?: string;
   }>> {
@@ -1596,8 +1613,8 @@ export const leadService = {
     authorIds: string[],
     startISO: string,
     endISO: string
-  ): Promise<{ presence: Record<string, { minutes: number; days: number; messages: number; conversations: number }>; truncated: boolean }> {
-    const presence: Record<string, { minutes: number; days: number; messages: number; conversations: number }> = {};
+  ): Promise<{ presence: Record<string, { minutes: number; days: number; messages: number; conversations: number; leadIds?: string[] }>; truncated: boolean }> {
+    const presence: Record<string, { minutes: number; days: number; messages: number; conversations: number; leadIds?: string[] }> = {};
     if (!isSupabaseConfigured || authorIds.length === 0) return { presence, truncated: false };
     const PAGE = 1000;
     const MAX_PAGES = 60;
@@ -1655,6 +1672,7 @@ export const leadService = {
     Object.keys(presence).forEach(id => {
       presence[id].messages = msgCount.get(id) || 0;
       presence[id].conversations = convSets.get(id)?.size || 0;
+      presence[id].leadIds = [...(convSets.get(id) || [])];
     });
     return { presence, truncated };
   },

@@ -124,7 +124,7 @@ const Podium: React.FC<{
 export const ClosersPodium: React.FC<{ closers: CloserRank[] }> = ({ closers }) => (
   <Podium
     title="Pódio de Closers" hint="Por valor fechado no período" empty="Nenhum fechamento atribuído a Closers no período."
-    items={closers.slice(0, 6).map(c => ({
+    items={closers.filter(c => c.revenue > 0 || c.closings > 0).slice(0, 6).map(c => ({
       id: c.id, name: c.name, avatarUrl: c.avatarUrl, role: 'closer',
       main: formatBRL(c.revenue),
       sub: `${c.closings} ${c.closings === 1 ? 'contrato' : 'contratos'}`,
@@ -147,7 +147,7 @@ const pctTxt = (v: number | null) => (v === null ? '—' : `${Math.round(v)}%`);
 
 export const SdrsPodium: React.FC<{ sdrs: SdrRank[] }> = ({ sdrs }) => {
   const toItem = (s: SdrRank): PodiumItem => ({
-    id: s.id, name: s.name, avatarUrl: s.avatarUrl, role: 'sdr',
+    id: s.id, name: s.isAgent ? `${s.name} (IA)` : s.name, avatarUrl: s.avatarUrl, role: 'sdr',
     // A nota (score) fica so no calculo; o pódio exibe os resultados e a ordem ja vem dela.
     main: `${s.booked} ${s.booked === 1 ? 'marcado' : 'marcados'}`,
     sub: `${s.appointments} ${s.appointments === 1 ? 'realizado' : 'realizados'}`,
@@ -164,7 +164,7 @@ export const SdrsPodium: React.FC<{ sdrs: SdrRank[] }> = ({ sdrs }) => {
       title="Pódio de SDRs"
       hint="Ordenado pelos agendamentos marcados no período"
       empty="Nenhuma atividade de SDR no período."
-      items={sdrs.slice(0, 6).map(toItem)}
+      items={sdrs.filter(x => x.booked > 0 || x.appointments > 0).slice(0, 6).map(toItem)}
     />
   );
 };

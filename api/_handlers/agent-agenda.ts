@@ -227,7 +227,7 @@ export async function bookAppointment(ctx: AgentCtx, leadRef: string, p: { type:
   const commitment = {
     id: randomUUID(), type, date: p.date, time: p.time, durationMinutes: duration, pax, status: 'scheduled',
     responsibleCollaboratorId: closer?.id, responsibleName: closer?.name, notes: notes || undefined, venueId: venue.id,
-    createdAt: new Date().toISOString(), createdVia: 'ai_agent',
+    createdAt: new Date().toISOString(), createdVia: 'ai_agent', createdById: ctx.agentId, createdByName: `Agente ${ctx.agentName}`,
   };
 
   // 1) agenda central (calendário e vagas)
@@ -238,10 +238,11 @@ export async function bookAppointment(ctx: AgentCtx, leadRef: string, p: { type:
     date: p.date, time: p.time, location: venue.name || 'Casa de Festas', address: venue.address || null,
     status: 'scheduled', lead_id: lead.id, lead_name: lead.name, venue_id: venue.id, target_type: 'lead', pax,
     responsible_collaborator_id: closer?.id || null, responsible_name: closer?.name || null, notes: notes || null,
+    scheduled_by_name: `Agente ${ctx.agentName}`, scheduled_by_id: ctx.agentId,
   }).select('id').single();
   if (apptErr || !appt) throw new AgentError('Falha ao gravar o agendamento.');
   // quem agendou (aparece na ficha do vendedor); coluna nova, então a falha nunca derruba o agendamento
-  await db().from('appointments').update({ scheduled_by_name: `Agente ${ctx.agentName}` }).eq('id', appt.id).then(() => undefined, () => undefined);
+  await db().from('appointments').update({ scheduled_by_name: `Agente ${ctx.agentName}`, scheduled_by_id: ctx.agentId }).eq('id', appt.id).then(() => undefined, () => undefined);
 
   if (sdrId) await db().from('appointments').update({ sdr_id: sdrId }).eq('id', appt.id).then(() => undefined, () => undefined);
 

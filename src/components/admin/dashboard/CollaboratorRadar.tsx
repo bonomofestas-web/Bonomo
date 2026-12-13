@@ -4,6 +4,7 @@ import { pctDelta } from '../../../utils/dashboardPeriod';
 import { getGoalStatus } from '../../../utils/goalStatus';
 import type { CollaboratorRow } from '../../../hooks/useCommercialDashboardData';
 import { CollaboratorIdentity } from './CollaboratorIdentity';
+import { DrillTarget } from './DrillDown';
 
 const formatHours = (minutes: number | null): string => {
   if (minutes === null) return '—';
@@ -28,10 +29,15 @@ const td: React.CSSProperties = {
   fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap',
 };
 
-export const CollaboratorRadar: React.FC<{ rows: CollaboratorRow[]; loadingPresence: boolean; truncated?: boolean }> = ({ rows, loadingPresence, truncated }) => (
+// Quem não tem nenhum dado no período não aparece (enquanto a presença carrega, mostra todos).
+const hasData = (r: CollaboratorRow) => r.conversations > 0 || r.messages > 0 || r.avgResponseMinutes !== null || (r.activeMinutes ?? 0) > 0 || r.deliveries > 0 || r.goalPct !== null;
+
+export const CollaboratorRadar: React.FC<{ rows: CollaboratorRow[]; loadingPresence: boolean; truncated?: boolean; usageStartDay?: string | null }> = ({ rows: allRows, loadingPresence, usageStartDay }) => {
+  const rows = loadingPresence ? allRows : allRows.filter(hasData);
+  return (
 
   <Panel>
-    <SectionTitle hint={truncated ? 'Período muito longo: tempo online parcial (limite de atividades atingido)' : 'Tempo online = soma de (última − primeira atividade) de cada dia'}>Radar da equipe</SectionTitle>
+    <SectionTitle hint={usageStartDay ? `Tempo online = sistema aberto, medido desde ${usageStartDay.split('-').reverse().join('/')}. Antes disso é indefinido.` : 'Tempo online ainda não começou a ser medido. Antes da medição é indefinido.'}>Radar da equipe</SectionTitle>
     {rows.length === 0 ? (
       <EmptyHint>Nenhum SDR ou Closer ativo no escopo.</EmptyHint>
     ) : (
@@ -58,7 +64,7 @@ export const CollaboratorRadar: React.FC<{ rows: CollaboratorRow[]; loadingPrese
                     <CollaboratorIdentity name={r.name} role={r.role} />
                   </td>
                   <td style={td}>
-                    {loadingPresence ? '...' : <strong>{r.conversations}</strong>}
+                    {loadingPresence ? '...' : <DrillTarget k={r.conversations > 0 && !r.isAgent ? `conv|${r.id}` : undefined}><strong>{r.conversations}</strong></DrillTarget>}
                     {!loadingPresence && r.activeDays > 0 && (
                       <div style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)' }}>
                         {(Math.round((r.conversations / r.activeDays) * 10) / 10).toLocaleString('pt-BR')}/dia
@@ -66,7 +72,7 @@ export const CollaboratorRadar: React.FC<{ rows: CollaboratorRow[]; loadingPrese
                     )}
                   </td>
                   <td style={td}>
-                    {loadingPresence ? '...' : <strong>{r.messages}</strong>}
+                    {loadingPresence ? '...' : <DrillTarget k={r.messages > 0 && !r.isAgent ? `msgs|${r.id}` : undefined}><strong>{r.messages}</strong></DrillTarget>}
                     {!loadingPresence && r.activeDays > 0 && (
                       <div style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)' }}>
                         {(Math.round((r.messages / r.activeDays) * 10) / 10).toLocaleString('pt-BR')}/dia
@@ -76,7 +82,7 @@ export const CollaboratorRadar: React.FC<{ rows: CollaboratorRow[]; loadingPrese
                   <td style={td}>
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 700 }}>
                       <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: color }} />
-                      {formatMinutes(r.avgResponseMinutes)}
+                      <DrillTarget k={r.avgResponseMinutes !== null ? `resp|${r.id}` : undefined}>{formatMinutes(r.avgResponseMinutes)}</DrillTarget>
                     </span>
                     {r.responseTarget ? (
                       <div style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)' }}>meta {formatMinutes(r.responseTarget)}</div>
@@ -89,7 +95,7 @@ export const CollaboratorRadar: React.FC<{ rows: CollaboratorRow[]; loadingPrese
                     )}
                   </td>
                   <td style={td}>
-                    {loadingPresence ? '...' : formatHours(r.activeMinutes)}
+                    {loadingPresence ? '...' : r.isAgent ? <span style={{ color: 'var(--adm-text-muted)' }}>—</span> : r.activeMinutes === null ? <span title="Sem medição neste período" style={{ color: 'var(--adm-text-muted)' }}>indefinido</span> : formatHours(r.activeMinutes)}
                     {!loadingPresence && r.activeDays > 0 && (
                       <div style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)' }}>
                         {r.activeDays} {r.activeDays === 1 ? 'dia' : 'dias'} com atividade
@@ -97,7 +103,7 @@ export const CollaboratorRadar: React.FC<{ rows: CollaboratorRow[]; loadingPrese
                     )}
                   </td>
                   <td style={td}>
-                    <strong>{r.deliveries}</strong>{' '}
+                    <DrillTarget k={r.deliveries > 0 ? (r.deliveriesLabel === 'fechamentos' ? `closer|${r.id}` : `sdr|${r.id}|booked`) : undefined}><strong>{r.deliveries}</strong></DrillTarget>{' '}
                     <span style={{ color: 'var(--adm-text-muted)', fontSize: '0.7rem' }}>{r.deliveriesLabel}</span>
                     <div><DeltaBadge pct={pctDelta(r.deliveries, r.deliveriesPrev)} hasCurrent={r.deliveries > 0} /></div>
                   </td>
@@ -124,4 +130,5 @@ export const CollaboratorRadar: React.FC<{ rows: CollaboratorRow[]; loadingPrese
       </div>
     )}
   </Panel>
-);
+  );
+};

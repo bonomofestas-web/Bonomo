@@ -232,6 +232,8 @@ export interface Appointment {
   commitmentType?: string;
   createdAt?: string;
   sdrId?: string; // SDR que marcou (indicadores)
+  scheduledById?: string; // quem marcou (pessoa ou agente de IA); o SDR acima e o de apoio
+  scheduledByName?: string;
 }
 
 export interface Benefit {

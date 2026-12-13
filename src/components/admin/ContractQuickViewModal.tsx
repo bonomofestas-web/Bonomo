@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, FileText, Calendar, Building2, Users, ShieldCheck, ExternalLink, ChevronDown, ChevronRight } from 'lucide-react';
+import { X, Clock, FileText, Calendar, Building2, Users, ShieldCheck, ExternalLink, ChevronDown, ChevronRight } from 'lucide-react';
 import type { Contract } from '../../types/admin';
 import { getContractDocuments } from '../../utils/contractDocuments';
 import { EVENT_KIND_LABEL, normalizeEventKind } from '../../utils/contractTitle';
@@ -8,6 +8,10 @@ import { canViewContractDocument } from '../../utils/accessPermissions';
 import { paymentTextLines } from '../../utils/paymentPlan';
 import { PaymentTextList } from './contracts/PaymentTextList';
 import { SafeAvatar } from './SafeAvatar';
+import { DateField } from '../ui';
+import { eventTimeService } from '../../services/eventTimeService';
+import { canAdjustEventTime } from '../../utils/accessPermissions';
+import { ContractHistory } from './contracts/ContractHistory';
 
 interface Props {
   contract: Contract | null;
@@ -37,9 +41,36 @@ const Row: React.FC<{ label: string; value: React.ReactNode }> = ({ label, value
 
 /** Visualizacao rapida do CONTRATO DO SISTEMA (dados e snapshot), nao o PDF. */
 export const ContractQuickViewModal: React.FC<Props> = ({ contract, onClose, eventStart, eventEnd, onAccessContract, onEditEvent }) => {
-  const { currentUser, collaborators } = useAdminState();
+  const { currentUser, collaborators, scopedMasterId } = useAdminState();
   const [showPayment, setShowPayment] = useState(false);
+  const [adjusting, setAdjusting] = useState(false);
+  const [fDate, setFDate] = useState('');
+  const [fStart, setFStart] = useState('');
+  const [fEnd, setFEnd] = useState('');
+  const [fReason, setFReason] = useState('');
+  const [fError, setFError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState<{ date: string; start: string; end: string } | null>(null);
+  const [historyKey, setHistoryKey] = useState(0);
   if (!contract) return null;
+  const shownDate = saved?.date ?? contract.eventDate;
+  const shownStart = saved ? saved.start : eventStart;
+  const shownEnd = saved ? saved.end : eventEnd;
+  // Pos-venda, gerencia, diretoria, Master e quem esta no contrato (o banco confere de novo)
+  const canAdjust = canAdjustEventTime(currentUser) || (!!currentUser?.id && [contract.sdrId, contract.closerId].includes(currentUser.id));
+  const startAdjust = () => { setFDate((shownDate || '').split('T')[0]); setFStart(shownStart || ''); setFEnd(shownEnd || ''); setFReason(''); setFError(''); setAdjusting(true); };
+  const saveAdjust = async () => {
+    if (!fDate) { setFError('Informe a data.'); return; }
+    if (!fStart) { setFError('Informe o horário de início.'); return; }
+    if (!fReason.trim()) { setFError('Informe o motivo do ajuste.'); return; }
+    setSaving(true); setFError('');
+    const err = await eventTimeService.setSchedule(contract.id, fDate, fStart, fEnd, fReason.trim());
+    setSaving(false);
+    if (err) { setFError(err); return; }
+    setSaved({ date: fDate, start: fStart, end: fEnd });
+    setAdjusting(false); setHistoryKey(k => k + 1);
+  };
+  const fieldStyle: React.CSSProperties = { width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: 8, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input)', color: 'var(--adm-text-title)', fontSize: '0.82rem' };
   const canSeeDocs = canViewContractDocument(currentUser);
   const snap = contract.clientSnapshot || ({} as Contract['clientSnapshot']);
   // O documento assinado so abre para financeiro, pos-venda e gerencia (comercial, SDR e closer nao)
@@ -66,8 +97,28 @@ export const ContractQuickViewModal: React.FC<Props> = ({ contract, onClose, eve
 
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.72rem', fontWeight: 800, color: 'var(--adm-text-title)', marginBottom: 4 }}><Calendar size={13} color="#06B6D4" /> Evento</div>
-          <Row label="Data" value={fmtDate(contract.eventDate)} />
-          {eventStart && <Row label="Horário" value={eventEnd ? eventStart + ' às ' + eventEnd : 'a partir das ' + eventStart} />}
+          <Row label="Data" value={fmtDate(shownDate)} />
+          {shownStart && <Row label="Horário" value={shownEnd ? shownStart + ' às ' + shownEnd : 'a partir das ' + shownStart} />}
+          {canAdjust && !adjusting && contract.approvalStatus !== 'canceled' && (
+            <button type="button" onClick={startAdjust} style={{ marginTop: 8, display: 'inline-flex', alignItems: 'center', gap: 6, padding: '7px 12px', borderRadius: 9, border: '1px solid var(--adm-border)', background: 'transparent', color: 'var(--adm-text-title)', fontWeight: 700, fontSize: '0.76rem', cursor: 'pointer' }}>
+              <Clock size={13} /> Ajustar data e horário
+            </button>
+          )}
+          {adjusting && (
+            <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 8, padding: 10, borderRadius: 10, border: '1px solid var(--adm-border)' }}>
+              <DateField value={fDate} onChange={(e: any) => setFDate(e.target?.value ?? e)} />
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                <input type="time" aria-label="Início" style={fieldStyle} value={fStart} onChange={e => setFStart(e.target.value)} />
+                <input type="time" aria-label="Término (opcional)" style={fieldStyle} value={fEnd} onChange={e => setFEnd(e.target.value)} />
+              </div>
+              <input style={fieldStyle} value={fReason} maxLength={500} onChange={e => setFReason(e.target.value)} placeholder="Motivo do ajuste (ex.: pedido do cliente)" />
+              {fError && <div style={{ color: '#EF4444', fontSize: '0.78rem' }}>{fError}</div>}
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button type="button" disabled={saving} onClick={() => void saveAdjust()} style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: 'var(--adm-accent)', color: '#fff', fontWeight: 800, fontSize: '0.78rem', cursor: 'pointer' }}>{saving ? 'Salvando...' : 'Salvar'}</button>
+                <button type="button" disabled={saving} onClick={() => setAdjusting(false)} style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid var(--adm-border)', background: 'transparent', color: 'var(--adm-text-title)', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer' }}>Cancelar</button>
+              </div>
+            </div>
+          )}
           {(contract.eventType || '') !== '' && <Row label="Tipo" value={EVENT_KIND_LABEL[normalizeEventKind(contract.eventType)]} />}
           {(snap as any).birthdayPersonName && <Row label="Homenageado" value={(snap as any).birthdayPersonName} />}
           <Row label="Convidados" value={contract.guestCount || 0} />
@@ -115,6 +166,8 @@ export const ContractQuickViewModal: React.FC<Props> = ({ contract, onClose, eve
           </div>
           <Row label="Aprovado por" value={contract.approvedByName || '—'} />
         </div>
+
+        {canAdjust && <ContractHistory key={historyKey} contractId={contract.id} masterId={scopedMasterId || ''} onlyFields={['event_time', 'event_end_time', 'event_date', 'card_event_date', 'event_schedule']} />}
 
         {files.length > 0 && (
           <div>

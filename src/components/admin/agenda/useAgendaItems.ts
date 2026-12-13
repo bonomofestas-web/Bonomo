@@ -87,7 +87,7 @@ export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
         allDay: !a.time, venueId: a.venueId, ownerIds: owners, mine: owners.includes(meId), calendarId: `venue:${a.venueId}`,
         color: AGENDA_KIND_COLORS[kind], done: a.status === 'completed',
         inactive: ['cancelled', 'rescheduled', 'no_show'].includes(a.status), statusLabel: APPOINTMENT_STATUS[a.status],
-        details: compact([['Lead', a.leadName], ['Debutante', a.debutanteName], ['Local', a.location], ['Responsável', a.responsibleName], ['Convidados', a.guestsCount || a.pax], ['Observações', a.notes]]),
+        details: compact([['Lead', a.leadName], ['Debutante', a.debutanteName], ['Local', a.location], ['Responsável', a.responsibleName], ['Marcado por', a.scheduledByName], ['Convidados', a.guestsCount || a.pax], ['Observações', a.notes]]),
         source: { type: 'appointment', id: a.id },
         apptId: a.id, leadId: a.leadId || undefined, apptStatus: a.status, actors: uniq([a.responsibleCollaboratorId, a.sdrId]),
       });

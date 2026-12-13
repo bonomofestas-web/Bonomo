@@ -36,6 +36,12 @@ export const eventTimeService = {
     return error ? error.message : null;
   },
 
+  async setSchedule(contractId: string, date: string, start: string, end: string, reason: string): Promise<string | null> {
+    if (!isSupabaseConfigured) return 'Banco não configurado.';
+    const { error } = await supabase.rpc('f5_set_event_schedule', { p_contract: contractId, p_date: date, p_start: start, p_end: end || null, p_reason: reason });
+    return error ? error.message : null;
+  },
+
   /** Historico do contrato: o que o banco registrou e os ajustes feitos na ficha do cliente. */
   async history(contractId: string, masterId: string): Promise<ContractHistoryEntry[]> {
     if (!isSupabaseConfigured || !contractId || !masterId) return [];

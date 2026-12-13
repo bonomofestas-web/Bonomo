@@ -115,17 +115,24 @@ const kindOf = (d: Record<string, any>): string => {
 /** Nome do cliente: o campo do agendamento ou o que vem depois do "•" no título. */
 const clientOf = (d: Record<string, any>): string => String(d.lead_name || '').trim() || String(d.title || '').split('•').slice(1).join('•').trim() || '-';
 
+/** Quem marcou e o SDR: o agente de IA aparece como autor e o SDR humano como apoio. */
+function bookedLines(d: Record<string, any>): string {
+  if (d.booked_by_agent && d.booked_by) return `${line('Marcado por', `${d.booked_by} (agente de IA)`)}${line('SDR de apoio', d.sdr)}`;
+  if (d.booked_by && d.booked_by !== d.sdr) return `${line('Marcado por', d.booked_by)}${line('SDR', d.sdr)}`;
+  return line('SDR', d.sdr);
+}
+
 export function eventText(type: string, d: Record<string, any>): string {
   switch (type) {
     case 'lead.created': return `*Novo lead*\n${d.name || 'Sem nome'}${line('Unidade', d.unit)}${line('Origem', d.source)}${line('SDR', d.sdr)}${line('Funil', d.funnel)}`;
     case 'appointment.created': {
       const k = KIND_LABEL[kindOf(d)] || d.category || 'Agendamento';
-      return `*${k} marcada*\nCliente: ${clientOf(d)}\nDia: ${dateBr(d.date)} às ${d.time || '-'}${line('Pessoas', d.pax)}${line('SDR', d.sdr)}${line('Closer', d.closer)}${line('Unidade', d.unit)}`;
+      return `*${k} marcada*\nCliente: ${clientOf(d)}\nDia: ${dateBr(d.date)} às ${d.time || '-'}${line('Pessoas', d.pax)}${bookedLines(d)}${line('Closer', d.closer)}${line('Unidade', d.unit)}`;
     }
     case 'appointment.status': {
       const k = KIND_LABEL[kindOf(d)] || d.category || 'Agendamento';
       const was = d.prev_date ? `\nEra: ${dateBr(d.prev_date)} às ${d.prev_time || '-'}` : '';
-      return `*${k} ${STATUS_LABEL[d.status] || d.status}*\nCliente: ${clientOf(d)}\nDia: ${dateBr(d.date)} às ${d.time || '-'}${was}${line('SDR', d.sdr)}${line('Closer', d.closer)}${line('Unidade', d.unit)}`;
+      return `*${k} ${STATUS_LABEL[d.status] || d.status}*\nCliente: ${clientOf(d)}\nDia: ${dateBr(d.date)} às ${d.time || '-'}${was}${bookedLines(d)}${line('Closer', d.closer)}${line('Unidade', d.unit)}`;
     }
     case 'proposal.created': return `*Orçamento registrado*\nCliente: ${d.name || '-'}${d.amount ? `\nValor: ${money(d.amount)}` : ''}${line('Pacote', d.package)}${line('Evento', [d.event_type, d.event_date ? dateBr(d.event_date) : ''].filter(Boolean).join(' - '))}${line('SDR', d.sdr)}${line('Closer', d.closer)}${line('Unidade', d.unit)}`;
     case 'contract.closed': return `*Venda fechada*\nCliente: ${d.name || '-'}${d.amount ? `\nValor: ${money(d.amount)}` : ''}${line('Pacote', d.package)}${line('Evento', [d.event_type, d.event_date ? dateBr(d.event_date) : ''].filter(Boolean).join(' - '))}${line('SDR', d.sdr)}${line('Closer', d.closer)}${line('Unidade', d.unit)}`;

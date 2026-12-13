@@ -14,6 +14,10 @@ import { FunnelStrip } from './dashboard/FunnelStrip';
 import { EvolutionChart } from './dashboard/EvolutionChart';
 import { TopSources } from './dashboard/TopSources';
 import { ClosersPodium, SdrsPodium } from './dashboard/TeamPodiums';
+import { RecoveryPanel } from './dashboard/RecoveryPanel';
+import { AgentsPanel } from './dashboard/AgentsPanel';
+import { LeadJourneyTimes } from './dashboard/LeadJourneyTimes';
+import { OriginSplitPanel } from './dashboard/OriginSplitPanel';
 import { CollaboratorRadar } from './dashboard/CollaboratorRadar';
 import { UsagePanel } from './dashboard/UsagePanel';
 import { RioMap } from './dashboard/RioMap';
@@ -48,6 +52,22 @@ const GroupTitle: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   </h2>
 );
 
+const BLOCKS = [
+  { id: 'kpis', label: 'Indicadores' }, { id: 'origin', label: 'Período x origem' }, { id: 'money', label: 'Dinheiro' }, { id: 'feedback', label: 'Feedback' }, { id: 'team', label: 'Equipe' },
+  { id: 'journey', label: 'Jornada e funil' }, { id: 'sources', label: 'Origens e evolução' }, { id: 'response', label: 'Tempo de resposta' },
+  { id: 'recovery', label: 'Recuperações' }, { id: 'quality', label: 'Perdas e unidades' }, { id: 'map', label: 'Mapa' },
+];
+const BLOCK_PRESETS = [
+  { label: 'Só KPIs', ids: ['kpis'] },
+  { label: 'Só tempo de resposta', ids: ['response'] },
+  { label: 'Só jornada', ids: ['journey'] },
+];
+const pillStyle = (active: boolean): React.CSSProperties => ({
+  padding: '5px 12px', borderRadius: '999px', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer',
+  border: `1px solid ${active ? 'var(--adm-accent)' : 'var(--adm-border)'}`,
+  background: active ? 'var(--adm-accent)' : 'transparent', color: active ? '#fff' : 'var(--adm-text-muted)',
+});
+
 const responseColor = (current: number | null, target: number | null): string | undefined => {
   if (current === null || !target) return undefined;
   if (current <= target) return '#10B981';
@@ -61,6 +81,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
   const [venueScope, setVenueScope] = useState<string>('all');
   const [neighborhood, setNeighborhood] = useState<string | null>(null);
   const data = useCommercialDashboardData(period, venueScope, neighborhood);
+  // Blocos visiveis: por usuario, guardado no navegador. null = tudo.
+  const blocksKey = `f5_dash_blocks_${currentUser?.id || 'anon'}`;
+  const [blocks, setBlocks] = useState<string[] | null>(() => {
+    try { const v = JSON.parse(localStorage.getItem(blocksKey) || 'null'); return Array.isArray(v) ? v : null; } catch { return null; }
+  });
+  const chooseBlocks = (next: string[] | null) => { setBlocks(next); try { localStorage.setItem(blocksKey, JSON.stringify(next)); } catch { /* sem armazenamento */ } };
+  const show = (id: string) => blocks === null || blocks.includes(id);
   const { kpis, resolved } = data;
 
   const iconProps = { size: 15 } as const;
@@ -91,6 +118,23 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
         )}
       </div>
 
+      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+        <span style={{ fontSize: '0.72rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--adm-text-muted)', marginRight: '4px' }}>Blocos</span>
+        {[{ label: 'Tudo', value: null as string[] | null }, ...BLOCK_PRESETS.map(p => ({ label: p.label, value: p.ids as string[] | null }))].map(p => {
+          const active = p.value === null ? blocks === null : blocks !== null && blocks.length === p.value.length && p.value.every(x => blocks.includes(x));
+          return <button key={p.label} type="button" onClick={() => chooseBlocks(p.value)} style={{ ...pillStyle(active), fontWeight: 800 }}>{p.label}</button>;
+        })}
+        <span style={{ width: '1px', height: '18px', background: 'var(--adm-border)', margin: '0 4px' }} />
+        {BLOCKS.map(b => {
+          const on = show(b.id);
+          return <button key={b.id} type="button" aria-pressed={on} onClick={() => {
+            const current = blocks === null ? BLOCKS.map(x => x.id) : blocks;
+            const next = on ? current.filter(x => x !== b.id) : [...current, b.id];
+            chooseBlocks(next.length === BLOCKS.length ? null : next);
+          }} style={pillStyle(on)}>{b.label}</button>;
+        })}
+      </div>
+
       {neighborhood && (
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '8px 12px', borderRadius: '10px', border: '1px solid #D4AF37', background: 'rgba(212,175,55,0.10)', fontSize: '0.8rem', color: 'var(--adm-text-title)' }}>
           <span>Dashboard filtrado pelo bairro <strong>{neighborhood}</strong></span>
@@ -116,6 +160,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
         </>
       ) : (
         <>
+{show('kpis') && (<>
           {/* 1. Indicadores principais */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '12px' }}>
             <KpiCard
@@ -172,7 +217,10 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
           </div>
 
           <AppointmentKpis appts={data.appts} />
+</>)}
 
+{show('origin') && <OriginSplitPanel split={data.originSplit} />}
+{show('money') && (<>
           {/* 2. Dinheiro: faturamento vs meta ao lado da entrada e do que esta em fechamento */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 420px), 1fr))', gap: '16px', alignItems: 'start' }}>
             <PacingThermometer
@@ -188,16 +236,21 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
             </div>
           </div>
 
+</>)}
+{show('feedback') && (<>
           {/* 3. Feedback do periodo (caixa unica, fechada por padrao) */}
           <AlertsPanel data={data} />
+</>)}
 
+{show('team') && (<>
           <GroupTitle>Equipe</GroupTitle>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '16px' }}>
             <ClosersPodium closers={data.closers} />
             <SdrsPodium sdrs={data.sdrs} />
           </div>
+          <AgentsPanel agents={data.agents} />
           <GoalTrack rows={data.collaborators} expectedPct={data.pacing.expectedPct} />
-          <CollaboratorRadar rows={data.collaborators} loadingPresence={data.loadingPresence} truncated={data.presenceTruncated} />
+          <CollaboratorRadar rows={data.collaborators} loadingPresence={data.loadingPresence} truncated={data.presenceTruncated} usageStartDay={data.usageStartDay} />
           <UsagePanel
             masterId={currentUser?.masterId || currentUser?.id || ''}
             start={resolved.current.start}
@@ -206,17 +259,25 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
               .filter(c => c.active !== false && !(c as { isAgent?: boolean }).isAgent && (venueScope === 'all' || !c.venueId || c.venueId === 'all' || c.venueId === venueScope || (c.venueIds || []).includes(venueScope)))
               .map(c => ({ id: c.id, name: c.name, avatarUrl: c.avatarUrl }))}
           />
+</>)}
 
+{show('recovery') && <RecoveryPanel data={data.recovery} />}
+{show('journey') && (<>
           <GroupTitle>Funil e origens</GroupTitle>
           <LeadJourneyPanel journey={data.journey} targets={data.targets} />
           <FunnelStrip steps={data.funnel} />
+          <LeadJourneyTimes masterId={currentUser?.masterId || currentUser?.id || ''} start={resolved.current.start} end={resolved.current.end} close={data.closeTimes} />
+</>)}
+{show('sources') && (<>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '16px' }}>
             <EvolutionChart data={data.evolution} currentLabel={resolved.currentLabel} comparedLabel={resolved.comparedLabel} />
             <TopSources sources={data.sources} />
           </div>
           <AppointmentsChart data={data.evolution} />
           <SourceEfficiencyTable rows={data.sourceEfficiency} />
+</>)}
 
+{show('response') && (<>
           <GroupTitle>Atendimento e qualidade</GroupTitle>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px' }}>
             <KpiCard
@@ -234,6 +295,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
             />
             <DeepKpiRow deep={data.deep} targets={data.targets} show={['cycle', 'show', 'loss']} />
           </div>
+</>)}
+{show('quality') && (<>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '16px' }}>
             <PipelinePanel pipeline={data.pipeline} />
             <LossReasons reasons={data.lossReasons} total={data.lostCount} />
@@ -241,10 +304,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
           </div>
 
           <VenueComparison rows={data.venueRows} />
+</>)}
 
+{show('map') && (<>
           <GroupTitle>Origem geográfica</GroupTitle>
           <RioMap leads={data.bairros} clients={data.bairrosClients} selected={neighborhood} onSelect={setNeighborhood}
             pins={venues.filter(v => venueScope === 'all' || v.id === venueScope).flatMap(v => { const bairro = bairroInText(v.address); return bairro ? [{ id: v.id, name: v.name, bairro }] : []; })} />
+</>)}
         </>
       )}
     </div>

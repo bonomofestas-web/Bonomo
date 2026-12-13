@@ -16,6 +16,13 @@ export const usageService = {
     return !error;
   },
 
+  /** Primeiro dia com medicao no Master (antes disso o tempo online e indefinido). */
+  async firstDay(masterId: string): Promise<string | null> {
+    if (!isSupabaseConfigured || !masterId) return null;
+    const { data } = await supabase.from('collaborator_usage_daily').select('day').eq('master_id', masterId).order('day', { ascending: true }).limit(1);
+    return data?.[0]?.day || null;
+  },
+
   async list(masterId: string, fromDay: string, toDay: string): Promise<UsageDay[]> {
     if (!isSupabaseConfigured || !masterId) return [];
     const { data, error } = await supabase

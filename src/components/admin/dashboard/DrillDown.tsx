@@ -41,7 +41,7 @@ export const DrillTarget: React.FC<{ k?: string; children: React.ReactNode; styl
 };
 
 const POP_W = 400;
-const Popup: React.FC<{ result: DrillResult; anchor?: DrillAnchor; onClose: () => void; onOpenLead?: (id: string) => void }> = ({ result, anchor, onClose, onOpenLead }) => {
+const Popup: React.FC<{ result: DrillResult; anchor?: DrillAnchor; onClose: () => void; onOpenLead?: (id: string) => void; onDrill?: (key: string) => void }> = ({ result, anchor, onClose, onOpenLead, onDrill }) => {
   const [q, setQ] = useState('');
   const ref = useRef<HTMLDivElement>(null);
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1200;
@@ -73,11 +73,11 @@ const Popup: React.FC<{ result: DrillResult; anchor?: DrillAnchor; onClose: () =
   }, [q, result.items]);
   const total = result.sumValue ? result.items.reduce((s, i) => s + (i.value || 0), 0) : null;
   const row = (i: DrillItem) => {
-    const clickable = Boolean(i.leadId && onOpenLead);
+    const clickable = Boolean((i.leadId && onOpenLead) || (i.drill && onDrill));
     return (
       <button
         key={i.id} type="button" disabled={!clickable}
-        onClick={() => { if (i.leadId && onOpenLead) { onOpenLead(i.leadId); onClose(); } }}
+        onClick={() => { if (i.drill && onDrill) onDrill(i.drill); else if (i.leadId && onOpenLead) { onOpenLead(i.leadId); onClose(); } }}
         style={{
           display: 'flex', alignItems: 'center', gap: '10px', width: '100%', textAlign: 'left', padding: '10px 12px',
           background: 'transparent', border: 0, borderBottom: '1px solid var(--adm-border)', cursor: clickable ? 'pointer' : 'default',
@@ -146,7 +146,7 @@ export const DrillProvider: React.FC<{ drill: DrillFn | null; onOpenLead?: (lead
   return (
     <Ctx.Provider value={value}>
       {children}
-      {result && shown && <Popup key={shown.key} result={result} anchor={shown.anchor} onClose={close} onOpenLead={onOpenLead} />}
+      {result && shown && <Popup key={shown.key} result={result} anchor={shown.anchor} onClose={close} onOpenLead={onOpenLead} onDrill={k => setShown(cur => ({ key: k, anchor: cur?.anchor }))} />}
     </Ctx.Provider>
   );
 };

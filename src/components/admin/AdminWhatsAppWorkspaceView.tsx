@@ -9,6 +9,7 @@ import { createPortal } from 'react-dom';
 import { usePresenceContext } from '../../hooks/usePresence';
 import { animateList } from '../../utils/animateList';
 import { toast } from 'sonner';
+import { writeUrl } from '../../utils/appHistory';
 import { expandSharedVenueIds } from '../../services/venueSharingService';
 import { formatMonthYear } from '../ui';
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, useSyncExternalStore } from 'react';
@@ -1414,7 +1415,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
         if (typeof window !== 'undefined') {
           const url = new URL(window.location.href);
           url.searchParams.set('lead_id', selectedLeadId);
-          window.history.replaceState({}, '', url.toString());
+          writeUrl(url, true);
         }
       } else {
         localStorage.removeItem(key);
@@ -1422,11 +1423,25 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
         if (typeof window !== 'undefined') {
           const url = new URL(window.location.href);
           url.searchParams.delete('lead_id');
-          window.history.replaceState({}, '', url.toString());
+          writeUrl(url, true);
         }
       }
     } catch {}
   }, [selectedLeadId, currentUser?.id, hideConversationList]);
+
+  // Voltar/Avançar do navegador: abre a conversa que está na URL (ou a caixa de entrada)
+  useEffect(() => {
+    if (hideConversationList || isEmbeddedInFunnel) return;
+    const onPop = () => {
+      try {
+        const p = new URLSearchParams(window.location.search);
+        if (p.get('tab') !== 'whatsapp') return;
+        setSelectedLeadId(p.get('lead_id') || null);
+      } catch { /* ignore */ }
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [hideConversationList, isEmbeddedInFunnel]);
 
   // Audio 1: Sincroniza busca com o nome do lead selecionado e permite destravar ao limpar
   useEffect(() => {

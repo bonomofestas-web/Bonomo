@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Bot, Eye, Pause, Play, UserCheck, X } from 'lucide-react';
 import { toast } from 'sonner';
+import { supabase } from '../../../lib/supabase';
 import { Select } from '../../ui';
 import { useAdminState } from '../../../context/AdminStateContext';
 import { canInterveneAgent, canManageCommercial } from '../../../utils/accessPermissions';
@@ -70,6 +71,21 @@ export function useCanInterveneAgent(funnelId?: string, leadId?: string): boolea
   if (leadId && states.get(leadId)?.owner === 'human') return true;
   return canInterveneAgent(currentUser, funnel?.agentRules, lead);
 }
+/** O agente atuou neste lead? (registro permanente; vale mesmo depois de o lead sair das etapas dele) */
+function useAgentParticipation(leadId?: string, enabled = true): { agentId: string } | null {
+  const [row, setRow] = useState<{ agentId: string } | null>(null);
+  useEffect(() => {
+    let off = false;
+    setRow(null);
+    if (!enabled || !leadId) return;
+    Promise.resolve(supabase.from('agent_lead_participation').select('agent_id').eq('lead_id', leadId).order('last_at', { ascending: false }).limit(1))
+      .then(({ data }) => { if (!off && data?.[0]) setRow({ agentId: data[0].agent_id }); })
+      .catch(() => undefined);
+    return () => { off = true; };
+  }, [leadId, enabled]);
+  return row;
+}
+
 /** Ativar, reativar, trocar e desativar o agente: só a gestão do comercial (assumir segue a regra de cima). */
 function useCanManageAgent(): boolean {
   const { currentUser } = useAdminState() as any;
@@ -90,12 +106,24 @@ export const agentStateLabel = (s?: AgentLeadState | null, position = 0) => {
   return s.state === 'acionado' ? 'Agente acionado' : s.state === 'replying' ? 'Escrevendo' : s.state === 'queued' ? (position ? `Na fila (${position}º)` : 'Na fila') : 'Aguardando cliente · o lead é do agente';
 };
 
+/** O agente só age nas etapas liberadas no funil (takeover_stages; sem lista = todas menos Ganho). Fora delas ele não participa: sem botões. */
+export function agentStageAllowed(funnel: any, stageId?: string): boolean {
+  if (!funnel || !stageId) return true;
+  const list: string[] = funnel.agentRules?.takeover_stages || [];
+  if (list.length) return list.includes(stageId);
+  const st = (funnel.stages || []).find((x: any) => x.id === stageId);
+  return !st?.isWon;
+}
+
 function useLeadAgent(leadId?: string, funnelId?: string) {
   const { states, agents } = useAgentSnapshot();
+  const { funnels, leads } = useAdminState() as any;
+  const lead = leadId ? (leads || []).find((l: any) => l.id === leadId) : undefined;
+  const allowed = agentStageAllowed((funnels || []).find((f: any) => f.id === (funnelId || lead?.funnelId)), lead?.stage);
   const state = leadId ? states.get(leadId) : undefined;
   const funnelAgents = agents.filter(a => a.active && a.funnelIds.includes(funnelId || ''));
   const agent: AgentInfo | undefined = state ? agents.find(a => a.id === state.agent_id) : funnelAgents[0];
-  return { state, agent, funnelAgents, position: queuePosition(states, state) };
+  return { state, agent, funnelAgents, allowed, position: queuePosition(states, state) };
 }
 
 function useAgentAction() {
@@ -138,11 +166,11 @@ const smallBtn = (color: string): React.CSSProperties => ({
 
 /** Faixa no topo do card do funil. Roxo cheio so quando o agente esta conversando; esperando o cliente fica pontilhado, com o card normal. */
 export const AgentCardBanner: React.FC<{ leadId: string; funnelId?: string; readOnly?: boolean; lastAgentAt?: string | null }> = ({ leadId, funnelId, readOnly: readOnlyProp, lastAgentAt }) => {
-  const { state, agent, position } = useLeadAgent(leadId, funnelId);
+  const { state, agent, position, allowed } = useLeadAgent(leadId, funnelId);
   const { busy, run, assume } = useAgentAction();
   const readOnly = readOnlyProp || !useCanInterveneAgent(funnelId, leadId);
   const canManage = useCanManageAgent();
-  if (!state || !agent) return null;
+  if (!state || !agent || !allowed) return null;
   const visual = agentVisualOf(state, lastAgentAt);
   const owned = state.owner === 'bot';
   const acting = visual === 'acting';
@@ -176,8 +204,8 @@ export const AgentCardBanner: React.FC<{ leadId: string; funnelId?: string; read
 
 /** Marca compacta na lista de conversas: Atuando (roxo cheio, pulsando), Aguardando cliente (roxo pontilhado) ou Precisa de humano (laranja). */
 export const AgentChip: React.FC<{ leadId: string; funnelId?: string; lastAgentAt?: string | null }> = ({ leadId, funnelId, lastAgentAt }) => {
-  const { state, agent, position } = useLeadAgent(leadId, funnelId);
-  if (!state || !agent) return null;
+  const { state, agent, position, allowed } = useLeadAgent(leadId, funnelId);
+  if (!state || !agent || !allowed) return null;
   const visual = agentVisualOf(state, lastAgentAt);
   if (visual === 'idle') return null;
   const acting = visual === 'acting';
@@ -205,8 +233,8 @@ export const AgentChip: React.FC<{ leadId: string; funnelId?: string; lastAgentA
 
 /** Linha do card na caixa de entrada: so aparece quando ha interacao agora (digitando, follow-up, conversando) ou quando pede humano. */
 export const AgentInboxLine: React.FC<{ leadId: string; funnelId?: string; lastAgentAt?: string | null }> = ({ leadId, funnelId, lastAgentAt }) => {
-  const { state, agent, position } = useLeadAgent(leadId, funnelId);
-  if (!state || !agent) return null;
+  const { state, agent, position, allowed } = useLeadAgent(leadId, funnelId);
+  if (!state || !agent || !allowed) return null;
   const visual = agentVisualOf(state, lastAgentAt);
   if (visual !== 'acting' && visual !== 'needs' && !state.followup_since) return null;
   const needs = visual === 'needs';
@@ -274,12 +302,12 @@ export const AgentInboxFaces: React.FC<{ leadId: string; funnelId?: string; sdr?
 
 /** Faixa logo acima da caixa de mensagem: foto do agente, estado (Ativo / Atuando / Precisa de humano) e parar ou reativar. */
 export const AgentComposerStrip: React.FC<{ leadId: string; funnelId?: string; readOnly?: boolean; lastAgentAt?: string | null }> = ({ leadId, funnelId, readOnly: readOnlyProp, lastAgentAt }) => {
-  const { state, agent, position } = useLeadAgent(leadId, funnelId);
+  const { state, agent, position, allowed } = useLeadAgent(leadId, funnelId);
   const { busy, run, assume } = useAgentAction();
   const canIntervene = useCanInterveneAgent(funnelId, leadId);
   const readOnly = readOnlyProp || !canIntervene;
   const canManage = useCanManageAgent();
-  if (!agent) return null;
+  if (!agent || !allowed) return null;
   const visual = agentVisualOf(state, lastAgentAt);
   const active = state?.owner === 'bot';
   const color = visual === 'acting' ? BOT_COLOR : visual === 'waiting' ? BOT_COLOR : visual === 'needs' ? NEEDS_COLOR : MUTED;
@@ -312,13 +340,28 @@ export const AgentComposerStrip: React.FC<{ leadId: string; funnelId?: string; r
 /** Campo "Agente" nos responsáveis da ficha (abaixo do SDR). Fica acinzentado quando um humano está no comando. */
 export const AgentResponsibleField: React.FC<{ leadId: string; funnelId?: string; readOnly?: boolean; rowStyle: React.CSSProperties; labelStyle: React.CSSProperties; valueStyle: React.CSSProperties }> =
   ({ leadId, funnelId, readOnly: readOnlyProp, rowStyle, labelStyle, valueStyle }) => {
-    const { state, agent, funnelAgents } = useLeadAgent(leadId, funnelId);
+    const { state, agent, funnelAgents, allowed } = useLeadAgent(leadId, funnelId);
+    const participation = useAgentParticipation(leadId, !allowed);
     const readOnly = readOnlyProp || !useCanInterveneAgent(funnelId, leadId);
     const { busy, run, assume } = useAgentAction();
     const [pendingAgent, setPendingAgent] = useState('');
     const { agents } = useAgentSnapshot();
     const { scopedMasterId } = useAdminState();
     const canManage = useCanManageAgent();
+    // Etapa sem agente: nada de botoes. So fica marcado que ele participou do atendimento deste lead.
+    if (!allowed) {
+      if (!participation && !state) return null;
+      const who = (participation && agents.find(a => a.id === participation.agentId)?.name) || agent?.name || 'Agente de IA';
+      return (
+        <div style={rowStyle}>
+          <span style={labelStyle}>Agente</span>
+          <div style={{ ...valueStyle, display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, color: MUTED }} title="O agente não atua nesta etapa do funil; fica registrado que participou do atendimento.">
+            <Bot size={13} color={BOT_COLOR} />
+            <span style={{ fontSize: '0.78rem', fontWeight: 700 }}>{who} · participou do atendimento</span>
+          </div>
+        </div>
+      );
+    }
     if (!agent) return null;
     // agentes da mesma conta que ainda não atendem este funil: aparecem para a pessoa saber onde liberar
     const outside = agents.filter(a => a.active && a.masterId === scopedMasterId && a.id !== agent.id && !funnelAgents.some(f => f.id === a.id));

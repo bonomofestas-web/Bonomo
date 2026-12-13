@@ -5,6 +5,7 @@ export interface EventRow {
   date: string;       // data do compromisso
   createdAt: string;  // quando foi marcado
   sdrId: string;      // SDR gravado no agendamento ('' = vale o do lead)
+  bookedById?: string; // quem marcou (agente de IA assina o agendamento; o SDR fica de apoio)
 }
 
 export interface CommitmentLike {

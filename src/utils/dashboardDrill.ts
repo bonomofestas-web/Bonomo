@@ -6,6 +6,8 @@ export interface DrillItem {
   detail?: string;       // etapa, tipo do agendamento, origem...
   when?: string;         // data ISO ou yyyy-mm-dd
   who?: string;          // responsável
+  /** Chave de outro detalhe: a linha abre a lista de dentro (ex.: pessoa -> leads dela). */
+  drill?: string;
   value?: number;        // valor em reais, quando o número é financeiro
 }
 

@@ -62,7 +62,6 @@ const AdminDebutantesView = lazyNamed(() => import('./AdminDebutantesView'), 'Ad
 const AdminCrmKanbanView = lazyNamed(() => import('./AdminCrmKanbanView'), 'AdminCrmKanbanView');
 const AdminAppointmentsView = lazyNamed(() => import('./AdminAppointmentsView'), 'AdminAppointmentsView');
 const AdminVenueEventsView = lazyNamed(() => import('./AdminVenueEventsView'), 'AdminVenueEventsView');
-const AdminEventTimesView = lazyNamed(() => import('./AdminEventTimesView'), 'AdminEventTimesView');
 const AdminSystemSettingsView = lazyNamed(() => import('./AdminSystemSettingsView'), 'AdminSystemSettingsView');
 const FioreAssistantView = lazyNamed(() => import('./fiore/FioreViews'), 'FioreAssistantView');
 const AdminJourneysConfigView = lazyNamed(() => import('./AdminJourneysConfigView'), 'AdminJourneysConfigView');
@@ -107,11 +106,12 @@ const TAB_FEATURE_FLAG: Partial<Record<AdminTabType, FeatureFlagId>> = {
 
 import { useActiveTimeTracker } from '../../hooks/useActiveTimeTracker';
 import { useUsageTracker } from '../../hooks/useUsageTracker';
+import { writeUrl } from '../../utils/appHistory';
 import { usePresencePublisher } from '../../hooks/usePresence';
 import { createMonogramAvatar } from '../../utils/avatarUtils';
 
 /** Telas que podem vir da URL/navegador. Qualquer outro valor é ignorado (vai para Início). */
-const VALID_TABS = new Set<string>(['home', 'agenda', 'tasks', 'quick-messages', 'team-calendar', 'dashboard', 'crm', 'contacts', 'leads', 'contracts', 'followups', 'whatsapp', 'post-sale-crm', 'post-sale-clients', 'vip-journey', 'post-sale-appointments', 'post-sale-visits-tastings', 'venue-events', 'event-times', 'team', 'sources', 'mql', 'sla-settings', 'debutantes', 'venue-goals', 'tv-mode', 'surveys', 'finance', 'finance-approval', 'finance-payables', 'finance-cashflow', 'finance-calendar', 'finance-dre', 'finance-settings', 'master-dashboard', 'system-settings', 'venues', 'benefits', 'collaborators', 'templates', 'appointments', 'notifications', 'settings', 'dev-features', 'dev-users', 'dev-announcements', 'dev-support', 'opentask', 'diretoria', 'agentes-ia', 'assistente', 'my-goals']);
+const VALID_TABS = new Set<string>(['home', 'agenda', 'tasks', 'quick-messages', 'team-calendar', 'dashboard', 'crm', 'contacts', 'leads', 'contracts', 'followups', 'whatsapp', 'post-sale-crm', 'post-sale-clients', 'vip-journey', 'post-sale-appointments', 'post-sale-visits-tastings', 'venue-events', 'team', 'sources', 'mql', 'sla-settings', 'debutantes', 'venue-goals', 'tv-mode', 'surveys', 'finance', 'finance-approval', 'finance-payables', 'finance-cashflow', 'finance-calendar', 'finance-dre', 'finance-settings', 'master-dashboard', 'system-settings', 'venues', 'benefits', 'collaborators', 'templates', 'appointments', 'notifications', 'settings', 'dev-features', 'dev-users', 'dev-announcements', 'dev-support', 'opentask', 'diretoria', 'agentes-ia', 'assistente', 'my-goals']);
 const isValidTab = (t: string | null | undefined): t is AdminTabType => Boolean(t && VALID_TABS.has(t));
 /** Ids aceitos na URL: UUID ou código do sistema (LEAD-XXXXXXXX, CTR-AAAA-XXXXXX...). Qualquer outra coisa é descartada. */
 const isSafeEntityId = (v: string | null | undefined): v is string =>
@@ -470,7 +470,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         ['admin', 'portal', 'login', 'activate', 'email', 'token', 'mode'].forEach(k => url.searchParams.delete(k));
         // Menu de Mensagens sempre abre a caixa de entrada (nunca a ultima conversa deixada aberta)
         url.searchParams.delete('lead_id');
-        window.history.replaceState({}, '', url.toString());
+        writeUrl(url, tab !== activeTab || (funnelId || null) !== activeFunnelId);
       }
     } catch { }
     // Ao trocar de tela o funil aberto é esquecido; ao entrar no funil sem escolher um, abre a central
@@ -508,6 +508,23 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     return () => window.removeEventListener(TEAM_CHAT_OPEN_EVENT, onOpen);
   }); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Botão Voltar/Avançar do navegador (computador): vai para a aba e o funil da URL, sem recarregar nem mexer em mais nada
+  useEffect(() => {
+    const onPop = () => {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const tab = params.get('tab');
+        if (!isValidTab(tab) || tab === 'opentask') return;
+        setActiveTab(tab);
+        const fid = params.get('funnel_id');
+        setActiveFunnelId((tab === 'crm' || tab === 'post-sale-crm') && fid && isSafeEntityId(fid) ? fid : null);
+        localStorage.setItem('bonomo_admin_active_tab', tab);
+      } catch { /* ignore */ }
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
   const handleOpenLeadInWhatsApp = (requestedId: string, section?: 'followup' | 'won_missing' | 'tasks') => {
     // lead unido a outro: abre o principal, onde está a conversa
     const leadId = leads.find(l => l.id === requestedId)?.linkedParentId || requestedId;
@@ -530,7 +547,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         url.searchParams.set('tab', 'whatsapp');
         url.searchParams.set('lead_id', leadId);
         if (section) url.searchParams.set('section', section);
-        window.history.replaceState({}, '', url.toString());
+        writeUrl(url, true);
       }
     } catch { }
   };
@@ -541,7 +558,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     try {
       const url = new URL(window.location.href);
       if (id) url.searchParams.set('funnel_id', id); else { url.searchParams.delete('funnel_id'); url.searchParams.delete('lead_id'); }
-      window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+      writeUrl(url, true);
     } catch { }
   };
 
@@ -1282,8 +1299,6 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         return <AdminJourneysConfigView onBack={() => handleSelectTab('debutantes')} />;
       case 'appointments':
         return <AdminAppointmentsView />;
-      case 'event-times':
-        return <AdminEventTimesView />;
       case 'venue-events':
         return <AdminVenueEventsView />;
       case 'settings':
@@ -1547,7 +1562,6 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               else if (activeTab === 'post-sale-visits-tastings') { category = 'Comercial'; title = 'Agendamentos'; }
               else if (activeTab === 'post-sale-appointments') { category = 'Pós-Venda'; title = 'Compromissos'; }
               else if (activeTab === 'venue-events') { category = 'Pós-Venda'; title = 'Agenda de Eventos'; }
-              else if (activeTab === 'event-times') { category = 'Pós-Venda'; title = 'Horários das Festas'; }
               else if (activeTab === 'master-dashboard') { category = 'Gerência'; title = 'Dashboard Gerência'; }
               else if (activeTab === 'opentask') { category = 'Marketing'; title = 'Projetos'; }
               else if (activeTab === 'diretoria') { category = 'Diretoria'; title = 'Aplicativos'; }

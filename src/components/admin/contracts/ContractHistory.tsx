@@ -4,7 +4,7 @@ import { History } from 'lucide-react';
 import { eventTimeService, type ContractHistoryEntry } from '../../../services/eventTimeService';
 
 const LABEL: Record<string, string> = {
-  event_date: 'Data da festa', event_time: 'Horário da festa', event_end_time: 'Término da festa', guest_count: 'Convidados', event_type: 'Tipo de evento',
+  event_date: 'Data da festa', event_schedule: 'Data e horário da festa', event_time: 'Horário da festa', event_end_time: 'Término da festa', guest_count: 'Convidados', event_type: 'Tipo de evento',
   package_name: 'Pacote', contract_title: 'Título', venue_id: 'Unidade', total_amount: 'Valor total', signal_amount: 'Sinal', entry_amount: 'Entrada',
   balance_amount: 'Saldo', payment_terms: 'Condições de pagamento', payment_summary: 'Resumo do pagamento', client_snapshot: 'Dados do contratante',
   commercial_fields_snapshot: 'Dados comerciais', sdr_name: 'SDR', closer_name: 'Closer', approval_status: 'Situação', rejection_reason: 'Motivo da devolução',
