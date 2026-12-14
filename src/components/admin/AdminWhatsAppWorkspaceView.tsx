@@ -1,4 +1,5 @@
 import { isUserDirector, canActOnAnyLead, canInterveneAgent, collaboratorsOfVenues, canManageCommercial } from '../../utils/accessPermissions';
+import { LeadTaskPanel, useTaskPanel } from './LeadTaskPanel';
 import { useInboxMode, readInboxMode } from '../../utils/inboxMode';
 import { leadSearchScore } from '../../utils/leadSearch';
 import { useMessageSearch } from '../../hooks/useMessageSearch';
@@ -1638,7 +1639,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   );
 
   // Side Drawer: Lead Inspector (Ficha do Lead / Contrato)
-  const [isInspectorOpen, setIsInspectorOpen] = useState<boolean>(() => isOpenedFromCrmOrKanban && Boolean(initialLeadId) && !isMobile);
+  const taskPanel = useTaskPanel();
+  const [isInspectorOpen, setIsInspectorOpen] = useState<boolean>(() => Boolean(initialLeadId) && (Boolean(taskPanel) || (isOpenedFromCrmOrKanban && !isMobile)));
   const [isReadOnlyModalOpen, setIsReadOnlyModalOpen] = useState(false);
   const [highlightMissingFields, setHighlightMissingFields] = useState<boolean>(false);
 
@@ -5089,7 +5091,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       map.set(t.id, {
         ...existing,
         ...t,
-        description: t.title || t.description || existing?.description || 'Tarefa sem título',
+        title: t.title || existing?.description || 'Tarefa sem título',
+        description: t.description || t.content || '',
       });
     });
     const sorted = Array.from(map.values()).sort((a, b) => {
@@ -8909,6 +8912,11 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
               <ChevronLeft size={20} />
               <span>Voltar para a conversa</span>
             </button>
+          )}
+          {isSelectedLeadPostSale && taskPanel && (
+            <div className="f5-thin-scroll" style={{ maxHeight: '55%', overflowY: 'auto', flexShrink: 0, borderBottom: '1px solid var(--adm-border)' }}>
+              <LeadTaskPanel />
+            </div>
           )}
           {isSelectedLeadPostSale ? (
             <AdminClientDrawerInspector

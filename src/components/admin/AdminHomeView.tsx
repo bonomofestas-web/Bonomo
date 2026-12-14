@@ -15,7 +15,6 @@ import { AdminConfirmModal } from './AdminConfirmModal';
 import { MessagingPausedBanner } from './MessagingPausedBanner';
 import type { AdminTask } from '../../types/admin';
 import type { Appointment } from '../../types';
-import { openClientFromTask } from '../../utils/taskSector';
 import { getTaskPriorityConfig, isTaskOverdue } from '../../utils/taskColors';
 import { toLocalDateStr } from '../../utils/dateUtils';
 import { SafeAvatar } from './SafeAvatar';
@@ -204,15 +203,20 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
     const direct = task.leadId || task.customProperties?.leadId;
     if (direct) return direct;
     if (task.debutanteId) return leads.find(l => l.debutanteId === task.debutanteId || l.id === task.debutanteId)?.id;
+    // Tarefas de contrato guardam o contato: abre o lead dele (de preferência o da mesma unidade)
+    const contactId = task.customProperties?.contactId;
+    if (contactId) {
+      const ofContact = leads.filter(l => ((l as any).contactId || (l as any).contact_id) === contactId);
+      return (ofContact.find(l => l.venueId === task.venueId) || ofContact[0])?.id;
+    }
     return undefined;
   };
 
   const handleTaskClick = (task: AdminTask) => {
-    if (openClientFromTask(task, clients || [])) return;
     const targetLeadId = resolveTaskLeadId(task);
     if (targetLeadId) {
       // Fila: tarefas em aberto da lista atual que tem lead (atrasadas primeiro); a clicada sempre entra
-      const open = filteredTasks.filter(t => (t.status !== 'completed' || t.id === task.id) && resolveTaskLeadId(t) && !(t.clientId || t.customProperties?.clientId));
+      const open = filteredTasks.filter(t => (t.status !== 'completed' || t.id === task.id) && resolveTaskLeadId(t));
       const queue = [...open.filter(t => isTaskOverdue(t)), ...open.filter(t => !isTaskOverdue(t))];
       const list = queue.some(t => t.id === task.id) ? queue : [task];
       const items: WorkspaceItem[] = list.map(t => {
@@ -222,7 +226,7 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
           key: t.id, leadId: lid, funnelId: lead?.funnelId,
           title: t.title,
           subtitle: [cleanLinkedName(lead?.name), t.dueDate ? `prazo ${t.dueDate.split('-').reverse().join('/')}${t.dueTime ? ` às ${t.dueTime}` : ''}` : ''].filter(Boolean).join(' · '),
-          description: (t.description || '').trim() || undefined,
+          taskId: t.id,
           done: t.status === 'completed',
         };
       });
@@ -234,7 +238,7 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
   };
 
   // Filters for Left Column (Tasks)
-  const [taskTab, setTaskTab] = useState<'overdue' | 'today' | 'upcoming' | 'completed' | 'all'>('today');
+  const [taskTab, setTaskTab] = useState<'overdue' | 'today' | 'upcoming' | 'nodate' | 'completed' | 'all'>('today');
   const [scopeFilter, setScopeFilter] = useState<'my' | 'all'>('my');
 
   // Selected Date for Right Column (Daily Calendar Time Grid)
@@ -301,7 +305,8 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
 
     return {
       overdue: userTasks.filter(t => isTaskOverdue(t)).length,
-      today: userTasks.filter(t => !isTaskOverdue(t) && t.status !== 'completed' && (!t.dueDate || t.dueDate === todayStr)).length,
+      today: userTasks.filter(t => !isTaskOverdue(t) && t.status !== 'completed' && t.dueDate === todayStr).length,
+      nodate: userTasks.filter(t => t.status !== 'completed' && !t.dueDate).length,
       upcoming: userTasks.filter(t => !isTaskOverdue(t) && t.status !== 'completed' && (!!t.dueDate && t.dueDate > todayStr)).length,
       completed: userTasks.filter(t => t.status === 'completed').length,
       all: userTasks.length,
@@ -671,8 +676,11 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
         return isTaskOverdue(task);
       }
       if (taskTab === 'today') {
-        // Tarefas de Hoje: estritamente hoje ou sem prazo definido, e não atrasadas
-        return !isTaskOverdue(task) && task.status !== 'completed' && (!task.dueDate || task.dueDate === todayStr);
+        // Tarefas de Hoje: estritamente hoje; as sem prazo ficam na aba "Sem data"
+        return !isTaskOverdue(task) && task.status !== 'completed' && task.dueDate === todayStr;
+      }
+      if (taskTab === 'nodate') {
+        return task.status !== 'completed' && !task.dueDate;
       }
       if (taskTab === 'upcoming') {
         // Próximas: tarefas pendentes para datas futuras
@@ -803,7 +811,7 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
       title: 'Nova Tarefa',
       description: '',
       content: '',
-      dueDate: '',
+      dueDate: todayStr,
       dueTime: '',
       status: 'todo',
       customStatusId: 'st_todo',
@@ -1233,6 +1241,7 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
               }] : []),
               { id: 'today' as const, label: 'Tarefas de Hoje', count: tabCounts.today, color: '#F59E0B' },
               { id: 'upcoming' as const, label: 'Próximas', count: tabCounts.upcoming, color: 'var(--adm-accent)' },
+              ...(tabCounts.nodate > 0 ? [{ id: 'nodate' as const, label: 'Sem data', count: tabCounts.nodate, color: '#64748B' }] : []),
               { id: 'completed' as const, label: 'Finalizadas', count: tabCounts.completed, color: '#10B981' },
               { id: 'all' as const, label: 'Todas', count: tabCounts.all, color: 'var(--adm-text-muted)' },
             ].map(tab => {
@@ -1445,7 +1454,7 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
                         {groupTasks.slice(0, taskGroupLimits[group.id] || TASK_GROUP_PAGE).map((task) => {
                           const isDone = task.status === 'completed';
                           const isOverdue = isTaskOverdue(task);
-                          const isDueToday = !isDone && !isOverdue && (!task.dueDate || task.dueDate === todayStr);
+                          const isDueToday = !isDone && !isOverdue && task.dueDate === todayStr;
 
                           // Resolve linked entity names
                           const resolvedLead = task.leadId ? leads.find(l => l.id === task.leadId) : null;

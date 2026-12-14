@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { X, ChevronLeft, ChevronRight, Check } from 'lucide-react';
 import { AdminWhatsAppWorkspaceView } from './AdminWhatsAppWorkspaceView';
 import { AdminTaskCompletionModal } from './AdminTaskCompletionModal';
+import { TaskPanelContext } from './LeadTaskPanel';
 
 export interface WorkspaceItem {
   /** Identificador do item (tarefa, proposta...) */
@@ -12,6 +13,8 @@ export interface WorkspaceItem {
   subtitle?: string;
   /** Item ja resolvido (esconde o botao de concluir) */
   done?: boolean;
+  /** Tarefa: abre como aba ao lado da ficha do lead, em vez de aparecer na barra de cima */
+  taskId?: string;
   /** Descricao do que executar: aparece resumida, com "Ver mais" abrindo o texto inteiro */
   description?: string;
 }
@@ -70,6 +73,8 @@ export const LeadWorkspaceModal: React.FC<Props> = ({ items, startIndex = 0, onC
     else finishComplete();
   };
 
+  const taskPanel = item.taskId ? { taskId: item.taskId, done: isDone, onComplete: onComplete ? complete : undefined } : null;
+
   return (
     <div
       style={{ position: 'fixed', inset: 0, zIndex: 1300, background: 'rgba(15,23,42,0.55)', backdropFilter: 'blur(2px)' }}
@@ -79,7 +84,7 @@ export const LeadWorkspaceModal: React.FC<Props> = ({ items, startIndex = 0, onC
         {!bare && (
         <header style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 16px', borderBottom: '1px solid var(--adm-border)', background: 'var(--adm-bg-surface, #F8FAFC)', flexShrink: 0 }}>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: '0.95rem', fontWeight: 800, color: 'var(--adm-text-title)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.title}</div>
+            <div style={{ fontSize: '0.95rem', fontWeight: 800, color: 'var(--adm-text-title)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.taskId ? 'Tarefas' : item.title}</div>
             {item.subtitle && <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.subtitle}</div>}
             {item.description && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, marginTop: 2 }}>
@@ -111,7 +116,9 @@ export const LeadWorkspaceModal: React.FC<Props> = ({ items, startIndex = 0, onC
         {headerExtra && <div style={{ flexShrink: 0, borderBottom: '1px solid var(--adm-border)' }}>{headerExtra(item)}</div>}
         <div key={item.key} className="f5-fade-in" style={{ flex: 1, minHeight: 0 }}>
           {/* key = lead: ao pular para o proximo item o painel reabre ja no lead dele (com esmaecimento leve, sem piscar) */}
-          <AdminWhatsAppWorkspaceView key={item.leadId} initialLeadId={item.leadId} activeFunnelId={item.funnelId} isEmbeddedInFunnel hideConversationList onClose={bare ? onClose : undefined} />
+          <TaskPanelContext.Provider value={taskPanel}>
+            <AdminWhatsAppWorkspaceView key={item.leadId} initialLeadId={item.leadId} activeFunnelId={item.funnelId} isEmbeddedInFunnel hideConversationList onClose={bare ? onClose : undefined} />
+          </TaskPanelContext.Provider>
         </div>
       </div>
 

@@ -773,7 +773,7 @@ export async function createTask(ctx: AgentCtx, leadRef: string, t: { title: str
     venue_id: lead.venue_id || ctx.funnel.venueId,
     title,
     description: t.description ? String(t.description).slice(0, 4000) : null,
-    due_date: t.dueDate || null,
+    due_date: t.dueDate || new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date()),
     due_time: t.dueTime || null,
     status: 'todo',
     priority: priorities.includes(String(t.priority)) ? t.priority : 'normal',

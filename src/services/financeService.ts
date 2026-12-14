@@ -292,7 +292,7 @@ export const financeService = {
           id: generateUuid(), databaseId: 'default_collabs', venueId: c.venue_id || undefined, masterId,
           title: `Conferir comprovantes e dar baixa: ${c.contract_title}`,
           description: `- ${overdue.length} ${overdue.length === 1 ? 'parcela com vencimento já passado' : 'parcelas com vencimento já passado'} neste contrato. Conferir os comprovantes e registrar as baixas retroativas.`,
-          priority: 'medium', status: 'todo', dueDate: '', assignedToIds: [], createdByName: 'Financeiro',
+          priority: 'medium', status: 'todo', dueDate: today, assignedToIds: [], createdByName: 'Financeiro',
           customProperties: { masterId, clientId: c.client_id, contractId, contactId: c.contact_id, leadName: c.contract_title, clientName: c.contract_title, origem: 'financeiro_baixa_retroativa', sector: 'financeiro', semResponsavel: true },
         } as any, masterId);
       } catch (e) { console.warn('[financeService.approveReview] tarefa de baixa retroativa', e); }

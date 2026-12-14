@@ -19,7 +19,7 @@ import type { AdminTask, Contract, VenueEvent } from '../../../types/admin';
 import { AgendaItemSheet } from './AgendaItemSheet';
 import { MonthYearSwitcher } from '../../ui/MonthYearSwitcher';
 import { MONTHS, MonthView, ScheduleView, TimeGridView, YearView, addDays } from './AgendaViews';
-import { AGENDA_KIND_COLORS, KIND_LABEL, STATUS_FILTERS, ME_KINDS, VENUE_KINDS, type AgendaItem, type AgendaPrefs, type AgendaViewId } from './agendaTypes';
+import { AGENDA_KIND_COLORS, KIND_LABEL, STATUS_FILTERS, TASTING_STATUS, ME_KINDS, VENUE_KINDS, type AgendaItem, type AgendaPrefs, type AgendaViewId } from './agendaTypes';
 import { useAgendaItems } from './useAgendaItems';
 
 const VIEW_LABELS: Record<AgendaViewId, string> = { day: 'Dia', days3: '3 dias', month: 'Mês', year: 'Ano', schedule: 'Programação' };
@@ -91,7 +91,7 @@ export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab }) => {
     return { days: d, visibleDates: view === 'year' ? [] : vis, scheduleDates: sched };
   }, [cursor, view]);
 
-  const { items, byDate, collaborators: viewable, canProjects } = useAgendaItems(prefs, visibleDates);
+  const { items, allItems, byDate, collaborators: viewable, canProjects } = useAgendaItems(prefs, visibleDates);
 
   const q = query.trim().toLowerCase();
   const searchResults = useMemo(() => {
@@ -190,6 +190,39 @@ export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab }) => {
       {isOpen(id) && <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', paddingTop: '4px' }}>{children}</div>}
     </div>
   );
+  // Degustações: a setinha abre as situações (com a quantidade no período visível) de cada agenda
+  const periodDates = new Set(visibleDates);
+  const tastingRow = (calKey: string, on: boolean, venueId?: string) => {
+    const openKey = `sub:${calKey}`;
+    const expanded = prefs.open?.[openKey] ?? false;
+    const inPeriod = expanded ? allItems.filter(it => it.kind === 'tasting' && periodDates.has(it.date) && (venueId ? it.venueId === venueId : it.mine)) : [];
+    return (
+      <div key="tasting" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <Checkbox size={14} checked={on} onChange={e => toggleCal(calKey, e.target.checked)} label={<span style={{ display: 'inline-flex', alignItems: 'center' }}>{dot(AGENDA_KIND_COLORS.tasting)}Degustações</span>} />
+          </div>
+          <button type="button" aria-expanded={expanded} aria-label={expanded ? 'Recolher situações das degustações' : 'Ver situações das degustações'} title="Ver por situação" onClick={() => updatePrefs({ open: { ...(prefs.open || {}), [openKey]: !expanded } })} style={{ background: 'transparent', border: 'none', padding: '2px 4px', cursor: 'pointer', color: MUTED, display: 'inline-flex' }}>
+            <ChevronDown size={14} style={{ transform: expanded ? 'rotate(180deg)' : 'none', transition: 'transform .15s' }} />
+          </button>
+        </div>
+        {expanded && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginLeft: '7px', paddingLeft: '14px', borderLeft: '1px solid var(--adm-border)' }}>
+            {TASTING_STATUS.map(s => {
+              const key = `st:${calKey}:${s.key}`;
+              const count = inPeriod.filter(it => it.statusKey === s.key).length;
+              return (
+                <Checkbox key={s.key} size={13} checked={on && prefs.calendars[key] !== false}
+                  // marcar uma situação com a agenda desligada liga a agenda junto
+                  onChange={e => updatePrefs({ calendars: { ...prefs.calendars, [key]: e.target.checked, ...(e.target.checked ? { [calKey]: true } : {}) } })}
+                  label={<span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.76rem' }}><span style={{ display: 'inline-flex', alignItems: 'center' }}>{dot(s.color)}{s.label}</span>{view !== 'year' && <span style={{ color: MUTED, fontWeight: 700 }}>{count}</span>}</span>} />
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  };
   const meKinds = ME_KINDS.filter(k => k.kind !== 'project' || canProjects);
   const meKeys = meKinds.map(k => `me:${k.kind}`);
   const meOn = meKeys.filter(k => prefs.calendars[k] !== false).length;
@@ -202,7 +235,7 @@ export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab }) => {
       <div style={{ background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '12px', padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
         <Section id="me" title="Minha agenda" count={`${meOn}/${meKinds.length}`}>
           <Checkbox size={14} checked={meOn === meKinds.length} indeterminate={meOn > 0 && meOn < meKinds.length} onChange={e => setGroup(meKeys, e.target.checked)} label="Tudo" />
-          {meKinds.map(k => <Checkbox key={k.kind} size={14} checked={prefs.calendars[`me:${k.kind}`] !== false} onChange={e => toggleCal(`me:${k.kind}`, e.target.checked)} label={<span style={{ display: 'inline-flex', alignItems: 'center' }}>{dot(AGENDA_KIND_COLORS[k.kind])}{k.label}</span>} />)}
+          {meKinds.map(k => k.kind === 'tasting' ? tastingRow('me:tasting', prefs.calendars['me:tasting'] !== false) : <Checkbox key={k.kind} size={14} checked={prefs.calendars[`me:${k.kind}`] !== false} onChange={e => toggleCal(`me:${k.kind}`, e.target.checked)} label={<span style={{ display: 'inline-flex', alignItems: 'center' }}>{dot(AGENDA_KIND_COLORS[k.kind])}{k.label}</span>} />)}
         </Section>
         {venueList.map(v => {
           const kinds = VENUE_KINDS.filter(k => canSeeKindInVenue(me, k.kind));
@@ -210,7 +243,7 @@ export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab }) => {
           const on = keys.filter(k => prefs.calendars[k]).length;
           return (
             <Section key={v.id} id={`venue:${v.id}`} title={<>{dot(accents.get(v.id)?.color || '#3B82F6')}<span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{v.name}</span></>} count={`${on}/${kinds.length}`}>
-              {kinds.map(k => <Checkbox key={k.kind} size={14} checked={Boolean(prefs.calendars[`venue:${v.id}:${k.kind}`])} onChange={e => toggleCal(`venue:${v.id}:${k.kind}`, e.target.checked)} label={<span style={{ display: 'inline-flex', alignItems: 'center' }}>{dot(AGENDA_KIND_COLORS[k.kind])}{k.label}</span>} />)}
+              {kinds.map(k => k.kind === 'tasting' ? tastingRow(`venue:${v.id}:tasting`, Boolean(prefs.calendars[`venue:${v.id}:tasting`]), v.id) : <Checkbox key={k.kind} size={14} checked={Boolean(prefs.calendars[`venue:${v.id}:${k.kind}`])} onChange={e => toggleCal(`venue:${v.id}:${k.kind}`, e.target.checked)} label={<span style={{ display: 'inline-flex', alignItems: 'center' }}>{dot(AGENDA_KIND_COLORS[k.kind])}{k.label}</span>} />)}
             </Section>
           );
         })}

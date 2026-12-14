@@ -2272,22 +2272,6 @@ export const AdminTaskDetailModal: React.FC<AdminTaskDetailModalProps> = ({
                           )
                         )}
 
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setDueDate('');
-                            setDueTime('');
-                            setEndTime('');
-                            setEndDate('');
-                            setHasEndDate(false);
-                            setIncludeTime(false);
-                            if (task) updateTask(task.id, { dueDate: '', dueTime: undefined, endTime: undefined, endDate: undefined });
-                            setShowDatePopover(false);
-                          }}
-                          style={{ background: 'transparent', border: 'none', color: '#EF4444', textAlign: 'left', padding: '4px 0', fontSize: '0.74rem', cursor: 'pointer' }}
-                        >
-                          Limpar
-                        </button>
                       </div>
                     </div>
                   )}

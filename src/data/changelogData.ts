@@ -29,6 +29,22 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-13-v3-53-0',
+    version: 'v3.53.0',
+    date: '13 de Dezembro de 2026',
+    title: 'Tarefa ao lado da ficha, degustações por situação e contratos para o comercial',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'A tarefa abre em uma aba própria ao lado da ficha do lead, a Agenda separa as degustações por situação e os vendedores voltam a ver o menu Contratos.',
+    features: [
+      { name: 'Aba Tarefa na ficha do lead', description: 'Ao abrir uma tarefa pela tela inicial, a descrição completa, o prazo, o responsável e o botão de concluir aparecem ao lado da conversa.', status: 'new', kind: 'new', area: 'Tarefas' },
+      { name: 'Tarefas sem data', description: 'Saíram de "Tarefas de Hoje" e ganharam a aba "Sem data". Toda tarefa nova passa a ter prazo.', status: 'improved', kind: 'improved', area: 'Tarefas' },
+      { name: 'Descrição e acentos', description: 'A descrição volta a aparecer na aba Tarefas do lead e os acentos das tarefas de contratos importados foram corrigidos.', status: 'improved', kind: 'fix', area: 'Tarefas' },
+      { name: 'Degustações por situação', description: 'A seta em "Degustações", na Minha agenda e em cada unidade, mostra agendadas, confirmadas, realizadas, remarcadas, canceladas e não compareceram.', status: 'new', kind: 'new', area: 'Agenda' },
+      { name: 'Contratos no Comercial', description: 'O menu Contratos aparece no bloco Comercial para quem não é do Pós-Venda.', status: 'improved', kind: 'fix', area: 'Contratos' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-13-v3-52-0',
     version: 'v3.52.0',
     date: '13 de Dezembro de 2026',

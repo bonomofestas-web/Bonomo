@@ -1,4 +1,5 @@
 import { proposalService } from '../services/proposalService';
+import { toLocalDateStr } from '../utils/dateUtils';
 import { formatEventType } from '../utils/roleLabels';
 import { buildVenueAccentMap } from '../utils/venueColors';
 import { isUserDirector, sectorAccess, SECTOR_LABELS, type AccessSector, type SectorAccessLevel, canActOnAnyLead, canManageCommercial } from '../utils/accessPermissions';
@@ -12352,7 +12353,9 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   // ── General & Personal Tasks ───────────────────────────────────────────────
 
-  const addTask = (data: Omit<AdminTask, 'id' | 'createdAt'>): string => {
+  const addTask = (input: Omit<AdminTask, 'id' | 'createdAt'>): string => {
+    // Toda tarefa tem prazo: sem data informada, vale hoje
+    const data = { ...input, dueDate: input.dueDate || toLocalDateStr(new Date()) };
     const id = generateUuid();
     const effectiveVenueId = data.venueId || (activeVenueId && activeVenueId !== 'all' ? activeVenueId : (scopedVenues[0]?.id));
     const targetVenue = venues.find(v => v.id === effectiveVenueId);
@@ -12455,7 +12458,10 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     return id;
   };
 
-  const updateTask = (id: string, data: Partial<AdminTask>) => {
+  const updateTask = (id: string, input: Partial<AdminTask>) => {
+    // O prazo pode ser trocado, mas não apagado
+    const data = { ...input };
+    if (data.dueDate === '') delete data.dueDate;
     let fullTaskToSave: AdminTask | undefined;
     setTasks(prev => {
       const updated = prev.map(t => {

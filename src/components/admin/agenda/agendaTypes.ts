@@ -79,6 +79,12 @@ export const STATUS_FILTERS: { key: string; label: string; color: string }[] = [
   { key: 'cancelled', label: 'Canceladas', color: '#DC2626' },
   { key: 'no_show', label: 'Não compareceram', color: '#7C3AED' },
 ];
+/** Situacoes listadas na setinha de "Degustacoes" (Minha agenda e cada unidade). */
+export const TASTING_STATUS: { key: string; label: string; color: string }[] = [
+  ...STATUS_FILTERS.slice(0, 2),
+  { key: 'completed', label: 'Realizadas', color: '#0F766E' },
+  ...STATUS_FILTERS.slice(2),
+];
 export const KIND_LABEL: Record<AgendaItemKind, string> = {
   task: 'Tarefa', appointment: 'Compromisso', visit: 'Visita', tasting: 'Degustação', party: 'Festa', project: 'Tarefa de projeto', availability: 'Disponibilidade',
 };

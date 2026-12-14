@@ -158,8 +158,11 @@ export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
         if (prefs.statuses ? prefs.statuses[it.statusKey] === false : legacyOff) return false;
       }
       const meKey = it.kind === 'task' && it.personal ? 'me:personal' : `me:${it.kind}`;
-      if (it.mine && it.kind !== 'party' && cal[meKey] !== false) return true;
-      if (it.venueId && it.kind !== 'task' && it.kind !== 'project' && cal[`venue:${it.venueId}:${it.kind}`] && canSeeKindInVenue(me, it.kind)) return true;
+      // Situação desligada dentro de uma agenda ("st:<agenda>:<situação>") vale só para ela
+      const off = (calKey: string) => Boolean(it.statusKey) && cal[`st:${calKey}:${it.statusKey}`] === false;
+      if (it.mine && it.kind !== 'party' && cal[meKey] !== false && !off(meKey)) return true;
+      const venueKey = `venue:${it.venueId}:${it.kind}`;
+      if (it.venueId && it.kind !== 'task' && it.kind !== 'project' && cal[venueKey] && !off(venueKey) && canSeeKindInVenue(me, it.kind)) return true;
       if (!it.personal && kindsWithOwner.has(it.kind) && it.ownerIds.some(o => allowedCollabs.has(o))) return true;
       return false;
     });
@@ -193,5 +196,5 @@ export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
     return map;
   }, [visible, blocks]);
 
-  return { items: visible, blocks, byDate, collaborators: viewable as any[], canProjects };
+  return { items: visible, allItems: all, blocks, byDate, collaborators: viewable as any[], canProjects };
 };

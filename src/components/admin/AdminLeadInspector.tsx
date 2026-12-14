@@ -8,7 +8,8 @@ import { FollowUpOptOutRow } from './followups/FollowUpOptOutRow';
 import { getAppointmentTheme } from '../../utils/appointmentTheme';
 import { usePresenceContext } from '../../hooks/usePresence';
 import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
-import { Pencil,
+import { LeadTaskPanel, useTaskPanel } from './LeadTaskPanel';
+import { CheckSquare, Pencil,
   ChevronDown, Trash2, Check, Archive,
   ChevronLeft, ChevronRight, Plus,
   Shield, PartyPopper, Users,
@@ -761,7 +762,24 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
 
 
   const [isTransferVenueModalOpen, setIsTransferVenueModalOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<'principal' | 'origem' | 'jornada' | 'mql' | 'comercial' | 'contratante'>('principal');
+  // Ficha aberta a partir de uma tarefa: a aba "Tarefa" aparece primeiro e já selecionada
+  const taskPanel = useTaskPanel();
+  const [activeTab, setActiveTab] = useState<'tarefa' | 'principal' | 'origem' | 'jornada' | 'mql' | 'comercial' | 'contratante'>(taskPanel ? 'tarefa' : 'principal');
+  useEffect(() => { if (taskPanel?.taskId) setActiveTab('tarefa'); }, [taskPanel?.taskId]);
+  const taskTabButton = taskPanel && (
+    <button
+      type="button"
+      onClick={() => setActiveTab('tarefa')}
+      style={{
+        background: 'transparent', border: 'none', borderBottom: activeTab === 'tarefa' ? '2px solid #14A9D7' : '2px solid transparent',
+        padding: '3px 8px', color: activeTab === 'tarefa' ? '#FFFFFF' : 'rgba(255,255,255,0.6)', fontSize: '0.70rem',
+        fontWeight: activeTab === 'tarefa' ? 800 : 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px',
+      }}
+    >
+      <CheckSquare size={12} color={activeTab === 'tarefa' ? '#14A9D7' : 'rgba(255,255,255,0.6)'} />
+      <span>Tarefa</span>
+    </button>
+  );
   const [payerInfo, setPayerInfo] = useState<{ contact: any | null; contract: any | null; kinship?: string } | null>(null);
   const [isContractPreviewOpen, setIsContractPreviewOpen] = useState(false);
   const [isCommitmentAddOpen, setIsCommitmentAddOpen] = useState(false);
@@ -3723,6 +3741,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
         {/* Top Tabs */}
         {isPostSale ? (
           <div style={{ display: 'flex', gap: '4px', marginTop: '4px', borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: '2px' }}>
+            {taskTabButton}
             <button
               type="button"
               onClick={() => setActiveTab('principal')}
@@ -3769,6 +3788,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
           </div>
         ) : (
           <div style={{ display: 'flex', gap: '4px', marginTop: '4px', borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: '2px' }}>
+            {taskTabButton}
             <button
               type="button"
               onClick={() => setActiveTab('principal')}
@@ -4112,6 +4132,8 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
         {/* ════════════════════════════════════════════════════════════════════ */}
         {/* ABA 1: PRINCIPAL                                                     */}
         {/* ════════════════════════════════════════════════════════════════════ */}
+        {activeTab === 'tarefa' && taskPanel && <LeadTaskPanel />}
+
         {activeTab === 'principal' && (
           <div style={{ padding: '10px 12px 72px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
 
