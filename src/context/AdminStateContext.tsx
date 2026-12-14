@@ -114,12 +114,13 @@ const leadLookupPools = (pool: Lead[], funnelId: string, srcs: Source[], funnelL
   const recent = (list: Lead[]) => [...list].sort((a, b) =>
     new Date((b as any).lastInteractionAt || b.createdAt || 0).getTime() - new Date((a as any).lastInteractionAt || a.createdAt || 0).getTime());
   return [
-    recent(pool.filter(l => l.funnelId === funnelId)),
-    recent(pool.filter(l => l.entryFunnelId === funnelId)),
+    recent(pool.filter(l => sameFunnelFamily(l.funnelId, funnelId))),
+    recent(pool.filter(l => sameFunnelFamily(l.entryFunnelId, funnelId))),
     sourceId ? recent(pool.filter(l => !hasOwnNumber(l.funnelId) && leadCarriedSourceIds(l as any, l.activities).includes(sourceId))) : [],
   ];
 };
 import { isUuid } from '../utils/uuid';
+import { registerFunnelFamilies, sameFunnelFamily, resolveFamilyMove } from '../utils/funnelFamily';
 import { getLeadPendingWaitingTime } from '../utils/leadSorting';
 import { notificationService, type NewNotification } from '../services/notificationService';
 import { logNotif } from '../utils/notificationDiag';
@@ -512,7 +513,7 @@ export interface AdminContextType {
   unindexedLeadsCount: number;
   reassignLeadFunnel: (leadId: string, destinationFunnelId: string, stageId?: string) => Promise<boolean>;
   reassignMultipleLeadsFunnel: (leadIds: string[], destinationFunnelId: string, stageId?: string) => Promise<{ successCount: number; failedCount: number }>;
-  updateLeadStage: (leadId: string, newStage: CrmStage, lossReason?: string) => void;
+  updateLeadStage: (leadId: string, newStage: CrmStage, lossReason?: string, boardFunnelId?: string) => void;
   addLeadNote: (leadId: string, noteText: string) => void;
   validateLead: (leadId: string) => void;
   invalidateLead: (leadId: string) => void;
@@ -3513,6 +3514,9 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }, [funnels]);
 
   // Funis do Tenant Ativo (Estritamente isolados por masterId e casas do Master)
+  // Antes de tudo que filtra por funil: principal e subfunis valem como um só
+  useMemo(() => registerFunnelFamilies(funnels), [funnels]);
+
   const scopedFunnelsRaw = useMemo(() => {
     if (!effectiveUser || !scopedMasterId) return [];
 
@@ -3525,6 +3529,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     );
 
     return funnels.filter(f => {
+      if (f.isHidden) return false;
       // 1. ISOLAMENTO ESTRITO DE TENANT:
       if (f.masterId && f.masterId !== scopedMasterId) {
         return false;
@@ -5862,6 +5867,19 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       }).catch(err => console.error('Erro ao realocar lead no Supabase:', err));
 
       leadService.addActivity(leadId, activity).catch(err => console.error('Erro ao registrar atividade:', err));
+      // Jornada do lead: a troca de funil também é uma passagem de etapa
+      const masterId = targetLead.masterId || scopedMasterId;
+      if (masterId) {
+        leadService.recordStageChange({
+          masterId,
+          leadId,
+          funnelId: destinationFunnelId,
+          stageId: defaultStage,
+          stageName: destFunnel.stages?.find(s => s.id === defaultStage)?.name,
+          movedById: currentUser?.id,
+          movedByName: currentUser?.name,
+        }).catch(() => { });
+      }
     }
     return true;
   };
@@ -6179,7 +6197,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             name: updates.birthdayPersonName || updates.name || c.name,
             updatedAt: new Date().toISOString().split('T')[0],
           };
-          clientService.upsert(mod);
+          void clientService.upsert(mod).then(ok => { if (!ok) toast.error('A alteração não foi salva no banco. Recarregue a página e tente de novo.', { id: 'ficha-save' }); });
           return mod;
         }
         return c;
@@ -6655,12 +6673,53 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       || ['contract_signed', 'deal_closed', 'contrato_fechado', 'ganho'].includes(stageId);
   };
 
-  const updateLeadStage = (leadId: string, newStage: CrmStage, lossReason?: string) => {
+  // Contrato excluído em fechamento: a tela acompanha o banco na hora, sem depender do aviso em tempo real
+  useEffect(() => {
+    const onSaleUndone = (event: Event) => {
+      const { leadId, stageId, funnelId } = (event as CustomEvent<{ leadId?: string; stageId?: string; funnelId?: string }>).detail || {};
+      if (leadId && stageId && funnelId) {
+        setLeads(prev => {
+          const list = prev.map(l => {
+            if (l.id !== leadId) return l;
+            const customFieldValues = { ...(l.customFieldValues || {}) } as Record<string, any>;
+            delete customFieldValues.closingStatus;
+            return { ...l, stage: stageId as CrmStage, funnelId, customFieldValues };
+          });
+          leadsRef.current = list;
+          persistLeadsSoon(list);
+          return list;
+        });
+      }
+      const masterId = currentUser?.masterId || currentUser?.id;
+      void clientService.getAll(masterId || undefined).then(list => {
+        if (list.length === 0) return;
+        setClients(list);
+        safeLocalStorageSet(STORAGE_KEY_CLIENTS, JSON.stringify(list));
+      });
+    };
+    window.addEventListener('f5:sale-undone', onSaleUndone);
+    return () => window.removeEventListener('f5:sale-undone', onSaleUndone);
+  }, [currentUser?.id, currentUser?.masterId]);
+
+  // Especialista do contrato é o marcado no lead; quem clicou só vale quando o lead não tem especialista
+  const contractSpecialist = (lead: Lead) => {
+    if (!lead.closerId) return { closerId: currentUser?.id || undefined, closerName: currentUser?.name || 'Administrador', closerEmail: currentUser?.email || undefined };
+    const person = collaborators.find(c => c.id === lead.closerId);
+    return { closerId: lead.closerId, closerName: lead.closerName || person?.name || 'Especialista', closerEmail: person?.email || undefined };
+  };
+
+  const updateLeadStage = (leadId: string, newStage: CrmStage, lossReason?: string, boardFunnelId?: string) => {
     if (!canWriteLead(leadId)) return;
     const targetLead = leads.find(l => l.id === leadId);
 
+    // Subfunis: a etapa pedida pode levar o lead para o subfunil ou devolvê-lo ao principal
+    const familyMove = resolveFamilyMove(funnels, targetLead?.funnelId, newStage, boardFunnelId);
+    // Já está no subfunil que representa essa etapa
+    if (familyMove.stageId === '') return;
+    const changesFunnel = Boolean(targetLead) && familyMove.funnelId !== targetLead?.funnelId;
+
     // Se o lead já estiver nesta etapa, não faz nada (evita duplicações de atividade)
-    if (targetLead && targetLead.stage === newStage) {
+    if (targetLead && !changesFunnel && targetLead.stage === newStage) {
       return;
     }
 
@@ -6712,9 +6771,9 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       archived: 'Arquivado',
     };
 
-    const findStageName = (sId: string): string => {
-      if (targetLead?.funnelId) {
-        const leadFunnel = funnels.find(f => f.id === targetLead.funnelId || f.name === targetLead.funnelId);
+    const findStageName = (sId: string, funnelId: string | undefined = targetLead?.funnelId): string => {
+      if (funnelId) {
+        const leadFunnel = funnels.find(f => f.id === funnelId || f.name === funnelId);
         const stageMatch = leadFunnel?.stages?.find(s => s.id === sId);
         if (stageMatch?.name) return stageMatch.name;
       }
@@ -6726,7 +6785,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     };
 
     const oldStageLabel = targetLead ? findStageName(targetLead.stage) : 'Etapa inicial';
-    const newStageLabel = findStageName(newStage);
+    const newStageLabel = findStageName(familyMove.stageId, familyMove.funnelId);
 
     const author = currentUser?.name || 'Administrador';
     const authorId = currentUser?.id;
@@ -6755,12 +6814,12 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       && authorIsCommercialAgent && !authorIsLeadership;
 
     // Automação de Gatilhos da Etapa de Destino (ex: Transferência Automática de Funil)
-    const currentLeadFunnel = funnels.find(f => f.id === targetLead?.funnelId || f.name === targetLead?.funnelId);
-    const destStageConfig = currentLeadFunnel?.stages?.find(s => s.id === newStage);
+    const currentLeadFunnel = funnels.find(f => f.id === familyMove.funnelId || f.name === familyMove.funnelId);
+    const destStageConfig = currentLeadFunnel?.stages?.find(s => s.id === familyMove.stageId);
     const moveFunnelTrigger = destStageConfig?.triggers?.find(t => (t.type === 'move_to_funnel' || (t as any).type === 'transfer_funnel') && t.targetFunnelId);
 
-    let finalFunnelId = targetLead?.funnelId;
-    let finalStage = newStage;
+    let finalFunnelId = familyMove.funnelId;
+    let finalStage = familyMove.stageId as CrmStage;
     let autoTriggerActivity: LeadActivity | null = null;
 
     if (moveFunnelTrigger && moveFunnelTrigger.targetFunnelId) {
@@ -6830,7 +6889,10 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
       if (targetLead) {
         setClients(prevClients => {
-          const existingIdx = prevClients.findIndex(c => c.commercialLeadId === leadId || (c.payerPhone && c.payerPhone === targetLead.phone));
+          // ficha arquivada ou de outra unidade não serve: o contrato ficaria escondido ou na casa errada
+          const existingIdx = prevClients.findIndex(c => (c.stage as string) !== 'archived' && (!c.venueId || !targetLead.venueId || c.venueId === targetLead.venueId)
+            && (!c.masterId || !targetLead.masterId || c.masterId === targetLead.masterId)
+            && (c.commercialLeadId === leadId || (c.payerPhone && c.payerPhone === targetLead.phone)));
 
           // Verificar gatilho de pós-venda configurado na etapa de ganho
           const postSaleTrigger = (destStageConfig?.triggers || []).find(t => t.type === 'create_post_sale_client');
@@ -7016,11 +7078,15 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       let effectivePostSaleFunnelId: string | undefined = undefined;
       let effectiveContractTitle: string = '';
 
-      setClients(prevClients => {
-        const existingIdx = prevClients.findIndex(c => c.commercialLeadId === leadId || (c.payerPhone && c.payerPhone === targetLead.phone));
+      const written: Client[] = [];
+      ((prevClients: Client[]) => {
+        // ficha arquivada ou de outra unidade não serve: o contrato ficaria escondido ou na casa errada
+        const existingIdx = prevClients.findIndex(c => (c.stage as string) !== 'archived' && (!c.venueId || !targetLead.venueId || c.venueId === targetLead.venueId)
+          && (!c.masterId || !targetLead.masterId || c.masterId === targetLead.masterId)
+          && (c.commercialLeadId === leadId || (c.payerPhone && c.payerPhone === targetLead.phone)));
         if (existingIdx >= 0) {
           createdClientId = prevClients[existingIdx].id;
-          return prevClients;
+          return;
         }
 
         const newCliId = generateUuid();
@@ -7049,8 +7115,13 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           f.name?.toLowerCase().includes('pós-venda') ||
           f.name?.toLowerCase().includes('sucesso')
         );
-        const preferredPsId = getDefaultPostSaleFunnelId(psCandidates);
-        const postSaleFunnelMatch = psCandidates.find(f => f.id === preferredPsId) || psCandidates[0];
+        // 1º a automação da etapa de ganho; 2º o pós-venda principal da unidade do lead (nunca um subfunil)
+        const triggerTarget = destStageConfig?.triggers?.find(t => t.type === 'create_post_sale_client' && t.targetFunnelId)?.targetFunnelId;
+        const principals = psCandidates.filter(f => !f.parentFunnelId && (!f.masterId || !targetLead.masterId || f.masterId === targetLead.masterId));
+        const ofVenue = principals.filter(f => f.venueId === targetVenueId || (f.sharedVenueIds || []).includes(targetVenueId));
+        const pool = ofVenue.length > 0 ? ofVenue : principals;
+        const preferredPsId = getDefaultPostSaleFunnelId(pool);
+        const postSaleFunnelMatch = principals.find(f => f.id === triggerTarget) || pool.find(f => f.id === preferredPsId) || pool[0];
         effectivePostSaleFunnelId = postSaleFunnelMatch?.id;
         const isEntryStageActive = Boolean(postSaleFunnelMatch?.isEntryStageActive);
         const clientInitialStage: ClientStage = isEntryStageActive ? ('new_lead' as any) : 'onboarding';
@@ -7121,11 +7192,18 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           updatedAt: new Date().toISOString().split('T')[0],
         };
 
-        const updated = [newClient, ...prevClients];
-        safeLocalStorageSet(STORAGE_KEY_CLIENTS, JSON.stringify(updated));
-        clientService.upsert(newClient);
-        return updated;
-      });
+        written.push(newClient);
+      })(clients);
+
+      const clientCard = written[0];
+      if (clientCard) {
+        setClients(prev => {
+          const list = [clientCard, ...prev.filter(c => c.id !== clientCard.id)];
+          safeLocalStorageSet(STORAGE_KEY_CLIENTS, JSON.stringify(list));
+          return list;
+        });
+      }
+      const clientSaved = clientCard ? clientService.upsert(clientCard) : Promise.resolve(true);
 
       if (isSupabaseConfigured) {
         const effectiveContractMasterId = targetLead.masterId || currentUser?.masterId || currentUser?.id;
@@ -7135,9 +7213,9 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           const totalVal = Number(targetLead.dealValue || targetLead.estimatedBudget || 0);
           const downVal = Number((targetLead as any).downPayment ?? (targetLead as any).down_payment ?? 0);
 
-          contractService.createContract({
+          void clientSaved.then(clientOk => contractService.createContract({
             masterId: effectiveContractMasterId,
-            clientId: createdClientId || undefined,
+            clientId: clientOk ? createdClientId || undefined : undefined,
             contactId: (primaryDecisor as any)?.id && isUuid((primaryDecisor as any).id) ? (primaryDecisor as any).id : undefined,
             leadId,
             originLeadId: leadId,
@@ -7166,13 +7244,12 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             paymentTerms: (targetLead as any).paymentTerms || targetLead.paymentMethod || 'Negociação comercial fechada',
             sdrId: targetLead.sdrId || undefined,
             sdrName: targetLead.sdrName || 'Equipe Comercial',
-            closerId: authorId || undefined,
-            closerName: author,
-            closerEmail: currentUser?.email || undefined,
+            ...contractSpecialist(targetLead),
+            commercialFieldsSnapshot: { previousStage: { funnelId: targetLead.funnelId, stageId: targetLead.stage }, capturedAt: new Date().toISOString() },
             approvalStatus: 'pending_approval',
             targetPosSaleFunnelIds: Array.from(new Set([...(effectivePostSaleFunnelId ? [effectivePostSaleFunnelId] : []), ...((destStageConfig?.triggers || []).filter(t => t.type === 'create_post_sale_client' && t.targetFunnelId).map(t => t.targetFunnelId as string))])),
             notes: targetLead.notes || '',
-          }).catch(cErr => {
+          })).catch(cErr => {
             console.error('❌ Erro ao criar contrato em moveLeadToStage:', cErr);
             toast.error('Nao foi possivel registrar o contrato para aprovacao. Tente novamente ou avise o suporte.');
           });
@@ -9961,11 +10038,14 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       eventDate: extraOptions?.eventDate || storedLead.eventDate,
       eventType: (extraOptions?.eventType || storedLead.eventType) as Lead['eventType'],
     };
-    const currentLeadFunnel = funnels.find(f => f.id === currentLead?.funnelId || f.name === currentLead?.funnelId);
+    const leadOwnFunnel = funnels.find(f => f.id === currentLead?.funnelId || f.name === currentLead?.funnelId);
+    // Venda fechada num subfunil: o card volta para o Ganho do funil principal
+    const wonParentFunnel = leadOwnFunnel?.parentFunnelId ? funnels.find(f => f.id === leadOwnFunnel.parentFunnelId) : undefined;
+    const currentLeadFunnel = wonParentFunnel || leadOwnFunnel;
     const wonStageInFunnel = currentLeadFunnel?.stages?.find(s => s.isWon || s.id === 'deal_closed' || s.id === 'contrato_fechado' || s.name?.toLowerCase().includes('ganho') || s.name?.toLowerCase().includes('contrato fechado'));
     const finalWonStage = extraOptions?.targetStageId || wonStageInFunnel?.id || 'deal_closed';
     const downPayVal = extraOptions?.downPayment ?? 0;
-    const installCountVal = extraOptions?.installmentsCount ?? 10;
+    const installCountVal = extraOptions?.installmentsCount ?? 0; // sem plano, não inventa parcelas
     const agreedPaymentTerms = extraOptions?.paymentTerms?.trim() || (currentLead as any)?.paymentTerms || `${downPayVal > 0 ? `Entrada R$ ${downPayVal.toLocaleString('pt-BR')} + ` : ''}${installCountVal}x`;
 
     let targetLead: Lead | null = null;
@@ -9986,6 +10066,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       targetLead = {
         ...lead,
         stage: finalWonStage as CrmStage,
+        ...(wonParentFunnel ? { funnelId: wonParentFunnel.id } : {}),
         dealValue,
         packageSold,
         contractDate: cDate,
@@ -10009,8 +10090,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       const downPay = extraOptions?.downPayment ?? 0;
       const installCount = extraOptions?.installmentsCount ?? 10;
       const installRemaining = Math.max(0, dealValue - downPay);
-      const hasCard = extraOptions?.hasCreditCard ?? false;
-      const gCount = extraOptions?.guestCount || (currentLead as any)?.guestCount || (currentLead as any)?.estimatedGuests || 150;
+      const hasCard = extraOptions?.hasCreditCard ?? currentLead.hasCreditCard;
+      const gCount = extraOptions?.guestCount || (currentLead as any)?.guestCount || (currentLead as any)?.estimatedGuests || 0;
       const eYear = extraOptions?.eventYear || (currentLead as any)?.eventYear || new Date(currentLead.partyDate || Date.now()).getFullYear();
 
       // Identificar o(a) Aniversariante real a partir da ficha/contatos
@@ -10084,7 +10165,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         `Condição de Pagamento: ${installCount}x de ${formattedParcel}`,
         `Tipo do Evento: ${eventTypeLabel}`,
         `Data Prevista do Evento: ${formattedPartyDate}`,
-        `Número de Convidados (Pax): ${gCount} pessoas`,
+        `Número de Convidados (Pax): ${gCount ? `${gCount} pessoas` : 'não informado'}`,
         `Unidade / Casa: ${venueName}`,
         `Pacote Contratado: ${packageSold}`,
         ``,
@@ -10145,11 +10226,17 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       let resolvedClientId = extraOptions?.existingClientId;
       let targetPostSaleFunnelId: string | undefined = undefined;
 
-      setClients(prevClients => {
+      // A ficha é montada aqui, fora do setClients: o número dela tem que existir quando o contrato for criado
+      const written: Client[] = [];
+      ((prevClients: Client[]) => {
         // Dispositivo de segurança anti-duplicidade em todos os funis de pós-venda
         const cleanLeadPhone = (currentLead.phone || '').replace(/\D/g, '');
         const existingIdx = prevClients.findIndex(c => {
           if (extraOptions?.existingClientId && c.id === extraOptions.existingClientId) return true;
+          // ficha arquivada ou de outra unidade não serve: o contrato ficaria escondido ou na casa errada
+          if ((c.stage as string) === 'archived') return false;
+          if (c.venueId && targetVenueId && c.venueId !== targetVenueId) return false;
+          if (c.masterId && currentLead.masterId && c.masterId !== currentLead.masterId) return false;
           if (c.commercialLeadId && c.commercialLeadId === leadId) return true;
           if (c.commercialLeadCode && currentLead.code && c.commercialLeadCode === currentLead.code) return true;
           const cPayer = (c.payerPhone || '').replace(/\D/g, '');
@@ -10161,7 +10248,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         // Se o usuário selecionou expressamente manter o pós-venda como está
         if (extraOptions?.updateExistingClient === false) {
           if (existingIdx >= 0) resolvedClientId = prevClients[existingIdx].id;
-          return prevClients;
+          return;
         }
 
         if (existingIdx >= 0) {
@@ -10224,9 +10311,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             activities: [...handoverActs, ...(updated[existingIdx].activities || [])],
             updatedAt: new Date().toISOString().split('T')[0],
           };
-          safeLocalStorageSet(STORAGE_KEY_CLIENTS, JSON.stringify(updated));
-          clientService.upsert(updated[existingIdx]);
-          return updated;
+          written.push(updated[existingIdx]);
         } else {
           // Cria novo Cliente no Pós-Venda com HISTÓRICO LIMPO (apenas a passagem de bastão)
           const newCliId = generateUuid();
@@ -10343,16 +10428,26 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             updatedAt: new Date().toISOString().split('T')[0],
           };
 
-          const updated = [newClient, ...prevClients];
-          safeLocalStorageSet(STORAGE_KEY_CLIENTS, JSON.stringify(updated));
-          clientService.upsert(newClient);
-          return updated;
+          written.push(newClient);
         }
-      });
+      })(clients);
+
+      const clientCard = written[0];
+      if (clientCard) {
+        setClients(prev => {
+          const list = prev.some(c => c.id === clientCard.id)
+            ? prev.map(c => (c.id === clientCard.id ? clientCard : c))
+            : [clientCard, ...prev];
+          safeLocalStorageSet(STORAGE_KEY_CLIENTS, JSON.stringify(list));
+          return list;
+        });
+      }
+      const clientSaved = clientCard ? clientService.upsert(clientCard) : Promise.resolve(true);
 
       if (isSupabaseConfigured) {
         leadService.update(leadId, {
           stage: finalWonStage as CrmStage,
+          ...(wonParentFunnel ? { funnelId: wonParentFunnel.id } : {}),
           dealValue,
           packageSold,
           contractDate: cDate,
@@ -10424,11 +10519,11 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             });
           }
 
-          contractService.createContract({
+          void clientSaved.then(clientOk => contractService.createContract({
             masterId: effectiveMaster,
             venueId: effectiveVenueId,
             venueName,
-            clientId: resolvedClientId || undefined,
+            clientId: clientOk ? resolvedClientId || undefined : undefined,
             leadId,
             originLeadId: leadId,
             originFunnelId: currentLead.funnelId,
@@ -10454,9 +10549,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             targetPosSaleFunnelIds: Array.from(new Set([...(targetPostSaleFunnelId ? [targetPostSaleFunnelId] : []), ...((wonStageInFunnel?.triggers || []).filter(t => t.type === 'create_post_sale_client' && t.targetFunnelId).map(t => t.targetFunnelId as string))])),
             sdrId: currentLead.sdrId || undefined,
             sdrName: currentLead.sdrName || 'Equipe Comercial',
-            closerId: authorId || undefined,
-            closerName: author,
-            closerEmail: currentUser?.email,
+            ...contractSpecialist(currentLead),
             handoverNotes: handoverFormattedReport,
             notes: closerNotes || currentLead.notes || '',
             clientSnapshot: {
@@ -10478,10 +10571,12 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
               closerNotes: closerNotes || '',
               familyPromises: extraOptions?.promises || '',
               specialConditions: extraOptions?.specialConditions || {},
+              // para onde o lead volta se a venda for excluída ainda em fechamento
+              ...(storedLead && storedLead.stage !== finalWonStage ? { previousStage: { funnelId: storedLead.funnelId, stageId: storedLead.stage } } : {}),
               ...(extraOptions?.proposalId ? { propostaOrigem: { id: extraOptions.proposalId, codigo: extraOptions.proposalCode } } : {}),
               capturedAt: new Date().toISOString(),
             },
-          }).then(async createdContract => {
+          })).then(async createdContract => {
             if (createdContract && extraOptions?.proposalId) {
               await proposalService.markConverted(extraOptions.proposalId, effectiveMaster, createdContract.id)
                 .catch(err => console.error('Erro ao encerrar a proposta aceita:', err));
@@ -11098,8 +11193,9 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         }
       };
 
-      leadService.update(leadId, mergedPayload).catch(err => {
-        console.error('❌ Erro ao atualizar leadData no Supabase:', err);
+      // card que é só de cliente (sem lead) é gravado pelo updateClient
+      void leadService.update(leadId, mergedPayload).then(ok => {
+        if (!ok && targetLead) toast.error('A alteração não foi salva no banco. Recarregue a página e tente de novo.', { id: 'ficha-save' });
       });
       if (newAuditActivities.length > 0) {
         newAuditActivities.forEach(act => {

@@ -18,6 +18,8 @@ export interface GetContractsParams {
   statuses?: ContractApprovalStatus[];
   /** Especialista (closer) OU SDR responsavel pelo contrato */
   responsibleId?: string;
+  /** Vendedor: fora do fechamento, só os contratos em que ele está marcado */
+  ownApprovedFor?: string;
   eventType?: string;
   /** Periodo da data da festa (YYYY-MM-DD) */
   eventFrom?: string;
@@ -26,6 +28,8 @@ export interface GetContractsParams {
   limit?: number;
   offset?: number;
 }
+
+const ownApproved = (id: string) => `approval_status.eq.pending_approval,closer_id.eq.${id},sdr_id.eq.${id}`;
 
 /** Filtros comuns da lista e da contagem de contratos (sempre dentro do master_id ja aplicado pelo chamador). */
 function applyContractFilters<T extends { in: any; or: any; eq: any; gte: any; lte: any }>(query: T, f: Pick<GetContractsParams, 'statuses' | 'responsibleId' | 'eventType' | 'eventFrom' | 'eventTo'>): T {
@@ -161,6 +165,9 @@ export async function setLeadClosingStatus(masterId: string, leadId: string | nu
   }
 }
 
+/** funil -> card de cliente -> colocação do contrato */
+export type SubPlacements = Map<string, Map<string, { id: string; stageId: string }>>;
+
 export const contractService = {
   /**
    * Busca contratos com suporte a abas ("Aguardando Aprovação" e "Aprovados/Vigentes")
@@ -195,6 +202,7 @@ export const contractService = {
         query = query.eq('approval_status', approvalStatus);
       }
       query = applyContractFilters(query, { responsibleId: filters.responsibleId, eventType: filters.eventType, eventFrom: filters.eventFrom, eventTo: filters.eventTo });
+      if (filters.ownApprovedFor) query = query.or(ownApproved(filters.ownApprovedFor));
 
       // Filtro de Unidades (Multi-Venues: cada contrato pertence a uma única unidade)
       if (venueIds && venueIds.length > 0) {
@@ -240,6 +248,7 @@ export const contractService = {
       if (filters.statuses && filters.statuses.length) query = applyContractFilters(query, { statuses: filters.statuses });
       else if (approvalStatus !== 'all') query = query.eq('approval_status', approvalStatus);
       query = applyContractFilters(query, { responsibleId: filters.responsibleId, eventType: filters.eventType, eventFrom: filters.eventFrom, eventTo: filters.eventTo });
+      if (filters.ownApprovedFor) query = query.or(ownApproved(filters.ownApprovedFor));
       if (venueIds && venueIds.length > 0) query = query.in('venue_id', venueIds);
 
       const searchFilter = await buildContractSearchFilter(masterId, search);
@@ -528,6 +537,10 @@ export const contractService = {
           if (!params.attachments || params.attachments.length === 0) delete update.attachments;
           if (!params.clientId) delete update.client_id;
           if (!params.commercialFieldsSnapshot) delete update.commercial_fields_snapshot;
+          // Regravar o contrato não pode apagar a etapa de onde o lead saiu
+          else if (!params.commercialFieldsSnapshot.previousStage && existing.commercial_fields_snapshot?.previousStage) {
+            update.commercial_fields_snapshot = { ...update.commercial_fields_snapshot, previousStage: existing.commercial_fields_snapshot.previousStage };
+          }
           update.approval_status = 'pending_approval';
           update.rejection_reason = null;
           update.updated_at = new Date().toISOString();
@@ -1358,7 +1371,7 @@ export const contractService = {
   async getLinkedClientIds(masterId: string): Promise<Set<string>> {
     const out = new Set<string>();
     if (!isSupabaseConfigured || !masterId) return out;
-    const { data } = await supabase.from('contracts').select('client_id').eq('master_id', masterId).not('client_id', 'is', null).limit(5000);
+    const { data } = await supabase.from('contracts').select('client_id').eq('master_id', masterId).neq('approval_status', 'canceled').not('client_id', 'is', null).limit(5000);
     (data || []).forEach((r: any) => { if (r.client_id) out.add(r.client_id); });
     return out;
   },
@@ -1368,7 +1381,7 @@ export const contractService = {
     if (!isSupabaseConfigured || !isUuid(clientId) || !masterId) return null;
     const { data } = await supabase.from('contracts')
       .select('*, contact:contacts(*), venue:venues(id, name)')
-      .eq('client_id', clientId).eq('master_id', masterId).maybeSingle();
+      .eq('client_id', clientId).eq('master_id', masterId).neq('approval_status', 'canceled').maybeSingle();
     return data ? mapRowToContract(data) : null;
   },
 
@@ -1394,7 +1407,7 @@ export const contractService = {
     // 1. Busca por clientId
     if (clientId && isUuid(clientId)) {
       const { data } = await supabase.from('contracts')
-        .select('*, contact:contacts(*), venue:venues(id, name)')
+        .select('*, contact:contacts(*), venue:venues(id, name)').neq('approval_status', 'canceled')
         .eq('client_id', clientId).eq('master_id', masterId).maybeSingle();
       if (data) return mapRowToContract(data);
     }
@@ -1402,7 +1415,7 @@ export const contractService = {
     // 2. Busca por contactId
     if (contactId && isUuid(contactId)) {
       const { data } = await supabase.from('contracts')
-        .select('*, contact:contacts(*), venue:venues(id, name)')
+        .select('*, contact:contacts(*), venue:venues(id, name)').neq('approval_status', 'canceled')
         .eq('contact_id', contactId).eq('master_id', masterId)
         .order('event_date', { ascending: false, nullsFirst: false })
         .order('created_at', { ascending: false }).limit(1).maybeSingle();
@@ -1418,7 +1431,7 @@ export const contractService = {
     // 3. Busca por leadId
     if (leadId && isUuid(leadId)) {
       const { data } = await supabase.from('contracts')
-        .select('*, contact:contacts(*), venue:venues(id, name)')
+        .select('*, contact:contacts(*), venue:venues(id, name)').neq('approval_status', 'canceled')
         .eq('master_id', masterId)
         .or(`origin_lead_id.eq.${leadId},lead_id.eq.${leadId}`)
         .order('event_date', { ascending: false, nullsFirst: false })
@@ -1442,7 +1455,7 @@ export const contractService = {
       
       const cIds = (contacts || []).map((c: any) => c.id);
       let q = supabase.from('contracts')
-        .select('*, contact:contacts(*), venue:venues(id, name)')
+        .select('*, contact:contacts(*), venue:venues(id, name)').neq('approval_status', 'canceled')
         .eq('master_id', masterId);
 
       if (cIds.length > 0) {
@@ -1497,7 +1510,7 @@ export const contractService = {
           const pDigits = (cl.payer_phone || '').replace(/\D/g, '').slice(-8);
           if (last8 && pDigits === last8) {
             const ct = await this.getContractById(cl.contract_id, masterId || '');
-            if (ct) return { contract: ct, kinship: 'titular', clientId: cl.id };
+            if (ct && ct.approvalStatus !== 'canceled') return { contract: ct, kinship: 'titular', clientId: cl.id };
           }
 
           // Verifica se está nos contatos familiares
@@ -1508,7 +1521,7 @@ export const contractService = {
             });
             if (matchCt) {
               const ct = await this.getContractById(cl.contract_id, masterId || '');
-              if (ct) return { contract: ct, kinship: matchCt.role || 'familiar', clientId: cl.id };
+              if (ct && ct.approvalStatus !== 'canceled') return { contract: ct, kinship: matchCt.role || 'familiar', clientId: cl.id };
             }
           }
         }
@@ -1517,6 +1530,7 @@ export const contractService = {
       // 2. Procura diretamente na tabela contracts pelo titular ou snapshot
       let contractQuery = supabase.from('contracts')
         .select('*, contact:contacts(*), venue:venues(id, name)')
+        .neq('approval_status', 'canceled')
         .order('event_date', { ascending: false, nullsFirst: false })
         .order('created_at', { ascending: false });
 
@@ -2240,6 +2254,122 @@ export const contractService = {
   },
 
   /**
+   * Exclui um contrato que ainda não foi aprovado e desfaz o Ganho: o card de cliente criado pela venda sai,
+   * a proposta volta a valer e o lead volta para a etapa em que estava. O registro fica como cancelado.
+   */
+  async deleteClosingContract(params: {
+    contractId: string;
+    masterId: string;
+    reason: string;
+    actor: { id: string; name: string; role: string; commercialRole?: string };
+  }): Promise<{ success: boolean; message?: string; lead?: { id: string; funnelId: string; stageId: string; stageName?: string } }> {
+    if (!isSupabaseConfigured || !params.contractId || !params.masterId) return { success: false, message: 'Parâmetros inválidos.' };
+    const roles = [params.actor.role, params.actor.commercialRole].map(r => (r || '').toLowerCase());
+    if (!roles.some(r => ['master', 'gerente_geral', 'gerente_comercial'].includes(r))) {
+      return { success: false, message: 'Somente gerente ou master pode excluir contratos.' };
+    }
+    if (!params.reason.trim()) return { success: false, message: 'Informe o motivo da exclusão.' };
+
+    const { data: contract } = await supabase
+      .from('contracts')
+      .select('id, client_id, origin_lead_id, lead_id, notes, created_at, approval_status, commercial_fields_snapshot')
+      .eq('id', params.contractId)
+      .eq('master_id', params.masterId)
+      .maybeSingle();
+    if (!contract) return { success: false, message: 'Contrato não encontrado.' };
+    if (!['pending_approval', 'rejected'].includes(contract.approval_status)) {
+      return { success: false, message: 'Este contrato já foi aprovado: use "Cancelar contrato".' };
+    }
+
+    const note = `[Excluído em fechamento em ${new Date().toLocaleString('pt-BR')} por ${params.actor.name}] ${params.reason.trim()}`;
+    const { error } = await supabase
+      .from('contracts')
+      .update({
+        approval_status: 'canceled',
+        client_id: null,
+        rejection_reason: params.reason.trim(),
+        notes: contract.notes ? `${contract.notes}\n${note}` : note,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', contract.id)
+      .eq('master_id', params.masterId);
+    if (error) return { success: false, message: error.message };
+
+    await supabase.from('contract_funnel_placements').delete().eq('contract_id', contract.id).eq('master_id', params.masterId);
+    await supabase.from('proposals')
+      .update({ status: 'active', converted_contract_id: null, converted_at: null, updated_at: new Date().toISOString() })
+      .eq('converted_contract_id', contract.id)
+      .eq('master_id', params.masterId);
+
+    const leadId: string | null = contract.origin_lead_id || contract.lead_id;
+
+    // Se o lead tem outro contrato valendo, a ficha de cliente e a etapa ficam como estão
+    if (leadId) {
+      const { count } = await supabase
+        .from('contracts')
+        .select('id', { count: 'exact', head: true })
+        .eq('master_id', params.masterId)
+        .eq('origin_lead_id', leadId)
+        .neq('approval_status', 'canceled');
+      if (count) return { success: true };
+    }
+
+    // Arquiva só as fichas de cliente que nasceram desta venda (ficha mais antiga continua)
+    const saleDay = `${String(contract.created_at).slice(0, 10)}T00:00:00Z`;
+    const links = [contract.client_id ? `id.eq.${contract.client_id}` : null, leadId ? `commercial_lead_id.eq.${leadId}` : null].filter(Boolean);
+    if (links.length > 0) {
+      await supabase.from('clients').update({ stage: 'archived' }).eq('master_id', params.masterId).gte('created_at', saleDay).or(links.join(','));
+    }
+    if (!leadId) return { success: true };
+
+    const { data: lead } = await supabase
+      .from('leads')
+      .select('id, stage, funnel_id, custom_field_values')
+      .eq('id', leadId)
+      .eq('master_id', params.masterId)
+      .maybeSingle();
+    if (!lead) return { success: true };
+
+    const { data: funnelRows } = await supabase.from('commercial_funnels').select('id, stages').eq('master_id', params.masterId);
+    const stageOf = (funnelId: string, stageId: string) =>
+      ((funnelRows || []).find(f => f.id === funnelId)?.stages as any[] | undefined)?.find(st => st.id === stageId);
+    const isWon = (funnelId: string, stageId: string) =>
+      Boolean(stageOf(funnelId, stageId)?.isWon) || ['deal_closed', 'contrato_fechado', 'contract_signed'].includes(stageId);
+    // Lead que já foi movido à mão fica onde está
+    if (!isWon(lead.funnel_id, lead.stage)) return { success: true };
+
+    let previous = contract.commercial_fields_snapshot?.previousStage as { funnelId?: string; stageId?: string } | undefined;
+    if (!previous?.stageId || !previous.funnelId) {
+      // Venda antiga, sem a etapa guardada: usa a última etapa registrada na jornada do lead
+      const { data: history } = await supabase
+        .from('lead_stage_history')
+        .select('stage_id, funnel_id')
+        .eq('lead_id', leadId)
+        .eq('master_id', params.masterId)
+        .order('entered_at', { ascending: false })
+        .limit(20);
+      const last = (history || []).find(h => h.funnel_id && !isWon(h.funnel_id, h.stage_id));
+      previous = last ? { funnelId: last.funnel_id, stageId: last.stage_id } : undefined;
+    }
+    const target = previous?.funnelId && previous.stageId ? stageOf(previous.funnelId, previous.stageId) : undefined;
+    if (!target) return { success: true, message: 'Contrato excluído, mas não achei a etapa anterior do lead: mova o card à mão.' };
+
+    const customFields = { ...(lead.custom_field_values || {}) } as Record<string, any>;
+    delete customFields.closingStatus;
+    const { data: moved, error: moveError } = await supabase
+      .from('leads')
+      .update({ stage: previous!.stageId, funnel_id: previous!.funnelId, custom_field_values: customFields, updated_at: new Date().toISOString() })
+      .eq('id', leadId)
+      .eq('master_id', params.masterId)
+      .select('stage')
+      .maybeSingle();
+    if (moveError || moved?.stage !== previous!.stageId) {
+      return { success: true, message: `Contrato excluído, mas o lead não voltou para "${target.name}": mova o card à mão.` };
+    }
+    return { success: true, lead: { id: leadId, funnelId: previous!.funnelId!, stageId: previous!.stageId!, stageName: target.name } };
+  },
+
+  /**
    * Mantem a esteira (contract_funnel_placements) alinhada ao card movido no Kanban do funil:
    * cada funil atualiza apenas a propria colocacao.
    */
@@ -2277,6 +2407,26 @@ export const contractService = {
    * Atualiza a etapa de um contrato dentro de um funil pós-venda específico
    * e avalia a conclusão global do contrato (Regra 3 Multi-Funil).
    */
+  /** Colocações dos subfunis do pós-venda, por funil e por card de cliente. */
+  async getSubfunnelPlacements(masterId: string, funnelIds: string[]): Promise<SubPlacements> {
+    const out: SubPlacements = new Map();
+    if (!isSupabaseConfigured || !masterId || funnelIds.length === 0) return out;
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await supabase.from('contract_funnel_placements')
+        .select('id, funnel_id, stage_id, contract:contracts!inner(client_id)')
+        .eq('master_id', masterId).in('funnel_id', funnelIds).order('id').range(from, from + 999);
+      if (error) { console.error('[contractService.getSubfunnelPlacements]', error); break; }
+      for (const row of (data || []) as any[]) {
+        const clientId = row.contract?.client_id;
+        if (!clientId) continue;
+        if (!out.has(row.funnel_id)) out.set(row.funnel_id, new Map());
+        out.get(row.funnel_id)!.set(clientId, { id: row.id, stageId: row.stage_id });
+      }
+      if ((data || []).length < 1000) break;
+    }
+    return out;
+  },
+
   async updatePlacementStage(
     placementId: string,
     newStageId: string,

@@ -29,6 +29,24 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-14-v3-57-0',
+    version: 'v3.57.0',
+    date: '14 de Dezembro de 2026',
+    title: 'Funis com subfunis e pós-venda organizado',
+    type: 'major',
+    badge: 'Novidades',
+    summary: 'No Espaço Realizar, os funis comerciais passam a ser um só, com subfunis para follow-up e para os setores do pós-venda. Contratos, fichas e vendas ganharam correções.',
+    features: [
+      { name: 'Subfunis', description: 'Um funil pode ter subfunis, com etapas próprias, ligados a uma etapa do funil principal. No Realizar, o follow-up e os setores do pós-venda funcionam assim.', status: 'new', kind: 'new', area: 'Funis' },
+      { name: 'Contrato em todos os setores', description: 'O contrato aparece em todos os subfunis do pós-venda. O botão "Adicionar" permite escolher entre cliente, fornecedor, colaborador ou contrato.', status: 'improved', kind: 'improved', area: 'Pós-venda' },
+      { name: 'Equipe e escala das festas', description: 'É possível registrar quem trabalha em cada festa e ver a escala de cada colaborador.', status: 'new', kind: 'new', area: 'Pós-venda' },
+      { name: 'Ganho e ficha', description: 'O fechamento aproveita os dados já preenchidos, indica o que é obrigatório e não trava por falta de plano de pagamento. A data do evento passa a ser salva pela ficha.', status: 'improved', kind: 'fix', area: 'Comercial' },
+      { name: 'Especialista no contrato', description: 'O contrato passa a levar o especialista marcado no lead, e não quem clicou em Ganho.', status: 'improved', kind: 'fix', area: 'Contratos' },
+      { name: 'Excluir contrato em fechamento', description: 'Gerente e Master podem excluir um contrato ainda não aprovado; o lead volta para a etapa em que estava antes da venda.', status: 'new', kind: 'new', area: 'Contratos' },
+      { name: 'Acesso aos contratos', description: 'Quem vende vê os próprios contratos aprovados e apenas os das unidades a que tem acesso.', status: 'improved', kind: 'security', area: 'Contratos' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-14-v3-56-0',
     version: 'v3.56.0',
     date: '14 de Dezembro de 2026',

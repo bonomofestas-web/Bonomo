@@ -2135,11 +2135,11 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                               width: '38px',
                               height: '38px',
                               borderRadius: '8px',
-                              backgroundColor: ctr.approvalStatus === 'approved' ? (isLight ? '#ECFDF5' : 'rgba(16, 185, 129, 0.15)') : (isLight ? '#FEF3C7' : 'rgba(245, 158, 11, 0.15)'),
+                              backgroundColor: ['approved', 'completed'].includes(ctr.approvalStatus) ? (isLight ? '#ECFDF5' : 'rgba(16, 185, 129, 0.15)') : (isLight ? '#FEF3C7' : 'rgba(245, 158, 11, 0.15)'),
                               display: 'flex',
                               alignItems: 'center',
                               justifyContent: 'center',
-                              color: ctr.approvalStatus === 'approved' ? '#10B981' : '#F59E0B',
+                              color: ['approved', 'completed'].includes(ctr.approvalStatus) ? '#10B981' : '#F59E0B',
                             }}>
                               <FileText size={18} />
                             </div>
@@ -2153,11 +2153,11 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                                   fontSize: '0.70rem',
                                   padding: '2px 8px',
                                   borderRadius: '6px',
-                                  backgroundColor: ctr.approvalStatus === 'approved' ? (isLight ? '#ECFDF5' : 'rgba(16, 185, 129, 0.15)') : (isLight ? '#FEF3C7' : 'rgba(245, 158, 11, 0.15)'),
-                                  color: ctr.approvalStatus === 'approved' ? '#059669' : '#D97706',
+                                  backgroundColor: ['approved', 'completed'].includes(ctr.approvalStatus) ? (isLight ? '#ECFDF5' : 'rgba(16, 185, 129, 0.15)') : (isLight ? '#FEF3C7' : 'rgba(245, 158, 11, 0.15)'),
+                                  color: ['approved', 'completed'].includes(ctr.approvalStatus) ? '#059669' : '#D97706',
                                   fontWeight: 600,
                                 }}>
-                                  {ctr.approvalStatus === 'approved' ? 'Aprovado / Vigente' : 'Aguardando Homologação'}
+                                  {ctr.approvalStatus === 'completed' ? 'Finalizado' : ctr.approvalStatus === 'approved' ? 'Aprovado / Vigente' : 'Aguardando Homologação'}
                                 </span>
                               </div>
 

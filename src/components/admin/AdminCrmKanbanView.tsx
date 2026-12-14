@@ -2,7 +2,8 @@ import { canActOnAnyLead } from '../../utils/accessPermissions';
 import { isRealReferralLead } from '../../utils/leadUtils';
 import { useCloseOnOutside } from '../../hooks/useCloseOnOutside';
 import { ClampRows } from '../ui/ClampRows';
-import { useFunnelViews, applyFunnelView } from './funnelViews/useFunnelViews';
+import { useFunnelViews, applyFunnelView, viewForBoard } from './funnelViews/useFunnelViews';
+import { isLinkedToParent } from '../../utils/funnelFamily';
 import { viewFiltersOf, periodMatches, commitmentMatches, COMMITMENT_FILTER_OPTIONS } from './funnelViews/viewFilters';
 import { DateRangeField, FunnelSummaryBar } from '../ui';
 import { AgentCardBanner, AgentBulkActions, AgentFunnelFilter, agentVisualOf, isAgentLead, BOT_COLOR, type AgentFilterValue } from './aiAgents/AgentStatus';
@@ -11,7 +12,7 @@ import { useIsMobile } from '../../hooks/useIsMobile';
 import { KanbanColumnMore, KANBAN_COLUMN_INITIAL, KANBAN_COLUMN_STEP } from './KanbanColumnMore';
 import { FunnelViewTabs } from './funnelViews/FunnelViewTabs';
 import { LeadsTable } from './funnelViews/LeadsTable';
-import { ModeSwitch, SegmentedControl, BulkActionBar, controlStyle } from './funnelViews/FunnelToolbar';
+import { ModeSwitch, SegmentedControl, BulkActionBar, controlStyle, SubFunnelToggle } from './funnelViews/FunnelToolbar';
 import { AdminLinkLeadsModal } from './AdminLinkLeadsModal';
 import { DropdownMenu } from '../ui';
 import { isUserDirector, isUserManager, canManageCommercial, collaboratorsOfVenues, funnelVenueIds } from '../../utils/accessPermissions';
@@ -20,6 +21,8 @@ import { animateList } from '../../utils/animateList';
 import { canCollaboratorSeeStage, isCollaboratorAssignedToLead } from '../../utils/funnelResponsibility';
 import { headerPrimaryButtonStyle } from './HeaderActions';
 import { toast } from 'sonner';
+import { useKeepCardAcrossFunnels } from '../../hooks/useKeepCardAcrossFunnels';
+import { findCardInFunnel } from '../../utils/cardInFunnel';
 import React, { useCallback, useState, useEffect, useMemo, useRef } from 'react';
 import { Upload,
   List, LayoutGrid, Search, Building2,
@@ -66,7 +69,7 @@ import { MQL_BAND_STYLE, hasMqlAnswers, mqlBand } from '../../utils/mqlScore';
 import { sortLeadsByCriteria, getLeadPendingWaitingTime, getLeadWaitTimeSla } from '../../utils/leadSorting';
 import { findCollaboratorMatch } from '../../utils/collaboratorAssets';
 import { isPhoneMatch } from '../../services/leadService';
-import type { Lead, CrmStage, CommercialFunnel, FunnelStageConfig, CommercialCommitmentType } from '../../types/admin';
+import type { FunnelDuplicateRuleConfig, Lead, CrmStage, CommercialFunnel, FunnelStageConfig, CommercialCommitmentType } from '../../types/admin';
 import { formatEventType } from '../../utils/roleLabels';
 import { buildVenueAccentMap } from '../../utils/venueColors';
 
@@ -329,6 +332,13 @@ const formatCardLeadName = (name: string): string => {
 /** Celular (<= 768px): o funil abre na caixa de entrada em vez do Kanban. */
 const isPhoneViewport = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 768px)').matches;
 
+/** Marca um funil que vive dentro de outro (representado por uma etapa dele). */
+const SubFunnelBadge: React.FC<{ parent?: string }> = ({ parent }) => (
+  <span style={{ fontSize: '0.58rem', fontWeight: 800, padding: '1px 6px', borderRadius: 4, background: 'rgba(2,132,199,0.12)', color: '#0284C7', border: '1px solid rgba(2,132,199,0.35)', whiteSpace: 'nowrap', flexShrink: 0 }}>
+    Subfunil{parent ? ` de ${parent}` : ''}
+  </span>
+);
+
 export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
   initialLeadId,
   activeFunnelId,
@@ -353,6 +363,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     appointments,
     addFunnel,
     duplicateFunnel,
+    updateFunnel,
     updateLeadStage,
     closeLeadSaleWithValue,
     mqlQuestions,
@@ -636,6 +647,13 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
   };
   const [autoScheduleLead, setAutoScheduleLead] = useState<{ lead: Lead; type: CommercialCommitmentType } | null>(null);
   const [funnelSearch, setFunnelSearch] = useState('');
+  // subfunis ficam escondidos até abrir a setinha do funil principal
+  const [openSubFunnels, setOpenSubFunnels] = useState<Set<string>>(() => new Set());
+  const toggleSubFunnels = (id: string) => setOpenSubFunnels(prev => { const next = new Set(prev); if (!next.delete(id)) next.add(id); return next; });
+  const subFunnelToggle = (id: string) => {
+    const count = funnels.filter(f => f.parentFunnelId === id && !f.isHidden).length;
+    return count ? <SubFunnelToggle count={count} open={openSubFunnels.has(id)} onToggle={() => toggleSubFunnels(id)} /> : null;
+  };
   // Período dos números da central de funis (fechamentos e conversão): mês atual por padrão
   const [hubPeriod, setHubPeriod] = useState<'month' | '30d' | 'all'>('month');
   const hubPeriodStartMs = useMemo(() => {
@@ -913,7 +931,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
 
   const handleBulkMoveStage = (targetStage: CrmStage) => {
     selectedLeadIds.forEach(id => {
-      updateLeadStage(id, targetStage);
+      updateLeadStage(id, targetStage, undefined, selectedFunnelId || undefined);
     });
     setBulkStageModalOpen(false);
     setSelectedLeadIds([]);
@@ -1116,7 +1134,8 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
         );
         if (isExtraContact) return false;
         const matchesFunnel = l.funnelId
-          ? (l.funnelId === funnel.id || l.funnelId.toLowerCase().trim() === funnel.name.toLowerCase().trim())
+          ? (l.funnelId === funnel.id || l.funnelId.toLowerCase().trim() === funnel.name.toLowerCase().trim()
+            || funnels.some(f => f.id === l.funnelId && f.parentFunnelId === funnel.id))
           : funnel.isPrimary;
         if (!matchesFunnel) return false;
         if (activeVenueId && activeVenueId !== 'all' && l.venueId !== activeVenueId) return false;
@@ -1232,6 +1251,20 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     return funnelsList.find(f => f.id === selectedFunnelId) || funnelsList[0];
   }, [funnelsList, selectedFunnelId]);
 
+  // Subfunis deste funil: os leads deles aparecem na etapa que os representa
+  const subFunnels = useMemo(() => funnels.filter(f => f.parentFunnelId === currentFunnel?.id), [funnels, currentFunnel?.id]);
+  const parentFunnel = useMemo(() => funnels.find(f => f.id === currentFunnel?.parentFunnelId), [funnels, currentFunnel?.parentFunnelId]);
+  const boardLeads = useMemo(() => {
+    if (subFunnels.length === 0) return leads;
+    return leads.map(l => {
+      const sub = subFunnels.find(f => f.id === l.funnelId);
+      if (!sub?.parentStageId) return l;
+      const stage = sub.stages?.find(s => s.id === l.stage);
+      if (stage?.isWon || stage?.isLoss) return l;
+      return { ...l, stage: sub.parentStageId as CrmStage, subStageName: stage?.name };
+    });
+  }, [leads, subFunnels]);
+
   // Todo funil volta ao padrão do cargo; a escolha vale enquanto estiver no mesmo funil
   useEffect(() => { setLeadOwnershipFilter(defaultOwnership); }, [currentFunnel?.id, defaultOwnership]);
 
@@ -1319,16 +1352,32 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     }));
   }, [currentFunnel, isPostSaleView, bypassesRestrictions, effectiveUser]);
 
+  // Trocar de funil com a conversa aberta mantém a mesma pessoa; sem cadastro no destino, abre o quadro
+  const trackOpenCard = useKeepCardAcrossFunnels({
+    funnelId: currentFunnel?.id,
+    isInbox: viewMode === 'workspace',
+    requestedCardId: activeLeadIdForWorkspace,
+    find: (target, cardId) => findCardInFunnel(cardId, target, { funnels, leads, clients }),
+    keep: cardId => { setActiveLeadIdForWorkspace(cardId); setViewMode('workspace'); },
+    missing: (cardId, target) => {
+      toast.info(`${leads.find(l => l.id === cardId)?.name || 'Este contato'} não tem cadastro em ${funnels.find(f => f.id === target)?.name || 'outro funil'}. Abrindo o quadro.`);
+      setActiveLeadIdForWorkspace(null);
+    },
+  });
+
   // Visualizações personalizadas do Kanban: só filtram/ordenam as colunas já permitidas para a pessoa
-  const funnelViews = useFunnelViews(currentFunnel?.id, currentUser?.id, currentUser?.masterId || currentUser?.id,
+  // as visualizações ficam no funil principal e podem abrir um subfunil dele
+  const viewRootId = currentFunnel?.parentFunnelId || currentFunnel?.id;
+  const funnelViews = useFunnelViews(viewRootId, currentUser?.id, currentUser?.masterId || currentUser?.id,
     Boolean(currentUser && (isUserDirector(currentUser as any) || isUserManager(currentUser as any))));
-  const columns = useMemo(() => applyFunnelView(baseColumns, funnelViews.active), [baseColumns, funnelViews.active]);
+  const boardView = viewForBoard(funnelViews.active, viewRootId, currentFunnel?.id);
+  const columns = useMemo(() => applyFunnelView(baseColumns, boardView), [baseColumns, boardView]);
   // Etapa escondida pela visualização vale também para a Lista, o resumo e a Caixa de Entrada
   const outOfView = useCallback((l: Lead) => {
-    if (!funnelViews.active) return false;
+    if (!boardView) return false;
     const col = getLeadMatchedColumnId(l, baseColumns);
     return Boolean(col) && !columns.some(c => c.id === col);
-  }, [funnelViews.active, baseColumns, columns]);
+  }, [boardView, baseColumns, columns]);
 
   // SDR: lead que a gerência assumiu inteiro sai do quadro; continua aparecendo quando o SDR também participa dele
   const managementOnlyIds = useMemo(() => {
@@ -1345,7 +1394,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     return ids;
   }, [leads, collaborators, effectiveUser, currentUser, isPostSaleFunnel]);
   // Filtros fixos da visualização aberta mandam sobre os filtros manuais (so os campos que ela define)
-  const viewF = useMemo(() => viewFiltersOf(funnelViews.active), [funnelViews.active]);
+  const viewF = useMemo(() => viewFiltersOf(boardView), [boardView]);
   const eff = useMemo(() => ({
     ...filterState,
     period: (viewF.period || filterState.period) as FilterState['period'],
@@ -1359,7 +1408,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
 
   // Filter and Sort leads strictly isolated for the selected Funnel
   const filteredLeads = useMemo(() => {
-    const matching = leads.filter(l => {
+    const matching = boardLeads.filter(l => {
       // 0. Fornecedores e Colaboradores NUNCA aparecem no Kanban (somente na Caixa de Entrada / Mensagens)
       const isExtraContact = Boolean(
         l.group === 'Fornecedor' || l.group === 'Colaborador' ||
@@ -1389,7 +1438,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
         // EXCEÇÃO CRÍTICA: Se o lead foi explicitamente indexado neste funil comercial (l.funnelId === currentFunnel.id),
         // ele pertence legitimamente a esta esteira (ex: contato reengajado via WhatsApp da unidade ou triagem).
         if (isClientRecord) {
-          if (!currentFunnel || l.funnelId !== currentFunnel.id) {
+          if (!currentFunnel || (l.funnelId !== currentFunnel.id && !subFunnels.some(f => f.id === l.funnelId))) {
             return false;
           }
         }
@@ -1408,7 +1457,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
       // 1. Mandatory Strict Funnel Matching:
       if (currentFunnel) {
         if (!l.funnelId) return false; // Lead desindexado (sem funil) NUNCA deve aparecer no Kanban de funis
-        const matchesId = l.funnelId === currentFunnel.id;
+        const matchesId = l.funnelId === currentFunnel.id || subFunnels.some(f => f.id === l.funnelId);
         const matchesName = l.funnelId.toLowerCase().trim() === currentFunnel.name.toLowerCase().trim();
         if (!matchesId && !matchesName) return false;
       } else if (activeVenueId && activeVenueId !== 'all') {
@@ -1475,7 +1524,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     });
 
     return sortLeadsByCriteria(matching, eff.sortBy || 'waiting_time', collabIdSet);
-  }, [leads, currentFunnel, activeVenueId, eff, search, leadOwnershipFilter, currentUser, effectiveUser, isManagerOrMaster, bypassesRestrictions, columns, collabIdSet, showRemovedLeads, agentFilter, agentStates, managementOnlyIds, outOfView]);
+  }, [boardLeads, subFunnels, currentFunnel, activeVenueId, eff, search, leadOwnershipFilter, currentUser, effectiveUser, isManagerOrMaster, bypassesRestrictions, columns, collabIdSet, showRemovedLeads, agentFilter, agentStates, managementOnlyIds, outOfView]);
 
   // Resumo do topo: sempre sobre os leads que estão na tela (filtros, busca e responsável)
   const funnelTotals = useMemo(() => {
@@ -1684,7 +1733,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
       setDealModalTargetStage(targetStage);
       setIsCloseDealModalOpen(true);
     } else {
-      updateLeadStage(leadId, targetStage as CrmStage);
+      updateLeadStage(leadId, targetStage as CrmStage, undefined, selectedFunnelId || undefined);
 
       // Automação de Gatilho de Ação: Agendamento Automático ao mover para etapa
       const scheduleTrigger = targetStageConfig?.triggers?.find(t => t.type === 'open_schedule');
@@ -1716,7 +1765,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
 
   const handleConfirmReopenNegotiation = () => {
     if (reopeningLeadConfirm) {
-      updateLeadStage(reopeningLeadConfirm.lead.id, reopeningLeadConfirm.targetStage as CrmStage);
+      updateLeadStage(reopeningLeadConfirm.lead.id, reopeningLeadConfirm.targetStage as CrmStage, undefined, selectedFunnelId || undefined);
       setReopeningLeadConfirm(null);
     }
   };
@@ -1824,10 +1873,14 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
   };
 
   const displayedFunnels = useMemo(() => {
-    if (!funnelSearch.trim()) return funnelsList;
+    // cada subfunil aparece logo abaixo do seu funil principal
+    const ids = new Set(funnelsList.map(f => f.id));
+    const nested = funnelsList.filter(f => !f.parentFunnelId || !ids.has(f.parentFunnelId))
+      .flatMap(f => [f, ...funnelsList.filter(c => c.parentFunnelId === f.id)]);
+    if (!funnelSearch.trim()) return nested.filter(f => !f.parentFunnelId || !ids.has(f.parentFunnelId) || openSubFunnels.has(f.parentFunnelId));
     const q = funnelSearch.toLowerCase();
-    return funnelsList.filter(f => f.name.toLowerCase().includes(q) || f.category.toLowerCase().includes(q) || (f.description || '').toLowerCase().includes(q) || (f.venueName || '').toLowerCase().includes(q));
-  }, [funnelsList, funnelSearch]);
+    return nested.filter(f => f.name.toLowerCase().includes(q) || f.category.toLowerCase().includes(q) || (f.description || '').toLowerCase().includes(q) || (f.venueName || '').toLowerCase().includes(q));
+  }, [funnelsList, funnelSearch, openSubFunnels]);
 
   const funnelsByVenueGroup = useMemo(() => {
     const groups: {
@@ -1905,8 +1958,8 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
   }
 
   if (!selectedFunnelId) {
-    const totalPipelineSum = funnelsList.reduce((acc, curr) => acc + curr.openPipelineValue, 0);
-    const totalLeadsSum = funnelsList.reduce((acc, curr) => acc + curr.leadCount, 0);
+    const totalPipelineSum = funnelsList.reduce((acc, curr) => acc + (curr.parentFunnelId && funnelsList.some(f => f.id === curr.parentFunnelId) ? 0 : curr.openPipelineValue), 0);
+    const totalLeadsSum = funnelsList.reduce((acc, curr) => acc + (curr.parentFunnelId && funnelsList.some(f => f.id === curr.parentFunnelId) ? 0 : curr.leadCount), 0);
 
     return (
       <div style={{
@@ -2184,7 +2237,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
                         alignItems: 'center',
                         justifyContent: 'space-between',
                         gap: '12px',
-                        padding: '12px 18px',
+                        padding: funnel.parentFunnelId ? '9px 18px 9px 52px' : '12px 18px',
                         borderBottom: fIdx === group.funnels.length - 1 ? 'none' : '1px solid var(--adm-border)',
                         background: 'transparent',
                         cursor: 'pointer',
@@ -2207,6 +2260,8 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
                             <span style={{ fontSize: '0.86rem', fontWeight: 800, color: 'var(--adm-text-title)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                               {funnel.name}
                             </span>
+                            {subFunnelToggle(funnel.id)}
+                        {funnel.parentFunnelId && <SubFunnelBadge parent={funnelsList.find(f => f.id === funnel.parentFunnelId)?.name} />}
                             <span
                               className="f5-funnel-id"
                               title={`ID do funil: ${funnel.id}`}
@@ -2400,6 +2455,8 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
                         }} title={funnel.name}>
                           {funnel.name}
                         </h3>
+                        {subFunnelToggle(funnel.id)}
+                        {funnel.parentFunnelId && <SubFunnelBadge parent={funnelsList.find(f => f.id === funnel.parentFunnelId)?.name} />}
                         <span
                           title={`ID do funil: ${funnel.id}`}
                           style={{
@@ -2951,8 +3008,8 @@ return (
                   <AdminFilterDropdown value={extraFilters.visit} options={COMMITMENT_FILTER_OPTIONS} onChange={(val) => setExtraFilters(prev => ({ ...prev, visit: val }))} />
                 </div>
 
-                {funnelViews.active && Object.keys(viewF).length > 0 && (
-                  <div style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)' }}>A visualização "{funnelViews.active.name}" tem filtros fixos que valem sobre estes.</div>
+                {boardView && Object.keys(viewF).length > 0 && (
+                  <div style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)' }}>A visualização "{boardView.name}" tem filtros fixos que valem sobre estes.</div>
                 )}
 
               </div>
@@ -3036,11 +3093,25 @@ return (
     )}
 
     {currentFunnel && (viewMode !== 'workspace' || !isMobile) && (
-      <FunnelViewTabs state={funnelViews} stages={baseColumns.map(c => ({ id: c.id, title: c.title, color: c.headerColor }))} right={funnelSummary} withFilters collaborators={collaboratorsOfVenues(collaborators.filter(c => c.active), funnelVenueIds(currentFunnel)).map(c => ({ id: c.id, name: c.name }))} />
+      <FunnelViewTabs state={funnelViews}
+        allLabel={funnels.find(f => f.id === viewRootId)?.duplicateRuleConfig?._allStagesLabel}
+        onRenameAll={name => {
+          const root = funnels.find(f => f.id === viewRootId);
+          if (root) void updateFunnel(root.id, { duplicateRuleConfig: { ...(root.duplicateRuleConfig as FunnelDuplicateRuleConfig), _allStagesLabel: name || undefined } });
+        }}
+        stages={viewRootId === currentFunnel?.id ? baseColumns.map(c => ({ id: c.id, title: c.title, color: c.headerColor })) : (funnels.find(f => f.id === viewRootId)?.stages || []).map(s => ({ id: s.id, title: s.name, color: s.color }))}
+        subs={{
+          rootId: viewRootId || '', rootName: funnels.find(f => f.id === viewRootId)?.name || 'funil', currentId: currentFunnel?.id || '',
+          funnels: funnelsList.filter(f => f.parentFunnelId === viewRootId).map(f => ({ id: f.id, name: f.name, stages: (f.stages || []).map(s => ({ id: s.id, title: s.name, color: s.color })) })),
+          onOpen: setSelectedFunnelId,
+        }}
+        right={funnelSummary} withFilters collaborators={collaboratorsOfVenues(collaborators.filter(c => c.active), funnelVenueIds(currentFunnel)).map(c => ({ id: c.id, name: c.name }))} />
     )}
 
     {viewMode === 'workspace' ? (
       <AdminWhatsAppWorkspaceView
+        key={currentFunnel?.id || selectedFunnelId || 'all'}
+        onSelectedLeadChange={id => trackOpenCard(currentFunnel?.id, id)}
         initialLeadId={activeLeadIdForWorkspace || undefined}
         activeFunnelId={currentFunnel?.id || selectedFunnelId || undefined}
         isEmbeddedInFunnel={true}
@@ -3071,6 +3142,42 @@ return (
     ) : (
       <>
         {/* KANBAN BOARD VIEW (Scroll Vertical Unificado da Tela com Headers Sticky e Arraste Horizontal) */}
+        {viewMode === 'kanban' && parentFunnel && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', padding: '0 16px 8px' }}>
+            <button
+              type="button"
+              onClick={() => setSelectedFunnelId(parentFunnel.id)}
+              style={{ padding: '4px 10px', borderRadius: '6px', border: '1px solid var(--adm-border)', background: 'var(--adm-bg-card)', color: 'var(--adm-text-title)', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}
+            >
+              Voltar para {parentFunnel.name}
+            </button>
+            <span style={{ fontSize: '11px', color: 'var(--adm-text-muted)' }}>
+              Subfunil da etapa {parentFunnel.stages?.find(s => s.id === currentFunnel?.parentStageId)?.name}
+              {draggedLeadId ? '. Solte numa etapa para devolver ao principal:' : ''}
+            </span>
+            {draggedLeadId && (parentFunnel.stages || [])
+              .filter(s => s.id !== currentFunnel?.parentStageId && s.id !== 'new_lead' && s.id !== 'onboarding'
+                && (!s.isWon || isLinkedToParent(currentFunnel!, 'won')) && (!s.isLoss || isLinkedToParent(currentFunnel!, 'lost')))
+              .map(s => (
+                <div
+                  key={s.id}
+                  onDragOver={handleDragOver}
+                  onDrop={e => {
+                    e.preventDefault();
+                    const id = e.dataTransfer.getData('text/plain') || draggedLeadId;
+                    const lead = leads.find(l => l.id === id);
+                    setDraggedLeadId(null);
+                    if (!lead || isReadOnlyForPosVenda || isLeadSpectator(lead)) return;
+                    updateLeadStage(lead.id, s.id as CrmStage, undefined, parentFunnel.id);
+                  }}
+                  style={{ padding: '4px 10px', borderRadius: '6px', border: `1px dashed ${s.color || 'var(--adm-border)'}`, fontSize: '11px', fontWeight: 700, color: 'var(--adm-text-title)' }}
+                >
+                  {s.name}
+                </div>
+              ))}
+          </div>
+        )}
+
         {viewMode === 'kanban' && (
           <div
             ref={boardRef}
@@ -3287,6 +3394,18 @@ return (
                         }}>
                           {columnLeads.length}
                         </span>
+                        {subFunnels.filter(f => f.parentStageId === col.id).map(sub => (
+                          <button
+                            key={sub.id}
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); setSelectedFunnelId(sub.id); }}
+                            title={`Abrir o subfunil ${sub.name}`}
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', padding: '1px 5px', borderRadius: '6px', border: '1px solid var(--adm-border)', background: 'var(--adm-bg-card)', color: col.headerColor, fontSize: '9.5px', fontWeight: 800, cursor: 'pointer', flexShrink: 0 }}
+                          >
+                            <Layers size={10} />
+                            Subfunil
+                          </button>
+                        ))}
                         <button
                           type="button"
                           onClick={(e) => {
@@ -3495,6 +3614,11 @@ return (
                                     >
                                       {formatCardLeadName(lead.name)}
                                     </span>
+                                    {(lead as { subStageName?: string }).subStageName && (
+                                      <span title="Etapa dentro do subfunil" style={{ fontSize: '0.45rem', fontWeight: 800, color: 'var(--adm-text-muted)', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '3px', padding: '0 3px', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                                        {(lead as { subStageName?: string }).subStageName}
+                                      </span>
+                                    )}
                                     {isLeadSpectator(lead) && (
                                       <span title="Modo Espectador: somente leitura" style={{ fontSize: '0.45rem', color: 'var(--adm-text-muted)', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '3px', padding: '0 2px', display: 'inline-flex', alignItems: 'center', gap: '2px', flexShrink: 0 }}>
                                         <Eye size={7} />

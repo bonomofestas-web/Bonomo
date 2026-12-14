@@ -51,6 +51,9 @@ export const funnelService = {
         isPrimary: row.is_primary || false,
         isDemo: row.is_demo || false,
         isPostSale: row.is_post_sale ?? false,
+        parentFunnelId: row.parent_funnel_id || undefined,
+        parentStageId: row.parent_stage_id || undefined,
+        isHidden: row.is_hidden ?? false,
         allowedRoles: row.allowed_roles || [],
         packageOptions: Array.isArray(row.package_options) ? row.package_options : row.packageOptions,
         paymentOptions: Array.isArray(row.payment_options) ? row.payment_options : row.paymentOptions,
@@ -150,6 +153,8 @@ export const funnelService = {
       if (funnel.isPrimary !== undefined) payload.is_primary = funnel.isPrimary;
       if (funnel.isDemo !== undefined) payload.is_demo = funnel.isDemo;
       if (funnel.isPostSale !== undefined) payload.is_post_sale = funnel.isPostSale;
+      if (funnel.parentFunnelId !== undefined) payload.parent_funnel_id = funnel.parentFunnelId || null;
+      if (funnel.parentStageId !== undefined) payload.parent_stage_id = funnel.parentStageId || null;
       if (funnel.allowedRoles !== undefined) payload.allowed_roles = funnel.allowedRoles;
       if (funnel.packageOptions !== undefined) payload.package_options = funnel.packageOptions;
       if (funnel.paymentOptions !== undefined) payload.payment_options = funnel.paymentOptions;

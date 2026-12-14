@@ -38,6 +38,7 @@ interface Props {
   /** Volta para o quadro */
   onBack: () => void;
   onChanged: () => void;
+  onDelete?: (contract: Contract) => void;
   /** Quem pode homologar: abre a ficha de aprovação do contrato já preenchido */
   onReview?: (contract: Contract) => void;
   /** Altura da area (padrao: tela inteira menos a barra superior) */
@@ -48,7 +49,7 @@ interface Props {
  * Contratos em fechamento (comercial): mesma estrutura da aprovacao do financeiro. Lista recuavel a esquerda,
  * ficha ocupando a area de conteudo, documentos e WhatsApp (pela instancia que o vendedor ja usava) a direita.
  */
-export const ContractClosingWorkspace: React.FC<Props> = ({ contracts, masterId, canEdit, canViewDocs, selectedId, onSelect, onBack, onChanged, onReview, height }) => {
+export const ContractClosingWorkspace: React.FC<Props> = ({ contracts, masterId, canEdit, canViewDocs, selectedId, onSelect, onBack, onChanged, onReview, onDelete, height }) => {
   const { venues, leads } = useAdminState();
   const accents = useMemo(() => buildVenueAccentMap(venues), [venues]);
   const [collapsed, setCollapsed] = useState(true);
@@ -252,7 +253,10 @@ export const ContractClosingWorkspace: React.FC<Props> = ({ contracts, masterId,
 
             {/* Rodape */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '12px 20px', borderTop: '1px solid var(--adm-border)', background: 'var(--adm-bg-surface, #F8FAFC)', flexShrink: 0 }}>
-              <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>{missing.length > 0 ? `Falta: ${missing.join(', ')}.` : 'Tudo certo: pode enviar ao financeiro.'}</div>
+              {onDelete && (
+                <button type="button" onClick={() => onDelete(selected)} disabled={busy} style={{ padding: '9px 14px', borderRadius: 9, border: '1px solid #E11D48', background: 'transparent', color: '#E11D48', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 800, flexShrink: 0 }}>Excluir contrato</button>
+              )}
+              <div style={{ flex: 1, fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>{missing.length > 0 ? `Falta: ${missing.join(', ')}.` : 'Tudo certo: pode enviar ao financeiro.'}</div>
               {canEdit && (
                 <div style={{ display: 'flex', gap: 8 }}>
                   <button type="button" onClick={savePlan} disabled={busy} style={{ padding: '9px 14px', borderRadius: 9, border: '1px solid var(--adm-border)', background: 'transparent', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>Salvar condições</button>

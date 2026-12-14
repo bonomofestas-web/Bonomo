@@ -40,6 +40,8 @@ import { expandSharedVenueIds } from '../../services/venueSharingService';
 import { isDependentRole, linkDependentFromFicha } from '../../utils/familyLinkSync';
 import { AdminTransferLeadVenueModal } from './AdminTransferLeadVenueModal';
 import { AdminDuplicateLeadModal } from './AdminDuplicateLeadModal';
+import { ContractContactSuggestion } from './ContractContactSuggestion';
+import { linkedClientIdOf } from '../../utils/contractContactLink';
 import { isUserDirector, canChangeLeadVenue, collaboratorsOfVenues, canManageCommercial } from '../../utils/accessPermissions';
 import { lastSystemSentSourceId } from '../../utils/senderResolver';
 import { ContactExtraPhones } from './ContactExtraPhones';
@@ -244,15 +246,15 @@ const SubContactCard: React.FC<SubContactCardProps> = ({
     }
   };
 
-  const commitBirthday = () => {
-    if (draftBirthday !== (contact.birthday || '')) {
-      onUpdateSubContact(contact.id, { birthday: draftBirthday }, { birthday: draftBirthday, debutanteBirthDate: draftBirthday });
+  const commitBirthday = (value: string) => {
+    if (value !== (contact.birthday || '')) {
+      onUpdateSubContact(contact.id, { birthday: value }, { birthday: value, debutanteBirthDate: value });
     }
   };
 
-  const commitEventDate = () => {
-    if (draftEventDate !== (contact.eventDate || '')) {
-      onUpdateSubContact(contact.id, { eventDate: draftEventDate }, { eventDate: draftEventDate, partyDate: draftEventDate });
+  const commitEventDate = (value: string) => {
+    if (value !== (contact.eventDate || '')) {
+      onUpdateSubContact(contact.id, { eventDate: value }, { eventDate: value, partyDate: value, ...(value ? { eventYear: value.slice(0, 4) } : {}) });
     }
   };
 
@@ -545,8 +547,7 @@ const SubContactCard: React.FC<SubContactCardProps> = ({
                 value={draftBirthday}
                 disabled={effectiveReadOnly}
                 onClick={(e) => { try { (e.target as any).showPicker?.(); } catch { } }}
-                onChange={(e) => setDraftBirthday(e.target.value)}
-                onBlur={commitBirthday}
+                onChange={(e) => { setDraftBirthday(e.target.value); commitBirthday(e.target.value); }}
                 onKeyDown={(e) => { if (e.key === 'Enter') { e.currentTarget.blur(); } }}
                 style={{
                   ...seamlessInputStyle,
@@ -566,8 +567,7 @@ const SubContactCard: React.FC<SubContactCardProps> = ({
                 value={draftEventDate}
                 disabled={effectiveReadOnly}
                 onClick={(e) => { try { (e.target as any).showPicker?.(); } catch { } }}
-                onChange={(e) => setDraftEventDate(e.target.value)}
-                onBlur={commitEventDate}
+                onChange={(e) => { setDraftEventDate(e.target.value); commitEventDate(e.target.value); }}
                 onKeyDown={(e) => { if (e.key === 'Enter') { e.currentTarget.blur(); } }}
                 style={{
                   ...seamlessInputStyle,
@@ -1291,7 +1291,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
     setShowCpfField(false);
     setShowNeighborhoodField(false);
     setShowAddressField(false);
-  }, [lead.id, lead.name, lead.phone, lead.email, lead.neighborhood, lead.address, lead.birthday, lead.debutanteBirthDate, lead.cpf, lead.estimatedGuests, lead.dealValue, lead.estimatedBudget, lead.eventYear, lead.decisionMakers, lead.downPayment, lead.installments, lead.profession, lead.desiredPeriod, lead.packageSold, lead.interestService, lead.paymentMethod]);
+  }, [lead.id, lead.name, lead.phone, lead.email, lead.neighborhood, lead.address, lead.birthday, lead.debutanteBirthDate, lead.cpf, lead.estimatedGuests, lead.dealValue, lead.estimatedBudget, lead.eventYear, lead.decisionMakers, lead.downPayment, lead.installments, lead.profession, lead.desiredPeriod, lead.packageSold, lead.interestService, lead.paymentMethod, lead.eventDate]);
 
 
   const leadVenue = venues.find(v => v.id === lead.venueId);
@@ -1786,7 +1786,14 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
 
   const handleUpdate = (updates: Partial<Lead>) => {
     if (effectiveReadOnly) return;
-    updateLeadData(lead.id, updates);
+    // campo apagado chega como undefined, que o banco entende como "não mexer": grava vazio
+    const next: Record<string, any> = { ...updates };
+    Object.keys(next).forEach(k => {
+      if (next[k] !== undefined) return;
+      if (CLEARABLE_TEXT.includes(k)) next[k] = '';
+      else if (CLEARABLE_NUMBER.includes(k)) next[k] = null;
+    });
+    updateLeadData(lead.id, next as Partial<Lead>);
   };
 
   const handleDirectWhatsApp = (phone: string) => {
@@ -1814,6 +1821,8 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
       cpf: contactData.cpf?.trim() || undefined,
       address: contactData.address?.trim() || undefined,
       role: contactData.role,
+      birthday: contactData.birthday || undefined,
+      eventDate: contactData.eventDate || undefined,
       isPrimaryDecisionMaker: false,
     };
 
@@ -2522,6 +2531,8 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <ContractContactSuggestion lead={lead} />
+
             {/* Badge de Lead / Cliente Duplicado */}
             {(() => {
               if (!lead.phone) return null;
@@ -2533,6 +2544,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 if (l.id === lead.id) return false;
                 if (l.masterId && lead.masterId && l.masterId !== lead.masterId) return false;
                 if (l.funnelId !== lead.funnelId) return false;
+                if (linkedClientIdOf(l) || linkedClientIdOf(lead)) return false;
                 const isLClient = Boolean(l.isClient || l.group === 'Pós-Venda');
                 if (isTargetClient !== isLClient) return false;
                 return isPhoneMatch(l.phone, lead.phone);
@@ -5022,6 +5034,19 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 </div>
               </div>
 
+              {/* Data do evento: sempre disponível na ficha, seja quem for o contato principal */}
+              <div style={cardRowStyle}>
+                <span style={cardLabelStyle}>Data Evento</span>
+                <div style={cardValueStyle}>
+                  <DateField
+                    value={String(lead.eventDate || lead.partyDate || '').slice(0, 10)}
+                    disabled={effectiveReadOnly}
+                    onChange={(e) => handleUpdate({ eventDate: e.target.value, partyDate: e.target.value, ...(e.target.value ? { eventYear: e.target.value.slice(0, 4) } : {}) })}
+                    style={seamlessInputStyle}
+                  />
+                </div>
+              </div>
+
               {/* 13. Ano Evento */}
               <div style={cardRowStyle}>
                 <span style={cardLabelStyle}>Ano Evento</span>
@@ -6438,7 +6463,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                   <>
                     <div onClick={() => setIsCommitmentAddOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 40 }} />
                     <div role="menu" style={{
-                      position: 'absolute', top: '100%', marginTop: '6px', zIndex: 41, minWidth: '190px', padding: '6px',
+                      position: 'absolute', bottom: '100%', marginBottom: '6px', zIndex: 41, minWidth: '190px', padding: '6px',
                       background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '10px',
                       boxShadow: '0 10px 25px rgba(0,0,0,0.28)', display: 'flex', flexDirection: 'column', gap: '2px',
                     }}>
@@ -6725,7 +6750,9 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                               return st.allowedCollaboratorIds.includes(effectiveUser.id);
                             });
                           }
-                          const targetFirstStageId = allowedStagesForF[0]?.id || f.stages?.[0]?.id;
+                          const currentStageName = funnels.find(x => x.id === lead.funnelId)?.stages?.find(s => s.id === lead.stage)?.name?.trim().toLowerCase();
+                          const targetFirstStageId = allowedStagesForF.find(s => !s.isWon && !s.isLoss && s.name.trim().toLowerCase() === currentStageName)?.id
+                            || allowedStagesForF[0]?.id || f.stages?.[0]?.id;
                           return (
                             <button
                               key={f.id}
@@ -7923,6 +7950,9 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
     </div>
   );
 };
+
+const CLEARABLE_TEXT = ['packageSold', 'interestService', 'paymentMethod', 'eventYear', 'desiredPeriod', 'profession', 'neighborhood', 'address', 'email', 'cpf', 'decisionMakers', 'birthday', 'debutanteBirthDate', 'eventDate', 'partyDate', 'subSource', 'temperature'];
+const CLEARABLE_NUMBER = ['dealValue', 'estimatedBudget', 'downPayment', 'installments', 'installmentValue', 'estimatedGuests'];
 
 export const AdminLeadInspector = React.memo(AdminLeadInspectorComponent);
 

@@ -66,6 +66,7 @@ export interface Proposal {
   convertedAt?: string | null;
   source: string;
   proposalDate?: string | null;
+  createdById?: string | null;
   createdByName?: string | null;
   createdAt: string;
   updatedAt: string;
@@ -564,6 +565,14 @@ export type DuplicateResolutionAction =
   | 'delete_current';
 
 export interface FunnelDuplicateRuleConfig {
+  /** Subfunil: numeros do funil principal ligados manualmente nele. */
+  _parentSourceIds?: string[];
+  /** Subfunil: ganho/finalizado vale também no principal (padrão: ligado no comercial, desligado no pós-venda) */
+  _linkWon?: boolean;
+  /** Subfunil: perdido/cancelado vale também no principal (padrão: ligado) */
+  _linkLost?: boolean;
+  /** Nome da aba "Todas as etapas" do funil */
+  _allStagesLabel?: string;
   matchPhone: boolean;
   matchEmail: boolean;
   matchName: boolean;
@@ -1066,6 +1075,9 @@ export interface CommercialFunnel {
   allowedCollaboratorIds?: string[]; // IDs dos colaboradores permitidos (vazio = todos)
   allowedRoles?: AdminRole[]; // Cargos que podem interagir neste funil
   isPostSale?: boolean; // Se é um funil com objetivo de Pós-Venda
+  parentFunnelId?: string; // Subfunil: funil principal onde ele vive
+  parentStageId?: string; // Subfunil: etapa do principal que o representa
+  isHidden?: boolean; // Funil unificado em outro: não aparece mais nas telas
   isWonStageEnabled?: boolean; // Se a etapa de Ganho está ativada neste funil (padrão: true)
   isEntryStageActive?: boolean; // Etapa de leads de entrada ativada (estilo Como CRM)
   enableInboxStage?: boolean; // Etapa de Caixa de Entrada ativada

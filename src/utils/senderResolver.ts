@@ -1,3 +1,4 @@
+import { sourceServesFunnel } from './funnelFamily';
 import type { LeadActivity } from '../types/admin';
 
 // Regras de escolha do WhatsApp (instancia) para responder um lead, contrato ou cliente.
@@ -14,8 +15,8 @@ interface SenderLike { id: string; type?: string; funnelId?: string; configurati
 export const getSendDisabledIds = (funnel?: any): string[] =>
   (funnel?.sendDisabledSourceIds || funnel?.duplicateRuleConfig?._sendDisabledSourceIds || []) as string[];
 
-/** A instancia atende o funil? Regra: um numero pertence a UM funil (o da origem). Nao ha envio compartilhado. */
-export const canSourceServeFunnel = (s: SenderLike, funnelId: string): boolean => s.funnelId === funnelId;
+/** A instancia atende o funil? Um numero pertence a UM funil (o da origem); subfunil so usa o do principal se ligado a mao. */
+export const canSourceServeFunnel = (s: SenderLike, funnelId: string): boolean => sourceServesFunnel(s, funnelId);
 
 /**
  * Numeros do funil atual, com envio habilitado. So quando o funil nao tem nenhum numero proprio valem os que o card

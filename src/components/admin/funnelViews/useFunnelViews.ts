@@ -65,3 +65,14 @@ export function applyFunnelView<T extends { id: string }>(columns: T[], view: Fu
 }
 
 export type FunnelViewsState = ReturnType<typeof useFunnelViews>;
+
+/** Subfunil que a visualização abre (as visualizações ficam guardadas no funil principal). */
+export const viewSubFunnelId = (view: FunnelView | null | undefined): string | undefined =>
+  (view?.filters?.subFunnelId as string | undefined) || undefined;
+
+/** A visualização ativa só vale no quadro a que ela se refere: o principal ou o subfunil dela. */
+export const viewForBoard = (view: FunnelView | null, rootId: string | undefined, currentId: string | undefined): FunnelView | null => {
+  if (!view) return null;
+  const sub = viewSubFunnelId(view);
+  return (currentId === rootId ? !sub : sub === currentId) ? view : null;
+};

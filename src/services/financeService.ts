@@ -383,6 +383,13 @@ export const financeService = {
       competence_date: c.event_date || null, source: isImportedContract(c.commercial_fields_snapshot) ? 'importacao' : 'plano_contrato',
       import_key: `plano:${contractId}:${r.kind}:${r.seq}`, created_by: reviewer.id && /^[0-9a-f-]{36}$/i.test(reviewer.id) ? reviewer.id : null,
     }));
+    // o plano pode repetir tipo e número (ex.: duas entradas): a chave de importação precisa ser única
+    const seen: Record<string, number> = {};
+    for (const r of rows) {
+      const key = r.import_key;
+      seen[key] = (seen[key] || 0) + 1;
+      if (seen[key] > 1) r.import_key = `${key}:${seen[key]}`;
+    }
     const { error: recErr } = await supabase.from('fin_receivables').insert(rows);
     if (recErr) return { success: false, message: 'Não foi possível criar as parcelas: ' + recErr.message };
 

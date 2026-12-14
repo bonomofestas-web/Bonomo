@@ -7,6 +7,7 @@ import {
 import { useAdminState } from '../../context/AdminStateContext';
 import { formatPhone } from '../../utils/phoneFormatter';
 import { isPhoneMatch } from '../../services/leadService';
+import { linkedClientIdOf } from '../../utils/contractContactLink';
 import type { Lead, DuplicateResolutionAction } from '../../types/admin';
 
 interface AdminDuplicateLeadModalProps {
@@ -38,6 +39,7 @@ export const AdminDuplicateLeadModal: React.FC<AdminDuplicateLeadModalProps> = (
       if (l.id === lead.id) return false;
       if (l.masterId && lead.masterId && l.masterId !== lead.masterId) return false;
       if (l.funnelId !== lead.funnelId) return false;
+      if (linkedClientIdOf(l)) return false;
       const isLClient = Boolean(l.isClient || l.group === 'Pós-Venda');
       if (isTargetClient !== isLClient) return false;
       return isPhoneMatch(l.phone, lead.phone);

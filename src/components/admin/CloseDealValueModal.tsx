@@ -1,5 +1,5 @@
 import { PaymentPlanEditor, type CardTerminalOption } from './finance/PaymentPlanEditor';
-import { EMPTY_PLAN, parsePlan, planFromLegacy, type PaymentPlan, type PlanValidation } from '../../utils/paymentPlan';
+import { EMPTY_PLAN, parsePlan, type PaymentPlan, type PlanValidation } from '../../utils/paymentPlan';
 import { financeService } from '../../services/financeService';
 import { DateField, Select } from '../ui';
 import { proposalService } from '../../services/proposalService';
@@ -9,6 +9,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { X, DollarSign, Package, FileText, UserCheck, User, ChevronDown, ChevronUp } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
 import type { Lead } from '../../types/admin';
+import { toast } from 'sonner';
 import { samePhone } from '../../utils/phoneDuplicates';
 import { formatEventType } from '../../utils/roleLabels';
 
@@ -56,6 +57,15 @@ interface CloseDealValueModalProps {
     }
   ) => void;
 }
+
+/** Data e ano da festa já preenchidos na ficha: campo do lead ou contato da aniversariante. */
+const fichaDate = (lead?: Lead | null): string => {
+  const contacts = [...(lead?.contacts || [])].sort((a, b) => Number(b.role === 'debutante' || (b.role as any) === 'aniversariante') - Number(a.role === 'debutante' || (a.role as any) === 'aniversariante'));
+  return String(lead?.partyDate || lead?.eventDate || contacts.find(c => c.eventDate)?.eventDate || '').slice(0, 10);
+};
+const fichaYear = (lead?: Lead | null): string => String(fichaDate(lead).slice(0, 4) || lead?.eventYear || '');
+const fichaGuests = (lead?: Lead | null): number => Number(lead?.estimatedGuests || (lead as any)?.guestCount || 0);
+const fichaCard = (lead?: Lead | null): boolean | undefined => (lead?.hasCreditCard ?? (lead as any)?.customFieldValues?.hasCreditCard) ?? undefined;
 
 const EVENT_TYPE_VALUES = ['15_anos', 'casamento', 'aniversario', 'bodas', 'corporativo', 'outro'];
 
@@ -134,17 +144,10 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
     const val = lead.dealValue || lead.estimatedBudget || 0;
     return val > 0 ? String(val) : '';
   });
-  const [hasCreditCard, setHasCreditCard] = useState<boolean>(() => {
-    return Boolean(lead?.hasCreditCard ?? (lead as any)?.customFieldValues?.hasCreditCard);
-  });
+  const [downStr, setDownStr] = useState(() => (lead?.downPayment ? String(lead.downPayment).replace('.', ',') : ''));
+  const [hasCreditCard, setHasCreditCard] = useState<boolean | undefined>(() => fichaCard(lead));
   // Plano de pagamento estruturado: chega pronto ao financeiro (docs/PLANO_FINANCEIRO.md)
-  const [plan, setPlan] = useState<PaymentPlan>(() => {
-    const saved = parsePlan((lead as any)?.customFieldValues?.paymentPlan);
-    if (saved) return saved;
-    const total = Number(lead?.dealValue || lead?.estimatedBudget || 0);
-    const down = Number(lead?.downPayment ?? (lead as any)?.contractDownPayment ?? (lead as any)?.signalValue ?? 0);
-    return total > 0 && down > 0 ? planFromLegacy({ total, downPayment: down, installmentsCount: lead?.installments || (lead as any)?.contractInstallmentsCount }) : EMPTY_PLAN;
-  });
+  const [plan, setPlan] = useState<PaymentPlan>(() => parsePlan((lead as any)?.customFieldValues?.paymentPlan) || EMPTY_PLAN);
   const [planValidation, setPlanValidation] = useState<PlanValidation | null>(null);
   const [terminals, setTerminals] = useState<CardTerminalOption[]>([]);
   useEffect(() => {
@@ -152,15 +155,8 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
     if (!mid) return;
     financeService.getCardTerminals(mid).then(setTerminals);
   }, [lead]);
-  const [guestCount, setGuestCount] = useState<number>(() => {
-    return lead?.estimatedGuests || (lead as any)?.guestCount || 150;
-  });
-  const [eventYear, setEventYear] = useState<string>(() => {
-    if (lead?.eventYear) return String(lead.eventYear);
-    if (lead?.partyDate) return String(new Date(lead.partyDate + 'T12:00:00').getFullYear());
-    if (lead?.eventDate) return String(new Date(lead.eventDate + 'T12:00:00').getFullYear());
-    return String(new Date().getFullYear());
-  });
+  const [guestCount, setGuestCount] = useState<number>(() => fichaGuests(lead));
+  const [eventYear, setEventYear] = useState<string>(() => fichaYear(lead));
   const [packageSold, setPackageSold] = useState(() => {
     if (!lead) return '';
     return lead.packageSold || lead.interestService || '';
@@ -202,22 +198,12 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
     if (lead && isOpen) {
       const val = lead.dealValue || lead.estimatedBudget || 0;
       setDealValueStr(val > 0 ? String(val) : '');
-      const saved = parsePlan((lead as any)?.customFieldValues?.paymentPlan);
-      if (saved) setPlan(saved);
-      else {
-        const down = lead.downPayment ?? (lead as any).contractDownPayment ?? (lead as any).signalValue ?? 0;
-        if (val > 0 && down > 0) setPlan(planFromLegacy({ total: val, downPayment: down, installmentsCount: lead.installments || (lead as any)?.contractInstallmentsCount }));
-      }
+      setPlan(parsePlan((lead as any)?.customFieldValues?.paymentPlan) || EMPTY_PLAN);
+      setDownStr(lead.downPayment ? String(lead.downPayment).replace('.', ',') : '');
       setPackageSold(lead.packageSold || lead.interestService || '');
-      setHasCreditCard(Boolean(lead.hasCreditCard ?? (lead as any)?.customFieldValues?.hasCreditCard));
-      setGuestCount(lead.estimatedGuests || (lead as any)?.guestCount || 150);
-      if (lead.eventYear) {
-        setEventYear(String(lead.eventYear));
-      } else if (lead.partyDate) {
-        setEventYear(String(new Date(lead.partyDate + 'T12:00:00').getFullYear()));
-      } else if (lead.eventDate) {
-        setEventYear(String(new Date(lead.eventDate + 'T12:00:00').getFullYear()));
-      }
+      setHasCreditCard(fichaCard(lead));
+      setGuestCount(fichaGuests(lead));
+      setEventYear(fichaYear(lead));
       setCloserNotes('');
       setContractSignedFileUrl('');
       setContractSignedFileName('');
@@ -225,7 +211,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
       setPaymentFileName('');
       setError('');
       setUpdateExistingMode('update');
-      setEventDate(String(lead.partyDate || lead.eventDate || '').slice(0, 10));
+      setEventDate(fichaDate(lead));
       setEventType(lead.eventType || '');
       setProposalId('');
 
@@ -279,9 +265,14 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
     return () => { alive = false; };
   }, [lead?.id, isOpen, scopedMasterId]);
 
+  // Com uma única proposta em aberto, ela já vem escolhida e completa os campos
+  useEffect(() => {
+    if (proposals.length === 1 && !proposalId) applyProposal(proposals[0].id);
+  }, [proposals]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!isOpen || !lead) return null;
 
-  const applyProposal = (id: string) => {
+  function applyProposal(id: string) {
     setProposalId(id);
     setError('');
     const p = proposals.find(x => x.id === id);
@@ -293,7 +284,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
     if (p.eventType) setEventType(p.eventType);
     if (p.paymentSummary) setPaymentTerms(p.paymentSummary);
     setCloserNotes(proposalNotes(p));
-  };
+  }
 
   const uploadAttachment = async (e: React.ChangeEvent<HTMLInputElement>, setName: (v: string) => void, setUrl: (v: string) => void) => {
     const file = e.target.files?.[0];
@@ -314,63 +305,70 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => uploadAttachment(e, setContractSignedFileName, setContractSignedFileUrl);
   const handlePaymentFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => uploadAttachment(e, setPaymentFileName, setPaymentFileUrl);
 
+  const fail = (message: string) => {
+    setError(message);
+    toast.error(message, { id: 'ganho' });
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (proposalsLoading || uploading) {
-      setError(uploading ? 'Aguarde o envio do arquivo terminar.' : 'Aguarde: carregando as propostas deste lead.');
+      fail(uploading ? 'Aguarde o envio do arquivo terminar.' : 'Aguarde: carregando as propostas deste lead.');
       return;
     }
     if (proposals.length > 0 && !proposalId) {
-      setError('Selecione qual proposta foi aceita.');
+      fail('Selecione qual proposta foi aceita.');
       return;
     }
     const valueNum = parseFloat(dealValueStr.replace(/\./g, '').replace(',', '.'));
     if (isNaN(valueNum) || valueNum <= 0) {
-      setError('Por favor, informe o valor real do contrato fechado em R$ (maior que zero).');
+      fail('Por favor, informe o valor real do contrato fechado em R$ (maior que zero).');
       return;
     }
 
     // Obrigatórios para o Ganho: contratante (nome e telefone), data, tipo e valor. O resto fica para a etapa contratual.
     if (!payerName.trim() || payerPhone.replace(/\D/g, '').length < 10) {
       setShowTransferDetails(true);
-      setError('Informe o nome e o telefone (com DDD) do contratante.');
+      fail('Informe o nome e o telefone (com DDD) do contratante.');
       return;
     }
     if (!eventDate) {
-      setError('Informe a data do evento.');
+      fail('Informe a data do evento.');
       return;
     }
     if (!eventType) {
-      setError('Escolha o tipo de evento.');
+      fail('Escolha o tipo de evento.');
       return;
     }
 
     // Cada pessoa precisa de um numero proprio: contratante e debutante nao podem repetir o telefone
     if (samePhone(payerPhone, birthdayPersonPhone)) {
-      setError('O telefone do contratante e o da debutante são iguais. Cada pessoa precisa de um número próprio.');
+      fail('O telefone do contratante e o da debutante são iguais. Cada pessoa precisa de um número próprio.');
       return;
     }
 
-    // Plano e opcional; se foi preenchido, precisa estar coerente
-    if (plan.items.length > 0 && planValidation && !planValidation.ok) {
-      setError(planValidation.errors[0] || 'Revise o plano de pagamento ou limpe os itens para preencher depois.');
+    // Plano é opcional e não trava o ganho: se estiver incompleto, o financeiro ajusta antes de aprovar
+    const hasPlan = plan.items.length > 0;
+    const typedDown = parseFloat(downStr.replace(/\./g, '').replace(',', '.')) || 0;
+    if (!hasPlan && typedDown > valueNum) {
+      fail('O valor de entrada não pode ser maior que o valor do contrato.');
       return;
     }
-    const downNum = plan.items.filter(it => it.type === 'entrada' || it.type === 'sinal').reduce((a, it) => a + Number((it as any).amount || 0), 0);
+    const downNum = hasPlan ? plan.items.filter(it => it.type === 'entrada' || it.type === 'sinal').reduce((a, it) => a + Number((it as any).amount || 0), 0) : typedDown;
     const plannedInstallments = (plan.items.find(it => it.type === 'parcelas') as any)?.count || (plan.items.find(it => it.type === 'cartao') as any)?.installments || 1;
-    const computedTerms = paymentTerms.trim() || (plan.items.length === 0 ? 'A definir no fechamento do contrato' : `${downNum > 0 ? `Sinal de R$ ${downNum.toLocaleString('pt-BR')} + ` : ''}${plannedInstallments}x parcelado`);
+    const computedTerms = paymentTerms.trim() || (!hasPlan ? (downNum > 0 ? `Entrada de R$ ${downNum.toLocaleString('pt-BR')}; restante a definir no contrato` : 'A definir no fechamento do contrato') : `${downNum > 0 ? `Sinal de R$ ${downNum.toLocaleString('pt-BR')} + ` : ''}${plannedInstallments}x parcelado`);
 
     onConfirmSale(lead.id, valueNum, packageSold.trim(), closerNotes.trim(), {
       contractTitle: contractTitle.trim() || undefined,
-      downPayment: isNaN(downNum) ? 0 : downNum,
-      installmentsCount: Number(plannedInstallments) || 1,
-      paymentPlan: { ...plan, source: 'venda' },
+      downPayment: downNum > 0 ? downNum : undefined,
+      installmentsCount: hasPlan ? Number(plannedInstallments) || 1 : undefined,
+      paymentPlan: hasPlan ? { ...plan, source: 'venda' } : undefined,
       hasCreditCard,
       contractSignedFileUrl: contractSignedFileUrl || undefined,
       contractSignedFileName: contractSignedFileName || undefined,
       paymentFileUrl: paymentFileUrl || undefined,
       paymentFileName: paymentFileName || undefined,
-      guestCount: Number(guestCount) || 150,
+      guestCount: Number(guestCount) || undefined,
       eventYear: eventDate.slice(0, 4) || eventYear || undefined,
       eventDate,
       eventType,
@@ -511,20 +509,6 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: '12px', overflowY: 'auto' }}>
-          {error && (
-            <div style={{
-              background: 'var(--adm-red-bg)',
-              border: '1px solid var(--adm-red)',
-              color: 'var(--adm-red)',
-              borderRadius: '10px',
-              padding: '8px 12px',
-              fontSize: '0.78rem',
-              fontWeight: 700,
-            }}>
-              {error}
-            </div>
-          )}
-
           {/* ── BANNER DE DETECÇÃO DE CLIENTE EXISTENTE (SEGURANÇA ANTI-DUPLICIDADE) ── */}
           {existingClient && (
             <div style={{
@@ -617,6 +601,10 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
             </div>
           )}
 
+          <div style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)' }}>
+            Campos com * são obrigatórios. Os demais podem ficar para o fechamento do contrato.
+          </div>
+
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px' }}>
             <div>
               <label style={labelStyle}>Data do Evento *</label>
@@ -686,6 +674,13 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
 
           </div>
 
+          {plan.items.length === 0 && (
+            <div>
+              <label style={labelStyle}>Valor de Entrada (R$) (opcional)</label>
+              <input type="text" inputMode="decimal" value={downStr} onChange={(e) => { setDownStr(e.target.value); setError(''); }} placeholder="Ex: 5000" style={inputStyle} />
+            </div>
+          )}
+
           {/* Plano de pagamento: o financeiro aprova com base nisso */}
           <div>
             <label style={labelStyle}>Plano de pagamento (opcional)</label>
@@ -701,6 +696,9 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
               eventDate={eventDate || null}
               onValidation={setPlanValidation}
             />
+            {plan.items.length > 0 && planValidation && !planValidation.ok && (
+              <div style={{ fontSize: '0.7rem', color: '#B45309', marginTop: 6 }}>Plano incompleto: dá para concluir assim e ajustar no contrato.</div>
+            )}
           </div>
 
           <div>
@@ -721,7 +719,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
               <label style={labelStyle}>Nº de Convidados</label>
               <input
                 type="number"
-                value={guestCount}
+                value={guestCount || ''}
                 onChange={(e) => setGuestCount(Number(e.target.value))}
                 placeholder="Ex: 150"
                 style={inputStyle}
@@ -1015,7 +1013,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
                 </span>
               </label>
               <span style={{ fontSize: '0.68rem', color: 'var(--adm-accent)', fontWeight: 700 }}>
-                Fechador: {currentUser?.name}
+                Especialista: {lead.closerName || currentUser?.name}
               </span>
             </div>
             <textarea
@@ -1082,6 +1080,20 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
           </div>
 
           {/* Footer Buttons */}
+          {error && (
+            <div style={{
+              background: 'var(--adm-red-bg)',
+              border: '1px solid var(--adm-red)',
+              color: 'var(--adm-red)',
+              borderRadius: '10px',
+              padding: '8px 12px',
+              fontSize: '0.78rem',
+              fontWeight: 700,
+            }}>
+              {error}
+            </div>
+          )}
+
           <div style={{ display: 'flex', gap: '10px', marginTop: '4px' }}>
             <button
               type="button"
@@ -1099,7 +1111,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
             </button>
 
             <button
-              type="submit" disabled={uploading || proposalsLoading || samePhone(payerPhone, birthdayPersonPhone)}
+              type="submit" disabled={uploading || proposalsLoading}
               className="adm-btn-primary"
               style={{
                 flex: 2,

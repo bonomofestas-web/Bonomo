@@ -19,6 +19,11 @@ interface Props {
   onProfileSaved: (profile: SupplierProfile) => void;
 }
 
+const label: React.CSSProperties = { fontSize: '0.64rem', fontWeight: 800, textTransform: 'uppercase', color: 'var(--adm-text-muted)' };
+const Field: React.FC<{ l: string; children: React.ReactNode; span?: number }> = ({ l, children, span }) => (
+  <label style={{ display: 'flex', flexDirection: 'column', gap: 3, gridColumn: span ? `span ${span}` : undefined, minWidth: 0 }}><span style={label}>{l}</span>{children}</label>
+);
+
 /** Ficha do fornecedor: segmento, o que vende, dados empresariais, PIX, endereco e os orcamentos (ativos do fornecedor). */
 export const SupplierPanel: React.FC<Props> = ({ contact, masterId, canDecide, userName, onProfileSaved }) => {
   const [profile, setProfile] = useState<SupplierProfile>(contact.supplierProfile || {});
@@ -54,13 +59,8 @@ export const SupplierPanel: React.FC<Props> = ({ contact, masterId, canDecide, u
 
   const shown = quotes.filter(q => filter === 'all' || q.status === filter);
   const approvedTotal = quotes.filter(q => q.status === 'aprovado').reduce((a, q) => a + q.amount, 0);
-  const label: React.CSSProperties = { fontSize: '0.64rem', fontWeight: 800, textTransform: 'uppercase', color: 'var(--adm-text-muted)' };
   const input: React.CSSProperties = { width: '100%', boxSizing: 'border-box', fontSize: '0.8rem' };
   const card: React.CSSProperties = { border: '1px solid var(--adm-border)', borderRadius: 12, padding: 18, background: 'var(--adm-bg-card, #fff)', display: 'flex', flexDirection: 'column', gap: 12 };
-  const Field: React.FC<{ l: string; children: React.ReactNode; span?: number }> = ({ l, children, span }) => (
-    <label style={{ display: 'flex', flexDirection: 'column', gap: 3, gridColumn: span ? `span ${span}` : undefined, minWidth: 0 }}><span style={label}>{l}</span>{children}</label>
-  );
-
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       <div style={card}>

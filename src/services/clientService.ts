@@ -156,6 +156,7 @@ export const clientService = {
         let contractsQuery = supabase
           .from('contracts')
           .select('id, master_id, venue_id, client_id, contract_code, contract_title, title, event_type, event_date, event_time, guest_count, total_amount, target_pos_sale_funnel_ids, client_snapshot, created_at, updated_at')
+          .neq('approval_status', 'canceled')
           .order('created_at', { ascending: false });
 
         if (masterId) contractsQuery = contractsQuery.eq('master_id', masterId);
@@ -221,8 +222,8 @@ export const clientService = {
     }
   },
 
-  async upsert(client: Partial<Client> & { id: string }, masterId?: string): Promise<void> {
-    if (!isSupabaseConfigured) return;
+  async upsert(client: Partial<Client> & { id: string }, masterId?: string): Promise<boolean> {
+    if (!isSupabaseConfigured) return true;
     try {
       const clientId = isUuid(client.id) ? client.id : generateUuid();
       const payload: Record<string, any> = {
@@ -261,7 +262,7 @@ export const clientService = {
       // REGRA SUPREMA DE BLINDAGEM MULTI-TENANT: Bloqueia gravação de cliente sem master_id
       if (!effectiveMasterId || !isUuid(effectiveMasterId)) {
         console.error('❌ Bloqueio de Segurança Multi-Tenant: Tentativa de upsert de client sem master_id válido.');
-        return;
+        return false;
       }
 
       payload.master_id = effectiveMasterId;
@@ -390,6 +391,7 @@ export const clientService = {
 
         if (retryError) {
           console.error('Falha crítica ao salvar cliente no Supabase (fallback):', retryError);
+          return false;
         } else {
           console.log('✅ Cliente salvo com sucesso no Supabase via fallback seguro!');
         }
@@ -473,7 +475,9 @@ export const clientService = {
       }
     } catch (err) {
       console.error('Falha ao salvar cliente no Supabase:', err);
+      return false;
     }
+    return true;
   },
 
   async delete(id: string, masterId?: string): Promise<void> {

@@ -54,7 +54,7 @@ export interface AgentCtx {
   funnels: AgentFunnel[];
 }
 
-export interface AgentFunnel { id: string; name: string; venueId: string | null; stages: FunnelStage[]; sendDisabledIds: string[] }
+export interface AgentFunnel { id: string; name: string; venueId: string | null; stages: FunnelStage[]; sendDisabledIds: string[]; parentStages: FunnelStage[]; parentId: string | null; parentSourceIds: string[] }
 
 export const funnelIdsOf = (ctx: AgentCtx) => ctx.funnels.map(f => f.id);
 /** Funil do lead (sempre um dos funis do agente; fora disso o lead não existe para ele). */
@@ -91,7 +91,7 @@ export async function resolveAgentByKey(rawKey: string): Promise<AgentCtx | null
 
   const { data: rows } = await db()
     .from('commercial_funnels')
-    .select('id, name, venue_id, master_id, is_post_sale, stages, duplicate_rule_config')
+    .select('id, name, venue_id, master_id, is_post_sale, stages, duplicate_rule_config, parent_funnel_id')
     .in('id', wanted)
     .eq('master_id', key.master_id);
   // área do agente precisa bater com o tipo do funil; ordem = a da lista do agente
@@ -105,13 +105,23 @@ export async function resolveAgentByKey(rawKey: string): Promise<AgentCtx | null
     await db().from('collaborator_api_keys').update({ last_used_at: new Date().toISOString() }).eq('id', key.id);
   }
 
+  // Subfunis: do subfunil se pode mover para o principal (por isso as etapas dele). O agente só enxerga e opera
+  // os funis em que está configurado, e o subfunil só usa número do principal se ligado à mão.
+  const parentIds = funnelRows.map(f => f.parent_funnel_id).filter(Boolean) as string[];
+  const { data: parents } = parentIds.length
+    ? await db().from('commercial_funnels').select('id, stages').eq('master_id', key.master_id).in('id', parentIds)
+    : { data: [] as Array<{ id: string; stages: unknown }> };
+  const toStages = (list: unknown) => (Array.isArray(list) ? list : [])
+    .filter((x: any) => x && typeof x.id === 'string')
+    .map((x: any) => ({ id: x.id, name: String(x.name || x.id), order: x.order, isLoss: x.isLoss === true, isWon: x.isWon === true, allowedCollaboratorIds: Array.isArray(x.allowedCollaboratorIds) ? x.allowedCollaboratorIds : [] }));
   const funnels: AgentFunnel[] = funnelRows.map(funnel => ({
     id: funnel.id,
     name: funnel.name,
     venueId: funnel.venue_id || null,
-    stages: (Array.isArray(funnel.stages) ? funnel.stages : [])
-      .filter((x: any) => x && typeof x.id === 'string')
-      .map((x: any) => ({ id: x.id, name: String(x.name || x.id), order: x.order, isLoss: x.isLoss === true, isWon: x.isWon === true, allowedCollaboratorIds: Array.isArray(x.allowedCollaboratorIds) ? x.allowedCollaboratorIds : [] })),
+    stages: toStages(funnel.stages),
+    parentStages: toStages((parents || []).find(r => r.id === funnel.parent_funnel_id)?.stages),
+    parentId: funnel.parent_funnel_id || null,
+    parentSourceIds: (funnel.duplicate_rule_config?._parentSourceIds || []) as string[],
     sendDisabledIds: (funnel.duplicate_rule_config?._sendDisabledSourceIds || []) as string[],
   }));
 
@@ -607,7 +617,9 @@ export async function insertActivity(ctx: AgentCtx, leadId: string, a: { type: s
 export async function moveLeadStage(ctx: AgentCtx, leadRef: string, stageId: string, lossReason?: string) {
   const lead = await loadLead(ctx, leadRef, 'id, stage');
   await assertOwnership(ctx, lead.id, false, false, true);
-  const target = funnelOf(ctx, lead).stages.find(s => s.id === stageId);
+  const own = funnelOf(ctx, lead);
+  // num subfunil, as etapas do principal também valem: o banco leva o lead para lá
+  const target = own.stages.find(s => s.id === stageId) || own.parentStages.find(s => s.id === stageId);
   if (!target) throw new AgentError('Etapa inexistente no seu funil. Use whoami para ver as etapas.');
   if (target.isWon === true || stageId === 'deal_closed') throw new AgentError('Ganho é só da equipe, pelo contrato. Anote o que aconteceu e peça ajuda (handoff_to_human).');
   // Agentes de IA enxergam e movem para todas as etapas do funil: a lista allowedCollaboratorIds vale só para pessoas.
@@ -964,8 +976,10 @@ async function prepareSend(ctx: AgentCtx, leadRef: string, numberId?: string, li
   const { data: mine } = await db().from('funnel_attendant_numbers').select('source_id')
     .eq('master_id', ctx.masterId).eq('funnel_id', lead.funnel_id).eq('collaborator_id', ctx.agentId).maybeSingle();
   const carried = new Set<string>([lead.source_id, ...(convo || []).map((a: any) => a.metadata?.senderSourceId || a.metadata?.instanceId || a.metadata?.sourceId)].filter(Boolean));
-  const funnelHasOrigin = (srcs || []).some((s: any) => s.funnel_id === lead.funnel_id);
-  const usable = wa.filter((s: any) => funnelHasOrigin ? s.funnel_id === lead.funnel_id : (carried.has(s.id) || s.id === mine?.source_id));
+  const own = funnelOf(ctx, lead);
+  const serves = (s: any) => s.funnel_id === lead.funnel_id || (s.funnel_id === own.parentId && own.parentSourceIds.includes(s.id));
+  const funnelHasOrigin = (srcs || []).some(serves);
+  const usable = wa.filter((s: any) => funnelHasOrigin ? serves(s) : (carried.has(s.id) || s.id === mine?.source_id));
   if (usable.length === 0 && !followup) throw new AgentError('Seu funil não tem número de WhatsApp habilitado para envio.');
   if (!UAZAPI_URL && !followup?.simulate) throw new AgentError('Servidor de WhatsApp não configurado.');
   // Preferência: número do agente neste funil; senão o número pelo qual o cliente falou por último

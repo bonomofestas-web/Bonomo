@@ -883,9 +883,11 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
 
     /* Funil: coorte de leads criados na janela, volume que alcancou cada etapa */
     const cohort = scopedLeads.filter(l => inRange(l.createdAt, current));
+    // subfunil conta no funil principal
+    const rootOf = (id: string) => funnels.find(f => f.id === id)?.parentFunnelId || id;
     const dominantFunnel = (() => {
       const counts = new Map<string, number>();
-      cohort.forEach(l => { if (l.funnelId) counts.set(l.funnelId, (counts.get(l.funnelId) || 0) + 1); });
+      cohort.forEach(l => { if (l.funnelId) counts.set(rootOf(l.funnelId), (counts.get(rootOf(l.funnelId)) || 0) + 1); });
       const topId = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
       return commercialFunnels.find(f => f.id === topId) || commercialFunnels[0];
     })();
@@ -898,7 +900,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       const lastIdx = wonIdx >= 0 ? wonIdx : ordered.length - 1;
       const steps = ordered.slice(0, lastIdx + 1);
       const orderOf = new Map(steps.map((s, i) => [s.id, i]));
-      const funnelCohort = cohort.filter(l => !l.funnelId || l.funnelId === dominantFunnel.id);
+      const funnelCohort = cohort.filter(l => !l.funnelId || rootOf(l.funnelId) === dominantFunnel.id);
       // Sem historico de etapas: um lead perdido que teve visita/degustacao realizada
       // e contado ao menos ate a primeira etapa de reuniao.
       const meetingIdx = steps.findIndex(s => s.isMeetingStage);

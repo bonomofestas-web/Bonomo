@@ -1,11 +1,13 @@
-import { useFunnelViews, applyFunnelView } from './funnelViews/useFunnelViews';
+import { useFunnelViews, applyFunnelView, viewForBoard } from './funnelViews/useFunnelViews';
 import { useCloseOnOutside } from '../../hooks/useCloseOnOutside';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { FunnelViewTabs } from './funnelViews/FunnelViewTabs';
-import { ModeSwitch, SegmentedControl, controlStyle } from './funnelViews/FunnelToolbar';
+import { ModeSwitch, SegmentedControl, controlStyle, SubFunnelToggle } from './funnelViews/FunnelToolbar';
 import { DropdownMenu, FunnelSummaryBar } from '../ui';
 import { isUserDirector, isUserManager, collaboratorsOfVenues, funnelVenueIds, canManageCommercial } from '../../utils/accessPermissions';
 import { Select } from '../ui';
+import { useKeepCardAcrossFunnels } from '../../hooks/useKeepCardAcrossFunnels';
+import { findCardInFunnel } from '../../utils/cardInFunnel';
 import React, { useDeferredValue, useCallback, useState, useMemo, useEffect, useRef } from 'react';
 import { 
   Plus, Search, List, LayoutGrid,
@@ -19,6 +21,7 @@ import {
 import { useAdminState } from '../../context/AdminStateContext';
 import { formatPhone } from '../../utils/phoneFormatter';
 import { AdminNewClientModal } from './AdminNewClientModal';
+import { PostSaleAddModal } from './PostSaleAddModal';
 import { AdminFunnelSettingsView } from './AdminFunnelSettingsView';
 import { StageHintStrip } from './funnelSettings/StageHintStrip';
 import { AdminWhatsAppWorkspaceView } from './AdminWhatsAppWorkspaceView';
@@ -31,11 +34,19 @@ import { KanbanColumnMore, KANBAN_COLUMN_INITIAL, KANBAN_COLUMN_STEP } from './K
 import { AdminContractKanbanCard } from './AdminContractKanbanCard';
 import { ClientPersonKanbanCard } from './ClientPersonKanbanCard';
 import { SafeAvatar } from './SafeAvatar';
-import { contractService } from '../../services/contractService';
+import { AdminConfirmModal } from './AdminConfirmModal';
+import { isLinkedToParent } from '../../utils/funnelFamily';
+import { contractService, type SubPlacements } from '../../services/contractService';
 import { AdminLinkContractorModal } from './AdminLinkContractorModal';
 import { toast } from 'sonner';
-import type { Client, ClientStage, CommercialFunnel } from '../../types/admin';
+import type { FunnelDuplicateRuleConfig, Client, ClientStage, CommercialFunnel } from '../../types/admin';
 import { formatEventType } from '../../utils/roleLabels';
+
+const SubFunnelTag: React.FC<{ parent?: string }> = ({ parent }) => (
+  <span style={{ marginLeft: 8, fontSize: '0.62rem', fontWeight: 800, padding: '1px 7px', borderRadius: 999, border: '1px solid var(--adm-border)', color: 'var(--adm-text-muted)', verticalAlign: 'middle', whiteSpace: 'nowrap' }}>
+    Subfunil de {parent || 'outro funil'}
+  </span>
+);
 
 interface AdminPostSaleKanbanViewProps {
   initialClientId?: string | null;
@@ -318,6 +329,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
     funnels, 
     addFunnel,
     duplicateFunnel,
+    updateFunnel,
     togglePinFunnel,
     isFunnelPinned,
     tasks,
@@ -365,9 +377,13 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
   const [funnelViewMode, setFunnelViewMode] = useState<'cards' | 'list'>('list');
   const [search, setSearch] = useState('');
   const [funnelSearch, setFunnelSearch] = useState('');
+  // subfunis ficam escondidos até abrir a setinha do funil principal
+  const [openSubFunnels, setOpenSubFunnels] = useState<Set<string>>(() => new Set());
+  const toggleSubFunnels = (id: string) => setOpenSubFunnels(prev => { const next = new Set(prev); if (!next.delete(id)) next.add(id); return next; });
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
   const [linkLeadId, setLinkLeadId] = useState<string | null>(null);
+  const [isAddOpen, setIsAddOpen] = useState(false);
   // Clientes que ja tem contrato vinculado: card de contrato x card de pessoa (sem contrato)
   const [contractClientIds, setContractClientIds] = useState<Set<string> | null>(null);
   const boardMasterId = currentUser?.masterId || currentUser?.id || '';
@@ -392,7 +408,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
       }
     };
     const handleOpenNewClient = () => {
-      setIsNewClientModalOpen(true);
+      setIsAddOpen(true);
     };
     window.addEventListener('f5_crm_filter_query', handleGlobalFilter);
     window.addEventListener('f5_open_new_client', handleOpenNewClient);
@@ -538,9 +554,32 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
     }
   };
 
+  // Subfunis do pós-venda (funil inteiro): o mesmo contrato aparece neles, cada um com a própria etapa (colocação)
+  const subFunnelIds = postSaleFunnels.filter(f => f.parentFunnelId).map(f => f.id).join(',');
+  const [subPlacements, setSubPlacements] = useState<SubPlacements>(new Map());
+  useEffect(() => {
+    let alive = true;
+    const load = () => {
+      if (!boardMasterId || !subFunnelIds) { setSubPlacements(new Map()); return; }
+      void contractService.getSubfunnelPlacements(boardMasterId, subFunnelIds.split(',')).then(map => { if (alive) setSubPlacements(map); });
+    };
+    load();
+    window.addEventListener('f5:contracts-changed', load);
+    return () => { alive = false; window.removeEventListener('f5:contracts-changed', load); };
+  }, [boardMasterId, subFunnelIds]);
+
+  const subFunnelCards = (funnelId: string): Client[] => {
+    const placed = subPlacements.get(funnelId);
+    if (!placed) return [];
+    return baseClientsMemo.flatMap(c => {
+      const p = placed.get(c.id);
+      return p ? [{ ...c, funnelId, stage: p.stageId as ClientStage, isRemovedFromFunnel: false }] : [];
+    });
+  };
+
   // Identificador estável do funil primário de pós-venda (exclui cópias e funis secundários para nunca vazar clientes legados)
   const defaultPostSaleId = useMemo(() => {
-    return getDefaultPostSaleFunnelId(postSaleFunnels);
+    return getDefaultPostSaleFunnelId(postSaleFunnels.filter(f => !f.parentFunnelId));
   }, [postSaleFunnels]);
 
   const matchesFunnelStrict = (itemFunnelId: string | undefined, funnel: CommercialFunnel, allowLegacyFallback: boolean) =>
@@ -572,7 +611,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
   };
 
   const displayedFunnels = useMemo(() => {
-    return postSaleFunnels.filter(f => {
+    const matched = postSaleFunnels.filter(f => {
       if (!funnelSearch.trim()) return true;
       const q = funnelSearch.toLowerCase().trim();
       const matchesName = (f.name || '').toLowerCase().includes(q);
@@ -581,7 +620,16 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
       const matchesVenue = linked.some(v => v.name.toLowerCase().includes(q));
       return matchesName || matchesCat || matchesVenue;
     });
-  }, [postSaleFunnels, funnelSearch, venues]);
+    const ids = new Set(matched.map(f => f.id));
+    const nested = matched.filter(f => !f.parentFunnelId || !ids.has(f.parentFunnelId))
+      .flatMap(f => [f, ...matched.filter(c => c.parentFunnelId === f.id)]);
+    return funnelSearch.trim() ? nested : nested.filter(f => !f.parentFunnelId || !ids.has(f.parentFunnelId) || openSubFunnels.has(f.parentFunnelId));
+  }, [postSaleFunnels, funnelSearch, venues, openSubFunnels]);
+
+  const subFunnelToggle = (id: string) => {
+    const count = postSaleFunnels.filter(f => f.parentFunnelId === id).length;
+    return count ? <SubFunnelToggle count={count} open={openSubFunnels.has(id)} onToggle={() => toggleSubFunnels(id)} /> : null;
+  };
 
   // Agrupamento estruturado por Unidades e Multi-Unidades (sem duplicar funis)
   const funnelsByVenueGroup = useMemo(() => {
@@ -636,7 +684,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
     const linked = getLinkedVenuesForFunnel(funnel);
     const linkedVenueIds = linked.map(v => v.id);
 
-    const baseClientsList = baseClientsMemo;
+    const baseClientsList = funnel.parentFunnelId ? subFunnelCards(funnel.id) : baseClientsMemo;
     const extraClientsFromLeads = extraPostSaleLeads.filter(l => {
       const explicitlyInFunnel = Boolean(
         l.funnelId && (
@@ -801,10 +849,27 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
     return rawCols;
   }, [currentFunnel]);
 
+  // Trocar de funil com a conversa aberta mantém a mesma pessoa; sem cadastro no destino, abre o quadro
+  const trackOpenCard = useKeepCardAcrossFunnels({
+    funnelId: currentFunnel?.id,
+    isInbox: viewMode === 'inbox',
+    requestedCardId: selectedClientId,
+    find: (target, cardId) => findCardInFunnel(cardId, target, { funnels: postSaleFunnels, leads, clients, placements: subPlacements }),
+    keep: cardId => { setSelectedClientId(cardId); setViewMode('inbox'); },
+    missing: (cardId, target) => {
+      const name = clients.find(c => c.id === cardId)?.name || leads.find(l => l.id === cardId)?.name || 'Este contato';
+      toast.info(`${name} não tem cadastro em ${postSaleFunnels.find(f => f.id === target)?.name || 'outro funil'}. Abrindo o quadro.`);
+      setSelectedClientId(null);
+    },
+  });
+
   // Visualizações personalizadas do Kanban (mesmas do comercial): só filtram/ordenam as colunas
-  const funnelViews = useFunnelViews(currentFunnel?.id, currentUser?.id, currentUser?.masterId || currentUser?.id,
+  // as visualizações ficam no funil principal e podem abrir um subfunil dele
+  const viewRootId = currentFunnel?.parentFunnelId || currentFunnel?.id;
+  const funnelViews = useFunnelViews(viewRootId, currentUser?.id, currentUser?.masterId || currentUser?.id,
     Boolean(currentUser && (isUserDirector(currentUser as any) || isUserManager(currentUser as any))));
-  const activeStageColumns = useMemo(() => applyFunnelView(baseStageColumns as any[], funnelViews.active) as typeof baseStageColumns, [baseStageColumns, funnelViews.active]);
+  const boardView = viewForBoard(funnelViews.active, viewRootId, currentFunnel?.id);
+  const activeStageColumns = useMemo(() => applyFunnelView(baseStageColumns as any[], boardView) as typeof baseStageColumns, [baseStageColumns, boardView]);
 
   const handleOpenSettings = async (targetFunnelId?: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
@@ -851,7 +916,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
 
   // Clientes unificados (combina tabela clients com leads marcados como pós-venda sem duplicar registros)
   const allClients = useMemo<Client[]>(() => {
-    const baseClientsList = baseClientsMemo;
+    const baseClientsList = currentFunnel?.parentFunnelId ? subFunnelCards(currentFunnel.id) : baseClientsMemo;
     const linkedVenueIds = currentFunnel ? getLinkedVenuesForFunnel(currentFunnel).map(v => v.id) : [];
 
     const extraClientsFromLeads: Client[] = extraPostSaleLeads
@@ -896,7 +961,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
       } as unknown as Client));
 
     return [...baseClientsList, ...extraClientsFromLeads];
-  }, [baseClientsMemo, extraPostSaleLeads, currentFunnel, postSaleFunnels, defaultPostSaleId, venues]);
+  }, [baseClientsMemo, extraPostSaleLeads, currentFunnel, postSaleFunnels, defaultPostSaleId, venues, subPlacements]);
 
   // Filtragem completa e ordenação dos clientes
   // Card de contrato oficial (conta como fechamento no resumo do topo)
@@ -1115,6 +1180,56 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
     }
   };
 
+  // Num subfunil o card move a colocação do contrato; no principal, o card do cliente
+  const [pendingCancel, setPendingCancel] = useState<{ ids: string[]; stage: ClientStage } | null>(null);
+  const moveCards = (ids: string[], stage: ClientStage) => {
+    // cancelar num funil ligado cancela nos outros: confirma antes
+    const lost = stage === 'lost' || Boolean(currentFunnel?.stages?.find(s => s.id === stage)?.isLoss);
+    const linked = Boolean(currentFunnel) && (currentFunnel!.parentFunnelId
+      ? isLinkedToParent(currentFunnel!, 'lost')
+      : postSaleFunnels.some(f => f.parentFunnelId === currentFunnel!.id && isLinkedToParent(f, 'lost')));
+    if (lost && linked && !isPostSaleViewOnly) { setPendingCancel({ ids, stage }); return; }
+    ids.forEach(id => moveCard(id, stage));
+  };
+  const moveCard = (id: string, stage: ClientStage) => {
+    const own = currentFunnel?.parentFunnelId ? subPlacements.get(currentFunnel.id)?.get(id) : undefined;
+    if (own) {
+      if (isPostSaleViewOnly) return;
+      setSubPlacements(prev => new Map(prev).set(currentFunnel!.id, new Map(prev.get(currentFunnel!.id)).set(id, { ...own, stageId: stage })));
+      if (stage === 'completed' && isLinkedToParent(currentFunnel!, 'won')) {
+        const waiting = postSaleFunnels.filter(f => f.parentFunnelId === currentFunnel!.parentFunnelId && f.id !== currentFunnel!.id && !isLinkedToParent(f, 'won')
+          && subPlacements.get(f.id)?.get(id) && subPlacements.get(f.id)!.get(id)!.stageId !== 'completed');
+        if (waiting.length) toast.info(`O principal finaliza quando terminar também em: ${waiting.map(f => f.name).join(', ')}.`);
+      }
+      void contractService.updatePlacementStage(own.id, stage, boardMasterId).then(ok => {
+        if (!ok) toast.error('Não foi possível mover o contrato.');
+        window.dispatchEvent(new CustomEvent('f5:contracts-changed'));
+      });
+      return;
+    }
+    if (stage === 'completed' && currentFunnel) {
+      // o principal só finaliza com todos os subfunis finalizados
+      const pending = postSaleFunnels.filter(f => {
+        // os ligados ("finalizado conta no principal") são finalizados junto
+        if (f.parentFunnelId !== currentFunnel.id || isLinkedToParent(f, 'won')) return false;
+        const p = subPlacements.get(f.id)?.get(id);
+        return p && p.stageId !== 'completed';
+      });
+      if (pending.length) {
+        toast.error(`Finalize antes em: ${pending.map(f => f.name).join(', ')}.`);
+        return;
+      }
+    }
+    updateClientStage(id, stage);
+  };
+
+  /** Excluir apaga o cliente inteiro: só pelo funil principal. */
+  const blockedInSubFunnel = () => {
+    if (!currentFunnel?.parentFunnelId) return false;
+    toast.error('Exclua pelo funil principal. Aqui o contrato só acompanha as etapas deste subfunil.');
+    return true;
+  };
+
   // Drag & Drop Handlers
   const handleDragStart = (e: React.DragEvent, id: string) => {
     if (isPostSaleViewOnly) { e.preventDefault(); return; }
@@ -1145,20 +1260,20 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
     e.preventDefault();
     const id = e.dataTransfer.getData('text/plain') || draggedClientId;
     if (id) {
-      updateClientStage(id, targetStage);
+      moveCards([id], targetStage);
     }
     setDraggedClientId(null);
   };
 
   // Ações em Lote para Seleção Múltipla
   const handleBatchMoveStage = (targetStage: ClientStage) => {
-    selectedClientIds.forEach(id => updateClientStage(id, targetStage));
+    moveCards(selectedClientIds, targetStage);
     setSelectedClientIds([]);
     setIsMultiSelectMode(false);
   };
 
   const handleBatchDelete = async () => {
-    if (selectedClientIds.length === 0) return;
+    if (selectedClientIds.length === 0 || blockedInSubFunnel()) return;
     const idsToDelete = [...selectedClientIds];
     setSelectedClientIds([]);
     setIsMultiSelectMode(false);
@@ -1493,7 +1608,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                           alignItems: 'center',
                           justifyContent: 'space-between',
                           gap: '12px',
-                          padding: '12px 18px',
+                          padding: funnel.parentFunnelId ? '9px 18px 9px 52px' : '12px 18px',
                           borderBottom: fIdx === group.funnels.length - 1 ? 'none' : '1px solid var(--adm-border)',
                           background: 'transparent',
                           cursor: 'pointer',
@@ -1516,6 +1631,8 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                               <span style={{ fontSize: '0.86rem', fontWeight: 800, color: 'var(--adm-text-title)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                 {funnel.name}
                               </span>
+                              {subFunnelToggle(funnel.id)}
+                              {funnel.parentFunnelId && <SubFunnelTag parent={postSaleFunnels.find(f => f.id === funnel.parentFunnelId)?.name} />}
                               {funnel.isPrimary && (
                                 <span style={{ fontSize: '0.58rem', fontWeight: 800, padding: '1px 5px', borderRadius: '4px', background: 'rgba(6, 182, 212, 0.18)', color: '#06B6D4', border: '1px solid rgba(6, 182, 212, 0.35)' }}>
                                   PADRÃO
@@ -1707,6 +1824,8 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                           }} title={funnel.name}>
                             {funnel.name}
                           </h3>
+                          {subFunnelToggle(funnel.id)}
+                          {funnel.parentFunnelId && <SubFunnelTag parent={postSaleFunnels.find(f => f.id === funnel.parentFunnelId)?.name} />}
 
                           <span style={{
                             fontSize: '0.60rem',
@@ -2141,16 +2260,38 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
             ]}
           />
 
-          <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('f5_open_new_client'))} title="Adicionar novo cliente" style={{ ...controlStyle(), background: '#10B981', border: '1px solid #10B981', color: '#FFFFFF' }}>
+          <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('f5_open_new_client'))} title="Adicionar cliente, fornecedor, colaborador ou contrato" style={{ ...controlStyle(), background: '#10B981', border: '1px solid #10B981', color: '#FFFFFF' }}>
             <Plus size={14} />
-            <span>Adicionar Cliente</span>
+            <span>Adicionar</span>
           </button>
         </div>
       </div>
 
       {/* Top bar separator */}
 
+      <AdminConfirmModal
+        isOpen={Boolean(pendingCancel)}
+        title="Cancelar em todos os funis ligados"
+        message="O cancelamento vale no funil principal e nos subfunis ligados a ele. Se voltar de Cancelado, cada um retorna à etapa em que estava."
+        confirmText="Sim, cancelar"
+        onClose={() => setPendingCancel(null)}
+        onConfirm={() => { pendingCancel?.ids.forEach(id => moveCard(id, pendingCancel.stage)); setPendingCancel(null); }}
+      />
+
       {/* ── 3. MAIN CONTENT: Kanban, Inbox, or List ── */}
+      {currentFunnel?.parentFunnelId && (() => {
+        const parent = postSaleFunnels.find(f => f.id === currentFunnel.parentFunnelId);
+        if (!parent) return null;
+        return (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '8px 16px 0' }}>
+            <button type="button" onClick={() => handleSelectFunnel(parent.id)}
+              style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-card)', color: 'var(--adm-text-title)', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>
+              Voltar para {parent.name}
+            </button>
+            <span style={{ fontSize: 11, color: 'var(--adm-text-muted)' }}>Subfunil de {parent.name}: os mesmos contratos, com etapas próprias</span>
+          </div>
+        );
+      })()}
       {currentFunnel && (
         <FunnelSummaryBar
           count={filteredClients.length} noun={['cliente', 'clientes']}
@@ -2159,11 +2300,25 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
         />
       )}
       {currentFunnel && (viewMode !== 'inbox' || !isMobile) && (
-        <FunnelViewTabs state={funnelViews} stages={(baseStageColumns as any[]).map(c => ({ id: String(c.id), title: c.title, color: c.color || c.headerColor }))} collaborators={collaboratorsOfVenues(collaborators.filter(c => c.active), funnelVenueIds(currentFunnel as any)).map(c => ({ id: c.id, name: c.name }))} />
+        <FunnelViewTabs state={funnelViews}
+          allLabel={postSaleFunnels.find(f => f.id === viewRootId)?.duplicateRuleConfig?._allStagesLabel}
+          onRenameAll={name => {
+            const root = postSaleFunnels.find(f => f.id === viewRootId);
+            if (root) void updateFunnel(root.id, { duplicateRuleConfig: { ...(root.duplicateRuleConfig as FunnelDuplicateRuleConfig), _allStagesLabel: name || undefined } });
+          }}
+          stages={viewRootId === currentFunnel.id ? (baseStageColumns as any[]).map(c => ({ id: String(c.id), title: c.title, color: c.color || c.headerColor })) : (postSaleFunnels.find(f => f.id === viewRootId)?.stages || []).map(s => ({ id: s.id, title: s.name, color: s.color }))}
+          subs={{
+            rootId: viewRootId || '', rootName: postSaleFunnels.find(f => f.id === viewRootId)?.name || 'funil', currentId: currentFunnel.id,
+            funnels: postSaleFunnels.filter(f => f.parentFunnelId === viewRootId).map(f => ({ id: f.id, name: f.name, stages: (f.stages || []).map(s => ({ id: s.id, title: s.name, color: s.color })) })),
+            onOpen: handleSelectFunnel,
+          }}
+          collaborators={collaboratorsOfVenues(collaborators.filter(c => c.active), funnelVenueIds(currentFunnel as any)).map(c => ({ id: c.id, name: c.name }))} />
       )}
       <div style={{ flex: 1, overflow: 'hidden', padding: viewMode === 'inbox' ? 0 : '8px 16px 8px', minHeight: 0, display: 'flex', flexDirection: 'column' }}>
         {viewMode === 'inbox' ? (
           <AdminWhatsAppWorkspaceView 
+            key={currentFunnel?.id || 'post_sale_default'}
+            onSelectedLeadChange={id => trackOpenCard(currentFunnel?.id, id)}
             initialLeadId={selectedClientId || undefined}
             activeFunnelId={currentFunnel?.id || 'post_sale_default'}
             isPostSale={true}
@@ -2461,7 +2616,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                             }}
                             onOpenInspector={(id) => { setSelectedClientId(id); setViewMode("inbox"); }}
                             onOpenWhatsApp={(id) => { setSelectedClientId(id); setViewMode("inbox"); }}
-                            onDeleteClient={(cli) => { deleteClient(cli.id); toast.success(`Cliente "${cli.name}" excluído.`); }}
+                            onDeleteClient={(cli) => { if (blockedInSubFunnel()) return; deleteClient(cli.id); toast.success(`Cliente "${cli.name}" excluído.`); }}
                             onLinkContractor={setLinkLeadId}
                             venues={venues}
                             collaborators={collaborators}
@@ -2494,6 +2649,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                           }}
                           onOpenDebutanteApp={onOpenDebutanteApp}
                           onDeleteClient={(cli) => {
+                            if (blockedInSubFunnel()) return;
                             deleteClient(cli.id);
                             toast.success(`Cliente "${cli.name}" excluído.`);
                           }}
@@ -2703,6 +2859,18 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
           </div>
         )}
       </div>
+
+      {isAddOpen && (
+        <PostSaleAddModal
+          funnel={currentFunnel}
+          postSaleFunnels={postSaleFunnels}
+          onClose={() => setIsAddOpen(false)}
+          onPickClient={() => { setIsAddOpen(false); setIsNewClientModalOpen(true); }}
+          onOpenCard={(funnelId, cardId) => {
+            if (funnelId === currentFunnel?.id) { setSelectedClientId(cardId); setViewMode('inbox'); } else handleSelectFunnel(funnelId);
+          }}
+        />
+      )}
 
       {/* ── Modal de Cadastro de Novo Cliente ── */}
       {isNewClientModalOpen && (

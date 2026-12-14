@@ -1,6 +1,6 @@
 // Peças padrão do topo dos funis (comercial e pós-venda) e da barra de seleção: 32px, mesmo raio, fonte e destaque.
 import React, { useEffect, useRef, useState } from 'react';
-import { Kanban, List, MessageSquare, X } from 'lucide-react';
+import { ChevronRight, Kanban, List, MessageSquare, X } from 'lucide-react';
 
 export const controlStyle = (active = false): React.CSSProperties => ({
   height: '32px', boxSizing: 'border-box', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px',
@@ -99,3 +99,17 @@ export const BulkActionBar: React.FC<{
     </div>
   );
 };
+
+/** Setinha na linha do funil principal: mostra ou esconde os subfunis dele. */
+export const SubFunnelToggle: React.FC<{ count: number; open: boolean; onToggle: () => void }> = ({ count, open, onToggle }) => (
+  <button
+    type="button"
+    aria-expanded={open}
+    title={open ? 'Esconder subfunis' : `Mostrar ${count === 1 ? 'o subfunil' : `os ${count} subfunis`}`}
+    onClick={(e) => { e.stopPropagation(); onToggle(); }}
+    style={{ display: 'inline-flex', alignItems: 'center', gap: 2, height: 20, padding: '0 6px 0 3px', borderRadius: 6, cursor: 'pointer', flexShrink: 0, background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)', color: 'var(--adm-text-title)', fontSize: '0.64rem', fontWeight: 800 }}
+  >
+    <ChevronRight size={13} style={{ transform: open ? 'rotate(90deg)' : 'none', transition: 'transform 0.15s ease' }} />
+    {count}
+  </button>
+);

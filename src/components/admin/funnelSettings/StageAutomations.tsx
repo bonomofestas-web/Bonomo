@@ -1,0 +1,263 @@
+import React from 'react';
+import { ArrowRight, ArrowRightLeft, Building2, CalendarClock, Check, Pencil, ShieldCheck, Trash2, UtensilsCrossed, X } from 'lucide-react';
+import { renderFunnelOrStageIcon } from '../../../utils/funnelIconLibrary';
+import type { CommercialFunnel, FunnelStageConfig, FunnelStageTrigger } from '../../../types/admin';
+
+export type AutomationType = 'move_to_funnel' | 'open_schedule' | 'create_post_sale_client';
+export type ScheduleKind = 'visit' | 'tasting' | 'any';
+
+const TYPES: Record<AutomationType, { title: string; hint: string; color: string; icon: typeof CalendarClock }> = {
+  open_schedule: { title: 'Agendamento', hint: 'Abre a janela para marcar data e horário', color: '#3B82F6', icon: CalendarClock },
+  move_to_funnel: { title: 'Mudar de funil', hint: 'Leva o card para outro funil', color: '#8B5CF6', icon: ArrowRightLeft },
+  create_post_sale_client: { title: 'Vincular ao pós-venda', hint: 'Cria o cliente no funil de pós-venda', color: '#0891B2', icon: ShieldCheck },
+};
+
+const SCHEDULES = [
+  { id: 'visit' as const, title: 'Visita', hint: 'O cliente vem conhecer a casa', icon: Building2, color: '#3B82F6' },
+  { id: 'tasting' as const, title: 'Degustação', hint: 'O cliente vem provar o cardápio', icon: UtensilsCrossed, color: '#EA580C' },
+];
+
+const tint = (color: string, pct: number) => `color-mix(in srgb, ${color} ${pct}%, transparent)`;
+
+const IconBox: React.FC<{ color: string; size?: number; children: React.ReactNode }> = ({ color, size = 34, children }) => (
+  <span style={{ width: size, height: size, borderRadius: size * 0.28, background: tint(color, 14), color, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+    {children}
+  </span>
+);
+
+const normalizeType = (type: string): AutomationType =>
+  type === 'open_schedule' || type === 'create_post_sale_client' ? type : 'move_to_funnel';
+
+/** Título, ícone e destino de uma automação salva. */
+const describe = (trigger: FunnelStageTrigger, funnels: CommercialFunnel[]) => {
+  const type = normalizeType(trigger.type);
+  if (type === 'open_schedule') {
+    const kind = SCHEDULES.find(s => s.id === trigger.scheduleType) || SCHEDULES[0];
+    return { title: `Agendar ${kind.title.toLowerCase()}`, detail: kind.hint, color: kind.color, Icon: kind.icon };
+  }
+  const funnel = funnels.find(f => f.id === trigger.targetFunnelId);
+  const stage = funnel?.stages?.find(s => s.id === trigger.targetStageId);
+  const meta = TYPES[type];
+  return {
+    title: meta.title,
+    detail: `${funnel?.name || 'Funil não encontrado'}${stage ? `  •  ${stage.name}` : ''}`,
+    color: meta.color,
+    Icon: meta.icon,
+  };
+};
+
+export const AutomationCard: React.FC<{
+  trigger: FunnelStageTrigger;
+  funnels: CommercialFunnel[];
+  onEdit: () => void;
+  onDelete: () => void;
+}> = ({ trigger, funnels, onEdit, onDelete }) => {
+  const { title, detail, color, Icon } = describe(trigger, funnels);
+  const action: React.CSSProperties = { background: 'transparent', border: '1px solid var(--adm-border)', borderRadius: 7, cursor: 'pointer', width: 26, height: 26, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 };
+  return (
+    <div style={{ border: `1px solid ${tint(color, 35)}`, borderLeft: `3px solid ${color}`, background: tint(color, 6), borderRadius: 9, padding: '9px 9px 9px 8px', display: 'flex', alignItems: 'center', gap: 9 }}>
+      <IconBox color={color}><Icon size={17} /></IconBox>
+      <div style={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <span style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{title}</span>
+        <span style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)', lineHeight: 1.35, overflowWrap: 'anywhere' }}>{detail}</span>
+      </div>
+      <span style={{ display: 'flex', flexDirection: 'column', gap: 4, flexShrink: 0 }}>
+        <button type="button" onClick={onEdit} title="Editar automação" aria-label="Editar automação" style={{ ...action, color: 'var(--adm-text-title)' }}>
+          <Pencil size={12} />
+        </button>
+        <button type="button" onClick={onDelete} title="Apagar automação" aria-label="Apagar automação" style={{ ...action, color: '#EF4444', borderColor: 'rgba(239,68,68,0.35)' }}>
+          <Trash2 size={12} />
+        </button>
+      </span>
+    </div>
+  );
+};
+
+interface AutomationModalProps {
+  stage: FunnelStageConfig;
+  editing: boolean;
+  /** Tipos que aparecem para esta etapa; disabled = já existe uma automação desse tipo. */
+  types: { id: AutomationType; disabled: boolean }[];
+  type: AutomationType;
+  onPickType: (type: AutomationType) => void;
+  scheduleType: ScheduleKind;
+  onPickSchedule: (kind: ScheduleKind) => void;
+  funnels: CommercialFunnel[];
+  targetFunnels: CommercialFunnel[];
+  targetFunnelId: string;
+  targetStageId: string;
+  onPickFunnel: (funnelId: string) => void;
+  onPickStage: (stageId: string) => void;
+  onClose: () => void;
+  onSave: () => void;
+}
+
+const sectionTitle: React.CSSProperties = { fontSize: '0.68rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--adm-text-muted)', margin: 0 };
+
+const choice = (selected: boolean, color: string, disabled = false): React.CSSProperties => ({
+  border: `1.5px solid ${selected ? color : 'var(--adm-border)'}`,
+  background: selected ? tint(color, 9) : 'var(--adm-bg-input)',
+  borderRadius: 12,
+  cursor: disabled ? 'not-allowed' : 'pointer',
+  opacity: disabled ? 0.45 : 1,
+  textAlign: 'left',
+  position: 'relative',
+});
+
+export const AutomationModal: React.FC<AutomationModalProps> = ({
+  stage, editing, types, type, onPickType, scheduleType, onPickSchedule,
+  funnels, targetFunnels, targetFunnelId, targetStageId, onPickFunnel, onPickStage, onClose, onSave,
+}) => {
+  const stageColor = stage.color || '#64748B';
+  const meta = TYPES[type];
+  const needsFunnel = type !== 'open_schedule';
+  const canSave = !needsFunnel || Boolean(targetFunnelId);
+  const targetFunnel = funnels.find(f => f.id === targetFunnelId);
+  const targetStage = targetFunnel?.stages?.find(s => s.id === targetStageId);
+  const schedule = SCHEDULES.find(s => s.id === scheduleType) || SCHEDULES[0];
+  const resultColor = type === 'open_schedule' ? schedule.color : meta.color;
+  const ResultIcon = type === 'open_schedule' ? schedule.icon : meta.icon;
+  const result = type === 'open_schedule'
+    ? `Abre o agendamento de ${schedule.title.toLowerCase()}`
+    : !targetFunnel
+      ? 'Escolha o funil de destino'
+      : `${type === 'move_to_funnel' ? 'Vai para' : 'Vira cliente em'} ${targetFunnel.name}${targetStage ? `  •  ${targetStage.name}` : ''}`;
+
+  return (
+    <div
+      onClick={onClose}
+      style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)', WebkitBackdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={editing ? 'Editar automação' : 'Nova automação'}
+        onClick={e => e.stopPropagation()}
+        style={{ background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 18, width: '100%', maxWidth: 560, maxHeight: '90vh', display: 'flex', flexDirection: 'column', boxShadow: '0 24px 64px rgba(0,0,0,0.45)', overflow: 'hidden' }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '16px 20px', borderBottom: '1px solid var(--adm-border)' }}>
+          <IconBox color={stageColor} size={40}>{renderFunnelOrStageIcon(stage.icon, 19, stageColor)}</IconBox>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <h3 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{editing ? 'Editar automação' : 'Nova automação'}</h3>
+            <p style={{ margin: '2px 0 0', fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>
+              Acontece quando um card entra em <strong style={{ color: 'var(--adm-text-title)' }}>{stage.name}</strong>
+            </p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Fechar" style={{ background: 'transparent', border: 'none', color: 'var(--adm-text-muted)', cursor: 'pointer', padding: 4, display: 'flex' }}>
+            <X size={18} />
+          </button>
+        </div>
+
+        <div style={{ padding: '16px 20px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <p style={sectionTitle}>O que fazer</p>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8 }}>
+              {types.map(({ id, disabled }) => {
+                const item = TYPES[id];
+                const selected = id === type;
+                return (
+                  <button key={id} type="button" disabled={disabled} aria-pressed={selected} onClick={() => onPickType(id)}
+                    style={{ ...choice(selected, item.color, disabled), padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <IconBox color={item.color} size={38}><item.icon size={19} /></IconBox>
+                    <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                      <span style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{item.title}</span>
+                      <span style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)', lineHeight: 1.35 }}>{disabled ? 'Já configurada nesta etapa' : item.hint}</span>
+                    </span>
+                    {selected && <Check size={15} color={item.color} style={{ position: 'absolute', top: 10, right: 10 }} />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {type === 'open_schedule' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <p style={sectionTitle}>Tipo de compromisso</p>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 8 }}>
+                {SCHEDULES.map(item => {
+                  const selected = item.id === schedule.id;
+                  return (
+                    <button key={item.id} type="button" aria-pressed={selected} onClick={() => onPickSchedule(item.id)}
+                      style={{ ...choice(selected, item.color), padding: 14, display: 'flex', alignItems: 'center', gap: 12 }}>
+                      <IconBox color={item.color} size={44}><item.icon size={22} /></IconBox>
+                      <span style={{ display: 'flex', flexDirection: 'column', gap: 2, flex: 1 }}>
+                        <span style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{item.title}</span>
+                        <span style={{ fontSize: '0.68rem', color: 'var(--adm-text-muted)' }}>{item.hint}</span>
+                      </span>
+                      {selected && <Check size={16} color={item.color} />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {needsFunnel && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <p style={sectionTitle}>Funil de destino</p>
+              {targetFunnels.length === 0 ? (
+                <p style={{ margin: 0, fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>Nenhum funil disponível.</p>
+              ) : (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 8, maxHeight: 190, overflowY: 'auto' }}>
+                  {targetFunnels.map(f => {
+                    const selected = f.id === targetFunnelId;
+                    return (
+                      <button key={f.id} type="button" aria-pressed={selected} onClick={() => onPickFunnel(f.id)}
+                        style={{ ...choice(selected, meta.color), padding: '9px 11px', display: 'flex', alignItems: 'center', gap: 9 }}>
+                        <IconBox color={meta.color} size={30}>{renderFunnelOrStageIcon(f.icon, 15, meta.color, 'filter')}</IconBox>
+                        <span style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--adm-text-title)', flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{f.name}</span>
+                        {selected && <Check size={14} color={meta.color} />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {needsFunnel && Boolean(targetFunnel?.stages?.length) && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <p style={sectionTitle}>Etapa de chegada</p>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {targetFunnel!.stages!.map(st => {
+                  const selected = st.id === targetStageId;
+                  const color = st.color || '#64748B';
+                  return (
+                    <button key={st.id} type="button" aria-pressed={selected} onClick={() => onPickStage(st.id)}
+                      style={{ ...choice(selected, color), borderRadius: 999, padding: '6px 11px', display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.72rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>
+                      {renderFunnelOrStageIcon(st.icon, 13, color)}
+                      {st.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div style={{ borderTop: '1px solid var(--adm-border)', padding: '12px 20px 16px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {/* Resumo do que vai acontecer */}
+          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, fontSize: '0.74rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, border: `1px solid ${tint(stageColor, 40)}`, background: tint(stageColor, 9), borderRadius: 999, padding: '5px 10px' }}>
+              {renderFunnelOrStageIcon(stage.icon, 13, stageColor)}
+              {stage.name}
+            </span>
+            <ArrowRight size={14} color="var(--adm-text-muted)" />
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, border: `1px solid ${tint(resultColor, 40)}`, background: tint(resultColor, 9), borderRadius: 999, padding: '5px 10px' }}>
+              <ResultIcon size={13} color={resultColor} />
+              {result}
+            </span>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <button type="button" onClick={onClose} style={{ background: 'transparent', border: '1px solid var(--adm-border)', borderRadius: 9, color: 'var(--adm-text-title)', fontSize: '0.78rem', fontWeight: 700, padding: '8px 16px', cursor: 'pointer' }}>
+              Cancelar
+            </button>
+            <button type="button" disabled={!canSave} onClick={onSave} style={{ background: canSave ? 'var(--adm-accent)' : 'var(--adm-border)', border: 'none', borderRadius: 9, color: '#fff', fontSize: '0.78rem', fontWeight: 800, padding: '8px 18px', cursor: canSave ? 'pointer' : 'not-allowed' }}>
+              Salvar automação
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

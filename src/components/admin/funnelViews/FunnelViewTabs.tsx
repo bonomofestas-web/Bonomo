@@ -1,35 +1,70 @@
 // Abas de visualização do Kanban + editor (criar, editar, excluir, duplicar). Mesmo componente no comercial e no pós-venda.
 import React, { useState } from 'react';
-import { ArrowDown, ArrowUp, Check, ChevronDown, Copy, Eye, Loader2, Pencil, Plus, Star, Trash2, Users, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, ChevronDown, Copy, CornerDownRight, Eye, Loader2, Pencil, Plus, Star, Trash2, Users, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Select, DateRangeField, Checkbox } from '../../ui';
 import { MultiSelect } from '../../ui/MultiSelect';
-import { ALL_STAGES_VIEW, type FunnelViewsState } from './useFunnelViews';
+import { ALL_STAGES_VIEW, viewSubFunnelId, type FunnelViewsState } from './useFunnelViews';
 import { COMMITMENT_FILTER_OPTIONS, VIEW_PERIOD_OPTIONS, VIEW_SORT_OPTIONS, cleanViewFilters, viewFiltersOf, viewPeopleOf, type ViewFilters } from './viewFilters';
 
 export interface ViewStageOption { id: string; title: string; color?: string }
 
 type Audience = 'private' | 'team' | 'people';
-interface Draft { id?: string; name: string; stageIds: string[]; audience: Audience; people: string[]; isDefault: boolean; filters: ViewFilters }
+interface Draft { id?: string; name: string; stageIds: string[]; audience: Audience; people: string[]; isDefault: boolean; filters: ViewFilters; target: string }
 
+/** Subfunis que podem virar visualização. `rootName` é o funil principal, `currentId` o quadro aberto. */
+export interface ViewSubFunnels {
+  rootId: string;
+  rootName: string;
+  currentId: string;
+  funnels: { id: string; name: string; stages: ViewStageOption[] }[];
+  onOpen: (funnelId: string) => void;
+}
+
+const DEFAULT_ALL_LABEL = 'Todas as etapas';
 const AUDIENCES: [Audience, string][] = [['private', 'Só para mim'], ['people', 'Pessoas escolhidas'], ['team', 'Toda a equipe']];
 const sectionTitle: React.CSSProperties = { fontSize: '0.68rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--adm-text-muted)' };
 
-export const FunnelViewTabs: React.FC<{ state: FunnelViewsState; stages: ViewStageOption[]; right?: React.ReactNode; collaborators?: { id: string; name: string }[]; withFilters?: boolean }> = ({ state, stages, right, collaborators = [], withFilters = false }) => {
+export const FunnelViewTabs: React.FC<{ state: FunnelViewsState; stages: ViewStageOption[]; right?: React.ReactNode; collaborators?: { id: string; name: string }[]; withFilters?: boolean; subs?: ViewSubFunnels;
+  /** Nome da aba com todas as etapas (vale para o funil inteiro) e como renomeá-la. */
+  allLabel?: string; onRenameAll?: (name: string) => void }> = ({ state, stages, right, collaborators = [], withFilters = false, subs, allLabel, onRenameAll }) => {
+  const [allDraft, setAllDraft] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
   const [stagesOpen, setStagesOpen] = useState(false);
-  const { views, activeId, setActive, canShare, userId } = state;
+  const { activeId, setActive, canShare, userId } = state;
+  const subList = subs?.funnels || [];
+  // visualização de um subfunil sem acesso (ou apagado) não aparece
+  const views = state.views.filter(v => !viewSubFunnelId(v) || subList.some(f => f.id === viewSubFunnelId(v)));
+  const stagesOf = (target: string) => subList.find(f => f.id === target)?.stages || stages;
+  const onSub = Boolean(subs && subs.currentId !== subs.rootId);
+  const activeView = views.find(v => v.id === activeId);
+  const selectedId = onSub
+    ? (viewSubFunnelId(activeView) === subs!.currentId ? activeId : views.find(v => viewSubFunnelId(v) === subs!.currentId)?.id)
+    : (activeView && !viewSubFunnelId(activeView) ? activeId : ALL_STAGES_VIEW);
+  const select = (id: string) => {
+    setActive(id);
+    if (!subs) return;
+    const target = viewSubFunnelId(views.find(v => v.id === id)) || subs.rootId;
+    if (target !== subs.currentId) subs.onOpen(target);
+  };
 
-  const openNew = () => { setStagesOpen(true); setDraft({ name: '', stageIds: stages.map(s => s.id), audience: 'private', people: [], isDefault: false, filters: {} }); };
+  const openNew = () => { setStagesOpen(true); setDraft({ name: '', stageIds: stages.map(s => s.id), audience: 'private', people: [], isDefault: false, filters: {}, target: '' }); };
+  const pickTarget = (target: string) => setDraft(d => {
+    if (!d) return d;
+    const previous = subList.find(f => f.id === d.target)?.name;
+    const name = !d.name.trim() || d.name === previous ? (subList.find(f => f.id === target)?.name || '').slice(0, 40) : d.name;
+    return { ...d, target, name, stageIds: stagesOf(target).map(s => s.id), isDefault: target ? false : d.isDefault };
+  });
   const openEdit = (id: string, duplicate = false) => {
     const v = views.find(x => x.id === id);
     if (!v) return;
-    const ids = v.stageIds.filter(s => stages.some(st => st.id === s));
+    const target = viewSubFunnelId(v) || '';
+    const ids = v.stageIds.filter(s => stagesOf(target).some(st => st.id === s));
     const people = duplicate ? [] : viewPeopleOf(v);
     const audience: Audience = duplicate || v.visibility === 'private' ? 'private' : people.length ? 'people' : 'team';
     setStagesOpen(false);
-    setDraft({ id: duplicate ? undefined : v.id, name: duplicate ? `${v.name} (cópia)` : v.name, stageIds: ids.length ? ids : stages.map(s => s.id), audience, people, isDefault: duplicate ? false : audience === 'people' ? v.filters?.peopleDefault === true : v.isDefault, filters: viewFiltersOf(v) });
+    setDraft({ id: duplicate ? undefined : v.id, name: duplicate ? `${v.name} (cópia)` : v.name, stageIds: ids.length ? ids : stagesOf(target).map(s => s.id), target, audience, people, isDefault: duplicate ? false : audience === 'people' ? v.filters?.peopleDefault === true : v.isDefault, filters: viewFiltersOf(v) });
   };
 
   const save = async () => {
@@ -44,17 +79,17 @@ export const FunnelViewTabs: React.FC<{ state: FunnelViewsState; stages: ViewSta
         id: draft.id, name: draft.name, stageIds: draft.stageIds,
         visibility: draft.audience === 'private' ? 'private' : 'shared',
         // com pessoas escolhidas, o "abrir por padrão" vale só para elas
-        isDefault: draft.audience === 'team' && draft.isDefault,
-        filters: { ...cleanViewFilters(draft.filters), ...(forPeople ? { people: draft.people, peopleDefault: draft.isDefault } : {}) },
+        isDefault: !draft.target && draft.audience === 'team' && draft.isDefault,
+        filters: { ...cleanViewFilters(draft.filters), ...(draft.target ? { subFunnelId: draft.target } : {}), ...(forPeople ? { people: draft.people, peopleDefault: !draft.target && draft.isDefault } : {}) },
       }); toast.success('Visualização salva.'); setDraft(null); }
     catch (e) { toast.error(e instanceof Error ? e.message : 'Não foi possível salvar.'); }
     finally { setSaving(false); }
   };
 
   const tab = (id: string, label: React.ReactNode, extra?: React.ReactNode) => {
-    const sel = activeId === id;
+    const sel = selectedId === id;
     return (
-      <button key={id} type="button" onClick={() => setActive(id)} style={{
+      <button key={id} type="button" onClick={() => select(id)} style={{
         display: 'inline-flex', alignItems: 'center', gap: 7, height: 36, padding: '0 16px', borderRadius: 10, cursor: 'pointer', whiteSpace: 'nowrap',
         fontSize: '0.8rem', fontWeight: sel ? 800 : 600, border: `1px solid ${sel ? 'var(--adm-accent)' : 'transparent'}`,
         background: sel ? 'var(--adm-accent-bg)' : 'transparent', color: sel ? 'var(--adm-accent)' : 'var(--adm-text-muted)',
@@ -64,15 +99,16 @@ export const FunnelViewTabs: React.FC<{ state: FunnelViewsState; stages: ViewSta
   const btn: React.CSSProperties = { width: 26, height: 26, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', borderRadius: 7, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-card)', color: 'var(--adm-text-title)', cursor: 'pointer' };
   const setFilter = (patch: Partial<ViewFilters>) => setDraft(d => (d ? { ...d, filters: { ...d.filters, ...patch } } : d));
   const lbl: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.7rem', fontWeight: 700, color: 'var(--adm-text-muted)' };
-  const list = draft ? [...draft.stageIds.map(id => stages.find(s => s.id === id)).filter(Boolean) as ViewStageOption[], ...stages.filter(s => !draft.stageIds.includes(s.id))] : [];
-  const active = views.find(v => v.id === activeId);
+  const draftStages = draft ? stagesOf(draft.target) : [];
+  const list = draft ? [...draft.stageIds.map(id => draftStages.find(s => s.id === id)).filter(Boolean) as ViewStageOption[], ...draftStages.filter(s => !draft.stageIds.includes(s.id))] : [];
+  const active = views.find(v => v.id === selectedId);
   const isMine = active && active.ownerId === userId;
 
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 16px', flexShrink: 0, borderBottom: '1px solid var(--adm-border)', overflowX: 'auto' }}>
       <Eye size={13} color="var(--adm-text-muted)" style={{ flexShrink: 0, marginRight: 2 }} />
-      {tab(ALL_STAGES_VIEW, 'Todas as etapas')}
-      {views.map(v => tab(v.id, v.name, (
+      {tab(ALL_STAGES_VIEW, allLabel || DEFAULT_ALL_LABEL)}
+      {views.map(v => tab(v.id, viewSubFunnelId(v) ? <><CornerDownRight size={12} />{v.name}</> : v.name, (
         <>
           {v.isDefault && <Star size={10} />}
           {v.visibility === 'shared'
@@ -84,6 +120,24 @@ export const FunnelViewTabs: React.FC<{ state: FunnelViewsState; stages: ViewSta
         <Plus size={12} /> Nova visualização
       </button>
       {right && <div style={{ marginLeft: 'auto', flexShrink: 0, display: 'flex', alignItems: 'center', gap: 14 }}>{right}</div>}
+      {selectedId === ALL_STAGES_VIEW && canShare && onRenameAll && (
+        <button type="button" title="Mudar o nome desta aba" onClick={() => setAllDraft(allLabel || DEFAULT_ALL_LABEL)} style={{ ...btn, marginLeft: right ? 8 : 'auto', flexShrink: 0 }}><Pencil size={12} /></button>
+      )}
+      {allDraft !== null && onRenameAll && (
+        <div onClick={() => setAllDraft(null)} style={{ position: 'fixed', inset: 0, zIndex: 10000, background: 'rgba(15,23,42,0.45)', display: 'grid', placeItems: 'center' }}>
+          <form onClick={e => e.stopPropagation()} onSubmit={e => { e.preventDefault(); const name = allDraft.trim(); onRenameAll(name === DEFAULT_ALL_LABEL ? '' : name); setAllDraft(null); toast.success('Nome da aba salvo.'); }}
+            style={{ width: 380, maxWidth: '94vw', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 18, padding: 20, display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <span style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Nome da aba principal</span>
+            <input autoFocus value={allDraft} onChange={e => setAllDraft(e.target.value)} placeholder={DEFAULT_ALL_LABEL} maxLength={40}
+              style={{ padding: '10px 12px', borderRadius: 12, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input)', color: 'var(--adm-text-title)', fontSize: '0.88rem', fontFamily: 'inherit', outline: 'none' }} />
+            <span style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>Vale para toda a equipe neste funil. Vazio volta para "{DEFAULT_ALL_LABEL}".</span>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button type="button" onClick={() => setAllDraft(null)} style={{ padding: '8px 14px', borderRadius: 10, border: '1px solid var(--adm-border)', background: 'transparent', color: 'var(--adm-text-muted)', fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer' }}>Cancelar</button>
+              <button type="submit" style={{ padding: '8px 16px', borderRadius: 10, border: 'none', background: 'var(--adm-accent)', color: '#fff', fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer' }}>Salvar</button>
+            </div>
+          </form>
+        </div>
+      )}
       {active && (
         <div style={{ marginLeft: right ? 8 : 'auto', display: 'flex', gap: 4, flexShrink: 0 }}>
           <button type="button" title="Duplicar como minha" onClick={() => openEdit(active.id, true)} style={btn}><Copy size={12} /></button>
@@ -101,10 +155,19 @@ export const FunnelViewTabs: React.FC<{ state: FunnelViewsState; stages: ViewSta
             <input value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} placeholder="Nome (ex.: Só negociação)" maxLength={40}
               style={{ padding: '10px 12px', borderRadius: 12, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input)', color: 'var(--adm-text-title)', fontSize: '0.88rem', fontFamily: 'inherit', outline: 'none' }} />
 
+            {subList.length > 0 && (
+              <label style={lbl}>O que esta visualização mostra
+                <Select value={draft.target} onChange={e => pickTarget(e.target.value)}>
+                  <option value="">Etapas do {subs!.rootName}</option>
+                  {subList.map(f => <option key={f.id} value={f.id}>Subfunil: {f.name}</option>)}
+                </Select>
+              </label>
+            )}
+
             <div>
               <button type="button" onClick={() => setStagesOpen(o => !o)} aria-expanded={stagesOpen} style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', padding: '10px 12px', borderRadius: 12, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input)', cursor: 'pointer' }}>
                 <span style={sectionTitle}>Etapas visíveis e ordem</span>
-                <span style={{ marginLeft: 'auto', fontSize: '0.76rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>{draft.stageIds.length} de {stages.length}</span>
+                <span style={{ marginLeft: 'auto', fontSize: '0.76rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>{draft.stageIds.length} de {draftStages.length}</span>
                 <ChevronDown size={14} color="var(--adm-text-muted)" style={{ transform: stagesOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s ease' }} />
               </button>
               <div style={{ display: stagesOpen ? 'flex' : 'none', flexDirection: 'column', gap: 6, marginTop: 6 }}>
@@ -178,7 +241,7 @@ export const FunnelViewTabs: React.FC<{ state: FunnelViewsState; stages: ViewSta
                 {draft.audience === 'people' && (
                   <MultiSelect label="Pessoas" allLabel="Escolha quem vê" options={collaborators.map(c => ({ id: c.id, label: c.name }))} value={draft.people} onChange={people => setDraft({ ...draft, people })} />
                 )}
-                {draft.audience !== 'private' && (
+                {draft.audience !== 'private' && !draft.target && (
                   <Checkbox
                     checked={draft.isDefault}
                     onChange={e => setDraft({ ...draft, isDefault: e.target.checked })}

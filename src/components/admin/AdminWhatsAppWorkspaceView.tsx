@@ -1,4 +1,5 @@
 import { isUserDirector, canActOnAnyLead, canInterveneAgent, collaboratorsOfVenues, canManageCommercial } from '../../utils/accessPermissions';
+import { sameFunnelFamily, scopeFunnelIds, sourceServesFunnel } from '../../utils/funnelFamily';
 import { LeadTaskPanel, useTaskPanel } from './LeadTaskPanel';
 import { useInboxMode, readInboxMode } from '../../utils/inboxMode';
 import { leadSearchScore } from '../../utils/leadSearch';
@@ -103,6 +104,10 @@ import { AdminTaskDetailModal, renderTaskTypeLucideIcon } from './AdminTaskDetai
 import { AdminTaskCompletionModal } from './AdminTaskCompletionModal';
 import { AdminConfirmModal } from './AdminConfirmModal';
 import { AdminDuplicateLeadModal } from './AdminDuplicateLeadModal';
+import { ContractContactSuggestion } from './ContractContactSuggestion';
+import { useContractClientIds } from '../../hooks/useContractClientIds';
+import { useInboxSubfunnel } from '../../hooks/useInboxSubfunnel';
+import { clientPhones, linkedClientIdOf } from '../../utils/contractContactLink';
 import { DocumentFileUploadZone } from './DocumentFileUploadZone';
 import { TASK_PRIORITY_OPTIONS, getTaskPriorityConfig, isTaskOverdue } from '../../utils/taskColors';
 import {
@@ -121,7 +126,7 @@ import { getLeadPendingWaitingTime, getLeadWaitTimeSla, getLeadConversationTime 
 import { renderFunnelOrStageIcon } from '../../utils/funnelIconLibrary';
 import { getDefaultPostSaleFunnelId, filterExtraPostSaleLeads, groupFunnelsByVenue } from '../../utils/funnelUtils';
 import { buildVenueAccentMap } from '../../utils/venueColors';
-import type { Lead, LeadActivity, CrmStage, ClientStage, AdminTask, TaskStatus, ClientUpsellSale, ClientDocument, PostSaleChannelConfig, LeadEventType } from '../../types/admin';
+import type { Client, Lead, LeadActivity, CrmStage, ClientStage, AdminTask, TaskStatus, ClientUpsellSale, ClientDocument, PostSaleChannelConfig, LeadEventType } from '../../types/admin';
 import { splitByContact, phoneTail, personByTail } from '../../utils/inboxContactRows';
 
 export const formatWhatsAppDateDivider = (timestamp?: string | number | Date): string => {
@@ -160,6 +165,8 @@ export const formatWhatsAppDateDivider = (timestamp?: string | number | Date): s
 
 interface AdminWhatsAppWorkspaceViewProps {
   initialLeadId?: string;
+  /** Qual conversa está aberta (o quadro usa para mantê-la ao trocar de funil). */
+  onSelectedLeadChange?: (leadId: string | null) => void;
   onLeadOpened?: () => void;
   activeFunnelId?: string;
   searchQuery?: string;
@@ -1124,6 +1131,7 @@ const renderSendTick = (status: string | undefined, failed: boolean, size: numbe
 
 export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProps> = ({
   initialLeadId,
+  onSelectedLeadChange,
   onLeadOpened,
   activeFunnelId,
   searchQuery = '',
@@ -1191,6 +1199,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     sectorAccessOf,
     appointments,
   } = useAdminState();
+  const contractClientIds = useContractClientIds(currentUser?.masterId || currentUser?.id || '');
 
   // Degustacao ainda por acontecer, por lead (commitment do lead + agendamentos), para o aviso no card da caixa de entrada
   const tastingByLead = useMemo(() => {
@@ -1321,6 +1330,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     (activeFunnelId && activeFunnelId.includes('post_sale')) ||
     (currentUser?.role === 'pos_venda' && (!selectedFunnelId || selectedFunnelId === 'all' || selectedFunnelId === 'all_post_sale' || selectedFunnelId === 'post_sale_default'))
   );
+  const inboxSub = useInboxSubfunnel(currentUser?.masterId || currentUser?.id || '', activeFunnel, funnels);
   const effectiveUser = viewingAsCollaborator || currentUser;
   const isReadOnlyForPosVenda = effectiveUser?.role === 'pos_venda' && !isPostSaleFunnel;
 
@@ -1477,6 +1487,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       }
     }
   }, [initialLeadId, onLeadOpened]);
+
+  useEffect(() => { onSelectedLeadChange?.(selectedLeadId); }, [selectedLeadId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleCloseActiveChat = () => {
     isChatClosedByUserRef.current = true;
@@ -2257,7 +2269,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
   const handleBulkMoveStage = (targetStage: CrmStage) => {
     selectedLeadIds.forEach(id => {
-      updateLeadStage(id, targetStage);
+      inboxSub.changeStage(id, targetStage, () => updateLeadStage(id, targetStage));
     });
     setBulkStageModalOpen(false);
     setSelectedLeadIds([]);
@@ -2374,7 +2386,21 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       }
     }
 
-    return (clients || []).map(c => {
+    // Contatos avulsos já vinculados a um contrato: a conversa deles aparece no card do contrato
+    const linkedLeads = new Map<string, Lead[]>();
+    for (const l of rawLeadsList) {
+      const clientId = linkedClientIdOf(l);
+      if (clientId) linkedLeads.set(clientId, [...(linkedLeads.get(clientId) || []), l]);
+    }
+
+    // Num subfunil, o contrato entra com o funil e a etapa da colocação dele
+    const inSub = (c: Client): Client => {
+      const p = inboxSub.placed?.get(c.id);
+      return p ? { ...c, funnelId: inboxSub.openSubId, stage: p.stageId as ClientStage } : c;
+    };
+
+    return (clients || []).filter(c => (c.stage as string) !== 'archived').map(inSub).map(c => {
+      const linked = linkedLeads.get(c.id) || [];
       const pName = c.birthdayPersonName || c.name || 'Cliente';
       const cPayer = c.payerName || '';
       const formattedDisplayName = (cPayer && pName && cPayer.toLowerCase().trim() !== pName.toLowerCase().trim())
@@ -2435,6 +2461,11 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
         }
       });
 
+      linked.forEach(l => {
+        const acts = [...(l.activities || []), ...leadService.getActivitiesFromCache(l.id)] as LeadActivity[];
+        if (acts.length > 0) mergedActivities.splice(0, mergedActivities.length, ...mergeAndSortActivities(mergedActivities, acts, c.id));
+      });
+
       mergedActivities.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
 
       // Extrai última mensagem agregada da família para exibição no card da lista
@@ -2486,6 +2517,16 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
         lastMessageText: lastContactAct?.text || (c as any).lastMessageText,
         lastMessageAt: lastContactAct?.timestamp || (c as any).lastMessageAt,
         lastMessageDirection: (lastContactAct?.authorId === 'lead' || lastContactAct?.title?.toLowerCase().includes('recebid')) ? 'incoming' : 'outgoing',
+        // conversa do contato vinculado ainda não carregada: a prévia e as não lidas vêm da linha dele
+        ...linked.reduce((acc, l) => {
+          const known = acc.lastMessageAt || lastContactAct?.timestamp || (c as any).lastMessageAt || '';
+          const newer = Boolean(l.lastMessageAt) && new Date(l.lastMessageAt!).getTime() > (known ? new Date(known).getTime() : 0);
+          return {
+            ...acc,
+            unreadCount: (acc.unreadCount || 0) + (l.unreadCount || 0),
+            ...(newer ? { lastMessageAt: l.lastMessageAt, lastMessageText: l.lastMessageText, lastMessageDirection: l.lastMessageDirection } : {}),
+          };
+        }, {} as Partial<Lead>),
         contacts: (c.contacts && c.contacts.length > 0) ? (c.contacts as any) : [
           {
             id: `payer_${c.id}`,
@@ -2499,7 +2540,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
         isClient: true,
       };
     });
-  }, [isPostSaleFunnel, clients, leads, activeFunnelId]);
+  }, [isPostSaleFunnel, clients, leads, activeFunnelId, inboxSub.placed, inboxSub.openSubId]);
 
   const sourceLeads = useMemo(() => {
     const rawLeads = leads; // Usa estritamente leads (scopedLeads isolado por tenant)
@@ -2518,6 +2559,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       if (lead.linkedParentId) continue; // lead unido: a conversa vive dentro do lead principal
       // O lead aberto (ou pedido pelo Kanban) nunca é escondido por repetir o telefone de outro
       if (lead.id === selectedLeadId || lead.id === initialLeadId) { deduped.push(lead); continue; }
+      const linkedTo = isPostSaleFunnel ? linkedClientIdOf(lead) : '';
+      if (linkedTo && (clients || []).some(c => c.id === linkedTo)) continue; // vive dentro do card do contrato
       const phoneDigits = (lead.phone || '').replace(/\D/g, '').slice(-8);
       const contractKey = (lead.isClient || lead.group === 'Pós-Venda')
         ? (lead.contractId || (lead as any).associated_contract_id || (lead as any).migratedToContractId || (lead as any).contractNumber || '')
@@ -2745,6 +2788,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
         // Dentro de um funil específico (inclusive Caixa de Entrada): Fornecedores e Colaboradores que mandaram mensagem para a origem deste funil aparecem aqui!
         const leadFunnelMatches =
           lead.funnelId === currentFunnel.id ||
+          // caixa do funil principal inclui os leads dos subfunis
+          Boolean(lead.funnelId && scopeFunnelIds(funnels, currentFunnel.id).includes(lead.funnelId)) ||
           lead.funnelId?.toLowerCase().trim() === currentFunnel.name.toLowerCase().trim() ||
           (!lead.funnelId && currentFunnel.isPrimary && !currentFunnel.isPostSale && currentFunnel.category !== 'Pós-Venda') ||
           ((!lead.funnelId || lead.funnelId === 'post_sale_default') && isPostSaleFunnel && (currentFunnel.id === 'post_sale_default' || currentFunnel.id === getDefaultPostSaleFunnelId(postSaleFunnels)));
@@ -3054,6 +3099,19 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     return sourceLeads.find(l => l.id === selectedLeadId) || null;
   }, [sourceLeads, selectedLeadId]);
 
+  // Card de contrato aberto: traz a conversa dos contatos avulsos vinculados ou com o mesmo número
+  useEffect(() => {
+    if (!isPostSaleFunnel || !selectedLeadId) return;
+    const client = (clients || []).find(c => c.id === selectedLeadId);
+    if (!client) return;
+    const phones = clientPhones(client);
+    const related = (leads || []).filter(l => l.id !== client.id && (linkedClientIdOf(l) === client.id
+      || (l.funnelId === (inboxSub.placed?.has(client.id) ? inboxSub.openSubId : client.funnelId) && phones.some(p => isPhoneMatch(p, l.phone)))));
+    if (related.length === 0) return;
+    void prefetchLeadConversations(related.map(l => l.id), 80);
+    related.filter(l => linkedClientIdOf(l) === client.id && (l.unreadCount || 0) > 0).forEach(l => markLeadAsRead(l.id));
+  }, [isPostSaleFunnel, selectedLeadId, clients, leads, prefetchLeadConversations, inboxSub.openSubId]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Carrega imediatamente as atividades do lead/cliente selecionado quando aberto
   useEffect(() => {
     if (!selectedLeadId) return;
@@ -3110,6 +3168,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   const targetContractClient = useMemo(() => {
     if (!selectedLead) return null;
     if (isSelectedLeadInCommercialFunnel) return selectedLead;
+    const placedClient = inboxSub.placed?.has(selectedLead.id) ? clients.find(cl => cl.id === selectedLead.id) : undefined;
+    if (placedClient) return { ...placedClient, funnelId: inboxSub.openSubId, stage: inboxSub.placed!.get(selectedLead.id)!.stageId as ClientStage };
     if ((selectedLead as any).contractNumber || (selectedLead as any).contractTitle) {
       return selectedLead;
     }
@@ -4175,7 +4235,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     if (attendantSourceId) carried.push(attendantSourceId);
     const byVenue = allWhatsappSources.filter(s => {
       // Os numeros do funil atual valem mesmo que o card esteja marcado em outra unidade; os usados pelo card tambem
-      if (carried.includes(s.id) || (senderFunnelId && s.funnelId === senderFunnelId)) return true;
+      if (carried.includes(s.id) || sourceServesFunnel(s, senderFunnelId)) return true;
       if (leadVenueId && leadVenueId !== 'all' && leadVenueId !== 'multi') return expandSharedVenueIds(venueShareMembership, [leadVenueId], 'connections').includes(s.venueId);
       if (activeVenueId && activeVenueId !== 'all' && activeVenueId !== 'multi') return expandSharedVenueIds(venueShareMembership, [activeVenueId], 'connections').includes(s.venueId);
       return true;
@@ -5030,7 +5090,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     // quando a conversa aberta e de um familiar (telefone diferente do titular).
     const isOwnPhone = !activeDigits || (selectedLead?.phone || '').replace(/\D/g, '').slice(-8) === activeDigits;
     const matchingLead = isOwnPhone ? selectedLead
-      : (sourceLeads || []).find(l => l.funnelId === selectedLead?.funnelId && (l.phone || '').replace(/\D/g, '').slice(-8) === activeDigits) || selectedLead;
+      : (sourceLeads || []).find(l => sameFunnelFamily(l.funnelId, selectedLead?.funnelId) && (l.phone || '').replace(/\D/g, '').slice(-8) === activeDigits) || selectedLead;
     const targetLead = targetLeadId ? (sourceLeads.find(l => l.id === targetLeadId) || selectedLead) : matchingLead;
     if (!targetLead) return;
 
@@ -6167,7 +6227,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       candidates.forEach(sl => {
         if (!sl || sl.id === selectedLead?.id || scannedIds.has(sl.id)) return;
         // Blindagem de Funil: Se pertencer a outro funil, isolamento absoluto!
-        if (sl.funnelId && selectedLead?.funnelId && sl.funnelId !== selectedLead.funnelId) return;
+        if (sl.funnelId && selectedLead?.funnelId && !sameFunnelFamily(sl.funnelId, selectedLead.funnelId)) return;
 
         // Só mescla se estiver vinculado ao mesmo contrato oficial
         const slContractId = (sl as any).contractId || (sl as any).contract_id;
@@ -6735,7 +6795,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     const seen = new Set<string>();
     (curLeads || []).concat(curSourceLeads || []).forEach(sl => {
       if (!sl || sl.id === selectedLeadId || seen.has(sl.id)) return;
-      if (sl.funnelId && funnelId && sl.funnelId !== funnelId) return;
+      if (sl.funnelId && funnelId && !sameFunnelFamily(sl.funnelId, funnelId)) return;
       const slDigits = (sl.phone || '').replace(/\D/g, '').slice(-8);
       if (slDigits.length >= 8 && familyDigits.has(slDigits)) {
         seen.add(sl.id);
@@ -8922,9 +8982,11 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
             <AdminClientDrawerInspector
               lead={(targetContractClient || selectedLead) as any}
               onStageChange={(newStage: ClientStage) => {
-                updateClientStage((targetContractClient || selectedLead).id, newStage);
+                const cardId = (targetContractClient || selectedLead).id;
+                inboxSub.changeStage(cardId, newStage, () => updateClientStage(cardId, newStage));
               }}
               onToggleCollapse={() => setIsInspectorOpen(false)}
+              placement={selectedLead && inboxSub.placed?.has(selectedLead.id) ? { funnelId: inboxSub.openSubId, stage: inboxSub.placed.get(selectedLead.id)!.stageId as ClientStage } : undefined}
               onOpenDebutanteApp={onOpenDebutanteApp}
               onOpenFullInspector={onOpenClientFullProfile}
               onLeadMerged={(targetId) => setSelectedLeadId(targetId)}
@@ -9128,6 +9190,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                             )}
                           </>
                         )}
+                        {isPostSaleFunnel && <ContractContactSuggestion lead={selectedLead} />}
                         {(() => {
                           if (!selectedLead.phone) return null;
                           const cleanP = selectedLead.phone.replace(/\D/g, '');
@@ -9136,7 +9199,9 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                           const hasDup = (sourceLeads || []).some(l => {
                             if (l.id === selectedLead.id) return false;
                             if (l.masterId && selectedLead.masterId && l.masterId !== selectedLead.masterId) return false;
-                            if (l.funnelId !== selectedLead.funnelId) return false;
+                            if (!sameFunnelFamily(l.funnelId, selectedLead.funnelId)) return false;
+                            if (linkedClientIdOf(l)) return false;
+                            if (isPostSaleFunnel && contractClientIds && contractClientIds.has(l.id) !== contractClientIds.has(selectedLead.id)) return false;
                             const isLClient = Boolean(l.isClient || l.group === 'Pós-Venda');
                             if (isTargetClient !== isLClient) return false;
                             if (isTargetClient) {
@@ -16901,7 +16966,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     type="button"
                     onClick={() => {
                       setIsMobileStageSheetOpen(false);
-                      if (!isCurrent) updateLeadStage(selectedLead.id, st.id as CrmStage);
+                      if (!isCurrent) inboxSub.changeStage(selectedLead.id, st.id, () => updateLeadStage(selectedLead.id, st.id as CrmStage));
                     }}
                     style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '12px', minHeight: '52px', padding: '0 12px', background: isCurrent ? 'var(--adm-accent-bg)' : 'transparent', border: 'none', borderRadius: '10px', color: 'var(--adm-text-title)', fontSize: '1rem', fontWeight: isCurrent ? 700 : 500, textAlign: 'left', cursor: 'pointer' }}
                   >

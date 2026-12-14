@@ -25,6 +25,7 @@ import { collectPhoneHolders, findPhoneConflict, duplicatePhoneMessage } from '.
 import { WhatsAppBrandIcon } from './WhatsAppBrandIcon';
 import { AdminLeadReadOnlyModal } from './AdminLeadReadOnlyModal';
 import { ClientContractSection } from './ClientContractSection';
+import { EventRolesPanel } from './EventRolesPanel';
 import { AdminLinkContractModal } from './AdminLinkContractModal';
 import { AdminLinkContractorModal } from './AdminLinkContractorModal';
 import { AdminConfirmModal } from './AdminConfirmModal';
@@ -37,6 +38,8 @@ import type { Lead, ClientStage, LeadContact, ContractFunnelPlacement, Contract 
 interface AdminClientDrawerInspectorProps {
   lead: Lead;
   onStageChange: (stage: ClientStage) => void;
+  /** Card aberto num subfunil do pós-venda: funil e etapa da colocação do contrato. A troca passa só por onStageChange. */
+  placement?: { funnelId: string; stage: ClientStage };
   onToggleCollapse?: () => void;
   onOpenDebutanteApp?: (slug: string) => void;
   onOpenFullInspector?: (clientId: string) => void;
@@ -299,6 +302,7 @@ const LinkedFunnelsProgress: React.FC<{ clientId?: string; contractId?: string; 
 export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProps> = ({
   lead,
   onStageChange,
+  placement,
   onToggleCollapse,
   onOpenDebutanteApp,
   onLeadMerged,
@@ -390,8 +394,9 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
 
   // Localizar o cliente real no estado
   const client = useMemo(() => {
-    return clients.find(c => c.id === lead.id || c.commercialLeadId === lead.id) || null;
-  }, [clients, lead.id]);
+    const found = clients.find(c => c.id === lead.id || c.commercialLeadId === lead.id) || null;
+    return found && placement ? { ...found, funnelId: placement.funnelId, stage: placement.stage } : found;
+  }, [clients, lead.id, placement?.funnelId, placement?.stage]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Lead Comercial Original
   const commercialLead = useMemo(() => {
@@ -587,6 +592,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
   }, [effectiveClient, linkedContract, venues, lead]);
 
   const handleConvertToSupplier = async (category: string) => {
+    if (placement) { toast.error('Faça a conversão pelo funil principal.'); return; }
     if (!fichaMasterId) return;
     setIsConvertingSupplier(true);
     try {
@@ -631,6 +637,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
   };
 
   const handleConvertToCollaborator = async () => {
+    if (placement) { toast.error('Faça a conversão pelo funil principal.'); return; }
     const fichaMasterId = (client as any)?.masterId || (lead as any)?.masterId || currentUser?.masterId || currentUser?.id || '';
     if (!fichaMasterId) return;
     setIsConvertingSupplier(true);
@@ -1098,6 +1105,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
               <button
                 type="button"
                 onClick={async () => {
+                  if (placement) { toast.error('Arquive pelo funil principal.'); return; }
                   if (client) {
                     updateClientStage(client.id, 'archived' as ClientStage);
                   }
@@ -1264,11 +1272,13 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
                   key={stg.id}
                   onClick={() => {
                     if (readOnly) return;
+                    if (placement) { onStageChange(stg.id); } else {
                     if (client) {
                       updateClient(client.id, { stage: stg.id });
                     }
                     updateLeadData(lead.id, { stage: stg.id as any });
                     onStageChange(stg.id);
+                    }
                   }}
                   title={`Mudar para: ${stg.label.toUpperCase()}`}
                   style={{
@@ -1336,11 +1346,13 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
                     key={stg.id}
                     type="button"
                     onClick={() => {
+                      if (placement) { onStageChange(stg.id); } else {
                       if (client) {
                         updateClient(client.id, { stage: stg.id });
                       }
                       updateLeadData(lead.id, { stage: stg.id as any });
                       onStageChange(stg.id);
+                      }
                       setIsStageDropdownOpen(false);
                     }}
                     style={{
@@ -1481,6 +1493,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
                                   key={st.id}
                                   type="button"
                                   onClick={() => {
+                                    if (placement) { toast.error('Mude de funil pelo funil principal.'); return; }
                                     if (client) {
                                       updateClient(client.id, { funnelId: f.id, stage: st.id as ClientStage });
                                     }
@@ -1894,6 +1907,14 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
         {/* ════════════════════════════════════════════════════════════════════ */}
         {activeTab === 'ficha' && (
           <>
+            <EventRolesPanel
+              cardId={lead.id}
+              contactId={lead.contactId}
+              phone={lead.phone}
+              venueId={client?.venueId || lead.venueId}
+              readOnly={readOnly}
+            />
+
             {/* ── SEÇÃO: GESTÃO DO PÓS-VENDA & VALORES ── */}
             <div style={sectionTitleStyle}>
               <Shield size={12} color="#06B6D4" />
@@ -1972,7 +1993,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
                       <div
                         onClick={() => {
                           if (client) {
-                            updateClient(client.id, { assignedSuccessManagerId: undefined, assignedSuccessManagerName: undefined, assignedTo: undefined });
+                            updateClient(client.id, { assignedSuccessManagerId: null as any, assignedSuccessManagerName: '', assignedTo: '' });
                           }
                           setIsSuccessManagerDropdownOpen(false);
                         }}

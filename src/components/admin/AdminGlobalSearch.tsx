@@ -1,5 +1,5 @@
 import { Select } from '../ui';
-import { collaboratorsOfVenues } from '../../utils/accessPermissions';
+import { canViewContractDocument, collaboratorsOfVenues } from '../../utils/accessPermissions';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   Search, X, Users, Briefcase, FileText,
@@ -92,11 +92,15 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
     collaborators,
     theme,
     scopedVenueIdsFor,
+    viewingAsCollaborator,
   } = useAdminState();
 
   const isLight = theme === 'light';
   // Master vê a rede toda; colaborador só as unidades dele + as compartilhadas pelo Master
-  const isNetworkViewer = Boolean(currentUser?.isDev || currentUser?.role === 'master');
+  const me = viewingAsCollaborator || currentUser;
+  const isNetworkViewer = !viewingAsCollaborator && Boolean(currentUser?.isDev || currentUser?.role === 'master');
+  // Vendedor só encontra contrato aprovado em que está marcado
+  const ownApprovedFor = canViewContractDocument(me) ? undefined : me?.id;
   const searchContactVenueIds = isNetworkViewer ? undefined : scopedVenueIdsFor('contacts');
   const searchSupplierVenueIds = isNetworkViewer ? undefined : scopedVenueIdsFor('suppliers');
   const searchContractVenueIds = isNetworkViewer ? undefined : scopedVenueIdsFor('contracts');
@@ -211,17 +215,18 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
             masterId: scopedMasterId,
             search: searchQuery.trim(),
             venueIds: searchContractVenueIds,
+            ownApprovedFor,
             limit: 20,
           }),
           // Totais REAIS no banco (a lista do painel mostra só as primeiras 20)
           contactService.countContacts({ masterId: scopedMasterId, search: searchQuery.trim(), venueIds: searchContactVenueIds, supplierVenueIds: searchSupplierVenueIds }),
-          contractService.countContracts({ masterId: scopedMasterId, search: searchQuery.trim(), venueIds: searchContractVenueIds }),
+          contractService.countContracts({ masterId: scopedMasterId, search: searchQuery.trim(), venueIds: searchContractVenueIds, ownApprovedFor }),
         ]);
 
         setContactsResults(cList);
         setContractsResults(ctrList);
         setDbTotals({ contacts: cTotal, contracts: ctrTotal });
-        const approvedIds = ctrList.filter(c => c.approvalStatus === 'approved').map(c => c.id);
+        const approvedIds = ctrList.filter(c => c.approvalStatus === 'approved' || c.approvalStatus === 'completed').map(c => c.id);
         setPlacementsResults(await contractService.getPlacementsByContracts(approvedIds, scopedMasterId));
       } catch (err) {
         console.error('[Kommo Search] Erro na busca remota:', err);
@@ -842,11 +847,11 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
                                 fontSize: '0.68rem',
                                 padding: '1px 6px',
                                 borderRadius: '4px',
-                                backgroundColor: ctr.approvalStatus === 'approved' ? 'rgba(16, 185, 129, 0.15)' : 'rgba(245, 158, 11, 0.15)',
-                                color: ctr.approvalStatus === 'approved' ? (isLight ? '#059669' : '#34D399') : (isLight ? '#D97706' : '#FBBF24'),
+                                backgroundColor: ['approved', 'completed'].includes(ctr.approvalStatus) ? 'rgba(16, 185, 129, 0.15)' : 'rgba(245, 158, 11, 0.15)',
+                                color: ['approved', 'completed'].includes(ctr.approvalStatus) ? (isLight ? '#059669' : '#34D399') : (isLight ? '#D97706' : '#FBBF24'),
                                 fontWeight: 600,
                               }}>
-                                {ctr.approvalStatus === 'approved' ? 'Aprovado' : 'Aguardando Aprovação'}
+                                {ctr.approvalStatus === 'completed' ? 'Finalizado' : ctr.approvalStatus === 'approved' ? 'Aprovado' : 'Aguardando Aprovação'}
                               </span>
                             </div>
 
@@ -858,7 +863,7 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
                           </div>
 
                           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
-                            {ctr.clientId && ctr.approvalStatus === 'approved' && (
+                            {ctr.clientId && ['approved', 'completed'].includes(ctr.approvalStatus) && (
                               <button
                                 type="button"
                                 title="Abrir este contrato na esteira do funil de pós-venda"

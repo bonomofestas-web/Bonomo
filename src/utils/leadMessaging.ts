@@ -1,3 +1,4 @@
+import { sourceServesFunnel } from './funnelFamily';
 import { toast } from 'sonner';
 import { uazapiService, isUazapiNetworkError } from '../services/uazapiService';
 import { leadService, mergeAndSortActivities } from '../services/leadService';
@@ -38,7 +39,7 @@ export const resolveLeadSender = (lead: Lead, sources: Source[], funnels: any[],
   const venueId = lead.venueId;
   const attendantId = cachedAttendantSourceId(lead);
   const carried = [...leadCarriedSourceIds(lead as any, lead.activities), ...(attendantId ? [attendantId] : [])];
-  const byVenue = all.filter(s => carried.includes(s.id) || (lead.funnelId && s.funnelId === lead.funnelId) || ((venueId && venueId !== 'all' && venueId !== 'multi')
+  const byVenue = all.filter(s => carried.includes(s.id) || sourceServesFunnel(s, lead.funnelId) || ((venueId && venueId !== 'all' && venueId !== 'multi')
     ? expandSharedVenueIds(venueShareMembership, [venueId], 'connections').includes(s.venueId)
     : true));
   const allowed = lead.funnelId

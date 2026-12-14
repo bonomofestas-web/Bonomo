@@ -43,7 +43,7 @@ const dig = (s?: string | null) => (s || '').replace(/\D/g, '');
 
 /** Vincula um lead solto ao contratante de um contrato: o numero vira dependente/participante do card. */
 export const AdminLinkContractorModal: React.FC<Props> = ({ leadId, venueId, onClose, onLinked }) => {
-  const { leads, clients, venues, activeVenueId, updateLead, scopedMasterId, currentUser } = useAdminState() as any;
+  const { scopedVenueIdsFor, leads, clients, venues, activeVenueId, updateLead, scopedMasterId, currentUser } = useAdminState() as any;
   const lead = leadId ? (leads || []).find((l: any) => l.id === leadId) : null;
   const client = leadId ? (clients || []).find((c: any) => c.id === leadId || (c as any).leadId === leadId) : null;
   const effectiveMasterId = scopedMasterId || lead?.masterId || (lead as any)?.master_id || client?.masterId || currentUser?.masterId || currentUser?.id || 'a0000000-0000-0000-0000-000000000001';
@@ -120,7 +120,7 @@ export const AdminLinkContractorModal: React.FC<Props> = ({ leadId, venueId, onC
 
     const runInitialClientSearch = async () => {
       try {
-        const vIds = selectedVenueId && selectedVenueId !== 'all' ? [selectedVenueId] : undefined;
+        const vIds = selectedVenueId && selectedVenueId !== 'all' ? [selectedVenueId] : scopedVenueIdsFor('contracts');
         const matches: Contract[] = [];
         const seen = new Set<string>();
 
@@ -244,7 +244,7 @@ export const AdminLinkContractorModal: React.FC<Props> = ({ leadId, venueId, onC
       try {
         const rows = await contractService.getContracts({
           masterId: effectiveMasterId,
-          venueIds: selectedVenueId && selectedVenueId !== 'all' ? [selectedVenueId] : undefined,
+          venueIds: selectedVenueId && selectedVenueId !== 'all' ? [selectedVenueId] : scopedVenueIdsFor('contracts'),
           approvalStatus: 'approved',
           search: raw,
           limit: 30,

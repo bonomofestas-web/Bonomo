@@ -2,7 +2,7 @@ import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { generateBase36Code } from './contactService';
 import type { EventShift, Proposal, ProposalStatus } from '../types/admin';
 
-const COLUMNS = 'id, master_id, proposal_code, venue_id, lead_id, contact_id, title, event_type, event_date, guest_count, package_name, total_amount, payment_summary, client_snapshot, file_url, attachments, notes, closer_id, closer_name, sdr_id, sdr_name, status, valid_until, event_shift, replaces_proposal_id, expired_at, lost_reason, converted_contract_id, converted_at, source, proposal_date, created_by_name, created_at, updated_at';
+const COLUMNS = 'id, master_id, proposal_code, venue_id, lead_id, contact_id, title, event_type, event_date, guest_count, package_name, total_amount, payment_summary, client_snapshot, file_url, attachments, notes, closer_id, closer_name, sdr_id, sdr_name, status, valid_until, event_shift, replaces_proposal_id, expired_at, lost_reason, converted_contract_id, converted_at, source, proposal_date, created_by_id, created_by_name, created_at, updated_at';
 
 const mapRow = (r: any): Proposal => ({
   id: r.id,
@@ -36,6 +36,7 @@ const mapRow = (r: any): Proposal => ({
   convertedAt: r.converted_at,
   source: r.source,
   proposalDate: r.proposal_date,
+  createdById: r.created_by_id,
   createdByName: r.created_by_name,
   createdAt: r.created_at,
   updatedAt: r.updated_at,

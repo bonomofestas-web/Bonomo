@@ -14,11 +14,14 @@ import {
 } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
 import { ICP_SITUATION_CONFIG } from '../../types/admin';
+import { AdminConfirmModal } from './AdminConfirmModal';
 import { AdminFunnelDeleteModal } from './AdminFunnelDeleteModal';
 import { getSendDisabledIds, canSourceServeFunnel } from '../../utils/senderResolver';
 import { SafeAvatar } from './SafeAvatar';
 import { FunnelAttendancePanel } from './FunnelAttendancePanel';
 import { SettingsSection } from './funnelSettings/SettingsSection';
+import { SubFunnelLinks } from './funnelSettings/SubFunnelLinks';
+import { AutomationCard, AutomationModal, type AutomationType } from './funnelSettings/StageAutomations';
 import { OrderedPeopleList, DistributionPreview, AiAgentTag, type QueuePerson } from './funnelSettings/DistributionQueue';
 import { attendanceService } from '../../services/attendanceService';
 import { collaboratorsOfVenues, funnelVenueIds, canManageCommercial } from '../../utils/accessPermissions';
@@ -170,10 +173,13 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
   // - Exclui colaboradores que atuam exclusivamente em outros setores (financeiro, pós-venda)
   // - Apenas colaboradores com atribuição comercial vinculados às unidades do funil
   const commercialTeamForStageAccess = useMemo(() => {
+    const postSale = Boolean(activeFunnel?.isPostSale || activeFunnel?.category === 'Pós-Venda');
     return funnelCollaborators.filter(c => {
       if (c.active === false) return false;
       if (c.role === 'master' || c.role === 'admin' || (c as any).isDev) return false;
       if (c.department === 'gerencia' || c.department === 'diretoria') return false;
+
+      if (postSale) return true; // pós-venda: qualquer área pode cuidar de uma etapa (ADM, financeiro, decoração)
 
       const hasCommercial = 
         c.sectors?.includes('comercial') || 
@@ -183,7 +189,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
 
       return hasCommercial;
     });
-  }, [funnelCollaborators]);
+  }, [funnelCollaborators, activeFunnel]);
 
   const isPostSale = Boolean(
     activeFunnel?.isPostSale || 
@@ -280,15 +286,17 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
   const toggleSection = (id: string) => setOpenSection(prev => (prev === id ? null : id));
   const [openVenueId, setOpenVenueId] = useState<string | null>(null);
   const [openVenueBlock, setOpenVenueBlock] = useState<string | null>(null);
-  const [rightView, setRightView] = useState<'stages' | 'automations'>('stages');
   // Agentes de IA ligados a este funil (não são colaboradores: vêm de uma consulta própria)
   const [funnelAgents, setFunnelAgents] = useState<(QueuePerson & { venueId?: string })[]>([]);
   const [colorAnchor, setColorAnchor] = useState<{ id: string; el: HTMLElement } | null>(null);
   const [activeIconPickerStageId, setActiveIconPickerStageId] = useState<string | null>(null);
 
+  // Todo apagar desta tela pede confirmacao
+  const [pendingDelete, setPendingDelete] = useState<{ title: string; itemName: string; run: () => void } | null>(null);
+
   // Estados de Gatilhos / Automação da Etapa
+  const [editingTriggerId, setEditingTriggerId] = useState<string | null>(null);
   const [activeTriggerStageId, setActiveTriggerStageId] = useState<string | null>(null);
-  const [triggerMenuOpenStageId, setTriggerMenuOpenStageId] = useState<string | null>(null);
   const [selectedTriggerType, setSelectedTriggerType] = useState<'move_to_funnel' | 'open_schedule' | 'create_post_sale_client'>('open_schedule');
   const [selectedScheduleType, setSelectedScheduleType] = useState<'visit' | 'tasting' | 'any'>('visit');
   const [selectedTargetFunnelId, setSelectedTargetFunnelId] = useState<string>('');
@@ -308,6 +316,8 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
   const [predefinedTags, setPredefinedTags] = useState<string[]>([]);
   const [allowCollaboratorsCreateTags, setAllowCollaboratorsCreateTags] = useState<boolean>(false);
   const [customFields, setCustomFields] = useState<FunnelCustomField[]>([]);
+  // Subfunil: rascunho do principal até a etapa ser escolhida (as duas coisas são gravadas juntas)
+  const [subParentDraft, setSubParentDraft] = useState<{ funnelId: string; parentId: string } | null>(null);
   const [hiddenFieldKeys, setHiddenFieldKeys] = useState<string[]>([]);
   const [isCustomDataModalOpen, setIsCustomDataModalOpen] = useState(false);
   const [customDataModalView, setCustomDataModalView] = useState<'hub' | 'tags' | 'add_field' | 'edit_field'>('hub');
@@ -403,8 +413,11 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
     setAgentAutoActivate(activeFunnel.agentAutoActivate !== false);
     setSdrCanReassign(Boolean((activeFunnel.duplicateRuleConfig as any)?._sdrCanReassign));
     setAgentRules(activeFunnel.agentRules || {});
-    setTeamMemberIds(activeFunnel.teamMemberIds || (activeFunnel as any)?.duplicateRuleConfig?._teamMemberIds || []);
-    setFunnelCloserIds(activeFunnel.closerIds || (activeFunnel as any)?.duplicateRuleConfig?._closerIds || []);
+    const loadedTeam: string[] = activeFunnel.teamMemberIds || (activeFunnel as any)?.duplicateRuleConfig?._teamMemberIds || [];
+    const loadedClosers: string[] = activeFunnel.closerIds || (activeFunnel as any)?.duplicateRuleConfig?._closerIds || [];
+    // pós-venda não tem SDR nem Especialista: é uma equipe só
+    setTeamMemberIds(isPostSale ? [...new Set([...loadedTeam, ...loadedClosers])] : loadedTeam);
+    setFunnelCloserIds(isPostSale ? [] : loadedClosers);
     setDetectDuplicates(activeFunnel.detectDuplicates !== false);
     setDuplicateRuleConfig(activeFunnel.duplicateRuleConfig || {
       matchPhone: true,
@@ -601,6 +614,11 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
           _teamMemberIds: teamMemberIds,
           _closerIds: funnelCloserIds,
           _sdrCanReassign: sdrCanReassign,
+          // gravado na hora pelo interruptor do subfunil: o "Salvar" nao pode voltar ao valor antigo
+          _parentSourceIds: activeFunnel.duplicateRuleConfig?._parentSourceIds,
+          _linkWon: activeFunnel.duplicateRuleConfig?._linkWon,
+          _linkLost: activeFunnel.duplicateRuleConfig?._linkLost,
+          _allStagesLabel: activeFunnel.duplicateRuleConfig?._allStagesLabel,
           ['_hiddenFieldKeys' as any]: hiddenFieldKeys,
         },
         enabledWhatsAppSourceIds,
@@ -624,12 +642,9 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
         else if (Number(applied) > 0) toast.success(`Agente em Standby em ${applied} lead(s) aberto(s).`);
       }
 
+      // Salvar mantem a configuracao aberta: so o "Voltar" sai da tela
       setSaveSuccessMessage(true);
-      if (onSaved) onSaved();
-      setTimeout(() => {
-        setSaveSuccessMessage(false);
-        onClose();
-      }, 700);
+      setTimeout(() => setSaveSuccessMessage(false), 2500);
     } catch (err) {
       console.error('Erro ao salvar funil:', err);
       toast.error('Erro ao salvar as configurações do funil. Verifique a conexão com o banco.');
@@ -694,9 +709,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
       toast.warning('Esta é uma etapa padrão essencial do funil e não pode ser excluída.');
       return;
     }
-    if (confirm(`Deseja remover a etapa "${target?.name}"?`)) {
-      setStages(prev => prev.filter(s => s.id !== stageId));
-    }
+    setPendingDelete({ title: 'Apagar etapa', itemName: target?.name || 'Etapa', run: () => setStages(prev => prev.filter(s => s.id !== stageId)) });
   };
 
   const handleMoveStage = (stageId: string, direction: 'left' | 'right') => {
@@ -898,16 +911,17 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
     setStages(prev => prev.map(s => {
       if (s.id !== stageId) return s;
       // Pos-venda aceita varios funis por etapa de ganho (substitui so o mesmo funil); os demais tipos mantem 1 por etapa
-      const existing = (s.triggers || []).filter(t => selectedTriggerType === 'create_post_sale_client'
-        ? !(t.type === 'create_post_sale_client' && t.targetFunnelId === selectedTargetFunnelId)
-        : t.type !== selectedTriggerType);
-      return {
-        ...s,
-        triggers: [...existing, newTrigger],
-      };
+      const replaced = (t: any) => t.id === editingTriggerId || (selectedTriggerType === 'create_post_sale_client'
+        ? t.type === 'create_post_sale_client' && t.targetFunnelId === selectedTargetFunnelId
+        : t.type === selectedTriggerType);
+      const current = s.triggers || [];
+      const at = current.findIndex(t => t.id === editingTriggerId);
+      const triggers = current.filter(t => !replaced(t));
+      triggers.splice(at < 0 ? triggers.length : Math.min(at, triggers.length), 0, editingTriggerId ? { ...newTrigger, id: editingTriggerId } : newTrigger);
+      return { ...s, triggers };
     }));
+    setEditingTriggerId(null);
     setActiveTriggerStageId(null);
-    setTriggerMenuOpenStageId(null);
   };
 
   const handleRemoveTrigger = (stageId: string, triggerId: string) => {
@@ -918,6 +932,16 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
         triggers: (s.triggers || []).filter(t => t.id !== triggerId),
       };
     }));
+  };
+
+  const handleEditTrigger = (stageId: string, trigger: any) => {
+    const type = trigger.type === 'transfer_funnel' ? 'move_to_funnel' : trigger.type;
+    setSelectedTriggerType(type);
+    setSelectedScheduleType(trigger.scheduleType || 'visit');
+    setSelectedTargetFunnelId(trigger.targetFunnelId || '');
+    setSelectedTargetStageId(trigger.targetStageId || '');
+    setEditingTriggerId(trigger.id);
+    setActiveTriggerStageId(stageId);
   };
 
   if (!canConfigure) {
@@ -974,506 +998,73 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
     );
   }
 
+  // Regras por etapa: 1 agendamento, 1 mudança de funil e vários vínculos de pós-venda (só na etapa de ganho)
+  const automationOptions = (stage: FunnelStageConfig) => {
+    const triggers = stage.triggers || [];
+    const isStageWon = Boolean(stage.isWon || stage.id === 'deal_closed' || stage.id === 'contrato_fechado' || stage.id === 'ganho' || stage.name?.toLowerCase().includes('ganho') || stage.name?.toLowerCase().includes('contrato fechado'));
+    const options: { id: AutomationType; disabled: boolean }[] = [];
+    if (!isPostSale) options.push({ id: 'open_schedule', disabled: triggers.some(t => t.type === 'open_schedule') });
+    options.push({ id: 'move_to_funnel', disabled: triggers.some(t => t.type === 'move_to_funnel' || (t as any).type === 'transfer_funnel') });
+    if (isStageWon) options.push({ id: 'create_post_sale_client', disabled: false });
+    return options;
+  };
+
+  const automationTargets = (type: AutomationType) => type === 'create_post_sale_client'
+    ? postSaleFunnels
+    : funnels.filter(f => f.id !== activeFunnel?.id && !f.isPostSale && f.category !== 'Pós-Venda' && !f.isHidden);
+
+  const pickAutomationFunnel = (type: AutomationType, funnelId: string) => {
+    const funnel = funnels.find(f => f.id === funnelId);
+    setSelectedTargetFunnelId(funnelId);
+    setSelectedTargetStageId(funnel?.stages?.[0]?.id || (type === 'create_post_sale_client' && funnelId ? 'onboarding' : ''));
+  };
+
+  const pickAutomationType = (type: AutomationType) => {
+    setSelectedTriggerType(type);
+    if (type === 'open_schedule') setSelectedScheduleType('visit');
+    else pickAutomationFunnel(type, automationTargets(type)[0]?.id || '');
+  };
+
+  const openNewAutomation = (stage: FunnelStageConfig) => {
+    const first = automationOptions(stage).find(o => !o.disabled);
+    if (!first) return;
+    setEditingTriggerId(null);
+    pickAutomationType(first.id);
+    setActiveTriggerStageId(stage.id);
+  };
+
   const renderStageAutomations = (stage: FunnelStageConfig) => (
-                      <div style={{
-                        background: 'var(--adm-bg-card)',
-                        border: '1px solid var(--adm-border)',
-                        borderRadius: '8px',
-                        padding: '10px',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '8px',
-                      }}>
-                        {/* Lista de Gatilhos configurados */}
-                        {(stage.triggers || []).map(trigger => {
-                          const isSchedule = trigger.type === 'open_schedule';
-                          const isPostSale = trigger.type === 'create_post_sale_client';
-                          const targetFunnel = funnels.find(f => f.id === trigger.targetFunnelId);
-                          const targetStage = targetFunnel?.stages?.find(s => s.id === trigger.targetStageId);
-
-                          const scheduleTypeText = trigger.scheduleType === 'tasting'
-                            ? 'Degustação Gastronômica'
-                            : trigger.scheduleType === 'visit'
-                              ? 'Visita Comercial'
-                              : 'Visita / Degustação';
-
-                          const badgeColor = isPostSale ? '#06B6D4' : isSchedule ? '#3B82F6' : '#8B5CF6';
-                          const badgeBg = isPostSale ? 'rgba(6, 182, 212, 0.08)' : isSchedule ? 'rgba(59, 130, 246, 0.08)' : 'rgba(139, 92, 246, 0.08)';
-                          const badgeBorder = isPostSale ? 'rgba(6, 182, 212, 0.25)' : isSchedule ? 'rgba(59, 130, 246, 0.25)' : 'rgba(139, 92, 246, 0.25)';
-
-                          return (
-                            <div
-                              key={trigger.id}
-                              style={{
-                                background: badgeBg,
-                                border: `1px solid ${badgeBorder}`,
-                                borderRadius: '6px',
-                                padding: '6px 8px',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'space-between',
-                                gap: '6px',
-                              }}
-                            >
-                              <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
-                                <span style={{ fontSize: '0.70rem', fontWeight: 800, color: badgeColor, display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                  {isPostSale ? <ShieldCheck size={11} /> : isSchedule ? <Calendar size={11} /> : <Zap size={11} />}
-                                  {isPostSale ? 'Vínculo com Pós-Venda' : isSchedule ? 'Agendamento Automático' : 'Transferência de Funil'}
-                                </span>
-                                <span style={{ fontSize: '0.68rem', color: 'var(--adm-text-body)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                  {isPostSale 
-                                    ? `Enviar para: ${targetFunnel?.name || 'Pós-Venda'} • ${targetStage?.name || 'Onboarding'}`
-                                    : isSchedule 
-                                      ? `Abre agendamento de: ${scheduleTypeText}`
-                                      : `Para: ${targetFunnel?.name || 'Outro Funil'} ${targetStage ? `• ${targetStage.name}` : ''}`}
-                                </span>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => handleRemoveTrigger(stage.id, trigger.id)}
-                                title="Remover gatilho"
-                                style={{
-                                  background: 'transparent',
-                                  border: 'none',
-                                  color: 'var(--adm-text-muted)',
-                                  cursor: 'pointer',
-                                  padding: '2px',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                }}
-                                onMouseEnter={(e) => e.currentTarget.style.color = '#EF4444'}
-                                onMouseLeave={(e) => e.currentTarget.style.color = 'var(--adm-text-muted)'}
-                              >
-                                <Trash2 size={12} />
-                              </button>
-                            </div>
-                          );
-                        })}
-
-                        {/* Formulário Inline para Configuração do Gatilho */}
-                        {activeTriggerStageId === stage.id ? (
-                          <div style={{
-                            background: 'var(--adm-bg-input)',
-                            border: '1px solid var(--adm-accent)',
-                            borderRadius: '6px',
-                            padding: '10px',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            gap: '8px',
-                          }}>
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                              <span style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--adm-text-title)', display: 'flex', alignItems: 'center', gap: '5px' }}>
-                                {selectedTriggerType === 'create_post_sale_client' && <ShieldCheck size={12} color="#06B6D4" />}
-                                {selectedTriggerType === 'open_schedule' && <Calendar size={12} color="#3B82F6" />}
-                                {selectedTriggerType === 'move_to_funnel' && <Zap size={12} color="#8B5CF6" />}
-                                {selectedTriggerType === 'create_post_sale_client' ? 'Configurar Vínculo com Pós-Venda' : selectedTriggerType === 'open_schedule' ? 'Configurar Agendamento Automático' : 'Configurar Transferência de Funil'}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => setActiveTriggerStageId(null)}
-                                style={{ background: 'transparent', border: 'none', color: 'var(--adm-text-muted)', cursor: 'pointer', padding: '2px', display: 'flex' }}
-                              >
-                                <X size={12} />
-                              </button>
-                            </div>
-
-                            {/* Conteúdo: Agendamento Automático */}
-                            {selectedTriggerType === 'open_schedule' && (
-                              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                                <label style={{ fontSize: '0.64rem', color: 'var(--adm-text-muted)', fontWeight: 600 }}>
-                                  Tipo de Compromisso:
-                                </label>
-                                <Select
-                                  value={selectedScheduleType}
-                                  onChange={(e) => setSelectedScheduleType(e.target.value as any)}
-                                  style={{
-                                    width: '100%',
-                                    background: 'var(--adm-bg-card)',
-                                    border: '1px solid var(--adm-border)',
-                                    borderRadius: '4px',
-                                    padding: '5px 8px',
-                                    fontSize: '0.72rem',
-                                    color: 'var(--adm-text-body)',
-                                    outline: 'none',
-                                  }}
-                                >
-                                  <option value="visit">Visita Comercial (Casa de Festas)</option>
-                                  <option value="tasting">Degustação Gastronômica</option>
-                                </Select>
-                                <p style={{ fontSize: '0.62rem', color: 'var(--adm-text-muted)', margin: 0, lineHeight: 1.3 }}>
-                                  Ao mover um lead para esta etapa, a janela de agendamento abrirá automaticamente com a ficha do lead pronta para marcar a data e horário.
-                                </p>
-                              </div>
-                            )}
-
-                            {/* Conteúdo: Transferência de Funil */}
-                            {selectedTriggerType === 'move_to_funnel' && (
-                              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                                <label style={{ fontSize: '0.64rem', color: 'var(--adm-text-muted)', fontWeight: 600 }}>
-                                  Funil Comercial de Destino:
-                                </label>
-                                <Select
-                                  value={selectedTargetFunnelId}
-                                  onChange={(e) => {
-                                    setSelectedTargetFunnelId(e.target.value);
-                                    const f = funnels.find(fun => fun.id === e.target.value);
-                                    setSelectedTargetStageId(f?.stages?.[0]?.id || '');
-                                  }}
-                                  style={{
-                                    width: '100%',
-                                    background: 'var(--adm-bg-card)',
-                                    border: '1px solid var(--adm-border)',
-                                    borderRadius: '4px',
-                                    padding: '5px 8px',
-                                    fontSize: '0.72rem',
-                                    color: 'var(--adm-text-body)',
-                                    outline: 'none',
-                                  }}
-                                >
-                                  <option value="">Selecione o funil comercial de destino...</option>
-                                  {funnels.filter(f => f.id !== activeFunnel?.id && !f.isPostSale && f.category !== 'Pós-Venda').map(f => (
-                                    <option key={f.id} value={f.id}>{f.name}</option>
-                                  ))}
-                                </Select>
-
-                                {selectedTargetFunnelId && (
-                                  <>
-                                    <label style={{ fontSize: '0.64rem', color: 'var(--adm-text-muted)', fontWeight: 600 }}>
-                                      Etapa de Destino:
-                                    </label>
-                                    <Select
-                                      value={selectedTargetStageId}
-                                      onChange={(e) => setSelectedTargetStageId(e.target.value)}
-                                      style={{
-                                        width: '100%',
-                                        background: 'var(--adm-bg-card)',
-                                        border: '1px solid var(--adm-border)',
-                                        borderRadius: '4px',
-                                        padding: '5px 8px',
-                                        fontSize: '0.72rem',
-                                        color: 'var(--adm-text-body)',
-                                        outline: 'none',
-                                      }}
-                                    >
-                                      {funnels.find(f => f.id === selectedTargetFunnelId)?.stages?.map(st => (
-                                        <option key={st.id} value={st.id}>{st.name}</option>
-                                      ))}
-                                    </Select>
-                                  </>
-                                )}
-                              </div>
-                            )}
-
-                            {/* Conteúdo: Vincular ao Pós-Venda (Exclusivo Etapa de Ganho) */}
-                            {selectedTriggerType === 'create_post_sale_client' && (
-                              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                                <label style={{ fontSize: '0.64rem', color: 'var(--adm-text-muted)', fontWeight: 600 }}>
-                                  Funil de Pós-Venda de Destino:
-                                </label>
-                                <Select
-                                  value={selectedTargetFunnelId}
-                                  onChange={(e) => {
-                                    setSelectedTargetFunnelId(e.target.value);
-                                    const f = funnels.find(fun => fun.id === e.target.value);
-                                    setSelectedTargetStageId(f?.stages?.[0]?.id || 'onboarding');
-                                  }}
-                                  style={{
-                                    width: '100%',
-                                    background: 'var(--adm-bg-card)',
-                                    border: '1px solid var(--adm-border)',
-                                    borderRadius: '4px',
-                                    padding: '5px 8px',
-                                    fontSize: '0.72rem',
-                                    color: 'var(--adm-text-body)',
-                                    outline: 'none',
-                                  }}
-                                >
-                                  {postSaleFunnels.length === 0 ? (
-                                    <option value="">Nenhum funil de pós-venda cadastrado</option>
-                                  ) : (
-                                    postSaleFunnels.map(f => (
-                                      <option key={f.id} value={f.id}>{f.name}</option>
-                                    ))
-                                  )}
-                                </Select>
-
-                                {selectedTargetFunnelId && (
-                                  <>
-                                    <label style={{ fontSize: '0.64rem', color: 'var(--adm-text-muted)', fontWeight: 600 }}>
-                                      Etapa Inicial no Pós-Venda:
-                                    </label>
-                                    <Select
-                                      value={selectedTargetStageId}
-                                      onChange={(e) => setSelectedTargetStageId(e.target.value)}
-                                      style={{
-                                        width: '100%',
-                                        background: 'var(--adm-bg-card)',
-                                        border: '1px solid var(--adm-border)',
-                                        borderRadius: '4px',
-                                        padding: '5px 8px',
-                                        fontSize: '0.72rem',
-                                        color: 'var(--adm-text-body)',
-                                        outline: 'none',
-                                      }}
-                                    >
-                                      {(funnels.find(f => f.id === selectedTargetFunnelId)?.stages || [
-                                        { id: 'onboarding', name: 'Onboarding & Boas-Vindas' },
-                                        { id: 'planning', name: 'Planejamento & Cronograma' }
-                                      ]).map(st => (
-                                        <option key={st.id} value={st.id}>{st.name}</option>
-                                      ))}
-                                    </Select>
-                                  </>
-                                )}
-                                <p style={{ fontSize: '0.62rem', color: 'var(--adm-text-muted)', margin: 0, lineHeight: 1.3 }}>
-                                  Ao mover o lead para esta etapa de Ganho, ele será duplicado automaticamente como Cliente no funil de pós-venda selecionado, mantendo todo o histórico comercial.
-                                </p>
-                              </div>
-                            )}
-
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '6px', marginTop: '6px' }}>
-                              <button
-                                type="button"
-                                onClick={() => setActiveTriggerStageId(null)}
-                                style={{
-                                  background: 'transparent',
-                                  border: 'none',
-                                  color: 'var(--adm-text-muted)',
-                                  fontSize: '0.68rem',
-                                  cursor: 'pointer',
-                                }}
-                              >
-                                Cancelar
-                              </button>
-                              <button
-                                type="button"
-                                disabled={
-                                  (selectedTriggerType === 'move_to_funnel' && !selectedTargetFunnelId) ||
-                                  (selectedTriggerType === 'create_post_sale_client' && !selectedTargetFunnelId)
-                                }
-                                onClick={() => handleSaveTrigger(stage.id)}
-                                style={{
-                                  background: (
-                                    selectedTriggerType === 'open_schedule' || 
-                                    (selectedTriggerType === 'move_to_funnel' && selectedTargetFunnelId) ||
-                                    (selectedTriggerType === 'create_post_sale_client' && selectedTargetFunnelId)
-                                  ) ? 'var(--adm-accent)' : 'var(--adm-border)',
-                                  color: '#fff',
-                                  border: 'none',
-                                  borderRadius: '4px',
-                                  padding: '4px 10px',
-                                  fontSize: '0.68rem',
-                                  fontWeight: 700,
-                                  cursor: (
-                                    selectedTriggerType === 'open_schedule' || 
-                                    (selectedTriggerType === 'move_to_funnel' && selectedTargetFunnelId) ||
-                                    (selectedTriggerType === 'create_post_sale_client' && selectedTargetFunnelId)
-                                  ) ? 'pointer' : 'not-allowed',
-                                }}
-                              >
-                                Salvar Gatilho
-                              </button>
-                            </div>
-                          </div>
-                        ) : (() => {
-                          const hasSchedule = (stage.triggers || []).some(t => t.type === 'open_schedule');
-                          const hasMoveFunnel = (stage.triggers || []).some(t => t.type === 'move_to_funnel' || (t as any).type === 'transfer_funnel');
-                          const postSaleCount = (stage.triggers || []).filter(t => t.type === 'create_post_sale_client').length;
-                          const hasPostSale = false; // varios funis de pos-venda por etapa de ganho
-                          const isStageWon = Boolean(stage.isWon || stage.id === 'deal_closed' || stage.id === 'contrato_fechado' || stage.id === 'ganho' || stage.name?.toLowerCase().includes('ganho') || stage.name?.toLowerCase().includes('contrato fechado'));
-                          const canAddMoreTriggers = !hasSchedule || !hasMoveFunnel || (isStageWon && !hasPostSale);
-
-                          if (!canAddMoreTriggers) {
-                            return (
-                              <div style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                gap: '4px',
-                                padding: '5px',
-                                borderRadius: '6px',
-                                background: 'rgba(16, 185, 129, 0.06)',
-                                border: '1px solid rgba(16, 185, 129, 0.18)',
-                                color: '#10B981',
-                                fontSize: '0.64rem',
-                                fontWeight: 700,
-                              }}>
-                                <Check size={11} />
-                                Todos os gatilhos configurados
-                              </div>
-                            );
-                          }
-
-                          return (
-                            <div style={{ position: 'relative' }}>
-                              <button
-                                type="button"
-                                onClick={() => setTriggerMenuOpenStageId(triggerMenuOpenStageId === stage.id ? null : stage.id)}
-                                style={{
-                                  width: '100%',
-                                  background: 'transparent',
-                                  border: '1px dashed var(--adm-border)',
-                                  borderRadius: '6px',
-                                  padding: '5px',
-                                  color: 'var(--adm-accent)',
-                                  fontSize: '0.70rem',
-                                  fontWeight: 700,
-                                  cursor: 'pointer',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  gap: '4px',
-                                }}
-                              >
-                                <Plus size={11} />
-                                Adicionar automação
-                              </button>
-
-                              {/* Dropdown Popup suspenso de tipos de gatilhos */}
-                              {triggerMenuOpenStageId === stage.id && (
-                                <>
-                                  <div 
-                                    onClick={() => setTriggerMenuOpenStageId(null)}
-                                    style={{ position: 'fixed', inset: 0, zIndex: 998 }}
-                                  />
-                                  <div
-                                    style={{
-                                      position: 'absolute',
-                                      top: 'calc(100% + 4px)',
-                                      left: 0,
-                                      right: 0,
-                                      background: 'var(--adm-bg-surface, #1E222B)',
-                                      border: '1px solid var(--adm-border)',
-                                      borderRadius: '8px',
-                                      boxShadow: '0 8px 24px rgba(0,0,0,0.5)',
-                                      padding: '6px',
-                                      zIndex: 999,
-                                      display: 'flex',
-                                      flexDirection: 'column',
-                                      gap: '4px',
-                                    }}
-                                  >
-                                    <span style={{ fontSize: '0.60rem', fontWeight: 800, color: 'var(--adm-text-muted)', textTransform: 'uppercase', padding: '4px 6px' }}>
-                                      Tipo de Gatilho
-                                    </span>
-
-                                    {/* Opção 1: Agendamento Automático (Apenas em funis comerciais) */}
-                                    {!isPostSale && (
-                                      <button
-                                        type="button"
-                                        disabled={hasSchedule}
-                                        onClick={() => {
-                                          setSelectedTriggerType('open_schedule');
-                                          setSelectedScheduleType('visit');
-                                          setActiveTriggerStageId(stage.id);
-                                          setTriggerMenuOpenStageId(null);
-                                        }}
-                                        style={{
-                                          display: 'flex',
-                                          alignItems: 'center',
-                                          justifyContent: 'space-between',
-                                          padding: '6px 8px',
-                                          borderRadius: '6px',
-                                          border: '1px solid transparent',
-                                          background: hasSchedule ? 'transparent' : 'rgba(59, 130, 246, 0.08)',
-                                          cursor: hasSchedule ? 'not-allowed' : 'pointer',
-                                          opacity: hasSchedule ? 0.4 : 1,
-                                          textAlign: 'left',
-                                          transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-                                        }}
-                                      >
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                          <Calendar size={13} color="#3B82F6" />
-                                          <div style={{ display: 'flex', flexDirection: 'column' }}>
-                                            <span style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>Agendamento</span>
-                                            <span style={{ fontSize: '0.58rem', color: 'var(--adm-text-muted)' }}>Visita ou Degustação</span>
-                                          </div>
-                                        </div>
-                                        {hasSchedule && <span style={{ fontSize: '0.56rem', color: '#EF4444', fontWeight: 700 }}>1/1 ativo</span>}
-                                      </button>
-                                    )}
-
-                                    {/* Opção 2: Transferência de Funil */}
-                                    <button
-                                      type="button"
-                                      disabled={hasMoveFunnel}
-                                      onClick={() => {
-                                        setSelectedTriggerType('move_to_funnel');
-                                        const otherFunnel = funnels.find(f => f.id !== activeFunnel?.id && !f.isPostSale && f.category !== 'Pós-Venda');
-                                        setSelectedTargetFunnelId(otherFunnel?.id || '');
-                                        setSelectedTargetStageId(otherFunnel?.stages?.[0]?.id || '');
-                                        setActiveTriggerStageId(stage.id);
-                                        setTriggerMenuOpenStageId(null);
-                                      }}
-                                      style={{
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'space-between',
-                                        padding: '6px 8px',
-                                        borderRadius: '6px',
-                                        border: '1px solid transparent',
-                                        background: hasMoveFunnel ? 'transparent' : 'rgba(139, 92, 246, 0.08)',
-                                        cursor: hasMoveFunnel ? 'not-allowed' : 'pointer',
-                                        opacity: hasMoveFunnel ? 0.4 : 1,
-                                        textAlign: 'left',
-                                        transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-                                      }}
-                                    >
-                                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                        <Zap size={13} color="#8B5CF6" />
-                                        <div style={{ display: 'flex', flexDirection: 'column' }}>
-                                          <span style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>Mudar Funil</span>
-                                          <span style={{ fontSize: '0.58rem', color: 'var(--adm-text-muted)' }}>Transferir {isPostSale ? 'cliente' : 'lead'} para outro funil</span>
-                                        </div>
-                                      </div>
-                                      {hasMoveFunnel && <span style={{ fontSize: '0.56rem', color: '#EF4444', fontWeight: 700 }}>1/1 ativo</span>}
-                                    </button>
-
-                                    {/* Opção 3: Vincular ao Pós-Venda (Exclusivo Etapas de Ganho) */}
-                                    {isStageWon && (
-                                      <button
-                                        type="button"
-                                        disabled={hasPostSale}
-                                        onClick={() => {
-                                          setSelectedTriggerType('create_post_sale_client');
-                                          const firstPostSale = postSaleFunnels[0] || funnels.find(f => f.isPostSale || f.category === 'Pós-Venda');
-                                          setSelectedTargetFunnelId(firstPostSale?.id || '');
-                                          setSelectedTargetStageId(firstPostSale?.stages?.[0]?.id || 'onboarding');
-                                          setActiveTriggerStageId(stage.id);
-                                          setTriggerMenuOpenStageId(null);
-                                        }}
-                                        style={{
-                                          display: 'flex',
-                                          alignItems: 'center',
-                                          justifyContent: 'space-between',
-                                          padding: '6px 8px',
-                                          borderRadius: '6px',
-                                          border: '1px solid transparent',
-                                          background: hasPostSale ? 'transparent' : 'rgba(6, 182, 212, 0.08)',
-                                          cursor: hasPostSale ? 'not-allowed' : 'pointer',
-                                          opacity: hasPostSale ? 0.4 : 1,
-                                          textAlign: 'left',
-                                          transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-                                        }}
-                                      >
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                          <ShieldCheck size={13} color="#06B6D4" />
-                                          <div style={{ display: 'flex', flexDirection: 'column' }}>
-                                            <span style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>Vincular Pós-Venda</span>
-                                            <span style={{ fontSize: '0.58rem', color: 'var(--adm-text-muted)' }}>Duplica lead ganho para cliente</span>
-                                          </div>
-                                        </div>
-                                        {postSaleCount > 0 && <span style={{ fontSize: '0.56rem', color: '#10B981', fontWeight: 700 }}>{postSaleCount} ativo(s)</span>}
-                                      </button>
-                                    )}
-                                  </div>
-                                </>
-                              )}
-                            </div>
-                          );
-                        })()}
-                      </div>
+    <div style={{ background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '8px', padding: '10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+      <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: '0.66rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--adm-text-muted)' }}>
+        <Zap size={12} /> Automações{stage.triggers?.length ? ` (${stage.triggers.length})` : ''}
+      </span>
+      {(stage.triggers || []).map(trigger => (
+        <AutomationCard
+          key={trigger.id}
+          trigger={trigger}
+          funnels={funnels}
+          onEdit={() => handleEditTrigger(stage.id, trigger)}
+          onDelete={() => setPendingDelete({ title: 'Apagar automação', itemName: trigger.label || 'Automação', run: () => handleRemoveTrigger(stage.id, trigger.id) })}
+        />
+      ))}
+      {automationOptions(stage).some(o => !o.disabled) ? (
+        <button
+          type="button"
+          onClick={() => openNewAutomation(stage)}
+          style={{ width: '100%', background: 'transparent', border: '1px dashed var(--adm-border)', borderRadius: 8, padding: '8px', color: 'var(--adm-accent)', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}
+        >
+          <Plus size={13} />
+          Adicionar automação
+        </button>
+      ) : (
+        <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, padding: 5, color: '#10B981', fontSize: '0.66rem', fontWeight: 700 }}>
+          <Check size={12} /> Todas as automações configuradas
+        </span>
+      )}
+    </div>
   );
+
+  const automationStage = stages.find(s => s.id === activeTriggerStageId);
 
   return (
     <div style={{
@@ -1827,7 +1418,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
           <SettingsSection
             title="Equipe do funil"
             icon={<Users size={16} />}
-            summary={new Set([...teamMemberIds, ...funnelCloserIds]).size === 0 ? `Equipe comercial da unidade${funnelAgents.length ? ` · ${funnelAgents.length} agente(s) de IA` : ''}` : `${new Set([...teamMemberIds, ...funnelCloserIds]).size} pessoa(s) · ${teamMemberIds.length} SDR · ${funnelCloserIds.length} especialista(s)${funnelAgents.length ? ` · ${funnelAgents.length} agente(s) de IA` : ''}`}
+            summary={new Set([...teamMemberIds, ...funnelCloserIds]).size === 0 ? `${isPostSale ? 'Nenhuma pessoa definida' : 'Equipe comercial da unidade'}${funnelAgents.length ? ` · ${funnelAgents.length} agente(s) de IA` : ''}` : `${new Set([...teamMemberIds, ...funnelCloserIds]).size} pessoa(s)${isPostSale ? '' : ` · ${teamMemberIds.length} SDR · ${funnelCloserIds.length} especialista(s)`}${funnelAgents.length ? ` · ${funnelAgents.length} agente(s) de IA` : ''}`}
             open={openSection === 'team'}
             onToggle={() => toggleSection('team')}
           >
@@ -1851,7 +1442,9 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
                 <div>
                   <div style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)', marginTop: '2px' }}>
-                    Define quem atua nas vendas deste funil e com qual papel (SDR, Especialista ou ambos). Se vazio, usa a equipe comercial da unidade.
+                    {isPostSale
+                      ? 'Define quem cuida dos clientes deste funil. Cada subfunil tem a sua própria equipe.'
+                      : 'Define quem atua nas vendas deste funil e com qual papel (SDR, Especialista ou ambos). Se vazio, usa a equipe comercial da unidade.'}
                   </div>
                 </div>
                 <button
@@ -1896,11 +1489,11 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
                 {!isAddingTeamMember && teamMemberIds.length === 0 && funnelCloserIds.length === 0 && (
                   <span style={{ fontSize: '0.68rem', color: 'var(--adm-text-muted)' }}>
-                    Nenhum colaborador definido. Use "Adicionar colaborador" para escolher SDRs e especialistas deste funil.
+                    Nenhum colaborador definido. Use "Adicionar colaborador" para escolher {isPostSale ? 'a equipe deste funil' : 'SDRs e especialistas deste funil'}.
                   </span>
                 )}
                 {funnelCollaborators
-                  .filter(c => !(c as any).isDev && c.role !== 'financeiro' && c.department !== 'financeiro')
+                  .filter(c => !(c as any).isDev && (isPostSale || (c.role !== 'financeiro' && c.department !== 'financeiro')))
                   .filter(c => isAddingTeamMember || teamMemberIds.includes(c.id) || funnelCloserIds.includes(c.id))
                   .filter(c => !isAddingTeamMember || !teamMemberSearch.trim() || c.name.toLowerCase().includes(teamMemberSearch.toLowerCase()))
                   .map(c => {
@@ -1936,6 +1529,9 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                         </div>
 
                         <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
+                          {isPostSale ? (
+                            <Switch size="sm" checked={isSdr} onChange={() => setTeamMemberIds(prev => prev.includes(c.id) ? prev.filter(id => id !== c.id) : [...prev, c.id])} />
+                          ) : (<>
                           <button
                             type="button"
                             onClick={() => setTeamMemberIds(prev => prev.includes(c.id) ? prev.filter(id => id !== c.id) : [...prev, c.id])}
@@ -1968,6 +1564,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                           >
                             Especialista
                           </button>
+                          </>)}
                         </div>
                       </div>
                     );
@@ -2344,8 +1941,8 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                               </SettingsSection>
 
                               <SettingsSection
-                                title="Quem recebe os leads"
-                                summary={venueDistMode === 'round_robin' ? `Rodízio com ${(venueConfig.queue ?? venueSdrIds).length} posição(ões)` : 'Manual: qualquer SDR puxa'}
+                                title={isPostSale ? 'Quem recebe os contatos' : 'Quem recebe os leads'}
+                                summary={venueDistMode === 'round_robin' ? `Rodízio com ${(venueConfig.queue ?? venueSdrIds).length} posição(ões)` : isPostSale ? 'Manual: a equipe puxa' : 'Manual: qualquer SDR puxa'}
                                 open={openVenueBlock === 'distribution'}
                                 onToggle={() => setOpenVenueBlock(openVenueBlock === 'distribution' ? null : 'distribution')}
                               >
@@ -2408,8 +2005,12 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                             {/* Letras miúdas explicativas */}
                             <div style={{ fontSize: '0.62rem', color: 'var(--adm-text-muted)', lineHeight: 1.35, padding: '2px 2px' }}>
                               {venueDistMode === 'manual' 
-                                ? 'No modo manual, os novos leads entram na Caixa de Entrada e qualquer SDR disponível pode puxar para atendimento.'
-                                : 'No modo rodízio, cada lead novo vai para a próxima posição da fila, que pode ter colaboradores e agentes de IA.'}
+                                ? (isPostSale
+                                  ? 'No modo manual, os novos contatos entram na Caixa de Entrada e qualquer pessoa da equipe pode assumir.'
+                                  : 'No modo manual, os novos leads entram na Caixa de Entrada e qualquer SDR disponível pode puxar para atendimento.')
+                                : isPostSale
+                                  ? 'No modo rodízio, cada contato novo vai para a próxima pessoa da fila.'
+                                  : 'No modo rodízio, cada lead novo vai para a próxima posição da fila, que pode ter colaboradores e agentes de IA.'}
                             </div>
 
                             {venueDistMode === 'round_robin' && (() => {
@@ -2417,6 +2018,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                                 if (c.active === false) return false;
                                 const inVenue = c.venueId === venue.id || (Array.isArray(c.venueIds) && c.venueIds.includes(venue.id)) || c.venueId === 'all';
                                 if (!inVenue) return false;
+                                if (isPostSale) return !(c as any).isDev && (teamMemberIds.length === 0 || teamMemberIds.includes(c.id));
                                 return c.sectors?.includes('comercial') || c.primarySector === 'comercial' || c.department === 'comercial' ||
                                   ['crm', 'sdr', 'closer', 'comercial'].includes(c.role || '') || c.role === 'admin' || c.role === 'master';
                               }).map(c => ({ id: c.id, name: c.name, avatarUrl: c.avatarUrl }));
@@ -2431,7 +2033,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                                 <>
                                   <OrderedPeopleList
                                     title="Ordem de distribuição (quem atende)"
-                                    help="Cada lead novo vai para a próxima posição. Colaborador atende e já fica responsável."
+                                    help={isPostSale ? 'Cada contato novo vai para a próxima pessoa, que fica responsável.' : 'Cada lead novo vai para a próxima posição. Colaborador atende e já fica responsável.'}
                                     ids={queue}
                                     humans={humans}
                                     agents={agents}
@@ -2558,6 +2160,95 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
             open={openSection === 'entry'}
             onToggle={() => toggleSection('entry')}
           >
+            {isPostSale && activeFunnel && (() => {
+              const children = funnels.filter(f => f.parentFunnelId === activeFunnel.id);
+              const parentOptions = funnels.filter(f => f.id !== activeFunnel.id && f.isPostSale && !f.parentFunnelId && !f.isHidden && f.venueId === activeFunnel.venueId);
+              return (
+                <div style={{ background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)', borderRadius: '10px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>Subfunil do pós-venda</span>
+                  <p style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)', margin: 0, lineHeight: 1.45 }}>
+                    {children.length > 0
+                      ? `Este é o funil principal. Subfunis: ${children.map(c => c.name).join(', ')}. O contrato só finaliza aqui quando estiver finalizado em todos.`
+                      : 'O subfunil recebe os mesmos contratos do funil principal, cada um com as próprias etapas, equipe e conversas.'}
+                  </p>
+                  {children.length === 0 && (
+                    <Select value={activeFunnel.parentFunnelId || ''} onChange={(e) => void updateFunnel(activeFunnel.id, { parentFunnelId: e.target.value, parentStageId: '' })}>
+                      <option value="">Não é subfunil</option>
+                      {parentOptions.map(f => <option key={f.id} value={f.id}>Subfunil de {f.name}</option>)}
+                    </Select>
+                  )}
+                  {activeFunnel.parentFunnelId && (
+                    <SubFunnelLinks funnel={activeFunnel} parentName={funnels.find(f => f.id === activeFunnel.parentFunnelId)?.name || 'funil principal'}
+                      onChange={(config) => void updateFunnel(activeFunnel.id, { duplicateRuleConfig: config })} />
+                  )}
+                </div>
+              );
+            })()}
+            {!isPostSale && activeFunnel && (() => {
+              const children = funnels.filter(f => f.parentFunnelId === activeFunnel.id);
+              const parentOptions = funnels.filter(f => f.id !== activeFunnel.id && !f.isPostSale && !f.parentFunnelId && f.venueId === activeFunnel.venueId);
+              const parentId = subParentDraft?.funnelId === activeFunnel.id ? subParentDraft.parentId : (activeFunnel.parentFunnelId || '');
+              const parent = funnels.find(f => f.id === parentId);
+              return (
+                <div style={{ background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)', borderRadius: '10px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>Subfunil</span>
+                  {children.length > 0 ? (
+                    <p style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)', margin: 0 }}>Este funil tem os subfunis: {children.map(c => c.name).join(', ')}.</p>
+                  ) : (
+                    <>
+                      <p style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)', margin: 0, lineHeight: 1.45 }}>
+                        Este funil passa a viver dentro de uma etapa de outro. Os leads dele aparecem nessa etapa do funil principal.
+                      </p>
+                      <Select
+                        value={parentId}
+                        onChange={(e) => {
+                          const next = e.target.value;
+                          setSubParentDraft({ funnelId: activeFunnel.id, parentId: next });
+                          if (!next && activeFunnel.parentFunnelId) void updateFunnel(activeFunnel.id, { parentFunnelId: '', parentStageId: '' });
+                        }}
+                      >
+                        <option value="">Não é subfunil</option>
+                        {parentOptions.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
+                      </Select>
+                      {parent && (
+                        <Select
+                          value={parentId === activeFunnel.parentFunnelId ? (activeFunnel.parentStageId || '') : ''}
+                          onChange={(e) => { if (e.target.value) void updateFunnel(activeFunnel.id, { parentFunnelId: parent.id, parentStageId: e.target.value }); }}
+                        >
+                          <option value="">Escolha a etapa do {parent.name}</option>
+                          {(parent.stages || []).filter(s => !s.isWon && !s.isLoss && s.id !== 'new_lead').map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                        </Select>
+                      )}
+                      {activeFunnel.parentFunnelId && parent?.id === activeFunnel.parentFunnelId && (
+                        <SubFunnelLinks funnel={activeFunnel} parentName={parent.name}
+                          onChange={(config) => void updateFunnel(activeFunnel.id, { duplicateRuleConfig: config })} />
+                      )}
+                      {activeFunnel.parentFunnelId && parent?.id === activeFunnel.parentFunnelId && (() => {
+                        const linked = activeFunnel.duplicateRuleConfig?._parentSourceIds || [];
+                        const numbers = sources.filter(s => s.type === 'whatsapp_api' && s.funnelId === parent.id);
+                        return (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, borderTop: '1px solid var(--adm-border)', paddingTop: 8 }}>
+                            <span style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>Números do {parent.name} neste subfunil</span>
+                            <p style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)', margin: 0, lineHeight: 1.45 }}>
+                              Desligados por padrão. Ligado, este subfunil também pode enviar pelo número do funil principal. Os agentes do principal não atuam aqui, a não ser que sejam adicionados a este subfunil.
+                            </p>
+                            {numbers.length === 0 && <span style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)' }}>O funil principal não tem número de WhatsApp.</span>}
+                            {numbers.map(n => (
+                              <div key={n.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, fontSize: '0.76rem', color: 'var(--adm-text-title)' }}>
+                                <span>{n.name}</span>
+                                <Switch size="sm" checked={linked.includes(n.id)} onChange={(e) => void updateFunnel(activeFunnel.id, {
+                                  duplicateRuleConfig: { ...(activeFunnel.duplicateRuleConfig as any), _parentSourceIds: e.target.checked ? [...linked, n.id] : linked.filter(x => x !== n.id) },
+                                })} />
+                              </div>
+                            ))}
+                          </div>
+                        );
+                      })()}
+                    </>
+                  )}
+                </div>
+              );
+            })()}
             {/* Etapa de leads / clientes de entrada Toggle */}
             <div style={{ background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)', borderRadius: '10px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
@@ -2721,36 +2412,6 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
         </div>
 
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', background: 'var(--adm-bg-app)' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 12px', borderBottom: '1px solid var(--adm-border)', background: 'var(--adm-bg-card)', flexShrink: 0 }}>
-            {([['stages', 'Etapas'], ['automations', 'Automações']] as const).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setRightView(id)}
-                style={{ padding: '6px 14px', borderRadius: '8px', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 800, border: `1px solid ${rightView === id ? 'var(--adm-accent)' : 'transparent'}`, background: rightView === id ? 'var(--adm-accent-bg, rgba(59, 130, 246, 0.1))' : 'transparent', color: rightView === id ? 'var(--adm-accent)' : 'var(--adm-text-muted)' }}
-              >
-                {label}
-              </button>
-            ))}
-            <span style={{ marginLeft: '8px', fontSize: '0.68rem', color: 'var(--adm-text-muted)' }}>
-              {rightView === 'stages' ? 'Nome, ordem, orientação e acesso de cada etapa.' : `O que acontece sozinho quando um ${isPostSale ? 'cliente' : 'lead'} entra em uma etapa.`}
-            </span>
-          </div>
-          {rightView === 'automations' ? (
-            <div style={{ flex: 1, overflowY: 'auto', padding: '16px' }}>
-              <div style={{ maxWidth: '640px', display: 'flex', flexDirection: 'column', gap: '12px', paddingBottom: '200px' }}>
-                {displayedStages.map(stage => (
-                  <div key={stage.id} style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.76rem', color: 'var(--adm-text-muted)' }}>
-                      <span style={{ width: '9px', height: '9px', borderRadius: '50%', background: stage.color || '#3B82F6' }} />
-                      Quando um {isPostSale ? 'cliente' : 'lead'} entrar em <strong style={{ color: 'var(--adm-text-title)' }}>{stage.name}</strong>
-                    </div>
-                    {renderStageAutomations(stage)}
-                  </div>
-                ))}
-              </div>
-            </div>
-          ) : (
         <div 
           ref={pipelineScrollRef}
           onMouseDown={handleMouseDown}
@@ -3017,12 +2678,12 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                       <SettingsSection
                         title="Acesso e avisos"
                         icon={<ShieldCheck size={14} />}
-                        summary={(stage.allowedCollaboratorIds?.length ?? 0) > 0 ? `${stage.allowedCollaboratorIds!.length} pessoa(s) veem` : stage.visibility === 'sdr' ? 'Só SDRs veem' : stage.visibility === 'closer' ? 'Só Especialistas veem' : 'Todos veem'}
+                        summary={(stage.allowedCollaboratorIds?.length ?? 0) > 0 ? `${stage.allowedCollaboratorIds!.length} pessoa(s) veem` : !isPostSale && stage.visibility === 'sdr' ? 'Só SDRs veem' : !isPostSale && stage.visibility === 'closer' ? 'Só Especialistas veem' : 'Todos veem'}
                         open={expandedStageIds.has(stage.id)}
                         onToggle={() => toggleStageExpanded(stage.id)}
                       >
                       {/* Responsabilidade e visibilidade por papel (SDR / Closer) */}
-                                              <div style={{ display: 'grid', gridTemplateColumns: stage.isLoss ? '1fr' : '1fr 1fr', gap: '6px' }}>
+                                              <div style={{ display: 'grid', gridTemplateColumns: stage.isLoss || isPostSale ? '1fr' : '1fr 1fr', gap: '6px' }}>
                           {([
                             {
                               label: 'Quem é avisado',
@@ -3033,14 +2694,14 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                             {
                               label: 'Quem vê',
                               value: (stage.visibility === 'specific' || (stage.allowedCollaboratorIds?.length ?? 0) > 0) ? 'specific' : (stage.visibility || 'all'),
-                              options: [['all', 'Livre'], ['sdr', 'Só SDRs'], ['closer', 'Só Especialistas'], ['specific', 'Pessoas escolhidas']],
+                              options: isPostSale ? [['all', 'Livre'], ['specific', 'Pessoas escolhidas']] : [['all', 'Livre'], ['sdr', 'Só SDRs'], ['closer', 'Só Especialistas'], ['specific', 'Pessoas escolhidas']],
                               onChange: (v: string) => { setActiveAccessModalStageId(v === 'specific' ? stage.id : null); setAccessSearchQuery(''); setStages(prev => prev.map(s => s.id === stage.id ? {
                                 ...s,
                                 visibility: v as StageVisibility,
                                 allowedCollaboratorIds: v === 'specific' ? (s.allowedCollaboratorIds || []) : undefined,
                               } : s)); },
                             },
-                          ] as const).filter(f => !stage.isLoss || f.label === 'Quem vê').map(f => (
+                          ] as const).filter(f => (!stage.isLoss && !isPostSale) || f.label === 'Quem vê').map(f => (
                             <label key={f.label} style={{ display: 'flex', flexDirection: 'column', gap: '3px', fontSize: '0.60rem', fontWeight: 800, color: 'var(--adm-text-muted)', textTransform: 'uppercase' }}>
                               {f.label}
                               <Select
@@ -3400,14 +3061,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                       })()}
                       </SettingsSection>
 
-                      <button
-                        type="button"
-                        onClick={() => setRightView('automations')}
-                        style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'transparent', border: 'none', padding: '2px', cursor: 'pointer', fontSize: '0.7rem', fontWeight: 700, color: (stage.triggers || []).length ? '#8B5CF6' : 'var(--adm-text-muted)' }}
-                      >
-                        <Zap size={12} />
-                        {(stage.triggers || []).length ? `${(stage.triggers || []).length} automação(ões)` : 'Sem automação'}
-                      </button>
+                      {renderStageAutomations(stage)}
                     </div>
 
                     {/* Intersection Plus (+) Button directly on the column right border */}
@@ -3515,7 +3169,6 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
             })}
           </div>
         </div>
-          )}
         </div>
       </div>
 
@@ -3756,7 +3409,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                           <button
                             type="button"
                             onClick={() => {
-                              if (confirm(`Excluir pergunta "${q.title}"?`)) deleteMqlQuestion(q.id);
+                              setPendingDelete({ title: 'Apagar pergunta', itemName: q.title, run: () => deleteMqlQuestion(q.id) });
                             }}
                             style={{ background: 'transparent', border: 'none', color: '#EF4444', fontSize: '0.70rem', cursor: 'pointer' }}
                           >
@@ -4586,7 +4239,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
 
                                 <button
                                   type="button"
-                                  onClick={() => setCustomFields(prev => prev.filter(f => f.id !== field.id))}
+                                  onClick={() => setPendingDelete({ title: 'Apagar campo', itemName: field.label, run: () => setCustomFields(prev => prev.filter(f => f.id !== field.id)) })}
                                   style={{
                                     background: 'transparent',
                                     border: 'none',
@@ -4709,7 +4362,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                         <span>{t}</span>
                         <button
                           type="button"
-                          onClick={() => setPredefinedTags(prev => prev.filter((_, i) => i !== idx))}
+                          onClick={() => setPendingDelete({ title: 'Apagar tag', itemName: t, run: () => setPredefinedTags(prev => prev.filter((_, i) => i !== idx)) })}
                           style={{ background: 'transparent', border: 'none', color: 'var(--adm-text-muted)', cursor: 'pointer', padding: 0 }}
                           title="Remover tag"
                         >
@@ -4993,6 +4646,37 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
         sources={sources}
         onConfirmDelete={handleDeleteFunnel}
       />
+      {automationStage && (
+        <div style={{ position: 'relative', zIndex: 11000 }}>
+          <AutomationModal
+            stage={automationStage}
+            editing={Boolean(editingTriggerId)}
+            types={editingTriggerId ? automationOptions(automationStage).filter(o => o.id === selectedTriggerType).map(o => ({ ...o, disabled: false })) : automationOptions(automationStage)}
+            type={selectedTriggerType}
+            onPickType={pickAutomationType}
+            scheduleType={selectedScheduleType}
+            onPickSchedule={setSelectedScheduleType}
+            funnels={funnels}
+            targetFunnels={automationTargets(selectedTriggerType)}
+            targetFunnelId={selectedTargetFunnelId}
+            targetStageId={selectedTargetStageId}
+            onPickFunnel={id => pickAutomationFunnel(selectedTriggerType, id)}
+            onPickStage={setSelectedTargetStageId}
+            onClose={() => setActiveTriggerStageId(null)}
+            onSave={() => handleSaveTrigger(automationStage.id)}
+          />
+        </div>
+      )}
+      {/* acima das janelas desta tela (campos, perguntas) */}
+      <div style={{ position: 'relative', zIndex: 11000 }}>
+        <AdminConfirmModal
+          isOpen={Boolean(pendingDelete)}
+          title={pendingDelete?.title}
+          message={`Tem certeza que deseja apagar "${pendingDelete?.itemName}"?`}
+          onClose={() => setPendingDelete(null)}
+          onConfirm={() => { pendingDelete?.run(); setPendingDelete(null); }}
+        />
+      </div>
     </div>
   );
 };

@@ -15,7 +15,7 @@ import { toast } from 'sonner';
 import { contractService } from '../../services/contractService';
 import { getExtraContractDocuments } from '../../utils/contractDocuments';
 import { ContractTeamAssignModal } from './ContractTeamAssignModal';
-import { canEditContractTeam, canSeeApprovedContracts, canViewContractDocument, collaboratorsOfVenues } from '../../utils/accessPermissions';
+import { canEditContractTeam, canViewContractDocument, collaboratorsOfVenues } from '../../utils/accessPermissions';
 import { ContractClosingWorkspace } from './contracts/ContractClosingWorkspace';
 import { ContractFormModal } from './contracts/ContractFormModal';
 import { ContractHistory } from './contracts/ContractHistory';
@@ -55,6 +55,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
 }) => {
   const {
     currentUser,
+    viewingAsCollaborator,
     scopedVenueIdsFor,
     venues,
     funnels,
@@ -63,8 +64,19 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
     leads,
   } = useAdminState();
   // A aprovacao pelo Financeiro esta desativada no codigo: quem homologa e a gerencia, com o modulo ligado ou nao
-  const canSeeApproved = canSeeApprovedContracts(currentUser);
-  const canViewDocs = canViewContractDocument(currentUser);
+  // Quem está olhando: no "Ver como", vale o colaborador simulado
+  const me = viewingAsCollaborator || currentUser;
+  const myId = me?.id || '';
+  // Vendedor: nos aprovados só os contratos em que está marcado; no fechamento a tela abre filtrada nele
+  const ownOnly = !canViewContractDocument(me);
+  const canViewDocs = !ownOnly;
+  // Unidades que a pessoa acessa (null = Master, todas da conta). Sem nenhuma, não mostra nada
+  const allowedVenueIds = me?.role === 'master' && !viewingAsCollaborator ? null : scopedVenueIdsFor('contracts');
+  const venueScope = (selected: string): string[] | undefined => {
+    const none = ['00000000-0000-0000-0000-000000000000'];
+    if (selected !== 'all') return !allowedVenueIds || allowedVenueIds.includes(selected) ? [selected] : none;
+    return allowedVenueIds === null ? undefined : (allowedVenueIds.length ? allowedVenueIds : none);
+  };
   const canEditClosing = (currentUser?.role || '').toLowerCase() !== 'financeiro';
 
   const isLight = theme === 'light';
@@ -102,19 +114,24 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
   const selectedVenueFilter = venueFilterLocal !== 'all' ? venueFilterLocal : screenSearch.venueId;
   // Filtros da lista: situacao (so em Contratos aprovados), responsavel (especialista ou SDR), tipo de evento e periodo da festa
   const [statusFilter, setStatusFilter] = useState<'active' | 'canceled' | 'all'>('active');
-  const [responsibleFilter, setResponsibleFilter] = useState('');
+  const defaultResponsible = ownOnly ? myId : '';
+  const [responsibleFilter, setResponsibleFilter] = useState(defaultResponsible);
+  // Toda entrada na tela (ou troca de aba) volta a vir marcada na própria pessoa
+  useEffect(() => { setResponsibleFilter(defaultResponsible); }, [activeTab, defaultResponsible]);
+  const approvedResponsible = ownOnly ? myId : responsibleFilter;
   const [eventTypeFilter, setEventTypeFilter] = useState('');
   const [eventRange, setEventRange] = useState<{ start: string; end: string }>({ start: '', end: '' });
   const approvedStatuses: ContractApprovalStatus[] = statusFilter === 'active' ? ['approved', 'completed'] : statusFilter === 'canceled' ? ['canceled'] : ['approved', 'completed', 'canceled'];
   const listFilters = {
-    responsibleId: responsibleFilter || undefined,
+    responsibleId: (activeTab === 'approved' ? approvedResponsible : responsibleFilter) || undefined,
+    ownApprovedFor: ownOnly ? myId : undefined,
     eventType: eventTypeFilter || undefined,
     eventFrom: eventRange.start || undefined,
     eventTo: eventRange.end || undefined,
   };
-  const hasListFilters = Boolean(responsibleFilter || eventTypeFilter || eventRange.start || eventRange.end || (activeTab === 'approved' && statusFilter !== 'active'));
-  const clearListFilters = () => { setResponsibleFilter(''); setEventTypeFilter(''); setEventRange({ start: '', end: '' }); setStatusFilter('active'); };
-  const cacheKey = `${currentUser?.masterId || currentUser?.id || ''}|${activeTab}|${selectedVenueFilter}|${searchQuery.trim()}|${statusFilter}|${responsibleFilter}|${eventTypeFilter}|${eventRange.start}|${eventRange.end}`;
+  const hasListFilters = Boolean((!(ownOnly && activeTab === 'approved') && responsibleFilter !== defaultResponsible) || eventTypeFilter || eventRange.start || eventRange.end || (activeTab === 'approved' && statusFilter !== 'active'));
+  const clearListFilters = () => { setResponsibleFilter(defaultResponsible); setEventTypeFilter(''); setEventRange({ start: '', end: '' }); setStatusFilter('active'); };
+  const cacheKey = `${currentUser?.masterId || currentUser?.id || ''}|${myId}|${(allowedVenueIds || []).join(',')}|${activeTab}|${selectedVenueFilter}|${searchQuery.trim()}|${statusFilter}|${responsibleFilter}|${eventTypeFilter}|${eventRange.start}|${eventRange.end}`;
   // Lista inicial vem do cache (stale-while-revalidate): trocar de aba e voltar nao zera a tela
   const [contracts, setContracts] = useState<Contract[]>(() => contractsListCache.get(cacheKey) || []);
   const [loading, setLoading] = useState(() => !contractsListCache.has(cacheKey));
@@ -181,9 +198,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
     if (cached) setContracts(cached);
     else { setContracts([]); setLoading(true); }
     try {
-      const venueIds = selectedVenueFilter === 'all'
-        ? (currentUser?.role === 'master' ? undefined : scopedVenueIdsFor('contracts'))
-        : [selectedVenueFilter];
+      const venueIds = venueScope(selectedVenueFilter);
 
       const search = searchQuery.trim() || undefined;
       const [res, pendingTotal, approvedTotal] = await Promise.all([
@@ -197,7 +212,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
         }),
         // Totais REAIS do banco para as duas abas (mesmos filtros de unidade e busca)
         contractService.countContracts({ masterId: scopedMasterId, venueIds, approvalStatus: 'pending_approval', ...listFilters, search }),
-        contractService.countContracts({ masterId: scopedMasterId, venueIds, statuses: approvedStatuses, ...listFilters, search }),
+        contractService.countContracts({ masterId: scopedMasterId, venueIds, statuses: approvedStatuses, ...listFilters, responsibleId: approvedResponsible || undefined, search }),
       ]);
 
       contractsListCache.set(cacheKey, res);
@@ -220,11 +235,10 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
     if (!scopedMasterId) return;
     const all = await proposalService.list({ masterId: scopedMasterId, status: 'active' });
     // Mesmo escopo de unidades da lista de contratos
-    const venueIds = selectedVenueFilter === 'all'
-      ? (currentUser?.role === 'master' ? undefined : scopedVenueIdsFor('contracts'))
-      : [selectedVenueFilter];
-    setProposals(venueIds && venueIds.length ? all.filter(p => !p.venueId || venueIds.includes(p.venueId)) : all);
-  }, [scopedMasterId, selectedVenueFilter, currentUser]);
+    const venueIds = venueScope(selectedVenueFilter);
+    const scoped = venueIds ? all.filter(p => !p.venueId || venueIds.includes(p.venueId)) : all;
+    setProposals(responsibleFilter ? scoped.filter(p => [p.closerId, p.sdrId, p.createdById].includes(responsibleFilter)) : scoped);
+  }, [scopedMasterId, selectedVenueFilter, currentUser, viewingAsCollaborator, responsibleFilter]);
 
   useEffect(() => { void loadProposals(); }, [loadProposals]);
 
@@ -236,9 +250,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
     if (loadingMore || !scopedMasterId) return;
     setLoadingMore(true);
     try {
-      const venueIds = selectedVenueFilter === 'all'
-        ? (currentUser?.role === 'master' ? undefined : scopedVenueIdsFor('contracts'))
-        : [selectedVenueFilter];
+      const venueIds = venueScope(selectedVenueFilter);
       const next = await contractService.getContracts({
         masterId: scopedMasterId,
         venueIds,
@@ -286,7 +298,8 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
     }
     setIsSubmittingCancel(true);
     try {
-      const res = await contractService.cancelContract({
+      const inClosing = selectedContract.approvalStatus !== 'approved' && selectedContract.approvalStatus !== 'canceled';
+      const res = await (inClosing ? contractService.deleteClosingContract : contractService.cancelContract)({
         contractId: selectedContract.id,
         masterId: scopedMasterId,
         reason: cancelReason.trim(),
@@ -298,7 +311,20 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
         },
       });
       if (!res.success) throw new Error(res.message || 'Falha ao cancelar contrato.');
-      toast.success(`Contrato ${selectedContract.contractCode} cancelado e removido de todos os funis.`);
+      if (inClosing) {
+        const back = (res as Awaited<ReturnType<typeof contractService.deleteClosingContract>>).lead;
+        if (res.message) toast.warning(res.message);
+        else toast.success(back ? `Contrato ${selectedContract.contractCode} excluído. O lead voltou para "${back.stageName}".` : `Contrato ${selectedContract.contractCode} excluído.`);
+        if (back) {
+          void leadService.recordStageChange({ leadId: back.id, masterId: scopedMasterId, funnelId: back.funnelId, stageId: back.stageId, stageName: back.stageName, movedById: currentUser?.id, movedByName: currentUser?.name });
+          void leadService.addActivity(back.id, { leadId: back.id, timestamp: new Date().toISOString(), type: 'status_change', title: 'Venda desfeita', text: `Contrato ${selectedContract.contractCode} excluído: ${cancelReason.trim()}`, authorName: currentUser?.name || 'Gerência', authorId: currentUser?.id });
+        }
+        setClosingId(null);
+        window.dispatchEvent(new CustomEvent('f5:sale-undone', { detail: { leadId: back?.id, stageId: back?.stageId, funnelId: back?.funnelId } }));
+        window.dispatchEvent(new Event('f5:contracts-changed'));
+      } else {
+        toast.success(`Contrato ${selectedContract.contractCode} cancelado e removido de todos os funis.`);
+      }
       setIsCancelModalOpen(false);
       setIsDrawerOpen(false);
       setCancelReason('');
@@ -326,12 +352,14 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
     let cancelled = false;
     contractService.getContractById(initialContractId, scopedMasterId).then(ctr => {
       if (cancelled) return;
-      if (!ctr) {
+      const outside = ctr && allowedVenueIds && !allowedVenueIds.includes(ctr.venueId);
+      const notMine = ctr && ownOnly && ctr.approvalStatus !== 'pending_approval' && ctr.closerId !== myId && ctr.sdrId !== myId;
+      if (!ctr || outside || notMine) {
         toast.info('Contrato não encontrado.');
       } else {
         // Quem nao ve os aprovados (comercial) abre so os detalhes, sem trocar de aba nem ver o documento
         if (ctr.approvalStatus === 'pending_approval') { setActiveTab('pending'); setClosingId(ctr.id); }
-        else if (canSeeApproved) setActiveTab('approved');
+        else setActiveTab('approved');
         handleOpenContract(ctr);
       }
       onInitialContractOpened?.();
@@ -563,7 +591,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
               </span>
             </button>
 
-            {canSeeApproved && <button
+            <button
               onClick={() => setActiveTab('approved')}
               style={{
                 padding: '7px 16px',
@@ -592,7 +620,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
               }}>
                 {tabTotals.approved ?? '•'}
               </span>
-            </button>}
+            </button>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
@@ -644,7 +672,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
                 <option value="all">Todos (ativos e cancelados)</option>
               </Select>
             )}
-            <Select value={responsibleFilter} onChange={e => setResponsibleFilter(e.target.value)} style={filterSelectStyle} title="Especialista ou SDR responsável">
+            <Select value={activeTab === 'approved' ? approvedResponsible : responsibleFilter} disabled={ownOnly && activeTab === 'approved'} onChange={e => setResponsibleFilter(e.target.value)} style={filterSelectStyle} title="Especialista ou SDR responsável">
               <option value="">Todos os responsáveis</option>
               {collaboratorsOfVenues(responsibleOptions, selectedVenueFilter).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </Select>
@@ -720,6 +748,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
                 onReview={canApproveContract ? (c) => { setClosingId(null); handleOpenContract(c); } : undefined}
                 height="100%"
                 onChanged={() => loadContracts()}
+                onDelete={canCancelContract ? (c) => { setSelectedContract(c); setCancelReason(''); setIsCancelModalOpen(true); } : undefined}
               />
             ) : (
               <div>
@@ -1042,12 +1071,12 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
                       fontWeight: 700,
                       padding: '2px 8px',
                       borderRadius: '4px',
-                      backgroundColor: selectedContract.approvalStatus === 'approved'
+                      backgroundColor: ['approved', 'completed'].includes(selectedContract.approvalStatus)
                         ? (isLight ? '#D1FAE5' : 'rgba(5, 150, 105, 0.15)')
                         : (isLight ? '#FEF3C7' : 'rgba(245, 158, 11, 0.15)'),
-                      color: selectedContract.approvalStatus === 'approved' ? colors.success : colors.warning,
+                      color: ['approved', 'completed'].includes(selectedContract.approvalStatus) ? colors.success : colors.warning,
                     }}>
-                      {selectedContract.approvalStatus === 'approved' ? 'Homologado & Ativo' : 'Aguardando Aprovação'}
+                      {selectedContract.approvalStatus === 'completed' ? 'Finalizado' : selectedContract.approvalStatus === 'approved' ? 'Homologado & Ativo' : 'Aguardando Aprovação'}
                     </span>
                   </div>
 
@@ -1825,18 +1854,20 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
           <div style={{ backgroundColor: colors.bgCard, border: `1px solid ${colors.border}`, borderRadius: '10px', width: '100%', maxWidth: '500px', padding: '22px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.74rem', fontWeight: 800, color: colors.danger, textTransform: 'uppercase' }}>
               <AlertTriangle size={14} />
-              <span>Cancelamento definitivo</span>
+              <span>{selectedContract.approvalStatus === 'approved' ? 'Cancelamento definitivo' : 'Excluir contrato em fechamento'}</span>
             </div>
             <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: colors.textTitle }}>
-              Cancelar {selectedContract.contractCode}
+              {selectedContract.approvalStatus === 'approved' ? 'Cancelar' : 'Excluir'} {selectedContract.contractCode}
             </h3>
             <p style={{ margin: 0, fontSize: '0.78rem', color: colors.textMuted, lineHeight: 1.45 }}>
-              O contrato sai de todos os funis vinculados. O documento e o snapshot ficam preservados para consulta. Esta ação não pode ser desfeita pela tela.
+              {selectedContract.approvalStatus === 'approved'
+                ? 'O contrato sai de todos os funis vinculados. O documento e o snapshot ficam preservados para consulta. Esta ação não pode ser desfeita pela tela.'
+                : 'A venda é desfeita: o contrato sai do fechamento e dos funis, e o lead volta para a etapa em que estava antes do Ganho.'}
             </p>
             <textarea
               value={cancelReason}
               onChange={e => setCancelReason(e.target.value)}
-              placeholder="Motivo do cancelamento (obrigatório)"
+              placeholder="Motivo (obrigatório)"
               rows={4}
               style={{ width: '100%', padding: '10px', borderRadius: '6px', border: `1px solid ${colors.border}`, backgroundColor: colors.bgCardSub, color: colors.textTitle, fontSize: '0.80rem', resize: 'vertical' }}
             />
@@ -1855,7 +1886,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
                 onClick={handleConfirmCancel}
                 style={{ padding: '8px 16px', borderRadius: '6px', backgroundColor: colors.danger, color: '#FFFFFF', border: 'none', cursor: isSubmittingCancel ? 'wait' : 'pointer', fontSize: '0.80rem', fontWeight: 700 }}
               >
-                {isSubmittingCancel ? 'Cancelando...' : 'Confirmar cancelamento'}
+                {isSubmittingCancel ? 'Aguarde...' : selectedContract.approvalStatus === 'approved' ? 'Confirmar cancelamento' : 'Excluir contrato'}
               </button>
             </div>
           </div>
