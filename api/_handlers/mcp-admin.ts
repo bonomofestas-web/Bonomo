@@ -303,6 +303,42 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
         return send(res, 200, { ok: true });
       }
 
+      case 'remove_funnel': {
+        // Tira o agente de UM funil (o X da Equipe do funil). Pode ficar sem funil nenhum: aí ele só para de atender.
+        const agent = await loadAgent(m, b.agentId);
+        if (!agent) return send(res, 404, { error: 'Agente não encontrado.' });
+        if (!isUuid(b.funnelId)) return send(res, 400, { error: 'Funil inválido.' });
+        const { data: funnel } = await db().from('commercial_funnels').select('id, venue_distribution_config').eq('id', b.funnelId).eq('master_id', m).maybeSingle();
+        if (!funnel) return send(res, 404, { error: 'Funil não encontrado nesta conta.' });
+        const before: string[] = agent.agent_funnel_ids || [];
+        if (!before.includes(funnel.id)) return send(res, 200, { ok: true });
+        const after = before.filter(f => f !== funnel.id);
+        const { error } = await db().from('collaborators')
+          .update({ agent_funnel_ids: after, agent_funnel_id: after[0] || null, updated_at: new Date().toISOString() })
+          .eq('id', agent.id).eq('master_id', m).eq('is_agent', true);
+        if (error) return send(res, 400, { error: error.message });
+        await syncFunnelMembership(m, agent.id, after);
+        // sai também da fila de atendimento de cada unidade deste funil
+        if (funnel.venue_distribution_config) {
+          const config = Object.fromEntries(Object.entries(funnel.venue_distribution_config as Record<string, any>).map(([venueId, cfg]) => {
+            const { [agent.id]: _gone, ...owners } = cfg?.agentOwners || {};
+            return [venueId, { ...cfg, ...(cfg?.queue ? { queue: cfg.queue.filter((x: string) => x !== agent.id) } : {}), ...(cfg?.agentOwners ? { agentOwners: owners } : {}) }];
+          }));
+          await db().from('commercial_funnels').update({ venue_distribution_config: config }).eq('id', funnel.id).eq('master_id', m);
+        }
+        // clientes deste funil que estavam com o agente voltam para a equipe
+        for (let from = 0; ; from += 200) {
+          const { data: states } = await db().from('agent_lead_state').select('lead_id')
+            .eq('master_id', m).eq('agent_id', agent.id).order('lead_id').range(from, from + 199);
+          if (!states?.length) break;
+          const { data: gone } = await db().from('leads').select('id').eq('master_id', m).eq('funnel_id', funnel.id).in('id', states.map((x: any) => x.lead_id));
+          await releaseAgentLeads(m, agent.id, 'bot_fora', (gone || []).map((x: any) => x.id));
+          if (states.length < 200) break;
+        }
+        clearWebhookCache(m);
+        return send(res, 200, { ok: true });
+      }
+
       case 'update_key_scopes': {
         if (!isUuid(b.keyId)) return send(res, 400, { error: 'Chave inválida.' });
         const scopes = (Array.isArray(b.scopes) ? b.scopes : []).filter((s: string) => (ALL_SCOPES as readonly string[]).includes(s));

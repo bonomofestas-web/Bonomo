@@ -1,6 +1,7 @@
 import { Select, Switch, Checkbox, PopoverPanel } from '../ui';
 import { AgentRulesPanel } from './funnelSettings/AgentRulesPanel';
 import { supabase } from '../../lib/supabase';
+import { agentService } from '../../services/agentService';
 import type { AgentFunnelRules } from '../../types/admin';
 import { toast } from 'sonner';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
@@ -293,7 +294,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
   const [activeIconPickerStageId, setActiveIconPickerStageId] = useState<string | null>(null);
 
   // Todo apagar desta tela pede confirmacao
-  const [pendingDelete, setPendingDelete] = useState<{ title: string; itemName: string; run: () => void } | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{ title: string; itemName: string; message?: string; confirmText?: string; run: () => void } | null>(null);
 
   // Estados de Gatilhos / Automação da Etapa
   const [editingTriggerId, setEditingTriggerId] = useState<string | null>(null);
@@ -537,6 +538,38 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
           _hiddenFieldKeys: updated,
         } as any
       });
+    }
+  };
+
+  // Tira a pessoa das filas de atendimento de todas as unidades (senão continuaria recebendo lead)
+  const dropFromQueues = (id: string) => {
+    setAssignedSdrIds(prev => prev.filter(x => x !== id));
+    setVenueDistributionConfig(prev => Object.fromEntries(Object.entries(prev).map(([venueId, cfg]) => {
+      const owners = Object.fromEntries(Object.entries(cfg.agentOwners || {}).filter(([agentId, ownerId]) => agentId !== id && ownerId !== id));
+      return [venueId, {
+        ...cfg,
+        ...(cfg.queue ? { queue: cfg.queue.filter(x => x !== id) } : {}),
+        ...(cfg.assignedSdrIds ? { assignedSdrIds: cfg.assignedSdrIds.filter(x => x !== id) } : {}),
+        ...(cfg.agentOwners ? { agentOwners: owners } : {}),
+      }];
+    })) as typeof prev);
+  };
+
+  const removeCollaborator = (id: string) => {
+    setTeamMemberIds(prev => prev.filter(x => x !== id));
+    setFunnelCloserIds(prev => prev.filter(x => x !== id));
+    dropFromQueues(id);
+  };
+
+  const removeAgent = async (id: string) => {
+    if (!activeFunnel) return;
+    try {
+      await agentService.removeFromFunnel(id, activeFunnel.id);
+      setFunnelAgents(prev => prev.filter(a => a.id !== id));
+      dropFromQueues(id);
+      toast.success('Agente removido do funil.');
+    } catch (err: any) {
+      toast.error(err?.message || 'Não foi possível remover o agente.');
     }
   };
 
@@ -1580,6 +1613,12 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                             Especialista
                           </button>
                           </>)}
+                          {(isSdr || isCloser) && (
+                            <button type="button" aria-label={`Remover ${c.name} do funil`} title="Remover do funil" onClick={() => removeCollaborator(c.id)}
+                              style={{ display: 'inline-flex', background: 'transparent', border: 'none', padding: 3, cursor: 'pointer', color: 'var(--adm-text-muted)' }}>
+                              <X size={14} />
+                            </button>
+                          )}
                         </div>
                       </div>
                     );
@@ -1590,7 +1629,14 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                       <SafeAvatar name={a.name} src={a.avatarUrl} size={22} />
                       <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--adm-text-title)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{a.name}</span>
                     </div>
-                    <AiAgentTag />
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
+                      <AiAgentTag />
+                      <button type="button" aria-label={`Remover ${a.name} do funil`} title="Remover do funil"
+                        onClick={() => setPendingDelete({ title: 'Remover agente do funil', itemName: a.name, confirmText: 'Sim, remover', message: `Remover "${a.name}" deste funil? Os clientes que estão com o agente aqui voltam para a equipe. Vale na hora, sem precisar salvar.`, run: () => void removeAgent(a.id) })}
+                        style={{ display: 'inline-flex', background: 'transparent', border: 'none', padding: 3, cursor: 'pointer', color: 'var(--adm-text-muted)' }}>
+                        <X size={14} />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -4696,7 +4742,8 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
         <AdminConfirmModal
           isOpen={Boolean(pendingDelete)}
           title={pendingDelete?.title}
-          message={`Tem certeza que deseja apagar "${pendingDelete?.itemName}"?`}
+          message={pendingDelete?.message || `Tem certeza que deseja apagar "${pendingDelete?.itemName}"?`}
+          confirmText={pendingDelete?.confirmText}
           onClose={() => setPendingDelete(null)}
           onConfirm={() => { pendingDelete?.run(); setPendingDelete(null); }}
         />

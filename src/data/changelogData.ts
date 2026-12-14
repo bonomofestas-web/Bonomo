@@ -29,6 +29,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-14-v3-61-0',
+    version: 'v3.61.0',
+    date: '14 de Dezembro de 2026',
+    title: 'Remover pessoas e agentes do funil com um clique',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'Na Equipe do funil, cada pessoa e cada agente de IA tem um X para sair do funil.',
+    features: [
+      { name: 'Remover pessoa', description: 'O X tira a pessoa dos papéis de SDR e Especialista e também da fila de atendimento. Vale ao salvar o funil.', status: 'new', kind: 'new', area: 'Funis' },
+      { name: 'Remover agente', description: 'O X pede confirmação e vale na hora. Os clientes deste funil que estavam com o agente voltam para a equipe.', status: 'new', kind: 'new', area: 'Funis' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-14-v3-60-0',
     version: 'v3.60.0',
     date: '14 de Dezembro de 2026',

@@ -166,7 +166,7 @@ export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead }> = ({ onOpen
                     <AgentAvatar agent={a} size={68} />
                     <strong style={{ fontSize: '0.92rem', color: 'var(--adm-text-title)' }}>{a.name}</strong>
                     <span style={{ ...pill, color: BOT_COLOR, borderColor: BOT_COLOR }}>Agente de IA · {AREA_LABEL[a.role]}</span>
-                    <span style={muted}>{(a.agent_funnel_ids?.length ? a.agent_funnel_ids : [a.agent_funnel_id]).map(id => funnelName(id)).join(', ')}</span>
+                    <span style={muted}>{(a.agent_funnel_ids?.length ? a.agent_funnel_ids : [a.agent_funnel_id]).filter(Boolean).map(id => funnelName(id)).join(', ') || 'Sem funil'}</span>
                     <AgentStatusDots agent={a} />
                     {a.agent_config.mode === 'internal' && <span style={pill}>Via API · em desenvolvimento</span>}
                     {a.agent_config.setup_pending && !a.active && <span style={{ ...pill, color: '#F59E0B', borderColor: '#F59E0B' }}>Falta concluir a configuração</span>}

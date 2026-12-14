@@ -99,6 +99,7 @@ export const agentService = {
     call<{ id: string }>('create_agent', p),
   update: (p: { agentId: string; name?: string; area?: AgentArea; funnelIds?: string[]; instructions?: string; companyInfo?: string; maxMessagesPerHour?: number; active?: boolean; mode?: 'external' | 'internal'; avatarUrl?: string; wizardStep?: number; toolScopes?: string[] }) =>
     call<{ ok: true }>('update_agent', p),
+  removeFromFunnel: (agentId: string, funnelId: string) => call<{ ok: true }>('remove_funnel', { agentId, funnelId }),
   createKey: (p: { agentId: string; name: string; scopes: string[] }) => call<{ id: string; key: string }>('create_key', p),
   revokeKey: (keyId: string) => call<{ ok: true }>('revoke_key', { keyId }),
   saveAiCredential: (p: { agentId: string; provider: AiProvider; model?: string; apiKey: string }) =>
