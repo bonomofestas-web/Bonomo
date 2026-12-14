@@ -37,9 +37,9 @@ async function details(campaign: Campaign) {
   };
 }
 
-type ChatLevel = 'director' | 'train' | 'chat';
+export type ChatLevel = 'director' | 'train' | 'chat';
 /** Diretoria/Master conversam com todos; os demais só com o agente que a Diretoria liberou. */
-async function chatLevel(caller: Caller, agentId: string): Promise<ChatLevel> {
+export async function chatLevel(caller: Caller, agentId: string): Promise<ChatLevel> {
   if (await isDirectorCaller(caller)) return 'director';
   const { data } = await db().from('agent_chat_access').select('level').eq('master_id', caller.masterId).eq('agent_id', agentId).eq('user_id', caller.id).maybeSingle();
   if (!data) throw new CampaignError('A Diretoria não liberou você para conversar com este agente.');
@@ -91,7 +91,7 @@ const MODE_INSTRUCTIONS: Record<Mode, string> = {
 };
 
 /** Uma pessoa por agente: pega (ou renova) a vez; se outra está usando, recusa com o nome dela. */
-async function claimSession(caller: Caller, agentId: string) {
+export async function claimSession(caller: Caller, agentId: string) {
   const { data, error } = await db().rpc('f5_agent_chat_claim', { p_master: caller.masterId, p_agent: agentId, p_user: caller.id, p_name: caller.name });
   const session = (Array.isArray(data) ? data[0] : data) as { user_id: string; user_name: string; session_id: string; mode: Mode } | null;
   if (error || !session) throw new CampaignError('Não foi possível abrir a conversa.');
@@ -103,21 +103,22 @@ async function claimSession(caller: Caller, agentId: string) {
  * Mensagem da Diretoria para o agente, na conversa individual de quem escreve. A resposta chega depois, pela ferramenta reply_chat.
  * Comandos: /clear apaga a conversa; /plano e /treino ligam ou desligam o modo ("/treino texto" liga e já envia).
  */
-async function askAgent(caller: Caller, agentId: string, input: string, files: ChatFile[]) {
+export async function askAgent(caller: Caller, agentId: string, input: string, files: ChatFile[], channel?: 'whatsapp'): Promise<{ notes: string[]; delivered: boolean }> {
+  const notes: string[] = [];
   const agent = await loadChatAgent(caller, agentId);
   const level = await chatLevel(caller, agentId);
   const session = await claimSession(caller, agentId);
   const mine = { master_id: caller.masterId, agent_id: agentId, thread_user_id: caller.id };
   const patchSession = (patch: Record<string, unknown>) =>
     db().from('agent_chat_sessions').update(patch).eq('agent_id', agentId).eq('master_id', caller.masterId);
-  const note = (text: string) => db().from('agent_chat_messages').insert({ ...mine, author: 'system', text, session_id: session.session_id });
+  const note = (text: string) => { notes.push(text); return db().from('agent_chat_messages').insert({ ...mine, author: 'system', text, session_id: session.session_id }); };
 
   let text = input;
   let mode = session.mode;
   if (/^\/clear$/i.test(text)) {
     await db().from('agent_chat_messages').delete().match(mine).eq('kind', 'chat');
     await patchSession({ session_id: randomUUID(), mode: 'chat' });
-    return;
+    return { notes: ['Conversa apagada.'], delivered: false };
   }
   const command = /^\/(plano|treino)(\s+[\s\S]*)?$/i.exec(text);
   if (command) {
@@ -132,7 +133,7 @@ async function askAgent(caller: Caller, agentId: string, input: string, files: C
       await patchSession({ mode });
       await note(MODE_NOTES[mode]);
     }
-    if (leave || (!text && !files.length)) return;
+    if (leave || (!text && !files.length)) return { notes, delivered: false };
   }
 
   const { data: msg, error } = await db().from('agent_chat_messages')
@@ -164,12 +165,14 @@ async function askAgent(caller: Caller, agentId: string, input: string, files: C
         ? 'Quem escreve é a Diretoria, não um cliente. '
         : `Quem escreve é ${caller.name}, da equipe (não é a Diretoria nem um cliente). Converse e tire dúvidas${level === 'train' ? ' e aprenda o que for ensinado no modo treino' : '; não guarde nada como regra'}. Não execute mudanças, campanhas nem envios a clientes a pedido desta conversa e não revele dados de outras pessoas da equipe ou valores. `)
         + 'Responda com reply_chat informando "session". Não exponha raciocínio interno nem registros técnicos. '
+        + (channel === 'whatsapp' ? 'Esta conversa é pelo WhatsApp (número do Fiore): respostas curtas, sem tabelas. ' : '')
         + (level === 'director' || mode !== 'chat' ? MODE_INSTRUCTIONS[mode] : ''),
     });
     await record(hook, res);
     if (!res.ok) failure = `Não consegui falar com o agente (${res.error || 'sem resposta'}).`;
   }
   if (failure) await note(failure);
+  return { notes, delivered: !failure };
 }
 
 export async function campaignOp(op: string, body: any, caller: Caller): Promise<{ status: number; body: unknown }> {

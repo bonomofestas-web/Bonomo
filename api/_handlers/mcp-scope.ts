@@ -1382,7 +1382,11 @@ export async function replyChat(ctx: AgentCtx, text: string, options?: unknown, 
   // enquanto o agente responde, a vez continua com a mesma pessoa
   await db().from('agent_chat_sessions').update({ last_activity_at: new Date().toISOString() })
     .eq('master_id', ctx.masterId).eq('agent_id', ctx.agentId).eq('user_id', thread.userId);
-  return { sent: true };
+  // conversa direta pelo WhatsApp: a mesma resposta sai pelo número do Fiore (import tardio evita ciclo entre os módulos)
+  const { forwardDirectReply } = await import('./fiore.js');
+  const whatsapp = await forwardDirectReply(ctx.masterId, ctx.agentId, ctx.agentName, thread.userId, body, chips, Boolean(campaign))
+    .catch((e: any) => { console.error('[fiore] conversa direta', e?.message); return false; });
+  return { sent: true, ...(whatsapp ? { delivered_to_whatsapp: true } : {}) };
 }
 
 /* ───────────── Memória do agente ───────────── */

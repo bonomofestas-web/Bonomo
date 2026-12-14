@@ -29,6 +29,20 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-14-v3-59-0',
+    version: 'v3.59.0',
+    date: '14 de Dezembro de 2026',
+    title: 'Falar direto com o agente pelo WhatsApp',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'Pelo número do Fiore é possível pedir um agente e conversar direto com ele, com os mesmos comandos do chat do sistema.',
+    features: [
+      { name: 'Conversa direta', description: 'Ao pedir um agente ao Fiore, as mensagens passam a ir direto para ele, pelo mesmo WhatsApp. O atendimento dele fica pausado enquanto durar a conversa.', status: 'new', kind: 'new', area: 'Fiore' },
+      { name: 'Comandos', description: '/treino e /sair treino, /plano e /sair plano, e /sair para encerrar.', status: 'new', kind: 'new', area: 'Fiore' },
+      { name: 'Encerramento automático', description: 'Depois de um tempo sem resposta há um aviso e, em seguida, a conversa é encerrada e o Fiore volta.', status: 'new', kind: 'new', area: 'Fiore' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-14-v3-58-0',
     version: 'v3.58.0',
     date: '14 de Dezembro de 2026',

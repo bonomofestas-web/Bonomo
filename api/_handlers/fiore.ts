@@ -10,6 +10,9 @@ import { ALERT_TYPES, AlertError, addAlert, alertCatalog, cleanupAlerts, process
 import { DataError, describeData, findPerson, queryData, readRows } from './fiore-data.js';
 import { pump as pumpAgent } from './agent-queue.js';
 import { attempt, generateWebhookSecret, loadHooks, validateWebhookUrl, type HookRow } from './agent-webhook.js';
+import { askAgent as chatWithAgent, chatLevel, claimSession } from './followup-admin.js';
+import { CampaignError } from './followup-engine.js';
+import { directHelp, directStep, parseDirectCommand, toWhatsApp } from './fiore-direct-rules.js';
 
 /**
  * Fiore Assistente: agente de WhatsApp que atende gestores/Masters por número cadastrado.
@@ -28,6 +31,8 @@ const PUBLIC_URL = (process.env.WEBHOOK_PUBLIC_URL || process.env.APP_URL || 'ht
 const SESSION_TTL_MS = 6 * 3600_000;
 /** Quanto tempo a fila de um agente espera depois que alguém pede para falar com ele pelo Fiore. */
 export const HOLD_MS = 10 * 60_000;
+/** Teto da pausa do agente durante a conversa direta (mesmo limite da conversa). */
+const DIRECT_HOLD_MS = 30 * 60_000;
 /** Janela em que um agente com atividade recente conta como ocupado. */
 const BUSY_WINDOW_MS = 10 * 60_000;
 /** Endereço MCP do Fiore, entregue ao agente externo em cada evento. */
@@ -215,6 +220,11 @@ export async function pumpFiore(depth = 0): Promise<void> {
   const { data: next } = await db().from('fiore_queue').select('id, master_id, contact_id, instance_id, phone, kind, payload, attempts')
     .eq('status', 'queued').lte('available_at', new Date().toISOString()).order('first_message_at').limit(1).maybeSingle();
   if (!next) return;
+  // em conversa direta com um agente: tarefas e boas-vindas esperam o Fiore voltar
+  if (await directSession(next.phone)) {
+    await db().from('fiore_queue').update({ available_at: new Date(Date.now() + 5 * 60_000).toISOString() }).eq('id', next.id);
+    return pumpFiore(depth + 1);
+  }
   // reserva: só quem trocar queued -> active executa (ticks simultâneos não duplicam)
   const { data: won } = await db().from('fiore_queue').update({ status: 'active', started_at: new Date().toISOString(), attempts: (next.attempts || 0) + 1 })
     .eq('id', next.id).eq('status', 'queued').select('id');
@@ -271,6 +281,7 @@ export async function tickFiore(): Promise<{ tasks: number }> {
   await pumpFiore();
   await cleanupFioreMedia().catch(e => console.error('[fiore] limpeza', e?.message));
   // avisos por evento: instantâneos todo minuto; resumos e metas a cada 5 min; limpeza a cada hora
+  await processDirect().catch(e => console.error('[fiore] conversa direta', e?.message));
   const deps = alertDeps();
   await processSellerNotices(deps).catch(e => console.error('[fiore] vendedor', e?.message));
   await catchUpWeekTastings(deps).catch(e => console.error('[fiore] recuperação', e?.message));
@@ -398,6 +409,8 @@ export async function handleFioreMessage(inst: { id: string; name: string; token
     media_url: media?.url || null, media_type: media ? media.kind : null,
     ...(media ? { media: { url: media.url, type: media.kind, mime: media.mime, file_name: media.name, size_bytes: media.size, transcription: media.transcription, available: !!media.url, ...(media.error ? { error: media.error } : {}) } } : {}),
   };
+  // conversa direta com um agente: o Fiore fica de fora
+  if (await routeDirect(phone, accounts, message, media)) return;
   // já está conversando com o Fiore: a mensagem continua a mesma conversa (nunca vira "fila")
   if (await deliverFollowUp(phone, message).catch(() => false)) return;
   // mensagens do mesmo número que ainda esperam se juntam no mesmo item
@@ -429,6 +442,104 @@ export async function handleFioreMessage(inst: { id: string; name: string; token
 
 /** Memória do processo: limita a resposta genérica por número (a Vercel pode reiniciar; o pior caso é 1 resposta a mais). */
 const unknownSeen = new Map<string, number>();
+
+/* ───────────── Conversa direta: o telefone fala com um agente pelo número do Fiore ───────────── */
+
+interface Direct {
+  phone: string; master_id: string; contact_id: string | null; direct_agent_id: string; direct_user_id: string;
+  direct_started_at: string; direct_activity_at: string; direct_warned_at: string | null; direct_pending: boolean;
+}
+const DIRECT_COLS = 'phone, master_id, contact_id, direct_agent_id, direct_user_id, direct_started_at, direct_activity_at, direct_warned_at, direct_pending';
+const DIRECT_CLOSED = (name: string) => `Sua conversa com ${name} foi encerrada, mas eu estou aqui para te ajudar.`;
+
+async function directSession(phone: string): Promise<Direct | null> {
+  const { data } = await db().from('fiore_sessions').select(DIRECT_COLS).eq('phone', phone).not('direct_agent_id', 'is', null).maybeSingle();
+  return (data as Direct) || null;
+}
+
+async function agentFirstName(masterId: string, agentId: string): Promise<string> {
+  const { data } = await db().from('collaborators').select('name').eq('id', agentId).eq('master_id', masterId).maybeSingle();
+  return String(data?.name || 'Agente').split(' ')[0];
+}
+
+async function say(phone: string, text: string) {
+  const inst = await instanceFor(phone);
+  if (!inst) throw new FioreError('Nenhum número do Fiore conectado.');
+  return sendText(inst, phone, text.slice(0, 4096));
+}
+
+/** Fecha a conversa direta uma única vez, devolve o agente à operação e avisa a pessoa. */
+async function endDirect(s: Direct, notice: string | null) {
+  const { data: won } = await db().from('fiore_sessions')
+    .update({ direct_agent_id: null, direct_user_id: null, direct_started_at: null, direct_activity_at: null, direct_warned_at: null, direct_pending: false, agent_id: null, agent_hold_until: null })
+    .eq('phone', s.phone).eq('direct_agent_id', s.direct_agent_id).select('phone');
+  if (!won?.length) return;
+  await db().from('agent_chat_sessions').delete().eq('master_id', s.master_id).eq('agent_id', s.direct_agent_id).eq('user_id', s.direct_user_id);
+  if (notice) await say(s.phone, notice).catch(e => console.error('[fiore] aviso de encerramento', e?.message));
+  try { await pumpAgent(s.master_id, s.direct_agent_id); } catch { /* o tick retoma */ }
+}
+
+/** Entrega a mensagem ao agente (mesmo evento do chat interno). Devolve false se não houver conversa direta. */
+async function routeDirect(phone: string, accounts: Account[], message: any, media: InboundMedia | null): Promise<boolean> {
+  const s = await directSession(phone);
+  if (!s) return false;
+  const account = accounts.find(a => a.contact_id === s.contact_id && a.master_id === s.master_id && a.collaborator_id === s.direct_user_id);
+  if (!account) { await endDirect(s, null); return false; }
+  const name = await agentFirstName(s.master_id, s.direct_agent_id);
+  const written = String(message.text || '');
+  const command = parseDirectCommand(written, name);
+  if (command.kind === 'exit') { await endDirect(s, DIRECT_CLOSED(name)); return true; }
+  await db().from('fiore_sessions').update({ direct_activity_at: new Date().toISOString(), direct_warned_at: null, direct_pending: true }).eq('phone', phone);
+  const caller = { id: s.direct_user_id, name: account.name, masterId: s.master_id };
+  try {
+    if (command.kind === 'help') {
+      await say(phone, directHelp(await chatLevel(caller, s.direct_agent_id)));
+      await db().from('fiore_sessions').update({ direct_pending: false }).eq('phone', phone);
+      return true;
+    }
+    const transcript = media?.transcription ? `[áudio transcrito] ${media.transcription}` : '';
+    const text = [command.text, transcript].filter(Boolean).join('\n').slice(0, 8000);
+    const files = media?.url ? [{ url: media.url, name: media.name || 'arquivo', mime: media.mime || 'application/octet-stream', size: media.size || 0 }] : [];
+    if (!text && !files.length) return true;
+    const result = await chatWithAgent(caller, s.direct_agent_id, text, files, 'whatsapp');
+    if (!result.delivered) await db().from('fiore_sessions').update({ direct_pending: false }).eq('phone', phone);
+    for (const note of result.notes) await say(phone, note);
+  } catch (e: any) {
+    console.error('[fiore] conversa direta', e?.message);
+    await db().from('fiore_sessions').update({ direct_pending: false }).eq('phone', phone);
+    await say(phone, e instanceof CampaignError ? e.message : 'Não consegui entregar essa mensagem. Tente de novo.').catch(() => undefined);
+  }
+  return true;
+}
+
+/** Resposta do agente no chat: se a pessoa está com ele pelo WhatsApp, sai pelo número do Fiore. */
+export async function forwardDirectReply(masterId: string, agentId: string, agentName: string, userId: string, text: string, options: string[], hasCampaign: boolean): Promise<boolean> {
+  const { data } = await db().from('fiore_sessions').select(DIRECT_COLS).eq('master_id', masterId).eq('direct_agent_id', agentId).eq('direct_user_id', userId).maybeSingle();
+  const s = data as Direct | null;
+  if (!s) return false;
+  const extra = (options.length ? `\n\n${options.map((o, i) => `${i + 1}. ${o}`).join('\n')}` : '')
+    + (hasCampaign ? '\n\n_O cartão da campanha aparece no chat do agente, dentro do sistema._' : '');
+  await say(s.phone, `*${agentName.split(' ')[0]}:* ${toWhatsApp(text)}${extra}`);
+  await db().from('fiore_sessions').update({ direct_activity_at: new Date().toISOString(), direct_warned_at: null, direct_pending: false }).eq('phone', s.phone).eq('direct_agent_id', agentId);
+  return true;
+}
+
+/** Relógio: avisa quem ficou em silêncio e encerra. */
+export async function processDirect(): Promise<void> {
+  const { data } = await db().from('fiore_sessions').select(DIRECT_COLS).not('direct_agent_id', 'is', null).limit(100);
+  for (const s of (data || []) as Direct[]) {
+    const step = directStep({ startedAt: Date.parse(s.direct_started_at), activityAt: Date.parse(s.direct_activity_at), warnedAt: s.direct_warned_at ? Date.parse(s.direct_warned_at) : null, pending: s.direct_pending }, Date.now());
+    if (step === 'none') continue;
+    const name = await agentFirstName(s.master_id, s.direct_agent_id);
+    if (step === 'warn') {
+      const { data: won } = await db().from('fiore_sessions').update({ direct_warned_at: new Date().toISOString() })
+        .eq('phone', s.phone).eq('direct_agent_id', s.direct_agent_id).is('direct_warned_at', null).select('phone');
+      if (won?.length) await say(s.phone, `Em 5 minutos ${name} voltará para as operações normais. Responda se quiser continuar.`).catch(e => console.error('[fiore] aviso', e?.message));
+      continue;
+    }
+    await endDirect(s, step === 'close_limit' ? `A conversa com ${name} chegou ao limite de 30 minutos e foi encerrada. Se precisar, é só me pedir de novo.` : DIRECT_CLOSED(name));
+  }
+}
 
 /* ───────────── Ferramentas (escopo = master do número) ───────────── */
 
@@ -586,19 +697,34 @@ async function listAgents(ctx: Ctx) {
   };
 }
 
-/** Pede para falar com um agente: segura a fila dele (prioridade do Fiore) e avisa o webhook do agente. */
+/** Coloca o telefone em conversa direta com o agente: ele responde pelo número do Fiore até a pessoa sair ou o prazo acabar. */
 async function connectAgent(ctx: Ctx, args: any) {
   const agentId = String(args.agent_id || '');
   if (!isUuid(agentId)) throw new FioreError('agent_id inválido.');
+  const account = await selectedAccount(ctx.phone);
+  if (!account?.collaborator_id) return { connected: false, reason: 'Este número não está ligado a um usuário do sistema, então não pode conversar direto com agentes.' };
   const { agents } = await listAgents(ctx);
   const agent = agents.find((a: any) => a.agent_id === agentId);
   if (!agent) throw new FioreError('Agente não encontrado nesta conta.');
   const force = args.force === true;
   if (agent.blocked_by_team_member) return { connected: false, can_interrupt: false, reason: agent.status };
   if (!agent.available && !force) return { connected: false, can_interrupt: true, reason: agent.status, ask: 'Pergunte à pessoa se quer que o agente pare o atendimento atual para falar com ela. Se sim, chame connect_agent de novo com force=true.' };
+  const hook = (await loadHooks(ctx.masterId)).find(h => h.collaborator_id === agentId);
+  if (!hook?.enabled) return { connected: false, reason: 'Este agente não tem webhook ativo, então não consigo conectar.' };
+  const caller = { id: account.collaborator_id, name: account.name, masterId: ctx.masterId };
+  let level: Awaited<ReturnType<typeof chatLevel>>;
+  try {
+    level = await chatLevel(caller, agentId);
+    await claimSession(caller, agentId); // uma pessoa por vez, contando o chat de dentro do sistema
+  } catch (e) {
+    if (e instanceof CampaignError) return { connected: false, reason: e.message };
+    throw e;
+  }
+  const previous = await directSession(ctx.phone);
+  if (previous && previous.direct_agent_id !== agentId) await endDirect(previous, null);
   let interrupted = 0;
   if (!agent.available && force) {
-    // Atendimento de funil sai da frente: volta para a fila e retoma quando a pessoa liberar o agente
+    // Atendimento de funil sai da frente: volta para a fila e retoma quando a conversa acabar
     const { data: act } = await db().from('agent_queue').select('id').eq('master_id', ctx.masterId).eq('agent_id', agentId).eq('status', 'active');
     for (const it of act || []) {
       const { error } = await db().from('agent_queue').update({ status: 'queued', started_at: null, available_at: new Date().toISOString() }).eq('id', it.id).eq('status', 'active');
@@ -606,14 +732,21 @@ async function connectAgent(ctx: Ctx, args: any) {
       interrupted++;
     }
   }
-  const until = new Date(Date.now() + HOLD_MS).toISOString();
-  await db().from('fiore_sessions').update({ agent_id: agentId, agent_hold_until: until }).eq('phone', ctx.phone).eq('master_id', ctx.masterId);
-  const hook = (await loadHooks(ctx.masterId)).find(h => h.collaborator_id === agentId);
-  if (hook?.enabled) {
-    const { data: c } = await db().from('fiore_contacts').select('name').eq('id', ctx.contactId).maybeSingle();
-    await attempt(hook, 'fiore.connection_requested', { contact: { name: c?.name || null, phone: ctx.phone }, hold_until: until, priority: 'max', interrupt: force && !agent.available, instruction: force && !agent.available ? 'Pare o atendimento atual (ele volta para a fila) e converse agora com esta pessoa. Prioridade máxima.' : undefined });
+  const now = new Date();
+  const { error } = await db().from('fiore_sessions').update({
+    master_id: ctx.masterId, contact_id: ctx.contactId, agent_id: agentId, agent_hold_until: new Date(now.getTime() + DIRECT_HOLD_MS).toISOString(),
+    direct_agent_id: agentId, direct_user_id: caller.id, direct_started_at: now.toISOString(), direct_activity_at: now.toISOString(), direct_warned_at: null, direct_pending: false,
+  }).eq('phone', ctx.phone);
+  if (error) return { connected: false, reason: 'O agente acabou de ser chamado por outra pessoa. Tente daqui a pouco.' };
+  const name = agent.name.split(' ')[0];
+  await say(ctx.phone, `*${name} entrou na conversa.*\nEscreva ou mande áudio: vai direto para essa conversa.\n\n${directHelp(level)}`);
+  await finishTurn(ctx.phone);
+  const question = String(args.message || '').trim();
+  if (question) {
+    await db().from('fiore_sessions').update({ direct_pending: true }).eq('phone', ctx.phone);
+    await chatWithAgent(caller, agentId, question.slice(0, 8000), [], 'whatsapp');
   }
-  return { connected: true, agent: agent.name, hold_until: until, interrupted_attendances: interrupted };
+  return { connected: true, direct: true, agent: agent.name, interrupted_attendances: interrupted, next: `A conversa agora é direta entre a pessoa e ${name}. O sistema já avisou a pessoa. NÃO envie mais nada e não chame reply_text: encerre a sua vez.` };
 }
 
 /** Pergunta a um agente de IA (mesmo Master e mesmas unidades da pessoa), pelo webhook dele. Espera a resposta por ate ~40 s. */
@@ -657,6 +790,11 @@ async function getAgentAnswer(ctx: Ctx, args: any) {
 }
 
 async function endConnection(ctx: Ctx) {
+  const direct = await directSession(ctx.phone);
+  if (direct && direct.master_id === ctx.masterId) {
+    await endDirect(direct, DIRECT_CLOSED(await agentFirstName(ctx.masterId, direct.direct_agent_id)));
+    return { ended: true, resumed: true };
+  }
   const { data: ses } = await db().from('fiore_sessions').select('agent_id').eq('phone', ctx.phone).eq('master_id', ctx.masterId).maybeSingle();
   await db().from('fiore_sessions').update({ agent_id: null, agent_hold_until: null }).eq('phone', ctx.phone).eq('master_id', ctx.masterId);
   // Autorizado: o agente retoma a fila de atendimentos
@@ -668,6 +806,7 @@ async function replyText(ctx: Ctx, args: any) {
   const text = String(args.text || '').trim();
   if (!text) throw new FioreError('Mensagem vazia.');
   if (text.length > 4096) throw new FioreError('Mensagem acima de 4096 caracteres.');
+  if (await directSession(ctx.phone)) throw new FioreError('A pessoa está conversando direto com um agente. Não envie nada até essa conversa encerrar.');
   const inst = await instanceFor(ctx.phone);
   if (!inst) throw new FioreError('Nenhum número do Fiore conectado.');
   const messageId = await sendText(inst, ctx.phone, text);
@@ -977,10 +1116,10 @@ export const FIORE_TOOL_DEFS = [
   }, ['dataset']),
   def('find_person', 'Procura leads por nome, telefone ou código (LEAD-XXXX) e mostra unidade, etapa, SDR, closer, origem e valores.', { query: str('Nome, telefone ou código (mín. 3 caracteres)') }, ['query']),
   def('list_agents', 'Agentes de IA da conta escolhida com disponibilidade (livre ou conversando).'),
-  def('connect_agent', 'Conecta a pessoa a um agente: segura a fila dele por 10 minutos e o avisa. Se ele estiver em atendimento de funil, devolve can_interrupt=true: pergunte à pessoa antes e use force=true.', { agent_id: str('agent_id de list_agents'), force: { type: 'boolean', description: 'true só depois de a pessoa confirmar que o agente deve parar o atendimento atual de funil. Nunca funciona se ele estiver com outro membro da equipe.' } }, ['agent_id']),
+  def('connect_agent', 'Passa a conversa para um agente: a partir daqui a pessoa fala DIRETO com ele neste mesmo WhatsApp (o sistema faz a ponte, você não repassa nada) até ela escrever /sair ou ficar sem responder. Use quando ela pedir para falar com o agente. Depois de connected:true não envie mais nada. Se ele estiver em atendimento de funil, devolve can_interrupt=true: pergunte à pessoa antes e use force=true.', { agent_id: str('agent_id de list_agents'), force: { type: 'boolean', description: 'true só depois de a pessoa confirmar que o agente deve parar o atendimento atual de funil. Nunca funciona se ele estiver com outro membro da equipe.' }, message: str('Opcional: pergunta ou pedido que a pessoa já fez, para o agente receber logo ao entrar') }, ['agent_id']),
   def('ask_agent', 'Pergunta a um agente de IA (ex.: o responsável por um funil) por dados que você não tem, por dentro do sistema, sem conectar a pessoa a ele. Escreva a pergunta completa (período com data e hora, funil, o que precisa). Espera até 40 s pela resposta; se não vier, devolve question_id para get_agent_answer. Monte a resposta à pessoa com o que o agente devolveu e cite que veio dele.', { agent_id: str('agent_id (list_agents)'), question: str('Pergunta completa e objetiva') }, ['agent_id', 'question']),
   def('get_agent_answer', 'Busca a resposta de uma pergunta feita com ask_agent que ainda estava pendente.', { question_id: str('question_id devolvido por ask_agent') }, ['question_id']),
-  def('end_connection', 'Libera o agente (quando a pessoa autoriza): ele retoma os atendimentos que estavam na fila.'),
+  def('end_connection', 'Encerra a conversa direta ou libera o agente: ele retoma os atendimentos que estavam na fila.'),
   def('list_tasks', 'Tarefas agendadas deste telefone na conta escolhida.'),
   def('create_task', 'Cria uma tarefa agendada para este telefone (única escrita permitida ao Fiore).', {
     title: str('Nome da tarefa'), instructions: str('Descrição exata do que entregar'), time: str('Horário HH:MM (Brasília)'),
