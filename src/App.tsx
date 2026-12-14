@@ -632,7 +632,13 @@ const AppToaster: React.FC = () => {
 // Modo TV por link externo: fora do portal (sem login, sem estado do admin, sem acesso ao banco)
 const TvPublicPage = React.lazy(() => import('./components/admin/tv/TvPublicPage'));
 
+// Página de apresentação (/conheca): pública, sem login, sem estado do admin e sem acesso ao banco
+const LandingPage = React.lazy(() => import('./components/landing/LandingPage'));
+
 export default function App() {
+  if (/^\/conheca\/?$/.test(window.location.pathname)) {
+    return <React.Suspense fallback={null}><LandingPage /></React.Suspense>;
+  }
   const tvToken = window.location.pathname.match(/^\/tv\/([a-f0-9]+)\/?$/)?.[1];
   if (tvToken) {
     return <React.Suspense fallback={null}><TvPublicPage token={tvToken} /></React.Suspense>;

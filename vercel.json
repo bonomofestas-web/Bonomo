@@ -45,6 +45,10 @@
       "destination": "/api/$1"
     },
     {
+      "source": "/conheca",
+      "destination": "/conheca.html"
+    },
+    {
       "source": "/((?!api/|assets/).*)",
       "destination": "/index.html"
     }

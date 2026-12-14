@@ -723,7 +723,33 @@ const versionFilePlugin = () => ({
 });
 
 // https://vite.dev/config/
+// Página pública /conheca: mesma aplicação, mas com título e prévia de link próprios (o index.html fala do sistema).
+function landingHtmlPlugin() {
+  const title = 'F5 System | Inteligência e potencialização empresarial';
+  const description = 'Um assistente empresarial no seu bolso: SDRs de inteligência artificial atendendo 24 horas, equipe unificada e decisões com dados reais.';
+  return {
+    name: 'landing-html',
+    apply: 'build' as const,
+    enforce: 'post' as const,
+    generateBundle(_: unknown, bundle: Record<string, any>) {
+      const index = bundle['index.html'];
+      if (!index) return;
+      const html = String(index.source)
+        .replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`)
+        .replace(/<meta name="description"[^>]*>/, [
+          `<meta name="description" content="${description}" />`,
+          '<meta name="robots" content="noindex" />',
+          '<meta property="og:type" content="website" />',
+          `<meta property="og:title" content="${title}" />`,
+          `<meta property="og:description" content="${description}" />`,
+          '<meta property="og:image" content="https://sistemaf5.com.br/landing/fundador.jpg" />',
+        ].join('\n    '));
+      (this as any).emitFile({ type: 'asset', fileName: 'conheca.html', source: html });
+    },
+  };
+}
+
 export default defineConfig({
   define: { __BUILD_ID__: JSON.stringify(buildId) },
-  plugins: [versionFilePlugin(), react(), tailwindcss(), r2DevUploadPlugin(), inviteDevPlugin(), r2ImageProxyPlugin(), activateDevPlugin(), openTaskDriveDevPlugin(), platformDevPlugin()],
+  plugins: [versionFilePlugin(), react(), tailwindcss(), r2DevUploadPlugin(), inviteDevPlugin(), r2ImageProxyPlugin(), activateDevPlugin(), openTaskDriveDevPlugin(), platformDevPlugin(), landingHtmlPlugin()],
 });
