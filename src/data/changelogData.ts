@@ -29,6 +29,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-13-v3-52-0',
+    version: 'v3.52.0',
+    date: '13 de Dezembro de 2026',
+    title: 'Tarefas do time com filtro por pessoa e período',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'A gestão filtra as tarefas da equipe na tela inicial por responsável e por prazo, e o lead passa a mostrar o responsável certo de cada tarefa.',
+    features: [
+      { name: 'Filtros das tarefas do time', description: 'Em "Toda a Equipe", na tela inicial (computador), escolha uma pessoa e um período de prazo. Os contadores das abas acompanham o filtro.', status: 'new', kind: 'new', area: 'Tarefas' },
+      { name: 'Responsável da tarefa no lead', description: 'O campo "Resp" mostra quem foi designado para a tarefa, e não quem a criou.', status: 'improved', kind: 'fix', area: 'Tarefas' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-13-v3-51-1',
     version: 'v3.51.1',
     date: '13 de Dezembro de 2026',

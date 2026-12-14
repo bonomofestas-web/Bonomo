@@ -12251,7 +12251,13 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       {combinedLeadTasks.map((task, idx) => {
                         const isDone = task.status === 'completed';
                         const isLate = isTaskOverdue(task);
-                        const collabLabel = (task as any).assignedToName || task.createdByName || (task.assignedToIds && task.assignedToIds.length ? 'Equipe' : null);
+                        // Responsável é quem foi designado (assignedToIds), nunca quem criou a tarefa
+                        const assigneeIds: string[] = task.assignedToIds?.length ? task.assignedToIds : [(task as any).assignedToId].filter(Boolean);
+                        const assigneeNames = assigneeIds
+                          .map((id: string) => (collaborators || []).find(c => c.id === id)?.name || (currentUser?.id === id ? currentUser.name : ''))
+                          .filter(Boolean)
+                          .join(', ');
+                        const collabLabel = assigneeNames || (task as any).assignedToName || (assigneeIds.length ? 'Equipe' : 'Sem responsável');
                         const isInlineCompleting = inlineCompletingTaskId === task.id;
                         const outcome: 'success' | 'unsuccessful' = (task as any).customProperties?.outcome ||
                           ((task.customStatusId === 'st_completed_unsuccessful' || (task.resolution || '').toLowerCase().includes('sem sucesso') || (task.resolution || '').toLowerCase().includes('sem contato')) ? 'unsuccessful' : 'success');

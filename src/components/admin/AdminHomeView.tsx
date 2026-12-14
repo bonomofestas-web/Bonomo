@@ -43,6 +43,7 @@ import { HomeAreaSummary, AREA_ICONS, type AreaSummaryItem } from './home/HomeAr
 import { brl, isoDay as homeIsoDay, addDays as homeAddDays } from './home/HomeCard';
 import { HomeMobile } from './home/HomeMobile';
 import { useIsMobile } from '../../hooks/useIsMobile';
+import { Select, DateRangeField } from '../ui';
 
 /**
  * Nome do vinculado para exibir: os cadastros importados de contrato vêm com o título do contrato
@@ -279,14 +280,24 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
     }
   }, [isManagerOrMaster, scopeFilter]);
 
+  // Filtros da visão do time: pessoa responsável e período do prazo (só valem em "Toda a Equipe")
+  const [teamPerson, setTeamPerson] = useState('');
+  const [teamPeriod, setTeamPeriod] = useState({ start: '', end: '' });
+  const teamPeople = useMemo(() => {
+    const ids = new Set(scopedTasks.flatMap(t => t.assignedToIds || []));
+    return (collaborators || []).filter(c => ids.has(c.id)).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  }, [scopedTasks, collaborators]);
+  const hasTeamFilter = scopeFilter === 'all' && Boolean(teamPerson || teamPeriod.start);
+  const listTasks = useMemo(() => scopedTasks.filter(task => {
+    if (scopeFilter === 'my') return !effectiveUserId || task.assignedToIds?.includes(effectiveUserId) || task.createdById === effectiveUserId;
+    if (teamPerson && !task.assignedToIds?.includes(teamPerson)) return false;
+    if (teamPeriod.start && (!task.dueDate || task.dueDate < teamPeriod.start || task.dueDate > teamPeriod.end)) return false;
+    return true;
+  }), [scopedTasks, scopeFilter, effectiveUserId, teamPerson, teamPeriod]);
+
   // Counts for tabs (Áudio 3: Validação canônica de tarefas em dia vs atrasadas)
   const tabCounts = useMemo(() => {
-    const userTasks = scopedTasks.filter(task => {
-      if (scopeFilter === 'my' && effectiveUserId) {
-        return task.assignedToIds?.includes(effectiveUserId) || task.createdById === effectiveUserId;
-      }
-      return true;
-    });
+    const userTasks = listTasks;
 
     return {
       overdue: userTasks.filter(t => isTaskOverdue(t)).length,
@@ -295,7 +306,7 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
       completed: userTasks.filter(t => t.status === 'completed').length,
       all: userTasks.length,
     };
-  }, [scopedTasks, scopeFilter, effectiveUserId, todayStr]);
+  }, [listTasks, todayStr]);
 
   // Se existirem tarefas atrasadas ao abrir a Home, prioriza automaticamente a aba Atrasadas
   const hasAutoSelectedOverdueRef = useRef(false);
@@ -654,14 +665,7 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
   };
 
   const filteredTasks = useMemo(() => {
-    return scopedTasks.filter(task => {
-      // Scope filter: My tasks vs All team tasks (scoped to effectiveUser)
-      if (scopeFilter === 'my' && effectiveUserId) {
-        if (!task.assignedToIds?.includes(effectiveUserId) && task.createdById !== effectiveUserId) {
-          return false;
-        }
-      }
-
+    return listTasks.filter(task => {
       // Tab filter com validação canônica de atraso
       if (taskTab === 'overdue') {
         return isTaskOverdue(task);
@@ -693,7 +697,7 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
       const timeB = b.dueDate ? new Date(`${b.dueDate}T${b.dueTime || '00:00'}`).getTime() : 0;
       return (isNaN(timeA) ? 0 : timeA) - (isNaN(timeB) ? 0 : timeB);
     });
-  }, [scopedTasks, scopeFilter, taskTab, effectiveUserId, todayStr]);
+  }, [listTasks, taskTab, todayStr]);
 
   // Tasks due today count
   // Contadores do topo: respeitam o escopo escolhido (Minhas tarefas / Toda a equipe)
@@ -1182,6 +1186,33 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
               </div>
             )}
           </div>
+
+          {isManagerOrMaster && scopeFilter === 'all' && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <Select className="adm-input" aria-label="Filtrar por pessoa" value={teamPerson} onChange={e => setTeamPerson(e.target.value)} style={{ width: 220 }}>
+                <option value="">Todas as pessoas</option>
+                {teamPeople.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </Select>
+              <DateRangeField
+                className="adm-input"
+                aria-label="Filtrar por período do prazo"
+                placeholder="Qualquer prazo"
+                start={teamPeriod.start}
+                end={teamPeriod.end}
+                onChange={(start, end) => { setTeamPeriod({ start, end }); setTaskTab('all'); }}
+                style={{ width: 230 }}
+              />
+              {hasTeamFilter && (
+                <button
+                  type="button"
+                  onClick={() => { setTeamPerson(''); setTeamPeriod({ start: '', end: '' }); }}
+                  style={{ background: 'transparent', border: 'none', color: 'var(--adm-accent)', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}
+                >
+                  Limpar filtros
+                </button>
+              )}
+            </div>
+          )}
 
           {/* Section Tabs: Atrasadas (se houver), Hoje, Próximas, Finalizadas, Todas */}
           <div style={{

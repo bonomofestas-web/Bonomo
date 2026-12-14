@@ -12382,7 +12382,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         priority: data.priority === 'urgent' ? 'high' : (data.priority as 'low' | 'medium' | 'high' | undefined),
         status: data.status === 'completed' ? 'completed' : 'pending',
         assignedToId: data.assignedToIds?.[0] || 'master',
-        assignedToName: assignee?.name || data.createdByName || 'Responsável',
+        assignedToName: assignee?.name || (currentUser && data.assignedToIds?.includes(currentUser.id) ? currentUser.name : data.assignedToIds?.length ? 'Equipe' : 'Sem responsável'),
         assignedToAvatarUrl: assignee?.avatarUrl,
         createdByName: data.createdByName || 'Comercial',
         createdAt: new Date().toISOString(),
