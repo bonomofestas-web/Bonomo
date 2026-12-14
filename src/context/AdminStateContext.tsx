@@ -2,7 +2,7 @@ import { proposalService } from '../services/proposalService';
 import { toLocalDateStr } from '../utils/dateUtils';
 import { formatEventType } from '../utils/roleLabels';
 import { buildVenueAccentMap } from '../utils/venueColors';
-import { isUserDirector, sectorAccess, SECTOR_LABELS, type AccessSector, type SectorAccessLevel, canActOnAnyLead, canManageCommercial } from '../utils/accessPermissions';
+import { isUserDirector, sectorAccess, SECTOR_LABELS, type AccessSector, type SectorAccessLevel, canActOnAnyLead, canManageCommercial, canUndoSale } from '../utils/accessPermissions';
 import { hasJobRole } from '../utils/jobRoles';
 import { agentOwnerOf } from '../components/admin/aiAgents/agentStore';
 import { toast } from 'sonner';
@@ -6708,6 +6708,52 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     return { closerId: lead.closerId, closerName: lead.closerName || person?.name || 'Especialista', closerEmail: person?.email || undefined };
   };
 
+  // Venda desfeita pelo funil: leads liberados para sair do Ganho e a versão atual da mudança de etapa
+  const releasedSalesRef = React.useRef<Set<string>>(new Set());
+  const updateLeadStageRef = React.useRef<((leadId: string, newStage: CrmStage, lossReason?: string, boardFunnelId?: string) => void) | null>(null);
+
+  // Tirar do Ganho desfaz a venda: o pré-contrato é excluído junto. Contrato já aprovado não sai por aqui.
+  const undoSaleAndMove = async (lead: Lead, newStage: CrmStage, lossReason?: string, boardFunnelId?: string) => {
+    const masterId = lead.masterId || currentUser?.masterId || currentUser?.id || '';
+    const sales = await contractService.getSaleContractsByLead(lead.id, masterId);
+    if (!sales) { toast.error('Não consegui conferir o contrato deste lead. Tente de novo.'); return; }
+    const approved = sales.find(c => c.approved);
+    if (approved) {
+      toast.warning(`Este lead tem o contrato ${approved.code} já aprovado. Para desfazer, cancele o contrato na Central de Contratos.`);
+      return;
+    }
+    if (sales.length > 0) {
+      if (!canUndoSale(currentUser)) {
+        toast.warning('Este lead tem um pré-contrato. Somente gerente, diretor ou master pode desfazer a venda.');
+        return;
+      }
+      const codes = sales.map(c => c.code).join(', ');
+      if (!window.confirm(`Desfazer a venda? O pré-contrato ${codes} será excluído.`)) return;
+      for (const sale of sales) {
+        const res = await contractService.deleteClosingContract({
+          contractId: sale.id,
+          masterId,
+          reason: 'Venda desfeita no funil',
+          actor: { id: currentUser?.id || '', name: currentUser?.name || 'Gerência', role: String(currentUser?.role) === 'master' ? 'master' : 'diretor' },
+        });
+        if (!res.success) { toast.error(res.message || 'Não foi possível desfazer a venda.'); return; }
+        void leadService.addActivity(lead.id, { leadId: lead.id, timestamp: new Date().toISOString(), type: 'status_change', title: 'Venda desfeita', text: `Pré-contrato ${sale.code} excluído.`, authorName: currentUser?.name || 'Gerência', authorId: currentUser?.id });
+      }
+      setLeads(prev => prev.map(l => {
+        if (l.id !== lead.id) return l;
+        const customFieldValues = { ...(l.customFieldValues || {}) } as Record<string, any>;
+        delete customFieldValues.closingStatus;
+        return { ...l, customFieldValues };
+      }));
+      window.dispatchEvent(new CustomEvent('f5:sale-undone', { detail: { leadId: lead.id } }));
+      window.dispatchEvent(new Event('f5:contracts-changed'));
+      toast.success('Venda desfeita.');
+    }
+    releasedSalesRef.current.add(lead.id);
+    // Espera a tela absorver a mudança antes de mover
+    setTimeout(() => updateLeadStageRef.current?.(lead.id, newStage, lossReason, boardFunnelId), 100);
+  };
+
   const updateLeadStage = (leadId: string, newStage: CrmStage, lossReason?: string, boardFunnelId?: string) => {
     if (!canWriteLead(leadId)) return;
     const targetLead = leads.find(l => l.id === leadId);
@@ -6720,6 +6766,11 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
     // Se o lead já estiver nesta etapa, não faz nada (evita duplicações de atividade)
     if (targetLead && !changesFunnel && targetLead.stage === newStage) {
+      return;
+    }
+
+    if (targetLead && isCommercialWonStage(targetLead, targetLead.stage) && !isCommercialWonStage(targetLead, newStage) && !releasedSalesRef.current.delete(leadId)) {
+      void undoSaleAndMove(targetLead, newStage, lossReason, boardFunnelId);
       return;
     }
 
@@ -7257,6 +7308,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       }
     }
   };
+  updateLeadStageRef.current = updateLeadStage;
 
   const addLeadNote = (leadId: string, noteText: string) => {
     if (!canWriteLead(leadId)) return;

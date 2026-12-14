@@ -21,6 +21,7 @@ import { SafeAvatar } from './SafeAvatar';
 import { FunnelAttendancePanel } from './FunnelAttendancePanel';
 import { SettingsSection } from './funnelSettings/SettingsSection';
 import { SubFunnelLinks } from './funnelSettings/SubFunnelLinks';
+import { SubFunnelFollowUp } from './funnelSettings/SubFunnelFollowUp';
 import { AutomationCard, AutomationModal, type AutomationType } from './funnelSettings/StageAutomations';
 import { OrderedPeopleList, DistributionPreview, AiAgentTag, type QueuePerson } from './funnelSettings/DistributionQueue';
 import { attendanceService } from '../../services/attendanceService';
@@ -297,7 +298,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
   // Estados de Gatilhos / Automação da Etapa
   const [editingTriggerId, setEditingTriggerId] = useState<string | null>(null);
   const [activeTriggerStageId, setActiveTriggerStageId] = useState<string | null>(null);
-  const [selectedTriggerType, setSelectedTriggerType] = useState<'move_to_funnel' | 'open_schedule' | 'create_post_sale_client'>('open_schedule');
+  const [selectedTriggerType, setSelectedTriggerType] = useState<AutomationType>('open_schedule');
   const [selectedScheduleType, setSelectedScheduleType] = useState<'visit' | 'tasting' | 'any'>('visit');
   const [selectedTargetFunnelId, setSelectedTargetFunnelId] = useState<string>('');
   const [selectedTargetStageId, setSelectedTargetStageId] = useState<string>('');
@@ -869,7 +870,17 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
 
   const handleSaveTrigger = (stageId: string) => {
     let newTrigger: any;
-    if (selectedTriggerType === 'move_to_funnel') {
+    if (selectedTriggerType === 'on_reply_move') {
+      const target = stages.find(s => s.id === selectedTargetStageId);
+      if (!target) return;
+      newTrigger = {
+        id: `trig_${Date.now()}`,
+        type: 'on_reply_move' as const,
+        label: 'Quando o cliente responder',
+        targetStageId: target.id,
+        description: `Cliente respondeu: mover para ${target.name}`,
+      };
+    } else if (selectedTriggerType === 'move_to_funnel') {
       if (!selectedTargetFunnelId) return;
       const targetFunnel = funnels.find(f => f.id === selectedTargetFunnelId);
       const targetStage = targetFunnel?.stages?.find(s => s.id === selectedTargetStageId);
@@ -1005,6 +1016,8 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
     const options: { id: AutomationType; disabled: boolean }[] = [];
     if (!isPostSale) options.push({ id: 'open_schedule', disabled: triggers.some(t => t.type === 'open_schedule') });
     options.push({ id: 'move_to_funnel', disabled: triggers.some(t => t.type === 'move_to_funnel' || (t as any).type === 'transfer_funnel') });
+    // resposta do cliente: só no comercial, fora de ganho/perdido e do funil que já é subfunil
+    if (!isPostSale && !isStageWon && !stage.isLoss && !activeFunnel?.parentFunnelId) options.push({ id: 'on_reply_move', disabled: triggers.some(t => t.type === 'on_reply_move') });
     if (isStageWon) options.push({ id: 'create_post_sale_client', disabled: false });
     return options;
   };
@@ -1022,6 +1035,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
   const pickAutomationType = (type: AutomationType) => {
     setSelectedTriggerType(type);
     if (type === 'open_schedule') setSelectedScheduleType('visit');
+    else if (type === 'on_reply_move') setSelectedTargetStageId(stages.find(s => s.id === 'in_negotiation')?.id || '');
     else pickAutomationFunnel(type, automationTargets(type)[0]?.id || '');
   };
 
@@ -1043,6 +1057,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
           key={trigger.id}
           trigger={trigger}
           funnels={funnels}
+          ownStages={stages}
           onEdit={() => handleEditTrigger(stage.id, trigger)}
           onDelete={() => setPendingDelete({ title: 'Apagar automação', itemName: trigger.label || 'Automação', run: () => handleRemoveTrigger(stage.id, trigger.id) })}
         />
@@ -2222,6 +2237,14 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                       {activeFunnel.parentFunnelId && parent?.id === activeFunnel.parentFunnelId && (
                         <SubFunnelLinks funnel={activeFunnel} parentName={parent.name}
                           onChange={(config) => void updateFunnel(activeFunnel.id, { duplicateRuleConfig: config })} />
+                      )}
+                      {activeFunnel.parentFunnelId && activeFunnel.parentStageId && parent?.id === activeFunnel.parentFunnelId && (
+                        <SubFunnelFollowUp
+                          funnel={activeFunnel}
+                          agents={funnelAgents}
+                          numbers={sources.filter(s => s.type === 'whatsapp_api' && (s.funnelId === activeFunnel.id || s.funnelId === parent.id))}
+                          onChange={(rules) => void updateFunnel(activeFunnel.id, { subfunnelRules: rules })}
+                        />
                       )}
                       {activeFunnel.parentFunnelId && parent?.id === activeFunnel.parentFunnelId && (() => {
                         const linked = activeFunnel.duplicateRuleConfig?._parentSourceIds || [];
@@ -4650,6 +4673,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
         <div style={{ position: 'relative', zIndex: 11000 }}>
           <AutomationModal
             stage={automationStage}
+            ownStages={stages}
             editing={Boolean(editingTriggerId)}
             types={editingTriggerId ? automationOptions(automationStage).filter(o => o.id === selectedTriggerType).map(o => ({ ...o, disabled: false })) : automationOptions(automationStage)}
             type={selectedTriggerType}

@@ -216,9 +216,13 @@ export async function loadHooks(masterId: string): Promise<HookRow[]> {
     const { data: agents } = await db().from('collaborators')
       .select('id, name, agent_funnel_ids')
       .eq('master_id', masterId).eq('is_agent', true).neq('active', false).in('id', hooks.map((h: any) => h.collaborator_id));
+    // passagem de bastão: o agente convidado também recebe os avisos do subfunil (cada aviso confere de quem é o lead)
+    const { data: guests } = await db().from('agent_lead_state').select('agent_id, guest_funnel_id')
+      .eq('master_id', masterId).not('guest_funnel_id', 'is', null).limit(2000);
     rows = hooks.flatMap((h: any) => {
       const a = (agents || []).find((x: any) => x.id === h.collaborator_id);
-      return a ? [{ ...h, agentName: a.name, funnelIds: a.agent_funnel_ids || [] } as HookRow] : [];
+      const guestIn = (guests || []).filter((g: any) => g.agent_id === h.collaborator_id).map((g: any) => g.guest_funnel_id as string);
+      return a ? [{ ...h, agentName: a.name, funnelIds: Array.from(new Set([...(a.agent_funnel_ids || []), ...guestIn])) } as HookRow] : [];
     });
   }
   cache.set(masterId, { at: Date.now(), hooks: rows });

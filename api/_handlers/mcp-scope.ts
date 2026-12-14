@@ -52,14 +52,25 @@ export interface AgentCtx {
   funnel: AgentFunnel;
   /** todos os funis do agente: mesma conta, unidade e área */
   funnels: AgentFunnel[];
+  /** Passagem de bastão: subfunis onde é convidado, e só nos leads listados. */
+  guestFunnels: AgentFunnel[];
+  guestLeadIds: string[];
 }
 
 export interface AgentFunnel { id: string; name: string; venueId: string | null; stages: FunnelStage[]; sendDisabledIds: string[]; parentStages: FunnelStage[]; parentId: string | null; parentSourceIds: string[] }
 
 export const funnelIdsOf = (ctx: AgentCtx) => ctx.funnels.map(f => f.id);
-/** Funil do lead (sempre um dos funis do agente; fora disso o lead não existe para ele). */
+/**
+ * Escopo de leads do agente: os funis dele e, na passagem de bastão, só os leads em que é convidado
+ * num subfunil (agent_lead_state.guest_funnel_id).
+ */
+const leadScope = <Q extends { in: (c: string, v: string[]) => Q; or: (f: string) => Q }>(ctx: AgentCtx, q: Q): Q =>
+  ctx.guestLeadIds.length === 0
+    ? q.in('funnel_id', funnelIdsOf(ctx))
+    : q.or(`funnel_id.in.(${funnelIdsOf(ctx).join(',')}),and(funnel_id.in.(${ctx.guestFunnels.map(f => f.id).join(',')}),id.in.(${ctx.guestLeadIds.join(',')}))`);
+/** Funil do lead (um dos funis do agente, ou o subfunil em que ele é convidado naquele lead). */
 export const funnelOf = (ctx: AgentCtx, lead: { funnel_id?: string | null }): AgentFunnel => {
-  const f = ctx.funnels.find(x => x.id === lead.funnel_id);
+  const f = ctx.funnels.find(x => x.id === lead.funnel_id) || ctx.guestFunnels.find(x => x.id === lead.funnel_id);
   if (!f) throw notFound();
   return f;
 };
@@ -107,14 +118,23 @@ export async function resolveAgentByKey(rawKey: string): Promise<AgentCtx | null
 
   // Subfunis: do subfunil se pode mover para o principal (por isso as etapas dele). O agente só enxerga e opera
   // os funis em que está configurado, e o subfunil só usa número do principal se ligado à mão.
-  const parentIds = funnelRows.map(f => f.parent_funnel_id).filter(Boolean) as string[];
+  const { data: guestStates } = await db().from('agent_lead_state').select('lead_id, guest_funnel_id')
+    .eq('master_id', key.master_id).eq('agent_id', agent.id).not('guest_funnel_id', 'is', null).limit(300);
+  const guestIds = Array.from(new Set((guestStates || []).map((s: any) => s.guest_funnel_id as string))).filter(id => !funnelRows.some(f => f.id === id));
+  const { data: guestRows } = guestIds.length
+    ? await db().from('commercial_funnels').select('id, name, venue_id, stages, duplicate_rule_config, parent_funnel_id')
+        .eq('master_id', key.master_id).eq('venue_id', funnelRows[0].venue_id).in('id', guestIds)
+    : { data: [] as any[] };
+  const guestLeadIds = (guestStates || []).filter((s: any) => (guestRows || []).some((f: any) => f.id === s.guest_funnel_id)).map((s: any) => s.lead_id as string);
+
+  const parentIds = [...funnelRows, ...(guestRows || [])].map(f => f.parent_funnel_id).filter(Boolean) as string[];
   const { data: parents } = parentIds.length
     ? await db().from('commercial_funnels').select('id, stages').eq('master_id', key.master_id).in('id', parentIds)
     : { data: [] as Array<{ id: string; stages: unknown }> };
   const toStages = (list: unknown) => (Array.isArray(list) ? list : [])
     .filter((x: any) => x && typeof x.id === 'string')
     .map((x: any) => ({ id: x.id, name: String(x.name || x.id), order: x.order, isLoss: x.isLoss === true, isWon: x.isWon === true, allowedCollaboratorIds: Array.isArray(x.allowedCollaboratorIds) ? x.allowedCollaboratorIds : [] }));
-  const funnels: AgentFunnel[] = funnelRows.map(funnel => ({
+  const toFunnel = (funnel: any): AgentFunnel => ({
     id: funnel.id,
     name: funnel.name,
     venueId: funnel.venue_id || null,
@@ -123,7 +143,8 @@ export async function resolveAgentByKey(rawKey: string): Promise<AgentCtx | null
     parentId: funnel.parent_funnel_id || null,
     parentSourceIds: (funnel.duplicate_rule_config?._parentSourceIds || []) as string[],
     sendDisabledIds: (funnel.duplicate_rule_config?._sendDisabledSourceIds || []) as string[],
-  }));
+  });
+  const funnels = funnelRows.map(toFunnel);
 
   return {
     keyId: key.id,
@@ -136,6 +157,8 @@ export async function resolveAgentByKey(rawKey: string): Promise<AgentCtx | null
     config: (agent.agent_config && typeof agent.agent_config === 'object') ? agent.agent_config : {},
     funnel: funnels[0],
     funnels,
+    guestFunnels: (guestRows || []).map(toFunnel),
+    guestLeadIds,
   };
 }
 
@@ -164,7 +187,7 @@ export async function loadLead(ctx: AgentCtx, leadRef: string, cols = 'id'): Pro
   const ref = String(leadRef || '').trim();
   if (!ref) throw notFound();
   const withFunnel = cols.split(',').some(c => c.trim() === 'funnel_id') ? cols : `${cols}, funnel_id`;
-  let q = db().from('leads').select(withFunnel).eq('master_id', ctx.masterId).in('funnel_id', funnelIdsOf(ctx));
+  let q = leadScope(ctx, db().from('leads').select(withFunnel).eq('master_id', ctx.masterId) as any) as any;
   const code = ref.toUpperCase();
   q = UUID.test(ref) ? q.eq('id', ref) : q.eq('code', code);
   const { data } = await q.maybeSingle();
@@ -271,7 +294,7 @@ async function adsOfLeads(ctx: AgentCtx, leadIds: string[]): Promise<Map<string,
 export async function listLeads(ctx: AgentCtx, p: EntryFilter & { stageId?: string; search?: string; unreadOnly?: boolean; includeArchived?: boolean; orderBy?: string; attendance?: string; list?: string; compact?: boolean; limit?: number; offset?: number }) {
   const limit = Math.min(Math.max(Number(p.limit) || 25, 1), 200);
   const offset = Math.max(Number(p.offset) || 0, 0);
-  let q = db().from('leads').select(`${LEAD_LIST_COLS}, created_at, source_name, event_type, estimated_guests, desired_period, interest_service, sdr_name, funnel_id`).eq('master_id', ctx.masterId).in('funnel_id', funnelIdsOf(ctx));
+  let q = leadScope(ctx, db().from('leads').select(`${LEAD_LIST_COLS}, created_at, source_name, event_type, estimated_guests, desired_period, interest_service, sdr_name, funnel_id`).eq('master_id', ctx.masterId) as any) as any;
   if (!p.includeArchived) q = q.or('is_archived.is.null,is_archived.eq.false');
   if (p.stageId) q = q.in('stage', stageIdsFor(ctx, p.stageId));
   q = applyEntry(q, p);
@@ -815,7 +838,7 @@ async function ownTask(ctx: AgentCtx, taskId: unknown) {
     .eq('id', id).eq('master_id', ctx.masterId).maybeSingle();
   if (!task || !task.lead_id) throw new AgentError('Tarefa não encontrada.');
   if (task.created_by_id !== ctx.agentId) throw new AgentError('Você só pode editar ou apagar tarefas que você mesmo criou.');
-  const { data: lead } = await db().from('leads').select('id').eq('id', task.lead_id).eq('master_id', ctx.masterId).in('funnel_id', funnelIdsOf(ctx)).maybeSingle();
+  const { data: lead } = await (leadScope(ctx, db().from('leads').select('id').eq('id', task.lead_id).eq('master_id', ctx.masterId) as any) as any).maybeSingle();
   if (!lead) throw new AgentError('Tarefa não encontrada.');
   return task;
 }
@@ -979,7 +1002,20 @@ async function prepareSend(ctx: AgentCtx, leadRef: string, numberId?: string, li
   const own = funnelOf(ctx, lead);
   const serves = (s: any) => s.funnel_id === lead.funnel_id || (s.funnel_id === own.parentId && own.parentSourceIds.includes(s.id));
   const funnelHasOrigin = (srcs || []).some(serves);
-  const usable = wa.filter((s: any) => funnelHasOrigin ? serves(s) : (carried.has(s.id) || s.id === mine?.source_id));
+  let usable = wa.filter((s: any) => funnelHasOrigin ? serves(s) : (carried.has(s.id) || s.id === mine?.source_id));
+  // Subfunil de etapa: número configurado para o follow-up. Agente convidado (bastão) usa o da conversa.
+  const [{ data: sub }, { data: st }] = await Promise.all([
+    db().from('commercial_funnels').select('subfunnel_rules').eq('id', lead.funnel_id).eq('master_id', ctx.masterId).maybeSingle(),
+    db().from('agent_lead_state').select('guest_funnel_id').eq('lead_id', lead.id).eq('agent_id', ctx.agentId).eq('master_id', ctx.masterId).maybeSingle(),
+  ]);
+  const inConvo = wa.filter((s: any) => carried.has(s.id));
+  const chosenNumber: string = st?.guest_funnel_id === lead.funnel_id ? 'same'
+    : String((convo?.length ? sub?.subfunnel_rules?.number_with_chat : sub?.subfunnel_rules?.number_new) || '');
+  if (chosenNumber === 'same') { if (inConvo.length) usable = inConvo; }
+  else if (chosenNumber) {
+    usable = wa.filter((s: any) => s.id === chosenNumber);
+    if (usable.length === 0 && !followup) throw new AgentError('O número configurado para o follow-up deste subfunil está indisponível.');
+  }
   if (usable.length === 0 && !followup) throw new AgentError('Seu funil não tem número de WhatsApp habilitado para envio.');
   if (!UAZAPI_URL && !followup?.simulate) throw new AgentError('Servidor de WhatsApp não configurado.');
   // Preferência: número do agente neste funil; senão o número pelo qual o cliente falou por último

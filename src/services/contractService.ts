@@ -438,7 +438,8 @@ export const contractService = {
         const { data: v } = await supabase.from('venues').select('name').eq('id', params.venueId).maybeSingle();
         venueName = v?.name || null;
       }
-      const contractCode = params.contractCode || generateContractCode(venueName, params.eventDate);
+      // Código livre: venda cancelada ou outra festa na mesma unidade e data já ocupa o código padrão
+      const contractCode = params.contractCode || await this.reserveContractCode({ masterId: params.masterId, venueName, eventDate: params.eventDate });
       // Nome do contrato = padrao unico `Contratante • Protagonista + tipo` (nao e texto livre)
       const snap: any = params.clientSnapshot || {};
       const standardTitle = buildContractTitle({
@@ -765,7 +766,7 @@ export const contractService = {
         const { data: v } = await supabase.from('venues').select('name').eq('id', vId).maybeSingle();
         venueName = v?.name || null;
       }
-      const contractCode = generateContractCode(venueName, params.eventData.eventDate);
+      const contractCode = await this.reserveContractCode({ masterId: params.masterId, venueName, eventDate: params.eventData.eventDate });
 
       // 1. Snapshot Cadastral Imutável (Blindagem Unilateral)
       const clientSnapshot = {
@@ -2257,6 +2258,19 @@ export const contractService = {
    * Exclui um contrato que ainda não foi aprovado e desfaz o Ganho: o card de cliente criado pela venda sai,
    * a proposta volta a valer e o lead volta para a etapa em que estava. O registro fica como cancelado.
    */
+  /** Vendas do lead que ainda valem (não canceladas). `null` = não deu para consultar. */
+  async getSaleContractsByLead(leadId: string, masterId: string): Promise<Array<{ id: string; code: string; approved: boolean }> | null> {
+    if (!isSupabaseConfigured || !isUuid(leadId) || !masterId) return [];
+    const { data, error } = await supabase
+      .from('contracts')
+      .select('id, contract_code, approval_status')
+      .eq('master_id', masterId)
+      .or(`origin_lead_id.eq.${leadId},lead_id.eq.${leadId}`)
+      .neq('approval_status', 'canceled');
+    if (error) return null;
+    return (data || []).map(c => ({ id: c.id as string, code: c.contract_code as string, approved: c.approval_status === 'approved' }));
+  },
+
   async deleteClosingContract(params: {
     contractId: string;
     masterId: string;
@@ -2265,8 +2279,8 @@ export const contractService = {
   }): Promise<{ success: boolean; message?: string; lead?: { id: string; funnelId: string; stageId: string; stageName?: string } }> {
     if (!isSupabaseConfigured || !params.contractId || !params.masterId) return { success: false, message: 'Parâmetros inválidos.' };
     const roles = [params.actor.role, params.actor.commercialRole].map(r => (r || '').toLowerCase());
-    if (!roles.some(r => ['master', 'gerente_geral', 'gerente_comercial'].includes(r))) {
-      return { success: false, message: 'Somente gerente ou master pode excluir contratos.' };
+    if (!roles.some(r => ['master', 'diretor', 'diretoria', 'gerente_geral', 'gerente_comercial'].includes(r))) {
+      return { success: false, message: 'Somente gerente, diretor ou master pode excluir o pré-contrato.' };
     }
     if (!params.reason.trim()) return { success: false, message: 'Informe o motivo da exclusão.' };
 

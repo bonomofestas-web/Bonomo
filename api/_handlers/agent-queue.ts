@@ -460,6 +460,12 @@ async function autoTakeovers(): Promise<Map<string, string>> {
       out.set(fAgent as string, row.master_id);
     }
   } catch (e) { console.error('[agent-queue] follow-up da equipe', e); }
+  // passagem de bastão vencida no follow-up (o banco escolhe e limita quantos passam por vez)
+  try {
+    const { data: passed, error } = await db().rpc('f5_baton_run');
+    if (error) console.error('[agent-queue] bastao', error.message);
+    for (const p of (passed || []) as { agent_id: string; master_id: string }[]) out.set(p.agent_id, p.master_id);
+  } catch (e) { console.error('[agent-queue] bastao', e); }
   // Prazo vencido num lead que nao esta em Standby da equipe nem com o agente nunca e processado (a funcao devolve nulo sem limpar):
   // limpa para nao ocupar as vagas da varredura e travar os leads que realmente venceram.
   await db().from('agent_lead_state').update({ takeover_due_at: null }).lte('takeover_due_at', new Date().toISOString()).eq('owner', 'human').neq('state', 'standby');

@@ -12,7 +12,7 @@ const fmtDate = (d?: string | null) => { if (!d) return 'sem data'; const [y, m,
 
 /** Etapas do fechamento, na ordem do quadro. Tela unica para comercial (edita) e financeiro (so abre em "Preenchido"). */
 export const FILL_STAGES: Array<{ id: ContractFillStage; label: string; hint: string; color: string }> = [
-  { id: 'pendente', label: 'Novo contrato', hint: 'Venda feita, faltam dados e documentos', color: '#3B82F6' },
+  { id: 'pendente', label: 'Novo pré-contrato', hint: 'Venda feita, faltam dados e documentos', color: '#3B82F6' },
   { id: 'juntando_documentos', label: 'Preparando documento', hint: 'Montando o contrato e reunindo comprovantes', color: '#F59E0B' },
   { id: 'aguardando_assinatura', label: 'Aguardando assinatura', hint: 'Contrato enviado, cliente vai assinar', color: '#8B5CF6' },
   { id: 'preenchido', label: 'Preenchido', hint: 'Pronto: o financeiro já pode abrir', color: '#10B981' },
@@ -47,6 +47,8 @@ export interface BoardCard {
 interface Props {
   cards: BoardCard[];
   onOpen: (id: string) => void;
+  /** Quando informado, os cards (menos propostas) podem ser arrastados entre as etapas */
+  onMove?: (id: string, stage: ContractFillStage) => void;
   /** Mostra a coluna Proposta antes das etapas do contrato */
   showProposals?: boolean;
   /** Mensagem quando nao ha nenhum card */
@@ -55,11 +57,15 @@ interface Props {
   height?: string;
 }
 
-/** Quadro de contratos por etapa de fechamento (kanban sem arrastar: a etapa muda dentro da ficha). */
-export const ContractBoard: React.FC<Props> = ({ cards, onOpen, emptyText, height, showProposals }) => {
+/** Quadro de pré-contratos por etapa de fechamento: arrasta entre as colunas ou muda a etapa dentro da ficha. */
+export const ContractBoard: React.FC<Props> = ({ cards, onOpen, onMove, emptyText, height, showProposals }) => {
   const columns = showProposals ? [PROPOSAL_STAGE, ...FILL_STAGES] : FILL_STAGES;
   const { venues } = useAdminState();
   const accents = React.useMemo(() => buildVenueAccentMap(venues), [venues]);
+  const [dragId, setDragId] = React.useState<string | null>(null);
+  const [overCol, setOverCol] = React.useState<BoardStage | null>(null);
+  const dragged = cards.find(c => c.id === dragId);
+  const accepts = (col: BoardStage) => Boolean(onMove && dragged && col !== 'proposta' && dragged.stage !== col);
 
   return (
     <div style={{ display: 'grid', gridTemplateColumns: `repeat(${columns.length}, minmax(250px, 1fr))`, gap: 12, alignItems: 'stretch', height: height || 'calc(100vh - 200px)', minHeight: 360, overflowX: 'auto' }}>
@@ -67,7 +73,11 @@ export const ContractBoard: React.FC<Props> = ({ cards, onOpen, emptyText, heigh
         const items = cards.filter(c => c.stage === col.id);
         const sum = items.reduce((a, c) => a + c.total, 0);
         return (
-          <div key={col.id} style={{ display: 'flex', flexDirection: 'column', minHeight: 0, background: `${col.color}0f`, border: `1px solid ${col.color}40`, borderTop: `4px solid ${col.color}`, borderRadius: 12 }}>
+          <div key={col.id}
+            onDragOver={e => { if (!accepts(col.id)) return; e.preventDefault(); setOverCol(col.id); }}
+            onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOverCol(null); }}
+            onDrop={e => { e.preventDefault(); if (accepts(col.id) && dragId) onMove!(dragId, col.id as ContractFillStage); setDragId(null); setOverCol(null); }}
+            style={{ display: 'flex', flexDirection: 'column', minHeight: 0, background: overCol === col.id ? `${col.color}26` : `${col.color}0f`, border: `1px ${overCol === col.id ? 'dashed' : 'solid'} ${overCol === col.id ? col.color : `${col.color}40`}`, borderTop: `4px solid ${col.color}`, borderRadius: 12 }}>
             <div style={{ padding: '10px 12px', borderBottom: `1px solid ${col.color}33`, flexShrink: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
                 <span style={{ fontSize: '0.8rem', fontWeight: 800, color: col.color }}>{col.label}</span>
@@ -80,6 +90,9 @@ export const ContractBoard: React.FC<Props> = ({ cards, onOpen, emptyText, heigh
                 const acc = accents.get(c.venueId);
                 return (
                   <div key={c.id} onClick={() => onOpen(c.id)}
+                    draggable={Boolean(onMove) && c.stage !== 'proposta'}
+                    onDragStart={e => { e.dataTransfer.setData('text/plain', c.id); e.dataTransfer.effectAllowed = 'move'; setDragId(c.id); }}
+                    onDragEnd={() => { setDragId(null); setOverCol(null); }}
                     style={{ display: 'flex', flexDirection: 'column', gap: 5, padding: '10px 12px', borderRadius: 10, border: `1px solid ${c.message ? '#E11D48' : 'var(--adm-border)'}`, borderTop: `3px solid ${acc?.color || '#94A3B8'}`, background: 'var(--adm-bg-card, #fff)', cursor: 'pointer' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
                       <span style={{ fontSize: '0.62rem', fontWeight: 800, color: acc?.color, textTransform: 'uppercase' }}>{acc?.label}</span>

@@ -382,3 +382,10 @@ export const canInterveneAgent = (
   if (user.id && (rules.intervener_ids || []).includes(user.id)) return true;
   return (rules.intervener_roles || []).some(r => jobs.has(r) || (r === 'gerencia' && (user.sectors || []).includes('gerencia')));
 };
+
+/** Desfazer uma venda ainda não aprovada (excluir o pré-contrato): Diretoria, Master e gerências */
+export const canUndoSale = (user?: Partial<Collaborator> | null): boolean => {
+  if (!user) return false;
+  const roles = [user.role, (user as any).commercialRole].map(r => String(r || '').toLowerCase());
+  return isUserDirector(user) || roles.some(r => r === 'gerente_geral' || r === 'gerente_comercial');
+};

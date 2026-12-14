@@ -307,7 +307,7 @@ export const ContractFormModal: React.FC<Props> = ({ mode, contract, masterId, o
           <span style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(2,132,199,0.12)', color: '#0284C7', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><FileText size={19} /></span>
           <div style={{ flex: 1, minWidth: 0 }}>
             <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
-              {proposalMode ? (editingProposal ? 'Editar proposta' : 'Nova proposta') : converting ? 'Transformar proposta em contrato' : isEdit ? 'Editar dados do contrato' : 'Registrar contrato'}
+              {proposalMode ? (editingProposal ? 'Editar proposta' : 'Nova proposta') : converting ? 'Transformar proposta em pré-contrato' : isEdit ? 'Editar dados do pré-contrato' : 'Registrar pré-contrato'}
             </h2>
             <p style={{ margin: '2px 0 0', fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>
               {proposalMode
@@ -461,7 +461,7 @@ export const ContractFormModal: React.FC<Props> = ({ mode, contract, masterId, o
             <button type="button" onClick={onClose} disabled={saving} style={{ padding: '9px 16px', borderRadius: 9, border: '1px solid var(--adm-border)', background: 'transparent', color: 'var(--adm-text-title)', fontWeight: 700, fontSize: '0.82rem', cursor: 'pointer' }}>Cancelar</button>
             <button type="button" onClick={submit} disabled={saving} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '9px 20px', borderRadius: 9, border: 'none', background: '#0284C7', color: '#fff', fontWeight: 800, fontSize: '0.84rem', cursor: saving ? 'wait' : 'pointer', opacity: saving ? 0.7 : 1 }}>
               {saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
-              {proposalMode ? 'Salvar proposta' : converting ? 'Criar contrato' : isEdit ? 'Salvar dados' : 'Registrar contrato'}
+              {proposalMode ? 'Salvar proposta' : converting ? 'Criar pré-contrato' : isEdit ? 'Salvar dados' : 'Registrar pré-contrato'}
             </button>
           </div>
         </footer>

@@ -53,6 +53,7 @@ export const funnelService = {
         isPostSale: row.is_post_sale ?? false,
         parentFunnelId: row.parent_funnel_id || undefined,
         parentStageId: row.parent_stage_id || undefined,
+        subfunnelRules: row.subfunnel_rules || undefined,
         isHidden: row.is_hidden ?? false,
         allowedRoles: row.allowed_roles || [],
         packageOptions: Array.isArray(row.package_options) ? row.package_options : row.packageOptions,
@@ -155,6 +156,7 @@ export const funnelService = {
       if (funnel.isPostSale !== undefined) payload.is_post_sale = funnel.isPostSale;
       if (funnel.parentFunnelId !== undefined) payload.parent_funnel_id = funnel.parentFunnelId || null;
       if (funnel.parentStageId !== undefined) payload.parent_stage_id = funnel.parentStageId || null;
+      if (funnel.subfunnelRules !== undefined) payload.subfunnel_rules = funnel.subfunnelRules;
       if (funnel.allowedRoles !== undefined) payload.allowed_roles = funnel.allowedRoles;
       if (funnel.packageOptions !== undefined) payload.package_options = funnel.packageOptions;
       if (funnel.paymentOptions !== undefined) payload.payment_options = funnel.paymentOptions;
@@ -211,9 +213,15 @@ export const funnelService = {
       if (isUuid) {
         const { data: existingRow } = await supabase
           .from('commercial_funnels')
-          .select('id, venue_id')
+          .select('id, venue_id, duplicate_rule_config')
           .eq('id', funnel.id)
           .maybeSingle();
+
+        // Salvar um campo só não apaga o restante da configuração (ligações do subfunil, números etc.)
+        if (!funnel.duplicateRuleConfig && existingRow?.duplicate_rule_config) {
+          const { matchPhone: _p, matchEmail: _e, matchName: _n, action: _a, ...changed } = payload.duplicate_rule_config;
+          payload.duplicate_rule_config = { ...existingRow.duplicate_rule_config, ...changed };
+        }
 
         // Preserva venue_id prévio se o novo for nulo, prevenindo violação de constraint NOT NULL
         if (existingRow && !payload.venue_id && existingRow.venue_id) {

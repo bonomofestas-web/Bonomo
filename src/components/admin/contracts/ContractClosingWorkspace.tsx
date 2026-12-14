@@ -27,6 +27,41 @@ const Row: React.FC<{ label: string; value: React.ReactNode }> = ({ label, value
   </div>
 );
 
+/** Barra de etapas do pré-contrato, no mesmo espírito do funil comercial: clica na etapa ou em "Avançar" */
+const FillStepper: React.FC<{ stage: ContractFillStage; disabled: boolean; missing: string[]; onChange: (s: ContractFillStage) => void }> = ({ stage, disabled, missing, onChange }) => {
+  const index = FILL_STAGES.findIndex(s => s.id === stage);
+  const next = FILL_STAGES[index + 1];
+  return (
+    <div>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 6 }}>
+        <span style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Etapa do fechamento</span>
+        {next && !disabled && (
+          <button type="button" onClick={() => onChange(next.id)} style={{ padding: '5px 12px', borderRadius: 8, border: 'none', background: next.color, color: '#fff', fontWeight: 800, fontSize: '0.72rem', cursor: 'pointer' }}>
+            Avançar para {next.label}
+          </button>
+        )}
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: `repeat(${FILL_STAGES.length + 1}, 1fr)`, gap: 4 }}>
+        {FILL_STAGES.map((st, i) => (
+          <button key={st.id} type="button" disabled={disabled} onClick={() => onChange(st.id)} title={st.hint} aria-current={i === index ? 'step' : undefined}
+            style={{ display: 'flex', flexDirection: 'column', gap: 5, alignItems: 'stretch', padding: 0, border: 'none', background: 'transparent', cursor: disabled ? 'default' : 'pointer', textAlign: 'left' }}>
+            <span style={{ height: 6, borderRadius: 999, background: i <= index ? st.color : 'var(--adm-border)' }} />
+            <span style={{ fontSize: '0.68rem', fontWeight: i === index ? 800 : 600, lineHeight: 1.2, color: i === index ? st.color : i < index ? 'var(--adm-text-title)' : 'var(--adm-text-muted)' }}>{st.label}</span>
+          </button>
+        ))}
+        {/* Só o financeiro leva até aqui: é quando o pré-contrato vira contrato */}
+        <div title="O financeiro aprova e o pré-contrato vira contrato" style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+          <span style={{ height: 6, borderRadius: 999, background: 'var(--adm-border)' }} />
+          <span style={{ fontSize: '0.68rem', fontWeight: 600, lineHeight: 1.2, color: 'var(--adm-text-muted)' }}>Contrato aprovado</span>
+        </div>
+      </div>
+      {stage === 'preenchido'
+        ? <div style={{ fontSize: '0.74rem', color: '#059669', marginTop: 8, fontWeight: 700 }}>No financeiro, aguardando aprovação.</div>
+        : missing.length > 0 && <div style={{ fontSize: '0.74rem', color: '#B45309', marginTop: 8 }}>Para enviar ao financeiro falta: {missing.join(', ')}.</div>}
+    </div>
+  );
+};
+
 interface Props {
   contracts: Contract[];
   masterId: string;
@@ -65,7 +100,8 @@ export const ContractClosingWorkspace: React.FC<Props> = ({ contracts, masterId,
   useEffect(() => { setPlan(parsePlan(selected?.paymentTerms) || EMPTY_PLAN); }, [selected?.id, selected?.paymentTerms]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const docs = useMemo(() => (selected ? getContractDocuments({ contractFileUrl: selected.contractFileUrl, paymentFileUrl: selected.paymentFileUrl, attachments: selected.attachments || [] } as any) : []), [selected]);
-  const missing = selected ? contractService.getFillMissing(selected) : [];
+  // O plano em edição já conta: "Enviar ao financeiro" salva antes de validar
+  const missing = selected ? contractService.getFillMissing(plan.items.length > 0 ? { ...selected, paymentTerms: plan } : selected) : [];
 
   const items: SideItem[] = contracts.map(c => ({
     id: c.id,
@@ -81,11 +117,11 @@ export const ContractClosingWorkspace: React.FC<Props> = ({ contracts, masterId,
     const res = await contractService.setFillStage({ contractId: selected.id, masterId, stage });
     setBusy(false);
     if (!res.success) {
-      if (res.missing?.length) toast.warning('Faltam itens para marcar como preenchido', { description: res.missing.join(' · ') });
+      if (res.missing?.length) toast.warning('Faltam itens para enviar ao financeiro', { description: res.missing.join(' · ') });
       else toast.error(res.message || 'Não foi possível mover o contrato.');
       return;
     }
-    toast.success(stage === 'preenchido' ? 'Contrato preenchido: enviado ao financeiro.' : 'Etapa atualizada.');
+    toast.success(stage === 'preenchido' ? 'Pré-contrato enviado ao financeiro.' : 'Etapa atualizada.');
     onChanged();
   };
 
@@ -139,7 +175,7 @@ export const ContractClosingWorkspace: React.FC<Props> = ({ contracts, masterId,
         {!selected ? (
           <div style={{ height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8, color: 'var(--adm-text-muted)', fontSize: '0.86rem', border: '1px dashed var(--adm-border)', borderRadius: 12 }}>
             <FileText size={30} />
-            {contracts.length === 0 ? 'Nenhuma venda em fechamento.' : 'Selecione um contrato na lista para completar o fechamento.'}
+            {contracts.length === 0 ? 'Nenhuma venda em fechamento.' : 'Selecione um pré-contrato na lista para completar o fechamento.'}
           </div>
         ) : (
           <div style={{ width: '100%', height: '100%', minWidth: 0, background: 'var(--adm-bg-card, #fff)', border: '1px solid var(--adm-border)', borderRadius: 12, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
@@ -169,21 +205,7 @@ export const ContractClosingWorkspace: React.FC<Props> = ({ contracts, masterId,
                   </div>
                 )}
 
-                <div>
-                  <div style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--adm-text-title)', marginBottom: 6 }}>Etapa do fechamento</div>
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    {FILL_STAGES.map(st => {
-                      const active = stage === st.id;
-                      return (
-                        <button key={st.id} type="button" disabled={!canEdit || busy} onClick={() => changeStage(st.id)} title={st.hint}
-                          style={{ padding: '6px 12px', borderRadius: 8, border: `1px solid ${active ? '#0284C7' : 'var(--adm-border)'}`, background: active ? '#0284C7' : 'transparent', color: active ? '#fff' : 'var(--adm-text-title)', fontWeight: 700, fontSize: '0.74rem', cursor: canEdit ? 'pointer' : 'default' }}>
-                          {st.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  {missing.length > 0 && <div style={{ fontSize: '0.74rem', color: '#B45309', marginTop: 8 }}>Para marcar como Preenchido falta: {missing.join(', ')}.</div>}
-                </div>
+                <FillStepper stage={stage} disabled={!canEdit || busy} missing={missing} onChange={changeStage} />
 
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.74rem', fontWeight: 800, color: 'var(--adm-text-title)', marginBottom: 4 }}><Calendar size={14} color="#06B6D4" /> Contrato</div>
@@ -254,7 +276,7 @@ export const ContractClosingWorkspace: React.FC<Props> = ({ contracts, masterId,
             {/* Rodape */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '12px 20px', borderTop: '1px solid var(--adm-border)', background: 'var(--adm-bg-surface, #F8FAFC)', flexShrink: 0 }}>
               {onDelete && (
-                <button type="button" onClick={() => onDelete(selected)} disabled={busy} style={{ padding: '9px 14px', borderRadius: 9, border: '1px solid #E11D48', background: 'transparent', color: '#E11D48', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 800, flexShrink: 0 }}>Excluir contrato</button>
+                <button type="button" onClick={() => onDelete(selected)} disabled={busy} style={{ padding: '9px 14px', borderRadius: 9, border: '1px solid #E11D48', background: 'transparent', color: '#E11D48', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 800, flexShrink: 0 }}>Excluir pré-contrato</button>
               )}
               <div style={{ flex: 1, fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>{missing.length > 0 ? `Falta: ${missing.join(', ')}.` : 'Tudo certo: pode enviar ao financeiro.'}</div>
               {canEdit && (

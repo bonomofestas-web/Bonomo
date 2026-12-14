@@ -498,9 +498,22 @@ export interface PodiumConfig {
   closer: PodiumTargetConfig;
 }
 
+export interface SubfunnelRules {
+  entry_stage?: string; // etapa em que o lead entra no subfunil
+  number_with_chat?: string; // '' (números do funil), 'same' (o da conversa) ou id da origem
+  number_new?: string; // id da origem para quem ainda não tem conversa
+  baton?: {
+    enabled: boolean;
+    to_agent_id?: string;
+    clock?: 'entry' | 'last_message' | 'attempts';
+    minutes?: number;
+    attempts?: number;
+  };
+}
+
 export interface FunnelStageTrigger {
   id: string;
-  type: 'move_to_funnel' | 'move_copy_to_funnel' | 'notify_closer' | 'assign_role' | 'send_whatsapp' | 'open_schedule' | 'create_post_sale_client';
+  type: 'move_to_funnel' | 'move_copy_to_funnel' | 'notify_closer' | 'assign_role' | 'send_whatsapp' | 'open_schedule' | 'create_post_sale_client' | 'on_reply_move';
   label: string;
   targetFunnelId?: string;
   targetStageId?: string;
@@ -1077,6 +1090,7 @@ export interface CommercialFunnel {
   isPostSale?: boolean; // Se é um funil com objetivo de Pós-Venda
   parentFunnelId?: string; // Subfunil: funil principal onde ele vive
   parentStageId?: string; // Subfunil: etapa do principal que o representa
+  subfunnelRules?: SubfunnelRules; // Subfunil de etapa: entrada, número do follow-up e passagem de bastão
   isHidden?: boolean; // Funil unificado em outro: não aparece mais nas telas
   isWonStageEnabled?: boolean; // Se a etapa de Ganho está ativada neste funil (padrão: true)
   isEntryStageActive?: boolean; // Etapa de leads de entrada ativada (estilo Como CRM)

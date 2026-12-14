@@ -29,6 +29,23 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-14-v3-58-0',
+    version: 'v3.58.0',
+    date: '14 de Dezembro de 2026',
+    title: 'Venda, pré-contrato e follow-up',
+    type: 'major',
+    badge: 'Novidades',
+    summary: 'A venda passa a gerar um pré-contrato, que anda por um quadro até o financeiro. Desfazer uma venda não deixa contrato para trás, e o follow-up ganhou regras próprias.',
+    features: [
+      { name: 'Pré-contrato', description: 'O que nasce na venda é um pré-contrato. Ele vira contrato quando é aprovado.', status: 'improved', kind: 'improved', area: 'Contratos' },
+      { name: 'Quadro e etapas', description: 'Os pré-contratos podem ser arrastados entre as etapas, e a ficha tem uma barra de etapas com o botão Avançar.', status: 'new', kind: 'new', area: 'Contratos' },
+      { name: 'Desfazer venda', description: 'Tirar o lead do Ganho no funil também exclui o pré-contrato. Diretoria, gerência e Master podem desfazer.', status: 'improved', kind: 'fix', area: 'Comercial' },
+      { name: 'Venda sem contrato', description: 'Corrigido: refazer uma venda cancelada, ou vender duas festas na mesma unidade e data, não criava o contrato.', status: 'improved', kind: 'fix', area: 'Contratos' },
+      { name: 'Resposta no follow-up', description: 'O funil pode mover o lead automaticamente para uma etapa quando o cliente responde.', status: 'new', kind: 'new', area: 'Funis' },
+      { name: 'Regras do subfunil', description: 'É possível escolher a etapa de entrada, o número de WhatsApp usado e a passagem do atendimento entre agentes.', status: 'new', kind: 'new', area: 'Funis' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-14-v3-57-0',
     version: 'v3.57.0',
     date: '14 de Dezembro de 2026',

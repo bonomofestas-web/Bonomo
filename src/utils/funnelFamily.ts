@@ -38,6 +38,7 @@ export const sameFunnelFamily = (a?: string | null, b?: string | null): boolean 
 
 interface StageFunnel extends FunnelLike {
   parentStageId?: string | null;
+  subfunnelRules?: { entry_stage?: string };
   stages?: Array<{ id: string; isWon?: boolean; isLoss?: boolean }>;
 }
 
@@ -52,7 +53,8 @@ export const scopeFunnelIds = (funnels: FunnelLike[], funnelId: string): string[
 /** Primeira etapa de trabalho ao entrar num subfunil: a de mesmo id da etapa-mãe, se houver. */
 export const subEntryStage = (sub: StageFunnel): string => {
   const stages = sub.stages || [];
-  return (stages.find(s => s.id === sub.parentStageId)
+  return (stages.find(s => s.id === sub.subfunnelRules?.entry_stage)
+    || stages.find(s => s.id === sub.parentStageId)
     || stages.find(s => !s.isWon && !s.isLoss && s.id !== 'new_lead' && s.id !== 'onboarding')
     || stages[0])?.id || 'new_lead';
 };

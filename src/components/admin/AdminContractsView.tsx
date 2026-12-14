@@ -15,7 +15,7 @@ import { toast } from 'sonner';
 import { contractService } from '../../services/contractService';
 import { getExtraContractDocuments } from '../../utils/contractDocuments';
 import { ContractTeamAssignModal } from './ContractTeamAssignModal';
-import { canEditContractTeam, canViewContractDocument, collaboratorsOfVenues } from '../../utils/accessPermissions';
+import { canEditContractTeam, canViewContractDocument, collaboratorsOfVenues, canUndoSale } from '../../utils/accessPermissions';
 import { ContractClosingWorkspace } from './contracts/ContractClosingWorkspace';
 import { ContractFormModal } from './contracts/ContractFormModal';
 import { ContractHistory } from './contracts/ContractHistory';
@@ -28,7 +28,7 @@ import { proposalService } from '../../services/proposalService';
 import { leadService } from '../../services/leadService';
 import { formatPhone } from '../../utils/phoneFormatter';
 import { SafeAvatar } from './SafeAvatar';
-import type { Contract, AdminTabType, ContractFunnelPlacement, Proposal, ContractApprovalStatus } from '../../types/admin';
+import type { Contract, AdminTabType, ContractFunnelPlacement, Proposal, ContractApprovalStatus, ContractFillStage } from '../../types/admin';
 import { formatEventType } from '../../utils/roleLabels';
 import { buildVenueAccentMap } from '../../utils/venueColors';
 
@@ -290,8 +290,24 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
     return () => { cancelled = true; window.removeEventListener('f5:contracts-changed', load); };
   }, [selectedContractId, isDrawerOpen, scopedMasterId]);
 
+  // Pré-contrato (ainda não aprovado) pode ser excluído também pela Diretoria; contrato aprovado segue só gerência/master
+  const canDeleteClosing = canUndoSale(currentUser);
+
+  // Arrastar no quadro: mesma validação dos botões da ficha
+  const moveFillStage = async (contractId: string, stage: ContractFillStage) => {
+    const res = await contractService.setFillStage({ contractId, masterId: scopedMasterId, stage });
+    if (!res.success) {
+      if (res.missing?.length) toast.warning('Faltam itens para enviar ao financeiro', { description: res.missing.join(' · ') });
+      else toast.error(res.message || 'Não foi possível mover o pré-contrato.');
+      return;
+    }
+    toast.success(stage === 'preenchido' ? 'Pré-contrato enviado ao financeiro.' : 'Etapa atualizada.');
+    loadContracts();
+  };
+
   const handleConfirmCancel = async () => {
-    if (!selectedContract || !canCancelContract) return;
+    if (!selectedContract) return;
+    if (!(selectedContract.approvalStatus === 'approved' ? canCancelContract : canDeleteClosing)) return;
     if (!cancelReason.trim()) {
       toast.warning('Informe o motivo do cancelamento.');
       return;
@@ -306,7 +322,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
         actor: {
           id: currentUser?.id || '',
           name: currentUser?.name || 'Gerência',
-          role: currentUser?.role || '',
+          role: inClosing && canDeleteClosing && currentUser?.role !== 'master' ? 'diretor' : currentUser?.role || '',
           commercialRole: (currentUser as any)?.commercialRole,
         },
       });
@@ -314,10 +330,10 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
       if (inClosing) {
         const back = (res as Awaited<ReturnType<typeof contractService.deleteClosingContract>>).lead;
         if (res.message) toast.warning(res.message);
-        else toast.success(back ? `Contrato ${selectedContract.contractCode} excluído. O lead voltou para "${back.stageName}".` : `Contrato ${selectedContract.contractCode} excluído.`);
+        else toast.success(back ? `Pré-contrato ${selectedContract.contractCode} excluído. O lead voltou para "${back.stageName}".` : `Pré-contrato ${selectedContract.contractCode} excluído.`);
         if (back) {
           void leadService.recordStageChange({ leadId: back.id, masterId: scopedMasterId, funnelId: back.funnelId, stageId: back.stageId, stageName: back.stageName, movedById: currentUser?.id, movedByName: currentUser?.name });
-          void leadService.addActivity(back.id, { leadId: back.id, timestamp: new Date().toISOString(), type: 'status_change', title: 'Venda desfeita', text: `Contrato ${selectedContract.contractCode} excluído: ${cancelReason.trim()}`, authorName: currentUser?.name || 'Gerência', authorId: currentUser?.id });
+          void leadService.addActivity(back.id, { leadId: back.id, timestamp: new Date().toISOString(), type: 'status_change', title: 'Venda desfeita', text: `Pré-contrato ${selectedContract.contractCode} excluído: ${cancelReason.trim()}`, authorName: currentUser?.name || 'Gerência', authorId: currentUser?.id });
         }
         setClosingId(null);
         window.dispatchEvent(new CustomEvent('f5:sale-undone', { detail: { leadId: back?.id, stageId: back?.stageId, funnelId: back?.funnelId } }));
@@ -535,7 +551,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
               Central de Contratos
             </h1>
             <p style={{ margin: '4px 0 0', fontSize: '0.8rem', color: colors.textMuted, maxWidth: '640px', lineHeight: 1.45 }}>
-              Acompanhe as vendas em fechamento e os contratos homologados. O contrato nasce na venda e segue até o financeiro.
+              Acompanhe as vendas em fechamento e os contratos homologados. A venda gera um pré-contrato; ele vira contrato quando o financeiro aprova.
             </p>
           </div>
 
@@ -545,7 +561,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
                 <FileText size={15} /> Nova proposta
               </button>
               <button type="button" onClick={() => setFormModal({ mode: 'create' })} style={headerPrimaryButtonStyle}>
-                <Plus size={15} /> Novo contrato
+                <Plus size={15} /> Novo pré-contrato
               </button>
             </HeaderActions>
           )}
@@ -719,7 +735,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
             </h3>
             <p style={{ margin: 0, fontSize: '0.78rem', color: colors.textMuted, maxWidth: '420px' }}>
               {activeTab === 'pending'
-                ? 'Quando um lead for arrastado para a venda, o contrato aparece aqui para o especialista completar documentos e condições de pagamento. Você também pode registrar uma venda manualmente.'
+                ? 'Quando um lead for arrastado para a venda, o pré-contrato aparece aqui para o especialista completar documentos e condições de pagamento. Você também pode registrar uma venda manualmente.'
                 : 'Os contratos aprovados e ativos no pós-venda serão listados aqui com auditoria perpétua.'}
             </p>
             {activeTab === 'pending' && canEditClosing && (
@@ -729,7 +745,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
                 style={{ marginTop: '16px', display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '9px 18px', borderRadius: '9px', border: 'none', backgroundColor: colors.primary, color: '#FFFFFF', fontSize: '0.82rem', fontWeight: 800, cursor: 'pointer' }}
               >
                 <Plus size={15} />
-                <span>Registrar contrato</span>
+                <span>Registrar pré-contrato</span>
               </button>
             )}
           </div>
@@ -748,7 +764,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
                 onReview={canApproveContract ? (c) => { setClosingId(null); handleOpenContract(c); } : undefined}
                 height="100%"
                 onChanged={() => loadContracts()}
-                onDelete={canCancelContract ? (c) => { setSelectedContract(c); setCancelReason(''); setIsCancelModalOpen(true); } : undefined}
+                onDelete={canDeleteClosing ? (c) => { setSelectedContract(c); setCancelReason(''); setIsCancelModalOpen(true); } : undefined}
               />
             ) : (
               <div>
@@ -783,6 +799,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
                   }))]}
                   onOpen={(id) => { const p = proposals.find(x => x.id === id); if (!p) { setClosingId(id); return; } if (p.leadId && leads.some(l => l.id === p.leadId)) setProposalWorkspace(p); else setProposalDetail(p); }}
                   emptyText="Nenhuma venda"
+                  onMove={canEditClosing ? moveFillStage : undefined}
                 />
               </div>
             )}
@@ -1854,7 +1871,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
           <div style={{ backgroundColor: colors.bgCard, border: `1px solid ${colors.border}`, borderRadius: '10px', width: '100%', maxWidth: '500px', padding: '22px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.74rem', fontWeight: 800, color: colors.danger, textTransform: 'uppercase' }}>
               <AlertTriangle size={14} />
-              <span>{selectedContract.approvalStatus === 'approved' ? 'Cancelamento definitivo' : 'Excluir contrato em fechamento'}</span>
+              <span>{selectedContract.approvalStatus === 'approved' ? 'Cancelamento definitivo' : 'Excluir pré-contrato'}</span>
             </div>
             <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: colors.textTitle }}>
               {selectedContract.approvalStatus === 'approved' ? 'Cancelar' : 'Excluir'} {selectedContract.contractCode}
@@ -1886,7 +1903,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
                 onClick={handleConfirmCancel}
                 style={{ padding: '8px 16px', borderRadius: '6px', backgroundColor: colors.danger, color: '#FFFFFF', border: 'none', cursor: isSubmittingCancel ? 'wait' : 'pointer', fontSize: '0.80rem', fontWeight: 700 }}
               >
-                {isSubmittingCancel ? 'Aguarde...' : selectedContract.approvalStatus === 'approved' ? 'Confirmar cancelamento' : 'Excluir contrato'}
+                {isSubmittingCancel ? 'Aguarde...' : selectedContract.approvalStatus === 'approved' ? 'Confirmar cancelamento' : 'Excluir pré-contrato'}
               </button>
             </div>
           </div>

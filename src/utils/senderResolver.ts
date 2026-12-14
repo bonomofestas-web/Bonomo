@@ -5,6 +5,7 @@ import type { LeadActivity } from '../types/admin';
 //  0. Cada numero pertence a UM funil. O historico acompanha o card, o envio sai pelo funil atual.
 //     No funil so se liga/desliga o envio de cada numero.
 //  1. Disponiveis = numeros do funil atual; sem nenhum, os ja usados pelo card e o do atendente.
+//     Subfunil nao tem esse plano B: so os numeros dele ou os do principal ligados na configuracao.
 //  2. Recomendada: (a) escolha manual, (b) numero do atendente, (c) ultima interacao, (d) ultima recebida,
 //     (e) ultima enviada pelo sistema, (f) origem, (g) primeiro disponivel.
 //  3. Chip desconectado nunca e trocado sozinho (a tela bloqueia e avisa).
@@ -20,19 +21,19 @@ export const canSourceServeFunnel = (s: SenderLike, funnelId: string): boolean =
 
 /**
  * Numeros do funil atual, com envio habilitado. So quando o funil nao tem nenhum numero proprio valem os que o card
- * ja usou e o do atendente (`carriedIds`).
+ * ja usou e o do atendente (`carriedIds`); em subfunil, nunca: vale apenas o que esta configurado nele.
  */
 export function funnelSenders<T extends SenderLike>(
   sources: T[],
-  funnel: { id: string } | undefined,
+  funnel: { id: string; parentFunnelId?: string | null } | undefined,
   usable: (s: T) => boolean,
   carriedIds: string[] = [],
 ): T[] {
   if (!funnel?.id) return [];
   const disabled = getSendDisabledIds(funnel);
   const wa = sources.filter(s => s.type === 'whatsapp_api');
-  const hasOwn = wa.some(s => canSourceServeFunnel(s, funnel.id));
-  return wa.filter(s => (hasOwn ? canSourceServeFunnel(s, funnel.id) : carriedIds.includes(s.id))
+  const onlyConfigured = Boolean(funnel.parentFunnelId) || wa.some(s => canSourceServeFunnel(s, funnel.id));
+  return wa.filter(s => (onlyConfigured ? canSourceServeFunnel(s, funnel.id) : carriedIds.includes(s.id))
     && usable(s) && !disabled.includes(s.id));
 }
 
@@ -53,6 +54,25 @@ export function messageSourceId(a: any, sources: any[] = []): string {
     if (match) return match.id;
   }
   return '';
+}
+
+/**
+ * Subfunil de funil inteiro (pos-venda): o mesmo contrato aparece em varios, e cada um mostra so a conversa dos
+ * numeros configurados nele. Sem numero configurado, nao mostra conversa nenhuma. null = sem restricao.
+ * (Subfunil de etapa fica de fora: o lead muda de funil e o historico segue com ele.)
+ */
+export function subfunnelMessageFilter(
+  funnel: { id: string; parentFunnelId?: string | null; parentStageId?: string | null } | undefined,
+  sources: any[],
+): ((a: any) => boolean) | null {
+  if (!funnel?.parentFunnelId || funnel.parentStageId) return null;
+  const mine = new Set((sources || []).filter(s => s.type === 'whatsapp_api' && sourceServesFunnel(s, funnel.id)).map(s => s.id));
+  return (a: any) => {
+    if (a?.type !== 'contact' && a?.type !== 'whatsapp') return true;
+    if (mine.size === 0) return false;
+    const id = messageSourceId(a, sources);
+    return !id || mine.has(id);
+  };
 }
 
 /** Ids das instancias que o lead ja usou: origem do lead + chip de cada mensagem (senderSourceId/sourceId/instanceId). */

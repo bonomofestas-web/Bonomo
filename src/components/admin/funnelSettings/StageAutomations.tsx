@@ -1,15 +1,16 @@
 import React from 'react';
-import { ArrowRight, ArrowRightLeft, Building2, CalendarClock, Check, Pencil, ShieldCheck, Trash2, UtensilsCrossed, X } from 'lucide-react';
+import { ArrowRight, ArrowRightLeft, Building2, CalendarClock, Check, MessageSquareReply, Pencil, ShieldCheck, Trash2, UtensilsCrossed, X } from 'lucide-react';
 import { renderFunnelOrStageIcon } from '../../../utils/funnelIconLibrary';
 import type { CommercialFunnel, FunnelStageConfig, FunnelStageTrigger } from '../../../types/admin';
 
-export type AutomationType = 'move_to_funnel' | 'open_schedule' | 'create_post_sale_client';
+export type AutomationType = 'move_to_funnel' | 'open_schedule' | 'create_post_sale_client' | 'on_reply_move';
 export type ScheduleKind = 'visit' | 'tasting' | 'any';
 
 const TYPES: Record<AutomationType, { title: string; hint: string; color: string; icon: typeof CalendarClock }> = {
   open_schedule: { title: 'Agendamento', hint: 'Abre a janela para marcar data e horário', color: '#3B82F6', icon: CalendarClock },
   move_to_funnel: { title: 'Mudar de funil', hint: 'Leva o card para outro funil', color: '#8B5CF6', icon: ArrowRightLeft },
   create_post_sale_client: { title: 'Vincular ao pós-venda', hint: 'Cria o cliente no funil de pós-venda', color: '#0891B2', icon: ShieldCheck },
+  on_reply_move: { title: 'Quando o cliente responder', hint: 'Move o card para outra etapa deste funil', color: '#10B981', icon: MessageSquareReply },
 };
 
 const SCHEDULES = [
@@ -26,11 +27,15 @@ const IconBox: React.FC<{ color: string; size?: number; children: React.ReactNod
 );
 
 const normalizeType = (type: string): AutomationType =>
-  type === 'open_schedule' || type === 'create_post_sale_client' ? type : 'move_to_funnel';
+  type === 'open_schedule' || type === 'create_post_sale_client' || type === 'on_reply_move' ? type : 'move_to_funnel';
 
 /** Título, ícone e destino de uma automação salva. */
-const describe = (trigger: FunnelStageTrigger, funnels: CommercialFunnel[]) => {
+const describe = (trigger: FunnelStageTrigger, funnels: CommercialFunnel[], ownStages: FunnelStageConfig[]) => {
   const type = normalizeType(trigger.type);
+  if (type === 'on_reply_move') {
+    const stage = ownStages.find(s => s.id === trigger.targetStageId);
+    return { title: TYPES[type].title, detail: `Vai para ${stage?.name || 'etapa não encontrada'}`, color: TYPES[type].color, Icon: TYPES[type].icon };
+  }
   if (type === 'open_schedule') {
     const kind = SCHEDULES.find(s => s.id === trigger.scheduleType) || SCHEDULES[0];
     return { title: `Agendar ${kind.title.toLowerCase()}`, detail: kind.hint, color: kind.color, Icon: kind.icon };
@@ -49,10 +54,12 @@ const describe = (trigger: FunnelStageTrigger, funnels: CommercialFunnel[]) => {
 export const AutomationCard: React.FC<{
   trigger: FunnelStageTrigger;
   funnels: CommercialFunnel[];
+  /** Etapas do funil que está sendo configurado. */
+  ownStages: FunnelStageConfig[];
   onEdit: () => void;
   onDelete: () => void;
-}> = ({ trigger, funnels, onEdit, onDelete }) => {
-  const { title, detail, color, Icon } = describe(trigger, funnels);
+}> = ({ trigger, funnels, ownStages, onEdit, onDelete }) => {
+  const { title, detail, color, Icon } = describe(trigger, funnels, ownStages);
   const action: React.CSSProperties = { background: 'transparent', border: '1px solid var(--adm-border)', borderRadius: 7, cursor: 'pointer', width: 26, height: 26, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 };
   return (
     <div style={{ border: `1px solid ${tint(color, 35)}`, borderLeft: `3px solid ${color}`, background: tint(color, 6), borderRadius: 9, padding: '9px 9px 9px 8px', display: 'flex', alignItems: 'center', gap: 9 }}>
@@ -75,6 +82,8 @@ export const AutomationCard: React.FC<{
 
 interface AutomationModalProps {
   stage: FunnelStageConfig;
+  /** Etapas do funil que está sendo configurado (destino de "quando o cliente responder"). */
+  ownStages: FunnelStageConfig[];
   editing: boolean;
   /** Tipos que aparecem para esta etapa; disabled = já existe uma automação desse tipo. */
   types: { id: AutomationType; disabled: boolean }[];
@@ -105,19 +114,23 @@ const choice = (selected: boolean, color: string, disabled = false): React.CSSPr
 });
 
 export const AutomationModal: React.FC<AutomationModalProps> = ({
-  stage, editing, types, type, onPickType, scheduleType, onPickSchedule,
+  stage, ownStages, editing, types, type, onPickType, scheduleType, onPickSchedule,
   funnels, targetFunnels, targetFunnelId, targetStageId, onPickFunnel, onPickStage, onClose, onSave,
 }) => {
   const stageColor = stage.color || '#64748B';
   const meta = TYPES[type];
-  const needsFunnel = type !== 'open_schedule';
-  const canSave = !needsFunnel || Boolean(targetFunnelId);
+  const isReply = type === 'on_reply_move';
+  const needsFunnel = type !== 'open_schedule' && !isReply;
+  const replyStage = ownStages.find(s => s.id === targetStageId);
+  const canSave = isReply ? Boolean(replyStage) : !needsFunnel || Boolean(targetFunnelId);
   const targetFunnel = funnels.find(f => f.id === targetFunnelId);
   const targetStage = targetFunnel?.stages?.find(s => s.id === targetStageId);
   const schedule = SCHEDULES.find(s => s.id === scheduleType) || SCHEDULES[0];
   const resultColor = type === 'open_schedule' ? schedule.color : meta.color;
   const ResultIcon = type === 'open_schedule' ? schedule.icon : meta.icon;
-  const result = type === 'open_schedule'
+  const result = isReply
+    ? (replyStage ? `Vai para ${replyStage.name}` : 'Escolha a etapa de destino')
+    : type === 'open_schedule'
     ? `Abre o agendamento de ${schedule.title.toLowerCase()}`
     : !targetFunnel
       ? 'Escolha o funil de destino'
@@ -140,7 +153,7 @@ export const AutomationModal: React.FC<AutomationModalProps> = ({
           <div style={{ flex: 1, minWidth: 0 }}>
             <h3 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{editing ? 'Editar automação' : 'Nova automação'}</h3>
             <p style={{ margin: '2px 0 0', fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>
-              Acontece quando um card entra em <strong style={{ color: 'var(--adm-text-title)' }}>{stage.name}</strong>
+              {isReply ? 'Acontece quando o cliente responde e o card está em' : 'Acontece quando um card entra em'} <strong style={{ color: 'var(--adm-text-title)' }}>{stage.name}</strong>
             </p>
           </div>
           <button type="button" onClick={onClose} aria-label="Fechar" style={{ background: 'transparent', border: 'none', color: 'var(--adm-text-muted)', cursor: 'pointer', padding: 4, display: 'flex' }}>
@@ -189,6 +202,28 @@ export const AutomationModal: React.FC<AutomationModalProps> = ({
                   );
                 })}
               </div>
+            </div>
+          )}
+
+          {isReply && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <p style={sectionTitle}>Mover para a etapa</p>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {ownStages.filter(st => st.id !== stage.id).map(st => {
+                  const selected = st.id === targetStageId;
+                  const color = st.color || '#64748B';
+                  return (
+                    <button key={st.id} type="button" aria-pressed={selected} onClick={() => onPickStage(st.id)}
+                      style={{ ...choice(selected, color), borderRadius: 999, padding: '6px 11px', display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.72rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>
+                      {renderFunnelOrStageIcon(st.icon, 13, color)}
+                      {st.name}
+                    </button>
+                  );
+                })}
+              </div>
+              <p style={{ margin: 0, fontSize: '0.7rem', color: 'var(--adm-text-muted)', lineHeight: 1.45 }}>
+                Se esta etapa tem um subfunil, vale para o card em qualquer etapa interna dele. Depois de mover, o atendimento segue as regras deste funil.
+              </p>
             </div>
           )}
 
