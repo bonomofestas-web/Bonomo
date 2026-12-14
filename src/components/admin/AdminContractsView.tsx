@@ -374,9 +374,9 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
         toast.info('Contrato não encontrado.');
       } else {
         // Quem nao ve os aprovados (comercial) abre so os detalhes, sem trocar de aba nem ver o documento
+        // Em fechamento: abre direto a ficha; aprovado: a gaveta de detalhes
         if (ctr.approvalStatus === 'pending_approval') { setActiveTab('pending'); setClosingId(ctr.id); }
-        else setActiveTab('approved');
-        handleOpenContract(ctr);
+        else { setActiveTab('approved'); handleOpenContract(ctr); }
       }
       onInitialContractOpened?.();
     });

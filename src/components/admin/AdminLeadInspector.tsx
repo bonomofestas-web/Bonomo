@@ -781,7 +781,6 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
     </button>
   );
   const [payerInfo, setPayerInfo] = useState<{ contact: any | null; contract: any | null; kinship?: string } | null>(null);
-  const [isContractPreviewOpen, setIsContractPreviewOpen] = useState(false);
   const [isCommitmentAddOpen, setIsCommitmentAddOpen] = useState(false);
   const [proposalTrigger, setProposalTrigger] = useState(0);
   const [extraRoleEligibility, setExtraRoleEligibility] = useState<{ eligible: boolean; reason?: string }>({ eligible: true });
@@ -6198,17 +6197,17 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                   <button
                     type="button"
-                    onClick={() => setIsContractPreviewOpen(true)}
+                    onClick={() => window.dispatchEvent(new CustomEvent('admin_switch_tab', { detail: { tab: 'contracts', contractId: payerInfo.contract.id } }))}
                     style={{ padding: '4px 10px', borderRadius: '6px', border: '1px solid rgba(16,185,129,0.4)', background: 'rgba(16,185,129,0.14)', color: '#10B981', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer' }}
                   >
-                    Ver preview do contrato
+                    Abrir na Central de Contratos
                   </button>
                   {payerInfo.contact?.id && (
                     <button
                       type="button"
                       onClick={() => {
                         try { localStorage.setItem('f5_selected_contact_id', payerInfo.contact.id); } catch { }
-                        window.dispatchEvent(new CustomEvent('admin_switch_tab', { detail: { tab: 'contacts', contactId: payerInfo.contact.id } }));
+                        window.dispatchEvent(new CustomEvent('admin_open_contact', { detail: { contactId: payerInfo.contact.id } }));
                       }}
                       style={{ padding: '4px 10px', borderRadius: '6px', border: '1px solid var(--adm-border)', background: 'transparent', color: 'var(--adm-text-body)', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}
                     >
@@ -6526,7 +6525,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
               {payerInfo?.contract && (
                 <div style={{ marginTop: '6px', paddingTop: '8px', borderTop: '1px solid var(--adm-border)', display: 'flex', flexDirection: 'column', gap: '6px' }}>
                   <span style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--adm-text-muted)', textTransform: 'uppercase' }}>
-                    Contrato Fechado
+                    {payerInfo.contract.approvalStatus === 'approved' ? 'Contrato aprovado' : 'Pré-contrato em fechamento'}
                   </span>
                   <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>
                     {payerInfo.contract.contractCode || 'CTR'} · {payerInfo.contract.contractTitle || payerInfo.contract.title}
@@ -6534,17 +6533,17 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                   <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                     <button
                       type="button"
-                      onClick={() => setIsContractPreviewOpen(true)}
+                      onClick={() => window.dispatchEvent(new CustomEvent('admin_switch_tab', { detail: { tab: 'contracts', contractId: payerInfo.contract.id } }))}
                       style={{ padding: '6px 12px', borderRadius: '8px', border: 'none', background: '#10B981', color: '#FFFFFF', fontSize: '0.74rem', fontWeight: 800, cursor: 'pointer' }}
                     >
-                      Abrir Preview do Contrato
+                      Abrir na Central de Contratos
                     </button>
                     {payerInfo.contact?.id && (
                       <button
                         type="button"
                         onClick={() => {
                           try { localStorage.setItem('f5_selected_contact_id', payerInfo.contact.id); } catch { }
-                          window.dispatchEvent(new CustomEvent('admin_switch_tab', { detail: { tab: 'contacts', contactId: payerInfo.contact.id } }));
+                          window.dispatchEvent(new CustomEvent('admin_open_contact', { detail: { contactId: payerInfo.contact.id } }));
                         }}
                         style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid var(--adm-border)', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}
                       >
@@ -6553,40 +6552,6 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                     )}
                   </div>
                 </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {isContractPreviewOpen && payerInfo?.contract && (
-          <div
-            onClick={() => setIsContractPreviewOpen(false)}
-            style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(0,0,0,0.65)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}
-          >
-            <div
-              onClick={e => e.stopPropagation()}
-              style={{ width: '100%', maxWidth: '520px', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '14px', padding: '18px', display: 'flex', flexDirection: 'column', gap: '10px', boxShadow: '0 24px 60px rgba(0,0,0,0.4)' }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span style={{ fontSize: '0.9rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
-                  Preview do Contrato · {payerInfo.contract.contractCode || ''}
-                </span>
-                <button type="button" onClick={() => setIsContractPreviewOpen(false)} style={{ background: 'transparent', border: 'none', color: 'var(--adm-text-muted)', cursor: 'pointer', fontSize: '0.9rem', fontWeight: 800 }}>
-                  ✕
-                </button>
-              </div>
-              <div style={{ fontSize: '0.82rem', color: 'var(--adm-text-body)', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                <span><strong>Título:</strong> {payerInfo.contract.contractTitle || payerInfo.contract.title}</span>
-                {payerInfo.contract.eventDate && <span><strong>Data do Evento:</strong> {new Date(payerInfo.contract.eventDate + 'T12:00:00').toLocaleDateString('pt-BR')}</span>}
-                {payerInfo.contract.totalAmount !== undefined && (
-                  <span><strong>Valor:</strong> {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(payerInfo.contract.totalAmount || 0))}</span>
-                )}
-                {payerInfo.contract.approvalStatus && <span><strong>Status:</strong> {payerInfo.contract.approvalStatus}</span>}
-              </div>
-              {payerInfo.contract.documentUrl && (
-                <a href={payerInfo.contract.documentUrl} target="_blank" rel="noreferrer" style={{ color: '#0284C7', fontWeight: 800, fontSize: '0.8rem', textDecoration: 'none' }}>
-                  Abrir documento PDF do contrato
-                </a>
               )}
             </div>
           </div>

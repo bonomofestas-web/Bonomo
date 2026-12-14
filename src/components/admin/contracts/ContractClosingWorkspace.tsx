@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle2, FileText, MessageSquare, Pencil, Upload, Wallet, Calendar, Users, Send, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, FileText, MessageSquare, Pencil, Upload, Wallet, Send, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAdminState } from '../../../context/AdminStateContext';
 import { contractService } from '../../../services/contractService';
@@ -10,6 +10,7 @@ import { buildVenueAccentMap } from '../../../utils/venueColors';
 import { PaymentPlanEditor } from '../finance/PaymentPlanEditor';
 import { ContractFormModal } from './ContractFormModal';
 import { ContractHistory } from './ContractHistory';
+import { ContractInlineFields } from './ContractInlineFields';
 import { ContractSideList, type SideItem } from '../finance/ContractSideList';
 import { EmbeddedDocViewer } from '../EmbeddedDocViewer';
 import { FILL_STAGES } from './ContractBoard';
@@ -17,7 +18,6 @@ import { AdminWhatsAppWorkspaceView } from '../AdminWhatsAppWorkspaceView';
 import type { Contract, ContractFillStage } from '../../../types/admin';
 
 const brl = (v?: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v || 0);
-const fmtDate = (d?: string | null) => { if (!d) return 'a definir'; const [y, m, day] = d.split('T')[0].split('-'); return `${day}/${m}/${y}`; };
 
 
 const Row: React.FC<{ label: string; value: React.ReactNode }> = ({ label, value }) => (
@@ -96,6 +96,7 @@ export const ContractClosingWorkspace: React.FC<Props> = ({ contracts, masterId,
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState<'contract' | 'payment' | null>(null);
   const [editing, setEditing] = useState(false);
+  const [formVersion, setFormVersion] = useState(0);
 
   useEffect(() => { setPlan(parsePlan(selected?.paymentTerms) || EMPTY_PLAN); }, [selected?.id, selected?.paymentTerms]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -188,8 +189,8 @@ export const ContractClosingWorkspace: React.FC<Props> = ({ contracts, masterId,
               </div>
               <span style={{ fontSize: '0.7rem', fontWeight: 800, padding: '3px 10px', borderRadius: 999, background: 'rgba(245,158,11,0.15)', color: '#B45309' }}>{FILL_STAGES.find(s => s.id === stage)?.label}</span>
               {canEdit && (
-                <button type="button" onClick={() => setEditing(true)} title="Editar data da festa, convidados, contratante, valor e equipe" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: 8, border: '1px solid var(--adm-border)', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer' }}>
-                  <Pencil size={13} /> Editar dados
+                <button type="button" onClick={() => setEditing(true)} title="Equipe da venda, pacote, horário e observações" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: 8, border: '1px solid var(--adm-border)', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer' }}>
+                  <Pencil size={13} /> Mais dados
                 </button>
               )}
               <button type="button" onClick={onBack} aria-label="Voltar ao quadro" title="Voltar ao quadro" style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--adm-text-muted)' }}><X size={20} /></button>
@@ -207,20 +208,11 @@ export const ContractClosingWorkspace: React.FC<Props> = ({ contracts, masterId,
 
                 <FillStepper stage={stage} disabled={!canEdit || busy} missing={missing} onChange={changeStage} />
 
+                <ContractInlineFields key={selected.id} contract={selected} masterId={masterId} readOnly={!canEdit} version={formVersion} onSaved={onChanged} />
                 <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.74rem', fontWeight: 800, color: 'var(--adm-text-title)', marginBottom: 4 }}><Calendar size={14} color="#06B6D4" /> Contrato</div>
-                  <Row label="Data da festa" value={fmtDate(selected.eventDate)} />
-                  <Row label="Convidados" value={selected.guestCount || 0} />
-                  <Row label="Valor total" value={brl(selected.totalAmount)} />
                   <Row label="Sinal" value={brl(selected.signalAmount)} />
                   <Row label="Entrada" value={brl(selected.entryAmount)} />
                   {selected.paymentSummary && <Row label="Pagamento combinado" value={selected.paymentSummary} />}
-                </div>
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.74rem', fontWeight: 800, color: 'var(--adm-text-title)', marginBottom: 4 }}><Users size={14} color="#8B5CF6" /> Contratante</div>
-                  <Row label="Nome" value={snap.payerName || snap.name || '—'} />
-                  <Row label="Telefone" value={snap.phone || '—'} />
-                  <Row label="Aniversariante" value={snap.birthdayPersonName || '—'} />
                 </div>
 
                 {canEdit && (
@@ -298,7 +290,7 @@ export const ContractClosingWorkspace: React.FC<Props> = ({ contracts, masterId,
           contract={selected}
           masterId={masterId}
           onClose={() => setEditing(false)}
-          onSaved={() => { setEditing(false); onChanged(); }}
+          onSaved={() => { setEditing(false); setFormVersion(v => v + 1); onChanged(); }}
         />
       )}
     </div>

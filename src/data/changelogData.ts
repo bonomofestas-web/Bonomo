@@ -29,6 +29,21 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-14-v3-60-0',
+    version: 'v3.60.0',
+    date: '14 de Dezembro de 2026',
+    title: 'Ficha do pré-contrato que salva sozinha',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'Os dados do pré-contrato já vêm preenchidos e podem ser escritos direto na ficha. Do lead, um botão leva à Central de Contratos.',
+    features: [
+      { name: 'Preencher na própria ficha', description: 'Data, tipo de evento, convidados, valor e dados do contratante são editados direto na tela e salvos sozinhos.', status: 'new', kind: 'new', area: 'Contratos' },
+      { name: 'Abrir na Central de Contratos', description: 'Na ficha do lead, o botão leva direto ao contrato, no lugar da janela de prévia.', status: 'improved', kind: 'improved', area: 'Comercial' },
+      { name: 'Abrir em Contatos', description: 'Corrigido: o botão não levava ao contato da pessoa.', status: 'improved', kind: 'fix', area: 'Comercial' },
+      { name: 'Tipo de evento', description: 'Corrigido: o tipo do evento informado no lead aparecia em branco no contrato.', status: 'improved', kind: 'fix', area: 'Contratos' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-14-v3-59-0',
     version: 'v3.59.0',
     date: '14 de Dezembro de 2026',

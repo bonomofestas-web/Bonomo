@@ -52,6 +52,12 @@ const EVENT_TYPE_LABELS: Record<string, string> = {
   infantil: 'Infantil', bodas: 'Bodas', corporativo: 'Corporativo', formatura: 'Formatura', outro: 'Outro',
 };
 
+/** Valor gravado no contrato: o lead guarda o rótulo ("15 anos") e o contrato usa a chave ("15_anos"). */
+export function eventTypeKey(value?: string | null): string {
+  const key = String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/\s+/g, '_');
+  return !key || key === 'debutante' || key === '15anos' ? '15_anos' : key;
+}
+
 /** Tipo de evento para exibir na tela: usa o rótulo conhecido ou troca "_" por espaço e capitaliza. */
 export function formatEventType(value?: string | null, fallback = ''): string {
   const raw = String(value || '').trim();

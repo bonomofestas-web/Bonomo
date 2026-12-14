@@ -10,11 +10,14 @@ import { DateField, Select } from '../../ui';
 import { maskPhoneInput } from '../../../utils/phoneFormatter';
 import { supabase } from '../../../lib/supabase';
 import type { Contract, EventShift, Proposal } from '../../../types/admin';
+import { eventTypeKey } from '../../../utils/roleLabels';
 
 const EVENT_TYPES: Array<{ value: string; label: string; person: string; personPlaceholder: string }> = [
   { value: '15_anos', label: '15 Anos', person: 'Nome da debutante', personPlaceholder: 'Quem vai ser homenageada' },
   { value: 'casamento', label: 'Casamento', person: 'Nome dos noivos', personPlaceholder: 'Ex.: Ana e Pedro' },
   { value: 'aniversario', label: 'Aniversário', person: 'Nome do(a) aniversariante', personPlaceholder: 'Quem faz aniversário' },
+  { value: 'infantil', label: 'Infantil', person: 'Nome do(a) aniversariante', personPlaceholder: 'Quem faz aniversário' },
+  { value: 'formatura', label: 'Formatura', person: 'Nome do(a) formando(a)', personPlaceholder: 'Quem se forma' },
   { value: 'bodas', label: 'Bodas', person: 'Nome dos homenageados', personPlaceholder: 'Ex.: Maria e João' },
   { value: 'corporativo', label: 'Corporativo', person: 'Nome da empresa ou evento', personPlaceholder: 'Ex.: Confraternização ACME' },
   { value: 'outro', label: 'Outro', person: 'Nome do(a) homenageado(a)', personPlaceholder: 'Quem é homenageado' },
@@ -111,7 +114,7 @@ export const ContractFormModal: React.FC<Props> = ({ mode, contract, masterId, o
   const selfIsCandidate = currentUser ? people.some(p => p.id === currentUser.id) : false;
 
   const [venueId, setVenueId] = useState(base?.venueId || (leadRef?.venueId && leadRef.venueId !== 'all' ? leadRef.venueId : '') || (allowedVenues.length === 1 ? allowedVenues[0].id : ''));
-  const [eventType, setEventType] = useState(base?.eventType || '15_anos');
+  const [eventType, setEventType] = useState(eventTypeKey(base?.eventType));
   const [eventDate, setEventDate] = useState((base?.eventDate || '').split('T')[0]);
   const [eventTime, setEventTime] = useState(contract?.eventTime || '');
   const [guestCount, setGuestCount] = useState(base?.guestCount ? String(base.guestCount) : '');

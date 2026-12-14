@@ -5,6 +5,7 @@ import { isUuid, generateUuid } from '../utils/uuid';
 import { generateBase36Code, buildContactSearchFilter, contactService, reciprocalKinship, getContactBaseIds } from './contactService';
 import { generateSearchTermVariants } from '../utils/searchUtils';
 import { buildContractTitle, generateContractCode } from '../utils/contractTitle';
+import { eventTypeKey } from '../utils/roleLabels';
 import { repairBrokenAccents } from '../utils/textRepair';
 import { canChangeEventType } from '../utils/accessPermissions';
 import { taskService } from './taskService';
@@ -481,7 +482,7 @@ export const contractService = {
         lead_id: params.leadId && isUuid(params.leadId) ? params.leadId : (params.originLeadId && isUuid(params.originLeadId) ? params.originLeadId : null),
         origin_funnel_id: params.originFunnelId && isUuid(params.originFunnelId) ? params.originFunnelId : null,
         venue_id: params.venueId,
-        event_type: params.eventType || '15_anos',
+        event_type: eventTypeKey(params.eventType),
         event_title: computedTitle,
         contract_title: computedTitle,
         title: computedTitle,
@@ -673,7 +674,7 @@ export const contractService = {
       if (row.approval_status !== 'pending_approval') return { success: false, message: 'Contrato já aprovado: alterações passam pelo financeiro.' };
 
       const update: Record<string, any> = { updated_at: new Date().toISOString() };
-      if (patch.eventType !== undefined) update.event_type = patch.eventType;
+      if (patch.eventType !== undefined) update.event_type = eventTypeKey(patch.eventType);
       if (patch.eventDate !== undefined) update.event_date = patch.eventDate || null;
       if (patch.eventTime !== undefined) update.event_time = patch.eventTime || null;
       if (patch.guestCount !== undefined) update.guest_count = Math.max(0, Number(patch.guestCount) || 0);
@@ -694,7 +695,12 @@ export const contractService = {
       const snapshot = { ...(row.client_snapshot || {}), ...(patch.clientSnapshot || {}) };
       if (patch.clientSnapshot) update.client_snapshot = snapshot;
 
-      if (patch.clientSnapshot || patch.eventType !== undefined) {
+      // Só refaz o título quando muda algo que aparece nele: salvar CPF ou e-mail não pode apagar um título escrito à mão
+      const before = row.client_snapshot || {};
+      const titleChanged = ['name', 'payerName', 'birthdayPersonName', 'birthdayPersonAge', 'payerRelationship']
+        .some(k => String(snapshot[k] ?? '') !== String((before as any)[k] ?? ''))
+        || (patch.eventType !== undefined && eventTypeKey(patch.eventType) !== eventTypeKey(row.event_type));
+      if (titleChanged) {
         const title = buildContractTitle({
           contractors: [snapshot.payerName || snapshot.name],
           protagonists: snapshot.birthdayPersonName ? [snapshot.birthdayPersonName] : [],
@@ -3075,7 +3081,7 @@ function mapRowToContract(row: any): Contract {
     sourceId: row.source_id || undefined,
     venueId: row.venue_id,
     venueName: row.venue?.name || row.venue_name || '',
-    eventType: row.event_type || '15_anos',
+    eventType: eventTypeKey(row.event_type),
     eventTitle: repairBrokenAccents(row.event_title || row.contract_title || row.title || ''),
     contractTitle: repairBrokenAccents(row.contract_title || row.title || row.event_title || ''),
     title: repairBrokenAccents(row.title || row.contract_title || row.event_title || ''),
