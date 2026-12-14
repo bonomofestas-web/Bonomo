@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { putMedia, storageConfigured } from './_handlers/storage.js';
+import { isSafeUploadPath, requireUser } from './_handlers/require-user.js';
 
 // Force serverless nodejs runtime
 export const config = {
@@ -15,6 +16,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(455).json({ error: 'Método não permitido. Use POST.' });
   }
 
+  const user = await requireUser(req);
+  if (!user) return res.status(401).json({ error: 'Autenticação obrigatória.' });
+
   if (!storageConfigured()) {
     return res.status(500).json({ error: 'Armazenamento (Supabase Storage) não configurado no servidor.' });
   }
@@ -25,6 +29,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!fileBase64) {
       return res.status(400).json({ error: 'Arquivo fileBase64 não fornecido.' });
     }
+
+    if (!isSafeUploadPath(folder, customKey, user.masterId)) return res.status(400).json({ error: 'Caminho de arquivo inválido.' });
 
     // Convert base64 to buffer
     const base64Data = fileBase64.replace(/^data:([A-Za-z-+/]+);base64,/, '');

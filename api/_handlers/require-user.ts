@@ -1,0 +1,38 @@
+import type { VercelRequest } from '@vercel/node';
+import { createClient } from '@supabase/supabase-js';
+
+export interface SessionUser { id: string; masterId: string }
+
+/** Quem está chamando: sessão válida do Supabase com ficha ativa ligada a uma conta. Null = recusar. */
+export async function requireUser(req: VercelRequest): Promise<SessionUser | null> {
+  const url = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '';
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+  const header = String(req.headers.authorization || '');
+  const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+  if (!url || !key || !token) return null;
+
+  const db = createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
+  const { data, error } = await db.auth.getUser(token);
+  const email = data?.user?.email?.trim().toLowerCase();
+  if (error || !email) return null;
+
+  const { data: rows } = await db.from('collaborators').select('id, email, role, master_id, is_dev, active').ilike('email', email).limit(5);
+  const me = (rows || []).find((r: any) => String(r.email).toLowerCase() === email && r.active !== false);
+  // Ficha neutra (cadastro solto, sem conta) não tem acesso a nada
+  if (!me || (!me.master_id && me.role !== 'master' && !me.is_dev)) return null;
+  return { id: me.id, masterId: me.master_id || me.id };
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Pastas separadas por conta: o primeiro UUID do caminho é o Master dono. */
+const PER_MASTER = ['team-chat', 'agent-chat', 'whatsapp-stickers'];
+
+/** Recusa caminhos que saem da pasta ou que apontam para a pasta de outra conta. */
+export function isSafeUploadPath(folder: unknown, customKey: unknown, masterId: string): boolean {
+  if (typeof folder !== 'string' || (customKey != null && typeof customKey !== 'string')) return false;
+  const path = customKey ? `${folder}/${customKey}` : folder;
+  const parts = path.split('/');
+  if (parts.some(p => !p || p === '.' || p === '..') || /[\\?#%\x00-\x1f]/.test(path)) return false;
+  if (PER_MASTER.includes(parts[0]) && UUID.test(parts[1] || '') && parts[1].toLowerCase() !== masterId.toLowerCase()) return false;
+  return true;
+}

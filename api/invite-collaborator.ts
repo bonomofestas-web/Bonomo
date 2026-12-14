@@ -64,18 +64,41 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const authEmail = (authUser.email || '').trim().toLowerCase();
     const { data: callerRows } = await supabase
       .from('collaborators')
-      .select('id, master_id, role, is_dev, email')
+      .select('id, master_id, role, is_dev, email, active, permissions')
       .or(`id.eq.${authUser.id}${authEmail ? `,email.eq.${authEmail}` : ''}`)
       .limit(5);
-    const callers = callerRows || [];
+    const callers = (callerRows || []).filter((c: any) => c.active !== false);
     const isDevCaller = callers.some((c: any) => c.is_dev === true);
-    const callerInTenant = callers.find((c: any) => c.id === masterId || c.master_id === masterId);
-    if (!isDevCaller && !callerInTenant && authUser.id !== masterId) {
+    const mine = callers.filter((c: any) => c.id === masterId || c.master_id === masterId);
+
+    // Mesma regra da trava do banco (f5_caller_level / f5_is_top_level)
+    const perms = (c: any): string[] => (Array.isArray(c.permissions) ? c.permissions.map(String) : []);
+    const isTop = (role: string, list: string[]) =>
+      ['master', 'dev', 'diretor', 'diretoria'].includes(role.toLowerCase()) || list.some(p => p.startsWith('jobrole:diretoria:'));
+    const callerIsTop = isDevCaller || mine.some((c: any) => c.id === masterId || isTop(String(c.role || ''), perms(c)));
+    const callerIsManager = callerIsTop || mine.some((c: any) =>
+      ['admin', 'gerencia', 'gerente'].includes(String(c.role || '').toLowerCase())
+      || perms(c).some(p => p === 'sector:gerencia' || p.startsWith('jobrole:gerencia:')));
+    if (!callerIsManager) {
       return res.status(403).json({ error: 'Sem permissão para convidar colaboradores nesta conta.' });
     }
-    const callerIsMaster = isDevCaller || authUser.id === masterId || callerInTenant?.role === 'master' || callerInTenant?.id === masterId;
-    if (finalRole === 'master' && !callerIsMaster) {
-      return res.status(403).json({ error: 'Somente o Master pode convidar outro Master.' });
+    if (isTop(String(finalRole), []) && !callerIsTop) {
+      return res.status(403).json({ error: 'Somente o Master ou a Diretoria pode convidar esse nível de acesso.' });
+    }
+
+    // Um e-mail que já pertence a outra conta (ou a alguém acima de quem convida) não pode ser alterado por aqui
+    const { data: targetRows } = await supabase
+      .from('collaborators')
+      .select('id, master_id, role, is_dev, email, permissions')
+      .ilike('email', cleanEmail.replace(/[\\%_]/g, '\\$&'))
+      .limit(5);
+    for (const t of (targetRows || []) as any[]) {
+      if (isDevCaller) break;
+      const owner = t.master_id || (t.role === 'master' || t.is_dev ? t.id : null);
+      if (owner && owner !== masterId) return res.status(403).json({ error: 'Este e-mail já pertence a outra conta.' });
+      if (!callerIsTop && isTop(String(t.role || ''), perms(t))) {
+        return res.status(403).json({ error: 'Sem permissão para alterar este colaborador.' });
+      }
     }
 
     const effectiveVenueId = (venueId && venueId !== 'all') ? venueId : null;

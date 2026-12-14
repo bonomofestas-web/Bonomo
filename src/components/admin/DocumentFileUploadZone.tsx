@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { UploadCloud, FileText, CheckCircle2, Loader2, AlertCircle, X } from 'lucide-react';
+import { supabase } from '../../lib/supabase';
 import { cloudflareR2Service } from '../../lib/cloudflareR2';
 
 interface DocumentFileUploadZoneProps {
@@ -52,9 +53,10 @@ export const DocumentFileUploadZone: React.FC<DocumentFileUploadZoneProps> = ({
       reader.readAsDataURL(file);
     });
 
+    const { data: auth } = await supabase.auth.getSession();
     const res = await fetch('/api/upload', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(auth.session ? { authorization: `Bearer ${auth.session.access_token}` } : {}) },
       body: JSON.stringify({
         fileBase64,
         fileName: file.name,

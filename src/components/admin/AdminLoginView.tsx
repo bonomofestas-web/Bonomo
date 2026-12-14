@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { getCaptchaToken } from '../../utils/turnstile';
 import { 
   Lock, Mail, ArrowRight, ShieldCheck, AlertCircle, ArrowLeft, 
   KeyRound, RefreshCw, Eye, EyeOff, Check, Sparkles 
@@ -301,7 +302,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
 
         // Dispara o e-mail oficial de recuperação de senha pelo Supabase Auth (apenas com o código)
         try {
-          const { error: mailErr } = await supabase.auth.resetPasswordForEmail(cleanEmail);
+          const { error: mailErr } = await supabase.auth.resetPasswordForEmail(cleanEmail, { captchaToken: await getCaptchaToken('password_reset') });
           if (mailErr) {
             console.warn('[Supabase Auth resetPasswordForEmail]:', mailErr.message);
           }
@@ -373,7 +374,8 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
 
       try {
         await supabase.auth.resetPasswordForEmail(cleanEmail, {
-          redirectTo: `${window.location.origin}/?admin=true&activate=${encodeURIComponent(cleanEmail)}`
+          redirectTo: `${window.location.origin}/?admin=true&activate=${encodeURIComponent(cleanEmail)}`,
+          captchaToken: await getCaptchaToken('password_reset'),
         }).catch(() => {});
       } catch {}
     }
@@ -464,6 +466,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
           body: JSON.stringify({
             email: cleanEmail,
             password: newPassword,
+            turnstileToken: await getCaptchaToken('first_access'),
           }),
         });
       } catch (apiErr) {

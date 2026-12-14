@@ -40,7 +40,7 @@ function r2DevUploadPlugin() {
       // 0. Endpoint /api/referral em desenvolvimento: executa o mesmo handler serverless de api/referral.ts
       server.middlewares.use('/api/referral', async (req: any, res: any) => {
         const env = loadEnv('development', process.cwd(), '');
-        for (const k of ['VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY']) {
+        for (const k of ['VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'TURNSTILE_SECRET_KEY', 'TURNSTILE_HOSTNAMES']) {
           if (env[k]) process.env[k] = env[k];
         }
         let raw = '';

@@ -1,4 +1,5 @@
 import { Select } from '../ui';
+import { getCaptchaToken } from '../../utils/turnstile';
 import React, { useState } from 'react';
 import { Crown, Lock, Mail, User, Phone, ShieldCheck, ArrowRight, CheckCircle2, AlertCircle, ArrowLeft } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
@@ -61,6 +62,7 @@ export const AdminRegisterView: React.FC<AdminRegisterViewProps> = ({
           email: email.trim(),
           password,
           options: {
+            captchaToken: await getCaptchaToken('login'),
             data: {
               name: name.trim(),
               role,

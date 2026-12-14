@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { getCaptchaToken } from '../../utils/turnstile';
 import { 
   Mail, AlertCircle, CheckCircle2, ArrowRight, X, KeyRound, 
   Lock, Eye, EyeOff, ShieldCheck, RefreshCw, Check, ArrowLeft 
@@ -146,7 +147,8 @@ export const AdminForgotPasswordModal: React.FC<AdminForgotPasswordModalProps> =
           // 4. Dispara o e-mail de recuperação de senha oficial do Supabase Auth (Template: reset_password.html)
           const origin = typeof window !== 'undefined' ? window.location.origin : 'https://app.f5system.com.br';
           const { error: resetErr } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
-            redirectTo: `${origin}/?admin=true&type=recovery&email=${encodeURIComponent(cleanEmail)}`
+            redirectTo: `${origin}/?admin=true&type=recovery&email=${encodeURIComponent(cleanEmail)}`,
+            captchaToken: await getCaptchaToken('password_reset'),
           });
 
           if (resetErr) {
@@ -267,7 +269,8 @@ export const AdminForgotPasswordModal: React.FC<AdminForgotPasswordModalProps> =
         });
 
         await supabase.auth.resetPasswordForEmail(cleanEmail, {
-          redirectTo: `${window.location.origin}/?admin=true&activate=${encodeURIComponent(cleanEmail)}`
+          redirectTo: `${window.location.origin}/?admin=true&activate=${encodeURIComponent(cleanEmail)}`,
+          captchaToken: await getCaptchaToken('password_reset'),
         }).catch(() => {});
       } catch {}
     }

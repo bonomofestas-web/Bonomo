@@ -1,0 +1,28 @@
+import type { VercelRequest } from '@vercel/node';
+
+/**
+ * Confere o token do Turnstile no servidor (siteverify). Sem TURNSTILE_SECRET_KEY o captcha está desligado e tudo
+ * passa; com a chave, só passa token válido, da ação esperada e de um endereço listado em TURNSTILE_HOSTNAMES.
+ */
+export async function passesCaptcha(req: VercelRequest, token: unknown, action: string): Promise<boolean> {
+  const secret = (process.env.TURNSTILE_SECRET_KEY || '').trim();
+  if (!secret) return true;
+
+  const hostnames = new Set((process.env.TURNSTILE_HOSTNAMES || '').split(',').map(h => h.trim()).filter(Boolean));
+  if (typeof token !== 'string' || !token || token.length > 2048 || !hostnames.size) return false;
+
+  const ip = String(req.headers?.['x-forwarded-for'] || '').split(',')[0].trim();
+  try {
+    const r = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      signal: AbortSignal.timeout(10_000),
+      body: new URLSearchParams({ secret, response: token, ...(ip ? { remoteip: ip } : {}) }),
+    });
+    if (!r.ok) return false;
+    const result: any = await r.json();
+    return result.success === true && result.action === action && hostnames.has(result.hostname);
+  } catch {
+    return false;
+  }
+}

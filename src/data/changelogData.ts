@@ -29,6 +29,20 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-14-v3-62-0',
+    version: 'v3.62.0',
+    date: '14 de Dezembro de 2026',
+    title: 'Reforço de segurança no acesso',
+    type: 'feature',
+    badge: 'Segurança',
+    summary: 'Cadastro, convites, arquivos e login ganharam novas proteções.',
+    features: [
+      { name: 'Equipe protegida', description: 'Só a gestão cadastra, remove e muda cargo ou permissões de colaboradores.', status: 'improved', kind: 'improved', area: 'Equipe' },
+      { name: 'Arquivos e convites', description: 'Envio de arquivos e convites agora exigem acesso válido na própria conta.', status: 'improved', kind: 'fix', area: 'Sistema' },
+      { name: 'Verificação anti-robô', description: 'Login, recuperação de senha, primeiro acesso e indicações preparados para a verificação da Cloudflare.', status: 'new', kind: 'new', area: 'Sistema' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-14-v3-61-0',
     version: 'v3.61.0',
     date: '14 de Dezembro de 2026',

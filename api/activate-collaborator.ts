@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
+import { passesCaptcha } from './_handlers/turnstile.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || '';
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
@@ -41,6 +42,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (!cleanEmail && !cleanId) {
       return res.status(400).json({ success: false, error: 'Identificador ou e-mail do colaborador é obrigatório.' });
+    }
+
+    // Sem sessão válida, esta rota serve para testar senhas: exige captcha
+    const bearer = String(req.headers.authorization || '').startsWith('Bearer ') ? String(req.headers.authorization).slice(7).trim() : '';
+    const signedIn = bearer ? Boolean((await supabase.auth.getUser(bearer)).data?.user) : false;
+    if (!signedIn && !(await passesCaptcha(req, req.body?.turnstileToken, 'first_access'))) {
+      return res.status(403).json({ success: false, error: 'Não foi possível confirmar que você é uma pessoa. Recarregue a página e tente de novo.' });
     }
 
     // 1. Localiza o colaborador na tabela 'collaborators' (por ID ou por e-mail)

@@ -16,6 +16,13 @@ export interface R2UploadProgress {
   formattedProgress: string;
 }
 
+/** O servidor só aceita envio de quem está logado. */
+async function sessionHeader(): Promise<Record<string, string>> {
+  const { supabase } = await import('./supabase');
+  const { data } = await supabase.auth.getSession();
+  return data.session ? { authorization: `Bearer ${data.session.access_token}` } : {};
+}
+
 export const cloudflareR2Service = {
   /**
    * Upload a file directly to Cloudflare R2 using a presigned URL.
@@ -73,7 +80,7 @@ export const cloudflareR2Service = {
     // Step 1: Ask the server for a presigned PUT URL
     const presignRes = await fetch('/api/presign', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(await sessionHeader()) },
       body: JSON.stringify({ fileName, contentType, folder, customKey }),
     });
 

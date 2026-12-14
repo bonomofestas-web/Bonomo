@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { getCaptchaToken } from '../utils/turnstile';
 import confetti from 'canvas-confetti';
 import type { 
   TabType, 
@@ -808,6 +809,7 @@ export const AppStateProvider: React.FC<{
             group: data.group,
             notes: data.notes,
             isRenewalReferral: isPaused,
+            turnstileToken: await getCaptchaToken('referral'),
           }),
         });
         const json = await response.json().catch(() => ({}));

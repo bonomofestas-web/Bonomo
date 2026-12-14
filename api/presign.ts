@@ -1,11 +1,12 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { signedMediaUpload, storageConfigured } from './_handlers/storage.js';
+import { isSafeUploadPath, requireUser } from './_handlers/require-user.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   // Allow CORS so the browser can PUT directly to R2
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
@@ -14,6 +15,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Método não permitido. Use POST.' });
   }
+
+  const user = await requireUser(req);
+  if (!user) return res.status(401).json({ error: 'Autenticação obrigatória.' });
 
   if (!storageConfigured()) {
     return res.status(500).json({ error: 'Armazenamento (Supabase Storage) não configurado no servidor.' });
@@ -25,6 +29,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!contentType) {
       return res.status(400).json({ error: 'contentType não fornecido.' });
     }
+
+    if (!isSafeUploadPath(folder, customKey, user.masterId)) return res.status(400).json({ error: 'Caminho de arquivo inválido.' });
 
     let ext = fileName && fileName.includes('.') ? fileName.split('.').pop()?.toLowerCase() : '';
     if (!ext || ext === 'bin') {

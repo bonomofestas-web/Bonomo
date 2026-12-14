@@ -1,4 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { passesCaptcha } from './_handlers/turnstile.js';
 import { createClient } from '@supabase/supabase-js';
 import { randomUUID } from 'crypto';
 
@@ -79,6 +80,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     body = (typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body) || {};
   } catch {
     return fail(res, 400, 'Requisição inválida.');
+  }
+  if (!(await passesCaptcha(req, body.turnstileToken, 'referral'))) {
+    return fail(res, 403, 'Não foi possível confirmar que você é uma pessoa. Recarregue a página e tente de novo.');
   }
   const debutanteRef = String(body.debutanteId || body.slug || '').trim();
   const name = String(body.name || '').trim().slice(0, 120);

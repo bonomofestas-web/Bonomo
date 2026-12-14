@@ -1,4 +1,5 @@
 import { proposalService } from '../services/proposalService';
+import { getCaptchaToken } from '../utils/turnstile';
 import { toLocalDateStr } from '../utils/dateUtils';
 import { formatEventType } from '../utils/roleLabels';
 import { buildVenueAccentMap } from '../utils/venueColors';
@@ -2787,23 +2788,25 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     //    dessincronizada, o servidor confere o hash da senha e sincroniza (/api/activate-collaborator).
     let foundCollab: Collaborator | undefined;
     if (isSupabaseConfigured) {
-      let { error: authSignErr } = await supabase.auth.signInWithPassword({ email: cleanEmail, password: cleanPass });
+      let { error: authSignErr } = await supabase.auth.signInWithPassword({ email: cleanEmail, password: cleanPass, options: { captchaToken: await getCaptchaToken('login') } });
       // Só sincroniza conta que JÁ tem senha (o servidor confere o hash). Conta sem senha nunca é ativada pelo login.
       if (authSignErr && cleanPass.length >= 6 && status?.has_password) {
         try {
           const syncResp = await fetch('/api/activate-collaborator', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email: cleanEmail, password: cleanPass }),
+            body: JSON.stringify({ email: cleanEmail, password: cleanPass, turnstileToken: await getCaptchaToken('first_access') }),
           });
           if (syncResp.ok) {
-            const retry = await supabase.auth.signInWithPassword({ email: cleanEmail, password: cleanPass });
+            const retry = await supabase.auth.signInWithPassword({ email: cleanEmail, password: cleanPass, options: { captchaToken: await getCaptchaToken('login') } });
             authSignErr = retry.error;
           }
         } catch { /* segue com o erro original */ }
       }
       if (authSignErr) {
-        throw new Error('E-mail ou senha incorreta.');
+        throw new Error(/captcha/i.test(authSignErr.message)
+          ? 'Não foi possível confirmar que você é uma pessoa. Recarregue a página e tente de novo.'
+          : 'E-mail ou senha incorreta.');
       }
 
       // 3. Com a sessão válida, carrega a ficha do colaborador
@@ -3832,6 +3835,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           department: extra?.department,
           invitedByName: currentUser?.name || 'Administração F5 System',
           redirectTo: finalRedirectTo,
+          captchaToken: await getCaptchaToken('password_reset'),
         }),
       });
 
@@ -3853,6 +3857,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       if (isSupabaseConfigured) {
         const { error: resetErr } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
           redirectTo: finalRedirectTo,
+          captchaToken: await getCaptchaToken('password_reset'),
         });
         if (!resetErr) {
           return {
@@ -3979,6 +3984,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             email: cleanFallback || (cleanTarget.includes('@') ? cleanTarget : ''),
             collabId: !cleanTarget.includes('@') ? cleanTarget : '',
             password: cleanPassword,
+            turnstileToken: await getCaptchaToken('first_access'),
           }),
         });
 
@@ -3993,6 +3999,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
                 await supabase.auth.signInWithPassword({
                   email: effEmail,
                   password: cleanPassword,
+                  options: { captchaToken: await getCaptchaToken('login') },
                 });
               } catch (signInErr) {
                 console.warn('[FirstAccess] Sessão client auth:', signInErr);
@@ -4084,6 +4091,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             email: target.email.toLowerCase().trim(),
             password: cleanPassword,
             options: {
+              captchaToken: await getCaptchaToken('login'),
               data: {
                 name: target.name,
                 role: target.role,
@@ -4095,6 +4103,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             await supabase.auth.signInWithPassword({
               email: target.email.toLowerCase().trim(),
               password: cleanPassword,
+              options: { captchaToken: await getCaptchaToken('login') },
             });
           }
         } catch (authErr) {

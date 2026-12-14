@@ -1,4 +1,5 @@
 import { usePhotoCrop } from '../ui/PhotoCropModal';
+import { getCaptchaToken } from '../../utils/turnstile';
 import React, { useEffect, useRef, useState } from 'react';
 import { useInboxMode } from '../../utils/inboxMode';
 import {
@@ -207,6 +208,7 @@ export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ on
       const origin = typeof window !== 'undefined' ? window.location.origin : 'https://app.f5system.com.br';
       const { error } = await supabase.auth.resetPasswordForEmail(email, {
         redirectTo: `${origin}/?admin=true&type=recovery&email=${encodeURIComponent(email)}`,
+        captchaToken: await getCaptchaToken('password_reset'),
       });
       if (error) throw error;
       toast.success(`Link de recuperação enviado para ${email}.`);
