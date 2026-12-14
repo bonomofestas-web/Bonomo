@@ -8,6 +8,7 @@ import { financeService } from '../../../services/financeService';
 import { getContractDocuments } from '../../../utils/contractDocuments';
 import { cardBreakdown, parsePlan, paymentTextLines, terminalFeePct } from '../../../utils/paymentPlan';
 import { EmbeddedDocViewer } from '../EmbeddedDocViewer';
+import { PlanReviewNote } from './PlanReviewNote';
 import { AdminWhatsAppWorkspaceView } from '../AdminWhatsAppWorkspaceView';
 import { getFinanceSource } from '../../../utils/financeSource';
 import { PaymentPlanEditor } from './PaymentPlanEditor';
@@ -282,6 +283,7 @@ export const FinanceReceivablesModal: React.FC<Props> = ({ summary, onClose, onC
                     {snap.email && <Row label="E-mail" value={snap.email} />}
                     {snap.address && <Row label="Endereço" value={snap.address} />}
                   </div>
+                  <PlanReviewNote terms={c?.payment_terms} />
                   <div>
                     <div style={{ fontSize: '0.76rem', fontWeight: 800, color: 'var(--adm-text-title)', marginBottom: 6 }}>Valores combinados</div>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>

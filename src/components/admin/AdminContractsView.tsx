@@ -1,4 +1,5 @@
 import { Select, Checkbox, DateRangeField } from '../ui';
+import { PlanReviewNote } from './finance/PlanReviewNote';
 import { HeaderActions, headerPrimaryButtonStyle } from './HeaderActions';
 import { useScreenSearch, screenQueryTerm } from '../../utils/screenSearch';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
@@ -1376,6 +1377,8 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
                     {selectedContract.closerName ? 'Preenchido pelo Closer: ' + selectedContract.closerName : 'Closer ainda não definido'}
                   </span>
                 </div>
+
+                <PlanReviewNote terms={selectedContract.paymentTerms} />
 
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '10px', fontSize: '0.78rem' }}>
                   <div style={{ padding: '10px 12px', borderRadius: '6px', backgroundColor: colors.bgCardSub, border: `1px solid ${colors.borderSub}` }}>

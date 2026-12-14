@@ -29,6 +29,20 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-14-v3-55-0',
+    version: 'v3.55.0',
+    date: '14 de Dezembro de 2026',
+    title: 'Calendário financeiro completo e planos de pagamento conferidos',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'O calendário financeiro separa o que entrou, o que deveria ter entrado e o que vai entrar, com um símbolo para cada tipo de pagamento, e voltou a ter as saídas. Os planos dos contratos em aprovação foram relidos dos documentos.',
+    features: [
+      { name: 'Entrou, deveria ter entrado e vai entrar', description: 'Cada situação tem sua cor e seu total, incluindo o vencido de todos os meses. Símbolos diferenciam sinal, entrada, parcela, saldo, cartão e pós-evento.', status: 'improved', kind: 'improved', area: 'Financeiro' },
+      { name: 'Saídas', description: 'Lançamento de contas a pagar, com marcação de paga, separadas entre previstas e realizadas.', status: 'new', kind: 'new', area: 'Financeiro' },
+      { name: 'Nota de atenção no contrato', description: 'Quando o documento não bate com o total, o contrato mostra o que conferir, e o PDF abre dentro do calendário.', status: 'new', kind: 'new', area: 'Contratos' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-13-v3-54-0',
     version: 'v3.54.0',
     date: '13 de Dezembro de 2026',

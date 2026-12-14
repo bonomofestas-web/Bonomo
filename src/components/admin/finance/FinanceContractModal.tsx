@@ -8,6 +8,7 @@ import { getContractDocuments } from '../../../utils/contractDocuments';
 import { EMPTY_PLAN, expandPlan, parsePlan, validatePlan, type PaymentPlan, type PlanValidation } from '../../../utils/paymentPlan';
 import { PaymentPlanEditor, type CardTerminalOption } from './PaymentPlanEditor';
 import { EmbeddedDocViewer } from '../EmbeddedDocViewer';
+import { PlanReviewNote } from './PlanReviewNote';
 import { AdminWhatsAppWorkspaceView } from '../AdminWhatsAppWorkspaceView';
 import { getFinanceSource } from '../../../utils/financeSource';
 import type { FinReview, FinReceivable } from '../../../types/finance';
@@ -129,6 +130,7 @@ export const FinanceContractModal: React.FC<Props> = ({ review, onClose, onChang
 
             <div>
               <div style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--adm-text-title)', marginBottom: 6 }}>Plano de pagamento</div>
+              {plan.review && <div style={{ marginBottom: 8 }}><PlanReviewNote terms={plan} /></div>}
               <PaymentPlanEditor value={plan} onChange={setPlan} total={Number(c.total_amount || 0)} terminals={terminals} requireDates hasEventDate={Boolean(c.event_date)} eventDate={c.event_date} onValidation={setValidation} />
             </div>
 

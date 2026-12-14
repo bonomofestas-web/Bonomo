@@ -168,6 +168,8 @@ export const AdminFinanceView: React.FC<{ section?: 'aprovacao' | 'geral' | 'soo
     const c = r.contract;
     const plan = parsePlan(r.plan);
     const v = validatePlan(plan, Number(c.total_amount || 0), { requireDates: true, hasEventDate: Boolean(c.event_date) });
+    // com nota de atencao nao ha aprovacao de um clique: a ficha precisa ser aberta
+    if (v.ok && plan?.review) return { ok: false, label: 'Verificar' };
     return { ok: v.ok, label: v.ok ? 'Plano completo' : (plan && plan.items.length ? 'Plano a completar' : 'Sem plano') };
   };
 

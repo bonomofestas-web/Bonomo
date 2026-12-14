@@ -57,6 +57,10 @@ export interface PaymentPlan {
   items: PlanItem[];
   source?: 'venda' | 'financeiro' | 'importacao';
   note?: string;
+  /** Divergencia entre o contrato/aditivo e o total, que precisa de conferencia humana. */
+  review?: string;
+  /** Quanto as parcelas escritas no contrato passam do total; libera a aprovacao exatamente com essa diferenca. */
+  accepted_excess?: number;
 }
 
 export const EMPTY_PLAN: PaymentPlan = { version: 1, items: [] };
@@ -151,7 +155,11 @@ export function validatePlan(plan: PaymentPlan | null, totalAmount: number, opts
   // Com saldo automatico, ele cobre o que falta: so bloqueia quando os demais itens passam do total.
   const sumCents = planTotalCents(plan) + (saldoItem ? saldoCents(plan, totalAmount) : 0);
   const diffCents = sumCents - totalCents;
-  if (saldoItem) {
+  // Excesso que ja esta no contrato assinado: vira aviso em vez de bloqueio (qualquer outro valor continua bloqueando)
+  const accepted = toCents(plan.accepted_excess);
+  if (accepted > 0 && Math.abs((saldoItem ? planTotalCents(plan) - totalCents : diffCents) - accepted) <= 1) {
+    warnings.push(`As parcelas do contrato passam do total em R$ ${fromCents(accepted).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}. Verificar o valor extra.`);
+  } else if (saldoItem) {
     if (planTotalCents(plan) > totalCents + 1) {
       errors.push(`A soma das formas de pagamento passa do total em R$ ${fromCents(planTotalCents(plan) - totalCents).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}.`);
     }

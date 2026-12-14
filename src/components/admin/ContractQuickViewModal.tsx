@@ -12,6 +12,7 @@ import { DateField } from '../ui';
 import { eventTimeService } from '../../services/eventTimeService';
 import { canAdjustEventTime } from '../../utils/accessPermissions';
 import { ContractHistory } from './contracts/ContractHistory';
+import { PlanReviewNote } from './finance/PlanReviewNote';
 
 interface Props {
   contract: Contract | null;
@@ -136,6 +137,7 @@ export const ContractQuickViewModal: React.FC<Props> = ({ contract, onClose, eve
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.72rem', fontWeight: 800, color: 'var(--adm-text-title)', marginBottom: 4 }}><ShieldCheck size={13} color="#10B981" /> Valores e responsáveis</div>
           <Row label="Valor total" value={<span style={{ fontSize: '0.95rem' }}>{money(contract.totalAmount)}</span>} />
+          <PlanReviewNote terms={contract.paymentTerms} />
           <button type="button" onClick={() => setShowPayment(v => !v)}
             style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', padding: '8px 0', background: 'none', border: 'none', cursor: 'pointer', fontSize: '0.76rem', fontWeight: 800, color: '#0284C7', textAlign: 'left' }}>
             {showPayment ? <ChevronDown size={14} /> : <ChevronRight size={14} />} {showPayment ? 'Ocultar plano de pagamento' : 'Ver plano de pagamento'}

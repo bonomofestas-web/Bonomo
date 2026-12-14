@@ -84,6 +84,15 @@ export interface CashCalendarData {
   outflows: Array<{ id: string; date: string; amount: number; description: string; venueId: string | null }>;
 }
 
+export interface CalendarMovements {
+  /** Parcelas de contratos aprovados que ainda faltam receber (previsto). */
+  receivables: Array<{ id: string; date: string; amount: number; contractId: string; title: string; kind: string; seq: number; totalSeq: number; venueId: string | null }>;
+  /** Contas a pagar ainda em aberto (previsto). */
+  payables: Array<{ id: string; date: string; amount: number; description: string; supplier: string | null; paid: number; venueId: string | null }>;
+  /** Dinheiro que de fato entrou ou saiu (realizado). */
+  transactions: Array<{ id: string; date: string; direction: 'in' | 'out'; amount: number; description: string; contractId: string | null; venueId: string | null; kind: string | null }>;
+}
+
 export const isImportedContract = (snapshot: any): boolean => Boolean(snapshot?.importKey);
 
 /**
@@ -118,6 +127,121 @@ export const financeService = {
         id: p.id, date: String(p.due_date).slice(0, 10), amount: Number(p.amount || 0), description: p.description, venueId: p.venue_id,
       })),
     };
+  },
+
+  /** Calendario financeiro de um periodo: o que esta previsto (aprovado e contas a pagar) e o que ja foi realizado. */
+  async getCalendarMovements(masterId: string, from: string, to: string, venueIds: string[], includeGeneral: boolean): Promise<CalendarMovements> {
+    const empty: CalendarMovements = { receivables: [], payables: [], transactions: [] };
+    if (!isSupabaseConfigured || !masterId || venueIds.length === 0) return empty;
+    const inVenue = (v: string | null) => (v ? venueIds.includes(v) : includeGeneral);
+    const [recs, pays, txs] = await Promise.all([
+      supabase.from('fin_receivables').select('id, due_date, amount, paid_amount, kind, seq, total_seq, contract_id, venue_id')
+        .eq('master_id', masterId).in('venue_id', venueIds).in('status', ['pendente', 'parcial']).gte('due_date', from).lte('due_date', to).limit(5000),
+      supabase.from('fin_payables').select('id, due_date, amount, paid_amount, description, supplier_name, venue_id')
+        .eq('master_id', masterId).in('status', ['pendente', 'parcial']).gte('due_date', from).lte('due_date', to).limit(5000),
+      supabase.from('fin_transactions').select('id, tx_date, direction, gross_amount, description, contract_id, venue_id, receivable_id')
+        .eq('master_id', masterId).gte('tx_date', from).lte('tx_date', to).limit(5000),
+    ]);
+    const failed = recs.error || pays.error || txs.error;
+    if (failed) throw new Error(failed.message);
+    const ids = Array.from(new Set([...(recs.data || []), ...(txs.data || [])].map((r: any) => r.contract_id as string).filter(Boolean)));
+    const titles = new Map<string, string>();
+    for (let i = 0; i < ids.length; i += 100) {
+      const { data } = await supabase.from('contracts').select('id, contract_title, contract_code').eq('master_id', masterId).in('id', ids.slice(i, i + 100));
+      (data || []).forEach((c: any) => titles.set(c.id, c.contract_title || c.contract_code));
+    }
+    // tipo (sinal, entrada, parcela...) da parcela que cada baixa quitou
+    const paidIds = Array.from(new Set((txs.data || []).map((t: any) => t.receivable_id as string).filter(Boolean)));
+    const kinds = new Map<string, string>();
+    for (let i = 0; i < paidIds.length; i += 100) {
+      const { data } = await supabase.from('fin_receivables').select('id, kind').eq('master_id', masterId).in('id', paidIds.slice(i, i + 100));
+      (data || []).forEach((r: any) => kinds.set(r.id, r.kind));
+    }
+    return {
+      receivables: (recs.data || []).map((r: any) => ({
+        id: r.id, date: String(r.due_date).slice(0, 10), amount: num(r.amount) - Math.min(num(r.paid_amount), num(r.amount)),
+        contractId: r.contract_id, title: titles.get(r.contract_id) || 'Contrato', kind: r.kind, seq: r.seq, totalSeq: r.total_seq, venueId: r.venue_id,
+      })),
+      payables: (pays.data || []).filter((p: any) => inVenue(p.venue_id)).map((p: any) => ({
+        id: p.id, date: String(p.due_date).slice(0, 10), amount: num(p.amount) - num(p.paid_amount), paid: num(p.paid_amount),
+        description: p.description, supplier: p.supplier_name, venueId: p.venue_id,
+      })),
+      transactions: (txs.data || []).filter((t: any) => inVenue(t.venue_id)).map((t: any) => ({
+        id: t.id, date: String(t.tx_date).slice(0, 10), direction: t.direction, amount: num(t.gross_amount),
+        description: (t.contract_id && titles.get(t.contract_id)) || t.description || (t.direction === 'in' ? 'Recebimento' : 'Pagamento'),
+        contractId: t.contract_id, venueId: t.venue_id, kind: kinds.get(t.receivable_id) || null,
+      })),
+    };
+  },
+
+  /** Parcelas de contratos aprovados vencidas antes de uma data e ainda em aberto, de todos os meses. */
+  async getOverdueReceivables(masterId: string, before: string, venueIds: string[]): Promise<CalendarMovements['receivables']> {
+    if (!isSupabaseConfigured || !masterId || venueIds.length === 0) return [];
+    const rows: any[] = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await supabase.from('fin_receivables').select('id, due_date, amount, paid_amount, kind, seq, total_seq, contract_id, venue_id')
+        .eq('master_id', masterId).in('venue_id', venueIds).in('status', ['pendente', 'parcial']).lt('due_date', before)
+        .order('due_date').order('id').range(from, from + 999);
+      if (error) throw new Error(error.message);
+      rows.push(...(data || []));
+      if ((data || []).length < 1000) break;
+    }
+    const ids = Array.from(new Set(rows.map(r => r.contract_id as string).filter(Boolean)));
+    const titles = new Map<string, string>();
+    for (let i = 0; i < ids.length; i += 100) {
+      const { data } = await supabase.from('contracts').select('id, contract_title, contract_code').eq('master_id', masterId).in('id', ids.slice(i, i + 100));
+      (data || []).forEach((c: any) => titles.set(c.id, c.contract_title || c.contract_code));
+    }
+    return rows.map(r => ({
+      id: r.id, date: String(r.due_date).slice(0, 10), amount: num(r.amount) - Math.min(num(r.paid_amount), num(r.amount)),
+      contractId: r.contract_id, title: titles.get(r.contract_id) || 'Contrato', kind: r.kind, seq: r.seq, totalSeq: r.total_seq, venueId: r.venue_id,
+    }));
+  },
+
+  /** Lanca uma saida (conta a pagar). Com paidOn, ja registra o pagamento. */
+  async createPayable(params: { masterId: string; venueId: string | null; description: string; supplier?: string; amount: number; dueDate: string; paidOn?: string | null; by?: { id?: string; name?: string } }): Promise<{ success: boolean; message?: string }> {
+    if (!isSupabaseConfigured || !params.masterId) return { success: false, message: 'Sem conexão com o banco.' };
+    const cents = toCents(params.amount);
+    if (params.description.trim().length < 3) return { success: false, message: 'Descreva a saída.' };
+    if (cents <= 0) return { success: false, message: 'Informe o valor.' };
+    if (!params.dueDate) return { success: false, message: 'Informe o vencimento.' };
+    const id = generateUuid();
+    const row = {
+      id, master_id: params.masterId, venue_id: params.venueId, description: params.description.trim(), supplier_name: params.supplier?.trim() || null,
+      amount: fromCents(cents), due_date: params.dueDate, competence_date: params.dueDate,
+      created_by: params.by?.id && /^[0-9a-f-]{36}$/i.test(params.by.id) ? params.by.id : null,
+    };
+    const { error } = await supabase.from('fin_payables').insert(row);
+    if (error) return { success: false, message: error.message };
+    await audit(params.masterId, 'fin_payable', id, 'criada', null, row, params.by);
+    return params.paidOn ? this.payPayable({ masterId: params.masterId, payableId: id, date: params.paidOn, by: params.by }) : { success: true };
+  },
+
+  /** Registra o pagamento do saldo em aberto de uma conta: passa de prevista para realizada. */
+  async payPayable(params: { masterId: string; payableId: string; date: string; by?: { id?: string; name?: string } }): Promise<{ success: boolean; message?: string }> {
+    if (!isSupabaseConfigured) return { success: false, message: 'Sem conexão com o banco.' };
+    const { data: p } = await supabase.from('fin_payables').select('*').eq('id', params.payableId).eq('master_id', params.masterId).maybeSingle();
+    if (!p || p.status === 'pago' || p.status === 'cancelado') return { success: false, message: 'Esta conta não está em aberto.' };
+    const open = toCents(p.amount) - toCents(p.paid_amount);
+    const { error } = await supabase.from('fin_transactions').insert({
+      id: generateUuid(), master_id: params.masterId, venue_id: p.venue_id, direction: 'out', tx_date: params.date, kind: 'pagamento',
+      gross_amount: fromCents(open), payable_id: p.id, category_id: p.category_id, description: p.description,
+      created_by: params.by?.id && /^[0-9a-f-]{36}$/i.test(params.by.id) ? params.by.id : null,
+    });
+    if (error) return { success: false, message: error.message };
+    const { error: upErr } = await supabase.from('fin_payables').update({ paid_amount: num(p.amount), status: 'pago' }).eq('id', p.id).eq('master_id', params.masterId);
+    if (upErr) return { success: false, message: upErr.message };
+    await audit(params.masterId, 'fin_payable', p.id, 'paga', { status: p.status }, { status: 'pago', date: params.date }, params.by);
+    return { success: true };
+  },
+
+  /** Cancela uma saida lancada por engano (so sem pagamento). */
+  async cancelPayable(params: { masterId: string; payableId: string; by?: { id?: string; name?: string } }): Promise<{ success: boolean; message?: string }> {
+    if (!isSupabaseConfigured) return { success: false, message: 'Sem conexão com o banco.' };
+    const { error } = await supabase.from('fin_payables').update({ status: 'cancelado' }).eq('id', params.payableId).eq('master_id', params.masterId).eq('status', 'pendente');
+    if (error) return { success: false, message: error.message };
+    await audit(params.masterId, 'fin_payable', params.payableId, 'cancelada', null, null, params.by);
+    return { success: true };
   },
 
   /** Maquininhas cadastradas (a taxa por parcelas vem da tabela fee_table). */
