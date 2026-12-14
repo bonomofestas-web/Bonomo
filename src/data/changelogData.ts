@@ -29,6 +29,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-14-v3-56-0',
+    version: 'v3.56.0',
+    date: '14 de Dezembro de 2026',
+    title: 'Calendário financeiro por unidade',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'É possível ver várias unidades ao mesmo tempo no calendário financeiro, com os valores separados pela cor de cada uma, e o dia de hoje ficou destacado.',
+    features: [
+      { name: 'Várias unidades de uma vez', description: 'O filtro permite marcar mais de uma unidade. Cada dia mostra o valor de cada uma na sua cor, e o resumo à direita é dividido por unidade.', status: 'new', kind: 'new', area: 'Financeiro' },
+      { name: 'Hoje em destaque', description: 'O dia atual tem moldura própria e a marcação "Hoje".', status: 'improved', kind: 'improved', area: 'Financeiro' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-14-v3-55-0',
     version: 'v3.55.0',
     date: '14 de Dezembro de 2026',

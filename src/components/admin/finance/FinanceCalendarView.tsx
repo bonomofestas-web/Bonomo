@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarDays, ChevronLeft, ChevronRight, ArrowDownCircle, ArrowUpCircle, FileClock, FileText, Plus, Scale, TriangleAlert, X, AlertCircle, Handshake, LogIn, Repeat, Flag, CreditCard, CalendarClock } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, ArrowDownCircle, ArrowUpCircle, FileClock, FileText, Plus, Scale, TriangleAlert, X, AlertCircle, CheckCircle2, Handshake, LogIn, Repeat, Flag, CreditCard, CalendarClock } from 'lucide-react';
 import { toast } from 'sonner';
-import { Select, DateField, Checkbox, MonthYearSwitcher } from '../../ui';
+import { Select, DateField, Checkbox, MonthYearSwitcher, MultiSelect } from '../../ui';
+import { buildVenueAccentMap } from '../../../utils/venueColors';
 import { useAdminState } from '../../../context/AdminStateContext';
 import { financeService, type CalendarMovements } from '../../../services/financeService';
 import { expandPlan, toCents, fromCents } from '../../../utils/paymentPlan';
@@ -42,6 +43,11 @@ const GREEN = '#059669';
 const RED = '#DC2626';
 const AMBER = '#B45309';
 const BLUE = '#0284C7';
+/** Lancamentos sem unidade (saidas gerais). */
+const GENERAL = 'geral';
+const GENERAL_COLOR = '#64748B';
+/** Linhas de unidade que cabem em um dia; o resto vira "+N unidades". */
+const DAY_UNIT_LINES = 3;
 const LATE = '#EA580C';
 
 /** Um visual por camada, igual no calendario, na legenda e no painel: realizado e cheio; previsto e contornado. */
@@ -148,7 +154,12 @@ export const FinanceCalendarView: React.FC = () => {
   const today = iso(now.getFullYear(), now.getMonth(), now.getDate());
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth());
-  const [venueFilter, setVenueFilter] = useState('all');
+  // unidades marcadas no filtro; lista vazia = todas
+  const [venueFilter, setVenueFilter] = useState<string[]>([]);
+  const accents = useMemo(() => buildVenueAccentMap(venues), [venues]);
+  const shownVenues = venueFilter.length ? venues.filter(v => venueFilter.includes(v.id)) : venues;
+  // com mais de uma unidade na tela, os valores sao separados e coloridos por unidade
+  const split = shownVenues.length > 1;
   const [scope, setScope] = useState<Scope>('all');
   const [reviews, setReviews] = useState<PendingReview[]>([]);
   const [moves, setMoves] = useState<CalendarMovements>({ receivables: [], payables: [], transactions: [] });
@@ -169,11 +180,11 @@ export const FinanceCalendarView: React.FC = () => {
   const load = useCallback(async () => {
     const ticket = ++request.current;
     setLoading(true);
-    const venueIds = venueFilter === 'all' ? venues.map(v => v.id) : [venueFilter];
+    const venueIds = venueFilter.length ? venueFilter : venues.map(v => v.id);
     try {
       const [pending, movements, late] = await Promise.all([
         venueIds.length ? financeService.getPendingReviews(masterId, venueIds) : Promise.resolve([]),
-        financeService.getCalendarMovements(masterId, iso(year, month, 1), iso(year, month, daysInMonth), venueIds, venueFilter === 'all'),
+        financeService.getCalendarMovements(masterId, iso(year, month, 1), iso(year, month, daysInMonth), venueIds, venueFilter.length === 0),
         financeService.getOverdueReceivables(masterId, today, venueIds),
       ]);
       if (ticket !== request.current) return;
@@ -258,14 +269,19 @@ export const FinanceCalendarView: React.FC = () => {
     : detail === 'all' ? visible.filter(e => e.layer === 'pending')
     : pick(detail.startsWith('in') ? 'in' : 'out', detail.endsWith('real'));
   // dentro de cada camada, um bloco por contrato (ou por conta), com a soma e o que a forma
-  const sections = SECTIONS.map(s => {
-    const items = listed.filter(e => inSection(e, s));
+  const sectionsOf = (list: Entry[]) => SECTIONS.map(s => {
+    const items = list.filter(e => inSection(e, s));
     const map = new Map<string, Entry[]>();
     items.forEach(e => { const k = e.contractId || e.id; map.set(k, [...(map.get(k) || []), e]); });
     return { ...s, total: sum(items), groups: [...map.values()].sort((a, b) => sum(b) - sum(a)) };
   }).filter(s => s.groups.length > 0);
 
-  const venueName = (id?: string | null) => (id ? venues.find(v => v.id === id)?.name || '' : 'Geral');
+  const venueName = (id?: string | null) => (id && id !== GENERAL ? venues.find(v => v.id === id)?.name || '' : 'Geral');
+  const venueColor = (id?: string | null) => (id && accents.get(id)?.color) || GENERAL_COLOR;
+  /** Separa lancamentos por unidade, na ordem do filtro, com "Geral" por ultimo. */
+  const byVenue = (items: Entry[]) => [...shownVenues.map(v => v.id), GENERAL]
+    .map(id => ({ id, items: items.filter(e => (e.venueId || GENERAL) === id) }))
+    .filter(g => g.items.length > 0);
   const monthLabel = new Date(year, month, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
   const heading = detail === 'month' ? `Mês de ${monthLabel}`
     : detail === 'all' ? 'Todos os contratos em aprovação'
@@ -298,6 +314,54 @@ export const FinanceCalendarView: React.FC = () => {
 
   const cells: Array<number | null> = [...Array(firstWeekday).fill(null), ...Array.from({ length: daysInMonth }, (_, i) => i + 1)];
   while (cells.length < 42) cells.push(null); // sempre 6 semanas
+
+  const renderSection = (s: ReturnType<typeof sectionsOf>[number]) => (
+              <div key={s.label} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <div style={{ ...chip(s.flow, s.layer, s.late), display: 'flex', justifyContent: 'space-between', gap: 8, borderRadius: 8, padding: '5px 10px', fontSize: '0.66rem', fontWeight: 800, textTransform: 'uppercase' }}>
+                  <span>{s.label}</span><span>{money2(s.total)}</span>
+                </div>
+                {s.groups.map(g => {
+                  const first = g[0];
+                  const c = first.review?.contract;
+                  const clickable = Boolean(first.review || first.contractId);
+                  const info = c
+                    ? [c.contract_code, venueName(c.venue_id), c.event_date ? `festa ${shortDate(c.event_date.slice(0, 10))}` : '', `contrato ${money2(Number(c.total_amount || 0))}`]
+                    : [venueName(first.venueId)];
+                  return (
+                    <div key={first.id} onClick={clickable ? () => void openEntry(first) : undefined} title={clickable ? 'Abrir contrato' : undefined}
+                      style={{ border: '1px solid var(--adm-border)', borderRadius: 8, padding: '7px 10px', cursor: clickable ? 'pointer' : 'default', display: 'flex', flexDirection: 'column', gap: 3 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: '0.76rem' }}>
+                        <span style={{ fontWeight: 700, color: clickable ? BLUE : 'var(--adm-text-title)', minWidth: 0 }}>{first.title}</span>
+                        <strong style={{ whiteSpace: 'nowrap', color: 'var(--adm-text-title)' }}>{money2(sum(g))}</strong>
+                      </div>
+                      <div style={{ fontSize: '0.64rem', color: 'var(--adm-text-muted)' }}>{info.filter(Boolean).join(' · ')}</div>
+                      {first.review?.plan?.review && (
+                        <div style={{ display: 'flex', gap: 6, fontSize: '0.66rem', color: AMBER, background: `${AMBER}14`, borderRadius: 6, padding: '4px 7px' }}>
+                          <TriangleAlert size={12} style={{ flexShrink: 0, marginTop: 1 }} /><span>{first.review.plan.review}</span>
+                        </div>
+                      )}
+                      {detail !== 'all' && detail !== 'flag' && g.map(i => (
+                        <div key={i.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: '0.66rem', color: 'var(--adm-text-muted)' }}>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><KindIcon kind={i.kind} />{i.detail} · {shortDate(i.date)}{i.layer === 'pending' && isLate(i) && ' · em aprovação'}{i.flow === 'out' && i.layer !== 'real' && i.date && i.date < today && <strong style={{ color: RED }}> · vencida</strong>}</span>
+                          <span>{money2(i.amount)}</span>
+                        </div>
+                      ))}
+                      {first.review && (
+                        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                          <button type="button" style={{ ...smallBtn, display: 'inline-flex', alignItems: 'center', gap: 5 }} onClick={ev => { ev.stopPropagation(); setPreview(first.review!); }}><FileText size={11} /> Ver contrato</button>
+                        </div>
+                      )}
+                      {first.payableId && (
+                        <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                          <button type="button" style={smallBtn} onClick={() => void cancel(first.payableId!)}>Cancelar</button>
+                          <button type="button" style={{ ...smallBtn, color: GREEN }} onClick={() => void payNow(first.payableId!)}>Marcar como paga</button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+  );
 
   const kpi = (key: Detail, label: string, value: number, color: string, Icon: React.ElementType, note: string, solid: boolean) => (
     <button key={key} type="button" onClick={() => setDetail(key)} title="Ver o que forma este número"
@@ -335,10 +399,10 @@ export const FinanceCalendarView: React.FC = () => {
           ))}
         </div>
         {venues.length > 1 && (
-          <Select className="adm-input" value={venueFilter} onChange={e => setVenueFilter(e.target.value)} style={{ width: 210 }}>
-            <option value="all">Todas as unidades</option>
-            {venues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
-          </Select>
+          <div style={{ width: 250 }}>
+            <MultiSelect label="Unidades" value={venueFilter} onChange={v => { setVenueFilter(v); clearSelection(); }}
+              options={venues.map(v => ({ id: v.id, label: v.name, color: venueColor(v.id) }))} />
+          </div>
         )}
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
           <button type="button" onClick={() => goMonth(-1)} aria-label="Mês anterior" style={navBtn}><ChevronLeft size={16} /></button>
@@ -365,6 +429,12 @@ export const FinanceCalendarView: React.FC = () => {
           </span>
         ))}
         <span style={{ width: 1, height: 14, background: 'var(--adm-border)' }} />
+        {split && shownVenues.map(v => (
+          <span key={v.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: '0.68rem', fontWeight: 800, color: venueColor(v.id) }}>
+            <span style={{ width: 9, height: 9, borderRadius: 5, background: venueColor(v.id) }} />{v.name}
+          </span>
+        ))}
+        {split && <span style={{ width: 1, height: 14, background: 'var(--adm-border)' }} />}
         {Object.keys(KIND_ICON).map(k => (
           <span key={k} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.68rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>
             <KindIcon kind={k} size={12} />{KIND[k]}
@@ -389,9 +459,37 @@ export const FinanceCalendarView: React.FC = () => {
               const isSel = selected === k;
               return (
                 <div key={idx} onClick={() => openDay(k)}
-                  style={{ ...edge, padding: '4px 6px', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 2, background: isSel ? 'rgba(2,132,199,0.10)' : 'transparent', outline: isSel ? `2px solid ${BLUE}` : 'none', outlineOffset: -2 }}>
-                  <span style={{ fontSize: '0.72rem', fontWeight: 800, color: k === today ? '#fff' : 'var(--adm-text-title)', background: k === today ? BLUE : 'transparent', borderRadius: 999, width: 20, height: 20, flexShrink: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>{d}</span>
-                  {SECTIONS.map(s => {
+                  style={{ ...edge, padding: '4px 6px', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 2, background: k === today ? `${BLUE}26` : isSel ? 'rgba(2,132,199,0.10)' : 'transparent', outline: isSel ? `2px solid ${BLUE}` : 'none', outlineOffset: -2, ...(k === today ? { boxShadow: `inset 0 0 0 3px ${BLUE}` } : {}) }}>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
+                    <span style={{ fontSize: '0.72rem', fontWeight: 900, color: k === today ? '#fff' : 'var(--adm-text-title)', background: k === today ? BLUE : 'transparent', borderRadius: 999, width: 20, height: 20, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>{d}</span>
+                    {k === today && <span style={{ fontSize: '0.6rem', fontWeight: 900, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#fff', background: BLUE, borderRadius: 4, padding: '1px 6px' }}>Hoje</span>}
+                  </span>
+                  {split ? (() => {
+                    const units = byVenue(list);
+                    return (
+                      <>
+                        {units.slice(0, DAY_UNIT_LINES).map(u => {
+                          const color = venueColor(u.id);
+                          const ins = u.items.filter(e => e.flow === 'in');
+                          const outs = u.items.filter(e => e.flow === 'out');
+                          const onlyPending = u.items.every(e => e.layer === 'pending');
+                          const tip = sectionsOf(u.items).map(x => `${x.label}: ${money2(x.total)}`).join(' | ');
+                          return (
+                            <span key={u.id} title={`${venueName(u.id)} | ${tip}`} style={{ display: 'flex', alignItems: 'center', gap: 3, flexShrink: 0, fontSize: '0.64rem', fontWeight: 800, color, background: `${color}14`, borderLeft: `3px ${onlyPending ? 'dashed' : 'solid'} ${color}`, borderRadius: 4, padding: '0 4px', whiteSpace: 'nowrap', overflow: 'hidden' }}>
+                              {ins.length > 0 && <span>+ {money(sum(ins))}</span>}
+                              {outs.length > 0 && <span style={{ color: RED }}>− {money(sum(outs))}</span>}
+                              <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: 2 }}>
+                                {ins.some(isLate) && <AlertCircle size={10} color={LATE} />}
+                                {ins.length > 0 && ins.every(e => e.layer === 'real') && <CheckCircle2 size={10} color={GREEN} />}
+                                {Object.keys(KIND_ICON).filter(x => ins.some(e => e.kind === x)).map(x => <KindIcon key={x} kind={x} size={10} />)}
+                              </span>
+                            </span>
+                          );
+                        })}
+                        {units.length > DAY_UNIT_LINES && <span style={{ fontSize: '0.62rem', fontWeight: 800, flexShrink: 0, color: 'var(--adm-text-muted)' }}>+{units.length - DAY_UNIT_LINES} {units.length - DAY_UNIT_LINES === 1 ? 'unidade' : 'unidades'}</span>}
+                      </>
+                    );
+                  })() : SECTIONS.map(s => {
                     const l = list.filter(e => inSection(e, s));
                     return l.length === 0 ? null : (
                       <span key={s.label} title={`${s.label}: ${money2(sum(l))}`} style={{ ...chip(s.flow, s.layer, s.late), display: 'flex', alignItems: 'center', gap: 3, flexShrink: 0, fontSize: '0.64rem', fontWeight: 800, borderRadius: 5, padding: '0 5px', whiteSpace: 'nowrap', overflow: 'hidden' }}>
@@ -415,54 +513,23 @@ export const FinanceCalendarView: React.FC = () => {
                 <div style={{ fontSize: '1.02rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{heading}</div>
                 <div style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)' }}>{listed.length} lançamento(s)</div>
               </div>
-              {sections.map(s => (
-                <div key={s.label} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <div style={{ ...chip(s.flow, s.layer, s.late), display: 'flex', justifyContent: 'space-between', gap: 8, borderRadius: 8, padding: '5px 10px', fontSize: '0.66rem', fontWeight: 800, textTransform: 'uppercase' }}>
-                    <span>{s.label}</span><span>{money2(s.total)}</span>
+              {split
+                ? byVenue(listed).map(u => (
+                  <div key={u.id} style={{ display: 'flex', flexDirection: 'column', gap: 8, borderLeft: `3px solid ${venueColor(u.id)}`, paddingLeft: 8 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'baseline' }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.86rem', fontWeight: 900, color: venueColor(u.id) }}>
+                        <span style={{ width: 9, height: 9, borderRadius: 5, background: venueColor(u.id) }} />{venueName(u.id)}
+                      </span>
+                      <strong style={{ fontSize: '0.78rem', whiteSpace: 'nowrap', color: venueColor(u.id) }}>
+                        {u.items.some(e => e.flow === 'in') && `+ ${money2(sum(u.items.filter(e => e.flow === 'in')))}`}
+                        {u.items.some(e => e.flow === 'out') && <span style={{ color: RED }}> − {money2(sum(u.items.filter(e => e.flow === 'out')))}</span>}
+                      </strong>
+                    </div>
+                    {sectionsOf(u.items).map(renderSection)}
                   </div>
-                  {s.groups.map(g => {
-                    const first = g[0];
-                    const c = first.review?.contract;
-                    const clickable = Boolean(first.review || first.contractId);
-                    const info = c
-                      ? [c.contract_code, venueName(c.venue_id), c.event_date ? `festa ${shortDate(c.event_date.slice(0, 10))}` : '', `contrato ${money2(Number(c.total_amount || 0))}`]
-                      : [venueName(first.venueId)];
-                    return (
-                      <div key={first.id} onClick={clickable ? () => void openEntry(first) : undefined} title={clickable ? 'Abrir contrato' : undefined}
-                        style={{ border: '1px solid var(--adm-border)', borderRadius: 8, padding: '7px 10px', cursor: clickable ? 'pointer' : 'default', display: 'flex', flexDirection: 'column', gap: 3 }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: '0.76rem' }}>
-                          <span style={{ fontWeight: 700, color: clickable ? BLUE : 'var(--adm-text-title)', minWidth: 0 }}>{first.title}</span>
-                          <strong style={{ whiteSpace: 'nowrap', color: 'var(--adm-text-title)' }}>{money2(sum(g))}</strong>
-                        </div>
-                        <div style={{ fontSize: '0.64rem', color: 'var(--adm-text-muted)' }}>{info.filter(Boolean).join(' · ')}</div>
-                        {first.review?.plan?.review && (
-                          <div style={{ display: 'flex', gap: 6, fontSize: '0.66rem', color: AMBER, background: `${AMBER}14`, borderRadius: 6, padding: '4px 7px' }}>
-                            <TriangleAlert size={12} style={{ flexShrink: 0, marginTop: 1 }} /><span>{first.review.plan.review}</span>
-                          </div>
-                        )}
-                        {detail !== 'all' && detail !== 'flag' && g.map(i => (
-                          <div key={i.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: '0.66rem', color: 'var(--adm-text-muted)' }}>
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><KindIcon kind={i.kind} />{i.detail} · {shortDate(i.date)}{i.layer === 'pending' && isLate(i) && ' · em aprovação'}{i.flow === 'out' && i.layer !== 'real' && i.date && i.date < today && <strong style={{ color: RED }}> · vencida</strong>}</span>
-                            <span>{money2(i.amount)}</span>
-                          </div>
-                        ))}
-                        {first.review && (
-                          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                            <button type="button" style={{ ...smallBtn, display: 'inline-flex', alignItems: 'center', gap: 5 }} onClick={ev => { ev.stopPropagation(); setPreview(first.review!); }}><FileText size={11} /> Ver contrato</button>
-                          </div>
-                        )}
-                        {first.payableId && (
-                          <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
-                            <button type="button" style={smallBtn} onClick={() => void cancel(first.payableId!)}>Cancelar</button>
-                            <button type="button" style={{ ...smallBtn, color: GREEN }} onClick={() => void payNow(first.payableId!)}>Marcar como paga</button>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              ))}
-              {sections.length === 0 && <span style={{ fontSize: '0.76rem', color: 'var(--adm-text-muted)' }}>Nenhum lançamento neste período.</span>}
+                ))
+                : sectionsOf(listed).map(renderSection)}
+              {listed.length === 0 && <span style={{ fontSize: '0.76rem', color: 'var(--adm-text-muted)' }}>Nenhum lançamento neste período.</span>}
               {undated > 0 && <div style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)' }}>{undated} parcela(s) sem data no plano não entram no calendário.</div>}
             </>
           )}
@@ -470,7 +537,7 @@ export const FinanceCalendarView: React.FC = () => {
       </div>
 
       {preview && <ContractPreview review={preview} onClose={() => setPreview(null)} onAdjust={() => { setOpenReview(preview); setPreview(null); }} />}
-      {creating && <PayableForm defaultDate={selected || today} defaultVenue={venueFilter} onClose={() => setCreating(false)} onSaved={() => { setCreating(false); void load(); }} />}
+      {creating && <PayableForm defaultDate={selected || today} defaultVenue={venueFilter.length === 1 ? venueFilter[0] : 'all'} onClose={() => setCreating(false)} onSaved={() => { setCreating(false); void load(); }} />}
     </div>
   );
 };
