@@ -29,6 +29,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-13-v3-54-0',
+    version: 'v3.54.0',
+    date: '13 de Dezembro de 2026',
+    title: 'Calendário financeiro com as parcelas em aprovação',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'O calendário financeiro mostra as parcelas dos contratos que aguardam aprovação do financeiro, no dia de vencimento de cada uma.',
+    features: [
+      { name: 'Parcelas em aprovação', description: 'Sinal, entrada, parcelas e saldo aparecem no vencimento. Clicar em um número mostra os contratos que formam o valor, e de lá se abre o contrato.', status: 'new', kind: 'new', area: 'Financeiro' },
+      { name: 'Sem valores simulados', description: 'Os lançamentos de teste e os totais de saídas saíram do calendário.', status: 'improved', kind: 'improved', area: 'Financeiro' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-13-v3-53-0',
     version: 'v3.53.0',
     date: '13 de Dezembro de 2026',
