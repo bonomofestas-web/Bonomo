@@ -2063,6 +2063,107 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
 
             </div>
 
+            {/* ── CONTRATO: se não tem contrato vinculado, convite claro e rápido para vincular ── */}
+            {!linkedContract && !readOnly && (
+              <div style={{
+                padding: '12px 14px',
+                borderRadius: '10px',
+                background: 'rgba(2, 132, 199, 0.08)',
+                border: '1px dashed rgba(2, 132, 199, 0.45)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '8px',
+                marginTop: '10px',
+                marginBottom: '6px',
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', fontWeight: 800, color: '#0284C7' }}>
+                    <Link2 size={14} />
+                    <span>Vincular a um Contrato Existente</span>
+                  </div>
+                  <span style={{ fontSize: '0.62rem', fontWeight: 700, padding: '2px 6px', borderRadius: '4px', background: 'rgba(2, 132, 199, 0.18)', color: '#0369A1' }}>
+                    Sem Contrato
+                  </span>
+                </div>
+                <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)', lineHeight: 1.45 }}>
+                  Este cliente ainda não tem contrato vinculado. Vincule-o a um contrato do sistema para reuni-lo ao titular/responsável (mãe, pai, etc.) com histórico e mensagens unificadas.
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsLinkContractorOpen(true)}
+                  style={{
+                    alignSelf: 'flex-start',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    padding: '7px 14px',
+                    borderRadius: '8px',
+                    border: 'none',
+                    background: '#0284C7',
+                    color: '#FFFFFF',
+                    fontWeight: 800,
+                    fontSize: '0.74rem',
+                    cursor: 'pointer',
+                    boxShadow: '0 1px 3px rgba(2, 132, 199, 0.25)',
+                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
+                  }}
+                  onMouseEnter={(e) => { e.currentTarget.style.background = '#0369A1'; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.background = '#0284C7'; }}
+                >
+                  <Link2 size={13} />
+                  <span>Vincular a Contrato Existente</span>
+                </button>
+              </div>
+            )}
+
+            {/* ── CONTRATO: vincular / dados do evento / pessoas / valores (so com contrato) ── */}
+            {(client || effectiveClient) && (
+              <ClientContractSection
+                client={(client || effectiveClient)!}
+                contract={linkedContract}
+                loading={contractLoading}
+                masterId={fichaMasterId}
+                readOnly={readOnly}
+                onOpenLink={() => setIsLinkContractOpen(true)}
+              />
+            )}
+
+            {/* ── FUNIS RELACIONADOS (clicar abre o funil; master/gerente pode vincular outros funis de pós-venda) ── */}
+            <LinkedFunnelsProgress
+              clientId={(client || effectiveClient)?.id}
+              contractId={linkedContract?.id}
+              venueId={effectiveClient?.venueId || linkedContract?.venueId || lead.venueId}
+            />
+
+            {(client || effectiveClient) && (
+              <AdminLinkContractModal
+                isOpen={isLinkContractOpen}
+                clientId={(client || effectiveClient)!.id}
+                masterId={fichaMasterId}
+                venueId={funnels?.find((f: any) => f.id === (client || effectiveClient)?.funnelId)?.venueId || (client || effectiveClient)?.venueId || lead.venueId}
+                venueName={venues?.find((v: any) => v.id === (funnels?.find((f: any) => f.id === (client || effectiveClient)?.funnelId)?.venueId || (client || effectiveClient)?.venueId || lead.venueId))?.name}
+                phones={[(client || effectiveClient)?.payerPhone, (client as any)?.birthdayPersonPhone, lead.phone]}
+                cpf={(client as any)?.payerCpf || (lead as any)?.cpf}
+                onClose={() => setIsLinkContractOpen(false)}
+                onLinked={(patch) => { updateClient((client || effectiveClient)!.id, patch as any); void loadLinkedContract(); }}
+              />
+            )}
+
+            <AdminLinkContractorModal
+              leadId={isLinkContractorOpen ? lead.id : null}
+              venueId={lead.venueId || (lead as any).venue_id || client?.venueId}
+              onClose={() => {
+                setIsLinkContractorOpen(false);
+                void loadLinkedContract();
+              }}
+              onLinked={(_ct, conversationLeadId) => {
+                setIsLinkContractorOpen(false);
+                void loadLinkedContract();
+                if (conversationLeadId && onLeadMerged) {
+                  onLeadMerged(conversationLeadId);
+                }
+              }}
+            />
             {/* ── SEÇÃO: PARTES ENVOLVIDAS NO CONTRATO ── */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', position: 'relative' }}>
               <div style={sectionTitleStyle}>
@@ -2669,107 +2770,6 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
               </div>
             )}
 
-            {/* ── CONTRATO: se não tem contrato vinculado, convite claro e rápido para vincular ── */}
-            {!linkedContract && !readOnly && (
-              <div style={{
-                padding: '12px 14px',
-                borderRadius: '10px',
-                background: 'rgba(2, 132, 199, 0.08)',
-                border: '1px dashed rgba(2, 132, 199, 0.45)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '8px',
-                marginTop: '10px',
-                marginBottom: '6px',
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', fontWeight: 800, color: '#0284C7' }}>
-                    <Link2 size={14} />
-                    <span>Vincular a um Contrato Existente</span>
-                  </div>
-                  <span style={{ fontSize: '0.62rem', fontWeight: 700, padding: '2px 6px', borderRadius: '4px', background: 'rgba(2, 132, 199, 0.18)', color: '#0369A1' }}>
-                    Sem Contrato
-                  </span>
-                </div>
-                <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)', lineHeight: 1.45 }}>
-                  Este cliente ainda não tem contrato vinculado. Vincule-o a um contrato do sistema para reuni-lo ao titular/responsável (mãe, pai, etc.) com histórico e mensagens unificadas.
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsLinkContractorOpen(true)}
-                  style={{
-                    alignSelf: 'flex-start',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    padding: '7px 14px',
-                    borderRadius: '8px',
-                    border: 'none',
-                    background: '#0284C7',
-                    color: '#FFFFFF',
-                    fontWeight: 800,
-                    fontSize: '0.74rem',
-                    cursor: 'pointer',
-                    boxShadow: '0 1px 3px rgba(2, 132, 199, 0.25)',
-                    transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-                  }}
-                  onMouseEnter={(e) => { e.currentTarget.style.background = '#0369A1'; }}
-                  onMouseLeave={(e) => { e.currentTarget.style.background = '#0284C7'; }}
-                >
-                  <Link2 size={13} />
-                  <span>Vincular a Contrato Existente</span>
-                </button>
-              </div>
-            )}
-
-            {/* ── CONTRATO: vincular / dados do evento / pessoas / valores (so com contrato) ── */}
-            {(client || effectiveClient) && (
-              <ClientContractSection
-                client={(client || effectiveClient)!}
-                contract={linkedContract}
-                loading={contractLoading}
-                masterId={fichaMasterId}
-                readOnly={readOnly}
-                onOpenLink={() => setIsLinkContractOpen(true)}
-              />
-            )}
-
-            {/* ── FUNIS RELACIONADOS (clicar abre o funil; master/gerente pode vincular outros funis de pós-venda) ── */}
-            <LinkedFunnelsProgress
-              clientId={(client || effectiveClient)?.id}
-              contractId={linkedContract?.id}
-              venueId={effectiveClient?.venueId || linkedContract?.venueId || lead.venueId}
-            />
-
-            {(client || effectiveClient) && (
-              <AdminLinkContractModal
-                isOpen={isLinkContractOpen}
-                clientId={(client || effectiveClient)!.id}
-                masterId={fichaMasterId}
-                venueId={funnels?.find((f: any) => f.id === (client || effectiveClient)?.funnelId)?.venueId || (client || effectiveClient)?.venueId || lead.venueId}
-                venueName={venues?.find((v: any) => v.id === (funnels?.find((f: any) => f.id === (client || effectiveClient)?.funnelId)?.venueId || (client || effectiveClient)?.venueId || lead.venueId))?.name}
-                phones={[(client || effectiveClient)?.payerPhone, (client as any)?.birthdayPersonPhone, lead.phone]}
-                cpf={(client as any)?.payerCpf || (lead as any)?.cpf}
-                onClose={() => setIsLinkContractOpen(false)}
-                onLinked={(patch) => { updateClient((client || effectiveClient)!.id, patch as any); void loadLinkedContract(); }}
-              />
-            )}
-
-            <AdminLinkContractorModal
-              leadId={isLinkContractorOpen ? lead.id : null}
-              venueId={lead.venueId || (lead as any).venue_id || client?.venueId}
-              onClose={() => {
-                setIsLinkContractorOpen(false);
-                void loadLinkedContract();
-              }}
-              onLinked={(_ct, conversationLeadId) => {
-                setIsLinkContractorOpen(false);
-                void loadLinkedContract();
-                if (conversationLeadId && onLeadMerged) {
-                  onLeadMerged(conversationLeadId);
-                }
-              }}
-            />
           </>
         )}
 

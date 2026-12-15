@@ -37,6 +37,7 @@ interface CloseDealValueModalProps {
       eventYear?: number | string;
       updateExistingClient?: boolean;
       existingClientId?: string;
+      createNewClient?: boolean;
       targetStageId?: string;
       birthdayPersonName?: string;
       birthdayPersonPhone?: string;
@@ -132,12 +133,20 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
     return funnels.find(f => f.id === existingClient.funnelId) || null;
   }, [funnels, existingClient]);
 
+  // Cliente que já tem contrato aprovado de outra venda: o padrão é um NOVO contrato, nunca sobrescrever o existente
+  useEffect(() => {
+    if (!existingClient) return;
+    const hasOwnContract = Boolean((existingClient as any).contractId) && existingClient.commercialLeadId !== lead?.id;
+    setUpdateExistingMode(hasOwnContract ? 'new_contract' : 'update');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [existingClient?.id]);
+
   const existingClientStage = useMemo(() => {
     if (!existingClient || !existingClientFunnel) return null;
     return existingClientFunnel.stages?.find(s => s.id === existingClient.stage) || null;
   }, [existingClientFunnel, existingClient]);
 
-  const [updateExistingMode, setUpdateExistingMode] = useState<'update' | 'keep_as_is'>('update');
+  const [updateExistingMode, setUpdateExistingMode] = useState<'update' | 'keep_as_is' | 'new_contract'>('update');
 
   const [dealValueStr, setDealValueStr] = useState(() => {
     if (!lead) return '';
@@ -375,7 +384,8 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
       proposalId: proposalId || undefined,
       proposalCode: proposals.find(p => p.id === proposalId)?.proposalCode,
       updateExistingClient: Boolean(existingClient ? updateExistingMode === 'update' : true),
-      existingClientId: existingClient?.id,
+      existingClientId: updateExistingMode === 'new_contract' ? undefined : existingClient?.id,
+      createNewClient: Boolean(existingClient && updateExistingMode === 'new_contract'),
       targetStageId: targetStageId || undefined,
       birthdayPersonName: birthdayPersonName.trim() || undefined,
       birthdayPersonPhone: birthdayPersonPhone.trim() || undefined,
@@ -581,6 +591,30 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
                     style={{ accentColor: 'var(--adm-accent)' }}
                   />
                   <span>Não atualizar pós-venda (manter como está)</span>
+                </label>
+
+                <label style={{
+                  flex: 1,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '7px 10px',
+                  borderRadius: '8px',
+                  background: updateExistingMode === 'new_contract' ? 'var(--adm-accent-bg)' : 'var(--adm-bg-input)',
+                  border: updateExistingMode === 'new_contract' ? '1.5px solid var(--adm-accent)' : '1px solid var(--adm-border)',
+                  cursor: 'pointer',
+                  fontSize: '0.72rem',
+                  fontWeight: updateExistingMode === 'new_contract' ? 800 : 500,
+                  color: updateExistingMode === 'new_contract' ? 'var(--adm-accent)' : 'var(--adm-text-muted)',
+                }}>
+                  <input
+                    type="radio"
+                    name="updateExistingMode"
+                    checked={updateExistingMode === 'new_contract'}
+                    onChange={() => setUpdateExistingMode('new_contract')}
+                    style={{ accentColor: 'var(--adm-accent)' }}
+                  />
+                  <span>Novo contrato (não mexe no existente)</span>
                 </label>
               </div>
             </div>

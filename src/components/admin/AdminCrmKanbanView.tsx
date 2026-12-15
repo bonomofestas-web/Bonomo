@@ -6,7 +6,7 @@ import { useFunnelViews, applyFunnelView, viewForBoard } from './funnelViews/use
 import { isLinkedToParent } from '../../utils/funnelFamily';
 import { viewFiltersOf, periodMatches, commitmentMatches, COMMITMENT_FILTER_OPTIONS } from './funnelViews/viewFilters';
 import { DateRangeField, FunnelSummaryBar } from '../ui';
-import { AgentCardBanner, AgentBulkActions, AgentFunnelFilter, agentVisualOf, isAgentLead, BOT_COLOR, type AgentFilterValue } from './aiAgents/AgentStatus';
+import { AgentBulkActions, AgentFunnelFilter, agentVisualOf, isAgentLead, BOT_COLOR, type AgentFilterValue } from './aiAgents/AgentStatus';
 import { useAgentSnapshot } from './aiAgents/agentStore';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { KanbanColumnMore, KANBAN_COLUMN_INITIAL, KANBAN_COLUMN_STEP } from './KanbanColumnMore';
@@ -22,9 +22,13 @@ import { animateList } from '../../utils/animateList';
 import { canCollaboratorSeeStage, isCollaboratorAssignedToLead } from '../../utils/funnelResponsibility';
 import { headerPrimaryButtonStyle } from './HeaderActions';
 import { toast } from 'sonner';
+import { findCollaboratorMatch } from '../../utils/collaboratorAssets';
+import { pinnedLeadService } from '../../services/pinnedLeadService';
 import { useKeepCardAcrossFunnels } from '../../hooks/useKeepCardAcrossFunnels';
 import { findCardInFunnel } from '../../utils/cardInFunnel';
 import React, { useCallback, useState, useEffect, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import type { DropdownMenuItem } from '../ui/DropdownMenu';
 import { Upload,
   List, LayoutGrid, Search, Building2,
   Calendar, DollarSign,
@@ -34,10 +38,10 @@ import { Upload,
   Settings, Lock, Pin, Copy,
   Flame, PhoneCall, MessageSquare, Gift, FileText,
   Compass, ShieldCheck, Camera,
-  Eye, AlertTriangle,
-  User, SunMedium, Snowflake, Tag as TagIcon,
-  MoreVertical, CheckSquare, Trash2, GitBranch, Archive,
-  Store, Link2, Check, Flag, Utensils, Clock, UserX,
+  Eye, AlertTriangle, Bot,
+  SunMedium, Snowflake, Tag as TagIcon, MessageCircle,
+  CheckSquare, Trash2, GitBranch, Archive,
+  Store, Link2, Check, Clock, UserX,
   ArrowRightLeft, RefreshCw, CheckCircle2, Filter } from 'lucide-react';
 import { AdminNewLeadModal } from './AdminNewLeadModal';
 import { AdminFunnelSettingsView } from './AdminFunnelSettingsView';
@@ -51,7 +55,6 @@ import {
   AdminBulkAssignModal,
   AdminBulkMoveFunnelModal
 } from './AdminLeadActionModals';
-import { WhatsAppBrandIcon } from './WhatsAppBrandIcon';
 import { IcpTargetUserIcon } from './IcpTargetUserIcon';
 import { SafeAvatar } from './SafeAvatar';
 import { useAdminState } from '../../context/AdminStateContext';
@@ -68,7 +71,6 @@ import { renderFunnelOrStageIcon } from '../../utils/funnelIconLibrary';
 import { formatPhone } from '../../utils/phoneFormatter';
 import { MQL_BAND_STYLE, hasMqlAnswers, mqlBand } from '../../utils/mqlScore';
 import { sortLeadsByCriteria, getLeadPendingWaitingTime, getLeadWaitTimeSla } from '../../utils/leadSorting';
-import { findCollaboratorMatch } from '../../utils/collaboratorAssets';
 import { isPhoneMatch } from '../../services/leadService';
 import type { FunnelDuplicateRuleConfig, Lead, CrmStage, CommercialFunnel, FunnelStageConfig, CommercialCommitmentType } from '../../types/admin';
 import { formatEventType } from '../../utils/roleLabels';
@@ -320,6 +322,9 @@ const getLeadMatchedColumnId = (
 };
 
 /** Exibe no máximo as duas primeiras palavras do nome no card comercial para manter o visual limpo */
+/** Fundo sólido da etiqueta do card: usa a cor do texto original (hex); o resto cai no cinza-azulado. */
+const solidChipBg = (color: string): string => (/^#[0-9a-fA-F]{6}$/.test(color) ? color : '#64748B');
+
 const formatCardLeadName = (name: string): string => {
   if (!name) return '';
   const trimmed = name.trim();
@@ -358,7 +363,6 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     currentUser,
     activeVenueId,
     funnels,
-    tasks,
     venueAgendaConfigs,
     venueEvents,
     appointments,
@@ -994,6 +998,46 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
   // gerente comercial configura e enxerga tudo no funil comercial (não no pós-venda)
   const isCommercialLead = !isPostSaleView && canManageCommercial(effectiveUser as any);
   const canConfigureFunnels = isManagerOrMaster || isCommercialLead;
+  // Menu de ações do lead (abre com o botão direito no card)
+  const [leadCtxMenu, setLeadCtxMenu] = useState<{ leadId: string; x: number; y: number } | null>(null);
+  useEffect(() => {
+    if (!leadCtxMenu) return;
+    const close = () => setLeadCtxMenu(null);
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    window.addEventListener('click', close); window.addEventListener('scroll', close, true); window.addEventListener('resize', close); window.addEventListener('keydown', onKey);
+    return () => { window.removeEventListener('click', close); window.removeEventListener('scroll', close, true); window.removeEventListener('resize', close); window.removeEventListener('keydown', onKey); };
+  }, [leadCtxMenu]);
+  const leadMenuItems = (lead: any): DropdownMenuItem[] => [
+                                      { id: 'open', label: 'Abrir atendimento', icon: <MessageSquare size={14} />, iconColor: '#10B981', onSelect: () => handleOpenLeadWorkspace(lead, 'whatsapp') },
+                                      { id: 'select', label: 'Selecionar lead', icon: <CheckSquare size={14} />, iconColor: '#3B82F6', onSelect: () => { setIsMultiSelectMode(true); setSelectedLeadIds(prev => (prev.includes(lead.id) ? prev : [...prev, lead.id])); } },
+                                      { id: 'task', label: 'Criar tarefa', icon: <Clock size={14} />, iconColor: '#6366F1', onSelect: () => handleOpenLeadWorkspace(lead, 'tasks') },
+                                      { id: 'move', label: 'Mudar de funil', icon: <GitBranch size={14} />, iconColor: '#F59E0B', separatorBefore: true, onSelect: () => setMoveFunnelLead(lead) },
+                                      { id: 'archive', label: 'Arquivar lead', icon: <Archive size={14} />, iconColor: '#8B5CF6', onSelect: async () => { if (confirm(`Deseja arquivar o lead "${lead.name}"? Ele será desanexado dos funis ativos.`)) await archiveLead(lead.id); } },
+                                      {
+                                        id: 'delete', label: 'Excluir lead', icon: <Trash2 size={14} />, iconColor: '#EF4444', danger: true, separatorBefore: true,
+                                        hidden: !((currentUser?.role === 'master' || currentUser?.role === 'admin' || currentUser?.isDev) && lead.stage !== 'contract_signed' && (lead.stage as string) !== 'deal_closed' && lead.stage !== 'lost'),
+                                        onSelect: () => { if (confirm(`Deseja realmente excluir o lead "${lead.name}"?`)) deleteLead(lead.id); },
+                                      },
+                                    ];
+  // Ctrl/Cmd + clique no card: fixa o lead no Acesso Rápido (topo)
+  const pinLeadToQuickAccess = async (lead: any) => {
+    const mId = currentUser?.masterId || currentUser?.id || '';
+    const uId = currentUser?.id || '';
+    if (!mId || !uId) return;
+    if (!isManagerOrMaster && !isCollaboratorAssignedToLead(lead, effectiveUser as any)) {
+      toast.error('Você só pode adicionar ao Acesso Rápido conversas sob sua responsabilidade.');
+      return;
+    }
+    try {
+      const pins = await pinnedLeadService.listPinned(mId, uId);
+      if (pins.some(x => x.leadId === lead.id)) { toast.info('Este lead já está no Acesso Rápido.'); return; }
+      await pinnedLeadService.pinItem(mId, uId, lead.id, 'lead', pins.length);
+      window.dispatchEvent(new CustomEvent('f5:pinned-leads-changed'));
+      toast.success(`${lead.name || lead.code} adicionado ao Acesso Rápido.`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Não foi possível fixar o lead.');
+    }
+  };
   // a Diretoria não é barrada pelas restrições de acesso de funil e etapa (isso não libera configurar)
   const bypassesRestrictions = isManagerOrMaster || isCommercialLead || isUserDirector(effectiveUser);
   const [importFunnelId, setImportFunnelId] = useState<string | null>(null);
@@ -1839,6 +1883,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
       eventYear?: number | string;
       updateExistingClient?: boolean;
       existingClientId?: string;
+      createNewClient?: boolean;
       targetStageId?: string;
       birthdayPersonName?: string;
       birthdayPersonPhone?: string;
@@ -1860,7 +1905,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     setDealModalTargetStage(null);
   };
 
-  const funnelSummary = showRemovedLeads ? <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#EF4444' }}>Mostrando removidos</span> : null;
+  const funnelSummary = showRemovedLeads ? <span style={{ fontSize: '0.64rem', fontWeight: 700, color: '#EF4444' }}>Mostrando removidos</span> : null;
 
   const handleOpenLeadWorkspace = (lead: Lead, tab: 'whatsapp' | 'notes' | 'tasks' = 'whatsapp') => {
     setActiveLeadIdForWorkspace(lead.id);
@@ -2040,7 +2085,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
             <div style={{ display: 'inline-flex', padding: '3px', borderRadius: '10px', background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)' }}>
               {([['month', 'Mês atual'], ['30d', 'Últimos 30 dias'], ['all', 'Todo o período']] as const).map(([id, label]) => (
                 <button key={id} type="button" onClick={() => setHubPeriod(id)}
-                  style={{ padding: '5px 12px', borderRadius: '8px', border: 'none', cursor: 'pointer', fontSize: '0.74rem', fontWeight: 700, whiteSpace: 'nowrap',
+                  style={{ padding: '5px 12px', borderRadius: '8px', border: 'none', cursor: 'pointer', fontSize: '0.64rem', fontWeight: 700, whiteSpace: 'nowrap',
                     background: hubPeriod === id ? 'var(--adm-bg-card)' : 'transparent', color: hubPeriod === id ? 'var(--adm-accent)' : 'var(--adm-text-muted)', boxShadow: hubPeriod === id ? 'var(--adm-shadow)' : 'none' }}>
                   {label}
                 </button>
@@ -2433,7 +2478,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
                             color: funnel.isPrimary ? '#FFFFFF' : 'var(--adm-text-title)',
                             borderRadius: '8px',
                             padding: '5px 12px',
-                            fontSize: '0.74rem',
+                            fontSize: '0.64rem',
                             fontWeight: 800,
                             cursor: 'pointer',
                             display: 'flex',
@@ -2866,7 +2911,7 @@ return (
         color: '#06B6D4',
       }}>
         <ShieldCheck size={18} style={{ flexShrink: 0 }} />
-        <div style={{ fontSize: '0.74rem', lineHeight: 1.4 }}>
+        <div style={{ fontSize: '0.64rem', lineHeight: 1.4 }}>
           {isSectorViewOnly ? (
             <><strong style={{ color: '#22D3EE' }}>Somente visualização:</strong> você tem acesso ao setor {isPostSaleFunnel ? 'Pós-venda' : 'Comercial'}, mas não tem cargo nele. Pode ver tudo (cards, histórico e conversas), sem mover, editar ou enviar mensagens. Para atuar, peça um cargo neste setor.</>
           ) : (
@@ -3201,7 +3246,8 @@ return (
             <button
               type="button"
               onClick={() => setSelectedFunnelId(parentFunnel.id)}
-              style={{ padding: '4px 10px', borderRadius: '6px', border: '1px solid var(--adm-border)', background: 'var(--adm-bg-card)', color: 'var(--adm-text-title)', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}
+              style={{ padding: '0 10px',
+                                          height: '21px', borderRadius: '6px', border: '1px solid var(--adm-border)', background: 'var(--adm-bg-card)', color: 'var(--adm-text-title)', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}
             >
               Voltar para {parentFunnel.name}
             </button>
@@ -3224,7 +3270,8 @@ return (
                     if (!lead || isReadOnlyForPosVenda || isLeadSpectator(lead)) return;
                     updateLeadStage(lead.id, s.id as CrmStage, undefined, parentFunnel.id);
                   }}
-                  style={{ padding: '4px 10px', borderRadius: '6px', border: `1px dashed ${s.color || 'var(--adm-border)'}`, fontSize: '11px', fontWeight: 700, color: 'var(--adm-text-title)' }}
+                  style={{ padding: '0 10px',
+                                          height: '21px', borderRadius: '6px', border: `1px dashed ${s.color || 'var(--adm-border)'}`, fontSize: '11px', fontWeight: 700, color: 'var(--adm-text-title)' }}
                 >
                   {s.name}
                 </div>
@@ -3530,8 +3577,6 @@ return (
                       </div>
                     ) : (
                       <WhenVisible key={currentFunnel?.id} fallback={<SkeletonCards count={3} />}>{() => columnLeads.slice(0, colVisible[col.id] ?? KANBAN_COLUMN_INITIAL).map(lead => {
-                        const sdrCollab = findCollaboratorMatch(collaborators, lead.sdrId, lead.sdrName || lead.assignedTo);
-                        const closerCollab = findCollaboratorMatch(collaborators, lead.closerId, lead.closerName);
 
                         const isSelectedInMulti = selectedLeadIds.includes(lead.id);
                         const pendingWaitMs = getLeadPendingWaitingTime(lead, collabIdSet);
@@ -3541,18 +3586,18 @@ return (
                         const agentState = agentStates.get(lead.id);
                         const agentActing = agentVisualOf(agentState) === 'acting';
                         const botActive = isAgentLead(agentState);
-                        const ownerAgent = botActive ? agentSnap.agents.find(a => a.id === agentState!.agent_id) : undefined;
-                        // no card, a foto do responsável vira a do agente (o SDR de apoio continua no lead)
-                        const shownSdr: any = ownerAgent ? { id: ownerAgent.id, name: ownerAgent.name, avatarUrl: ownerAgent.avatarUrl } : sdrCollab;
 
                         return (
                           <div
                             key={lead.id}
                             draggable={!isReadOnlyForPosVenda && !isLeadSpectator(lead) && !isMultiSelectMode}
                             onDragStart={(e) => handleDragStart(e, lead.id)}
-                            onClick={() => {
+                            onContextMenu={(e) => { if (isMultiSelectMode) return; e.preventDefault(); setLeadCtxMenu({ leadId: lead.id, x: e.clientX, y: e.clientY }); }}
+                            onClick={(e) => {
                               if (isMultiSelectMode) {
                                 toggleLeadSelection(lead.id);
+                              } else if (e.ctrlKey || e.metaKey) {
+                                void pinLeadToQuickAccess(lead);
                               } else {
                                 handleOpenLeadWorkspace(lead);
                               }
@@ -3596,10 +3641,28 @@ return (
                               }
                             }}
                           >
-                            <AgentCardBanner leadId={lead.id} funnelId={(lead as any).funnelId} readOnly={isReadOnlyForPosVenda || isLeadSpectator(lead)} />
+                            {/* ── 0. TOPO: código (esquerda) + responsável (direita) ── */}
+                            {(() => {
+                              const ownerAgentT = botActive ? agentSnap.agents.find(a => a.id === agentState!.agent_id) : undefined;
+                              const sdrP: any = findCollaboratorMatch(collaborators, lead.sdrId, lead.sdrName || lead.assignedTo);
+                              const closerP: any = findCollaboratorMatch(collaborators, lead.closerId, lead.closerName);
+                              // com o agente de IA, o símbolo de agente ocupa o lugar do nome
+                              const people: any[] = ownerAgentT ? [ownerAgentT] : [sdrP, closerP].filter((x, k, arr) => x && arr.findIndex(y => y?.id === x.id) === k);
+                              return (
+                                <div style={{ display: 'flex', alignItems: 'center', minHeight: '14px' }}>
+                                  <span style={{ fontSize: '0.64rem', fontWeight: 500, letterSpacing: '0.02em', color: 'var(--adm-text-muted, #94A3B8)' }}>{lead.code || ''}</span>
+                                  {people.length > 0 && (
+                                    <span title={ownerAgentT ? `Agente de IA: ${ownerAgentT.name}` : `Responsáveis: ${people.map(x => x.name).join(' e ')}`} style={{ position: 'absolute', top: '14px', right: '14px', display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '3px 4px', borderRadius: '9999px', background: ownerAgentT ? 'rgba(139, 92, 246, 0.14)' : 'rgba(100, 116, 139, 0.12)' }}>
+                                      {people.map(x => <SafeAvatar key={x.id} src={x.avatarUrl} name={x.name} size={22} />)}
+                                      {ownerAgentT && <Bot size={14} color={BOT_COLOR} style={{ margin: '0 4px 0 2px' }} />}
+                                    </span>
+                                  )}
+                                </div>
+                              );
+                            })()}
 
                             {/* ── 1. CABEÇALHO: 3 Pontinhos + Avatar + Nome/Telefone + Divisor + Valor + Selo $ ── */}
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', marginTop: '-7px', paddingRight: '84px' }}>
                               {/* Esquerda: Checkbox/3 Pontinhos + Avatar + Nome + Telefone */}
                               <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0, flex: 1 }}>
                                 {isMultiSelectMode ? (
@@ -3620,37 +3683,7 @@ return (
                                   >
                                     {isSelectedInMulti && <Check size={10} color="#fff" strokeWidth={3} />}
                                   </div>
-                                ) : (
-                                  <DropdownMenu
-                                    aria-label="Opções do lead"
-                                    align="left"
-                                    minWidth={210}
-                                    trigger={({ open }) => (
-                                      <span style={{ display: 'inline-flex', padding: '2px', marginLeft: '-3px', borderRadius: '5px', background: open ? 'var(--adm-bg-input)' : 'transparent', color: 'var(--adm-text-muted)' }}>
-                                        <MoreVertical size={14} />
-                                      </span>
-                                    )}
-                                    items={[
-                                      { id: 'open', label: 'Abrir atendimento', icon: <MessageSquare size={14} />, iconColor: '#10B981', onSelect: () => handleOpenLeadWorkspace(lead, 'whatsapp') },
-                                      { id: 'select', label: 'Selecionar lead', icon: <CheckSquare size={14} />, iconColor: '#3B82F6', onSelect: () => { setIsMultiSelectMode(true); setSelectedLeadIds(prev => (prev.includes(lead.id) ? prev : [...prev, lead.id])); } },
-                                      { id: 'task', label: 'Criar tarefa', icon: <Clock size={14} />, iconColor: '#6366F1', onSelect: () => handleOpenLeadWorkspace(lead, 'tasks') },
-                                      { id: 'move', label: 'Mudar de funil', icon: <GitBranch size={14} />, iconColor: '#F59E0B', separatorBefore: true, onSelect: () => setMoveFunnelLead(lead) },
-                                      { id: 'archive', label: 'Arquivar lead', icon: <Archive size={14} />, iconColor: '#8B5CF6', onSelect: async () => { if (confirm(`Deseja arquivar o lead "${lead.name}"? Ele será desanexado dos funis ativos.`)) await archiveLead(lead.id); } },
-                                      {
-                                        id: 'delete', label: 'Excluir lead', icon: <Trash2 size={14} />, iconColor: '#EF4444', danger: true, separatorBefore: true,
-                                        hidden: !((currentUser?.role === 'master' || currentUser?.role === 'admin' || currentUser?.isDev) && lead.stage !== 'contract_signed' && (lead.stage as string) !== 'deal_closed' && lead.stage !== 'lost'),
-                                        onSelect: () => { if (confirm(`Deseja realmente excluir o lead "${lead.name}"?`)) deleteLead(lead.id); },
-                                      },
-                                    ]}
-                                  />
-                                )}
-
-                                {/* Avatar / Foto do Lead */}
-                                <SafeAvatar
-                                  src={(lead as any).avatarUrl || (lead as any).photoUrl}
-                                  name={lead.name}
-                                  size={30}
-                                />
+                                ) : null}
 
                                 {/* Nome do Lead e Telefone abaixo */}
                                 <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1, gap: '0px' }}>
@@ -3658,8 +3691,8 @@ return (
                                     <span
                                       title={lead.name}
                                       style={{
-                                        fontSize: '0.82rem',
-                                        fontWeight: 800,
+                                        fontSize: '0.95rem',
+                                        fontWeight: 600,
                                         color: 'var(--adm-text-title, #0F172A)',
                                         whiteSpace: 'nowrap',
                                         overflow: 'hidden',
@@ -3669,11 +3702,7 @@ return (
                                     >
                                       {formatCardLeadName(lead.name)}
                                     </span>
-                                    {(lead as { subStageName?: string }).subStageName && (
-                                      <span title="Etapa dentro do subfunil" style={{ fontSize: '0.45rem', fontWeight: 800, color: 'var(--adm-text-muted)', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '3px', padding: '0 3px', whiteSpace: 'nowrap', flexShrink: 0 }}>
-                                        {(lead as { subStageName?: string }).subStageName}
-                                      </span>
-                                    )}
+                                    
                                     {isLeadSpectator(lead) && (
                                       <span title="Modo Espectador: somente leitura" style={{ fontSize: '0.45rem', color: 'var(--adm-text-muted)', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '3px', padding: '0 2px', display: 'inline-flex', alignItems: 'center', gap: '2px', flexShrink: 0 }}>
                                         <Eye size={7} />
@@ -3682,7 +3711,7 @@ return (
                                   </div>
                                   {lead.phone && (
                                     <span style={{
-                                      fontSize: '0.66rem',
+                                      fontSize: '0.72rem',
                                       fontWeight: 500,
                                       color: 'var(--adm-text-muted, #64748B)',
                                       whiteSpace: 'nowrap',
@@ -3696,159 +3725,6 @@ return (
                                 </div>
                               </div>
 
-                              {/* Direita: Separador + Valor de Retorno + Selo Circular Verde com $ e Popover Interativo */}
-                              {(() => {
-                                const downPayment = lead.downPayment || 0;
-                                const installments = lead.installments || 0;
-                                const installmentVal = lead.installmentValue || (installments > 0 && lead.dealValue ? Math.max(0, (lead.dealValue - downPayment) / installments) : 0);
-                                const potentialValue = (lead.dealValue && lead.dealValue > 0)
-                                  ? lead.dealValue
-                                  : (downPayment > 0 || installments > 0)
-                                    ? (downPayment + (installments * installmentVal))
-                                    : (lead.estimatedBudget && lead.estimatedBudget > 0 ? lead.estimatedBudget : null);
-
-                                if (!potentialValue && downPayment === 0 && installments === 0) return null;
-
-                                const formattedTotal = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }).format(potentialValue || 0);
-                                const isValuePopoverOpen = activeValueLeadId === lead.id;
-                                const remainingBalance = (potentialValue || 0) - downPayment;
-
-                                return (
-                                  <div
-                                    data-value-trigger
-                                    style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0, cursor: 'pointer' }}
-                                    onMouseEnter={() => setActiveValueLeadId(lead.id)}
-                                    onMouseLeave={() => setActiveValueLeadId(null)}
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setActiveValueLeadId(isValuePopoverOpen ? null : lead.id);
-                                    }}
-                                  >
-                                    <div style={{ width: '1px', height: '14px', background: 'var(--adm-border, #CBD5E1)', opacity: 0.6 }} />
-                                    <span style={{
-                                      fontSize: '0.76rem',
-                                      fontWeight: 800,
-                                      color: '#047857',
-                                      letterSpacing: '-0.2px',
-                                      whiteSpace: 'nowrap',
-                                    }}>
-                                      {formattedTotal}
-                                    </span>
-                                    {(() => { const cs = getClosingStatus(lead as any); const m = cs ? CLOSING_STATUS_META[cs] : null; return m ? <span style={{ fontSize: '0.62rem', fontWeight: 800, padding: '1px 6px', borderRadius: 999, color: m.color, background: m.bg, whiteSpace: 'nowrap' }}>{m.label}</span> : null; })()}
-                                    <div style={{
-                                      width: '18px',
-                                      height: '18px',
-                                      borderRadius: '50%',
-                                      background: '#10B981',
-                                      color: '#ffffff',
-                                      display: 'flex',
-                                      alignItems: 'center',
-                                      justifyContent: 'center',
-                                      fontWeight: 800,
-                                      fontSize: '0.60rem',
-                                      boxShadow: '0 1px 3px rgba(16, 185, 129, 0.3)',
-                                      flexShrink: 0,
-                                    }}>
-                                      $
-                                    </div>
-
-                                    {/* Popover Financeiro Glassmorphism */}
-                                    {isValuePopoverOpen && (
-                                      <div
-                                        data-value-popover
-                                        onClick={(e) => e.stopPropagation()}
-                                        style={{
-                                          position: 'absolute',
-                                          top: 'calc(100% + 6px)',
-                                          right: 0,
-                                          zIndex: 99999,
-                                          minWidth: '220px',
-                                          background: 'var(--adm-bg-card, #FFFFFF)',
-                                          border: '1px solid var(--adm-border, #CBD5E1)',
-                                          borderRadius: '10px',
-                                          boxShadow: '0 12px 28px -4px rgba(0,0,0,0.22), 0 4px 8px -2px rgba(0,0,0,0.1)',
-                                          padding: '10px 12px',
-                                          display: 'flex',
-                                          flexDirection: 'column',
-                                          gap: '6px',
-                                          pointerEvents: 'auto',
-                                        }}
-                                      >
-                                        <div style={{
-                                          display: 'flex',
-                                          alignItems: 'center',
-                                          justifyContent: 'space-between',
-                                          borderBottom: '1px solid var(--adm-border, #E2E8F0)',
-                                          paddingBottom: '6px',
-                                        }}>
-                                          <span style={{
-                                            fontSize: '0.68rem',
-                                            fontWeight: 800,
-                                            color: 'var(--adm-text-muted, #64748B)',
-                                            textTransform: 'uppercase',
-                                            letterSpacing: '0.4px',
-                                          }}>
-                                            Resumo Financeiro
-                                          </span>
-                                          <span style={{
-                                            fontSize: '0.65rem',
-                                            fontWeight: 700,
-                                            padding: '1px 6px',
-                                            borderRadius: '4px',
-                                            background: 'rgba(16, 185, 129, 0.12)',
-                                            color: '#10B981',
-                                          }}>
-                                            {(lead.stage as string) === 'deal_closed' || (lead.stage as string) === 'contract_signed' ? 'Fechado' : 'Em Negociação'}
-                                          </span>
-                                        </div>
-
-                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '0.72rem' }}>
-                                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                            <span style={{ color: 'var(--adm-text-muted, #64748B)', fontWeight: 500 }}>Valor Total:</span>
-                                            <span style={{ fontWeight: 800, color: '#047857' }}>{formattedTotal}</span>
-                                          </div>
-
-                                          {downPayment > 0 && (
-                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                              <span style={{ color: 'var(--adm-text-muted, #64748B)', fontWeight: 500 }}>Entrada:</span>
-                                              <span style={{ fontWeight: 700, color: 'var(--adm-text-title, #1E293B)' }}>
-                                                {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }).format(downPayment)}
-                                              </span>
-                                            </div>
-                                          )}
-
-                                          {installments > 0 && (
-                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                              <span style={{ color: 'var(--adm-text-muted, #64748B)', fontWeight: 500 }}>Parcelamento:</span>
-                                              <span style={{ fontWeight: 700, color: 'var(--adm-text-title, #1E293B)' }}>
-                                                {installments}x {installmentVal > 0 ? `de ${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }).format(installmentVal)}` : ''}
-                                              </span>
-                                            </div>
-                                          )}
-
-                                          {downPayment > 0 && remainingBalance > 0 && (
-                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                              <span style={{ color: 'var(--adm-text-muted, #64748B)', fontWeight: 500 }}>Saldo Restante:</span>
-                                              <span style={{ fontWeight: 700, color: 'var(--adm-text-title, #1E293B)' }}>
-                                                {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }).format(remainingBalance)}
-                                              </span>
-                                            </div>
-                                          )}
-
-                                          {lead.eventDate && (
-                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px dashed var(--adm-border, #E2E8F0)', paddingTop: '4px', marginTop: '2px' }}>
-                                              <span style={{ color: 'var(--adm-text-muted, #64748B)', fontWeight: 500 }}>Data do Evento:</span>
-                                              <span style={{ fontWeight: 700, color: 'var(--adm-accent, #6366F1)' }}>
-                                                {new Date(lead.eventDate + 'T12:00:00').toLocaleDateString('pt-BR')}
-                                              </span>
-                                            </div>
-                                          )}
-                                        </div>
-                                      </div>
-                                    )}
-                                  </div>
-                                );
-                              })()}
                             </div>
 
                             {/* ── 2. ÁREA CENTRAL: Nuvem de Tags em Formato Pílula (Pills Suaves + Ícones Profissionais) ── */}
@@ -3869,7 +3745,7 @@ return (
                                 chips.push({
                                   id: 'wait_time_sla',
                                   label: sla.formattedTime,
-                                  icon: <Clock size={9} color={sla.color} strokeWidth={2.5} style={{ flexShrink: 0 }} />,
+                                  icon: <Clock size={10} color={sla.color} strokeWidth={2.5} style={{ flexShrink: 0 }} />,
                                   bg: sla.bg,
                                   color: sla.color,
                                   border: sla.border,
@@ -3894,7 +3770,7 @@ return (
                                   chips.push({
                                     id: 'duplicate_badge',
                                     label: isTargetClient ? 'Cliente Duplicado' : 'Lead Duplicado',
-                                    icon: <Copy size={8.5} style={{ flexShrink: 0 }} />,
+                                    icon: <Copy size={10} style={{ flexShrink: 0 }} />,
                                     bg: 'rgba(245, 158, 11, 0.12)',
                                     color: '#D97706',
                                     border: 'rgba(245, 158, 11, 0.35)',
@@ -3907,14 +3783,29 @@ return (
                                 }
                               }
 
+                              // Etapa dentro do subfunil: vira uma etiqueta como as outras
+                              if ((lead as { subStageName?: string }).subStageName) {
+                                chips.push({
+                                  id: 'substage',
+                                  label: (lead as { subStageName?: string }).subStageName as string,
+                                  icon: <GitBranch size={10} style={{ flexShrink: 0 }} />,
+                                  bg: 'rgba(51, 65, 85, 0.1)',
+                                  color: '#334155',
+                                  border: 'rgba(51, 65, 85, 0.25)',
+                                  title: 'Etapa dentro do subfunil',
+                                });
+                              }
+
                               // A) Casa de Festas (Ícone de Estabelecimento Comercial: Store)
                               const venueObj = venues.find(v => v.id === lead.venueId);
                               const venueTitle = venueObj?.name || lead.venueName;
-                              if (venueTitle) {
+                              // A tag da unidade só aparece se o funil atende mais de uma unidade (senão é informação repetida)
+                              const funnelIsMultiVenue = (currentFunnel?.sharedVenueIds || []).filter(id => id && id !== currentFunnel?.venueId).length > 0;
+                              if (venueTitle && funnelIsMultiVenue) {
                                 chips.push({
                                   id: 'venue',
                                   label: venueTitle,
-                                  icon: <Store size={9} style={{ flexShrink: 0 }} />,
+                                  icon: <Store size={10} style={{ flexShrink: 0 }} />,
                                   bg: 'rgba(99, 102, 241, 0.08)',
                                   color: '#4F46E5',
                                   border: 'rgba(99, 102, 241, 0.22)',
@@ -3927,7 +3818,7 @@ return (
                                 chips.push({
                                   id: 'source_sub',
                                   label: lead.subSource,
-                                  icon: <PhoneCall size={9} style={{ flexShrink: 0 }} />,
+                                  icon: <PhoneCall size={10} style={{ flexShrink: 0 }} />,
                                   bg: 'rgba(16, 185, 129, 0.08)',
                                   color: '#059669',
                                   border: 'rgba(16, 185, 129, 0.22)',
@@ -3937,7 +3828,7 @@ return (
                                 chips.push({
                                   id: 'source_insta',
                                   label: 'Instagram',
-                                  icon: <Link2 size={9} style={{ flexShrink: 0 }} />,
+                                  icon: <Link2 size={10} style={{ flexShrink: 0 }} />,
                                   bg: 'rgba(236, 72, 153, 0.08)',
                                   color: '#DB2777',
                                   border: 'rgba(236, 72, 153, 0.22)',
@@ -3947,7 +3838,7 @@ return (
                                 chips.push({
                                   id: 'source_wa',
                                   label: 'WhatsApp',
-                                  icon: <PhoneCall size={9} style={{ flexShrink: 0 }} />,
+                                  icon: <PhoneCall size={10} style={{ flexShrink: 0 }} />,
                                   bg: 'rgba(16, 185, 129, 0.08)',
                                   color: '#059669',
                                   border: 'rgba(16, 185, 129, 0.22)',
@@ -3957,7 +3848,7 @@ return (
                                 chips.push({
                                   id: 'source_ind',
                                   label: 'Indicação',
-                                  icon: <Gift size={9} style={{ flexShrink: 0 }} />,
+                                  icon: <Gift size={10} style={{ flexShrink: 0 }} />,
                                   bg: 'rgba(212, 175, 55, 0.10)',
                                   color: '#B45309',
                                   border: 'rgba(212, 175, 55, 0.25)',
@@ -3968,7 +3859,7 @@ return (
                                   chips.push({
                                     id: 'referral_validated',
                                     label: 'Indicação Validada',
-                                    icon: <Check size={8.5} strokeWidth={2.5} style={{ flexShrink: 0 }} />,
+                                    icon: <Check size={10} strokeWidth={2.5} style={{ flexShrink: 0 }} />,
                                     bg: 'rgba(16, 185, 129, 0.12)',
                                     color: '#059669',
                                     border: 'rgba(16, 185, 129, 0.3)',
@@ -3978,7 +3869,7 @@ return (
                                   chips.push({
                                     id: 'validate_referral',
                                     label: 'Validar Indicação',
-                                    icon: <Check size={8.5} strokeWidth={3} style={{ flexShrink: 0 }} />,
+                                    icon: <Check size={10} strokeWidth={3} style={{ flexShrink: 0 }} />,
                                     bg: '#10B981',
                                     color: '#FFFFFF',
                                     border: '#059669',
@@ -3993,7 +3884,7 @@ return (
                                 chips.push({
                                   id: 'source_ads',
                                   label: 'Campanha Meta',
-                                  icon: <Megaphone size={9} style={{ flexShrink: 0 }} />,
+                                  icon: <Megaphone size={10} style={{ flexShrink: 0 }} />,
                                   bg: 'rgba(168, 85, 247, 0.08)',
                                   color: '#9333EA',
                                   border: 'rgba(168, 85, 247, 0.22)',
@@ -4003,7 +3894,7 @@ return (
                                 chips.push({
                                   id: 'source_form',
                                   label: 'Formulário',
-                                  icon: <FileText size={9} style={{ flexShrink: 0 }} />,
+                                  icon: <FileText size={10} style={{ flexShrink: 0 }} />,
                                   bg: 'rgba(59, 130, 246, 0.08)',
                                   color: '#2563EB',
                                   border: 'rgba(59, 130, 246, 0.22)',
@@ -4013,7 +3904,7 @@ return (
                                 chips.push({
                                   id: 'source_custom',
                                   label: lead.sourceName,
-                                  icon: <Compass size={9} style={{ flexShrink: 0 }} />,
+                                  icon: <Compass size={10} style={{ flexShrink: 0 }} />,
                                   bg: 'rgba(148, 163, 184, 0.08)',
                                   color: '#64748B',
                                   border: 'rgba(148, 163, 184, 0.22)',
@@ -4026,7 +3917,7 @@ return (
                                 chips.push({
                                   id: 'event_type',
                                   label: formatEventType(lead.eventType),
-                                  icon: <Sparkles size={8.5} style={{ flexShrink: 0 }} />,
+                                  icon: <Sparkles size={10} style={{ flexShrink: 0 }} />,
                                   bg: 'rgba(168, 85, 247, 0.08)',
                                   color: '#9333EA',
                                   border: 'rgba(168, 85, 247, 0.22)',
@@ -4039,7 +3930,7 @@ return (
                                 chips.push({
                                   id: 'event_year',
                                   label: String(eventYearVal),
-                                  icon: <Calendar size={8.5} style={{ flexShrink: 0 }} />,
+                                  icon: <Calendar size={10} style={{ flexShrink: 0 }} />,
                                   bg: 'rgba(59, 130, 246, 0.08)',
                                   color: '#2563EB',
                                   border: 'rgba(59, 130, 246, 0.22)',
@@ -4052,7 +3943,7 @@ return (
                                 chips.push({
                                   id: 'recurring_client',
                                   label: 'Cliente c/ Contrato',
-                                  icon: <Sparkles size={8.5} style={{ flexShrink: 0 }} />,
+                                  icon: <Sparkles size={10} style={{ flexShrink: 0 }} />,
                                   bg: 'rgba(14, 165, 233, 0.10)',
                                   color: '#0284C7',
                                   border: 'rgba(14, 165, 233, 0.25)',
@@ -4101,7 +3992,7 @@ return (
                                 chips.push({
                                   id: 'temp',
                                   label: 'Quente',
-                                  icon: <Flame size={9} color="#EF4444" style={{ flexShrink: 0 }} />,
+                                  icon: <Flame size={10} color="#EF4444" style={{ flexShrink: 0 }} />,
                                   bg: 'rgba(239, 68, 68, 0.08)',
                                   color: '#EF4444',
                                   border: 'rgba(239, 68, 68, 0.22)',
@@ -4111,7 +4002,7 @@ return (
                                 chips.push({
                                   id: 'temp',
                                   label: 'Morno',
-                                  icon: <SunMedium size={9} color="#F59E0B" style={{ flexShrink: 0 }} />,
+                                  icon: <SunMedium size={10} color="#F59E0B" style={{ flexShrink: 0 }} />,
                                   bg: 'rgba(245, 158, 11, 0.08)',
                                   color: '#F59E0B',
                                   border: 'rgba(245, 158, 11, 0.22)',
@@ -4121,7 +4012,7 @@ return (
                                 chips.push({
                                   id: 'temp',
                                   label: 'Frio',
-                                  icon: <Snowflake size={9} color="#3B82F6" style={{ flexShrink: 0 }} />,
+                                  icon: <Snowflake size={10} color="#3B82F6" style={{ flexShrink: 0 }} />,
                                   bg: 'rgba(59, 130, 246, 0.08)',
                                   color: '#3B82F6',
                                   border: 'rgba(59, 130, 246, 0.22)',
@@ -4137,7 +4028,7 @@ return (
                                   chips.push({
                                     id: `tag_${idx}`,
                                     label: tag.trim(),
-                                    icon: <TagIcon size={8.5} color="#64748B" style={{ flexShrink: 0 }} />,
+                                    icon: <TagIcon size={10} color="#64748B" style={{ flexShrink: 0 }} />,
                                     bg: 'rgba(100, 116, 139, 0.08)',
                                     color: 'var(--adm-text-body, #334155)',
                                     border: 'rgba(100, 116, 139, 0.22)',
@@ -4147,10 +4038,11 @@ return (
                               });
 
                               return (
-                                <ClampRows>
+                                <ClampRows rows={1} rowHeight={21} gap={5}>
                                   {chips.map(chip => (
                                     chip.onClick ? (
                                       <button
+                                        className="kc-chip"
                                         key={chip.id}
                                         type="button"
                                         onClick={chip.onClick}
@@ -4158,17 +4050,20 @@ return (
                                         style={{
                                           display: 'inline-flex',
                                           alignItems: 'center',
-                                          gap: '3px',
-                                          padding: '2px 7px',
+                                          gap: '5px',
+                                          padding: '0 10px',
+                                          height: '21px',
                                           borderRadius: '9999px',
                                           fontSize: '0.58rem',
                                           fontWeight: 800,
-                                          background: chip.bg,
-                                          border: `1px solid ${chip.border}`,
-                                          color: chip.color,
+                                          background: solidChipBg(chip.color),
+                                          border: 'none',
+                                          color: '#fff',
+                                          textTransform: 'uppercase',
+                                          letterSpacing: '0.03em',
                                           cursor: 'pointer',
                                           whiteSpace: 'nowrap',
-                                          maxWidth: '130px',
+                                          maxWidth: '170px',
                                           overflow: 'hidden',
                                           textOverflow: 'ellipsis',
                                           lineHeight: 1.15,
@@ -4185,21 +4080,25 @@ return (
                                       </button>
                                     ) : (
                                       <span
+                                        className="kc-chip"
                                         key={chip.id}
                                         title={chip.title || chip.label}
                                         style={{
                                           display: 'inline-flex',
                                           alignItems: 'center',
-                                          gap: '3px',
-                                          padding: '2px 6px',
+                                          gap: '5px',
+                                          padding: '0 10px',
+                                          height: '21px',
                                           borderRadius: '9999px',
                                           fontSize: '0.58rem',
                                           fontWeight: 700,
-                                          background: chip.bg,
-                                          border: `1px solid ${chip.border}`,
-                                          color: chip.color,
+                                          background: solidChipBg(chip.color),
+                                          border: 'none',
+                                          color: '#fff',
+                                          textTransform: 'uppercase',
+                                          letterSpacing: '0.03em',
                                           whiteSpace: 'nowrap',
-                                          maxWidth: '120px',
+                                          maxWidth: '160px',
                                           overflow: 'hidden',
                                           textOverflow: 'ellipsis',
                                           lineHeight: 1.15,
@@ -4251,7 +4150,7 @@ return (
                                         }
                                       }}
                                     >
-                                      <Plus size={9} />
+                                      <Plus size={12} />
                                     </button>
 
                                     {addTagLead?.id === lead.id && (
@@ -4277,7 +4176,7 @@ return (
                                         }}
                                       >
                                         <div style={{
-                                          fontSize: '0.64rem',
+                                          fontSize: '0.58rem',
                                           fontWeight: 800,
                                           color: 'var(--adm-text-muted, #64748B)',
                                           padding: '4px 8px 2px',
@@ -4447,411 +4346,188 @@ return (
                               );
                             })()}
 
-                            {/* Divisória sutil */}
-                            <div style={{ height: '1px', backgroundColor: 'var(--adm-border, #E2E8F0)', opacity: 0.5, margin: '1px 0' }} />
-
-                            {/* ── 3. ÁREA INFERIOR: Foto do Colaborador + Barra de Status/Ações + Data de Criação ── */}
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
-                              {/* Esquerda: Foto Colaborador + 3 Ícones de Status */}
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
-                                {/* Foto dos Colaboradores Responsáveis (SDR e Closer Empilhados se distintos) */}
-                                <div style={{ display: 'flex', alignItems: 'center', flexShrink: 0 }}>
+                            {/* ── 3. RODAPÉ: valor + data de criação (esquerda) e balão de não lidas (direita) ── */}
+                            {(() => {
+                              const unreadN = Number((lead as any).unreadCount || 0);
+                              return (
+                                <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: '8px' }}>
+                                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0 }}>
                                   {(() => {
-                                    const hasBoth = Boolean(shownSdr && closerCollab && shownSdr.id !== closerCollab.id);
-
-                                    const renderCollabAvatar = (collab: typeof sdrCollab, roleLabel: string, isStacked = false) => {
-                                      const avatar = collab?.avatarUrl || (collab as any)?.photoUrl;
-                                      const initial = (collab?.name || 'U').trim().charAt(0).toUpperCase();
-
-                                      if (avatar) {
-                                        return (
-                                          <img
-                                            key={collab?.id || roleLabel}
-                                            src={avatar}
-                                            alt={collab?.name || roleLabel}
-                                            title={`${roleLabel}: ${collab?.name}`}
-                                            style={{
-                                              width: '22px',
-                                              height: '22px',
-                                              borderRadius: '50%',
-                                              objectFit: 'cover',
-                                              flexShrink: 0,
-                                              marginLeft: isStacked ? '-6px' : 0,
-                                              border: isStacked ? '1.5px solid var(--adm-bg-card, #ffffff)' : 'none',
-                                              zIndex: isStacked ? 2 : 1,
-                                              boxShadow: isStacked ? '0 1px 2px rgba(0,0,0,0.15)' : 'none',
-                                            }}
-                                            onError={(e) => {
-                                              (e.currentTarget as HTMLElement).style.display = 'none';
-                                            }}
-                                          />
-                                        );
-                                      }
-
-                                      return (
+                                {(() => {
+                                  const downPayment = lead.downPayment || 0;
+                                  const installments = lead.installments || 0;
+                                  const installmentVal = lead.installmentValue || (installments > 0 && lead.dealValue ? Math.max(0, (lead.dealValue - downPayment) / installments) : 0);
+                                  const potentialValue = (lead.dealValue && lead.dealValue > 0)
+                                    ? lead.dealValue
+                                    : (downPayment > 0 || installments > 0)
+                                      ? (downPayment + (installments * installmentVal))
+                                      : (lead.estimatedBudget && lead.estimatedBudget > 0 ? lead.estimatedBudget : null);
+  
+                                  if (!potentialValue && downPayment === 0 && installments === 0) return null;
+  
+                                  const formattedTotal = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }).format(potentialValue || 0);
+                                  const isValuePopoverOpen = activeValueLeadId === lead.id;
+                                  const remainingBalance = (potentialValue || 0) - downPayment;
+  
+                                  return (
+                                    <div
+                                      data-value-trigger
+                                      style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0, cursor: 'pointer' }}
+                                      onMouseEnter={() => setActiveValueLeadId(lead.id)}
+                                      onMouseLeave={() => setActiveValueLeadId(null)}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setActiveValueLeadId(isValuePopoverOpen ? null : lead.id);
+                                      }}
+                                    >
+                                      <div style={{ width: '1px', height: '14px', background: 'var(--adm-border, #CBD5E1)', opacity: 0.6 }} />
+                                      <span style={{
+                                        fontSize: '0.76rem',
+                                        fontWeight: 800,
+                                        color: '#047857',
+                                        letterSpacing: '-0.2px',
+                                        whiteSpace: 'nowrap',
+                                      }}>
+                                        {formattedTotal}
+                                      </span>
+                                      {(() => { const cs = getClosingStatus(lead as any); const m = cs ? CLOSING_STATUS_META[cs] : null; return m ? <span style={{ fontSize: '0.62rem', fontWeight: 800, padding: '1px 6px', borderRadius: 999, color: m.color, background: m.bg, whiteSpace: 'nowrap' }}>{m.label}</span> : null; })()}
+                                      <div style={{
+                                        width: '18px',
+                                        height: '18px',
+                                        borderRadius: '50%',
+                                        background: '#10B981',
+                                        color: '#ffffff',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        fontWeight: 800,
+                                        fontSize: '0.60rem',
+                                        boxShadow: '0 1px 3px rgba(16, 185, 129, 0.3)',
+                                        flexShrink: 0,
+                                      }}>
+                                        $
+                                      </div>
+  
+                                      {/* Popover Financeiro Glassmorphism */}
+                                      {isValuePopoverOpen && (
                                         <div
-                                          key={collab?.id || roleLabel}
-                                          title={`${roleLabel}: ${collab?.name}`}
+                                          data-value-popover
+                                          onClick={(e) => e.stopPropagation()}
                                           style={{
-                                            width: '22px',
-                                            height: '22px',
-                                            borderRadius: '50%',
-                                            background: roleLabel === 'Closer' ? '#047857' : '#334155',
-                                            color: '#F8FAFC',
+                                            position: 'absolute',
+                                            top: 'calc(100% + 6px)',
+                                            right: 0,
+                                            zIndex: 99999,
+                                            minWidth: '220px',
+                                            background: 'var(--adm-bg-card, #FFFFFF)',
+                                            border: '1px solid var(--adm-border, #CBD5E1)',
+                                            borderRadius: '10px',
+                                            boxShadow: '0 12px 28px -4px rgba(0,0,0,0.22), 0 4px 8px -2px rgba(0,0,0,0.1)',
+                                            padding: '10px 12px',
                                             display: 'flex',
-                                            alignItems: 'center',
-                                            justifyContent: 'center',
-                                            fontWeight: 700,
-                                            fontSize: '0.62rem',
-                                            flexShrink: 0,
-                                            marginLeft: isStacked ? '-6px' : 0,
-                                            border: isStacked ? '1.5px solid var(--adm-bg-card, #ffffff)' : 'none',
-                                            zIndex: isStacked ? 2 : 1,
-                                            boxShadow: isStacked ? '0 1px 2px rgba(0,0,0,0.15)' : 'none',
+                                            flexDirection: 'column',
+                                            gap: '6px',
+                                            pointerEvents: 'auto',
                                           }}
                                         >
-                                          {initial}
-                                        </div>
-                                      );
-                                    };
-
-                                    if (hasBoth) {
-                                      return (
-                                        <div style={{ display: 'flex', alignItems: 'center' }}>
-                                          {renderCollabAvatar(shownSdr, ownerAgent ? 'Agente de IA' : 'SDR', false)}
-                                          {renderCollabAvatar(closerCollab, 'Closer', true)}
-                                        </div>
-                                      );
-                                    }
-
-                                    const singleCollab = shownSdr || closerCollab || findCollaboratorMatch(collaborators, undefined, lead.assignedTo);
-                                    if (singleCollab) {
-                                      return renderCollabAvatar(singleCollab, ownerAgent ? 'Agente de IA' : 'Responsável', false);
-                                    }
-
-                                    return (
-                                      <div
-                                        title="Sem responsável atribuído"
-                                        style={{
-                                          width: '22px',
-                                          height: '22px',
-                                          borderRadius: '50%',
-                                          background: 'var(--adm-bg-input, #F1F5F9)',
-                                          border: '1px dashed var(--adm-border, #CBD5E1)',
-                                          display: 'flex',
-                                          alignItems: 'center',
-                                          justifyContent: 'center',
-                                          color: 'var(--adm-text-muted, #94A3B8)',
-                                          flexShrink: 0,
-                                        }}
-                                      >
-                                        <User size={11} />
-                                      </div>
-                                    );
-                                  })()}
-                                </div>
-
-                                {/* Barra com os 3 Ícones Essenciais (Tarefas, WhatsApp e Agenda) */}
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '3px' }}>
-                                  {/* 1. Tarefas (CheckSquare) */}
-                                  {(() => {
-                                    const allTasks = [...(lead.tasks || []), ...(tasks || []).filter(t => t.leadId === lead.id)];
-                                    const pending = allTasks.filter(t => t.status !== 'completed');
-                                    const today = new Date().toISOString().split('T')[0];
-                                    const overdue = pending.filter(t => t.dueDate && t.dueDate < today).length;
-                                    const isAllDone = allTasks.length > 0 && pending.length === 0;
-
-                                    let bg = 'var(--adm-bg-input, #F8FAFC)';
-                                    let border = 'var(--adm-border, #E2E8F0)';
-                                    let color = '#94A3B8';
-                                    let count = 0;
-
-                                    if (overdue > 0) {
-                                      bg = 'rgba(239, 68, 68, 0.12)';
-                                      border = 'rgba(239, 68, 68, 0.35)';
-                                      color = '#DC2626';
-                                      count = overdue;
-                                    } else if (pending.length > 0) {
-                                      bg = 'rgba(245, 158, 11, 0.12)';
-                                      border = 'rgba(245, 158, 11, 0.35)';
-                                      color = '#D97706';
-                                      count = pending.length;
-                                    } else if (isAllDone) {
-                                      bg = 'rgba(16, 185, 129, 0.15)';
-                                      border = 'rgba(16, 185, 129, 0.35)';
-                                      color = '#10B981';
-                                    }
-
-                                    return (
-                                      <div
-                                        title={
-                                          overdue > 0 ? `${overdue} tarefa(s) atrasada(s)` :
-                                            pending.length > 0 ? `${pending.length} tarefa(s) pendente(s)` :
-                                              isAllDone ? 'Todas as tarefas concluídas' : 'Sem tarefas'
-                                        }
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          handleOpenLeadWorkspace(lead, 'tasks');
-                                        }}
-                                        style={{
-                                          width: '23px',
-                                          height: '23px',
-                                          borderRadius: '6px',
-                                          background: bg,
-                                          border: `1px solid ${border}`,
-                                          color: color,
-                                          display: 'flex',
-                                          alignItems: 'center',
-                                          justifyContent: 'center',
-                                          cursor: 'pointer',
-                                          position: 'relative',
-                                        }}
-                                      >
-                                        <CheckSquare size={11} />
-                                        {count > 0 && (
-                                          <span style={{
-                                            position: 'absolute',
-                                            top: '-3px',
-                                            right: '-3px',
-                                            background: color,
-                                            color: '#fff',
-                                            fontSize: '0.48rem',
-                                            fontWeight: 800,
-                                            borderRadius: '50%',
-                                            minWidth: '10px',
-                                            height: '10px',
+                                          <div style={{
                                             display: 'flex',
                                             alignItems: 'center',
-                                            justifyContent: 'center',
-                                            padding: '0 1px',
+                                            justifyContent: 'space-between',
+                                            borderBottom: '1px solid var(--adm-border, #E2E8F0)',
+                                            paddingBottom: '6px',
                                           }}>
-                                            {count}
-                                          </span>
-                                        )}
-                                      </div>
-                                    );
+                                            <span style={{
+                                              fontSize: '0.68rem',
+                                              fontWeight: 800,
+                                              color: 'var(--adm-text-muted, #64748B)',
+                                              textTransform: 'uppercase',
+                                              letterSpacing: '0.4px',
+                                            }}>
+                                              Resumo Financeiro
+                                            </span>
+                                            <span style={{
+                                              fontSize: '0.65rem',
+                                              fontWeight: 700,
+                                              padding: '1px 6px',
+                                              borderRadius: '4px',
+                                              background: 'rgba(16, 185, 129, 0.12)',
+                                              color: '#10B981',
+                                            }}>
+                                              {(lead.stage as string) === 'deal_closed' || (lead.stage as string) === 'contract_signed' ? 'Fechado' : 'Em Negociação'}
+                                            </span>
+                                          </div>
+  
+                                          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '0.72rem' }}>
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                              <span style={{ color: 'var(--adm-text-muted, #64748B)', fontWeight: 500 }}>Valor Total:</span>
+                                              <span style={{ fontWeight: 800, color: '#047857' }}>{formattedTotal}</span>
+                                            </div>
+  
+                                            {downPayment > 0 && (
+                                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                                <span style={{ color: 'var(--adm-text-muted, #64748B)', fontWeight: 500 }}>Entrada:</span>
+                                                <span style={{ fontWeight: 700, color: 'var(--adm-text-title, #1E293B)' }}>
+                                                  {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }).format(downPayment)}
+                                                </span>
+                                              </div>
+                                            )}
+  
+                                            {installments > 0 && (
+                                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                                <span style={{ color: 'var(--adm-text-muted, #64748B)', fontWeight: 500 }}>Parcelamento:</span>
+                                                <span style={{ fontWeight: 700, color: 'var(--adm-text-title, #1E293B)' }}>
+                                                  {installments}x {installmentVal > 0 ? `de ${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }).format(installmentVal)}` : ''}
+                                                </span>
+                                              </div>
+                                            )}
+  
+                                            {downPayment > 0 && remainingBalance > 0 && (
+                                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                                <span style={{ color: 'var(--adm-text-muted, #64748B)', fontWeight: 500 }}>Saldo Restante:</span>
+                                                <span style={{ fontWeight: 700, color: 'var(--adm-text-title, #1E293B)' }}>
+                                                  {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }).format(remainingBalance)}
+                                                </span>
+                                              </div>
+                                            )}
+  
+                                            {lead.eventDate && (
+                                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px dashed var(--adm-border, #E2E8F0)', paddingTop: '4px', marginTop: '2px' }}>
+                                                <span style={{ color: 'var(--adm-text-muted, #64748B)', fontWeight: 500 }}>Data do Evento:</span>
+                                                <span style={{ fontWeight: 700, color: 'var(--adm-accent, #6366F1)' }}>
+                                                  {new Date(lead.eventDate + 'T12:00:00').toLocaleDateString('pt-BR')}
+                                                </span>
+                                              </div>
+                                            )}
+                                          </div>
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })()}
                                   })()}
-
-                                  {/* 2. WhatsApp (Ícone Oficial WhatsAppBrandIcon) */}
-                                  {(() => {
-                                    const unread = Number((lead as any).unreadMessagesCount ?? (lead as any).unreadCount ?? (lead as any).pendingMessagesCount ?? 0);
-                                    const hasUnread = unread > 0;
-
-                                    return (
-                                      <div
-                                        title={hasUnread ? `${unread} mensagem(ns) pendente(s)` : 'WhatsApp do Lead'}
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          handleOpenLeadWorkspace(lead, 'whatsapp');
-                                        }}
-                                        style={{
-                                          width: '23px',
-                                          height: '23px',
-                                          borderRadius: '6px',
-                                          background: hasUnread ? 'rgba(37, 211, 102, 0.15)' : 'var(--adm-bg-input, #F8FAFC)',
-                                          border: hasUnread ? '1px solid rgba(37, 211, 102, 0.4)' : '1px solid var(--adm-border, #E2E8F0)',
-                                          display: 'flex',
-                                          alignItems: 'center',
-                                          justifyContent: 'center',
-                                          cursor: 'pointer',
-                                          position: 'relative',
-                                        }}
-                                      >
-                                        <WhatsAppBrandIcon size={12} color={hasUnread ? '#25D366' : '#94A3B8'} />
-                                        {hasUnread && (
-                                          <span style={{
-                                            position: 'absolute',
-                                            top: '-3px',
-                                            right: '-3px',
-                                            background: '#EF4444',
-                                            color: '#fff',
-                                            fontSize: '0.48rem',
-                                            fontWeight: 800,
-                                            borderRadius: '50%',
-                                            minWidth: '10px',
-                                            height: '10px',
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            justifyContent: 'center',
-                                            padding: '0 1px',
-                                          }}>
-                                            {unread}
-                                          </span>
-                                        )}
-                                      </div>
-                                    );
-                                  })()}
-
-                                  {/* 3. Visita (Building2) */}
-                                  {(() => {
-                                    const visit = lead.visitCommitment;
-                                    let visitColor = '#94A3B8';
-                                    let visitBg = 'var(--adm-bg-input, #F8FAFC)';
-                                    let visitBorder = 'var(--adm-border, #E2E8F0)';
-                                    let title = 'Visita: Não agendada';
-
-                                    if (visit?.status === 'completed') {
-                                      visitColor = '#10B981';
-                                      visitBg = 'rgba(16, 185, 129, 0.15)';
-                                      visitBorder = 'rgba(16, 185, 129, 0.4)';
-                                      title = `Visita Realizada (${visit.date ? new Date(visit.date + 'T12:00:00').toLocaleDateString('pt-BR') : ''})`;
-                                    } else if (visit?.status === 'scheduled') {
-                                      visitColor = '#F59E0B';
-                                      visitBg = 'rgba(245, 158, 11, 0.15)';
-                                      visitBorder = 'rgba(245, 158, 11, 0.4)';
-                                      title = `Visita Agendada para ${visit.date ? new Date(visit.date + 'T12:00:00').toLocaleDateString('pt-BR') : ''} às ${visit.time || ''}`;
-                                    } else if (visit?.status === 'no_show' || visit?.status === 'cancelled') {
-                                      visitColor = '#EF4444';
-                                      visitBg = 'rgba(239, 68, 68, 0.15)';
-                                      visitBorder = 'rgba(239, 68, 68, 0.4)';
-                                      title = 'Visita: Não Compareceu / Cancelada';
-                                    }
-
-                                    return (
-                                      <div
-                                        title={title}
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          handleOpenLeadWorkspace(lead, 'tasks');
-                                        }}
-                                        style={{
-                                          width: '23px',
-                                          height: '23px',
-                                          borderRadius: '6px',
-                                          background: visitBg,
-                                          border: `1px solid ${visitBorder}`,
-                                          color: visitColor,
-                                          display: 'flex',
-                                          alignItems: 'center',
-                                          justifyContent: 'center',
-                                          cursor: 'pointer',
-                                          transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
-                                        }}
-                                      >
-                                        <Building2 size={11} color={visitColor} />
-                                      </div>
-                                    );
-                                  })()}
-
-                                  {/* 4. Degustação (Utensils) */}
-                                  {(() => {
-                                    const tasting = lead.tastingCommitment;
-                                    let tastingColor = '#94A3B8';
-                                    let tastingBg = 'var(--adm-bg-input, #F8FAFC)';
-                                    let tastingBorder = 'var(--adm-border, #E2E8F0)';
-                                    let title = 'Degustação: Não agendada';
-
-                                    if (tasting?.status === 'completed') {
-                                      tastingColor = '#10B981';
-                                      tastingBg = 'rgba(16, 185, 129, 0.15)';
-                                      tastingBorder = 'rgba(16, 185, 129, 0.4)';
-                                      title = `Degustação Realizada (${tasting.date ? new Date(tasting.date + 'T12:00:00').toLocaleDateString('pt-BR') : ''})`;
-                                    } else if (tasting?.status === 'scheduled') {
-                                      tastingColor = '#F59E0B';
-                                      tastingBg = 'rgba(245, 158, 11, 0.15)';
-                                      tastingBorder = 'rgba(245, 158, 11, 0.4)';
-                                      title = `Degustação Agendada para ${tasting.date ? new Date(tasting.date + 'T12:00:00').toLocaleDateString('pt-BR') : ''} às ${tasting.time || ''}`;
-                                    } else if (tasting?.status === 'no_show' || tasting?.status === 'cancelled') {
-                                      tastingColor = '#EF4444';
-                                      tastingBg = 'rgba(239, 68, 68, 0.15)';
-                                      tastingBorder = 'rgba(239, 68, 68, 0.4)';
-                                      title = 'Degustação: Não Compareceu / Cancelada';
-                                    }
-
-                                    return (
-                                      <div
-                                        title={title}
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          handleOpenLeadWorkspace(lead, 'tasks');
-                                        }}
-                                        style={{
-                                          width: '23px',
-                                          height: '23px',
-                                          borderRadius: '6px',
-                                          background: tastingBg,
-                                          border: `1px solid ${tastingBorder}`,
-                                          color: tastingColor,
-                                          display: 'flex',
-                                          alignItems: 'center',
-                                          justifyContent: 'center',
-                                          cursor: 'pointer',
-                                          transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
-                                        }}
-                                      >
-                                        <Utensils size={11} color={tastingColor} />
-                                      </div>
-                                    );
-                                  })()}
-
-                                  {/* 5. Bandeira de Nível de Urgência (Flag) */}
-                                  {(() => {
-                                    const urgency = lead.urgencyLevel;
-                                    let flagColor = '#94A3B8';
-                                    let flagBg = 'var(--adm-bg-input, #F8FAFC)';
-                                    let flagBorder = 'var(--adm-border, #E2E8F0)';
-                                    let title = 'Urgência: Normal / Indefinida';
-
-                                    if (urgency === 'urgente' || urgency === 'imediata') {
-                                      flagColor = '#EF4444';
-                                      flagBg = 'rgba(239, 68, 68, 0.15)';
-                                      flagBorder = 'rgba(239, 68, 68, 0.35)';
-                                      title = 'Urgência: Urgente / Imediata';
-                                    } else if (urgency === 'alta') {
-                                      flagColor = '#EA580C';
-                                      flagBg = 'rgba(234, 88, 12, 0.15)';
-                                      flagBorder = 'rgba(234, 88, 12, 0.35)';
-                                      title = 'Urgência: Alta';
-                                    } else if (urgency === 'media') {
-                                      flagColor = '#F59E0B';
-                                      flagBg = 'rgba(245, 158, 11, 0.15)';
-                                      flagBorder = 'rgba(245, 158, 11, 0.35)';
-                                      title = 'Urgência: Média';
-                                    } else if (urgency === 'baixa') {
-                                      flagColor = '#10B981';
-                                      flagBg = 'rgba(16, 185, 129, 0.15)';
-                                      flagBorder = 'rgba(16, 185, 129, 0.35)';
-                                      title = 'Urgência: Baixa';
-                                    }
-
-                                    return (
-                                      <div
-                                        title={title}
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          handleOpenLeadWorkspace(lead, 'whatsapp');
-                                        }}
-                                        style={{
-                                          width: '21px',
-                                          height: '21px',
-                                          borderRadius: '5px',
-                                          background: flagBg,
-                                          border: `1px solid ${flagBorder}`,
-                                          color: flagColor,
-                                          display: 'flex',
-                                          alignItems: 'center',
-                                          justifyContent: 'center',
-                                          cursor: 'pointer',
-                                          transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
-                                        }}
-                                      >
-                                        <Flag size={11} fill={urgency ? flagColor : 'none'} />
-                                      </div>
-                                    );
-                                  })()}
+                                    {lead.createdAt && (
+                                      <span title="Data de criação" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.66rem', fontWeight: 500, color: 'var(--adm-text-muted, #64748B)' }}>
+                                        <Clock size={11} />
+                                        {new Date(lead.createdAt).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' })}
+                                      </span>
+                                    )}
+                                  </div>
+                                  {unreadN > 0 && (
+                                    <button
+                                      type="button"
+                                      title={`${unreadN} mensagem(ns) não lida(s)`}
+                                      onClick={(e) => { e.stopPropagation(); handleOpenLeadWorkspace(lead, 'whatsapp'); }}
+                                      style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '4px 6px 4px 10px', borderRadius: '9999px', border: 'none', cursor: 'pointer', background: 'var(--adm-bg-input, #F1F5F9)', color: 'var(--adm-text-muted, #64748B)', flexShrink: 0 }}
+                                    >
+                                      <MessageCircle size={13} />
+                                      <span style={{ minWidth: '17px', height: '17px', padding: '0 4px', borderRadius: '9999px', background: '#DC2626', color: '#fff', fontSize: '0.62rem', fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>{unreadN > 99 ? '99+' : unreadN}</span>
+                                    </button>
+                                  )}
                                 </div>
-                              </div>
+                              );
+                            })()}
 
-                              {/* Direita: Data de Criação (Alinhamento Clean e Elegante) */}
-                              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', flexShrink: 0 }}>
-                                <span style={{ fontSize: '0.55rem', color: 'var(--adm-text-muted, #94A3B8)', lineHeight: 1.1 }}>
-                                  Criado em
-                                </span>
-                                <span style={{ fontSize: '0.60rem', fontWeight: 700, color: 'var(--adm-text-body, #475569)', lineHeight: 1.2 }}>
-                                  {lead.createdAt ? new Date(lead.createdAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '--/--/----'}
-                                </span>
-                              </div>
-                            </div>
                           </div>
                         );
                       })}</WhenVisible>
@@ -4865,6 +4541,33 @@ return (
             })}
           </div>
         )}
+
+        {/* Menu do botão direito no card do lead */}
+        {leadCtxMenu && (() => {
+          const target = (boardLeads as any[]).find(l => l.id === leadCtxMenu.leadId);
+          if (!target) return null;
+          const list = leadMenuItems(target).filter(i => !i.hidden);
+          const left = Math.min(leadCtxMenu.x, window.innerWidth - 230);
+          const top = Math.min(leadCtxMenu.y, window.innerHeight - (list.length * 44 + 16));
+          return createPortal(
+            <div role="menu" onClick={e => e.stopPropagation()} onContextMenu={e => e.preventDefault()}
+              style={{ position: 'fixed', left, top, zIndex: 10000, minWidth: 210, padding: 6, borderRadius: 12, background: 'var(--adm-bg-card, #fff)', border: '1px solid var(--adm-border, #E2E8F0)', boxShadow: '0 12px 32px rgba(0,0,0,0.18)' }}>
+              {list.map((item, i) => (
+                <React.Fragment key={item.id}>
+                  {item.separatorBefore && i > 0 && <div style={{ height: 1, margin: '5px 4px', background: 'var(--adm-border)' }} />}
+                  <div role="menuitem" onClick={() => { setLeadCtxMenu(null); item.onSelect(); }}
+                    onMouseEnter={e => { e.currentTarget.style.background = item.danger ? 'rgba(239,68,68,0.1)' : 'var(--adm-accent-bg, rgba(20,169,215,0.14))'; }}
+                    onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}
+                    style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', borderRadius: 8, fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer', color: item.danger ? '#EF4444' : 'var(--adm-text-title)' }}>
+                    {item.icon && <span style={item.iconColor ? { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 26, height: 26, borderRadius: 7, color: item.iconColor, background: `${item.iconColor}1A` } : { display: 'inline-flex' }}>{item.icon}</span>}
+                    <span>{item.label}</span>
+                  </div>
+                </React.Fragment>
+              ))}
+            </div>,
+            document.body,
+          );
+        })()}
 
         {/* LIST / TABLE VIEW (100% da área útil, sem bordas boleadas) */}
         {viewMode === 'list' && (

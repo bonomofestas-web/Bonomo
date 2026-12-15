@@ -32,7 +32,7 @@ const db = (): SupabaseClient => {
 class SummaryError extends Error {}
 
 export interface SummaryCtx { keyId: string; masterId: string; agentId: string; agentName: string; config: SummarizerConfig }
-export interface SummarizerConfig { role?: string; sector?: string; summary_min_messages?: number; summary_idle_minutes?: number; summary_min_interval?: number; instructions?: string }
+export interface SummarizerConfig { summary_venues?: Array<{ id: string; since: string }>; role?: string; sector?: string; summary_min_messages?: number; summary_idle_minutes?: number; summary_min_interval?: number; instructions?: string }
 
 const cfgNum = (v: unknown, d: number, min: number, max: number) => { const n = Number(v); return Number.isFinite(n) ? Math.min(Math.max(Math.round(n), min), max) : d; };
 export const summarizerRules = (c: SummarizerConfig) => ({
@@ -40,6 +40,12 @@ export const summarizerRules = (c: SummarizerConfig) => ({
   idle_minutes: cfgNum(c.summary_idle_minutes, 5, 1, 120),
   min_interval: cfgNum(c.summary_min_interval, 0, 0, 1440),
 });
+
+/** Unidades liberadas ao resumidor e a partir de quando (nada antes disso é resumido). Sem unidade escolhida = não atua. */
+export const summaryScope = (c: SummarizerConfig) => {
+  const list = (Array.isArray(c.summary_venues) ? c.summary_venues : []).filter(v => v && typeof v.id === 'string' && Number.isFinite(Date.parse(v.since)));
+  return { venueIds: list.map(v => v.id), since: Object.fromEntries(list.map(v => [v.id, v.since])) as Record<string, string> };
+};
 
 /** Chave f5_sk_ de um agente resumidor → contexto. Qualquer inconsistência = null. */
 export async function resolveSummarizerByKey(rawKey: string): Promise<SummaryCtx | null> {
@@ -131,7 +137,7 @@ const TOOLS: SummaryTool[] = [
       const from = day(a.from) ? new Date(`${day(a.from)}T00:00:00-03:00`) : new Date(to.getTime() - 7 * 86400_000);
       const limit = Math.min(Math.max(Number(a.limit) || 50, 1), 100);
       let q = db().from('leads').select('id, code, name, stage, funnel_id, last_message_at')
-        .eq('master_id', ctx.masterId).eq('is_archived', false).gte('last_message_at', from.toISOString()).lte('last_message_at', to.toISOString())
+        .eq('master_id', ctx.masterId).in('venue_id', summaryScope(ctx.config).venueIds).eq('is_archived', false).gte('last_message_at', from.toISOString()).lte('last_message_at', to.toISOString())
         .order('last_message_at', { ascending: false }).limit(limit);
       if (a.funnel) {
         const key = String(a.funnel);
@@ -284,7 +290,9 @@ export async function summaryTick(): Promise<{ sent: number }> {
     const hook = (await loadHooks(ag.master_id)).find(h => h.collaborator_id === ag.id);
     if (!hook || !hook.enabled) continue;
     const rules = summarizerRules(ag.agent_config || {});
-    const { data: cands, error } = await db().rpc('f5_summary_candidates', { p_master: ag.master_id, p_idle_minutes: rules.idle_minutes, p_min: rules.min_messages, p_interval_minutes: rules.min_interval, p_limit: 10, p_sector: (ag.agent_config || {}).sector === 'pos_venda' ? 'pos_venda' : 'comercial' });
+    const scope = summaryScope(ag.agent_config || {});
+    if (!scope.venueIds.length) continue;
+    const { data: cands, error } = await db().rpc('f5_summary_candidates', { p_master: ag.master_id, p_idle_minutes: rules.idle_minutes, p_min: rules.min_messages, p_interval_minutes: rules.min_interval, p_limit: 3, p_sector: (ag.agent_config || {}).sector === 'pos_venda' ? 'pos_venda' : 'comercial', p_since: scope.since });
     if (error) { console.error('[agent-summary] candidatos', error.message); continue; }
     for (const c of (cands || []) as Array<{ lead_id: string; basis_at: string; reason: 'closed' | 'idle' }>) {
       try {
@@ -319,6 +327,7 @@ export async function summaryTick(): Promise<{ sent: number }> {
 export async function requestSummaries(masterId: string, summarizerId: string, p: { from?: string; to?: string; funnel?: string; note?: string }): Promise<{ sent: boolean; reason?: string }> {
   const { data: ag } = await db().from('collaborators').select('id, name, agent_config').eq('id', summarizerId).eq('master_id', masterId).eq('is_agent', true).maybeSingle();
   if (!ag || ag.agent_config?.role !== 'summarizer') return { sent: false, reason: 'agente_nao_e_resumidor' };
+  if (!summaryScope(ag.agent_config || {}).venueIds.length) return { sent: false, reason: 'nenhuma_unidade_liberada' };
   const hook = (await loadHooks(masterId)).find(h => h.collaborator_id === ag.id);
   if (!hook || !hook.enabled) return { sent: false, reason: 'agente_sem_webhook' };
   const res = await attempt(hook, 'summary.requested', {

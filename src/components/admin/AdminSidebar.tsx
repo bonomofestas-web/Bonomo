@@ -45,6 +45,7 @@ export type AdminTabType =
   | 'vip-journey'
   | 'post-sale-appointments'
   | 'post-sale-visits-tastings'
+  | 'partners'
   | 'venue-events'
   | 'team'
   | 'sources'
@@ -356,6 +357,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   const postSaleItems: { id: AdminTabType; label: string; icon: React.ReactNode; roles: string[] }[] = [
     { id: 'post-sale-crm', label: 'Funis de Pós-Venda', icon: <Target size={15} />, roles: ['master', 'admin', 'pos_venda'] },
     { id: 'contracts', label: 'Contratos', icon: <FileCheck2 size={15} />, roles: ['master', 'admin', 'pos_venda', 'closer', 'sdr'] },
+    { id: 'partners', label: 'Parceiros', icon: <Users size={15} />, roles: ['master', 'admin', 'pos_venda'] },
     { id: 'debutantes', label: 'App Aniversariantes', icon: <Gift size={15} />, roles: ['master', 'admin', 'pos_venda'] },
   ];
 
@@ -420,7 +422,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
 
   const pinnedPostSaleFunnels = useMemo(() => {
     if (!effectiveSectors.includes('pos_venda')) return [];
-    return visiblePinnedFunnels.filter(f => isPostSaleFunnel(f));
+    return visiblePinnedFunnels.filter(f => isPostSaleFunnel(f) && f.name !== 'Colaboradores e Fornecedores');
   }, [visiblePinnedFunnels, effectiveSectors, isPostSaleFunnel]);
 
   const renderSidebarFunnelIcon = (iconName?: string, size = 15, color = '#D4AF37') => {

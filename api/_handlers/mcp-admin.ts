@@ -1,4 +1,4 @@
-import { requestSummaries } from './agent-summary.js';
+import { requestSummaries, summaryScope, summarizerRules } from './agent-summary.js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { randomBytes, randomUUID } from 'crypto';
@@ -281,6 +281,15 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
         const agent = await loadAgent(m, b.agentId);
         if (!agent) return send(res, 404, { error: 'Agente não encontrado.' });
         const patch: Record<string, unknown> = { agent_config: cleanConfig({ ...b, ...(b.active === true ? { setupPending: false } : {}) }, agent.agent_config || {}), updated_at: new Date().toISOString() };
+        // resumidor: unidades liberadas. Unidade nova ou agente reativado só resume conversas dali em diante (nunca o passado).
+        if (agent.agent_config?.role === 'summarizer' && (Array.isArray(b.summaryVenueIds) || (b.active === true && !agent.active))) {
+          const prevScope = summaryScope(agent.agent_config || {});
+          const wanted: string[] = Array.isArray(b.summaryVenueIds) ? b.summaryVenueIds.map(String) : prevScope.venueIds;
+          const { data: vs } = wanted.length ? await db().from('venues').select('id').eq('master_id', m).in('id', wanted) : { data: [] as any[] };
+          const nowIso = new Date().toISOString();
+          const reset = b.active === true && !agent.active;
+          (patch.agent_config as any).summary_venues = (vs || []).map((v: any) => ({ id: v.id, since: !reset && prevScope.since[v.id] ? prevScope.since[v.id] : nowIso }));
+        }
         if (b.avatarUrl !== undefined) patch.avatar_url = cleanAvatar(b.avatarUrl);
         if (b.name !== undefined && String(b.name).trim()) patch.name = String(b.name).trim().slice(0, 80);
         if (b.active !== undefined) patch.active = Boolean(b.active);
@@ -535,6 +544,28 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
         return send(res, 200, await sendPing(m, agent.id));
       }
 
+      case 'summary_queue': {
+        const agent = await loadAgent(m, b.agentId);
+        if (!agent || agent.agent_config?.role !== 'summarizer') return send(res, 404, { error: 'Resumidor não encontrado.' });
+        const scope = summaryScope(agent.agent_config || {});
+        if (!scope.venueIds.length) return send(res, 200, { done: [], queue: [], in_progress: 0 });
+        const rules = summarizerRules(agent.agent_config || {});
+        const sector = agent.agent_config?.sector === 'pos_venda' ? 'pos_venda' : 'comercial';
+        const { data: cands } = await db().rpc('f5_summary_candidates', { p_master: m, p_idle_minutes: rules.idle_minutes, p_min: rules.min_messages, p_interval_minutes: rules.min_interval, p_limit: 50, p_sector: sector, p_since: scope.since });
+        const { data: jobs } = await db().from('summary_jobs').select('lead_id, status, created_at, finished_at, error').eq('master_id', m).eq('summarizer_id', agent.id).order('created_at', { ascending: false }).limit(60);
+        const { data: sums } = await db().from('lead_summaries').select('lead_id, text, updated_at').eq('master_id', m).order('updated_at', { ascending: false }).limit(200);
+        const ids = Array.from(new Set([...(cands || []).map((x: any) => x.lead_id), ...(jobs || []).map((x: any) => x.lead_id), ...(sums || []).map((x: any) => x.lead_id)]));
+        const { data: leads } = ids.length ? await db().from('leads').select('id, code, name, venue_id').eq('master_id', m).in('id', ids) : { data: [] as any[] };
+        const byId = new Map((leads || []).map((l: any) => [l.id, l]));
+        const inScope = (id: string) => { const l: any = byId.get(id); return l && scope.venueIds.includes(l.venue_id); };
+        const lead = (id: string) => { const l: any = byId.get(id); return { lead_id: id, code: l?.code || null, name: l?.name || null }; };
+        return send(res, 200, {
+          in_progress: (jobs || []).filter((j: any) => j.status === 'sent').length,
+          queue: (cands || []).filter((x: any) => inScope(x.lead_id)).map((x: any) => ({ ...lead(x.lead_id), basis_at: x.basis_at, new_count: x.new_count })),
+          failed: (jobs || []).filter((j: any) => j.status === 'failed' && inScope(j.lead_id)).slice(0, 10).map((j: any) => ({ ...lead(j.lead_id), at: j.created_at, error: j.error })),
+          done: (sums || []).filter((s: any) => inScope(s.lead_id)).slice(0, 40).map((s: any) => ({ ...lead(s.lead_id), updated_at: s.updated_at, text: String(s.text || '').slice(0, 400) })),
+        });
+      }
       case 'audit': {
         const agent = await loadAgent(m, b.agentId);
         if (!agent) return send(res, 404, { error: 'Agente não encontrado.' });

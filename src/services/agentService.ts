@@ -97,7 +97,7 @@ export const agentService = {
   updateKeyScopes: (keyId: string, scopes: string[]) => call<{ ok: true }>('update_key_scopes', { keyId, scopes }),
   create: (p: { name: string; area: AgentArea; funnelIds: string[]; instructions?: string; companyInfo?: string; maxMessagesPerHour?: number; mode?: 'external' | 'internal'; active?: boolean; avatarUrl?: string; wizardStep?: number; toolScopes?: string[] }) =>
     call<{ id: string }>('create_agent', p),
-  update: (p: { agentId: string; sector?: 'comercial' | 'pos_venda'; name?: string; area?: AgentArea; funnelIds?: string[]; instructions?: string; companyInfo?: string; maxMessagesPerHour?: number; active?: boolean; mode?: 'external' | 'internal'; avatarUrl?: string; wizardStep?: number; toolScopes?: string[] }) =>
+  update: (p: { agentId: string; summaryVenueIds?: string[]; sector?: 'comercial' | 'pos_venda'; name?: string; area?: AgentArea; funnelIds?: string[]; instructions?: string; companyInfo?: string; maxMessagesPerHour?: number; active?: boolean; mode?: 'external' | 'internal'; avatarUrl?: string; wizardStep?: number; toolScopes?: string[] }) =>
     call<{ ok: true }>('update_agent', p),
   /** Agente só de resumir, para a conta inteira (sem funil e sem lead próprio). */
   createSummarizer: (p: { name: string; summaryMinMessages?: number; summaryIdleMinutes?: number; summaryMinInterval?: number }) =>
@@ -117,5 +117,6 @@ export const agentService = {
   toggleWebhook: (agentId: string, enabled: boolean) => call<{ ok: true }>('toggle_webhook', { agentId, enabled }),
   deleteWebhook: (agentId: string) => call<{ ok: true }>('delete_webhook', { agentId }),
   testWebhook: (agentId: string) => call<{ ok: boolean; status: number; error?: string }>('test_webhook', { agentId }),
+  summaryQueue: (agentId: string) => call<{ in_progress: number; queue: Array<{ lead_id: string; code: string | null; name: string | null; basis_at: string; new_count: number }>; failed: Array<{ lead_id: string; code: string | null; name: string | null; at: string; error: string | null }>; done: Array<{ lead_id: string; code: string | null; name: string | null; updated_at: string; text: string }> }>('summary_queue', { agentId }),
   audit: (agentId: string) => call<{ items: AgentAuditItem[] }>('audit', { agentId }),
 };

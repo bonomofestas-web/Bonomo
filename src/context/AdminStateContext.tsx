@@ -123,7 +123,7 @@ const leadLookupPools = (pool: Lead[], funnelId: string, srcs: Source[], funnelL
 };
 import { isUuid } from '../utils/uuid';
 import { registerFunnelFamilies, sameFunnelFamily, resolveFamilyMove } from '../utils/funnelFamily';
-import { getLeadPendingWaitingTime } from '../utils/leadSorting';
+import { getLeadPendingWaitingTime, registerFinishedStages } from '../utils/leadSorting';
 import { notificationService, type NewNotification } from '../services/notificationService';
 import { logNotif } from '../utils/notificationDiag';
 import { getLeadNotificationRecipientIds } from '../utils/funnelResponsibility';
@@ -605,6 +605,7 @@ export interface AdminContextType {
       eventYear?: number | string;
       updateExistingClient?: boolean;
       existingClientId?: string;
+      createNewClient?: boolean;
       targetStageId?: string;
       birthdayPersonName?: string;
       birthdayPersonPhone?: string;
@@ -1147,6 +1148,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     setMessagingPausedFromFlag(featureFlags.whatsapp_messaging);
   }, [featureFlags.whatsapp_messaging]);
   useEffect(() => { void refreshMessagingPause(); }, []);
+  useEffect(() => { registerFinishedStages(funnels); }, [funnels]);
 
   // Cache local de conversas (IndexedDB): liga/desliga pela chave remota chat_local_cache
   useEffect(() => {
@@ -10060,6 +10062,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       eventYear?: number | string;
       updateExistingClient?: boolean;
       existingClientId?: string;
+      createNewClient?: boolean;
       targetStageId?: string;
       birthdayPersonName?: string;
       birthdayPersonPhone?: string;
@@ -10299,7 +10302,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       ((prevClients: Client[]) => {
         // Dispositivo de segurança anti-duplicidade em todos os funis de pós-venda
         const cleanLeadPhone = (currentLead.phone || '').replace(/\D/g, '');
-        const existingIdx = prevClients.findIndex(c => {
+        // Novo contrato escolhido na venda: nunca reaproveita a ficha de outro contrato
+        const existingIdx = extraOptions?.createNewClient ? -1 : prevClients.findIndex(c => {
           if (extraOptions?.existingClientId && c.id === extraOptions.existingClientId) return true;
           // ficha arquivada ou de outra unidade não serve: o contrato ficaria escondido ou na casa errada
           if ((c.stage as string) === 'archived') return false;

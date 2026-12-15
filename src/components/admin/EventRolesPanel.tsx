@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Briefcase, CalendarDays, Plus, Trash2, Users, X } from 'lucide-react';
+import { Briefcase, CalendarDays, Plus, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Select } from '../ui';
 import { useAdminState } from '../../context/AdminStateContext';
@@ -20,8 +20,6 @@ interface Props {
   venueId?: string | null;
   readOnly?: boolean;
 }
-
-type Person = { key: string; name: string; contactId?: string; collaboratorId?: string };
 
 const box: React.CSSProperties = { border: '1px solid var(--adm-border)', borderRadius: 10, padding: 10, background: 'var(--adm-bg-card)', display: 'flex', flexDirection: 'column', gap: 8 };
 const head: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.66rem', fontWeight: 800, textTransform: 'uppercase', color: 'var(--adm-text-muted)' };
@@ -43,22 +41,19 @@ const Row: React.FC<{ title: string; detail?: string; onRemove?: () => void }> =
 
 /** O que a ficha mostra conforme o papel: equipe da festa (contrato), escala (colaborador) e orçamentos (fornecedor). */
 export const EventRolesPanel: React.FC<Props> = ({ cardId, contactId, phone, venueId, readOnly }) => {
-  const { currentUser, collaborators } = useAdminState();
+  const { currentUser } = useAdminState();
   const masterId = currentUser?.masterId || currentUser?.id || '';
   const [contact, setContact] = useState<Contact | null>(null);
   const [contractId, setContractId] = useState('');
-  const [team, setTeam] = useState<EventStaff[]>([]);
   const [agenda, setAgenda] = useState<EventStaff[]>([]);
-  const [freelancers, setFreelancers] = useState<{ contactId: string; name: string; collaboratorId?: string }[]>([]);
   const [parties, setParties] = useState<Party[]>([]);
-  const [personKey, setPersonKey] = useState('');
   const [partyId, setPartyId] = useState('');
   const [role, setRole] = useState('');
   const [quotesOpen, setQuotesOpen] = useState(false);
 
   useEffect(() => {
     let alive = true;
-    setContact(null); setContractId(''); setTeam([]); setAgenda([]); setPersonKey(''); setPartyId(''); setRole(''); setQuotesOpen(false);
+    setContact(null); setContractId(''); setAgenda([]); setPartyId(''); setRole(''); setQuotesOpen(false);
     if (!masterId) return;
     (async () => {
       const found = contactId
@@ -73,31 +68,18 @@ export const EventRolesPanel: React.FC<Props> = ({ cardId, contactId, phone, ven
   }, [cardId, contactId, phone, masterId]);
 
   const venue = venueId || '';
-  const loadTeam = useCallback(async () => setTeam(await eventStaffService.listByContract(masterId, contractId)), [masterId, contractId]);
   const loadAgenda = useCallback(async () => {
     if (contact?.isCollaborator) setAgenda(await eventStaffService.listByPerson(masterId, { contactId: contact.id, collaboratorId: contact.collaboratorId || undefined }));
   }, [masterId, contact]);
 
-  useEffect(() => { if (contractId) { void loadTeam(); void eventStaffService.freelancers(masterId, venue).then(setFreelancers); } }, [contractId, loadTeam, masterId, venue]);
   useEffect(() => { if (contact?.isCollaborator) { void loadAgenda(); void eventStaffService.upcomingParties(masterId, venue).then(setParties); } }, [contact, loadAgenda, masterId, venue]);
-
-  // Equipe do sistema da própria conta e unidade; freelancers são os contatos colaboradores que não são da equipe.
-  const staff: Person[] = (collaborators || [])
-    .filter(c => c.active && (c.masterId || c.id) === masterId && (!venue || c.venueId === 'all' || c.venueId === venue || (c.venueIds || []).includes(venue)))
-    .map(c => ({ key: `u:${c.id}`, name: c.name, collaboratorId: c.id }));
-  const outside: Person[] = freelancers.filter(f => !f.collaboratorId).map(f => ({ key: `c:${f.contactId}`, name: f.name, contactId: f.contactId }));
 
   const addResult = async (result: 'ok' | 'repeated' | 'error', reload: () => Promise<void>) => {
     if (result === 'repeated') toast.warning('Essa pessoa já está na escala desta festa.');
     else if (result === 'error') toast.error('Não foi possível colocar na escala.');
-    else { setPersonKey(''); setPartyId(''); setRole(''); await reload(); }
+    else { setPartyId(''); setRole(''); await reload(); }
   };
 
-  const addToParty = async () => {
-    const person = [...staff, ...outside].find(p => p.key === personKey);
-    if (!person) { toast.warning('Escolha a pessoa.'); return; }
-    await addResult(await eventStaffService.add({ masterId, venueId: venue, contractId, contactId: person.contactId, collaboratorId: person.collaboratorId, personName: person.name, role, createdByName: currentUser?.name }), loadTeam);
-  };
   const addPartyToPerson = async () => {
     if (!contact || !partyId) { toast.warning('Escolha a festa.'); return; }
     const collaboratorId = contact.collaboratorId || undefined;
@@ -112,24 +94,6 @@ export const EventRolesPanel: React.FC<Props> = ({ cardId, contactId, phone, ven
 
   return (
     <>
-      {contractId && (
-        <div style={box}>
-          <div style={head}><Users size={12} color="#06B6D4" /> Equipe da festa ({team.length})</div>
-          {team.map(t => <Row key={t.id} title={t.personName} detail={t.role} onRemove={readOnly ? undefined : () => void remove(t, loadTeam)} />)}
-          {!team.length && <div style={small}>Ninguém escalado ainda.</div>}
-          {!readOnly && (
-            <>
-              <Select className="adm-input" style={field} value={personKey} onChange={e => setPersonKey(e.target.value)} placeholder="Escolher pessoa">
-                <optgroup label="Equipe">{staff.map(p => <option key={p.key} value={p.key}>{p.name}</option>)}</optgroup>
-                <optgroup label="Freelancers">{outside.map(p => <option key={p.key} value={p.key}>{p.name}</option>)}</optgroup>
-              </Select>
-              <input className="adm-input" style={field} value={role} onChange={e => setRole(e.target.value)} placeholder="Função na festa (ex.: coordenação, garçom)" />
-              <button type="button" style={addBtn} onClick={() => void addToParty()}><Plus size={13} /> Escalar</button>
-            </>
-          )}
-        </div>
-      )}
-
       {contact?.isCollaborator && (
         <div style={box}>
           <div style={head}><CalendarDays size={12} color="#0EA5E9" /> Escala de {contact.name.split(' ')[0]}</div>

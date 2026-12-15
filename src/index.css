@@ -1004,3 +1004,6 @@ body.admin-theme-light th {
 /* Numeros do dashboard clicaveis (detalhe do que foi contado) */
 .adm-drill-target { transition: background-color .12s ease, box-shadow .12s ease; }
 .adm-drill-target:hover, .adm-drill-target:focus-visible { background: rgba(20, 169, 215, 0.10); box-shadow: 0 0 0 3px rgba(20, 169, 215, 0.10); outline: none; }
+
+/* Etiquetas sólidas do card do funil: ícones brancos sobre o fundo colorido */
+.kc-chip svg { stroke: #fff !important; color: #fff !important; }

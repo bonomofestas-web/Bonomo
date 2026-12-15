@@ -495,6 +495,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
     const seenIds = new Set<string>();
     return (funnels || []).filter(f => {
       if (!f?.id || seenIds.has(f.id)) return false;
+      if (f.name === 'Colaboradores e Fornecedores') return false;
       const isPs = Boolean(
         f.isPostSale ||
         f.category === 'Pós-Venda' ||

@@ -1,4 +1,4 @@
-import { PartyStaffChip } from './PartyStaffChip';
+import { PartyScalePanel } from './PartyScalePanel';
 import { isUserDirector, canActOnAnyLead, canInterveneAgent, collaboratorsOfVenues, canManageCommercial } from '../../utils/accessPermissions';
 import { sameFunnelFamily, scopeFunnelIds, sourceServesFunnel } from '../../utils/funnelFamily';
 import { LeadTaskPanel, useTaskPanel } from './LeadTaskPanel';
@@ -185,7 +185,7 @@ interface AdminWhatsAppWorkspaceViewProps {
   hideConversationList?: boolean;
   /** Numero obrigatorio de envio e de leitura (ex.: conexao fixa do Financeiro): so ele aparece e so ele envia */
   forcedSourceId?: string;
-  initialComposerTab?: 'whatsapp' | 'notes' | 'tasks' | 'appointments' | 'upsell' | 'documents';
+  initialComposerTab?: 'whatsapp' | 'notes' | 'tasks' | 'appointments' | 'upsell' | 'documents' | 'scale';
   isPostSale?: boolean;
   onOpenDebutanteApp?: (slug: string) => void;
   onOpenClientFullProfile?: (clientId: string) => void;
@@ -1716,7 +1716,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   const [filterTemperature, setFilterTemperature] = useState<string>('all');
 
   // Composer Mode: 'whatsapp' | 'notes' | 'tasks' | 'appointments' | 'upsell' | 'documents'
-  const [composerTab, setComposerTab] = useState<'whatsapp' | 'notes' | 'tasks' | 'appointments' | 'upsell' | 'documents'>(initialComposerTab || 'whatsapp');
+  const [composerTab, setComposerTab] = useState<'whatsapp' | 'notes' | 'tasks' | 'appointments' | 'upsell' | 'documents' | 'scale'>(initialComposerTab || 'whatsapp');
 
   useEffect(() => {
     if (initialComposerTab) {
@@ -13587,6 +13587,11 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                 </div>
               )}
 
+              {/* 6. ABA ESCALA DA FESTA */}
+              {composerTab === 'scale' && selectedLead && (
+                <PartyScalePanel cardId={selectedLead.id} masterId={currentUser?.masterId || currentUser?.id || ''} venueId={selectedLead.venueId} readOnly={isReadOnlyForPosVenda || isLeadSpectator} />
+              )}
+
               {/* 5. ABA DOCUMENTOS & ANEXOS */}
               {composerTab === 'documents' && (
                 <div style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '16px', height: '100%', overflowY: 'auto' }}>
@@ -14277,6 +14282,25 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       </span>
                     </button>
                   )}
+
+                  {/* 6. Escala da festa (Exclusivo Pós-Venda / Clientes) */}
+                  {(isPostSaleFunnel || (selectedLead as any).isClient) && (
+                    <button
+                      type="button"
+                      onClick={() => setComposerTab('scale')}
+                      style={{
+                        padding: '5px 11px', borderRadius: '8px',
+                        background: composerTab === 'scale' ? 'rgba(6, 182, 212, 0.15)' : 'transparent',
+                        border: composerTab === 'scale' ? '1px solid #06B6D4' : '1px solid transparent',
+                        color: composerTab === 'scale' ? '#06B6D4' : 'var(--adm-text-muted)',
+                        fontSize: '0.74rem', fontWeight: composerTab === 'scale' ? 800 : 600, cursor: 'pointer',
+                        display: 'flex', alignItems: 'center', gap: '5px', whiteSpace: 'nowrap',
+                      }}
+                    >
+                      <Users size={13} />
+                      <span>Escala</span>
+                    </button>
+                  )}
                 </div>
 
                 {/* COMPOSER AREA ACCORDING TO ACTIVE TAB */}
@@ -14323,6 +14347,11 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       <Plus size={13} />
                       <span>+ Registrar Venda Adicional</span>
                     </button>
+                  </div>
+                ) : composerTab === 'scale' ? (
+                  <div style={{ padding: '8px 12px', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '10px', fontSize: '0.78rem', color: 'var(--adm-text-title)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <Users size={15} color="#06B6D4" />
+                    <span>Quem trabalha nesta festa, por setor: cozinha, salão, recepção, cerimonial</span>
                   </div>
                 ) : composerTab === 'documents' ? (
                   <div style={{
@@ -15473,11 +15502,6 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                             </div>
                           )}
                         </div>
-
-                        {/* Escala da festa (pós-venda) */}
-                        {!isMobile && (isPostSaleFunnel || (selectedLead as any)?.isClient) && selectedLead && (
-                          <PartyStaffChip cardId={selectedLead.id} masterId={currentUser?.masterId || currentUser?.id || ''} onOpenConversation={(id, fid) => { if (fid) setSelectedFunnelId(fid); setSelectedLeadId(id); }} />
-                        )}
 
                         {/* Seletor de Contato / Destinatário */}
                         {!isMobile && availableRecipients.length > 0 && (

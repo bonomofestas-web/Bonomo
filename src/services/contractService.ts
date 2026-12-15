@@ -1491,6 +1491,15 @@ export const contractService = {
    * (seja como titular, contratante ou membro familiar/contato vinculado).
    * Utilizado para herança automática de contrato na chegada de novas mensagens em qualquer funil.
    */
+  /** Mesmo telefone: DDD + últimos 8 dígitos quando os dois têm DDD (evita casar números de outra cidade com o mesmo final). */
+  _samePhoneStrict(a?: string | null, b?: string | null): boolean {
+    const norm = (v?: string | null) => { let d = String(v || '').replace(/\D/g, ''); if (d.length > 11 && d.startsWith('55')) d = d.slice(2); return d; };
+    const da = norm(a), db = norm(b);
+    if (da.length < 8 || db.length < 8 || da.slice(-8) !== db.slice(-8)) return false;
+    if (da.length >= 10 && db.length >= 10) return da.slice(0, 2) === db.slice(0, 2);
+    return true;
+  },
+
   async findContractByPhoneOrContact(params: {
     phone?: string;
     contactId?: string;
@@ -1515,7 +1524,7 @@ export const contractService = {
 
           // Verifica se é o titular
           const pDigits = (cl.payer_phone || '').replace(/\D/g, '').slice(-8);
-          if (last8 && pDigits === last8) {
+          if (last8 && pDigits === last8 && this._samePhoneStrict(params.phone, cl.payer_phone)) {
             const ct = await this.getContractById(cl.contract_id, masterId || '');
             if (ct && ct.approvalStatus !== 'canceled') return { contract: ct, kinship: 'titular', clientId: cl.id };
           }
@@ -1524,7 +1533,7 @@ export const contractService = {
           if (Array.isArray(cl.contacts)) {
             const matchCt = cl.contacts.find((c: any) => {
               const cp = (c?.phone || '').replace(/\D/g, '').slice(-8);
-              return last8 && cp === last8;
+              return last8 && cp === last8 && this._samePhoneStrict(params.phone, c?.phone);
             });
             if (matchCt) {
               const ct = await this.getContractById(cl.contract_id, masterId || '');
@@ -1549,7 +1558,8 @@ export const contractService = {
         contractQuery = contractQuery.eq('contact_id', params.contactId);
       }
 
-      const { data: directContract } = await contractQuery.limit(1).maybeSingle();
+      const { data: directRows } = await contractQuery.limit(last8 ? 15 : 1);
+      const directContract = (directRows || []).find((r: any) => !last8 || this._samePhoneStrict(params.phone, r.client_snapshot?.phone)) || null;
       if (directContract) {
         return { contract: mapRowToContract(directContract), kinship: 'titular', clientId: directContract.client_id };
       }

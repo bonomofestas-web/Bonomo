@@ -1764,6 +1764,7 @@ export type AdminTabType =
   | 'vip-journey'
   | 'post-sale-appointments'
   | 'post-sale-visits-tastings'
+  | 'partners'
   | 'venue-events'
   | 'team'
   | 'sources'

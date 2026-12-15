@@ -32,7 +32,21 @@ export function getLeadConversationTime(lead: Lead): number {
  * - Retorna -1 se a última mensagem foi enviada por automação / bot.
  * - Retorna > 0 (Date.now() - timestamp) se e somente se o lead tem mensagem do cliente pendente de resposta.
  */
+/** Etapas de ganho e perda por funil ("funil:etapa"); o contexto atualiza quando os funis mudam. */
+let finishedStageKeys = new Set<string>();
+export function registerFinishedStages(funnels: Array<{ id: string; stages?: Array<{ id: string; isWon?: boolean; isLoss?: boolean }> }>): void {
+  const keys = new Set<string>();
+  funnels.forEach(f => (f.stages || []).forEach(st => { if (st.isWon || st.isLoss) keys.add(`${f.id}:${st.id}`); }));
+  finishedStageKeys = keys;
+}
+/** Lead ganho ou perdido não fica "aguardando resposta": o tempo de espera não vale para ele. */
+export function isLeadFinished(lead: Lead): boolean {
+  const stage = String(lead.stage || '');
+  return stage === 'lost' || stage === 'contract_signed' || stage === 'deal_closed' || finishedStageKeys.has(`${lead.funnelId}:${stage}`);
+}
+
 export function getLeadPendingWaitingTime(lead: Lead, collaboratorIdSet?: Set<string>): number {
+  if (isLeadFinished(lead)) return -1;
   const acts = (lead.activities && lead.activities.length > 0)
     ? lead.activities
     : leadService.getActivitiesFromCache(lead.id);

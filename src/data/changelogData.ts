@@ -29,6 +29,24 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-15-v3-69-0',
+    version: 'v3.69.0',
+    date: '15 de Dezembro de 2026',
+    title: 'Escala da festa, Parceiros, novo card do funil e venda com novo contrato',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'O pós-venda ganha a aba Escala (equipe por setor) e o menu Parceiros; o card do funil comercial foi refeito; a venda de um cliente que já tem contrato cria um novo contrato; o resumidor passa a atuar só nas unidades escolhidas.',
+    features: [
+      { name: 'Aba Escala por setor', description: 'Na ficha do pós-venda, a aba Escala reúne quem trabalha na festa por setor (cozinha, salão, recepção, cerimonial e outros), com colaboradores e funções em cada um.', status: 'new', kind: 'new', area: 'Pós-venda' },
+      { name: 'Menu Parceiros', description: 'Conversas com colaboradores e fornecedores ficam no menu Parceiros do pós-venda. O funil Colaboradores e Fornecedores deixa de aparecer nas listas de funis.', status: 'new', kind: 'new', area: 'Pós-venda' },
+      { name: 'Ficha do cliente reorganizada', description: 'Responsável, dados do evento e contrato ficam no topo; pessoas e contatos vêm abaixo.', status: 'improved', kind: 'improved', area: 'Pós-venda' },
+      { name: 'Novo card do funil comercial', description: 'Código no topo, responsáveis por foto (símbolo de agente quando é a IA), etiquetas sólidas em uma linha, valor, data de criação e balão de não lidas. Botão direito abre o menu; Ctrl ou Cmd + clique fixa no Acesso Rápido. A etiqueta da unidade só aparece em funil de várias unidades.', status: 'improved', kind: 'improved', area: 'Funil' },
+      { name: 'Tempo de espera sem ganhos e perdidos', description: 'Leads ganhos ou perdidos não mostram mais tempo de espera.', status: 'improved', kind: 'fix', area: 'Funil' },
+      { name: 'Venda com novo contrato', description: 'Ao marcar Ganho em um cliente que já tem contrato aprovado, o padrão agora é criar um novo contrato, sem sobrescrever o existente.', status: 'improved', kind: 'fix', area: 'Funil' },
+      { name: 'Resumidor por unidade', description: 'O resumidor só atua nas unidades escolhidas, só em conversas encerradas depois da liberação, e a configuração mostra a fila e os resumos feitos.', status: 'improved', kind: 'improved', area: 'Agentes de IA' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-15-v3-68-0',
     version: 'v3.68.0',
     date: '15 de Dezembro de 2026',

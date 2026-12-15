@@ -8,6 +8,7 @@ export interface EventStaff {
   collaboratorId?: string;
   personName: string;
   role?: string;
+  sector?: string;
   partyTitle: string;
   partyDate?: string;
 }
@@ -18,10 +19,10 @@ const partyTitle = (c: any) => c?.event_title || c?.contract_title || c?.client_
 
 const mapRow = (r: any): EventStaff => ({
   id: r.id, contractId: r.contract_id, contactId: r.contact_id || undefined, collaboratorId: r.collaborator_id || undefined,
-  personName: r.person_name, role: r.role || undefined, partyTitle: partyTitle(r.contracts), partyDate: r.contracts?.event_date || undefined,
+  personName: r.person_name, role: r.role || undefined, sector: r.sector || undefined, partyTitle: partyTitle(r.contracts), partyDate: r.contracts?.event_date || undefined,
 });
 
-const SELECT = 'id, contract_id, contact_id, collaborator_id, person_name, role, contracts(event_title, contract_title, contract_code, event_date, client_snapshot)';
+const SELECT = 'id, contract_id, contact_id, collaborator_id, person_name, role, sector, contracts(event_title, contract_title, contract_code, event_date, client_snapshot)';
 const PARTY = 'id, event_title, contract_title, contract_code, event_date, client_snapshot';
 
 export const eventStaffService = {
@@ -57,11 +58,11 @@ export const eventStaffService = {
     return (data || []).map((c: any) => ({ contactId: c.id, name: c.name, collaboratorId: c.collaborator_id || undefined }));
   },
 
-  async add(params: { masterId: string; venueId?: string; contractId: string; contactId?: string; collaboratorId?: string; personName: string; role?: string; createdByName?: string }): Promise<'ok' | 'repeated' | 'error'> {
+  async add(params: { masterId: string; venueId?: string; contractId: string; contactId?: string; collaboratorId?: string; personName: string; role?: string; sector?: string; createdByName?: string }): Promise<'ok' | 'repeated' | 'error'> {
     if (!isSupabaseConfigured) return 'error';
     const { error } = await supabase.from('event_staff').insert({
       master_id: params.masterId, venue_id: params.venueId || null, contract_id: params.contractId, contact_id: params.contactId || null,
-      collaborator_id: params.collaboratorId || null, person_name: params.personName, role: params.role?.trim() || null, created_by_name: params.createdByName || null,
+      collaborator_id: params.collaboratorId || null, person_name: params.personName, role: params.role?.trim() || null, sector: params.sector?.trim() || null, created_by_name: params.createdByName || null,
     });
     if (!error) return 'ok';
     if (error.code === '23505') return 'repeated';

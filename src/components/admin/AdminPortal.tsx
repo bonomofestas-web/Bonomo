@@ -114,7 +114,7 @@ import { usePresencePublisher } from '../../hooks/usePresence';
 import { createMonogramAvatar } from '../../utils/avatarUtils';
 
 /** Telas que podem vir da URL/navegador. Qualquer outro valor é ignorado (vai para Início). */
-const VALID_TABS = new Set<string>(['home', 'agenda', 'tasks', 'quick-messages', 'team-calendar', 'dashboard', 'crm', 'contacts', 'leads', 'contracts', 'followups', 'whatsapp', 'post-sale-crm', 'post-sale-clients', 'vip-journey', 'post-sale-appointments', 'post-sale-visits-tastings', 'venue-events', 'team', 'sources', 'mql', 'sla-settings', 'debutantes', 'venue-goals', 'tv-mode', 'surveys', 'finance', 'finance-approval', 'finance-payables', 'finance-cashflow', 'finance-calendar', 'finance-dre', 'finance-settings', 'master-dashboard', 'system-settings', 'venues', 'benefits', 'collaborators', 'templates', 'appointments', 'notifications', 'settings', 'dev-features', 'dev-users', 'dev-announcements', 'dev-support', 'opentask', 'diretoria', 'agentes-ia', 'assistente', 'my-goals']);
+const VALID_TABS = new Set<string>(['home', 'agenda', 'tasks', 'quick-messages', 'team-calendar', 'dashboard', 'crm', 'contacts', 'leads', 'contracts', 'followups', 'whatsapp', 'post-sale-crm', 'post-sale-clients', 'vip-journey', 'post-sale-appointments', 'post-sale-visits-tastings', 'partners', 'venue-events', 'team', 'sources', 'mql', 'sla-settings', 'debutantes', 'venue-goals', 'tv-mode', 'surveys', 'finance', 'finance-approval', 'finance-payables', 'finance-cashflow', 'finance-calendar', 'finance-dre', 'finance-settings', 'master-dashboard', 'system-settings', 'venues', 'benefits', 'collaborators', 'templates', 'appointments', 'notifications', 'settings', 'dev-features', 'dev-users', 'dev-announcements', 'dev-support', 'opentask', 'diretoria', 'agentes-ia', 'assistente', 'my-goals']);
 const isValidTab = (t: string | null | undefined): t is AdminTabType => Boolean(t && VALID_TABS.has(t));
 /** Ids aceitos na URL: UUID ou código do sistema (LEAD-XXXXXXXX, CTR-AAAA-XXXXXX...). Qualquer outra coisa é descartada. */
 const isSafeEntityId = (v: string | null | undefined): v is string =>
@@ -1177,6 +1177,22 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             }}
           />
         );
+      case 'partners': {
+        // Parceiros: conversas com colaboradores e fornecedores (vem dos Contatos; o funil que guarda as conversas fica oculto)
+        const partnerFunnel = funnels.find(f => f.name === 'Colaboradores e Fornecedores');
+        return partnerFunnel ? (
+          <AdminWhatsAppWorkspaceView
+            key={partnerFunnel.id}
+            activeFunnelId={partnerFunnel.id}
+            searchQuery={activeWhatsAppSearchQuery}
+            onClose={() => handleSelectTab('home')}
+          />
+        ) : (
+          <div style={{ padding: 32, color: '#94A3B8', fontSize: 14 }}>
+            Ainda não há conversas com parceiros. Elas aparecem aqui quando um colaborador ou fornecedor cadastrado nos Contatos escreve para a empresa.
+          </div>
+        );
+      }
       case 'post-sale-crm':
         return (
           <AdminPostSaleKanbanView
@@ -1600,7 +1616,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 const displayTitle = currentFunnelObj?.name || 'Central de Funis';
                 const listFunnels = isCrm
                   ? funnels.filter(f => !f.isPostSale)
-                  : funnels.filter(f => f.isPostSale);
+                  : funnels.filter(f => f.isPostSale && f.name !== 'Colaboradores e Fornecedores');
 
                 return (
                   <div ref={breadcrumbFunnelDropdownRef} style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: '8px', whiteSpace: 'nowrap' }}>

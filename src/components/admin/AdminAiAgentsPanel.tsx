@@ -264,6 +264,8 @@ const SummarizerCard: React.FC<{
           <span style={muted}>Atua em todos os funis do setor escolhido, em todas as unidades da conta. Para cobrir os dois setores, use um resumidor por setor.</span>
         </div>
 
+        <SummarizerScope agent={agent} busy={busy} run={run} />
+
         <div style={section}>
           <div style={sectionTitle}><Send size={14} /> Pedir resumos agora</div>
           <span style={muted}>Sem período, ele resume os leads do setor que ainda não têm resumo atualizado.</span>
@@ -766,5 +768,47 @@ webhook-signature: v1,<base64(HMAC-SHA256(chave, "<id>.<timestamp>.<corpo>"))>`;
         </div>
       </div>
     </div>
+  );
+};
+
+
+/** Unidades em que o resumidor atua + o que ele já resumiu e o que está na fila. */
+const SummarizerScope: React.FC<{ agent: AiAgent; busy: boolean; run: (fn: () => Promise<unknown>, ok?: string) => Promise<void> }> = ({ agent, busy, run }) => {
+  const { venues } = useAdminState();
+  const chosen: string[] = ((agent.agent_config as any).summary_venues || []).map((v: any) => v.id);
+  const [data, setData] = useState<Awaited<ReturnType<typeof agentService.summaryQueue>> | null>(null);
+  const load = useCallback(() => { void agentService.summaryQueue(agent.id).then(setData).catch(() => setData(null)); }, [agent.id]);
+  useEffect(() => { load(); }, [load, chosen.join()]);
+  const toggle = (id: string) => run(() => agentService.update({ agentId: agent.id, summaryVenueIds: chosen.includes(id) ? chosen.filter(x => x !== id) : [...chosen, id] }), 'Unidades atualizadas.');
+  const when = (v: string) => new Date(v).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  return (
+    <>
+      <div style={section}>
+        <div style={sectionTitle}><Building2 size={14} /> Unidades em que ele atua</div>
+        <span style={muted}>Só resume conversas encerradas depois que a unidade foi liberada (e depois de o agente ser ativado). Nada do passado entra. Sem unidade marcada, ele não faz nada.</span>
+        {venues.map(v => (
+          <label key={v.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.82rem', cursor: 'pointer' }}>
+            <Checkbox checked={chosen.includes(v.id)} disabled={busy} onChange={() => toggle(v.id)} /> {v.name}
+          </label>
+        ))}
+      </div>
+      <div style={section}>
+        <div style={sectionTitle}><FileText size={14} /> Fila e resumos</div>
+        {!data ? <span style={muted}>Carregando...</span> : (
+          <>
+            <span style={muted}>Em andamento: {data.in_progress} · Na fila: {data.queue.length} · Resumidos (últimos): {data.done.length}</span>
+            <div style={{ fontWeight: 700, fontSize: '0.78rem' }}>Na fila para resumir</div>
+            {data.queue.length === 0 && <span style={muted}>Nada na fila.</span>}
+            {data.queue.map(q => <div key={q.lead_id} style={{ fontSize: '0.78rem' }}>{q.name || q.code} <span style={muted}>· encerrada {when(q.basis_at)} · {q.new_count} mensagens novas</span></div>)}
+            {data.failed.length > 0 && <div style={{ fontWeight: 700, fontSize: '0.78rem' }}>Falharam</div>}
+            {data.failed.map(q => <div key={q.lead_id + q.at} style={{ fontSize: '0.78rem' }}>{q.name || q.code} <span style={muted}>· {when(q.at)} · {q.error || 'falha'}</span></div>)}
+            <div style={{ fontWeight: 700, fontSize: '0.78rem' }}>Já resumidos</div>
+            {data.done.length === 0 && <span style={muted}>Nenhum ainda.</span>}
+            {data.done.map(d => <div key={d.lead_id} style={{ fontSize: '0.78rem' }}><b>{d.name || d.code}</b> <span style={muted}>· {when(d.updated_at)}</span><div style={muted}>{d.text}</div></div>)}
+            <button type="button" style={btn} onClick={load}>Atualizar</button>
+          </>
+        )}
+      </div>
+    </>
   );
 };
