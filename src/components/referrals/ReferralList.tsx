@@ -242,7 +242,7 @@ export const ReferralList: React.FC = () => {
             </h3>
             
             <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem', maxWidth: '420px', margin: '0 auto 24px auto', lineHeight: 1.5 }}>
-              Compartilhe o Espaço Rio Lounge com suas amigas e familiares. Cada indicação válida ajuda você a conquistar benefícios e presentes incríveis para a sua festa!
+              Compartilhe o nosso espaço com suas amigas e familiares. Cada indicação válida ajuda você a conquistar benefícios e presentes incríveis para a sua festa!
             </p>
 
             <button

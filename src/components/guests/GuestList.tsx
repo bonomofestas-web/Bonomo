@@ -7,7 +7,6 @@ import {
 import { useAppState } from '../../context/AppStateContext';
 import { GuestFormModal } from './GuestFormModal';
 import { GuestAddOptionsModal } from './GuestAddOptionsModal';
-import { GuestImportContactsModal } from './GuestImportContactsModal';
 import { GuestInviteLinkShareModal } from './GuestInviteLinkShareModal';
 import { GuestInviteConfigModal } from './GuestInviteConfigModal';
 import { GuestDetailView } from './GuestDetailView';
@@ -31,7 +30,6 @@ export const GuestList: React.FC = () => {
   });
 
   const [isAddOptionsModalOpen, setIsAddOptionsModalOpen] = useState(false);
-  const [isImportContactsModalOpen, setIsImportContactsModalOpen] = useState(false);
   const [isFormModalOpen, setIsFormModalOpen] = useState(false);
   const [guestToEdit, setGuestToEdit] = useState<Guest | null>(null);
   const [selectedDetailGuest, setSelectedDetailGuest] = useState<Guest | null>(null);
@@ -889,13 +887,7 @@ export const GuestList: React.FC = () => {
           setGuestToEdit(null);
           setIsFormModalOpen(true);
         }}
-        onSelectContacts={() => setIsImportContactsModalOpen(true)}
         onSelectShareLink={() => setIsShareModalOpen(true)}
-      />
-
-      <GuestImportContactsModal
-        isOpen={isImportContactsModalOpen}
-        onClose={() => setIsImportContactsModalOpen(false)}
       />
 
       <GuestFormModal 

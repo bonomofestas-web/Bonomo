@@ -1385,6 +1385,10 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
 
               <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
                 {renderAuthForm()}
+                <div style={{ marginTop: 18, textAlign: 'center', fontSize: '0.74rem', color: '#8096A8' }}>
+                  <a href="/termos" target="_blank" rel="noreferrer" style={{ color: 'inherit', marginRight: 14 }}>Termos de Uso</a>
+                  <a href="/privacidade" target="_blank" rel="noreferrer" style={{ color: 'inherit' }}>Privacidade</a>
+                </div>
               </div>
 
               <div style={{ textAlign: 'center', paddingBottom: '16px', fontSize: '0.72rem', color: '#647E8C' }}>
@@ -1432,6 +1436,10 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
 
             {/* Inline Dynamic Form */}
             {renderAuthForm()}
+                <div style={{ marginTop: 18, textAlign: 'center', fontSize: '0.74rem', color: '#8096A8' }}>
+                  <a href="/termos" target="_blank" rel="noreferrer" style={{ color: 'inherit', marginRight: 14 }}>Termos de Uso</a>
+                  <a href="/privacidade" target="_blank" rel="noreferrer" style={{ color: 'inherit' }}>Privacidade</a>
+                </div>
 
             {/* Footer Notice */}
             <div style={{

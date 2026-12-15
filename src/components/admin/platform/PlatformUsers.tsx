@@ -3,13 +3,23 @@ import React, { useMemo, useState } from 'react';
 import { LayoutGrid, List, Search, X, Mail, Building2, Clock, Monitor, ShieldCheck } from 'lucide-react';
 import { Select } from '../../ui';
 import type { PlatformUser, PresenceState } from '../../../services/platformService';
-import { Avatar, STATE_META, StatusDot, ago, card, dateTime, iconBtn, muted, since, viewName, Pill, ACCENT } from './platformUi';
+import { Avatar, STATE_META, StatusDot, ago, card, dateTime, iconBtn, label, muted, since, viewName, Pill, ACCENT } from './platformUi';
 
 const ROLE_NAMES: Record<string, string> = {
-  master: 'Master', gerencia: 'Gerência', admin: 'Administrador', comercial: 'Comercial', crm: 'Comercial', pos_venda: 'Pós-venda',
+  master: 'Master', diretor: 'Diretoria', gerencia: 'Gerência', admin: 'Administrador', comercial: 'Comercial', crm: 'Comercial', pos_venda: 'Pós-venda',
   marketing: 'Marketing', financeiro: 'Financeiro', sdr: 'SDR', closer: 'Closer',
 };
 export const roleName = (r: string | null | undefined) => (r ? ROLE_NAMES[r] || r : '—');
+
+/** Separa as contas de clientes das contas de teste e da nossa gestão. */
+export type AccountKind = 'client' | 'test' | 'platform';
+export const ACCOUNT_KINDS: Array<{ id: AccountKind; label: string }> = [
+  { id: 'client', label: 'Clientes' },
+  { id: 'test', label: 'Testes e demonstração' },
+  { id: 'platform', label: 'Gestão F5 System' },
+];
+export const accountKind = (master?: { is_platform?: boolean; is_dev?: boolean; email?: string | null }): AccountKind =>
+  master?.is_platform ? 'platform' : master?.is_dev || master?.email?.endsWith('.f5system.local') ? 'test' : 'client';
 
 export const userState = (u: Pick<PlatformUser, 'state' | 'last_login_at' | 'last_seen_at'>): PresenceState | 'never' =>
   u.state !== 'offline' ? u.state : (!u.last_login_at && !u.last_seen_at ? 'never' : 'offline');
@@ -34,10 +44,10 @@ export const UserDrawer: React.FC<{ user: PlatformUser; onClose: () => void; onO
           <Avatar name={user.name} url={user.avatar_url} size={84} state={st} />
           <div>
             <div style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{user.name}</div>
-            <div style={muted}>{user.email}</div>
+            <div style={muted}>{user.is_agent ? 'Agente de IA' : user.email}</div>
           </div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'center' }}>
-            <Pill color={STATE_META[st].color}><StatusDot state={st} size={7} />{STATE_META[st].text}</Pill>
+            {user.is_agent ? <Pill color="#7C3AED">Agente de IA</Pill> : <Pill color={STATE_META[st].color}><StatusDot state={st} size={7} />{STATE_META[st].text}</Pill>}
             <Pill color={ACCENT}>{roleName(user.role)}</Pill>
             {!user.active && <Pill color="#94A3B8">Inativo</Pill>}
             {user.is_platform && <Pill color="#7C3AED">Gestão</Pill>}
@@ -50,7 +60,7 @@ export const UserDrawer: React.FC<{ user: PlatformUser; onClose: () => void; onO
           ) : '—')}
           {row(<Building2 size={14} />, 'Unidades', user.venue_names?.length ? user.venue_names.join(', ') : '—')}
           {row(<ShieldCheck size={14} />, 'Cargo', [user.job_title, user.department].filter(Boolean).join(' · ') || roleName(user.role))}
-          {row(<Mail size={14} />, 'E-mail', user.email)}
+          {row(<Mail size={14} />, 'E-mail', user.is_agent ? 'Agente de IA (não faz login)' : user.email)}
           {row(<Monitor size={14} />, 'Tela atual', st === 'active' || st === 'away' ? viewName(user.view) : '—')}
           {row(<Clock size={14} />, 'Sessão aberta há', st === 'active' || st === 'away' ? since(user.session_started_at) : '—')}
           {row(<Clock size={14} />, 'Visto por último', user.last_seen_at ? `${ago(user.last_seen_at)} (${dateTime(user.last_seen_at)})` : '—')}
@@ -83,7 +93,7 @@ export const UsersBrowser: React.FC<{
 
   const list = users.filter(u => {
     if (acc !== 'all' && u.account_id !== acc) return false;
-    if (st !== 'all' && userState(u) !== st) return false;
+    if (st !== 'all' && (u.is_agent || userState(u) !== st)) return false;
     if (role !== 'all' && u.role !== role) return false;
     if (q) {
       const t = `${u.name} ${u.email} ${u.account_name || ''} ${(u.venue_names || []).join(' ')}`.toLowerCase();
@@ -94,9 +104,63 @@ export const UsersBrowser: React.FC<{
 
   const counts = useMemo(() => {
     const c = { active: 0, away: 0, offline: 0, never: 0 } as Record<string, number>;
-    users.forEach(u => { c[userState(u)] += 1; });
+    users.forEach(u => { if (!u.is_agent) c[userState(u)] += 1; });
     return c;
   }, [users]);
+
+  const groups = accounts
+    .map(([id, name]) => ({
+      id, name, kind: accountKind(users.find(u => u.id === id)),
+      members: list.filter(u => u.account_id === id).sort((a, b) => Number(b.id === id) - Number(a.id === id)),
+    }))
+    .filter(g => g.members.length > 0)
+    .sort((a, b) => ACCOUNT_KINDS.findIndex(k => k.id === a.kind) - ACCOUNT_KINDS.findIndex(k => k.id === b.kind));
+
+  const statusText = (u: PlatformUser) => {
+    if (u.is_agent) return u.active ? 'Ligado' : 'Desligado';
+    const s = userState(u);
+    return s === 'active' || s === 'away' ? `${STATE_META[s].text} · ${viewName(u.view)}` : s === 'never' ? STATE_META[s].text : `Visto ${ago(u.last_seen_at || u.last_login_at)}`;
+  };
+
+  const renderMembers = (members: PlatformUser[]) => mode === 'grid' ? (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', gap: 12 }}>
+      {members.map(u => {
+        const s = u.is_agent ? undefined : userState(u);
+        return (
+          <button key={u.id} type="button" onClick={() => setOpen(u)} style={{ ...card, cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, textAlign: 'center', opacity: u.active ? 1 : 0.55 }}>
+            <Avatar name={u.name} url={u.avatar_url} size={60} state={s} />
+            <div style={{ fontWeight: 800, color: 'var(--adm-text-title)', fontSize: '0.88rem' }}>{u.name}</div>
+            <div style={{ ...muted, fontSize: '0.72rem', wordBreak: 'break-all' }}>{u.is_agent ? 'Agente de IA' : u.email}</div>
+            <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-body)' }}>{roleName(u.role)}</div>
+            <div style={{ fontSize: '0.7rem', color: s ? STATE_META[s].color : 'var(--adm-text-muted)', fontWeight: 700 }}>{statusText(u)}</div>
+          </button>
+        );
+      })}
+    </div>
+  ) : (
+    <div style={{ ...card, padding: 0, overflow: 'hidden' }}>
+      {members.map(u => {
+        const s = u.is_agent ? undefined : userState(u);
+        return (
+          <button key={u.id} type="button" onClick={() => setOpen(u)} style={{
+            width: '100%', display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', border: 'none', borderBottom: '1px solid var(--adm-border)',
+            background: 'transparent', cursor: 'pointer', textAlign: 'left', opacity: u.active ? 1 : 0.55,
+          }}>
+            <Avatar name={u.name} url={u.avatar_url} size={38} state={s} />
+            <div style={{ flex: 2, minWidth: 0 }}>
+              <div style={{ fontWeight: 700, color: 'var(--adm-text-title)', fontSize: '0.86rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{u.name}</div>
+              <div style={{ ...muted, fontSize: '0.72rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{u.is_agent ? 'Agente de IA' : u.email}</div>
+            </div>
+            <div style={{ flex: 2, minWidth: 0, fontSize: '0.76rem', color: 'var(--adm-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{u.venue_names?.join(', ')}</div>
+            <div style={{ width: 110, fontSize: '0.76rem', color: 'var(--adm-text-body)' }}>{roleName(u.role)}</div>
+            <div style={{ width: 170, display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>
+              {s && <StatusDot state={s} size={8} />}{statusText(u)}
+            </div>
+          </button>
+        );
+      })}
+    </div>
+  );
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -130,53 +194,39 @@ export const UsersBrowser: React.FC<{
           <button type="button" aria-label="Grade" onClick={() => setMode('grid')} style={{ ...iconBtn, color: mode === 'grid' ? ACCENT : 'var(--adm-text-muted)' }}><LayoutGrid size={15} /></button>
         </div>
       </div>
-      <div style={muted}>{list.length} de {users.length} usuário(s)</div>
+      <div style={muted}>
+        {list.filter(u => !u.is_agent && u.active).length} usuário(s) · {list.filter(u => u.is_agent && u.active).length} agente(s) · {list.filter(u => !u.active).length} inativo(s)
+        {showAccountFilter ? ` · ${groups.length} conta(s)` : ''}
+      </div>
+      {list.length === 0 && <div style={{ ...card, ...muted }}>Nenhum usuário com esses filtros.</div>}
 
-      {mode === 'grid' ? (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', gap: 12 }}>
-          {list.map(u => {
-            const s = userState(u);
-            return (
-              <button key={u.id} type="button" onClick={() => setOpen(u)} style={{ ...card, cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, textAlign: 'center', opacity: u.active ? 1 : 0.55 }}>
-                <Avatar name={u.name} url={u.avatar_url} size={60} state={s} />
-                <div style={{ fontWeight: 800, color: 'var(--adm-text-title)', fontSize: '0.88rem' }}>{u.name}</div>
-                <div style={{ ...muted, fontSize: '0.72rem', wordBreak: 'break-all' }}>{u.email}</div>
-                <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-body)' }}>{u.account_name} · {roleName(u.role)}</div>
-                <div style={{ fontSize: '0.7rem', color: STATE_META[s].color, fontWeight: 700 }}>
-                  {s === 'active' || s === 'away' ? `${STATE_META[s].text} · ${viewName(u.view)}` : s === 'never' ? STATE_META[s].text : `Visto ${ago(u.last_seen_at || u.last_login_at)}`}
+      {groups.map((g, i) => {
+        const people = g.members.filter(u => !u.is_agent);
+        const agents = g.members.filter(u => u.is_agent);
+        const inactive = g.members.filter(u => !u.active).length;
+        return (
+          <div key={g.id} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {showAccountFilter && (
+              <>
+                {groups[i - 1]?.kind !== g.kind && <div style={{ ...label, marginTop: 8 }}>{ACCOUNT_KINDS.find(k => k.id === g.kind)?.label}</div>}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <Building2 size={15} color={ACCENT} />
+                  <span style={{ fontWeight: 800, color: 'var(--adm-text-title)', fontSize: '0.95rem' }}>{g.name}</span>
+                  <span style={muted}>{people.filter(u => u.active).length} usuário(s) · {agents.filter(u => u.active).length} agente(s){inactive ? ` · ${inactive} inativo(s)` : ''}</span>
+                  {onOpenAccount && <button type="button" onClick={() => onOpenAccount(g.id)} style={{ marginLeft: 'auto', background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: ACCENT, fontWeight: 700, fontSize: '0.78rem' }}>Ver conta</button>}
                 </div>
-              </button>
-            );
-          })}
-        </div>
-      ) : (
-        <div style={{ ...card, padding: 0, overflow: 'hidden' }}>
-          {list.length === 0 && <div style={{ padding: 16, ...muted }}>Nenhum usuário com esses filtros.</div>}
-          {list.map(u => {
-            const s = userState(u);
-            return (
-              <button key={u.id} type="button" onClick={() => setOpen(u)} style={{
-                width: '100%', display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', border: 'none', borderBottom: '1px solid var(--adm-border)',
-                background: 'transparent', cursor: 'pointer', textAlign: 'left', opacity: u.active ? 1 : 0.55,
-              }}>
-                <Avatar name={u.name} url={u.avatar_url} size={38} state={s} />
-                <div style={{ flex: 2, minWidth: 0 }}>
-                  <div style={{ fontWeight: 700, color: 'var(--adm-text-title)', fontSize: '0.86rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{u.name}</div>
-                  <div style={{ ...muted, fontSize: '0.72rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{u.email}</div>
-                </div>
-                <div style={{ flex: 2, minWidth: 0, fontSize: '0.78rem', color: 'var(--adm-text-body)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {u.account_name}<span style={{ color: 'var(--adm-text-muted)' }}>{u.venue_names?.length ? ` · ${u.venue_names.join(', ')}` : ''}</span>
-                </div>
-                <div style={{ width: 110, fontSize: '0.76rem', color: 'var(--adm-text-body)' }}>{roleName(u.role)}</div>
-                <div style={{ width: 170, display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>
-                  <StatusDot state={s} size={8} />
-                  {s === 'active' || s === 'away' ? `${STATE_META[s].text} · ${viewName(u.view)}` : s === 'never' ? STATE_META[s].text : `Visto ${ago(u.last_seen_at || u.last_login_at)}`}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      )}
+              </>
+            )}
+            {people.length > 0 && renderMembers(people)}
+            {agents.length > 0 && (
+              <>
+                <div style={{ ...muted, fontSize: '0.72rem', fontWeight: 700 }}>Agentes de IA</div>
+                {renderMembers(agents)}
+              </>
+            )}
+          </div>
+        );
+      })}
       {open && <UserDrawer user={open} onClose={() => setOpen(null)} onOpenAccount={onOpenAccount ? id => { setOpen(null); onOpenAccount(id); } : undefined} />}
     </div>
   );

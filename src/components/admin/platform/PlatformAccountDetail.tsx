@@ -1,6 +1,6 @@
 // Detalhe de uma conta (Master): unidades, instâncias de WhatsApp, números por unidade e cada usuário.
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, Building2, Loader2, MessageCircle, Users, Wifi, HardDrive, Database } from 'lucide-react';
+import { ArrowLeft, Bot, Building2, Loader2, MessageCircle, Users, Wifi, HardDrive, Database } from 'lucide-react';
 import { formatBytes, platformService, type PlatformAccount, type PlatformAccountDetail as Detail } from '../../../services/platformService';
 import { Avatar, card, dateTime, iconBtn, label, muted, num, Pill, Stat, Table, GREEN, RED, AMBER } from './platformUi';
 import { UsersBrowser } from './PlatformUsers';
@@ -26,6 +26,7 @@ export const PlatformAccountDetail: React.FC<{ accountId: string; summary?: Plat
   const acc = data?.account;
   const users = data?.users || [];
   const onlineNow = users.filter(u => u.state !== 'offline').length;
+  const people = users.filter(u => !u.is_agent);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -52,7 +53,8 @@ export const PlatformAccountDetail: React.FC<{ accountId: string; summary?: Plat
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 12 }}>
             <Stat title="Unidades" icon={<Building2 size={12} />} value={num(data?.venues.length)} />
-            <Stat title="Usuários" icon={<Users size={12} />} value={num(users.length)} sub={`${users.filter(u => u.active).length} ativos`} />
+            <Stat title="Usuários" icon={<Users size={12} />} value={num(people.length)} sub={`${people.filter(u => u.active).length} ativos`} />
+            <Stat title="Agentes de IA" icon={<Bot size={12} />} value={num(users.length - people.length)} sub={`${users.filter(u => u.is_agent && u.active).length} ligados`} />
             <Stat title="Online" icon={<Wifi size={12} />} value={num(onlineNow)} tone={onlineNow ? GREEN : undefined} />
             <Stat title="Mensagens 30d" icon={<MessageCircle size={12} />} value={num(data?.venues.reduce((a, v) => a + v.messages_30d, 0))} />
             <Stat title="Banco (aprox.)" icon={<Database size={12} />} value={formatBytes(summary?.db_bytes_approx)} />

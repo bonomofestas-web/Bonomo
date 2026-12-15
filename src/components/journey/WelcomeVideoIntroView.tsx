@@ -59,7 +59,7 @@ export const WelcomeVideoIntroView: React.FC<WelcomeVideoIntroViewProps> = ({
   const [isMuted, setIsMuted] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
 
-  const venueName = venue?.name || 'Espaço Rio Lounge';
+  const venueName = venue?.name || 'nosso espaço';
 
   // Asynchronously resolve video and avatar with smart fallback cascade
   useEffect(() => {
@@ -104,10 +104,10 @@ export const WelcomeVideoIntroView: React.FC<WelcomeVideoIntroViewProps> = ({
         }
       }
 
-      // 5. Default fallback sample video
+      // 5. Sem vídeo cadastrado: mostra só as boas-vindas
       if (isMounted) {
-        setResolvedSrc('https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4');
-        setVideoError(false);
+        setResolvedSrc('');
+        setVideoError(true);
       }
     }
 
@@ -516,8 +516,6 @@ export const WelcomeVideoIntroView: React.FC<WelcomeVideoIntroViewProps> = ({
                 console.warn('Vídeo falhou ao carregar URL atual:', resolvedSrc, e);
                 if (venue?.welcomeVideoUrl && venue.welcomeVideoUrl.startsWith('http') && resolvedSrc !== venue.welcomeVideoUrl) {
                   setResolvedSrc(venue.welcomeVideoUrl);
-                } else if (resolvedSrc !== 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4') {
-                  setResolvedSrc('https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4');
                 } else {
                   setVideoError(true);
                 }
@@ -561,7 +559,7 @@ export const WelcomeVideoIntroView: React.FC<WelcomeVideoIntroViewProps> = ({
                 Bem-vinda, {debutante.name}!
               </div>
               <p style={{ fontSize: '0.82rem', color: '#D1C8BA', marginBottom: '20px', maxWidth: '280px' }}>
-                O vídeo de apresentação está temporariamente indisponível. Você já pode iniciar sua jornada VIP!
+                Você já pode iniciar sua jornada VIP!
               </p>
               <button
                 type="button"

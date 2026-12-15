@@ -1,3 +1,4 @@
+import { NEUTRAL_COVER } from '../../utils/neutralCover';
 import { Select } from '../ui';
 import React, { useState } from 'react';
 import { HeaderActions } from './HeaderActions';
@@ -295,7 +296,7 @@ export const AdminBenefitsCatalogView: React.FC<AdminBenefitsCatalogViewProps> =
                     position: 'relative',
                   }}>
                     <img
-                      src={item.cardImageUrl || 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=500&auto=format&fit=crop&q=80'}
+                      src={item.cardImageUrl || NEUTRAL_COVER}
                       alt={item.name}
                       style={{ maxHeight: '85px', maxWidth: '85px', objectFit: 'contain', filter: 'drop-shadow(0 4px 10px rgba(0,0,0,0.5))' }}
                     />

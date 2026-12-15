@@ -60,30 +60,30 @@ export const AdminVenueModal: React.FC<AdminVenueModalProps> = ({
       setGoogleMapsLink(venueToEdit.googleMapsLink || '');
       setWazeLink(venueToEdit.wazeLink || '');
       setGoogleMapsEmbedUrl(venueToEdit.googleMapsEmbedUrl || '');
-      setYearsInBusiness(venueToEdit.yearsInBusiness ?? 15);
-      setEventsCompleted(venueToEdit.eventsCompleted ?? 1200);
-      setGuestsDelighted(venueToEdit.guestsDelighted ?? 80000);
+      setYearsInBusiness(venueToEdit.yearsInBusiness ?? 0);
+      setEventsCompleted(venueToEdit.eventsCompleted ?? 0);
+      setGuestsDelighted(venueToEdit.guestsDelighted ?? 0);
       setLogoUrl(venueToEdit.logoUrl || '');
       setBannerImageUrl(venueToEdit.bannerImageUrl || venueToEdit.ballroomImageUrl || '');
       setBallroomImageUrl(venueToEdit.ballroomImageUrl || '');
     } else {
       setName('');
       setCalendarColor('');
-      setTagline('Onde momentos exclusivos se transformam em memórias inesquecíveis');
-      setDescription('Espaço requintado e sofisticado preparado especialmente para noites inesquecíveis.');
-      setAddress('Av. das Américas, 1500 - Barra da Tijuca, Rio de Janeiro - RJ');
-      setPhone('(21) 3456-7890');
-      setWhatsappNumber('(21) 99999-9999');
-      setEmail('contato@espacoriodelounge.com.br');
+      setTagline('');
+      setDescription('');
+      setAddress('');
+      setPhone('');
+      setWhatsappNumber('');
+      setEmail('');
       setGoogleMapsLink('');
       setWazeLink('');
       setGoogleMapsEmbedUrl('');
-      setYearsInBusiness(15);
-      setEventsCompleted(1200);
-      setGuestsDelighted(80000);
+      setYearsInBusiness(0);
+      setEventsCompleted(0);
+      setGuestsDelighted(0);
       setLogoUrl('');
-      setBannerImageUrl('https://images.unsplash.com/photo-1519167758481-83f550bb49b3?w=1200&auto=format&fit=crop&q=80');
-      setBallroomImageUrl('https://images.unsplash.com/photo-1519167758481-83f550bb49b3?w=1200&auto=format&fit=crop&q=80');
+      setBannerImageUrl('');
+      setBallroomImageUrl('');
     }
   }, [venueToEdit, isOpen]);
 
@@ -99,30 +99,29 @@ export const AdminVenueModal: React.FC<AdminVenueModalProps> = ({
     setIsSubmitting(true);
     setErrorMsg(null);
 
-    const fallbackBallroom = 'https://images.unsplash.com/photo-1519167758481-83f550bb49b3?w=1200&auto=format&fit=crop&q=80';
-    const effectiveBanner = bannerImageUrl.trim() || ballroomImageUrl.trim() || fallbackBallroom;
-    const effectiveBallroom = ballroomImageUrl.trim() || bannerImageUrl.trim() || fallbackBallroom;
+    const effectiveBanner = bannerImageUrl.trim() || ballroomImageUrl.trim();
+    const effectiveBallroom = ballroomImageUrl.trim() || bannerImageUrl.trim();
 
-    const effectiveMapsLink = googleMapsLink.trim() || `https://maps.google.com/?q=${encodeURIComponent(`${name} ${address}`)}`;
-    const effectiveWazeLink = wazeLink.trim() || `https://waze.com/ul?q=${encodeURIComponent(`${name} ${address}`)}`;
-    const effectiveEmbedUrl = googleMapsEmbedUrl.trim() || `https://maps.google.com/maps?q=${encodeURIComponent(address || name)}&t=&z=15&ie=UTF8&iwloc=&output=embed`;
+    const effectiveMapsLink = googleMapsLink.trim() || (address.trim() ? `https://maps.google.com/?q=${encodeURIComponent(`${name} ${address}`)}` : '');
+    const effectiveWazeLink = wazeLink.trim() || (address.trim() ? `https://waze.com/ul?q=${encodeURIComponent(`${name} ${address}`)}` : '');
+    const effectiveEmbedUrl = googleMapsEmbedUrl.trim() || (address.trim() ? `https://maps.google.com/maps?q=${encodeURIComponent(address || name)}&t=&z=15&ie=UTF8&iwloc=&output=embed` : '');
 
     try {
       if (venueToEdit) {
         await updateVenue(venueToEdit.id, {
           name: name.trim(),
-          tagline: tagline.trim() || 'Onde momentos exclusivos se transformam em memórias inesquecíveis',
-          description: description.trim() || 'Espaço requintado preparado especialmente para noites inesquecíveis.',
-          address: address.trim() || 'Rio de Janeiro - RJ',
+          tagline: tagline.trim() || '',
+          description: description.trim() || '',
+          address: address.trim(),
           phone: phone.trim() || undefined,
           whatsappNumber: whatsappNumber.trim() || undefined,
           email: email.trim() || undefined,
           googleMapsLink: effectiveMapsLink,
           wazeLink: effectiveWazeLink,
           googleMapsEmbedUrl: effectiveEmbedUrl,
-          yearsInBusiness: Number(yearsInBusiness) || 15,
-          eventsCompleted: Number(eventsCompleted) || 1200,
-          guestsDelighted: Number(guestsDelighted) || 80000,
+          yearsInBusiness: Number(yearsInBusiness) || 0,
+          eventsCompleted: Number(eventsCompleted) || 0,
+          guestsDelighted: Number(guestsDelighted) || 0,
           logoUrl: logoUrl.trim() || undefined,
           bannerImageUrl: effectiveBanner,
           ballroomImageUrl: effectiveBallroom,
@@ -131,18 +130,18 @@ export const AdminVenueModal: React.FC<AdminVenueModalProps> = ({
       } else {
         await addVenue({
           name: name.trim(),
-          tagline: tagline.trim() || 'Onde momentos exclusivos se transformam em memórias inesquecíveis',
-          description: description.trim() || 'Espaço requintado preparado especialmente para noites inesquecíveis.',
-          address: address.trim() || 'Rio de Janeiro - RJ',
+          tagline: tagline.trim() || '',
+          description: description.trim() || '',
+          address: address.trim(),
           phone: phone.trim() || undefined,
           whatsappNumber: whatsappNumber.trim() || undefined,
           email: email.trim() || undefined,
           googleMapsLink: effectiveMapsLink,
           wazeLink: effectiveWazeLink,
           googleMapsEmbedUrl: effectiveEmbedUrl,
-          yearsInBusiness: Number(yearsInBusiness) || 15,
-          eventsCompleted: Number(eventsCompleted) || 1200,
-          guestsDelighted: Number(guestsDelighted) || 80000,
+          yearsInBusiness: Number(yearsInBusiness) || 0,
+          eventsCompleted: Number(eventsCompleted) || 0,
+          guestsDelighted: Number(guestsDelighted) || 0,
           logoUrl: logoUrl.trim() || undefined,
           bannerImageUrl: effectiveBanner,
           ballroomImageUrl: effectiveBallroom,
@@ -352,7 +351,7 @@ export const AdminVenueModal: React.FC<AdminVenueModalProps> = ({
                 <input
                   type="text"
                   required
-                  placeholder="Ex: Espaço Rio Lounge"
+                  placeholder="Ex: nome da unidade"
                   value={name}
                   onChange={e => setName(e.target.value)}
                   style={inputStyle}
@@ -365,7 +364,7 @@ export const AdminVenueModal: React.FC<AdminVenueModalProps> = ({
                 </label>
                 <input
                   type="text"
-                  placeholder="Ex: O local onde todo aplicativo é testado com comprometimento"
+                  placeholder="Uma frase curta sobre a unidade"
                   value={tagline}
                   onChange={e => setTagline(e.target.value)}
                   style={inputStyle}
@@ -532,7 +531,7 @@ export const AdminVenueModal: React.FC<AdminVenueModalProps> = ({
                 <label style={labelStyle}>E-mail Comercial Oficial</label>
                 <input
                   type="email"
-                  placeholder="contato@casadefestas.com.br"
+                  placeholder="contato@empresa.com.br"
                   value={email}
                   onChange={e => setEmail(e.target.value)}
                   style={inputStyle}
@@ -554,7 +553,7 @@ export const AdminVenueModal: React.FC<AdminVenueModalProps> = ({
                 <input
                   type="number"
                   min={0}
-                  value={yearsInBusiness}
+                  value={yearsInBusiness || ''}
                   onChange={e => setYearsInBusiness(parseInt(e.target.value) || 0)}
                   style={inputStyle}
                 />
@@ -565,7 +564,7 @@ export const AdminVenueModal: React.FC<AdminVenueModalProps> = ({
                 <input
                   type="number"
                   min={0}
-                  value={eventsCompleted}
+                  value={eventsCompleted || ''}
                   onChange={e => setEventsCompleted(parseInt(e.target.value) || 0)}
                   style={inputStyle}
                 />
@@ -576,7 +575,7 @@ export const AdminVenueModal: React.FC<AdminVenueModalProps> = ({
                 <input
                   type="number"
                   min={0}
-                  value={guestsDelighted}
+                  value={guestsDelighted || ''}
                   onChange={e => setGuestsDelighted(parseInt(e.target.value) || 0)}
                   style={inputStyle}
                 />

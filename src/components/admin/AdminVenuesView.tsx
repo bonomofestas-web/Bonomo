@@ -1,3 +1,4 @@
+import { NEUTRAL_COVER } from '../../utils/neutralCover';
 import { toast } from 'sonner';
 import { HeaderActions } from './HeaderActions';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
@@ -8,6 +9,7 @@ import {
   Navigation, Image as ImageIcon, Camera, Pencil, Upload, Check, Power
 } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
+import { isModuleEnabled } from '../../utils/entitlements';
 import { AdminVenueModal } from './AdminVenueModal';
 import { AdminVenueBaselineCard } from './AdminVenueBaselineCard';
 import { AdminAgendaAvailabilityModal } from './AdminAgendaAvailabilityModal';
@@ -190,6 +192,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
     currentUser,
     deleteVenue,
     updateVenue,
+    entitlements,
   } = useAdminState();
 
   const [viewMode, setViewMode] = useState<'list' | 'detail'>('list');
@@ -314,9 +317,9 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
     const venueLeads = leads.filter(l => l.venueId === selectedVenue.id);
 
     const bannerCoverUrl = selectedVenue.bannerImageUrl || selectedVenue.ballroomImageUrl
-      || 'https://images.unsplash.com/photo-1519167758481-83f550bb49b3?w=1200&auto=format&fit=crop&q=80';
+      || NEUTRAL_COVER;
     const invitePhotoUrl = selectedVenue.ballroomImageUrl || selectedVenue.bannerImageUrl
-      || 'https://images.unsplash.com/photo-1519167758481-83f550bb49b3?w=1200&auto=format&fit=crop&q=80';
+      || NEUTRAL_COVER;
 
     const mapsDirectLink = `https://maps.google.com/?q=${encodeURIComponent(`${selectedVenue.name} ${selectedVenue.address || ''}`)}`.trim();
     const mapEmbedSrc = `https://maps.google.com/maps?q=${encodeURIComponent(selectedVenue.address || selectedVenue.name)}&t=&z=15&ie=UTF8&iwloc=&output=embed`;
@@ -1352,9 +1355,9 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
               ) : (
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                   <span style={{ fontSize: '1.3rem', fontWeight: 900, color: 'var(--adm-accent)' }}>
-                    +{selectedVenue.yearsInBusiness || 15} Anos
+                    {selectedVenue.yearsInBusiness ? `+${selectedVenue.yearsInBusiness} Anos` : '—'}
                   </span>
-                  <PencilBtn field="yearsInBusiness" value={selectedVenue.yearsInBusiness || 15} />
+                  <PencilBtn field="yearsInBusiness" value={selectedVenue.yearsInBusiness || 0} />
                 </div>
               )}
             </div>
@@ -1384,9 +1387,9 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
               ) : (
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                   <span style={{ fontSize: '1.3rem', fontWeight: 900, color: 'var(--adm-text-title)' }}>
-                    +{selectedVenue.eventsCompleted?.toLocaleString('pt-BR') || '1.200'}
+                    {selectedVenue.eventsCompleted ? `+${selectedVenue.eventsCompleted.toLocaleString('pt-BR')}` : '—'}
                   </span>
-                  <PencilBtn field="eventsCompleted" value={selectedVenue.eventsCompleted || 1200} />
+                  <PencilBtn field="eventsCompleted" value={selectedVenue.eventsCompleted || 0} />
                 </div>
               )}
             </div>
@@ -1416,9 +1419,9 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
               ) : (
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                   <span style={{ fontSize: '1.3rem', fontWeight: 900, color: '#10B981' }}>
-                    +{selectedVenue.guestsDelighted?.toLocaleString('pt-BR') || '80.000'}
+                    {selectedVenue.guestsDelighted ? `+${selectedVenue.guestsDelighted.toLocaleString('pt-BR')}` : '—'}
                   </span>
-                  <PencilBtn field="guestsDelighted" value={selectedVenue.guestsDelighted || 80000} />
+                  <PencilBtn field="guestsDelighted" value={selectedVenue.guestsDelighted || 0} />
                 </div>
               )}
             </div>
@@ -2325,7 +2328,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
           </div>
           <div>
             <h3 style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--adm-text-title)', margin: '0 0 8px 0' }}>
-              Registre sua Primeira Casa de Festas
+              {isModuleEnabled(entitlements, 'eventos') ? 'Registre sua Primeira Casa de Festas' : 'Registre sua primeira unidade'}
             </h3>
             <p style={{ fontSize: '0.86rem', color: 'var(--adm-text-muted)', margin: 0, maxWidth: '460px', lineHeight: 1.5 }}>
               Para começar a utilizar o CRM, distribuir leads e gerenciar sua equipe, adicione a primeira unidade no sistema.
@@ -2347,7 +2350,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
             }}
           >
             <Plus size={18} />
-            <span>Registrar Minha Primeira Casa de Festas</span>
+            <span>{isModuleEnabled(entitlements, 'eventos') ? 'Registrar Minha Primeira Casa de Festas' : 'Registrar primeira unidade'}</span>
           </button>
         </div>
       ) : (
@@ -2357,7 +2360,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
           gap: '20px',
         }}>
           {venues.map(venue => {
-            const coverImage = venue.bannerImageUrl || venue.ballroomImageUrl || 'https://images.unsplash.com/photo-1519167758481-83f550bb49b3?w=1200&auto=format&fit=crop&q=80';
+            const coverImage = venue.bannerImageUrl || venue.ballroomImageUrl || NEUTRAL_COVER;
             const isVenueActive = venue.active !== false;
 
             return (

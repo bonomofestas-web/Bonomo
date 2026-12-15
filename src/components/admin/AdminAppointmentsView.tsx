@@ -223,7 +223,7 @@ export const AdminAppointmentsView: React.FC<AdminAppointmentsViewProps> = ({ on
             category: 'tasting',
             date: l.tastingCommitment.date,
             time: l.tastingCommitment.time || '19:00',
-            location: venue?.name || 'Salão Nobre',
+            location: venue?.name || '',
             status: (l.tastingCommitment.status as any) || 'scheduled',
             notes: l.tastingCommitment.notes,
             responsibleCollaboratorId: l.tastingCommitment.responsibleId,

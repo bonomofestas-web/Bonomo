@@ -57,6 +57,7 @@ import type { ShareResource, VenueShareMembership } from '../types/admin';
 import { venueSharingService, expandSharedVenueIds } from '../services/venueSharingService';
 import { venueModuleService, type VenueModule, type VenueModuleId } from '../services/venueModuleService';
 import { platformService } from '../services/platformService';
+import { ALL_ACCESS, type Entitlements } from '../utils/entitlements';
 import type {
   Milestone,
   VipReward,
@@ -142,16 +143,21 @@ const STORAGE_KEY_LEADS = LEADS_CACHE_KEY;
 /**
  * Gravação dos leads no navegador com espera e em horário ocioso.
  * Antes cada mudança serializava TODOS os leads com TODAS as mensagens de forma síncrona (travava cliques).
- * Agora junta as mudanças, grava no máximo a cada ~2s e guarda só as 20 mensagens mais recentes de cada lead
+ * Agora junta as mudanças, grava no máximo a cada ~30s e guarda só as 20 mensagens mais recentes de cada lead
  * (as conversas completas ficam no cache local de conversas).
  */
 let leadsPersistTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingLeadsToPersist: Lead[] | null = null;
+let leadsPersistBlocked = false; // ligado no logout: nada volta para o navegador até a página recarregar
+const LEADS_PERSIST_DELAY_MS = 30_000; // a gravação trava a tela, por isso é espaçada (e acontece ao sair da página)
 const persistLeadsSoon = (list: Lead[]) => {
+  if (leadsPersistBlocked) return;
   pendingLeadsToPersist = list;
   if (leadsPersistTimer !== null) return;
-  leadsPersistTimer = setTimeout(() => {
-    leadsPersistTimer = null;
+  leadsPersistTimer = setTimeout(() => flushLeadsPersist(true), LEADS_PERSIST_DELAY_MS);
+};
+const flushLeadsPersist = (whenIdle: boolean) => {
+    if (leadsPersistTimer !== null) { clearTimeout(leadsPersistTimer); leadsPersistTimer = null; }
     const data = pendingLeadsToPersist;
     pendingLeadsToPersist = null;
     if (!data) return;
@@ -173,9 +179,9 @@ const persistLeadsSoon = (list: Lead[]) => {
       safeLocalStorageSet(STORAGE_KEY_LEADS, `[${parts.join(',')}]`);
     };
     const ric = (globalThis as any).requestIdleCallback as undefined | ((cb: () => void, o?: { timeout: number }) => void);
-    if (ric) ric(run, { timeout: 3000 }); else run();
-  }, 2000);
+    if (ric && whenIdle) ric(run, { timeout: 3000 }); else run();
 };
+if (typeof window !== 'undefined') window.addEventListener('pagehide', () => flushLeadsPersist(false));
 
 /**
  * Recargas "leves" de leads trazem só as últimas ~5 atividades por lead. Para não apagar o
@@ -341,33 +347,6 @@ const DEFAULT_VENUES: Venue[] = [];
 
 const DEFAULT_TEMPLATES: JourneyTemplate[] = [];
 
-const DEFAULT_QUICK_MESSAGES: QuickMessage[] = [
-  {
-    id: 'qm_saudacao',
-    keyword: 'saudacao',
-    message: 'Olá! Seja muito bem-vindo(a) ao nosso atendimento! Como posso te ajudar hoje?',
-    createdBy: 'Sistema',
-    createdAt: new Date().toISOString(),
-    isActive: true,
-  },
-  {
-    id: 'qm_visita',
-    keyword: 'visita',
-    message: 'Será um prazer receber você para conhecer o nosso espaço e tirar todas as suas dúvidas! Qual seria o melhor dia e horário para a sua visita?',
-    createdBy: 'Sistema',
-    createdAt: new Date().toISOString(),
-    isActive: true,
-  },
-  {
-    id: 'qm_pix',
-    keyword: 'pix',
-    message: 'Seguem os nossos dados bancários para transferência via Pix:\n\n*Chave Pix:* financeiro@casadefestas.com.br\n*Favorecido:* Casa de Festas',
-    createdBy: 'Sistema',
-    createdAt: new Date().toISOString(),
-    isActive: true,
-  }
-];
-
 const DEFAULT_BENEFITS_CATALOG: BenefitCatalogItem[] = [];
 
 const DEFAULT_VIP_CATALOG: VipRewardCatalogItem[] = [];
@@ -395,6 +374,8 @@ export interface AdminContextType {
   venueModules: VenueModule[];
   /** Unidades do usuário (scopedVenues) com o módulo ativo. */
   venueIdsWithModule: (moduleId: VenueModuleId) => string[];
+  /** Módulos, limites e marca do plano da conta. */
+  entitlements: Entitlements;
   refreshVenueModules: () => Promise<void>;
   collaborators: Collaborator[];
   venues: Venue[];
@@ -1083,7 +1064,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const [quickMessages, setQuickMessages] = useState<QuickMessage[]>(() => {
     const saved = localStorage.getItem(STORAGE_KEY_QUICK_MESSAGES);
-    return saved ? JSON.parse(saved) : DEFAULT_QUICK_MESSAGES;
+    // descarta os antigos exemplos de fábrica que ficaram guardados no navegador
+    return saved ? (JSON.parse(saved) as QuickMessage[]).filter(m => !String(m.id).startsWith('qm_')) : [];
   });
 
   const [benefitsCatalog, setBenefitsCatalog] = useState<BenefitCatalogItem[]>(() => {
@@ -1874,8 +1856,6 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           if (Array.isArray(dbQuickMessages) && dbQuickMessages.length > 0) {
             setQuickMessages(dbQuickMessages);
             safeLocalStorageSet(STORAGE_KEY_QUICK_MESSAGES, JSON.stringify(dbQuickMessages));
-          } else {
-            DEFAULT_QUICK_MESSAGES.forEach(qm => quickMessageService.upsert(qm));
           }
 
           // Realtime sync of system feature flags from Supabase
@@ -2112,6 +2092,31 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       }, waitMs));
     };
 
+    // Atualizações de lead chegam em rajada: juntas, recriam a lista (e redesenham as telas) uma vez só
+    const pendingLeadUpdates = new Map<string, Lead>();
+    let leadUpdatesTimer: ReturnType<typeof setTimeout> | null = null;
+    const applyLeadUpdates = () => {
+      leadUpdatesTimer = null;
+      const batch = new Map(pendingLeadUpdates);
+      pendingLeadUpdates.clear();
+      if (!isMounted || batch.size === 0) return;
+      setLeads(prev => {
+        const updated = prev.map(currentLead => {
+          const fresh = batch.get(currentLead.id);
+          if (!fresh) return currentLead;
+          return {
+            ...fresh,
+            activities: currentLead.activities || [],
+            tasks: currentLead.tasks || [],
+            participants: currentLead.participants || [],
+          };
+        });
+        leadsRef.current = updated;
+        persistLeadsSoon(updated);
+        return updated;
+      });
+    };
+
     const realtimeChannel = supabase
       .channel(`bonomo-admin-realtime-v2-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'venues' }, async () => {
@@ -2133,25 +2138,13 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           if (deletedLeadIdsRef.current.has(newRow.id)) return;
           // Lead que não está na lista (outro Master/unidade): ignora sem recriar a lista inteira (evita re-render de 12 mil cards)
           if (!leadsRef.current.some(l => l.id === newRow.id)) return;
-          const freshLead = formatLeadFromDb(newRow);
-          setLeads(prev => {
-            const updated = prev.map(currentLead => {
-              if (currentLead.id !== newRow.id) return currentLead;
-              return {
-                ...freshLead,
-                activities: currentLead.activities || [],
-                tasks: currentLead.tasks || [],
-                participants: currentLead.participants || [],
-              };
-            });
-            leadsRef.current = updated;
-            persistLeadsSoon(updated);
-            return updated;
-          });
+          pendingLeadUpdates.set(newRow.id, formatLeadFromDb(newRow));
+          if (leadUpdatesTimer === null) leadUpdatesTimer = setTimeout(applyLeadUpdates, 300);
           return;
         }
 
         if (eventType === 'DELETE' && oldRow?.id) {
+          pendingLeadUpdates.delete(oldRow.id);
           setLeads(prev => {
             const updated = prev.filter(l => l.id !== oldRow.id);
             leadsRef.current = updated;
@@ -2719,6 +2712,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       isMounted = false;
       debounceTimers.forEach(t => clearTimeout(t));
       debounceTimers.clear();
+      if (leadUpdatesTimer !== null) clearTimeout(leadUpdatesTimer);
       window.removeEventListener('focus', handleWindowFocus);
       document.removeEventListener('visibilitychange', onBackOnline);
       window.removeEventListener('online', onBackOnline);
@@ -2907,6 +2901,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   const logout = () => {
+    leadsPersistBlocked = true;
     setCurrentUser(null);
     setImpersonatingMaster(null);
     purgeAllTenantStorage();
@@ -3145,10 +3140,10 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         const newCollab: Collaborator = {
           id: activeId,
           name: effectiveName,
-          email: userEmail || 'diretoria@bonomofestas.com.br',
+          email: userEmail || '',
           role: currentUser?.role || 'master',
           avatarUrl: effectiveAvatarUrl,
-          phone: effectivePhone || '(21) 99999-8888',
+          phone: effectivePhone || '',
           venueId: 'all',
           active: true,
           createdAt: new Date().toISOString().split('T')[0],
@@ -3163,7 +3158,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     collaboratorService.upsert({
       id: activeId,
       name: effectiveName,
-      email: effectiveEmail || 'diretoria@bonomofestas.com.br',
+      email: effectiveEmail || '',
       avatarUrl: effectiveAvatarUrl,
       phone: effectivePhone,
     });
@@ -3237,6 +3232,16 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
     let cancelled = false;
     void platformService.isPlatformAdmin().then(v => { if (!cancelled) setIsPlatformAdmin(v); });
+    return () => { cancelled = true; };
+  }, [currentUser?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // O que o plano da conta libera (módulos, limites e marca). Sem resposta = tudo liberado.
+  const [entitlements, setEntitlements] = useState<Entitlements>(ALL_ACCESS);
+  useEffect(() => {
+    setEntitlements(ALL_ACCESS);
+    if (!currentUser || !isSupabaseConfigured) return;
+    let cancelled = false;
+    void platformService.myEntitlements().then(v => { if (!cancelled && v) setEntitlements(v); });
     return () => { cancelled = true; };
   }, [currentUser?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -4397,8 +4402,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     const id = generateUuid();
     const newVenue: Venue = {
       ...venueData,
-      bannerImageUrl: venueData.bannerImageUrl || venueData.ballroomImageUrl || 'https://images.unsplash.com/photo-1519167758481-83f550bb49b3?w=1200&auto=format&fit=crop&q=80',
-      ballroomImageUrl: venueData.ballroomImageUrl || 'https://images.unsplash.com/photo-1519167758481-83f550bb49b3?w=1200&auto=format&fit=crop&q=80',
+      bannerImageUrl: venueData.bannerImageUrl || venueData.ballroomImageUrl || '',
+      ballroomImageUrl: venueData.ballroomImageUrl || '',
       id,
       masterId: venueData.masterId || scopedMasterId || currentUser?.id,
       leadDistributionMode: 'queue',
@@ -4773,7 +4778,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       email: data.email?.trim(),
       hasJourneyEnabled: isJourneyActive,
       isJourneyPending: isPending,
-      welcomeVideoUrl: data.welcomeVideoUrl || venueObj?.welcomeVideoUrl || 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
+      welcomeVideoUrl: data.welcomeVideoUrl || venueObj?.welcomeVideoUrl || '',
       hasSeenWelcomeVideo: false,
       journeyTemplateId: selectedTemplate?.id,
       baseGuestLimit: data.baseGuestLimit || 250,
@@ -5601,7 +5606,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
     const timer = setTimeout(async () => {
       backgroundPrefetchedForRef.current = sessionKey;
-      const SESSION_CAP = 300; // conversas pre-carregadas por sessao (~6.000 linhas no maximo)
+      const SESSION_CAP = 60; // conversas pre-carregadas por sessao; o resto vem quando aparece na tela
       const PER_INBOX = 40;
       const pool = scopedLeadsRef.current.filter(l => !l.isClient && !l.isArchived && !(l as any).isDeleted && !(l as any).isRemovedFromFunnel);
       const recent = [...pool].sort((a, b) => getLeadConversationTime(b) - getLeadConversationTime(a));
@@ -12882,6 +12887,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       isPlatformAdmin,
       venueModules,
       venueIdsWithModule,
+      entitlements,
       refreshVenueModules,
       collaborators: scopedCollaborators,
       allCollaborators: collaborators,

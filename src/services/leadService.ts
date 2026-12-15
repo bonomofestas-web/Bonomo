@@ -567,7 +567,10 @@ export const leadService = {
         // Seleciona exclusivamente as colunas essenciais (id, lead_id, type, title, text, timestamp, status, error_message), evitando download de metadados pesados
         try {
           // Isolamento: só atividades do Master (master_id preenchido por trigger em lead_activities)
-          const byMaster = (q: any): any => (options?.masterId ? q.eq('master_id', options.masterId) : q);
+          // Sem o filtro a consulta varre o histórico de todas as contas e estoura o tempo do banco
+          const masterId = options?.masterId || (await supabase.rpc('f5_current_master_id')).data;
+          if (!masterId) throw new Error('sem conta: histórico não carregado');
+          const byMaster = (q: any): any => q.eq('master_id', masterId);
           const chatQuery = (cols: string) => byMaster(supabase
             .from('lead_activities')
             .select(cols as '*')

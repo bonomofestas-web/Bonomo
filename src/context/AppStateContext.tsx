@@ -34,8 +34,6 @@ import { debutanteService } from '../services/debutanteService';
 import { guestService } from '../services/guestService';
 import { playNotificationSound } from '../utils/audioUtils';
 
-export type ScenarioKey = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'T2' | 'T3' | 'T9';
-
 /**
  * SOURCE OF TRUTH: calculateVipRewards (Regra de Ativação do Primeiro Presente)
  * - Se convertedSales >= requiredSales -> 'completed' (CONQUISTADO / DOURADO)
@@ -64,81 +62,6 @@ export const calculateVipRewards = (
   });
 };
 
-const sampleNames = [
-  'Sophia Alencar', 'Beatriz Vasconcelos', 'Camila Martins', 'Isadora Prado',
-  'Larissa Freire', 'Luana Guimarães', 'Mariana Lima', 'Valentina Rossi',
-  'Giovanna Martins', 'Gabriela Duarte', 'Julia Nogueira', 'Manuela Castro',
-  'Helena Silveira', 'Leticia Mendes', 'Alice Barbosa', 'Yasmin Fonseca',
-  'Laura Peixoto', 'Rafaela Albuquerque', 'Bruna Figueiredo', 'Fernanda Paes',
-  'Livia Ribeiro', 'Carolina Sampaio', 'Juliana Ramos', 'Lorena Azevedo',
-  'Clara Toledo', 'Rebeca Vasconcelos', 'Melissa Correia', 'Emanuelle Rocha',
-  'Vitoria Campos', 'Bianca Farias'
-];
-
-const sampleGroups: ReferralGroup[] = ['Escola', 'Família', 'Judô', 'Amigos', 'Academia', 'Faculdade', 'Outros'];
-
-export const generateReferralsList = (validatedCount: number, pendingCount: number, rejectedCount: number = 0): Referral[] => {
-  const result: Referral[] = [];
-  let nameIndex = 0;
-
-  for (let i = 0; i < validatedCount; i++) {
-    const name = sampleNames[nameIndex % sampleNames.length] + (nameIndex >= sampleNames.length ? ` (${Math.floor(nameIndex / sampleNames.length) + 1})` : '');
-    nameIndex++;
-    result.push({
-      id: `ref_val_${i + 1}`,
-      name,
-      phone: `(21) 9${Math.floor(1000 + Math.random() * 9000)}-${Math.floor(1000 + Math.random() * 9000)}`,
-      age: 14 + (i % 2),
-      group: sampleGroups[i % sampleGroups.length],
-      notes: 'Indicação validada pela equipe comercial.',
-      createdAt: `2026-08-${String(Math.min(28, 1 + i)).padStart(2, '0')}`,
-      status: 'validated',
-      pointsGranted: 1
-    });
-  }
-
-  for (let i = 0; i < pendingCount; i++) {
-    const name = sampleNames[nameIndex % sampleNames.length] + (nameIndex >= sampleNames.length ? ` (${Math.floor(nameIndex / sampleNames.length) + 1})` : '');
-    nameIndex++;
-    result.push({
-      id: `ref_pend_${i + 1}`,
-      name,
-      phone: `(21) 9${Math.floor(1000 + Math.random() * 9000)}-${Math.floor(1000 + Math.random() * 9000)}`,
-      age: 14 + (i % 2),
-      group: sampleGroups[(i + 2) % sampleGroups.length],
-      notes: 'Aguardando validação da equipe comercial.',
-      createdAt: '2026-08-16',
-      status: 'pending',
-      pointsGranted: 0
-    });
-  }
-
-  for (let i = 0; i < rejectedCount; i++) {
-    const name = sampleNames[nameIndex % sampleNames.length] + (nameIndex >= sampleNames.length ? ` (${Math.floor(nameIndex / sampleNames.length) + 1})` : '');
-    nameIndex++;
-    result.push({
-      id: `ref_rej_${i + 1}`,
-      name,
-      phone: `(21) 9${Math.floor(1000 + Math.random() * 9000)}-${Math.floor(1000 + Math.random() * 9000)}`,
-      age: 14 + (i % 2),
-      group: sampleGroups[(i + 4) % sampleGroups.length],
-      notes: 'Indicação recusada comercialmente (não elegível).',
-      createdAt: '2026-08-15',
-      status: 'rejected',
-      pointsGranted: 0
-    });
-  }
-
-  return result;
-};
-
-/**
- * SOURCE OF TRUTH: calculateMilestones
- * For each milestone:
- * - If validatedCount >= target -> 'completed' (CONCLUÍDO / DOURADO + CHECK)
- * - Else if submittedCount >= target OR it is the first uncompleted active milestone -> 'in_progress' (EM PROGRESSO / ROSA)
- * - Else -> 'locked' (BLOQUEADO / CINZA + CADEADO)
- */
 export const calculateMilestones = (
   baseMilestones: Milestone[], 
   validCount: number, 
@@ -213,17 +136,8 @@ interface AppStateContextType {
   addReferral: (data: { name: string; phone: string; age: number; group: ReferralGroup; notes?: string }) => Promise<ReferralResult>;
   validateReferral: (referralId: string) => void;
   rejectReferral: (referralId: string) => void;
-  simulateAddValidReferral: () => void;
-  simulateAddPendingReferral: () => void;
-  simulateAddVipSale: () => void;
   setVipSalesCount: (count: number) => void;
   // Cycle & 6-Month Timer Actions
-  simulateExpireCycle: () => void;
-  simulateExpire6Months: () => void;
-  simulateResetCycleTimer: () => void;
-  simulateSetCycleRemainingHours: (hours: number) => void;
-  simulateAddRenewalReferral: () => void;
-  applyScenario: (scenario: ScenarioKey) => void;
   indicateGuestAsReferral: (guestId: string) => Promise<boolean>;
   addGuest: (data: Omit<Guest, 'id'>) => string;
   updateGuest: (guestId: string, data: Partial<Guest>) => void;
@@ -242,7 +156,6 @@ interface AppStateContextType {
   unreadNotificationsCount: number;
   markNotificationsAsRead: () => void;
   resetState: () => void;
-  loadDemoData: () => void;
   isMobileFrame: boolean;
   toggleMobileFrame: () => void;
 }
@@ -263,15 +176,15 @@ export const AppStateProvider: React.FC<{
         ...mockThemes[0],
         id: initialVenue.id,
         name: initialVenue.name,
-        tagline: initialVenue.tagline || 'Onde momentos exclusivos se transformam em memórias inesquecíveis',
-        description: initialVenue.description || 'Espaço requintado e sofisticado preparado especialmente para noites inesquecíveis.',
-        address: initialVenue.address || 'Rio de Janeiro - RJ',
+        tagline: initialVenue.tagline || '',
+        description: initialVenue.description || '',
+        address: initialVenue.address || '',
         logoUrl: initialVenue.logoUrl || initialVenue.photoUrl || '',
         photoUrl: initialVenue.ballroomImageUrl || initialVenue.photoUrl || '',
         venueBallroomUrl: initialVenue.ballroomImageUrl || initialVenue.photoUrl || '',
-        yearsInBusiness: Number(initialVenue.yearsInBusiness) || 15,
-        eventsCompleted: Number(initialVenue.eventsCompleted) || 1200,
-        guestsDelighted: Number(initialVenue.guestsDelighted) || 80000,
+        yearsInBusiness: Number(initialVenue.yearsInBusiness) || 0,
+        eventsCompleted: Number(initialVenue.eventsCompleted) || 0,
+        guestsDelighted: Number(initialVenue.guestsDelighted) || 0,
         primaryColor: initialVenue.primaryColor || '#D4AF37',
         secondaryColor: initialVenue.secondaryColor || '#AA7C11',
         accentColor: initialVenue.accentColor || '#F3E5AB',
@@ -287,15 +200,15 @@ export const AppStateProvider: React.FC<{
             ...mockThemes[0],
             id: venue.id,
             name: venue.name,
-            tagline: venue.tagline || 'Onde momentos exclusivos se transformam em memórias inesquecíveis',
-            description: venue.description || 'Espaço requintado e sofisticado preparado especialmente para noites inesquecíveis.',
-            address: venue.address || 'Rio de Janeiro - RJ',
+            tagline: venue.tagline || '',
+            description: venue.description || '',
+            address: venue.address || '',
             logoUrl: venue.logoUrl || venue.photoUrl || '',
             photoUrl: venue.ballroomImageUrl || venue.photoUrl || '',
             venueBallroomUrl: venue.ballroomImageUrl || venue.photoUrl || '',
-            yearsInBusiness: Number(venue.yearsInBusiness) || 15,
-            eventsCompleted: Number(venue.eventsCompleted) || 1200,
-            guestsDelighted: Number(venue.guestsDelighted) || 80000,
+            yearsInBusiness: Number(venue.yearsInBusiness) || 0,
+            eventsCompleted: Number(venue.eventsCompleted) || 0,
+            guestsDelighted: Number(venue.guestsDelighted) || 0,
             primaryColor: venue.primaryColor || '#D4AF37',
             secondaryColor: venue.secondaryColor || '#AA7C11',
             accentColor: venue.accentColor || '#F3E5AB',
@@ -735,10 +648,6 @@ export const AppStateProvider: React.FC<{
     }
   }, []);
 
-  const simulateAddVipSale = () => {
-    updateVipSales(convertedReferralSales + 1, false);
-  };
-
   const setVipSalesCount = (count: number) => {
     updateVipSales(count, true);
   };
@@ -869,178 +778,6 @@ export const AppStateProvider: React.FC<{
     syncStateFromReferrals(nextList, true);
   };
 
-  // Instant simulation: Add a validated referral directly
-  const simulateAddValidReferral = () => {
-    const validCount = referrals.filter(r => r.status === 'validated').length;
-    const randomName = sampleNames[validCount % sampleNames.length];
-    
-    const newRef: Referral = {
-      id: `ref_sim_val_${Date.now()}`,
-      name: `${randomName} (${validCount + 1}ª)`,
-      phone: '(21) 99999-0000',
-      age: 14,
-      group: 'Escola',
-      notes: 'Indicação validada via simulação em tempo real.',
-      createdAt: new Date().toISOString().split('T')[0],
-      status: 'validated',
-      pointsGranted: 1,
-      isRenewalReferral: false
-    };
-
-    const nextList = [newRef, ...referrals];
-    setReferrals(nextList);
-    syncStateFromReferrals(nextList, false);
-  };
-
-  // Instant simulation: Add a pending referral directly
-  const simulateAddPendingReferral = () => {
-    const sentCount = referrals.filter(r => r.status === 'validated' || r.status === 'pending').length;
-    const randomName = sampleNames[(sentCount + 7) % sampleNames.length];
-
-    const newRef: Referral = {
-      id: `ref_sim_pend_${Date.now()}`,
-      name: `${randomName} (Pendente ${sentCount + 1})`,
-      phone: '(21) 98888-1111',
-      age: 15,
-      group: 'Amigos',
-      notes: 'Nova indicação aguardando validação comercial.',
-      createdAt: new Date().toISOString().split('T')[0],
-      status: 'pending',
-      pointsGranted: 0,
-      isRenewalReferral: false
-    };
-
-    const nextList = [newRef, ...referrals];
-    setReferrals(nextList);
-    syncStateFromReferrals(nextList, false);
-  };
-
-  // Simulation: Add 1 renewal referral step (1/3 -> 2/3 -> 3/3 -> Unlock)
-  const simulateAddRenewalReferral = () => {
-    const sentCount = referrals.filter(r => r.status === 'validated' || r.status === 'pending').length;
-    const randomName = sampleNames[(sentCount + 3) % sampleNames.length];
-
-    const newRef: Referral = {
-      id: `ref_sim_renew_${Date.now()}`,
-      name: `${randomName} (Desbloqueio ${sentCount + 1})`,
-      phone: '(21) 98888-2222',
-      age: 15,
-      group: 'Amigos',
-      notes: 'Indicação feita para desbloquear a jornada.',
-      createdAt: new Date().toISOString().split('T')[0],
-      status: 'pending',
-      pointsGranted: 0,
-      isRenewalReferral: true
-    };
-
-    const nextList = [newRef, ...referrals];
-    setReferrals(nextList);
-    syncStateFromReferrals(nextList, false);
-    processCycleRenewalOnReferral();
-  };
-
-  // Simulation: Expire 7-day cycle (triggers Paused state)
-  const simulateExpireCycle = () => {
-    setDebutante(prev => ({
-      ...prev,
-      journeyCycle: {
-        ...prev.journeyCycle,
-        currentCycleEndDate: new Date(Date.now() - 1000 * 60).toISOString(),
-        journeyStatus: 'paused'
-      }
-    }));
-  };
-
-  // Simulation: Expire 6-Month Hard Limit (triggers Closed state)
-  const simulateExpire6Months = () => {
-    setDebutante(prev => ({
-      ...prev,
-      journeyCycle: {
-        ...prev.journeyCycle,
-        journeyMaximumEndDate: new Date(Date.now() - 1000 * 60).toISOString(),
-        currentCycleEndDate: new Date(Date.now() - 1000 * 60).toISOString(),
-        journeyStatus: 'closed'
-      }
-    }));
-  };
-
-  // Simulation: Set remaining hours on cycle (e.g. 144h for 6d, 72h for 3d, 24h for urgent)
-  const simulateSetCycleRemainingHours = (hours: number) => {
-    const now = Date.now();
-    const cycleEnd = new Date(now + hours * 60 * 60 * 1000).toISOString();
-    setDebutante(prev => ({
-      ...prev,
-      journeyCycle: {
-        ...prev.journeyCycle,
-        currentCycleEndDate: cycleEnd,
-        journeyStatus: hours <= 0 ? 'paused' : 'active'
-      }
-    }));
-  };
-
-  // Simulation: Reset cycle to fresh 7 days
-  const simulateResetCycleTimer = () => {
-    const now = Date.now();
-    const cycleSevenDays = now + 7 * 24 * 60 * 60 * 1000;
-    const sixMonths = now + 180 * 24 * 60 * 60 * 1000;
-
-    setDebutante(prev => ({
-      ...prev,
-      journeyCycle: {
-        journeyStartDate: new Date(now).toISOString(),
-        journeyMaximumEndDate: new Date(sixMonths).toISOString(),
-        currentCycleStartDate: new Date(now).toISOString(),
-        currentCycleEndDate: new Date(cycleSevenDays).toISOString(),
-        cycleRenewalTarget: 3,
-        cycleRenewalProgress: 0,
-        journeyStatus: 'active'
-      }
-    }));
-  };
-
-  // Apply predefined user testing scenarios
-  const applyScenario = (scenario: ScenarioKey) => {
-    let nextList: Referral[] = [];
-
-    switch (scenario) {
-      case 'A': // Teste 1 / Cenário A: 0 enviadas / 0 validadas
-        nextList = [];
-        break;
-      case 'B': // Teste 8 / Cenário B: 20 enviadas / 0 validadas (20 pendentes)
-        nextList = generateReferralsList(0, 20, 0);
-        break;
-      case 'C': // Teste 7 / Cenário C: 20 enviadas / 7 validadas (13 pendentes)
-        nextList = generateReferralsList(7, 13, 0);
-        break;
-      case 'D': // Teste 4 / Cenário D: 20 enviadas / 10 validadas (10 pendentes)
-        nextList = generateReferralsList(10, 10, 0);
-        break;
-      case 'E': // Teste 5 / Cenário E: 20 enviadas / 15 validadas (5 pendentes)
-        nextList = generateReferralsList(15, 5, 0);
-        break;
-      case 'F': // Teste 6 / Cenário F: 20 enviadas / 20 validadas (0 pendentes)
-        nextList = generateReferralsList(20, 0, 0);
-        break;
-      case 'G': // Cenário G: 20 enviadas / 7 validadas / 1 recusada -> 19 consideradas (7 validadas, 12 pendentes, 1 recusada)
-        nextList = generateReferralsList(7, 12, 1);
-        break;
-      case 'T2': // Teste 2: 5 enviadas / 5 validadas
-        nextList = generateReferralsList(5, 0, 0);
-        break;
-      case 'T3': // Teste 3: 7 enviadas / 7 validadas
-        nextList = generateReferralsList(7, 0, 0);
-        break;
-      case 'T9': // Teste 9: 10 enviadas / 4 validadas (6 pendentes)
-        nextList = generateReferralsList(4, 6, 0);
-        break;
-      default:
-        nextList = [];
-    }
-
-    setReferrals(nextList);
-    syncStateFromReferrals(nextList, true);
-  };
-
   // Guest Management
   const addGuest = (data: Omit<Guest, 'id'>): string => {
     const mainGuestId = `g_${Date.now()}`;
@@ -1084,12 +821,12 @@ export const AppStateProvider: React.FC<{
 
   const removeGuest = (guestId: string) => {
     setGuests(prev => prev.map(g => (g.id === guestId || g.parentGuestId === guestId) ? { ...g, isRemoved: true } : g));
-    guestService.setRemovedStatus(guestId, true);
+    guestService.setRemovedStatus(debutante.id, guestId, true);
   };
 
   const restoreGuest = (guestId: string) => {
     setGuests(prev => prev.map(g => (g.id === guestId || g.parentGuestId === guestId) ? { ...g, isRemoved: false } : g));
-    guestService.setRemovedStatus(guestId, false);
+    guestService.setRemovedStatus(debutante.id, guestId, false);
   };
 
   const deleteGuest = (guestId: string) => {
@@ -1107,7 +844,7 @@ export const AppStateProvider: React.FC<{
     const alreadyReferred = referrals.some(r => r.phone.replace(/\D/g, '') === cleanPhone);
     if (alreadyReferred) {
       updateGuest(guestId, { isReferred: true });
-      guestService.markAsReferred(guestId);
+      guestService.markAsReferred(debutante.id, guestId);
       return false;
     }
 
@@ -1122,13 +859,13 @@ export const AppStateProvider: React.FC<{
       // Duplicada no servidor conta como ja indicada; qualquer outra falha nao marca a convidada
       if (result.duplicate) {
         updateGuest(guestId, { isReferred: true });
-        guestService.markAsReferred(guestId);
+        guestService.markAsReferred(debutante.id, guestId);
       }
       return false;
     }
 
     updateGuest(guestId, { isReferred: true });
-    guestService.markAsReferred(guestId);
+    guestService.markAsReferred(debutante.id, guestId);
     return true;
   };
 
@@ -1294,7 +1031,7 @@ export const AppStateProvider: React.FC<{
       return [updatedMain, ...newCompanionGuests, ...withoutOldCompanions];
     });
 
-    guestService.updateRsvp(guestId, {
+    guestService.updateRsvp(debutante.id, guestId, {
       status: 'confirmed',
       sweetMessage,
       companionNames,
@@ -1308,7 +1045,7 @@ export const AppStateProvider: React.FC<{
       declinedMessage: declinedMessage || g.declinedMessage
     } : g));
 
-    guestService.updateRsvp(guestId, {
+    guestService.updateRsvp(debutante.id, guestId, {
       status: 'declined',
       declinedMessage,
     });
@@ -1330,11 +1067,7 @@ export const AppStateProvider: React.FC<{
   const updateDebutanteAvatar = (avatarUrl: string) => {
     setDebutante(prev => ({ ...prev, avatarUrl }));
     if (isSupabaseConfigured && debutante.id) {
-      debutanteService.upsert({
-        id: debutante.id,
-        slug: debutante.slug,
-        avatarUrl,
-      }).catch(err => console.error('Erro ao atualizar avatar da debutante no Supabase:', err));
+      void debutanteService.publicSave(debutante.id, { avatarUrl });
     }
   };
 
@@ -1408,12 +1141,6 @@ export const AppStateProvider: React.FC<{
     setJourneySubTab('benefits');
   };
 
-  // Optional Demo Loader (Rule 19: separate from reset!)
-  const loadDemoData = () => {
-    applyScenario('C');
-    updateVipSales(2, true);
-  };
-
   const validatedReferralsCount = referrals.filter(r => r.status === 'validated').length;
   const pendingReferralsCount = referrals.filter(r => r.status === 'pending').length;
   const sentReferralsCount = validatedReferralsCount + pendingReferralsCount;
@@ -1455,16 +1182,7 @@ export const AppStateProvider: React.FC<{
       addReferral,
       validateReferral,
       rejectReferral,
-      simulateAddValidReferral,
-      simulateAddPendingReferral,
-      simulateAddVipSale,
       setVipSalesCount,
-      simulateExpireCycle,
-      simulateExpire6Months,
-      simulateResetCycleTimer,
-      simulateSetCycleRemainingHours,
-      simulateAddRenewalReferral,
-      applyScenario,
       indicateGuestAsReferral,
       addGuest,
       updateGuest,
@@ -1483,7 +1201,6 @@ export const AppStateProvider: React.FC<{
       unreadNotificationsCount,
       markNotificationsAsRead,
       resetState,
-      loadDemoData,
       isMobileFrame,
       toggleMobileFrame: () => setIsMobileFrame(prev => !prev)
     }}>

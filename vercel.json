@@ -25,6 +25,10 @@
       "destination": "/api/hub?__fn=r2-cleanup"
     },
     {
+      "source": "/api/account",
+      "destination": "/api/hub?__fn=account"
+    },
+    {
       "source": "/api/platform",
       "destination": "/api/hub?__fn=platform"
     },

@@ -9,6 +9,7 @@ import {
   PartyPopper,
 } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
+import { isModuleEnabled } from '../../utils/entitlements';
 import { AdminTaskDetailModal } from './AdminTaskDetailModal';
 import { LeadWorkspaceModal, type WorkspaceItem } from './LeadWorkspaceModal';
 import { AdminConfirmModal } from './AdminConfirmModal';
@@ -144,7 +145,9 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
     toggleTaskStatus,
     completeTaskWithFeedback,
     venueIdsWithModule,
+    entitlements,
   } = useAdminState();
+  const planHas = (moduleId: string) => isModuleEnabled(entitlements, moduleId);
 
   // Effective user for scoping (prioritizes spectator mode collaborator)
   const effectiveUser = useMemo(() => {
@@ -521,13 +524,13 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
   const isHomeManager = isUserManager(effectiveUser as any);
   const homeAccess = {
     tasks: true,
-    parties: isHomeManager || accessSectors.includes('pos_venda') || accessSectors.includes('financeiro'),
+    parties: planHas('eventos') && (isHomeManager || accessSectors.includes('pos_venda') || accessSectors.includes('financeiro')),
     team: isHomeManager,
-    commercial: accessSectors.includes('comercial'),
-    post_sale: accessSectors.includes('pos_venda'),
-    finance: canAccessFinance(effectiveUser as any),
+    commercial: planHas('funil') && accessSectors.includes('comercial'),
+    post_sale: planHas('posvenda') && accessSectors.includes('pos_venda'),
+    finance: planHas('financeiro') && canAccessFinance(effectiveUser as any),
     network: isHomeManager && homeVenueIds.length > 1,
-    projects: canSeeProjectsRaw,
+    projects: planHas('projetos') && canSeeProjectsRaw,
     inboxes: userSectors.includes('comercial') || userSectors.includes('gerencia') || userSectors.includes('diretoria') || userSectors.includes('pos_venda'),
   };
   const home = useHomeLayout(effectiveUser?.id, menuPresetId, menuSections, homeAccess);
@@ -565,7 +568,7 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
       { label: 'visitas hoje', value: commercialToday.visits.length + commercialToday.tastings.length }] }] : []),
     ...(homeAccess.post_sale ? [{ id: 'post_sale', title: 'Pós-venda', icon: AREA_ICONS.post_sale, color: '#06B6D4', tab: 'post-sale-crm', metrics: [
       { label: 'em andamento', value: postSaleToday.active.length }, { label: 'compromissos', value: postSaleToday.todayAppointments.length },
-      { label: 'sem app', value: postSaleToday.noApp.length, tone: postSaleToday.noApp.length ? '#F59E0B' : undefined }] }] : []),
+      ...(planHas('eventos') ? [{ label: 'sem app', value: postSaleToday.noApp.length, tone: postSaleToday.noApp.length ? '#F59E0B' : undefined }] : [])] }] : []),
     ...(homeAccess.finance && !HOME_FINANCE_READY ? [{ id: 'finance', title: 'Financeiro', icon: AREA_ICONS.finance, color: '#8B5CF6', tab: 'finance', metrics: [
       { label: 'em breve', value: '—' }] }] : []),
     ...(HOME_FINANCE_READY && homeAccess.finance && financeSummary ? [{ id: 'finance', title: 'Financeiro', icon: AREA_ICONS.finance, color: '#8B5CF6', tab: 'finance', metrics: [
@@ -574,7 +577,7 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
   ];
 
   type HomeStat = { label: string; value: React.ReactNode; tone?: string; onClick?: () => void };
-  const homeStats: HomeStat[] = (() => {
+  const allHomeStats: HomeStat[] = (() => {
     const fin = financeSummary;
     const finOk = HOME_FINANCE_READY && homeAccess.finance && fin;
     switch (home.kind) {
@@ -611,6 +614,8 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
       ].slice(0, 4);
     }
   })();
+  // Conta sem as ferramentas de eventos não mostra indicadores de festa
+  const homeStats = planHas('eventos') ? allHomeStats : allHomeStats.filter(s => !/Festas|Degustações|sem app/.test(s.label));
   const commercialInbox = useMemo(() => myLeads.filter(l => !isPostSaleLead(l)), [myLeads, funnels]); // eslint-disable-line react-hooks/exhaustive-deps
   const postSaleInbox = useMemo(() => myLeads.filter(l => isPostSaleLead(l)), [myLeads, funnels]); // eslint-disable-line react-hooks/exhaustive-deps
   const [inboxLimits, setInboxLimits] = useState<Record<string, number>>({});
@@ -734,7 +739,7 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
             ...app,
             debutanteName: deb.name,
             debutanteSlug: deb.slug,
-            venueName: venue?.name || 'Espaço Rio Lounge',
+            venueName: venue?.name || 'Unidade',
           });
         }
       }

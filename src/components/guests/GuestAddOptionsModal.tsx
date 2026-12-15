@@ -5,7 +5,6 @@ interface GuestAddOptionsModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSelectManual: () => void;
-  onSelectContacts?: () => void;
   onSelectShareLink: () => void;
 }
 

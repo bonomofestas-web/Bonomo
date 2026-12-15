@@ -52,9 +52,9 @@ export const AdminAppointmentModal: React.FC<AdminAppointmentModalProps> = ({
   );
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<AppointmentCategory | string>('Buffet & Degustação');
-  const [date, setDate] = useState('2026-09-15');
+  const [date, setDate] = useState(() => new Date().toLocaleDateString('sv-SE'));
   const [time, setTime] = useState('19:00');
-  const [location, setLocation] = useState('Espaço Rio Lounge - Salão Nobre');
+  const [location, setLocation] = useState('');
   const [status, setStatus] = useState<AppointmentStatus>('confirmed');
   const [notes, setNotes] = useState('');
   const [responsibleCollaboratorId, setResponsibleCollaboratorId] = useState<string>('');
@@ -108,7 +108,7 @@ export const AdminAppointmentModal: React.FC<AdminAppointmentModalProps> = ({
       const initialDate = presetDate && presetDate >= todayStr ? presetDate : todayStr;
       setDate(initialDate);
       setTime('19:00');
-      setLocation(selectedVenue?.name ? `${selectedVenue.name} - Salão Nobre` : 'Espaço Realizar - Salão Nobre');
+      setLocation(selectedVenue?.name || '');
       setStatus('confirmed');
       setNotes('Reunião acompanhada dos pais para escolha dos pratos.');
       const defaultCollab = eligibleCollaborators[0]?.id || '';
@@ -616,7 +616,7 @@ export const AdminAppointmentModal: React.FC<AdminAppointmentModalProps> = ({
                 <MapPin size={16} color="var(--adm-accent)" style={{ position: 'absolute', left: '12px', top: '12px' }} />
                 <input
                   type="text"
-                  placeholder="Ex: Espaço Rio Lounge - Salão Nobre"
+                  placeholder="Ex: salão principal"
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
                   style={{

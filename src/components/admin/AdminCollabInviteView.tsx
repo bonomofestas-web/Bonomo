@@ -251,7 +251,7 @@ export const AdminCollabInviteView: React.FC<AdminCollabInviteViewProps> = ({ to
                 <input
                   type="email"
                   required
-                  placeholder="exemplo@bonomofestas.com.br"
+                  placeholder="nome@empresa.com.br"
                   value={inputEmail}
                   onChange={(e) => setInputEmail(e.target.value)}
                   style={{

@@ -8,6 +8,7 @@ import platform from './_handlers/platform.js';
 import mcp from './_handlers/mcp.js';
 import fiore from './_handlers/fiore.js';
 import tv from './_handlers/tv.js';
+import accountData from './_handlers/account-data.js';
 
 /**
  * Uma função serverless para várias rotas: o plano Hobby da Vercel aceita no máximo 12 funções por deploy.
@@ -21,6 +22,7 @@ const ROUTES: Record<string, (req: VercelRequest, res: VercelResponse) => unknow
   'whatsapp-replay': whatsappReplay,
   'r2-cleanup': r2Cleanup,
   platform,
+  account: accountData,
   mcp,
   fiore,
   tv,

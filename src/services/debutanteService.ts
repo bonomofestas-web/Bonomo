@@ -1,5 +1,6 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
-import type { DebutanteAccount } from '../types/admin';
+import type { DebutanteAccount, Venue } from '../types/admin';
+import { mapVenueRow } from './venueService';
 import type { Referral, Guest, Appointment } from '../types/index';
 
 export const debutanteService = {
@@ -333,113 +334,55 @@ export const debutanteService = {
     };
   },
 
-  async getBySlug(slug: string): Promise<DebutanteAccount | null> {
-    if (!slug) return null;
-    const clean = decodeURIComponent(slug).toLowerCase().trim();
-
-    // 1. Try Serverless API first (bypasses unauthenticated client-side RLS)
+  /** App da debutante e convites: funciona sem login e só devolve o que é do link. */
+  async getBySlug(slug: string): Promise<(DebutanteAccount & { venue?: Venue }) | null> {
+    const clean = decodeURIComponent(slug || '').trim().toLowerCase();
+    if (!clean || !isSupabaseConfigured) return null;
     try {
-      const apiRes = await fetch(`/api/debutante?slug=${encodeURIComponent(clean)}`);
-      if (apiRes.ok) {
-        const json = await apiRes.json();
-        if (json?.success && json.debutante) {
-          return this.mapDebutanteRow(
-            json.debutante,
-            json.guests || [],
-            json.referrals || [],
-            json.appointments || []
-          );
-        }
-      }
-    } catch {
-      // Fall through to direct Supabase client
-    }
+      const { data, error } = await supabase.rpc('f5_public_debutante', { p_ref: clean });
+      if (error) { console.error('Erro ao carregar debutante:', error.message); return null; }
+      if (!data?.debutante) return null;
+      const row = data.debutante;
 
-    // 2. Direct Supabase Client fallback
-    if (!isSupabaseConfigured) return null;
-    try {
-      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(clean);
-      let row = null;
-
-      if (isUuid) {
-        const { data } = await supabase.from('debutantes').select('*').eq('id', clean).maybeSingle();
-        if (data) row = data;
-      }
-
-      if (!row) {
-        const { data } = await supabase.from('debutantes').select('*').ilike('slug', clean).maybeSingle();
-        if (data) row = data;
-      }
-
-      const baseSlug = clean.replace(/-[a-z0-9]{4}$/, '');
-      if (!row && baseSlug) {
-        const { data: rows } = await supabase.from('debutantes').select('*').ilike('slug', `${baseSlug}%`);
-        if (rows && rows.length > 0) row = rows[0];
-      }
-
-      if (!row) {
-        const nameGuess = clean.replace(/-\d{4}.*$/, '').replace(/-/g, ' ').trim();
-        if (nameGuess.length >= 3) {
-          const { data: rows } = await supabase.from('debutantes').select('*').ilike('name', `%${nameGuess}%`);
-          if (rows && rows.length > 0) row = rows[0];
-        }
-      }
-
-      if (!row) return null;
-
-      const [guestsRes, referralsRes, appointmentsRes, leadsRes] = await Promise.all([
-        supabase.from('guests').select('*').eq('debutante_id', row.id),
-        supabase.from('referrals').select('*').eq('debutante_id', row.id),
-        supabase.from('appointments').select('*').eq('debutante_id', row.id),
-        supabase.from('leads').select('id, debutante_id, debutante_slug, name, phone, age, group, notes, is_validated, stage, points_granted, created_at').or(`debutante_id.eq.${row.id},debutante_slug.eq.${row.slug}`),
-      ]);
-
-      const rawRefs = referralsRes.data || [];
-      const refMap = new Map<string, any>();
-      rawRefs.forEach(r => {
-        refMap.set(r.id, r);
-        if (r.lead_id) refMap.set(r.lead_id, r);
-      });
-
-      const linkedLeads = leadsRes.data || [];
-      linkedLeads.forEach(l => {
-        if (!refMap.has(l.id)) {
-          const genRef = {
-            id: l.id,
-            debutante_id: row.id,
-            lead_id: l.id,
-            name: l.name,
-            phone: l.phone,
-            age: l.age || 15,
-            group: l.group || 'Amigos',
-            notes: l.notes || '',
+      // Indicação que já virou lead entra na lista, e a validação feita no CRM vale para ela
+      const referrals: any[] = data.referrals || [];
+      const byKey = new Map<string, any>();
+      referrals.forEach(r => { byKey.set(r.id, r); if (r.lead_id) byKey.set(r.lead_id, r); });
+      (data.leads || []).forEach((l: any) => {
+        const existing = byKey.get(l.id);
+        if (!existing) {
+          referrals.push({
+            id: l.id, debutante_id: row.id, lead_id: l.id, name: l.name, phone: l.phone, age: l.age || 15, group: l.group || 'Amigos', notes: '',
             status: l.is_validated ? 'validated' : (l.stage === 'lost' ? 'rejected' : 'pending'),
-            points_granted: l.points_granted || (l.is_validated ? 1 : 0),
-            is_renewal_referral: false,
-            rejection_reason: null,
-            created_at: l.created_at,
-          };
-          rawRefs.push(genRef);
-          refMap.set(l.id, genRef);
-        } else {
-          const existing = refMap.get(l.id);
-          if (existing && l.is_validated && existing.status !== 'validated') {
-            existing.status = 'validated';
-            existing.points_granted = l.points_granted || 1;
-          }
+            points_granted: l.points_granted || (l.is_validated ? 1 : 0), is_renewal_referral: false, rejection_reason: null, created_at: l.created_at,
+          });
+        } else if (l.is_validated && existing.status !== 'validated') {
+          existing.status = 'validated';
+          existing.points_granted = l.points_granted || 1;
         }
       });
+      row.valid_referrals = Math.max(row.valid_referrals || 0, referrals.filter(r => r.status === 'validated' && !r.is_renewal_referral).length);
 
-      return this.mapDebutanteRow(
-        row,
-        guestsRes.data || [],
-        rawRefs,
-        appointmentsRes.data || []
-      );
+      const account = this.mapDebutanteRow(row, data.guests || [], referrals, data.appointments || []);
+      return { ...account, venue: data.venue ? mapVenueRow(data.venue) : undefined };
     } catch (err) {
       console.error('Falha em debutanteService.getBySlug:', err);
       return null;
     }
+  },
+
+  /** O que a própria debutante altera no app dela (sem login). */
+  async publicSave(id: string, data: Partial<Pick<DebutanteAccount, 'hasSeenWelcomeVideo' | 'avatarUrl' | 'customInvitePhotoUrl' | 'useCustomInvitePhoto' | 'receptionMessage'>>): Promise<boolean> {
+    if (!isSupabaseConfigured) return false;
+    const p: Record<string, unknown> = {};
+    if (data.hasSeenWelcomeVideo !== undefined) p.has_seen_welcome_video = data.hasSeenWelcomeVideo;
+    if (data.avatarUrl !== undefined) p.avatar_url = data.avatarUrl;
+    if (data.customInvitePhotoUrl !== undefined) p.custom_invite_photo_url = data.customInvitePhotoUrl;
+    if (data.useCustomInvitePhoto !== undefined) p.use_custom_invite_photo = data.useCustomInvitePhoto;
+    if (data.receptionMessage !== undefined) p.reception_message = data.receptionMessage;
+    const { error } = await supabase.rpc('f5_public_debutante_save', { p_id: id, p });
+    if (error) console.error('Erro ao salvar dados da debutante:', error.message);
+    return !error;
   },
 
   async upsert(deb: Partial<DebutanteAccount> & { id: string }): Promise<boolean> {
@@ -579,15 +522,6 @@ export const debutanteService = {
         console.error('Falha na deleção direta Supabase:', err);
       }
     }
-
-    // 2. Call Serverless Backend API (executes with service role bypass no Vercel)
-    try {
-      const res = await fetch(`/api/save-debutante?id=${encodeURIComponent(idOrSlug)}`, { method: 'DELETE' });
-      if (res.ok) {
-        const json = await res.json().catch(() => null);
-        if (json?.success) return true;
-      }
-    } catch {}
 
     return true;
   },

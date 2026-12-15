@@ -101,6 +101,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
     }
 
+    // Limite de usuários do plano: só para quem ainda não faz parte da conta
+    const alreadyMember = (targetRows || []).some((t: any) => t.master_id === masterId || t.id === masterId);
+    if (!alreadyMember) {
+      const { data: limitMessage } = await supabase.rpc('f5_saas_limit_check', { p_master: masterId, p_key: 'users' });
+      if (limitMessage) return res.status(403).json({ error: String(limitMessage) });
+    }
+
     const effectiveVenueId = (venueId && venueId !== 'all') ? venueId : null;
     const effectiveVenueIds = Array.isArray(venueIds) ? venueIds : (effectiveVenueId ? [effectiveVenueId] : []);
 

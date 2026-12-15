@@ -10,6 +10,7 @@ import {
 import { toast } from 'sonner';
 import { useAdminState } from '../../context/AdminStateContext';
 import { ImageUploadField } from './ImageUploadField';
+import { PrivacyPanel } from './AdminPrivacyPanel';
 import { AdminVenueSharingView } from './AdminVenueSharingView';
 import { AdminSupportModal } from './AdminSupportModal';
 import { NOTIFICATION_META } from './notifications/notificationUi';
@@ -35,7 +36,7 @@ interface AdminUserSettingsViewProps {
   onChangeSidebarMode?: (mode: 'expanded' | 'collapsed' | 'smart') => void;
 }
 
-type SettingsSection = 'profile' | 'security' | 'appearance' | 'notifications' | 'integration' | 'support';
+type SettingsSection = 'profile' | 'security' | 'appearance' | 'notifications' | 'integration' | 'privacy' | 'support';
 
 const ROLE_LABELS: Record<string, string> = {
   master: 'Master', admin: 'Gerência', gerencia: 'Gerência', crm: 'Comercial', sdr: 'SDR', closer: 'Closer',
@@ -239,6 +240,7 @@ export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ on
     { id: 'appearance', label: 'Aparência', icon: theme === 'dark' ? <Moon size={16} /> : <Sun size={16} /> },
     { id: 'notifications', label: 'Notificações', icon: <Bell size={16} /> },
     { id: 'integration', label: 'Integração entre unidades', icon: <ArrowLeftRight size={16} />, hidden: !isMaster },
+    { id: 'privacy', label: 'Privacidade e dados', icon: <ShieldCheck size={16} /> },
     { id: 'support', label: 'Suporte', icon: <LifeBuoy size={16} /> },
   ];
 
@@ -729,6 +731,8 @@ export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ on
               <AdminVenueSharingView embedded />
             </div>
           )}
+
+          {section === 'privacy' && <PrivacyPanel />}
 
           {section === 'support' && (
             <div style={card}>

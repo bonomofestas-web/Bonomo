@@ -9,6 +9,7 @@ import { S3Client, ListObjectsV2Command, type ListObjectsV2CommandOutput } from 
  * - action=vercel    → projeto, deploys, uso e custo do mês por serviço (API da Vercel)
  * Resultados ficam em platform_usage_snapshots (cache); force=1 mede de novo.
  * Variável ausente → { configured: false, missing: [...] } (a tela explica como configurar).
+ * - action=create-client (POST) → cria a conta Master de um cliente novo e envia o convite por e-mail
  * Quem não é admin recebe 404: a rota não se revela.
  */
 
@@ -22,8 +23,8 @@ type Kind = 'r2' | 'supabase' | 'vercel';
 
 /** Funções serverless publicadas (teto de 12 no plano Hobby). Atualizar ao criar/remover arquivo em api/. */
 const SERVERLESS_FUNCTIONS = [
-  'activate-collaborator', 'debutante', 'hub', 'invite-collaborator', 'presign', 'proxy-image',
-  'r2-delete', 'referral', 'save-debutante', 'survey', 'upload', 'whatsapp-webhook',
+  'activate-collaborator', 'hub', 'invite-collaborator', 'presign', 'proxy-image',
+  'r2-delete', 'referral', 'survey', 'upload', 'whatsapp-webhook',
 ];
 const VERCEL_CRONS = [
   { path: '/api/r2-cleanup', schedule: '0 6 * * *' },
@@ -343,6 +344,50 @@ async function run(kind: Kind, force: boolean) {
   return { ...(row || { data, taken_at: new Date().toISOString() }), cached: false };
 }
 
+/** O Vercel já entrega req.body pronto; o middleware local não. */
+async function readJson(req: VercelRequest): Promise<Record<string, unknown>> {
+  if (req.body && typeof req.body === 'object') return req.body as Record<string, unknown>;
+  let raw = typeof req.body === 'string' ? req.body : '';
+  if (!raw) for await (const chunk of req) raw += chunk;
+  try { return JSON.parse(raw || '{}'); } catch { return {}; }
+}
+
+/** Conta nova de cliente: o navegador informa só os dados; papel e conta são definidos aqui. */
+async function createClientAccount(req: VercelRequest, res: VercelResponse) {
+  const body = await readJson(req);
+  const email = String(body.email || '').trim().toLowerCase();
+  const name = String(body.name || '').trim();
+  const companyName = String(body.company_name || '').trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return send(res, 400, { error: 'Informe um e-mail válido.' });
+  if (!name || !companyName) return send(res, 400, { error: 'Informe o responsável e a empresa.' });
+
+  const db = service();
+  const { data: taken } = await db.from('collaborators').select('id').ilike('email', email.replace(/[\\%_]/g, '\\$&')).limit(1);
+  if (taken?.length) return send(res, 409, { error: 'Este e-mail já tem cadastro no sistema.' });
+
+  const origin = req.headers.origin || `https://${req.headers.host}`;
+  const { data, error } = await db.auth.admin.inviteUserByEmail(email, { data: { name }, redirectTo: `${origin}/?admin=true&type=recovery` });
+  if (error || !data?.user) return send(res, 400, { error: error?.message || 'Não foi possível enviar o convite.' });
+  const id = data.user.id;
+
+  // O gatilho de cadastro cria uma ficha neutra; aqui ela vira o Master da própria conta
+  const { error: collabError } = await db.from('collaborators').upsert(
+    { id, email, name, role: 'master', master_id: id, active: true, is_first_access: true, updated_at: new Date().toISOString() },
+    { onConflict: 'id' },
+  );
+  const { error: accountError } = collabError ? { error: null } : await db.from('saas_accounts').insert({
+    master_id: id, company_name: companyName, plan_id: body.plan_id || null, niche: String(body.niche || 'eventos'), status: 'active',
+  });
+  if (collabError || accountError) {
+    // sem meia conta: desfaz o convite
+    await db.from('collaborators').delete().eq('id', id);
+    await db.auth.admin.deleteUser(id);
+    console.error('[api/platform] create-client', collabError?.message || accountError?.message);
+    return send(res, 500, { error: 'Não foi possível criar a conta.' });
+  }
+  return send(res, 200, { master_id: id });
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
     if (!SUPABASE_URL || !SERVICE_KEY) return notFound(res);
@@ -350,6 +395,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const action = String(Array.isArray(req.query.action) ? req.query.action[0] : req.query.action || '');
     const force = String(req.query.force || '') === '1';
+
+    if (action === 'create-client') {
+      if (req.method !== 'POST') return notFound(res);
+      return await createClientAccount(req, res);
+    }
 
     if (action === 'r2' || action === 'supabase' || action === 'vercel') {
       return send(res, 200, await run(action, force));

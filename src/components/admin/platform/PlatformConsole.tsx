@@ -3,12 +3,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity, AlertTriangle, ArrowLeft, Bot, Building2, CheckCircle2, Cloud, Database, FlaskConical, HardDrive, Headset, LayoutDashboard, Loader2,
-  LogOut, Megaphone, MessageCircle, Moon, RefreshCw, Search, Server, Sliders, Sun, UserCog, Users, Wifi, FileSignature, UserPlus,
+  LogOut, Wallet, Megaphone, MessageCircle, Moon, RefreshCw, Search, Server, Sliders, Sun, UserCog, Users, Wifi, FileSignature, UserPlus, ShieldCheck,
 } from 'lucide-react';
 import { useAdminState } from '../../../context/AdminStateContext';
 import {
   formatBytes, PLATFORM_LIMITS, platformService, projectMonth,
-  type DbHealth, type PlatformAccount, type PlatformDay, type PlatformOnline, type PlatformOverview, type PlatformProfile as Profile,
+  type DbHealth, type PlatformAccount, type PlatformDay, type PlatformErrorDay, type PlatformOnline, type PlatformOverview, type PlatformProfile as Profile,
   type PlatformUser, type R2Usage, type SupabaseUsage, type UsageSnapshot, type VercelUsage,
 } from '../../../services/platformService';
 import { AdminDevSupportView } from '../AdminDevSupportView';
@@ -17,16 +17,21 @@ import { AdminDevFeatureFlagsView } from '../AdminDevFeatureFlagsView';
 import {
   ACCENT, AMBER, Avatar, DayBars, GREEN, RED, STATE_META, Stat, StatusDot, ago, card, compact, iconBtn, label, level, muted, num, pct, since, viewName,
 } from './platformUi';
-import { UsersBrowser } from './PlatformUsers';
+import { ACCOUNT_KINDS, accountKind, UsersBrowser } from './PlatformUsers';
 import { PlatformAccountDetail } from './PlatformAccountDetail';
 import { PlatformInfra } from './PlatformInfra';
 import { PlatformProfile } from './PlatformProfile';
+import { PlatformClients } from './PlatformClients';
+import { PlatformPrivacy } from './PlatformPrivacy';
+import { FinanceSummary, PlatformFinance } from './PlatformFinance';
 import { FioreAdminPanel } from '../fiore/FioreAdminPanel';
 
-type Section = 'overview' | 'accounts' | 'users' | 'online' | 'infra' | 'support' | 'announcements' | 'flags' | 'fiore' | 'tests' | 'profile';
+type Section = 'overview' | 'finance' | 'clients' | 'accounts' | 'users' | 'online' | 'infra' | 'support' | 'announcements' | 'flags' | 'fiore' | 'tests' | 'privacy' | 'profile';
 
 const NAV: Array<{ id: Section; label: string; icon: React.ReactNode; group?: string }> = [
   { id: 'overview', label: 'Visão geral', icon: <LayoutDashboard size={16} />, group: 'Plataforma' },
+  { id: 'finance', label: 'Financeiro', icon: <Wallet size={16} /> },
+  { id: 'clients', label: 'Clientes', icon: <FileSignature size={16} /> },
   { id: 'accounts', label: 'Contas', icon: <Building2 size={16} /> },
   { id: 'users', label: 'Usuários', icon: <Users size={16} /> },
   { id: 'online', label: 'Online agora', icon: <Wifi size={16} /> },
@@ -36,6 +41,7 @@ const NAV: Array<{ id: Section; label: string; icon: React.ReactNode; group?: st
   { id: 'flags', label: 'Feature flags', icon: <Sliders size={16} /> },
   { id: 'fiore', label: 'Fiore Assistente', icon: <Bot size={16} /> },
   { id: 'tests', label: 'Espaço de testes', icon: <FlaskConical size={16} /> },
+  { id: 'privacy', label: 'Privacidade', icon: <ShieldCheck size={16} /> },
   { id: 'profile', label: 'Minha conta', icon: <UserCog size={16} />, group: 'Conta' },
 ];
 
@@ -49,6 +55,7 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
   const [online, setOnline] = useState<PlatformOnline[]>([]);
   const [users, setUsers] = useState<PlatformUser[]>([]);
   const [days, setDays] = useState<PlatformDay[]>([]);
+  const [errorDays, setErrorDays] = useState<PlatformErrorDay[]>([]);
   const [db, setDb] = useState<DbHealth | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [r2, setR2] = useState<UsageSnapshot<R2Usage> | null>(null);
@@ -58,6 +65,7 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
   const [measuring, setMeasuring] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [openAccount, setOpenAccount] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -65,12 +73,14 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
       platformService.overview(), platformService.accounts(), platformService.online(), platformService.users(),
       platformService.timeseries(30), platformService.dbHealth(), platformService.myProfile(), platformService.latestUsage(),
     ]);
-    setOverview(ov); setAccounts(acc); setOnline(onl); setUsers(us); setDays(ts); setDb(health);
+    setOverview(ov); if (acc) setAccounts(acc); setOnline(onl); if (us) setUsers(us);
+    setLoadError(!acc || !us); setDays(ts); setDb(health);
     if (me) setProfile(me);
     if (usage?.r2) setR2(usage.r2);
     if (usage?.supabase) setSb(usage.supabase);
     if (usage?.vercel) setVercel(usage.vercel);
     setLoading(false);
+    void platformService.messageErrors(30).then(setErrorDays);
   }, []);
 
   useEffect(() => { void load(); }, [load]);
@@ -89,7 +99,7 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
     const t = setInterval(() => {
       if (document.visibilityState !== 'visible') return;
       void platformService.online().then(setOnline);
-      if (section === 'users') void platformService.users().then(setUsers);
+      if (section === 'users') void platformService.users().then(v => v && setUsers(v));
     }, 30_000);
     return () => clearInterval(t);
   }, [section]);
@@ -194,7 +204,7 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
                 {n.id === 'overview' && alerts.some(a => a.tone === 'red') && <span style={{ marginLeft: 'auto', width: 8, height: 8, borderRadius: 999, background: RED }} />}
                 {n.id === 'support' && (overview?.support_open || 0) > 0 && <span style={{ marginLeft: 'auto', fontSize: '0.68rem', fontWeight: 800, padding: '1px 7px', borderRadius: 999, background: RED, color: '#fff' }}>{overview?.support_open}</span>}
                 {n.id === 'online' && online.length > 0 && <span style={{ marginLeft: 'auto', fontSize: '0.7rem', fontWeight: 800, color: GREEN }}>{online.length}</span>}
-                {n.id === 'users' && users.length > 0 && <span style={{ marginLeft: 'auto', fontSize: '0.7rem', color: 'var(--adm-text-muted)' }}>{users.length}</span>}
+                {n.id === 'users' && users.length > 0 && <span style={{ marginLeft: 'auto', fontSize: '0.7rem', color: 'var(--adm-text-muted)' }}>{users.filter(u => !u.is_agent && u.active).length}</span>}
               </button>
             </React.Fragment>
           ))}
@@ -228,6 +238,9 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
 
         {section === 'overview' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+            <FinanceSummary onOpenFinance={() => setSection('finance')} onOpenClients={() => setSection('clients')} />
+
+            <div style={label}>Uso da plataforma</div>
             {/* central de alertas */}
             <div style={{ ...card, display: 'flex', flexDirection: 'column', gap: 8, borderColor: alerts.some(a => a.tone === 'red') ? RED : alerts.length ? AMBER : 'var(--adm-border)' }}>
               <div style={{ ...label, display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -246,7 +259,7 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(165px, 1fr))', gap: 12 }}>
               <Stat title="Contas" icon={<Building2 size={12} />} value={num(overview?.masters_active)} sub={`${num(overview?.masters_inactive)} inativa(s) · ${num(overview?.venues)} unidades`} onClick={() => setSection('accounts')} />
-              <Stat title="Usuários" icon={<Users size={12} />} value={num(users.length || overview?.collaborators)} sub={`${num(db?.mau)} ativos no mês`} onClick={() => setSection('users')} />
+              <Stat title="Usuários" icon={<Users size={12} />} value={num(users.length ? users.filter(u => !u.is_agent && u.active).length : overview?.collaborators)} sub={`${num(db?.mau)} ativos no mês`} onClick={() => setSection('users')} />
               <Stat title="Ativos agora" icon={<Wifi size={12} />} value={num(activeNow)} tone={activeNow ? GREEN : undefined} sub={`${num(awayNow)} com aba aberta`} onClick={() => setSection('online')} />
               <Stat title="Logins hoje" icon={<UserPlus size={12} />} value={num(today?.logins)} sub={`${num(overview?.logins_7d)} em 7 dias`} />
               <Stat title="Mensagens hoje" icon={<MessageCircle size={12} />} value={num(msgsToday)}
@@ -270,6 +283,22 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
                   { name: 'Logins', color: '#06B6D4', values: days.map(d => d.logins) },
                 ]} />
               </div>
+            </div>
+
+            <div style={card}>
+              <div style={{ ...label, marginBottom: 4 }}>Erros de mensagem por dia (30 dias)</div>
+              <div style={{ ...muted, marginBottom: 12 }}>
+                {errorDays.length === 0 ? 'Carregando...' : (() => {
+                  const worst = errorDays.reduce((a, d) => (d.send + d.inbox > a.send + a.inbox ? d : a));
+                  const quiet = errorDays.filter(d => d.send + d.inbox === 0).length;
+                  if (worst.send + worst.inbox === 0) return 'Nenhum erro nos últimos 30 dias.';
+                  return `Dia com mais erros: ${worst.day.split('-').reverse().join('/')} (${num(worst.send + worst.inbox)}). Dias sem erro: ${quiet} de ${errorDays.length}.`;
+                })()}
+              </div>
+              <DayBars days={errorDays.map(d => d.day)} series={[
+                { name: 'Envios que falharam', color: '#EF4444', values: errorDays.map(d => d.send) },
+                { name: 'Eventos recebidos com erro', color: '#D97706', values: errorDays.map(d => d.inbox) },
+              ]} />
             </div>
 
             {/* resumo da infraestrutura */}
@@ -329,6 +358,16 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
           </div>
         )}
 
+        {section === 'finance' && <PlatformFinance />}
+        {section === 'clients' && <PlatformClients />}
+        {section === 'privacy' && <PlatformPrivacy />}
+
+        {loadError && !loading && (section === 'accounts' || section === 'users') && (
+          <div style={{ ...card, borderColor: RED, display: 'flex', alignItems: 'center', gap: 10, fontSize: '0.84rem', marginBottom: 12 }}>
+            <AlertTriangle size={15} color={RED} /> Não foi possível carregar os números agora. Clique em Atualizar.
+          </div>
+        )}
+
         {section === 'accounts' && openAccount && (
           <PlatformAccountDetail accountId={openAccount} summary={accounts.find(a => a.id === openAccount)} r2Bytes={r2?.data?.by_account?.[openAccount]?.bytes ?? null} onBack={() => setOpenAccount(null)} />
         )}
@@ -339,39 +378,48 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
               <Search size={14} color="var(--adm-text-muted)" />
               <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Buscar conta ou unidade..." style={{ flex: 1, border: 'none', outline: 'none', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.84rem', fontFamily: 'inherit' }} />
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 12 }}>
-              {filteredAccounts.map(a => {
-                const accUsers = users.filter(u => u.account_id === a.id);
-                const r2acc = r2?.data?.by_account?.[a.id];
-                return (
-                  <button key={a.id} type="button" onClick={() => setOpenAccount(a.id)} style={{ ...card, cursor: 'pointer', textAlign: 'left', display: 'flex', flexDirection: 'column', gap: 12, opacity: a.active ? 1 : 0.55 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                      <Avatar name={a.name} size={42} />
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontWeight: 800, color: 'var(--adm-text-title)', fontSize: '0.92rem' }}>
-                          {a.name}{a.is_platform && <span style={{ marginLeft: 6, fontSize: '0.62rem', color: '#7C3AED', fontWeight: 800 }}>TESTES</span>}
-                        </div>
-                        <div style={{ ...muted, fontSize: '0.72rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.email}{a.active ? '' : ' · inativa'}</div>
-                      </div>
-                      {a.online_now > 0 && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: '0.72rem', fontWeight: 800, color: GREEN }}><StatusDot state="active" size={8} />{a.online_now}</span>}
-                    </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
-                      {[['Unidades', a.venues], ['Leads', a.leads], ['Contratos', a.contracts], ['Msgs 30d', a.messages_30d]].map(([k, v]) => (
-                        <div key={String(k)}><div style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)' }}>{k}</div><div style={{ fontWeight: 800, color: 'var(--adm-text-title)', fontSize: '0.92rem' }}>{compact(v as number)}</div></div>
-                      ))}
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <div style={{ display: 'flex' }}>
-                        {accUsers.slice(0, 6).map((u, i) => <span key={u.id} style={{ marginLeft: i ? -8 : 0 }}><Avatar name={u.name} url={u.avatar_url} size={26} state={u.state === 'offline' ? undefined : u.state} /></span>)}
-                      </div>
-                      <span style={{ ...muted, fontSize: '0.72rem' }}>{a.collaborators} usuário(s)</span>
-                      <span style={{ marginLeft: 'auto', ...muted, fontSize: '0.72rem' }}>{formatBytes(a.db_bytes_approx)}{r2acc ? ` · R2 ${formatBytes(r2acc.bytes)}` : ''}</span>
-                    </div>
-                    <div style={{ ...muted, fontSize: '0.7rem' }}>{(a.venue_names || []).join(' · ') || 'Sem unidades'} · último acesso {ago(a.last_login_at)}</div>
-                  </button>
-                );
-              })}
-            </div>
+            {ACCOUNT_KINDS.map(kind => {
+              const group = filteredAccounts.filter(a => accountKind(a) === kind.id);
+              if (!group.length) return null;
+              return (
+                <div key={kind.id} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div style={label}>{kind.label} · {group.length}</div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 12 }}>
+                    {group.map(a => {
+                      const accUsers = users.filter(u => u.account_id === a.id && u.id !== a.id && u.active && !u.is_agent);
+                const photo = users.find(u => u.id === a.id)?.avatar_url;
+                      const r2acc = r2?.data?.by_account?.[a.id];
+                      return (
+                        <button key={a.id} type="button" onClick={() => setOpenAccount(a.id)} style={{ ...card, cursor: 'pointer', textAlign: 'left', display: 'flex', flexDirection: 'column', gap: 12, opacity: a.active ? 1 : 0.55 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                            <Avatar name={a.name} url={photo} size={48} />
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div style={{ fontWeight: 800, color: 'var(--adm-text-title)', fontSize: '0.92rem' }}>
+                                {a.name}
+                              </div>
+                              <div style={{ ...muted, fontSize: '0.72rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.email}{a.active ? '' : ' · inativa'}</div>
+                            </div>
+                            {a.online_now > 0 && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: '0.72rem', fontWeight: 800, color: GREEN }}><StatusDot state="active" size={8} />{a.online_now}</span>}
+                          </div>
+                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+                            {[['Usuários', a.users], ['Agentes', a.agents], ['Unidades', a.venues], ['Leads', a.leads], ['Contratos', a.contracts], ['Msgs 30d', a.messages_30d]].map(([k, v]) => (
+                              <div key={String(k)}><div style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)' }}>{k}</div><div style={{ fontWeight: 800, color: 'var(--adm-text-title)', fontSize: '0.92rem' }}>{compact(v as number)}</div></div>
+                            ))}
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <div style={{ display: 'flex' }}>
+                              {accUsers.slice(0, 6).map((u, i) => <span key={u.id} style={{ marginLeft: i ? -8 : 0 }}><Avatar name={u.name} url={u.avatar_url} size={26} state={u.state === 'offline' ? undefined : u.state} /></span>)}
+                            </div>
+                            <span style={{ marginLeft: 'auto', ...muted, fontSize: '0.72rem' }}>{formatBytes(a.db_bytes_approx)}{r2acc ? ` · R2 ${formatBytes(r2acc.bytes)}` : ''}</span>
+                          </div>
+                          <div style={{ ...muted, fontSize: '0.7rem' }}>{(a.venue_names || []).join(' · ') || 'Sem unidades'} · último acesso {ago(a.last_login_at)}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
 

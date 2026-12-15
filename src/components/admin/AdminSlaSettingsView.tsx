@@ -363,7 +363,7 @@ export const AdminSlaSettingsView: React.FC = () => {
             gap: '8px',
           }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0F172A' }}>Juliana Costa</span>
+              <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0F172A' }}>Nome do lead</span>
               <span style={{
                 fontSize: '0.68rem',
                 fontWeight: 800,

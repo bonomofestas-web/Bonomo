@@ -133,7 +133,8 @@ export const InactiveDebutanteView: React.FC<InactiveDebutanteViewProps> = ({
 
         {/* WhatsApp Support Button */}
         {(() => {
-          const rawPhone = venue?.whatsappNumber || venue?.phone || '5521999999999';
+          const rawPhone = venue?.whatsappNumber || venue?.phone || '';
+          if (!rawPhone) return null;
           const cleanPhone = rawPhone.replace(/\D/g, '');
           const formattedPhone = cleanPhone.startsWith('55') ? cleanPhone : `55${cleanPhone}`;
           const message = encodeURIComponent(`Olá, equipe do ${venueName}! Gostaria de informações sobre o acesso ao aplicativo da debutante.`);

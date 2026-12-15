@@ -957,7 +957,7 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
                 <input
                   type="email"
                   required
-                  placeholder="amanda@bonomofestas.com.br"
+                  placeholder="nome@empresa.com.br"
                   value={formEmail}
                   onChange={(e) => setFormEmail(e.target.value)}
                   aria-invalid={Boolean(emailError)}

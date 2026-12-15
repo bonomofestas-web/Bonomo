@@ -17,7 +17,6 @@ import { GlobalMobileKeyboard } from './components/admin/GlobalMobileKeyboard';
 import { WelcomeVideoIntroView } from './components/journey/WelcomeVideoIntroView';
 import { InactiveDebutanteView } from './components/common/InactiveDebutanteView';
 import { debutanteService } from './services/debutanteService';
-import { venueService } from './services/venueService';
 import type { Venue } from './types/admin';
 import { Wifi, Battery, Signal, ChevronLeft, Bell, Crown } from 'lucide-react';
 import { Toaster } from 'sonner';
@@ -217,7 +216,7 @@ export const AppContent: React.FC = () => {
 };
 
 const parseRouteFromLocation = (): { 
-  mode: 'debutante' | 'admin' | 'tracking_link' | 'form' | 'convite' | 'collab_invite' | 'atualizacoes' | 'survey'; 
+  mode: 'debutante' | 'admin' | 'tracking_link' | 'form' | 'convite' | 'collab_invite' | 'atualizacoes' | 'survey' | 'legal'; 
   slug?: string;
   guestId?: string;
   inviteToken?: string;
@@ -226,6 +225,9 @@ const parseRouteFromLocation = (): {
 
   const urlParams = new URLSearchParams(window.location.search);
   const pathname = window.location.pathname.replace(/^\/+|\/+$/g, '');
+
+  // Termos de uso e política de privacidade
+  if (pathname === 'termos' || pathname === 'privacidade') return { mode: 'legal', slug: pathname };
 
   // 0. Página Pública de Atualizações / Deploys (/atualizacoes, /changelog ou ?atualizacoes ou ?changelog)
   if (
@@ -327,6 +329,7 @@ const AdminCollabInviteView = lazyNamed(() => import('./components/admin/AdminCo
 const PublicTrackingRedirectView = lazyNamed(() => import('./components/public/PublicTrackingRedirectView'), 'PublicTrackingRedirectView');
 const PublicFormLandingView = lazyNamed(() => import('./components/public/PublicFormLandingView'), 'PublicFormLandingView');
 const PublicSurveyView = lazyNamed(() => import('./components/public/PublicSurveyView'), 'PublicSurveyView');
+const LegalPages = lazyNamed(() => import('./components/public/LegalPages'), 'LegalPages');
 const PublicChangelogView = lazyNamed(() => import('./components/public/PublicChangelogView'), 'PublicChangelogView');
 const GuestPublicLandingPage = lazyNamed(() => import('./components/guests/GuestPublicLandingPage'), 'GuestPublicLandingPage');
 
@@ -379,14 +382,11 @@ const RootAppRouter: React.FC = () => {
     if (hasFetchedRef.current === cleanSlug) return; // avoid duplicate fetches
     hasFetchedRef.current = cleanSlug;
     setIsLoadingSlug(true);
-    debutanteService.getBySlug(cleanSlug).then(async result => {
+    debutanteService.getBySlug(cleanSlug).then(result => {
       if (result) {
+        // A unidade vem junto (vídeo de boas-vindas e marca): sem login não dá para consultá-la à parte
+        if (result.venue) setAsyncVenue(result.venue);
         setAsyncDeb(result);
-        // Buscar o venue junto — ele contém o welcomeVideoUrl do vídeo de boas-vindas
-        if (result.venueId) {
-          const venueFromDb = await venueService.getById(result.venueId);
-          if (venueFromDb) setAsyncVenue(venueFromDb);
-        }
       }
       setIsLoadingSlug(false);
     }).catch(() => {
@@ -510,13 +510,17 @@ const RootAppRouter: React.FC = () => {
 
     // 5. Persist to Supabase database (fire-and-forget, no await)
     if (activeDeb.id && !activeDeb.id.startsWith('deb_')) {
-      debutanteService.upsert({ id: activeDeb.id, hasSeenWelcomeVideo: true }).catch(
+      debutanteService.publicSave(activeDeb.id, { hasSeenWelcomeVideo: true }).catch(
         (err) => console.warn('Aviso: não foi possível persistir hasSeenWelcomeVideo no banco:', err)
       );
     }
   };
 
   // ── Conditional rendering — AFTER all hooks ──
+
+  if (viewMode === 'legal') {
+    return <LegalPages page={currentDebutanteSlug === 'termos' ? 'termos' : 'privacidade'} />;
+  }
 
   if (viewMode === 'atualizacoes') {
     return <PublicChangelogView />;

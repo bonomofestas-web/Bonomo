@@ -10,6 +10,20 @@ export const isSupabaseConfigured = Boolean(
   !supabaseAnonKey.includes('your-anon-key')
 );
 
+export const PLAN_LIMIT_EVENT = 'f5:plan-limit';
+
+// Vários serviços só registram o erro no console: o bloqueio por limite do plano precisa aparecer na tela
+const fetchWithPlanLimit: typeof fetch = async (input, init) => {
+  const res = await fetch(input, init);
+  if (res.status === 400) {
+    const body = await res.clone().json().catch(() => null);
+    if (body?.code === 'P0001' && String(body.message).startsWith('O plano desta conta')) {
+      window.dispatchEvent(new CustomEvent(PLAN_LIMIT_EVENT, { detail: body.message }));
+    }
+  }
+  return res;
+};
+
 // Create Supabase Client with persistent authentication in localStorage
 export const supabase: SupabaseClient = createClient(
   isSupabaseConfigured ? supabaseUrl : 'https://placeholder.supabase.co',
@@ -21,6 +35,7 @@ export const supabase: SupabaseClient = createClient(
       detectSessionInUrl: true,
       storage: window.localStorage,
     },
+    global: { fetch: fetchWithPlanLimit },
   }
 );
 

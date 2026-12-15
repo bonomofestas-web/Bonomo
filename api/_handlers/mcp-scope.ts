@@ -1065,6 +1065,9 @@ async function simulateSend(ctx: AgentCtx, leadId: string, targetId: string, tex
 
 /** Chama a UAZAPI (marca o envio do bot ANTES: o eco do webhook não pode parecer um humano no celular). */
 async function postUazapi(ctx: AgentCtx, leadId: string, source: any, path: string, body: Record<string, unknown>) {
+  // Plano da conta: conversas e mensagens do agente no mês (banco sem a função = sem limite)
+  const { data: blocked } = await db().rpc('f5_agent_consume', { p_master: ctx.masterId, p_lead: leadId });
+  if (blocked) throw new AgentError(String(blocked));
   await markWriting(ctx, leadId);
   await db().from('agent_lead_state').update({ last_bot_send_at: new Date().toISOString() }).eq('lead_id', leadId).eq('agent_id', ctx.agentId);
   const res = await fetch(`${UAZAPI_URL}${path}`, {

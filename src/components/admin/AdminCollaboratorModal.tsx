@@ -263,7 +263,7 @@ export const AdminCollaboratorModal: React.FC<AdminCollaboratorModalProps> = ({
                 <input
                   type="email"
                   required
-                  placeholder="usuario@bonomofestas.com.br"
+                  placeholder="nome@empresa.com.br"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   style={{

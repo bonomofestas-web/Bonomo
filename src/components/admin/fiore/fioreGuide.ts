@@ -74,7 +74,7 @@ export const FIORE_WEBHOOK_PAYLOAD = `{
   "occurred_at": "2026-12-01T12:00:00Z",
   "session_token": "fs2....",
   "mcp_url": "https://sistemaf5.com.br/api/fiore?action=mcp",
-  "contact": { "name": "Patrick", "phone": "5511999999999" },
+  "contact": { "name": "Nome do contato", "phone": "5511999999999" },
   "accounts": [{ "contact_id": "uuid", "account_name": "Empresa A" }],
   "selected": { "contact_id": "uuid", "account_name": "Empresa A" },
   "follow_up": false,

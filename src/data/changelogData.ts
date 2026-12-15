@@ -29,6 +29,22 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-15-v3-63-0',
+    version: 'v3.63.0',
+    date: '15 de Dezembro de 2026',
+    title: 'Contas de clientes, privacidade e dados',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'Central de Gestão com clientes, planos e financeiro; termos, privacidade e exclusão de conta; dados de exemplo removidos.',
+    features: [
+      { name: 'Clientes e planos', description: 'A Central de Gestão cadastra clientes, define módulos e limites por plano e registra pagamentos.', status: 'new', kind: 'new', area: 'Central de Gestão' },
+      { name: 'Termos e privacidade', description: 'Páginas públicas de Termos de Uso e Política de Privacidade, com os dados do responsável.', status: 'new', kind: 'new', area: 'Privacidade' },
+      { name: 'Privacidade e dados', description: 'Em Configurações, o responsável vê o que é coletado, baixa os dados e pode pedir a exclusão completa da conta, com 15 dias para desistir.', status: 'new', kind: 'new', area: 'Privacidade' },
+      { name: 'Sem dados de exemplo', description: 'Textos, contatos, mensagens e imagens de exemplo saíram das telas; contas novas começam vazias.', status: 'improved', kind: 'improved', area: 'Sistema' },
+      { name: 'App da anfitriã mais protegido', description: 'O acesso público ao app e ao convite passou a mostrar apenas o necessário de cada festa.', status: 'improved', kind: 'fix', area: 'Segurança' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-14-v3-62-0',
     version: 'v3.62.0',
     date: '14 de Dezembro de 2026',

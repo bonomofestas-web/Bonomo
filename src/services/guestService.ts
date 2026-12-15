@@ -35,7 +35,7 @@ export const guestService = {
         confirmed_at: todayStr,
       };
 
-      const { error } = await supabase.from('guests').insert([payload]);
+      const { error } = await supabase.rpc('f5_public_guest_add', { p_debutante: debutanteId, p: payload });
       if (error) {
         console.error('Erro ao salvar auto-cadastro de convidado no Supabase:', error);
         return false;
@@ -47,7 +47,7 @@ export const guestService = {
     }
   },
 
-  async updateRsvp(guestId: string, data: {
+  async updateRsvp(debutanteId: string, guestId: string, data: {
     status: 'confirmed' | 'declined';
     sweetMessage?: string;
     declinedMessage?: string;
@@ -71,7 +71,7 @@ export const guestService = {
         payload.plus_ones = data.companionNames.length;
       }
 
-      const { error } = await supabase.from('guests').update(payload).eq('id', guestId);
+      const { error } = await supabase.rpc('f5_public_guest_update', { p_debutante: debutanteId, p_guest: guestId, p: payload });
       if (error) {
         console.error('Erro ao atualizar RSVP de convidado:', error);
         return false;
@@ -83,13 +83,10 @@ export const guestService = {
     }
   },
 
-  async setRemovedStatus(guestId: string, isRemoved: boolean): Promise<boolean> {
+  async setRemovedStatus(debutanteId: string, guestId: string, isRemoved: boolean): Promise<boolean> {
     if (!isSupabaseConfigured || !guestId) return true;
     try {
-      const { error } = await supabase
-        .from('guests')
-        .update({ is_removed: isRemoved })
-        .eq('id', guestId);
+      const { error } = await supabase.rpc('f5_public_guest_update', { p_debutante: debutanteId, p_guest: guestId, p: { is_removed: isRemoved } });
 
       if (error) {
         console.error('Erro ao atualizar status is_removed do convidado:', error);
@@ -102,13 +99,10 @@ export const guestService = {
     }
   },
 
-  async markAsReferred(guestId: string): Promise<boolean> {
+  async markAsReferred(debutanteId: string, guestId: string): Promise<boolean> {
     if (!isSupabaseConfigured || !guestId) return true;
     try {
-      const { error } = await supabase
-        .from('guests')
-        .update({ is_referred: true })
-        .eq('id', guestId);
+      const { error } = await supabase.rpc('f5_public_guest_update', { p_debutante: debutanteId, p_guest: guestId, p: { is_referred: true } });
 
       if (error) {
         console.error('Erro ao marcar convidado como indicado:', error);

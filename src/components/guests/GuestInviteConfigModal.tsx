@@ -1,3 +1,4 @@
+import { NEUTRAL_COVER } from '../../utils/neutralCover';
 import React, { useState } from 'react';
 import { X, Image as ImageIcon, MessageSquare, Check, Sparkles } from 'lucide-react';
 import { useAppState } from '../../context/AppStateContext';
@@ -17,7 +18,7 @@ export const GuestInviteConfigModal: React.FC<GuestInviteConfigModalProps> = ({ 
     debutante.useCustomInvitePhoto || false
   );
   const [customPhotoUrl, setCustomPhotoUrl] = useState<string>(
-    debutante.customInvitePhotoUrl || 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=500&auto=format&fit=crop&q=80'
+    debutante.customInvitePhotoUrl || ''
   );
   const [receptionMessage, setReceptionMessage] = useState<string>(
     (debutante.receptionMessage && !debutante.receptionMessage.includes('Maria Eduarda')) 
@@ -29,7 +30,7 @@ export const GuestInviteConfigModal: React.FC<GuestInviteConfigModalProps> = ({ 
   React.useEffect(() => {
     if (isOpen) {
       setUseCustomPhoto(debutante.useCustomInvitePhoto || false);
-      setCustomPhotoUrl(debutante.customInvitePhotoUrl || 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=500&auto=format&fit=crop&q=80');
+      setCustomPhotoUrl(debutante.customInvitePhotoUrl || '');
       setReceptionMessage(
         debutante.receptionMessage && !debutante.receptionMessage.includes('Maria Eduarda')
           ? debutante.receptionMessage
@@ -40,7 +41,7 @@ export const GuestInviteConfigModal: React.FC<GuestInviteConfigModalProps> = ({ 
 
   if (!isOpen) return null;
 
-  const currentPhotoPreview = useCustomPhoto ? customPhotoUrl : debutante.avatarUrl;
+  const currentPhotoPreview = (useCustomPhoto ? customPhotoUrl : debutante.avatarUrl) || NEUTRAL_COVER;
   const maxChars = 300;
 
   const handleSave = (e: React.FormEvent) => {

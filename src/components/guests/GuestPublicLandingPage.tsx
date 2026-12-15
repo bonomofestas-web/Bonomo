@@ -37,9 +37,9 @@ export const GuestPublicLandingPage: React.FC<GuestPublicLandingPageProps> = ({ 
   const venueTagline = venueObj.tagline || "Mais do que uma casa de festas, uma experiência inesquecível.";
   const venueDescription = venueObj.description || "Transformamos celebrações em momentos inesquecíveis, unindo estrutura impecável, atendimento personalizado e alta gastronomia.";
   
-  const yearsInBusiness = venueObj.yearsInBusiness || 20;
-  const eventsCompleted = venueObj.eventsCompleted || 2200;
-  const guestsDelighted = venueObj.guestsDelighted || 300000;
+  const yearsInBusiness = venueObj.yearsInBusiness || 0;
+  const eventsCompleted = venueObj.eventsCompleted || 0;
+  const guestsDelighted = venueObj.guestsDelighted || 0;
 
   // When guest confirms, auto scroll smoothly to the newly unlocked venue info
   useEffect(() => {
@@ -191,7 +191,7 @@ export const GuestPublicLandingPage: React.FC<GuestPublicLandingPageProps> = ({ 
             }}>
               <img
                 src={debutantePhoto}
-                alt="15 anos da Maria Eduarda"
+                alt="Foto da festa"
                 style={{
                   width: '100%',
                   height: '100%',
@@ -895,6 +895,7 @@ export const GuestPublicLandingPage: React.FC<GuestPublicLandingPageProps> = ({ 
                 borderTop: '1px solid rgba(212, 175, 55, 0.2)',
                 textAlign: 'center',
               }}>
+                {yearsInBusiness > 0 && (
                 <div>
                   <div style={{
                     fontFamily: "'Playfair Display', Georgia, serif",
@@ -917,7 +918,9 @@ export const GuestPublicLandingPage: React.FC<GuestPublicLandingPageProps> = ({ 
                     Anos de Tradição
                   </div>
                 </div>
+                )}
 
+                {eventsCompleted > 0 && (
                 <div>
                   <div style={{
                     fontFamily: "'Playfair Display', Georgia, serif",
@@ -940,7 +943,9 @@ export const GuestPublicLandingPage: React.FC<GuestPublicLandingPageProps> = ({ 
                     Eventos Realizados
                   </div>
                 </div>
+                )}
 
+                {guestsDelighted > 0 && (
                 <div>
                   <div style={{
                     fontFamily: "'Playfair Display', Georgia, serif",
@@ -963,6 +968,7 @@ export const GuestPublicLandingPage: React.FC<GuestPublicLandingPageProps> = ({ 
                     Convidados Encantados
                   </div>
                 </div>
+                )}
               </div>
             </div>
 

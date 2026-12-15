@@ -1,6 +1,42 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import type { Venue } from '../types/admin';
 
+export const mapVenueRow = (row: any): Venue => ({
+    id: row.id,
+    masterId: row.master_id || undefined,
+    name: row.name,
+    tagline: row.tagline || '',
+    logoUrl: row.logo_url || undefined,
+    bannerImageUrl: row.banner_image_url || row.ballroom_image_url || '',
+    ballroomImageUrl: row.ballroom_image_url || '',
+    description: row.description || '',
+    experienceText: row.experience_text || '',
+    address: row.address || '',
+    phone: row.phone || '',
+    whatsappNumber: row.whatsapp_number || row.phone || '',
+    email: row.email || '',
+    yearsInBusiness: row.years_in_business || 0,
+    eventsCompleted: row.events_completed || 0,
+    guestsDelighted: row.guests_delighted || 0,
+    googleMapsEmbedUrl: row.google_maps_embed_url || '',
+    googleMapsLink: row.google_maps_link || '',
+    wazeLink: row.waze_link || '',
+    defaultDressCode: row.default_dress_code || 'Esporte Fino / Gala',
+    calendarColor: row.calendar_color || undefined,
+    primaryColor: row.primary_color || '#D4AF37',
+    secondaryColor: row.secondary_color || '#AA7C11',
+    accentColor: row.accent_color || '#F3E5AB',
+    glowColor: row.glow_color || 'rgba(212,175,55,0.4)',
+    fontFamily: row.font_family || 'Montserrat',
+    welcomeVideoUrl: row.welcome_video_url || undefined,
+    welcomeVideoName: row.welcome_video_name || undefined,
+    leadDistributionMode: row.lead_distribution_mode || 'queue',
+    leadDistributionSdrIds: row.lead_distribution_sdr_ids || [],
+    roundRobinNextIndex: row.round_robin_next_index || 0,
+    active: row.active ?? row.is_active ?? true,
+    createdAt: row.created_at || new Date().toISOString(),
+});
+
 export const venueService = {
   async getAll(): Promise<Venue[]> {
     if (!isSupabaseConfigured) return [];
@@ -15,41 +51,7 @@ export const venueService = {
         return [];
       }
 
-      return (data || []).map(row => ({
-        id: row.id,
-        masterId: row.master_id || undefined,
-        name: row.name,
-        tagline: row.tagline || '',
-        logoUrl: row.logo_url || undefined,
-        bannerImageUrl: row.banner_image_url || row.ballroom_image_url || '',
-        ballroomImageUrl: row.ballroom_image_url || '',
-        description: row.description || '',
-        experienceText: row.experience_text || '',
-        address: row.address || '',
-        phone: row.phone || '',
-        whatsappNumber: row.whatsapp_number || row.phone || '',
-        email: row.email || '',
-        yearsInBusiness: row.years_in_business || 0,
-        eventsCompleted: row.events_completed || 0,
-        guestsDelighted: row.guests_delighted || 0,
-        googleMapsEmbedUrl: row.google_maps_embed_url || '',
-        googleMapsLink: row.google_maps_link || '',
-        wazeLink: row.waze_link || '',
-        defaultDressCode: row.default_dress_code || 'Esporte Fino / Gala',
-        calendarColor: row.calendar_color || undefined,
-        primaryColor: row.primary_color || '#D4AF37',
-        secondaryColor: row.secondary_color || '#AA7C11',
-        accentColor: row.accent_color || '#F3E5AB',
-        glowColor: row.glow_color || 'rgba(212,175,55,0.4)',
-        fontFamily: row.font_family || 'Montserrat',
-        welcomeVideoUrl: row.welcome_video_url || undefined,
-        welcomeVideoName: row.welcome_video_name || undefined,
-        leadDistributionMode: row.lead_distribution_mode || 'queue',
-        leadDistributionSdrIds: row.lead_distribution_sdr_ids || [],
-        roundRobinNextIndex: row.round_robin_next_index || 0,
-        active: row.active ?? row.is_active ?? true,
-        createdAt: row.created_at || new Date().toISOString(),
-      }));
+      return (data || []).map(mapVenueRow);
     } catch (err) {
       console.error('Falha em venueService.getAll:', err);
       return [];

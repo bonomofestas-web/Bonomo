@@ -1,3 +1,4 @@
+import { isModuleEnabled, isViewEnabled } from '../../utils/entitlements';
 import { canAccessFinance, isUserDirector, canUseCommunication, canUseOpenTask, accessSectorsOf, isUserManager } from '../../utils/accessPermissions';
 import React, { useLayoutEffect, useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { useJobRoleCatalog } from '../../hooks/useJobRoleCatalog';
@@ -119,6 +120,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     reorderPinnedFunnels,
     announcements,
     venueIdsWithModule,
+    entitlements,
   } = useAdminState();
   // Diretoria: só o Master nativo (ou dev), fora do modo "olhar com olhos" de colaborador
   const isAccountOwner = Boolean(currentUser && (currentUser.role === 'master' || currentUser.isDev) && !viewingAsCollaborator);
@@ -1009,6 +1011,9 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     if (item.id === 'opentask' && (!canUseOpenTask(effectiveUser) || (!hasProjectVenues && !isAccountOwner))) {
       return null;
     }
+    if (!isViewEnabled(entitlements, item.id)) {
+      return null;
+    }
     if (item.id === 'diretoria' && !canSeeDirectorate) {
       return null;
     }
@@ -1390,7 +1395,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 }}
               >
                 <img
-                  src="/f5_mark.png"
+                  src={entitlements.brand_logo_url || '/f5_mark.png'}
                   alt="F5"
                   onError={(e) => {
                     e.currentTarget.style.display = 'none';
@@ -1485,8 +1490,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 }}
               >
                 <img
-                  src="/f5_logo.png"
-                  alt="F5 System"
+                  src={entitlements.brand_logo_url || '/f5_logo.png'}
+                  alt={entitlements.brand_name || 'F5 System'}
                   onError={(e) => {
                     e.currentTarget.style.display = 'none';
                     const fb = e.currentTarget.parentElement?.querySelector('.f5-logo-fallback') as HTMLElement;
@@ -2269,7 +2274,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           </div>
           <div className="f5-menu-sec" style={{ order: menuPreset.orderOf('financeiro'), display: menuPreset.isHidden('financeiro') ? 'none' : 'flex', flexDirection: 'column', gap: isCollapsed ? '8px' : '10px' }}>
           {/* 4. Setor Financeiro / Finanças (Retrátil com badge DEV) */}
-          {(canAccessFinance(effectiveUser as any) || isDevUser) && (
+          {(canAccessFinance(effectiveUser as any) || isDevUser) && isModuleEnabled(entitlements, 'financeiro') && (
             <div>
               {!isCollapsed && (
                 <div
@@ -2374,7 +2379,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           </div>
           <div className="f5-menu-sec" style={{ order: menuPreset.orderOf('marketing'), display: menuPreset.isHidden('marketing') ? 'none' : 'flex', flexDirection: 'column', gap: isCollapsed ? '8px' : '10px' }}>
           {/* 6. Setor Marketing: Projetos (planejamento e tarefas do marketing) */}
-          {canUseOpenTask(effectiveUser) && (hasProjectVenues || isAccountOwner) && (
+          {canUseOpenTask(effectiveUser) && (hasProjectVenues || isAccountOwner) && isModuleEnabled(entitlements, 'projetos') && (
             <div>
               {!isCollapsed && <div style={{
                 fontSize: '0.56rem',

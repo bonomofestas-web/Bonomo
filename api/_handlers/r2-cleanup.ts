@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { removeMedia, storageConfigured } from './storage.js';
 import { createClient } from '@supabase/supabase-js';
+import { runDuePurges } from './account-data.js';
 
 /**
  * Limpeza sazonal de mídia no Cloudflare R2 (Vercel Cron diário, ver vercel.json).
@@ -30,6 +31,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (!SUPABASE_URL || !SUPABASE_KEY) {
     return res.status(500).json({ error: 'Supabase (service role) não configurado.' });
   }
+
+  // Exclusões de conta cujo prazo de desistência acabou (mesma chamada diária; o plano Hobby só tem 2 cronogramas)
+  const accountPurges = await runDuePurges().catch(() => null);
 
   const applyRequested = process.env.R2_CLEANUP_APPLY === 'true' && req.query.dryRun !== '1';
   const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -84,7 +88,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
       }
     }
-    return res.status(200).json({ success: true, ...summary, sample });
+    return res.status(200).json({ success: true, ...summary, sample, accountPurges });
   } catch (err: any) {
     console.error('[r2-cleanup] erro:', err);
     return res.status(500).json({ error: err?.message || 'Falha na limpeza.', ...summary });

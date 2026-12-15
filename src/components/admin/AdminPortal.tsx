@@ -8,6 +8,9 @@ import { setUnreadNotifications } from '../../utils/notificationBadge';
 import { AdminNotificationsList } from './notifications/AdminNotificationsList';
 import { NotificationDiagnostics } from './notifications/NotificationDiagnostics';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
+import { isModuleEnabled, isViewEnabled } from '../../utils/entitlements';
+import { PlanLimitNotice } from './PlanLimitNotice';
+import { AccountDeletionLock } from './AdminPrivacyPanel';
 import { AdminSidebar, type AdminTabType } from './AdminSidebar';
 import { AdminHomeView } from './AdminHomeView';
 import { AppUpdateNotice } from './AppUpdateNotice';
@@ -36,11 +39,11 @@ const OpenTaskView = lazyWithReload(loadOpenTaskView);
 const ModuleSkeleton: React.FC = () => (
   <div style={{ display: 'flex', height: '100%', minHeight: 0, background: 'var(--adm-bg-app)' }} aria-busy="true" aria-label="Carregando">
     <div className="f5-modskel-side" style={{ width: 260, flexShrink: 0, borderRight: '1px solid var(--adm-border)', padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
-      {[70, 55, 80, 60, 45].map((w, i) => <div key={i} className="f5-skeleton" style={{ height: 14, width: `${w}%`, borderRadius: 6, background: 'var(--adm-bg-input)' }} />)}
+      {[70, 55, 80, 60, 45].map((w, i) => <div key={i} className="f5-skeleton" style={{ height: 14, width: `${w}%`, borderRadius: 6 }} />)}
     </div>
     <div style={{ flex: 1, padding: 24, display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div style={{ height: 22, width: 220, borderRadius: 6, background: 'var(--adm-bg-input)' }} />
-      {[0, 1, 2, 3, 4, 5].map((i) => <div key={i} style={{ height: 36, borderRadius: 8, background: 'var(--adm-bg-input)', opacity: 1 - i * 0.12 }} />)}
+      {[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="f5-skeleton" style={{ height: 36, borderRadius: 8, opacity: 1 - i * 0.12 }} />)}
     </div>
   </div>
 );
@@ -141,6 +144,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     venueIdsWithModule,
     activeVenueId,
     isPlatformAdmin,
+    entitlements,
   } = useAdminState();
   const [platformMode, setPlatformMode] = useState<'console' | 'tests'>('console');
 
@@ -921,6 +925,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
     // Marketing puro não acessa Comunicação (WhatsApp, Mensagens Rápidas, Contatos); OpenTask só Marketing e gestão
     const blockedForUser =
+      !isViewEnabled(entitlements, activeTab) ||
       (!allowCommunication && (activeTab === 'whatsapp' || activeTab === 'quick-messages' || activeTab === 'contacts')) ||
       (activeTab === 'opentask' && !allowOpenTask) ||
       (activeTab === 'diretoria' && !(isAccountOwner || isUserDirector(accessUser as any)));
@@ -1467,6 +1472,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       )}
 
       {/* Main Content Body */}
+      {entitlements.deletion_scheduled_for && <AccountDeletionLock scheduledFor={entitlements.deletion_scheduled_for} />}
+      <PlanLimitNotice />
       <main className="admin-portal-main" style={{
         flex: 1,
         minWidth: 0,
@@ -1542,8 +1549,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
               if (venues.length === 0 && activeTab !== 'dev-features' && activeTab !== 'dev-users' && activeTab !== 'settings') {
                 category = 'Inicialização';
-                title = 'Registrar Primeira Casa de Festas';
-              } else if (activeTab === 'home') { category = 'Workspace'; title = 'Início'; }
+                title = isModuleEnabled(entitlements, 'eventos') ? 'Registrar Primeira Casa de Festas' : 'Registrar primeira unidade';
+              } else if (!isViewEnabled(entitlements, activeTab)) { category = 'Workspace'; title = 'Início'; }
+              else if (activeTab === 'home') { category = 'Workspace'; title = 'Início'; }
               else if (activeTab === 'agenda') { category = 'Workspace'; title = 'Agenda'; }
               else if (activeTab === 'tasks') { category = 'Workspace'; title = 'Tarefas'; }
               else if (activeTab === 'notifications') { category = 'Workspace'; title = 'Notificações'; }

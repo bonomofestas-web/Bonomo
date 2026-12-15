@@ -1,4 +1,5 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import type { Entitlements } from '../utils/entitlements';
 
 /** Central de Gestão: números da plataforma (só admin da plataforma; o banco recusa os demais). */
 export interface PlatformOverview {
@@ -14,7 +15,7 @@ export interface PlatformOverview {
 
 export interface PlatformAccount {
   id: string; name: string; email: string; active: boolean; created_at: string; is_platform: boolean;
-  venues: number; venue_names: string[] | null; collaborators: number; online_now: number; last_login_at: string | null;
+  venues: number; venue_names: string[] | null; is_dev: boolean; users: number; agents: number; online_now: number; last_login_at: string | null;
   contacts: number; leads: number; clients: number; contracts: number; messages_30d: number; whatsapp_instances: number;
   db_bytes_approx: number;
 }
@@ -31,7 +32,7 @@ export interface PlatformUser {
   id: string; name: string; email: string; avatar_url: string | null;
   role: string; job_title: string | null; department: string | null;
   account_id: string; account_name: string | null; venue_names: string[];
-  active: boolean; is_dev: boolean; is_platform: boolean;
+  active: boolean; is_dev: boolean; is_platform: boolean; is_agent: boolean;
   created_at: string | null; activated_at: string | null; last_login_at: string | null;
   state: PresenceState; last_seen_at: string | null; session_started_at: string | null; view: string | null;
 }
@@ -152,14 +153,91 @@ const measure = async <T,>(action: Kind, force: boolean): Promise<UsageSnapshot<
   return (await r.json()) as UsageSnapshot<T>;
 };
 
+export type SaasStatus = 'trial' | 'active' | 'overdue' | 'suspended' | 'canceled';
+export type SaasCycle = 'monthly' | 'semiannual' | 'annual';
+export type SaasPackage = 'completo' | 'servicos';
+
+export interface SaasPlan { id: string; code: string; name: string; package: SaasPackage; price_monthly: number; white_label: boolean; active: boolean; accounts: number; features?: { modules?: Record<string, boolean>; limits?: Record<string, number | null> } }
+export interface SaasPayment { id: string; amount: number; paid_at: string; method: string; notes: string | null; created_by: string | null }
+export interface SaasClient {
+  master_id: string; name: string; email: string; registered: boolean; created_at: string; last_login_at: string | null;
+  company_name: string | null; document: string | null; phone: string | null; plan_id: string | null; plan_name: string | null;
+  niche: string | null; status: SaasStatus | null; cycle: SaasCycle | null; amount: number | null; next_due_date: string | null;
+  subdomain: string | null; contract_url: string | null; seller_name: string | null; referrer_name: string | null; notes: string | null;
+  payments: SaasPayment[];
+}
+
+export interface SaasEntry {
+  id: string; month: string; direction: 'in' | 'out'; kind: 'fixed' | 'variable'; expense_id: string | null; frequency: 'monthly' | 'annual' | null;
+  name: string; category: string; account_label: string | null; amount: number | null; currency: 'BRL' | 'USD'; approx_brl: number | null;
+  due_date: string | null; paid_at: string | null; paid_brl: number | null; payment_method: string | null; notes: string | null;
+}
+export interface SaasRevenue { id: string; name: string; amount: number; date: string }
+export interface SaasFinanceSheet { entries: SaasEntry[]; received: SaasRevenue[]; expected: SaasRevenue[] }
+export interface SaasFinanceLine { month: number; group: 'income' | 'fixed' | 'variable'; category: string; planned: number; done: number }
+export interface SaasFinanceMonth { month: string; income: number; expense: number; new_clients: number; canceled: number; reactivated: number }
+export interface SaasFinance {
+  clients: { total: number; active: number; trial: number; overdue: number; suspended: number; canceled: number; mrr: number };
+  months: SaasFinanceMonth[]; balance_total: number;
+}
+export interface PlatformErrorDay { day: string; send: number; inbox: number }
+
+export interface ClientAccess {
+  package: SaasPackage | null;
+  plan_features: { modules?: Record<string, boolean>; limits?: Record<string, number | null> };
+  features: { modules?: Record<string, boolean>; limits?: Record<string, number | null> };
+  brand_name: string | null; brand_logo_url: string | null;
+  usage: Record<string, number>;
+}
+
+/** Gravações da Central: o erro do banco chega à tela. */
+const mutate = async (fn: string, args: Record<string, unknown>): Promise<void> => {
+  const { error } = await supabase.rpc(fn, args);
+  if (error) throw new Error(error.message);
+};
+
 export const platformService = {
+  finance: () => rpc<SaasFinance>('platform_finance'),
+  messageErrors: async (days = 30) => (await rpc<PlatformErrorDay[]>('platform_message_errors', { p_days: days })) || [],
+  financeMonth: (month: string) => rpc<SaasFinanceSheet>('platform_finance_month', { p_month: month }),
+  financeYear: (year: number) => rpc<SaasFinanceLine[]>('platform_finance_year', { p_year: year }),
+  saveEntry: (entry: Record<string, unknown>, scope: 'month' | 'future') => mutate('platform_save_entry', { p: entry, p_scope: scope }),
+  payEntry: (id: string, payment: Record<string, unknown>) => mutate('platform_pay_entry', { p_id: id, p: payment }),
+  deleteEntry: (id: string, scope: 'month' | 'future') => mutate('platform_delete_entry', { p_id: id, p_scope: scope }),
+  clientAccess: (masterId: string) => rpc<ClientAccess>('platform_client_access', { p_master_id: masterId }),
+  saveClientAccess: (masterId: string, access: Record<string, unknown>) => mutate('platform_save_client_access', { p_master_id: masterId, p: access }),
+  savePlanFeatures: (planId: string, features: Record<string, unknown>) => mutate('platform_save_plan_features', { p_plan_id: planId, p: features }),
+  /** Do próprio usuário logado. null = banco sem a função (tudo liberado). */
+  myEntitlements: () => rpc<Entitlements>('my_entitlements'),
+  plans: async () => (await rpc<SaasPlan[]>('platform_plans')) || [],
+  clients: async () => (await rpc<SaasClient[]>('platform_clients')) || [],
+  async savePlan(plan: Partial<SaasPlan>): Promise<string> {
+    const { data, error } = await supabase.rpc('platform_save_plan', { p: plan });
+    if (error) throw new Error(error.message);
+    return data as string;
+  },
+  saveClient: (masterId: string, client: Record<string, unknown>) => mutate('platform_save_client', { p_master_id: masterId, p: client }),
+  addPayment: (masterId: string, payment: Record<string, unknown>) => mutate('platform_add_payment', { p_master_id: masterId, p: payment }),
+  deletePayment: (id: string) => mutate('platform_delete_payment', { p_id: id }),
+  async createClient(input: { email: string; name: string; company_name: string; plan_id: string; niche: string }): Promise<string> {
+    const { data } = await supabase.auth.getSession();
+    const r = await fetch('/api/platform?action=create-client', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session?.access_token || ''}` },
+      body: JSON.stringify(input),
+    });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(body.error || 'Não foi possível criar a conta.');
+    return body.master_id as string;
+  },
   async isPlatformAdmin(): Promise<boolean> {
     return (await rpc<boolean>('f5_is_platform_admin')) === true;
   },
   overview: () => rpc<PlatformOverview>('platform_overview'),
-  accounts: async () => (await rpc<PlatformAccount[]>('platform_accounts')) || [],
+  /** null = a consulta falhou (a tela avisa em vez de parecer vazia). */
+  accounts: () => rpc<PlatformAccount[]>('platform_accounts'),
   online: async () => (await rpc<PlatformOnline[]>('platform_online')) || [],
-  users: async () => (await rpc<PlatformUser[]>('platform_users')) || [],
+  users: () => rpc<PlatformUser[]>('platform_users'),
   accountDetail: (masterId: string) => rpc<PlatformAccountDetail>('platform_account_detail', { p_master_id: masterId }),
   timeseries: async (days = 30) => (await rpc<PlatformDay[]>('platform_timeseries', { p_days: days })) || [],
   dbHealth: () => rpc<DbHealth>('platform_db_health'),
