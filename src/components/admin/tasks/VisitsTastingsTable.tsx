@@ -10,8 +10,13 @@ interface Props {
   statusStyle: Record<VisitStatus, { label: string; color: string; bg: string; border: string }>;
   /** Só o que vem da tabela de agendamentos pode ser editado aqui */
   canEdit: (id: string) => boolean;
+  /** Situação editável também para o que vem do lead */
+  canEditStatus?: (id: string) => boolean;
+  onStatus?: (id: string, status: VisitStatus) => void;
   onUpdate: (id: string, patch: { status?: VisitStatus; date?: string; time?: string; pax?: number; notes?: string }) => void;
   onOpenLead?: (leadId: string) => void;
+  /** Tela cheia: ocupa toda a altura disponível */
+  fullscreen?: boolean;
 }
 
 const th: React.CSSProperties = { padding: '9px 12px', textAlign: 'left', fontSize: '0.66rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--adm-text-muted)', whiteSpace: 'nowrap', position: 'sticky', top: 0, background: 'var(--adm-bg-surface-subtle)', zIndex: 2 };
@@ -33,8 +38,8 @@ const TextCell: React.FC<{ value: string; type?: string; width?: number; disable
   );
 };
 
-export const VisitsTastingsTable: React.FC<Props> = ({ groups, statusStyle, canEdit, onUpdate, onOpenLead }) => (
-  <div style={{ overflow: 'auto', maxHeight: 'calc(100vh - 320px)', minHeight: 240 }} className="custom-scrollbar">
+export const VisitsTastingsTable: React.FC<Props> = ({ groups, statusStyle, canEdit, canEditStatus, onStatus, onUpdate, onOpenLead, fullscreen }) => (
+  <div style={{ overflow: 'auto', maxHeight: fullscreen ? '100%' : 'calc(100vh - 180px)', height: fullscreen ? '100%' : undefined, minHeight: 240 }} className="custom-scrollbar">
     <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 980 }}>
       <thead>
         <tr>
@@ -56,6 +61,7 @@ export const VisitsTastingsTable: React.FC<Props> = ({ groups, statusStyle, canE
             </tr>
             {g.items.map(it => {
               const edit = canEdit(it.id);
+              const editStatus = canEditStatus ? canEditStatus(it.id) : edit;
               const sc = statusStyle[it.status];
               return (
                 <tr key={it.id} style={{ borderBottom: '1px solid var(--adm-border)', boxShadow: `inset 3px 0 0 ${sc.color}` }}>
@@ -75,11 +81,18 @@ export const VisitsTastingsTable: React.FC<Props> = ({ groups, statusStyle, canE
                     {it.phone && <div style={{ fontSize: '0.68rem', color: 'var(--adm-text-muted)', fontWeight: 500 }}>{it.phone}</div>}
                   </td>
                   <td style={{ ...td, whiteSpace: 'nowrap' }}>{it.venueName}</td>
-                  <td style={{ ...td, whiteSpace: 'nowrap' }}>{it.closerName}</td>
+                  <td style={{ ...td, whiteSpace: 'nowrap' }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                      {it.closerPhoto
+                        ? <img src={it.closerPhoto} alt="" style={{ width: 22, height: 22, borderRadius: '50%', objectFit: 'cover' }} onError={e => { e.currentTarget.style.display = 'none'; }} />
+                        : <span style={{ width: 22, height: 22, borderRadius: '50%', display: 'grid', placeItems: 'center', fontSize: '0.56rem', fontWeight: 900, background: 'rgba(245,158,11,0.15)', color: '#D97706' }}>{it.closerAvatar}</span>}
+                      {it.closerName}
+                    </span>
+                  </td>
                   <td style={td}><TextCell type="number" value={String(it.pax)} width={62} disabled={!edit} onCommit={v => { const n = Math.max(1, parseInt(v, 10) || 1); onUpdate(it.id, { pax: n }); }} /></td>
                   <td style={td}>
-                    {edit ? (
-                      <Select value={it.status} onChange={e => onUpdate(it.id, { status: e.target.value as VisitStatus })}
+                    {editStatus ? (
+                      <Select value={it.status} onChange={e => (onStatus ? onStatus(it.id, e.target.value as VisitStatus) : onUpdate(it.id, { status: e.target.value as VisitStatus }))}
                         style={{ fontSize: '0.74rem', padding: '5px 8px', borderRadius: 8, border: `1px solid ${sc.border}`, background: sc.bg, color: sc.color, fontWeight: 800 }}>
                         {(Object.keys(statusStyle) as VisitStatus[]).map(k => <option key={k} value={k}>{statusStyle[k].label}</option>)}
                       </Select>

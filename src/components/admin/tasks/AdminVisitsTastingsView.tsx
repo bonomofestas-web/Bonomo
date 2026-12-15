@@ -5,7 +5,7 @@ import {
   Calendar, Utensils, Search, RotateCcw,
   CheckCircle2, Clock, Check, Building2, Users,
   CalendarPlus,
-  CalendarDays, Ticket, Info, XCircle, UserX, ChevronLeft, ChevronRight, List, Table2
+  CalendarDays, Ticket, Settings2, Maximize2, X, XCircle, UserX, ChevronLeft, ChevronRight, List, Table2
 } from 'lucide-react';
 import { useAdminState } from '../../../context/AdminStateContext';
 import { AdminScheduleCommitmentModal } from '../AdminScheduleCommitmentModal';
@@ -68,6 +68,9 @@ export interface VisitOrTastingItem {
   leadOrigin?: string;
   contractRef?: string | null;
   leadId?: string;
+  closerPhoto?: string;
+  /** Veio do compromisso gravado no lead (e não da tabela de agendamentos) */
+  leadSource?: 'visit' | 'tasting';
 }
 
 interface AdminVisitsTastingsViewProps {
@@ -88,7 +91,9 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
     tasks = [], 
     appointments = [], 
     leads = [],
-    updateAppointment
+    updateAppointment,
+    updateLeadData,
+    addTask
   } = useAdminState();
 
   // Navigation tabs: 'all' | 'visits' | 'tastings' | 'history'
@@ -100,10 +105,14 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>('all');
   // Janela de 7 dias da agenda: navega para trás (retroativo) e para frente
   // Modos: lista (semana operacional), tabela (todo o histórico, editável) e calendário (a própria Agenda)
-  const [kpisOpen, setKpisOpen] = useState<boolean>(() => { try { return localStorage.getItem('f5_visits_kpis_open') === '1'; } catch { return false; } });
   const [viewMode, setViewMode] = useState<'list' | 'table' | 'calendar'>('list');
+  // Filtros ficam recolhidos atrás da engrenagem para sobrar espaço ao conteúdo
+  const [tableFull, setTableFull] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState<boolean>(() => { try { return localStorage.getItem('f5_visits_filters_open') === '1'; } catch { return false; } });
   const [windowStart, setWindowStart] = useState<string>(() => ymdOf(new Date()));
-  const [selectedCloserFilter, setSelectedCloserFilter] = useState<string>('all');
+  // SDR e Especialista abrem a tela já filtrada nos próprios agendamentos
+  const isSdrOrCloser = ['sdr', 'closer'].includes(String(currentUser?.role || '').toLowerCase()) || Boolean((currentUser as any)?.jobRoles?.some((r: string) => r === 'comercial:sdr' || r === 'comercial:closer'));
+  const [selectedCloserFilter, setSelectedCloserFilter] = useState<string>(isSdrOrCloser ? 'mine' : 'all');
 
   // Modals state
   const [selectedVoucherModal, setSelectedVoucherModal] = useState<VisitOrTastingItem | null>(null);
@@ -195,6 +204,7 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
 
           list.push({
             id: l.visitCommitment.id || key,
+            leadSource: 'visit',
             type: 'visit',
             typeLabel: 'Visita Comercial',
             voucherCode: `AGV-${l.id.slice(0, 5).toUpperCase()}`,
@@ -233,6 +243,7 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
           const st = visitStatusOf(l.tastingCommitment.status);
 
           list.push({
+            leadSource: 'tasting',
             id: l.tastingCommitment.id || key,
             type: 'tasting',
             typeLabel: 'Degustação Gastronômica',
@@ -306,7 +317,7 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
       });
     });
 
-    return list;
+    return list.map(i => ({ ...i, closerPhoto: collaborators.find(c => c.name === i.closerName)?.avatarUrl || undefined }));
   }, [appointments, leads, tasks, venues, collaborators]);
 
   // Ações Rápidas
@@ -318,30 +329,31 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
     toast.success('Presença confirmada com sucesso!');
   };
 
+  const isEditableItem = (it: VisitOrTastingItem) => Boolean(it.leadSource) || (appointments || []).some(a => a.id === it.id);
+  /** Troca a situação: agendamento oficial ou compromisso gravado no lead. Cancelado gera tarefa de remarcação para o SDR. */
+  const changeItemStatus = (it: VisitOrTastingItem, st: VisitStatus) => {
+    if (it.leadSource && it.leadId) {
+      const l = (leads || []).find(x => x.id === it.leadId);
+      const c = it.leadSource === 'visit' ? l?.visitCommitment : l?.tastingCommitment;
+      if (!l || !c) return;
+      const patch = { ...c, status: st as any, ...(st === 'cancelled' ? { cancelledAt: new Date().toISOString() } : {}), ...(st === 'completed' ? { completedAt: new Date().toISOString() } : {}) };
+      updateLeadData(l.id, (it.leadSource === 'visit' ? { visitCommitment: patch } : { tastingCommitment: patch }) as any);
+      if (st === 'cancelled' && l.sdrId && addTask) {
+        const kind = it.leadSource === 'visit' ? 'visita' : 'degustação';
+        addTask({ title: `Remarcar ${kind} de ${l.name || it.clientName}`, description: `A ${kind} de ${it.date.split('-').reverse().join('/')} foi cancelada. Entre em contato e remarque.`, dueDate: ymdOf(new Date()), dueTime: '', status: 'todo', priority: 'high', type: 'followup', leadId: l.id, venueId: l.venueId, assignedToIds: [l.sdrId], createdById: currentUser?.id, createdByName: currentUser?.name || 'Sistema' } as any);
+        toast.info('Tarefa de remarcação criada para o SDR.');
+      }
+      return;
+    }
+    void updateAppointment(it.id, { status: st } as any).then(ok => { if (ok === false) toast.error('Não foi possível salvar a alteração.'); else if (st === 'cancelled') toast.info('Tarefa de remarcação criada para o SDR.'); });
+  };
+
   const handleResetFilters = () => {
     setSearchQuery('');
     setSelectedVenueFilter('all');
     setSelectedStatusFilter('all');
-    setSelectedCloserFilter('all');
+    setSelectedCloserFilter(isSdrOrCloser ? 'mine' : 'all');
   };
-
-  // KPIs
-  const kpis = useMemo(() => {
-    const visitsCount = appointmentsList.filter(a => a.type === 'visit' && a.status !== 'completed').length;
-    const tastingsCount = appointmentsList.filter(a => a.type === 'tasting' && a.status !== 'completed').length;
-    const confirmedCount = appointmentsList.filter(a => a.status === 'confirmed').length;
-    const completedCount = appointmentsList.filter(a => a.status === 'completed').length;
-    const totalScheduled = visitsCount + tastingsCount;
-
-    return {
-      scheduledThisWeek: totalScheduled,
-      confirmedVisits: confirmedCount,
-      totalVisits: visitsCount,
-      tastings: tastingsCount,
-      attendanceRate: totalScheduled > 0 ? `${Math.round((confirmedCount / totalScheduled) * 100)}%` : '100%',
-      completedCount,
-    };
-  }, [appointmentsList]);
 
   // Filtragem
   const filteredList = useMemo(() => {
@@ -383,12 +395,19 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
       result = result.filter(a => a.status === selectedStatusFilter);
     }
 
-    if (selectedCloserFilter !== 'all') {
+    if (selectedCloserFilter === 'mine') {
+      const me = currentUser?.id;
+      const myName = String(currentUser?.name || '').toLowerCase();
+      result = result.filter(a => {
+        const l = a.leadId ? (leads || []).find(x => x.id === a.leadId) : undefined;
+        return (myName && a.closerName.toLowerCase() === myName) || (me && (l?.sdrId === me || l?.closerId === me));
+      });
+    } else if (selectedCloserFilter !== 'all') {
       result = result.filter(a => a.closerName.toLowerCase().includes(selectedCloserFilter.toLowerCase()));
     }
 
     return result;
-  }, [appointmentsList, currentTab, viewMode, windowStart, searchQuery, selectedVenueFilter, selectedStatusFilter, selectedCloserFilter]);
+  }, [appointmentsList, currentTab, viewMode, windowStart, searchQuery, selectedVenueFilter, selectedStatusFilter, selectedCloserFilter, leads, currentUser?.id, currentUser?.name]);
 
   // Agrupamento por data (Sem datas vazias)
   const groupedByDate = useMemo(() => {
@@ -468,6 +487,19 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
     );
   }
 
+  const tableEl = (
+          <VisitsTastingsTable
+            fullscreen={tableFull}
+            groups={[...groupedByDate].reverse().map(g => ({ ...g, items: [...g.items].sort((a, b) => a.time.localeCompare(b.time)) }))}
+            statusStyle={VISIT_STATUS_STYLE}
+            canEdit={(id) => (appointments || []).some(a => a.id === id)}
+            canEditStatus={(id) => { const it = appointmentsList.find(x => x.id === id); return Boolean(it && isEditableItem(it)); }}
+            onStatus={(id, st) => { const it = appointmentsList.find(x => x.id === id); if (it) changeItemStatus(it, st); }}
+            onUpdate={(id, patch) => { const { status, ...rest } = patch; if (status) { const it = appointmentsList.find(x => x.id === id); if (it) changeItemStatus(it, status); } if (Object.keys(rest).length) void updateAppointment(id, rest as any).then(ok => { if (ok === false) toast.error('Não foi possível salvar a alteração.'); }); }}
+            onOpenLead={onOpenLead}
+          />
+  );
+
   return (
     <div 
       className="custom-scrollbar"
@@ -476,135 +508,34 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
         minHeight: 0,
         flex: 1,
         overflowY: 'auto',
-        padding: '24px',
+        padding: '12px 16px',
         display: 'flex',
         flexDirection: 'column',
-        gap: '20px',
+        gap: '10px',
         background: 'var(--adm-bg-app)', 
         color: 'var(--adm-text-body)', 
         fontFamily: "'Inter', sans-serif" 
       }}
     >
-      {/* Título no breadcrumb; controles em linha compacta */}
-      <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
-        {viewSwitch}
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-          {/* Botão de Planejamento da Grade */}
-          {canManageCommercial(currentUser) && (
-            <button
-              type="button"
-              onClick={() => setIsAgendaModalOpen(true)}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                padding: '8px 14px',
-                borderRadius: '8px',
-                border: '1px solid rgba(245, 158, 11, 0.35)',
-                background: 'rgba(245, 158, 11, 0.1)',
-                color: '#D97706',
-                fontSize: '0.76rem',
-                fontWeight: 700,
-                cursor: 'pointer',
-                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-              }}
-              title="Configurar regras semanais e grade de horários da agenda"
-            >
-              <CalendarDays size={15} color="#D97706" />
-              <span>Planejamento de Grade</span>
+      {viewMode === 'table' && tableFull && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'var(--adm-bg-app)', display: 'flex', flexDirection: 'column', padding: 12, gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <div style={{ fontSize: '0.88rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Tabela de Agendamentos · {filteredList.length} {filteredList.length === 1 ? 'agendamento' : 'agendamentos'}</div>
+            <button type="button" onClick={() => setTableFull(false)} title="Minimizar" aria-label="Minimizar tabela"
+              style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 32, height: 32, borderRadius: 8, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-card)', color: 'var(--adm-text-title)', cursor: 'pointer' }}>
+              <X size={16} />
             </button>
-          )}
-
-          {/* Agendar Visita Comercial */}
-          <button
-            type="button"
-            onClick={() => {
-              setCommitmentModalType('visit');
-              setIsCommitmentModalOpen(true);
-            }}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: '8px 16px',
-              borderRadius: '8px',
-              border: 'none',
-              background: '#0284C7',
-              color: '#FFFFFF',
-              fontSize: '0.76rem',
-              fontWeight: 700,
-              cursor: 'pointer',
-              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-              boxShadow: '0 2px 6px rgba(2, 132, 199, 0.25)',
-            }}
-          >
-            <CalendarPlus size={15} />
-            <span>Agendar Visita</span>
-          </button>
-
-          {/* Agendar Degustação Gastronômica */}
-          <button
-            type="button"
-            onClick={() => {
-              setCommitmentModalType('tasting');
-              setIsCommitmentModalOpen(true);
-            }}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: '8px 16px',
-              borderRadius: '8px',
-              border: 'none',
-              background: '#9333EA',
-              color: '#FFFFFF',
-              fontSize: '0.76rem',
-              fontWeight: 700,
-              cursor: 'pointer',
-              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-              boxShadow: '0 2px 6px rgba(147, 51, 234, 0.25)',
-            }}
-          >
-            <Utensils size={15} />
-            <span>Agendar Degustação VIP</span>
-          </button>
-        </div>
-      </div>
-
-      {/* ── RESUMO: uma linha recolhida; aberto mostra os quatro números. A lista é o que importa. ── */}
-      <div style={{ background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 12, padding: kpisOpen ? '10px 14px' : '6px 14px', boxShadow: 'var(--adm-shadow)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 18, flexWrap: 'wrap' }}>
-          {[
-            { label: 'Agendados', value: kpis.scheduledThisWeek, color: 'var(--adm-text-title)' },
-            { label: 'Visitas confirmadas', value: `${kpis.confirmedVisits}/${kpis.totalVisits}`, color: '#10B981' },
-            { label: 'Degustações', value: kpis.tastings, color: '#A855F7' },
-            { label: 'Taxa de confirmação', value: kpis.attendanceRate, color: '#D97706' },
-          ].map(k => (
-            <div key={k.label} style={{ display: 'inline-flex', alignItems: 'baseline', gap: 6, flexDirection: kpisOpen ? 'column' : 'row', minWidth: kpisOpen ? 130 : undefined }}>
-              <span style={{ fontSize: kpisOpen ? '1.25rem' : '0.92rem', fontWeight: 900, fontFamily: "'JetBrains Mono', monospace", color: k.color, lineHeight: 1.1 }}>{k.value}</span>
-              <span style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--adm-text-muted)' }}>{k.label}</span>
-            </div>
-          ))}
-          <button type="button" onClick={() => setKpisOpen(o => { const n = !o; try { localStorage.setItem('f5_visits_kpis_open', n ? '1' : '0'); } catch { /* ignore */ } return n; })}
-            aria-expanded={kpisOpen} title={kpisOpen ? 'Recolher resumo' : 'Ver mais'}
-            style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 4, background: 'none', border: 'none', cursor: 'pointer', fontSize: '0.72rem', fontWeight: 700, color: 'var(--adm-text-muted)' }}>
-            {kpisOpen ? 'Recolher' : 'Ver mais'}<ChevronRight size={13} style={{ transform: kpisOpen ? 'rotate(-90deg)' : 'rotate(90deg)' }} />
-          </button>
-        </div>
-        {kpisOpen && (
-          <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--adm-border)', fontSize: '0.7rem', color: 'var(--adm-text-muted)' }}>
-            {kpis.completedCount} compareceram no total. Os números consideram os agendamentos dos filtros ativos da casa escolhida.
           </div>
-        )}
-      </div>
+          <div style={{ flex: 1, minHeight: 0, background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 12, overflow: 'hidden' }}>{tableEl}</div>
+        </div>
+      )}
 
       {/* ── BARRA DE CONTROLE: BUSCA E FILTROS ── */}
       <div style={{
         background: 'var(--adm-bg-card)',
         border: '1px solid var(--adm-border)',
         borderRadius: '12px',
-        padding: '14px 18px',
+        padding: '8px 12px',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
@@ -612,6 +543,7 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
         gap: '12px',
         boxShadow: 'var(--adm-shadow)',
       }}>
+        <div style={{ display: filtersOpen ? 'flex' : 'none', order: 2, flexBasis: '100%', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, paddingTop: 8, borderTop: '1px solid var(--adm-border)' }}>
         {/* Campo de Busca */}
         <div style={{ position: 'relative', minWidth: '260px', flex: '1 1 260px', maxWidth: '380px' }}>
           <Search size={15} color="var(--adm-text-muted)" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)' }} />
@@ -749,6 +681,7 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
             }}
           >
             <option value="all">Todos os Anfitriões</option>
+            <option value="mine">Meus agendamentos</option>
             {collaborators?.map(c => (
               <option key={c.id} value={c.name}>{c.name}</option>
             ))}
@@ -774,6 +707,101 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
           >
             <RotateCcw size={15} />
           </button>
+        </div>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginLeft: 'auto', order: 1 }}>
+          {(() => {
+            const activeFilters = [searchQuery.trim() !== '', selectedVenueFilter !== 'all', selectedStatusFilter !== 'all', currentTab !== 'all', selectedCloserFilter !== (isSdrOrCloser ? 'mine' : 'all')].filter(Boolean).length;
+            return (
+              <button type="button" aria-expanded={filtersOpen} title={filtersOpen ? 'Fechar filtros' : 'Abrir filtros'}
+                onClick={() => setFiltersOpen(o => { const n = !o; try { localStorage.setItem('f5_visits_filters_open', n ? '1' : '0'); } catch { /* ignore */ } return n; })}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 10px', borderRadius: 8, border: '1px solid var(--adm-border)', background: filtersOpen ? 'var(--adm-bg-input)' : 'transparent', color: 'var(--adm-text-title)', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer' }}>
+                <Settings2 size={15} />Filtros{activeFilters > 0 && <span style={{ minWidth: 16, height: 16, padding: '0 4px', borderRadius: 8, background: 'var(--adm-accent)', color: '#fff', fontSize: '0.62rem', fontWeight: 900, display: 'grid', placeItems: 'center' }}>{activeFilters}</span>}
+              </button>
+            );
+          })()}
+          {viewSwitch}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          {/* Botão de Planejamento da Grade */}
+          {canManageCommercial(currentUser) && (
+            <button
+              type="button"
+              onClick={() => setIsAgendaModalOpen(true)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '6px 10px',
+                borderRadius: '8px',
+                border: '1px solid rgba(245, 158, 11, 0.35)',
+                background: 'rgba(245, 158, 11, 0.1)',
+                color: '#D97706',
+                fontSize: '0.76rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
+              }}
+              title="Configurar regras semanais e grade de horários da agenda"
+            >
+              <CalendarDays size={15} color="#D97706" />
+              <span>Grade</span>
+            </button>
+          )}
+
+          {/* Agendar Visita Comercial */}
+          <button
+            type="button"
+            onClick={() => {
+              setCommitmentModalType('visit');
+              setIsCommitmentModalOpen(true);
+            }}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '6px 10px',
+              borderRadius: '8px',
+              border: 'none',
+              background: '#0284C7',
+              color: '#FFFFFF',
+              fontSize: '0.76rem',
+              fontWeight: 700,
+              cursor: 'pointer',
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
+              boxShadow: '0 2px 6px rgba(2, 132, 199, 0.25)',
+            }}
+          >
+            <CalendarPlus size={15} />
+            <span>Visita</span>
+          </button>
+
+          {/* Agendar Degustação Gastronômica */}
+          <button
+            type="button"
+            onClick={() => {
+              setCommitmentModalType('tasting');
+              setIsCommitmentModalOpen(true);
+            }}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '6px 10px',
+              borderRadius: '8px',
+              border: 'none',
+              background: '#9333EA',
+              color: '#FFFFFF',
+              fontSize: '0.76rem',
+              fontWeight: 700,
+              cursor: 'pointer',
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
+              boxShadow: '0 2px 6px rgba(147, 51, 234, 0.25)',
+            }}
+          >
+            <Utensils size={15} />
+            <span>Degustação</span>
+          </button>
+        </div>
         </div>
       </div>
 
@@ -813,21 +841,15 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
               {filteredList.length} {filteredList.length === 1 ? 'Agendamento' : 'Agendamentos'}
             </span>
           </div>
-          <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted, #94A3B8)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <Info size={14} color="#38BDF8" />
-            <span>Agrupamento inteligente por data • Sem datas vazias • Gestão de presença e recepção comercial</span>
-          </div>
+          {viewMode === 'table' && (
+            <button type="button" onClick={() => setTableFull(true)} title="Tabela em tela cheia"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '5px 10px', borderRadius: 8, border: '1px solid var(--adm-border)', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}>
+              <Maximize2 size={14} />Tela cheia
+            </button>
+          )}
         </div>
 
-        {viewMode === 'table' && (
-          <VisitsTastingsTable
-            groups={[...groupedByDate].reverse().map(g => ({ ...g, items: [...g.items].sort((a, b) => a.time.localeCompare(b.time)) }))}
-            statusStyle={VISIT_STATUS_STYLE}
-            canEdit={(id) => (appointments || []).some(a => a.id === id)}
-            onUpdate={(id, patch) => { void updateAppointment(id, patch as any).then(ok => { if (ok === false) toast.error('Não foi possível salvar a alteração.'); }); }}
-            onOpenLead={onOpenLead}
-          />
-        )}
+        {viewMode === 'table' && !tableFull && tableEl}
         <div style={{ overflowX: 'auto', display: viewMode === 'table' ? 'none' : undefined }}>
           <table style={{ width: '100%', textAlign: 'left', fontSize: '0.75rem', borderCollapse: 'collapse' }}>
             <thead>
@@ -840,13 +862,13 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
                 textTransform: 'uppercase',
                 letterSpacing: '0.06em',
               }}>
-                <th style={{ padding: '12px 18px' }}>Horário & Tipo</th>
-                <th style={{ padding: '12px 18px' }}>Cliente / Homenageado</th>
-                <th style={{ padding: '12px 18px' }}>Casa de Festa & Pax</th>
-                <th style={{ padding: '12px 18px' }}>Anfitrião / Closer</th>
-                <th style={{ padding: '12px 18px' }}>Status Integrado</th>
-                <th style={{ padding: '12px 18px', textAlign: 'center' }}>Voucher Oficial</th>
-                <th style={{ padding: '12px 18px', textAlign: 'right' }}>Ações Rápidas</th>
+                <th style={{ padding: '7px 14px' }}>Horário & Tipo</th>
+                <th style={{ padding: '7px 14px' }}>Cliente / Homenageado</th>
+                <th style={{ padding: '7px 14px' }}>Casa de Festa & Pax</th>
+                <th style={{ padding: '7px 14px' }}>Anfitrião / Closer</th>
+                <th style={{ padding: '7px 14px' }}>Status Integrado</th>
+                <th style={{ padding: '7px 14px', textAlign: 'center' }}>Voucher Oficial</th>
+                <th style={{ padding: '7px 14px', textAlign: 'right' }}>Ações Rápidas</th>
               </tr>
             </thead>
             <tbody>
@@ -867,7 +889,7 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
                       borderTop: '1px solid var(--adm-border)',
                       borderBottom: '1px solid var(--adm-border)',
                     }}>
-                      <td colSpan={7} style={{ padding: '12px 18px', color: 'var(--adm-text-title)' }}>
+                      <td colSpan={7} style={{ padding: '7px 14px', color: 'var(--adm-text-title)' }}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                             <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: 'var(--adm-accent, #0284C7)', display: 'inline-block' }} />
@@ -932,7 +954,7 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
                           onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
                         >
                           {/* Horário & Tipo */}
-                          <td style={{ padding: '12px 18px' }}>
+                          <td style={{ padding: '7px 14px' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                               <span style={{ fontSize: '0.88rem', fontWeight: 900, fontFamily: "'JetBrains Mono', monospace", color: 'var(--adm-text-title)' }}>{app.time}</span>
                               <span style={{
@@ -952,7 +974,7 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
                           </td>
 
                           {/* Cliente / Homenageado */}
-                          <td style={{ padding: '12px 18px' }}>
+                          <td style={{ padding: '7px 14px' }}>
                             <div 
                               onClick={() => {
                                 if (app.leadId && onOpenLead) onOpenLead(app.leadId);
@@ -971,7 +993,7 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
                           </td>
 
                           {/* Casa de Festa & Pax (Sem salão/jardim) */}
-                          <td style={{ padding: '12px 18px' }}>
+                          <td style={{ padding: '7px 14px' }}>
                             <div style={{ fontWeight: 700, color: 'var(--adm-text-title)', fontSize: '0.78rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
                               <Building2 size={14} color="#0284C7" />
                               <span>{app.venueName}</span>
@@ -983,7 +1005,7 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
                           </td>
 
                           {/* Anfitrião / Closer com Avatar de Destaque */}
-                          <td style={{ padding: '12px 18px' }}>
+                          <td style={{ padding: '7px 14px' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                               <div style={{
                                 width: '32px',
@@ -1007,7 +1029,9 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
                                   fontWeight: 900,
                                   fontFamily: "'JetBrains Mono', monospace",
                                 }}>
-                                  {app.closerAvatar}
+                                  {app.closerPhoto
+                                    ? <img src={app.closerPhoto} alt="" style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }} onError={e => { e.currentTarget.style.display = 'none'; }} />
+                                    : app.closerAvatar}
                                 </div>
                               </div>
                               <div>
@@ -1018,15 +1042,20 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
                           </td>
 
                           {/* Status Integrado */}
-                          <td style={{ padding: '12px 18px' }}>
+                          <td style={{ padding: '7px 14px' }}>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
                               <div>
                                 {(() => {
                                   const sc = VISIT_STATUS_STYLE[app.status] || VISIT_STATUS_STYLE.scheduled;
+                                  if (isEditableItem(app)) return (
+                                    <Select value={app.status} onChange={e => changeItemStatus(app, e.target.value as VisitStatus)}
+                                      style={{ fontSize: '0.72rem', padding: '3px 8px', borderRadius: 8, border: `1px solid ${sc.border}`, background: sc.bg, color: sc.color, fontWeight: 800 }}>
+                                      {(Object.keys(VISIT_STATUS_STYLE) as VisitStatus[]).map(k => <option key={k} value={k}>{VISIT_STATUS_STYLE[k].label}</option>)}
+                                    </Select>
+                                  );
                                   return (
                                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '2px 8px', borderRadius: '6px', fontSize: '0.7rem', fontWeight: 800, background: sc.bg, color: sc.color, border: `1px solid ${sc.border}` }}>
-                                      <sc.Icon size={12} />
-                                      {sc.label}
+                                      <sc.Icon size={12} />{sc.label}
                                     </span>
                                   );
                                 })()}
@@ -1038,7 +1067,7 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
                           </td>
 
                           {/* Voucher Oficial */}
-                          <td style={{ padding: '12px 18px', textAlign: 'center' }}>
+                          <td style={{ padding: '7px 14px', textAlign: 'center' }}>
                             <button
                               type="button"
                               onClick={() => setSelectedVoucherModal(app)}
@@ -1063,7 +1092,7 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
                           </td>
 
                           {/* Ações Rápidas */}
-                          <td style={{ padding: '12px 18px', textAlign: 'right' }}>
+                          <td style={{ padding: '7px 14px', textAlign: 'right' }}>
                             <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
 
                               {app.status !== 'completed' && (

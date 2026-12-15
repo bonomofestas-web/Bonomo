@@ -29,6 +29,22 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-15-v3-66-0',
+    version: 'v3.66.0',
+    date: '15 de Dezembro de 2026',
+    title: 'Visitas e Degustações com mais espaço',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'A tela de agendamentos ficou focada na lista, com filtros na engrenagem, tabela em tela cheia, status editável e tarefa automática de remarcação.',
+    features: [
+      { name: 'Mais espaço para os agendamentos', description: 'Os números do topo saíram e os filtros ficam atrás da engrenagem. A tabela tem modo tela cheia, com X para minimizar.', status: 'improved', kind: 'improved', area: 'Agendamentos' },
+      { name: 'Status editável e lead completo', description: 'Dá para trocar o status na lista e na tabela, inclusive dos compromissos gravados no lead. Clicar no nome abre o lead completo (ficha e WhatsApp).', status: 'improved', kind: 'improved', area: 'Agendamentos' },
+      { name: 'Cancelou, gera tarefa', description: 'Visita ou degustação cancelada cria uma tarefa de remarcação para o SDR do lead.', status: 'new', kind: 'new', area: 'Agendamentos' },
+      { name: 'Meus agendamentos e foto do anfitrião', description: 'SDR e Especialista abrem a tela filtrada nos próprios agendamentos; a foto do anfitrião aparece na lista e na tabela.', status: 'improved', kind: 'improved', area: 'Agendamentos' },
+      { name: 'Leads perdidos na caixa de entrada', description: 'Passam a aparecer por padrão; só ficam ocultos se você marcar "Ocultar leads perdidos".', status: 'improved', kind: 'improved', area: 'WhatsApp' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-15-v3-65-0',
     version: 'v3.65.0',
     date: '15 de Dezembro de 2026',

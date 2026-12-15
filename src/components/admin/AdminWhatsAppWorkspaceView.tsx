@@ -1569,7 +1569,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
   // Acordeões do seletor de funis no Modo Mensagens (sempre iniciam fechados)
   const [expandedFunnelGroup, setExpandedFunnelGroup] = useState<'commercial' | 'post_sale' | 'extras' | null>(null);
-  const [showLostLeads, setShowLostLeads] = useState(false);
+  // Leads perdidos aparecem por padrão; só somem quando a pessoa marca "Ocultar leads perdidos" (a escolha fica salva)
+  const [showLostLeads, setShowLostLeads] = useState<boolean>(() => { try { return localStorage.getItem('f5_inbox_hide_lost') !== '1'; } catch { return true; } });
   const [pinnedLeadIds, setPinnedLeadIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
@@ -2363,7 +2364,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
   // Filter Active check (controls gear icon color)
   const isFilterActive = useMemo(() => {
-    return showLostLeads || filterVenueId !== 'all' || filterStage !== 'all' || filterStageMulti.length > 0 || filterCollaboratorId !== 'all' || filterTemperature !== 'all';
+    return !showLostLeads || filterVenueId !== 'all' || filterStage !== 'all' || filterStageMulti.length > 0 || filterCollaboratorId !== 'all' || filterTemperature !== 'all';
   }, [showLostLeads, filterVenueId, filterStage, filterStageMulti, filterCollaboratorId, filterTemperature]);
 
   // Set de IDs dos colaboradores para identificação precisa de mensagens da equipe
@@ -6185,7 +6186,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   };
 
   const resetFilters = () => {
-    setShowLostLeads(false);
+    setShowLostLeads(true);
+    try { localStorage.removeItem('f5_inbox_hide_lost'); } catch { /* ignore */ }
     setFilterVenueId('all');
     setFilterStage('all');
     setFilterStageMulti([]);
@@ -7951,8 +7953,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     <option value="extras">Fornecedores e Colaboradores</option>
                   </Select>
                   <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.76rem', fontWeight: 600, color: 'var(--adm-text-title)', cursor: 'pointer' }}>
-                    <input type="checkbox" checked={showLostLeads} onChange={() => setShowLostLeads(prev => !prev)} />
-                    Mostrar leads perdidos
+                    <input type="checkbox" checked={!showLostLeads} onChange={() => setShowLostLeads(prev => { const n = !prev; try { localStorage.setItem('f5_inbox_hide_lost', n ? '0' : '1'); } catch { /* ignore */ } return n; })} />
+                    Ocultar leads perdidos
                   </label>
                 </div>
                       )}
