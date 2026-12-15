@@ -29,6 +29,21 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-15-v3-65-0',
+    version: 'v3.65.0',
+    date: '15 de Dezembro de 2026',
+    title: 'Resumidor por setor e tabela do plano de pagamento',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'O resumidor agora é um agente padrão por setor, com notas de cor própria; o plano de pagamento copia como tabela.',
+    features: [
+      { name: 'Agente resumidor por setor', description: 'Sem funil, foto ou limite: escolhe Comercial ou Pós-venda, lê a conversa e grava a nota de resumo. Ao terminar, avisa o agente responsável do lead.', status: 'improved', kind: 'improved', area: 'Agentes de IA' },
+      { name: 'Cores das notas', description: 'Resumo da conversa e nota de agente têm cores próprias, diferentes das notas automáticas.', status: 'improved', kind: 'improved', area: 'WhatsApp' },
+      { name: 'Agentes personalizados só no plano Fundador', description: 'Os agentes padrões ficam em um grupo próprio; criar agentes personalizados é exclusivo do plano Fundador.', status: 'improved', kind: 'improved', area: 'Agentes de IA' },
+      { name: 'Plano de pagamento em tabela', description: 'O botão de copiar do pré-contrato gera uma tabela linha a linha, da primeira à última parcela, em ordem de data.', status: 'improved', kind: 'improved', area: 'Contratos' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-15-v3-64-0',
     version: 'v3.64.0',
     date: '15 de Dezembro de 2026',

@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { createHash } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import type { VercelResponse } from '@vercel/node';
 import { attempt, record, loadHooks } from './agent-webhook.js';
 import { cleanMessageText, mediaOf } from './agent-media.js';
@@ -32,7 +32,7 @@ const db = (): SupabaseClient => {
 class SummaryError extends Error {}
 
 export interface SummaryCtx { keyId: string; masterId: string; agentId: string; agentName: string; config: SummarizerConfig }
-export interface SummarizerConfig { role?: string; summary_min_messages?: number; summary_idle_minutes?: number; summary_min_interval?: number; instructions?: string }
+export interface SummarizerConfig { role?: string; sector?: string; summary_min_messages?: number; summary_idle_minutes?: number; summary_min_interval?: number; instructions?: string }
 
 const cfgNum = (v: unknown, d: number, min: number, max: number) => { const n = Number(v); return Number.isFinite(n) ? Math.min(Math.max(Math.round(n), min), max) : d; };
 export const summarizerRules = (c: SummarizerConfig) => ({
@@ -197,10 +197,17 @@ export async function saveLeadSummary(ctx: SummaryCtx, ref: unknown, rawText: st
     lead_id: lead.id, master_id: ctx.masterId, text: lines.join('\n'), read_through_at: through.toISOString(), updated_by: ctx.agentId, updated_at: new Date().toISOString(),
   }, { onConflict: 'lead_id' });
   if (error) throw new SummaryError('Não foi possível gravar o resumo.');
+  // a nota do resumo aparece na conversa do lead, em cor própria (via ai_summary), para ficar claro que é um resumo
+  await db().from('lead_activities').insert({
+    id: randomUUID(), lead_id: lead.id, master_id: ctx.masterId, type: 'note', title: 'Resumo da conversa', text: lines.join('\n'),
+    author_name: ctx.agentName, author_id: ctx.agentId, timestamp: new Date().toISOString(), metadata: { via: 'ai_summary', inChat: true },
+  }).then(() => undefined, e => console.error('[agent-summary] nota', e?.message));
   await db().from('summary_jobs').update({ status: 'done', finished_at: new Date().toISOString() }).eq('lead_id', lead.id).eq('master_id', ctx.masterId).eq('status', 'sent');
   // destrava o lead e acorda o agente responsável, que esperava o resumo
   const { data: st } = await db().from('agent_lead_state').update({ summarizing_until: null }).eq('lead_id', lead.id).eq('master_id', ctx.masterId).select('agent_id, owner').maybeSingle();
   if (st?.owner === 'bot' && st.agent_id) {
+    // sinal explícito de resumo pronto (se já houver aviso do lead na fila, ele mesmo leva o resumo)
+    await db().rpc('f5_agent_enqueue_summary_ready', { p_lead: lead.id }).then(() => undefined, e => console.error('[agent-summary] sinal', e?.message));
     const { pump } = await import('./agent-queue.js');
     await pump(ctx.masterId, st.agent_id).catch(e => console.error('[agent-summary] pump', e?.message));
   }
@@ -277,7 +284,7 @@ export async function summaryTick(): Promise<{ sent: number }> {
     const hook = (await loadHooks(ag.master_id)).find(h => h.collaborator_id === ag.id);
     if (!hook || !hook.enabled) continue;
     const rules = summarizerRules(ag.agent_config || {});
-    const { data: cands, error } = await db().rpc('f5_summary_candidates', { p_master: ag.master_id, p_idle_minutes: rules.idle_minutes, p_min: rules.min_messages, p_interval_minutes: rules.min_interval, p_limit: 10 });
+    const { data: cands, error } = await db().rpc('f5_summary_candidates', { p_master: ag.master_id, p_idle_minutes: rules.idle_minutes, p_min: rules.min_messages, p_interval_minutes: rules.min_interval, p_limit: 10, p_sector: (ag.agent_config || {}).sector === 'pos_venda' ? 'pos_venda' : 'comercial' });
     if (error) { console.error('[agent-summary] candidatos', error.message); continue; }
     for (const c of (cands || []) as Array<{ lead_id: string; basis_at: string; reason: 'closed' | 'idle' }>) {
       try {

@@ -105,6 +105,8 @@ ACORDAR NO PRAZO, PACOTE DO LEAD E FECHAMENTO EM UMA CHAMADA
   para de enviar e devolve o pacote atualizado.
 - Agente resumidor (conta inteira): recebe "conversation.closed" (e "summary.requested" quando a gestão pede) e grava com
   save_lead_summary (até 10 linhas). Enquanto ele resume, o agente responsável do lead só é acordado depois.
+  Ele atua em um setor (Comercial ou Pós-venda), lê a conversa e grava só a nota de resumo. Quando termina, o agente
+  responsável recebe "lead.summary_ready" com o resumo em package.summary.
 
 MÍDIAS DO CLIENTE
 - Foto, áudio, nota de voz, vídeo e documento chegam em "message.media" (webhook) e em "media" (get_conversation):

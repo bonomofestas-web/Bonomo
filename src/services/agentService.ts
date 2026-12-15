@@ -26,7 +26,7 @@ export interface AiAgent {
   active: boolean;
   agent_funnel_id: string | null;
   agent_funnel_ids?: string[] | null;
-  agent_config: { instructions?: string; company_info?: string; max_messages_per_hour?: number; setup_pending?: boolean; mode?: 'external' | 'internal'; wizard_step?: number; tool_scopes?: string[] };
+  agent_config: { role?: 'summarizer'; sector?: 'comercial' | 'pos_venda'; instructions?: string; company_info?: string; max_messages_per_hour?: number; setup_pending?: boolean; mode?: 'external' | 'internal'; wizard_step?: number; tool_scopes?: string[] };
   avatar_url?: string | null;
   created_at: string;
   updated_at?: string | null;
@@ -97,7 +97,7 @@ export const agentService = {
   updateKeyScopes: (keyId: string, scopes: string[]) => call<{ ok: true }>('update_key_scopes', { keyId, scopes }),
   create: (p: { name: string; area: AgentArea; funnelIds: string[]; instructions?: string; companyInfo?: string; maxMessagesPerHour?: number; mode?: 'external' | 'internal'; active?: boolean; avatarUrl?: string; wizardStep?: number; toolScopes?: string[] }) =>
     call<{ id: string }>('create_agent', p),
-  update: (p: { agentId: string; name?: string; area?: AgentArea; funnelIds?: string[]; instructions?: string; companyInfo?: string; maxMessagesPerHour?: number; active?: boolean; mode?: 'external' | 'internal'; avatarUrl?: string; wizardStep?: number; toolScopes?: string[] }) =>
+  update: (p: { agentId: string; sector?: 'comercial' | 'pos_venda'; name?: string; area?: AgentArea; funnelIds?: string[]; instructions?: string; companyInfo?: string; maxMessagesPerHour?: number; active?: boolean; mode?: 'external' | 'internal'; avatarUrl?: string; wizardStep?: number; toolScopes?: string[] }) =>
     call<{ ok: true }>('update_agent', p),
   /** Agente só de resumir, para a conta inteira (sem funil e sem lead próprio). */
   createSummarizer: (p: { name: string; summaryMinMessages?: number; summaryIdleMinutes?: number; summaryMinInterval?: number }) =>

@@ -519,7 +519,7 @@ function whatsappTextToHtml(text: string): string {
 
 // Nota que também aparece na conversa: a escrita com "//" e a do agente de IA. Comentário feito no histórico fica só lá.
 const isConversationNote = (a: any): boolean =>
-  a?.type === 'note' && !a.mediaUrl && (a.metadata?.inChat === true || a.metadata?.via === 'ai_agent');
+  a?.type === 'note' && !a.mediaUrl && (a.metadata?.inChat === true || a.metadata?.via === 'ai_agent' || a.metadata?.via === 'ai_summary');
 
 interface WhatsAppMessageInputBoxProps {
   leadId: string;
@@ -10486,7 +10486,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                 {act.authorAvatarUrl
                                   ? <img src={act.authorAvatarUrl} alt="" style={{ width: 20, height: 20, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} onError={e => { e.currentTarget.style.display = 'none'; }} />
                                   : <span aria-hidden style={{ width: 20, height: 20, borderRadius: '50%', display: 'grid', placeItems: 'center', background: 'rgba(0,0,0,0.12)', fontWeight: 800, flexShrink: 0 }}>{(act.authorName || 'E').charAt(0).toUpperCase()}</span>}
-                                <span><strong>{act.authorName || 'Equipe'}</strong> · {(act as any).metadata?.via === 'ai_agent' ? 'Nota do agente' : 'Nota'} · {formattedTime}</span>
+                                <span><strong>{act.authorName || 'Equipe'}</strong> · {(act as any).metadata?.via === 'ai_summary' ? 'Resumo da conversa' : (act as any).metadata?.via === 'ai_agent' ? 'Nota do agente' : 'Nota'} · {formattedTime}</span>
                               </div>
                             </div>
                           </React.Fragment>
@@ -11884,10 +11884,11 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     );
 
                     // registro feito por um agente de IA (nota, etapa alterada...): é dele, não do sistema
+                    const isSummaryNote = (act as any).metadata?.via === 'ai_summary';
                     const isAgentNote = (act as any).metadata?.via === 'ai_agent';
 
                     // Identifica se é ação automática do sistema/auditoria
-                    const isAutomaticNote = !isTaskOrFollowUpNote && !isAgentNote && (
+                    const isAutomaticNote = !isTaskOrFollowUpNote && !isAgentNote && !isSummaryNote && (
                       act.type !== 'note' ||
                       (Boolean(act.title) && act.title !== 'Nota Interna' && act.title !== 'Observação registrada') ||
                       Boolean((act as any).isAutomatic)
@@ -11920,7 +11921,9 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     const cleanText = cleanActionText(act.text, act.authorName || currentUser?.name, act.title);
 
                     // Título da nota
-                    const titleLabel = isAgentNote
+                    const titleLabel = isSummaryNote
+                      ? `${authorDisplayName} (Resumo da conversa)`
+                      : isAgentNote
                       ? `${authorDisplayName} (${act.type === 'note' ? 'Nota do agente de IA' : 'Ação do agente de IA'})`
                       : isTaskOrFollowUpNote
                       ? `${authorDisplayName} (Resumo Follow-up)`
@@ -12062,24 +12065,30 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     // 2. Anotação de Usuário (Follow-up / Tarefa, Nota Interna Manual ou Auditoria do Sistema)
                     // Alinhada à DIREITA se for do usuário logado (isMine), e à ESQUERDA se for de outro colaborador
                     // Cores idênticas e perfeitamente legíveis para representar a mesma categoria em ambos os lados
-                    const noteThemeColor = isAgentNote
-                      ? '#8B5CF6'
+                    const noteThemeColor = isSummaryNote
+                      ? '#D946EF'
+                      : isAgentNote
+                      ? '#0D9488'
                       : isTaskOrFollowUpNote
                       ? '#F59E0B'
                       : isAutomaticNote
                         ? '#8B5CF6'
                         : '#0284C7';
 
-                    const noteBg = isAgentNote
-                      ? (isDarkMode ? 'rgba(139, 92, 246, 0.15)' : 'rgba(139, 92, 246, 0.10)')
+                    const noteBg = isSummaryNote
+                      ? (isDarkMode ? 'rgba(217, 70, 239, 0.16)' : 'rgba(217, 70, 239, 0.10)')
+                      : isAgentNote
+                      ? (isDarkMode ? 'rgba(13, 148, 136, 0.18)' : 'rgba(13, 148, 136, 0.10)')
                       : isTaskOrFollowUpNote
                       ? (isDarkMode ? 'rgba(245, 158, 11, 0.14)' : 'rgba(245, 158, 11, 0.10)')
                       : isAutomaticNote
                         ? (isDarkMode ? 'rgba(139, 92, 246, 0.15)' : 'rgba(139, 92, 246, 0.10)')
                         : (isDarkMode ? 'rgba(2, 132, 199, 0.15)' : 'rgba(2, 132, 199, 0.10)');
 
-                    const noteBorder = isAgentNote
-                      ? '1.5px solid rgba(139, 92, 246, 0.40)'
+                    const noteBorder = isSummaryNote
+                      ? '1.5px solid rgba(217, 70, 239, 0.50)'
+                      : isAgentNote
+                      ? '1.5px solid rgba(13, 148, 136, 0.45)'
                       : isTaskOrFollowUpNote
                       ? '1.5px solid rgba(245, 158, 11, 0.45)'
                       : isAutomaticNote

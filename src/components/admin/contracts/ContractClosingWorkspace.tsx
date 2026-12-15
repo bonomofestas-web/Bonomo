@@ -5,7 +5,7 @@ import { useAdminState } from '../../../context/AdminStateContext';
 import { contractService } from '../../../services/contractService';
 import { cloudflareR2Service } from '../../../lib/cloudflareR2';
 import { getContractDocuments } from '../../../utils/contractDocuments';
-import { EMPTY_PLAN, describePlan, parsePlan, type PaymentPlan, type PlanValidation } from '../../../utils/paymentPlan';
+import { EMPTY_PLAN, expandPlan, parsePlan, type PaymentPlan, type PlanValidation } from '../../../utils/paymentPlan';
 import { buildVenueAccentMap } from '../../../utils/venueColors';
 import { PaymentPlanEditor } from '../finance/PaymentPlanEditor';
 import { ContractFormModal } from './ContractFormModal';
@@ -102,14 +102,35 @@ export const ContractClosingWorkspace: React.FC<Props> = ({ contracts, masterId,
 
   const docs = useMemo(() => (selected ? getContractDocuments({ contractFileUrl: selected.contractFileUrl, paymentFileUrl: selected.paymentFileUrl, attachments: selected.attachments || [] } as any) : []), [selected]);
   // O plano em edição já conta: "Enviar ao financeiro" salva antes de validar
-  /** Texto corrido das condições (valor total e cada pagamento), pronto para colar no contrato. */
+  /** Tabela das condições, uma linha por pagamento, da primeira à última data, pronta para colar no contrato. */
   const copyPlan = async () => {
     const total = selected?.totalAmount || 0;
-    const body = describePlan(plan, total).split(' + ').join('; ');
-    if (!body) { toast.warning('Monte o plano de pagamento antes de copiar.'); return; }
-    const text = `${total > 0 ? `Valor total de ${brl(total)}, a ser pago da seguinte forma: ` : ''}${body}.`;
-    try { await navigator.clipboard.writeText(text); toast.success('Condições copiadas. É só colar no contrato.'); }
-    catch { toast.error('Não foi possível copiar. Selecione e copie o plano manualmente.'); }
+    const rows = expandPlan(plan, { eventDate: selected?.eventDate || null, totalAmount: total });
+    if (rows.length === 0) { toast.warning('Monte o plano de pagamento antes de copiar.'); return; }
+    const KIND: Record<string, string> = { sinal: 'Sinal', entrada: 'Entrada', parcela: 'Parcela', saldo: 'Saldo', cartao: 'Cartão', pos_evento: 'Pós-evento' };
+    const METHOD: Record<string, string> = { pix: 'Pix', boleto: 'Boleto', transferencia: 'Transferência', dinheiro: 'Dinheiro', cartao_credito: 'Cartão de crédito' };
+    const date = (d: string | null) => (d ? d.slice(0, 10).split('-').reverse().join('/') : 'A definir');
+    const sorted = rows.map((r, idx) => ({ r, idx })).sort((a, b) => {
+      const da = a.r.dueDate ? a.r.dueDate.slice(0, 10) : '9999-99-99';
+      const db = b.r.dueDate ? b.r.dueDate.slice(0, 10) : '9999-99-99';
+      return da === db ? a.idx - b.idx : da < db ? -1 : 1;
+    }).map(x => x.r);
+    const lines = sorted.map(r => [
+      date(r.dueDate),
+      r.totalSeq > 1 ? `${KIND[r.kind]} ${r.seq}/${r.totalSeq}` : KIND[r.kind],
+      METHOD[r.paymentMethod || ''] || '-',
+      brl(r.amount),
+    ]);
+    const head = ['Vencimento', 'Descrição', 'Forma', 'Valor'];
+    const plain = [head, ...lines].map(l => l.join('\t')).join('\n') + `\nTotal\t\t\t${brl(total)}`;
+    const cell = (t: string, b = false) => `<td style="border:1px solid #999;padding:4px 8px">${b ? `<b>${t}</b>` : t}</td>`;
+    const html = `<table style="border-collapse:collapse"><thead><tr>${head.map(h => `<th style="border:1px solid #999;padding:4px 8px;text-align:left">${h}</th>`).join('')}</tr></thead><tbody>${lines.map(l => `<tr>${l.map(c => cell(c)).join('')}</tr>`).join('')}<tr>${cell('Total', true)}${cell('')}${cell('')}${cell(brl(total), true)}</tr></tbody></table>`;
+    try {
+      if (typeof ClipboardItem !== 'undefined' && navigator.clipboard.write) {
+        await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([plain], { type: 'text/plain' }) })]);
+      } else await navigator.clipboard.writeText(plain);
+      toast.success('Tabela copiada. É só colar no contrato.');
+    } catch { toast.error('Não foi possível copiar. Selecione e copie o plano manualmente.'); }
   };
   const missing = selected ? contractService.getFillMissing(plan.items.length > 0 ? { ...selected, paymentTerms: plan } : selected) : [];
 

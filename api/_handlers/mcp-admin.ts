@@ -145,6 +145,7 @@ const cleanConfig = (b: any, prev: any = {}) => ({
   // 'external' = ferramenta do cliente (MCP + webhook); 'internal' = o F5 roda o bot (via API)
   ...(b.mode === 'external' || b.mode === 'internal' ? { mode: b.mode } : {}),
   // agente resumidor (conta inteira): quando o F5 chama e quanto vale um resumo novo
+  ...(b.sector === 'comercial' || b.sector === 'pos_venda' ? { sector: b.sector } : {}),
   ...(b.summaryMinMessages !== undefined ? { summary_min_messages: Math.min(Math.max(Number(b.summaryMinMessages) || 3, 1), 50) } : {}),
   ...(b.summaryIdleMinutes !== undefined ? { summary_idle_minutes: Math.min(Math.max(Number(b.summaryIdleMinutes) || 5, 1), 120) } : {}),
   ...(b.summaryMinInterval !== undefined ? { summary_min_interval: Math.min(Math.max(Number(b.summaryMinInterval) || 0, 0), 1440) } : {}),
@@ -235,6 +236,8 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
           clearWebhookCache(m);
           return send(res, 200, { id: sid });
         }
+        const { data: planRow } = await db().from('saas_accounts').select('plan_id, saas_plans(code)').eq('master_id', m).maybeSingle();
+        if ((planRow as any)?.saas_plans?.code !== 'fundador') return send(res, 403, { error: 'Somente contas Fundador podem criar agentes personalizados.' });
         const area = String(b.area || '');
         if (!name) return send(res, 400, { error: 'Informe o nome do agente.' });
         if (!AREAS.includes(area as any)) return send(res, 400, { error: 'Área deve ser Comercial ou Pós-venda.' });
@@ -419,7 +422,7 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
       case 'create_key': {
         const agent = await loadAgent(m, b.agentId);
         if (!agent) return send(res, 404, { error: 'Agente não encontrado.' });
-        const scopes = (Array.isArray(b.scopes) ? b.scopes : []).filter((s: string) => (ALL_SCOPES as readonly string[]).includes(s));
+        const scopes = (agent as any).agent_config?.role === 'summarizer' ? ['leads:read'] : (Array.isArray(b.scopes) ? b.scopes : []).filter((s: string) => (ALL_SCOPES as readonly string[]).includes(s));
         if (scopes.length === 0) return send(res, 400, { error: 'Escolha ao menos uma permissão.' });
         const raw = `f5_sk_${randomBytes(32).toString('base64url')}`;
         const { data, error } = await db().from('collaborator_api_keys').insert({

@@ -8,7 +8,7 @@ import { useCanChatWithAgents } from './teamChat/AgentChatPane';
 import { AgentPipeline, actionPhrase } from './aiAgents/AgentPipeline';
 import { BOT_COLOR, BOT_TINT } from './aiAgents/AgentStatus';
 import { AgentAvatar, AgentStatusDots } from './aiAgents/agentPresence';
-import { ArrowLeft, Bot, KeyRound, Copy, Plus, ChevronDown, ChevronRight, ShieldCheck, Activity, Trash2, Webhook, Building2, Settings2, Workflow, PlugZap, Server, Save, MessageCircle } from 'lucide-react';
+import { FileText, Send, ArrowLeft, Bot, KeyRound, Copy, Plus, ChevronDown, ChevronRight, ShieldCheck, Activity, Trash2, Webhook, Building2, Settings2, Workflow, PlugZap, Server, Save, MessageCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { Select, Checkbox, Switch } from '../ui';
 import { useAdminState } from '../../context/AdminStateContext';
@@ -55,7 +55,8 @@ const fmt = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR'
 type OpenLead = (leadId: string, where: 'chat' | 'card') => void;
 
 export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead }> = ({ onOpenLead }) => {
-  const { funnels, venues, activeVenueId } = useAdminState();
+  const { funnels, venues, activeVenueId, entitlements } = useAdminState();
+  const canCreateCustom = entitlements.plan_code === 'fundador';
   const [agents, setAgents] = useState<AiAgent[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -89,13 +90,13 @@ export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead }> = ({ onOpen
   // Respeita a unidade escolhida no topo do portal; agrupa por unidade
   const groups = useMemo(() => {
     const onlyVenue = activeVenueId && activeVenueId !== 'all' && activeVenueId !== 'multi' ? activeVenueId : null;
-    const visible = agents.filter(a => !onlyVenue || venueOfAgent(a) === onlyVenue);
+    const visible = agents.filter(a => a.agent_config.role === 'summarizer' || !onlyVenue || venueOfAgent(a) === onlyVenue);
     const map = new Map<string, AiAgent[]>();
     for (const a of visible) {
-      const k = venueOfAgent(a) || 'none';
+      const k = a.agent_config.role === 'summarizer' ? 'default' : (venueOfAgent(a) || 'none');
       map.set(k, [...(map.get(k) || []), a]);
     }
-    return [...map.entries()].sort((x, y) => (venueName(x[0]) || 'zz').localeCompare(venueName(y[0]) || 'zz', 'pt-BR'));
+    return [...map.entries()].sort((x, y) => (x[0] === 'default' ? -1 : y[0] === 'default' ? 1 : (venueName(x[0]) || 'zz').localeCompare(venueName(y[0]) || 'zz', 'pt-BR')));
   }, [agents, activeVenueId, venueOfAgent, venueName]);
   const hiddenByVenue = agents.length - groups.reduce((n, [, list]) => n + list.length, 0);
 
@@ -114,9 +115,11 @@ export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead }> = ({ onOpen
             </p>
           </div>
         </div>
-        <button type="button" className="adm-btn-primary" style={btnPrimary} onClick={() => setCreating(true)}>
-          <Plus size={14} /> Novo agente de IA
-        </button>
+        {canCreateCustom
+          ? <button type="button" className="adm-btn-primary" style={btnPrimary} onClick={() => setCreating(true)}>
+              <Plus size={14} /> Novo agente de IA
+            </button>
+          : <span style={muted}>Agentes personalizados: exclusivo do plano Fundador.</span>}
       </div>
 
       {(creating || resuming) && <AgentWizard resume={resuming} onClose={() => { setCreating(false); setResuming(null); void reload(); }} onDone={reload} />}
@@ -131,12 +134,21 @@ export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead }> = ({ onOpen
       {loading ? (
         <p style={muted}>Carregando agentes...</p>
       ) : agents.length === 0 ? (
-        !loadError && <p style={muted}>Nenhum agente de IA ainda. Clique em "Novo agente de IA" para configurar passo a passo.</p>
+        !loadError && <p style={muted}>{canCreateCustom ? 'Nenhum agente de IA ainda. Clique em "Novo agente de IA" para configurar passo a passo.' : 'Nenhum agente de IA ainda.'}</p>
       ) : (
         <>
           {openAgent ? (
             <>
               <button type="button" style={{ ...btn, alignSelf: 'flex-start' }} onClick={() => setOpenId(null)}><ArrowLeft size={14} /> Todos os agentes</button>
+              {openAgent.agent_config.role === 'summarizer' ? (
+                <SummarizerCard
+                  key={`${openAgent.id}:${openAgent.updated_at || ''}:${openAgent.webhook?.url || ''}`}
+                  agent={openAgent}
+                  onChanged={reload}
+                  onKeyCreated={setRevealedKey}
+                  onWebhookSecret={setRevealedWebhookSecret}
+                />
+              ) : (
               <AgentCard
                 // a chave muda quando o servidor grava: o cartão sempre mostra o que está salvo
                 key={`${openAgent.id}:${openAgent.updated_at || ''}:${openAgent.webhook?.url || ''}`}
@@ -151,25 +163,32 @@ export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead }> = ({ onOpen
                 onWebhookSecret={setRevealedWebhookSecret}
                 onOpenLead={onOpenLead}
               />
+              )}
             </>
           ) : groups.map(([venueId, list]) => (
             <div key={venueId} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.78rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
                 <Building2 size={14} color="var(--adm-text-muted)" />
-                {venueId === 'none' ? 'Sem unidade (funil sem unidade definida)' : venueName(venueId) || 'Unidade'}
+                {venueId === 'default' ? 'Agentes padrões' : venueId === 'none' ? 'Sem unidade (funil sem unidade definida)' : venueName(venueId) || 'Unidade'}
                 <span style={muted}>· {list.length} agente(s)</span>
               </div>
               {/* cada agente como um colega: foto, função, onde trabalha e situação */}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 12 }}>
                 {list.map(a => (
                   <button key={a.id} type="button" onClick={() => setOpenId(a.id)} style={{ ...card, cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, textAlign: 'center', fontFamily: 'inherit' }}>
-                    <AgentAvatar agent={a} size={68} />
+                    {a.agent_config.role === 'summarizer'
+                      ? <span style={{ width: 68, height: 68, borderRadius: 999, display: 'grid', placeItems: 'center', background: SUMMARY_TINT, color: SUMMARY_COLOR }}><FileText size={30} /></span>
+                      : <AgentAvatar agent={a} size={68} />}
                     <strong style={{ fontSize: '0.92rem', color: 'var(--adm-text-title)' }}>{a.name}</strong>
+                    {a.agent_config.role === 'summarizer' && <span style={{ ...pill, color: SUMMARY_COLOR, borderColor: SUMMARY_COLOR }}>Do sistema · Resumidor · {a.agent_config.sector === 'pos_venda' ? 'Pós-venda' : 'Comercial'}</span>}
+                    {a.agent_config.role !== 'summarizer' && (<>
                     <span style={{ ...pill, color: BOT_COLOR, borderColor: BOT_COLOR }}>Agente de IA · {AREA_LABEL[a.role]}</span>
                     <span style={muted}>{(a.agent_funnel_ids?.length ? a.agent_funnel_ids : [a.agent_funnel_id]).filter(Boolean).map(id => funnelName(id)).join(', ') || 'Sem funil'}</span>
                     <AgentStatusDots agent={a} />
                     {a.agent_config.mode === 'internal' && <span style={pill}>Via API · em desenvolvimento</span>}
                     {a.agent_config.setup_pending && !a.active && <span style={{ ...pill, color: '#F59E0B', borderColor: '#F59E0B' }}>Falta concluir a configuração</span>}
+                    </>)}
+                    {a.agent_config.role === 'summarizer' && <AgentStatusDots agent={a} />}
                   </button>
                 ))}
               </div>
@@ -181,6 +200,147 @@ export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead }> = ({ onOpen
 
       {revealedKey && <KeyRevealModal apiKey={revealedKey} mcpUrl={mcpUrl} onClose={() => setRevealedKey(null)} />}
       {revealedWebhookSecret && <WebhookSecretModal secret={revealedWebhookSecret} onClose={() => setRevealedWebhookSecret(null)} />}
+    </div>
+  );
+};
+
+/** Cor do resumidor e das notas de resumo (diferente da cor dos agentes). */
+const SUMMARY_COLOR = '#D946EF';
+const SUMMARY_TINT = 'rgba(217,70,239,0.12)';
+
+/**
+ * Agente resumidor: padrão do sistema, da conta inteira. Sem foto, sem funil e sem limite de mensagens.
+ * Só lê as conversas e grava a nota de resumo; o único ajuste é o setor (Comercial ou Pós-venda).
+ */
+const SummarizerCard: React.FC<{
+  agent: AiAgent;
+  onChanged: () => Promise<void>;
+  onKeyCreated: (key: string) => void;
+  onWebhookSecret: (secret: string) => void;
+}> = ({ agent, onChanged, onKeyCreated, onWebhookSecret }) => {
+  const [busy, setBusy] = useState(false);
+  const [hookUrl, setHookUrl] = useState(agent.webhook?.url || '');
+  const [keyName, setKeyName] = useState('');
+  const [period, setPeriod] = useState({ from: '', to: '' });
+  const [audit, setAudit] = useState<AgentAuditItem[] | null>(null);
+  const sector = agent.agent_config.sector === 'pos_venda' ? 'pos_venda' : 'comercial';
+  const activeKeys = useMemo(() => agent.keys.filter(k => !k.revoked_at), [agent.keys]);
+  const run = async (fn: () => Promise<unknown>, ok?: string) => {
+    setBusy(true);
+    try { await fn(); if (ok) toast.success(ok); await onChanged(); } catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
+  };
+  useEffect(() => { void agentService.audit(agent.id).then(r => setAudit(r.items)).catch(() => setAudit([])); }, [agent.id]);
+  const fmt = (v?: string | null) => (v ? new Date(v).toLocaleString('pt-BR') : 'nunca');
+
+  return (
+    <div style={{ ...card, padding: 0, overflow: 'hidden', borderColor: SUMMARY_COLOR }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 14 }}>
+        <span style={{ width: 38, height: 38, borderRadius: 999, display: 'grid', placeItems: 'center', background: SUMMARY_TINT, color: SUMMARY_COLOR }}><FileText size={18} /></span>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontWeight: 800, fontSize: '0.9rem', color: 'var(--adm-text-title)', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            {agent.name}
+            <span style={{ ...pill, color: SUMMARY_COLOR, borderColor: SUMMARY_COLOR }}>Do sistema</span>
+            <span style={pill}>Resumidor</span>
+          </div>
+          <div style={muted}>Lê a conversa quando ela encerra e grava uma nota de resumo no lead. Depois avisa o agente responsável.</div>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <Switch checked={agent.active} disabled={busy} onChange={e => run(() => agentService.update({ agentId: agent.id, active: e.target.checked }))} />
+          <span style={{ ...muted, fontWeight: 700 }}>{agent.active ? 'Em operação' : 'Pausado'}</span>
+        </div>
+      </div>
+
+      <div style={{ padding: 14, borderTop: '1px solid var(--adm-border)', display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div style={section}>
+          <div style={sectionTitle}><Workflow size={14} /> Setor</div>
+          <div style={{ maxWidth: 260 }}>
+            <Select value={sector} disabled={busy} onChange={e => run(() => agentService.update({ agentId: agent.id, sector: e.target.value as 'comercial' | 'pos_venda' }), 'Setor atualizado.')}>
+              <option value="comercial">Comercial</option>
+              <option value="pos_venda">Pós-venda</option>
+            </Select>
+          </div>
+          <span style={muted}>Atua em todos os funis do setor escolhido, em todas as unidades da conta. Para cobrir os dois setores, use um resumidor por setor.</span>
+        </div>
+
+        <div style={section}>
+          <div style={sectionTitle}><Send size={14} /> Pedir resumos agora</div>
+          <span style={muted}>Sem período, ele resume os leads do setor que ainda não têm resumo atualizado.</span>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <input type="text" style={{ ...input, maxWidth: 170 }} placeholder="De (AAAA-MM-DD)" value={period.from} onChange={e => setPeriod(p => ({ ...p, from: e.target.value }))} />
+            <input type="text" style={{ ...input, maxWidth: 170 }} placeholder="Até (AAAA-MM-DD)" value={period.to} onChange={e => setPeriod(p => ({ ...p, to: e.target.value }))} />
+            <button type="button" className="adm-btn-primary" style={btnPrimary} disabled={busy || !agent.webhook?.enabled}
+              onClick={() => run(() => agentService.requestSummaries({ agentId: agent.id, from: period.from || undefined, to: period.to || undefined }), 'Pedido enviado ao resumidor.')}>
+              Pedir resumos
+            </button>
+          </div>
+          {!agent.webhook?.enabled && <span style={muted}>Cadastre e ative o webhook abaixo para poder pedir resumos.</span>}
+        </div>
+
+        <div style={section}>
+          <div style={sectionTitle}><KeyRound size={14} /> Chave do F5</div>
+          <span style={muted}>Permissão fixa: só leitura de leads e conversas, mais gravar o resumo. Nada além disso.</span>
+          {activeKeys.map(k => (
+            <div key={k.id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span style={{ fontSize: '0.78rem', fontWeight: 700 }}>{k.name}</span>
+              <span style={muted}>{k.key_prefix}… · último uso: {fmt(k.last_used_at)}</span>
+              <button type="button" style={{ ...btn, marginLeft: 'auto' }} disabled={busy} onClick={() => run(() => agentService.revokeKey(k.id), 'Chave revogada.')}>Revogar</button>
+            </div>
+          ))}
+          <div style={{ display: 'flex', gap: 8 }}>
+            <input style={{ ...input, maxWidth: 260 }} placeholder="Nome da chave (ex.: OpenBot)" maxLength={60} value={keyName} onChange={e => setKeyName(e.target.value)} />
+            <button type="button" className="adm-btn-primary" style={btnPrimary} disabled={busy}
+              onClick={() => run(async () => { const r = await agentService.createKey({ agentId: agent.id, name: keyName || 'Chave', scopes: ['leads:read'] }); setKeyName(''); onKeyCreated(r.key); })}>
+              <KeyRound size={13} /> Gerar chave
+            </button>
+          </div>
+        </div>
+
+        <div style={section}>
+          <div style={sectionTitle}><Webhook size={14} /> Sinais que ele recebe (webhook)</div>
+          <span style={muted}>Conversa encerrada (ou parada por alguns minutos) e pedidos de resumo. É só isso que chega aqui.</span>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <input style={{ ...input, flex: 1, minWidth: 260 }} placeholder="https://seu-agente.exemplo.com/webhook/f5" maxLength={500} value={hookUrl} onChange={e => setHookUrl(e.target.value)} />
+            <button type="button" style={btn} disabled={busy || hookUrl.trim().length < 12 || hookUrl.trim() === (agent.webhook?.url || '')}
+              onClick={() => run(async () => { const r = await agentService.saveWebhook({ agentId: agent.id, url: hookUrl.trim() }); if (r.secret) onWebhookSecret(r.secret); }, agent.webhook ? 'Endereço atualizado.' : 'Aviso cadastrado.')}>
+              {agent.webhook ? 'Salvar endereço' : 'Cadastrar aviso'}
+            </button>
+          </div>
+          {agent.webhook && (
+            <>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <Switch checked={agent.webhook.enabled} disabled={busy} onChange={e => run(() => agentService.toggleWebhook(agent.id, e.target.checked))} />
+                <span style={muted}>
+                  {agent.webhook.enabled ? 'Ativo' : agent.webhook.consecutive_failures >= 5 ? 'Pausado por falhas seguidas' : 'Pausado'}
+                  {' · última entrega: '}{fmt(agent.webhook.last_delivery_at)}{agent.webhook.last_status ? ` (HTTP ${agent.webhook.last_status})` : ''}
+                </span>
+              </div>
+              {agent.webhook.last_error && <span style={{ ...muted, color: '#EF4444' }}>{agent.webhook.last_error}</span>}
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button type="button" style={btn} disabled={busy} onClick={() => run(async () => {
+                  const r = await agentService.testWebhook(agent.id);
+                  if (r.ok) toast.success(`Teste entregue (HTTP ${r.status}).`); else toast.error(r.error || 'O teste não foi entregue.');
+                })}>Enviar teste</button>
+                <button type="button" style={btn} disabled={busy} onClick={() => run(async () => { const r = await agentService.saveWebhook({ agentId: agent.id, url: agent.webhook!.url, rotateSecret: true }); if (r.secret) onWebhookSecret(r.secret); })}>Gerar novo segredo</button>
+                <button type="button" style={btn} disabled={busy} onClick={() => run(async () => { await agentService.deleteWebhook(agent.id); setHookUrl(''); }, 'Aviso removido.')}><Trash2 size={13} /> Remover</button>
+              </div>
+            </>
+          )}
+        </div>
+
+        <div style={section}>
+          <div style={sectionTitle}><Activity size={14} /> Esteira: resumos gravados</div>
+          {audit === null ? <span style={muted}>Carregando...</span> : audit.length === 0 ? <span style={muted}>Nenhum resumo gravado ainda.</span> : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              {audit.slice(0, 15).map((i, n) => (
+                <div key={n} style={{ display: 'flex', gap: 8, fontSize: '0.76rem' }}>
+                  <span style={{ ...muted, minWidth: 120 }}>{fmt(i.created_at)}</span>
+                  <span style={{ color: i.result_status === 'ok' ? 'var(--adm-text-body)' : '#EF4444' }}>{i.tool === 'save_lead_summary' ? `Resumo gravado${i.lead_name ? ` · ${i.lead_name}` : ''}` : auditPhrase(i)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 };

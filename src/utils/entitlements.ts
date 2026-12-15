@@ -4,6 +4,8 @@
 export interface Entitlements {
   modules: Record<string, boolean>;
   limits: Record<string, number | null>;
+  /** Código do plano (ex.: 'fundador'). */
+  plan_code?: string | null;
   brand_name?: string | null;
   brand_logo_url?: string | null;
   /** Data em que a conta será apagada (pedido de exclusão em prazo de desistência). */

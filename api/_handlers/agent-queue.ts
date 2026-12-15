@@ -595,7 +595,7 @@ export async function publishFunnelRules(masterId: string, funnelId: string): Pr
   return { sent, failed };
 }
 
-const LEAD_EVENT: Record<string, string> = { activated: 'lead.reactivated', auto_takeover: 'lead.auto_assumed', team_followup: 'lead.follow_up', task_due: 'task.due' };
+const LEAD_EVENT: Record<string, string> = { activated: 'lead.reactivated', auto_takeover: 'lead.auto_assumed', team_followup: 'lead.follow_up', task_due: 'task.due', summary_ready: 'lead.summary_ready' };
 
 /* ───────────────────────────── Filtro e marcação do aviso ───────────────────────────── */
 
@@ -773,6 +773,8 @@ async function leadEventPayload(hook: HookRow, item: any) {
     },
     ...(item.kind === 'task_due'
       ? { task: await dueTaskOf(hook.master_id, lead.id, item.task_id) }
+      : item.kind === 'summary_ready'
+      ? { summary_ready: { at: new Date().toISOString(), next: 'O agente resumidor terminou o resumo deste lead (veja package.summary). Decida o próximo passo com o pacote: follow-up, tarefa com aviso, mudança de etapa ou nada. Não releia a conversa inteira.' } }
       : item.kind === 'team_followup'
       ? { follow_up: { silent_minutes: rules.followup_minutes ?? null, at: new Date().toISOString(), next: 'O lead continua com a SDR. Leia get_conversation e envie UM follow-up natural retomando o assunto. Não mova o lead, não troque a SDR e não use return_to_team. Se o cliente responder e a SDR não atender no prazo, o F5 passa o lead a você.' } }
       : item.kind === 'auto_takeover'

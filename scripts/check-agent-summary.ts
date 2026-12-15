@@ -144,6 +144,17 @@ async function main() {
   check('conversa parada com a nossa mensagem por último avisa (idle)', evFor(C).length === 1 && evFor(C)[0]?.reason === 'idle', sumEvents.map(p => [p.type, p.reason]));
   check('cliente esperando resposta NÃO dispara resumo', evFor(D).length === 0);
 
+  // ── Resumo pronto: o agente responsável recebe o sinal quando não há outro aviso do lead na fila
+  await db.from('agent_queue').delete().in('lead_id', leads); // libera a vez do agente (uma conversa ativa por vez)
+  await db.rpc('f5_agent_assign', { p_lead: C }).then(() => null, () => null);
+  await db.from('agent_lead_state').update({ agent_id: AG, owner: 'bot' }).eq('lead_id', C);
+  const savedC = await tool('save_lead_summary', { lead: C, text: 'Pediu valores e vai avaliar.', job_id: evFor(C)[0]?.job_id });
+  check('resumo do lead parado grava', savedC.json?.saved === true, savedC.text);
+  await new Promise(r => setTimeout(r, 22_000));
+  await tick();
+  const sig = agentEvents.filter(p => p.lead?.id === C);
+  check('agente responsável recebe o sinal de resumo pronto com o resumo', sig.some(p => p.type === 'lead.summary_ready' && p.package?.summary?.text?.includes('valores')), agentEvents.map(p => [p.type, p.lead?.id === C]));
+
   // ── Isolamento entre contas
   const other = (await db.from('leads').select('id, code').neq('master_id', MASTER).limit(1)).data?.[0];
   if (other) {
