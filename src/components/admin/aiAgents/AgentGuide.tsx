@@ -89,6 +89,23 @@ TAREFAS
 - Trocar responsável: reassign_task (task_id + assign_to_ids de list_team, ou assign_sdr / assign_closer, e reason).
   Vale para qualquer tarefa do lead, de qualquer autor e data, inclusive atrasada. A lista nova substitui a anterior.
 
+ACORDAR NO PRAZO, PACOTE DO LEAD E FECHAMENTO EM UMA CHAMADA
+- Tarefa que acorda: create_task com wake_me = true (tarefa só sua, com data e hora) faz o F5 enviar o webhook "task.due" no prazo.
+  cancel_on escolhe o que cancela sozinha: replied (cliente respondeu), opt_out (pediu para parar), closed (lead ganho ou perdido,
+  NÃO conversa encerrada) e taken (equipe assumiu). O F5 não acorda fora da janela do funil (padrão 9h às 21h) e para depois de
+  5 follow-ups seguidos sem resposta do cliente.
+- Pacote do lead: todo aviso traz "package" com a ficha essencial, summary (resumo do resumidor, até 10 linhas), agent_context (a
+  sua nota), team_context (a linha que a equipe deixa de ligação ou presencial), new_messages (só o que chegou desde a última
+  leitura, com o áudio transcrito) e attendance (quem atende, etapa e human_active). Não releia a conversa inteira: use o pacote.
+- triage: o aviso vem marcado como simple ou complex por regras do funil, com os motivos. Quem decide o que fazer é você.
+- Não acordamos você para agradecimento curto, emoji, figurinha ou eco do seu envio; a mensagem entra em new_messages no próximo aviso.
+  Pedido de parada e "ok" depois de uma proposta de horário sempre chegam.
+- complete_turn: responda, atualize campos, mova a etapa e crie a próxima tarefa em UMA chamada (messages em blocos, fields, note,
+  agent_context, move_to_stage, next_task, close, idempotency_key). Com abort_if_new_message, se o cliente escrever no meio, o F5
+  para de enviar e devolve o pacote atualizado.
+- Agente resumidor (conta inteira): recebe "conversation.closed" (e "summary.requested" quando a gestão pede) e grava com
+  save_lead_summary (até 10 linhas). Enquanto ele resume, o agente responsável do lead só é acordado depois.
+
 MÍDIAS DO CLIENTE
 - Foto, áudio, nota de voz, vídeo e documento chegam em "message.media" (webhook) e em "media" (get_conversation):
   type, url (link para baixar), mimetype, file_name, caption e, nos áudios, transcription quando houver.

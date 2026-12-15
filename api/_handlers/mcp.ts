@@ -1,11 +1,12 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import mcpAdmin from './mcp-admin.js';
 import { tick } from './agent-queue.js';
+import { resolveSummarizerByKey, summaryMcp } from './agent-summary.js';
 import { tickFiore } from './fiore.js';
 import { bookAppointment, getAvailableSlots, getEventDates, sendAppointmentReceipt } from './agent-agenda.js';
 import {
   AgentError, agentRulesOf, audit, db, resolveAgentByKey, type AgentCtx,
-  listLeads, countLeads, getLead, getConversation, updateLead, moveLeadStage, addNote, closeConversation, returnToTeam, getProfilePhoto, getAd, listNumbers, listTeam, createTask, updateTask, reassignTask, deleteTask, getContract, sendWhatsAppText, sendWhatsAppMedia, getMediaUploadLink, endTurn, handoffToHuman, takeOver, addLeadContact,
+  listLeads, countLeads, getLead, getConversation, updateLead, moveLeadStage, addNote, closeConversation, returnToTeam, getProfilePhoto, getAd, listNumbers, listTeam, createTask, updateTask, reassignTask, deleteTask, getContract, sendWhatsAppText, sendWhatsAppMedia, getMediaUploadLink, endTurn, completeTurn, handoffToHuman, takeOver, addLeadContact,
   getCampaignContext, previewAudience, saveCampaignDraft, replyChat, createCampaign, listCampaigns, registerOptOut, listCollaborators, notifyCollaborator, getKnowledge, saveKnowledge, forgetKnowledge,
 } from './mcp-scope.js';
 
@@ -228,8 +229,10 @@ const TOOLS: ToolDef[] = [
       due_date: { type: 'string', description: 'AAAA-MM-DD' }, due_time: { type: 'string', description: 'HH:MM' },
       type: { type: 'string' }, priority: { type: 'string' }, assign_to_id: { type: 'string' },
       assign_to_ids: { type: 'array', items: { type: 'string' } }, assign_sdr: { type: 'boolean' }, assign_closer: { type: 'boolean' },
+      wake_me: { type: 'boolean', description: 'Padrão true quando a tarefa é só sua e tem due_date e due_time: o F5 te acorda (evento task.due) no prazo, dentro da janela de follow-up do funil, com o pacote do lead. false = tarefa sem aviso.' },
+      cancel_on: { type: 'array', items: { type: 'string' }, description: 'Quando o F5 cancela a tarefa sozinho: replied (cliente respondeu), opt_out (pediu para parar), closed (lead ganho ou perdido; conversa encerrada NÃO cancela), taken (a equipe assumiu). Padrão: os quatro.' },
     }, ['lead', 'title']),
-    run: (ctx, a) => createTask(ctx, a.lead, { title: a.title, description: a.description, dueDate: a.due_date, dueTime: a.due_time, type: a.type, priority: a.priority, assignToId: a.assign_to_id, assignToIds: a.assign_to_ids, assignSdr: a.assign_sdr === true, assignCloser: a.assign_closer === true }),
+    run: (ctx, a) => createTask(ctx, a.lead, { title: a.title, description: a.description, dueDate: a.due_date, dueTime: a.due_time, type: a.type, priority: a.priority, assignToId: a.assign_to_id, assignToIds: a.assign_to_ids, assignSdr: a.assign_sdr === true, assignCloser: a.assign_closer === true, wakeMe: a.wake_me, cancelOn: a.cancel_on }),
   },
   {
     name: 'update_task',
@@ -339,6 +342,22 @@ const TOOLS: ToolDef[] = [
     scope: 'activities:write',
     inputSchema: obj({ lead: leadRef, reason: { type: 'string', maxLength: 300 } }, ['lead']),
     run: (ctx, a) => registerOptOut(ctx, a.lead, a.reason),
+  },
+  {
+    name: 'complete_turn',
+    description: 'Fecha o atendimento do lead em UMA chamada (no lugar de 5 a 10): envia os blocos de mensagem em ordem (com pequena pausa entre eles), atualiza a ficha, grava o seu contexto e uma nota, move a etapa, cria a próxima tarefa e encerra a conversa (close=true) ou só a sua vez. Tudo é opcional: mande só o que precisa. abort_if_new_message (padrão true): se o cliente escreveu depois do que você já leu (pacote do aviso), nada novo é enviado e você recebe o pacote atualizado em "package" para reavaliar. Cada parte exige a permissão da tool equivalente; se uma falhar, as seguintes não rodam e "steps" mostra o que já foi feito. idempotency_key evita repetir se você reenviar a mesma chamada.',
+    scope: 'activities:write',
+    inputSchema: obj({
+      lead: leadRef,
+      messages: { type: 'array', maxItems: 8, description: 'Blocos enviados em ordem. Texto: {text}. Mídia: {type: image|video|audio|voice|document, url, caption, file_name}.', items: { type: 'object', properties: { type: { type: 'string' }, text: { type: 'string', maxLength: 4096 }, url: { type: 'string' }, caption: { type: 'string' }, file_name: { type: 'string' } } } },
+      fields: { type: 'object', description: 'Como em update_lead.fields.' }, custom_fields: { type: 'object' },
+      agent_context: { type: 'string', maxLength: 4000, description: 'A sua nota sobre o lead (seção própria; não apaga o resumo nem a linha da equipe).' },
+      note: { type: 'string', maxLength: 2000 }, move_to_stage: { type: 'string', description: 'id da etapa (whoami)' }, loss_reason: { type: 'string' },
+      next_task: { type: 'object', description: 'Como create_task: title, description, due_date, due_time, type, priority, wake_me, cancel_on.' },
+      close: { type: 'boolean', description: 'true encerra a conversa (como close_conversation). false (padrão) encerra só a sua vez.' },
+      abort_if_new_message: { type: 'boolean' }, idempotency_key: { type: 'string', maxLength: 80 }, number_id: { type: 'string' },
+    }, ['lead']),
+    run: (ctx, a) => completeTurn(ctx, a.lead, { messages: (a.messages || []).map((m: any) => ({ ...m, fileName: m.file_name })), fields: a.fields, customFields: a.custom_fields, agentContext: a.agent_context, note: a.note, moveToStage: a.move_to_stage, lossReason: a.loss_reason, nextTask: a.next_task, close: a.close === true, abortIfNewMessage: a.abort_if_new_message, idempotencyKey: a.idempotency_key, numberId: a.number_id }),
   },
   {
     name: 'finish_turn',
@@ -505,12 +524,16 @@ export default async function mcp(req: VercelRequest, res: VercelResponse) {
   const header = String(req.headers.authorization || '');
   const rawKey = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
   const ctx = rawKey ? await resolveAgentByKey(rawKey).catch(() => null) : null;
-  if (!ctx) return send(res, 401, rpcError(null, -32001, 'Chave de API inválida ou revogada.'));
+  // Agente resumidor (conta inteira): chave própria, ferramentas próprias
+  const summarizer = !ctx && rawKey ? await resolveSummarizerByKey(rawKey).catch(() => null) : null;
+  if (!ctx && !summarizer) return send(res, 401, rpcError(null, -32001, 'Chave de API inválida ou revogada.'));
 
   let body: any = req.body;
   if (typeof body === 'string') {
     try { body = JSON.parse(body); } catch { return send(res, 400, rpcError(null, -32700, 'JSON inválido')); }
   }
+  if (summarizer) return summaryMcp(summarizer, body, res);
+  if (!ctx) return send(res, 401, rpcError(null, -32001, 'Chave de API inválida ou revogada.'));
   if (Array.isArray(body)) {
     if (body.length === 0 || body.length > 20) return send(res, 400, rpcError(null, -32600, 'Lote inválido'));
     const out = (await Promise.all(body.map(m => handleMessage(ctx, m)))).filter(Boolean);

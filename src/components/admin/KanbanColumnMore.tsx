@@ -1,8 +1,8 @@
 import React, { useEffect, useRef } from 'react';
 
 /** Cards por etapa carregados de inicio e a cada rolagem (como a caixa de entrada do WhatsApp). */
-export const KANBAN_COLUMN_INITIAL = 20;
-export const KANBAN_COLUMN_STEP = 20;
+export const KANBAN_COLUMN_INITIAL = 10;
+export const KANBAN_COLUMN_STEP = 10;
 
 /** Rodape da coluna: ao aparecer na rolagem libera mais cards; tambem funciona como botao. */
 export const KanbanColumnMore: React.FC<{ remaining: number; onMore: () => void }> = ({ remaining, onMore }) => {

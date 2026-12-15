@@ -1,10 +1,11 @@
-import { Select } from '../../ui';
-import React, { useState, useMemo } from 'react';
+import { Select, DateField } from '../../ui';
+import React, { useState, useMemo, Suspense } from 'react';
+import { VisitsTastingsTable } from './VisitsTastingsTable';
 import {
   Calendar, Utensils, Search, RotateCcw,
   CheckCircle2, Clock, Check, Building2, Users, MessageSquare,
   Award, UserCheck, CalendarPlus,
-  CalendarDays, Ticket, Info
+  CalendarDays, Ticket, Info, XCircle, UserX, ChevronLeft, ChevronRight, List, Table2
 } from 'lucide-react';
 import { useAdminState } from '../../../context/AdminStateContext';
 import { AdminScheduleCommitmentModal } from '../AdminScheduleCommitmentModal';
@@ -13,6 +14,34 @@ import { AdminAgendaAvailabilityModal } from '../AdminAgendaAvailabilityModal';
 import { AdminAppointmentReceiptModal } from '../AdminAppointmentReceiptModal';
 import type { CommercialCommitmentType } from '../../../types/admin';
 import { toast } from 'sonner';
+
+const AgendaView = React.lazy(() => import('../agenda/AgendaView').then(m => ({ default: m.AgendaView })));
+
+export type VisitStatus = 'confirmed' | 'scheduled' | 'completed' | 'rescheduled' | 'cancelled' | 'no_show';
+
+/** Status do banco -> status da tela. Remarcação nova (reschedule_target) conta como agendada. */
+const visitStatusOf = (raw: unknown): VisitStatus => {
+  const v = String(raw || '').toLowerCase();
+  if (v === 'completed' || v === 'done') return 'completed';
+  if (v === 'cancelled' || v === 'canceled') return 'cancelled';
+  if (v === 'no_show') return 'no_show';
+  if (v === 'confirmed') return 'confirmed';
+  if (v === 'rescheduled') return 'rescheduled';
+  return 'scheduled';
+};
+
+/** Uma cor por status, para ler a agenda de relance. */
+const VISIT_STATUS_STYLE: Record<VisitStatus, { label: string; color: string; bg: string; border: string; hint: string; Icon: React.ComponentType<{ size?: number }> }> = {
+  scheduled: { label: 'Agendado', color: '#2563EB', bg: 'rgba(37, 99, 235, 0.12)', border: 'rgba(37, 99, 235, 0.35)', hint: 'Aguardando comparecimento', Icon: Clock },
+  confirmed: { label: 'Confirmado', color: '#0D9488', bg: 'rgba(13, 148, 136, 0.13)', border: 'rgba(13, 148, 136, 0.35)', hint: 'Presença confirmada', Icon: CheckCircle2 },
+  rescheduled: { label: 'Remarcado', color: '#9333EA', bg: 'rgba(147, 51, 234, 0.13)', border: 'rgba(147, 51, 234, 0.35)', hint: 'Foi para outra data', Icon: RotateCcw },
+  cancelled: { label: 'Cancelado', color: '#DC2626', bg: 'rgba(220, 38, 38, 0.12)', border: 'rgba(220, 38, 38, 0.35)', hint: 'Não vai acontecer', Icon: XCircle },
+  completed: { label: 'Compareceu', color: '#16A34A', bg: 'rgba(22, 163, 74, 0.16)', border: 'rgba(22, 163, 74, 0.4)', hint: 'Cliente compareceu', Icon: Check },
+  no_show: { label: 'Faltou', color: '#EA580C', bg: 'rgba(234, 88, 12, 0.13)', border: 'rgba(234, 88, 12, 0.35)', hint: 'Cliente não compareceu', Icon: UserX },
+};
+
+const ymdOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const addDaysStr = (ymd: string, n: number) => { const d = new Date(`${ymd}T12:00:00`); d.setDate(d.getDate() + n); return ymdOf(d); };
 
 export interface VisitOrTastingItem {
   id: string;
@@ -29,7 +58,7 @@ export interface VisitOrTastingItem {
   time: string;
   relativeTime: string;
   isToday: boolean;
-  status: 'confirmed' | 'scheduled' | 'completed' | 'rescheduled';
+  status: VisitStatus;
   statusLabel: string;
   closerName: string;
   closerAvatar: string;
@@ -48,6 +77,7 @@ interface AdminVisitsTastingsViewProps {
 
 export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = ({
   onOpenLead,
+  onNavigateTab,
 }) => {
   const { 
     venues = [], 
@@ -68,6 +98,10 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedVenueFilter, setSelectedVenueFilter] = useState<string>('all');
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>('all');
+  // Janela de 7 dias da agenda: navega para trás (retroativo) e para frente
+  // Modos: lista (semana operacional), tabela (todo o histórico, editável) e calendário (a própria Agenda)
+  const [viewMode, setViewMode] = useState<'list' | 'table' | 'calendar'>('list');
+  const [windowStart, setWindowStart] = useState<string>(() => ymdOf(new Date()));
   const [selectedCloserFilter, setSelectedCloserFilter] = useState<string>('all');
 
   // Modals state
@@ -110,10 +144,7 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
       const rawPax = app.pax || app.guestsCount || 3;
       const cleanPax = Math.max(1, rawPax);
 
-      let st: VisitOrTastingItem['status'] = 'scheduled';
-      if (app.status === 'completed' || (app.status as any) === 'done') st = 'completed';
-      else if (app.status === 'confirmed') st = 'confirmed';
-      else if ((app.status as any) === 'rescheduled') st = 'rescheduled';
+      const st = visitStatusOf(app.status);
 
       const prefix = isTasting ? 'AGD' : 'AGV';
       const code = (app as any).voucherCode || (app as any).receiptCode || `${prefix}-${app.id.slice(0, 5).toUpperCase()}`;
@@ -134,7 +165,7 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
         relativeTime: isToday ? `Hoje às ${app.time || 'horário a definir'}` : `${app.date} às ${app.time || 'horário a definir'}`,
         isToday,
         status: st,
-        statusLabel: st === 'completed' ? 'Realizado' : st === 'confirmed' ? 'Confirmado' : st === 'rescheduled' ? 'Remarcado' : 'Agendado',
+        statusLabel: VISIT_STATUS_STYLE[st].label,
         closerName,
         closerAvatar,
         pax: cleanPax,
@@ -159,7 +190,7 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
           const closerName = l.visitCommitment.responsibleName || sdrOrCloser?.name || l.sdrName || 'Equipe Bonomo';
           const closerAvatar = closerName.split(' ').map((n: string) => n[0]).slice(0, 2).join('').toUpperCase();
           const cleanPax = Math.max(1, l.visitCommitment.pax || 3);
-          const st = l.visitCommitment.status === 'completed' ? 'completed' : (l.visitCommitment.status as any) === 'confirmed' ? 'confirmed' : l.visitCommitment.status === 'rescheduled' ? 'rescheduled' : 'scheduled';
+          const st = visitStatusOf(l.visitCommitment.status);
 
           list.push({
             id: l.visitCommitment.id || key,
@@ -177,7 +208,7 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
             relativeTime: isToday ? `Hoje às ${l.visitCommitment.time || 'horário a definir'}` : `${l.visitCommitment.date} às ${l.visitCommitment.time || 'horário a definir'}`,
             isToday,
             status: st,
-            statusLabel: st === 'completed' ? 'Realizado' : st === 'confirmed' ? 'Confirmado' : st === 'rescheduled' ? 'Remarcado' : 'Agendado',
+            statusLabel: VISIT_STATUS_STYLE[st].label,
             closerName,
             closerAvatar,
             pax: cleanPax,
@@ -198,7 +229,7 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
           const closerName = l.tastingCommitment.responsibleName || sdrOrCloser?.name || l.sdrName || 'Equipe Bonomo';
           const closerAvatar = closerName.split(' ').map((n: string) => n[0]).slice(0, 2).join('').toUpperCase();
           const cleanPax = Math.max(1, l.tastingCommitment.pax || 3);
-          const st = l.tastingCommitment.status === 'completed' ? 'completed' : (l.tastingCommitment.status as any) === 'confirmed' ? 'confirmed' : l.tastingCommitment.status === 'rescheduled' ? 'rescheduled' : 'scheduled';
+          const st = visitStatusOf(l.tastingCommitment.status);
 
           list.push({
             id: l.tastingCommitment.id || key,
@@ -216,7 +247,7 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
             relativeTime: isToday ? `Hoje às ${l.tastingCommitment.time || 'horário a definir'}` : `${l.tastingCommitment.date} às ${l.tastingCommitment.time || 'horário a definir'}`,
             isToday,
             status: st,
-            statusLabel: st === 'completed' ? 'Realizado' : st === 'confirmed' ? 'Confirmado' : st === 'rescheduled' ? 'Remarcado' : 'Agendado',
+            statusLabel: VISIT_STATUS_STYLE[st].label,
             closerName,
             closerAvatar,
             pax: cleanPax,
@@ -245,10 +276,8 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
       const closerAvatar = closerName.split(' ').map((n: string) => n[0]).slice(0, 2).join('').toUpperCase();
       const cleanPax = Math.max(1, t.customProperties?.pax || 3);
 
-      let st: VisitOrTastingItem['status'] = 'scheduled';
-      if (t.status === 'completed') st = 'completed';
-      else if ((t.status as any) === 'rescheduled') st = 'rescheduled';
-      else if ((t.customProperties as any)?.confirmed) st = 'confirmed';
+      let st = visitStatusOf(t.status);
+      if (st === 'scheduled' && (t.customProperties as any)?.confirmed) st = 'confirmed';
 
       list.push({
         id: t.id,
@@ -266,7 +295,7 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
         relativeTime: isToday ? `Hoje às ${t.dueTime || 'horário a definir'}` : `${t.dueDate} às ${t.dueTime || 'horário a definir'}`,
         isToday,
         status: st,
-        statusLabel: st === 'completed' ? 'Realizado' : st === 'confirmed' ? 'Confirmado' : st === 'rescheduled' ? 'Remarcado' : 'Agendado',
+        statusLabel: VISIT_STATUS_STYLE[st].label,
         closerName,
         closerAvatar,
         pax: cleanPax,
@@ -318,20 +347,17 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
     let result = appointmentsList;
 
     if (currentTab === 'visits') {
-      result = result.filter(a => a.type === 'visit' && a.status !== 'completed');
+      result = result.filter(a => a.type === 'visit');
     } else if (currentTab === 'tastings') {
-      result = result.filter(a => a.type === 'tasting' && a.status !== 'completed');
+      result = result.filter(a => a.type === 'tasting');
     } else if (currentTab === 'history') {
-      result = result.filter(a => a.status === 'completed');
+      result = result.filter(a => a.status === 'completed' || a.status === 'cancelled' || a.status === 'no_show' || a.status === 'rescheduled');
     }
 
-    // Agenda operacional: sempre hoje + proximos 6 dias (historico fica sem limite)
-    if (currentTab !== 'history') {
-      const now = new Date();
-      const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      const startStr = ymd(now);
-      const endStr = ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 6));
-      result = result.filter(a => a.date >= startStr && a.date <= endStr);
+    // Janela de 7 dias a partir de windowStart (padrão: hoje). O histórico fica sem limite de datas.
+    if (currentTab !== 'history' && viewMode !== 'table') {
+      const endStr = addDaysStr(windowStart, 6);
+      result = result.filter(a => a.date >= windowStart && a.date <= endStr);
     }
 
     if (searchQuery.trim()) {
@@ -361,7 +387,7 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
     }
 
     return result;
-  }, [appointmentsList, currentTab, searchQuery, selectedVenueFilter, selectedStatusFilter, selectedCloserFilter]);
+  }, [appointmentsList, currentTab, viewMode, windowStart, searchQuery, selectedVenueFilter, selectedStatusFilter, selectedCloserFilter]);
 
   // Agrupamento por data (Sem datas vazias)
   const groupedByDate = useMemo(() => {
@@ -416,6 +442,31 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
     return groups;
   }, [filteredList]);
 
+  const viewSwitch = (
+    <div role="tablist" aria-label="Modo de visualização" style={{ display: 'inline-flex', padding: 3, borderRadius: 10, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input)', gap: 2 }}>
+      {([['list', 'Lista', List], ['table', 'Tabela', Table2], ['calendar', 'Calendário', CalendarDays]] as const).map(([id, label, Icon]) => (
+        <button key={id} type="button" role="tab" aria-selected={viewMode === id} onClick={() => setViewMode(id)}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: '0.76rem', fontWeight: 800, background: viewMode === id ? 'var(--adm-accent)' : 'transparent', color: viewMode === id ? '#fff' : 'var(--adm-text-body)' }}>
+          <Icon size={14} />{label}
+        </button>
+      ))}
+    </div>
+  );
+
+  // Calendário: reaproveita a Agenda (calendário, filtros por situação e a ficha do item)
+  if (viewMode === 'calendar') {
+    return (
+      <div style={{ height: '100%', minHeight: 0, flex: 1, display: 'flex', flexDirection: 'column', background: 'var(--adm-bg-app)' }}>
+        <div style={{ padding: '14px 24px 0', display: 'flex', justifyContent: 'flex-end' }}>{viewSwitch}</div>
+        <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+          <Suspense fallback={<div style={{ padding: 40, textAlign: 'center', color: 'var(--adm-text-muted)' }}>Carregando agenda...</div>}>
+            <AgendaView onOpenLead={(id) => onOpenLead?.(id)} onNavigateTab={(tab: any) => onNavigateTab?.(tab)} />
+          </Suspense>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div 
       className="custom-scrollbar"
@@ -435,6 +486,7 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
     >
       {/* Título no breadcrumb; controles em linha compacta */}
       <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+        {viewSwitch}
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
           {/* Botão de Planejamento da Grade */}
@@ -781,8 +833,31 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
             <option value="confirmed">Confirmado</option>
             <option value="scheduled">Agendado</option>
             <option value="rescheduled">Remarcado</option>
-            <option value="completed">Realizado</option>
+            <option value="cancelled">Cancelado</option>
+            <option value="completed">Compareceu</option>
+            <option value="no_show">Faltou</option>
           </Select>
+
+          {/* Navegação de datas: volta e avança de 7 em 7 dias (não vale para o histórico) */}
+          {currentTab !== 'history' && viewMode === 'list' && (
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+              <button type="button" aria-label="Semana anterior" title="Semana anterior" onClick={() => setWindowStart(d => addDaysStr(d, -7))}
+                style={{ display: 'inline-flex', padding: '7px', borderRadius: '8px', border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input)', color: 'var(--adm-text-title)', cursor: 'pointer' }}>
+                <ChevronLeft size={15} />
+              </button>
+              <DateField value={windowStart} onChange={(e) => e.target.value && setWindowStart(e.target.value)} aria-label="Início da janela de 7 dias" />
+              <button type="button" aria-label="Próxima semana" title="Próxima semana" onClick={() => setWindowStart(d => addDaysStr(d, 7))}
+                style={{ display: 'inline-flex', padding: '7px', borderRadius: '8px', border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input)', color: 'var(--adm-text-title)', cursor: 'pointer' }}>
+                <ChevronRight size={15} />
+              </button>
+              {windowStart !== ymdOf(new Date()) && (
+                <button type="button" onClick={() => setWindowStart(ymdOf(new Date()))}
+                  style={{ padding: '7px 10px', borderRadius: '8px', border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input)', color: 'var(--adm-text-title)', cursor: 'pointer', fontSize: '0.74rem', fontWeight: 700 }}>
+                  Hoje
+                </button>
+              )}
+            </div>
+          )}
 
           {/* Filtro Consultor / Closer */}
           <Select
@@ -850,7 +925,7 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <h3 style={{ fontSize: '0.88rem', fontWeight: 800, color: 'var(--adm-text-title)', margin: 0, letterSpacing: '-0.01em' }}>
-              Lista Operacional Semanal de Agendamentos
+              {viewMode === 'table' ? 'Tabela de Agendamentos (todo o histórico)' : 'Lista Operacional Semanal de Agendamentos'}
             </h3>
             <span style={{
               fontSize: '0.7rem',
@@ -871,7 +946,16 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
           </div>
         </div>
 
-        <div style={{ overflowX: 'auto' }}>
+        {viewMode === 'table' && (
+          <VisitsTastingsTable
+            groups={[...groupedByDate].reverse().map(g => ({ ...g, items: [...g.items].sort((a, b) => a.time.localeCompare(b.time)) }))}
+            statusStyle={VISIT_STATUS_STYLE}
+            canEdit={(id) => (appointments || []).some(a => a.id === id)}
+            onUpdate={(id, patch) => { void updateAppointment(id, patch as any).then(ok => { if (ok === false) toast.error('Não foi possível salvar a alteração.'); }); }}
+            onOpenLead={onOpenLead}
+          />
+        )}
+        <div style={{ overflowX: 'auto', display: viewMode === 'table' ? 'none' : undefined }}>
           <table style={{ width: '100%', textAlign: 'left', fontSize: '0.75rem', borderCollapse: 'collapse' }}>
             <thead>
               <tr style={{
@@ -1064,77 +1148,18 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
                           <td style={{ padding: '12px 18px' }}>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
                               <div>
-                                {app.status === 'confirmed' && (
-                                  <span style={{
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: '4px',
-                                    padding: '2px 8px',
-                                    borderRadius: '6px',
-                                    fontSize: '0.7rem',
-                                    fontWeight: 800,
-                                    background: 'rgba(16, 185, 129, 0.15)',
-                                    color: '#10B981',
-                                    border: '1px solid rgba(16, 185, 129, 0.3)',
-                                  }}>
-                                    <CheckCircle2 size={12} />
-                                    Confirmado
-                                  </span>
-                                )}
-                                {app.status === 'scheduled' && (
-                                  <span style={{
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: '4px',
-                                    padding: '2px 8px',
-                                    borderRadius: '6px',
-                                    fontSize: '0.7rem',
-                                    fontWeight: 800,
-                                    background: 'rgba(14, 165, 233, 0.15)',
-                                    color: '#0284C7',
-                                    border: '1px solid rgba(14, 165, 233, 0.3)',
-                                  }}>
-                                    <Clock size={12} />
-                                    Agendado
-                                  </span>
-                                )}
-                                {app.status === 'rescheduled' && (
-                                  <span style={{
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: '4px',
-                                    padding: '2px 8px',
-                                    borderRadius: '6px',
-                                    fontSize: '0.7rem',
-                                    fontWeight: 800,
-                                    background: 'rgba(168, 85, 247, 0.15)',
-                                    color: '#9333EA',
-                                    border: '1px solid rgba(168, 85, 247, 0.3)',
-                                  }}>
-                                    <RotateCcw size={12} />
-                                    Remarcado
-                                  </span>
-                                )}
-                                {app.status === 'completed' && (
-                                  <span style={{
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: '4px',
-                                    padding: '2px 8px',
-                                    borderRadius: '6px',
-                                    fontSize: '0.7rem',
-                                    fontWeight: 800,
-                                    background: 'rgba(16, 185, 129, 0.25)',
-                                    color: '#059669',
-                                    border: '1px solid rgba(16, 185, 129, 0.4)',
-                                  }}>
-                                    <Check size={12} />
-                                    Realizado
-                                  </span>
-                                )}
+                                {(() => {
+                                  const sc = VISIT_STATUS_STYLE[app.status] || VISIT_STATUS_STYLE.scheduled;
+                                  return (
+                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '2px 8px', borderRadius: '6px', fontSize: '0.7rem', fontWeight: 800, background: sc.bg, color: sc.color, border: `1px solid ${sc.border}` }}>
+                                      <sc.Icon size={12} />
+                                      {sc.label}
+                                    </span>
+                                  );
+                                })()}
                               </div>
                               <div style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)' }}>
-                                {app.status === 'confirmed' ? 'Presença confirmada' : 'Aguardando comparecimento'}
+                                {(VISIT_STATUS_STYLE[app.status] || VISIT_STATUS_STYLE.scheduled).hint}
                               </div>
                             </div>
                           </td>

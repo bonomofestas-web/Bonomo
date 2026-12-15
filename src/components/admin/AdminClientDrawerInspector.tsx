@@ -493,7 +493,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
   
   // Gestor de Sucesso responsável
   const successManagerCollab = useMemo(() => {
-    const sId = client?.assignedSuccessManagerId || client?.assignedToId || lead.sdrId;
+    const sId = client?.assignedSuccessManagerId || client?.assignedToId || (lead.assignedTo ? undefined : lead.sdrId);
     if (sId) {
       const found = collaborators.find(c => c.id === sId);
       if (found) return found;
@@ -576,6 +576,23 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
       return isPostSale || !r;
     });
   }, [collaborators, effectiveClient?.venueId, linkedContract?.venueId, lead.venueId]);
+
+  // Quem pode ser responsável: só quem tem acesso ao funil do card (equipe, SDRs e closers do funil)
+  const responsibleCandidates = useMemo(() => {
+    const funnel = funnels.find(f => f.id === (client?.funnelId || lead.funnelId));
+    const ids = new Set<string>([...(funnel?.teamMemberIds || []), ...(funnel?.assignedSdrIds || []), ...(funnel?.closerIds || [])]);
+    const base = postSaleCollabs.length > 0 ? postSaleCollabs : collaborators;
+    return ids.size > 0 ? base.filter(c => ids.has(c.id)) : base;
+  }, [funnels, client?.funnelId, lead.funnelId, postSaleCollabs, collaborators]);
+
+  /** Grava o responsável no cliente; card que ainda é lead do pós-venda grava no lead (sem trocar o SDR). */
+  const setResponsible = (collab: { id: string; name: string } | null) => {
+    if (client) updateClient(client.id, collab
+      ? { assignedSuccessManagerId: collab.id, assignedSuccessManagerName: collab.name, assignedTo: collab.name }
+      : { assignedSuccessManagerId: null as any, assignedSuccessManagerName: '', assignedTo: '' });
+    else updateLeadData(lead.id, { assignedTo: collab ? collab.name : '' } as any);
+    setIsSuccessManagerDropdownOpen(false);
+  };
   const [isLinkContractOpen, setIsLinkContractOpen] = useState(false);
   const [isLinkContractorOpen, setIsLinkContractorOpen] = useState(false);
   const [isDeleteClientOpen, setIsDeleteClientOpen] = useState(false);
@@ -1991,12 +2008,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
                       overflowY: 'auto',
                     }}>
                       <div
-                        onClick={() => {
-                          if (client) {
-                            updateClient(client.id, { assignedSuccessManagerId: null as any, assignedSuccessManagerName: '', assignedTo: '' });
-                          }
-                          setIsSuccessManagerDropdownOpen(false);
-                        }}
+                        onClick={() => setResponsible(null)}
                         style={{
                           padding: '6px 8px',
                           cursor: 'pointer',
@@ -2008,19 +2020,13 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
                       >
                         Nenhum (Desatribuir)
                       </div>
-                      {(postSaleCollabs.length > 0 ? postSaleCollabs : collaborators).map(collab => (
+                      {responsibleCandidates.length === 0 && (
+                        <div style={{ padding: '8px', fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>Ninguém com acesso a este funil. Inclua a equipe nas configurações do funil.</div>
+                      )}
+                      {responsibleCandidates.map(collab => (
                         <div
                           key={collab.id}
-                          onClick={() => {
-                            if (client) {
-                              updateClient(client.id, {
-                                assignedSuccessManagerId: collab.id,
-                                assignedSuccessManagerName: collab.name,
-                                assignedTo: collab.name,
-                              });
-                            }
-                            setIsSuccessManagerDropdownOpen(false);
-                          }}
+                          onClick={() => setResponsible(collab)}
                           style={{
                             padding: '6px 8px',
                             cursor: 'pointer',

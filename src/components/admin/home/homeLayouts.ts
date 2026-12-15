@@ -9,7 +9,7 @@ export type HomeMainBlock = 'tasks' | 'parties' | 'finance' | 'projects';
 
 /** Blocos de apoio (grade abaixo da faixa principal) */
 export type HomeWidgetId =
-  | 'network' | 'parties' | 'team' | 'commercial' | 'post_sale' | 'finance' | 'projects' | 'inboxes';
+  | 'network' | 'parties' | 'team' | 'commercial' | 'post_sale' | 'finance' | 'projects' | 'inboxes' | 'tastings_week' | 'contracts_pending';
 
 export const HOME_WIDGET_LABELS: Record<HomeWidgetId, string> = {
   network: 'Resumo da rede',
@@ -20,6 +20,8 @@ export const HOME_WIDGET_LABELS: Record<HomeWidgetId, string> = {
   finance: 'Financeiro',
   projects: 'Projetos',
   inboxes: 'Caixas de entrada',
+  tastings_week: 'Degustações da semana',
+  contracts_pending: 'Contratos para finalizar',
 };
 
 export const HOME_KIND_LABELS: Record<HomeKind, string> = {
@@ -33,7 +35,7 @@ export const DEFAULT_HOME_LAYOUTS: Record<HomeKind, HomeLayout> = {
   geral: { main: 'tasks', widgets: ['inboxes', 'projects'] },
   // Diretoria: festas e agenda em cima; equipe e financeiro lado a lado; rede inteira embaixo
   gerencia: { main: 'parties', widgets: ['team', 'finance', 'network'] },
-  comercial: { main: 'tasks', widgets: ['commercial', 'inboxes', 'team'] },
+  comercial: { main: 'tasks', widgets: ['tastings_week', 'contracts_pending', 'commercial', 'inboxes', 'team'] },
   pos_venda: { main: 'tasks', widgets: ['post_sale', 'parties', 'inboxes'] },
   financeiro: { main: 'finance', widgets: ['parties'] },
   marketing: { main: 'projects', widgets: [] },

@@ -99,6 +99,12 @@ export const agentService = {
     call<{ id: string }>('create_agent', p),
   update: (p: { agentId: string; name?: string; area?: AgentArea; funnelIds?: string[]; instructions?: string; companyInfo?: string; maxMessagesPerHour?: number; active?: boolean; mode?: 'external' | 'internal'; avatarUrl?: string; wizardStep?: number; toolScopes?: string[] }) =>
     call<{ ok: true }>('update_agent', p),
+  /** Agente só de resumir, para a conta inteira (sem funil e sem lead próprio). */
+  createSummarizer: (p: { name: string; summaryMinMessages?: number; summaryIdleMinutes?: number; summaryMinInterval?: number }) =>
+    call<{ id: string }>('create_agent', { ...p, summarizer: true, area: 'comercial', funnelIds: [] }),
+  /** Pede ao resumidor que resuma leads da conta (período e funil opcionais). */
+  requestSummaries: (p: { agentId: string; from?: string; to?: string; funnel?: string; note?: string }) =>
+    call<{ sent: boolean }>('request_summaries', p),
   removeFromFunnel: (agentId: string, funnelId: string) => call<{ ok: true }>('remove_funnel', { agentId, funnelId }),
   createKey: (p: { agentId: string; name: string; scopes: string[] }) => call<{ id: string; key: string }>('create_key', p),
   revokeKey: (keyId: string) => call<{ ok: true }>('revoke_key', { keyId }),

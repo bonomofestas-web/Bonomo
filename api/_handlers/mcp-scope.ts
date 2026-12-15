@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createHash, randomUUID } from 'crypto';
 import { waitUntil } from '@vercel/functions';
-import { assignLead, clientContractsOf, finishTurn, funnelRules, handoffLead, pump, HANDOFF_TARGETS, type HandoffKind } from './agent-queue.js';
+import { assignLead, clientContractsOf, finishTurn, funnelRules, handoffLead, leadPackage, pump, HANDOFF_TARGETS, type HandoffKind } from './agent-queue.js';
 import { adOf, cleanMessageText, leadAdOrigin, mediaOf } from './agent-media.js';
 import { openAd } from './agent-ad.js';
 import { activeFollowup, audience, campaignContext, CampaignError, followupSent, loadCampaign, saveDraft, SKIP_LABELS } from './followup-engine.js';
@@ -214,6 +214,9 @@ async function sweepOpen(ctx: AgentCtx, leadId: string): Promise<boolean> {
 export async function assertOwnership(ctx: AgentCtx, leadId: string, allowTeamFollowup = false, allowStandby = false, allowSweep = allowStandby, claimFollowup = false) {
   const state = await assignLead(leadId);
   if (state && state.agent_id !== ctx.agentId) throw new AgentError('Este lead é atendido por outro agente deste funil.');
+  // Um agente por lead: enquanto o resumidor trabalha no lead, nenhum outro agente opera nele
+  const { data: lock } = await db().from('agent_lead_state').select('summarizing_until').eq('lead_id', leadId).eq('master_id', ctx.masterId).maybeSingle();
+  if (lock?.summarizing_until && new Date(lock.summarizing_until).getTime() > Date.now()) throw new AgentError('O agente resumidor está resumindo este lead. Aguarde o resumo terminar para agir nele.');
   if (state?.owner === 'bot') return;
   // quem uma pessoa tirou do agente (state human) fica de fora em qualquer horário
   if (allowSweep && state?.state !== 'human' && await sweepOpen(ctx, leadId)) return;
@@ -773,7 +776,7 @@ async function resolveFunnelPerson(ctx: AgentCtx, funnelId: string, id: unknown,
   return { id: person.id as string, name: String(person.name || '') };
 }
 
-export async function createTask(ctx: AgentCtx, leadRef: string, t: { title: string; description?: string; dueDate?: string; dueTime?: string; type?: string; priority?: string; assignToId?: string; assignToIds?: string[]; assignSdr?: boolean; assignCloser?: boolean }) {
+export async function createTask(ctx: AgentCtx, leadRef: string, t: { title: string; description?: string; dueDate?: string; dueTime?: string; type?: string; priority?: string; assignToId?: string; assignToIds?: string[]; assignSdr?: boolean; assignCloser?: boolean; wakeMe?: boolean; cancelOn?: string[] }) {
   const lead = await loadLead(ctx, leadRef, 'id, venue_id, sdr_id, closer_id');
   await assertOwnership(ctx, lead.id, false, true);
   const title = String(t.title || '').trim().slice(0, 200);
@@ -801,8 +804,14 @@ export async function createTask(ctx: AgentCtx, leadRef: string, t: { title: str
   const types = ['call', 'meeting', 'tasting', 'followup', 'document', 'general'];
   const priorities = ['none', 'low', 'normal', 'medium', 'high', 'urgent'];
   const id = randomUUID();
+  // Tarefa só do próprio agente, com data e hora, acorda ele no prazo (padrão ligado). closed = lead ganho ou perdido, nunca conversa encerrada.
+  const CANCEL_ON = ['replied', 'opt_out', 'closed', 'taken'];
+  const wakes = t.wakeMe !== false && assignees.length === 1 && assignees[0] === ctx.agentId && Boolean(t.dueDate) && Boolean(t.dueTime);
+  const cancelOn = Array.isArray(t.cancelOn) ? t.cancelOn.map(String).filter(x => CANCEL_ON.includes(x)) : CANCEL_ON;
   const { error } = await db().from('admin_tasks').insert({
     id,
+    agent_wake: wakes,
+    cancel_on: wakes ? cancelOn : [],
     master_id: ctx.masterId,
     lead_id: lead.id,
     venue_id: lead.venue_id || ctx.funnel.venueId,
@@ -827,7 +836,7 @@ export async function createTask(ctx: AgentCtx, leadRef: string, t: { title: str
       body: title, entity_type: 'task', entity_id: id, payload: { taskId: id, leadId: lead.id }, dedupe_key: `task:${id}`,
     }, { onConflict: 'recipient_id,dedupe_key', ignoreDuplicates: true });
   }
-  return { task_id: id, lead_id: lead.id, assigned_to: assignees };
+  return { task_id: id, lead_id: lead.id, assigned_to: assignees, wakes_you: wakes, ...(wakes ? { cancel_on: cancelOn } : {}) };
 }
 
 /** Tarefa criada por ESTE agente, de lead do funil dele e do mesmo Master. Tarefas de pessoas ou de outros agentes não são tocadas. */
@@ -1258,6 +1267,93 @@ export async function endTurn(ctx: AgentCtx, leadRef: string) {
   if (!active) return { lead_id: lead.id, finished: true, already: true, reason: 'Sua vez neste cliente já estava encerrada (enviar mensagem encerra a vez).' };
   const r = await finishTurn(ctx.masterId, lead.id);
   return { lead_id: lead.id, finished: r.finished };
+}
+
+const COMPLETE_TURN_DONE = new Map<string, { at: number; result: unknown }>();
+const COMPLETE_TURN_PAUSE_MS = 1500;
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+
+/**
+ * Fechamento do atendimento em UMA chamada: envia os blocos de mensagem (um a um, com pausa), atualiza ficha, contexto e nota,
+ * move a etapa, cria a próxima tarefa e encerra (conversa ou só a sua vez). Cada parte confere o próprio escopo e funil.
+ * abort_if_new_message: se o cliente escreveu depois do que você já leu, não envia e devolve o pacote atualizado.
+ * Idempotente por idempotency_key (10 min). Uma parte que falha interrompe as seguintes: o resultado diz o que já foi feito.
+ */
+export async function completeTurn(ctx: AgentCtx, leadRef: string, p: {
+  messages?: Array<{ type?: string; text?: string; url?: string; caption?: string; fileName?: string; contentType?: string }>;
+  fields?: Record<string, unknown>; customFields?: Record<string, unknown>; agentContext?: string; note?: string;
+  moveToStage?: string; lossReason?: string; nextTask?: any; close?: boolean; abortIfNewMessage?: boolean; idempotencyKey?: string; numberId?: string;
+}) {
+  const lead = await loadLead(ctx, leadRef, 'id');
+  const memoKey = p.idempotencyKey ? `${ctx.agentId}:${lead.id}:${String(p.idempotencyKey).slice(0, 80)}` : '';
+  const now = Date.now();
+  for (const [k, v] of COMPLETE_TURN_DONE) if (now - v.at > 10 * 60_000) COMPLETE_TURN_DONE.delete(k);
+  if (memoKey && COMPLETE_TURN_DONE.has(memoKey)) return { ...(COMPLETE_TURN_DONE.get(memoKey)!.result as object), repeated: true };
+
+  const need = (scope: string, part: string) => { if (!ctx.scopes.includes(scope)) throw new AgentError(`Sem permissão para ${part} (escopo ${scope}).`); };
+  const steps: Array<{ part: string; ok: boolean; detail?: unknown; error?: string }> = [];
+  const result: Record<string, unknown> = { lead_id: lead.id, steps };
+  const run = async (part: string, scope: string | null, fn: () => Promise<unknown>) => {
+    try {
+      if (scope) need(scope, part);
+      steps.push({ part, ok: true, detail: await fn() });
+      return true;
+    } catch (e) {
+      steps.push({ part, ok: false, error: e instanceof Error ? e.message : 'Falha.' });
+      return false;
+    }
+  };
+  const newIncoming = async () => {
+    const { data: st } = await db().from('agent_lead_state').select('read_through_at').eq('lead_id', lead.id).eq('master_id', ctx.masterId).maybeSingle();
+    if (!st?.read_through_at) return false;
+    const { data } = await db().from('lead_activities').select('id').eq('lead_id', lead.id).eq('type', 'contact').ilike('title', '%recebid%').gt('timestamp', st.read_through_at).limit(1);
+    return Boolean(data?.length);
+  };
+
+  const blocks = (Array.isArray(p.messages) ? p.messages : []).slice(0, 8);
+  let aborted = false;
+  for (let i = 0; i < blocks.length; i++) {
+    if (p.abortIfNewMessage !== false && await newIncoming()) {
+      aborted = true;
+      result.aborted = { reason: 'novas_mensagens_do_cliente', sent: i, skipped: blocks.length - i };
+      const pack = await leadPackage(ctx.masterId, lead.id, ctx.agentId).catch(() => null);
+      if (pack) {
+        result.package = pack.package;
+        if (pack.cursor) await db().from('agent_lead_state').update({ read_through_at: pack.cursor }).eq('lead_id', lead.id).eq('master_id', ctx.masterId);
+      }
+      break;
+    }
+    if (i > 0) await sleep(COMPLETE_TURN_PAUSE_MS);
+    const b = blocks[i] || {};
+    const ok = b.url || b.type && b.type !== 'text'
+      ? await run(`mensagem ${i + 1}`, 'whatsapp:send', () => sendWhatsAppMedia(ctx, lead.id, { type: String(b.type || 'image'), url: b.url, caption: b.caption || b.text, fileName: b.fileName, contentType: b.contentType, numberId: p.numberId }))
+      : await run(`mensagem ${i + 1}`, 'whatsapp:send', () => sendWhatsAppText(ctx, lead.id, String(b.text || ''), p.numberId));
+    if (!ok) { result.stopped_at = `mensagem ${i + 1}`; break; }
+  }
+  if (aborted || result.stopped_at) { result.done = false; return result; }
+
+  const steady = async (part: string, scope: string | null, fn: () => Promise<unknown>) => { if (!result.stopped_at && !(await run(part, scope, fn))) result.stopped_at = part; };
+  if (p.fields && Object.keys(p.fields).length || p.customFields) await steady('ficha', 'leads:write', () => updateLead(ctx, lead.id, p.fields || {}, p.customFields));
+  if (typeof p.agentContext === 'string' && p.agentContext.trim()) {
+    await steady('contexto_do_agente', 'leads:write', async () => {
+      const { error } = await db().from('lead_agent_context').upsert({ lead_id: lead.id, agent_id: ctx.agentId, master_id: ctx.masterId, text: p.agentContext!.trim().slice(0, 4000), updated_at: new Date().toISOString() }, { onConflict: 'lead_id,agent_id' });
+      if (error) throw new AgentError('Não foi possível salvar o seu contexto.');
+      return { saved: true };
+    });
+  }
+  if (p.note && String(p.note).trim()) await steady('nota', 'activities:write', () => addNote(ctx, lead.id, String(p.note)));
+  if (p.moveToStage) await steady('etapa', 'leads:write', () => moveLeadStage(ctx, lead.id, p.moveToStage!, p.lossReason));
+  if (p.nextTask && typeof p.nextTask === 'object') {
+    const t = p.nextTask;
+    await steady('proxima_tarefa', 'tasks:write', () => createTask(ctx, lead.id, { title: t.title, description: t.description, dueDate: t.due_date, dueTime: t.due_time, type: t.type, priority: t.priority, wakeMe: t.wake_me, cancelOn: t.cancel_on }));
+  }
+  if (!result.stopped_at) {
+    if (p.close) await steady('encerrar_conversa', 'activities:write', () => closeConversation(ctx, lead.id));
+    else await steady('encerrar_vez', null, () => endTurn(ctx, lead.id));
+  }
+  result.done = !result.stopped_at;
+  if (memoKey && result.done) COMPLETE_TURN_DONE.set(memoKey, { at: Date.now(), result });
+  return result;
 }
 
 /** Em espera: a equipe atende, mas demorou ou deixou o cliente sem resposta. O agente assume e passa a responder. */

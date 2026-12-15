@@ -14,7 +14,8 @@ import { FunnelViewTabs } from './funnelViews/FunnelViewTabs';
 import { LeadsTable } from './funnelViews/LeadsTable';
 import { ModeSwitch, SegmentedControl, BulkActionBar, controlStyle, SubFunnelToggle } from './funnelViews/FunnelToolbar';
 import { AdminLinkLeadsModal } from './AdminLinkLeadsModal';
-import { DropdownMenu } from '../ui';
+import { DropdownMenu, SkeletonCards, SkeletonRows, WhenVisible } from '../ui';
+import { useSwitching } from '../../hooks/useSwitching';
 import { isUserDirector, isUserManager, canManageCommercial, collaboratorsOfVenues, funnelVenueIds } from '../../utils/accessPermissions';
 import { Select } from '../ui';
 import { animateList } from '../../utils/animateList';
@@ -380,6 +381,8 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     validateLead,
     systemSlaConfig,
     sectorAccessOf,
+    isInitialSyncComplete,
+    hasCachedData,
   } = useAdminState();
   // Cor da unidade na borda esquerda dos cartões
   const kanbanVenueAccent = useMemo(() => buildVenueAccentMap(venues || []), [venues]);
@@ -1069,8 +1072,8 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
   };
 
 
-  // Computed Funnels List based on Venues, Permissions, and Real-time Leads
-  const funnelsList = useMemo(() => {
+  // Funis visíveis (não depende de leads)
+  const baseFunnelsList = useMemo(() => {
     let baseFunnels = funnels;
     if (isPostSaleView) {
       baseFunnels = funnels.filter(f =>
@@ -1124,27 +1127,43 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
       }
 
       return true;
-    }).map(funnel => {
+    });
+  }, [funnels, venues, activeVenueId, userAllowedVenueIds, canConfigureFunnels, bypassesRestrictions, currentUser, isPostSaleView, collaborators]);
+
+  // Números da central de funis: só calculados com a central aberta, com os leads agrupados por funil uma única vez
+  const hubLeads = selectedFunnelId ? null : leads;
+  const funnelsList = useMemo(() => {
+    const byFunnelId = new Map<string, Lead[]>();
+    const withoutFunnel: Lead[] = [];
+    (hubLeads || []).forEach(l => {
+      const isExtraContact = Boolean(
+        l.group === 'Fornecedor' || l.group === 'Colaborador' ||
+        (Array.isArray(l.tags) && l.tags.some(t => { const low = t.toLowerCase(); return low === 'fornecedor' || low === 'colaborador'; }))
+      );
+      if (isExtraContact) return;
+      if (activeVenueId && activeVenueId !== 'all' && l.venueId !== activeVenueId) return;
+      if (!l.funnelId) { withoutFunnel.push(l); return; }
+      const list = byFunnelId.get(l.funnelId);
+      if (list) list.push(l); else byFunnelId.set(l.funnelId, [l]);
+    });
+
+    return baseFunnelsList.map(funnel => {
       // Calculate dynamic metrics per funnel strictly for this funnel (filtered by activeVenueId if set)
       const isFunnelPostSale = Boolean(funnel.isPostSale || funnel.category === 'Pós-Venda' || funnel.category === 'pos_venda' || funnel.id === 'post_sale_default');
-      const funnelLeads = leads.filter(l => {
-        const isExtraContact = Boolean(
-          l.group === 'Fornecedor' || l.group === 'Colaborador' ||
-          (Array.isArray(l.tags) && l.tags.some(t => { const low = t.toLowerCase(); return low === 'fornecedor' || low === 'colaborador'; }))
-        );
-        if (isExtraContact) return false;
-        const matchesFunnel = l.funnelId
-          ? (l.funnelId === funnel.id || l.funnelId.toLowerCase().trim() === funnel.name.toLowerCase().trim()
-            || funnels.some(f => f.id === l.funnelId && f.parentFunnelId === funnel.id))
-          : funnel.isPrimary;
-        if (!matchesFunnel) return false;
-        if (activeVenueId && activeVenueId !== 'all' && l.venueId !== activeVenueId) return false;
+      const childIds = new Set(funnels.filter(f => f.parentFunnelId === funnel.id).map(f => f.id));
+      const nameKey = funnel.name.toLowerCase().trim();
+      const funnelLeads: Lead[] = [];
+      const take = (l: Lead) => {
         const isClient = Boolean(l.isClient === true || l.group === 'Pós-Venda' || (Array.isArray(l.tags) && l.tags.some(t => t.toLowerCase() === 'cliente')));
-        // Se o lead pertence expressamente a este funil (matchesFunnel), respeita o vínculo com o funil
-        if (isFunnelPostSale && !isClient && l.funnelId !== funnel.id) return false;
-        if (!isFunnelPostSale && isClient && l.funnelId !== funnel.id) return false;
-        return true;
+        // Se o lead pertence expressamente a este funil, respeita o vínculo com o funil
+        if (isFunnelPostSale && !isClient && l.funnelId !== funnel.id) return;
+        if (!isFunnelPostSale && isClient && l.funnelId !== funnel.id) return;
+        funnelLeads.push(l);
+      };
+      byFunnelId.forEach((list, key) => {
+        if (key === funnel.id || childIds.has(key) || key.toLowerCase().trim() === nameKey) list.forEach(take);
       });
+      if (funnel.isPrimary) withoutFunnel.forEach(take);
 
       // Fechamentos e conversão só do período escolhido na central (mês atual por padrão)
       const isClosedStage = (l: any) => {
@@ -1174,7 +1193,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
         buttonText: 'Acessar Funil',
       };
     });
-  }, [funnels, leads, venues, activeVenueId, userAllowedVenueIds, canConfigureFunnels, bypassesRestrictions, currentUser, isPostSaleView, hubPeriodStartMs, collaborators]);
+  }, [baseFunnelsList, hubLeads, funnels, venues, activeVenueId, hubPeriodStartMs]);
 
   useEffect(() => {
     if (funnelsList.length > 0 && selectedFunnelId) {
@@ -1406,9 +1425,25 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     visit: viewF.visit || extraFilters.visit,
   }), [filterState, viewF, extraFilters]);
 
+  // Ao trocar de funil ou subfunil: primeiro pinta o cinza, depois monta o quadro
+  const switching = useSwitching(selectedFunnelId ? currentFunnel?.id || '' : ''); // na central a chave é vazia
+  const firstLoading = !isInitialSyncComplete && !hasCachedData && leads.length === 0;
+
   // Filter and Sort leads strictly isolated for the selected Funnel
   const filteredLeads = useMemo(() => {
+    if (switching || !selectedFunnelId) return [];
+    const subFunnelIds = new Set(subFunnels.map(f => f.id));
     const matching = boardLeads.filter(l => {
+      // 1. Mandatory Strict Funnel Matching:
+      if (currentFunnel) {
+        if (!l.funnelId) return false; // Lead desindexado (sem funil) NUNCA deve aparecer no Kanban de funis
+        const matchesId = l.funnelId === currentFunnel.id || subFunnelIds.has(l.funnelId);
+        const matchesName = l.funnelId.toLowerCase().trim() === currentFunnel.name.toLowerCase().trim();
+        if (!matchesId && !matchesName) return false;
+      } else if (activeVenueId && activeVenueId !== 'all') {
+        if (l.venueId !== activeVenueId) return false;
+      }
+
       // 0. Fornecedores e Colaboradores NUNCA aparecem no Kanban (somente na Caixa de Entrada / Mensagens)
       const isExtraContact = Boolean(
         l.group === 'Fornecedor' || l.group === 'Colaborador' ||
@@ -1452,16 +1487,6 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
         if (!l.isRemovedFromFunnel) return false;
       } else {
         if (l.isRemovedFromFunnel) return false;
-      }
-
-      // 1. Mandatory Strict Funnel Matching:
-      if (currentFunnel) {
-        if (!l.funnelId) return false; // Lead desindexado (sem funil) NUNCA deve aparecer no Kanban de funis
-        const matchesId = l.funnelId === currentFunnel.id || subFunnels.some(f => f.id === l.funnelId);
-        const matchesName = l.funnelId.toLowerCase().trim() === currentFunnel.name.toLowerCase().trim();
-        if (!matchesId && !matchesName) return false;
-      } else if (activeVenueId && activeVenueId !== 'all') {
-        if (l.venueId !== activeVenueId) return false;
       }
 
       // Restrição Estrita de Etapa Autorizada no Kanban:
@@ -1524,7 +1549,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     });
 
     return sortLeadsByCriteria(matching, eff.sortBy || 'waiting_time', collabIdSet);
-  }, [boardLeads, subFunnels, currentFunnel, activeVenueId, eff, search, leadOwnershipFilter, currentUser, effectiveUser, isManagerOrMaster, bypassesRestrictions, columns, collabIdSet, showRemovedLeads, agentFilter, agentStates, managementOnlyIds, outOfView]);
+  }, [boardLeads, subFunnels, currentFunnel, activeVenueId, eff, search, leadOwnershipFilter, currentUser, effectiveUser, isManagerOrMaster, bypassesRestrictions, columns, collabIdSet, showRemovedLeads, agentFilter, agentStates, managementOnlyIds, outOfView, switching, selectedFunnelId]);
 
   // Resumo do topo: sempre sobre os leads que estão na tela (filtros, busca e responsável)
   const funnelTotals = useMemo(() => {
@@ -1566,6 +1591,31 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
   // Cards visiveis por etapa (20 de inicio; +20 ao rolar). O total da coluna continua sendo o de TODOS os leads da etapa.
   const [colVisible, setColVisible] = useState<Record<string, number>>({});
   const showMoreInColumn = (colId: string) => setColVisible(prev => ({ ...prev, [colId]: (prev[colId] ?? KANBAN_COLUMN_INITIAL) + KANBAN_COLUMN_STEP }));
+
+  useEffect(() => { setColVisible({}); }, [currentFunnel?.id]);
+
+  const leadsByColumn = useMemo(() => {
+    const map = new Map<string, Lead[]>();
+    filteredLeads.forEach(l => {
+      const id = getLeadMatchedColumnId(l, columns);
+      const list = map.get(id);
+      if (list) list.push(l); else map.set(id, [l]);
+    });
+    return map;
+  }, [filteredLeads, columns]);
+
+  // Selo de duplicado: índice por funil + 8 últimos dígitos (a confirmação continua sendo isPhoneMatch)
+  const phoneIndex = useMemo(() => {
+    const map = new Map<string, Lead[]>();
+    leads.forEach(l => {
+      const digits = (l.phone || '').replace(/\D/g, '');
+      if (digits.length < 8) return;
+      const key = `${l.funnelId}|${digits.slice(-8)}`;
+      const list = map.get(key);
+      if (list) list.push(l); else map.set(key, [l]);
+    });
+    return map;
+  }, [leads]);
 
   const removedLeadsCount = useMemo(() => {
     return leads.filter(l => {
@@ -3108,7 +3158,11 @@ return (
         right={funnelSummary} withFilters collaborators={collaboratorsOfVenues(collaborators.filter(c => c.active), funnelVenueIds(currentFunnel)).map(c => ({ id: c.id, name: c.name }))} />
     )}
 
-    {viewMode === 'workspace' ? (
+    {viewMode === 'workspace' && switching ? (
+      <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', maxWidth: 420 }}><SkeletonRows count={9} /></div>
+    ) : viewMode === 'list' && (switching || firstLoading) ? (
+      <SkeletonRows count={10} />
+    ) : viewMode === 'workspace' ? (
       <AdminWhatsAppWorkspaceView
         key={currentFunnel?.id || selectedFunnelId || 'all'}
         onSelectedLeadChange={id => trackOpenCard(currentFunnel?.id, id)}
@@ -3206,12 +3260,13 @@ return (
             className="custom-scrollbar f5-kanban-board"
           >
             {columns.map(col => {
-              const columnLeads = filteredLeads.filter(l => getLeadMatchedColumnId(l, columns) === col.id);
+              const columnLeads = leadsByColumn.get(col.id) || [];
+              const loading = switching || firstLoading;
               const stageValue = columnLeads.reduce((acc, l) => acc + (l.dealValue || 0), 0);
 
               // Regra F5 System: Coluna de Entrada com 0 leads SUMA completamente do Kanban
               const isEntryColumn = col.id === 'new_lead' || col.id === 'onboarding' || col.title.toLowerCase().includes('entrada') || col.title.toLowerCase().includes('novo lead');
-              if (isEntryColumn && columnLeads.length === 0) {
+              if (isEntryColumn && columnLeads.length === 0 && !loading) {
                 return null;
               }
 
@@ -3455,7 +3510,7 @@ return (
                       pointerEvents: isSlim ? 'none' : 'auto',
                     }}
                   >
-                    {columnLeads.length === 0 ? (
+                    {loading ? <SkeletonCards count={4} /> : columnLeads.length === 0 ? (
                       <div style={{
                         textAlign: 'center',
                         padding: '24px 8px',
@@ -3474,7 +3529,7 @@ return (
                         Arraste um lead para cá
                       </div>
                     ) : (
-                      columnLeads.slice(0, colVisible[col.id] ?? KANBAN_COLUMN_INITIAL).map(lead => {
+                      <WhenVisible key={currentFunnel?.id} fallback={<SkeletonCards count={3} />}>{() => columnLeads.slice(0, colVisible[col.id] ?? KANBAN_COLUMN_INITIAL).map(lead => {
                         const sdrCollab = findCollaboratorMatch(collaborators, lead.sdrId, lead.sdrName || lead.assignedTo);
                         const closerCollab = findCollaboratorMatch(collaborators, lead.closerId, lead.closerName);
 
@@ -3826,7 +3881,7 @@ return (
                               const isTargetClient = Boolean(lead.isClient || lead.group === 'Pós-Venda');
                               const cleanLeadPhone = (lead.phone || '').replace(/\D/g, '');
                               if (cleanLeadPhone.length >= 8) {
-                                const hasDuplicate = leads.some(l => {
+                                const hasDuplicate = (phoneIndex.get(`${lead.funnelId}|${cleanLeadPhone.slice(-8)}`) || []).some(l => {
                                   if (l.id === lead.id) return false;
                                   if (l.masterId && lead.masterId && l.masterId !== lead.masterId) return false;
                                   if (l.funnelId !== lead.funnelId) return false;
@@ -4799,7 +4854,7 @@ return (
                             </div>
                           </div>
                         );
-                      })
+                      })}</WhenVisible>
                     )}
                     {columnLeads.length > (colVisible[col.id] ?? KANBAN_COLUMN_INITIAL) && (
                       <KanbanColumnMore remaining={columnLeads.length - (colVisible[col.id] ?? KANBAN_COLUMN_INITIAL)} onMore={() => showMoreInColumn(col.id)} />

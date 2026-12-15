@@ -1,3 +1,4 @@
+import { requestSummaries } from './agent-summary.js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { randomBytes, randomUUID } from 'crypto';
@@ -143,6 +144,10 @@ const cleanConfig = (b: any, prev: any = {}) => ({
   ...(b.setupPending !== undefined ? { setup_pending: Boolean(b.setupPending) } : {}),
   // 'external' = ferramenta do cliente (MCP + webhook); 'internal' = o F5 roda o bot (via API)
   ...(b.mode === 'external' || b.mode === 'internal' ? { mode: b.mode } : {}),
+  // agente resumidor (conta inteira): quando o F5 chama e quanto vale um resumo novo
+  ...(b.summaryMinMessages !== undefined ? { summary_min_messages: Math.min(Math.max(Number(b.summaryMinMessages) || 3, 1), 50) } : {}),
+  ...(b.summaryIdleMinutes !== undefined ? { summary_idle_minutes: Math.min(Math.max(Number(b.summaryIdleMinutes) || 5, 1), 120) } : {}),
+  ...(b.summaryMinInterval !== undefined ? { summary_min_interval: Math.min(Math.max(Number(b.summaryMinInterval) || 0, 0), 1440) } : {}),
 });
 
 async function assignFunnelLeads(masterId: string, funnelId: string) {
@@ -216,6 +221,19 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
 
       case 'create_agent': {
         const name = String(b.name || '').trim().slice(0, 80);
+        // Agente resumidor: vale para a conta inteira, não tem funil nem lead próprio
+        if (b.summarizer === true) {
+          if (!name) return send(res, 400, { error: 'Informe o nome do agente.' });
+          const sid = randomUUID();
+          const { error: sErr } = await db().from('collaborators').insert({
+            id: sid, email: `agente-${sid}@agentes.f5system.local`, name, role: 'comercial', master_id: m, venue_ids: [],
+            active: b.active !== false, is_first_access: false, is_agent: true, agent_funnel_ids: [],
+            agent_config: { ...cleanConfig(b), role: 'summarizer' }, avatar_url: cleanAvatar(b.avatarUrl), permissions: [], department: 'comercial',
+          });
+          if (sErr) return send(res, 400, { error: `Não foi possível criar o agente resumidor: ${sErr.message}` });
+          clearWebhookCache(m);
+          return send(res, 200, { id: sid });
+        }
         const area = String(b.area || '');
         if (!name) return send(res, 400, { error: 'Informe o nome do agente.' });
         if (!AREAS.includes(area as any)) return send(res, 400, { error: 'Área deve ser Comercial ou Pós-venda.' });
@@ -248,6 +266,11 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
         clearWebhookCache(m);
         if (b.active !== false) for (const f of funnelIds) await assignFunnelLeads(m, f);
         return send(res, 200, { id });
+      }
+
+      case 'request_summaries': {
+        const out = await requestSummaries(m, String(b.agentId || ''), { from: b.from, to: b.to, funnel: b.funnel, note: b.note });
+        return send(res, out.sent ? 200 : 400, out.sent ? out : { error: out.reason === 'agente_sem_webhook' ? 'O agente resumidor ainda não tem webhook ativo.' : 'Não foi possível pedir os resumos.' });
       }
 
       case 'update_agent': {

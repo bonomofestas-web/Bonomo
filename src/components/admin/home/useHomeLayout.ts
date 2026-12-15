@@ -6,6 +6,7 @@ import type { MenuSectionId } from '../../../services/menuPresetService';
 export interface HomeAccess {
   tasks: boolean; parties: boolean; team: boolean; commercial: boolean; post_sale: boolean;
   finance: boolean; network: boolean; projects: boolean; inboxes: boolean;
+  tastings_week: boolean; contracts_pending: boolean;
 }
 
 const storageKey = (userId: string, kind: HomeKind) => `f5_home_layout_${userId}_${kind}`;

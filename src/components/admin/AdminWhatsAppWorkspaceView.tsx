@@ -1,3 +1,4 @@
+import { PartyStaffChip } from './PartyStaffChip';
 import { isUserDirector, canActOnAnyLead, canInterveneAgent, collaboratorsOfVenues, canManageCommercial } from '../../utils/accessPermissions';
 import { sameFunnelFamily, scopeFunnelIds, sourceServesFunnel } from '../../utils/funnelFamily';
 import { LeadTaskPanel, useTaskPanel } from './LeadTaskPanel';
@@ -5,7 +6,7 @@ import { useInboxMode, readInboxMode } from '../../utils/inboxMode';
 import { leadSearchScore } from '../../utils/leadSearch';
 import { useMessageSearch } from '../../hooks/useMessageSearch';
 import { useAgentSnapshot } from './aiAgents/agentStore';
-import { DateField, Select , MonthYearSwitcher, MultiSelect } from '../ui';
+import { DateField, Select , MonthYearSwitcher, MultiSelect, SkeletonRows } from '../ui';
 import { AgentComposerStrip, AgentChip, AgentInboxFaces, AgentInboxLine, BOT_COLOR as AGENT_BOT_COLOR, isAgentLead } from './aiAgents/AgentStatus';
 import { createPortal } from 'react-dom';
 import { usePresenceContext } from '../../hooks/usePresence';
@@ -122,7 +123,7 @@ import { WaMessageMenu, WaReactions, WaMessageActionSheet, WA_EMOJI_GRID } from 
 import { WaForwardModal } from './whatsapp/WaForwardModal';
 import { WaSaveHistoryModal } from './whatsapp/WaSaveHistoryModal';
 import { findCollaboratorMatch } from '../../utils/collaboratorAssets';
-import { getLeadPendingWaitingTime, getLeadWaitTimeSla, getLeadConversationTime } from '../../utils/leadSorting';
+import { getLeadPendingWaitingTime, getLeadWaitTimeSla, getLeadConversationTime, memoByLead } from '../../utils/leadSorting';
 import { renderFunnelOrStageIcon } from '../../utils/funnelIconLibrary';
 import { getDefaultPostSaleFunnelId, filterExtraPostSaleLeads, groupFunnelsByVenue } from '../../utils/funnelUtils';
 import { buildVenueAccentMap } from '../../utils/venueColors';
@@ -1198,6 +1199,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     venueShareMembership,
     sectorAccessOf,
     appointments,
+    isInitialSyncComplete,
+    hasCachedData,
   } = useAdminState();
   const contractClientIds = useContractClientIds(currentUser?.masterId || currentUser?.id || '');
 
@@ -2949,6 +2952,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       ? result.filter(l => (scores.get(l.id) || 0) >= 75 || messageHits.has(l.id))
       : result;
 
+    const waitOf = memoByLead(l => getLeadPendingWaitingTime(l, collabIds));
     return relevant.sort((a, b) => {
       if (hasSearch) {
         const byRelevance = (scores.get(b.id) || 0) - (scores.get(a.id) || 0);
@@ -2958,8 +2962,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       const effectiveSort = localSortBy;
 
       if (effectiveSort === 'waiting_time') {
-        const waitA = getLeadPendingWaitingTime(a, collabIds);
-        const waitB = getLeadPendingWaitingTime(b, collabIds);
+        const waitA = waitOf(a);
+        const waitB = waitOf(b);
 
         const hasPendingA = waitA > 0;
         const hasPendingB = waitB > 0;
@@ -3013,10 +3017,10 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     });
   }, [canSeeAllConversations, canAccessCommercial, canAccessPostSale, sourceLeads, activeFunnel, selectedFunnelId, postSaleFunnels, funnels, activeVenueId, isPostSaleFunnel, quickFilter, sortBy, localSortBy, filterVenueId, filterStage, filterStageMulti, filterCollaboratorId, filterTemperature, searchTerm, searchQuery, restrictToLeadIds, hiddenLeadIds, currentUser, effectiveUser, viewingAsCollaborator, selectedLeadId, initialLeadId, isEmbeddedInFunnel, collabIds, supplierPhoneKeys, collaboratorPhoneKeys, classifyLeadStage, messageHits]);
 
-  // ── Janela da caixa de entrada (como o WhatsApp Web): 80 conversas e +30 a cada rolagem ──────────────
+  // ── Janela da caixa de entrada (como o WhatsApp Web): 25 conversas e +25 a cada rolagem ──────────────
   // As 40 ultimas mensagens de cada conversa visivel (e das proximas 10) sao pre-carregadas em lote para abrir sem "carregando".
-  const INBOX_INITIAL = 80;
-  const INBOX_STEP = 30;
+  const INBOX_INITIAL = 25;
+  const INBOX_STEP = 25;
   const [visibleCount, setVisibleCount] = useState(INBOX_INITIAL);
   const inboxSentinelRef = useRef<HTMLDivElement>(null);
   const inboxFilterSignature = `${quickFilter}|${filterVenueId}|${filterCollaboratorId}|${filterTemperature}|${filterStage}|${filterStageMulti.join(',')}|${searchTerm}|${searchQuery}|${localSortBy}|${selectedFunnelId}`;
@@ -7967,7 +7971,9 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
         {/* Leads Conversations Scrollable List */}
         <div ref={animateList} style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', paddingBottom: isMobile ? 'var(--f5-nav-space, 0px)' : undefined }}>
-          {filteredLeads.length === 0 ? (
+          {filteredLeads.length === 0 && !isInitialSyncComplete && !hasCachedData && leads.length === 0 ? (
+            <SkeletonRows />
+          ) : filteredLeads.length === 0 ? (
             <div style={{ padding: '40px 20px', textAlign: 'center', color: 'var(--adm-text-muted)' }}>
               <MessageSquare size={32} style={{ opacity: 0.3, marginBottom: '8px' }} />
               <div style={{ fontSize: '0.86rem', fontWeight: 700 }}>Nenhuma conversa encontrada</div>
@@ -15452,6 +15458,11 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                             </div>
                           )}
                         </div>
+
+                        {/* Escala da festa (pós-venda) */}
+                        {!isMobile && (isPostSaleFunnel || (selectedLead as any)?.isClient) && selectedLead && (
+                          <PartyStaffChip cardId={selectedLead.id} masterId={currentUser?.masterId || currentUser?.id || ''} onOpenConversation={(id, fid) => { if (fid) setSelectedFunnelId(fid); setSelectedLeadId(id); }} />
+                        )}
 
                         {/* Seletor de Contato / Destinatário */}
                         {!isMobile && availableRecipients.length > 0 && (

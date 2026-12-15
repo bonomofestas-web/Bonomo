@@ -3,6 +3,7 @@ import { randomUUID } from 'crypto';
 import { attempt, record, loadHooks, clearWebhookCache, sendPing, type HookRow } from './agent-webhook.js';
 import { adOf, cleanMessageText, leadAdOrigin, mediaOf } from './agent-media.js';
 import { dispatchDue, followupNotSent, followupPayload, handleReplies } from './followup-engine.js';
+import { summaryTick } from './agent-summary.js';
 
 /**
  * Operação dos bots: fila (uma conversa por vez por bot), entrega do aviso quando chega a vez, encerramento da vez,
@@ -65,6 +66,11 @@ export interface AgentRules {
   takeover_limit?: { max_age_hours?: number; stages?: string[] }; // limite do que o prazo pode tomar no horario comercial
   followup_reply_stage?: string; // etapa para onde o agente move quem respondeu ao follow-up
   proactive_send_from?: string; proactive_send_until?: string; // HH:mm: mensagem por iniciativa propria (resposta nao tem limite)
+  followup_window?: { from?: string; to?: string }; // HH:mm: tarefa que acorda o agente so dispara nesta janela (padrao 09:00 a 21:00)
+  followup_max_streak?: number; // follow-ups seguidos sem o cliente responder (padrao 5)
+  wake_filter?: boolean; // false = acorda o agente ate para agradecimento, figurinha e eco (padrao: filtra)
+  complex_keywords?: string[]; // palavras que marcam o aviso como complexo (somam as padrao)
+  complex_stages?: string[]; // etapas cujo aviso e sempre complexo
 }
 export type HandoffTarget = 'lead_sdr' | 'agent_sdr' | 'person';
 export const HANDOFF_TARGETS: HandoffTarget[] = ['lead_sdr', 'agent_sdr', 'person'];
@@ -310,7 +316,11 @@ export async function pump(masterId: string, agentId: string, depth = 0): Promis
   // nivel de prioridade do atendimento (peso da etapa em que o lead esta agora) chega junto com o aviso
   const prio = await priorityOf(item.lead_id);
   const context = followup ? {} : await signalContext(masterId, item.lead_id);
-  const res = await attempt(hook, followup ? 'followup.requested' : leadEvent || 'message.received', { ...(payload as Record<string, unknown>), ...context, priority: { percent: prio, level: priorityLevel(prio) } }, item.id);
+  const pack = followup ? null : await leadPackage(masterId, item.lead_id, agentId).catch(e => { console.error('[agent-queue] pacote', e?.message); return null; });
+  const leadStage = (pack?.package as any)?.lead?.stage as string | undefined;
+  const triage = followup ? null : triageOf((payload as any).message?.text ?? (payload as any).last_message?.text, leadStage, await funnelRules(masterId, (payload as any).lead?.funnel_id || (await db().from('leads').select('funnel_id').eq('id', item.lead_id).maybeSingle()).data?.funnel_id || null));
+  const res = await attempt(hook, followup ? 'followup.requested' : leadEvent || 'message.received', { ...(payload as Record<string, unknown>), ...context, ...(pack ? { package: pack.package } : {}), ...(triage ? { triage } : {}), priority: { percent: prio, level: priorityLevel(prio) } }, item.id);
+  if (res.ok && pack?.cursor) await db().from('agent_lead_state').update({ read_through_at: pack.cursor }).eq('lead_id', item.lead_id).eq('master_id', masterId);
   const paused = await record(hook, res, item.lead_id);
   if (res.ok) return; // fica em atendimento até o bot responder, encerrar a vez ou estourar o tempo
   if (!paused && item.attempts < MAX_DELIVERY_ATTEMPTS) {
@@ -370,10 +380,13 @@ export async function tick(): Promise<{ expired: number; agents: number; taken: 
   // campanhas: ações de quem respondeu e passos vencidos entram na fila antes da entrega
   await handleReplies().catch(e => console.error('[agent-queue] respostas de campanha', e));
   const released = await dispatchDue().catch(e => { console.error('[agent-queue] campanhas', e); return new Map<string, string>(); });
+  await summaryTick().catch(e => console.error('[agent-queue] resumos', e?.message));
+  const woken = await wakeDueTasks().catch(e => { console.error('[agent-queue] tarefas vencidas', e); return new Map<string, string>(); });
   const { data } = await db().from('agent_queue').select('master_id, agent_id').eq('status', 'queued').lte('available_at', new Date().toISOString()).limit(200);
   const agents = new Map<string, string>((data || []).map((x: any) => [x.agent_id, x.master_id]));
   for (const [agentId, masterId] of released) agents.set(agentId, masterId);
   for (const [agentId, masterId] of taken) agents.set(agentId, masterId);
+  for (const [agentId, masterId] of woken) agents.set(agentId, masterId);
   for (const [agentId, masterId] of agents) await pump(masterId, agentId);
   return { expired, agents: agents.size, taken: taken.size };
 }
@@ -582,7 +595,157 @@ export async function publishFunnelRules(masterId: string, funnelId: string): Pr
   return { sent, failed };
 }
 
-const LEAD_EVENT: Record<string, string> = { activated: 'lead.reactivated', auto_takeover: 'lead.auto_assumed', team_followup: 'lead.follow_up' };
+const LEAD_EVENT: Record<string, string> = { activated: 'lead.reactivated', auto_takeover: 'lead.auto_assumed', team_followup: 'lead.follow_up', task_due: 'task.due' };
+
+/* ───────────────────────────── Filtro e marcação do aviso ───────────────────────────── */
+
+const norm = (s: unknown) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}\s?]/gu, ' ').replace(/\s+/g, ' ').trim();
+/** Palavras de parada: NUNCA são filtradas (o agente precisa registrar o pedido). */
+const STOP_RE = /\b(para|pare|parar|sair|remov\w*|cancel\w*|descadastr\w*|nao quero|nao tenho interesse|nao me chame|nao envie|chega|stop)\b/;
+const COURTESY = new Set(['ok', 'okay', 'blz', 'beleza', 'certo', 'combinado', 'show', 'valeu', 'vlw', 'obrigado', 'obrigada', 'obg', 'obgd', 'muito obrigado', 'muito obrigada', 'agradeco', 'tmj', 'top', 'perfeito', 'otimo', 'entendi', 'tudo bem', 'tudo certo', 'disponha', 'de nada', 'kkk', 'kkkk', 'haha', 'rs']);
+const EMOJI_ONLY = /^[\p{Extended_Pictographic}\p{Emoji_Component}\s]+$/u;
+const PENDING_RE = /\?\s*$|\b(horario|as \d{1,2}|dia \d{1,2}|amanha|segunda|terca|quarta|quinta|sexta|sabado|domingo)\b/;
+const DEFAULT_COMPLEX = ['preco', 'valor', 'valores', 'quanto', 'desconto', 'orcamento', 'proposta', 'contrato', 'pagamento', 'parcel', 'sinal', 'reclam', 'problema', 'insatisf', 'reembolso', 'agendar', 'agenda', 'visita', 'degusta', 'marcar', 'reuniao', 'horario'];
+
+/**
+ * Mensagem que não precisa acordar o agente: agradecimento curto, só emoji, figurinha, reação ou eco da nossa própria mensagem.
+ * Nunca filtra pedido de parada nem resposta curta a uma pergunta ou proposta de horário que o agente acabou de fazer.
+ */
+export function isWakeNoise(msg: { text?: string | null; message_type?: string | null }, lastOutgoing?: { text?: string | null; at?: string | null } | null, now = Date.now()): boolean {
+  const text = norm(cleanMessageText(msg.text || ''));
+  if (STOP_RE.test(text)) return false;
+  const type = String(msg.message_type || 'text').toLowerCase();
+  const pending = Boolean(lastOutgoing?.text && now - Date.parse(lastOutgoing.at || '') < 30 * 60_000 && PENDING_RE.test(norm(lastOutgoing.text)));
+  if (lastOutgoing?.text && text && now - Date.parse(lastOutgoing.at || '') < 3 * 60_000 && norm(lastOutgoing.text) === text) return true; // eco do nosso envio
+  if (pending) return false;
+  if (type === 'sticker' || type === 'reaction') return true;
+  if (type !== 'text' && type !== 'conversation' && type !== 'extendedtextmessage') return false; // áudio, imagem e documento sempre acordam
+  if (!text) return EMOJI_ONLY.test(String(msg.text || '').trim());
+  return COURTESY.has(text) || EMOJI_ONLY.test(String(msg.text || '').trim());
+}
+
+/** Marca o aviso como simples ou complexo por regras do funil (palavras e etapas). Quem decide o que fazer é o agente. */
+export function triageOf(text: string | null | undefined, stage: string | null | undefined, rules: AgentRules): { level: 'simple' | 'complex'; reasons: string[] } {
+  const t = norm(text);
+  const words = [...DEFAULT_COMPLEX, ...(Array.isArray(rules.complex_keywords) ? rules.complex_keywords.map(norm).filter(Boolean) : [])];
+  const hits = Array.from(new Set(words.filter(w => t.includes(w))));
+  const reasons = hits.map(w => `palavra: ${w}`);
+  if (stage && Array.isArray(rules.complex_stages) && rules.complex_stages.includes(stage)) reasons.push('etapa do funil');
+  return { level: reasons.length ? 'complex' : 'simple', reasons: reasons.slice(0, 6) };
+}
+
+const PACKAGE_MESSAGES = 30;
+const PACKAGE_TEXT_MAX = 700;
+const HUMAN_ACTIVE_MINUTES = 15;
+
+/**
+ * Pacote do lead que vai junto de todo aviso: ficha essencial, resumo (do agente resumidor), contexto do agente e da equipe,
+ * só as mensagens novas desde a última entrega (áudio já transcrito) e quem está atendendo. Evita get_lead e get_conversation a cada vez.
+ * Tudo filtrado por master_id; o resumo e as notas ficam em seções separadas para uma não apagar a outra.
+ */
+export async function leadPackage(masterId: string, leadId: string, agentId: string): Promise<{ package: Record<string, unknown>; cursor: string | null } | null> {
+  const { data: lead } = await db().from('leads')
+    .select('id, code, name, phone, email, stage, funnel_id, sdr_id, sdr_name, closer_name, tags, temperature, event_type, event_date, party_date, estimated_guests, desired_period, interest_service, estimated_budget, debutante_name, decision_makers, contacts, team_context')
+    .eq('id', leadId).eq('master_id', masterId).maybeSingle();
+  if (!lead) return null;
+  const [{ data: st }, { data: sum }, { data: note }, { data: funnel }] = await Promise.all([
+    db().from('agent_lead_state').select('owner, state, read_through_at, taken_by, updated_at').eq('lead_id', leadId).eq('master_id', masterId).maybeSingle(),
+    db().from('lead_summaries').select('text, updated_at, read_through_at').eq('lead_id', leadId).eq('master_id', masterId).maybeSingle(),
+    db().from('lead_agent_context').select('text, updated_at').eq('lead_id', leadId).eq('agent_id', agentId).eq('master_id', masterId).maybeSingle(),
+    db().from('commercial_funnels').select('name, stages').eq('id', lead.funnel_id).eq('master_id', masterId).maybeSingle(),
+  ]);
+  const since = st?.read_through_at || null;
+  let q = db().from('lead_activities').select('id, title, text, author_name, message_type, timestamp, metadata')
+    .eq('lead_id', leadId).eq('type', 'contact').order('timestamp', { ascending: false }).limit(PACKAGE_MESSAGES);
+  if (since) q = q.gt('timestamp', since);
+  const { data: acts } = await q;
+  const rows = (acts || []).filter((a: any) => !a.metadata?.isViewAudit && a.title !== 'Mensagem Visualizada').reverse();
+  const messages = rows.map((a: any) => {
+    const media = mediaOf(a.text, a.message_type, a.metadata);
+    const text = cleanMessageText(a.text).trim();
+    return {
+      id: a.id, direction: /enviad/i.test(a.title || '') ? 'outgoing' : 'incoming', type: a.message_type || 'text',
+      text: text.length > PACKAGE_TEXT_MAX ? `${text.slice(0, PACKAGE_TEXT_MAX)}...` : text,
+      ...(media ? { media: { type: media.type, url: media.url, transcription: media.transcription } } : {}),
+      at: a.timestamp, ...(a.author_name ? { author: a.author_name } : {}),
+    };
+  });
+  const stageName = (Array.isArray(funnel?.stages) ? funnel!.stages : []).find((x: any) => x?.id === lead.stage)?.name || lead.stage;
+  let humanName: string | null = null;
+  if (st?.owner === 'human' && st.taken_by) {
+    const { data: who } = await db().from('collaborators').select('name').eq('id', st.taken_by).eq('master_id', masterId).maybeSingle();
+    humanName = who?.name || null;
+  }
+  const lastHumanSend = st?.owner === 'human' && st.updated_at ? Date.now() - Date.parse(st.updated_at) < HUMAN_ACTIVE_MINUTES * 60_000 : false;
+  const { id: _id, funnel_id: _funnel, stage: _stage, team_context, ...essential } = lead as any;
+  return {
+    cursor: rows.length ? rows[rows.length - 1].timestamp : null,
+    package: {
+      lead: { ...essential, stage: lead.stage, stage_name: stageName, funnel_name: funnel?.name || null },
+      summary: sum ? { text: sum.text, updated_at: sum.updated_at } : null,
+      agent_context: note ? { text: note.text, updated_at: note.updated_at } : null,
+      team_context: team_context || null,
+      new_messages: { since, count: messages.length, items: messages, note: messages.length >= PACKAGE_MESSAGES ? 'Há mais antigas: use get_conversation com before.' : null },
+      attendance: { owner: st?.owner === 'bot' ? 'agent' : 'team', state: st?.state || null, stage: stageName, human_active: Boolean(st?.owner === 'human' && (st.state !== 'standby' || lastHumanSend)), human_name: humanName },
+    },
+  };
+}
+
+/** Tarefa vencida que acordou o agente (id, título, descrição e prazo). */
+async function dueTaskOf(masterId: string, leadId: string, taskId: string | null) {
+  if (!taskId) return null;
+  const { data } = await db().from('admin_tasks').select('id, title, description, due_date, due_time, type, priority')
+    .eq('id', taskId).eq('master_id', masterId).eq('lead_id', leadId).maybeSingle();
+  return data ? { ...data, next: 'A tarefa que você criou venceu. Use o pacote (package) do lead e faça o que ela pede; ao terminar, crie a próxima tarefa se houver.' } : null;
+}
+
+const BR_HM = () => {
+  const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date());
+  return `${p.find(x => x.type === 'hour')!.value}:${p.find(x => x.type === 'minute')!.value}`;
+};
+const BR_DATE = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+const FINAL_STAGES = ['deal_closed', 'lost'];
+
+/**
+ * Tarefas do agente que venceram: cancela as que perderam o sentido (cliente respondeu, pediu para parar, lead ganho/perdido,
+ * humano assumiu, limite de follow-ups seguidos) e coloca as demais na fila como "task.due". Fora da janela (padrão 9h às 21h) a
+ * tarefa só espera: nada acorda o agente de madrugada. Conversa encerrada NÃO cancela tarefa.
+ */
+export async function wakeDueTasks(): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const today = BR_DATE(), now = BR_HM();
+  const { data: tasks } = await db().from('admin_tasks')
+    .select('id, master_id, lead_id, created_by_id, created_at, due_date, due_time, cancel_on')
+    .eq('agent_wake', true).is('agent_notified_at', null).in('status', ['todo', 'in_progress']).not('lead_id', 'is', null)
+    .lte('due_date', today).order('due_date').limit(100);
+  const cancel = async (id: string, reason: string) => {
+    await db().from('admin_tasks').update({ status: 'completed', completed_at: new Date().toISOString(), agent_notified_at: new Date().toISOString(), cancel_reason: reason }).eq('id', id);
+  };
+  for (const t of tasks || []) {
+    try {
+      if (t.due_date === today && (t.due_time || '00:00') > now) continue; // ainda não venceu
+      const { data: lead } = await db().from('leads').select('id, stage, funnel_id, followup_opt_out_at').eq('id', t.lead_id).eq('master_id', t.master_id).maybeSingle();
+      if (!lead) { await cancel(t.id, 'lead_removido'); continue; }
+      const { data: st } = await db().from('agent_lead_state').select('owner, agent_id, followup_streak').eq('lead_id', lead.id).eq('master_id', t.master_id).maybeSingle();
+      const on: string[] = Array.isArray(t.cancel_on) ? t.cancel_on : [];
+      if (on.includes('opt_out') && lead.followup_opt_out_at) { await cancel(t.id, 'pediu_para_parar'); continue; }
+      if (on.includes('closed') && FINAL_STAGES.includes(lead.stage)) { await cancel(t.id, 'lead_ganho_ou_perdido'); continue; }
+      if (on.includes('taken') && (!st || st.owner !== 'bot' || st.agent_id !== t.created_by_id)) { await cancel(t.id, 'equipe_assumiu'); continue; }
+      if (on.includes('replied')) {
+        const { data: inc } = await db().from('lead_activities').select('id').eq('lead_id', lead.id).eq('type', 'contact').ilike('title', '%recebid%').gt('timestamp', t.created_at).limit(1);
+        if (inc?.length) { await cancel(t.id, 'cliente_respondeu'); continue; }
+      }
+      if (!st || st.owner !== 'bot' || st.agent_id !== t.created_by_id) continue; // sem dono agora: espera (o cancelamento acima cobre quem pediu)
+      const rules = await funnelRules(t.master_id, lead.funnel_id);
+      if ((st.followup_streak || 0) >= (rules.followup_max_streak ?? 5)) { await cancel(t.id, 'limite_followups'); continue; }
+      const from = rules.followup_window?.from || '09:00', to = rules.followup_window?.to || '21:00';
+      if (now < from || now >= to) continue; // fora da janela: adia sem acordar
+      const { data: ok } = await db().rpc('f5_agent_enqueue_task', { p_task: t.id });
+      if (ok) out.set(st.agent_id, t.master_id);
+    } catch (e) { console.error('[agent-queue] tarefa vencida', t.id, e); }
+  }
+  return out;
+}
 
 /** Aviso de lead (ativado pela equipe ou assumido por falta de resposta): dados do lead e a última mensagem. */
 async function leadEventPayload(hook: HookRow, item: any) {
@@ -608,7 +771,9 @@ async function leadEventPayload(hook: HookRow, item: any) {
       unread_count: lead.unread_count ?? 0, created_at: lead.created_at, source_name: lead.source_name || null,
       sdr: lead.sdr_id ? { id: lead.sdr_id, name: lead.sdr_name || null } : null,
     },
-    ...(item.kind === 'team_followup'
+    ...(item.kind === 'task_due'
+      ? { task: await dueTaskOf(hook.master_id, lead.id, item.task_id) }
+      : item.kind === 'team_followup'
       ? { follow_up: { silent_minutes: rules.followup_minutes ?? null, at: new Date().toISOString(), next: 'O lead continua com a SDR. Leia get_conversation e envie UM follow-up natural retomando o assunto. Não mova o lead, não troque a SDR e não use return_to_team. Se o cliente responder e a SDR não atender no prazo, o F5 passa o lead a você.' } }
       : item.kind === 'auto_takeover'
       ? { auto_assumed: offHours
@@ -665,10 +830,16 @@ export async function notifyAgents(p: { masterId?: string | null; leadId: string
     const { data: lead } = await db().from('leads').select('id, funnel_id, master_id').eq('id', p.leadId).eq('master_id', p.masterId).maybeSingle();
     if (!lead || !lead.funnel_id || !hooks.some(h => h.funnelIds.includes(lead.funnel_id))) return;
 
-    const { data: act } = await db().from('lead_activities').select('id, title, timestamp').eq('id', p.activityId).eq('lead_id', lead.id).maybeSingle();
+    const { data: act } = await db().from('lead_activities').select('id, title, timestamp, text, message_type').eq('id', p.activityId).eq('lead_id', lead.id).maybeSingle();
     if (!act || /enviad/i.test(act.title || '')) return;
     if (!(Date.now() - new Date(act.timestamp).getTime() < MAX_MESSAGE_AGE_MS)) return; // nunca empurra mensagem velha
 
+    await db().from('agent_lead_state').update({ followup_streak: 0 }).eq('lead_id', lead.id).eq('master_id', p.masterId).gt('followup_streak', 0); // cliente respondeu: zera a sequência de follow-ups
+    // Não acorda o agente para agradecimento curto, figurinha, reação ou eco: a mensagem fica gravada e entra no pacote do próximo aviso
+    if ((await funnelRules(p.masterId, lead.funnel_id)).wake_filter !== false) {
+      const { data: lastOut } = await db().from('lead_activities').select('text, timestamp').eq('lead_id', lead.id).eq('type', 'contact').ilike('title', '%enviad%').order('timestamp', { ascending: false }).limit(1).maybeSingle();
+      if (isWakeNoise(act, lastOut ? { text: cleanMessageText(lastOut.text), at: lastOut.timestamp } : null)) return;
+    }
     await handleReplies(); // quem respondeu a uma campanha pode ter de ir para a equipe antes do bot ver
     let state = await assignLead(lead.id);
     if (!state || state.owner !== 'bot') {

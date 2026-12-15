@@ -633,6 +633,9 @@ p { margin: 0; }
 }
 
 .f5-fade-in { animation: f5-fade-in 0.22s ease-out; }
+/* Cinza pulsando enquanto carrega (só opacidade: continua animando com o navegador ocupado) */
+@keyframes f5-skeleton-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+.f5-skeleton { background: rgba(148, 163, 184, 0.24); animation: f5-skeleton-pulse 1.1s ease-in-out infinite; }
 .f5-pop-in { animation: f5-pop-in 0.16s cubic-bezier(0.16, 1, 0.3, 1); }
 .f5-row-hover { transition: background-color 0.15s ease; }
 .f5-avatar-edit:hover .f5-avatar-edit-btn { opacity: 1 !important; }

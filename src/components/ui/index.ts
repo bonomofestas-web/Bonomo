@@ -20,3 +20,4 @@ export { FunnelSummaryBar } from './FunnelSummaryBar';
 export { MultiSelect } from './MultiSelect';
 export type { MultiSelectOption } from './MultiSelect';
 export { ClampRows } from './ClampRows';
+export { SkeletonCards, SkeletonRows, WhenVisible } from './Skeleton';

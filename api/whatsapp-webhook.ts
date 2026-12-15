@@ -485,6 +485,64 @@ function classifyWhatsAppType(msg: any, payload: any): WaMessageType | null {
  * Grava a mensagem com o tipo. Se o banco ainda não tem a coluna message_type (migração pendente),
  * grava sem ela: nunca perder mensagem por causa da coluna nova.
  */
+/* ───────────── Parceiros: colaboradores e fornecedores do Master ─────────────
+ * Quem é colaborador ou fornecedor cadastrado (Central de Contatos, mesmo Master) conversa num funil próprio do pós-venda,
+ * qualquer que seja o número que recebeu a mensagem. Só os números do pós-venda podem responder. Nada existente é movido. */
+const PARTNER_FUNNEL_NAME = 'Colaboradores e Fornecedores';
+const PARTNER_STAGES = [
+  { id: 'new_lead', name: 'Entrada', color: '#3B82F6', isFixed: true, order: 0 },
+  { id: 'parceiro_colaborador', name: 'Colaboradores', color: '#06B6D4', order: 1 },
+  { id: 'parceiro_fornecedor', name: 'Fornecedores', color: '#F59E0B', order: 2 },
+];
+
+async function findPartnerContact(masterId: string, phone: string): Promise<{ role: 'colaborador' | 'fornecedor'; name: string } | null> {
+  const digits = phone.replace(/\D/g, '');
+  if (!masterId || digits.length < 8) return null;
+  const { data } = await supabase
+    .from('contacts')
+    .select('name, primary_phone, secondary_phone, is_supplier, is_collaborator')
+    .eq('master_id', masterId)
+    .is('deleted_at', null)
+    .or('is_supplier.eq.true,is_collaborator.eq.true')
+    .or(`primary_phone.ilike.%${digits.slice(-4)}%,secondary_phone.ilike.%${digits.slice(-4)}%`)
+    .limit(50);
+  const hit = (data || []).find((c: any) => isSamePhoneCandidate(c.primary_phone, phone) || isSamePhoneCandidate(c.secondary_phone, phone));
+  if (!hit) return null;
+  return { role: hit.is_collaborator ? 'colaborador' : 'fornecedor', name: hit.name };
+}
+
+/** Funil de parceiros da unidade (criado na primeira vez). Só os números do pós-venda ficam liberados para envio. */
+async function ensurePartnerFunnel(masterId: string, venueId: string): Promise<{ id: string; row: any } | null> {
+  const { data: funnels } = await supabase.from('commercial_funnels').select('id, name, is_post_sale, category, stages, is_entry_stage_active, venue_id, master_id, duplicate_rule_config')
+    .eq('master_id', masterId).eq('venue_id', venueId).eq('name', PARTNER_FUNNEL_NAME).limit(1);
+  const { data: srcs } = await supabase.from('sources').select('id, funnel_id').eq('master_id', masterId);
+  const { data: ps } = await supabase.from('commercial_funnels').select('id, post_sale_channels').eq('master_id', masterId).eq('is_post_sale', true).neq('name', PARTNER_FUNNEL_NAME);
+  const psIds = new Set((ps || []).map((f: any) => f.id));
+  const psSources = new Set<string>();
+  (ps || []).forEach((f: any) => (Array.isArray(f.post_sale_channels) ? f.post_sale_channels : []).forEach((ch: any) => ch?.instanceId && psSources.add(ch.instanceId)));
+  (srcs || []).forEach((x: any) => { if (x.funnel_id && psIds.has(x.funnel_id)) psSources.add(x.id); });
+  const blocked = (srcs || []).map((x: any) => x.id).filter((id: string) => !psSources.has(id));
+
+  let row: any = funnels?.[0];
+  if (!row) {
+    const id = crypto.randomUUID();
+    const insert = {
+      id, name: PARTNER_FUNNEL_NAME, category: 'Pós-Venda', description: 'Conversas com colaboradores e fornecedores. Só os números do pós-venda respondem.',
+      venue_id: venueId, master_id: masterId, is_post_sale: true, stages: PARTNER_STAGES, stages_count: PARTNER_STAGES.length,
+      is_entry_stage_active: false, badge: 'Parceiros', badge_color: '#06B6D4', icon: 'users',
+      duplicate_rule_config: { _sendDisabledSourceIds: blocked },
+    };
+    const { error } = await supabase.from('commercial_funnels').insert(insert);
+    if (error) { console.warn('[Webhook][parceiros] não criou o funil:', error.message); return null; }
+    return { id, row: insert };
+  }
+  const current = JSON.stringify(((row.duplicate_rule_config || {}) as any)._sendDisabledSourceIds || []);
+  if (current !== JSON.stringify(blocked)) {
+    await supabase.from('commercial_funnels').update({ duplicate_rule_config: { ...(row.duplicate_rule_config || {}), _sendDisabledSourceIds: blocked } }).eq('id', row.id);
+  }
+  return { id: row.id, row };
+}
+
 async function insertActivity(record: Record<string, any>) {
   const first = await supabase.from('lead_activities').insert([record]);
   if (first.error && /message_type/i.test(String(first.error.message || '')) && 'message_type' in record) {
@@ -1422,8 +1480,25 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         // Onde cai a mensagem: card no funil da origem; senão o card que ENTROU por esse funil; senão o que já
         // conversou por este número (regra em public.wa_find_lead). Sem nenhum, abre lead novo no funil da origem.
 
+        // Parceiro (colaborador/fornecedor do Master): a conversa vai para o funil de parceiros da unidade,
+        // seja qual for o número que recebeu. Falha aqui nunca derruba a mensagem: segue o caminho normal.
+        let partnerRole: 'colaborador' | 'fornecedor' | null = null;
+        let partnerName: string | null = null;
+        let partnerFunnelId: string | null = null;
+        if (tenantMasterId && targetVenueId && last8 && (matchedSource?.configuration as any)?.role !== 'financeiro') {
+          try {
+            const partner = await findPartnerContact(tenantMasterId, targetSearchPhone);
+            if (partner) {
+              const pf = await ensurePartnerFunnel(tenantMasterId, targetVenueId);
+              if (pf) { partnerRole = partner.role; partnerName = partner.name; partnerFunnelId = pf.id; targetFunnelId = pf.id; }
+            }
+          } catch (pe) {
+            console.warn('[Webhook][parceiros] falha ao rotear, segue o fluxo normal:', pe);
+          }
+        }
+
         // 3a. Se for Funil de Pós-Venda, busca primeiro se o cliente já existe NESTE FUNIL
-        if (isPostSaleTarget && last8) {
+        if (isPostSaleTarget && last8 && !partnerFunnelId) {
           const { data: clientCandidates } = await supabase
             .from('clients')
             .select('id, name, payer_name, payer_phone, stage, venue_id, funnel_id, master_id')
@@ -1448,12 +1523,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         // 3b. Busca na tabela 'leads' (o card acompanha a origem, mesmo movido de funil)
         if (!existingLead && (last8 || isLid)) {
           const leadSelect = 'id, name, phone, unread_count, venue_id, funnel_id, custom_field_values, master_id, is_client, last_message_at, source_id';
-          const { data: foundId, error: findErr } = await supabase.rpc('wa_find_lead', {
-            p_funnel: targetFunnelId,
-            p_source: matchedSource?.id || null,
-            p_phone: targetSearchPhone,
-            p_lid: isLid ? cleanPhone : null,
-          });
+          let foundId: any = null;
+          let findErr: any = null;
+          if (partnerFunnelId) {
+            // Parceiro: só vale card do próprio funil de parceiros (nunca puxa lead comercial antigo)
+            const { data: pRows } = await supabase.from('leads').select('id, phone').eq('funnel_id', partnerFunnelId).eq('master_id', tenantMasterId)
+              .or(`phone.ilike.%${last8}%,phone.ilike.%${part1}%${part2}%`).limit(10);
+            foundId = (pRows || []).find((l: any) => isSamePhoneCandidate(l.phone, targetSearchPhone))?.id || null;
+          } else {
+            const res = await supabase.rpc('wa_find_lead', {
+              p_funnel: targetFunnelId,
+              p_source: matchedSource?.id || null,
+              p_phone: targetSearchPhone,
+              p_lid: isLid ? cleanPhone : null,
+            });
+            foundId = res.data; findErr = res.error;
+          }
           let query = supabase.from('leads').select(leadSelect);
           if (!findErr) {
             query = query.eq('id', foundId || '00000000-0000-0000-0000-000000000000');
@@ -1820,6 +1905,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             }
           }
 
+          if (partnerFunnelId) { isPostSaleTarget = true; targetStage = partnerRole === 'colaborador' ? 'parceiro_colaborador' : 'parceiro_fornecedor'; }
+
           // HERANÇA AUTOMÁTICA DE CONTRATO ENTRE FUNIS:
           // Se o telefone recebido pertence aos contatos/família de um contrato existente no tenant (master):
           // O novo lead herda automaticamente o contrato vinculado e tags de contrato!
@@ -1905,8 +1992,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
           const newLead: any = {
             id: leadId,
-            code: isPostSaleTarget ? `CLI-${randomPart}` : leadCode,
-            name: cleanLeadName,
+            code: partnerFunnelId ? `PAR-${randomPart}` : isPostSaleTarget ? `CLI-${randomPart}` : leadCode,
+            name: partnerName || cleanLeadName,
             phone: finalPhone,
             venue_id: venueId,
             funnel_id: funnelId,
@@ -1914,8 +2001,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             source_id: matchedSource?.id || null,
             source_name: matchedSource?.name || 'WhatsApp Oficial',
             stage: targetStage,
-            group: isPostSaleTarget ? 'Pós-Venda' : 'WhatsApp',
-            is_client: isPostSaleTarget,
+            group: partnerFunnelId ? 'Parceiros' : isPostSaleTarget ? 'Pós-Venda' : 'WhatsApp',
+            is_client: partnerFunnelId ? false : isPostSaleTarget,
             ...(assignedSdrId ? {
               sdr_id: assignedSdrId,
               sdr_name: assignedSdrName,
@@ -1923,7 +2010,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               participants: assignedParticipants,
             } : {}),
             tags: [
-              ...(isPostSaleTarget ? ['Cliente'] : []),
+              ...(partnerFunnelId ? [partnerRole === 'colaborador' ? 'Colaborador' : 'Fornecedor'] : isPostSaleTarget ? ['Cliente'] : []),
               ...(autoContractId ? ['Contrato Vinculado'] : []),
             ],
             unread_count: (isFromMe || isHistory) ? 0 : 1,

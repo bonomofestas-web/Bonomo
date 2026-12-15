@@ -180,6 +180,16 @@ export function getLastLeadMessageTime(l: Lead): number {
   return getLeadConversationTime(l);
 }
 
+/** Calcula uma vez por lead durante a ordenação (o comparador chama o mesmo lead muitas vezes). */
+export function memoByLead<T>(fn: (lead: Lead) => T): (lead: Lead) => T {
+  const cache = new Map<Lead, T>();
+  return lead => {
+    let value = cache.get(lead);
+    if (value === undefined) { value = fn(lead); cache.set(lead, value); }
+    return value;
+  };
+}
+
 /**
  * Função Universal de Ordenação de Leads para CRM, Funil Kanban, Inbox e Lista
  */
@@ -188,11 +198,13 @@ export function sortLeadsByCriteria(
   sortBy: string = 'waiting_time',
   collaboratorIdSet?: Set<string>
 ): Lead[] {
+  const waitOf = memoByLead(l => getLeadPendingWaitingTime(l, collaboratorIdSet));
+  const lastOf = memoByLead(getLastLeadMessageTime);
   return [...leads].sort((a, b) => {
     // 1. Padrão Absoluto: Tempo de Espera (Prioridade Máxima)
     if (sortBy === 'waiting_time' || !sortBy) {
-      const waitA = getLeadPendingWaitingTime(a, collaboratorIdSet);
-      const waitB = getLeadPendingWaitingTime(b, collaboratorIdSet);
+      const waitA = waitOf(a);
+      const waitB = waitOf(b);
 
       const hasPendingA = waitA > 0;
       const hasPendingB = waitB > 0;
@@ -205,7 +217,7 @@ export function sortLeadsByCriteria(
       if (!hasPendingA && hasPendingB) return 1;
 
       // Leads SEM pendência: ordenados pela mensagem/atividade mais recente
-      return getLastLeadMessageTime(b) - getLastLeadMessageTime(a);
+      return lastOf(b) - lastOf(a);
     }
 
     if (sortBy === 'recent') {
@@ -215,10 +227,10 @@ export function sortLeadsByCriteria(
       return new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime();
     }
     if (sortBy === 'message_recent') {
-      return getLastLeadMessageTime(b) - getLastLeadMessageTime(a);
+      return lastOf(b) - lastOf(a);
     }
     if (sortBy === 'message_oldest') {
-      return getLastLeadMessageTime(a) - getLastLeadMessageTime(b);
+      return lastOf(a) - lastOf(b);
     }
     if (sortBy === 'name_asc' || sortBy === 'alphabetical') {
       return (a.name || '').localeCompare(b.name || '');

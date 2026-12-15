@@ -1,3 +1,5 @@
+import { HomeTastingsWeek, HomeContractsPending } from './home/HomeSalesWatch';
+import { HomeFilterMenu } from './home/HomeFilterMenu';
 import { isCollaboratorAssignedToLead } from '../../utils/funnelResponsibility';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
@@ -522,6 +524,8 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
   ), [activeVenueId, userAllowedVenueIds, venues]);
   const accessSectors = accessSectorsOf(effectiveUser as any);
   const isHomeManager = isUserManager(effectiveUser as any);
+  const homeJobs = new Set(((effectiveUser as any)?.jobRoles || []) as string[]);
+  const isHomeSpecialist = homeJobs.has('comercial:closer') || String((effectiveUser as any)?.role || '').toLowerCase() === 'closer';
   const homeAccess = {
     tasks: true,
     parties: planHas('eventos') && (isHomeManager || accessSectors.includes('pos_venda') || accessSectors.includes('financeiro')),
@@ -532,6 +536,9 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
     network: isHomeManager && homeVenueIds.length > 1,
     projects: planHas('projetos') && canSeeProjectsRaw,
     inboxes: userSectors.includes('comercial') || userSectors.includes('gerencia') || userSectors.includes('diretoria') || userSectors.includes('pos_venda'),
+    // Degustações da semana: SDR, Especialista e gestão do comercial. Contratos para finalizar: Especialista e gestão.
+    tastings_week: planHas('funil') && (accessSectors.includes('comercial') || isHomeManager),
+    contracts_pending: planHas('funil') && (isHomeManager || isHomeSpecialist),
   };
   const home = useHomeLayout(effectiveUser?.id, menuPresetId, menuSections, homeAccess);
   const homeMain = home.layout.main;
@@ -1058,8 +1065,11 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
 
       <div className="admin-home-section-title" style={{ display: 'flex', alignItems: 'center' }}>
         <span>{homeMain === 'projects' ? 'Meus projetos' : homeMain === 'parties' ? 'Festas' : homeMain === 'finance' ? 'Financeiro' : 'Meus afazeres'}</span>
+        <div style={{ marginLeft: 'auto', marginRight: 8, textTransform: 'none', letterSpacing: 0 }}>
+          <HomeFilterMenu layout={home.layout} available={home.available} onSave={home.save} onReset={home.reset} isCustom={home.isCustom} />
+        </div>
         <button type="button" onClick={() => setIsCustomizingHome(true)} title={`Personalizar o Início ${HOME_KIND_LABELS[home.kind]}`}
-          style={{ marginLeft: 'auto', background: 'none', border: 'none', cursor: 'pointer', fontSize: '0.7rem', fontWeight: 600, color: 'var(--adm-text-muted)', padding: '2px 4px', textTransform: 'none', letterSpacing: 0 }}>
+          style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '0.7rem', fontWeight: 600, color: 'var(--adm-text-muted)', padding: '2px 4px', textTransform: 'none', letterSpacing: 0 }}>
           Personalizar início
         </button>
       </div>
@@ -2163,7 +2173,7 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
       </div>
 
       {/* ── BLOCOS DO SETOR (conforme o preset do menu e o acesso da pessoa) ── */}
-      {homeWidgets.some(w => ['network', 'parties', 'team', 'commercial', 'post_sale', 'finance'].includes(w)) && (
+      {homeWidgets.some(w => ['network', 'parties', 'team', 'commercial', 'post_sale', 'finance', 'tastings_week', 'contracts_pending'].includes(w)) && (
         <div className="admin-home-widgets" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 24, alignItems: 'stretch' }}>
           <style>{'@media (max-width: 1100px){.admin-home-widgets{grid-template-columns:1fr!important}}'}</style>
           {homeWidgets.map(w => {
@@ -2171,6 +2181,8 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
             if (w === 'parties') return <HomeParties key={w} venueIds={homeVenueIds} onNavigateTab={onNavigateTab} />;
             if (w === 'team') return <HomeTeamNow key={w} venueIds={homeVenueIds} masterId={scopedMasterIdHome} onNavigateTab={onNavigateTab} />;
             if (w === 'commercial') return <HomeCommercialToday key={w} venueIds={homeVenueIds} onOpenLead={onOpenLead} onNavigateTab={onNavigateTab} />;
+            if (w === 'tastings_week') return <HomeTastingsWeek key={w} venueIds={homeVenueIds} userId={effectiveUser?.id} seeAll={isHomeManager} onOpenLead={onOpenLead} onNavigateTab={onNavigateTab} />;
+            if (w === 'contracts_pending') return <HomeContractsPending key={w} masterId={scopedMasterIdHome} venueIds={homeVenueIds} userId={effectiveUser?.id} seeAll={isHomeManager} onNavigateTab={onNavigateTab} />;
             if (w === 'post_sale') return <HomePostSaleToday key={w} venueIds={homeVenueIds} onNavigateTab={onNavigateTab} />;
             if (w === 'finance') return HOME_FINANCE_READY ? <HomeFinance key={w} data={homeFinanceData} loading={homeFinanceLoading} onNavigateTab={onNavigateTab} /> : <HomeFinanceSoon key={w} />;
             return null;

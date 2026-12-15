@@ -579,11 +579,6 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     if (leads.some(l => l.id === leadId)) setWorkspaceLeadId(leadId);
     else handleOpenLeadFromTask(leadId);
   };
-  const openLeadPopup = (leadId: string) => {
-    // cliente de pos-venda ou lead que nao esta carregado: segue o caminho de sempre
-    if (leads.some(l => l.id === leadId)) setPopupLeadId(leadId);
-    else handleOpenLeadFromTask(leadId);
-  };
 
   const handleOpenLeadInFunnel = (leadId: string, funnelId?: string) => {
     const targetLead = leads.find(l => l.id === leadId);
@@ -1213,7 +1208,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       case 'post-sale-appointments':
         return <AdminTasksWorkspaceView onOpenLead={handleOpenLeadFromTask} workspaceContext="appointments" />;
       case 'post-sale-visits-tastings':
-        return <AdminTasksWorkspaceView onOpenLead={openLeadPopup} workspaceContext="visits_tastings" onNavigateTab={(tab) => handleSelectTab(tab as any)} />;
+        return <AdminTasksWorkspaceView onOpenLead={handleOpenLeadFromTask} workspaceContext="visits_tastings" onNavigateTab={(tab) => handleSelectTab(tab as any)} />;
       case 'team':
         return <TeamChatView />;
       case 'sources':

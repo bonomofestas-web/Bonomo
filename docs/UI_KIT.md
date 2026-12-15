@@ -59,6 +59,12 @@ Padrão obrigatório para foto de perfil (usuário, colaborador, agente): posici
 `const { cropPhoto, cropModal } = usePhotoCrop();` → renderize `{cropModal}` e use o arquivo devolvido por `cropPhoto(file)` (null = cancelou).
 `ImageUploadField` já faz isso sozinho quando `shape="circle"` ou `folder="avatars"`.
 
+## Carregamento (`Skeleton.tsx`)
+
+- `SkeletonCards`, `SkeletonRows`: cinza pulsando para cards do funil e lista de conversas.
+- `WhenVisible`: monta o conteúdo só quando o lugar aparece na tela; recebe o `fallback` e uma função como filho.
+- Para qualquer bloco novo, use a classe `f5-skeleton` (animação em `src/index.css`). Para listas que demoram a montar após uma troca, `useSwitching` (`src/hooks/useSwitching.ts`) dá um quadro para o cinza aparecer.
+
 ## Como estender
 1. Procure em `src/components/ui/` e neste arquivo.
 2. Se for criar, mantenha a API parecida com o elemento nativo equivalente (migração mais simples) e o visual do app (`--adm-*`, `adm-input`).

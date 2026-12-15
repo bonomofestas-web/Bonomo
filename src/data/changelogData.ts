@@ -29,6 +29,24 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-15-v3-64-0',
+    version: 'v3.64.0',
+    date: '15 de Dezembro de 2026',
+    title: 'Agentes de IA, degustações e Início',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'Agentes acordam no prazo com o lead pronto e há um resumidor automático; degustações em lista, tabela e calendário; novos blocos no Início.',
+    features: [
+      { name: 'Agente acordado no prazo', description: 'Tarefas do agente avisam na hora certa, dentro da janela do funil, e cancelam sozinhas se o cliente respondeu ou a equipe assumiu.', status: 'new', kind: 'new', area: 'Agentes de IA' },
+      { name: 'Pacote do lead e fechamento em uma chamada', description: 'Cada aviso traz ficha, resumo e só as mensagens novas; o agente responde, atualiza a ficha e agenda a próxima tarefa de uma vez.', status: 'new', kind: 'new', area: 'Agentes de IA' },
+      { name: 'Agente resumidor', description: 'Resume as conversas dos funis comerciais da conta; enquanto resume, nenhum outro agente age no mesmo lead.', status: 'new', kind: 'new', area: 'Agentes de IA' },
+      { name: 'Visitas e degustações em três modos', description: 'Lista, tabela com todo o histórico e edição leve, e calendário. Agendado, remarcado, cancelado, compareceu e faltou têm cores próprias, e dá para voltar datas.', status: 'new', kind: 'new', area: 'Comercial' },
+      { name: 'Início com degustações e contratos', description: 'SDR e Especialista veem as degustações da semana; o Especialista vê os contratos a finalizar. O menu Exibir no início escolhe o que aparece.', status: 'new', kind: 'new', area: 'Início' },
+      { name: 'Colaboradores e fornecedores no pós-venda', description: 'Conversas de colaboradores e fornecedores vão para um funil próprio do pós-venda, respondidas só pelos números do pós-venda. A escala da festa aparece na conversa.', status: 'new', kind: 'new', area: 'Pós-venda' },
+      { name: 'Responsável na ficha do cliente', description: 'Atribuir o responsável no pós-venda voltou a funcionar, só com quem tem acesso ao funil.', status: 'improved', kind: 'fix', area: 'Pós-venda' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-15-v3-63-0',
     version: 'v3.63.0',
     date: '15 de Dezembro de 2026',
