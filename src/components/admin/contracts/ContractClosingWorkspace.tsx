@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle2, FileText, MessageSquare, Pencil, Upload, Wallet, Send, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Copy, FileText, MessageSquare, Pencil, Upload, Wallet, Send, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAdminState } from '../../../context/AdminStateContext';
 import { contractService } from '../../../services/contractService';
 import { cloudflareR2Service } from '../../../lib/cloudflareR2';
 import { getContractDocuments } from '../../../utils/contractDocuments';
-import { EMPTY_PLAN, parsePlan, type PaymentPlan, type PlanValidation } from '../../../utils/paymentPlan';
+import { EMPTY_PLAN, describePlan, parsePlan, type PaymentPlan, type PlanValidation } from '../../../utils/paymentPlan';
 import { buildVenueAccentMap } from '../../../utils/venueColors';
 import { PaymentPlanEditor } from '../finance/PaymentPlanEditor';
 import { ContractFormModal } from './ContractFormModal';
@@ -102,6 +102,15 @@ export const ContractClosingWorkspace: React.FC<Props> = ({ contracts, masterId,
 
   const docs = useMemo(() => (selected ? getContractDocuments({ contractFileUrl: selected.contractFileUrl, paymentFileUrl: selected.paymentFileUrl, attachments: selected.attachments || [] } as any) : []), [selected]);
   // O plano em edição já conta: "Enviar ao financeiro" salva antes de validar
+  /** Texto corrido das condições (valor total e cada pagamento), pronto para colar no contrato. */
+  const copyPlan = async () => {
+    const total = selected?.totalAmount || 0;
+    const body = describePlan(plan, total).split(' + ').join('; ');
+    if (!body) { toast.warning('Monte o plano de pagamento antes de copiar.'); return; }
+    const text = `${total > 0 ? `Valor total de ${brl(total)}, a ser pago da seguinte forma: ` : ''}${body}.`;
+    try { await navigator.clipboard.writeText(text); toast.success('Condições copiadas. É só colar no contrato.'); }
+    catch { toast.error('Não foi possível copiar. Selecione e copie o plano manualmente.'); }
+  };
   const missing = selected ? contractService.getFillMissing(plan.items.length > 0 ? { ...selected, paymentTerms: plan } : selected) : [];
 
   const items: SideItem[] = contracts.map(c => ({
@@ -228,7 +237,15 @@ export const ContractClosingWorkspace: React.FC<Props> = ({ contracts, masterId,
                 )}
 
                 <div>
-                  <div style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--adm-text-title)', marginBottom: 6 }}>Plano de pagamento</div>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 6 }}>
+                    <span style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Plano de pagamento</span>
+                    {plan.items.length > 0 && (
+                      <button type="button" onClick={() => void copyPlan()} title="Copiar as condições em texto, para colar no contrato"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '5px 10px', borderRadius: 8, border: '1px solid var(--adm-border)', background: 'transparent', cursor: 'pointer', fontSize: '0.72rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
+                        <Copy size={13} /> Copiar para o contrato
+                      </button>
+                    )}
+                  </div>
                   <PaymentPlanEditor value={plan} onChange={setPlan} total={selected.totalAmount || 0} hasEventDate={Boolean(selected.eventDate)} eventDate={selected.eventDate || null} readOnly={!canEdit} onValidation={setValidation} />
                 </div>
 

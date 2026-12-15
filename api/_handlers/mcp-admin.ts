@@ -195,6 +195,7 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
         return send(res, 200, await publishFunnelRules(m, String(b.funnel_id)));
       }
       case 'list': {
+        await db().rpc('f5_ensure_summarizer', { p_master: m }); // conta nova também já tem o resumidor
         const { data: agents } = await db().from('collaborators')
           .select('id, name, role, active, agent_funnel_id, agent_funnel_ids, agent_config, created_at, updated_at, avatar_url')
           .eq('master_id', m).eq('is_agent', true).order('created_at', { ascending: true });

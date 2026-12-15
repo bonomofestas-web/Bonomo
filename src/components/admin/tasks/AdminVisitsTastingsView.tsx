@@ -3,8 +3,8 @@ import React, { useState, useMemo, Suspense } from 'react';
 import { VisitsTastingsTable } from './VisitsTastingsTable';
 import {
   Calendar, Utensils, Search, RotateCcw,
-  CheckCircle2, Clock, Check, Building2, Users, MessageSquare,
-  Award, UserCheck, CalendarPlus,
+  CheckCircle2, Clock, Check, Building2, Users,
+  CalendarPlus,
   CalendarDays, Ticket, Info, XCircle, UserX, ChevronLeft, ChevronRight, List, Table2
 } from 'lucide-react';
 import { useAdminState } from '../../../context/AdminStateContext';
@@ -100,6 +100,7 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>('all');
   // Janela de 7 dias da agenda: navega para trás (retroativo) e para frente
   // Modos: lista (semana operacional), tabela (todo o histórico, editável) e calendário (a própria Agenda)
+  const [kpisOpen, setKpisOpen] = useState<boolean>(() => { try { return localStorage.getItem('f5_visits_kpis_open') === '1'; } catch { return false; } });
   const [viewMode, setViewMode] = useState<'list' | 'table' | 'calendar'>('list');
   const [windowStart, setWindowStart] = useState<string>(() => ymdOf(new Date()));
   const [selectedCloserFilter, setSelectedCloserFilter] = useState<string>('all');
@@ -571,159 +572,31 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
         </div>
       </div>
 
-      {/* ── KPIS RESUMO EXECUTIVO (4 Cards) ── */}
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))',
-        gap: '16px',
-      }}>
-        {/* Card 1: Total */}
-        <div style={{
-          background: 'var(--adm-bg-card)',
-          border: '1px solid var(--adm-border)',
-          borderRadius: '12px',
-          padding: '18px 20px',
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'space-between',
-          boxShadow: 'var(--adm-shadow)',
-        }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-              <span style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--adm-text-muted)' }}>Total de Agendamentos</span>
-              <div style={{
-                padding: '6px',
-                borderRadius: '8px',
-                background: 'rgba(14, 165, 233, 0.1)',
-                border: '1px solid rgba(14, 165, 233, 0.2)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}>
-                <Calendar size={16} color="#38BDF8" />
-              </div>
+      {/* ── RESUMO: uma linha recolhida; aberto mostra os quatro números. A lista é o que importa. ── */}
+      <div style={{ background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 12, padding: kpisOpen ? '10px 14px' : '6px 14px', boxShadow: 'var(--adm-shadow)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 18, flexWrap: 'wrap' }}>
+          {[
+            { label: 'Agendados', value: kpis.scheduledThisWeek, color: 'var(--adm-text-title)' },
+            { label: 'Visitas confirmadas', value: `${kpis.confirmedVisits}/${kpis.totalVisits}`, color: '#10B981' },
+            { label: 'Degustações', value: kpis.tastings, color: '#A855F7' },
+            { label: 'Taxa de confirmação', value: kpis.attendanceRate, color: '#D97706' },
+          ].map(k => (
+            <div key={k.label} style={{ display: 'inline-flex', alignItems: 'baseline', gap: 6, flexDirection: kpisOpen ? 'column' : 'row', minWidth: kpisOpen ? 130 : undefined }}>
+              <span style={{ fontSize: kpisOpen ? '1.25rem' : '0.92rem', fontWeight: 900, fontFamily: "'JetBrains Mono', monospace", color: k.color, lineHeight: 1.1 }}>{k.value}</span>
+              <span style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--adm-text-muted)' }}>{k.label}</span>
             </div>
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px', marginTop: '4px' }}>
-              <span style={{ fontSize: '1.75rem', fontWeight: 900, fontFamily: "'JetBrains Mono', monospace", color: 'var(--adm-text-title)' }}>{kpis.scheduledThisWeek}</span>
-              <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--adm-text-muted)' }}>agendados</span>
-            </div>
-          </div>
-          <div style={{ marginTop: '14px', paddingTop: '10px', borderTop: '1px solid var(--adm-border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.7rem', color: 'var(--adm-text-muted)' }}>
-            <span>Todas as casas de festa</span>
-            <span style={{ color: '#0284C7', fontWeight: 700, fontFamily: "'JetBrains Mono', monospace" }}>Semana Ativa</span>
-          </div>
+          ))}
+          <button type="button" onClick={() => setKpisOpen(o => { const n = !o; try { localStorage.setItem('f5_visits_kpis_open', n ? '1' : '0'); } catch { /* ignore */ } return n; })}
+            aria-expanded={kpisOpen} title={kpisOpen ? 'Recolher resumo' : 'Ver mais'}
+            style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 4, background: 'none', border: 'none', cursor: 'pointer', fontSize: '0.72rem', fontWeight: 700, color: 'var(--adm-text-muted)' }}>
+            {kpisOpen ? 'Recolher' : 'Ver mais'}<ChevronRight size={13} style={{ transform: kpisOpen ? 'rotate(-90deg)' : 'rotate(90deg)' }} />
+          </button>
         </div>
-
-        {/* Card 2: Visitas Confirmadas */}
-        <div style={{
-          background: 'var(--adm-bg-card)',
-          border: '1px solid var(--adm-border)',
-          borderRadius: '12px',
-          padding: '18px 20px',
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'space-between',
-          boxShadow: 'var(--adm-shadow)',
-        }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-              <span style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--adm-text-muted)' }}>Visitas Confirmadas</span>
-              <div style={{
-                padding: '6px',
-                borderRadius: '8px',
-                background: 'rgba(16, 185, 129, 0.1)',
-                border: '1px solid rgba(16, 185, 129, 0.2)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}>
-                <UserCheck size={16} color="#10B981" />
-              </div>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px', marginTop: '4px' }}>
-              <span style={{ fontSize: '1.75rem', fontWeight: 900, fontFamily: "'JetBrains Mono', monospace", color: '#10B981' }}>{kpis.confirmedVisits}</span>
-              <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--adm-text-muted)' }}>de {kpis.totalVisits} visitas</span>
-            </div>
+        {kpisOpen && (
+          <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--adm-border)', fontSize: '0.7rem', color: 'var(--adm-text-muted)' }}>
+            {kpis.completedCount} compareceram no total. Os números consideram os agendamentos dos filtros ativos da casa escolhida.
           </div>
-          <div style={{ marginTop: '14px', paddingTop: '10px', borderTop: '1px solid var(--adm-border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.7rem', color: 'var(--adm-text-muted)' }}>
-            <span>Presença confirmada</span>
-            <span style={{ color: '#10B981', fontWeight: 700, fontFamily: "'JetBrains Mono', monospace" }}>{kpis.totalVisits > 0 ? `${Math.round((kpis.confirmedVisits / kpis.totalVisits) * 100)}%` : '0%'}</span>
-          </div>
-        </div>
-
-        {/* Card 3: Degustações VIP */}
-        <div style={{
-          background: 'var(--adm-bg-card)',
-          border: '1px solid var(--adm-border)',
-          borderRadius: '12px',
-          padding: '18px 20px',
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'space-between',
-          boxShadow: 'var(--adm-shadow)',
-        }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-              <span style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--adm-text-muted)' }}>Degustações VIP</span>
-              <div style={{
-                padding: '6px',
-                borderRadius: '8px',
-                background: 'rgba(168, 85, 247, 0.1)',
-                border: '1px solid rgba(168, 85, 247, 0.2)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}>
-                <Utensils size={16} color="#A855F7" />
-              </div>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px', marginTop: '4px' }}>
-              <span style={{ fontSize: '1.75rem', fontWeight: 900, fontFamily: "'JetBrains Mono', monospace", color: '#A855F7' }}>{kpis.tastings}</span>
-              <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--adm-text-muted)' }}>degustações</span>
-            </div>
-          </div>
-          <div style={{ marginTop: '14px', paddingTop: '10px', borderTop: '1px solid var(--adm-border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.7rem', color: 'var(--adm-text-muted)' }}>
-            <span>Capacidade por mesa</span>
-            <span style={{ color: '#A855F7', fontWeight: 700, fontFamily: "'JetBrains Mono', monospace" }}>Gastronomia</span>
-          </div>
-        </div>
-
-        {/* Card 4: Taxa de Confirmação */}
-        <div style={{
-          background: 'var(--adm-bg-card)',
-          border: '1px solid var(--adm-border)',
-          borderRadius: '12px',
-          padding: '18px 20px',
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'space-between',
-          boxShadow: 'var(--adm-shadow)',
-        }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-              <span style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--adm-text-muted)' }}>Taxa de Confirmação</span>
-              <div style={{
-                padding: '6px',
-                borderRadius: '8px',
-                background: 'rgba(245, 158, 11, 0.1)',
-                border: '1px solid rgba(245, 158, 11, 0.2)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}>
-                <Award size={16} color="#D97706" />
-              </div>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px', marginTop: '4px' }}>
-              <span style={{ fontSize: '1.75rem', fontWeight: 900, fontFamily: "'JetBrains Mono', monospace", color: '#D97706' }}>{kpis.attendanceRate}</span>
-              <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#10B981' }}>Meta: 90%</span>
-            </div>
-          </div>
-          <div style={{ marginTop: '14px', paddingTop: '10px', borderTop: '1px solid var(--adm-border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.7rem', color: 'var(--adm-text-muted)' }}>
-            <span>Dados reais da semana</span>
-            <span style={{ color: '#D97706', fontWeight: 700, fontFamily: "'JetBrains Mono', monospace" }}>Alta Precisão</span>
-          </div>
-        </div>
+        )}
       </div>
 
       {/* ── BARRA DE CONTROLE: BUSCA E FILTROS ── */}
@@ -1192,29 +1065,6 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
                           {/* Ações Rápidas */}
                           <td style={{ padding: '12px 18px', textAlign: 'right' }}>
                             <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  const clean = app.phone.replace(/\D/g, '');
-                                  window.open(`https://wa.me/55${clean}?text=${encodeURIComponent(`Olá ${app.clientName}! Confirmamos o seu voucher #${app.voucherCode} para a ${app.typeLabel} na ${app.venueName}.`)}`, '_blank');
-                                }}
-                                style={{
-                                  padding: '6px',
-                                  borderRadius: '8px',
-                                  border: '1px solid var(--adm-border)',
-                                  background: 'var(--adm-bg-surface)',
-                                  color: '#10B981',
-                                  cursor: 'pointer',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-                                }}
-                                title="WhatsApp Cliente"
-                              >
-                                <MessageSquare size={14} />
-                              </button>
 
                               {app.status !== 'completed' && (
                                 <button

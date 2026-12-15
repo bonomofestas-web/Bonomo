@@ -134,6 +134,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
   const cacheKey = `${currentUser?.masterId || currentUser?.id || ''}|${myId}|${(allowedVenueIds || []).join(',')}|${activeTab}|${selectedVenueFilter}|${searchQuery.trim()}|${statusFilter}|${responsibleFilter}|${eventTypeFilter}|${eventRange.start}|${eventRange.end}`;
   // Lista inicial vem do cache (stale-while-revalidate): trocar de aba e voltar nao zera a tela
   const [contracts, setContracts] = useState<Contract[]>(() => contractsListCache.get(cacheKey) || []);
+  const closingOpen = Boolean(closingId && contracts.some(c => c.id === closingId) && activeTab === 'pending');
   const [loading, setLoading] = useState(() => !contractsListCache.has(cacheKey));
   // Totais REAIS vindos do banco (a lista mostra só uma página; o número nunca sai do tamanho dela)
   const [tabTotals, setTabTotals] = useState<{ pending: number | null; approved: number | null }>({ pending: null, approved: null });
@@ -536,8 +537,8 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
       color: colors.textBody,
       overflow: 'hidden',
     }}>
-      {/* Cabeçalho da página: título, ação principal, abas e filtros */}
-      <div style={{
+      {/* Cabeçalho da página: título, ação principal, abas e filtros. Some com um contrato aberto: o espaço é do Especialista. */}
+      {!closingOpen && <div style={{
         padding: '18px 24px 14px',
         display: 'flex',
         flexDirection: 'column',
@@ -704,7 +705,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
             )}
           </div>
         </div>
-      </div>
+      </div>}
 
       {/* Miolo de Conteúdo Rolável */}
       <div style={{
@@ -751,7 +752,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
           </div>
         ) : activeTab === 'pending' ? (
           /* ABA 1: FECHAMENTO. Quadro por etapa; clicar abre a ficha (mesma estrutura da aprovacao do financeiro) */
-          <div style={closingId && contracts.some(c => c.id === closingId) ? { margin: '-20px -24px', height: 'calc(100% + 40px)' } : undefined}>
+          <div style={closingOpen ? { margin: '-20px -24px', height: 'calc(100% + 40px)' } : undefined}>
             {closingId && contracts.some(c => c.id === closingId) ? (
               <ContractClosingWorkspace
                 contracts={contracts}

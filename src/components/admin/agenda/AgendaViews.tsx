@@ -27,13 +27,33 @@ export const addDays = (date: string, n: number): string => {
 const toMin = (t?: string) => { if (!t) return 0; const [h, m] = t.split(':').map(Number); return h * 60 + m; };
 
 type OnOpen = (it: AgendaItem) => void;
+
+// Situação sempre visível (selo colorido), em vez de risco no título
+const STATUS_COLOR: Record<string, string> = { scheduled: '#2563EB', confirmed: '#0D9488', completed: '#16A34A', rescheduled: '#9333EA', cancelled: '#DC2626', no_show: '#EA580C' };
+const statusOf = (it: AgendaItem): { label: string; color: string } | null => {
+  const key = it.statusKey || (it.done ? 'completed' : '');
+  let label = it.statusLabel || (it.done ? 'Concluído' : '');
+  if (!label) return null;
+  // Visita e degustação: quem foi "compareceu"; quem não foi "faltou"
+  if (it.kind === 'visit' || it.kind === 'tasting') { if (key === 'completed') label = 'Compareceu'; else if (key === 'no_show') label = 'Faltou'; }
+  return { label, color: STATUS_COLOR[key] || (it.done ? STATUS_COLOR.completed : it.color) };
+};
+const StatusPill: React.FC<{ it: AgendaItem; small?: boolean }> = ({ it, small }) => {
+  const st = statusOf(it);
+  if (!st) return null;
+  return (
+    <span title={`Situação: ${st.label}`} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', flexShrink: 0, padding: small ? '0 5px' : '1px 7px', borderRadius: '999px', fontSize: small ? '0.56rem' : '0.62rem', fontWeight: 800, lineHeight: 1.5, background: `${st.color}1F`, color: st.color, border: `1px solid ${st.color}55`, whiteSpace: 'nowrap' }}>
+      <span style={{ width: 6, height: 6, borderRadius: '50%', background: st.color }} />{st.label}
+    </span>
+  );
+};
 /** Fotos dos responsáveis no canto inferior direito (até 3 e "+N"). */
-const OwnerAvatars: React.FC<{ it: AgendaItem; size?: number }> = ({ it, size = 16 }) => {
+const OwnerAvatars: React.FC<{ it: AgendaItem; size?: number; inline?: boolean }> = ({ it, size = 16, inline }) => {
   const list = it.owners || [];
   if (!list.length) return null;
   const shown = list.slice(0, 3);
   return (
-    <div title={list.map(o => o.name).join(', ')} style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', marginTop: '1px' }}>
+    <div title={list.map(o => o.name).join(', ')} style={{ display: 'flex', alignItems: 'center', justifyContent: inline ? 'flex-start' : 'flex-end', marginTop: inline ? 0 : '1px', flexShrink: 0 }}>
       {shown.map((o, i) => <span key={o.id} style={{ marginLeft: i ? -5 : 0, display: 'inline-flex' }}><SafeAvatar src={o.avatarUrl} name={o.name} size={size} border="1.5px solid var(--adm-bg-card)" /></span>)}
       {list.length > 3 && <span style={{ fontSize: '0.56rem', fontWeight: 800, marginLeft: '3px', color: 'var(--adm-text-muted)' }}>+{list.length - 3}</span>}
     </div>
@@ -47,24 +67,25 @@ const Chip: React.FC<{ it: AgendaItem; onOpen: OnOpen; compact?: boolean }> = ({
       </div>
     );
   }
-  const Icon = iconFor(it);
   const bar = it.venueColor || it.color;
   const t = timeText(it);
   return (
     <div role="button" tabIndex={0} onClick={e => { e.stopPropagation(); onOpen(it); }} title={[it.venueName, it.title].filter(Boolean).join(' · ')}
       style={{ cursor: 'pointer', marginBottom: '3px', padding: compact ? '3px 6px' : '3px 6px', borderRadius: '6px', fontSize: '0.7rem', lineHeight: 1.2, display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0,
-        background: `${it.color}1F`, border: `1px solid ${it.color}40`, borderLeft: `4px solid ${bar}`, opacity: it.done || it.inactive ? 0.6 : 1, color: 'var(--adm-text-title)' }}>
+        background: `${it.color}1F`, border: `1px solid ${it.color}40`, borderLeft: `4px solid ${bar}`, opacity: it.inactive ? 0.78 : 1, color: 'var(--adm-text-title)' }}>
       {!compact && it.venueName && (
         <div style={{ fontSize: '0.6rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.3px', color: bar, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.venueName}</div>
       )}
-      <div style={{ fontWeight: 800, display: 'flex', alignItems: 'center', gap: '4px', textDecoration: it.done || it.inactive ? 'line-through' : 'none' }}>
-        <Icon size={11} color={it.color} style={{ flexShrink: 0 }} />
+      <div style={{ fontWeight: 800, display: 'flex', alignItems: 'center', gap: '4px' }}>
+        <OwnerAvatars it={it} size={compact ? 14 : 16} inline />
         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{it.title}</span>
       </div>
-      {!compact && (t || it.subtitle) && (
-        <div style={{ fontSize: '0.62rem', fontWeight: 700, color: it.color, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', paddingLeft: '15px' }}>{[t, it.inactive ? it.statusLabel : it.subtitle].filter(Boolean).join(' • ') || '\u00A0'}</div>
-      )}
-      {!compact && <OwnerAvatars it={it} />}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '5px', minWidth: 0 }}>
+        <StatusPill it={it} small={compact} />
+        {!compact && (t || it.subtitle) && (
+          <span style={{ fontSize: '0.62rem', fontWeight: 700, color: it.color, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{[t, it.inactive ? '' : it.subtitle].filter(Boolean).join(' • ')}</span>
+        )}
+      </div>
     </div>
   );
 };
@@ -161,15 +182,14 @@ export const TimeGridView: React.FC<{ days: string[]; byDate: Map<string, Agenda
                   return <div key={b.id} style={{ position: 'absolute', left: 0, right: 0, top, height: h, background: `${b.color}1F`, borderLeft: `3px solid ${b.color}`, fontSize: '0.62rem', color: b.color, padding: '2px 4px', overflow: 'hidden', pointerEvents: 'none' }}>{b.title}{b.occupancy ? ` · ${b.occupancy}` : ''}</div>;
                 })}
                 {items.map(({ it, s, e, lane, lanes }) => {
-                  const Icon = iconFor(it);
                   const boxH = Math.max(22, (e - s) / 60 * HOUR_H - 2);
                   return (
                     <div key={it.id} role="button" tabIndex={0} onClick={ev => { ev.stopPropagation(); onOpen(it); }} title={it.title}
-                      style={{ position: 'absolute', top: s / 60 * HOUR_H, height: Math.max(22, (e - s) / 60 * HOUR_H - 2), left: `calc(${lane / lanes * 100}% + 2px)`, width: `calc(${100 / lanes}% - 4px)`, background: `${it.color}2E`, border: `1px solid ${it.color}40`, borderLeft: `4px solid ${it.venueColor || it.color}`, color: 'var(--adm-text-title)', borderRadius: '6px', padding: '2px 5px', fontSize: '0.7rem', overflow: 'hidden', cursor: 'pointer', opacity: it.done || it.inactive ? 0.6 : 1, textDecoration: it.done || it.inactive ? 'line-through' : 'none', boxSizing: 'border-box', zIndex: 1 }}>
+                      style={{ position: 'absolute', top: s / 60 * HOUR_H, height: Math.max(22, (e - s) / 60 * HOUR_H - 2), left: `calc(${lane / lanes * 100}% + 2px)`, width: `calc(${100 / lanes}% - 4px)`, background: `${it.color}2E`, border: `1px solid ${it.color}40`, borderLeft: `4px solid ${it.venueColor || it.color}`, color: 'var(--adm-text-title)', borderRadius: '6px', padding: '2px 5px', fontSize: '0.7rem', overflow: 'hidden', cursor: 'pointer', opacity: it.inactive ? 0.8 : 1, boxSizing: 'border-box', zIndex: 1 }}>
                       {it.venueName && boxH >= 44 && <div style={{ fontSize: '0.58rem', fontWeight: 800, textTransform: 'uppercase', color: it.venueColor || it.color, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.venueName}</div>}
-                      <div style={{ display: 'flex', gap: '4px', alignItems: 'flex-start', fontWeight: 700 }}><Icon size={11} color={it.color} style={{ flexShrink: 0, marginTop: '1px' }} /><span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{it.startTime} {it.title}</span></div>
-                      {boxH >= 40 && (it.owners || []).length > 0 && <div style={{ position: 'absolute', right: '3px', bottom: '2px' }}><OwnerAvatars it={it} size={15} /></div>}
-                      {it.subtitle && boxH >= 58 && <div style={{ fontSize: '0.62rem', fontWeight: 700, color: it.color, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.subtitle}</div>}
+                      <div style={{ display: 'flex', gap: '4px', alignItems: 'center', fontWeight: 700 }}>{boxH >= 30 && <OwnerAvatars it={it} size={14} inline />}<span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{it.startTime} {it.title}</span></div>
+                      {boxH >= 30 && <div style={{ marginTop: '1px' }}><StatusPill it={it} small /></div>}
+                                            {it.subtitle && boxH >= 58 && <div style={{ fontSize: '0.62rem', fontWeight: 700, color: it.color, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.subtitle}</div>}
                     </div>
                   );
                 })}
@@ -206,11 +226,13 @@ export const ScheduleView: React.FC<{ dates: string[]; byDate: Map<string, Agend
                 return (
                   <div key={it.id} role="button" tabIndex={0} onClick={() => onOpen(it)} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '8px 10px', minHeight: '44px', marginBottom: '4px', borderRadius: '10px', cursor: 'pointer', background: `${it.color}1A`, border: `1px solid ${it.color}33`, borderLeft: `4px solid ${it.venueColor || it.color}` }}>
                     <span style={{ fontSize: '0.78rem', color: MUTED, width: '84px', flexShrink: 0 }}>{it.allDay ? 'Dia todo' : `${it.startTime}${it.endTime ? ` – ${it.endTime}` : ''}`}</span>
+                    <OwnerAvatars it={it} size={26} inline />
                     <Icon size={14} color={it.color} style={{ flexShrink: 0 }} />
                     <div style={{ minWidth: 0, flex: 1 }}>
-                      <div style={{ fontSize: '0.85rem', color: TITLE, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textDecoration: it.done || it.inactive ? 'line-through' : 'none' }}>{it.title}</div>
+                      <div style={{ fontSize: '0.85rem', color: TITLE, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{it.title}</div>
                       <div style={{ fontSize: '0.68rem', color: MUTED, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{[it.venueName, it.subtitle].filter(Boolean).join(' · ')}</div>
                     </div>
+                    <StatusPill it={it} />
                   </div>
                 );
               })}
