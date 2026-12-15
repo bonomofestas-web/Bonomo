@@ -29,6 +29,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-15-v3-69-1',
+    version: 'v3.69.1',
+    date: '15 de Dezembro de 2026',
+    title: 'Correção na tela de Agentes de IA',
+    type: 'fix',
+    badge: 'Correções',
+    summary: 'A tela de Agentes de IA voltou a abrir quando o resumidor ainda não tem unidades escolhidas.',
+    features: [
+      { name: 'Resumidor sem unidade escolhida', description: 'O cartão do Agente Resumidor deixou de travar a tela quando nenhuma unidade está marcada.', status: 'improved', kind: 'fix', area: 'Agentes de IA' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-15-v3-69-0',
     version: 'v3.69.0',
     date: '15 de Dezembro de 2026',

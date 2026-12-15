@@ -777,7 +777,7 @@ const SummarizerScope: React.FC<{ agent: AiAgent; busy: boolean; run: (fn: () =>
   const { venues } = useAdminState();
   const chosen: string[] = ((agent.agent_config as any).summary_venues || []).map((v: any) => v.id);
   const [data, setData] = useState<Awaited<ReturnType<typeof agentService.summaryQueue>> | null>(null);
-  const load = useCallback(() => { void agentService.summaryQueue(agent.id).then(setData).catch(() => setData(null)); }, [agent.id]);
+  const load = useCallback(() => { void agentService.summaryQueue(agent.id).then(r => setData({ in_progress: r.in_progress || 0, queue: r.queue || [], failed: r.failed || [], done: r.done || [] })).catch(() => setData(null)); }, [agent.id]);
   useEffect(() => { load(); }, [load, chosen.join()]);
   const toggle = (id: string) => run(() => agentService.update({ agentId: agent.id, summaryVenueIds: chosen.includes(id) ? chosen.filter(x => x !== id) : [...chosen, id] }), 'Unidades atualizadas.');
   const when = (v: string) => new Date(v).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });

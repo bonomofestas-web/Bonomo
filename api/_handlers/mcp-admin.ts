@@ -548,7 +548,7 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
         const agent = await loadAgent(m, b.agentId);
         if (!agent || agent.agent_config?.role !== 'summarizer') return send(res, 404, { error: 'Resumidor não encontrado.' });
         const scope = summaryScope(agent.agent_config || {});
-        if (!scope.venueIds.length) return send(res, 200, { done: [], queue: [], in_progress: 0 });
+        if (!scope.venueIds.length) return send(res, 200, { done: [], queue: [], failed: [], in_progress: 0 });
         const rules = summarizerRules(agent.agent_config || {});
         const sector = agent.agent_config?.sector === 'pos_venda' ? 'pos_venda' : 'comercial';
         const { data: cands } = await db().rpc('f5_summary_candidates', { p_master: m, p_idle_minutes: rules.idle_minutes, p_min: rules.min_messages, p_interval_minutes: rules.min_interval, p_limit: 50, p_sector: sector, p_since: scope.since });
