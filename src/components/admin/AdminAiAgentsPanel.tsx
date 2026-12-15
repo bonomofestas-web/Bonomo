@@ -1,7 +1,7 @@
 import { AgentFunnelPicker } from './aiAgents/AgentFunnelPicker';
 import { ImageUploadField } from './ImageUploadField';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AgentGuide } from './aiAgents/AgentGuide';
+import { AgentGuide, SummarizerGuide } from './aiAgents/AgentGuide';
 import { AgentWizard } from './aiAgents/AgentWizard';
 import { AgentTeamAccess } from './aiAgents/AgentTeamAccess';
 import { useCanChatWithAgents } from './teamChat/AgentChatPane';
@@ -251,6 +251,8 @@ const SummarizerCard: React.FC<{
       </div>
 
       <div style={{ padding: 14, borderTop: '1px solid var(--adm-border)', display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div style={section}><SummarizerGuide name={agent.name} sector={sector} /></div>
+
         <div style={section}>
           <div style={sectionTitle}><Workflow size={14} /> Setor</div>
           <div style={{ maxWidth: 260 }}>

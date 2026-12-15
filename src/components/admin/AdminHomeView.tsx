@@ -540,7 +540,9 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
     tastings_week: planHas('funil') && (accessSectors.includes('comercial') || isHomeManager),
     contracts_pending: planHas('funil') && (isHomeManager || isHomeSpecialist),
   };
-  const home = useHomeLayout(effectiveUser?.id, menuPresetId, menuSections, homeAccess);
+  const homeRole = String((effectiveUser as any)?.role || '').toLowerCase();
+  const commercialRole = isHomeManager ? null : isHomeSpecialist ? 'closer' : (homeJobs.has('comercial:sdr') || homeRole === 'sdr') ? 'sdr' : null;
+  const home = useHomeLayout(effectiveUser?.id, menuPresetId, menuSections, homeAccess, commercialRole);
   const homeMain = home.layout.main;
   const homeWidgets = home.layout.widgets;
   const projectsOnlyHome = homeMain === 'projects';
@@ -2181,7 +2183,7 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
             if (w === 'parties') return <HomeParties key={w} venueIds={homeVenueIds} onNavigateTab={onNavigateTab} />;
             if (w === 'team') return <HomeTeamNow key={w} venueIds={homeVenueIds} masterId={scopedMasterIdHome} onNavigateTab={onNavigateTab} />;
             if (w === 'commercial') return <HomeCommercialToday key={w} venueIds={homeVenueIds} onOpenLead={onOpenLead} onNavigateTab={onNavigateTab} />;
-            if (w === 'tastings_week') return <HomeTastingsWeek key={w} venueIds={homeVenueIds} userId={effectiveUser?.id} seeAll={isHomeManager} onOpenLead={onOpenLead} onNavigateTab={onNavigateTab} />;
+            if (w === 'tastings_week') return <div key={w} style={homeWidgets.length === 1 ? { gridColumn: '1 / -1', minWidth: 0 } : { minWidth: 0 }}><HomeTastingsWeek venueIds={homeVenueIds} userId={effectiveUser?.id} seeAll={isHomeManager} onOpenLead={onOpenLead} onNavigateTab={onNavigateTab} /></div>;
             if (w === 'contracts_pending') return <HomeContractsPending key={w} masterId={scopedMasterIdHome} venueIds={homeVenueIds} userId={effectiveUser?.id} seeAll={isHomeManager} onNavigateTab={onNavigateTab} />;
             if (w === 'post_sale') return <HomePostSaleToday key={w} venueIds={homeVenueIds} onNavigateTab={onNavigateTab} />;
             if (w === 'finance') return HOME_FINANCE_READY ? <HomeFinance key={w} data={homeFinanceData} loading={homeFinanceLoading} onNavigateTab={onNavigateTab} /> : <HomeFinanceSoon key={w} />;

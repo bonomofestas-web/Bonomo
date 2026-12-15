@@ -24,12 +24,21 @@ const readCustom = (userId: string | undefined, kind: HomeKind): HomeLayout | nu
 /**
  * Layout do Início: tipo pelo preset do menu → padrão do setor → personalização da pessoa (por tipo) → filtro de acesso.
  */
-export const useHomeLayout = (userId: string | undefined, presetId: string, sections: MenuSectionId[], access: HomeAccess) => {
+/** Padrão do Início comercial por cargo (a pessoa pode personalizar por cima). */
+export type HomeCommercialRole = 'sdr' | 'closer' | null;
+const ROLE_LAYOUTS: Record<'sdr' | 'closer', HomeLayout> = {
+  // SDR: tarefas + agenda; embaixo, degustações em faixa grande
+  sdr: { main: 'tasks', widgets: ['tastings_week'] },
+  // Especialista: tarefas + agenda; embaixo, contratos e degustações meio a meio
+  closer: { main: 'tasks', widgets: ['contracts_pending', 'tastings_week'] },
+};
+
+export const useHomeLayout = (userId: string | undefined, presetId: string, sections: MenuSectionId[], access: HomeAccess, commercialRole: HomeCommercialRole = null) => {
   const kind = homeKindOf(presetId, sections);
   const [custom, setCustom] = useState<HomeLayout | null>(() => readCustom(userId, kind));
   useEffect(() => { setCustom(readCustom(userId, kind)); }, [userId, kind]);
 
-  const base = custom || DEFAULT_HOME_LAYOUTS[kind];
+  const base = custom || (kind === 'comercial' && commercialRole ? ROLE_LAYOUTS[commercialRole] : DEFAULT_HOME_LAYOUTS[kind]);
   const canMain = (m: HomeMainBlock) => (m === 'tasks' ? true : m === 'parties' ? access.parties : m === 'finance' ? access.finance : access.projects);
   const layout = useMemo<HomeLayout>(() => {
     const main: HomeMainBlock = canMain(base.main) ? base.main : 'tasks';

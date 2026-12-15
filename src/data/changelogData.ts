@@ -29,6 +29,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-15-v3-68-0',
+    version: 'v3.68.0',
+    date: '15 de Dezembro de 2026',
+    title: 'Início por cargo e orientações do resumidor',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'O Início comercial tem um padrão para SDR e outro para Especialista, e o agente resumidor ganhou orientações prontas para copiar.',
+    features: [
+      { name: 'Início do SDR e do Especialista', description: 'SDR: tarefas e agenda, com degustações em faixa larga. Especialista: tarefas e agenda, com contratos e degustações meio a meio. Quem já personalizou mantém a escolha.', status: 'improved', kind: 'improved', area: 'Início' },
+      { name: 'Orientações do agente resumidor', description: 'O cartão do resumidor traz o texto pronto para colar na ferramenta que o roda: eventos, como resumir, limites e conexão, sem chave nem segredo.', status: 'improved', kind: 'improved', area: 'Agentes de IA' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-15-v3-67-0',
     version: 'v3.67.0',
     date: '15 de Dezembro de 2026',
