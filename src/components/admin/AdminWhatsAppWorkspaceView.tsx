@@ -548,7 +548,7 @@ const WhatsAppMessageInputBox: React.FC<WhatsAppMessageInputBoxProps> = React.me
   hasStagedMedia,
   pendingAttachmentCaption,
 }) => {
-  const { quickMessages } = useAdminState();
+  const { quickMessages, refreshQuickMessages } = useAdminState();
   const [hasText, setHasText] = useState(false);
   // "//" no começo do texto liga o modo nota; "Sair" faz o mesmo texto seguir como mensagem normal
   const [startsAsNote, setStartsAsNote] = useState(false);
@@ -638,6 +638,9 @@ ${d.text}` : d.text);
     return () => window.removeEventListener('f5:composer-insert', onInsert);
   }, [leadId]);
 
+  // Ao digitar "/", busca as mensagens rápidas mais recentes (as que colegas criaram depois do login)
+  useEffect(() => { if (isSlashActive) void refreshQuickMessages(); }, [isSlashActive]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Filtra no máximo 3 sugestões de mensagens rápidas ativas baseadas no slashQuery
   const matchingQuickMessages = useMemo(() => {
     if (!isSlashActive) return [];
@@ -645,7 +648,7 @@ ${d.text}` : d.text);
     const filtered = (quickMessages || []).filter(qm =>
       qm.isActive && qm.keyword.toLowerCase().startsWith(q) && (!qm.venueId || !venueId || qm.venueId === venueId) // da unidade do lead
     );
-    return filtered.slice(0, 3);
+    return filtered.slice(0, 6);
   }, [quickMessages, isSlashActive, slashQuery, venueId]);
 
   const checkSlashTrigger = () => {
@@ -9011,6 +9014,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
             <AdminLeadInspector
               lead={selectedLead}
               isPostSale={false}
+              boardFunnelId={activeFunnelId || null}
               highlightMissingFields={highlightMissingFields}
               onStageChange={(newStage: CrmStage) => {
                 updateLeadStage(selectedLead.id, newStage);

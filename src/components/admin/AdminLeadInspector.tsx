@@ -84,6 +84,8 @@ interface AdminLeadInspectorProps {
   highlightMissingFields?: boolean;
   onClose?: () => void;
   isModal?: boolean;
+  /** Funil do quadro/caixa de entrada de onde a ficha foi aberta (define as etapas mostradas em subfunis) */
+  boardFunnelId?: string | null;
 }
 
 const maskCpfInput = (value: string): string => {
@@ -692,6 +694,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
   highlightMissingFields = false,
   onClose,
   isModal = false,
+  boardFunnelId,
 }) => {
   const {
     currentUser,
@@ -1125,12 +1128,27 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
   const [isSdrDropdownOpen, setIsSdrDropdownOpen] = useState(false);
   const [isCloserDropdownOpen, setIsCloserDropdownOpen] = useState(false);
 
+  // Subfunil de etapa: vendo pelo funil principal, a ficha mostra as etapas do principal (o lead fica na etapa-mãe);
+  // só quando a pessoa está dentro do subfunil as etapas mudam para as dele.
+  const ownFunnel = useMemo(() => {
+    const fId = currentFunnelId || lead.funnelId;
+    return funnels.find(f => f.id === fId || f.name === fId);
+  }, [funnels, currentFunnelId, lead.funnelId]);
+  const parentView = useMemo(() => {
+    if (!boardFunnelId || !ownFunnel?.parentFunnelId || !ownFunnel.parentStageId || boardFunnelId === ownFunnel.id) return null;
+    const parent = funnels.find(f => f.id === ownFunnel.parentFunnelId);
+    return parent ? { parent, stageId: ownFunnel.parentStageId } : null;
+  }, [ownFunnel, funnels, boardFunnelId]);
+  /** Etapa que a ficha destaca (a etapa-mãe, quando se vê pelo funil principal) */
+  const uiStage = parentView ? parentView.stageId : lead.stage;
+
   const leadFunnel = useMemo(() => {
+    if (parentView) return parentView.parent;
     const fId = currentFunnelId || lead.funnelId;
     return funnels.find(f => f.id === fId || f.name === fId) ||
       funnels.find(f => (f.venueId === 'all' || f.venueId === lead.venueId) && !f.isPostSale) ||
       funnels[0];
-  }, [funnels, currentFunnelId, lead.funnelId, lead.venueId]);
+  }, [funnels, currentFunnelId, lead.funnelId, lead.venueId, parentView]);
 
   // Se o Split Automático / Rodízio estiver ativo para a unidade deste lead, trava a seleção manual de Closer
   const isSplitActiveForLead = useMemo(() => {
@@ -1416,7 +1434,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
   }, [leadFunnel, isManagerOrMaster, effectiveUser]);
 
   const currentStageConfig = useMemo(() => {
-    const effectiveStage = currentStageId || lead.stage;
+    const effectiveStage = parentView ? parentView.stageId : (currentStageId || lead.stage);
     const matched = funnelStages.find(s => s.id === effectiveStage);
     if (matched) {
       const color = matched.color || '#3B82F6';
@@ -1433,7 +1451,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
       ...fallback,
       icon: (effectiveStage as string) || 'layers',
     };
-  }, [funnelStages, currentStageId, lead.stage]);
+  }, [funnelStages, currentStageId, lead.stage, parentView]);
 
   // ── DADOS DA JORNADA DO LEAD (MARCOS CRÍTICOS E TEMPO DE PERMANÊNCIA) ──
   const journeyData = useMemo(() => {
@@ -1649,9 +1667,9 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
   };
 
   const currentStageIndex = useMemo(() => {
-    const idx = funnelStages.findIndex(s => s.id === lead.stage);
+    const idx = funnelStages.findIndex(s => s.id === uiStage);
     return idx >= 0 ? idx : 0;
-  }, [funnelStages, lead.stage]);
+  }, [funnelStages, uiStage]);
 
   const isFunnelPostSale = useCallback((f: any) => Boolean(
     f?.isPostSale ||
@@ -3155,7 +3173,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
 
               {funnelStages.map(stg => {
                 const color = stg.color || '#3B82F6';
-                const isSelected = lead.stage === stg.id;
+                const isSelected = uiStage === stg.id;
                 const isBlockedEntry = (stg.id === 'new_lead' || (stg.id as string) === 'onboarding') && lead.stage !== 'new_lead' && (lead.stage as string) !== 'onboarding';
 
                 if (isBlockedEntry) {

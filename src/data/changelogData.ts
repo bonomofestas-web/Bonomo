@@ -29,6 +29,21 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-15-v3-67-0',
+    version: 'v3.67.0',
+    date: '15 de Dezembro de 2026',
+    title: 'Etapas de subfunil na ficha, mensagens rápidas e busca da equipe',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'A ficha do lead mostra as etapas do funil de onde você a abriu; mensagens rápidas dos colegas chegam sem recarregar; busca de pessoas na equipe ficou mais completa.',
+    features: [
+      { name: 'Etapas do funil principal na ficha', description: 'Ao abrir o lead pelo funil principal, a ficha mostra as etapas do principal (o lead na etapa do subfunil). Dentro do subfunil, as etapas passam a ser as dele.', status: 'improved', kind: 'improved', area: 'Funil' },
+      { name: 'Mensagens rápidas atualizadas', description: 'Ao digitar "/" no chat, o sistema busca as mensagens criadas por colegas depois do seu login, e mostra até 6 sugestões.', status: 'improved', kind: 'fix', area: 'WhatsApp' },
+      { name: 'Atribuir SDR e Closer com segurança', description: 'Se a gravação falhar, o sistema tenta de novo, desfaz na tela e avisa, em vez de parecer que atribuiu. Também avisa quando o colaborador não está na lista carregada.', status: 'improved', kind: 'fix', area: 'Funil' },
+      { name: 'Busca de pessoas na equipe', description: 'A busca ignora acentos e maiúsculas, aceita várias palavras e também encontra por e-mail, cargo e telefone.', status: 'improved', kind: 'fix', area: 'Equipe' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-15-v3-66-0',
     version: 'v3.66.0',
     date: '15 de Dezembro de 2026',

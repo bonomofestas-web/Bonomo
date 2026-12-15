@@ -666,6 +666,8 @@ export interface AdminContextType {
 
   // WhatsApp Quick Messages (Mensagens Rápidas com '/')
   quickMessages: QuickMessage[];
+  /** Busca de novo as mensagens rápidas (as de outras pessoas não chegam em tempo real) */
+  refreshQuickMessages: () => Promise<void>;
   addQuickMessage: (data: Omit<QuickMessage, 'id' | 'createdAt' | 'updatedAt'>) => Promise<string>;
   updateQuickMessage: (id: string, data: Partial<QuickMessage>) => Promise<void>;
   deleteQuickMessage: (id: string) => Promise<void>;
@@ -10834,7 +10836,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const assignLeadSdr = (leadId: string, sdrId: string) => {
     if (!canWriteLead(leadId) || !canAssignLead(leadId, 'sdrId', sdrId)) return;
     const sdr = collaborators.find(c => c.id === sdrId);
-    if (!sdr) return;
+    if (!sdr) { toast.error('Não encontrei esse colaborador na lista carregada. Atualize a página e tente de novo.'); return; }
+    const prevSdr = (leadsRef.current.find(x => x.id === leadId) as any) || {};
 
     const author = currentUser?.name || 'Administrador';
     const authorId = currentUser?.id;
@@ -10871,12 +10874,15 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }));
 
     if (isSupabaseConfigured) {
-      leadService.upsert({
-        id: leadId,
-        sdrId: sdr.id,
-        sdrName: sdr.name,
-        assignedTo: sdr.name,
-      }).catch(err => console.error('❌ Erro ao definir SDR no Supabase:', err));
+      // Grava e confere: se não gravou (rede, lead ainda não salvo), tenta de novo uma vez e, se falhar, desfaz na tela e avisa
+      const saveSdr = () => leadService.upsert({ id: leadId, sdrId: sdr.id, sdrName: sdr.name, assignedTo: sdr.name }).catch(err => { console.error('❌ Erro ao definir SDR no Supabase:', err); return false; });
+      void saveSdr().then(async ok => {
+        if (ok) return;
+        await new Promise(r => setTimeout(r, 1500));
+        if (await saveSdr()) return;
+        setLeads(prev => prev.map(l => (l.id === leadId ? { ...l, sdrId: prevSdr.sdrId, sdrName: prevSdr.sdrName, assignedTo: prevSdr.assignedTo } : l)));
+        toast.error('Não foi possível salvar o SDR. Nada foi alterado; tente novamente.');
+      });
 
       leadService.addActivity(leadId, {
         leadId,
@@ -10903,7 +10909,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const assignLeadCloser = (leadId: string, closerId: string) => {
     if (!canWriteLead(leadId) || !canAssignLead(leadId, 'closerId', closerId)) return;
     const closer = collaborators.find(c => c.id === closerId);
-    if (!closer) return;
+    if (!closer) { toast.error('Não encontrei esse colaborador na lista carregada. Atualize a página e tente de novo.'); return; }
+    const prevCloser = (leadsRef.current.find(x => x.id === leadId) as any) || {};
 
     const author = currentUser?.name || 'Administrador';
     const authorId = currentUser?.id;
@@ -10939,11 +10946,14 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }));
 
     if (isSupabaseConfigured) {
-      leadService.upsert({
-        id: leadId,
-        closerId: closer.id,
-        closerName: closer.name,
-      }).catch(err => console.error('❌ Erro ao definir Closer no Supabase:', err));
+      const saveCloser = () => leadService.upsert({ id: leadId, closerId: closer.id, closerName: closer.name }).catch(err => { console.error('❌ Erro ao definir Closer no Supabase:', err); return false; });
+      void saveCloser().then(async ok => {
+        if (ok) return;
+        await new Promise(r => setTimeout(r, 1500));
+        if (await saveCloser()) return;
+        setLeads(prev => prev.map(l => (l.id === leadId ? { ...l, closerId: prevCloser.closerId, closerName: prevCloser.closerName } : l)));
+        toast.error('Não foi possível salvar o Closer. Nada foi alterado; tente novamente.');
+      });
 
       leadService.addActivity(leadId, {
         leadId,
@@ -11597,6 +11607,14 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   // ── Quick Messages CRUD (Mensagens Rápidas com '/') ─────────────────────────
+
+  const quickRefreshedAtRef = useRef(0);
+  const refreshQuickMessages = async (): Promise<void> => {
+    if (Date.now() - quickRefreshedAtRef.current < 15000) return;
+    quickRefreshedAtRef.current = Date.now();
+    const fresh = await quickMessageService.getAll();
+    if (fresh.length > 0) setQuickMessages(fresh);
+  };
 
   const addQuickMessage = async (data: Omit<QuickMessage, 'id' | 'createdAt' | 'updatedAt'>): Promise<string> => {
     const id = generateUuid();
@@ -13027,6 +13045,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       shareJourneyTemplateToVenue,
       shareCatalogItemToVenue,
       quickMessages: scopedQuickMessages,
+      refreshQuickMessages,
       addQuickMessage,
       updateQuickMessage,
       deleteQuickMessage,

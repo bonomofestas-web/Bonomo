@@ -128,3 +128,15 @@ export const venueTagsOf = (c: Collaborator, venues: Venue[]): string[] => {
   if (String(c.role) === 'master' || (venues.length > 1 && venues.every(v => ids.has(v.id)))) return ['Todas as unidades'];
   return venues.filter(v => ids.has(v.id)).map(v => v.name);
 };
+
+/** Busca sem acento e sem diferença de maiúscula; todas as palavras digitadas precisam aparecer (nome, e-mail, cargo, telefone). */
+export const searchNorm = (v: unknown): string => String(v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+export const matchesText = (haystack: Array<unknown>, query: string): boolean => {
+  const tokens = searchNorm(query).split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return true;
+  const text = haystack.map(searchNorm).join(' ');
+  const digits = text.replace(/\D/g, '');
+  return tokens.every(t => text.includes(t) || (/^\d{3,}$/.test(t) && digits.includes(t)));
+};
+export const personHaystack = (p: { name?: string; email?: string; role?: string; phone?: string; jobRoles?: string[] }): unknown[] =>
+  [p.name, p.email, p.role, p.phone, ...(p.jobRoles || [])];

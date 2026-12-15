@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Check, Search } from 'lucide-react';
 import { Select } from '../../ui';
 import type { Collaborator, Venue } from '../../../types/admin';
-import { TeamAvatar } from './teamChatUi';
+import { TeamAvatar, matchesText, personHaystack } from './teamChatUi';
 
 interface Props {
   people: Collaborator[];
@@ -20,11 +20,9 @@ export const PeoplePicker: React.FC<Props> = ({ people, venues, selected, onTogg
   const [venueId, setVenueId] = useState('all');
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
     return people.filter(p => {
       if (venueId !== 'all' && !(p.venueIds || []).includes(venueId) && p.venueId !== venueId) return false;
-      if (!q) return true;
-      return p.name.toLowerCase().includes(q) || (p.email || '').toLowerCase().includes(q);
+      return matchesText(personHaystack(p as any), query);
     });
   }, [people, query, venueId]);
 

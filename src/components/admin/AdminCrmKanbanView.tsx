@@ -5014,6 +5014,7 @@ return (
       }}
       lead={detailModalLead}
       highlightMissingFields={detailModalHighlightMissing}
+      boardFunnelId={selectedFunnelId}
     />
 
     {/* Modal de Agendamento Automático (Gatilho da Etapa / Arrastar para Visita/Degustação) */}

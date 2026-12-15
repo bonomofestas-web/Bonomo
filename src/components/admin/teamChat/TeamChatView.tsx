@@ -14,7 +14,7 @@ import { NewConversationModal } from './NewConversationModal';
 import { GroupSettingsDrawer } from './GroupSettingsDrawer';
 import { useIsMobile } from '../../../hooks/useIsMobile';
 import { useMobileBack, useMobileFullscreen } from '../../../hooks/useMobileShell';
-import { TeamAvatar, roleLabelOf, venueTagsOf, conversationTitle, formatListTime, iconButtonStyle, otherMemberOf, primaryButtonStyle } from './teamChatUi';
+import { TeamAvatar, matchesText, personHaystack, roleLabelOf, venueTagsOf, conversationTitle, formatListTime, iconButtonStyle, otherMemberOf, primaryButtonStyle } from './teamChatUi';
 
 const useIsNarrow = () => {
   const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.innerWidth < 860);
@@ -122,7 +122,7 @@ export const TeamChatView: React.FC = () => {
       if (filter === 'people' && c.kind !== 'direct') return false;
       if (filter === 'agents') return false;
       if (!q) return true;
-      return conversationTitle(c, myId, byId).toLowerCase().includes(q);
+      return matchesText([conversationTitle(c, myId, byId)], q);
     });
   }, [chat.conversations, filter, query, myId, byId]);
 
@@ -131,7 +131,7 @@ export const TeamChatView: React.FC = () => {
     const q = query.trim().toLowerCase();
     if (!q) return [];
     const withDm = new Set(chat.conversations.filter(c => c.kind === 'direct').flatMap(c => c.members.map(m => m.collaboratorId)));
-    return reachable.filter(p => !withDm.has(p.id) && p.name.toLowerCase().includes(q)).slice(0, 8);
+    return reachable.filter(p => !withDm.has(p.id) && matchesText(personHaystack(p as any), q)).slice(0, 8);
   }, [query, reachable, chat.conversations]);
 
   const requestNotifications = () => {
@@ -267,7 +267,7 @@ export const TeamChatView: React.FC = () => {
                   </div>
                 )}
                 {filter !== 'groups' && filter !== 'people' && agentRows
-                  .filter(a => a.name.toLowerCase().includes(query.trim().toLowerCase()) && (filter !== 'unread' || agentChat.unread[a.id]))
+                  .filter(a => matchesText([a.name], query) && (filter !== 'unread' || agentChat.unread[a.id]))
                   .map(a => (
                     <button
                       key={a.id}

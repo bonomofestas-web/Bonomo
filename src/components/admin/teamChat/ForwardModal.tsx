@@ -4,7 +4,7 @@ import { useAdminState } from '../../../context/AdminStateContext';
 import { canTeamChatReach, teamChatStore, useTeamChat } from '../../../services/teamChatStore';
 import type { Collaborator } from '../../../types/admin';
 import type { TeamMessage } from '../../../types/teamChat';
-import { TeamAvatar, conversationTitle, ghostButtonStyle, iconButtonStyle, otherMemberOf, primaryButtonStyle } from './teamChatUi';
+import { TeamAvatar, matchesText, conversationTitle, ghostButtonStyle, iconButtonStyle, otherMemberOf, primaryButtonStyle } from './teamChatUi';
 
 interface Props {
   message: TeamMessage;
@@ -42,8 +42,8 @@ export const ForwardModal: React.FC<Props> = ({ message, myId, onClose, onDone, 
       .filter(c => c.active && !withDm.has(c.id) && canTeamChatReach(me, c))
       .sort((a, b) => a.name.localeCompare(b.name))
       .forEach(c => list.push({ key: `person:${c.id}`, kind: 'person', id: c.id, title: c.name, subtitle: 'Nova conversa', collaborator: c }));
-    const q = query.trim().toLowerCase();
-    return q ? list.filter(t => t.title.toLowerCase().includes(q)) : list;
+    const q = query.trim();
+    return q ? list.filter(t => matchesText([t.title], q)) : list;
   }, [chat.conversations, collaborators, me, myId, byId, query]);
 
   const toggle = (key: string) => setSelected(prev => {

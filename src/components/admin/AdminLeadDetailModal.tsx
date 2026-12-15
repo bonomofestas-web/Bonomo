@@ -8,6 +8,7 @@ interface AdminLeadDetailModalProps {
   onClose: () => void;
   lead: Lead | null;
   highlightMissingFields?: boolean;
+  boardFunnelId?: string | null;
 }
 
 export const AdminLeadDetailModal: React.FC<AdminLeadDetailModalProps> = ({
@@ -15,6 +16,7 @@ export const AdminLeadDetailModal: React.FC<AdminLeadDetailModalProps> = ({
   onClose,
   lead,
   highlightMissingFields = false,
+  boardFunnelId,
 }) => {
   const { updateLeadStage } = useAdminState();
 
@@ -54,6 +56,7 @@ export const AdminLeadDetailModal: React.FC<AdminLeadDetailModalProps> = ({
             onStageChange={(newStage: CrmStage) => updateLeadStage(lead.id, newStage)}
             onClose={onClose}
             isModal={true}
+            boardFunnelId={boardFunnelId}
             highlightMissingFields={highlightMissingFields}
           />
         </div>
