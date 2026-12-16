@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Briefcase, FileText, HardHat, UserPlus, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAdminState } from '../../context/AdminStateContext';
+import { useColdLeadSearch } from '../../hooks/useColdLeadSearch';
 import { contactService } from '../../services/contactService';
 import { contractService } from '../../services/contractService';
 import { ContractFormModal } from './contracts/ContractFormModal';
@@ -38,6 +39,7 @@ export const PostSaleAddModal: React.FC<Props> = ({ funnel, postSaleFunnels, onP
   const [contractOpen, setContractOpen] = useState(false);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
+  useColdLeadSearch(phone);
   const [saving, setSaving] = useState(false);
 
   const venueFunnels = postSaleFunnels.filter(f => f.venueId === venueId);

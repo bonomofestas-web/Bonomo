@@ -3,6 +3,7 @@ import {
   X, Merge, Search, AlertTriangle, ArrowRight, Check, RefreshCw, MessageSquare 
 } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
+import { useColdLeadSearch } from '../../hooks/useColdLeadSearch';
 import { formatPhone } from '../../utils/phoneFormatter';
 import { SafeAvatar } from './SafeAvatar';
 import type { Lead } from '../../types/admin';
@@ -22,6 +23,7 @@ export const AdminMergeLeadModal: React.FC<AdminMergeLeadModalProps> = ({
 }) => {
   const { leads, mergeLeads } = useAdminState();
   const [searchTerm, setSearchTerm] = useState('');
+  useColdLeadSearch(searchTerm);
   const [targetLead, setTargetLead] = useState<Lead | null>(null);
   const [keepSourceAsMaster, setKeepSourceAsMaster] = useState(true);
   const [isMerging, setIsMerging] = useState(false);

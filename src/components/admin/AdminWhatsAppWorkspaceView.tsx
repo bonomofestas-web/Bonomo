@@ -69,6 +69,7 @@ const InstagramIcon: React.FC<{ size?: number; className?: string; color?: strin
   </svg>
 );
 import { useAdminState } from '../../context/AdminStateContext';
+import { useColdLeadSearch } from '../../hooks/useColdLeadSearch';
 import { uazapiService, isUazapiNetworkError } from '../../services/uazapiService';
 import { isMessagingPaused, MESSAGING_PAUSED_TEXT } from '../../utils/messagingPause';
 import { useMessagingPause } from '../../hooks/useMessagingPause';
@@ -1366,6 +1367,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   }, [currentUser, viewingAsCollaborator]);
 
   const [searchTerm, setSearchTerm] = useState(searchQuery);
+  useColdLeadSearch(searchTerm);
   // Mensagens trocadas que contêm o que foi digitado (como a busca do WhatsApp)
   const activeSearch = (isEmbeddedInFunnel && searchQuery) ? searchQuery : searchTerm;
   const messageHits = useMessageSearch(activeSearch, scopedMasterId || currentUser?.masterId || currentUser?.id);

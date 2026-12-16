@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { X, Search, Link2, Loader2, Calendar, Building2, User, Sparkles, Phone, PhoneForwarded } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAdminState } from '../../context/AdminStateContext';
+import { useColdLeadSearch } from '../../hooks/useColdLeadSearch';
 import { contractService } from '../../services/contractService';
 import { formatPhone } from '../../utils/phoneFormatter';
 import { Select } from '../ui';
@@ -61,6 +62,7 @@ export const AdminLinkContractorModal: React.FC<Props> = ({ leadId, venueId, onC
   const cleanEmail = clientEmail.trim().toLowerCase();
 
   const [term, setTerm] = useState('');
+  useColdLeadSearch(term);
   const [initialClientContracts, setInitialClientContracts] = useState<Contract[]>([]);
   const [initialSearching, setInitialSearching] = useState(false);
   const [searchResults, setSearchResults] = useState<Contract[]>([]);

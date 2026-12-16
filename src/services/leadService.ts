@@ -467,9 +467,24 @@ const HISTORY_TYPES = ['status_change', 'creation', 'assignment', 'validation', 
 const RECEIPT_TITLE = 'Mensagem Visualizada';
 const RECEIPT_TITLE_FILTER = '"Mensagem Visualizada"';
 
-const fetchAllLeadRows = (masterId?: string) => fetchAllRows((from, to) => {
+/**
+ * Perdido parado (sem mensagem há 30 dias, sem não lida, não é cliente): não vem na carga inicial. A etapa mostra a
+ * contagem feita no banco e os cards são buscados quando ela é aberta, na busca ou quando uma tela precisa de todos.
+ */
+const COLD_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
+const coldCutoff = () => new Date(Date.now() - COLD_AFTER_MS).toISOString();
+export const isColdLead = (l: Pick<Lead, 'stage' | 'isClient' | 'unreadCount' | 'lastMessageAt'>) =>
+  l.stage === 'lost' && !l.isClient && !l.unreadCount && (!l.lastMessageAt || Date.parse(l.lastMessageAt) < Date.now() - COLD_AFTER_MS);
+const onlyActive = <Q extends { or: (f: string) => Q }>(q: Q) => q.or(`stage.is.null,stage.neq.lost,is_client.is.true,unread_count.gt.0,last_message_at.gte.${coldCutoff()}`);
+const onlyCold = (q: any) => q.eq('stage', 'lost').not('is_client', 'is', true)
+  .or('unread_count.is.null,unread_count.eq.0').or(`last_message_at.is.null,last_message_at.lt.${coldCutoff()}`);
+
+export interface ColdLeadQuery { funnelIds?: string[]; venueIds?: string[]; search?: string; limit?: number; offset?: number }
+
+const fetchAllLeadRows = (masterId?: string, activeOnly = false) => fetchAllRows((from, to) => {
   let q = supabase.from('leads').select('*').order('created_at', { ascending: false }).order('id', { ascending: true });
   if (masterId) q = q.eq('master_id', masterId);
+  if (activeOnly) q = onlyActive(q);
   return q.range(from, to);
 }, 1000, 4); // 4 páginas por vez
 
@@ -482,7 +497,7 @@ async function leadCacheScope(masterId?: string): Promise<string> {
   return masterId && userId ? `${masterId}:${userId}` : '';
 }
 
-async function loadLeadRows(masterId?: string): Promise<{ data: any[]; error: { message: string } | null; save?: (parts: any[]) => void }> {
+async function loadLeadRows(masterId?: string, activeOnly = false): Promise<{ data: any[]; error: { message: string } | null; save?: (parts: any[]) => void }> {
   const scope = await leadCacheScope(masterId);
   const snap = scope ? await leadRowCache.load(scope) : null;
 
@@ -491,7 +506,10 @@ async function loadLeadRows(masterId?: string): Promise<{ data: any[]; error: { 
     const since = new Date(newest - 5 * 60 * 1000).toISOString(); // folga para gravações longas
     const [changed, ids] = await Promise.all([
       fetchAllRows<any>((from, to) => supabase.from('leads').select('*').eq('master_id', masterId!).gt('updated_at', since).order('id').range(from, to)),
-      fetchAllRows<any>((from, to) => supabase.from('leads').select('id').eq('master_id', masterId!).order('id').range(from, to), 1000, 4),
+      fetchAllRows<any>((from, to) => {
+        const q = supabase.from('leads').select('id').eq('master_id', masterId!);
+        return (activeOnly ? onlyActive(q) : q).order('id').range(from, to);
+      }, 1000, 4),
     ]);
     if (!changed.error && !ids.error && ids.data.length) {
       const byId = new Map<string, any>(snap.rows.map(r => [r.id, r]));
@@ -511,17 +529,56 @@ async function loadLeadRows(masterId?: string): Promise<{ data: any[]; error: { 
     }
   }
 
-  const full = await fetchAllLeadRows(masterId);
+  const full = await fetchAllLeadRows(masterId, activeOnly);
   if (!scope || full.error || !full.data.length) return full;
   return { ...full, save: parts => void leadRowCache.save(scope, full.data, Date.now(), parts) };
 }
 
 export const leadService = {
-  async getAll(options?: { messageDays?: number; includeActivities?: boolean; masterId?: string }): Promise<Lead[]> {
+  /** Total de perdidos parados de um conjunto de funis (só a contagem, sem baixar linhas). */
+  async countCold(masterId: string, funnelIds: string[], venueIds?: string[]): Promise<number> {
+    if (!isSupabaseConfigured || !masterId || !funnelIds.length) return 0;
+    let q = onlyCold(supabase.from('leads').select('id', { count: 'exact', head: true }).eq('master_id', masterId).in('funnel_id', funnelIds));
+    if (venueIds?.length) q = q.in('venue_id', venueIds);
+    const { count, error } = await q;
+    return error ? 0 : count || 0;
+  },
+
+  /** Perdidos parados sob demanda: por funil, por busca (nome, telefone ou código) ou todos (sem `limit`). */
+  async getCold(masterId: string, opts: ColdLeadQuery = {}): Promise<Lead[]> {
+    if (!isSupabaseConfigured || !masterId) return [];
+    const term = (opts.search || '').replace(/[,()%*\\"]/g, ' ').trim();
+    const digitsOnly = term.replace(/\D/g, '');
+    const build = (from: number, to: number) => {
+      let q = onlyCold(supabase.from('leads').select('*').eq('master_id', masterId));
+      if (opts.funnelIds?.length) q = q.in('funnel_id', opts.funnelIds);
+      if (opts.venueIds?.length) q = q.in('venue_id', opts.venueIds);
+      if (term) {
+        const parts = [`name.ilike.%${term}%`, `code.ilike.%${term}%`, `commercial_code.ilike.%${term}%`, `debutante_name.ilike.%${term}%`];
+        if (digitsOnly.length >= 4) parts.push(`phone.ilike.%${digitsOnly.slice(-8)}%`);
+        q = q.or(parts.join(','));
+      }
+      return q.order('last_interaction_at', { ascending: false, nullsFirst: false }).order('id').range(from, to);
+    };
+    const res = opts.limit
+      ? await build(opts.offset || 0, (opts.offset || 0) + opts.limit - 1)
+      : await fetchAllRows<any>(build, 1000, 4);
+    if (res.error) { console.warn('Falha ao buscar perdidos:', res.error.message); return []; }
+    return ((res.data || []) as any[]).map(row => formatLeadFromDb(row, [], []));
+  },
+
+  /** Leads específicos por id (link direto para um perdido que não veio na carga). */
+  async getByIds(masterId: string, ids: string[]): Promise<Lead[]> {
+    if (!isSupabaseConfigured || !masterId || !ids.length) return [];
+    const { data, error } = await supabase.from('leads').select('*').eq('master_id', masterId).in('id', ids.slice(0, 200));
+    return error ? [] : (data || []).map(row => formatLeadFromDb(row, [], []));
+  },
+
+  async getAll(options?: { messageDays?: number; includeActivities?: boolean; masterId?: string; activeOnly?: boolean }): Promise<Lead[]> {
     if (!isSupabaseConfigured) return [];
     try {
       // Todos os leads do Master: do cache local mais o que mudou no banco; sem cache, baixa tudo
-      const { data: leadsData, error: leadsError, save: saveLeadCache } = await loadLeadRows(options?.masterId);
+      const { data: leadsData, error: leadsError, save: saveLeadCache } = await loadLeadRows(options?.masterId, options?.activeOnly === true);
 
       if (leadsError) {
         console.error('Erro ao buscar leads:', leadsError);

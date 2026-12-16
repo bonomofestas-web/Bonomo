@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Check, Forward, Loader2, Search, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAdminState } from '../../../context/AdminStateContext';
+import { useColdLeadSearch } from '../../../hooks/useColdLeadSearch';
 import { isCollaboratorAssignedToLead, isManagerLike } from '../../../utils/funnelResponsibility';
 import { sendToLead, type LeadSendKind } from '../../../utils/leadMessaging';
 import { formatPhone } from '../../../utils/phoneFormatter';
@@ -38,6 +39,7 @@ export const WaForwardModal: React.FC<Props> = ({ act, fromLeadId, onClose }) =>
   const effectiveUser = viewingAsCollaborator || currentUser;
   const isManager = Boolean(effectiveUser && isManagerLike(effectiveUser));
   const [query, setQuery] = useState('');
+  useColdLeadSearch(query);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
 

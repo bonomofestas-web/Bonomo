@@ -59,6 +59,7 @@ const FilterChip: React.FC<FilterChipProps> = ({ label, onRemove, isLight, onCon
   </span>
 );
 import { useAdminState } from '../../context/AdminStateContext';
+import { useColdLeadSearch } from '../../hooks/useColdLeadSearch';
 import { contactService } from '../../services/contactService';
 import { contractService } from '../../services/contractService';
 import { formatPhone } from '../../utils/phoneFormatter';
@@ -106,6 +107,7 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
   const searchContractVenueIds = isNetworkViewer ? undefined : scopedVenueIdsFor('contracts');
 
   const [searchQuery, setSearchQuery] = useState('');
+  useColdLeadSearch(searchQuery);
   // A lista de leads só é filtrada depois que a pessoa para de digitar (filtrar a cada letra travava a tela)
   const [settledQuery, setSettledQuery] = useState('');
   useEffect(() => {

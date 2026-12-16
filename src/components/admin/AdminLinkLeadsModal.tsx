@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { ArrowLeftRight, ChevronDown, Link2, Loader2, Search, X } from 'lucide-react';
 import type { Lead } from '../../types/admin';
 import { useAdminState } from '../../context/AdminStateContext';
+import { useColdLeadSearch } from '../../hooks/useColdLeadSearch';
 
 interface AdminLinkLeadsModalProps {
   isOpen: boolean;
@@ -67,6 +68,7 @@ export const AdminLinkLeadsModal: React.FC<AdminLinkLeadsModalProps> = ({ isOpen
   const { linkLeads, leads: allLeads } = useAdminState();
   const [picked, setPicked] = useState<[Lead, Lead] | null>(null);
   const [term, setTerm] = useState('');
+  useColdLeadSearch(term);
   const leads = pair || picked;
   const [parentId, setParentId] = useState('');
   const [busy, setBusy] = useState(false);

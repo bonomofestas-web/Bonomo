@@ -60,6 +60,8 @@ import {
 import { IcpTargetUserIcon } from './IcpTargetUserIcon';
 import { SafeAvatar } from './SafeAvatar';
 import { useAdminState } from '../../context/AdminStateContext';
+import { useColdLeadSearch } from '../../hooks/useColdLeadSearch';
+import { isColdLead } from '../../services/leadService';
 import type { FilterState } from './AdminFilterBar';
 import { AdminWhatsAppWorkspaceView } from './AdminWhatsAppWorkspaceView';
 import { CloseDealValueModal } from './CloseDealValueModal';
@@ -388,6 +390,8 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
   const agentStates = agentSnap.states;
   const [agentFilter, setAgentFilter] = useState<AgentFilterValue>('all');
   const {
+    loadColdLeads,
+    countColdLeads,
     leads,
     clients,
     venues,
@@ -792,6 +796,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     return 'kanban';
   });
   const [search, setSearch] = useState('');
+  useColdLeadSearch(search);
   const [draggedLeadId, setDraggedLeadId] = useState<string | null>(null);
 
   // Board Drag-to-Scroll Horizontal state & refs
@@ -1768,6 +1773,46 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     }
     return isDefaultCollapsedCol(colId, col);
   };
+
+  // ── Perdidos parados: não vêm na carga. A etapa mostra a contagem do banco e busca os cards quando é aberta ──
+  const coldFunnelKey = currentFunnel ? [currentFunnel.id, ...subFunnels.map(f => f.id)].join(',') : '';
+  const coldVenueKey = currentUser?.role !== 'master' && currentUser?.venueIds?.length ? currentUser.venueIds.join(',') : '';
+  const [coldTotal, setColdTotal] = useState<{ key: string; n: number }>({ key: '', n: 0 });
+  useEffect(() => {
+    if (!coldFunnelKey) return;
+    let alive = true;
+    void countColdLeads(coldFunnelKey.split(','), coldVenueKey ? coldVenueKey.split(',') : undefined)
+      .then(n => { if (alive) setColdTotal({ key: coldFunnelKey, n }); });
+    return () => { alive = false; };
+  }, [coldFunnelKey, coldVenueKey, countColdLeads]);
+  const coldInMemory = useMemo(() => {
+    const ids = new Set(coldFunnelKey.split(','));
+    return leads.reduce((n, l) => n + (l.funnelId && ids.has(l.funnelId) && isColdLead(l) ? 1 : 0), 0);
+  }, [leads, coldFunnelKey]);
+  const coldRemaining = coldTotal.key === coldFunnelKey ? Math.max(0, coldTotal.n - coldInMemory) : 0;
+  const lossColumn = columns.find(c => c.isLoss || c.id === 'lost');
+  const lossOpen = Boolean(lossColumn) && !isColumnCollapsed(lossColumn!.id, lossColumn);
+  const kanbanFiltered = Boolean(search.trim()) || leadOwnershipFilter !== 'all' || agentFilter !== 'all' || eff.collaboratorId !== 'all'
+    || (Boolean(eff.debutanteId) && eff.debutanteId !== 'all') || eff.period !== 'all' || eff.tasting !== 'all' || eff.visit !== 'all';
+  const loadingCold = React.useRef('');
+  // posição da paginação por funil: a busca também traz perdidos para a memória, então não dá para contar por eles
+  const coldPage = React.useRef<Record<string, number>>({});
+  const fetchCold = useCallback((everything: boolean) => {
+    if (!coldFunnelKey || loadingCold.current === coldFunnelKey) return;
+    loadingCold.current = coldFunnelKey;
+    const offset = coldPage.current[coldFunnelKey] || 0;
+    void loadColdLeads({
+      funnelIds: coldFunnelKey.split(','), venueIds: coldVenueKey ? coldVenueKey.split(',') : undefined,
+      ...(everything ? {} : { limit: 40, offset }),
+    }).then(found => { if (!everything) coldPage.current[coldFunnelKey] = offset + found; })
+      .finally(() => { loadingCold.current = ''; });
+  }, [coldFunnelKey, coldVenueKey, loadColdLeads]);
+  // etapa aberta: os primeiros 40; com filtro, todos os do funil (o filtro é feito na tela)
+  useEffect(() => {
+    if (!lossOpen || coldRemaining === 0) return;
+    if (kanbanFiltered) fetchCold(true);
+    else if (coldInMemory < 40) fetchCold(false);
+  }, [lossOpen, kanbanFiltered, coldRemaining, coldInMemory, fetchCold]);
 
   const toggleColumnCollapse = (colId: string) => {
     const key = getFunnelColKey(colId);
@@ -3264,7 +3309,7 @@ return (
 
     {/* Na caixa de entrada as faixas de totais e de visualizações ficam de fora, para sobrar altura para a conversa */}
     {currentFunnel && viewMode !== 'workspace' && (
-      <FunnelSummaryBar count={filteredLeads.length} noun={['lead', 'leads']} closings={funnelTotals.closings} revenue={funnelTotals.revenue} open={{ value: funnelTotals.openValue, count: funnelTotals.openCount }} />
+      <FunnelSummaryBar count={filteredLeads.length + (kanbanFiltered ? 0 : coldRemaining)} noun={['lead', 'leads']} closings={funnelTotals.closings} revenue={funnelTotals.revenue} open={{ value: funnelTotals.openValue, count: funnelTotals.openCount }} />
     )}
 
     {currentFunnel && viewMode !== 'workspace' && (
@@ -3390,6 +3435,9 @@ return (
             {columns.map(col => {
               const columnLeads = leadsByColumn.get(col.id) || [];
               const loading = switching || firstLoading;
+              const notLoaded = lossColumn?.id === col.id ? coldRemaining : 0;
+              // com filtro, o que ainda não veio não pode ser contado: mostra "n+" até a etapa ser aberta
+              const columnCount = notLoaded === 0 ? String(columnLeads.length) : kanbanFiltered ? `${columnLeads.length}+` : String(columnLeads.length + notLoaded);
               const stageValue = columnLeads.reduce((acc, l) => acc + (l.dealValue || 0), 0);
 
               // Regra F5 System: Coluna de Entrada com 0 leads SUMA completamente do Kanban
@@ -3412,7 +3460,7 @@ return (
                     onDragOver={handleDragOver}
                     onDrop={(e) => handleDrop(e, col.id)}
                     onClick={() => toggleColumnCollapse(col.id)}
-                    title={`Clique para expandir a etapa "${col.title.toUpperCase()}" (${columnLeads.length} leads)`}
+                    title={`Clique para expandir a etapa "${col.title.toUpperCase()}" (${columnCount} leads)`}
                     style={{
                       background: 'var(--adm-bg-card, #1E1A29)',
                       border: '1px solid var(--adm-border)',
@@ -3450,7 +3498,7 @@ return (
                         backgroundColor: `${col.headerColor}20`,
                         color: col.headerColor,
                       }}>
-                        {columnLeads.length}
+                        {columnCount}
                       </span>
                     </div>
 
@@ -3575,7 +3623,7 @@ return (
                           boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
                           flexShrink: 0,
                         }}>
-                          {columnLeads.length}
+                          {columnCount}
                         </span>
                         {subFunnels.filter(f => f.parentStageId === col.id).map(sub => (
                           <button
@@ -3638,7 +3686,7 @@ return (
                       pointerEvents: isSlim ? 'none' : 'auto',
                     }}
                   >
-                    {loading ? <SkeletonCards count={4} /> : columnLeads.length === 0 ? (
+                    {loading ? <SkeletonCards count={4} /> : columnLeads.length === 0 && notLoaded === 0 ? (
                       <div style={{
                         textAlign: 'center',
                         padding: '24px 8px',
@@ -4599,8 +4647,14 @@ return (
                         );
                       })}</WhenVisible>
                     )}
-                    {columnLeads.length > (colVisible[col.id] ?? KANBAN_COLUMN_INITIAL) && (
-                      <KanbanColumnMore remaining={columnLeads.length - (colVisible[col.id] ?? KANBAN_COLUMN_INITIAL)} onMore={() => showMoreInColumn(col.id)} />
+                    {columnLeads.length + notLoaded > (colVisible[col.id] ?? KANBAN_COLUMN_INITIAL) && (
+                      <KanbanColumnMore
+                        remaining={columnLeads.length + notLoaded - (colVisible[col.id] ?? KANBAN_COLUMN_INITIAL)}
+                        onMore={() => {
+                          if (notLoaded > 0 && columnLeads.length <= (colVisible[col.id] ?? KANBAN_COLUMN_INITIAL) + KANBAN_COLUMN_STEP) fetchCold(false);
+                          showMoreInColumn(col.id);
+                        }}
+                      />
                     )}
                   </div>
                 </div>

@@ -29,6 +29,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-16-v3-71-0',
+    version: 'v3.71.0',
+    date: '16 de Dezembro de 2026',
+    title: 'Abertura mais rápida: perdidos parados só quando necessário',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'Leads perdidos sem mensagem há mais de 30 dias deixam de ser baixados na abertura do sistema.',
+    features: [
+      { name: 'Abertura mais leve', description: 'O sistema abre sem baixar os perdidos parados. A coluna Perdido mostra o total e carrega os cards quando é aberta.', status: 'improved', kind: 'improved', area: 'Desempenho' },
+      { name: 'Perdido antigo', description: 'A busca encontra e abre o lead. Se o cliente mandar mensagem, ele volta para a tela. A caixa de entrada não lista mais conversas de perdidos parados.', status: 'improved', kind: 'improved', area: 'Funil' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-16-v3-70-0',
     version: 'v3.70.0',
     date: '16 de Dezembro de 2026',

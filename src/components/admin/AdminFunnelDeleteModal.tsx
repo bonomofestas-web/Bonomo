@@ -1,4 +1,5 @@
 import { Select } from '../ui';
+import { useAdminState } from '../../context/AdminStateContext';
 import React, { useState, useMemo } from 'react';
 import { 
   AlertTriangle, 
@@ -35,6 +36,10 @@ export const AdminFunnelDeleteModal: React.FC<AdminFunnelDeleteModalProps> = ({
   sources,
   onConfirmDelete,
 }) => {
+  // excluir um funil precisa de todos os leads dele, inclusive os perdidos parados
+  const { loadColdLeads } = useAdminState();
+  const coldFunnelId = isOpen ? funnelToDelete?.id : undefined;
+  React.useEffect(() => { if (coldFunnelId) void loadColdLeads({ funnelIds: [coldFunnelId] }); }, [coldFunnelId, loadColdLeads]);
   if (!isOpen || !funnelToDelete) return null;
 
   // Destination funnels (excluding the one being deleted, and strictly restricted to the same master/tenant)

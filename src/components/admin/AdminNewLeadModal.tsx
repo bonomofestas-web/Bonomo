@@ -5,6 +5,7 @@ import {
   Sparkles, ArrowRight, Loader2, GitBranch, AlertTriangle, CheckCircle2
 } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
+import { useColdLeadSearch } from '../../hooks/useColdLeadSearch';
 import type { CrmStage } from '../../types/admin';
 import { maskPhoneInput, sanitizeBrazilianPhone } from '../../utils/phoneFormatter';
 import { useUnitContactLookup } from '../../hooks/useUnitContactLookup';
@@ -46,6 +47,7 @@ export const AdminNewLeadModal: React.FC<AdminNewLeadModalProps> = ({
 
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
+  useColdLeadSearch(phone);
   const [venueId, setVenueId] = useState<string>('');
 
   const [isSubmitting, setIsSubmitting] = useState(false);

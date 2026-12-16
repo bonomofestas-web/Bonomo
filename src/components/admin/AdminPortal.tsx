@@ -121,6 +121,8 @@ const isValidTab = (t: string | null | undefined): t is AdminTabType => Boolean(
 const isSafeEntityId = (v: string | null | undefined): v is string =>
   Boolean(v && (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v) || /^[A-Z]{2,6}(-[A-Z0-9]{2,12}){1,3}$/.test(v)));
 
+const FULL_LEAD_VIEWS = new Set<AdminTabType>(['dashboard', 'leads', 'contacts', 'sources', 'mql', 'venue-goals', 'my-goals', 'diretoria']);
+
 export const AdminPortal: React.FC<AdminPortalProps> = ({
   onOpenDebutanteApp,
 }) => {
@@ -146,6 +148,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     activeVenueId,
     isPlatformAdmin,
     entitlements,
+    loadColdLeads,
+    ensureLead,
+    scopedMasterId,
   } = useAdminState();
   const [platformMode, setPlatformMode] = useState<'console' | 'tests'>('console');
 
@@ -577,9 +582,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const [popupLeadId, setPopupLeadId] = useState<string | null>(null);
   const popupLead = popupLeadId ? leads.find(l => l.id === popupLeadId) || null : null;
   const openLeadWorkspace = (leadId: string) => {
-    if (leads.some(l => l.id === leadId)) setWorkspaceLeadId(leadId);
-    else handleOpenLeadFromTask(leadId);
+    if (leads.some(l => l.id === leadId)) { setWorkspaceLeadId(leadId); return; }
+    // perdido parado não vem na carga: busca pelo id antes de abrir
+    void ensureLead(leadId).then(found => (found ? setWorkspaceLeadId(leadId) : handleOpenLeadFromTask(leadId)));
   };
+  // Relatórios e listas completas precisam também dos perdidos parados: buscados uma vez, só quando abertos
+  useEffect(() => { if (FULL_LEAD_VIEWS.has(activeTab)) void loadColdLeads({ all: true }); }, [activeTab, scopedMasterId, loadColdLeads]);
 
   const handleOpenLeadInFunnel = (leadId: string, funnelId?: string) => {
     const targetLead = leads.find(l => l.id === leadId);
