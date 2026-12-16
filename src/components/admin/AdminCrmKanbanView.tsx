@@ -392,6 +392,10 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
   const {
     loadColdLeads,
     countColdLeads,
+    loadFunnelLeads,
+    loadWonLeads,
+    countLeads,
+    ensureLead,
     leads,
     clients,
     venues,
@@ -1229,6 +1233,31 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
 
   // Números da central de funis: só calculados com a central aberta, com os leads agrupados por funil uma única vez
   const hubLeads = selectedFunnelId ? null : leads;
+  const [hubCounts, setHubCounts] = useState<Record<string, { total: number; period: number }>>({});
+  const hubCountKey = selectedFunnelId ? '' : baseFunnelsList.map(f => f.id).join(',');
+  const hubVenueKey = activeVenueId && activeVenueId !== 'all' && activeVenueId !== 'multi' ? activeVenueId : (userAllowedVenueIds || []).join(',');
+  useEffect(() => {
+    if (!hubCountKey) return;
+    let alive = true;
+    void loadWonLeads(); // fechados (poucos): receita e conversão
+    const venueIds = hubVenueKey ? hubVenueKey.split(',') : undefined;
+    const createdSince = hubPeriodStartMs > 0 ? new Date(hubPeriodStartMs).toISOString() : undefined;
+    void Promise.all(baseFunnelsList.map(async funnel => {
+      const funnelIds = [funnel.id, ...funnels.filter(f => f.parentFunnelId === funnel.id).map(f => f.id)].filter(id => /^[0-9a-f-]{36}$/i.test(id));
+      const count = async (since?: string) => {
+        const [own, orphans] = await Promise.all([
+          funnelIds.length ? countLeads({ funnelIds, venueIds, createdSince: since }) : Promise.resolve(0),
+          funnel.isPrimary ? countLeads({ withoutFunnel: true, venueIds, createdSince: since }) : Promise.resolve(0),
+        ]);
+        return own === null || orphans === null ? null : own + orphans;
+      };
+      const total = await count();
+      const period = createdSince ? await count(createdSince) : total;
+      return total === null || period === null ? null : [funnel.id, { total, period }] as const;
+    })).then(entries => { if (alive) setHubCounts(Object.fromEntries(entries.filter(e => e !== null))); });
+    return () => { alive = false; };
+  }, [hubCountKey, hubVenueKey, hubPeriodStartMs, countLeads, loadWonLeads]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const funnelsList = useMemo(() => {
     const byFunnelId = new Map<string, Lead[]>();
     const withoutFunnel: Lead[] = [];
@@ -1272,8 +1301,10 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
       const closedInPeriod = funnelLeads.filter(l => isClosedStage(l) && closedAtOf(l) >= hubPeriodStartMs);
       const leadsInPeriod = hubPeriodStartMs > 0 ? funnelLeads.filter(l => tsOf(l.createdAt) >= hubPeriodStartMs) : funnelLeads;
       const referralTotalRevenue = closedInPeriod.reduce((acc, curr) => acc + (curr.dealValue || 0), 0);
-      const referralConversion = leadsInPeriod.length > 0
-        ? Math.min(100, Math.round((leadsInPeriod.filter(isClosedStage).length / leadsInPeriod.length) * 100))
+      const counted = hubCounts[funnel.id];
+      const periodCount = counted?.period ?? leadsInPeriod.length;
+      const referralConversion = periodCount > 0
+        ? Math.min(100, Math.round((leadsInPeriod.filter(isClosedStage).length / periodCount) * 100))
         : 0;
 
       const venue = venues.find(v => v.id === funnel.venueId);
@@ -1284,13 +1315,13 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
         venueLogo: venue?.logoUrl,
         venueBallroom: venue?.ballroomImageUrl,
         venueAddress: venue?.address,
-        leadCount: funnelLeads.length,
+        leadCount: counted?.total ?? funnelLeads.length,
         openPipelineValue: referralTotalRevenue || 0,
         conversionRate: referralConversion || 0,
         buttonText: 'Acessar Funil',
       };
     });
-  }, [baseFunnelsList, hubLeads, funnels, venues, activeVenueId, hubPeriodStartMs]);
+  }, [baseFunnelsList, hubLeads, funnels, venues, activeVenueId, hubPeriodStartMs, hubCounts]);
 
   useEffect(() => {
     if (funnelsList.length > 0 && selectedFunnelId) {
@@ -1304,6 +1335,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
   useEffect(() => {
     if (initialLeadId) {
       const targetLead = leads.find(l => l.id === initialLeadId);
+      if (!targetLead) void ensureLead(initialLeadId);
       // o funil do próprio lead; sem o lead carregado ainda, mantém o funil já escolhido (nunca o primeiro da lista)
       const targetFunnelId = (targetLead?.funnelId && funnelsList.some(f => f.id === targetLead.funnelId)) ? targetLead.funnelId
         : (selectedFunnelId || funnelsList.find(f => targetLead && f.venueId === targetLead.venueId)?.id || null);
@@ -1319,7 +1351,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
       } catch { }
       if (onLeadOpened) onLeadOpened();
     }
-  }, [initialLeadId, leads.length > 0, funnelsList.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [initialLeadId, leads.length > 0, funnelsList.length > 0, leads.some(l => l.id === initialLeadId)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const renderFunnelIcon = (iconName?: string, size = 16, color?: string) => {
     return renderFunnelOrStageIcon(iconName, size, color, 'target');
@@ -1524,7 +1556,21 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
 
   // Ao trocar de funil ou subfunil: primeiro pinta o cinza, depois monta o quadro
   const switching = useSwitching(selectedFunnelId ? currentFunnel?.id || '' : ''); // na central a chave é vazia
-  const firstLoading = !isInitialSyncComplete && !hasCachedData && leads.length === 0;
+  // Só o que está em uso vem na abertura: os leads do funil são buscados quando ele é aberto
+  const funnelLoadIds = selectedFunnelId && currentFunnel ? [currentFunnel.id, ...subFunnels.map(f => f.id)].join(',') : '';
+  const funnelLoadVenues = currentUser?.role !== 'master' && currentUser?.venueIds?.length ? currentUser.venueIds.join(',') : '';
+  const [funnelReadyKey, setFunnelReadyKey] = useState('');
+  useEffect(() => {
+    if (!funnelLoadIds) return;
+    let alive = true;
+    void loadFunnelLeads(funnelLoadIds.split(','), funnelLoadVenues ? funnelLoadVenues.split(',') : undefined).then(ok => {
+      if (!alive) return;
+      if (!ok) toast.error('Não foi possível carregar todos os leads deste funil. Recarregue a página.');
+      setFunnelReadyKey(funnelLoadIds);
+    });
+    return () => { alive = false; };
+  }, [funnelLoadIds, funnelLoadVenues, loadFunnelLeads]); // eslint-disable-line react-hooks/exhaustive-deps
+  const firstLoading = (!isInitialSyncComplete && !hasCachedData && leads.length === 0) || (Boolean(funnelLoadIds) && funnelReadyKey !== funnelLoadIds);
 
   useLayoutEffect(() => { pauseListAnimations(); }, [search]);
 

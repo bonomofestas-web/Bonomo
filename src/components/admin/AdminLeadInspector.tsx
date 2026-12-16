@@ -738,7 +738,11 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
     unlinkLead,
     deleteCommercialCommitment,
     loadLeadHistory,
+    loadContactLeads,
   } = useAdminState();
+  // outras oportunidades do mesmo contato podem não ter vindo na carga
+  const leadContactId = lead?.contactId;
+  useEffect(() => { if (leadContactId) void loadContactLeads(leadContactId); }, [leadContactId, loadContactLeads]);
   usePresenceContext(lead ? { type: 'lead', id: lead.id, label: lead.debutanteName } : null);
 
   const [isCloseDealModalOpen, setIsCloseDealModalOpen] = useState(false);

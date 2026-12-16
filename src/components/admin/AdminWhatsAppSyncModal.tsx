@@ -72,7 +72,9 @@ const PERIODS: Array<{ id: string; label: string }> = [
 const REVIEW_PAGE = 100;
 
 export const AdminWhatsAppSyncModal: React.FC<WhatsAppSyncModalProps> = ({ isOpen, onClose, source }) => {
-  const { venues, funnels, leads, createLeadFromWhatsApp, refreshAllData, scopedMasterId: ctxMasterId } = useAdminState();
+  const { venues, funnels, leads, createLeadFromWhatsApp, refreshAllData, scopedMasterId: ctxMasterId, loadColdLeads } = useAdminState();
+  // comparar as conversas com a base exige a base inteira (senão criaria lead repetido)
+  useEffect(() => { if (isOpen) void loadColdLeads({ all: true }); }, [isOpen, loadColdLeads]);
   // Master da conta ABERTA (no modo "olhar com olhos" de outra conta, é o dela, não o do usuário logado)
   const scopedMasterId = ctxMasterId || '';
   // Isolamento: a origem tem de ser de uma unidade da conta aberta; senão a sincronização não roda

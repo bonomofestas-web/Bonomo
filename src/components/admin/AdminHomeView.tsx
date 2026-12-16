@@ -148,6 +148,7 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
     completeTaskWithFeedback,
     venueIdsWithModule,
     entitlements,
+    loadMyLeads,
   } = useAdminState();
   const planHas = (moduleId: string) => isModuleEnabled(entitlements, moduleId);
 
@@ -266,6 +267,8 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
   }, [todayStr]);
 
   const effectiveUserId = effectiveUser?.id;
+  // "Meus leads": as conversas da pessoa que não vieram na carga inicial
+  useEffect(() => { if (effectiveUserId) void loadMyLeads(effectiveUserId); }, [effectiveUserId, loadMyLeads]);
 
   // Áudio 5: Gerente e Master têm privilégio de alternar escopo para ver tarefas do time
   const isManagerOrMaster = useMemo(() => {

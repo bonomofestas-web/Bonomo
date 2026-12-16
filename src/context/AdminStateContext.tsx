@@ -72,7 +72,7 @@ import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { venueService } from '../services/venueService';
 import { funnelService } from '../services/funnelService';
 import { getDefaultPostSaleFunnelId } from '../utils/funnelUtils';
-import { leadService, isPhoneMatch, mergeAndSortActivities, findMatchingLead, isGenericOrFamilyNickname, formatActivityFromDb, formatLeadFromDb, normalizeMessageId, isColdLead, type ColdLeadQuery } from '../services/leadService';
+import { leadService, isPhoneMatch, mergeAndSortActivities, findMatchingLead, isGenericOrFamilyNickname, formatActivityFromDb, formatLeadFromDb, normalizeMessageId, isLiveLeadRow, type ColdLeadQuery, type LeadCountQuery } from '../services/leadService';
 import { sourceService } from '../services/sourceService';
 import { debutanteService, taskService } from '../services/debutanteService';
 import { appointmentService, APPOINTMENT_PENDING_STATUSES } from '../services/appointmentService';
@@ -499,6 +499,13 @@ export interface AdminContextType {
   /** Perdidos parados não vêm na carga: busca por funil, texto ou todos (`all`, para relatórios). */
   loadColdLeads: (opts?: ColdLeadQuery & { all?: boolean }) => Promise<number>;
   countColdLeads: (funnelIds: string[], venueIds?: string[]) => Promise<number>;
+  loadFunnelLeads: (funnelIds: string[], venueIds?: string[]) => Promise<boolean>;
+  loadOlderConversations: () => Promise<boolean>;
+  loadContactLeads: (contactId: string) => Promise<void>;
+  loadMyLeads: (userId: string) => Promise<void>;
+  loadWonLeads: () => Promise<void>;
+  countLeads: (opts: LeadCountQuery) => Promise<number | null>;
+  ensureLeads: (ids: Array<string | null | undefined>) => Promise<void>;
   ensureLead: (leadId: string) => Promise<boolean>;
   /** Pré-carrega as últimas mensagens de várias conversas de uma vez (WhatsApp abre sem "carregando"). */
   prefetchLeadConversations: (leadIds: string[], perLead?: number) => Promise<void>;
@@ -963,9 +970,19 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
   };
 
-  // perdidos parados buscados sob demanda (ver loadColdLeads)
+  // leads buscados sob demanda (funil aberto, conversa antiga, perdido parado...)
   const onDemandIds = useRef(new Set<string>());
   const allColdLoaded = useRef<Promise<number> | null>(null);
+  const allLeadsLoaded = useRef(false);
+  const funnelLoads = useRef(new Map<string, Promise<boolean>>());
+  const loadedFunnelIds = useRef(new Set<string>());
+  const askedLeadIds = useRef(new Set<string>());
+  const olderCursor = useRef<{ before: string; done: boolean; running: Promise<boolean> | null }>({ before: '', done: false, running: null });
+  const resetOnDemand = () => {
+    onDemandIds.current.clear(); allColdLoaded.current = null; allLeadsLoaded.current = false;
+    funnelLoads.current.clear(); loadedFunnelIds.current.clear(); askedLeadIds.current.clear();
+    olderCursor.current = { before: '', done: false, running: null };
+  };
   const [leads, setLeads] = useState<Lead[]>(() => {
     try {
       localStorage.removeItem('bonomo_admin_leads_v7');
@@ -1962,7 +1979,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
               console.log('[Tenant Switch] Master mudou de', prevMasterId, 'para', newMasterId, '- Purgando cache local.');
               purgeAllTenantStorage();
               setLeads([]);
-              onDemandIds.current.clear(); allColdLoaded.current = null;
+              resetOnDemand();
               setVenues([]);
               setCollaborators([]);
               setFunnels([]);
@@ -2161,8 +2178,9 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             // perdido parado que voltou a ficar ativo (mensagem nova, saiu de Perdido): entra na lista, só do próprio Master
             const master = currentUserRef.current?.masterId || currentUserRef.current?.id;
             if (!master || newRow.master_id !== master) return;
+            // só entra o que está em uso, ou o que pertence a um funil já aberto
+            if (!isLiveLeadRow(newRow) && !allLeadsLoaded.current && !loadedFunnelIds.current.has(newRow.funnel_id)) return;
             const revived = formatLeadFromDb(newRow);
-            if (isColdLead(revived)) return;
             setLeads(prev => {
               if (prev.some(l => l.id === revived.id)) return prev;
               const updated = [revived, ...prev];
@@ -2703,6 +2721,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       // Se o usuário alternou de aba há menos de 5 minutos, NÃO faz download (WebSocket Realtime já cuida de tudo)
       if (now - lastFocusSyncTime < 10 * 60 * 1000) return; // Realtime já mantém tudo em dia; recarga completa no máximo a cada 10 min
       if (document.visibilityState === 'visible' && isMounted) {
+        const changedSince = new Date(lastFocusSyncTime - 60_000).toISOString();
         lastFocusSyncTime = now;
         const activeMaster = currentUserRef.current?.masterId || currentUserRef.current?.id;
         Promise.all([
@@ -2720,6 +2739,15 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
                 return merged;
               });
             }
+            if (onDemandIds.current.size && activeMaster) void leadService.getChangedSince(activeMaster, changedSince).then(changed => {
+              if (!isMounted || !changed.length) return;
+              const byId = new Map(changed.map(l => [l.id, l]));
+              setLeads(prev => {
+                const next = prev.map(l => { const c = byId.get(l.id); return c ? mergeLeadsKeepingActivities([c], [l])[0] : l; });
+                leadsRef.current = next;
+                return next;
+              });
+            });
             if (updatedDebs.length > 0) setDebutantes(updatedDebs);
             if (updatedClients && updatedClients.length > 0) {
               setClients(updatedClients);
@@ -2905,7 +2933,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         if (prevMasterId && prevMasterId !== newMasterId) {
           purgeAllTenantStorage();
           setLeads([]);
-          onDemandIds.current.clear(); allColdLoaded.current = null;
+          resetOnDemand();
           setVenues([]);
           setCollaborators([]);
           setFunnels([]);
@@ -2941,7 +2969,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     setImpersonatingMaster(null);
     purgeAllTenantStorage();
     setLeads([]);
-    onDemandIds.current.clear(); allColdLoaded.current = null;
+    resetOnDemand();
     setVenues([]);
     setCollaborators([]);
     setFunnels([]);
@@ -5620,7 +5648,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
   }, []);
 
-  // ── Perdidos parados sob demanda (não vêm na carga inicial) ──
+  // ── Leads sob demanda (não vêm na carga inicial) ──
   const coldMaster = () => currentUserRef.current?.masterId || currentUserRef.current?.id || '';
 
   const mergeOnDemand = useCallback((found: Lead[]) => {
@@ -5636,21 +5664,72 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     });
   }, []);
 
+  // `all`: a base inteira, para relatórios e listas completas
   const loadColdLeads = useCallback(async (opts: ColdLeadQuery & { all?: boolean } = {}): Promise<number> => {
     const master = coldMaster();
     if (!master) return 0;
     const run = async () => {
-      const found = await leadService.getCold(master, opts);
+      const [open, cold] = await Promise.all([opts.all ? leadService.getOpen(master) : Promise.resolve([] as Lead[]), leadService.getCold(master, opts.all ? {} : opts)]);
       if (coldMaster() !== master) return 0; // trocou de conta no meio
-      mergeOnDemand(found);
-      return found.length;
+      if (!open) throw new Error('carga incompleta');
+      mergeOnDemand([...open, ...cold]);
+      if (opts.all) allLeadsLoaded.current = true;
+      return open.length + cold.length;
     };
     if (!opts.all) return run();
     if (!allColdLoaded.current) allColdLoaded.current = run().catch(() => { allColdLoaded.current = null; return 0; });
     return allColdLoaded.current;
   }, [mergeOnDemand]);
 
+  const loadFunnelLeads = useCallback((funnelIds: string[], venueIds?: string[]): Promise<boolean> => {
+    const master = coldMaster();
+    if (!master || !funnelIds.length || allLeadsLoaded.current) return Promise.resolve(true);
+    const key = `${master}|${[...funnelIds].sort().join(',')}|${(venueIds || []).join(',')}`;
+    let pending = funnelLoads.current.get(key);
+    if (!pending) {
+      pending = leadService.getOpen(master, { funnelIds, venueIds }).then(found => {
+        if (coldMaster() !== master) return false;
+        if (!found) { funnelLoads.current.delete(key); return false; }
+        funnelIds.forEach(id => loadedFunnelIds.current.add(id));
+        mergeOnDemand(found);
+        return true;
+      });
+      funnelLoads.current.set(key, pending);
+    }
+    return pending;
+  }, [mergeOnDemand]);
+
+  /** Mais um bloco de conversas anteriores; devolve se ainda há mais. */
+  const loadOlderConversations = useCallback((): Promise<boolean> => {
+    const master = coldMaster();
+    const cursor = olderCursor.current;
+    if (!master || cursor.done || allLeadsLoaded.current) return Promise.resolve(false);
+    if (cursor.running) return cursor.running;
+    const before = cursor.before || new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+    cursor.running = leadService.getOlderConversations(master, before, 200).then(found => {
+      cursor.running = null;
+      if (coldMaster() !== master) return false;
+      if (!found) return true;
+      mergeOnDemand(found);
+      cursor.before = found[found.length - 1]?.lastMessageAt || before;
+      cursor.done = found.length < 200;
+      return !cursor.done;
+    });
+    return cursor.running;
+  }, [mergeOnDemand]);
+
   const countColdLeads = useCallback((funnelIds: string[], venueIds?: string[]) => leadService.countCold(coldMaster(), funnelIds, venueIds), []);
+  const countLeads = useCallback((opts: LeadCountQuery) => leadService.count(coldMaster(), opts), []);
+
+  /** Leads citados por id (tarefas, agenda, fixados) que não estão na tela. */
+  const ensureLeads = useCallback(async (ids: Array<string | null | undefined>): Promise<void> => {
+    const have = new Set(leadsRef.current.map(l => l.id));
+    const missing = [...new Set(ids.filter((id): id is string => Boolean(id) && /^[0-9a-f-]{36}$/i.test(id as string)))]
+      .filter(id => !have.has(id) && !askedLeadIds.current.has(id));
+    if (!missing.length) return;
+    missing.forEach(id => askedLeadIds.current.add(id));
+    mergeOnDemand(await leadService.getByIds(coldMaster(), missing));
+  }, [mergeOnDemand]);
 
   const ensureLead = useCallback(async (leadId: string): Promise<boolean> => {
     if (leadsRef.current.some(l => l.id === leadId)) return true;
@@ -5658,6 +5737,29 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     mergeOnDemand(found);
     return found.length > 0;
   }, [mergeOnDemand]);
+
+  const loadContactLeads = useCallback(async (contactId: string) => {
+    mergeOnDemand(await leadService.getByContact(coldMaster(), contactId));
+  }, [mergeOnDemand]);
+
+  const loadMyLeads = useCallback(async (userId: string) => {
+    mergeOnDemand(await leadService.getMine(coldMaster(), userId));
+  }, [mergeOnDemand]);
+
+  const loadWonLeads = useCallback(async () => {
+    const found = await leadService.getWon(coldMaster());
+    if (found) mergeOnDemand(found);
+  }, [mergeOnDemand]);
+
+  // tarefas em aberto e agenda próxima: traz os leads citados que não vieram na carga
+  useEffect(() => {
+    if (!isInitialSyncComplete) return;
+    const from = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    void ensureLeads([
+      ...(tasks as any[]).filter(t => t.status !== 'completed').map(t => t.leadId),
+      ...(appointments as any[]).filter(a => String(a.date || '') >= from).map(a => a.leadId),
+    ]);
+  }, [isInitialSyncComplete, tasks, appointments, ensureLeads]);
 
   const loadLeadHistory = useCallback(async (leadId: string): Promise<boolean> => {
     const history = await leadService.getLeadHistory(leadId);
@@ -13037,8 +13139,15 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       loadLeadConversation,
       loadLeadHistory,
       loadColdLeads,
+      loadFunnelLeads,
+      loadOlderConversations,
+      loadContactLeads,
+      loadMyLeads,
+      loadWonLeads,
       countColdLeads,
+      countLeads,
       ensureLead,
+      ensureLeads,
       prefetchLeadConversations,
       unindexedLeadsCount,
       reassignLeadFunnel,

@@ -1,5 +1,5 @@
 // Comercial hoje: leads novos, sem resposta, visitas e degustações do dia, follow-ups atrasados, leads sem responsável.
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Target, MapPin, UtensilsCrossed } from 'lucide-react';
 import { useAdminState } from '../../../context/AdminStateContext';
 import type { Lead } from '../../../types/admin';
@@ -34,17 +34,28 @@ export const useCommercialToday = (venueIds: string[]) => {
 
 export const HomeCommercialToday: React.FC<{ venueIds: string[]; onOpenLead: (id: string) => void; onNavigateTab: (tab: any) => void }> = ({ venueIds, onOpenLead, onNavigateTab }) => {
   const d = useCommercialToday(venueIds);
+  // Totais de toda a base: contados no banco (na tela só há os leads em uso)
+  const { funnels = [], countLeads } = useAdminState();
+  const [totals, setTotals] = useState<{ open: number | null; noOwner: number | null }>({ open: null, noOwner: null });
+  const venueKey = venueIds.join(',');
+  const postSaleKey = funnels.filter(f => f.isPostSale || f.category === 'Pós-Venda').map(f => f.id).filter(id => /^[0-9a-f-]{36}$/i.test(id)).join(',');
+  useEffect(() => {
+    let alive = true;
+    const base = { openOnly: true, venueIds: venueKey ? venueKey.split(',') : undefined, excludeFunnelIds: postSaleKey ? postSaleKey.split(',') : undefined };
+    void Promise.all([countLeads(base), countLeads({ ...base, noOwner: true })]).then(([open, noOwner]) => { if (alive) setTotals({ open, noOwner }); });
+    return () => { alive = false; };
+  }, [venueKey, postSaleKey, countLeads]);
   const agenda = [
     ...d.visits.map(l => ({ l, kind: 'Visita', time: (l as any).visitCommitment?.time, icon: <MapPin size={12} />, status: (l as any).visitCommitment?.status })),
     ...d.tastings.map(l => ({ l, kind: 'Degustação', time: (l as any).tastingCommitment?.time, icon: <UtensilsCrossed size={12} />, status: (l as any).tastingCommitment?.status })),
   ].sort((a, b) => String(a.time || '99').localeCompare(String(b.time || '99')));
 
   return (
-    <HomeCard title="Comercial hoje" icon={<Target size={15} />} subtitle={`${d.list.length} leads ativos no escopo`} action={{ label: 'Funil', onClick: () => onNavigateTab('crm') }}>
+    <HomeCard title="Comercial hoje" icon={<Target size={15} />} subtitle={`${totals.open ?? d.list.length} leads ativos no escopo`} action={{ label: 'Funil', onClick: () => onNavigateTab('crm') }}>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <HomeMetric label="Novos hoje" value={d.newToday.length} tone={d.newToday.length ? '#14A9D7' : undefined} />
         <HomeMetric label="Sem resposta" value={d.unanswered.length} tone={d.unanswered.length > 10 ? '#F59E0B' : undefined} />
-        <HomeMetric label="Sem responsável" value={d.noOwner.length} tone={d.noOwner.length ? '#F59E0B' : undefined} />
+        <HomeMetric label="Sem responsável" value={totals.noOwner ?? d.noOwner.length} tone={(totals.noOwner ?? d.noOwner.length) ? '#F59E0B' : undefined} />
         <HomeMetric label="Follow-ups atrasados" value={d.followupsLate.length} tone={d.followupsLate.length ? '#EF4444' : undefined} onClick={() => onNavigateTab('followups')} />
       </div>
       <div style={{ fontSize: '0.68rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--adm-text-muted)' }}>Visitas e degustações de hoje · {agenda.length}</div>

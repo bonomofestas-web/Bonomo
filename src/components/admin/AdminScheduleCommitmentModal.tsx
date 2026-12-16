@@ -19,6 +19,7 @@ import { agendaAvailabilityService } from '../../services/agendaAvailabilityServ
 import { appointmentService } from '../../services/appointmentService';
 import { AdminAppointmentReceiptModal } from './AdminAppointmentReceiptModal';
 import type { AppointmentReceiptData } from './AdminAppointmentReceiptModal';
+import { useColdLeadSearch } from '../../hooks/useColdLeadSearch';
 
 interface AdminScheduleCommitmentModalProps {
   lead?: Lead | null;
@@ -76,6 +77,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
   // Seleção de Lead (se não veio via props)
   const [selectedLeadId, setSelectedLeadId] = useState<string>(initialLead?.id || '');
   const [leadSearchQuery, setLeadSearchQuery] = useState('');
+  useColdLeadSearch(leadSearchQuery);
   const [isLeadSearchOpen, setIsLeadSearchOpen] = useState(false);
 
 

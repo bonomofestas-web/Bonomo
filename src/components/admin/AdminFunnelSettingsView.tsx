@@ -113,7 +113,8 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
     updateSource,
     deleteFunnelWithLeadMigration,
     duplicateFunnel,
-    loadColdLeads
+    loadColdLeads,
+    loadFunnelLeads
   } = useAdminState();
 
   const [selectedFunnelId, setSelectedFunnelId] = useState<string>(() => {
@@ -158,7 +159,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
   );
 
   // contagens por etapa e exclusão de etapa consideram todos os leads do funil
-  useEffect(() => { if (activeFunnel?.id) void loadColdLeads({ funnelIds: [activeFunnel.id] }); }, [activeFunnel?.id, loadColdLeads]);
+  useEffect(() => { if (activeFunnel?.id) { void loadFunnelLeads([activeFunnel.id]); void loadColdLeads({ funnelIds: [activeFunnel.id] }); } }, [activeFunnel?.id, loadColdLeads, loadFunnelLeads]);
 
   useEffect(() => {
     const funnelId = activeFunnel?.id;

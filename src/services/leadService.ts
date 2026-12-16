@@ -479,12 +479,45 @@ const onlyActive = <Q extends { or: (f: string) => Q }>(q: Q) => q.or(`stage.is.
 const onlyCold = (q: any) => q.eq('stage', 'lost').not('is_client', 'is', true)
   .or('unread_count.is.null,unread_count.eq.0').or(`last_message_at.is.null,last_message_at.lt.${coldCutoff()}`);
 
+/**
+ * Carga inicial: só o que está em uso (não lida, aguardando resposta, última mensagem do cliente, movimento nos últimos 7 dias, visita ou
+ * degustação marcada). O restante é buscado quando o funil é aberto, quando a lista é rolada ou quando uma tela
+ * precisa de tudo. A chave `lead_live_load` = 'disabled' em `system_feature_flags` volta à carga de todos os ativos.
+ */
+const LIVE_DAYS = 7;
+const liveCutoff = () => new Date(Date.now() - LIVE_DAYS * 24 * 60 * 60 * 1000).toISOString();
+const todayIso = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+const onlyLive = <Q extends { or: (f: string) => Q }>(q: Q) => {
+  const since = liveCutoff();
+  const today = todayIso();
+  return q.or(`unread_count.gt.0,awaiting_reply_since.not.is.null,last_message_at.gte.${since},created_at.gte.${since},funnel_id.is.null,and(last_message_direction.eq.incoming,stage.not.in.(lost,deal_closed)),visit_commitment->>date.gte.${today},tasting_commitment->>date.gte.${today}`);
+};
+/** Mesma regra para uma linha que chega pelo tempo real. */
+export const isLiveLeadRow = (row: any) => {
+  const since = Date.now() - LIVE_DAYS * 24 * 60 * 60 * 1000;
+  const today = todayIso();
+  return Boolean(row.unread_count > 0 || row.awaiting_reply_since || !row.funnel_id
+    || (row.last_message_direction === 'incoming' && row.stage !== 'lost' && row.stage !== 'deal_closed')
+    || Date.parse(row.last_message_at) >= since || Date.parse(row.created_at) >= since
+    || String(row.visit_commitment?.date || '') >= today || String(row.tasting_commitment?.date || '') >= today);
+};
+let liveLoadFlag: Promise<boolean> | null = null;
+const isLiveLoadOn = () => (liveLoadFlag ||= Promise.resolve(
+  supabase.from('system_feature_flags').select('status').eq('feature_id', 'lead_live_load').maybeSingle()
+).then(({ data }) => data?.status !== 'disabled', () => true));
+
+export interface LeadCountQuery {
+  funnelIds?: string[]; venueIds?: string[]; createdSince?: string; openOnly?: boolean; noOwner?: boolean;
+  ownerId?: string; excludeFunnelIds?: string[]; withoutFunnel?: boolean;
+}
+
 export interface ColdLeadQuery { funnelIds?: string[]; venueIds?: string[]; search?: string; limit?: number; offset?: number }
 
-const fetchAllLeadRows = (masterId?: string, activeOnly = false) => fetchAllRows((from, to) => {
+type LeadFilter = <Q extends { or: (f: string) => Q }>(q: Q) => Q;
+const fetchAllLeadRows = (masterId?: string, filter?: LeadFilter) => fetchAllRows((from, to) => {
   let q = supabase.from('leads').select('*').order('created_at', { ascending: false }).order('id', { ascending: true });
   if (masterId) q = q.eq('master_id', masterId);
-  if (activeOnly) q = onlyActive(q);
+  if (filter) q = filter(q);
   return q.range(from, to);
 }, 1000, 4); // 4 páginas por vez
 
@@ -498,6 +531,7 @@ async function leadCacheScope(masterId?: string): Promise<string> {
 }
 
 async function loadLeadRows(masterId?: string, activeOnly = false): Promise<{ data: any[]; error: { message: string } | null; save?: (parts: any[]) => void }> {
+  const filter: LeadFilter | undefined = activeOnly ? ((await isLiveLoadOn()) ? onlyLive : onlyActive) : undefined;
   const scope = await leadCacheScope(masterId);
   const snap = scope ? await leadRowCache.load(scope) : null;
 
@@ -508,7 +542,7 @@ async function loadLeadRows(masterId?: string, activeOnly = false): Promise<{ da
       fetchAllRows<any>((from, to) => supabase.from('leads').select('*').eq('master_id', masterId!).gt('updated_at', since).order('id').range(from, to)),
       fetchAllRows<any>((from, to) => {
         const q = supabase.from('leads').select('id').eq('master_id', masterId!);
-        return (activeOnly ? onlyActive(q) : q).order('id').range(from, to);
+        return (filter ? filter(q) : q).order('id').range(from, to);
       }, 1000, 4),
     ]);
     if (!changed.error && !ids.error && ids.data.length) {
@@ -529,7 +563,7 @@ async function loadLeadRows(masterId?: string, activeOnly = false): Promise<{ da
     }
   }
 
-  const full = await fetchAllLeadRows(masterId, activeOnly);
+  const full = await fetchAllLeadRows(masterId, filter);
   if (!scope || full.error || !full.data.length) return full;
   return { ...full, save: parts => void leadRowCache.save(scope, full.data, Date.now(), parts) };
 }
@@ -544,13 +578,14 @@ export const leadService = {
     return error ? 0 : count || 0;
   },
 
-  /** Perdidos parados sob demanda: por funil, por busca (nome, telefone ou código) ou todos (sem `limit`). */
+  /** Perdidos parados sob demanda (por funil ou todos) e busca por nome, telefone ou código em toda a base. */
   async getCold(masterId: string, opts: ColdLeadQuery = {}): Promise<Lead[]> {
     if (!isSupabaseConfigured || !masterId) return [];
     const term = (opts.search || '').replace(/[,()%*\\"]/g, ' ').trim();
     const digitsOnly = term.replace(/\D/g, '');
     const build = (from: number, to: number) => {
-      let q = onlyCold(supabase.from('leads').select('*').eq('master_id', masterId));
+      let q = supabase.from('leads').select('*').eq('master_id', masterId);
+      if (!term) q = onlyCold(q); // a busca vale para qualquer lead que não esteja na tela
       if (opts.funnelIds?.length) q = q.in('funnel_id', opts.funnelIds);
       if (opts.venueIds?.length) q = q.in('venue_id', opts.venueIds);
       if (term) {
@@ -570,8 +605,81 @@ export const leadService = {
   /** Leads específicos por id (link direto para um perdido que não veio na carga). */
   async getByIds(masterId: string, ids: string[]): Promise<Lead[]> {
     if (!isSupabaseConfigured || !masterId || !ids.length) return [];
-    const { data, error } = await supabase.from('leads').select('*').eq('master_id', masterId).in('id', ids.slice(0, 200));
+    const out: Lead[] = [];
+    for (let i = 0; i < ids.length; i += 200) {
+      const { data, error } = await supabase.from('leads').select('*').eq('master_id', masterId).in('id', ids.slice(i, i + 200));
+      if (error) break;
+      out.push(...(data || []).map(row => formatLeadFromDb(row, [], [])));
+    }
+    return out;
+  },
+
+  /** Ativos (tudo menos perdido parado): de um funil e seus subfunis, ou a base toda para telas de relatório. */
+  async getOpen(masterId: string, opts: { funnelIds?: string[]; venueIds?: string[] } = {}): Promise<Lead[] | null> {
+    if (!isSupabaseConfigured || !masterId) return [];
+    const res = await fetchAllRows<any>((from, to) => {
+      let q = onlyActive(supabase.from('leads').select('*').eq('master_id', masterId));
+      if (opts.funnelIds?.length) q = q.in('funnel_id', opts.funnelIds);
+      if (opts.venueIds?.length) q = q.in('venue_id', opts.venueIds);
+      return q.order('created_at', { ascending: false }).order('id').range(from, to);
+    }, 1000, 4);
+    if (res.error) { console.warn('Falha ao buscar leads:', res.error.message); return null; }
+    return ((res.data || []) as any[]).map(row => formatLeadFromDb(row, [], []));
+  },
+
+  /** Alterados desde uma data (para atualizar, ao voltar à aba, o que foi buscado sob demanda). */
+  async getChangedSince(masterId: string, since: string): Promise<Lead[]> {
+    if (!isSupabaseConfigured || !masterId) return [];
+    const { data, error } = await supabase.from('leads').select('*').eq('master_id', masterId).gt('updated_at', since).order('updated_at').limit(1000);
     return error ? [] : (data || []).map(row => formatLeadFromDb(row, [], []));
+  },
+
+  /** Conversas anteriores ao que está na tela, da mais recente para a mais antiga. */
+  async getOlderConversations(masterId: string, before: string, limit = 200): Promise<Lead[] | null> {
+    if (!isSupabaseConfigured || !masterId) return [];
+    const { data, error } = await onlyActive(supabase.from('leads').select('*').eq('master_id', masterId))
+      .lt('last_message_at', before).order('last_message_at', { ascending: false }).order('id').limit(limit);
+    return error ? null : (data || []).map(row => formatLeadFromDb(row, [], []));
+  },
+
+  /** Conversas recentes de uma pessoa da equipe (Início do SDR e do Especialista). */
+  async getMine(masterId: string, userId: string, limit = 60): Promise<Lead[]> {
+    if (!isSupabaseConfigured || !masterId || !/^[0-9a-f-]{36}$/i.test(userId)) return [];
+    const { data, error } = await supabase.from('leads').select('*').eq('master_id', masterId).neq('stage', 'lost')
+      .or(`sdr_id.eq.${userId},closer_id.eq.${userId}`)
+      .order('last_message_at', { ascending: false, nullsFirst: false }).limit(limit);
+    return error ? [] : (data || []).map(row => formatLeadFromDb(row, [], []));
+  },
+
+  /** Outras oportunidades do mesmo contato. */
+  async getByContact(masterId: string, contactId: string): Promise<Lead[]> {
+    if (!isSupabaseConfigured || !masterId || !contactId) return [];
+    const { data, error } = await supabase.from('leads').select('*').eq('master_id', masterId).eq('contact_id', contactId).limit(50);
+    return error ? [] : (data || []).map(row => formatLeadFromDb(row, [], []));
+  },
+
+  /** Fechados (poucos): usados na receita e conversão da central de funis. */
+  async getWon(masterId: string): Promise<Lead[] | null> {
+    if (!isSupabaseConfigured || !masterId) return [];
+    const res = await fetchAllRows<any>((from, to) => supabase.from('leads').select('*').eq('master_id', masterId)
+      .in('stage', ['contract_signed', 'deal_closed', 'contrato_fechado']).order('id').range(from, to));
+    return res.error ? null : ((res.data || []) as any[]).map(row => formatLeadFromDb(row, [], []));
+  },
+
+  /** Só a quantidade, contada no banco. */
+  async count(masterId: string, opts: LeadCountQuery = {}): Promise<number | null> {
+    if (!isSupabaseConfigured || !masterId) return null;
+    let q = supabase.from('leads').select('id', { count: 'exact', head: true }).eq('master_id', masterId);
+    if (opts.funnelIds?.length) q = q.in('funnel_id', opts.funnelIds);
+    if (opts.withoutFunnel) q = q.is('funnel_id', null);
+    if (opts.excludeFunnelIds?.length) q = q.not('funnel_id', 'in', `(${opts.excludeFunnelIds.join(',')})`);
+    if (opts.venueIds?.length) q = q.in('venue_id', opts.venueIds);
+    if (opts.createdSince) q = q.gte('created_at', opts.createdSince);
+    if (opts.openOnly) q = q.not('stage', 'in', '(lost,deal_closed)').not('is_client', 'is', true);
+    if (opts.noOwner) q = q.is('sdr_id', null).is('closer_id', null).is('assigned_to', null);
+    if (opts.ownerId) q = q.or(`sdr_id.eq.${opts.ownerId},closer_id.eq.${opts.ownerId}`);
+    const { count, error } = await q;
+    return error ? null : count ?? 0;
   },
 
   async getAll(options?: { messageDays?: number; includeActivities?: boolean; masterId?: string; activeOnly?: boolean }): Promise<Lead[]> {

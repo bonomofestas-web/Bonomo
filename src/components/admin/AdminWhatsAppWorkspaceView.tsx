@@ -3059,6 +3059,28 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     return () => io.disconnect();
   }, [visibleCount, filteredLeads.length]);
 
+  // ── A carga traz só as conversas recentes: ao chegar ao fim da lista, busca as anteriores ──
+  const { loadOlderConversations, ensureLead } = useAdminState();
+  const [hasOlder, setHasOlder] = useState(true);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const olderRef = useRef<HTMLDivElement>(null);
+  const canLoadOlder = hasOlder && !restrictToLeadIds && !isEmbeddedInFunnel;
+  const loadOlder = useCallback(() => {
+    setLoadingOlder(true);
+    void loadOlderConversations().then(setHasOlder).finally(() => setLoadingOlder(false));
+  }, [loadOlderConversations]);
+  useEffect(() => { setHasOlder(true); }, [scopedMasterId]);
+  useEffect(() => {
+    const el = olderRef.current;
+    if (!el || activeSearch.trim() || !isInitialSyncComplete || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(entries => {
+      if (entries.some(e => e.isIntersecting)) { io.disconnect(); loadOlder(); }
+    }, { rootMargin: '300px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [visibleCount, filteredLeads.length, activeSearch, canLoadOlder, isInitialSyncComplete, loadOlder]);
+  useEffect(() => { if (initialLeadId) void ensureLead(initialLeadId); }, [initialLeadId, ensureLead]);
+
   const lastInitialLeadIdRef = useRef<string | undefined>(initialLeadId);
 
   // Sincronização inteligente de seleção: preserva a escolha manual do usuário e do lead recém-criado
@@ -7106,7 +7128,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
               ) : (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <div style={{ fontSize: isMobile ? '0.8rem' : '0.74rem', color: isPostSaleFunnel ? '#06B6D4' : 'var(--adm-text-muted)', fontWeight: 800, whiteSpace: 'nowrap', ...(isMobile ? { background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '999px', padding: '5px 12px' } : {}) }}>
-                    {filteredLeads.length} {isPostSaleFunnel ? (filteredLeads.length === 1 ? 'cliente' : 'clientes') : (filteredLeads.length === 1 ? 'lead' : 'leads')}
+                    {filteredLeads.length}{canLoadOlder ? '+' : ''} {isPostSaleFunnel ? (filteredLeads.length === 1 ? 'cliente' : 'clientes') : (filteredLeads.length === 1 ? 'lead' : 'leads')}
                   </div>
                   {/* Botão de Recolher Conversas (só no desktop; no celular a lista é uma tela inteira) */}
                   {!isMobile && <button
@@ -8970,6 +8992,13 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
           {filteredLeads.length > visibleCount && (
             <div ref={inboxSentinelRef} style={{ flexShrink: 0, padding: '10px 0 14px 0', textAlign: 'center', fontSize: '0.7rem', color: 'var(--adm-text-muted)' }}>
               Carregando mais conversas...
+            </div>
+          )}
+          {filteredLeads.length <= visibleCount && canLoadOlder && !activeSearch.trim() && (
+            <div ref={olderRef} style={{ flexShrink: 0, padding: '10px 0 14px 0', textAlign: 'center' }}>
+              <button type="button" onClick={loadOlder} disabled={loadingOlder} style={{ background: 'transparent', border: 'none', cursor: 'pointer', fontSize: '0.72rem', fontWeight: 700, color: 'var(--adm-text-muted)' }}>
+                {loadingOlder ? 'Carregando conversas...' : 'Carregar conversas mais antigas'}
+              </button>
             </div>
           )}
         </div>

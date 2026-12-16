@@ -32,6 +32,7 @@ import { AdminConfirmModal } from './AdminConfirmModal';
 import { getLeadStageLabel } from '../../utils/leadUtils';
 import { getUserTaskSectors, taskTypesForUser } from '../../utils/taskSector';
 import { TASK_PRIORITY_OPTIONS, getTaskPriorityConfig } from '../../utils/taskColors';
+import { useColdLeadSearch } from '../../hooks/useColdLeadSearch';
 
 export const renderTaskTypeLucideIcon = (typeName: string, size = 14) => {
   const t = (typeName || '').toLowerCase();
@@ -178,6 +179,7 @@ export const AdminTaskDetailModal: React.FC<AdminTaskDetailModalProps> = ({
 
   const [showLeadPicker, setShowLeadPicker] = useState(false);
   const [leadSearchTerm, setLeadSearchTerm] = useState('');
+  useColdLeadSearch(leadSearchTerm);
 
   const [showClientPicker, setShowClientPicker] = useState(false);
   const [clientSearchTerm, setClientSearchTerm] = useState('');

@@ -7,6 +7,7 @@ import { getLeadPendingWaitingTime } from '../../utils/leadSorting';
 import type { Client, Lead } from '../../types/admin';
 import { toast } from 'sonner';
 import { QuickLeadChat } from './QuickLeadChat';
+import { useColdLeadSearch } from '../../hooks/useColdLeadSearch';
 
 interface PinnedChatsBarProps {
   onOpenLead: (leadId: string, funnelId?: string) => void;
@@ -69,12 +70,14 @@ export const PinnedChatsBar: React.FC<PinnedChatsBarProps> = ({ onOpenLead }) =>
     prefetchLeadConversations,
     markLeadAsRead,
   } = useAdminState();
+  const { ensureLeads } = useAdminState();
   const effectiveUser = viewingAsCollaborator || currentUser;
   const isManagerOrMaster = Boolean(effectiveUser && isManagerLike(effectiveUser));
   const [pins, setPins] = useState<UserPinnedLead[]>([]);
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [isGroupOpen, setIsGroupOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  useColdLeadSearch(searchQuery);
   const [activeAlertItemId, setActiveAlertItemId] = useState<string | null>(null);
   const [prefetchedIds, setPrefetchedIds] = useState<Set<string>>(new Set());
   const [hoveredItemId, setHoveredItemId] = useState<string | null>(null);
@@ -120,6 +123,9 @@ export const PinnedChatsBar: React.FC<PinnedChatsBarProps> = ({ onOpenLead }) =>
       window.removeEventListener('f5:pinned-leads-changed', load);
     };
   }, [mId, uId]);
+
+  // fixados que não vieram na carga inicial
+  useEffect(() => { void ensureLeads(pins.map(p => p.leadId)); }, [pins, ensureLeads]);
 
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {

@@ -29,6 +29,20 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-16-v3-72-0',
+    version: 'v3.72.0',
+    date: '16 de Dezembro de 2026',
+    title: 'Abertura ainda mais rápida: só o que está em uso',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'O sistema abre com as conversas e os leads em movimento; o restante é buscado quando alguém pede.',
+    features: [
+      { name: 'Abertura do sistema', description: 'Vêm na abertura as conversas não lidas, sem resposta ou com movimento nos últimos 7 dias e as visitas e degustações marcadas.', status: 'improved', kind: 'improved', area: 'Desempenho' },
+      { name: 'Funil', description: 'Os leads de um funil são buscados quando ele é aberto, com os mesmos totais, ordem e filtros.', status: 'improved', kind: 'improved', area: 'Funil' },
+      { name: 'Caixa de entrada', description: 'Abre com as conversas recentes e busca as antigas ao chegar ao fim da lista. O total aparece com "+" enquanto há mais; a busca encontra qualquer lead.', status: 'improved', kind: 'improved', area: 'WhatsApp' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-16-v3-71-0',
     version: 'v3.71.0',
     date: '16 de Dezembro de 2026',

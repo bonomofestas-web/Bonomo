@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
 import type { AdminTask, TaskPriority, TaskType } from '../../types/admin';
+import { useColdLeadSearch } from '../../hooks/useColdLeadSearch';
 
 interface AdminTaskModalProps {
   isOpen: boolean;
@@ -54,6 +55,7 @@ export const AdminTaskModal: React.FC<AdminTaskModalProps> = ({
 
   const [isLeadDropdownOpen, setIsLeadDropdownOpen] = useState(false);
   const [leadSearchQuery, setLeadSearchQuery] = useState('');
+  useColdLeadSearch(leadSearchQuery);
   const [isDebDropdownOpen, setIsDebDropdownOpen] = useState(false);
   const [debSearchQuery, setDebSearchQuery] = useState('');
 
