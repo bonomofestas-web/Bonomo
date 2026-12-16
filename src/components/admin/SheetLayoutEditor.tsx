@@ -59,6 +59,7 @@ export const SheetLayoutEditor: React.FC<{ funnelId: string; onClose: () => void
   const [customFields, setCustomFields] = useState<FunnelCustomField[]>(() => funnel?.customFields || []);
   const [dragKey, setDragKey] = useState<string | null>(null);
   const [newField, setNewField] = useState<{ label: string; type: FunnelFieldType }>({ label: '', type: 'text' });
+  const [newOrigin, setNewOrigin] = useState('');
   const [copyTo, setCopyTo] = useState<string[]>([]);
   const [openOptions, setOpenOptions] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -138,10 +139,18 @@ export const SheetLayoutEditor: React.FC<{ funnelId: string; onClose: () => void
     setNewField({ label: '', type: newField.type });
   };
 
+  const originFields = customFields.filter(c => c.section === 'origin');
+  const addOrigin = () => {
+    const label = newOrigin.trim();
+    if (!label) return;
+    setCustomFields(prev => [...prev, { id: `f${Date.now().toString(36)}`, label, type: 'text', section: 'origin' }]);
+    setNewOrigin('');
+  };
+
   const patchFor = (target: CommercialFunnel) => {
     // ao copiar, os campos extras usados no layout vão junto (mesma definição e opções)
     const used = new Set(layout.sections.flatMap(s => s.fields).map(f => f.key));
-    const extra = customFields.filter(c => used.has(`cf_${c.id}`));
+    const extra = customFields.filter(c => c.section === 'origin' || used.has(`cf_${c.id}`));
     const ids = new Set(extra.map(c => c.id));
     return {
       duplicateRuleConfig: { ...(target.duplicateRuleConfig as any), _sheetLayout: layout },
@@ -301,6 +310,26 @@ export const SheetLayoutEditor: React.FC<{ funnelId: string; onClose: () => void
                 </Select>
               </div>
               <button type="button" style={btn} onClick={addCustom} disabled={!newField.label.trim()}><Plus size={14} /> Criar</button>
+            </div>
+          </div>
+
+          <div style={{ borderTop: '1px solid var(--adm-border)', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div style={{ fontWeight: 800, fontSize: '0.8rem', color: 'var(--adm-text-title)' }}>Campos da aba Origem</div>
+            <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>Tráfego pago e campanha (UTM, anúncios). Aparecem só na aba Origem do lead.</div>
+            {originFields.map(c => (
+              <div key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <input aria-label="Nome do campo de origem" maxLength={40} style={{ ...input, flex: 1, padding: '4px 8px' }} value={c.label} onChange={e => patchCustom(c.id, { label: e.target.value })} />
+                <div style={{ width: 150, flexShrink: 0 }}>
+                  <Select value={c.type} aria-label="Tipo do campo" onChange={e => patchCustom(c.id, { type: e.target.value as FunnelFieldType })}>
+                    {CUSTOM_TYPES.filter(t => ['text', 'number', 'date', 'todo'].includes(t.id)).map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
+                  </Select>
+                </div>
+                <button type="button" title="Excluir campo de origem" style={iconBtn} onClick={() => removeCustom(c.id)}><Trash2 size={14} /></button>
+              </div>
+            ))}
+            <div style={{ display: 'flex', gap: 8 }}>
+              <input placeholder="Nome do campo de origem" value={newOrigin} maxLength={40} style={{ ...input, flex: 1 }} onChange={e => setNewOrigin(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addOrigin(); } }} />
+              <button type="button" style={btn} onClick={addOrigin} disabled={!newOrigin.trim()}><Plus size={14} /> Criar</button>
             </div>
           </div>
 

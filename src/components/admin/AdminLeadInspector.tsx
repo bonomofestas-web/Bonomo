@@ -6970,6 +6970,16 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
               )}
             </div>
 
+            {/* Campos de tráfego e origem criados no funil (UTM, anúncios): ficam só aqui, fora da ficha */}
+            {leadFunnel?.customFields?.some(f => f.section === 'origin') && (
+              <div style={{ background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '10px', padding: '10px 12px' }}>
+                <span style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--adm-accent)', textTransform: 'uppercase', letterSpacing: '0.4px' }}>Tráfego e campanha</span>
+                <div style={{ marginTop: '8px' }}>
+                  {leadFunnel.customFields.filter(f => f.section === 'origin').map(field => renderCustomFieldRow(field))}
+                </div>
+              </div>
+            )}
+
             {/* Bloco Específico: Indicação de Debutante (Clean card matching app style) */}
             {isReferralLead && (
               <div style={{

@@ -29,6 +29,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-16-v3-73-0',
+    version: 'v3.73.0',
+    date: '16 de Dezembro de 2026',
+    title: 'Campos de tráfego na aba Origem',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'Campos de UTM e anúncios podem ser criados no funil e ficam na aba Origem do lead, fora da ficha comercial.',
+    features: [
+      { name: 'Aba Origem', description: 'No editor da ficha há a área "Campos da aba Origem", para criar, renomear e excluir campos de tráfego pago e campanha.', status: 'new', kind: 'new', area: 'Funil' },
+      { name: 'Fiore', description: 'Agendamento lançado com data que já passou não gera mais aviso no WhatsApp. Só os agendamentos futuros avisam.', status: 'improved', kind: 'fix', area: 'WhatsApp' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-16-v3-72-0',
     version: 'v3.72.0',
     date: '16 de Dezembro de 2026',

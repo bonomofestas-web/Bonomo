@@ -545,7 +545,7 @@ export interface FunnelStageConfig {
 export type StageVisibility = 'all' | 'sdr' | 'closer' | 'specific';
 export type StageResponsibility = 'sdr' | 'closer' | 'both';
 
-export type FunnelCustomFieldSection = 'commercial' | 'contact' | 'event' | 'priority' | 'party_data' | 'contractor' | 'custom';
+export type FunnelCustomFieldSection = 'commercial' | 'contact' | 'event' | 'priority' | 'party_data' | 'contractor' | 'custom' | 'origin';
 export type FunnelFieldType = 'text' | 'date' | 'number' | 'todo' | 'select' | 'multi_select' | 'person';
 
 export interface FunnelCustomField {

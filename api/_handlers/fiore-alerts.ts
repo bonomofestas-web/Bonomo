@@ -213,12 +213,22 @@ async function deliver(deps: AlertDeps, alert: AlertRow, contact: ContactRow, te
 }
 
 /** Avisos instantâneos: eventos pendentes da caixa. Roda no tick (a cada minuto). */
+/** Agendamento lançado com data e hora já passadas (registro retroativo): não gera aviso. Horário de Brasília. */
+const isPastAppointment = (date: unknown, time: unknown) => {
+  const d = String(date || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
+  const t = /^\d{1,2}:\d{2}/.exec(String(time || ''))?.[0];
+  const at = Date.parse(`${d}T${t ? t.padStart(5, '0') : '23:59'}:00-03:00`);
+  return Number.isFinite(at) && at < Date.now();
+};
+
 export async function processFioreEvents(deps: AlertDeps): Promise<{ events: number; sent: number }> {
   const { data: events } = await db().from('fiore_events').select('id, master_id, event_type, venue_id, data, occurred_at').is('processed_at', null).neq('event_type', 'appointment.assigned').order('occurred_at').limit(500);
   if (!events?.length) return { events: 0, sent: 0 };
   const now = Date.now();
-  const fresh = events.filter((e: any) => now - Date.parse(e.occurred_at) <= STALE_MS);
-  const staleIds = events.filter((e: any) => now - Date.parse(e.occurred_at) > STALE_MS).map((e: any) => e.id);
+  const skip = (e: any) => now - Date.parse(e.occurred_at) > STALE_MS || (e.event_type === 'appointment.created' && isPastAppointment(e.data?.date, e.data?.time));
+  const fresh = events.filter((e: any) => !skip(e));
+  const staleIds = events.filter(skip).map((e: any) => e.id);
   if (staleIds.length) await db().from('fiore_events').update({ processed_at: new Date().toISOString() }).in('id', staleIds);
   if (!fresh.length) return { events: events.length, sent: 0 };
 
@@ -414,8 +424,8 @@ export async function processSellerNotices(deps: AlertDeps): Promise<{ sent: num
     if (Date.now() - Date.parse(ev.occurred_at) > STALE_MS) { await finish(ev.id); continue; }
     const apptId = String(ev.data?.appointment_id || ''), collabId = String(ev.data?.collaborator_id || '');
     const { data: a } = await db().from('appointments').select('id, venue_id, commitment_type, category, title, date, time, pax, notes, status, lead_id, lead_name, responsible_collaborator_id, scheduled_by_name').eq('id', apptId).maybeSingle();
-    // mudou de responsável ou foi cancelado antes do envio: não avisa
-    if (!a || a.responsible_collaborator_id !== collabId || ['cancelled', 'canceled', 'completed'].includes(String(a.status || '').toLowerCase())) { await finish(ev.id); continue; }
+    // mudou de responsável, foi cancelado antes do envio ou é registro retroativo: não avisa
+    if (!a || isPastAppointment(a.date, a.time) || a.responsible_collaborator_id !== collabId || ['cancelled', 'canceled', 'completed'].includes(String(a.status || '').toLowerCase())) { await finish(ev.id); continue; }
     const { data: venue } = await db().from('venues').select('id, name, master_id').eq('id', a.venue_id).maybeSingle();
     const { data: seller } = await db().from('collaborators').select('id, name, phone, master_id, active').eq('id', collabId).maybeSingle();
     if (!venue || venue.master_id !== ev.master_id || !seller || seller.master_id !== ev.master_id || seller.active === false || !seller.phone) { await finish(ev.id); continue; }

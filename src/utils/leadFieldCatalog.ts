@@ -163,8 +163,8 @@ export function resolveSheetLayout(funnel?: FunnelLike | null): SheetLayout {
   const base = defaultSheetLayout(funnel?.customFields || []);
   if (!saved || !Array.isArray(saved.sections) || saved.sections.length === 0) return base;
   const known = new Set<string>();
-  // campo extra excluído sai do layout
-  const extras = new Set((funnel?.customFields || []).map(c => `cf_${c.id}`));
+  // campo extra excluído, ou que passou para a aba Origem, sai da ficha
+  const extras = new Set((funnel?.customFields || []).filter(c => c.section !== 'origin').map(c => `cf_${c.id}`));
   const sections = saved.sections.map(s => ({ id: s.id, title: s.title, fields: (s.fields || []).filter(f => { known.add(f.key); return !f.key.startsWith('cf_') || extras.has(f.key); }) }));
   const missing: SheetLayoutField[] = [];
   base.sections.forEach(s => s.fields.forEach(f => { if (!known.has(f.key)) missing.push(f); }));

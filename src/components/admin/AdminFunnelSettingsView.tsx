@@ -4236,6 +4236,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                             field.section === 'party_data' || field.section === 'event' ? 'Dados da Festa / Evento' :
                             field.section === 'contractor' || field.section === 'contact' ? 'Contratante & Aniversariante' :
                             field.section === 'custom' ? (field.customSectionName || 'Seção Personalizada') :
+                            field.section === 'origin' ? 'Aba Origem (tráfego)' :
                             'Campos Prioritários';
 
                           const typeName = 
@@ -4547,6 +4548,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                         <option value="party_data">2. Dados da Festa / Evento</option>
                         <option value="contractor">3. Contratante & Aniversariante</option>
                         <option value="custom">4. Seção Personalizada...</option>
+                        <option value="origin">Aba Origem (tráfego pago)</option>
                       </Select>
                     </div>
 
