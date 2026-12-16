@@ -203,10 +203,10 @@ export async function saveLeadSummary(ctx: SummaryCtx, ref: unknown, rawText: st
     lead_id: lead.id, master_id: ctx.masterId, text: lines.join('\n'), read_through_at: through.toISOString(), updated_by: ctx.agentId, updated_at: new Date().toISOString(),
   }, { onConflict: 'lead_id' });
   if (error) throw new SummaryError('Não foi possível gravar o resumo.');
-  // a nota do resumo aparece na conversa do lead, em cor própria (via ai_summary), para ficar claro que é um resumo
+  // a nota do resumo fica só no histórico do lead, em cor própria (via ai_summary), para não poluir a conversa
   await db().from('lead_activities').insert({
     id: randomUUID(), lead_id: lead.id, master_id: ctx.masterId, type: 'note', title: 'Resumo da conversa', text: lines.join('\n'),
-    author_name: ctx.agentName, author_id: ctx.agentId, timestamp: new Date().toISOString(), metadata: { via: 'ai_summary', inChat: true },
+    author_name: ctx.agentName, author_id: ctx.agentId, timestamp: new Date().toISOString(), metadata: { via: 'ai_summary' },
   }).then(() => undefined, e => console.error('[agent-summary] nota', e?.message));
   await db().from('summary_jobs').update({ status: 'done', finished_at: new Date().toISOString() }).eq('lead_id', lead.id).eq('master_id', ctx.masterId).eq('status', 'sent');
   // destrava o lead e acorda o agente responsável, que esperava o resumo

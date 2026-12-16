@@ -29,6 +29,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-16-v3-74-0',
+    version: 'v3.74.0',
+    date: '16 de Dezembro de 2026',
+    title: 'Erros de envio que explicam o que fazer e conversa sem resumos',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'As falhas de envio passam a dizer o motivo e o próximo passo; os resumos do agente ficam só no histórico do lead.',
+    features: [
+      { name: 'Erros de envio', description: 'Número sem WhatsApp, número desconectado, limite de envios e arquivo recusado aparecem em português, com a orientação do que fazer.', status: 'improved', kind: 'improved', area: 'WhatsApp' },
+      { name: 'Resumos da conversa', description: 'Os resumos do agente resumidor, inclusive os já feitos, saem do chat do WhatsApp e ficam no histórico do lead.', status: 'improved', kind: 'improved', area: 'WhatsApp' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-16-v3-73-0',
     version: 'v3.73.0',
     date: '16 de Dezembro de 2026',

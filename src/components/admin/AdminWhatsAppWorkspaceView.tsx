@@ -70,7 +70,7 @@ const InstagramIcon: React.FC<{ size?: number; className?: string; color?: strin
 );
 import { useAdminState } from '../../context/AdminStateContext';
 import { useColdLeadSearch } from '../../hooks/useColdLeadSearch';
-import { uazapiService, isUazapiNetworkError } from '../../services/uazapiService';
+import { uazapiService, isUazapiNetworkError, friendlySendError } from '../../services/uazapiService';
 import { isMessagingPaused, MESSAGING_PAUSED_TEXT } from '../../utils/messagingPause';
 import { useMessagingPause } from '../../hooks/useMessagingPause';
 import { MessagingPausedBanner } from './MessagingPausedBanner';
@@ -518,9 +518,10 @@ function whatsappTextToHtml(text: string): string {
     .replace(/\n/g, '<br>');
 }
 
-// Nota que também aparece na conversa: a escrita com "//" e a do agente de IA. Comentário feito no histórico fica só lá.
+// Nota que também aparece na conversa: a escrita com "//" e a do agente de IA. Comentário feito no histórico fica só lá,
+// e o resumo do agente resumidor também (inclusive os já gravados com inChat).
 const isConversationNote = (a: any): boolean =>
-  a?.type === 'note' && !a.mediaUrl && (a.metadata?.inChat === true || a.metadata?.via === 'ai_agent' || a.metadata?.via === 'ai_summary');
+  a?.type === 'note' && !a.mediaUrl && a.metadata?.via !== 'ai_summary' && (a.metadata?.inChat === true || a.metadata?.via === 'ai_agent');
 
 interface WhatsAppMessageInputBoxProps {
   leadId: string;
@@ -11757,7 +11758,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                       <button
                                         type="button"
                                         onClick={() => {
-                                          const errText = act.errorMessage || 'Falha ao enviar mensagem no WhatsApp.';
+                                          const errText = friendlySendError(act.errorMessage || 'Falha ao enviar mensagem no WhatsApp.');
                                           navigator.clipboard.writeText(errText);
                                           setCopiedErrorId(act.id);
                                           setTimeout(() => setCopiedErrorId(null), 2000);
@@ -11783,7 +11784,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                     </div>
 
                                     <div style={{ fontSize: '0.70rem', color: isDarkMode ? '#FCA5A5' : '#991B1B', lineHeight: 1.35, wordBreak: 'break-word', fontWeight: 500 }}>
-                                      {act.errorMessage || 'A API do WhatsApp não confirmou o envio desta mensagem.'}
+                                      {friendlySendError(act.errorMessage || 'A API do WhatsApp não confirmou o envio desta mensagem.')}
                                     </div>
 
                                     <button

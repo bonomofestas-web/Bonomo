@@ -60,6 +60,23 @@ const STORAGE_KEYS = {
   ADMIN_TOKEN: 'f5_uazapi_admin_token',
 };
 
+/**
+ * Traduz o erro de envio para quem está atendendo: o que houve e o que fazer (erros da documentação da UAZAPI).
+ * Vale também para erros já gravados na conversa. Mensagem desconhecida passa como veio.
+ */
+const SEND_ERRORS: Array<[RegExp, string]> = [
+  [/not on whatsapp/i, 'Número inválido. Não foi possível enviar mensagem para esse número. Verifique o número e tente novamente.'],
+  [/\b463\b|reachout_timelock|restri[cç][aã]o tempor[aá]ria|temporary restriction/i, 'O WhatsApp limitou temporariamente este número para iniciar conversas novas, por volume de envios. Aguarde a liberação, responda só quem já está conversando ou use outro número.'],
+  [/rate limit|\b429\b/i, 'Muitos envios em pouco tempo. Aguarde alguns segundos e tente novamente.'],
+  [/invalid token|no active session|no session|not connected|disconnected|not logged|instance not found/i, 'O WhatsApp deste número está desconectado. Peça à gerência para reconectar em Origens e tente novamente.'],
+  [/file size|too large|\b413\b/i, 'Arquivo grande demais para o WhatsApp. Envie um arquivo menor.'],
+  [/unsupported media|invalid media|\b415\b/i, 'O WhatsApp não aceita este formato de arquivo. Converta o arquivo e envie novamente.'],
+  [/failed to upload/i, 'Não foi possível anexar o arquivo. Tente novamente.'],
+  [/^true$|failed to send|HTTP 5\d\d/i, 'O WhatsApp não aceitou o envio. Tente novamente em instantes. Se repetir, confira o número e a conexão do WhatsApp.'],
+];
+
+export const friendlySendError = (message: string): string => SEND_ERRORS.find(([pattern]) => pattern.test(message))?.[1] ?? message;
+
 export const uazapiService = {
   /**
    * Resolve o número de telefone real, nome e foto de perfil de um contato a partir de seu LID ou identificador.
@@ -487,8 +504,8 @@ export const uazapiService = {
       const codePrefix = err.provider_code ? `[Erro ${err.provider_code}] ` : (err.error_key ? `[${err.error_key}] ` : '');
       const finalMsg = ptbrMsg 
         ? `${codePrefix}${ptbrMsg}`
-        : (err.error || err.message || `Falha ao enviar mensagem (HTTP ${res.status})`);
-      throw new Error(finalMsg);
+        : ((typeof err.error === 'string' && err.error) || (typeof err.message === 'string' && err.message) || `Falha ao enviar mensagem (HTTP ${res.status})`);
+      throw new Error(friendlySendError(finalMsg));
     }
 
     return await res.json();
@@ -538,8 +555,8 @@ export const uazapiService = {
       const codePrefix = err.provider_code ? `[Erro ${err.provider_code}] ` : (err.error_key ? `[${err.error_key}] ` : '');
       const finalMsg = ptbrMsg 
         ? `${codePrefix}${ptbrMsg}`
-        : (err.error || err.message || `Falha ao enviar mídia (HTTP ${res.status})`);
-      throw new Error(finalMsg);
+        : ((typeof err.error === 'string' && err.error) || (typeof err.message === 'string' && err.message) || `Falha ao enviar mídia (HTTP ${res.status})`);
+      throw new Error(friendlySendError(finalMsg));
     }
 
     return await res.json();
