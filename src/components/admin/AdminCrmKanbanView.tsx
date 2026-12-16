@@ -22,11 +22,13 @@ import { animateList } from '../../utils/animateList';
 import { canCollaboratorSeeStage, isCollaboratorAssignedToLead } from '../../utils/funnelResponsibility';
 import { headerPrimaryButtonStyle } from './HeaderActions';
 import { toast } from 'sonner';
+import { resolveFamilyMove } from '../../utils/funnelFamily';
+import { leadMissingForStage } from '../../utils/leadFieldCatalog';
 import { findCollaboratorMatch } from '../../utils/collaboratorAssets';
 import { pinnedLeadService } from '../../services/pinnedLeadService';
 import { useKeepCardAcrossFunnels } from '../../hooks/useKeepCardAcrossFunnels';
 import { findCardInFunnel } from '../../utils/cardInFunnel';
-import React, { useCallback, useState, useEffect, useMemo, useRef } from 'react';
+import React, { useCallback, useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import type { DropdownMenuItem } from '../ui/DropdownMenu';
 import { Upload,
@@ -345,6 +347,8 @@ const SubFunnelBadge: React.FC<{ parent?: string }> = ({ parent }) => (
   </span>
 );
 
+/** Posição do quadro por funil; vive fora do componente para sobreviver à troca de tela. */
+const boardMemory = new Map<string, { left: number; top: number; cols: Record<string, number> }>();
 export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
   initialLeadId,
   activeFunnelId,
@@ -937,9 +941,23 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
   };
 
   const handleBulkMoveStage = (targetStage: CrmStage) => {
+    // quem não tem os dados que a etapa exige fica onde está; um aviso só, em vez de uma janela por lead
+    let blocked = 0;
+    const faltando = new Set<string>();
     selectedLeadIds.forEach(id => {
+      const lead = leads.find(l => l.id === id);
+      const move = resolveFamilyMove(funnels, lead?.funnelId, targetStage, selectedFunnelId || undefined);
+      const missing = lead
+        ? leadMissingForStage(lead, funnels.find(f => f.id === (move.funnelId || lead.funnelId)), move.stageId || String(targetStage))
+        : [];
+      if (missing.length) {
+        blocked += 1;
+        missing.forEach(m => faltando.add(m.label));
+        return;
+      }
       updateLeadStage(id, targetStage, undefined, selectedFunnelId || undefined);
     });
+    if (blocked) toast.warning(`${blocked} lead(s) não avançaram. Faltam: ${[...faltando].join(', ')}.`, { duration: 8000 });
     setBulkStageModalOpen(false);
     setSelectedLeadIds([]);
     setIsMultiSelectMode(false);
@@ -1473,6 +1491,20 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
   const switching = useSwitching(selectedFunnelId ? currentFunnel?.id || '' : ''); // na central a chave é vazia
   const firstLoading = !isInitialSyncComplete && !hasCachedData && leads.length === 0;
 
+  // Voltar da caixa de entrada ou da lista devolve o quadro onde estava (rolagem e quantidade de cards por etapa)
+  useLayoutEffect(() => {
+    const el = boardRef.current;
+    if (viewMode !== 'kanban' || !el || switching || firstLoading) return;
+    const saved = boardMemory.get(currentFunnel?.id || '');
+    el.scrollLeft = saved?.left ?? 0;
+    el.scrollTop = saved?.top ?? 0;
+  }, [viewMode, currentFunnel?.id, switching, firstLoading]);
+  const rememberBoardScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    if (switching || firstLoading || e.target !== e.currentTarget) return;
+    const id = currentFunnel?.id || '';
+    boardMemory.set(id, { left: e.currentTarget.scrollLeft, top: e.currentTarget.scrollTop, cols: boardMemory.get(id)?.cols ?? colVisible });
+  };
+
   // Filter and Sort leads strictly isolated for the selected Funnel
   const filteredLeads = useMemo(() => {
     if (switching || !selectedFunnelId) return [];
@@ -1634,9 +1666,14 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
 
   // Cards visiveis por etapa (20 de inicio; +20 ao rolar). O total da coluna continua sendo o de TODOS os leads da etapa.
   const [colVisible, setColVisible] = useState<Record<string, number>>({});
-  const showMoreInColumn = (colId: string) => setColVisible(prev => ({ ...prev, [colId]: (prev[colId] ?? KANBAN_COLUMN_INITIAL) + KANBAN_COLUMN_STEP }));
+  const showMoreInColumn = (colId: string) => setColVisible(prev => {
+    const next = { ...prev, [colId]: (prev[colId] ?? KANBAN_COLUMN_INITIAL) + KANBAN_COLUMN_STEP };
+    const id = currentFunnel?.id || '';
+    boardMemory.set(id, { left: boardRef.current?.scrollLeft ?? 0, top: boardRef.current?.scrollTop ?? 0, cols: next });
+    return next;
+  });
 
-  useEffect(() => { setColVisible({}); }, [currentFunnel?.id]);
+  useEffect(() => { setColVisible(boardMemory.get(currentFunnel?.id || '')?.cols ?? {}); }, [currentFunnel?.id]);
 
   const leadsByColumn = useMemo(() => {
     const map = new Map<string, Lead[]>();
@@ -3183,11 +3220,12 @@ return (
       </div>
     </div>
 
-    {currentFunnel && (
+    {/* Na caixa de entrada as faixas de totais e de visualizações ficam de fora, para sobrar altura para a conversa */}
+    {currentFunnel && viewMode !== 'workspace' && (
       <FunnelSummaryBar count={filteredLeads.length} noun={['lead', 'leads']} closings={funnelTotals.closings} revenue={funnelTotals.revenue} />
     )}
 
-    {currentFunnel && (viewMode !== 'workspace' || !isMobile) && (
+    {currentFunnel && viewMode !== 'workspace' && (
       <FunnelViewTabs state={funnelViews}
         allLabel={funnels.find(f => f.id === viewRootId)?.duplicateRuleConfig?._allStagesLabel}
         onRenameAll={name => {
@@ -3282,6 +3320,7 @@ return (
         {viewMode === 'kanban' && (
           <div
             ref={boardRef}
+            onScroll={rememberBoardScroll}
             onMouseDown={handleBoardMouseDown}
             onMouseMove={handleBoardMouseMove}
             onMouseUp={handleBoardMouseUpOrLeave}
@@ -3292,7 +3331,7 @@ return (
               alignItems: 'stretch',
               gap: '12px',
               overflowX: 'auto',
-              overflowY: 'hidden',
+              overflowY: 'auto', // um único scroll vertical para todas as etapas
               flex: 1,
               minHeight: 0,
               width: '100%',
@@ -3415,8 +3454,8 @@ return (
                     borderRadius: 0,
                     display: 'flex',
                     flexDirection: 'column',
-                    alignSelf: 'stretch',
-                    minHeight: 0,
+                    alignSelf: 'flex-start',
+                    minHeight: '100%',
                     width: isSlim ? '40px' : '280px',
                     minWidth: isSlim ? '40px' : '280px',
                     maxWidth: isSlim ? '40px' : '280px',
@@ -3539,7 +3578,7 @@ return (
 
                   {!isSlim && <StageHintStrip hint={col.hints} />}
 
-                  {/* Cards Container - Com scroll individual ultrafino de 4px */}
+                  {/* Cards Container - sem scroll próprio: o quadro tem um scroll vertical único */}
                   <div
                     ref={animateList}
                     className="kanban-column-scrollbar"
@@ -3549,7 +3588,7 @@ return (
                       flexDirection: 'column',
                       gap: '6px',
                       flex: 1,
-                      overflowY: 'auto',
+                      overflowY: 'visible',
                       minHeight: 0,
                       opacity: isSlim ? 0 : 1,
                       transform: isSlim ? 'translateY(-10px) scale(0.98)' : 'translateY(0) scale(1)',
@@ -3576,7 +3615,7 @@ return (
                         Arraste um lead para cá
                       </div>
                     ) : (
-                      <WhenVisible key={currentFunnel?.id} fallback={<SkeletonCards count={3} />}>{() => columnLeads.slice(0, colVisible[col.id] ?? KANBAN_COLUMN_INITIAL).map(lead => {
+                      <WhenVisible key={currentFunnel?.id} initial={boardMemory.has(currentFunnel?.id || '')} fallback={<SkeletonCards count={3} />}>{() => columnLeads.slice(0, colVisible[col.id] ?? KANBAN_COLUMN_INITIAL).map(lead => {
 
                         const isSelectedInMulti = selectedLeadIds.includes(lead.id);
                         const pendingWaitMs = getLeadPendingWaitingTime(lead, collabIdSet);

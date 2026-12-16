@@ -1,4 +1,6 @@
-import { Select, Switch, Checkbox, PopoverPanel } from '../ui';
+import { Select, Switch, Checkbox, PopoverPanel, MultiSelect } from '../ui';
+import { SheetLayoutEditor } from './SheetLayoutEditor';
+import { LEAD_FIELD_CATALOG, sheetFieldLabels } from '../../utils/leadFieldCatalog';
 import { AgentRulesPanel } from './funnelSettings/AgentRulesPanel';
 import { supabase } from '../../lib/supabase';
 import { agentService } from '../../services/agentService';
@@ -318,6 +320,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
   const [predefinedTags, setPredefinedTags] = useState<string[]>([]);
   const [allowCollaboratorsCreateTags, setAllowCollaboratorsCreateTags] = useState<boolean>(false);
   const [customFields, setCustomFields] = useState<FunnelCustomField[]>([]);
+  const [isSheetEditorOpen, setIsSheetEditorOpen] = useState(false);
   // Subfunil: rascunho do principal até a etapa ser escolhida (as duas coisas são gravadas juntas)
   const [subParentDraft, setSubParentDraft] = useState<{ funnelId: string; parentId: string } | null>(null);
   const [hiddenFieldKeys, setHiddenFieldKeys] = useState<string[]>([]);
@@ -653,6 +656,8 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
           _linkWon: activeFunnel.duplicateRuleConfig?._linkWon,
           _linkLost: activeFunnel.duplicateRuleConfig?._linkLost,
           _allStagesLabel: activeFunnel.duplicateRuleConfig?._allStagesLabel,
+          // gravado pelo editor da ficha, que salva sozinho
+          _sheetLayout: activeFunnel.duplicateRuleConfig?._sheetLayout,
           ['_hiddenFieldKeys' as any]: hiddenFieldKeys,
         },
         enabledWhatsAppSourceIds,
@@ -2476,6 +2481,21 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                 <span>Gerenciar Campos & Tags</span>
               </button>
             </div>
+
+            {!isPostSale && activeFunnel && (
+              <div style={{ background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)', borderRadius: '10px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>Ficha do lead</span>
+                <p style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)', margin: 0, lineHeight: 1.35 }}>
+                  Organize os campos por tema, mude a ordem, esconda o que não usa e copie para outros funis.
+                </p>
+                <button type="button" onClick={() => setIsSheetEditorOpen(true)}
+                  style={{ background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', color: 'var(--adm-text-title)', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer', padding: '7px 10px', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
+                  <Sliders size={13} color="var(--adm-accent)" />
+                  <span>Editar ficha</span>
+                </button>
+              </div>
+            )}
+            {isSheetEditorOpen && activeFunnel && <SheetLayoutEditor funnelId={activeFunnel.id} onClose={() => setIsSheetEditorOpen(false)} />}
           </SettingsSection>
 
         </div>
@@ -2717,6 +2737,19 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                         <Checkbox size={14} checked={Boolean(stage.alwaysCollapsed)}
                           onChange={e => setStages(prev => prev.map(s => s.id === stage.id ? { ...s, alwaysCollapsed: e.target.checked || undefined } : s))}
                           label={<span style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>Sempre fechado <span style={{ fontWeight: 500, color: 'var(--adm-text-muted)' }}>· a coluna abre recolhida no funil</span></span>} />
+                      )}
+                      {/* Trava de evolução: sem estes dados o lead não entra na etapa (salva junto com o funil) */}
+                      {!isPostSale && !stage.isWon && !stage.isLoss && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                          <span style={{ fontSize: '0.68rem', fontWeight: 800, color: 'var(--adm-text-muted)', textTransform: 'uppercase' }}>Exige para entrar</span>
+                          <MultiSelect label="Dados" allLabel="Nada"
+                            options={[
+                              ...LEAD_FIELD_CATALOG.map(f => ({ id: f.key, label: sheetFieldLabels(activeFunnel)[f.key] || f.label })),
+                              ...customFields.map(c => ({ id: `cf_${c.id}`, label: `${c.label} (extra)` })),
+                            ]}
+                            value={stage.requiredFieldKeys || []}
+                            onChange={v => setStages(prev => prev.map(s => s.id === stage.id ? { ...s, requiredFieldKeys: v.length ? v : undefined } : s))} />
+                        </div>
                       )}
                       {/* Orientação: sempre visível, clique para editar */}
                       <div style={{ background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderLeft: `3px solid ${stage.color || '#3B82F6'}`, borderRadius: '8px', padding: '10px', display: 'flex', flexDirection: 'column', gap: '6px' }}>

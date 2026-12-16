@@ -31,9 +31,9 @@ export const SkeletonRows: React.FC<{ count?: number }> = ({ count = 8 }) => (
 );
 
 /** Só monta o conteúdo quando o lugar aparece na tela; até lá fica o cinza. */
-export const WhenVisible: React.FC<{ fallback: React.ReactNode; children: () => React.ReactNode }> = ({ fallback, children }) => {
+export const WhenVisible: React.FC<{ fallback: React.ReactNode; children: () => React.ReactNode; initial?: boolean }> = ({ fallback, children, initial }) => {
   const ref = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(() => typeof IntersectionObserver === 'undefined');
+  const [visible, setVisible] = useState(() => Boolean(initial) || typeof IntersectionObserver === 'undefined');
   useEffect(() => {
     const el = ref.current;
     if (visible || !el) return;

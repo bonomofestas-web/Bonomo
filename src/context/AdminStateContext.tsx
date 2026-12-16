@@ -124,6 +124,7 @@ const leadLookupPools = (pool: Lead[], funnelId: string, srcs: Source[], funnelL
 import { isUuid } from '../utils/uuid';
 import { registerFunnelFamilies, sameFunnelFamily, resolveFamilyMove } from '../utils/funnelFamily';
 import { getLeadPendingWaitingTime, registerFinishedStages } from '../utils/leadSorting';
+import { leadMissingForStage } from '../utils/leadFieldCatalog';
 import { notificationService, type NewNotification } from '../services/notificationService';
 import { logNotif } from '../utils/notificationDiag';
 import { getLeadNotificationRecipientIds } from '../utils/funnelResponsibility';
@@ -6796,6 +6797,17 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     if (targetLead && isCommercialWonStage(targetLead, newStage) && !isCommercialWonStage(targetLead, targetLead.stage)) {
       toast.warning('Para marcar como Ganho, mova o lead individualmente e preencha o fechamento da venda.', { id: 'won-guard' });
       return;
+    }
+
+    // Automação de evolução: a etapa de destino pode exigir dados; sem eles o lead não avança e a ficha mostra o que falta
+    if (targetLead) {
+      const destFunnel = funnels.find(f => f.id === (familyMove.funnelId || targetLead.funnelId));
+      const missing = leadMissingForStage(targetLead, destFunnel as any, familyMove.stageId || String(newStage));
+      if (missing.length > 0) {
+        const stageName = destFunnel?.stages?.find(st => st.id === (familyMove.stageId || newStage))?.name || String(newStage);
+        window.dispatchEvent(new CustomEvent('f5:stage-blocked', { detail: { leadId, leadName: targetLead.name, stageName, missing } }));
+        return;
+      }
     }
 
     const toLoss = isLossStage(targetLead, newStage);

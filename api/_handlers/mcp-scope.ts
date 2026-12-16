@@ -2,6 +2,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createHash, randomUUID } from 'crypto';
 import { waitUntil } from '@vercel/functions';
 import { assignLead, clientContractsOf, finishTurn, funnelRules, handoffLead, leadPackage, pump, HANDOFF_TARGETS, type HandoffKind } from './agent-queue.js';
+import { leadMissingForStage } from '../../src/utils/leadFieldCatalog.js';
 import { adOf, cleanMessageText, leadAdOrigin, mediaOf } from './agent-media.js';
 import { openAd } from './agent-ad.js';
 import { activeFollowup, audience, campaignContext, CampaignError, followupSent, loadCampaign, saveDraft, SKIP_LABELS } from './followup-engine.js';
@@ -640,6 +641,42 @@ export async function insertActivity(ctx: AgentCtx, leadId: string, a: { type: s
   return row.id as string;
 }
 
+/** Trava de evolução: dados que a etapa de destino exige (configurados no funil) e o lead ainda não tem. Mesma regra da tela. */
+async function missingForStage(ctx: AgentCtx, leadId: string, funnelId: string, stageId: string) {
+  const load = async (id: string) => {
+    const { data, error } = await db().from('commercial_funnels').select('stages, custom_fields, parent_funnel_id, duplicate_rule_config')
+      .eq('id', id).eq('master_id', ctx.masterId).maybeSingle();
+    if (error) throw new AgentError('Falha ao conferir os dados exigidos pela etapa.');
+    return data as any;
+  };
+  let funnel = await load(funnelId);
+  // etapa herdada do funil principal (subfunil): a exigência é a de lá
+  if (funnel?.parent_funnel_id && !(funnel.stages || []).some((s: any) => s.id === stageId)) funnel = await load(funnel.parent_funnel_id);
+  const stage = (funnel?.stages || []).find((s: any) => s.id === stageId);
+  if (!stage?.requiredFieldKeys?.length) return [];
+  const { data: row, error } = await db().from('leads').select('*').eq('id', leadId).eq('master_id', ctx.masterId).maybeSingle();
+  if (error || !row) throw new AgentError('Falha ao conferir os dados exigidos pela etapa.');
+  const extra: any = row.custom_field_values || {};
+  const pick = (column: string, key: string) => row[column] ?? extra[key];
+  const lead: any = {
+    sdrId: row.sdr_id, sdrName: row.sdr_name, closerId: row.closer_id, closerName: row.closer_name,
+    temperature: row.temperature, dealValue: Number(row.deal_value || 0),
+    downPayment: Number(pick('down_payment', 'downPayment') || 0), installments: Number(pick('installments', 'installments') || 0),
+    hasCreditCard: pick('has_credit_card', 'hasCreditCard'),
+    eventType: pick('event_type', 'eventType'), estimatedGuests: Number(pick('estimated_guests', 'estimatedGuests') || 0),
+    desiredPeriod: pick('desired_period', 'desiredPeriod'), packageSold: row.package_sold, interestService: row.interest_service,
+    paymentMethod: pick('payment_method', 'paymentMethod'), eventDate: row.event_date, partyDate: row.party_date,
+    eventYear: pick('event_year', 'eventYear') || (row.party_date ? String(row.party_date).slice(0, 4) : ''),
+    urgencyLevel: pick('urgency_level', 'urgencyLevel'), decisionMakers: pick('decision_makers', 'decisionMakers'),
+    neighborhood: pick('neighborhood', 'neighborhood'), profession: pick('profession', 'profession'),
+    name: row.name, phone: row.phone, email: row.email, cpf: pick('cpf', 'cpf'), address: pick('address', 'address'),
+    debutanteName: row.debutante_name,
+    debutanteBirthDate: row.debutante_birth_date || row.birthday || extra.debutanteBirthDate || extra.birthday,
+    customFieldValues: extra,
+  };
+  return leadMissingForStage(lead, { stages: funnel.stages, customFields: funnel.custom_fields || [], duplicateRuleConfig: funnel.duplicate_rule_config }, stageId);
+}
+
 export async function moveLeadStage(ctx: AgentCtx, leadRef: string, stageId: string, lossReason?: string) {
   const lead = await loadLead(ctx, leadRef, 'id, stage');
   await assertOwnership(ctx, lead.id, false, false, true);
@@ -658,6 +695,12 @@ export async function moveLeadStage(ctx: AgentCtx, leadRef: string, stageId: str
   }
   const reason = String(lossReason || '').trim().slice(0, 1000);
   if (isLoss && !reason) throw new AgentError('Para mover para uma etapa de perda, informe loss_reason com o motivo.');
+  if (!isLoss) {
+    const missing = await missingForStage(ctx, lead.id, lead.funnel_id, stageId);
+    if (missing.length) {
+      throw new AgentError(`O lead não pode entrar em "${target.name}": faltam ${missing.map(m => m.label).join(', ')}. Preencha com update_lead o que o cliente já informou e tente de novo; o que você não puder preencher, deixe o lead onde está e peça ajuda (handoff_to_human).`);
+    }
+  }
   const now = new Date().toISOString();
   const { error } = await db().from('leads').update({ stage: stageId, updated_at: now })
     .eq('id', lead.id).eq('master_id', ctx.masterId).eq('funnel_id', lead.funnel_id);

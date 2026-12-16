@@ -65,6 +65,10 @@ Padrão obrigatório para foto de perfil (usuário, colaborador, agente): posici
 - `WhenVisible`: monta o conteúdo só quando o lugar aparece na tela; recebe o `fallback` e uma função como filho.
 - Para qualquer bloco novo, use a classe `f5-skeleton` (animação em `src/index.css`). Para listas que demoram a montar após uma troca, `useSwitching` (`src/hooks/useSwitching.ts`) dá um quadro para o cinza aparecer.
 
+## Editor da ficha do lead
+
+`src/components/admin/SheetLayoutEditor.tsx` (`<SheetLayoutEditor funnelId onClose />`): seções, ordem, campos ocultos, campos extras e cópia para outros funis. Usado no card do lead e nas configurações do funil (só Master e Gerência). O catálogo de campos fica em `src/utils/leadFieldCatalog.ts`.
+
 ## Como estender
 1. Procure em `src/components/ui/` e neste arquivo.
 2. Se for criar, mantenha a API parecida com o elemento nativo equivalente (migração mais simples) e o visual do app (`--adm-*`, `adm-input`).

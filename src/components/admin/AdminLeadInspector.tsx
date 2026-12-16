@@ -48,6 +48,12 @@ import { ContactExtraPhones } from './ContactExtraPhones';
 import { AdminLinkLeadsModal } from './AdminLinkLeadsModal';
 import { collectPhoneHolders, findPhoneConflict, duplicatePhoneMessage, samePhone } from '../../utils/phoneDuplicates';
 import { getMissingLeadFieldKeys } from '../../utils/leadValidation';
+import {
+  resolveSheetLayout, sheetFieldLabels, isFieldFilled, LEAD_FIELD_BY_KEY, DEFAULT_EVENT_TYPES, TEXT_COLUMNS,
+  isConfiguredField, fieldTypeOf, fichaValueKey, deriveNativeValue, type SheetLayoutField,
+} from '../../utils/leadFieldCatalog';
+import { SheetLayoutEditor } from './SheetLayoutEditor';
+import { isManagerLike } from '../../utils/funnelResponsibility';
 import { useAdminState } from '../../context/AdminStateContext';
 import { maskPhoneInput, formatPhone, sanitizeBrazilianPhone } from '../../utils/phoneFormatter';
 import { isPhoneMatch } from '../../services/leadService';
@@ -58,6 +64,7 @@ import { getLeadPendingWaitingTime, getLeadWaitTimeSla } from '../../utils/leadS
 import { ICP_SITUATION_CONFIG } from '../../types/admin';
 import { generateUuid } from '../../utils/uuid';
 import type {
+  FunnelCustomField,
   Lead,
   CrmStage,
   LeadContactRole,
@@ -125,7 +132,6 @@ const CONTACT_ROLE_LABELS: Record<string, string> = {
   other: 'Outro',
 };
 
-const EVENT_TYPE_OPTIONS: LeadEventType[] = ['15 Anos', 'Casamento', 'Infantil', 'Formatura', 'Corporativo', 'Outro'];
 
 /** Linha compacta da aba Origem: rótulo à esquerda, valor à direita. */
 const OriginRow: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
@@ -747,6 +753,17 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
     if (!shouldHighlightMissing) return new Set<string>();
     return getMissingLeadFieldKeys(lead);
   }, [shouldHighlightMissing, lead]);
+  // Campos que a etapa de destino exige e faltam: a janela "Faltam dados para avançar" manda destacar em vermelho
+  const [forcedMissing, setForcedMissing] = useState<Set<string>>(new Set());
+  const [isSheetEditorOpen, setIsSheetEditorOpen] = useState(false);
+  useEffect(() => {
+    const onHighlight = (e: Event) => {
+      const d = (e as CustomEvent<{ leadId: string; keys: string[] }>).detail;
+      if (d?.leadId === lead.id) setForcedMissing(new Set(d.keys));
+    };
+    window.addEventListener('f5:highlight-lead-fields', onHighlight);
+    return () => window.removeEventListener('f5:highlight-lead-fields', onHighlight);
+  }, [lead.id]);
   const [isFunnelPickerOpen, setIsFunnelPickerOpen] = useState(false);
   const funnelPickerRef = useRef<HTMLDivElement>(null);
 
@@ -1262,7 +1279,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
 
   // Helper visual para verificar e aplicar estilo em campo faltante para Ganho
   const isFieldMissing = (fieldKey: string) => {
-    return shouldHighlightMissing && missingFieldKeys.has(fieldKey);
+    return (shouldHighlightMissing && missingFieldKeys.has(fieldKey)) || (forcedMissing.has(fieldKey) && !LEAD_FIELD_BY_KEY[fieldKey]?.isFilled(lead));
   };
 
   const getMissingHighlightStyle = (fieldKey: string, customBase?: React.CSSProperties): React.CSSProperties => {
@@ -2223,7 +2240,10 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
 
     if (sectionFields.length === 0) return null;
 
-    return sectionFields.map(field => {
+    return sectionFields.map(field => renderCustomFieldRow(field));
+  };
+
+  const renderCustomFieldRow = (field: FunnelCustomField) => {
       const currentValue = lead.customFieldValues?.[field.id] ?? '';
 
       return (
@@ -2292,6 +2312,17 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                   <option key={opt} value={opt}>{opt}</option>
                 ))}
               </Select>
+            ) : field.type === 'person' ? (
+              <Select
+                value={currentValue}
+                onChange={(e) => handleUpdate({ customFieldValues: { ...(lead.customFieldValues || {}), [field.id]: e.target.value } })}
+                style={cardSelectStyle}
+              >
+                <option value="">Selecione...</option>
+                {[...new Set([...(currentValue ? [String(currentValue)] : []), ...[...sdrList, ...closerList].map((c: any) => c.name as string)])].map(name => (
+                  <option key={name} value={name}>{name}</option>
+                ))}
+              </Select>
             ) : field.type === 'multi_select' ? (
               <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
                 {(field.options || []).map(opt => {
@@ -2339,7 +2370,6 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
           </div>
         </div>
       );
-    });
   };
 
   // ── Styles Compactos & Densos ──────────────────────────────────────────
@@ -4208,14 +4238,30 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
             <div style={sectionTitleStyle}>
               <Sparkles size={13} color="var(--adm-accent)" />
               <span>Dados Prioritários</span>
+              {leadFunnel && !leadFunnel.isPostSale && effectiveUser && isManagerLike(effectiveUser) && (
+                <button type="button" onClick={() => setIsSheetEditorOpen(true)} title="Organizar os campos da ficha deste funil"
+                  style={{ marginLeft: 'auto', background: 'transparent', border: 'none', color: 'var(--adm-accent)', cursor: 'pointer', fontSize: '0.7rem', fontWeight: 700, padding: 0 }}>
+                  Editar ficha
+                </button>
+              )}
             </div>
+            {isSheetEditorOpen && leadFunnel && <SheetLayoutEditor funnelId={leadFunnel.id} onClose={() => setIsSheetEditorOpen(false)} />}
 
             <div style={cardStyle}>
-              <div style={fieldGroupFirstStyle}>Responsáveis</div>
+              {(() => {
+                // Cada linha da ficha é um campo do catálogo; a ordem e as seções vêm do layout do funil (padrão = ficha de sempre)
+                const layout = resolveSheetLayout(leadFunnel as any);
+                const fieldNames = sheetFieldLabels(leadFunnel as any);
+                const lbl = (key: string, fallback: string) => fieldNames[key] || fallback;
+                const optLabel = (key: string, id: string, fallback: string) =>
+                  layout.sections.flatMap(x => x.fields).find(f => f.key === key)?.optionLabels?.[id]?.trim() || fallback;
+                const sheetRows: Record<string, React.ReactNode> = {
+                  sdrId: (
+                    <>
               {/* 1. SDR (Responsável Pré-Vendas) */}
               <div data-inspector-dropdown style={{ ...cardRowStyle, ...getMissingHighlightStyle('sdrId'), position: 'relative' }}>
                 <span style={cardLabelStyle}>
-                  SDR {isFieldMissing('sdrId') && <span style={{ color: '#EF4444' }}>*</span>}
+                  {lbl('sdrId', 'SDR')} {isFieldMissing('sdrId') && <span style={{ color: '#EF4444' }}>*</span>}
                 </span>
                 <div style={cardValueStyle}>
                   <div
@@ -4403,11 +4449,15 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
               <AgentResponsibleField leadId={lead.id} funnelId={(lead as any).funnelId} readOnly={readOnly} rowStyle={cardRowStyle} labelStyle={cardLabelStyle} valueStyle={cardValueStyle} />
               <FollowUpOptOutRow masterId={(lead as any).masterId || currentUser?.masterId || currentUser?.id} leadId={lead.id} readOnly={readOnly} rowStyle={cardRowStyle} labelStyle={cardLabelStyle} />
 
+                    </>
+                  ),
+                  closerId: (
+                    <>
               {/* 2. Closer (Responsável Fechamento) */}
               {!isPostSale && (
                 <div data-inspector-dropdown style={{ ...cardRowStyle, ...getMissingHighlightStyle('closerId'), position: 'relative' }}>
                   <span style={cardLabelStyle}>
-                    Especialista {isFieldMissing('closerId') && <span style={{ color: '#EF4444' }}>*</span>}
+                    {lbl('closerId', 'Especialista')} {isFieldMissing('closerId') && <span style={{ color: '#EF4444' }}>*</span>}
                   </span>
                   <div style={cardValueStyle}>
                     <div
@@ -4623,12 +4673,15 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 </div>
               )}
 
-              <div style={fieldGroupStyle}>Negócio</div>
+                    </>
+                  ),
+                  temperature: (
+                    <>
               {/* 3. Temperatura */}
               {!isPostSale && (
                 <div data-inspector-dropdown style={{ ...cardRowStyle, position: 'relative' }}>
                   <span style={cardLabelStyle}>
-                    Temperatura
+                    {lbl('temperature', 'Temperatura')}
                   </span>
                   <div style={cardValueStyle}>
                     <div
@@ -4656,7 +4709,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                           background: (lead.temperature === 'hot') ? '#EF4444' : (lead.temperature === 'cold') ? '#3B82F6' : (lead.temperature === 'warm') ? '#F59E0B' : '#94A3B8',
                         }} />
                         <span style={{ fontSize: '0.80rem', fontWeight: 700, color: lead.temperature ? 'var(--adm-text-title)' : 'var(--adm-text-muted)' }}>
-                          {lead.temperature === 'hot' ? 'Quente' : lead.temperature === 'cold' ? 'Frio' : lead.temperature === 'warm' ? 'Morno' : 'Sem Temperatura'}
+                          {lead.temperature ? optLabel('temperature', lead.temperature, lead.temperature === 'hot' ? 'Quente' : lead.temperature === 'cold' ? 'Frio' : 'Morno') : 'Sem Temperatura'}
                         </span>
                       </div>
                       {!readOnly && <ChevronDown size={12} color="var(--adm-text-muted)" />}
@@ -4704,7 +4757,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                             onMouseLeave={(e) => e.currentTarget.style.background = ((!lead.temperature && t.key === 'none') || lead.temperature === t.key) ? 'var(--adm-bg-hover)' : 'transparent'}
                           >
                             <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: t.color }} />
-                            <span>{t.label}</span>
+                            <span>{optLabel('temperature', t.key, t.label)}</span>
                             {((!lead.temperature && t.key === 'none') || lead.temperature === t.key) && <Check size={12} style={{ marginLeft: 'auto' }} />}
                           </div>
                         ))}
@@ -4714,10 +4767,14 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 </div>
               )}
 
+                    </>
+                  ),
+                  dealValue: (
+                    <>
               {/* 4. Valor Venda R$ */}
               <div style={{ ...cardRowStyle, ...getMissingHighlightStyle('dealValue') }}>
                 <span style={cardLabelStyle}>
-                  Valor Venda {isFieldMissing('dealValue') && <span style={{ color: '#EF4444' }}>*</span>}
+                  {lbl('dealValue', 'Valor Venda')} {isFieldMissing('dealValue') && <span style={{ color: '#EF4444' }}>*</span>}
                 </span>
                 <div style={{ ...cardValueStyle, display: 'flex', alignItems: 'center', flexWrap: 'nowrap', gap: '4px' }}>
                   <span style={{ color: '#10B981', fontWeight: 900, fontSize: '0.82rem', flexShrink: 0 }}>R$</span>
@@ -4740,10 +4797,14 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 </div>
               </div>
 
+                    </>
+                  ),
+                  downPayment: (
+                    <>
               {/* 5. Entrada R$ */}
               <div style={{ ...cardRowStyle, ...getMissingHighlightStyle('downPayment') }}>
                 <span style={cardLabelStyle}>
-                  Entrada {isFieldMissing('downPayment') && <span style={{ color: '#EF4444' }}>*</span>}
+                  {lbl('downPayment', 'Entrada')} {isFieldMissing('downPayment') && <span style={{ color: '#EF4444' }}>*</span>}
                 </span>
                 <div style={{ ...cardValueStyle, display: 'flex', alignItems: 'center', flexWrap: 'nowrap', gap: '4px' }}>
                   <span style={{ fontSize: '0.82rem', fontWeight: 800, color: 'var(--adm-text-muted)', flexShrink: 0 }}>R$</span>
@@ -4762,10 +4823,14 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 </div>
               </div>
 
+                    </>
+                  ),
+                  installments: (
+                    <>
               {/* 6. Parcelas */}
               <div style={{ ...cardRowStyle, ...getMissingHighlightStyle('installments') }}>
                 <span style={cardLabelStyle}>
-                  Parcelas {isFieldMissing('installments') && <span style={{ color: '#EF4444' }}>*</span>}
+                  {lbl('installments', 'Parcelas')} {isFieldMissing('installments') && <span style={{ color: '#EF4444' }}>*</span>}
                 </span>
                 <div style={cardValueStyle}>
                   <input
@@ -4783,10 +4848,14 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 </div>
               </div>
 
+                    </>
+                  ),
+                  hasCreditCard: (
+                    <>
               {/* 7. Cartão de Crédito */}
               <div data-inspector-dropdown style={{ ...cardRowStyle, ...getMissingHighlightStyle('hasCreditCard'), position: 'relative' }}>
                 <span style={cardLabelStyle}>
-                  Cartão Crédito {isFieldMissing('hasCreditCard') && <span style={{ color: '#EF4444' }}>*</span>}
+                  {lbl('hasCreditCard', 'Cartão Crédito')} {isFieldMissing('hasCreditCard') && <span style={{ color: '#EF4444' }}>*</span>}
                 </span>
                 <div style={cardValueStyle}>
                   <div
@@ -4874,11 +4943,14 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 </div>
               </div>
 
-              <div style={fieldGroupStyle}>Evento</div>
+                    </>
+                  ),
+                  eventType: (
+                    <>
               {/* 8. Tipo de Evento (Dropdown Popover Integrado) */}
               <div data-inspector-dropdown style={{ ...cardRowStyle, ...getMissingHighlightStyle('eventType'), position: 'relative' }}>
                 <span style={cardLabelStyle}>
-                  Tipo Evento {isFieldMissing('eventType') && <span style={{ color: '#EF4444' }}>*</span>}
+                  {lbl('eventType', 'Tipo Evento')} {isFieldMissing('eventType') && <span style={{ color: '#EF4444' }}>*</span>}
                 </span>
                 <div style={cardValueStyle}>
                   <div
@@ -4946,7 +5018,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                         {!lead.eventType && <Check size={12} color="var(--adm-accent)" />}
                       </div>
 
-                      {EVENT_TYPE_OPTIONS.map((opt) => (
+                      {(DEFAULT_EVENT_TYPES as LeadEventType[]).map((opt) => (
                         <div
                           key={opt}
                           onClick={() => {
@@ -4976,10 +5048,14 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 </div>
               </div>
 
+                    </>
+                  ),
+                  estimatedGuests: (
+                    <>
               {/* 9. N° Pessoas */}
               <div style={{ ...cardRowStyle, ...getMissingHighlightStyle('estimatedGuests') }}>
                 <span style={cardLabelStyle}>
-                  N° Pessoas {isFieldMissing('estimatedGuests') && <span style={{ color: '#EF4444' }}>*</span>}
+                  {lbl('estimatedGuests', 'N° Pessoas')} {isFieldMissing('estimatedGuests') && <span style={{ color: '#EF4444' }}>*</span>}
                 </span>
                 <div style={cardValueStyle}>
                   <input
@@ -4997,10 +5073,14 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 </div>
               </div>
 
+                    </>
+                  ),
+                  desiredPeriod: (
+                    <>
               {/* 10. Período Desejado */}
               <div style={{ ...cardRowStyle, ...getMissingHighlightStyle('desiredPeriod') }}>
                 <span style={cardLabelStyle}>
-                  Período {isFieldMissing('desiredPeriod') && <span style={{ color: '#EF4444' }}>*</span>}
+                  {lbl('desiredPeriod', 'Período')} {isFieldMissing('desiredPeriod') && <span style={{ color: '#EF4444' }}>*</span>}
                 </span>
                 <div style={cardValueStyle}>
                   <input
@@ -5015,10 +5095,14 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 </div>
               </div>
 
+                    </>
+                  ),
+                  packageSold: (
+                    <>
               {/* 11. Pacote de Interesse / Vendido */}
               <div style={{ ...cardRowStyle, ...getMissingHighlightStyle('packageSold') }}>
                 <span style={cardLabelStyle}>
-                  Pacote {isFieldMissing('packageSold') && <span style={{ color: '#EF4444' }}>*</span>}
+                  {lbl('packageSold', 'Pacote')} {isFieldMissing('packageSold') && <span style={{ color: '#EF4444' }}>*</span>}
                 </span>
                 <div style={cardValueStyle}>
                   <input
@@ -5033,10 +5117,14 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 </div>
               </div>
 
+                    </>
+                  ),
+                  paymentMethod: (
+                    <>
               {/* 12. Forma de Pagamento */}
               <div style={{ ...cardRowStyle, ...getMissingHighlightStyle('paymentMethod') }}>
                 <span style={cardLabelStyle}>
-                  Pagamento {isFieldMissing('paymentMethod') && <span style={{ color: '#EF4444' }}>*</span>}
+                  {lbl('paymentMethod', 'Pagamento')} {isFieldMissing('paymentMethod') && <span style={{ color: '#EF4444' }}>*</span>}
                 </span>
                 <div style={cardValueStyle}>
                   <input
@@ -5051,9 +5139,13 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 </div>
               </div>
 
+                    </>
+                  ),
+                  eventDate: (
+                    <>
               {/* Data do evento: sempre disponível na ficha, seja quem for o contato principal */}
               <div style={cardRowStyle}>
-                <span style={cardLabelStyle}>Data Evento</span>
+                <span style={cardLabelStyle}>{lbl('eventDate', 'Data Evento')}</span>
                 <div style={cardValueStyle}>
                   <DateField
                     value={String(lead.eventDate || lead.partyDate || '').slice(0, 10)}
@@ -5064,9 +5156,13 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 </div>
               </div>
 
+                    </>
+                  ),
+                  eventYear: (
+                    <>
               {/* 13. Ano Evento */}
               <div style={cardRowStyle}>
-                <span style={cardLabelStyle}>Ano Evento</span>
+                <span style={cardLabelStyle}>{lbl('eventYear', 'Ano Evento')}</span>
                 <div style={cardValueStyle}>
                   <input
                     type="text"
@@ -5082,9 +5178,13 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 </div>
               </div>
 
+                    </>
+                  ),
+                  urgencyLevel: (
+                    <>
               {/* 11. Nível Urgência */}
               <div data-inspector-dropdown style={{ ...cardRowStyle, position: 'relative' }}>
-                <span style={cardLabelStyle}>Urgência</span>
+                <span style={cardLabelStyle}>{lbl('urgencyLevel', 'Urgência')}</span>
                 <div style={cardValueStyle}>
                   <div
                     onClick={() => {
@@ -5111,7 +5211,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                         background: lead.urgencyLevel === 'baixa' ? '#10B981' : lead.urgencyLevel === 'media' ? '#F59E0B' : lead.urgencyLevel === 'alta' ? '#F97316' : lead.urgencyLevel === 'imediata' ? '#EF4444' : '#94A3B8',
                       }} />
                       <span style={{ fontSize: '0.80rem', fontWeight: 700, color: lead.urgencyLevel ? 'var(--adm-text-title)' : 'var(--adm-text-muted)' }}>
-                        {lead.urgencyLevel === 'baixa' ? 'Baixa' : lead.urgencyLevel === 'media' ? 'Média' : lead.urgencyLevel === 'alta' ? 'Alta' : lead.urgencyLevel === 'imediata' ? 'Imediata / Crítica' : 'Não Definida'}
+                        {lead.urgencyLevel ? optLabel('urgencyLevel', lead.urgencyLevel, URGENCY_OPTIONS.find(o => o.key === lead.urgencyLevel)?.label || 'Não Definida') : 'Não Definida'}
                       </span>
                     </div>
                     {!readOnly && <ChevronDown size={12} color="var(--adm-text-muted)" />}
@@ -5153,7 +5253,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                           onMouseLeave={(e) => e.currentTarget.style.background = ((!lead.urgencyLevel && !opt.key) || lead.urgencyLevel === opt.key) ? 'var(--adm-bg-hover)' : 'transparent'}
                         >
                           <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: opt.color }} />
-                          <span>{opt.label}</span>
+                          <span>{optLabel('urgencyLevel', opt.key, opt.label)}</span>
                           {((!lead.urgencyLevel && !opt.key) || lead.urgencyLevel === opt.key) && <Check size={12} style={{ marginLeft: 'auto' }} />}
                         </div>
                       ))}
@@ -5162,10 +5262,13 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 </div>
               </div>
 
-              <div style={fieldGroupStyle}>Perfil do contratante</div>
+                    </>
+                  ),
+                  decisionMakers: (
+                    <>
               {/* 14. Decisores */}
               <div style={cardRowStyle}>
-                <span style={cardLabelStyle}>Decisores</span>
+                <span style={cardLabelStyle}>{lbl('decisionMakers', 'Decisores')}</span>
                 <div style={cardValueStyle}>
                   <input
                     type="text"
@@ -5181,9 +5284,13 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 </div>
               </div>
 
+                    </>
+                  ),
+                  neighborhood: (
+                    <>
               {/* 15. Bairro */}
               <div style={cardRowStyle}>
-                <span style={cardLabelStyle}>Bairro</span>
+                <span style={cardLabelStyle}>{lbl('neighborhood', 'Bairro')}</span>
                 <div style={cardValueStyle}>
                   <input
                     type="text"
@@ -5197,9 +5304,13 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 </div>
               </div>
 
+                    </>
+                  ),
+                  profession: (
+                    <>
               {/* 16. Profissão */}
               <div style={cardRowStyle}>
-                <span style={cardLabelStyle}>Profissão</span>
+                <span style={cardLabelStyle}>{lbl('profession', 'Profissão')}</span>
                 <div style={cardValueStyle}>
                   <input
                     type="text"
@@ -5213,9 +5324,66 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 </div>
               </div>
 
-              {/* Campos Personalizados: Seções Comercial e Evento */}
-              {renderCustomFieldsForSection('commercial')}
-              {renderCustomFieldsForSection('event')}
+                    </>
+                  ),
+                };
+                // estes campos já se destacam sozinhos por isFieldMissing; os demais ganham a moldura
+                const SELF_HIGHLIGHT = new Set(['sdrId', 'closerId', 'dealValue', 'downPayment', 'installments', 'hasCreditCard', 'eventType', 'estimatedGuests', 'desiredPeriod', 'packageSold', 'paymentMethod']);
+                // campo com tipo ou opções trocados no editor: linha genérica no lugar da de sempre
+                const configuredRow = (f: SheetLayoutField) => {
+                  const textColumn = TEXT_COLUMNS.includes(f.key);
+                  const native = (lead as any)[f.key];
+                  const stored = String(lead.customFieldValues?.[fichaValueKey(f.key)] ?? '');
+                  // se o dado mudou por outro caminho (ex.: fechamento), vale o do sistema
+                  const derivedNow = stored ? deriveNativeValue(f.key, stored) : undefined;
+                  const current = textColumn ? String(native ?? '')
+                    : stored && (derivedNow === undefined || derivedNow === native) ? stored
+                    : typeof native === 'boolean' ? (native ? 'Sim' : 'Não')
+                    : native ? String(native) : '';
+                  const save = (v: string) => {
+                    if (textColumn) {
+                      handleUpdate((f.key === 'packageSold' ? { packageSold: v, interestService: v } : { [f.key]: v }) as any);
+                      return;
+                    }
+                    const derived = deriveNativeValue(f.key, v);
+                    const kind = f.key === 'hasCreditCard' ? null : 0;
+                    handleUpdate({
+                      customFieldValues: { ...(lead.customFieldValues || {}), [fichaValueKey(f.key)]: v },
+                      ...(f.key !== 'eventDate' ? { [f.key]: derived ?? kind } : {}),
+                    } as any);
+                  };
+                  const asList = fieldTypeOf(f) === 'select';
+                  const base = f.options || (f.key === 'eventType' ? DEFAULT_EVENT_TYPES : []);
+                  const options = current && !base.includes(current) ? [current, ...base] : base;
+                  return (
+                    <div style={{ ...cardRowStyle, ...(SELF_HIGHLIGHT.has(f.key) ? getMissingHighlightStyle(f.key) : {}) }}>
+                      <span style={cardLabelStyle}>{lbl(f.key, LEAD_FIELD_BY_KEY[f.key]?.label || f.key)}</span>
+                      <div style={cardValueStyle}>
+                        {asList ? (
+                          <Select value={current} disabled={effectiveReadOnly} onChange={e => save(e.target.value)} style={cardSelectStyle}>
+                            <option value="">Selecione...</option>
+                            {options.map(o => <option key={o} value={o}>{o}</option>)}
+                          </Select>
+                        ) : (
+                          <input key={`${lead.id}:${current}`} type="text" defaultValue={current} disabled={effectiveReadOnly}
+                            onBlur={e => { if (e.target.value.trim() !== current) save(e.target.value.trim()); }} style={seamlessInputStyle} />
+                        )}
+                      </div>
+                    </div>
+                  );
+                };
+                return layout.sections.map((sec, si) => (
+                  <React.Fragment key={sec.id}>
+                    <div style={si === 0 ? fieldGroupFirstStyle : fieldGroupStyle}>{sec.title}</div>
+                    {sec.fields.filter(f => !f.hidden).map(f => {
+                      const cf = f.key.startsWith('cf_') ? leadFunnel?.customFields?.find(c => `cf_${c.id}` === f.key) : undefined;
+                      const row = cf ? renderCustomFieldRow(cf) : isConfiguredField(f) ? configuredRow(f) : sheetRows[f.key];
+                      const pending = !SELF_HIGHLIGHT.has(f.key) && forcedMissing.has(f.key) && !isFieldFilled(lead, f.key);
+                      return <React.Fragment key={f.key}>{pending ? <div style={{ border: '1.5px solid #EF4444', borderRadius: 8, background: 'rgba(239, 68, 68, 0.08)', boxShadow: '0 0 0 2px rgba(239, 68, 68, 0.2)' }}>{row}</div> : row}</React.Fragment>;
+                    })}
+                  </React.Fragment>
+                ));
+              })()}
             </div>
 
             {/* ── SEÇÃO 2: ANIVERSARIANTE & CONTATOS VINCULADOS ── */}

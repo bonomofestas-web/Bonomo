@@ -539,13 +539,14 @@ export interface FunnelStageConfig {
   visibility?: StageVisibility; // Quem enxerga a etapa (padrao: 'all'). Lista especifica em allowedCollaboratorIds tem precedencia
   responsibility?: StageResponsibility; // De quem e o lead nesta etapa (padrao: 'both' = responsabilidade mutua)
   alwaysCollapsed?: boolean; // "Sempre fechado": a coluna abre recolhida no Kanban
+  requiredFieldKeys?: string[]; // Dados que o lead precisa ter preenchidos para entrar nesta etapa (chaves de leadFieldCatalog ou cf_<id>)
 }
 
 export type StageVisibility = 'all' | 'sdr' | 'closer' | 'specific';
 export type StageResponsibility = 'sdr' | 'closer' | 'both';
 
 export type FunnelCustomFieldSection = 'commercial' | 'contact' | 'event' | 'priority' | 'party_data' | 'contractor' | 'custom';
-export type FunnelFieldType = 'text' | 'date' | 'number' | 'todo' | 'select' | 'multi_select';
+export type FunnelFieldType = 'text' | 'date' | 'number' | 'todo' | 'select' | 'multi_select' | 'person';
 
 export interface FunnelCustomField {
   id: string;
@@ -586,6 +587,8 @@ export interface FunnelDuplicateRuleConfig {
   _linkLost?: boolean;
   /** Nome da aba "Todas as etapas" do funil */
   _allStagesLabel?: string;
+  /** Ficha comercial: seções, ordem e campos visíveis */
+  _sheetLayout?: import('../utils/leadFieldCatalog.js').SheetLayout;
   matchPhone: boolean;
   matchEmail: boolean;
   matchName: boolean;
@@ -1116,6 +1119,7 @@ export interface CommercialFunnel {
   stagesCount?: number;
   stages?: FunnelStageConfig[]; // Etapas customizadas do funil
   customFields?: FunnelCustomField[]; // Campos extras personalizados para os leads deste funil
+  sheetLayout?: import('../utils/leadFieldCatalog.js').SheetLayout; // Layout da ficha comercial deste funil (seções, ordem, ocultos, obrigatórios)
   hiddenFieldKeys?: string[]; // Chaves de campos nativos ou extras que foram ocultados neste funil (ex: 'temperature', 'hasCreditCard')
   packageOptions?: string[]; // Lista de pacotes de venda deste funil (legado)
   paymentOptions?: string[]; // Lista de condições/formatos de pagamento deste funil (legado)

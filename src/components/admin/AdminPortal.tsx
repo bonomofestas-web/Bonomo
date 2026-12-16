@@ -73,6 +73,7 @@ const AdminVenueGoalsView = lazyNamed(() => import('./AdminVenueGoalsView'), 'Ad
 const AdminSurveysView = lazyNamed(() => import('./AdminSurveysView'), 'AdminSurveysView');
 const AdminMasterDashboardView = lazyNamed(() => import('./AdminMasterDashboardView'), 'AdminMasterDashboardView');
 const AdminSourcesView = lazyNamed(() => import('./AdminSourcesView'), 'AdminSourcesView');
+import { StageRequirementsModal } from './StageRequirementsModal';
 const LeadWorkspaceModal = lazyNamed(() => import('./LeadWorkspaceModal'), 'LeadWorkspaceModal');
 const AdminWhatsAppWorkspaceView = lazyNamed(() => import('./AdminWhatsAppWorkspaceView'), 'AdminWhatsAppWorkspaceView');
 const TeamChatView = lazyNamed(() => import('./teamChat/TeamChatView'), 'TeamChatView');
@@ -2064,6 +2065,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         />
       </React.Suspense>
     )}
+    <StageRequirementsModal onFill={openLeadWorkspace} />
     <AdminLeadDetailModal isOpen={Boolean(popupLead)} lead={popupLead} onClose={() => setPopupLeadId(null)} />
     {isPlatformAdmin && <React.Suspense fallback={null}><PlatformTestsBar onBack={() => setPlatformMode('console')} /></React.Suspense>}
     <AgentReturnPrompt />
