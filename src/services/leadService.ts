@@ -459,6 +459,11 @@ export function formatLeadFromDb(row: any, leadActivities: LeadActivity[] = [], 
   };
 }
 
+/** Mensagens por página da conversa: abre com as últimas e busca mais conforme a pessoa rola para cima. */
+export const CONVERSATION_PAGE = 30;
+const CHAT_TYPES = ['contact', 'whatsapp'];
+/** Eventos do CRM: não aparecem na conversa, só nas abas Histórico e Jornada (buscados quando elas são abertas). */
+const HISTORY_TYPES = ['status_change', 'creation', 'assignment', 'validation', 'deal_closed', 'task_created', 'task_completed'];
 const RECEIPT_TITLE = 'Mensagem Visualizada';
 const RECEIPT_TITLE_FILTER = '"Mensagem Visualizada"';
 
@@ -1457,7 +1462,8 @@ export const leadService = {
   async getOlderActivitiesForLead(
     leadId: string,
     beforeTimestamp: string,
-    limit: number = 40
+    limit: number = 40,
+    chatOnly = false
   ): Promise<LeadActivity[]> {
     if (!isSupabaseConfigured) return [];
     try {
@@ -1469,10 +1475,13 @@ export const leadService = {
       if (!isUuid(finalLeadId)) return [];
 
       // Mesma regra da carga inicial: o limite conta so mensagens/notas; recibos vem apenas dentro do periodo retornado.
-      const { data: older, error } = await supabase
+      let olderQuery = supabase
         .from('lead_activities')
         .select('*')
-        .eq('lead_id', finalLeadId)
+        .eq('lead_id', finalLeadId);
+      // Paginação da conversa conta só mensagens: o histórico já veio na abertura
+      if (chatOnly) olderQuery = olderQuery.in('type', CHAT_TYPES);
+      const { data: older, error } = await olderQuery
         .lt('timestamp', beforeTimestamp)
         .or(`title.is.null,title.neq.${RECEIPT_TITLE_FILTER}`)
         .order('timestamp', { ascending: false })
@@ -1695,14 +1704,12 @@ export const leadService = {
   },
 
   /**
-   * Busca as mensagens dos últimos 'days' dias em que o lead EFETIVAMENTE conversou
-   * (identifica os dias de calendário distintos em que houve mensagens/atividades do lead).
-   * Exemplo: se conversou no dia 1, dia 3 e dia 7, traz as mensagens desses 3 dias específicos!
+   * Abertura da conversa: só a última página de mensagens (o resto vem por getOlderActivitiesForLead),
+   * mais as notas e marcadores que aparecem no meio do chat. O histórico do CRM vem por getLeadHistory.
    */
-  async getLeadConversationDays(
-    leadId: string, 
-    days: number = 3
-  ): Promise<{ activities: LeadActivity[]; hasOlder: boolean; oldestTimestamp?: string; error?: boolean }> {
+  async getLatestConversation(
+    leadId: string
+  ): Promise<{ activities: LeadActivity[]; hasOlder: boolean; error?: boolean }> {
     if (!isSupabaseConfigured || !leadId) return { activities: [], hasOlder: false };
     try {
       let finalLeadId = leadId;
@@ -1712,23 +1719,14 @@ export const leadService = {
       }
       if (!isUuid(finalLeadId)) return { activities: [], hasOlder: false };
 
-      // Otimização de Performance Extrema:
-      // Busca em UMA ÚNICA chamada rápida ao Supabase as mensagens mais recentes (limite proporcional aos dias solicitados),
-      // retornando instantaneamente (<300ms) sem múltiplos round-trips sequenciais bloqueantes
-      // Piso de 100: notas/auditorias dividem a janela com as mensagens de chat.
-      const fetchLimit = Math.max(100, (days || 3) * 35);
-      // Recibos de visualizacao NAO entram na janela de mensagens: um lead com centenas de recibos
-      // recentes enchia a janela inteira e a conversa parecia vazia (e "carregar mais" so trazia recibos).
-      // Mensagens/notas vem sem recibos; os recibos entram so dentro do periodo ja carregado.
-      // As duas consultas rodam juntas (uma ida ao banco, nao duas em sequencia)
-      const [{ data: msgActs, error: actsErr }, { data: rcp }] = await Promise.all([
-        supabase
-          .from('lead_activities')
-          .select('*')
-          .eq('lead_id', finalLeadId)
+      // As três consultas rodam juntas (uma ida ao banco, não três em sequência)
+      const [{ data: msgActs, error: actsErr }, { data: notes }, { data: rcp }] = await Promise.all([
+        supabase.from('lead_activities').select('*').eq('lead_id', finalLeadId).in('type', CHAT_TYPES)
           .or(`title.is.null,title.neq.${RECEIPT_TITLE_FILTER}`)
-          .order('timestamp', { ascending: false })
-          .limit(fetchLimit),
+          .order('timestamp', { ascending: false }).limit(CONVERSATION_PAGE),
+        supabase.from('lead_activities').select('*').eq('lead_id', finalLeadId).not('type', 'in', `(${[...CHAT_TYPES, ...HISTORY_TYPES].join(',')})`)
+          .or(`title.is.null,title.neq.${RECEIPT_TITLE_FILTER}`)
+          .order('timestamp', { ascending: false }).limit(100),
         supabase.from('lead_activities').select('*').eq('lead_id', finalLeadId).eq('title', RECEIPT_TITLE).order('timestamp', { ascending: false }).limit(60),
       ]);
 
@@ -1737,30 +1735,33 @@ export const leadService = {
         return { activities: [], hasOlder: false, error: true };
       }
       const msgs = msgActs || [];
-      const hasOlder = msgs.length >= fetchLimit;
+      const hasOlder = msgs.length >= CONVERSATION_PAGE;
       const oldestMsgTs = msgs.length > 0 ? msgs[msgs.length - 1].timestamp : null;
-      // Com historico mais antigo, so os recibos dentro do periodo carregado
+      // Com mensagens mais antigas no banco, só os recibos dentro do período carregado
       const receipts = (rcp || []).filter(r => !(hasOlder && oldestMsgTs) || new Date(r.timestamp).getTime() >= new Date(oldestMsgTs as string).getTime());
-      const acts = [...msgs, ...receipts];
-      if (acts.length === 0) {
-        return { activities: [], hasOlder: false };
-      }
+      const acts = [...msgs, ...(notes || []), ...receipts];
+      if (acts.length === 0) return { activities: [], hasOlder: false };
 
-      const formatted = acts.map(a => formatActivityFromDb(a)).reverse();
-      const deduplicated = mergeAndSortActivities([], formatted, finalLeadId);
-
-      // Salva no cache do LocalStorage para abertura instantânea futura (0ms)
-      this.saveActivitiesToCache(finalLeadId, deduplicated);
-
-      return {
-        activities: deduplicated,
-        hasOlder,
-        oldestTimestamp: deduplicated.length > 0 ? deduplicated[0].timestamp : undefined,
-      };
+      const formatted = acts
+        .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime())
+        .map(a => formatActivityFromDb(a));
+      return { activities: mergeAndSortActivities([], formatted, finalLeadId), hasOlder };
     } catch (err) {
-      console.error('Falha em getLeadConversationDays:', err);
+      console.error('Falha em getLatestConversation:', err);
       return { activities: [], hasOlder: false, error: true };
     }
+  },
+
+  /** Histórico do CRM (etapas, atribuições, tarefas): só quando a pessoa abre a aba. `lead_id` precisa ser o id do banco. */
+  async getLeadHistory(leadId: string): Promise<LeadActivity[] | null> {
+    if (!isSupabaseConfigured || !isUuid(leadId)) return [];
+    const { data, error } = await supabase.from('lead_activities').select('*').eq('lead_id', leadId).in('type', HISTORY_TYPES)
+      .order('timestamp', { ascending: false }).limit(100);
+    if (error) {
+      console.warn('Erro ao carregar o histórico do lead:', error.message);
+      return null;
+    }
+    return mergeAndSortActivities([], (data || []).map(a => formatActivityFromDb(a)).reverse(), leadId);
   },
 
   async addParticipant(leadId: string, participant: Omit<LeadParticipant, 'id'>): Promise<boolean> {
@@ -2285,6 +2286,24 @@ export function isGenericOrFamilyNickname(name?: string): boolean {
  * Função utilitária para verificar correspondência entre números de telefone
  * com tolerância ao nono dígito e DDD.
  */
+// Índice por 8 últimos dígitos (todo par que isPhoneMatch aceita tem esse final em comum), montado uma vez por lista.
+const phoneIndexes = new WeakMap<object, Map<string, unknown[]>>();
+const phoneTail = (p?: string): string => (p || '').replace(/\D/g, '').slice(-8);
+export function leadsSharingPhone<T extends { phone?: string }>(list: T[], phone?: string): T[] {
+  let index = phoneIndexes.get(list) as Map<string, T[]> | undefined;
+  if (!index) {
+    index = new Map<string, T[]>();
+    for (const item of list) {
+      const key = phoneTail(item.phone);
+      if (!key) continue;
+      const bucket = index.get(key);
+      if (bucket) bucket.push(item); else index.set(key, [item]);
+    }
+    phoneIndexes.set(list, index as Map<string, unknown[]>);
+  }
+  return (index.get(phoneTail(phone)) || []).filter(item => isPhoneMatch(item.phone, phone));
+}
+
 export function isPhoneMatch(p1?: string, p2?: string): boolean {
   if (!p1 || !p2) return false;
   const c1 = p1.replace(/\D/g, '');

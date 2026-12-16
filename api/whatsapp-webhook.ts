@@ -2000,6 +2000,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             master_id: venueMasterId,
             source_id: matchedSource?.id || null,
             source_name: matchedSource?.name || 'WhatsApp Oficial',
+            // Chegou por anúncio: guarda o aplicativo (Instagram ou Facebook) para o card mostrar de onde veio
+            ...(/^(instagram|facebook)$/i.test(adReferral?.sourceApp || '') ? { sub_source: /insta/i.test(adReferral!.sourceApp) ? 'Instagram' : 'Facebook' } : {}),
             stage: targetStage,
             group: partnerFunnelId ? 'Parceiros' : isPostSaleTarget ? 'Pós-Venda' : 'WhatsApp',
             is_client: partnerFunnelId ? false : isPostSaleTarget,

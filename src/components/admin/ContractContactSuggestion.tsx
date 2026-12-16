@@ -80,7 +80,7 @@ export const ContractContactSuggestion: React.FC<{ lead: Lead }> = ({ lead }) =>
         updateClient(pair.loose.id, { stage: 'archived' as never });
       }
     });
-    void prefetchLeadConversations(selected.filter(p => p.loose.kind === 'lead').map(p => p.loose.id), 80);
+    void prefetchLeadConversations(selected.filter(p => p.loose.kind === 'lead').map(p => p.loose.id), 30);
     setIsOpen(false);
   };
 

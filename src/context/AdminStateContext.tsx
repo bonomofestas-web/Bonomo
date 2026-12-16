@@ -95,7 +95,6 @@ import { uazapiSseService, isLidIdentifier } from '../services/uazapiSseService'
 import { ensureMessagingEnabled, refreshMessagingPause, setMessagingPausedFromFlag } from '../utils/messagingPause';
 import { chatCache } from '../utils/chatCache';
 import { leadRowCache } from '../utils/leadRowCache';
-import { getLeadConversationTime } from '../utils/leadSorting';
 import { createMonogramAvatar } from '../utils/avatarUtils';
 import { generateLeadCode, generateClientCode, buildHandoverActivity } from '../utils/leadUtils';
 import { leadCarriedSourceIds } from '../utils/senderResolver';
@@ -488,7 +487,8 @@ export interface AdminContextType {
   markLeadAsRead: (leadId: string) => void;
   markLeadsAsReadBulk: (leadIds: string[]) => Promise<number>;
   loadOlderLeadActivities: (leadId: string, beforeTimestamp: string, limit?: number) => Promise<number>;
-  loadLeadConversationDays: (leadId: string, days?: number) => Promise<boolean>;
+  loadLeadConversation: (leadId: string) => Promise<boolean>;
+  loadLeadHistory: (leadId: string) => Promise<boolean>;
   /** Pré-carrega as últimas mensagens de várias conversas de uma vez (WhatsApp abre sem "carregando"). */
   prefetchLeadConversations: (leadIds: string[], perLead?: number) => Promise<void>;
 
@@ -5489,7 +5489,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   ): Promise<number> => {
     if (!leadId) return 0;
     try {
-      const olderActs = await leadService.getOlderActivitiesForLead(leadId, beforeTimestamp, limit);
+      const olderActs = await leadService.getOlderActivitiesForLead(leadId, beforeTimestamp, limit, true);
       if (!olderActs || olderActs.length === 0) return 0;
 
       const mergeOlder = <T extends { id: string; activities?: LeadActivity[] }>(item: T): T => {
@@ -5589,63 +5589,27 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
   }, []);
 
-  // ── Pre-carga PROGRESSIVA em segundo plano (desde a tela inicial) ─────────────────────────────────
-  // O card do funil/ordenacao so precisa da LINHA do lead (hora e direcao da ultima mensagem), nao da conversa. Entao as
-  // mensagens (ultimas 20) so sao preparadas para o que vira CAIXA DE ENTRADA: (1) as 40 conversas mais recentes no geral;
-  // (2) as 40 mais recentes de cada funil comercial, FIXADOS do usuario primeiro e depois os demais, sem repetir as que
-  // ja estao na fila. Lotes de 40 com pausa, so com aba visivel e online, teto por sessao (cota gratuita do Supabase),
-  // respeitando o modo economia de dados. O cache local faz as proximas sessoes baixarem so o que mudou.
-  const backgroundPrefetchedForRef = useRef<string>('');
-  // SEMPRE as listas restritas ao usuario (casas, funis e etapas que ele pode ver): nunca baixa conversa fora do seu acesso
-  const scopedLeadsRef = useRef<Lead[]>(scopedLeads);
-  const scopedFunnelsRef = useRef<CommercialFunnel[]>(scopedFunnels);
-  scopedLeadsRef.current = scopedLeads;
-  scopedFunnelsRef.current = scopedFunnels;
-  const leadsLoadedForPrefetch = scopedLeads.length > 0;
-  useEffect(() => {
-    if (!currentUser || !leadsLoadedForPrefetch) return;
-    if ((navigator as any)?.connection?.saveData) return;
-    const sessionKey = `${currentUser.masterId || currentUser.id}:${currentUser.id}`;
-    if (backgroundPrefetchedForRef.current === sessionKey) return;
-    let cancelled = false;
-    const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
-    const timer = setTimeout(async () => {
-      backgroundPrefetchedForRef.current = sessionKey;
-      const SESSION_CAP = 60; // conversas pre-carregadas por sessao; o resto vem quando aparece na tela
-      const PER_INBOX = 40;
-      const pool = scopedLeadsRef.current.filter(l => !l.isClient && !l.isArchived && !(l as any).isDeleted && !(l as any).isRemovedFromFunnel);
-      const recent = [...pool].sort((a, b) => getLeadConversationTime(b) - getLeadConversationTime(a));
-      const queue: string[] = [];
-      const seen = new Set<string>();
-      const push = (id: string) => { if (!seen.has(id) && queue.length < SESSION_CAP) { seen.add(id); queue.push(id); } };
-      // 1) caixa de entrada geral: 40 mais recentes
-      recent.slice(0, PER_INBOX).forEach(l => push(l.id));
-      // 2) funis comerciais: fixados do usuario primeiro, depois os demais; 40 mais recentes de cada um (sem repetir)
-      const pinned = new Set(userPinnedFunnelIds || []);
-      const funnelOrder = [...scopedFunnelsRef.current]
-        .filter(f => !f.isPostSale && f.category !== 'Pós-Venda' && f.category !== 'pos_venda')
-        .sort((a, b) => Number(pinned.has(b.id)) - Number(pinned.has(a.id)));
-      for (const f of funnelOrder) {
-        let taken = 0;
-        for (const l of recent) {
-          if (l.funnelId !== f.id) continue;
-          if (taken >= PER_INBOX) break;
-          taken++; // conta para o limite do funil mesmo se ja estava na fila (nao baixa de novo)
-          push(l.id);
-        }
-      }
-      for (let i = 0; i < queue.length && !cancelled; i += 40) {
-        let waited = 0;
-        while (!cancelled && (document.visibilityState === 'hidden' || navigator.onLine === false) && waited < 120_000) { await sleep(2000); waited += 2000; }
-        if (cancelled) return;
-        await prefetchLeadConversations(queue.slice(i, i + 40), 20);
-        await sleep(1200); // respira entre lotes (nao disputa banda nem cota com o uso normal)
-      }
-    }, 2500);
-    return () => { cancelled = true; clearTimeout(timer); };
-  }, [currentUser?.id, currentUser?.masterId, leadsLoadedForPrefetch, prefetchLeadConversations]); // eslint-disable-line react-hooks/exhaustive-deps
+  const loadLeadHistory = useCallback(async (leadId: string): Promise<boolean> => {
+    const history = await leadService.getLeadHistory(leadId);
+    if (!history) return false;
+    const applyHistory = <T extends { id: string; activities?: unknown[] }>(prev: T[]): T[] => {
+      let changed = false;
+      const next = prev.map(item => {
+        if (item.id !== leadId) return item;
+        const current = (item.activities || []) as LeadActivity[];
+        const known = new Set(current.map(a => a.id));
+        if (!history.some(a => !known.has(a.id))) return item;
+        changed = true;
+        return { ...item, activities: mergeAndSortActivities(current, history, item.id) };
+      });
+      return changed ? next : prev;
+    };
+    setLeads(prev => applyHistory(prev));
+    setClients(prev => applyHistory(prev));
+    return true;
+  }, []);
 
-  const loadLeadConversationDays = useCallback(async (leadId: string, days: number = 3): Promise<boolean> => {
+  const loadLeadConversation = useCallback(async (leadId: string): Promise<boolean> => {
     if (!leadId) return false;
     try {
       // 1. Verificação instantânea do cache em LocalStorage (0ms)
@@ -5673,21 +5637,28 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       }
 
       // 2. Busca do Supabase as mensagens mais recentes do lead de forma rápida e otimizada
-      let res = await leadService.getLeadConversationDays(leadId, days);
+      let res = await leadService.getLatestConversation(leadId);
       if (res?.error) {
         // Falha transitória (rede/timeout): uma nova tentativa antes de desistir
         await new Promise(r => setTimeout(r, 800));
-        res = await leadService.getLeadConversationDays(leadId, days);
+        res = await leadService.getLatestConversation(leadId);
       }
       if (!res || !res.activities || res.activities.length === 0) return false;
+      // Copia local para a próxima abertura (junta com o que já tinha sido visto, salvo se houver buraco)
+      const known = leadService.getActivitiesFromCache(leadId);
+      const knownIds = new Set(known.map(a => a.id));
+      const latestChat = res.activities.filter(a => a.type === 'contact');
+      const hole = res.hasOlder && latestChat.length > 0 && !latestChat.some(a => knownIds.has(a.id));
+      leadService.saveActivitiesToCache(leadId, hole ? res.activities : mergeAndSortActivities(known, res.activities, leadId));
 
-      setLeads(prev => {
+      // Vale para lead e para cliente (pós-venda): a conversa aberta pode estar em qualquer uma das duas listas
+      const applyPage = <T extends { id: string; activities?: unknown[] }>(prev: T[]): T[] => {
         // Devolve a MESMA referência quando nada muda: um array novo a cada chamada re-renderiza o app inteiro
         // e realimenta os efeitos que dependem de `leads` (loop de requisições a lead_activities).
         let changed = false;
         const next = prev.map(lead => {
           if (lead.id !== leadId) return lead;
-          const currentActs = lead.activities || [];
+          const currentActs = (lead.activities || []) as LeadActivity[];
           const existingById = new Map(currentActs.map(a => [a.id, a]));
           const hasNew = res.activities.some(a => !existingById.has(a.id));
           // A carga leve da lista traz atividades sem metadados (telefone de quem falou etc.): precisa completar mesmo sem mensagem nova
@@ -5698,17 +5669,25 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           if (!hasNew && !needsEnrich) return lead;
 
           changed = true;
-          const merged = mergeAndSortActivities(currentActs, res.activities, lead.id);
+          // Página nova que não encosta no que já estava aberto deixaria um buraco no meio: fica só a página nova,
+          // e o anterior volta pela rolagem
+          const chat = res.activities.filter(a => a.type === 'contact');
+          const gap = res.hasOlder && chat.length > 0 && !chat.some(a => existingById.has(a.id));
+          const since = gap ? new Date(chat[0].timestamp).getTime() : 0;
+          const kept = gap ? currentActs.filter(a => a.type !== 'contact' || new Date(a.timestamp).getTime() >= since) : currentActs;
+          const merged = mergeAndSortActivities(kept, res.activities, lead.id);
           return {
             ...lead,
             activities: merged,
           };
         });
         return changed ? next : prev;
-      });
+      };
+      setLeads(prev => applyPage(prev));
+      setClients(prev => applyPage(prev));
       return true;
     } catch (err) {
-      console.error('Erro em loadLeadConversationDays:', err);
+      console.error('Erro em loadLeadConversation:', err);
       return false;
     }
   }, []);
@@ -12985,7 +12964,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       markLeadAsRead,
       markLeadsAsReadBulk,
       loadOlderLeadActivities,
-      loadLeadConversationDays,
+      loadLeadConversation,
+      loadLeadHistory,
       prefetchLeadConversations,
       unindexedLeadsCount,
       reassignLeadFunnel,

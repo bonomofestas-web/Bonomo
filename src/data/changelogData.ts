@@ -29,6 +29,24 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-16-v3-70-0',
+    version: 'v3.70.0',
+    date: '16 de Dezembro de 2026',
+    title: 'Sistema mais leve, ficha configurável e novo rodapé do card',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'Busca e abertura de lead sem travar, conversa e histórico carregados sob demanda, ficha do lead configurável por funil, origem e oportunidades na mesa no funil.',
+    features: [
+      { name: 'Busca sem travar', description: 'A busca espera a digitação terminar e não congela mais a tela.', status: 'improved', kind: 'improved', area: 'Desempenho' },
+      { name: 'Abrir um lead', description: 'A abertura da conversa ficou várias vezes mais rápida.', status: 'improved', kind: 'improved', area: 'Desempenho' },
+      { name: 'Conversa sob demanda', description: 'A conversa abre com as 30 últimas mensagens e busca as anteriores ao rolar. O histórico só é buscado ao abrir a aba.', status: 'improved', kind: 'improved', area: 'WhatsApp' },
+      { name: 'Ficha configurável', description: 'Seções, nomes, tipos de campo e listas de cada funil podem ser editados, e cada etapa pode exigir dados para avançar.', status: 'new', kind: 'new', area: 'Funil' },
+      { name: 'Rolagem única e posição', description: 'O funil rola como uma página só e volta no mesmo ponto depois de abrir uma conversa.', status: 'improved', kind: 'improved', area: 'Funil' },
+      { name: 'Card do funil', description: 'Data de criação, última mensagem e rodapé com valor e origem; ao passar o mouse na origem aparecem a conexão e o número.', status: 'improved', kind: 'improved', area: 'Funil' },
+      { name: 'Oportunidades na mesa', description: 'O topo do funil soma o valor das oportunidades em aberto.', status: 'new', kind: 'new', area: 'Funil' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-15-v3-69-1',
     version: 'v3.69.1',
     date: '15 de Dezembro de 2026',

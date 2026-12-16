@@ -18,7 +18,7 @@ import { DropdownMenu, SkeletonCards, SkeletonRows, WhenVisible } from '../ui';
 import { useSwitching } from '../../hooks/useSwitching';
 import { isUserDirector, isUserManager, canManageCommercial, collaboratorsOfVenues, funnelVenueIds } from '../../utils/accessPermissions';
 import { Select } from '../ui';
-import { animateList } from '../../utils/animateList';
+import { animateList, pauseListAnimations } from '../../utils/animateList';
 import { canCollaboratorSeeStage, isCollaboratorAssignedToLead } from '../../utils/funnelResponsibility';
 import { headerPrimaryButtonStyle } from './HeaderActions';
 import { toast } from 'sonner';
@@ -28,7 +28,7 @@ import { findCollaboratorMatch } from '../../utils/collaboratorAssets';
 import { pinnedLeadService } from '../../services/pinnedLeadService';
 import { useKeepCardAcrossFunnels } from '../../hooks/useKeepCardAcrossFunnels';
 import { findCardInFunnel } from '../../utils/cardInFunnel';
-import React, { useCallback, useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import React, { useCallback, useState, useEffect, useLayoutEffect, useMemo, useRef, startTransition } from 'react';
 import { createPortal } from 'react-dom';
 import type { DropdownMenuItem } from '../ui/DropdownMenu';
 import { Upload,
@@ -41,7 +41,7 @@ import { Upload,
   Flame, PhoneCall, MessageSquare, Gift, FileText,
   Compass, ShieldCheck, Camera,
   Eye, AlertTriangle, Bot,
-  SunMedium, Snowflake, Tag as TagIcon, MessageCircle,
+  SunMedium, Snowflake, Tag as TagIcon, MessageCircle, Banknote,
   CheckSquare, Trash2, GitBranch, Archive,
   Store, Link2, Check, Clock, UserX,
   ArrowRightLeft, RefreshCw, CheckCircle2, Filter } from 'lucide-react';
@@ -86,6 +86,34 @@ interface AdminCrmKanbanViewProps {
   isPostSaleView?: boolean;
   onOpenLeadInWhatsApp?: (leadId: string, section?: 'followup' | 'won_missing' | 'tasks') => void;
 }
+
+const ORIGIN_LABEL: Record<string, string> = {
+  indicacao: 'Indicação', instagram: 'Instagram', trafego_pago: 'Tráfego Pago', whatsapp: 'WhatsApp',
+  parceria: 'Parceria', evento_externo: 'Evento', cadastro_interno: 'Cadastro manual',
+};
+const ORIGIN_WORDS: Array<[RegExp, string]> = [
+  [/instagram|\binsta\b/i, 'Instagram'], [/facebook/i, 'Facebook'], [/tik ?tok/i, 'TikTok'], [/google/i, 'Google'],
+  [/an[uú]ncio|meta ads/i, 'Anúncio'], [/\bsite\b/i, 'Site'], [/indica/i, 'Indicação'],
+];
+const SOURCE_TYPE_LABEL: Record<string, string> = { whatsapp_api: 'WhatsApp', form: 'Formulário', referral: 'Indicação', tracking_link: 'Link' };
+type OriginLead = { source?: string; sourceId?: string; subSource?: string; sourceName?: string };
+type OriginSource = { id: string; name: string; type: string; configuration?: { connectedPhone?: string } };
+/**
+ * Canal de onde o lead veio (o card mostra) e o detalhe para o mouse: nome da instância e número.
+ * A sub-origem (anúncio, palavra-chave) vale mais que o tipo da conexão: quem chegou pelo Instagram cai no WhatsApp.
+ */
+const leadOrigin = (lead: OriginLead, sources: OriginSource[]): { label: string; detail: string } => {
+  const source = lead.sourceId ? sources.find(x => x.id === lead.sourceId) : undefined;
+  // Sem conexão cadastrada, o nome gravado no lead é a única pista (ex.: "anuncio", "SITE")
+  const hint = `${lead.subSource || ''} ${source ? '' : lead.sourceName || ''}`;
+  const label = ORIGIN_WORDS.find(([word]) => word.test(hint))?.[1]
+    || (source && SOURCE_TYPE_LABEL[source.type])
+    || (/whats/i.test(hint) ? 'WhatsApp' : /import|kommo|planilha/i.test(hint) ? 'Importação' : '')
+    || ORIGIN_LABEL[lead.source || ''] || lead.sourceName || 'Não informada';
+  const phone = source?.configuration?.connectedPhone;
+  const detail = [source?.name || lead.sourceName, phone ? formatPhone(phone) : '', lead.subSource].filter(Boolean).join(' · ');
+  return { label, detail };
+};
 
 const DEFAULT_FORM_STAGES: FunnelStageConfig[] = [
   { id: 'new_lead', name: 'NOVO LEAD', color: '#EF4444', isFixed: true, order: 0 },
@@ -364,6 +392,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     clients,
     venues,
     collaborators,
+    sources,
     currentUser,
     activeVenueId,
     funnels,
@@ -838,7 +867,8 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
   useEffect(() => {
     const handleGlobalFilter = (e: any) => {
       if (e.detail && typeof e.detail.query === 'string') {
-        setSearch(e.detail.query);
+        // em transição: a digitação não espera o quadro redesenhar
+        startTransition(() => setSearch(e.detail.query));
       }
     };
     const handleOpenNewLead = () => {
@@ -1491,6 +1521,8 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
   const switching = useSwitching(selectedFunnelId ? currentFunnel?.id || '' : ''); // na central a chave é vazia
   const firstLoading = !isInitialSyncComplete && !hasCachedData && leads.length === 0;
 
+  useLayoutEffect(() => { pauseListAnimations(); }, [search]);
+
   // Voltar da caixa de entrada ou da lista devolve o quadro onde estava (rolagem e quantidade de cards por etapa)
   useLayoutEffect(() => {
     const el = boardRef.current;
@@ -1633,14 +1665,24 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     (currentFunnel?.stages || []).forEach(s => { if (s.isWon) won.add(String(s.id)); });
     const contractValue = new Map<string, number>();
     (clients || []).forEach(c => { if (c.commercialLeadId) contractValue.set(c.commercialLeadId, Number(c.baseContractValue || c.dealValue || 0)); });
+    const lost = new Set<string>(['lost', 'cancelado', 'recusado', 'perdido']);
+    (currentFunnel?.stages || []).forEach(s => { if (s.isLoss) lost.add(String(s.id)); });
     let closings = 0;
     let revenue = 0;
+    let openValue = 0;
+    let openCount = 0;
     filteredLeads.forEach(l => {
-      if (!won.has(String(l.stage))) return;
+      if (!won.has(String(l.stage))) {
+        // Na mesa: preço já informado (valor da venda ou entrada + parcelas) em lead que não ganhou nem perdeu
+        if (lost.has(String(l.stage))) return;
+        const price = Number(l.dealValue || 0) || Number(l.downPayment || 0) + Number(l.installments || 0) * Number(l.installmentValue || 0);
+        if (price > 0) { openValue += price; openCount += 1; }
+        return;
+      }
       closings += 1;
       revenue += contractValue.get(l.id) || Number(l.dealValue || 0);
     });
-    return { closings, revenue };
+    return { closings, revenue, openValue, openCount };
   }, [filteredLeads, currentFunnel, clients]);
 
   // Filtros do Kanban (periodo, responsavel, unidade, debutante, agente) tambem valem na caixa de entrada do funil
@@ -3222,7 +3264,7 @@ return (
 
     {/* Na caixa de entrada as faixas de totais e de visualizações ficam de fora, para sobrar altura para a conversa */}
     {currentFunnel && viewMode !== 'workspace' && (
-      <FunnelSummaryBar count={filteredLeads.length} noun={['lead', 'leads']} closings={funnelTotals.closings} revenue={funnelTotals.revenue} />
+      <FunnelSummaryBar count={filteredLeads.length} noun={['lead', 'leads']} closings={funnelTotals.closings} revenue={funnelTotals.revenue} open={{ value: funnelTotals.openValue, count: funnelTotals.openCount }} />
     )}
 
     {currentFunnel && viewMode !== 'workspace' && (
@@ -4078,7 +4120,7 @@ return (
 
                               return (
                                 <ClampRows rows={1} rowHeight={21} gap={5}>
-                                  {chips.map(chip => (
+                                  {chips.filter(chip => !chip.id.startsWith('source_')).map(chip => (
                                     chip.onClick ? (
                                       <button
                                         className="kc-chip"
@@ -4385,13 +4427,37 @@ return (
                               );
                             })()}
 
-                            {/* ── 3. RODAPÉ: valor + data de criação (esquerda) e balão de não lidas (direita) ── */}
+                            {/* ── 3. Data de criação, última mensagem e rodapé fixo com valor e origem ── */}
                             {(() => {
                               const unreadN = Number((lead as any).unreadCount || 0);
+                              const rawPreview = String((lead as any).lastMessageText || '');
+                              const preview = rawPreview.replace(/\[(media|failed):[^\]]*\]/g, '').trim() || (rawPreview ? 'Mídia' : '');
+                              const lineStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0, fontSize: '0.72rem', fontWeight: 500, color: 'var(--adm-text-muted, #64748B)' };
                               return (
-                                <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: '8px' }}>
-                                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0 }}>
-                                  {(() => {
+                                <>
+                                  {lead.createdAt && (
+                                    <div style={lineStyle} title="Data de criação">
+                                      <Clock size={12} style={{ flexShrink: 0 }} />
+                                      Criado em {new Date(lead.createdAt).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' })}
+                                    </div>
+                                  )}
+                                  {(preview || unreadN > 0) && (
+                                    <div style={lineStyle}>
+                                      <MessageCircle size={12} style={{ flexShrink: 0 }} />
+                                      <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{preview || 'Mensagem nova'}</span>
+                                      {unreadN > 0 && (
+                                        <button
+                                          type="button"
+                                          title={`${unreadN} mensagem(ns) não lida(s)`}
+                                          onClick={(e) => { e.stopPropagation(); handleOpenLeadWorkspace(lead, 'whatsapp'); }}
+                                          style={{ minWidth: '18px', height: '18px', padding: '0 5px', borderRadius: '9999px', border: 'none', cursor: 'pointer', background: '#DC2626', color: '#fff', fontSize: '0.62rem', fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
+                                        >
+                                          {unreadN > 99 ? '99+' : unreadN}
+                                        </button>
+                                      )}
+                                    </div>
+                                  )}
+                                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', margin: '2px -14px -12px', padding: '9px 14px', borderTop: '1px solid var(--adm-border)', background: 'var(--adm-bg-input, #F8FAFC)', borderRadius: '0 0 11px 11px' }}>
                                 {(() => {
                                   const downPayment = lead.downPayment || 0;
                                   const installments = lead.installments || 0;
@@ -4402,7 +4468,7 @@ return (
                                       ? (downPayment + (installments * installmentVal))
                                       : (lead.estimatedBudget && lead.estimatedBudget > 0 ? lead.estimatedBudget : null);
   
-                                  if (!potentialValue && downPayment === 0 && installments === 0) return null;
+                                  if (!potentialValue && downPayment === 0 && installments === 0) return <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.95rem', fontWeight: 800, color: 'var(--adm-text-muted)' }}><Banknote size={15} />R$ 0</span>;
   
                                   const formattedTotal = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }).format(potentialValue || 0);
                                   const isValuePopoverOpen = activeValueLeadId === lead.id;
@@ -4419,34 +4485,11 @@ return (
                                         setActiveValueLeadId(isValuePopoverOpen ? null : lead.id);
                                       }}
                                     >
-                                      <div style={{ width: '1px', height: '14px', background: 'var(--adm-border, #CBD5E1)', opacity: 0.6 }} />
-                                      <span style={{
-                                        fontSize: '0.76rem',
-                                        fontWeight: 800,
-                                        color: '#047857',
-                                        letterSpacing: '-0.2px',
-                                        whiteSpace: 'nowrap',
-                                      }}>
+                                      <Banknote size={15} color="#047857" />
+                                      <span style={{ fontSize: '0.95rem', fontWeight: 800, color: 'var(--adm-text-title)', whiteSpace: 'nowrap' }}>
                                         {formattedTotal}
                                       </span>
                                       {(() => { const cs = getClosingStatus(lead as any); const m = cs ? CLOSING_STATUS_META[cs] : null; return m ? <span style={{ fontSize: '0.62rem', fontWeight: 800, padding: '1px 6px', borderRadius: 999, color: m.color, background: m.bg, whiteSpace: 'nowrap' }}>{m.label}</span> : null; })()}
-                                      <div style={{
-                                        width: '18px',
-                                        height: '18px',
-                                        borderRadius: '50%',
-                                        background: '#10B981',
-                                        color: '#ffffff',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'center',
-                                        fontWeight: 800,
-                                        fontSize: '0.60rem',
-                                        boxShadow: '0 1px 3px rgba(16, 185, 129, 0.3)',
-                                        flexShrink: 0,
-                                      }}>
-                                        $
-                                      </div>
-  
                                       {/* Popover Financeiro Glassmorphism */}
                                       {isValuePopoverOpen && (
                                         <div
@@ -4454,8 +4497,8 @@ return (
                                           onClick={(e) => e.stopPropagation()}
                                           style={{
                                             position: 'absolute',
-                                            top: 'calc(100% + 6px)',
-                                            right: 0,
+                                            bottom: 'calc(100% + 6px)',
+                                            left: 0,
                                             zIndex: 99999,
                                             minWidth: '220px',
                                             background: 'var(--adm-bg-card, #FFFFFF)',
@@ -4544,26 +4587,11 @@ return (
                                     </div>
                                   );
                                 })()}
-                                  })()}
-                                    {lead.createdAt && (
-                                      <span title="Data de criação" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.66rem', fontWeight: 500, color: 'var(--adm-text-muted, #64748B)' }}>
-                                        <Clock size={11} />
-                                        {new Date(lead.createdAt).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' })}
-                                      </span>
-                                    )}
+                                    <span title={leadOrigin(lead, sources).detail || undefined} style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted, #64748B)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                      Origem: {leadOrigin(lead, sources).label}
+                                    </span>
                                   </div>
-                                  {unreadN > 0 && (
-                                    <button
-                                      type="button"
-                                      title={`${unreadN} mensagem(ns) não lida(s)`}
-                                      onClick={(e) => { e.stopPropagation(); handleOpenLeadWorkspace(lead, 'whatsapp'); }}
-                                      style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '4px 6px 4px 10px', borderRadius: '9999px', border: 'none', cursor: 'pointer', background: 'var(--adm-bg-input, #F1F5F9)', color: 'var(--adm-text-muted, #64748B)', flexShrink: 0 }}
-                                    >
-                                      <MessageCircle size={13} />
-                                      <span style={{ minWidth: '17px', height: '17px', padding: '0 4px', borderRadius: '9999px', background: '#DC2626', color: '#fff', fontSize: '0.62rem', fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>{unreadN > 99 ? '99+' : unreadN}</span>
-                                    </button>
-                                  )}
-                                </div>
+                                </>
                               );
                             })()}
 

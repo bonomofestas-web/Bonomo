@@ -56,7 +56,7 @@ import { SheetLayoutEditor } from './SheetLayoutEditor';
 import { isManagerLike } from '../../utils/funnelResponsibility';
 import { useAdminState } from '../../context/AdminStateContext';
 import { maskPhoneInput, formatPhone, sanitizeBrazilianPhone } from '../../utils/phoneFormatter';
-import { isPhoneMatch } from '../../services/leadService';
+import { isPhoneMatch, leadsSharingPhone } from '../../services/leadService';
 import { contactService } from '../../services/contactService';
 import { contractService } from '../../services/contractService';
 import { whatsappMediaService } from '../../services/whatsappMediaService';
@@ -737,6 +737,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
     systemSlaConfig,
     unlinkLead,
     deleteCommercialCommitment,
+    loadLeadHistory,
   } = useAdminState();
   usePresenceContext(lead ? { type: 'lead', id: lead.id, label: lead.debutanteName } : null);
 
@@ -786,6 +787,8 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
   const taskPanel = useTaskPanel();
   const [activeTab, setActiveTab] = useState<'tarefa' | 'principal' | 'origem' | 'jornada' | 'mql' | 'comercial' | 'contratante'>(taskPanel ? 'tarefa' : 'principal');
   useEffect(() => { if (taskPanel?.taskId) setActiveTab('tarefa'); }, [taskPanel?.taskId]);
+  // A Jornada usa o histórico do CRM, que só é buscado quando a aba é aberta
+  useEffect(() => { if (activeTab === 'jornada') void loadLeadHistory(lead.id); }, [activeTab, lead.id, loadLeadHistory]);
   const taskTabButton = taskPanel && (
     <button
       type="button"
@@ -2587,14 +2590,14 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
               if (cleanLeadPhone.length < 8) return null;
               const isTargetClient = Boolean(lead.isClient || lead.group === 'Pós-Venda');
 
-              const hasDuplicate = leads.some(l => {
+              const hasDuplicate = leadsSharingPhone(leads, lead.phone).some(l => {
                 if (l.id === lead.id) return false;
                 if (l.masterId && lead.masterId && l.masterId !== lead.masterId) return false;
                 if (l.funnelId !== lead.funnelId) return false;
                 if (linkedClientIdOf(l) || linkedClientIdOf(lead)) return false;
                 const isLClient = Boolean(l.isClient || l.group === 'Pós-Venda');
                 if (isTargetClient !== isLClient) return false;
-                return isPhoneMatch(l.phone, lead.phone);
+                return true;
               });
 
               if (!hasDuplicate) return null;

@@ -106,6 +106,13 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
   const searchContractVenueIds = isNetworkViewer ? undefined : scopedVenueIdsFor('contracts');
 
   const [searchQuery, setSearchQuery] = useState('');
+  // A lista de leads só é filtrada depois que a pessoa para de digitar (filtrar a cada letra travava a tela)
+  const [settledQuery, setSettledQuery] = useState('');
+  useEffect(() => {
+    if (!searchQuery.trim()) { setSettledQuery(''); return; }
+    const timer = setTimeout(() => setSettledQuery(searchQuery), 350);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
   // Enter confirma o texto: ele vira uma tag (com engrenagem) que continua filtrando a tela
   const [committed, setCommitted] = useState('');
   const [optionsOpen, setOptionsOpen] = useState(false);
@@ -161,6 +168,20 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
     });
     return Array.from(tagSet).sort();
   }, [leads]);
+
+  // Leads por contato e por telefone, montado uma vez: antes cada contato encontrado percorria a base inteira
+  const leadIndex = useMemo(() => {
+    const byContact = new Map<string, Lead[]>();
+    const byPhone = new Map<string, Lead[]>();
+    if (!isOpen) return { byContact, byPhone };
+    const push = (map: Map<string, Lead[]>, key: string, l: Lead) => { const list = map.get(key); if (list) list.push(l); else map.set(key, [l]); };
+    leads.forEach(l => {
+      if (l.contactId) push(byContact, l.contactId, l);
+      const digits = l.phone ? l.phone.replace(/\D/g, '') : '';
+      if (digits) push(byPhone, digits, l);
+    });
+    return { byContact, byPhone };
+  }, [leads, isOpen]);
 
   // Atalho de teclado global Ctrl+K ou Cmd+K
   useEffect(() => {
@@ -240,11 +261,12 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
 
   // Filtragem local de Leads do CRM em tempo real com suporte a Unidade, Colaborador e Tag
   const filteredLeads = useMemo(() => {
-    if (!searchQuery.trim() && selectedTagFilter === 'all' && selectedCollaboratorFilter === 'all' && selectedVenueFilter === 'all') {
+    // lista fechada não precisa ser calculada
+    if (!isOpen || (!settledQuery.trim() && selectedTagFilter === 'all' && selectedCollaboratorFilter === 'all' && selectedVenueFilter === 'all')) {
       return [];
     }
 
-    const q = searchQuery.toLowerCase().trim();
+    const q = settledQuery.toLowerCase().trim();
     const qDigits = q.replace(/\D/g, '');
 
     return leads.filter(l => {
@@ -277,7 +299,7 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
 
       return matchName || matchPhone || matchCode || matchMsg || matchTag;
     }).slice(0, 30);
-  }, [leads, searchQuery, selectedVenueFilter, selectedCollaboratorFilter, selectedTagFilter]);
+  }, [leads, isOpen, settledQuery, selectedVenueFilter, selectedCollaboratorFilter, selectedTagFilter]);
 
   // Separação estrita: Leads Comerciais vs Clientes no Pós-Venda
   const { filteredCommercialLeads, filteredPostSaleClients } = useMemo(() => {
@@ -366,7 +388,7 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
   useEffect(() => {
     if (!isFunnelScreen || !onFilterFunnelLeads) return;
     const q = searchQuery.trim() || committed.trim();
-    const timer = setTimeout(() => onFilterFunnelLeads(q.length >= 2 ? q : ''), 150);
+    const timer = setTimeout(() => onFilterFunnelLeads(q.length >= 2 ? q : ''), q.length >= 2 ? 350 : 0);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchQuery, committed, isFunnelScreen, activeFunnelId]);
@@ -436,8 +458,9 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
 
                         // Leads/funis relacionados: só os da unidade responsável por este contato
                         const contactUnit = c.ownerVenueId || null;
-                        const matchedLeads = leads.filter(l => (l.contactId === c.id || (l.phone && c.primaryPhone && l.phone.replace(/\D/g, '') === c.primaryPhone.replace(/\D/g, '')))
-                          && (!contactUnit || l.venueId === contactUnit));
+                        const phoneDigits = (c.primaryPhone || '').replace(/\D/g, '');
+                        const matchedLeads = [...new Set([...(leadIndex.byContact.get(c.id) || []), ...(phoneDigits ? leadIndex.byPhone.get(phoneDigits) || [] : [])])]
+                          .filter(l => !contactUnit || l.venueId === contactUnit);
 
                         return (
                           <div

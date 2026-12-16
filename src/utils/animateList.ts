@@ -1,6 +1,15 @@
 import autoAnimate from '@formkit/auto-animate';
 
 const registered = new WeakSet<HTMLElement>();
+const controllers = new Map<HTMLElement, ReturnType<typeof autoAnimate>>();
+let resumeTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Desliga as animações por um instante: numa troca grande (busca, filtro) animar centenas de cards trava a tela. */
+export const pauseListAnimations = (ms = 600) => {
+  controllers.forEach((c, el) => { if (el.isConnected) c.disable(); else controllers.delete(el); });
+  clearTimeout(resumeTimer);
+  resumeTimer = setTimeout(() => controllers.forEach(c => c.enable()), ms);
+};
 
 /**
  * Ref callback: anima entrada, saida e reordenacao dos filhos diretos do elemento.
@@ -10,5 +19,5 @@ const registered = new WeakSet<HTMLElement>();
 export const animateList = (el: HTMLElement | null) => {
   if (!el || registered.has(el)) return;
   registered.add(el);
-  autoAnimate(el, { duration: 160, easing: 'ease-out' });
+  controllers.set(el, autoAnimate(el, { duration: 160, easing: 'ease-out' }));
 };

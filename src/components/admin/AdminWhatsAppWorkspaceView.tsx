@@ -75,7 +75,7 @@ import { useMessagingPause } from '../../hooks/useMessagingPause';
 import { MessagingPausedBanner } from './MessagingPausedBanner';
 import { uazapiSseService } from '../../services/uazapiSseService';
 import { isSupabaseConfigured } from '../../lib/supabase';
-import { leadService, mergeAndSortActivities, isPhoneMatch, normalizeMessageId } from '../../services/leadService';
+import { leadService, mergeAndSortActivities, isPhoneMatch, leadsSharingPhone, normalizeMessageId, CONVERSATION_PAGE } from '../../services/leadService';
 import { contractService } from '../../services/contractService';
 import { getContractDocuments } from '../../utils/contractDocuments';
 import { whatsappMediaService, MediaDownloadError, describeMediaFailure, resolveMediaMessageIds } from '../../services/whatsappMediaService';
@@ -1195,7 +1195,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     markLeadAsRead,
     markLeadsAsReadBulk,
     loadOlderLeadActivities,
-    loadLeadConversationDays,
+    loadLeadConversation,
+    loadLeadHistory,
     prefetchLeadConversations,
     syncWhatsAppHistoryGap,
     systemSlaConfig,
@@ -3043,7 +3044,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   }, [filteredLeads, visibleCount, localSortBy]);
   const pendingContactRef = useRef<{ leadId: string; tails: string[] } | null>(null);
   useEffect(() => {
-    void prefetchLeadConversations(filteredLeads.slice(0, visibleCount + INBOX_STEP).map(l => l.id), 40);
+    void prefetchLeadConversations(filteredLeads.slice(0, visibleCount).map(l => l.id), 10);
   }, [filteredLeads, visibleCount, prefetchLeadConversations]);
 
   useEffect(() => {
@@ -3121,7 +3122,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     const related = (leads || []).filter(l => l.id !== client.id && (linkedClientIdOf(l) === client.id
       || (l.funnelId === (inboxSub.placed?.has(client.id) ? inboxSub.openSubId : client.funnelId) && phones.some(p => isPhoneMatch(p, l.phone)))));
     if (related.length === 0) return;
-    void prefetchLeadConversations(related.map(l => l.id), 80);
+    void prefetchLeadConversations(related.map(l => l.id), CONVERSATION_PAGE);
     related.filter(l => linkedClientIdOf(l) === client.id && (l.unreadCount || 0) > 0).forEach(l => markLeadAsRead(l.id));
   }, [isPostSaleFunnel, selectedLeadId, clients, leads, prefetchLeadConversations, inboxSub.openSubId]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -3131,7 +3132,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     const currentActs = selectedLead?.activities || [];
     const hasChat = currentActs.some(a => a.type === 'contact' || (a as any).type === 'whatsapp');
     if (!hasChat) {
-      void prefetchLeadConversations([selectedLeadId], 80);
+      void prefetchLeadConversations([selectedLeadId], CONVERSATION_PAGE);
     }
   }, [selectedLeadId, selectedLead?.activities, prefetchLeadConversations]);
 
@@ -4457,10 +4458,10 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     }
 
     // Se o usuário rolou até o topo (menos de 80px do topo) e existem mensagens anteriores no banco
-    if (el.scrollTop < 80 && !isFetchingOlderRef.current && selectedLeadId && !reachedBeginningMap[selectedLeadId]) {
+    if (composerTab === 'whatsapp' && el.scrollTop < 80 && !isFetchingOlderRef.current && selectedLeadId && !reachedBeginningMap[selectedLeadId]) {
       loadOlderMessagesRef.current();
     }
-  }, [selectedLeadId, reachedBeginningMap]);
+  }, [selectedLeadId, reachedBeginningMap, composerTab]);
 
   // Controle de Presença em Tempo Real (Digitando... / Gravando áudio...) isolado por telefone de contato
   const lastPresenceTimeRef = useRef<number>(0);
@@ -6697,6 +6698,21 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     return out;
   }, [effectiveLeadActivities, chatChipSources, selectedLead?.id, activeSenderSource?.id, chipSeenTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Guarda a distância até o fim antes de entrarem mensagens antigas; é reaplicada assim que elas são desenhadas
+  const olderAnchorRef = useRef<{ fromBottom: number; height: number } | null>(null);
+  const keepReadingPosition = () => {
+    const box = timelineContainerRef.current;
+    if (box) olderAnchorRef.current = { fromBottom: box.scrollHeight - box.scrollTop, height: box.scrollHeight };
+  };
+  useEffect(() => { olderAnchorRef.current = null; }, [selectedLeadId]);
+  useLayoutEffect(() => {
+    const box = timelineContainerRef.current;
+    const anchor = olderAnchorRef.current;
+    if (!box || !anchor || box.scrollHeight <= anchor.height) return;
+    box.scrollTop = box.scrollHeight - anchor.fromBottom;
+    olderAnchorRef.current = null;
+  }, [timelineActivities, timelineRenderLimit]);
+
   // Função para carregar lote anterior de mensagens do histórico (rolagem para o passado)
   const loadOlderMessages = useCallback(async () => {
     if (!selectedLeadId || isFetchingOlderRef.current || reachedBeginningMap[selectedLeadId]) {
@@ -6705,22 +6721,15 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
     // Primeiro revela as mensagens já carregadas que ainda não foram desenhadas (mantendo a posição de leitura)
     if (timelineHiddenCount > 0) {
-      const box = timelineContainerRef.current;
-      const prevH = box ? box.scrollHeight : 0;
-      const prevT = box ? box.scrollTop : 0;
+      keepReadingPosition();
       setTimelineRenderLimit(n => n + TIMELINE_RENDER_STEP);
-      requestAnimationFrame(() => {
-        if (timelineContainerRef.current) timelineContainerRef.current.scrollTop = prevT + (timelineContainerRef.current.scrollHeight - prevH);
-      });
       return;
     }
 
     isFetchingOlderRef.current = true;
     setIsLoadingOlder(true);
 
-    const container = timelineContainerRef.current;
-    const prevScrollHeight = container ? container.scrollHeight : 0;
-    const prevScrollTop = container ? container.scrollTop : 0;
+    keepReadingPosition();
 
     try {
       // Cursor = mensagem mais antiga JÁ CARREGADA da conversa (não a da lista filtrada por chip/canal:
@@ -6732,21 +6741,14 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
         ? new Date(oldestMs).toISOString()
         : (timelineActivities[0]?.timestamp || new Date().toISOString());
 
-      const count = await loadOlderLeadActivities(selectedLeadId, beforeTimestamp, 80);
+      const count = await loadOlderLeadActivities(selectedLeadId, beforeTimestamp, CONVERSATION_PAGE);
 
-      if (count < 80) {
+      if (count < CONVERSATION_PAGE) {
         setReachedBeginningMap(prev => ({ ...prev, [selectedLeadId]: true }));
       }
-
-      // Restaura com precisão de pixel a posição da rolagem para que a visualização não dê salto
-      if (count > 0 && container) {
-        requestAnimationFrame(() => {
-          if (timelineContainerRef.current) {
-            const newScrollHeight = timelineContainerRef.current.scrollHeight;
-            timelineContainerRef.current.scrollTop = prevScrollTop + (newScrollHeight - prevScrollHeight);
-          }
-        });
-      }
+      // As recém-trazidas precisam ser desenhadas já, senão ficariam escondidas até outra rolagem
+      if (count > 0) setTimelineRenderLimit(n => n + count);
+      else olderAnchorRef.current = null;
     } catch (err) {
       console.error('Erro ao carregar mensagens anteriores:', err);
     } finally {
@@ -6779,7 +6781,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     loadOlderMessagesRef.current = loadOlderMessages;
   }, [loadOlderMessages]);
 
-  // Carrega a janela de mensagens dos últimos 3 dias de conversa (ancorada na data da última mensagem do lead)
+  // Carrega a última página de mensagens da conversa; as anteriores vêm conforme a rolagem
   // Chave estavel da familia (ultimos 8 digitos dos telefones): o efeito so roda quando a conversa ou a familia muda,
   // nunca a cada atualizacao de `leads`/`selectedLead` (antes isso gerava centenas de requisicoes por minuto).
   const conversationFamilyKey = useMemo(() => {
@@ -6801,8 +6803,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   conversationLeadsRef.current = { leads, sourceLeads, funnelId: selectedLead?.funnelId };
 
   useEffect(() => {
-    if (!selectedLeadId || (composerTab !== 'whatsapp' && composerTab !== 'notes')) return;
-    loadLeadConversationDays(selectedLeadId, 3);
+    if (!selectedLeadId || composerTab !== 'whatsapp') return;
+    loadLeadConversation(selectedLeadId);
 
     // Carrega mensagens do banco para cada numero registrado na familia deste contrato no mesmo funil
     if (!conversationFamilyKey) return;
@@ -6815,10 +6817,18 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       const slDigits = (sl.phone || '').replace(/\D/g, '').slice(-8);
       if (slDigits.length >= 8 && familyDigits.has(slDigits)) {
         seen.add(sl.id);
-        loadLeadConversationDays(sl.id, 3);
+        loadLeadConversation(sl.id);
       }
     });
-  }, [selectedLeadId, composerTab, loadLeadConversationDays, conversationFamilyKey]);
+  }, [selectedLeadId, composerTab, loadLeadConversation, conversationFamilyKey]);
+
+  // Histórico só é buscado quando a aba é aberta
+  const [historyLoadedFor, setHistoryLoadedFor] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    if (!selectedLeadId || composerTab !== 'notes') return;
+    void loadLeadHistory(selectedLeadId).then(() => setHistoryLoadedFor(prev => new Set(prev).add(selectedLeadId)));
+  }, [selectedLeadId, composerTab, loadLeadHistory]);
+  const historyReady = historyLoadedFor.has(selectedLeadId || '');
 
   // Histórico de Ações e Anotações Internas (Aba Histórico - Sem mensagens de chat do cliente e sem marcadores de caixa de mensagem)
   const historyActivities = useMemo(() => {
@@ -9215,7 +9225,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                           const cleanP = selectedLead.phone.replace(/\D/g, '');
                           if (cleanP.length < 8) return null;
                           const isTargetClient = Boolean(selectedLead.isClient || selectedLead.group === 'Pós-Venda');
-                          const hasDup = (sourceLeads || []).some(l => {
+                          const hasDup = leadsSharingPhone(sourceLeads || [], selectedLead.phone).some(l => {
                             if (l.id === selectedLead.id) return false;
                             if (l.masterId && selectedLead.masterId && l.masterId !== selectedLead.masterId) return false;
                             if (!sameFunnelFamily(l.funnelId, selectedLead.funnelId)) return false;
@@ -9229,7 +9239,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                               if (cTarget && cOther && cTarget !== cOther) return false;
                               if ((cTarget && !cOther) || (!cTarget && cOther)) return false;
                             }
-                            return isPhoneMatch(l.phone, selectedLead.phone);
+                            return true;
                           });
                           if (!hasDup) return null;
                           return (
@@ -10082,6 +10092,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                   ) : (
                     groupByNumber(timelineActivities, sources || [], isDarkMode, selectedLead?.sourceId, activeSenderSource?.id, timelineActivities.map((act, idx) => {
                       if (idx < timelineHiddenCount) return null;
+                      // Histórico anterior à primeira mensagem carregada só aparece quando a rolagem chegar lá
+                      if (hasOlderInDb && act.type !== 'contact' && act.timestamp < oldestLoadedMessageIso && !reachedBeginningMap[selectedLeadId || '']) return null;
                       const isIncoming = act.authorId === 'lead' ||
                         act.authorName?.toLowerCase().includes('lead') ||
                         act.authorName?.toLowerCase().includes('cliente') ||
@@ -11868,7 +11880,9 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
               {/* 2. ABA HISTÓRICO: Exibe lista de anotações internas e ações do sistema (sem mensagens do cliente) */}
               {composerTab === 'notes' && (
-                historyActivities.length === 0 ? (
+                historyActivities.length === 0 && !historyReady ? (
+                  <div style={{ textAlign: 'center', padding: '60px 20px', color: 'var(--adm-text-muted)', fontSize: '0.82rem' }}>Carregando histórico...</div>
+                ) : historyActivities.length === 0 ? (
                   <div style={{ textAlign: 'center', padding: '60px 20px', color: 'var(--adm-text-muted)' }}>
                     <FileText size={36} style={{ opacity: 0.3, marginBottom: '8px' }} />
                     <div style={{ fontSize: '0.88rem', fontWeight: 700 }}>Nenhum histórico registrado</div>
@@ -14129,16 +14143,18 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                   >
                     <FileText size={13} />
                     <span>Histórico</span>
-                    <span style={{
-                      fontSize: '0.64rem',
-                      padding: '1px 5px',
-                      borderRadius: '10px',
-                      background: composerTab === 'notes' ? 'var(--adm-accent)' : 'var(--adm-border)',
-                      color: composerTab === 'notes' ? '#fff' : 'var(--adm-text-muted)',
-                      fontWeight: 700,
-                    }}>
-                      {notesCount}
-                    </span>
+                    {historyReady && (
+                      <span style={{
+                        fontSize: '0.64rem',
+                        padding: '1px 5px',
+                        borderRadius: '10px',
+                        background: composerTab === 'notes' ? 'var(--adm-accent)' : 'var(--adm-border)',
+                        color: composerTab === 'notes' ? '#fff' : 'var(--adm-text-muted)',
+                        fontWeight: 700,
+                      }}>
+                        {notesCount}
+                      </span>
+                    )}
                   </button>
 
                   {/* 3. Follow-ups (Leads) ou Tarefas & Agendamentos (Clientes) */}

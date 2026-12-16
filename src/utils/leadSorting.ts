@@ -11,7 +11,16 @@ import { leadService } from '../services/leadService';
  * NUNCA usa updatedAt / createdAt / lastInteractionAt: eles mudam com edição, etapa, tarefa ou processamento e davam
  * a falsa impressão de conversa de hoje quando a mensagem era de dias atrás. Retorna 0 se não houver mensagem.
  */
+// Chamada a cada comparação da ordenação: guarda o resultado enquanto o lead não mudar.
+const conversationTimes = new WeakMap<Lead, { acts: Lead['activities']; count: number; last: Lead['lastMessageAt']; time: number }>();
 export function getLeadConversationTime(lead: Lead): number {
+  const hit = conversationTimes.get(lead);
+  if (hit && hit.acts === lead.activities && hit.count === (lead.activities?.length || 0) && hit.last === lead.lastMessageAt) return hit.time;
+  const time = computeConversationTime(lead);
+  conversationTimes.set(lead, { acts: lead.activities, count: lead.activities?.length || 0, last: lead.lastMessageAt, time });
+  return time;
+}
+function computeConversationTime(lead: Lead): number {
   const persisted = lead.lastMessageAt ? new Date(lead.lastMessageAt).getTime() : 0;
   let fromActivities = 0;
   const acts = lead.activities || [];
