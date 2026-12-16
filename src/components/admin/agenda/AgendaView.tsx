@@ -21,6 +21,7 @@ import { MonthYearSwitcher } from '../../ui/MonthYearSwitcher';
 import { MONTHS, MonthView, ScheduleView, TimeGridView, YearView, addDays } from './AgendaViews';
 import { AGENDA_KIND_COLORS, KIND_LABEL, STATUS_FILTERS, TASTING_STATUS, ME_KINDS, VENUE_KINDS, type AgendaItem, type AgendaPrefs, type AgendaViewId } from './agendaTypes';
 import { useAgendaItems } from './useAgendaItems';
+import { isServices } from '../../../utils/segment';
 
 const VIEW_LABELS: Record<AgendaViewId, string> = { day: 'Dia', days3: '3 dias', month: 'Mês', year: 'Ano', schedule: 'Programação' };
 const SHORTCUTS: Record<string, AgendaViewId> = { d: 'day', x: 'days3', m: 'month', y: 'year', a: 'schedule' };
@@ -223,7 +224,7 @@ export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab }) => {
       </div>
     );
   };
-  const meKinds = ME_KINDS.filter(k => k.kind !== 'project' || canProjects);
+  const meKinds = ME_KINDS.filter(k => (k.kind !== 'project' || canProjects) && !(isServices() && k.kind === 'tasting'));
   const meKeys = meKinds.map(k => `me:${k.kind}`);
   const meOn = meKeys.filter(k => prefs.calendars[k] !== false).length;
   const collabOn = viewable.filter((col: any) => prefs.calendars[`collab:${col.id}`]).length;
@@ -238,7 +239,7 @@ export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab }) => {
           {meKinds.map(k => k.kind === 'tasting' ? tastingRow('me:tasting', prefs.calendars['me:tasting'] !== false) : <Checkbox key={k.kind} size={14} checked={prefs.calendars[`me:${k.kind}`] !== false} onChange={e => toggleCal(`me:${k.kind}`, e.target.checked)} label={<span style={{ display: 'inline-flex', alignItems: 'center' }}>{dot(AGENDA_KIND_COLORS[k.kind])}{k.label}</span>} />)}
         </Section>
         {venueList.map(v => {
-          const kinds = VENUE_KINDS.filter(k => canSeeKindInVenue(me, k.kind));
+          const kinds = VENUE_KINDS.filter(k => canSeeKindInVenue(me, k.kind) && !(isServices() && (k.kind === 'party' || k.kind === 'tasting')));
           const keys = kinds.map(k => `venue:${v.id}:${k.kind}`);
           const on = keys.filter(k => prefs.calendars[k]).length;
           return (
@@ -264,7 +265,7 @@ export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab }) => {
         </div>
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 12px', fontSize: '0.7rem', color: MUTED, padding: '0 4px' }}>
-        {(['party', 'visit', 'tasting', 'appointment', 'task'] as const).map(k => <span key={k} style={{ display: 'inline-flex', alignItems: 'center' }}>{dot(AGENDA_KIND_COLORS[k])}{KIND_LABEL[k]}</span>)}
+        {(isServices() ? ['visit', 'appointment', 'task'] as const : ['party', 'visit', 'tasting', 'appointment', 'task'] as const).map(k => <span key={k} style={{ display: 'inline-flex', alignItems: 'center' }}>{dot(AGENDA_KIND_COLORS[k])}{KIND_LABEL[k]}</span>)}
       </div>
     </div>
   );
@@ -293,7 +294,7 @@ export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab }) => {
   let body: React.ReactNode;
   if (searchResults) {
     body = <ScheduleView dates={[...searchResults.keys()].sort()} byDate={searchResults} mobile={mobile} onOpen={openItem} emptyText="Nenhum item encontrado." />;
-  } else if (view === 'month') body = <MonthView cursor={cursor} byDate={byDate} showWeekends={prefs.showWeekends} mobile={mobile} onOpen={openItem} onPickDay={pickDay} onCreate={createPersonalTask} />;
+  } else if (view === 'month') body = <MonthView cursor={cursor} byDate={byDate} showWeekends={prefs.showWeekends} mobile={mobile} onOpen={openItem} onPickDay={mobile ? setCursor : pickDay} onCreate={createPersonalTask} />;
   else if (view === 'year') body = <YearView year={c.getFullYear()} byDate={byDate} mobile={mobile} onPickMonth={d => { setCursor(d); updatePrefs({ view: 'month' }); }} onPickDay={pickDay} />;
   else if (view === 'schedule') body = <ScheduleView dates={scheduleDates} byDate={byDate} mobile={mobile} onOpen={openItem} emptyText="Nada agendado nos próximos 60 dias. Ligue mais agendas na lateral para ver outros itens." />;
   else body = <TimeGridView days={days} byDate={byDate} mobile={mobile} onOpen={openItem} onPickDay={pickDay} onCreate={createPersonalTask} />;

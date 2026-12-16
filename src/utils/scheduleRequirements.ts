@@ -1,4 +1,5 @@
 import type { Lead } from '../types/admin';
+import { isServices } from './segment';
 
 export type ScheduleFieldKey = 'eventType' | 'estimatedGuests' | 'desiredPeriod' | 'eventYear' | 'decisionMakers' | 'debutanteName';
 export type ScheduleValues = Record<ScheduleFieldKey, string>;
@@ -12,7 +13,8 @@ export const SCHEDULE_FIELD_LABELS: Record<ScheduleFieldKey, string> = {
   debutanteName: 'Nome do aniversariante',
 };
 
-export const SCHEDULE_FIELD_KEYS = Object.keys(SCHEDULE_FIELD_LABELS) as ScheduleFieldKey[];
+/** Venda de serviço não pede dados de festa para marcar reunião. */
+export const scheduleFieldKeys = (): ScheduleFieldKey[] => (isServices() ? [] : Object.keys(SCHEDULE_FIELD_LABELS) as ScheduleFieldKey[]);
 
 /**
  * Dados obrigatórios para marcar visita ou degustação, já preenchidos com o que existe na ficha

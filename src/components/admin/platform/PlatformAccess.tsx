@@ -2,15 +2,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Loader2, Upload } from 'lucide-react';
 import { toast } from 'sonner';
-import { platformService, type ClientAccess, type SaasPackage } from '../../../services/platformService';
+import { platformService, type ClientAccess } from '../../../services/platformService';
 import { cloudflareR2Service } from '../../../lib/cloudflareR2';
 import { LIMITS, MODULES } from '../../../utils/entitlements';
 import { Switch } from '../../ui';
 import { AMBER, RED, card, iconBtn, label, muted, num } from './platformUi';
 
 export type Features = { modules?: Record<string, boolean>; limits?: Record<string, number | null> };
-
-const PACKAGE_OFF: Record<SaasPackage, string[]> = { completo: [], servicos: ['financeiro', 'projetos', 'eventos'] };
 
 const field: React.CSSProperties = {
   width: '100%', padding: '9px 12px', borderRadius: 10, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input)',
@@ -20,12 +18,12 @@ const primary: React.CSSProperties = { ...iconBtn, width: 'auto', padding: '0 14
 
 /**
  * Interruptores de módulo e campos de limite. `value` é o que este nível define; `base` é o que vem de cima
- * (pacote, no plano; plano, no cliente). Só o que difere da base é gravado.
+ * (o plano, no cliente). Só o que difere da base é gravado.
  */
 export const AccessEditor: React.FC<{
-  value: Features; base: Features; packageName: SaasPackage; baseName: string; usage?: Record<string, number>; onChange: (v: Features) => void;
-}> = ({ value, base, packageName, baseName, usage, onChange }) => {
-  const inherited = (id: string) => base.modules?.[id] ?? !PACKAGE_OFF[packageName].includes(id);
+  value: Features; base: Features; baseName: string; usage?: Record<string, number>; onChange: (v: Features) => void;
+}> = ({ value, base, baseName, usage, onChange }) => {
+  const inherited = (id: string) => base.modules?.[id] ?? true;
   const toggle = (id: string, on: boolean) => {
     const modules = { ...value.modules };
     if (on === inherited(id)) delete modules[id]; else modules[id] = on;
@@ -148,7 +146,7 @@ export const ClientAccessCard: React.FC<{ masterId: string; refresh: string }> =
         </div>
       </div>
 
-      <AccessEditor value={features} base={data.plan_features} packageName={data.package || 'completo'} baseName="plano" usage={data.usage} onChange={setFeatures} />
+      <AccessEditor value={features} base={data.plan_features} baseName="plano" usage={data.usage} onChange={setFeatures} />
     </div>
   );
 };

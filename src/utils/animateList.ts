@@ -18,6 +18,8 @@ export const pauseListAnimations = (ms = 600) => {
  */
 export const animateList = (el: HTMLElement | null) => {
   if (!el || registered.has(el)) return;
+  // Celular: medir e animar todos os itens a cada atualização pesa demais e trava a rolagem
+  if (window.matchMedia('(max-width: 768px)').matches) return;
   registered.add(el);
   controllers.set(el, autoAnimate(el, { duration: 160, easing: 'ease-out' }));
 };

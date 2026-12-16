@@ -1,4 +1,5 @@
 import { Select } from '../ui';
+import { bySegment } from '../../utils/segment';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   X, UserPlus, Phone, User, Building2,
@@ -188,7 +189,7 @@ export const AdminNewLeadModal: React.FC<AdminNewLeadModalProps> = ({
 
     const finalVenueId = venueId || (venues[0]?.id || '');
     if (!finalVenueId) {
-      setErrorMsg('Selecione uma casa de festas para vincular este lead.');
+      setErrorMsg(bySegment('Selecione uma casa de festas para vincular este lead.', 'Selecione a unidade deste lead.'));
       return;
     }
 
@@ -368,7 +369,7 @@ export const AdminNewLeadModal: React.FC<AdminNewLeadModalProps> = ({
           {/* Casa de Festas Vinculada */}
           <div>
             <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: 'var(--adm-text-title, #0F172A)', marginBottom: '5px' }}>
-              Casa de Festa Vinculada <span style={{ color: '#EF4444' }}>*</span>
+              {bySegment('Casa de Festa Vinculada', 'Unidade')} <span style={{ color: '#EF4444' }}>*</span>
             </label>
             <div style={{ position: 'relative' }}>
               <div style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--adm-text-muted, #64748B)' }}>

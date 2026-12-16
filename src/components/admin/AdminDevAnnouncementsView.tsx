@@ -19,7 +19,7 @@ const AVAILABLE_ROLES: { id: AdminRole; label: string; description: string }[] =
   { id: 'crm', label: 'Operador de CRM', description: 'Atendimento e rotinas de pipeline' },
 ];
 
-export const AdminDevAnnouncementsView: React.FC = () => {
+export const AdminDevAnnouncementsView: React.FC<{ embedded?: boolean }> = ({ embedded }) => {
   const { announcements, createAnnouncement } = useAdminState();
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -135,12 +135,12 @@ export const AdminDevAnnouncementsView: React.FC = () => {
 
   return (
     <div style={{
-      padding: '24px 32px',
+      padding: embedded ? 0 : '24px 32px',
       color: 'var(--adm-text-title)',
-      maxWidth: '1240px',
+      maxWidth: embedded ? 'none' : '1240px',
       margin: '0 auto',
       boxSizing: 'border-box',
-      fontFamily: "'Poppins', sans-serif",
+      fontFamily: embedded ? 'inherit' : "'Poppins', sans-serif",
     }}>
       {/* ── HEADER ───────────────────────────────────────────────────────────── */}
       <div style={{
@@ -151,6 +151,7 @@ export const AdminDevAnnouncementsView: React.FC = () => {
         flexWrap: 'wrap',
         gap: '16px',
       }}>
+        {embedded ? <span /> : (
         <div>
           <div style={{
             display: 'inline-flex',
@@ -183,6 +184,7 @@ export const AdminDevAnnouncementsView: React.FC = () => {
             Envie comunicados instantâneos com vídeos incorporados do YouTube, imagens e segmentação estrita por hierarquias de acesso.
           </p>
         </div>
+        )}
 
         {/* Action Button: Novo Comunicado */}
         <button

@@ -273,7 +273,7 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
       }
 
       case 'request_summaries': {
-        const out = await requestSummaries(m, String(b.agentId || ''), { from: b.from, to: b.to, funnel: b.funnel, note: b.note });
+        const out = await requestSummaries(m, String(b.agentId || ''), { by: b.by, from: b.from, to: b.to, funnel: b.funnel, note: b.note });
         return send(res, out.sent ? 200 : 400, out.sent ? out : { error: out.reason === 'agente_sem_webhook' ? 'O agente resumidor ainda não tem webhook ativo.' : 'Não foi possível pedir os resumos.' });
       }
 

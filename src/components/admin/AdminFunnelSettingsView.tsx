@@ -1,3 +1,5 @@
+import { SERVICE_POST_SALE_STAGES, SERVICE_STAGES, serviceStages } from '../../utils/serviceDefaults';
+import { isServices } from '../../utils/segment';
 import { Select, Switch, Checkbox, PopoverPanel, MultiSelect } from '../ui';
 import { SheetLayoutEditor } from './SheetLayoutEditor';
 import { LEAD_FIELD_CATALOG, sheetFieldLabels } from '../../utils/leadFieldCatalog';
@@ -208,6 +210,9 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
   );
 
   const defaultStages: FunnelStageConfig[] = useMemo(() => {
+    if (isServices()) {
+      return isPostSale ? serviceStages(SERVICE_POST_SALE_STAGES) : serviceStages(SERVICE_STAGES);
+    }
     if (isPostSale) {
       return [
         { id: 'onboarding', name: 'ONBOARDING & BOAS-VINDAS', color: '#3B82F6', icon: 'shield', isFixed: true, order: 0 },

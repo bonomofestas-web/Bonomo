@@ -4,6 +4,7 @@ import { FioreSettingsPanel } from './fiore/FioreSettingsPanel';
 import { AdminVenuesView } from './AdminVenuesView';
 import { AdminCollaboratorsView } from './AdminCollaboratorsView';
 import { AdminAiAgentsPanel } from './AdminAiAgentsPanel';
+import { bySegment } from '../../utils/segment';
 
 type SystemSection = 'unidades' | 'colaboradores' | 'agentes' | 'assistente';
 
@@ -15,7 +16,7 @@ interface AdminSystemSettingsViewProps {
 }
 
 const SECTIONS: Array<{ id: SystemSection; label: string; description: string; icon: React.ReactNode }> = [
-  { id: 'unidades', label: 'Unidades', description: 'Casas de festa, dados de contato, metas e métricas base.', icon: <Building2 size={15} /> },
+  { id: 'unidades', label: 'Unidades', get description() { return bySegment('Casas de festa, dados de contato, metas e métricas base.', 'Unidades e dados de contato.'); }, icon: <Building2 size={15} /> },
   { id: 'colaboradores', label: 'Colaboradores', description: 'Equipe, cargos, permissões e unidades de cada pessoa.', icon: <Users size={15} /> },
   { id: 'agentes', label: 'Agentes', description: 'Agentes de IA da equipe: unidade, funis, conexão e permissões.', icon: <Bot size={15} /> },
   { id: 'assistente', label: 'Assistente', description: 'Pessoas com acesso ao Fiore, vínculos e histórico das conversas.', icon: <Sparkles size={15} /> },

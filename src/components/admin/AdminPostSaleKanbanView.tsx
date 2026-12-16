@@ -8,6 +8,8 @@ import { isUserDirector, isUserManager, collaboratorsOfVenues, funnelVenueIds, c
 import { Select } from '../ui';
 import { useKeepCardAcrossFunnels } from '../../hooks/useKeepCardAcrossFunnels';
 import { findCardInFunnel } from '../../utils/cardInFunnel';
+import { MobileStageBar, useStageSwipe } from './kanban/MobileStageBar';
+import { MobileSheet } from '../ui/MobileSheet';
 import React, { useDeferredValue, useCallback, useState, useMemo, useEffect, useRef } from 'react';
 import { 
   Plus, Search, List, LayoutGrid,
@@ -16,7 +18,7 @@ import {
   Trash2,
   Check, X, Calendar, CheckSquare,
   Copy, Building2, Layers, Users, DollarSign, ArrowRight, Pin, ShieldCheck,
-  Smartphone, ArrowRightLeft, 
+  Smartphone, ArrowRightLeft, Filter,
 } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
 import { formatPhone } from '../../utils/phoneFormatter';
@@ -41,6 +43,7 @@ import { AdminLinkContractorModal } from './AdminLinkContractorModal';
 import { toast } from 'sonner';
 import type { FunnelDuplicateRuleConfig, Client, ClientStage, CommercialFunnel } from '../../types/admin';
 import { formatEventType } from '../../utils/roleLabels';
+import { bySegment, isServices } from '../../utils/segment';
 
 const SubFunnelTag: React.FC<{ parent?: string }> = ({ parent }) => (
   <span style={{ marginLeft: 8, fontSize: '0.62rem', fontWeight: 800, padding: '1px 7px', borderRadius: 999, border: '1px solid var(--adm-border)', color: 'var(--adm-text-muted)', verticalAlign: 'middle', whiteSpace: 'nowrap' }}>
@@ -435,6 +438,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
   const showMoreInColumn = (colId: string) => setColVisible(prev => ({ ...prev, [colId]: (prev[colId] ?? KANBAN_COLUMN_INITIAL) + KANBAN_COLUMN_STEP }));
   useCloseOnOutside(filterBarRef, isFilterBarExpanded, useCallback(() => setIsFilterBarExpanded(false), []));
   const isMobile = useIsMobile();
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   // Diretoria e gerência comercial abrem em "Todos"; os demais em "Meus"
   const defaultOwnership = canManageCommercial(viewingAsCollaborator || currentUser) ? 'all' : 'mine';
   const [clientOwnershipFilter, setClientOwnershipFilter] = useState<'all' | 'open' | 'mine'>(defaultOwnership);
@@ -910,7 +914,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
   const sortOptions = [
     { id: 'message_recent', label: 'Mensagem Mais Recente' },
     { id: 'recent', label: 'Mais Recentes (Entrada no Funil)' },
-    { id: 'party_date', label: 'Data da Festa (Próxima)' },
+    ...(isServices() ? [] : [{ id: 'party_date', label: 'Data da Festa (Próxima)' }]),
     { id: 'highest_value', label: 'Maior Rentabilidade' },
     { id: 'alphabetical', label: 'Nome (A-Z)' },
   ];
@@ -1128,6 +1132,17 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
 
     return list;
   }, [allClients, currentFunnel, defaultPostSaleId, activeVenueId, filterState, clientOwnershipFilter, search, currentUser, venues, officialCardKeys, messageIndex]);
+
+  // Celular: uma etapa por vez, trocada pelos chips ou arrastando o dedo
+  const [mobileStageId, setMobileStageId] = useState<string | null>(null);
+  const [mobileMoveClient, setMobileMoveClient] = useState<{ id: string; name: string; columnId: string } | null>(null);
+  const mobileColumnIds = activeStageColumns.map(c => String(c.id));
+  const activeMobileStage = (mobileStageId && mobileColumnIds.includes(mobileStageId)
+    ? mobileStageId
+    : mobileColumnIds.find(id => filteredClients.some(c => getClientMatchedColumnId(c, activeStageColumns) === id)) || mobileColumnIds[0]) || null;
+  const stageSwipe = useStageSwipe(mobileColumnIds, activeMobileStage, setMobileStageId);
+  const moveStageAction = (client: { id: string; name: string }, columnId: string) =>
+    isMobile ? () => setMobileMoveClient({ id: client.id, name: client.name, columnId }) : undefined;
 
   // Os filtros do topo valem também na Caixa de Entrada (que lista o cliente ou o lead que o originou)
   const inboxRestrictIds = useMemo(() => {
@@ -1367,6 +1382,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
           </div>
 
           {/* 2. Festas Próximas 60d */}
+          {!isServices() && (
           <div style={{ padding: '16px 18px', display: 'flex', alignItems: 'center', gap: '12px', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '12px' }}>
             <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: 'rgba(245, 158, 11, 0.1)', border: '1px solid rgba(245, 158, 11, 0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#F59E0B', flexShrink: 0 }}>
               <Calendar size={19} />
@@ -1376,6 +1392,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
               <div style={{ fontSize: '1.25rem', fontWeight: 900, color: '#F59E0B' }}>{upcomingPartiesCount}</div>
             </div>
           </div>
+          )}
 
           {/* 3. Degustações e Visitas */}
           <div style={{ padding: '16px 18px', display: 'flex', alignItems: 'center', gap: '12px', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '12px' }}>
@@ -1383,12 +1400,13 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
               <Clock size={19} />
             </div>
             <div>
-              <div style={{ fontSize: '0.68rem', color: 'var(--adm-text-muted)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.3px' }}>Visitas & Degustações</div>
+              <div style={{ fontSize: '0.68rem', color: 'var(--adm-text-muted)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.3px' }}>{bySegment('Visitas & Degustações', 'Reuniões e visitas')}</div>
               <div style={{ fontSize: '1.25rem', fontWeight: 900, color: 'var(--adm-text-title)' }}>{tastingsAndVisitsCount}</div>
             </div>
           </div>
 
           {/* 4. App Ativo */}
+          {!isServices() && (
           <div style={{ padding: '16px 18px', display: 'flex', alignItems: 'center', gap: '12px', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '12px' }}>
             <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: 'rgba(59, 130, 246, 0.1)', border: '1px solid rgba(59, 130, 246, 0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#3B82F6', flexShrink: 0 }}>
               <Smartphone size={19} />
@@ -1398,6 +1416,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
               <div style={{ fontSize: '1.25rem', fontWeight: 900, color: '#3B82F6' }}>{appActivationRate}% <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--adm-text-muted)' }}>({appActiveCount})</span></div>
             </div>
           </div>
+          )}
 
           {/* 5. Volume em Contratos Pós-Venda */}
           <div style={{ padding: '16px 18px', display: 'flex', alignItems: 'center', gap: '12px', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '12px' }}>
@@ -1604,6 +1623,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                       <div
                         key={funnel.id}
                         onClick={() => handleSelectFunnel(funnel.id)}
+                        className="f5-funnel-row"
                         style={{
                           display: 'flex',
                           alignItems: 'center',
@@ -1623,7 +1643,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                         }}
                       >
                         {/* Esquerda: Ícone + Nome + Badges */}
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: '220px', flex: 1 }}>
+                        <div className="f5-funnel-name-wrap" style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: '220px', flex: 1 }}>
                           <div style={{ flexShrink: 0 }}>
                             {renderFunnelVisual(funnel, 15, 30)}
                           </div>
@@ -1680,7 +1700,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                         </div>
 
                         {/* Centro: Métricas (Clientes, Contratos, Festas 60d) */}
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '24px', flexShrink: 0 }}>
+                        <div className="f5-funnel-metrics" style={{ display: 'flex', alignItems: 'center', gap: '24px', flexShrink: 0 }}>
                           <div style={{ textAlign: 'center', minWidth: '70px' }}>
                             <div style={{ fontSize: '0.58rem', color: 'var(--adm-text-muted)', fontWeight: 800, textTransform: 'uppercase' }}>Clientes</div>
                             <div style={{ fontSize: '0.84rem', fontWeight: 900, color: 'var(--adm-text-title)' }}>{fMetrics.totalClients}</div>
@@ -1691,10 +1711,10 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                               {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }).format(fMetrics.totalPipeline)}
                             </div>
                           </div>
-                          <div style={{ textAlign: 'center', minWidth: '70px' }}>
+                          {!isServices() && <div style={{ textAlign: 'center', minWidth: '70px' }}>
                             <div style={{ fontSize: '0.58rem', color: 'var(--adm-text-muted)', fontWeight: 800, textTransform: 'uppercase' }}>Festas 60d</div>
                             <div style={{ fontSize: '0.84rem', fontWeight: 900, color: '#06B6D4' }}>{fMetrics.partiesNext60}</div>
-                          </div>
+                          </div>}
                         </div>
 
                         {/* Direita: Botão Fixar + Configurações + Abrir Funil */}
@@ -1960,10 +1980,10 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                           {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }).format(fMetrics.totalPipeline)}
                         </div>
                       </div>
-                      <div>
+                      {!isServices() && <div>
                         <div style={{ fontSize: '0.58rem', color: 'var(--adm-text-muted)', fontWeight: 800, textTransform: 'uppercase' }}>Festas 60d</div>
                         <div style={{ fontSize: '0.86rem', fontWeight: 900, color: '#06B6D4', marginTop: '1px' }}>{fMetrics.partiesNext60}</div>
-                      </div>
+                      </div>}
                     </div>
 
                     {/* Tags de Casas de Festas Vinculadas */}
@@ -2080,8 +2100,14 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
             }}
           />
 
-          {(viewMode !== 'inbox' || !isMobile) && (
-            <>
+          {isMobile && viewMode !== 'inbox' && (
+            <button type="button" aria-expanded={mobileFiltersOpen} onClick={() => setMobileFiltersOpen(v => !v)} style={{ ...controlStyle(mobileFiltersOpen), height: '40px' }}>
+              <Filter size={15} />
+              <span>Filtrar</span>
+            </button>
+          )}
+          {(!isMobile || (viewMode !== 'inbox' && mobileFiltersOpen)) && (
+            <div className="f5-crm-filters">
           {/* Chip de Filtro de Busca Ativa (Alinhado com a Busca Global do Header) */}
           {search.trim() && (
             <div style={{
@@ -2231,7 +2257,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
               triggerStyle={controlStyle}
             />
           </div>
-            </>
+            </div>
           )}
         </div>
 
@@ -2261,9 +2287,9 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
             ]}
           />
 
-          <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('f5_open_new_client'))} title="Adicionar cliente, fornecedor, colaborador ou contrato" style={{ ...controlStyle(), background: '#10B981', border: '1px solid #10B981', color: '#FFFFFF' }}>
+          <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('f5_open_new_client'))} title="Adicionar cliente, fornecedor, colaborador ou contrato" aria-label="Adicionar" style={{ ...controlStyle(), background: '#10B981', border: '1px solid #10B981', color: '#FFFFFF' }}>
             <Plus size={14} />
-            <span>Adicionar</span>
+            {!isMobile && <span>Adicionar</span>}
           </button>
         </div>
       </div>
@@ -2293,14 +2319,14 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
           </div>
         );
       })()}
-      {currentFunnel && (
+      {currentFunnel && (!isMobile || mobileFiltersOpen) && (
         <FunnelSummaryBar
           count={filteredClients.length} noun={['cliente', 'clientes']}
           closings={filteredClients.filter(isContractCard).length}
           revenue={filteredClients.filter(isContractCard).reduce((sum, c) => sum + Number(c.baseContractValue || c.dealValue || 0), 0)}
         />
       )}
-      {currentFunnel && (viewMode !== 'inbox' || !isMobile) && (
+      {currentFunnel && (!isMobile || (viewMode !== 'inbox' && mobileFiltersOpen)) && (
         <FunnelViewTabs state={funnelViews}
           allLabel={postSaleFunnels.find(f => f.id === viewRootId)?.duplicateRuleConfig?._allStagesLabel}
           onRenameAll={name => {
@@ -2334,8 +2360,17 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
           />
         ) : viewMode === 'kanban' ? (
           /* Kanban Board */
+          <>
+          {isMobile && (
+            <MobileStageBar
+              activeId={activeMobileStage}
+              onSelect={setMobileStageId}
+              stages={activeStageColumns.map(c => ({ id: String(c.id), title: c.title, color: c.color || 'var(--adm-accent)', count: String(filteredClients.filter(x => getClientMatchedColumnId(x, activeStageColumns) === c.id).length) }))}
+            />
+          )}
           <div 
             ref={boardRef}
+            {...(isMobile ? stageSwipe : {})}
             onMouseDown={handleBoardMouseDown}
             onMouseMove={handleBoardMouseMove}
             onMouseUp={handleBoardMouseUpOrLeave}
@@ -2358,14 +2393,14 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
               cursor: isDraggingBoard ? 'grabbing' : 'grab',
               userSelect: isDraggingBoard ? 'none' : 'auto',
             }}
-            className="custom-scrollbar"
+            className={`custom-scrollbar f5-kanban-board${isMobile ? ' f5-one-stage' : ''}`}
           >
-            {activeStageColumns.map(column => {
+            {(isMobile ? activeStageColumns.filter(c => String(c.id) === activeMobileStage) : activeStageColumns).map(column => {
               const stageClients = filteredClients.filter(c => getClientMatchedColumnId(c, activeStageColumns) === column.id);
               const stageValue = stageClients.reduce((acc, c) => acc + (c.dealValue || 0), 0);
 
               const colKey = getPostSaleColKey(column.id);
-              const isCollapsed = isColumnCollapsed(column.id);
+              const isCollapsed = !isMobile && isColumnCollapsed(column.id);
               const isCollapsing = Boolean(collapsingColumns[colKey]);
               const expandingState = expandingColumns[colKey];
               const isSlim = isCollapsing || expandingState === 'starting';
@@ -2477,7 +2512,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                 >
                   {/* Column Header (Fixo Sticky no topo sincronizado) */}
                   <div 
-                    onClick={() => toggleColumnCollapse(column.id)}
+                    onClick={() => { if (!isMobile) toggleColumnCollapse(column.id); }}
                     title={`Clique para minimizar a etapa "${column.title.toUpperCase()}"`}
                     style={{
                       padding: '8px 10px',
@@ -2606,6 +2641,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                           <ClientPersonKanbanCard
                             key={client.id}
                             client={client}
+                            onMoveStage={moveStageAction(client, String(column.id))}
                             isLooseLead={isLoose}
                             isMultiSelectMode={isMultiSelectMode}
                             isSelectedInMulti={isSelectedInMulti}
@@ -2628,6 +2664,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                         <AdminContractKanbanCard
                           key={client.id}
                           client={client}
+                          onMoveStage={moveStageAction(client, String(column.id))}
                           isMultiSelectMode={isMultiSelectMode}
                           isSelectedInMulti={isSelectedInMulti}
                           onToggleSelect={toggleClientSelection}
@@ -2708,6 +2745,28 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
               );
             })}
           </div>
+          {isMobile && (
+            <MobileSheet open={Boolean(mobileMoveClient)} onClose={() => setMobileMoveClient(null)} title={mobileMoveClient?.name}>
+              <div style={{ padding: '4px 8px 12px' }}>
+                <div style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--adm-text-muted)', padding: '4px 8px' }}>Mover para a etapa</div>
+                {activeStageColumns.map(col => {
+                  const current = String(col.id) === mobileMoveClient?.columnId;
+                  return (
+                    <button key={String(col.id)} type="button" className="f5-tap" onClick={() => {
+                      const id = mobileMoveClient?.id;
+                      setMobileMoveClient(null);
+                      if (id && !current) moveCards([id], col.id);
+                    }} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '12px', minHeight: '48px', padding: '0 10px', border: 'none', borderRadius: '10px', background: current ? 'var(--adm-accent-bg)' : 'transparent', color: 'var(--adm-text-title)', fontSize: '0.98rem', fontWeight: current ? 700 : 500, textAlign: 'left' }}>
+                      <span style={{ width: '10px', height: '10px', borderRadius: '50%', background: col.color || 'var(--adm-accent)', flexShrink: 0 }} />
+                      <span style={{ flex: 1 }}>{col.title}</span>
+                      {current && <Check size={18} />}
+                    </button>
+                  );
+                })}
+              </div>
+            </MobileSheet>
+          )}
+          </>
         ) : (
           /* List & Table View */
           <div style={{
@@ -2730,13 +2789,13 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                   letterSpacing: '0.05em',
                 }}>
                   <th style={{ padding: '12px 16px' }}>Código</th>
-                  <th style={{ padding: '12px 16px' }}>Aniversariante (Nome Principal)</th>
-                  <th style={{ padding: '12px 16px' }}>Decisor / Pagante</th>
-                  <th style={{ padding: '12px 16px' }}>Data da Festa</th>
-                  <th style={{ padding: '12px 16px' }}>Casa de Festas</th>
-                  <th style={{ padding: '12px 16px' }}>Pacote / Valor</th>
+                  <th style={{ padding: '12px 16px' }}>{bySegment('Aniversariante (Nome Principal)', 'Cliente')}</th>
+                  <th style={{ padding: '12px 16px' }}>{bySegment('Decisor / Pagante', 'Responsável')}</th>
+                  {!isServices() && <th style={{ padding: '12px 16px' }}>Data da Festa</th>}
+                  <th style={{ padding: '12px 16px' }}>{bySegment('Casa de Festas', 'Unidade')}</th>
+                  <th style={{ padding: '12px 16px' }}>{bySegment('Pacote / Valor', 'Produto / Valor')}</th>
                   <th style={{ padding: '12px 16px' }}>Etapa do Pós-Venda</th>
-                  <th style={{ padding: '12px 16px' }}>App de Convidados</th>
+                  {!isServices() && <th style={{ padding: '12px 16px' }}>App de Convidados</th>}
                 </tr>
               </thead>
               <tbody>
@@ -2784,7 +2843,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                               {client.birthdayPersonName || client.name}
                             </strong>
                             <span style={{ fontSize: '11px', color: 'var(--adm-text-muted)' }}>
-                              {client.birthdayPersonAge ? `${client.birthdayPersonAge} Anos` : formatEventType((client as any).eventType, 'Sem marcação')}
+                              {isServices() ? (client as any).companyName || '' : client.birthdayPersonAge ? `${client.birthdayPersonAge} Anos` : formatEventType((client as any).eventType, 'Sem marcação')}
                             </span>
                           </div>
                         </div>
@@ -2797,11 +2856,11 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                         </span>
                       </td>
 
-                      <td style={{ padding: '14px 16px' }}>
+                      {!isServices() && <td style={{ padding: '14px 16px' }}>
                         <span style={{ fontWeight: 600, color: 'var(--adm-text-title)' }}>
                           {formatSafeLocalDate(client.eventDate || client.partyDate)}
                         </span>
-                      </td>
+                      </td>}
 
                       <td style={{ padding: '14px 16px', color: 'var(--adm-text-title)' }}>
                         {client.venueName}
@@ -2831,7 +2890,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                         </span>
                       </td>
 
-                      <td style={{ padding: '14px 16px' }}>
+                      {!isServices() && <td style={{ padding: '14px 16px' }}>
                         {client.debutanteId ? (
                           <span style={{
                             padding: '3px 8px',
@@ -2851,7 +2910,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                             Não vinculado
                           </span>
                         )}
-                      </td>
+                      </td>}
                     </tr>
                   );
                 })}

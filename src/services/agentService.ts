@@ -103,7 +103,7 @@ export const agentService = {
   createSummarizer: (p: { name: string; summaryMinMessages?: number; summaryIdleMinutes?: number; summaryMinInterval?: number }) =>
     call<{ id: string }>('create_agent', { ...p, summarizer: true, area: 'comercial', funnelIds: [] }),
   /** Pede ao resumidor que resuma leads da conta (período e funil opcionais). */
-  requestSummaries: (p: { agentId: string; from?: string; to?: string; funnel?: string; note?: string }) =>
+  requestSummaries: (p: { agentId: string; by?: 'created' | 'last_message'; from?: string; to?: string; funnel?: string; note?: string }) =>
     call<{ sent: boolean }>('request_summaries', p),
   removeFromFunnel: (agentId: string, funnelId: string) => call<{ ok: true }>('remove_funnel', { agentId, funnelId }),
   createKey: (p: { agentId: string; name: string; scopes: string[] }) => call<{ id: string; key: string }>('create_key', p),

@@ -3,6 +3,7 @@ import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAx
 import { EmptyHint, Panel, SectionTitle } from './DashboardKpi';
 import { anchorOf, useDrill } from './DrillDown';
 import type { EvolutionPoint } from '../../../hooks/useCommercialDashboardData';
+import { isServices } from '../../../utils/segment';
 
 const GOLD = '#D4AF37';
 const CYAN = '#14A9D7';
@@ -10,6 +11,9 @@ const CYAN = '#14A9D7';
 const NAMES: Record<string, string> = {
   visits: 'Visita comercial', tastings: 'Degustação', visitsPrev: 'Visita (comparado)', tastingsPrev: 'Degustação (comparado)',
 };
+
+/** Nome da serie conforme o segmento (lido na hora de desenhar, depois que o plano carregou). */
+const seriesName = (key: string) => (isServices() && key.startsWith('visits') ? (key === 'visits' ? 'Reunião ou visita' : 'Reunião ou visita (comparado)') : NAMES[key] || key);
 
 const DarkTooltip: React.FC<TooltipProps<number, string>> = ({ active, payload, label }) => {
   if (!active || !payload || payload.length === 0) return null;
@@ -26,7 +30,7 @@ const DarkTooltip: React.FC<TooltipProps<number, string>> = ({ active, payload, 
         }}>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
             <span style={{ width: '9px', height: '9px', borderRadius: '2px', background: String(p.color), display: 'inline-block' }} />
-            {NAMES[String(p.dataKey)] || String(p.dataKey)}
+            {seriesName(String(p.dataKey))}
           </span>
           <strong style={{ color: '#FFFFFF' }}>{p.value ?? 0}</strong>
         </div>
@@ -62,9 +66,9 @@ export const AppointmentsChart: React.FC<{ data: EvolutionPoint[] }> = ({ data }
               <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#94A3B8' }} tickLine={false} axisLine={false} minTickGap={16} />
               <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#94A3B8' }} tickLine={false} axisLine={false} width={32} />
               <Tooltip content={<DarkTooltip />} cursor={{ fill: 'rgba(148,163,184,0.12)' }} />
-              <Legend wrapperStyle={{ fontSize: 11 }} formatter={(v: string) => NAMES[v] || v} />
-              <Bar dataKey="visits" stackId="cur" fill="url(#apGold)" cursor="pointer" onClick={(_: unknown, i: number, ev: unknown) => open(`evo|${i}|visits`, anchorOf(ev as MouseEvent))} />
-              <Bar dataKey="tastings" stackId="cur" fill="url(#apCyan)" radius={[3, 3, 0, 0]} cursor="pointer" onClick={(_: unknown, i: number, ev: unknown) => open(`evo|${i}|tastings`, anchorOf(ev as MouseEvent))} />
+              <Legend wrapperStyle={{ fontSize: 11 }} formatter={(v: string) => seriesName(v)} />
+              <Bar dataKey="visits" stackId="cur" fill="url(#apGold)" radius={isServices() ? [3, 3, 0, 0] : undefined} cursor="pointer" onClick={(_: unknown, i: number, ev: unknown) => open(`evo|${i}|visits`, anchorOf(ev as MouseEvent))} />
+              {!isServices() && <Bar dataKey="tastings" stackId="cur" fill="url(#apCyan)" radius={[3, 3, 0, 0]} cursor="pointer" onClick={(_: unknown, i: number, ev: unknown) => open(`evo|${i}|tastings`, anchorOf(ev as MouseEvent))} />}
             </BarChart>
           </ResponsiveContainer>
         </div>

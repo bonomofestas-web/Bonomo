@@ -10,6 +10,21 @@ export interface Entitlements {
   brand_logo_url?: string | null;
   /** Data em que a conta será apagada (pedido de exclusão em prazo de desistência). */
   deletion_scheduled_for?: string | null;
+  /** 'eventos' = casa de festas; 'servicos' = venda de serviço, sem nada de festa. */
+  segment?: Segment | null;
+  billing?: BillingState | null;
+}
+
+export type Segment = 'eventos' | 'servicos';
+export const SEGMENTS: Record<Segment, string> = { eventos: 'Casa de festas', servicos: 'Serviços (B2B)' };
+export const isEventsSegment = (e: Entitlements) => e.segment !== 'servicos';
+
+/** Cobrança da assinatura: vencida avisa; 7 dias depois bloqueia. Calculado no banco. */
+export interface BillingState {
+  state: 'ok' | 'warning' | 'blocked';
+  reason?: 'overdue' | 'suspended' | 'canceled';
+  due_date?: string | null;
+  block_on?: string | null;
 }
 
 export const ALL_ACCESS: Entitlements = { modules: {}, limits: {} };
@@ -18,13 +33,13 @@ export const MODULES: Array<{ id: string; label: string; hint: string; views: st
   { id: 'funil', label: 'Funil comercial', hint: 'Funis, leads e dashboard', views: ['dashboard', 'crm', 'leads'] },
   { id: 'mensagens', label: 'Mensagens', hint: 'WhatsApp e mensagens rápidas', views: ['whatsapp', 'quick-messages'] },
   { id: 'contatos', label: 'Contatos', hint: 'Central de contatos', views: ['contacts'] },
-  { id: 'agenda', label: 'Agenda', hint: 'Agenda e compromissos', views: ['agenda', 'post-sale-appointments', 'appointments', 'team-calendar'] },
+  { id: 'agenda', label: 'Agendamento', hint: 'Agenda, visitas e datas', views: ['agenda', 'post-sale-appointments', 'appointments', 'team-calendar', 'venue-events', 'post-sale-visits-tastings'] },
   { id: 'tarefas', label: 'Tarefas', hint: 'Central de tarefas', views: ['tasks'] },
   { id: 'contratos', label: 'Contratos', hint: 'Triagem e contratos', views: ['contracts'] },
   { id: 'posvenda', label: 'Pós-venda', hint: 'Funis e clientes do pós-venda', views: ['post-sale-crm', 'post-sale-clients'] },
   { id: 'financeiro', label: 'Financeiro', hint: 'Aprovação, visão geral e calendário', views: ['finance', 'finance-approval', 'finance-calendar', 'finance-payables', 'finance-cashflow', 'finance-dre', 'finance-settings'] },
   { id: 'projetos', label: 'Projetos e marketing', hint: 'Gerenciador de projetos', views: ['opentask'] },
-  { id: 'eventos', label: 'Ferramentas de eventos', hint: 'Aniversariantes, degustações e datas', views: ['debutantes', 'benefits', 'templates', 'venue-events', 'post-sale-visits-tastings'] },
+  { id: 'aniversariantes', label: 'Aniversariante e indicações', hint: 'App do aniversariante, benefícios e links', views: ['debutantes', 'benefits', 'templates'] },
   { id: 'agentes', label: 'Agentes de IA', hint: 'Atendimento por agentes', views: ['agentes-ia'] },
   { id: 'assistente', label: 'Assistente', hint: 'Assistente Fiore', views: ['assistente'] },
   { id: 'qualificacao', label: 'Qualificação', hint: 'Pontuação de leads', views: ['mql'] },
@@ -47,7 +62,11 @@ export const LIMITS: Array<{ id: string; label: string; unit: string }> = [
 
 export const isModuleEnabled = (e: Entitlements, moduleId: string) => e.modules?.[moduleId] !== false;
 
+/** Telas que só fazem sentido para casa de festas. */
+const EVENTS_ONLY_VIEWS = ['venue-events', 'debutantes', 'benefits', 'templates', 'diretoria'];
+
 export const isViewEnabled = (e: Entitlements, view: string) => {
+  if (!isEventsSegment(e) && EVENTS_ONLY_VIEWS.includes(view)) return false;
   const m = MODULES.find(x => x.views.includes(view));
   return !m || isModuleEnabled(e, m.id);
 };

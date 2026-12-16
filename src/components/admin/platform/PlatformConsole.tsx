@@ -2,7 +2,7 @@
 // Mostra NÚMEROS de todas as contas e a identificação dos usuários (nome, e-mail, foto, estado), nunca o conteúdo delas.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Activity, AlertTriangle, ArrowLeft, Bot, Building2, CheckCircle2, Cloud, Database, FlaskConical, HardDrive, Headset, LayoutDashboard, Loader2,
+  Activity, AlertTriangle, Package, ArrowLeft, Bot, Building2, CheckCircle2, Cloud, Database, FlaskConical, HardDrive, Headset, LayoutDashboard, Loader2,
   LogOut, Wallet, Megaphone, MessageCircle, Moon, RefreshCw, Search, Server, Sliders, Sun, UserCog, Users, Wifi, FileSignature, UserPlus, ShieldCheck,
 } from 'lucide-react';
 import { useAdminState } from '../../../context/AdminStateContext';
@@ -22,16 +22,18 @@ import { PlatformAccountDetail } from './PlatformAccountDetail';
 import { PlatformInfra } from './PlatformInfra';
 import { PlatformProfile } from './PlatformProfile';
 import { PlatformClients } from './PlatformClients';
+import { PlatformPlans } from './PlatformPlans';
 import { PlatformPrivacy } from './PlatformPrivacy';
 import { FinanceSummary, PlatformFinance } from './PlatformFinance';
 import { FioreAdminPanel } from '../fiore/FioreAdminPanel';
 
-type Section = 'overview' | 'finance' | 'clients' | 'accounts' | 'users' | 'online' | 'infra' | 'support' | 'announcements' | 'flags' | 'fiore' | 'tests' | 'privacy' | 'profile';
+type Section = 'overview' | 'finance' | 'clients' | 'plans' | 'accounts' | 'users' | 'online' | 'infra' | 'support' | 'announcements' | 'flags' | 'fiore' | 'tests' | 'privacy' | 'profile';
 
 const NAV: Array<{ id: Section; label: string; icon: React.ReactNode; group?: string }> = [
   { id: 'overview', label: 'Visão geral', icon: <LayoutDashboard size={16} />, group: 'Plataforma' },
   { id: 'finance', label: 'Financeiro', icon: <Wallet size={16} /> },
   { id: 'clients', label: 'Clientes', icon: <FileSignature size={16} /> },
+  { id: 'plans', label: 'Planos', icon: <Package size={16} /> },
   { id: 'accounts', label: 'Contas', icon: <Building2 size={16} /> },
   { id: 'users', label: 'Usuários', icon: <Users size={16} /> },
   { id: 'online', label: 'Online agora', icon: <Wifi size={16} /> },
@@ -50,6 +52,11 @@ interface Alert { tone: 'red' | 'amber'; text: string; fix?: 'presence'; action?
 export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnterTests }) => {
   const { theme, setTheme, logout, currentUser, featureFlags, updateFeatureFlag } = useAdminState();
   const [section, setSection] = useState<Section>('overview');
+  // A Central abre escura; o botão de claro continua valendo (preferência própria da Central).
+  useEffect(() => {
+    const want = localStorage.getItem('f5_central_theme') === 'light' ? 'light' : 'dark';
+    if (theme !== want) setTheme(want);
+  }, [theme]); // eslint-disable-line react-hooks/exhaustive-deps
   const [overview, setOverview] = useState<PlatformOverview | null>(null);
   const [accounts, setAccounts] = useState<PlatformAccount[]>([]);
   const [online, setOnline] = useState<PlatformOnline[]>([]);
@@ -217,7 +224,7 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
               <span style={{ display: 'block', fontSize: '0.66rem', color: 'var(--adm-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{profile?.email || currentUser?.email}</span>
             </span>
           </button>
-          <button type="button" title={theme === 'dark' ? 'Tema claro' : 'Tema escuro'} aria-label="Alternar tema" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} style={iconBtn}>{theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}</button>
+          <button type="button" title={theme === 'dark' ? 'Tema claro' : 'Tema escuro'} aria-label="Alternar tema" onClick={() => { const next = theme === 'dark' ? 'light' : 'dark'; localStorage.setItem('f5_central_theme', next); setTheme(next); }} style={iconBtn}>{theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}</button>
           <button type="button" title="Sair" aria-label="Sair" onClick={logout} style={iconBtn}><LogOut size={15} /></button>
         </div>
       </aside>
@@ -360,6 +367,7 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
 
         {section === 'finance' && <PlatformFinance />}
         {section === 'clients' && <PlatformClients />}
+        {section === 'plans' && <PlatformPlans />}
         {section === 'privacy' && <PlatformPrivacy />}
 
         {loadError && !loading && (section === 'accounts' || section === 'users') && (
@@ -465,9 +473,9 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
           <PlatformInfra db={db} sb={sb} r2={r2} vercel={vercel} measuring={measuring} onMeasure={what => void measureNow(what)} accountName={accountName} />
         )}
 
-        {section === 'support' && <AdminDevSupportView />}
-        {section === 'announcements' && <AdminDevAnnouncementsView />}
-        {section === 'flags' && <AdminDevFeatureFlagsView />}
+        {section === 'support' && <AdminDevSupportView embedded />}
+        {section === 'announcements' && <AdminDevAnnouncementsView embedded />}
+        {section === 'flags' && <AdminDevFeatureFlagsView embedded />}
         {section === 'fiore' && <FioreAdminPanel />}
         {section === 'profile' && <PlatformProfile key={profile?.id || 'p'} profile={profile} onSaved={setProfile} />}
 

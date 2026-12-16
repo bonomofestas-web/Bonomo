@@ -1,3 +1,4 @@
+import { MobileFilters } from '../ui/MobileFilters';
 import { Select, Checkbox, DateRangeField } from '../ui';
 import { PlanReviewNote } from './finance/PlanReviewNote';
 import { HeaderActions, headerPrimaryButtonStyle } from './HeaderActions';
@@ -31,6 +32,7 @@ import { SafeAvatar } from './SafeAvatar';
 import type { Contract, AdminTabType, ContractFunnelPlacement, Proposal, ContractApprovalStatus, ContractFillStage } from '../../types/admin';
 import { formatEventType } from '../../utils/roleLabels';
 import { buildVenueAccentMap } from '../../utils/venueColors';
+import { isServices } from '../../utils/segment';
 
 
 // Cache em memoria por (master|aba|unidade|busca): evita lista vazia ao voltar para a tela
@@ -551,7 +553,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
             <h1 style={{ margin: 0, fontSize: '1.3rem', fontWeight: 800, color: colors.textTitle, letterSpacing: '-0.2px' }}>
               Central de Contratos
             </h1>
-            <p style={{ margin: '4px 0 0', fontSize: '0.8rem', color: colors.textMuted, maxWidth: '640px', lineHeight: 1.45 }}>
+            <p className="f5-hide-mobile" style={{ margin: '4px 0 0', fontSize: '0.8rem', color: colors.textMuted, maxWidth: '640px', lineHeight: 1.45 }}>
               Acompanhe as vendas em fechamento e os contratos homologados. A venda gera um pré-contrato; ele vira contrato quando o financeiro aprova.
             </p>
           </div>
@@ -658,6 +660,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
               </div>
             )}
 
+            <MobileFilters active={hasListFilters}>
             {venues.length > 1 && (
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <Building2 size={14} color={colors.textMuted} />
@@ -693,16 +696,19 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
               <option value="">Todos os responsáveis</option>
               {collaboratorsOfVenues(responsibleOptions, selectedVenueFilter).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </Select>
+            {!isServices() && <>
             <Select value={eventTypeFilter} onChange={e => setEventTypeFilter(e.target.value)} style={filterSelectStyle} title="Tipo de evento">
               <option value="">Todos os tipos</option>
               {EVENT_TYPE_FILTERS.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
             </Select>
             <DateRangeField className="adm-input" start={eventRange.start} end={eventRange.end} onChange={(x, y) => setEventRange({ start: x, end: y })} placeholder="Data da festa" />
+            </>}
             {hasListFilters && (
               <button type="button" onClick={clearListFilters} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '7px 10px', borderRadius: 8, border: `1px solid ${colors.border}`, background: 'transparent', color: colors.textMuted, fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer' }}>
                 <X size={12} /> Limpar filtros
               </button>
             )}
+            </MobileFilters>
           </div>
         </div>
       </div>}
@@ -852,7 +858,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
                   {canEditTeam && selectMode && <th style={{ padding: '12px 8px 12px 16px', width: 28 }} />}
                   <th style={{ padding: '12px 16px', width: '170px' }}>Contrato</th>
                   <th style={{ padding: '12px 16px' }}>Cliente / contrato</th>
-                  <th style={{ padding: '12px 16px', width: '130px' }}>Data da festa</th>
+                  {!isServices() && <th style={{ padding: '12px 16px', width: '130px' }}>Data da festa</th>}
                   <th style={{ padding: '12px 16px', width: '210px' }}>Equipe da venda</th>
                   <th style={{ padding: '12px 16px', width: '130px' }}>Valor total</th>
                   <th style={{ padding: '12px 16px', width: '200px' }}>Homologado por</th>
@@ -916,12 +922,12 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
                         </span>
                       </td>
 
-                      <td style={{ padding: '14px 16px', verticalAlign: 'middle' }}>
+                      {!isServices() && <td style={{ padding: '14px 16px', verticalAlign: 'middle' }}>
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: colors.textTitle }}>
                           <Calendar size={12} color={colors.primary} />
                           {ctr.eventDate ? new Date(ctr.eventDate + 'T12:00:00').toLocaleDateString('pt-BR') : 'A definir'}
                         </span>
-                      </td>
+                      </td>}
 
                       <td style={{ padding: '14px 16px', verticalAlign: 'middle' }}>
                         <div style={{ fontSize: '0.74rem', display: 'flex', flexDirection: 'column', gap: '4px' }}>
@@ -1148,6 +1154,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
                 const saldo = c.balanceAmount ?? Math.max(0, (c.totalAmount || 0) - (c.entryAmount || 0) - (c.signalAmount || 0));
                 const fmt = (d?: string | null) => (d ? new Date(`${String(d).split('T')[0]}T12:00:00`).toLocaleDateString('pt-BR') : 'a definir');
                 const tipo = c.eventType === '15_anos' ? 'Festa de 15 anos' : formatEventType(c.eventType, 'Evento');
+                const eventOnly = ['Tipo do evento', 'Data da festa', 'Convidados'];
                 const lines = paymentTextLines(c.paymentSummary);
                 const facts: Array<[string, string]> = [
                   ['Tipo do evento', tipo], ['Data da festa', fmt(c.eventDate)], ['Convidados', String(c.guestCount || 0)],
@@ -1155,13 +1162,16 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
                   ['SDR', c.sdrName || '—'], ['Closer', c.closerName || '—'],
                   ['Aprovado por', c.approvedByName ? `${c.approvedByName}${c.approvedAt ? ` em ${fmt(c.approvedAt)}` : ''}` : '—'],
                 ];
+                const shownFacts = isServices() ? facts.filter(([l]) => !eventOnly.includes(l)) : facts;
                 return (
                   <div style={{ backgroundColor: colors.bgCard, border: `1px solid ${colors.border}`, borderRadius: '8px', padding: '16px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.76rem', fontWeight: 700, color: colors.primary, textTransform: 'uppercase' }}>
                       <FileText size={14} /><span>Resumo do contrato</span>
                     </div>
                     <p style={{ margin: 0, fontSize: '0.84rem', lineHeight: 1.5, color: colors.textBody }}>
-                      {tipo} para <strong>{c.guestCount || 0} convidados</strong> em <strong>{fmt(c.eventDate)}</strong>, na unidade <strong>{c.venueName || '—'}</strong>, no valor total de <strong>{money(c.totalAmount)}</strong>.
+                      {isServices()
+                        ? <>{c.packageName || 'Venda'} na unidade <strong>{c.venueName || '—'}</strong>, no valor total de <strong>{money(c.totalAmount)}</strong>.</>
+                        : <>{tipo} para <strong>{c.guestCount || 0} convidados</strong> em <strong>{fmt(c.eventDate)}</strong>, na unidade <strong>{c.venueName || '—'}</strong>, no valor total de <strong>{money(c.totalAmount)}</strong>.</>}
                       {(c.signalAmount || 0) > 0 || (c.entryAmount || 0) > 0 ? <> O cliente pagou ou combinou {(c.signalAmount || 0) > 0 ? <>sinal de <strong>{money(c.signalAmount)}</strong></> : null}{(c.signalAmount || 0) > 0 && (c.entryAmount || 0) > 0 ? ' e ' : ''}{(c.entryAmount || 0) > 0 ? <>entrada de <strong>{money(c.entryAmount)}</strong></> : null}; o restante é de <strong>{money(saldo)}</strong>.</> : <> O restante a pagar é de <strong>{money(saldo)}</strong>.</>}
                     </p>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px' }}>
@@ -1173,7 +1183,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
                       ))}
                     </div>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', columnGap: '24px' }}>
-                      {facts.map(([l, v]) => (
+                      {shownFacts.map(([l, v]) => (
                         <div key={l} style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', padding: '6px 0', borderBottom: `1px dashed ${colors.borderSub}`, fontSize: '0.78rem' }}>
                           <span style={{ color: colors.textMuted }}>{l}</span><strong style={{ color: colors.textTitle, textAlign: 'right' }}>{v}</strong>
                         </div>
@@ -1271,7 +1281,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
 
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '0.78rem' }}>
                     {/* Homenageada / Debutante */}
-                    <div style={{ padding: '8px 10px', borderRadius: '6px', backgroundColor: colors.bgCardSub, border: `1px solid ${colors.borderSub}` }}>
+                    {!isServices() && <div style={{ padding: '8px 10px', borderRadius: '6px', backgroundColor: colors.bgCardSub, border: `1px solid ${colors.borderSub}` }}>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                         <strong style={{ color: colors.textTitle }}>
                           {selectedContract.clientSnapshot?.birthdayPersonName || selectedContract.eventTitle || 'Debutante'}
@@ -1283,7 +1293,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
                       <div style={{ fontSize: '0.72rem', color: colors.textMuted, marginTop: '2px' }}>
                         Data da Festa: {selectedContract.eventDate ? new Date(selectedContract.eventDate + 'T12:00:00').toLocaleDateString('pt-BR') : 'A definir'}
                       </div>
-                    </div>
+                    </div>}
 
                     {/* Dependentes / Cônjuge Cadastrados no Contato */}
                     {selectedContract.contact?.dependents && selectedContract.contact.dependents.length > 0 ? (

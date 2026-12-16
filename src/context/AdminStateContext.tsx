@@ -1,3 +1,5 @@
+import { serviceCustomFields } from '../utils/serviceDefaults';
+import { bySegment, isServices, setSegment } from '../utils/segment';
 import { proposalService } from '../services/proposalService';
 import { getCaptchaToken } from '../utils/turnstile';
 import { toLocalDateStr } from '../utils/dateUtils';
@@ -3302,11 +3304,15 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   // O que o plano da conta libera (módulos, limites e marca). Sem resposta = tudo liberado.
   const [entitlements, setEntitlements] = useState<Entitlements>(ALL_ACCESS);
   useEffect(() => {
+    setSegment(null);
     setEntitlements(ALL_ACCESS);
     if (!currentUser || !isSupabaseConfigured) return;
     let cancelled = false;
-    void platformService.myEntitlements().then(v => { if (!cancelled && v) setEntitlements(v); });
-    return () => { cancelled = true; };
+    const read = () => void platformService.myEntitlements().then(v => { if (!cancelled && v) { setSegment(v.segment); setEntitlements(v); } });
+    read();
+    // baixa, suspensão ou troca de plano valem sem precisar recarregar
+    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') read(); }, 10 * 60 * 1000);
+    return () => { cancelled = true; window.clearInterval(timer); };
   }, [currentUser?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [venueModules, setVenueModules] = useState<VenueModule[]>([]);
@@ -4501,14 +4507,16 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         badge: 'Atendimento',
         badgeColor: '#D4AF37',
         icon: 'target',
-        stagesCount: 5,
+        stagesCount: bySegment(5, 6),
         stages: [
-          { id: 'new_lead', name: 'Novo Lead', color: '#3B82F6', isFixed: true, order: 0 },
-          { id: 'qualificacao', name: 'Qualificação / Primeiro Contato', color: '#F59E0B', isFixed: false, order: 1 },
-          { id: 'visita_agendada', name: 'Visita / Degustação Agendada', color: '#8B5CF6', isFixed: false, order: 2 },
-          { id: 'deal_closed', name: 'Venda Fechada (Ganho)', color: '#10B981', isFixed: true, isWon: true, order: 3 },
-          { id: 'lost', name: 'Perdido / Não Realizado', color: '#EF4444', isFixed: true, isLoss: true, order: 4 },
+          { id: 'new_lead', name: bySegment('Novo Lead', 'Novo'), color: '#3B82F6', isFixed: true, order: 0 },
+          { id: 'qualificacao', name: bySegment('Qualificação / Primeiro Contato', 'Em contato'), color: '#F59E0B', isFixed: false, order: 1 },
+          { id: 'visita_agendada', name: bySegment('Visita / Degustação Agendada', 'Reunião agendada'), color: '#8B5CF6', isFixed: false, order: 2 },
+          ...(isServices() ? [{ id: 'proposta', name: 'Proposta', color: '#F97316', isFixed: false, order: 3 }] : []),
+          { id: 'deal_closed', name: bySegment('Venda Fechada (Ganho)', 'Ganho'), color: '#10B981', isFixed: true, isWon: true, order: bySegment(3, 4) },
+          { id: 'lost', name: bySegment('Perdido / Não Realizado', 'Perdido'), color: '#EF4444', isFixed: true, isLoss: true, order: bySegment(4, 5) },
         ],
+        ...(isServices() ? { customFields: serviceCustomFields() } : {}),
         isPrimary: true,
         isDemo: false,
         createdAt: newVenue.createdAt,
@@ -4570,7 +4578,29 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     // Async sync with Supabase (garantindo sequência referencial estrita)
     (async () => {
       try {
-        await venueService.upsert(newVenue);
+        const saved = await venueService.upsert(newVenue);
+        if (!saved && isSupabaseConfigured) {
+          // Recusada pelo banco (ex.: limite de unidades do plano): não pode continuar na tela como se existisse
+          setVenues(prev => {
+            const updated = prev.filter(v => v.id !== id);
+            safeLocalStorageSet(STORAGE_KEY_VENUES, JSON.stringify(updated));
+            return updated;
+          });
+          setSources(prev => {
+            const updated = prev.filter(x => x.venueId !== id);
+            safeLocalStorageSet(STORAGE_KEY_SOURCES, JSON.stringify(updated));
+            return updated;
+          });
+          if (newlyCreatedFunnel) {
+            const refused = newlyCreatedFunnel.id;
+            setFunnels(prev => {
+              const updated = prev.filter(x => x.id !== refused);
+              safeLocalStorageSet(STORAGE_KEY_FUNNELS, JSON.stringify(updated));
+              return updated;
+            });
+          }
+          return;
+        }
         if (newlyCreatedFunnel) {
           await funnelService.upsert(newlyCreatedFunnel);
         }

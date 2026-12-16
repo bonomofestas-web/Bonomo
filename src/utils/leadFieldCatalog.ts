@@ -1,4 +1,5 @@
 import type { Lead, CommercialFunnel, FunnelCustomField } from '../types/admin.js';
+import { isServices } from './segment.js';
 
 /**
  * Catálogo dos campos da ficha comercial, layout por funil e verificação de dados exigidos por etapa.
@@ -137,13 +138,20 @@ const DEFAULT_TITLES: Record<string, string> = {
 
 /** Layout padrão = a ficha de antes: mesmas seções, mesma ordem, tudo visível. Campos personalizados do funil entram no fim de "Negócio"/"Evento". */
 export function defaultSheetLayout(customFields: FunnelCustomField[] = []): SheetLayout {
-  const sections: SheetLayoutSection[] = [SHEET_SECTION_RESP, SHEET_SECTION_BUSINESS, SHEET_SECTION_EVENT, SHEET_SECTION_PROFILE].map(id => ({
-    id,
-    title: DEFAULT_TITLES[id],
-    fields: LEAD_FIELD_CATALOG.filter(f => f.inSheet && f.defaultSection === id).map(f => ({ key: f.key })),
-  }));
+  // Venda de serviço: ficha enxuta, sem bloco de evento
+  const sections: SheetLayoutSection[] = isServices()
+    ? [
+        { id: SHEET_SECTION_RESP, title: DEFAULT_TITLES[SHEET_SECTION_RESP], fields: [{ key: 'sdrId' }, { key: 'closerId' }] },
+        { id: SHEET_SECTION_BUSINESS, title: DEFAULT_TITLES[SHEET_SECTION_BUSINESS], fields: [{ key: 'dealValue' }, { key: 'temperature' }, { key: 'packageSold', label: 'Produto ou serviço' }, { key: 'paymentMethod', label: 'Forma de pagamento' }] },
+        { id: SHEET_SECTION_PROFILE, title: 'Contato', fields: [{ key: 'profession', label: 'Cargo' }] },
+      ]
+    : [SHEET_SECTION_RESP, SHEET_SECTION_BUSINESS, SHEET_SECTION_EVENT, SHEET_SECTION_PROFILE].map(id => ({
+        id,
+        title: DEFAULT_TITLES[id],
+        fields: LEAD_FIELD_CATALOG.filter(f => f.inSheet && f.defaultSection === id).map(f => ({ key: f.key })),
+      }));
   customFields.filter(cf => !cf.section || cf.section === 'commercial' || cf.section === 'event').forEach(cf => {
-    const target = cf.section === 'event' ? SHEET_SECTION_EVENT : SHEET_SECTION_BUSINESS;
+    const target = cf.section === 'event' && !isServices() ? SHEET_SECTION_EVENT : SHEET_SECTION_BUSINESS;
     sections.find(s => s.id === target)!.fields.push({ key: `cf_${cf.id}`, required: Boolean(cf.required) });
   });
   return { sections };

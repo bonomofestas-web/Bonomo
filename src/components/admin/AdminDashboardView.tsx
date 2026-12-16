@@ -30,6 +30,7 @@ import {
   DeepKpiRow, LeadJourneyPanel, PipelinePanel, LossReasons, LeadHeatmap, SourceEfficiencyTable, VenueComparison,
 } from './dashboard/DeepInsights';
 import type { AdminTabType } from './AdminSidebar';
+import { isServices } from '../../utils/segment';
 
 interface AdminDashboardViewProps {
   onNavigateTab?: (tab: AdminTabType) => void;
@@ -185,8 +186,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
               sparkColor="#14A9D7" drill="appointments"
               detail={
                 <>
-                  Visita comercial <DrillTarget k="visits"><strong>{kpis.visits.current}</strong></DrillTarget>
-                  {' · '}Degustação <DrillTarget k="tastings"><strong>{kpis.tastings.current}</strong></DrillTarget>
+                  {isServices() ? 'Reunião ou visita' : 'Visita comercial'} <DrillTarget k="visits"><strong>{kpis.visits.current}</strong></DrillTarget>
+                  {!isServices() && <>{' · '}Degustação <DrillTarget k="tastings"><strong>{kpis.tastings.current}</strong></DrillTarget></>}
                   {data.targets.appointments !== null && <>{' · '}Meta <strong>{Math.round(data.targets.appointments * 10) / 10}</strong></>}
                   <br />Marcados no período <DrillTarget k="booked"><strong>{kpis.booked.current}</strong></DrillTarget>
                 </>

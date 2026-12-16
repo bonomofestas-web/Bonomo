@@ -1,3 +1,5 @@
+import { SERVICE_POST_SALE_STAGES, serviceStages } from '../../utils/serviceDefaults';
+import { bySegment, isServices } from '../../utils/segment';
 import { toast } from 'sonner';
 import React, { useState } from 'react';
 import { X, Check, Building2 } from 'lucide-react';
@@ -62,10 +64,11 @@ export const AdminCreatePostSaleFunnelModal: React.FC<AdminCreatePostSaleFunnelM
       sharedVenueIds: effectiveVenueIds,
       icon: selectedIcon,
       badgeColor: selectedColor,
-      stages: DEFAULT_POST_SALE_STAGES,
-      stagesCount: DEFAULT_POST_SALE_STAGES.length,
+      stages: bySegment(DEFAULT_POST_SALE_STAGES, serviceStages(SERVICE_POST_SALE_STAGES)),
+      stagesCount: bySegment(DEFAULT_POST_SALE_STAGES, serviceStages(SERVICE_POST_SALE_STAGES)).length,
       isWonStageEnabled: true,
-      isEntryStageActive: false,
+      // Serviços: a etapa "Entrada" nasce visível (nas festas ela começa desligada)
+      isEntryStageActive: isServices(),
       allowedRoles: ['pos_venda', 'master', 'admin'],
     });
 
@@ -219,7 +222,7 @@ export const AdminCreatePostSaleFunnelModal: React.FC<AdminCreatePostSaleFunnelM
               <input
                 type="text"
                 required
-                placeholder="Ex: Sucesso do Cliente • Festas 15 Anos"
+                placeholder={bySegment('Ex: Sucesso do Cliente • Festas 15 Anos', 'Ex: Sucesso do Cliente')}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 style={{
@@ -249,7 +252,7 @@ export const AdminCreatePostSaleFunnelModal: React.FC<AdminCreatePostSaleFunnelM
             </label>
             <input
               type="text"
-              placeholder="Ex: Gestão de cronograma, fornecedores e pós-venda para formaturas e 15 anos"
+              placeholder={bySegment('Ex: Gestão de cronograma, fornecedores e pós-venda para formaturas e 15 anos', 'Ex: Implantação e acompanhamento dos clientes')}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               style={{
@@ -280,16 +283,16 @@ export const AdminCreatePostSaleFunnelModal: React.FC<AdminCreatePostSaleFunnelM
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Building2 size={16} color={selectedColor} />
                 <span style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--adm-text-title, #FFFFFF)', textTransform: 'uppercase' }}>
-                  Casas de Festas Atendidas (Multi-Casas)
+                  {bySegment('Casas de Festas Atendidas (Multi-Casas)', 'Unidades atendidas')}
                 </span>
               </div>
               <span style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted, #94A3B8)', fontWeight: 700 }}>
-                {isAllVenues ? 'Todas as Casas' : `${selectedVenueIds.length} selecionada(s)`}
+                {isAllVenues ? bySegment('Todas as Casas', 'Todas as unidades') : `${selectedVenueIds.length} selecionada(s)`}
               </span>
             </div>
 
             <p style={{ fontSize: '0.70rem', color: 'var(--adm-text-muted, #94A3B8)', margin: 0, lineHeight: 1.4 }}>
-              Selecione quais casas de festas este funil atende. Clientes cadastrados nessas unidades físicas serão exibidos neste pipeline.
+              {bySegment('Selecione quais casas de festas este funil atende. Clientes cadastrados nessas unidades físicas serão exibidos neste pipeline.', 'Selecione quais unidades este funil atende. Clientes dessas unidades aparecem neste funil.')}
             </p>
 
             {/* Opção Geral: Todas as Casas */}
@@ -314,7 +317,7 @@ export const AdminCreatePostSaleFunnelModal: React.FC<AdminCreatePostSaleFunnelM
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Building2 size={14} />
-                <span>Todas as Casas da Rede (Geral)</span>
+                <span>{bySegment('Todas as Casas da Rede (Geral)', 'Todas as unidades')}</span>
               </div>
               {isAllVenues && <Check size={14} />}
             </button>

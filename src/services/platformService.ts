@@ -1,5 +1,5 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
-import type { Entitlements } from '../utils/entitlements';
+import type { BillingState, Entitlements } from '../utils/entitlements';
 
 /** Central de Gestão: números da plataforma (só admin da plataforma; o banco recusa os demais). */
 export interface PlatformOverview {
@@ -155,15 +155,20 @@ const measure = async <T,>(action: Kind, force: boolean): Promise<UsageSnapshot<
 
 export type SaasStatus = 'trial' | 'active' | 'overdue' | 'suspended' | 'canceled';
 export type SaasCycle = 'monthly' | 'semiannual' | 'annual';
-export type SaasPackage = 'completo' | 'servicos';
+export type PlanFeatures = { modules?: Record<string, boolean>; limits?: Record<string, number | null> };
 
-export interface SaasPlan { id: string; code: string; name: string; package: SaasPackage; price_monthly: number; white_label: boolean; active: boolean; accounts: number; features?: { modules?: Record<string, boolean>; limits?: Record<string, number | null> } }
+export interface SaasPlan {
+  id: string; code: string; name: string; description: string | null; price_monthly: number; price_semiannual: number | null; price_annual: number | null;
+  white_label: boolean; active: boolean; accounts: number; features?: PlanFeatures;
+}
+export type SaasChargeStatus = 'open' | 'paid' | 'canceled';
+export interface SaasCharge { id: string; due_date: string; amount: number; status: SaasChargeStatus; paid_at: string | null }
 export interface SaasPayment { id: string; amount: number; paid_at: string; method: string; notes: string | null; created_by: string | null }
 export interface SaasClient {
   master_id: string; name: string; email: string; registered: boolean; created_at: string; last_login_at: string | null;
   company_name: string | null; document: string | null; phone: string | null; plan_id: string | null; plan_name: string | null;
   niche: string | null; status: SaasStatus | null; cycle: SaasCycle | null; amount: number | null; next_due_date: string | null;
-  subdomain: string | null; contract_url: string | null; seller_name: string | null; referrer_name: string | null; notes: string | null;
+  discount_pct: number | null; billing_start: string | null; billing: BillingState | null; charges: SaasCharge[]; contract_url: string | null; seller_name: string | null; referrer_name: string | null; notes: string | null;
   payments: SaasPayment[];
 }
 
@@ -183,9 +188,8 @@ export interface SaasFinance {
 export interface PlatformErrorDay { day: string; send: number; inbox: number }
 
 export interface ClientAccess {
-  package: SaasPackage | null;
-  plan_features: { modules?: Record<string, boolean>; limits?: Record<string, number | null> };
-  features: { modules?: Record<string, boolean>; limits?: Record<string, number | null> };
+  plan_features: PlanFeatures;
+  features: PlanFeatures;
   brand_name: string | null; brand_logo_url: string | null;
   usage: Record<string, number>;
 }
@@ -206,7 +210,6 @@ export const platformService = {
   deleteEntry: (id: string, scope: 'month' | 'future') => mutate('platform_delete_entry', { p_id: id, p_scope: scope }),
   clientAccess: (masterId: string) => rpc<ClientAccess>('platform_client_access', { p_master_id: masterId }),
   saveClientAccess: (masterId: string, access: Record<string, unknown>) => mutate('platform_save_client_access', { p_master_id: masterId, p: access }),
-  savePlanFeatures: (planId: string, features: Record<string, unknown>) => mutate('platform_save_plan_features', { p_plan_id: planId, p: features }),
   /** Do próprio usuário logado. null = banco sem a função (tudo liberado). */
   myEntitlements: () => rpc<Entitlements>('my_entitlements'),
   plans: async () => (await rpc<SaasPlan[]>('platform_plans')) || [],
@@ -219,6 +222,8 @@ export const platformService = {
   saveClient: (masterId: string, client: Record<string, unknown>) => mutate('platform_save_client', { p_master_id: masterId, p: client }),
   addPayment: (masterId: string, payment: Record<string, unknown>) => mutate('platform_add_payment', { p_master_id: masterId, p: payment }),
   deletePayment: (id: string) => mutate('platform_delete_payment', { p_id: id }),
+  payCharge: (id: string, payment: Record<string, unknown>) => mutate('platform_pay_charge', { p_charge_id: id, p: payment }),
+  updateCharge: (id: string, charge: Record<string, unknown>) => mutate('platform_update_charge', { p_charge_id: id, p: charge }),
   async createClient(input: { email: string; name: string; company_name: string; plan_id: string; niche: string }): Promise<string> {
     const { data } = await supabase.auth.getSession();
     const r = await fetch('/api/platform?action=create-client', {

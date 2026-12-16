@@ -29,6 +29,23 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-16-v3-75-0',
+    version: 'v3.75.0',
+    date: '16 de Dezembro de 2026',
+    title: 'Resumo único do lead, sistema para empresas de serviço e celular mais fácil de usar',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'Cada lead passa a ter um resumo que se aprimora, contas de serviço abrem sem nada de festa e as principais telas foram refeitas para o celular.',
+    features: [
+      { name: 'Aba Resumo', description: 'A ficha do lead ganha um resumo único, reescrito e aprimorado pelo agente resumidor quando a conversa é encerrada ou quando a equipe pede.', status: 'new', kind: 'new', area: 'Atendimento' },
+      { name: 'Pedido de resumos em lote', description: 'Dá para pedir ao resumidor os leads criados ou com conversa em um período.', status: 'new', kind: 'new', area: 'Atendimento' },
+      { name: 'Empresas de serviço', description: 'Contas do segmento de serviços usam ficha, funil, agendamento e venda sem campos de festa.', status: 'new', kind: 'new', area: 'Sistema' },
+      { name: 'Plano e assinatura', description: 'O sistema avisa quando o limite do plano é atingido e quando há cobrança em atraso.', status: 'new', kind: 'new', area: 'Sistema' },
+      { name: 'Celular', description: 'Agenda, filtros, fechamento de venda e funil foram ajustados para o uso no telefone.', status: 'improved', kind: 'improved', area: 'Celular' },
+      { name: 'Teclado no celular', description: 'O teclado do app sugere e corrige palavras em português. Lista de palavras derivada de FrequencyWords (CC BY-SA 4.0).', status: 'improved', kind: 'improved', area: 'Celular' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-16-v3-74-0',
     version: 'v3.74.0',
     date: '16 de Dezembro de 2026',

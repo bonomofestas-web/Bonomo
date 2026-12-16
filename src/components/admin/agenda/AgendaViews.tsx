@@ -99,6 +99,31 @@ export const MonthView: React.FC<{ cursor: string; byDate: Map<string, AgendaIte
   const cells = Array.from({ length: 42 }, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i)).filter(d => cols.includes(d.getDay()));
   const today = toLocalDateStr();
   const max = 2; // mostra 2 itens; os demais viram "+N mais" (abre o dia)
+  // Celular: calendário compacto com pontos; o dia escolhido aparece em lista logo abaixo
+  if (mobile) {
+    const dayItems = new Map([[cursor, byDate.get(cursor) || []]]);
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: `repeat(${cols.length}, minmax(0, 1fr))`, border: BORDER, borderRadius: '12px', overflow: 'hidden', background: CARD, padding: '2px', flexShrink: 0 }}>
+          {cols.map(w => <div key={w} style={{ padding: '4px 0', fontSize: '0.66rem', fontWeight: 700, textAlign: 'center', color: MUTED }}>{WEEKDAYS_SHORT[w]}</div>)}
+          {cells.map(d => {
+            const key = toLocalDateStr(d);
+            const list = (byDate.get(key) || []).filter(i => !i.blockOf);
+            const selected = key === cursor;
+            return (
+              <button key={key} type="button" aria-pressed={selected} onClick={() => onPickDay(key)} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '2px', height: '44px', padding: 0, border: 'none', borderRadius: '10px', background: selected ? 'var(--adm-accent-bg)' : 'transparent', opacity: d.getMonth() === c.getMonth() ? 1 : 0.4, cursor: 'pointer' }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '24px', height: '24px', borderRadius: '50%', fontSize: '0.86rem', fontWeight: 600, background: key === today ? ACCENT : 'transparent', color: key === today ? '#fff' : TITLE }}>{d.getDate()}</span>
+                <span style={{ display: 'flex', gap: '3px', height: '5px' }}>
+                  {list.slice(0, 4).map(it => <span key={it.id} style={{ width: '5px', height: '5px', borderRadius: '50%', background: it.color }} />)}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <ScheduleView dates={[cursor]} byDate={dayItems} mobile onOpen={onOpen} emptyText="Nada agendado neste dia." />
+      </div>
+    );
+  }
   return (
     <div style={{ display: 'grid', gridTemplateColumns: `repeat(${cols.length}, minmax(0, 1fr))`, gridTemplateRows: mobile ? 'auto repeat(6, minmax(0, 1fr))' : 'auto repeat(6, minmax(158px, auto))', border: BORDER, borderRadius: '12px', overflow: 'hidden', background: CARD, flexShrink: 0, minHeight: mobile ? '420px' : undefined }}>
       {cols.map(w => <div key={w} style={{ padding: '6px', fontSize: '0.68rem', fontWeight: 700, textAlign: 'center', color: MUTED, borderBottom: BORDER }}>{WEEKDAYS_SHORT[w]}</div>)}

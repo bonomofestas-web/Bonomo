@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { AgentCardBanner, agentVisualOf, BOT_COLOR } from './aiAgents/AgentStatus';
 import { useAgentSnapshot } from './aiAgents/agentStore';
-import { MoreVertical, Eye, MessageSquare, Trash2, Check, Link2, Building2, Phone, Copy } from 'lucide-react';
+import { MoreVertical, Eye, MessageSquare, Trash2, Check, Link2, Building2, Phone, Copy, ArrowRightLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatPhone } from '../../utils/phoneFormatter';
 import { relationshipLabel } from '../../utils/roleLabels';
@@ -22,6 +22,8 @@ export interface ClientPersonKanbanCardProps {
   onOpenWhatsApp?: (clientId: string) => void;
   onDeleteClient?: (client: Client) => void;
   onLinkContractor?: (leadId: string) => void;
+  /** Celular: trocar de etapa pelo menu, no lugar de arrastar. */
+  onMoveStage?: () => void;
   venues?: Venue[];
   collaborators?: Collaborator[];
 }
@@ -33,7 +35,7 @@ export interface ClientPersonKanbanCardProps {
  */
 export const ClientPersonKanbanCard: React.FC<ClientPersonKanbanCardProps> = ({
   client, isLooseLead = false, isMultiSelectMode = false, isSelectedInMulti = false,
-  onToggleSelect, onDragStart, onClick, onOpenInspector, onOpenWhatsApp, onDeleteClient, onLinkContractor,
+  onToggleSelect, onDragStart, onClick, onOpenInspector, onOpenWhatsApp, onDeleteClient, onLinkContractor, onMoveStage,
   venues = [], collaborators = [],
 }) => {
   const { leads = [] } = useAdminState();
@@ -161,6 +163,11 @@ export const ClientPersonKanbanCard: React.FC<ClientPersonKanbanCardProps> = ({
                   onClick={(e) => e.stopPropagation()}
                   style={{ position: 'absolute', top: 'calc(100% + 4px)', left: 0, zIndex: 250, background: 'var(--adm-bg-card, #fff)', border: '1px solid var(--adm-border, #CBD5E1)', borderRadius: 8, boxShadow: '0 10px 25px -5px rgba(0,0,0,0.22)', padding: 4, minWidth: 175, display: 'flex', flexDirection: 'column', gap: 2 }}
                 >
+                  {onMoveStage && (
+                    <button type="button" style={menuItem} onClick={() => { setMenuOpen(false); onMoveStage(); }}>
+                      <ArrowRightLeft size={12} color="#8B5CF6" /><span>Mover de etapa</span>
+                    </button>
+                  )}
                   <button type="button" style={menuItem} onClick={() => { setMenuOpen(false); onOpenInspector && onOpenInspector(client.id); }}>
                     <Eye size={12} color="#0284C7" /><span>Abrir ficha</span>
                   </button>

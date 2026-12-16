@@ -1,3 +1,5 @@
+import { SERVICE_POST_SALE_STAGES, SERVICE_STAGES, serviceStages } from '../../utils/serviceDefaults';
+import { bySegment } from '../../utils/segment';
 import { canActOnAnyLead } from '../../utils/accessPermissions';
 import { isRealReferralLead } from '../../utils/leadUtils';
 import { useCloseOnOutside } from '../../hooks/useCloseOnOutside';
@@ -9,6 +11,8 @@ import { DateRangeField, FunnelSummaryBar } from '../ui';
 import { AgentBulkActions, AgentFunnelFilter, agentVisualOf, isAgentLead, BOT_COLOR, type AgentFilterValue } from './aiAgents/AgentStatus';
 import { useAgentSnapshot } from './aiAgents/agentStore';
 import { useIsMobile } from '../../hooks/useIsMobile';
+import { MobileStageBar, useStageSwipe } from './kanban/MobileStageBar';
+import { MobileSheet } from '../ui/MobileSheet';
 import { KanbanColumnMore, KANBAN_COLUMN_INITIAL, KANBAN_COLUMN_STEP } from './KanbanColumnMore';
 import { FunnelViewTabs } from './funnelViews/FunnelViewTabs';
 import { LeadsTable } from './funnelViews/LeadsTable';
@@ -44,7 +48,8 @@ import { Upload,
   SunMedium, Snowflake, Tag as TagIcon, MessageCircle, Banknote,
   CheckSquare, Trash2, GitBranch, Archive,
   Store, Link2, Check, Clock, UserX,
-  ArrowRightLeft, RefreshCw, CheckCircle2, Filter } from 'lucide-react';
+  ArrowRightLeft, RefreshCw, CheckCircle2, Filter, MoreHorizontal
+} from 'lucide-react';
 import { AdminNewLeadModal } from './AdminNewLeadModal';
 import { AdminFunnelSettingsView } from './AdminFunnelSettingsView';
 import { LeadImportDialog } from './import/LeadImportDialog';
@@ -1153,7 +1158,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
       venueId: resolvedVenue,
       sharedVenueIds: (targetVenueId === 'all' || activeVenueId === 'all' || !activeVenueId) ? venues.map(v => v.id) : undefined,
       isEntryStageActive: isPostSaleView ? false : true,
-      stages: isPostSaleView ? DEFAULT_POST_SALE_FORM_STAGES : DEFAULT_FORM_STAGES,
+      stages: isPostSaleView ? bySegment(DEFAULT_POST_SALE_FORM_STAGES, serviceStages(SERVICE_POST_SALE_STAGES)) : bySegment(DEFAULT_FORM_STAGES, serviceStages(SERVICE_STAGES)),
     });
     openComoFunnelSettings(newId);
   };
@@ -1199,7 +1204,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
           isFixed: false,
           isPostSale: true,
           allowedRoles: ['pos_venda', 'master', 'admin'],
-          stages: DEFAULT_POST_SALE_FORM_STAGES,
+          stages: bySegment(DEFAULT_POST_SALE_FORM_STAGES, serviceStages(SERVICE_POST_SALE_STAGES)),
           order: 0,
         }));
       }
@@ -1311,7 +1316,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
 
       return {
         ...funnel,
-        venueName: funnel.venueId === 'all' ? 'Todas as Casas' : (venue?.name || 'Geral'),
+        venueName: funnel.venueId === 'all' ? bySegment('Todas as Casas', 'Todas as unidades') : (venue?.name || 'Geral'),
         venueLogo: venue?.logoUrl,
         venueBallroom: venue?.ballroomImageUrl,
         venueAddress: venue?.address,
@@ -1450,7 +1455,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
   const baseColumns = useMemo(() => {
     let rawStages: FunnelStageConfig[] = (currentFunnel?.stages && currentFunnel.stages.length > 0)
       ? currentFunnel.stages
-      : (isPostSaleView ? DEFAULT_POST_SALE_FORM_STAGES : DEFAULT_FORM_STAGES);
+      : (isPostSaleView ? bySegment(DEFAULT_POST_SALE_FORM_STAGES, serviceStages(SERVICE_POST_SALE_STAGES)) : bySegment(DEFAULT_FORM_STAGES, serviceStages(SERVICE_STAGES)));
 
     // Se isEntryStageActive for falso, oculta a primeira etapa se for a etapa de entrada
     const isEntryActive = Boolean(currentFunnel?.isEntryStageActive);
@@ -1768,6 +1773,9 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
 
   useEffect(() => { setColVisible(boardMemory.get(currentFunnel?.id || '')?.cols ?? {}); }, [currentFunnel?.id]);
 
+  const [mobileStageId, setMobileStageId] = useState<string | null>(null);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const [mobileMoveLead, setMobileMoveLead] = useState<any>(null);
   const leadsByColumn = useMemo(() => {
     const map = new Map<string, Lead[]>();
     filteredLeads.forEach(l => {
@@ -1777,6 +1785,12 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     });
     return map;
   }, [filteredLeads, columns]);
+
+  // Celular: uma etapa por vez. A coluna de entrada vazia continua sem aparecer
+  const isEmptyEntry = (col: { id: string; title: string }) => (col.id === 'new_lead' || col.id === 'onboarding' || col.title.toLowerCase().includes('entrada') || col.title.toLowerCase().includes('novo lead')) && !leadsByColumn.get(col.id)?.length;
+  const mobileColumnIds = columns.filter(col => !isEmptyEntry(col)).map(col => col.id);
+  const activeMobileStage = (mobileStageId && mobileColumnIds.includes(mobileStageId) ? mobileStageId : mobileColumnIds.find(id => leadsByColumn.get(id)?.length) || mobileColumnIds[0]) || null;
+  const stageSwipe = useStageSwipe(mobileColumnIds, activeMobileStage, setMobileStageId);
 
   // Selo de duplicado: índice por funil + 8 últimos dígitos (a confirmação continua sendo isPhoneMatch)
   const phoneIndex = useMemo(() => {
@@ -2311,7 +2325,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
         </div>
         <div>
           <div style={{ fontSize: '0.68rem', color: 'var(--adm-text-muted)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.3px' }}>Unidades Atendidas</div>
-          <div style={{ fontSize: '1.25rem', fontWeight: 900, color: 'var(--adm-text-title)' }}>{venues.length} Casas</div>
+          <div style={{ fontSize: '1.25rem', fontWeight: 900, color: 'var(--adm-text-title)' }}>{venues.length} {bySegment('Casas', venues.length === 1 ? 'unidade' : 'unidades')}</div>
         </div>
       </div>
     </div>
@@ -2920,7 +2934,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
                         gap: '3px',
                       }}>
                         <Building2 size={9} />
-                        <span>{funnel.venueName || 'Todas as Casas'}</span>
+                        <span>{funnel.venueName || bySegment('Todas as Casas', 'Todas as unidades')}</span>
                       </span>
                     )}
 
@@ -3117,8 +3131,17 @@ return (
         />
 
         {/* Os mesmos comandos do Kanban valem na Caixa de Entrada (no celular a barra fica só com o seletor) */}
-        {(viewMode !== 'workspace' || !isMobile) && (
-          <>
+        {isMobile && viewMode !== 'workspace' && (
+          <button type="button" aria-expanded={mobileFiltersOpen} onClick={() => setMobileFiltersOpen(v => !v)} style={{ ...controlStyle(mobileFiltersOpen), height: '40px' }}>
+            <Filter size={15} />
+            <span>Filtrar</span>
+            {(leadOwnershipFilter !== 'all' || agentFilter !== 'all' || filterState.period !== 'all' || filterState.venueId !== 'all' || filterState.collaboratorId !== 'all' || extraFilters.tasting !== 'all' || extraFilters.visit !== 'all') && (
+              <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--adm-accent)' }} />
+            )}
+          </button>
+        )}
+        {(!isMobile || (viewMode !== 'workspace' && mobileFiltersOpen)) && (
+          <div className="f5-crm-filters">
         {/* Chip de Filtro de Busca Ativa (Alinhado com a Busca Global do Header) */}
         {search.trim() && (
           <div style={{
@@ -3239,7 +3262,7 @@ return (
                     <AdminFilterDropdown
                       value={filterState.venueId}
                       options={[
-                        { id: 'all', label: 'Todas as Casas' },
+                        { id: 'all', label: bySegment('Todas as Casas', 'Todas as unidades') },
                         ...venues.map(v => ({ id: v.id, label: v.name }))
                       ]}
                       onChange={(val) => setFilterState(prev => ({ ...prev, venueId: val }))}
@@ -3293,7 +3316,7 @@ return (
           />
         </div>
         <AgentFunnelFilter funnelId={currentFunnel?.id} value={agentFilter} onChange={setAgentFilter} />
-          </>
+          </div>
         )}
       </div>
 
@@ -3345,20 +3368,21 @@ return (
           type="button"
           onClick={() => window.dispatchEvent(new CustomEvent('f5_crm_open_new_lead'))}
           title="Adicionar novo lead"
+          aria-label="Adicionar novo lead"
           style={{ ...controlStyle(), background: '#10B981', border: '1px solid #10B981', color: '#FFFFFF' }}
         >
           <Plus size={14} />
-          <span>Adicionar Lead</span>
+          {!isMobile && <span>Adicionar Lead</span>}
         </button>
       </div>
     </div>
 
     {/* Na caixa de entrada as faixas de totais e de visualizações ficam de fora, para sobrar altura para a conversa */}
-    {currentFunnel && viewMode !== 'workspace' && (
+    {currentFunnel && viewMode !== 'workspace' && (!isMobile || mobileFiltersOpen) && (
       <FunnelSummaryBar count={filteredLeads.length + (kanbanFiltered ? 0 : coldRemaining)} noun={['lead', 'leads']} closings={funnelTotals.closings} revenue={funnelTotals.revenue} open={{ value: funnelTotals.openValue, count: funnelTotals.openCount }} />
     )}
 
-    {currentFunnel && viewMode !== 'workspace' && (
+    {currentFunnel && viewMode !== 'workspace' && (!isMobile || mobileFiltersOpen) && (
       <FunnelViewTabs state={funnelViews}
         allLabel={funnels.find(f => f.id === viewRootId)?.duplicateRuleConfig?._allStagesLabel}
         onRenameAll={name => {
@@ -3450,9 +3474,22 @@ return (
           </div>
         )}
 
+        {viewMode === 'kanban' && isMobile && (
+          <MobileStageBar
+            activeId={activeMobileStage}
+            onSelect={setMobileStageId}
+            stages={columns.filter(col => !isEmptyEntry(col)).map(col => {
+              const loaded = leadsByColumn.get(col.id)?.length || 0;
+              const notLoaded = lossColumn?.id === col.id ? coldRemaining : 0;
+              return { id: col.id, title: col.title, color: col.headerColor, count: notLoaded === 0 ? String(loaded) : kanbanFiltered ? `${loaded}+` : String(loaded + notLoaded) };
+            })}
+          />
+        )}
+
         {viewMode === 'kanban' && (
           <div
             ref={boardRef}
+            {...(isMobile ? stageSwipe : {})}
             onScroll={rememberBoardScroll}
             onMouseDown={handleBoardMouseDown}
             onMouseMove={handleBoardMouseMove}
@@ -3476,9 +3513,9 @@ return (
               cursor: isDraggingBoard ? 'grabbing' : 'grab',
               userSelect: isDraggingBoard ? 'none' : 'auto',
             }}
-            className="custom-scrollbar f5-kanban-board"
+            className={`custom-scrollbar f5-kanban-board${isMobile ? ' f5-one-stage' : ''}`}
           >
-            {columns.map(col => {
+            {(isMobile ? columns.filter(c => c.id === activeMobileStage) : columns).map(col => {
               const columnLeads = leadsByColumn.get(col.id) || [];
               const loading = switching || firstLoading;
               const notLoaded = lossColumn?.id === col.id ? coldRemaining : 0;
@@ -3494,7 +3531,7 @@ return (
 
               // Colunas minimizadas com escopo estrito por funil (Ganho e Perdido por padrão, e qualquer etapa clicada pelo usuário)
               const colKey = getFunnelColKey(col.id);
-              const isCollapsed = isColumnCollapsed(col.id, col);
+              const isCollapsed = !isMobile && isColumnCollapsed(col.id, col);
               const isCollapsing = Boolean(collapsingColumns[colKey]);
               const expandingState = expandingColumns[colKey];
               const isSlim = isCollapsing || expandingState === 'starting';
@@ -3605,7 +3642,7 @@ return (
                 >
                   {/* Column Header - Fixo Sticky no topo sincronizado */}
                   <div
-                    onClick={() => toggleColumnCollapse(col.id)}
+                    onClick={() => { if (!isMobile) toggleColumnCollapse(col.id); }}
                     title={`Clique para minimizar a etapa "${col.title.toUpperCase()}"`}
                     style={{
                       padding: '8px 10px',
@@ -3826,8 +3863,13 @@ return (
                               return (
                                 <div style={{ display: 'flex', alignItems: 'center', minHeight: '14px' }}>
                                   <span style={{ fontSize: '0.64rem', fontWeight: 500, letterSpacing: '0.02em', color: 'var(--adm-text-muted, #94A3B8)' }}>{lead.code || ''}</span>
+                                  {isMobile && !isMultiSelectMode && (
+                                    <button type="button" aria-label="Mover ou agir no lead" onClick={(e) => { e.stopPropagation(); setMobileMoveLead(lead); }} style={{ position: 'absolute', top: '4px', right: '4px', width: '40px', height: '40px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', border: 'none', background: 'transparent', color: 'var(--adm-text-muted)', cursor: 'pointer', zIndex: 2 }}>
+                                      <MoreHorizontal size={20} />
+                                    </button>
+                                  )}
                                   {people.length > 0 && (
-                                    <span title={ownerAgentT ? `Agente de IA: ${ownerAgentT.name}` : `Responsáveis: ${people.map(x => x.name).join(' e ')}`} style={{ position: 'absolute', top: '14px', right: '14px', display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '3px 4px', borderRadius: '9999px', background: ownerAgentT ? 'rgba(139, 92, 246, 0.14)' : 'rgba(100, 116, 139, 0.12)' }}>
+                                    <span title={ownerAgentT ? `Agente de IA: ${ownerAgentT.name}` : `Responsáveis: ${people.map(x => x.name).join(' e ')}`} style={{ position: 'absolute', top: '14px', right: isMobile ? '48px' : '14px', display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '3px 4px', borderRadius: '9999px', background: ownerAgentT ? 'rgba(139, 92, 246, 0.14)' : 'rgba(100, 116, 139, 0.12)' }}>
                                       {people.map(x => <SafeAvatar key={x.id} src={x.avatarUrl} name={x.name} size={22} />)}
                                       {ownerAgentT && <Bot size={14} color={BOT_COLOR} style={{ margin: '0 4px 0 2px' }} />}
                                     </span>
@@ -4707,6 +4749,39 @@ return (
               );
             })}
           </div>
+        )}
+
+        {/* Celular: mover de etapa e ações do lead */}
+        {isMobile && (
+          <MobileSheet open={Boolean(mobileMoveLead)} onClose={() => setMobileMoveLead(null)} title={mobileMoveLead?.name || mobileMoveLead?.code}>
+            {mobileMoveLead && (
+              <div style={{ padding: '4px 8px 12px' }}>
+                <div style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--adm-text-muted)', padding: '4px 8px' }}>Mover para a etapa</div>
+                {columns.filter(col => !(col.id === 'new_lead' || col.id === 'onboarding')).map(col => {
+                  const current = getLeadMatchedColumnId(mobileMoveLead, columns) === col.id;
+                  return (
+                    <button key={col.id} type="button" className="f5-tap" onClick={() => {
+                      const leadId = mobileMoveLead.id;
+                      setMobileMoveLead(null);
+                      // mesmas regras do arrastar no computador (venda, perda, permissões)
+                      if (!current) handleDrop({ preventDefault: () => {}, dataTransfer: { getData: () => leadId } } as unknown as React.DragEvent, col.id);
+                    }} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '12px', minHeight: '48px', padding: '0 10px', border: 'none', borderRadius: '10px', background: current ? 'var(--adm-accent-bg)' : 'transparent', color: 'var(--adm-text-title)', fontSize: '0.98rem', fontWeight: current ? 700 : 500, textAlign: 'left' }}>
+                      <span style={{ width: '10px', height: '10px', borderRadius: '50%', background: col.headerColor, flexShrink: 0 }} />
+                      <span style={{ flex: 1 }}>{col.title}</span>
+                      {current && <Check size={18} />}
+                    </button>
+                  );
+                })}
+                <div style={{ height: '1px', background: 'var(--adm-border)', margin: '8px 4px' }} />
+                {leadMenuItems(mobileMoveLead).filter(item => !item.hidden && item.id !== 'select').map(item => (
+                  <button key={item.id} type="button" className="f5-tap" onClick={() => { setMobileMoveLead(null); item.onSelect(); }} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '12px', minHeight: '48px', padding: '0 10px', border: 'none', borderRadius: '10px', background: 'transparent', color: item.danger ? '#EF4444' : 'var(--adm-text-title)', fontSize: '0.98rem', fontWeight: 500, textAlign: 'left' }}>
+                    {item.icon}
+                    <span>{item.label}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </MobileSheet>
         )}
 
         {/* Menu do botão direito no card do lead */}

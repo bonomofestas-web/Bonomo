@@ -3,15 +3,72 @@ import { PT_BR_WORDS } from '../data/ptBrWords';
 export const normalizeWord = (s: string): string =>
   s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 
+// Palavras do dia a dia de casa de festas, sempre conhecidas
+const BUSINESS_WORDS = ['debutante', 'debutantes', 'degustação', 'buffet', 'orçamento', 'parcelas', 'pacote', 'salão', 'aniversariante', 'decoração', 'convidados', 'cerimonial', 'valsa', 'espaço', 'contrato', 'unidade'];
+
 const RANK = new Map<string, number>();
 const BY_NORM = new Map<string, string[]>();
-PT_BR_WORDS.forEach((w, i) => {
-  RANK.set(w, i);
-  const n = normalizeWord(w);
-  const list = BY_NORM.get(n);
-  if (list) list.push(w);
-  else BY_NORM.set(n, [w]);
-});
+let NORMS: string[] = []; // formas sem acento em ordem alfabética, para buscar por prefixo
+let FIRST_LETTERS = new Map<string, number>();
+
+/** Peso de cada próxima letra entre as palavras que começam com o prefixo (usado nas teclas que se adaptam). */
+const letterWeights = (prefix: string): Map<string, number> => {
+  const sums = new Map<string, number>();
+  let total = 0;
+  for (let i = lowerBound(prefix); i < NORMS.length && NORMS[i].startsWith(prefix); i++) {
+    const next = NORMS[i][prefix.length];
+    if (!next) continue;
+    const weight = 1 / ((RANK.get(BY_NORM.get(NORMS[i])![0]) ?? 40000) + 20);
+    sums.set(next, (sums.get(next) || 0) + weight);
+    total += weight;
+  }
+  if (total) sums.forEach((v, k) => sums.set(k, v / total));
+  return sums;
+};
+
+const lowerBound = (prefix: string): number => {
+  let lo = 0;
+  let hi = NORMS.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (NORMS[mid] < prefix) lo = mid + 1; else hi = mid;
+  }
+  return lo;
+};
+
+const buildIndex = (words: string[]) => {
+  RANK.clear();
+  BY_NORM.clear();
+  words.forEach((w, i) => {
+    if (RANK.has(w)) return;
+    RANK.set(w, i);
+    const n = normalizeWord(w);
+    const list = BY_NORM.get(n);
+    if (list) list.push(w);
+    else BY_NORM.set(n, [w]);
+  });
+  BUSINESS_WORDS.forEach(w => {
+    const n = normalizeWord(w);
+    RANK.set(w, Math.min(RANK.get(w) ?? 1500, 1500));
+    const list = BY_NORM.get(n);
+    if (!list) BY_NORM.set(n, [w]);
+    else if (!list.includes(w)) list.push(w);
+  });
+  NORMS = [...BY_NORM.keys()].sort();
+  FIRST_LETTERS = letterWeights('');
+};
+buildIndex(PT_BR_WORDS);
+
+let dictionary: Promise<void> | null = null;
+/** Baixa o dicionário completo na primeira vez que o teclado abre. Sem rede, segue com a lista curta. */
+export const loadDictionary = (): Promise<void> => {
+  dictionary ??= import('../data/ptBrDictionary')
+    .then(m => buildIndex(m.PT_BR_DICTIONARY.split(' ')))
+    .catch(() => { dictionary = null; });
+  return dictionary;
+};
+
+export const nextLetterWeights = (word: string): Map<string, number> => (word ? letterWeights(normalizeWord(word)) : FIRST_LETTERS);
 
 const LEARNED_KEY = 'f5_kb_learned_words';
 const loadLearned = (): string[] => {
@@ -49,28 +106,30 @@ export const noteTypedWord = (word: string) => {
 
 const isKnown = (w: string) => RANK.has(w) || learned.has(w);
 
-/** Distancia de Damerau-Levenshtein limitada: devolve max+1 quando passa do limite. */
-const editDistance = (a: string, b: string, max: number): number => {
-  if (Math.abs(a.length - b.length) > max) return max + 1;
-  const al = a.length;
-  const bl = b.length;
-  let prev2: number[] = [];
-  let prev: number[] = Array.from({ length: bl + 1 }, (_, j) => j);
-  for (let i = 1; i <= al; i++) {
-    const cur: number[] = [i];
-    let rowMin = i;
-    for (let j = 1; j <= bl; j++) {
-      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      let v = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
-      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, prev2[j - 2] + 1);
-      cur[j] = v;
-      if (v < rowMin) rowMin = v;
-    }
-    if (rowMin > max) return max + 1;
-    prev2 = prev;
-    prev = cur;
+const KEY_ROWS = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
+const NEIGHBORS = new Map<string, string>();
+KEY_ROWS.forEach((row, r) => [...row].forEach((ch, i) => {
+  NEIGHBORS.set(ch, [row[i - 1], row[i + 1], KEY_ROWS[r - 1]?.[i], KEY_ROWS[r - 1]?.[i + 1], KEY_ROWS[r + 1]?.[i - 1], KEY_ROWS[r + 1]?.[i]].filter(Boolean).join(''));
+}));
+const LETTERS = 'abcdefghijklmnopqrstuvwxyz';
+
+/** Palavras a um erro do que foi digitado, com o custo de cada erro (tecla vizinha pesa menos). */
+const oneEditAway = (norm: string): Map<string, number> => {
+  const found = new Map<string, number>();
+  const add = (candidate: string, cost: number) => {
+    if (candidate !== norm && BY_NORM.has(candidate) && cost < (found.get(candidate) ?? 9)) found.set(candidate, cost);
+  };
+  for (let i = 0; i <= norm.length; i++) {
+    const head = norm.slice(0, i);
+    const tail = norm.slice(i);
+    for (const ch of LETTERS) add(head + ch + tail, 0.9); // faltou uma letra
+    if (!tail) continue;
+    add(head + tail.slice(1), tail[0] === head.at(-1) ? 0.6 : 1); // sobrou uma letra
+    if (tail.length > 1) add(head + tail[1] + tail[0] + tail.slice(2), 0.7); // letras trocadas
+    const near = NEIGHBORS.get(tail[0]) || '';
+    for (const ch of LETTERS) add(head + ch + tail.slice(1), near.includes(ch) ? 0.6 : 1.2); // letra errada
   }
-  return prev[bl];
+  return found;
 };
 
 const matchCase = (typed: string, word: string): string => {
@@ -103,53 +162,44 @@ export const getSuggestions = (typed: string, atSentenceStart: boolean): Keyboar
   const startsUpper = typed[0] !== typed[0].toLowerCase();
   const isProper = startsUpper && !atSentenceStart && typed.length > 1 && typed !== typed.toUpperCase();
 
-  // Completar prefixo (palavra ainda sendo digitada)
-  const completions: string[] = [];
-  for (const w of PT_BR_WORDS) {
-    if (w.length > lower.length && normalizeWord(w).startsWith(norm)) {
-      completions.push(w);
-      if (completions.length >= 3) break;
-    }
+  // Completar prefixo (palavra ainda sendo digitada): as mais usadas entre as que começam assim
+  const found: { w: string; r: number }[] = [];
+  for (let i = lowerBound(norm); i < NORMS.length && NORMS[i].startsWith(norm); i++) {
+    if (NORMS[i].length === norm.length) continue;
+    for (const w of BY_NORM.get(NORMS[i])!) found.push({ w, r: RANK.get(w) ?? 40000 });
   }
+  const completions = found.sort((x, y) => x.r - y.r).slice(0, 3).map(c => c.w);
 
   if (isKnown(lower)) {
-    return {
-      primary: typed,
-      alts: completions.slice(0, 2).map(c => matchCase(typed, c)),
-      autocorrect: null,
-    };
+    return { primary: typed, alts: completions.slice(0, 2).map(c => matchCase(typed, c)), autocorrect: null };
   }
 
-  // Candidatos de correcao: mesma palavra sem acento, depois edicao de 1 (2 para palavras longas)
-  const scored: { w: string; d: number; r: number }[] = [];
-  const accentMatches = BY_NORM.get(norm) || [];
-  for (const w of accentMatches) scored.push({ w, d: 0, r: RANK.get(w) ?? 9999 });
-  const maxEdit = norm.length >= 8 ? 2 : 1;
-  if (norm.length >= 3) {
-    for (const w of PT_BR_WORDS) {
-      if (accentMatches.includes(w)) continue;
-      const d = editDistance(norm, normalizeWord(w), maxEdit);
-      if (d <= maxEdit) scored.push({ w, d, r: RANK.get(w) ?? 9999 });
-    }
-  }
-  scored.sort((x, y) => x.d - y.d || x.r - y.r);
+  // Candidatos: a mesma palavra com acento e, depois, um erro de digitação
+  const scored: { w: string; cost: number; score: number }[] = [];
+  const push = (key: string, cost: number) => {
+    for (const w of BY_NORM.get(key) || []) scored.push({ w, cost, score: cost + 0.22 * Math.log10((RANK.get(w) ?? 40000) + 10) });
+  };
+  push(norm, 0);
+  if (norm.length >= 3) oneEditAway(norm).forEach((cost, key) => push(key, cost));
+  scored.sort((x, y) => x.score - y.score);
 
   const best = scored[0];
-  const canAuto = !isProper && Boolean(best) && !/\d/.test(typed) && (best.d === 0 || norm.length >= 3);
-  const primaryWord = best ? matchCase(typed, best.w) : typed;
+  // Palavra curta só é trocada por erro bem provável (acento, tecla vizinha, letras invertidas)
+  const sure = Boolean(best) && (best.cost === 0 || (norm.length >= 3 && best.cost <= (norm.length <= 3 ? 0.7 : 1)));
+  const canAuto = !isProper && sure && !/\d/.test(typed);
   const alts: string[] = [];
   const pushAlt = (w: string) => {
     const v = matchCase(typed, w);
-    if (v !== primaryWord && !alts.includes(v) && alts.length < 2) alts.push(v);
+    if (v !== typed && !(canAuto && v === matchCase(typed, best.w)) && !alts.includes(v) && alts.length < 2) alts.push(v);
   };
-  if (best) alts.push(typed);
-  scored.slice(1).forEach(c => pushAlt(c.w));
+  if (canAuto) alts.push(typed); // tocar no que foi digitado mantém como está
   completions.forEach(pushAlt);
+  scored.slice(canAuto ? 1 : 0).forEach(c => pushAlt(c.w));
 
   return {
-    primary: canAuto || !best ? primaryWord : typed,
-    alts: canAuto || !best ? alts.slice(0, 2) : completions.slice(0, 2).map(c => matchCase(typed, c)),
-    autocorrect: canAuto && best ? matchCase(typed, best.w) : null,
+    primary: canAuto ? matchCase(typed, best.w) : typed,
+    alts: alts.slice(0, 2),
+    autocorrect: canAuto ? matchCase(typed, best.w) : null,
   };
 };
 

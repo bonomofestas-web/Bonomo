@@ -2,6 +2,7 @@ import React from 'react';
 import { ArrowRight, ArrowRightLeft, Building2, CalendarClock, Check, MessageSquareReply, Pencil, ShieldCheck, Trash2, UtensilsCrossed, X } from 'lucide-react';
 import { renderFunnelOrStageIcon } from '../../../utils/funnelIconLibrary';
 import type { CommercialFunnel, FunnelStageConfig, FunnelStageTrigger } from '../../../types/admin';
+import { isServices } from '../../../utils/segment';
 
 export type AutomationType = 'move_to_funnel' | 'open_schedule' | 'create_post_sale_client' | 'on_reply_move';
 export type ScheduleKind = 'visit' | 'tasting' | 'any';
@@ -187,7 +188,7 @@ export const AutomationModal: React.FC<AutomationModalProps> = ({
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <p style={sectionTitle}>Tipo de compromisso</p>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 8 }}>
-                {SCHEDULES.map(item => {
+                {SCHEDULES.filter(item => !(isServices() && item.id === 'tasting')).map(item => {
                   const selected = item.id === schedule.id;
                   return (
                     <button key={item.id} type="button" aria-pressed={selected} onClick={() => onPickSchedule(item.id)}

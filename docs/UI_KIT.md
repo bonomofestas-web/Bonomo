@@ -69,6 +69,10 @@ Padrão obrigatório para foto de perfil (usuário, colaborador, agente): posici
 
 `src/components/admin/SheetLayoutEditor.tsx` (`<SheetLayoutEditor funnelId onClose />`): seções, ordem, campos ocultos, campos extras e cópia para outros funis. Usado no card do lead e nas configurações do funil (só Master e Gerência). O catálogo de campos fica em `src/utils/leadFieldCatalog.ts`.
 
+## Central de Gestão (`src/components/admin/platform/platformUi.tsx`)
+
+`PageHeader`, `Empty`, `Field`, `SideWindow` (janela com painel lateral e passos), `SummaryRow`, `Dialog`, estilos `field`, `primary`, `secondary`, `grid`, `h2` e formatos `money`, `dayBr`, `parseMoney`, `maskDocument`, `validDocument` (CPF/CNPJ). Telas da Central usam essas peças; não repetir estilo por tela.
+
 ## Como estender
 1. Procure em `src/components/ui/` e neste arquivo.
 2. Se for criar, mantenha a API parecida com o elemento nativo equivalente (migração mais simples) e o visual do app (`--adm-*`, `adm-input`).

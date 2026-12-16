@@ -24,6 +24,7 @@ import {
 import type { Client, CollaboratorGoals, CommercialFunnel, Lead } from '../types/admin';
 import type { DrillFn, DrillItem, DrillResult } from '../utils/dashboardDrill';
 import { bairroInText, leadBairro } from '../utils/rioNeighborhoods';
+import { bySegment } from '../utils/segment';
 
 /* ───────────── Tipos de saida ───────────── */
 
@@ -1291,7 +1292,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
     };
     const salesCur = salesIn(current);
     const originMetrics: { id: string; label: string; ev?: (e: (typeof events)[number]) => boolean; sale?: boolean; money?: boolean }[] = [
-      { id: 'booked', label: 'Visitas e degustações marcadas', ev: e => e.booked && inRange(e.createdAt, current) },
+      { id: 'booked', label: bySegment('Visitas e degustações marcadas', 'Reuniões e visitas marcadas'), ev: e => e.booked && inRange(e.createdAt, current) },
       { id: 'scheduled', label: 'Agendadas no período', ev: e => inRange(e.date, current) && !isCanc(e) && !isResched(e) },
       { id: 'done', label: 'Realizadas', ev: e => e.done && inRange(e.date, current) },
       { id: 'closings', label: 'Contratos fechados', sale: true },
@@ -1348,7 +1349,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
           const list = apptList((a as ApptKind) || 'all');
           const today = c === 'today';
           const inScope = (e: (typeof events)[number]) => today ? String(e.date || '').slice(0, 10) === todayISO : inRange(e.date, current);
-          const label = a === 'tasting' ? 'Degustações' : a === 'visit' ? 'Visitas' : 'Visitas e degustações';
+          const label = a === 'tasting' ? 'Degustações' : a === 'visit' ? bySegment('Visitas', 'Reuniões e visitas') : bySegment('Visitas e degustações', 'Reuniões e visitas');
           const when = today ? 'de hoje' : 'do período';
           const statusText = (e: (typeof events)[number]) => isNoShow(e) ? 'não compareceu' : isCanc(e) ? 'cancelado' : isResched(e) ? 'remarcado' : e.done ? 'realizado' : 'agendado';
           const withStatus = (e: (typeof events)[number]): DrillItem => { const it = eventItem(e); return { ...it, detail: `${it.detail} · ${statusText(e)}` }; };
@@ -1404,7 +1405,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
         case 'appointments': return mk('Agendamentos realizados', doneCur.map(eventItem));
         case 'visits': return mk('Visitas realizadas', doneCur.filter(e => e.type === 'visit').map(eventItem));
         case 'tastings': return mk('Degustações realizadas', doneCur.filter(e => e.type === 'tasting').map(eventItem));
-        case 'booked': return mk('Visitas e degustações marcadas no período', events.filter(e => e.booked && inRange(e.createdAt, current)).map(e => ({ ...eventItem(e), when: e.createdAt })), { note: 'Data = quando foi marcado.' });
+        case 'booked': return mk(bySegment('Visitas e degustações marcadas no período', 'Reuniões e visitas marcadas no período'), events.filter(e => e.booked && inRange(e.createdAt, current)).map(e => ({ ...eventItem(e), when: e.createdAt })), { note: 'Data = quando foi marcado.' });
         case 'show': return mk('Compromissos finalizados (realizados, faltas e cancelados)', events.filter(e => e.finished && inRange(e.date, current)).map(e => ({ ...eventItem(e), detail: `${e.type === 'visit' ? 'Visita' : 'Degustação'} · ${e.done ? 'realizado' : 'não realizado'}` })));
         case 'conversion': return leadsIn(cohort, 'Leads criados no período', `${cohort.filter(isClosed).length} deles viraram contrato.`);
         case 'response': {

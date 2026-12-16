@@ -8,8 +8,9 @@ import { setUnreadNotifications } from '../../utils/notificationBadge';
 import { AdminNotificationsList } from './notifications/AdminNotificationsList';
 import { NotificationDiagnostics } from './notifications/NotificationDiagnostics';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
-import { isModuleEnabled, isViewEnabled } from '../../utils/entitlements';
+import { isEventsSegment, isViewEnabled } from '../../utils/entitlements';
 import { PlanLimitNotice } from './PlanLimitNotice';
+import { BillingBanner, BillingLock } from './BillingNotice';
 import { AccountDeletionLock } from './AdminPrivacyPanel';
 import { AdminSidebar, type AdminTabType } from './AdminSidebar';
 import { AdminHomeView } from './AdminHomeView';
@@ -134,6 +135,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     currentUser,
     viewingAsCollaborator,
     setViewingAsCollaborator,
+    logout,
     theme,
     leads,
     clients,
@@ -178,6 +180,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         if (params.get('funnel_settings') === 'true') return 'crm';
         const urlTab = params.get('tab');
         if (isValidTab(urlTab)) return urlTab;
+        // Celular: o sistema é o "WhatsApp de bolso", abre sempre em Mensagens (link direto para um lead ou projeto continua valendo)
+        if (window.matchMedia('(max-width: 768px)').matches && !['lead_id', 'crm_lead_id', 'funnel_id', 'ot'].some(k => params.has(k))) return 'whatsapp';
       }
       const saved = localStorage.getItem('bonomo_admin_active_tab');
       if (isValidTab(saved)) return saved;
@@ -1478,6 +1482,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       )}
 
       {/* Mobile Full Screen Menu Overlay */}
+      {isMobileSidebarOpen && <div aria-hidden onClick={() => setIsMobileSidebarOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 9998, background: 'rgba(0,0,0,0.5)' }} />}
       {isMobileSidebarOpen && (
         <AdminSidebar
           activeTab={activeTab}
@@ -1497,6 +1502,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
       {/* Main Content Body */}
       {entitlements.deletion_scheduled_for && <AccountDeletionLock scheduledFor={entitlements.deletion_scheduled_for} />}
+      {!isPlatformAdmin && entitlements.billing?.state === 'blocked' && <BillingLock billing={entitlements.billing} onLogout={logout} />}
       <PlanLimitNotice />
       <main className="admin-portal-main" style={{
         flex: 1,
@@ -1511,6 +1517,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         boxSizing: 'border-box',
       }}>
         <AppUpdateNotice />
+        {!isPlatformAdmin && entitlements.billing?.state === 'warning' && <BillingBanner billing={entitlements.billing} />}
         {/* Top Header Bar (Fixed & Always Black #0B090E as specified in Audio 1) */}
         <header className="admin-portal-header" style={{
           position: 'sticky',
@@ -1573,7 +1580,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
               if (venues.length === 0 && activeTab !== 'dev-features' && activeTab !== 'dev-users' && activeTab !== 'settings') {
                 category = 'Inicialização';
-                title = isModuleEnabled(entitlements, 'eventos') ? 'Registrar Primeira Casa de Festas' : 'Registrar primeira unidade';
+                title = isEventsSegment(entitlements) ? 'Registrar Primeira Casa de Festas' : 'Registrar primeira unidade';
               } else if (!isViewEnabled(entitlements, activeTab)) { category = 'Workspace'; title = 'Início'; }
               else if (activeTab === 'home') { category = 'Workspace'; title = 'Início'; }
               else if (activeTab === 'agenda') { category = 'Workspace'; title = 'Agenda'; }

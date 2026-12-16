@@ -1,3 +1,4 @@
+import { bySegment, isServices } from '../../utils/segment';
 import { NEUTRAL_COVER } from '../../utils/neutralCover';
 import { toast } from 'sonner';
 import { HeaderActions } from './HeaderActions';
@@ -9,7 +10,7 @@ import {
   Navigation, Image as ImageIcon, Camera, Pencil, Upload, Check, Power
 } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
-import { isModuleEnabled } from '../../utils/entitlements';
+import { isEventsSegment } from '../../utils/entitlements';
 import { AdminVenueModal } from './AdminVenueModal';
 import { AdminVenueBaselineCard } from './AdminVenueBaselineCard';
 import { AdminAgendaAvailabilityModal } from './AdminAgendaAvailabilityModal';
@@ -457,7 +458,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
               }}
             >
               <ArrowLeft size={16} />
-              <span>Todas as Casas de Festa</span>
+              <span>{bySegment('Todas as Casas de Festa', 'Todas as unidades')}</span>
             </button>
           </div>
 
@@ -839,7 +840,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                         minHeight: '44px',
                         lineHeight: 1.2,
                       })}
-                      placeholder="Nome da Casa de Festas"
+                      placeholder={bySegment('Nome da Casa de Festas', 'Nome da unidade')}
                     />
                   ) : (
                     <h1 style={{
@@ -926,10 +927,11 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
           {/* ── 2. FILEIRA 1 DE MÉTRICAS (4 cards fixos abaixo do banner) ───────── */}
           <div style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(4, 1fr)',
+            gridTemplateColumns: isServices() ? 'repeat(3, 1fr)' : 'repeat(4, 1fr)',
             gap: '12px',
           }}>
-            {/* Aniversariantes */}
+            {!isServices() && (
+            /* Aniversariantes */
             <div style={{
               background: 'var(--adm-bg-card)',
               border: '1px solid var(--adm-border)',
@@ -947,6 +949,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                 {venueDebutantes.length}
               </span>
             </div>
+            )}
 
             {/* Funis Ativos */}
             <div style={{
@@ -1016,6 +1019,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
           </div>
 
           {/* ── 3. APRESENTAÇÃO EDITORIAL DA CASA (com edição inline da descrição e foto) ────────── */}
+          {!isServices() && (
           <div style={{
             background: 'var(--adm-bg-card)',
             border: '1px solid var(--adm-border)',
@@ -1320,8 +1324,10 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
               )}
             </div>
           </div>
+          )}
 
           {/* ── 4. FILEIRA 2 DE MÉTRICAS: Tradição / Eventos / Convidados (editáveis inline) ── */}
+          {!isServices() && (
           <div style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(3, 1fr)',
@@ -1427,7 +1433,10 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
             </div>
           </div>
 
+          )}
+
           {/* ── Métricas base da casa (referência para o dashboard) ────────── */}
+
           <AdminVenueBaselineCard
             masterId={currentUser?.masterId || currentUser?.id || ''}
             venueId={selectedVenue.id}
@@ -1495,7 +1504,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                 color: 'var(--adm-text-muted)',
                 fontSize: '0.84rem',
               }}>
-                Nenhum colaborador atribuído a esta casa de festas.
+                {bySegment('Nenhum colaborador atribuído a esta casa de festas.', 'Nenhum colaborador atribuído a esta unidade.')}
               </div>
             ) : (
               <div style={{
@@ -1631,6 +1640,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
           </div>
 
           {/* ── 6. VÍDEO OFICIAL DE INDICAÇÃO DA UNIDADE (9:16 STORIES) ────────── */}
+          {!isServices() && (
           <div style={{
             background: 'var(--adm-bg-card)',
             border: '1px solid var(--adm-border)',
@@ -1822,6 +1832,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
               </div>
             )}
           </div>
+          )}
 
           {/* ── 7. CANAIS DE ORIGEM & ROTEAMENTO PARA OS FUNIS DA CONTA ────────── */}
           <div style={{
@@ -2214,7 +2225,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                   e.currentTarget.style.color = 'var(--adm-text-muted)';
                 }}
               >
-                Excluir esta casa de festas
+                {bySegment('Excluir esta casa de festas', 'Excluir esta unidade')}
               </button>
             </div>
           )}
@@ -2293,7 +2304,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                 }}
               >
                 <Plus size={16} />
-                <span>Cadastrar Nova Casa</span>
+                <span>{bySegment('Cadastrar Nova Casa', 'Nova unidade')}</span>
               </button>
             )}
           </div>
@@ -2328,7 +2339,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
           </div>
           <div>
             <h3 style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--adm-text-title)', margin: '0 0 8px 0' }}>
-              {isModuleEnabled(entitlements, 'eventos') ? 'Registre sua Primeira Casa de Festas' : 'Registre sua primeira unidade'}
+              {isEventsSegment(entitlements) ? 'Registre sua Primeira Casa de Festas' : 'Registre sua primeira unidade'}
             </h3>
             <p style={{ fontSize: '0.86rem', color: 'var(--adm-text-muted)', margin: 0, maxWidth: '460px', lineHeight: 1.5 }}>
               Para começar a utilizar o CRM, distribuir leads e gerenciar sua equipe, adicione a primeira unidade no sistema.
@@ -2350,7 +2361,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
             }}
           >
             <Plus size={18} />
-            <span>{isModuleEnabled(entitlements, 'eventos') ? 'Registrar Minha Primeira Casa de Festas' : 'Registrar primeira unidade'}</span>
+            <span>{isEventsSegment(entitlements) ? 'Registrar Minha Primeira Casa de Festas' : 'Registrar primeira unidade'}</span>
           </button>
         </div>
       ) : (

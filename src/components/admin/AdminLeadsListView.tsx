@@ -1,3 +1,4 @@
+import { MobileFilters } from '../ui/MobileFilters';
 import { Select } from '../ui';
 import { useScreenSearch } from '../../utils/screenSearch';
 import { toast } from 'sonner';
@@ -30,6 +31,7 @@ import { SafeAvatar } from './SafeAvatar';
 import { AdminArchiveReasonModal } from './AdminArchiveReasonModal';
 import { AdminDeleteLeadModal } from './AdminDeleteLeadModal';
 import type { Lead, CommercialFunnel } from '../../types/admin';
+import { bySegment } from '../../utils/segment';
 
 interface AdminLeadsListViewProps {
   onOpenLead: (leadId: string) => void;
@@ -478,7 +480,7 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
       </HeaderActions>
 
       {/* ── CARDS DE ESTATÍSTICAS NO TOPO (6 KPIS) ── */}
-      <div style={{
+      <div className="f5-kpis" style={{
         display: 'grid',
         gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
         gap: '14px',
@@ -814,6 +816,7 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
             )}
           </div>
 
+          <MobileFilters>
           {/* Filtro por Casa de Festas */}
           <div>
             <Select
@@ -832,7 +835,7 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
                 cursor: 'pointer',
               }}
             >
-              <option value="all">Todas as Casas de Festa</option>
+              <option value="all">{bySegment('Todas as Casas de Festa', 'Todas as unidades')}</option>
               {venues.map(v => (
                 <option key={v.id} value={v.id}>{v.name}</option>
               ))}
@@ -953,6 +956,7 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
               <option value="this_year">Este Ano</option>
             </Select>
           </div>
+          </MobileFilters>
         </div>
 
         {/* Linha 2: Badges de Filtro Rápido e Botão de Limpar */}
@@ -1283,7 +1287,7 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
                 }}>
                   <th style={{ padding: '14px 16px' }}>Lead Excluído</th>
                   <th style={{ padding: '14px 16px' }}>Telefone</th>
-                  <th style={{ padding: '14px 16px' }}>Casa de Festas</th>
+                  <th style={{ padding: '14px 16px' }}>{bySegment('Casa de Festas', 'Unidade')}</th>
                   <th style={{ padding: '14px 16px' }}>Data e Hora da Exclusão</th>
                   <th style={{ padding: '14px 16px' }}>Excluído Por</th>
                   <th style={{ padding: '14px 16px' }}>Motivo da Exclusão</th>
@@ -1384,7 +1388,7 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
                 </th>
                 <th style={{ padding: '14px 16px' }}>Lead & Código</th>
                 <th style={{ padding: '14px 16px' }}>Telefone</th>
-                <th style={{ padding: '14px 16px' }}>Casa de Festas</th>
+                <th style={{ padding: '14px 16px' }}>{bySegment('Casa de Festas', 'Unidade')}</th>
                 <th style={{ padding: '14px 16px' }}>Origem</th>
                 <th style={{ padding: '14px 16px' }}>Responsáveis (SDR / Closer)</th>
                 <th style={{ padding: '14px 16px' }}>Funil / Etapa</th>

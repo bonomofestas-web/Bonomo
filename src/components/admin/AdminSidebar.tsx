@@ -1,4 +1,5 @@
 import { isModuleEnabled, isViewEnabled } from '../../utils/entitlements';
+import { bySegment } from '../../utils/segment';
 import { canAccessFinance, isUserDirector, canUseCommunication, canUseOpenTask, accessSectorsOf, isUserManager } from '../../utils/accessPermissions';
 import React, { useLayoutEffect, useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { useJobRoleCatalog } from '../../hooks/useJobRoleCatalog';
@@ -348,7 +349,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   const commercialItems: { id: AdminTabType; label: string; icon: React.ReactNode; roles: string[]; alertBadge?: boolean }[] = [
     { id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer'] },
     { id: 'crm', label: 'Funil Comercial', icon: <Target size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer'] },
-    { id: 'post-sale-visits-tastings', label: 'Visitas & Degustações', icon: <Calendar size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda'] },
+    { id: 'post-sale-visits-tastings', label: bySegment('Visitas & Degustações', 'Reuniões e visitas'), icon: <Calendar size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda'] },
     // Quem é só do Comercial não vê o bloco Pós-Venda: os contratos (até "Preenchido") precisam aparecer aqui
     ...(effectiveSectors.includes('pos_venda') ? [] : [{ id: 'contracts' as AdminTabType, label: 'Contratos', icon: <FileCheck2 size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer'] }]),
   ];
@@ -1293,7 +1294,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   };
 
   const sidebarWidth = isMobileOverlay
-    ? '100vw'
+    ? 'min(82vw, 320px)'
     : isCollapsed
       ? '58px'
       : '208px';
@@ -1313,7 +1314,6 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         position: isMobileOverlay ? 'fixed' : 'sticky',
         top: 0,
         left: 0,
-        right: isMobileOverlay ? 0 : undefined,
         bottom: isMobileOverlay ? 0 : undefined,
         padding: 0,
         paddingTop: isMobileOverlay ? 'env(safe-area-inset-top, 0px)' : 0,
@@ -1337,11 +1337,11 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         .f5-sidebar-mobile div:has(> svg.lucide-settings) { width: 44px !important; height: 44px !important; min-width: 44px; border-radius: 12px !important; }
         .f5-sidebar-mobile svg.lucide-settings { width: 24px; height: 24px; }
         .f5-sidebar-mobile .admin-sidebar-scroll { padding-top: 4px !important; }
-        .f5-sidebar-mobile .f5-nav-item { min-height: 52px; padding: 0 14px !important; gap: 14px !important; font-size: 1rem !important; font-weight: 600 !important; border-radius: 12px !important; }
-        .f5-sidebar-mobile .f5-nav-item > span:first-of-type svg { width: 22px; height: 22px; }
-        .f5-sidebar-mobile .f5-nav-item.f5-nav-sub { min-height: 46px; font-size: 0.94rem !important; padding-left: 26px !important; }
+        .f5-sidebar-mobile .f5-nav-item { min-height: 44px; padding: 0 12px !important; gap: 12px !important; font-size: 0.9rem !important; font-weight: 600 !important; border-radius: 12px !important; }
+        .f5-sidebar-mobile .f5-nav-item > span:first-of-type svg { width: 19px; height: 19px; }
+        .f5-sidebar-mobile .f5-nav-item.f5-nav-sub { min-height: 40px; font-size: 0.85rem !important; padding-left: 26px !important; }
         .f5-sidebar-mobile .f5-nav-item [style*="min-width: 18px"], .f5-sidebar-mobile .f5-nav-item [style*="minWidth"] { transform: scale(1.15); }
-        .f5-sidebar-mobile .f5-nav-section { font-size: 0.78rem !important; padding: 14px 10px 6px !important; letter-spacing: 0.08em !important; }
+        .f5-sidebar-mobile .f5-nav-section { font-size: 0.7rem !important; padding: 10px 10px 4px !important; letter-spacing: 0.08em !important; }
         .f5-sidebar-mobile .f5-sidebar-footer { padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)) !important; background: #0B1320 !important; border-top: 1px solid rgba(255,255,255,0.08) !important; }
         .f5-sidebar-mobile .f5-sidebar-footer [style*="font-size: 0.80rem"] { font-size: 1rem !important; }
         .f5-sidebar-mobile .f5-sidebar-footer [style*="font-size: 0.66rem"] { font-size: 0.82rem !important; }
@@ -2402,7 +2402,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           </div>
           <div className="f5-menu-sec" style={{ order: menuPreset.orderOf('diretoria'), display: menuPreset.isHidden('diretoria') ? 'none' : 'flex', flexDirection: 'column', gap: isCollapsed ? '8px' : '10px' }}>
           {/* 7. Diretoria: Aplicativos (só o Master) */}
-          {isAccountOwner && (
+          {isAccountOwner && isViewEnabled(entitlements, 'diretoria') && (
             <div>
               {!isCollapsed && <div style={{
                 fontSize: '0.56rem',

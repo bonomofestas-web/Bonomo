@@ -6,20 +6,23 @@ import { cleanMessageText, mediaOf } from './agent-media.js';
 
 /**
  * Agente resumidor: um agente de IA que vale para a CONTA INTEIRA (todos os funis do Master), nunca dono de lead.
- * - O F5 avisa por webhook quando uma conversa encerra (ou fica parada com a nossa mensagem por último):
- *   evento "conversation.closed", só se há mensagens novas suficientes desde o último resumo.
+ * - O F5 avisa por webhook SÓ quando uma conversa é encerrada: evento "conversation.closed", se há algo novo desde o último resumo.
  * - Enquanto o resumo do lead está sendo feito, o agente responsável espera (agent_lead_state.summarizing_until, 3 min).
  * - O resumidor também trabalha por conta própria: lista leads por período e resume o que a equipe pedir ("summary.requested").
- * - Tudo filtrado por master_id; ele só lê conversa e grava o resumo (até 10 linhas). Não envia mensagem nem mexe no lead.
+ * - Um único resumo por lead (lead_summaries), reescrito e aprimorado a cada vez; aparece na aba Resumo da ficha.
+ * - Tudo filtrado por master_id; ele só lê conversa e ficha e grava o resumo. Não envia mensagem nem mexe no lead.
  */
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || '';
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 const LOCK_SECONDS = 180;
 const JOB_EXPIRE_MS = 10 * 60_000;
-const MAX_LINES = 10;
-const MAX_LINE_CHARS = 400;
-const MESSAGE_TEXT_MAX = 500;
+const MAX_LINES = 80;
+const MAX_LINE_CHARS = 600;
+const MAX_CHARS = 12_000;
+const MESSAGE_TEXT_MAX = 1500;
+const PARTNER_FUNNEL = 'Colaboradores e Fornecedores';
+const CONSOLIDATE = 'O resumo é ÚNICO por lead e substitui o anterior: parta do resumo atual, mantenha os fatos e datas que continuam valendo, incorpore o que é novo e reescreva tudo. Nunca acrescente um segundo resumo nem apague o começo da história.';
 const EVENT_MESSAGES = 200;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -65,7 +68,7 @@ export async function resolveSummarizerByKey(rawKey: string): Promise<SummaryCtx
 
 /* ───────────────────────────── Dados do lead para o resumo ───────────────────────────── */
 
-const LEAD_COLS = 'id, code, name, phone, stage, funnel_id, sdr_name, closer_name, tags, temperature, event_type, event_date, party_date, estimated_guests, desired_period, interest_service, estimated_budget, debutante_name, team_context, last_message_at';
+const LEAD_COLS = 'id, code, name, phone, created_at, source_name, sub_source, decision_makers, notes, custom_field_values, contacts, stage, funnel_id, sdr_name, closer_name, tags, temperature, event_type, event_date, party_date, estimated_guests, desired_period, interest_service, estimated_budget, debutante_name, team_context, last_message_at';
 
 async function loadLeadOf(masterId: string, ref: unknown, cols = LEAD_COLS) {
   const r = String(ref || '').trim();
@@ -114,6 +117,32 @@ async function summaryOf(leadId: string, masterId: string) {
   return data || null;
 }
 
+/** Campos personalizados da ficha, sem dado interno do sistema nem documento pessoal. */
+function fichaExtras(values: unknown) {
+  if (!values || typeof values !== 'object') return null;
+  const out = Object.entries(values as Record<string, unknown>).filter(([k, v]) =>
+    !/lid|jid|photo|avatar|token|cpf|^rg$|document|card|cart[aã]o/i.test(k) && v !== null && v !== '' &&
+    (typeof v !== 'object' || (Array.isArray(v) && v.every(x => typeof x !== 'object'))));
+  return out.length ? Object.fromEntries(out) : null;
+}
+
+/** O que aconteceu com o lead fora das mensagens. O lead já foi conferido na conta (master_id) antes desta chamada. */
+async function historyOf(masterId: string, leadId: string) {
+  const [stages, appts, props, notes] = await Promise.all([
+    db().from('lead_stage_history').select('stage_name, entered_at').eq('lead_id', leadId).eq('master_id', masterId).order('entered_at', { ascending: true }).limit(60),
+    db().from('appointments').select('title, commitment_type, date, time, status, notes, created_at, scheduled_by_name').eq('lead_id', leadId).order('created_at', { ascending: true }).limit(30),
+    db().from('proposals').select('proposal_date, package_name, total_amount, status, payment_summary, notes').eq('lead_id', leadId).eq('master_id', masterId).order('created_at', { ascending: true }).limit(20),
+    db().from('lead_activities').select('timestamp, author_name, title, text, metadata').eq('lead_id', leadId).eq('type', 'note').order('timestamp', { ascending: false }).limit(40),
+  ]);
+  return {
+    stages: stages.data || [],
+    appointments: appts.data || [],
+    proposals: props.data || [],
+    notes: (notes.data || []).filter((n: any) => n.metadata?.via !== 'ai_summary').reverse()
+      .map((n: any) => ({ at: n.timestamp, author: n.author_name, title: n.title, text: cleanMessageText(n.text).slice(0, MESSAGE_TEXT_MAX) })),
+  };
+}
+
 /* ───────────────────────────── Ferramentas (MCP) ───────────────────────────── */
 
 interface SummaryTool { name: string; description: string; inputSchema: Record<string, unknown>; run: (ctx: SummaryCtx, a: any) => Promise<unknown> }
@@ -123,53 +152,60 @@ const leadRef = { type: 'string', description: 'id (UUID) ou código (LEAD-...) 
 const TOOLS: SummaryTool[] = [
   {
     name: 'whoami',
-    description: 'Quem você é e as regras do resumo: até 10 linhas, quantas mensagens novas justificam um resumo automático e o tempo de conversa parada. Você atua na conta inteira do cliente.',
+    description: 'Quem você é e as regras do resumo: um único resumo por lead, quantas mensagens novas justificam um resumo automático e o tempo de conversa parada. Você atua na conta inteira do cliente.',
     inputSchema: obj({}),
-    run: async ctx => ({ agent: { id: ctx.agentId, name: ctx.agentName, role: 'summarizer' }, rules: { max_lines: MAX_LINES, ...summarizerRules(ctx.config) }, scope: 'todos os leads desta conta; só leitura da conversa e gravação do resumo', instructions: ctx.config.instructions || null }),
+    run: async ctx => ({ agent: { id: ctx.agentId, name: ctx.agentName, role: 'summarizer' }, rules: { max_lines: MAX_LINES, max_chars: MAX_CHARS, consolidate: CONSOLIDATE, when: 'automático só quando a conversa é encerrada; fora disso, apenas quando a equipe pedir' }, scope: 'leads do seu setor nesta conta; só leitura da conversa e da ficha e gravação do resumo', instructions: ctx.config.instructions || null }),
   },
   {
     name: 'list_leads_to_summarize',
-    description: 'Lista leads da conta com conversa no período (from e to em AAAA-MM-DD; padrão últimos 7 dias), para você resumir quando a equipe pedir. Cada lead diz se já tem resumo e se há mensagens depois dele (stale). Use funnel (id ou nome) para limitar a um funil e limit (até 100).',
-    inputSchema: obj({ from: { type: 'string' }, to: { type: 'string' }, funnel: { type: 'string' }, only_stale: { type: 'boolean', description: 'só os que não têm resumo ou têm conversa nova depois dele' }, limit: { type: 'number' } }),
+    description: 'Lista leads da conta para resumir quando a equipe pedir. by = "created" (leads criados no período) ou "last_message" (com conversa no período, padrão). from e to em AAAA-MM-DD (padrão últimos 7 dias). Cada lead diz se já tem resumo e se há mensagens depois dele (stale). funnel (id ou nome) limita a um funil. Vem em páginas de até 100: enquanto has_more for true, chame de novo com offset = next_offset.',
+    inputSchema: obj({ by: { type: 'string', enum: ['created', 'last_message'] }, from: { type: 'string' }, to: { type: 'string' }, funnel: { type: 'string' }, only_stale: { type: 'boolean', description: 'só os que não têm resumo ou têm conversa nova depois dele' }, limit: { type: 'number' }, offset: { type: 'number' } }),
     run: async (ctx, a) => {
       const day = (s: unknown) => (/^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) ? String(s) : '');
       const to = day(a.to) ? new Date(`${day(a.to)}T23:59:59-03:00`) : new Date();
       const from = day(a.from) ? new Date(`${day(a.from)}T00:00:00-03:00`) : new Date(to.getTime() - 7 * 86400_000);
       const limit = Math.min(Math.max(Number(a.limit) || 50, 1), 100);
-      let q = db().from('leads').select('id, code, name, stage, funnel_id, last_message_at')
-        .eq('master_id', ctx.masterId).in('venue_id', summaryScope(ctx.config).venueIds).eq('is_archived', false).gte('last_message_at', from.toISOString()).lte('last_message_at', to.toISOString())
-        .order('last_message_at', { ascending: false }).limit(limit);
+      const offset = Math.max(Math.floor(Number(a.offset) || 0), 0);
+      const column = a.by === 'created' ? 'created_at' : 'last_message_at';
+      const { data: fs } = await db().from('commercial_funnels').select('id, name, is_post_sale').eq('master_id', ctx.masterId);
+      let allowed = (fs || []).filter((f: any) => Boolean(f.is_post_sale) === (ctx.config.sector === 'pos_venda') && f.name !== PARTNER_FUNNEL);
       if (a.funnel) {
         const key = String(a.funnel);
-        const { data: fs } = await db().from('commercial_funnels').select('id, name').eq('master_id', ctx.masterId);
-        const match = (fs || []).find((f: any) => f.id === key || String(f.name).toLowerCase() === key.toLowerCase());
-        if (!match) throw new SummaryError('Funil não encontrado nesta conta.');
-        q = q.eq('funnel_id', match.id);
+        allowed = allowed.filter((f: any) => f.id === key || String(f.name).toLowerCase() === key.toLowerCase());
+        if (!allowed.length) throw new SummaryError('Funil não encontrado no seu setor.');
       }
-      const { data: leads } = await q;
+      const { data: leads, count } = await db().from('leads').select('id, code, name, stage, funnel_id, created_at, last_message_at', { count: 'exact' })
+        .eq('master_id', ctx.masterId).in('venue_id', summaryScope(ctx.config).venueIds).in('funnel_id', allowed.map((f: any) => f.id)).eq('is_archived', false)
+        .gte(column, from.toISOString()).lte(column, to.toISOString())
+        .order(column, { ascending: false }).order('id').range(offset, offset + limit - 1);
       const ids = (leads || []).map((l: any) => l.id);
       const { data: sums } = ids.length ? await db().from('lead_summaries').select('lead_id, read_through_at, updated_at').eq('master_id', ctx.masterId).in('lead_id', ids) : { data: [] as any[] };
       const funnels = await funnelNames(ctx.masterId, Array.from(new Set((leads || []).map((l: any) => l.funnel_id).filter(Boolean))));
       const rows = (leads || []).map((l: any) => {
         const s = (sums || []).find((x: any) => x.lead_id === l.id);
-        const stale = !s || (l.last_message_at && s.read_through_at ? Date.parse(l.last_message_at) > Date.parse(s.read_through_at) : true);
-        return { id: l.id, code: l.code, name: l.name, funnel_name: funnels.get(l.funnel_id)?.name || null, stage: l.stage, last_message_at: l.last_message_at, has_summary: Boolean(s), summary_updated_at: s?.updated_at || null, stale };
+        // tolerância de 1 min: o horário do lead pode passar o da própria mensagem por instantes
+        const stale = !s || Boolean(l.last_message_at && (!s.read_through_at || Date.parse(l.last_message_at) > Date.parse(s.read_through_at) + 60_000));
+        return { id: l.id, code: l.code, name: l.name, funnel_name: funnels.get(l.funnel_id)?.name || null, stage: l.stage, created_at: l.created_at, last_message_at: l.last_message_at, has_summary: Boolean(s), summary_updated_at: s?.updated_at || null, stale };
       }).filter((r: any) => !a.only_stale || r.stale);
-      return { from: from.toISOString(), to: to.toISOString(), count: rows.length, leads: rows };
+      const next = offset + (leads || []).length;
+      return { by: column === 'created_at' ? 'created' : 'last_message', from: from.toISOString(), to: to.toISOString(), total: count || 0, count: rows.length, has_more: next < (count || 0), next_offset: next, leads: rows };
     },
   },
   {
     name: 'get_conversation_for_summary',
-    description: 'Lê o que falta resumir de um lead: ficha essencial, o resumo atual e as mensagens (áudios já transcritos) desde o último resumo, em ordem. "after" (data/hora ISO) lê a partir de outro ponto; "limit" até 300. Se has_more for true, leia o resto com after = next_after antes de gravar. Ao gravar, passe read_through_at = next_after.',
-    inputSchema: obj({ lead: leadRef, after: { type: 'string' }, limit: { type: 'number' } }, ['lead']),
+    description: 'Lê o que falta resumir de um lead: ficha, o resumo atual, histórico (etapas, agendamentos, propostas, notas da equipe) e as mensagens (áudios já transcritos) desde o último resumo, em ordem. "full": true lê a conversa inteira desde o começo; "after" (data/hora ISO) lê a partir de outro ponto; "limit" até 300. Se has_more for true, leia o resto com after = next_after antes de gravar. Ao gravar, passe read_through_at = next_after.',
+    inputSchema: obj({ lead: leadRef, after: { type: 'string' }, full: { type: 'boolean' }, limit: { type: 'number' } }, ['lead']),
     run: async (ctx, a) => {
       const lead = await loadLeadOf(ctx.masterId, a.lead);
       const sum = await summaryOf(lead.id, ctx.masterId);
-      const after = a.after ? new Date(String(a.after)).toISOString() : sum?.read_through_at || null;
+      const after = a.after ? new Date(String(a.after)).toISOString() : a.full === true ? null : sum?.read_through_at || null;
       const m = await messagesAfter(lead.id, after, Math.min(Math.max(Number(a.limit) || 100, 1), 300));
       const f = (await funnelNames(ctx.masterId, [lead.funnel_id])).get(lead.funnel_id);
-      const { funnel_id: _f, stage: stg, team_context, ...essential } = lead;
+      const { funnel_id: _f, stage: stg, team_context, custom_field_values, ...essential } = lead;
       return {
+        history: await historyOf(ctx.masterId, lead.id),
+        custom_fields: fichaExtras(custom_field_values),
+        how_to_write: CONSOLIDATE,
         lead: { ...essential, stage: stg, stage_name: f?.stages.find((s: any) => s?.id === stg)?.name || stg, funnel_name: f?.name || null },
         team_context: team_context || null,
         summary: sum ? { text: sum.text, updated_at: sum.updated_at, read_through_at: sum.read_through_at } : null,
@@ -179,17 +215,20 @@ const TOOLS: SummaryTool[] = [
   },
   {
     name: 'save_lead_summary',
-    description: `Grava o resumo do lead: até ${MAX_LINES} linhas curtas (uma por linha), reescrevendo o anterior com o que mudou. Passe read_through_at (o next_after da leitura) para o F5 só te mandar o que for novo depois. job_id (do evento conversation.closed) fecha o trabalho. Libera o agente responsável, que estava esperando você.`,
-    inputSchema: obj({ lead: leadRef, text: { type: 'string', maxLength: MAX_LINES * MAX_LINE_CHARS }, read_through_at: { type: 'string' }, job_id: { type: 'string' } }, ['lead', 'text']),
+    description: `Grava o resumo ÚNICO do lead (substitui o anterior inteiro): até ${MAX_LINES} linhas e ${MAX_CHARS} caracteres. Passe read_through_at (o next_after da leitura) para o F5 só te mandar o que for novo depois. job_id (do evento conversation.closed) fecha o trabalho. Libera o agente responsável, que estava esperando você.`,
+    inputSchema: obj({ lead: leadRef, text: { type: 'string', maxLength: MAX_CHARS }, read_through_at: { type: 'string' }, job_id: { type: 'string' } }, ['lead', 'text']),
     run: (ctx, a) => saveLeadSummary(ctx, a.lead, String(a.text || ''), a.read_through_at, a.job_id),
   },
 ];
 
 export async function saveLeadSummary(ctx: SummaryCtx, ref: unknown, rawText: string, readThrough?: unknown, jobId?: unknown) {
   const lead = await loadLeadOf(ctx.masterId, ref, 'id, master_id');
-  const lines = rawText.split('\n').map(l => l.trim()).filter(Boolean);
+  // linhas em branco separam os blocos; várias seguidas viram uma
+  const lines = rawText.split('\n').map(l => l.trim()).filter((l, i, all) => l || Boolean(all[i - 1]));
+  while (lines.length && !lines[lines.length - 1]) lines.pop();
   if (!lines.length) throw new SummaryError('Resumo vazio.');
   if (lines.length > MAX_LINES) throw new SummaryError(`O resumo tem ${lines.length} linhas; o máximo é ${MAX_LINES}. Condense e grave de novo.`);
+  if (lines.join('\n').length > MAX_CHARS) throw new SummaryError(`O resumo passou de ${MAX_CHARS} caracteres. Condense os trechos antigos e grave de novo.`);
   if (lines.some(l => l.length > MAX_LINE_CHARS)) throw new SummaryError(`Cada linha pode ter até ${MAX_LINE_CHARS} caracteres.`);
   let job: any = null;
   if (jobId) {
@@ -203,15 +242,11 @@ export async function saveLeadSummary(ctx: SummaryCtx, ref: unknown, rawText: st
     lead_id: lead.id, master_id: ctx.masterId, text: lines.join('\n'), read_through_at: through.toISOString(), updated_by: ctx.agentId, updated_at: new Date().toISOString(),
   }, { onConflict: 'lead_id' });
   if (error) throw new SummaryError('Não foi possível gravar o resumo.');
-  // a nota do resumo fica só no histórico do lead, em cor própria (via ai_summary), para não poluir a conversa
-  await db().from('lead_activities').insert({
-    id: randomUUID(), lead_id: lead.id, master_id: ctx.masterId, type: 'note', title: 'Resumo da conversa', text: lines.join('\n'),
-    author_name: ctx.agentName, author_id: ctx.agentId, timestamp: new Date().toISOString(), metadata: { via: 'ai_summary' },
-  }).then(() => undefined, e => console.error('[agent-summary] nota', e?.message));
-  await db().from('summary_jobs').update({ status: 'done', finished_at: new Date().toISOString() }).eq('lead_id', lead.id).eq('master_id', ctx.masterId).eq('status', 'sent');
+  const { data: done } = await db().from('summary_jobs').update({ status: 'done', finished_at: new Date().toISOString() }).eq('lead_id', lead.id).eq('master_id', ctx.masterId).eq('status', 'sent').select('id');
   // destrava o lead e acorda o agente responsável, que esperava o resumo
   const { data: st } = await db().from('agent_lead_state').update({ summarizing_until: null }).eq('lead_id', lead.id).eq('master_id', ctx.masterId).select('agent_id, owner').maybeSingle();
-  if (st?.owner === 'bot' && st.agent_id) {
+  // só o resumo automático (conversa encerrada) acorda o agente; pedido em lote não pode pôr o agente em centenas de leads
+  if (done?.length && st?.owner === 'bot' && st.agent_id) {
     // sinal explícito de resumo pronto (se já houver aviso do lead na fila, ele mesmo leva o resumo)
     await db().rpc('f5_agent_enqueue_summary_ready', { p_lead: lead.id }).then(() => undefined, e => console.error('[agent-summary] sinal', e?.message));
     const { pump } = await import('./agent-queue.js');
@@ -231,7 +266,7 @@ async function handle(ctx: SummaryCtx, msg: any): Promise<unknown | null> {
   switch (msg.method) {
     case 'initialize':
       return { jsonrpc: '2.0', id, result: { protocolVersion: String(msg.params?.protocolVersion || '2025-03-26'), capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'f5-system', version: '1.0.0' },
-        instructions: `Você é ${ctx.agentName}, agente resumidor da conta inteira. Você lê conversas e grava resumos de até ${MAX_LINES} linhas; não envia mensagens nem altera leads. Chame whoami.` } };
+        instructions: `Você é ${ctx.agentName}, agente resumidor da conta inteira. Você lê conversas e mantém um resumo único e atualizado por lead; não envia mensagens nem altera leads. Chame whoami.` } };
     case 'ping': return { jsonrpc: '2.0', id, result: {} };
     case 'tools/list': return { jsonrpc: '2.0', id, result: { tools: TOOLS.map(t => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })) } };
     case 'tools/call': {
@@ -276,7 +311,7 @@ export async function summaryMcp(ctx: SummaryCtx, body: any, res: VercelResponse
 /* ───────────────────────────── Entrega do aviso (tick) ───────────────────────────── */
 
 /**
- * Conversas que acabaram de encerrar (ou pararam com a nossa mensagem por último) viram aviso "conversation.closed" para o
+ * Conversas que acabaram de ser encerradas viram aviso "conversation.closed" para o
  * resumidor da conta, com as mensagens novas desde o último resumo. Trava o lead por 3 min para o agente responsável esperar.
  */
 export async function summaryTick(): Promise<{ sent: number }> {
@@ -309,7 +344,7 @@ export async function summaryTick(): Promise<{ sent: number }> {
           lead: { id: lead.id, code: lead.code, name: lead.name, stage: lead.stage, stage_name: f?.stages.find((s: any) => s?.id === lead.stage)?.name || lead.stage, funnel_name: f?.name || null },
           previous_summary: sum ? { text: sum.text, updated_at: sum.updated_at } : null,
           new_messages: { count: m.items.length, items: m.items, has_more: m.more, next_after: m.cursor },
-          next: `Atualize o resumo do lead (até ${MAX_LINES} linhas) e grave com save_lead_summary usando job_id e read_through_at = next_after. O agente responsável espera até você gravar (no máximo 3 minutos).${m.more ? ' Há mais mensagens: leia o resto com get_conversation_for_summary (after = next_after).' : ''}`,
+          next: `${CONSOLIDATE} Use get_conversation_for_summary para ver a ficha e o histórico (full: true se o resumo atual for curto ou não existir) e grave com save_lead_summary usando job_id e read_through_at = next_after. O agente responsável espera até você gravar (no máximo 3 minutos).${m.more ? ' Há mais mensagens: leia o resto com get_conversation_for_summary (after = next_after).' : ''}`,
         }, job.id);
         await record(hook, res, c.lead_id);
         if (res.ok) sent += 1;
@@ -324,7 +359,7 @@ export async function summaryTick(): Promise<{ sent: number }> {
 }
 
 /** Pedido da equipe: o resumidor resume o que quiser (todos os leads ou um período). Só avisa; ele escolhe como trabalhar. */
-export async function requestSummaries(masterId: string, summarizerId: string, p: { from?: string; to?: string; funnel?: string; note?: string }): Promise<{ sent: boolean; reason?: string }> {
+export async function requestSummaries(masterId: string, summarizerId: string, p: { by?: string; from?: string; to?: string; funnel?: string; note?: string }): Promise<{ sent: boolean; reason?: string }> {
   const { data: ag } = await db().from('collaborators').select('id, name, agent_config').eq('id', summarizerId).eq('master_id', masterId).eq('is_agent', true).maybeSingle();
   if (!ag || ag.agent_config?.role !== 'summarizer') return { sent: false, reason: 'agente_nao_e_resumidor' };
   if (!summaryScope(ag.agent_config || {}).venueIds.length) return { sent: false, reason: 'nenhuma_unidade_liberada' };
@@ -332,8 +367,8 @@ export async function requestSummaries(masterId: string, summarizerId: string, p
   if (!hook || !hook.enabled) return { sent: false, reason: 'agente_sem_webhook' };
   const res = await attempt(hook, 'summary.requested', {
     summarizer: { id: ag.id, name: ag.name },
-    request: { from: p.from || null, to: p.to || null, funnel: p.funnel || null, note: String(p.note || '').slice(0, 500) || null },
-    next: 'A equipe pediu resumos. Use list_leads_to_summarize (from, to, funnel) e, para cada lead, get_conversation_for_summary e save_lead_summary. Sem período informado, resuma o que estiver desatualizado (only_stale).',
+    request: { by: p.by === 'created' ? 'created' : 'last_message', from: p.from || null, to: p.to || null, funnel: p.funnel || null, note: String(p.note || '').slice(0, 500) || null },
+    next: 'A equipe pediu resumos. Use list_leads_to_summarize (by, from, to, funnel), percorra todas as páginas (next_offset) e, para cada lead, um de cada vez: get_conversation_for_summary (full: true) e save_lead_summary. Sem período informado, resuma o que estiver desatualizado (only_stale).',
   });
   await record(hook, res);
   return { sent: res.ok, ...(res.ok ? {} : { reason: res.error || 'falha' }) };

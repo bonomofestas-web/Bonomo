@@ -221,7 +221,7 @@ const SummarizerCard: React.FC<{
   const [busy, setBusy] = useState(false);
   const [hookUrl, setHookUrl] = useState(agent.webhook?.url || '');
   const [keyName, setKeyName] = useState('');
-  const [period, setPeriod] = useState({ from: '', to: '' });
+  const [period, setPeriod] = useState({ from: '', to: '', by: 'created' as 'created' | 'last_message' });
   const [audit, setAudit] = useState<AgentAuditItem[] | null>(null);
   const sector = agent.agent_config.sector === 'pos_venda' ? 'pos_venda' : 'comercial';
   const activeKeys = useMemo(() => agent.keys.filter(k => !k.revoked_at), [agent.keys]);
@@ -242,7 +242,7 @@ const SummarizerCard: React.FC<{
             <span style={{ ...pill, color: SUMMARY_COLOR, borderColor: SUMMARY_COLOR }}>Do sistema</span>
             <span style={pill}>Resumidor</span>
           </div>
-          <div style={muted}>Lê a conversa quando ela encerra e grava uma nota de resumo no lead. Depois avisa o agente responsável.</div>
+          <div style={muted}>Mantém um resumo único e sempre atualizado na aba Resumo de cada ficha. Depois avisa o agente responsável.</div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <Switch checked={agent.active} disabled={busy} onChange={e => run(() => agentService.update({ agentId: agent.id, active: e.target.checked }))} />
@@ -268,12 +268,18 @@ const SummarizerCard: React.FC<{
 
         <div style={section}>
           <div style={sectionTitle}><Send size={14} /> Pedir resumos agora</div>
-          <span style={muted}>Sem período, ele resume os leads do setor que ainda não têm resumo atualizado.</span>
+          <span style={muted}>Escolha o período para ele resumir lead por lead. Sem datas, ele pega o que estiver desatualizado.</span>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <div style={{ minWidth: 190 }}>
+              <Select aria-label="Período considerado" value={period.by} onChange={e => setPeriod(p => ({ ...p, by: e.target.value as 'created' | 'last_message' }))}>
+                <option value="created">Leads criados entre</option>
+                <option value="last_message">Leads com conversa entre</option>
+              </Select>
+            </div>
             <input type="text" style={{ ...input, maxWidth: 170 }} placeholder="De (AAAA-MM-DD)" value={period.from} onChange={e => setPeriod(p => ({ ...p, from: e.target.value }))} />
             <input type="text" style={{ ...input, maxWidth: 170 }} placeholder="Até (AAAA-MM-DD)" value={period.to} onChange={e => setPeriod(p => ({ ...p, to: e.target.value }))} />
             <button type="button" className="adm-btn-primary" style={btnPrimary} disabled={busy || !agent.webhook?.enabled}
-              onClick={() => run(() => agentService.requestSummaries({ agentId: agent.id, from: period.from || undefined, to: period.to || undefined }), 'Pedido enviado ao resumidor.')}>
+              onClick={() => run(() => agentService.requestSummaries({ agentId: agent.id, by: period.by, from: period.from || undefined, to: period.to || undefined }), 'Pedido enviado ao resumidor.')}>
               Pedir resumos
             </button>
           </div>
@@ -301,7 +307,7 @@ const SummarizerCard: React.FC<{
 
         <div style={section}>
           <div style={sectionTitle}><Webhook size={14} /> Sinais que ele recebe (webhook)</div>
-          <span style={muted}>Conversa encerrada (ou parada por alguns minutos) e pedidos de resumo. É só isso que chega aqui.</span>
+          <span style={muted}>Conversa encerrada e pedidos de resumo. É só isso que chega aqui.</span>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <input style={{ ...input, flex: 1, minWidth: 260 }} placeholder="https://seu-agente.exemplo.com/webhook/f5" maxLength={500} value={hookUrl} onChange={e => setHookUrl(e.target.value)} />
             <button type="button" style={btn} disabled={busy || hookUrl.trim().length < 12 || hookUrl.trim() === (agent.webhook?.url || '')}

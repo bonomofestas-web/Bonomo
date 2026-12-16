@@ -9,6 +9,7 @@ import {
 import { useAdminState } from '../../context/AdminStateContext';
 import type { AdminTask, TaskPriority, TaskType } from '../../types/admin';
 import { useColdLeadSearch } from '../../hooks/useColdLeadSearch';
+import { isServices } from '../../utils/segment';
 
 interface AdminTaskModalProps {
   isOpen: boolean;
@@ -297,14 +298,14 @@ export const AdminTaskModal: React.FC<AdminTaskModalProps> = ({
               <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 700, color: 'var(--adm-text-muted)', marginBottom: '6px' }}>
                 Tipo de Ação
               </label>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '6px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: `repeat(${isServices() ? 4 : 5}, 1fr)`, gap: '6px' }}>
                 {[
                   { id: 'call', label: 'Ligar', icon: <Phone size={13} /> },
                   { id: 'followup', label: 'WhatsApp', icon: <MessageSquare size={13} /> },
                   { id: 'meeting', label: 'Reunião', icon: <Users size={13} /> },
                   { id: 'tasting', label: 'Degustação', icon: <Utensils size={13} /> },
                   { id: 'general', label: 'Geral', icon: <Briefcase size={13} /> },
-                ].map(t => (
+                ].filter(t => !(isServices() && t.id === 'tasting')).map(t => (
                   <button
                     key={t.id}
                     type="button"

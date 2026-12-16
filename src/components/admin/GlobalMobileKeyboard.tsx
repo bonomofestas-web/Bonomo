@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useIsMobile } from '../../hooks/useIsMobile';
-import { MobileKeyboard } from './MobileKeyboard';
+import { MobileKeyboard, isCustomKbEnabled, setCustomKbEnabled } from './MobileKeyboard';
 
 /*
  * Teclado proprio em TODO campo de texto do sistema no celular.
@@ -13,12 +13,6 @@ import { MobileKeyboard } from './MobileKeyboard';
 
 const NATIVE_TYPES = new Set(['password', 'email', 'number', 'tel', 'url', 'date', 'time', 'datetime-local', 'month', 'week', 'color', 'range', 'file', 'checkbox', 'radio', 'button', 'submit', 'reset', 'image', 'hidden']);
 const NATIVE_INPUTMODES = new Set(['numeric', 'decimal', 'tel', 'email', 'url']);
-
-const PREF_KEY = 'f5_custom_keyboard';
-
-const prefEnabled = () => {
-  try { return localStorage.getItem(PREF_KEY) !== '0'; } catch { return true; }
-};
 
 /** Campo de texto que o teclado do F5 atende, ou null. */
 const eligibleField = (node: EventTarget | null): HTMLElement | null => {
@@ -44,7 +38,7 @@ const eligibleField = (node: EventTarget | null): HTMLElement | null => {
 export const GlobalMobileKeyboard: React.FC = () => {
   const isMobile = useIsMobile();
   const [target, setTarget] = useState<HTMLElement | null>(null);
-  const [enabled, setEnabled] = useState<boolean>(prefEnabled);
+  const [enabled, setEnabled] = useState<boolean>(isCustomKbEnabled);
   const targetRef = useRef<HTMLElement | null>(null);
   targetRef.current = target;
 
@@ -53,7 +47,7 @@ export const GlobalMobileKeyboard: React.FC = () => {
 
     // Antes do foco: sem isso o iOS ja abre o teclado dele
     const prepare = (e: Event) => {
-      if (!prefEnabled()) return;
+      if (!isCustomKbEnabled()) return;
       const el = eligibleField(e.target);
       if (!el) return;
       if (el.getAttribute('inputmode') !== 'none') {
@@ -62,7 +56,7 @@ export const GlobalMobileKeyboard: React.FC = () => {
       }
     };
     const onFocusIn = (e: FocusEvent) => {
-      if (!prefEnabled()) { setEnabled(false); return; }
+      if (!isCustomKbEnabled()) { setEnabled(false); return; }
       setEnabled(true);
       const el = eligibleField(e.target);
       if (!el) return;
@@ -107,7 +101,7 @@ export const GlobalMobileKeyboard: React.FC = () => {
       onHide={() => { (targetRef.current as HTMLElement | null)?.blur(); setTarget(null); }}
       onUseNative={() => {
         const el = targetRef.current;
-        try { localStorage.setItem(PREF_KEY, '0'); } catch { /* ignora */ }
+        setCustomKbEnabled(false);
         setEnabled(false);
         setTarget(null);
         if (el) {

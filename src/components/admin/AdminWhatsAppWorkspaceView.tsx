@@ -19,7 +19,7 @@ import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallba
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { useSwipeNav } from '../../hooks/useSwipeNav';
 import { isInsideMobileSheet, useMobileBack, useMobileFullscreen } from '../../hooks/useMobileShell';
-import { MobileKeyboard, useMobileKeyboardField } from './MobileKeyboard';
+import { MobileKeyboard, useMobileKeyboardField, isCustomKbEnabled, setCustomKbEnabled } from './MobileKeyboard';
 import {
   MessageSquare, Search, SlidersHorizontal, Send, Mic,
   FileText, ChevronRight, ChevronLeft, ChevronDown, Calendar,
@@ -32,6 +32,7 @@ import {
   Reply, ArrowRightLeft, Link2, Forward, Filter, BookmarkPlus, MailOpen,
   Bot,
   CalendarCheck,
+  Trophy,
 } from 'lucide-react';
 import { setListPresence, getListPresence, subscribeListPresence, clearListPresence } from '../../utils/waListPresenceStore';
 import { WA_LABEL, documentLabel, labelKind, isAudioLabel, isStickerLabel, isDefaultMediaCaption, stripLabelEmoji } from '../../utils/whatsappMediaLabels';
@@ -101,6 +102,7 @@ import { funnelSenders, leadCarriedSourceIds, lastIncomingSourceId, lastSystemSe
 import { useAttendantSourceId } from '../../services/attendanceService';
 import { groupByNumber } from './whatsapp/WaNumberBlocks';
 import { AdminNewLeadModal } from './AdminNewLeadModal';
+import { CloseDealValueModal } from './CloseDealValueModal';
 import { AdminTransferLeadVenueModal } from './AdminTransferLeadVenueModal';
 import { AdminTaskDetailModal, renderTaskTypeLucideIcon } from './AdminTaskDetailModal';
 import { AdminTaskCompletionModal } from './AdminTaskCompletionModal';
@@ -130,6 +132,7 @@ import { getDefaultPostSaleFunnelId, filterExtraPostSaleLeads, groupFunnelsByVen
 import { buildVenueAccentMap } from '../../utils/venueColors';
 import type { Client, Lead, LeadActivity, CrmStage, ClientStage, AdminTask, TaskStatus, ClientUpsellSale, ClientDocument, PostSaleChannelConfig, LeadEventType } from '../../types/admin';
 import { splitByContact, phoneTail, personByTail } from '../../utils/inboxContactRows';
+import { bySegment } from '../../utils/segment';
 
 export const formatWhatsAppDateDivider = (timestamp?: string | number | Date): string => {
   if (!timestamp) return '';
@@ -520,6 +523,14 @@ function whatsappTextToHtml(text: string): string {
 
 // Nota que também aparece na conversa: a escrita com "//" e a do agente de IA. Comentário feito no histórico fica só lá,
 // e o resumo do agente resumidor também (inclusive os já gravados com inChat).
+// Fim do arraste de uma conversa da lista: encaixa aberta (ações à esquerda) ou fechada
+const settleSwipeRow = (el: HTMLElement, open: boolean) => {
+  el.style.transition = 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)';
+  el.style.transform = open ? 'translateX(168px)' : '';
+  const actions = el.querySelector<HTMLElement>('[data-swipe-actions]');
+  if (actions) actions.style.visibility = open ? 'visible' : 'hidden';
+};
+
 const isConversationNote = (a: any): boolean =>
   a?.type === 'note' && !a.mediaUrl && a.metadata?.via !== 'ai_summary' && (a.metadata?.inChat === true || a.metadata?.via === 'ai_agent');
 
@@ -571,15 +582,23 @@ const WhatsAppMessageInputBox: React.FC<WhatsAppMessageInputBoxProps> = React.me
 
   // Celular: teclado proprio (ligado por padrao; o botao ao lado do campo alterna para o teclado do iPhone)
   const isMobileInput = useIsMobile();
-  const [customKb, setCustomKb] = useState<boolean>(() => {
-    try { return localStorage.getItem('f5_custom_keyboard') !== '0'; } catch { return true; }
-  });
+  const [customKb, setCustomKb] = useState<boolean>(isCustomKbEnabled);
   const [kbOpen, setKbOpen] = useState(false);
   const useCustomKb = isMobileInput && customKb && !disabled && !isSpectator;
+  // Celular digitando (com qualquer teclado): agente, abas e etapa saem da frente (ver index.css)
+  const typingTimer = useRef<number | undefined>(undefined);
+  const setTyping = (on: boolean) => {
+    window.clearTimeout(typingTimer.current);
+    if (on) document.body.setAttribute('data-f5-typing', '1');
+    // um respiro antes de devolver, para o toque em um botão não cair em outro lugar
+    else typingTimer.current = window.setTimeout(() => document.body.removeAttribute('data-f5-typing'), 180);
+  };
+  useEffect(() => () => { window.clearTimeout(typingTimer.current); document.body.removeAttribute('data-f5-typing'); }, []);
+
   const toggleCustomKb = () => {
     const next = !customKb;
     setCustomKb(next);
-    try { localStorage.setItem('f5_custom_keyboard', next ? '1' : '0'); } catch { /* ignora */ }
+    setCustomKbEnabled(next);
     setKbOpen(false);
     requestAnimationFrame(() => editorRef.current?.focus());
   };
@@ -1008,8 +1027,8 @@ ${d.text}` : d.text);
         ref={editorRef}
         contentEditable={!disabled && !isSpectator}
         inputMode={useCustomKb ? 'none' : undefined}
-        onFocus={() => { if (useCustomKb) setKbOpen(true); }}
-        onBlur={() => setKbOpen(false)}
+        onFocus={() => { if (useCustomKb) setKbOpen(true); if (isMobileInput) setTyping(true); }}
+        onBlur={() => { setKbOpen(false); if (isMobileInput) setTyping(false); }}
         onInput={handleInput}
         onSelect={checkSelection}
         onKeyUp={checkSelection}
@@ -1178,6 +1197,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     addLeadNote,
     addClientNote,
     updateLeadStage,
+    closeLeadSaleWithValue,
     updateClientStage,
     updateClient,
     addClientDocument,
@@ -1391,7 +1411,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     return null;
   });
   // Mensagens: diretoria e gerencia comercial abrem em "Todos"; os demais (SDR) em "Meus"
-  const defaultQuickFilter = canManageCommercial(viewingAsCollaborator || currentUser) ? 'all' : 'my';
+  // No celular abre sempre em "Meus", inclusive para a gestão
+  const defaultQuickFilter = !isMobile && canManageCommercial(viewingAsCollaborator || currentUser) ? 'all' : 'my';
   // Menu "Mensagens" tocado com a tela ja aberta: volta para a caixa de entrada
   useEffect(() => {
     if (hideConversationList || isEmbeddedInFunnel) return;
@@ -3179,6 +3200,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   // Celular: pilha Caixa de entrada < Mensagem < Historico < Tarefas (arrastar da direita p/ esquerda avanca; ao contrario volta)
   const mobileChatPanelRef = useRef<HTMLDivElement>(null);
   const [isMobileStageSheetOpen, setIsMobileStageSheetOpen] = useState(false);
+  // Celular: fechamento de venda aberto a partir da conversa
+  const [mobileSale, setMobileSale] = useState<{ lead: Lead; stageId: string } | null>(null);
   useSwipeNav(mobileChatPanelRef, {
     enabled: isMobile && Boolean(selectedLeadId) && !isInspectorOpen,
     onSwipeLeft: () => {
@@ -6938,7 +6961,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     return [
       field('venue', <Building2 size={12} />, 'Casa de Festa', (
         <Select value={filterVenueId} onChange={(e) => setFilterVenueId(e.target.value)} style={base} title="Casa de Festa">
-          <option value="all">Todas as Casas de Festa</option>
+          <option value="all">{bySegment('Todas as Casas de Festa', 'Todas as unidades')}</option>
           {venues.map(v => (<option key={v.id} value={v.id}>{v.name}</option>))}
         </Select>
       ), 1.1),
@@ -7051,7 +7074,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
           background: 'var(--adm-bg-card)',
         }}>
         {/* Top Header & Search Bar */}
-        <div style={{
+        <div className="f5-inbox-head" style={{
           padding: isMobile ? '16px 16px 14px' : isEmbeddedInFunnel ? '16px 16px 14px' : '16px',
           borderBottom: '1px solid var(--adm-border)',
           display: 'flex',
@@ -7059,7 +7082,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
           gap: isMobile ? '14px' : isEmbeddedInFunnel ? '14px' : '12px',
           background: 'var(--adm-bg-input)',
         }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div className={isEmbeddedInFunnel || isMultiSelectMode ? 'f5-inbox-title' : 'f5-inbox-title f5-inbox-title-idle'} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <div style={{ display: isEmbeddedInFunnel ? 'flex' : 'none', alignItems: 'center', gap: '8px' }}>
               <div style={{
                 width: isMobile ? '40px' : '32px',
@@ -7165,7 +7188,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
           </div>
 
           {!isEmbeddedInFunnel && (
-            <div ref={funnelSelectRef} style={{ position: 'relative', width: '100%' }}>
+            <div ref={funnelSelectRef} className="f5-inbox-funnel" style={{ position: 'relative', width: '100%' }}>
               <button
                 type="button"
                 onClick={() => setIsFunnelSelectOpen(!isFunnelSelectOpen)}
@@ -7724,41 +7747,15 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
             } else {
               return null;
             }
-            // No computador a faixa nao rola bem com o mouse: vira lista de multipla escolha
-            if (!isMobile) {
-              return (
+            // Lista de múltipla escolha, no computador e no celular (a faixa de chips ocupava uma linha inteira)
+            return (
+              <div className="f5-inbox-stage">
                 <MultiSelect
                   label="Etapas"
                   options={chips.filter(ch => ch.id !== 'all')}
                   value={filterStageMulti}
                   onChange={next => { setFilterStage('all'); setFilterStageMulti(next); }}
                 />
-              );
-            }
-            return (
-              <div data-no-swipe style={{ display: 'flex', gap: '8px', overflowX: 'auto', scrollbarWidth: 'none', margin: '0 -16px', padding: '2px 16px' }}>
-                {chips.map(ch => {
-                  const active = ch.id === 'all' ? filterStageMulti.length === 0 && filterStage === 'all' : filterStageMulti.includes(ch.id);
-                  return (
-                    <button
-                      key={ch.id}
-                      type="button"
-                      onClick={() => {
-                        setFilterStage('all');
-                        setFilterStageMulti(prev => (ch.id === 'all' ? [] : prev.includes(ch.id) ? prev.filter(x => x !== ch.id) : [...prev, ch.id]));
-                      }}
-                      style={{
-                        flexShrink: 0, height: '36px', padding: '0 14px', borderRadius: '18px', display: 'inline-flex', alignItems: 'center', gap: '7px',
-                        background: active ? 'var(--adm-accent)' : 'var(--adm-bg-card)', color: active ? '#fff' : 'var(--adm-text-title)',
-                        border: active ? '1px solid var(--adm-accent)' : '1px solid var(--adm-border)', fontSize: '0.86rem', fontWeight: 700, whiteSpace: 'nowrap', cursor: 'pointer',
-                      }}
-                    >
-                      {ch.color && <span style={{ width: 8, height: 8, borderRadius: 4, background: active ? '#fff' : ch.color }} />}
-                      {ch.label}
-                      {typeof ch.count === 'number' && ch.count > 0 && <span style={{ fontSize: '0.74rem', opacity: 0.8 }}>{ch.count}</span>}
-                    </button>
-                  );
-                })}
               </div>
             );
           })()}
@@ -8010,7 +8007,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
         )}
 
         {/* Leads Conversations Scrollable List */}
-        <div ref={animateList} style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', paddingBottom: isMobile ? 'var(--f5-nav-space, 0px)' : undefined }}>
+        <div ref={animateList} style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', overscrollBehavior: 'contain', touchAction: isMobile ? 'pan-y' : undefined, display: 'flex', flexDirection: 'column', paddingBottom: isMobile ? 'var(--f5-nav-space, 0px)' : undefined }}>
           {filteredLeads.length === 0 && !isInitialSyncComplete && !hasCachedData && leads.length === 0 ? (
             <SkeletonRows />
           ) : filteredLeads.length === 0 ? (
@@ -8201,27 +8198,38 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                   ? (isSelected ? `4px solid ${sla.color}` : `3px solid ${sla.color}`)
                   : (isSelected ? '3px solid var(--adm-accent)' : '3px solid transparent');
 
-              const swipeOpen = isMobile && swipeOpenLeadId === lead.id;
+              const swipeOpen = isMobile && swipeOpenLeadId === lead.rowKey;
               return (
                 <div
                   key={lead.rowKey}
                   data-lead-row
-                  onPointerDown={isMobile ? (e) => { if (e.pointerType !== 'touch') return; swipeStartRef.current = { x: e.clientX, y: e.clientY, id: lead.id, moved: false }; } : undefined}
+                  onPointerDown={isMobile ? (e) => { if (e.pointerType !== 'touch') return; swipeStartRef.current = { x: e.clientX, y: e.clientY, id: lead.rowKey, moved: false }; } : undefined}
                   onPointerMove={isMobile ? (e) => {
                     const st = swipeStartRef.current;
-                    if (!st || st.id !== lead.id) return;
+                    if (!st || st.id !== lead.rowKey) return;
                     const dx = e.clientX - st.x; const dy = e.clientY - st.y;
-                    if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.5) st.moved = true;
+                    if (!st.moved) {
+                      if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy) * 1.3) return;
+                      st.moved = true;
+                      try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignora */ }
+                    }
+                    // a linha acompanha o dedo sem redesenhar a lista
+                    const el = e.currentTarget as HTMLElement;
+                    el.style.transition = 'none';
+                    el.style.transform = `translateX(${Math.max(0, Math.min(168, (swipeOpen ? 168 : 0) + dx))}px)`;
+                    const actions = el.querySelector<HTMLElement>('[data-swipe-actions]');
+                    if (actions) actions.style.visibility = 'visible';
                   } : undefined}
                   onPointerUp={isMobile ? (e) => {
                     const st = swipeStartRef.current; swipeStartRef.current = null;
-                    if (!st || st.id !== lead.id || !st.moved) return;
+                    if (!st || st.id !== lead.rowKey || !st.moved) return;
                     lastSwipeAtRef.current = Date.now();
                     const dx = e.clientX - st.x;
-                    if (dx < -50) setSwipeOpenLeadId(lead.id);
-                    else if (dx > 30) setSwipeOpenLeadId(null);
+                    const open = swipeOpen ? dx > -40 : dx > 60;
+                    settleSwipeRow(e.currentTarget as HTMLElement, open);
+                    setSwipeOpenLeadId(open ? lead.rowKey : null);
                   } : undefined}
-                  onPointerCancel={isMobile ? () => { swipeStartRef.current = null; } : undefined}
+                  onPointerCancel={isMobile ? (e) => { if (swipeStartRef.current?.moved) settleSwipeRow(e.currentTarget as HTMLElement, swipeOpen); swipeStartRef.current = null; } : undefined}
                   onContextMenu={(e) => {
                     e.preventDefault();
                     setActiveLeadMenuId(null);
@@ -8231,7 +8239,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                   }}
                   onClick={() => {
                     if (Date.now() - lastSwipeAtRef.current < 450) return;
-                    if (swipeOpenLeadId) { setSwipeOpenLeadId(null); if (swipeOpenLeadId === lead.id) return; }
+                    if (swipeOpenLeadId) { setSwipeOpenLeadId(null); if (swipeOpenLeadId === lead.rowKey) return; }
                     isChatClosedByUserRef.current = false;
                     if (isMultiSelectMode) {
                       toggleLeadSelection(lead.id);
@@ -8258,7 +8266,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     }
                   }}
                   style={{
-                    padding: '12px 16px',
+                    padding: isMobile ? '8px 12px' : '12px 16px',
                     borderBottom: '1px solid var(--adm-border)',
                     background: itemBg,
                     borderLeft: itemBorderLeft,
@@ -8268,7 +8276,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     gap: '10px',
                     position: 'relative',
                     touchAction: isMobile ? 'pan-y' : undefined,
-                    transform: swipeOpen ? 'translateX(-168px)' : undefined,
+                    transform: swipeOpen ? 'translateX(168px)' : undefined,
                     transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)',
                   }}
                   onMouseEnter={(e) => {
@@ -8286,7 +8294,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                   {isMobile && (
                     <div
                       onClick={(e) => e.stopPropagation()}
-                      style={{ position: 'absolute', top: 0, bottom: 0, left: '100%', width: 168, display: 'flex', visibility: swipeOpen ? 'visible' : 'hidden' }}
+                      data-swipe-actions
+                      style={{ position: 'absolute', top: 0, bottom: 0, right: '100%', width: 168, display: 'flex', visibility: swipeOpen ? 'visible' : 'hidden' }}
                     >
                       <button
                         type="button"
@@ -8336,16 +8345,16 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                   )}
 
                   {/* Lead Avatar com o selo do canal (WhatsApp hoje; Instagram, Facebook... quando conectados) */}
-                  <ChannelAvatar size={isMobile ? 54 : 38} channel={channelOfLead(lead, sources || [])}>
+                  <ChannelAvatar size={isMobile ? 44 : 38} channel={channelOfLead(lead, sources || [])}>
                     <SafeAvatar
                       src={lead.avatarUrl}
                       name={displayName}
-                      size={isMobile ? 54 : 38}
+                      size={isMobile ? 44 : 38}
                     />
                   </ChannelAvatar>
 
                   {/* Info Column */}
-                  <div className="f5-lead-info" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                  <div className="f5-lead-info" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: isMobile ? '3px' : '5px' }}>
                     {/* 1. Linha Superior: Nome do Usuário + Contrato Vinculado (Pequenininho) + Menu 3 Pontinhos + Horário no Topo Direito */}
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '6px' }}>
                       <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
@@ -9092,16 +9101,16 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
           .f5-nowrap-row > :not(h3) { display: none !important; }
           .f5-nowrap-row h3 { font-size: 1.14rem !important; }
           .f5-task-date-label { max-width: 74px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-          .f5-lead-info [style*="font-size: 0.84rem"] { font-size: 1.06rem !important; }
-          .f5-lead-info [style*="font-size: 0.72rem"] { font-size: 0.92rem !important; }
-          .f5-lead-info [style*="font-size: 0.64rem"], .f5-lead-info [style*="font-size: 0.62rem"] { font-size: 0.78rem !important; }
-          .f5-funnel-trigger { min-height: 48px !important; padding: 0 14px !important; font-size: 0.95rem !important; border-radius: 12px !important; }
+          .f5-lead-info [style*="font-size: 0.84rem"] { font-size: 0.94rem !important; }
+          .f5-lead-info [style*="font-size: 0.72rem"] { font-size: 0.82rem !important; }
+          .f5-lead-info [style*="font-size: 0.64rem"], .f5-lead-info [style*="font-size: 0.62rem"] { font-size: 0.68rem !important; }
+          .f5-funnel-trigger { min-height: 34px !important; padding: 0 10px !important; font-size: 0.82rem !important; border-radius: 10px !important; }
           .f5-funnel-trigger svg { width: 18px; height: 18px; }
           .f5-funnel-dropdown button { min-height: 46px; font-size: 0.95rem !important; padding: 10px 12px !important; border-radius: 10px !important; }
           .f5-funnel-dropdown svg { width: 18px; height: 18px; }
           .f5-quick-tabs { padding: 3px !important; border-radius: 12px !important; }
-          .f5-quick-tabs > button { min-height: 38px; font-size: 0.86rem !important; border-radius: 9px !important; }
-          .f5-search-box { height: 44px !important; border-radius: 12px !important; padding: 0 6px 0 12px !important; }
+          .f5-quick-tabs > button { min-height: 30px; font-size: 0.8rem !important; border-radius: 9px !important; }
+          .f5-search-box { height: 40px !important; border-radius: 12px !important; padding: 0 6px 0 12px !important; }
           .f5-search-box input { font-size: 16px !important; }
           .f5-search-box > button { width: 36px !important; height: 36px !important; }
           .f5-popup-item { min-height: 56px; padding: 10px 14px !important; border-radius: 14px !important; }
@@ -9961,6 +9970,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
               style={{
                 flex: 1,
                 overflowY: 'auto',
+                overflowX: 'hidden',
                 padding: isMobile ? '12px 10px' : '16px 20px',
                 display: 'flex',
                 flexDirection: 'column',
@@ -17081,8 +17091,44 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                   </button>
                 );
               })}
+            {(() => {
+              const isWonStage = (st: { id: string; isWon?: boolean }) => Boolean(st.isWon) || ['deal_closed', 'contract_signed', 'contrato_fechado', 'ganho'].includes(st.id);
+              const allowedWon = (selectedLeadFunnel.stages || []).find(st => isWonStage(st)
+                && (isManagerOrMaster || isUserDirector(effectiveUser) || !st.allowedCollaboratorIds || st.allowedCollaboratorIds.length === 0 || (effectiveUser?.id ? st.allowedCollaboratorIds.includes(effectiveUser.id) : false)));
+              const isClosed = selectedLead.stage === 'lost' || isWonStage({ id: selectedLead.stage, isWon: selectedLeadFunnel.stages?.find(st => st.id === selectedLead.stage)?.isWon });
+              if (!allowedWon || isClosed || isReadOnlyForPosVenda || isSelectedLeadPostSale) return null;
+              return (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMobileStageSheetOpen(false);
+                    setMobileSale({ lead: selectedLead, stageId: allowedWon.id });
+                  }}
+                  style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px', minHeight: '52px', marginTop: '10px', background: '#10B981', border: 'none', borderRadius: '12px', color: '#fff', fontSize: '1rem', fontWeight: 700, cursor: 'pointer' }}
+                >
+                  <Trophy size={18} />
+                  <span>Registrar venda</span>
+                </button>
+              );
+            })()}
           </div>
         </div>
+      )}
+
+      {mobileSale && (
+        <CloseDealValueModal
+          isOpen
+          onClose={() => setMobileSale(null)}
+          lead={mobileSale.lead}
+          targetStageId={mobileSale.stageId}
+          onConfirmSale={(leadId, dealValue, packageSold, closerNotes, extraOptions) => {
+            closeLeadSaleWithValue(leadId, dealValue, packageSold, undefined, closerNotes, {
+              ...extraOptions,
+              targetStageId: extraOptions?.targetStageId || mobileSale.stageId,
+            });
+            setMobileSale(null);
+          }}
+        />
       )}
 
       <AdminBulkMoveStageModal

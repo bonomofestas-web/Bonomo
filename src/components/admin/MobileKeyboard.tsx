@@ -2,8 +2,15 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { createPortal } from 'react-dom';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { ArrowBigUp, ChevronDown, CornerDownLeft, Delete, Keyboard } from 'lucide-react';
-import { ACCENT_ALTS, EMPTY_SUGGESTIONS, getSuggestions, learnWord, noteTypedWord } from '../../utils/mobileKeyboardEngine';
+import { ACCENT_ALTS, EMPTY_SUGGESTIONS, getSuggestions, learnWord, loadDictionary, nextLetterWeights, noteTypedWord } from '../../utils/mobileKeyboardEngine';
 import type { KeyboardSuggestions } from '../../utils/mobileKeyboardEngine';
+
+// Trocar para o teclado do iPhone vale só para a sessão: ao abrir o sistema de novo, volta o teclado do F5
+const NATIVE_KEY = 'f5_native_kb';
+export const isCustomKbEnabled = (): boolean => { try { return sessionStorage.getItem(NATIVE_KEY) !== '1'; } catch { return true; } };
+export const setCustomKbEnabled = (on: boolean) => {
+  try { if (on) sessionStorage.removeItem(NATIVE_KEY); else sessionStorage.setItem(NATIVE_KEY, '1'); } catch { /* ignora */ }
+};
 
 type Layout = 'letters' | 'numbers' | 'symbols';
 type ShiftMode = 'off' | 'once' | 'caps';
@@ -104,6 +111,7 @@ export const MobileKeyboard: React.FC<MobileKeyboardProps> = ({ editorRef, isDar
   const lastShiftTap = useRef(0);
   const lastCorrection = useRef<{ original: string; corrected: string } | null>(null);
   const suggRef = useRef<KeyboardSuggestions>(EMPTY_SUGGESTIONS);
+  const nextLetters = useRef<Map<string, number>>(new Map());
 
   const setShiftMode = (m: ShiftMode) => { shiftRef.current = m; setShift(m); };
   const setLayoutMode = (l: Layout) => { layoutRef.current = l; setLayout(l); };
@@ -149,6 +157,7 @@ export const MobileKeyboard: React.FC<MobileKeyboardProps> = ({ editorRef, isDar
     const word = currentWordOf(before);
     const start = atSentenceStart(before, word);
     const next = word ? getSuggestions(word, start) : EMPTY_SUGGESTIONS;
+    nextLetters.current = nextLetterWeights(word);
     suggRef.current = next;
     setSugg(next);
     if (!word && shiftRef.current !== 'caps' && layoutRef.current === 'letters') {
@@ -159,6 +168,7 @@ export const MobileKeyboard: React.FC<MobileKeyboardProps> = ({ editorRef, isDar
 
   useEffect(() => {
     refresh();
+    void loadDictionary().then(refresh);
     const onSel = () => { if (document.activeElement === editorRef.current) refresh(); };
     document.addEventListener('selectionchange', onSel);
     return () => document.removeEventListener('selectionchange', onSel);
@@ -271,9 +281,30 @@ export const MobileKeyboard: React.FC<MobileKeyboardProps> = ({ editorRef, isDar
     else setShiftMode(shiftRef.current === 'off' ? 'once' : 'off');
   };
 
+  /**
+   * Tecla sob o dedo. Como no iPhone, a área de toque das letras mais prováveis cresce sem mudar o desenho:
+   * o toque no miolo de uma tecla vale sempre; perto da borda ou no vão entre teclas, decide a chance de cada letra.
+   */
   const keyAt = (x: number, y: number): HTMLElement | null => {
     const el = document.elementFromPoint(x, y) as HTMLElement | null;
-    return (el?.closest('[data-kid]') as HTMLElement | null) || null;
+    const hit = (el?.closest('[data-kid]') as HTMLElement | null) || null;
+    if (layoutRef.current !== 'letters' || (hit && !/^ch:[a-z]$/.test(hit.dataset.kid || '') && hit.dataset.kid !== 'space')) return hit;
+    let best: HTMLElement | null = null;
+    let bestScore = Infinity;
+    for (const key of Array.from(rootRef.current?.querySelectorAll<HTMLElement>('[data-kid^="ch:"]') || [])) {
+      const letter = (key.dataset.kid || '').slice(3);
+      if (!/^[a-z]$/.test(letter)) continue;
+      const r = key.getBoundingClientRect();
+      const dx = (x - (r.left + r.width / 2)) / r.width;
+      const dy = (y - (r.top + r.height / 2)) / r.height;
+      if (Math.abs(dx) > 1 || Math.abs(dy) > 0.85) continue;
+      if (Math.abs(dx) < 0.25 && Math.abs(dy) < 0.3) return key;
+      const score = Math.hypot(dx, dy) - Math.min(0.35, (nextLetters.current.get(letter) || 0) * 0.9);
+      if (score < bestScore) { bestScore = score; best = key; }
+    }
+    // a barra de espaço só perde o toque dado na sua borda de cima
+    if (hit?.dataset.kid === 'space' && bestScore > 0.45) return hit;
+    return best || hit;
   };
 
   const clearPointer = (id: number) => {
@@ -502,9 +533,7 @@ export const MobileKeyboard: React.FC<MobileKeyboardProps> = ({ editorRef, isDar
 export const useMobileKeyboardField = (ref: React.RefObject<HTMLElement | null>, isDarkMode: boolean) => {
   const isMobile = useIsMobile();
   const [open, setOpen] = useState(false);
-  let enabled = true;
-  try { enabled = localStorage.getItem('f5_custom_keyboard') !== '0'; } catch { /* ignora */ }
-  const active = isMobile && enabled;
+  const active = isMobile && isCustomKbEnabled();
   const fieldProps = active
     ? { inputMode: 'none' as const, onFocus: () => setOpen(true), onBlur: () => setOpen(false) }
     : {};
@@ -515,7 +544,7 @@ export const useMobileKeyboardField = (ref: React.RefObject<HTMLElement | null>,
         isDarkMode={isDarkMode}
         onHide={() => { setOpen(false); (ref.current as HTMLElement | null)?.blur(); }}
         onUseNative={() => {
-          try { localStorage.setItem('f5_custom_keyboard', '0'); } catch { /* ignora */ }
+          setCustomKbEnabled(false);
           setOpen(false);
           requestAnimationFrame(() => (ref.current as HTMLElement | null)?.focus());
         }}

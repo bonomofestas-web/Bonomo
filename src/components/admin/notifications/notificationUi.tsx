@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import { Bell, CalendarClock, CalendarCheck2, FileSignature, Headset, ListChecks, ListTodo, Megaphone, MessageCircle, Sparkles, Workflow } from 'lucide-react';
 import { SafeAvatar } from '../SafeAvatar';
 import type { AdminNotification, NotificationType } from '../../../services/notificationService';
+import { bySegment } from '../../../utils/segment';
 
 export const NOTIFICATION_META: Record<NotificationType, { label: string; color: string; Icon: React.ComponentType<{ size?: number; color?: string }> }> = {
   new_opportunity: { label: 'Oportunidades', color: '#10B981', Icon: Sparkles },
@@ -11,7 +12,7 @@ export const NOTIFICATION_META: Record<NotificationType, { label: string; color:
   contract:        { label: 'Contratos',     color: '#8B5CF6', Icon: FileSignature },
   post_sale:       { label: 'Pós-venda',     color: '#06B6D4', Icon: Workflow },
   appointment:     { label: 'Compromissos',  color: '#3B82F6', Icon: CalendarClock },
-  visit_tasting:   { label: 'Visitas e degustações', color: '#EC4899', Icon: CalendarCheck2 },
+  visit_tasting:   { get label() { return bySegment('Visitas e degustações', 'Reuniões e visitas'); }, color: '#EC4899', Icon: CalendarCheck2 },
   support:         { label: 'Suporte',       color: '#EF4444', Icon: Headset },
   announcement:    { label: 'Comunicados',   color: '#14A9D7', Icon: Megaphone },
   opentask:        { label: 'OpenTask',      color: '#A78BFA', Icon: ListTodo },

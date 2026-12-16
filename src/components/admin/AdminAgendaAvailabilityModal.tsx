@@ -30,6 +30,7 @@ import {
   generateSlotsFromRange,
   agendaAvailabilityService 
 } from '../../services/agendaAvailabilityService';
+import { bySegment, isServices } from '../../utils/segment';
 
 interface AdminAgendaAvailabilityModalProps {
   venueId?: string;
@@ -1193,7 +1194,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
               display: 'flex', alignItems: 'center', gap: '3px', background: 'var(--adm-bg-input, #E2E8F0)',
               padding: '3px', borderRadius: '8px', border: '1px solid var(--adm-border, #CBD5E1)',
             }}>
-              {(['visit', 'tasting'] as const).map(kind => {
+              {(isServices() ? ['visit'] as const : ['visit', 'tasting'] as const).map(kind => {
                 const t = getAppointmentTheme(kind);
                 const selected = activeType === kind;
                 return (
@@ -1352,7 +1353,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
               color="#0284C7"
               title="Períodos"
               badge={`${activeTypeBlockRules.length} configurado(s)`}
-              description="Períodos com dias, horários e vagas próprios, como férias ou temporada de eventos."
+              description={bySegment('Períodos com dias, horários e vagas próprios, como férias ou temporada de eventos.', 'Períodos com dias, horários e vagas próprios, como férias ou alta temporada.')}
               actionLabel="Gerenciar períodos"
               onOpen={() => openMode('block')}
             />

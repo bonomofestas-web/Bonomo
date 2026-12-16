@@ -4,6 +4,7 @@ import { Target, MapPin, UtensilsCrossed } from 'lucide-react';
 import { useAdminState } from '../../../context/AdminStateContext';
 import type { Lead } from '../../../types/admin';
 import { HomeCard, HomeEmpty, HomeMetric, HomePill, isoDay } from './HomeCard';
+import { bySegment } from '../../../utils/segment';
 
 const isIncomingLast = (l: Lead) => {
   const acts = (l.activities || []).filter((a: any) => a.type === 'contact');
@@ -58,7 +59,7 @@ export const HomeCommercialToday: React.FC<{ venueIds: string[]; onOpenLead: (id
         <HomeMetric label="Sem responsável" value={totals.noOwner ?? d.noOwner.length} tone={(totals.noOwner ?? d.noOwner.length) ? '#F59E0B' : undefined} />
         <HomeMetric label="Follow-ups atrasados" value={d.followupsLate.length} tone={d.followupsLate.length ? '#EF4444' : undefined} onClick={() => onNavigateTab('followups')} />
       </div>
-      <div style={{ fontSize: '0.68rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--adm-text-muted)' }}>Visitas e degustações de hoje · {agenda.length}</div>
+      <div style={{ fontSize: '0.68rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--adm-text-muted)' }}>{bySegment('Visitas e degustações de hoje', 'Reuniões e visitas de hoje')} · {agenda.length}</div>
       {agenda.length === 0 && <HomeEmpty text="Nenhuma visita ou degustação marcada para hoje." />}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 260, overflowY: 'auto' }}>
         {agenda.map(({ l, kind, time, icon, status }) => (

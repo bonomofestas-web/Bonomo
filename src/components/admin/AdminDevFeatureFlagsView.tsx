@@ -6,7 +6,7 @@ import {
 import { useAdminState } from '../../context/AdminStateContext';
 import type { FeatureFlagId, FeatureFlagStatus, FeatureFlagConfig } from '../../types/admin';
 
-export const AdminDevFeatureFlagsView: React.FC = () => {
+export const AdminDevFeatureFlagsView: React.FC<{ embedded?: boolean }> = ({ embedded }) => {
   const { featureFlags, updateFeatureFlag, featureDescriptions, updateFeatureComingSoonMessage } = useAdminState();
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [pendingChange, setPendingChange] = useState<{
@@ -95,7 +95,7 @@ export const AdminDevFeatureFlagsView: React.FC = () => {
   const disabledCount = featureDefinitions.filter(f => f.status === 'disabled').length;
 
   return (
-    <div style={{ padding: '24px 28px', maxWidth: '1280px', margin: '0 auto', fontFamily: "'Poppins', sans-serif" }}>
+    <div style={embedded ? undefined : { padding: '24px 28px', maxWidth: '1280px', margin: '0 auto', fontFamily: "'Poppins', sans-serif" }}>
       {/* Toast Notification */}
       {toastMessage && (
         <div style={{
@@ -129,6 +129,7 @@ export const AdminDevFeatureFlagsView: React.FC = () => {
         gap: '16px',
         marginBottom: '24px',
       }}>
+        {!embedded && (
         <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
           <div style={{
             width: '48px',
@@ -166,6 +167,7 @@ export const AdminDevFeatureFlagsView: React.FC = () => {
             </p>
           </div>
         </div>
+        )}
 
         {/* Counter Pills */}
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
@@ -221,7 +223,7 @@ export const AdminDevFeatureFlagsView: React.FC = () => {
 
       {/* Dev Super-Power Notice Banner */}
       <div style={{
-        background: 'linear-gradient(135deg, rgba(20, 169, 215, 0.12) 0%, rgba(17, 26, 41, 0.6) 100%)',
+        background: 'rgba(20, 169, 215, 0.10)',
         border: '1.5px solid rgba(20, 169, 215, 0.35)',
         borderRadius: '18px',
         padding: '16px 20px',
@@ -232,8 +234,7 @@ export const AdminDevFeatureFlagsView: React.FC = () => {
       }}>
         <ShieldCheck size={26} color="#14A9D7" style={{ flexShrink: 0 }} />
         <div style={{ fontSize: '0.8rem', color: 'var(--adm-text-body)', lineHeight: 1.5 }}>
-          <strong style={{ color: 'var(--adm-accent, #14A9D7)' }}>Como funciona a hierarquia de bloqueios:</strong> O Desenvolvedor (você) possui acesso irrestrito e visualiza 100% de todos os recursos do F5 System permanentemente.
-          As opções abaixo (Desativar ou Em Breve) são aplicadas instantaneamente para todas as contas Master, Administradores, SDRs e Closers.
+          <strong style={{ color: 'var(--adm-accent, #14A9D7)' }}>Vale para todas as contas, na hora:</strong> “Desativar” esconde o recurso e “Em Breve” mostra o aviso para Master, administradores, SDRs e Closers.
         </div>
       </div>
 

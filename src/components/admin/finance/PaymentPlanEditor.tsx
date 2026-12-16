@@ -6,6 +6,7 @@ import {
   saldoCents, saldoDueDate, terminalFeePct, toCents, validatePlan,
   type PaymentPlan, type PlanInstallmentsItem, type PlanItem, type PlanSaldoItem, type PlanValidation,
 } from '../../../utils/paymentPlan';
+import { isServices } from '../../../utils/segment';
 
 export interface CardTerminalOption { id: string; name: string; feeTable?: Record<string, number> }
 
@@ -290,8 +291,9 @@ export const PaymentPlanEditor: React.FC<Props> = ({ value, onChange, total, ter
             ['Sinal / entrada', () => addItem({ type: 'entrada', amount: missing ? fromCents(missing) : 0, method: 'pix' })],
             ['Parcelas PIX/boleto', () => addItem({ type: 'parcelas', count: 1, amount: missing ? fromCents(missing) : 0, method: 'pix' })],
             ['Cartão de crédito', () => addItem({ type: 'cartao', gross_amount: missing ? fromCents(missing) : 0, installments: 1 })],
-            ['Pós-evento', () => addItem({ type: 'pos_evento', amount: missing ? fromCents(missing) : 0, offset_days: 30, method: 'pix' })],
-            ...(hasSaldo ? [] : [['Saldo final (30 dias antes)', () => onChange({ ...value, items: [...value.items, { type: 'saldo', offset_days: DEFAULT_SALDO_OFFSET_DAYS, method: 'pix' }] })] as [string, () => void]]),
+            // Pós-evento e saldo final vencem em relação à data do evento: não existem para quem vende serviço
+            ...(isServices() ? [] : [['Pós-evento', () => addItem({ type: 'pos_evento', amount: missing ? fromCents(missing) : 0, offset_days: 30, method: 'pix' })] as [string, () => void]]),
+            ...(hasSaldo || isServices() ? [] : [['Saldo final (30 dias antes)', () => onChange({ ...value, items: [...value.items, { type: 'saldo', offset_days: DEFAULT_SALDO_OFFSET_DAYS, method: 'pix' }] })] as [string, () => void]]),
           ] as Array<[string, () => void]>).map(([label, fn]) => (
             <button key={label} type="button" onClick={fn}
               style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '5px 10px', borderRadius: 8, border: '1px dashed var(--adm-border)', background: 'transparent', cursor: 'pointer', fontSize: '0.72rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>

@@ -20,7 +20,7 @@ const MODULE_MAP: Record<string, { label: string; icon: React.ComponentType<{ si
   other: { label: 'Outro Setor', icon: Settings },
 };
 
-export const AdminDevSupportView: React.FC = () => {
+export const AdminDevSupportView: React.FC<{ embedded?: boolean }> = ({ embedded }) => {
   const { 
     currentUser,
     supportTickets, 
@@ -366,13 +366,13 @@ export const AdminDevSupportView: React.FC = () => {
     <div style={{
       display: 'flex',
       flexDirection: 'column',
-      height: '100%',
-      padding: '24px 28px',
+      height: embedded ? 'calc(100vh - 110px)' : '100%',
+      padding: embedded ? 0 : '24px 28px',
       boxSizing: 'border-box',
       overflow: 'hidden',
-      fontFamily: "'Poppins', sans-serif",
+      fontFamily: embedded ? 'inherit' : "'Poppins', sans-serif",
       color: colors.textTitle,
-      background: colors.bg,
+      background: embedded ? 'transparent' : colors.bg,
       transition: 'background 0.2s ease, color 0.2s ease',
     }}>
       {/* Top Banner / Metrics & Actions */}
@@ -385,6 +385,7 @@ export const AdminDevSupportView: React.FC = () => {
         marginBottom: '20px',
       }}>
         {/* Título com ícone Headset */}
+        {embedded ? <span /> : (
         <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
           <div style={{
             width: '46px',
@@ -423,6 +424,7 @@ export const AdminDevSupportView: React.FC = () => {
             </p>
           </div>
         </div>
+        )}
 
         {/* Toggle de Visualização: Kanban vs Lista */}
         <div style={{

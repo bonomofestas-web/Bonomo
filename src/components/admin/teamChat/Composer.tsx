@@ -7,7 +7,7 @@ import { teamChatStore } from '../../../services/teamChatStore';
 import { formatBytes, formatDuration, iconButtonStyle } from './teamChatUi';
 import { createPortal } from 'react-dom';
 import { useIsMobile } from '../../../hooks/useIsMobile';
-import { MobileKeyboard } from '../MobileKeyboard';
+import { MobileKeyboard, isCustomKbEnabled, setCustomKbEnabled } from '../MobileKeyboard';
 
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
 
@@ -46,10 +46,10 @@ export const Composer = React.forwardRef<ComposerHandle, Props>(({
   const [recording, setRecording] = useState(false);
   const [recordMs, setRecordMs] = useState(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  // Celular: mesmo teclado proprio do WhatsApp (preferencia compartilhada em f5_custom_keyboard)
+  // Celular: mesmo teclado proprio do WhatsApp (preferencia compartilhada)
   const isMobile = useIsMobile();
   const [customKb, setCustomKb] = useState<boolean>(() => {
-    try { return localStorage.getItem('f5_custom_keyboard') !== '0'; } catch { return true; }
+    return isCustomKbEnabled();
   });
   const [kbOpen, setKbOpen] = useState(false);
   const useCustomKb = isMobile && customKb;
@@ -266,7 +266,7 @@ export const Composer = React.forwardRef<ComposerHandle, Props>(({
           onHide={() => { setKbOpen(false); textareaRef.current?.blur(); }}
           onUseNative={() => {
             setCustomKb(false);
-            try { localStorage.setItem('f5_custom_keyboard', '0'); } catch { /* ignora */ }
+            setCustomKbEnabled(false);
             setKbOpen(false);
             requestAnimationFrame(() => textareaRef.current?.focus());
           }}

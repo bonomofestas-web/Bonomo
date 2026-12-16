@@ -14,6 +14,7 @@ import { AdminAgendaAvailabilityModal } from '../AdminAgendaAvailabilityModal';
 import { AdminAppointmentReceiptModal } from '../AdminAppointmentReceiptModal';
 import type { CommercialCommitmentType } from '../../../types/admin';
 import { toast } from 'sonner';
+import { isServices } from '../../../utils/segment';
 
 const AgendaView = React.lazy(() => import('../agenda/AgendaView').then(m => ({ default: m.AgendaView })));
 
@@ -776,7 +777,7 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
           </button>
 
           {/* Agendar Degustação Gastronômica */}
-          <button
+          {!isServices() && <button
             type="button"
             onClick={() => {
               setCommitmentModalType('tasting');
@@ -800,7 +801,7 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
           >
             <Utensils size={15} />
             <span>Degustação</span>
-          </button>
+          </button>}
         </div>
         </div>
       </div>

@@ -4,6 +4,7 @@ import { KpiCard, Panel, SectionTitle } from './DashboardKpi';
 import { DrillTarget } from './DrillDown';
 import { SegmentedControl } from '../funnelViews/FunnelToolbar';
 import type { ApptKind, ApptStats } from '../../../hooks/useCommercialDashboardData';
+import { isServices } from '../../../utils/segment';
 
 const LABEL: Record<ApptKind, string> = { tasting: 'Degustações', visit: 'Visitas', all: 'Visitas e degustações' };
 const pct1 = (v: number | null) => (v === null ? '—' : `${(Math.round(v * 10) / 10).toLocaleString('pt-BR')}%`);
@@ -19,15 +20,15 @@ const TodayCell: React.FC<{ label: string; value: number; color?: string; k: str
 
 /** Degustacoes e visitas: marcadas, agendadas, realizadas, faltas, canceladas e remarcadas, mais o placar do dia. */
 export const AppointmentKpis: React.FC<{ appts: Record<ApptKind, ApptStats> }> = ({ appts }) => {
-  const [kind, setKind] = useState<ApptKind>('tasting');
+  const [kind, setKind] = useState<ApptKind>(isServices() ? 'visit' : 'tasting');
   const a = appts[kind];
   const icon = { size: 15 } as const;
   const key = (what: string) => `ev|${kind}|${what}|period`;
   return (
     <Panel>
-      <SectionTitle hint="Cada número abre a lista de quem entrou na conta">{LABEL[kind]}: marcadas, faltas, cancelamentos e remarcações</SectionTitle>
+      <SectionTitle hint="Cada número abre a lista de quem entrou na conta">{isServices() ? 'Reuniões e visitas' : LABEL[kind]}: marcadas, faltas, cancelamentos e remarcações</SectionTitle>
       <div style={{ marginBottom: '12px' }}>
-        <SegmentedControl<ApptKind> value={kind} onChange={setKind} options={[['tasting', 'Degustações'], ['visit', 'Visitas'], ['all', 'Ambas']]} />
+        {!isServices() && <SegmentedControl<ApptKind> value={kind} onChange={setKind} options={[['tasting', 'Degustações'], ['visit', 'Visitas'], ['all', 'Ambas']]} />}
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '12px' }}>
         <KpiCard label="Marcadas no período" icon={<CalendarPlus {...icon} />} value={a.booked.current.toLocaleString('pt-BR')} pct={a.booked.pct} hasCurrent={a.booked.current > 0}

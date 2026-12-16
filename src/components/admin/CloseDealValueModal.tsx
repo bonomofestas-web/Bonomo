@@ -1,3 +1,4 @@
+import { bySegment, isServices } from '../../utils/segment';
 import { PaymentPlanEditor, type CardTerminalOption } from './finance/PaymentPlanEditor';
 import { EMPTY_PLAN, parsePlan, type PaymentPlan, type PlanValidation } from '../../utils/paymentPlan';
 import { financeService } from '../../services/financeService';
@@ -249,7 +250,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
       const defaultContractTitle = bName && bName.toLowerCase() !== payer.toLowerCase()
         ? `${payer} – ${bName} ${eventType}`
         : `${payer} – ${eventType}`;
-      setContractTitle((lead as any).contractTitle || (lead as any).eventTitle || defaultContractTitle);
+      setContractTitle((lead as any).contractTitle || (lead as any).eventTitle || bySegment(defaultContractTitle, payer));
 
       setPayerName(pName);
       setPayerPhone(pDecisor?.phone?.trim() || (lead.primaryContactRole !== 'debutante' ? lead.phone?.trim() : '') || '');
@@ -341,11 +342,11 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
       fail('Informe o nome e o telefone (com DDD) do contratante.');
       return;
     }
-    if (!eventDate) {
+    if (!eventDate && !isServices()) {
       fail('Informe a data do evento.');
       return;
     }
-    if (!eventType) {
+    if (!eventType && !isServices()) {
       fail('Escolha o tipo de evento.');
       return;
     }
@@ -379,8 +380,8 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
       paymentFileName: paymentFileName || undefined,
       guestCount: Number(guestCount) || undefined,
       eventYear: eventDate.slice(0, 4) || eventYear || undefined,
-      eventDate,
-      eventType,
+      eventDate: eventDate || undefined,
+      eventType: eventType || undefined,
       proposalId: proposalId || undefined,
       proposalCode: proposals.find(p => p.id === proposalId)?.proposalCode,
       updateExistingClient: Boolean(existingClient ? updateExistingMode === 'update' : true),
@@ -434,7 +435,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
   const valueNum = parseFloat(dealValueStr.replace(/\./g, '').replace(',', '.')) || 0;
 
   return (
-    <div style={{
+    <div className="f5-sale f5-no-sheet" style={{
       position: 'fixed',
       inset: 0,
       background: 'rgba(0, 0, 0, 0.85)',
@@ -447,7 +448,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
       animation: 'fadeIn 0.2s ease-out',
       fontFamily: "'Inter', sans-serif",
     }}>
-      <div style={{
+      <div className="f5-sale-panel f5-modal-fullscreen" style={{
         background: 'var(--adm-bg-card)',
         border: '1.5px solid var(--adm-accent)',
         borderRadius: '20px',
@@ -460,7 +461,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
         flexDirection: 'column',
       }}>
         {/* Header */}
-        <div style={{
+        <div className="f5-sale-head" style={{
           padding: '16px 20px',
           borderBottom: '1px solid var(--adm-border)',
           display: 'flex',
@@ -493,7 +494,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
                 Fechamento de Venda & Passagem de Bastão
               </h2>
               <p style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)', margin: '2px 0 0 0' }}>
-                Aniversariante: <strong style={{ color: 'var(--adm-text-title)' }}>{birthdayName}</strong> • Decisor: <strong style={{ color: 'var(--adm-accent)' }}>{primaryDecisor?.name || 'Decisor'}</strong>
+                {bySegment('Aniversariante', 'Cliente')}: <strong style={{ color: 'var(--adm-text-title)' }}>{birthdayName}</strong> • Decisor: <strong style={{ color: 'var(--adm-accent)' }}>{primaryDecisor?.name || 'Decisor'}</strong>
               </p>
             </div>
           </div>
@@ -518,7 +519,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: '12px', overflowY: 'auto' }}>
+        <form className="f5-sale-form" onSubmit={handleSubmit} style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: '12px', overflowY: 'auto' }}>
           {/* ── BANNER DE DETECÇÃO DE CLIENTE EXISTENTE (SEGURANÇA ANTI-DUPLICIDADE) ── */}
           {existingClient && (
             <div style={{
@@ -544,7 +545,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
                 Este lead já possui vínculo com o cliente <strong>"{existingClient.name}"</strong> no funil <strong>"{existingClientFunnel?.name || 'Pós-Venda'}"</strong> na etapa <strong>"{existingClientStage?.name || (existingClient.stage as string)}"</strong>.
               </div>
 
-              <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
+              <div className="f5-sale-radios" style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
                 <label style={{
                   flex: 1,
                   display: 'flex',
@@ -639,6 +640,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
             Campos com * são obrigatórios. Os demais podem ficar para o fechamento do contrato.
           </div>
 
+          {!isServices() && (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px' }}>
             <div>
               <label style={labelStyle}>Data do Evento *</label>
@@ -654,6 +656,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
               </Select>
             </div>
           </div>
+          )}
 
           {/* Título Oficial do Contrato */}
           <div>
@@ -668,7 +671,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
                 setContractTitle(e.target.value);
                 setError('');
               }}
-              placeholder="Ex: 15 Anos Manuella Albuquerque"
+              placeholder={bySegment('Ex: 15 Anos Manuella Albuquerque', 'Ex: Nome do cliente ou da empresa')}
               style={{
                 ...inputStyle,
                 fontWeight: 600,
@@ -688,6 +691,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
                 </span>
                 <input
                   type="text"
+                  inputMode="decimal"
                   required
                   value={dealValueStr}
                   onChange={(e) => {
@@ -719,7 +723,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
           <div>
             <label style={labelStyle}>Plano de pagamento (opcional)</label>
             <div style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)', marginBottom: 6 }}>
-              Sinal, entrada e parcelas podem ficar para depois: o Closer completa no fechamento do contrato e o financeiro monta o plano final. O saldo é calculado sozinho e vence 30 dias antes da festa.
+              Sinal, entrada e parcelas podem ficar para depois: o Closer completa no fechamento do contrato e o financeiro monta o plano final. O saldo é calculado sozinho e {bySegment('vence 30 dias antes da festa.', 'segue o plano combinado.')}
             </div>
             <PaymentPlanEditor
               value={plan}
@@ -748,6 +752,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
           </div>
 
           {/* Grid: Convidados & Ano do Evento */}
+          {!isServices() && (
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
             <div>
               <label style={labelStyle}>Nº de Convidados</label>
@@ -770,11 +775,12 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
               />
             </div>
           </div>
+          )}
 
           {/* Pacote / Descrição */}
           <div>
             <label style={labelStyle}>
-              Pacote / Serviços Contratados
+              {bySegment('Pacote / Serviços Contratados', 'O que foi vendido')}
             </label>
             <div style={{ position: 'relative' }}>
               <Package size={14} color="var(--adm-accent)" style={{ position: 'absolute', left: '12px', top: '11px' }} />
@@ -785,7 +791,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
                   setPackageSold(e.target.value);
                   setError('');
                 }}
-                placeholder="Ex: Pacote Ouro Real 200 Convidados"
+                placeholder={bySegment('Ex: Pacote Ouro Real 200 Convidados', 'Ex: Plano de gestão de tráfego')}
                 style={{
                   ...inputStyle,
                   paddingLeft: '34px',
@@ -820,7 +826,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <User size={14} color="var(--adm-accent)" />
                 <span style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--adm-text-title)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                  Dados do Contratante & Homenageada (Pós-Venda)
+                  {bySegment('Dados do Contratante & Homenageada (Pós-Venda)', 'Dados do Contratante (Pós-Venda)')}
                 </span>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -904,6 +910,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
                 </div>
 
                 {/* Homenageada / Debutante */}
+                {!isServices() && (
                 <div style={{ borderTop: '1px solid var(--adm-border)', paddingTop: '10px', display: 'grid', gridTemplateColumns: '1.2fr 1fr 1fr', gap: '8px' }}>
                   <div>
                     <label style={labelStyle}>Aniversariante / Debutante</label>
@@ -939,6 +946,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
                     />
                   </div>
                 </div>
+                )}
 
                 {/* Condições de Pagamento */}
                 <div>
@@ -1128,7 +1136,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
             </div>
           )}
 
-          <div style={{ display: 'flex', gap: '10px', marginTop: '4px' }}>
+          <div className="f5-sale-foot" style={{ display: 'flex', gap: '10px', marginTop: '4px' }}>
             <button
               type="button"
               onClick={onClose}

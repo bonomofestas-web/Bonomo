@@ -76,10 +76,12 @@ async function main() {
   await db.from('agent_webhooks').insert({ master_id: MASTER, collaborator_id: AG, url: `http://127.0.0.1:${port}/h`, secret_ciphertext: secret(), secret_last4: 'test' });
   await db.from('collaborators').update({ active: true }).eq('id', AG);
 
-  // agente resumidor da conta (sem funil)
-  const SUM = randomUUID();
-  const ins = await db.from('collaborators').insert({ id: SUM, email: `agente-${SUM}@agentes.f5system.local`, name: '[TESTE] Resumidor', role: 'comercial', master_id: MASTER, venue_ids: [], active: true, is_first_access: false, is_agent: true, agent_funnel_ids: [], agent_config: { role: 'summarizer' }, permissions: [], department: 'comercial' });
-  if (ins.error) throw new Error(`criar resumidor: ${ins.error.message}`);
+  // agente resumidor da conta (um por conta e não pode ser apagado: usa o que já existe e restaura no fim)
+  const { data: found } = await db.from('collaborators').select('id').eq('master_id', MASTER).eq('agent_config->>role', 'summarizer').order('created_at').limit(1).maybeSingle();
+  const SUM = found?.id || (await db.rpc('f5_ensure_summarizer', { p_master: MASTER })).data as string;
+  const cfg = await db.from('collaborators').update({ active: true, agent_config: { role: 'summarizer', summary_venues: [{ id: VENUE, since: new Date(Date.now() - 86400_000).toISOString() }] } }).eq('id', SUM);
+  if (cfg.error) throw new Error(`preparar resumidor: ${cfg.error.message}`);
+  await db.from('agent_webhooks').delete().eq('collaborator_id', SUM);
   await db.from('agent_webhooks').insert({ master_id: MASTER, collaborator_id: SUM, url: `http://127.0.0.1:${port}/s`, secret_ciphertext: secret(), secret_last4: 'sum1' });
   clearWebhookCache();
   const raw = `f5_sk_${randomBytes(32).toString('base64url')}`;
@@ -115,34 +117,52 @@ async function main() {
 
   // ── Ferramentas do resumidor
   const who = await tool('whoami', {});
-  check('resumidor entra com a própria chave e enxerga as regras', who.json?.agent?.role === 'summarizer' && who.json?.rules?.max_lines === 10, who.text.slice(0, 200));
+  check('resumidor entra com a própria chave e enxerga as regras', who.json?.agent?.role === 'summarizer' && who.json?.rules?.max_lines === 80, who.text.slice(0, 200));
   const list = await tool('list_leads_to_summarize', {});
   check('lista leads da conta com conversa recente', list.json?.leads?.some((l: any) => l.id === A), list.text.slice(0, 200));
   const conv = await tool('get_conversation_for_summary', { lead: A });
   check('lê o que falta resumir', conv.json?.messages?.length >= 3 && conv.json?.next_after, conv.text.slice(0, 200));
-  const big = await tool('save_lead_summary', { lead: A, text: Array.from({ length: 11 }, (_, i) => `linha ${i + 1}`).join('\n') });
-  check('resumo com mais de 10 linhas é recusado', big.isError, big.text);
+  const big = await tool('save_lead_summary', { lead: A, text: Array.from({ length: 81 }, (_, i) => `linha ${i + 1}`).join('\n') });
+  check('resumo acima do limite de linhas é recusado', big.isError, big.text);
   const ok = await tool('save_lead_summary', { lead: A, text: 'Quer festa de 15 anos em março.\nPediu atendimento.', read_through_at: conv.json.next_after, job_id: evA[0]?.job_id });
   check('grava o resumo', ok.json?.saved === true, ok.text);
+  const notes = async (id: string) => (await db.from('lead_activities').select('id').eq('lead_id', id).eq('metadata->>via', 'ai_summary')).data?.length || 0;
+  check('não cria nota de resumo no histórico', (await notes(A)) === 0);
   check('trava liberada e trabalho concluído', !(await state(A))?.summarizing_until && (await db.from('summary_jobs').select('status').eq('id', evA[0]?.job_id).single()).data?.status === 'done');
   await new Promise(r => setTimeout(r, 22_000)); // o banco segura a fila por 20 s para juntar mensagens seguidas
   await tick();
   check('depois do resumo o agente responsável é chamado', agentEvents.filter(p => p.lead?.id === A).length >= 1 && agentEvents.find(p => p.lead?.id === A)?.package?.summary?.text?.includes('15 anos'), agentEvents.map(p => [p.type, p.package?.summary]));
 
-  // ── Mínimo de mensagens
+  // ── Sem mínimo de mensagens: todo encerramento com algo novo vira resumo
   const B = await newLead('[TESTE SM] Poucas mensagens');
-  await inMsg(B, 'oi', 3); await closeMsg(B, 1);
-  await tick();
-  check('menos que o mínimo de mensagens novas: não avisa', evFor(B).length === 0);
+  await inMsg(B, 'oi', 3); await closeMsg(B, 2);
+  await tick(); await tick();
+  check('encerramento com uma mensagem só já gera resumo', evFor(B).length === 1, sumEvents.map(p => p.type));
+  await tool('save_lead_summary', { lead: B, text: 'Só cumprimentou.', job_id: evFor(B)[0]?.job_id, read_through_at: evFor(B)[0]?.new_messages?.next_after });
+  await closeMsg(B, 1);
+  await tick(); await tick();
+  check('encerrar de novo sem mensagem nova não gera aviso', evFor(B).length === 1);
+  await inMsg(B, 'voltei', 0.5); await closeMsg(B, 0);
+  await tick(); await tick();
+  check('encerramento seguinte com mensagem nova atualiza o resumo', evFor(B).length === 2 && Boolean(evFor(B)[1]?.previous_summary), evFor(B).map(p => p.previous_summary));
 
-  // ── Parada: última mensagem nossa há 10 min avisa; última do cliente, não
+  // ── Conversa apenas parada não gera resumo
   const C = await newLead('[TESTE SM] Parada com a nossa');
-  await inMsg(C, 'quero valores', 20); await outMsg(C, 'segue a tabela', 19); await inMsg(C, 'obrigada, vou ver', 18); await outMsg(C, 'qualquer dúvida estou aqui', 10);
-  const D = await newLead('[TESTE SM] Cliente esperando');
-  await inMsg(D, 'oi', 20); await outMsg(D, 'olá', 19); await inMsg(D, 'preciso de ajuda', 10);
-  await tick();
-  check('conversa parada com a nossa mensagem por último avisa (idle)', evFor(C).length === 1 && evFor(C)[0]?.reason === 'idle', sumEvents.map(p => [p.type, p.reason]));
-  check('cliente esperando resposta NÃO dispara resumo', evFor(D).length === 0);
+  await inMsg(C, 'quero valores', 200); await outMsg(C, 'segue a tabela', 190);
+  const E = await newLead('[TESTE SM] Cliente sem resposta');
+  await inMsg(E, 'quero saber o preço', 90);
+  await tick(); await tick();
+  check('conversa parada, sem encerrar, não gera resumo', evFor(C).length === 0 && evFor(E).length === 0, sumEvents.map(p => [p.lead?.name, p.reason]));
+
+  // ── Conversa antiga encerrada agora
+  const D = await newLead('[TESTE SM] Antiga encerrada hoje');
+  await inMsg(D, 'oi, tenho interesse', 3 * 1440); await outMsg(D, 'claro', 3 * 1440 - 1);
+  await db.from('leads').update({ last_message_at: new Date(Date.now() - 3 * 86400_000).toISOString() }).eq('id', D);
+  await closeMsg(D, 0);
+  await tick(); await tick();
+  check('conversa de dias atrás encerrada agora também é resumida', evFor(D).length === 1, sumEvents.map(p => p.lead?.name));
+  await closeMsg(C, 0);
+  await tick(); await tick();
 
   // ── Resumo pronto: o agente responsável recebe o sinal quando não há outro aviso do lead na fila
   await db.from('agent_queue').delete().in('lead_id', leads); // libera a vez do agente (uma conversa ativa por vez)
@@ -154,6 +174,18 @@ async function main() {
   await tick();
   const sig = agentEvents.filter(p => p.lead?.id === C);
   check('agente responsável recebe o sinal de resumo pronto com o resumo', sig.some(p => p.type === 'lead.summary_ready' && p.package?.summary?.text?.includes('valores')), agentEvents.map(p => [p.type, p.lead?.id === C]));
+
+  // ── Pedido em lote: não acorda o agente, lista por criação em páginas e relê a conversa inteira
+  await db.from('agent_queue').delete().in('lead_id', leads);
+  const again = await tool('save_lead_summary', { lead: C, text: 'SITUAÇÃO ATUAL\nVai avaliar os valores.\n\n\nHISTÓRIA\n- Pediu valores e recebeu a tabela.' });
+  check('resumo em blocos substitui o anterior', again.json?.saved === true && (await db.from('lead_summaries').select('text').eq('lead_id', C).single()).data?.text === 'SITUAÇÃO ATUAL\nVai avaliar os valores.\n\nHISTÓRIA\n- Pediu valores e recebeu a tabela.', again.text);
+  check('gravação fora do aviso automático não acorda o agente', !(await db.from('agent_queue').select('id').eq('lead_id', C)).data?.length);
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+  const p1 = await tool('list_leads_to_summarize', { by: 'created', from: today, to: today, limit: 2 });
+  const p2 = await tool('list_leads_to_summarize', { by: 'created', from: today, to: today, limit: 2, offset: p1.json?.next_offset });
+  check('lista por data de criação em páginas', p1.json?.by === 'created' && p1.json?.total >= 4 && p1.json?.has_more === true && p2.json?.leads?.length === 2 && p2.json.leads[0].id !== p1.json.leads[0].id, p1.text.slice(0, 200));
+  const whole = await tool('get_conversation_for_summary', { lead: A, full: true });
+  check('leitura completa traz a conversa inteira e o histórico', whole.json?.messages?.length >= 3 && Array.isArray(whole.json?.history?.stages) && Array.isArray(whole.json?.history?.appointments), whole.text.slice(0, 200));
 
   // ── Isolamento entre contas
   const other = (await db.from('leads').select('id, code').neq('master_id', MASTER).limit(1)).data?.[0];
@@ -174,9 +206,9 @@ async function main() {
   await db.from('lead_summaries').delete().in('lead_id', leads);
   await db.from('leads').delete().in('id', leads);
   await db.from('agent_webhooks').delete().in('collaborator_id', [AG, SUM]);
+  await db.from('collaborators').update({ agent_config: { role: 'summarizer' } }).eq('id', SUM);
   await db.from('collaborator_api_keys').delete().eq('id', key!.id);
   await db.from('agent_audit_log').delete().eq('collaborator_id', SUM);
-  await db.from('collaborators').delete().eq('id', SUM);
   server.close();
   console.log(failures ? `\n${failures} falha(s).` : '\nResumidor OK.');
   process.exit(failures ? 1 : 0);

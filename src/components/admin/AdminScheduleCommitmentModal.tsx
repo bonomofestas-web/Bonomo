@@ -1,3 +1,4 @@
+import { isServices } from '../../utils/segment';
 import { Select , MonthYearSwitcher } from '../ui';
 import { canManageCommercial } from '../../utils/accessPermissions';
 import { getAppointmentTheme } from '../../utils/appointmentTheme';
@@ -13,7 +14,7 @@ import {
 } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
 import type { Lead, CommercialCommitmentType } from '../../types/admin';
-import { getScheduleValues, SCHEDULE_FIELD_KEYS, SCHEDULE_FIELD_LABELS, type ScheduleValues } from '../../utils/scheduleRequirements';
+import { getScheduleValues, scheduleFieldKeys, SCHEDULE_FIELD_LABELS, type ScheduleValues } from '../../utils/scheduleRequirements';
 import { formatEventType } from '../../utils/roleLabels';
 import { agendaAvailabilityService } from '../../services/agendaAvailabilityService';
 import { appointmentService } from '../../services/appointmentService';
@@ -66,9 +67,10 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
 
   type WizardStepKey = 'lead_select' | 'ficha' | 'datetime' | 'pax_closer' | 'confirmations';
   const wizardSteps: WizardStepKey[] = useMemo(() => {
-    return initialLead
+    const all: WizardStepKey[] = initialLead
       ? ['ficha', 'datetime', 'pax_closer', 'confirmations']
       : ['lead_select', 'ficha', 'datetime', 'pax_closer', 'confirmations'];
+    return scheduleFieldKeys().length ? all : all.filter(k => k !== 'ficha');
   }, [initialLead]);
 
   const [currentStepIdx, setCurrentStepIdx] = useState<number>(0);
@@ -99,11 +101,11 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
   useEffect(() => {
     setFichaValues(getScheduleValues(currentLead));
   }, [currentLead?.id]);
-  const fichaMissing = SCHEDULE_FIELD_KEYS.filter(k => !fichaValues[k].trim() || (k === 'estimatedGuests' && !(Number(fichaValues[k]) > 0)));
+  const fichaMissing = scheduleFieldKeys().filter(k => !fichaValues[k].trim() || (k === 'estimatedGuests' && !(Number(fichaValues[k]) > 0)));
   const saveFicha = () => {
     if (!currentLead) return;
     const patch: Record<string, any> = {};
-    SCHEDULE_FIELD_KEYS.forEach(k => {
+    scheduleFieldKeys().forEach(k => {
       const value = fichaValues[k].trim();
       if (value !== String((currentLead as any)[k] ?? '')) patch[k] = k === 'estimatedGuests' ? Number(value) : value;
     });
@@ -124,7 +126,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
 
   const isTastingConfigured = useMemo(() => {
     if (!currentLead) return true;
-    return agendaAvailabilityService.isCommitmentTypeConfigured(venueConfig, 'tasting');
+    return !isServices() && agendaAvailabilityService.isCommitmentTypeConfigured(venueConfig, 'tasting');
   }, [venueConfig, currentLead]);
 
   const isCurrentTypeConfigured = type === 'visit' ? isVisitConfigured : isTastingConfigured;
@@ -655,7 +657,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
       }
 
       // Cria a tarefa no mural de agendamentos (db_visits_tastings)
-      const titlePrefix = type === 'visit' ? 'Visita Comercial' : 'Degustação Gastronômica';
+      const titlePrefix = getAppointmentTheme(type).fullLabel;
       const taskTitle = `${titlePrefix}: ${currentLead.name} (${targetVenue?.name || 'Unidade'})`;
 
       await addTask({
@@ -827,7 +829,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
   const themeColor = theme.color;
 
   return (
-    <div style={{
+    <div className="f5-sched f5-no-sheet" style={{
       position: 'fixed',
       inset: 0,
       background: 'rgba(15,23,42,0.7)',
@@ -839,7 +841,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
       padding: '20px',
       fontFamily: "'Plus Jakarta Sans', sans-serif",
     }}>
-      <div style={{
+      <div className="f5-sched-panel f5-modal-fullscreen" style={{
         background: '#FFFFFF',
         borderRadius: '20px',
         maxWidth: '980px',
@@ -853,7 +855,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
         border: '1px solid rgba(226,232,240,0.8)',
       }}>
         {/* PAINEL LATERAL: tipo, etapas e resumo que se preenche a cada passo */}
-        <aside style={{
+        <aside className="f5-sched-side" style={{
           width: '270px',
           flexShrink: 0,
           background: theme.soft,
@@ -872,7 +874,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
               {([
                 { kind: 'visit' as const, ok: isVisitConfigured, icon: <Building2 size={15} /> },
                 { kind: 'tasting' as const, ok: isTastingConfigured, icon: <UtensilsCrossed size={15} /> },
-              ]).map(opt => {
+              ]).filter(opt => opt.kind !== 'tasting' || !isServices()).map(opt => {
                 const t = getAppointmentTheme(opt.kind);
                 const selected = type === opt.kind;
                 return (
@@ -900,7 +902,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
             </div>
           </div>
 
-          <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: '4px' }}>
+          <ol className="f5-sched-steps" style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: '4px' }}>
             {wizardSteps.map((stepKey, idx) => {
               const done = idx < currentStepIdx;
               const current = idx === currentStepIdx;
@@ -928,7 +930,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
             })}
           </ol>
 
-          <div style={{ marginTop: 'auto', background: '#FFFFFF', borderRadius: '12px', border: '1px solid #E2E8F0', padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: '9px' }}>
+          <div className="f5-sched-summary" style={{ marginTop: 'auto', background: '#FFFFFF', borderRadius: '12px', border: '1px solid #E2E8F0', padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: '9px' }}>
             <div style={{ fontSize: '0.66rem', fontWeight: 800, color: '#94A3B8', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Resumo</div>
             {[
               { label: 'Lead', value: currentLead?.name },
@@ -947,14 +949,14 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
           </div>
         </aside>
 
-        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+        <div className="f5-sched-main" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
           {activeStepKey === 'ficha' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div className="f5-sched-ficha" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <div style={{ fontSize: '0.78rem', color: '#64748B' }}>
                 Todos são obrigatórios para agendar. O que já está na ficha vem preenchido e pode ser corrigido.
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
-                {SCHEDULE_FIELD_KEYS.map(k => (
+                {scheduleFieldKeys().map(k => (
                   <div key={k}>
                     <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase', color: '#475569', marginBottom: 5 }}>
                       {SCHEDULE_FIELD_LABELS[k]} *
@@ -982,7 +984,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
           )}
 
         {/* Cabeçalho da etapa */}
-        <div style={{
+        <div className="f5-sched-head" style={{
           padding: '16px 24px',
           background: 'var(--adm-bg-surface, #F8FAFC)',
           borderBottom: '1px solid #E2E8F0',
@@ -1020,7 +1022,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
         </div>
 
         {/* CORPO DO FORMULÁRIO */}
-        <div style={{
+        <div className="f5-sched-body" style={{
           flex: 1,
           overflowY: 'auto',
           padding: '24px',

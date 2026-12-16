@@ -27,6 +27,7 @@ import { useIsMobile } from '../../hooks/useIsMobile';
 import { toLocalDateStr } from '../../utils/dateUtils';
 import { TasksMobileView } from './tasks/TasksMobileView';
 import type { AdminTask, TaskDatabase, CommercialCommitmentType } from '../../types/admin';
+import { isServices } from '../../utils/segment';
 
 export type TaskWorkspaceContext = 'all' | 'followup' | 'visits_tastings' | 'appointments';
 
@@ -1018,7 +1019,7 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
                       <option value="all">Todos os tipos</option>
                       <option value="Acompanhar">Acompanhar</option>
                       <option value="Visita">Visita</option>
-                      <option value="Degustação">Degustação</option>
+                      {!isServices() && <option value="Degustação">Degustação</option>}
                       <option value="Follow-up">Follow-up</option>
                       <option value="Reunião">Reunião</option>
                       <option value="Ligação">Ligação</option>

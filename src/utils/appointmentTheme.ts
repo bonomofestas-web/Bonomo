@@ -1,3 +1,4 @@
+import { isServices } from './segment';
 // Fonte unica de cor e rotulo para Visita e Degustacao.
 // Antes cada tela usava uma cor (visita azul ou verde, degustacao dourada ou laranja).
 
@@ -40,5 +41,7 @@ export const APPOINTMENT_THEMES: Record<AppointmentKind, AppointmentTheme> = {
   },
 };
 
-export const getAppointmentTheme = (kind?: string | null): AppointmentTheme =>
-  kind === 'tasting' || kind === 'degustacao' ? APPOINTMENT_THEMES.tasting : APPOINTMENT_THEMES.visit;
+export const getAppointmentTheme = (kind?: string | null): AppointmentTheme => {
+  if (kind === 'tasting' || kind === 'degustacao') return APPOINTMENT_THEMES.tasting;
+  return isServices() ? { ...APPOINTMENT_THEMES.visit, label: 'Reunião', fullLabel: 'Reunião ou visita' } : APPOINTMENT_THEMES.visit;
+};

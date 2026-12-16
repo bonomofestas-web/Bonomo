@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { 
   Building2, Calendar, User, Users, 
-  Copy, Check, MessageSquare, MoreVertical, Eye, ExternalLink, 
+  Copy, Check, MessageSquare, MoreVertical, Eye, ExternalLink, ArrowRightLeft, 
   Trash2, Gem, Link2
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -9,6 +9,7 @@ import { SafeAvatar } from './SafeAvatar';
 import type { Client, Collaborator, Venue } from '../../types/admin';
 import { normalizeEventKind, type EventKind } from '../../utils/contractTitle';
 import { useAdminState } from '../../context/AdminStateContext';
+import { isServices } from '../../utils/segment';
 
 const KIND_LABEL: Record<EventKind, string> = {
   quinze_anos: '15 Anos', casamento: 'Casamento', infantil: 'Infantil', corporativo: 'Corporativo', outro: 'Evento',
@@ -28,6 +29,8 @@ export interface AdminContractKanbanCardProps {
   onDeleteClient?: (client: Client) => void;
   /** Lead em funil de pos-venda SEM contrato: card diferente, com acao de vincular a um contratante */
   isLooseLead?: boolean;
+  /** Celular: trocar de etapa pelo menu, no lugar de arrastar. */
+  onMoveStage?: () => void;
   onLinkContractor?: (leadId: string) => void;
   venues?: Venue[];
   collaborators?: Collaborator[];
@@ -47,6 +50,7 @@ export const AdminContractKanbanCard: React.FC<AdminContractKanbanCardProps> = (
   onOpenWhatsApp,
   onOpenDebutanteApp,
   onDeleteClient,
+  onMoveStage,
   isLooseLead = false,
   onLinkContractor,
   venues = [],
@@ -437,6 +441,17 @@ export const AdminContractKanbanCard: React.FC<AdminContractKanbanCardProps> = (
                     gap: '2px',
                   }}
                 >
+                  {onMoveStage && (
+                    <button
+                      type="button"
+                      onClick={() => { setIsMenuOpen(false); onMoveStage(); }}
+                      style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 8px', borderRadius: '5px', border: 'none', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.72rem', fontWeight: 600, cursor: 'pointer', textAlign: 'left', width: '100%' }}
+                    >
+                      <ArrowRightLeft size={12} color="#8B5CF6" />
+                      <span>Mover de etapa</span>
+                    </button>
+                  )}
+
                   <button
                     type="button"
                     onClick={() => {
@@ -596,7 +611,7 @@ export const AdminContractKanbanCard: React.FC<AdminContractKanbanCardProps> = (
         </div>
 
         {/* Tag do Tipo de Evento à Direita (Casamento, 15 Anos, etc.) */}
-        <span 
+        {!isServices() && <span 
           style={{
             fontSize: '0.66rem',
             fontWeight: 800,
@@ -612,7 +627,7 @@ export const AdminContractKanbanCard: React.FC<AdminContractKanbanCardProps> = (
           title={`Tipo de Evento: ${detectedEventType}`}
         >
           {detectedEventType}
-        </span>
+        </span>}
       </div>
 
       {/* ── 2. TÍTULO DO CONTRATO: Carla Dias – Sophia Dias 15 Anos ── */}
@@ -671,7 +686,7 @@ export const AdminContractKanbanCard: React.FC<AdminContractKanbanCardProps> = (
       </div>
 
       {/* ── 3. SUB-BOX: DATA DO EVENTO & DIAS RESTANTES ── */}
-      <div 
+      {!isServices() && <div 
         style={{
           display: 'flex',
           alignItems: 'center',
@@ -703,7 +718,7 @@ export const AdminContractKanbanCard: React.FC<AdminContractKanbanCardProps> = (
             {daysLeft <= 0 ? (daysLeft === 0 ? 'Hoje!' : 'Festa Realizada') : `Faltam ${daysLeft} dias`}
           </span>
         )}
-      </div>
+      </div>}
 
       {/* ── 4. UNIDADE & CONVIDADOS (Agrupados sem sobreposição com CTR) ── */}
       <div 

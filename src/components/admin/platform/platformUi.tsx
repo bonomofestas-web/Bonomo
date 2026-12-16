@@ -1,6 +1,6 @@
 // Peças visuais da Central de Gestão (cartões, medidores, avatar, status, tabelas, gráficos SVG leves).
 import React from 'react';
-import { Loader2, RefreshCw, KeyRound, ExternalLink } from 'lucide-react';
+import { Check, Loader2, RefreshCw, KeyRound, ExternalLink, X } from 'lucide-react';
 import { formatBytes, projectMonth, type PresenceState } from '../../../services/platformService';
 
 export const card: React.CSSProperties = { background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 18, padding: 18 };
@@ -280,5 +280,155 @@ export const Tabs: React.FC<{ tabs: Array<{ id: string; label: React.ReactNode }
         color: value === t.id ? 'var(--adm-text-title)' : 'var(--adm-text-muted)', boxShadow: value === t.id ? '0 1px 3px rgba(0,0,0,0.12)' : 'none',
       }}>{t.label}</button>
     ))}
+  </div>
+);
+
+/* ───────────── formulários e janelas ───────────── */
+export const field: React.CSSProperties = {
+  width: '100%', boxSizing: 'border-box', height: 36, padding: '0 12px', borderRadius: 10, border: '1px solid var(--adm-border)',
+  background: 'var(--adm-bg-input)', color: 'var(--adm-text-title)', fontSize: '0.86rem', fontFamily: 'inherit', outline: 'none',
+};
+export const textarea: React.CSSProperties = { ...field, height: 'auto', padding: '10px 12px', resize: 'vertical', lineHeight: 1.5 };
+export const secondary: React.CSSProperties = { ...iconBtn, width: 'auto', height: 36, padding: '0 14px', gap: 6, fontSize: '0.8rem', fontWeight: 700 };
+export const primary: React.CSSProperties = { ...secondary, background: 'var(--adm-accent)', borderColor: 'var(--adm-accent)', color: '#fff' };
+export const grid: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 };
+export const h2: React.CSSProperties = { fontWeight: 800, color: 'var(--adm-text-title)', fontSize: '0.95rem' };
+
+export const money = (v: number | null | undefined) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+export const dayBr = (v: string | null | undefined) => (v ? v.slice(0, 10).split('-').reverse().join('/') : '—');
+export const todayBr = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+/** Aceita "1.234,56" e "1234.56". */
+export const parseMoney = (v: string) => Number(v.includes(',') ? v.replace(/\./g, '').replace(',', '.') : v);
+export const moneyInput = (v: number | null | undefined) => (v ? String(v).replace('.', ',') : '');
+
+export const Field: React.FC<{ title: string; hint?: React.ReactNode; children: React.ReactNode }> = ({ title, hint, children }) => (
+  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
+    <span style={label}>{title}</span>
+    {children}
+    {hint && <span style={{ ...muted, fontSize: '0.7rem' }}>{hint}</span>}
+  </div>
+);
+
+export const PageHeader: React.FC<{ sub?: React.ReactNode; children?: React.ReactNode }> = ({ sub, children }) => (
+  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+    <div style={{ ...muted, flex: 1, minWidth: 220, fontSize: '0.82rem' }}>{sub}</div>
+    {children}
+  </div>
+);
+
+export const Empty: React.FC<{ icon: React.ReactNode; title: string; text?: string; children?: React.ReactNode }> = ({ icon, title, text, children }) => (
+  <div style={{ ...card, borderStyle: 'dashed', display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: 8, padding: '34px 20px' }}>
+    <span style={{ color: 'var(--adm-text-muted)' }}>{icon}</span>
+    <div style={h2}>{title}</div>
+    {text && <div style={{ ...muted, maxWidth: 420 }}>{text}</div>}
+    {children}
+  </div>
+);
+
+export interface WindowStep { id: string; label: string; hint?: string; done?: boolean }
+
+/**
+ * Janela grande do app: painel lateral com as etapas e o resumo, conteúdo à direita e rodapé com as ações.
+ * No celular vira tela cheia e o painel vai para o topo (classes .f5-win em index.css).
+ */
+export const SideWindow: React.FC<{
+  title: string; sub?: string; icon: React.ReactNode; steps: WindowStep[]; active: string; onPick: (id: string) => void;
+  summary?: React.ReactNode; footer: React.ReactNode; onClose: () => void; children: React.ReactNode;
+}> = ({ title, sub, icon, steps, active, onPick, summary, footer, onClose, children }) => {
+  const current = steps.find(s => s.id === active);
+  React.useEffect(() => {
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [onClose]);
+  return (
+    <div className="f5-win f5-no-sheet" role="dialog" aria-modal="true" aria-label={title} style={{ position: 'fixed', inset: 0, zIndex: 1200, background: 'rgba(2,6,23,0.65)', backdropFilter: 'blur(4px)', display: 'grid', placeItems: 'center', padding: 20 }}>
+      <div className="f5-win-panel f5-modal-fullscreen" style={{ width: 'min(1060px, 100%)', height: 'min(720px, 100%)', display: 'flex', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 22, overflow: 'hidden', boxShadow: '0 30px 80px rgba(0,0,0,0.45)' }}>
+        <aside className="f5-win-side" style={{ width: 272, flexShrink: 0, background: 'var(--adm-bg-input)', borderRight: '1px solid var(--adm-border)', padding: 18, display: 'flex', flexDirection: 'column', gap: 16, overflowY: 'auto' }}>
+          <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+            <span style={{ width: 40, height: 40, borderRadius: 12, display: 'grid', placeItems: 'center', background: 'var(--adm-accent)', color: '#fff', flexShrink: 0 }}>{icon}</span>
+            <div style={{ minWidth: 0 }}>
+              <div style={h2}>{title}</div>
+              {sub && <div style={{ ...muted, fontSize: '0.72rem', overflow: 'hidden', textOverflow: 'ellipsis' }}>{sub}</div>}
+            </div>
+          </div>
+          <ol className="f5-win-steps" style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
+            {steps.map((s, i) => (
+              <li key={s.id}>
+                <button type="button" onClick={() => onPick(s.id)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 10, padding: '9px 10px', borderRadius: 12, border: `1px solid ${s.id === active ? 'var(--adm-border)' : 'transparent'}`, background: s.id === active ? 'var(--adm-bg-card)' : 'transparent', cursor: 'pointer', textAlign: 'left' }}>
+                  <span style={{ width: 22, height: 22, borderRadius: 999, flexShrink: 0, display: 'grid', placeItems: 'center', fontSize: '0.68rem', fontWeight: 800, background: s.done ? GREEN : s.id === active ? 'var(--adm-accent)' : 'var(--adm-border)', color: s.done || s.id === active ? '#fff' : 'var(--adm-text-muted)' }}>
+                    {s.done ? <Check size={12} /> : i + 1}
+                  </span>
+                  <span style={{ minWidth: 0 }}>
+                    <span style={{ display: 'block', fontSize: '0.82rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{s.label}</span>
+                    {s.hint && <span style={{ display: 'block', fontSize: '0.68rem', color: 'var(--adm-text-muted)' }}>{s.hint}</span>}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ol>
+          {summary && <div className="f5-win-summary" style={{ marginTop: 'auto', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 14, padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 9 }}>{summary}</div>}
+        </aside>
+        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '16px 22px', borderBottom: '1px solid var(--adm-border)' }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ ...h2, fontSize: '1.05rem' }}>{current?.label}</div>
+              {current?.hint && <div style={{ ...muted, fontSize: '0.74rem' }}>{current.hint}</div>}
+            </div>
+            <button type="button" onClick={onClose} aria-label="Fechar" style={iconBtn}><X size={16} /></button>
+          </div>
+          <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 22, display: 'flex', flexDirection: 'column', gap: 16 }}>{children}</div>
+          <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', alignItems: 'center', padding: '14px 22px', borderTop: '1px solid var(--adm-border)' }}>{footer}</div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/** Linha "rótulo · valor" do resumo da janela. */
+export const SummaryRow: React.FC<{ title: string; value: React.ReactNode }> = ({ title, value }) => (
+  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: '0.76rem' }}>
+    <span style={{ color: 'var(--adm-text-muted)' }}>{title}</span>
+    <span style={{ fontWeight: 800, color: 'var(--adm-text-title)', textAlign: 'right' }}>{value}</span>
+  </div>
+);
+
+/* ───────────── CPF / CNPJ ───────────── */
+export const maskDocument = (value: string) => {
+  const d = value.replace(/\D/g, '').slice(0, 14);
+  if (d.length <= 11) return d.replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d{1,2})$/, '$1-$2');
+  return d.replace(/^(\d{2})(\d)/, '$1.$2').replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3').replace(/\.(\d{3})(\d)/, '.$1/$2').replace(/(\d{4})(\d)/, '$1-$2');
+};
+const checkDigit = (digits: string, weights: number[]) => {
+  const rest = weights.reduce((sum, w, i) => sum + Number(digits[i]) * w, 0) % 11;
+  return rest < 2 ? 0 : 11 - rest;
+};
+/** Confere os dígitos verificadores de CPF (11) ou CNPJ (14). */
+export const validDocument = (value: string) => {
+  const d = value.replace(/\D/g, '');
+  if (/^(\d)\1+$/.test(d)) return false;
+  if (d.length === 11) {
+    return checkDigit(d, [10, 9, 8, 7, 6, 5, 4, 3, 2]) === Number(d[9]) && checkDigit(d, [11, 10, 9, 8, 7, 6, 5, 4, 3, 2]) === Number(d[10]);
+  }
+  if (d.length === 14) {
+    return checkDigit(d, [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]) === Number(d[12]) && checkDigit(d, [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]) === Number(d[13]);
+  }
+  return false;
+};
+
+/** Janela pequena de confirmação ou lançamento. */
+export const Dialog: React.FC<{ title: string; sub?: string; onClose: () => void; footer: React.ReactNode; children: React.ReactNode }> = ({ title, sub, onClose, footer, children }) => (
+  <div className="f5-no-sheet" role="dialog" aria-modal="true" aria-label={title} style={{ position: 'fixed', inset: 0, zIndex: 1200, background: 'rgba(2,6,23,0.65)', backdropFilter: 'blur(4px)', display: 'grid', placeItems: 'center', padding: 16 }}>
+    <div style={{ width: 'min(440px, 100%)', maxHeight: '100%', overflowY: 'auto', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 20, padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+        <div style={{ flex: 1 }}>
+          <div style={h2}>{title}</div>
+          {sub && <div style={{ ...muted, fontSize: '0.74rem' }}>{sub}</div>}
+        </div>
+        <button type="button" onClick={onClose} aria-label="Fechar" style={iconBtn}><X size={16} /></button>
+      </div>
+      {children}
+      <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>{footer}</div>
+    </div>
   </div>
 );

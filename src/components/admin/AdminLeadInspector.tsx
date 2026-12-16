@@ -1,4 +1,6 @@
+import { LeadSummaryTab } from './LeadSummaryTab';
 import { useIsMobile } from '../../hooks/useIsMobile';
+import { bySegment, isServices } from '../../utils/segment';
 import { LeadJourneyTimeline } from './LeadJourneyTimeline';
 import { isRealReferralLead } from '../../utils/leadUtils';
 import { DateField, Select, Checkbox } from '../ui';
@@ -789,7 +791,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
   const [isTransferVenueModalOpen, setIsTransferVenueModalOpen] = useState(false);
   // Ficha aberta a partir de uma tarefa: a aba "Tarefa" aparece primeiro e já selecionada
   const taskPanel = useTaskPanel();
-  const [activeTab, setActiveTab] = useState<'tarefa' | 'principal' | 'origem' | 'jornada' | 'mql' | 'comercial' | 'contratante'>(taskPanel ? 'tarefa' : 'principal');
+  const [activeTab, setActiveTab] = useState<'tarefa' | 'principal' | 'origem' | 'jornada' | 'resumo' | 'mql' | 'comercial' | 'contratante'>(taskPanel ? 'tarefa' : 'principal');
   useEffect(() => { if (taskPanel?.taskId) setActiveTab('tarefa'); }, [taskPanel?.taskId]);
   // A Jornada usa o histórico do CRM, que só é buscado quando a aba é aberta
   useEffect(() => { if (activeTab === 'jornada') void loadLeadHistory(lead.id); }, [activeTab, lead.id, loadLeadHistory]);
@@ -855,7 +857,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
       leadPhone: lead.phone,
       leadEmail: lead.email,
       venueId: venue?.id || commitment.venueId || lead.venueId,
-      venueName: venue?.name || 'Casa de Festas',
+      venueName: venue?.name || bySegment('Casa de Festas', 'Unidade'),
       venueAddress: venue?.address || '',
       venueLogoUrl: venue?.logoUrl || (venue as any)?.logo_url,
       dateStr: commitment.date || '',
@@ -3532,7 +3534,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
             }}
             title={
               canChangeLeadVenue(currentUser)
-                ? 'Clique para transferir o lead para outra casa de festas'
+                ? bySegment('Clique para transferir o lead para outra casa de festas', 'Clique para transferir o lead para outra unidade')
                 : 'Unidade vinculada (alteração restrita à Gerência e Master)'
             }
           >
@@ -3988,6 +3990,27 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 <span>Contratante Pagante</span>
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('resumo')}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                borderBottom: activeTab === 'resumo' ? '2px solid #14A9D7' : '2px solid transparent',
+                padding: '3px 8px',
+                color: activeTab === 'resumo' ? '#FFFFFF' : 'rgba(255,255,255,0.6)',
+                fontSize: '0.70rem',
+                fontWeight: activeTab === 'resumo' ? 800 : 600,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '4px',
+              }}
+            >
+              <FileText size={12} color={activeTab === 'resumo' ? '#14A9D7' : 'rgba(255,255,255,0.6)'} />
+              <span>Resumo</span>
+            </button>
 
           </div>
         )}
@@ -5109,13 +5132,13 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
               {/* 11. Pacote de Interesse / Vendido */}
               <div style={{ ...cardRowStyle, ...getMissingHighlightStyle('packageSold') }}>
                 <span style={cardLabelStyle}>
-                  {lbl('packageSold', 'Pacote')} {isFieldMissing('packageSold') && <span style={{ color: '#EF4444' }}>*</span>}
+                  {lbl('packageSold', bySegment('Pacote', 'Produto/serviço'))} {isFieldMissing('packageSold') && <span style={{ color: '#EF4444' }}>*</span>}
                 </span>
                 <div style={cardValueStyle}>
                   <input
                     type="text"
                     disabled={effectiveReadOnly}
-                    placeholder="Ex: Pacote Ouro, Completo, Buffet..."
+                    placeholder={bySegment('Ex: Pacote Ouro, Completo, Buffet...', 'Ex: Plano de gestão de tráfego')}
                     value={draftPackageSold}
                     onChange={(e) => setDraftPackageSold(e.target.value)}
                     onBlur={() => handleUpdate({ packageSold: draftPackageSold.trim() || undefined, interestService: draftPackageSold.trim() || undefined })}
@@ -5317,12 +5340,12 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                     <>
               {/* 16. Profissão */}
               <div style={cardRowStyle}>
-                <span style={cardLabelStyle}>{lbl('profession', 'Profissão')}</span>
+                <span style={cardLabelStyle}>{lbl('profession', bySegment('Profissão', 'Cargo'))}</span>
                 <div style={cardValueStyle}>
                   <input
                     type="text"
                     disabled={effectiveReadOnly}
-                    placeholder="Profissão do contratante"
+                    placeholder={bySegment('Profissão do contratante', 'Cargo na empresa')}
                     value={draftProfession}
                     onChange={(e) => setDraftProfession(e.target.value)}
                     onBlur={() => handleUpdate({ profession: draftProfession.trim() || undefined })}
@@ -5396,7 +5419,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
             {/* ── SEÇÃO 2: ANIVERSARIANTE & CONTATOS VINCULADOS ── */}
             <div style={{ ...sectionTitleStyle, marginTop: '6px' }}>
               <Users size={13} color="var(--adm-accent)" />
-              <span>Contatos Vinculados & Homenageados</span>
+              <span>{bySegment('Contatos Vinculados & Homenageados', 'Contatos vinculados')}</span>
             </div>
 
             {/* Modal de Conflito de Telefone Duplicado */}
@@ -6623,7 +6646,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsCommitmentAddOpen(prev => !prev)}
-                  title="Registrar Visita, Degustação ou Proposta"
+                  title={bySegment('Registrar Visita, Degustação ou Proposta', 'Registrar reunião, visita ou proposta')}
                   style={{
                     width: '34px',
                     height: '34px',
@@ -6664,15 +6687,15 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                         onClick={() => { setIsCommitmentAddOpen(false); if (hasOpenCommitment('visit')) { toast.error('Já existe uma visita em aberto nesta unidade. Remarque ou cancele antes de marcar outra.'); return; } handleRequestSchedule('visit'); }}
                         style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '7px 10px', borderRadius: '6px', border: 'none', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer', textAlign: 'left' }}
                       >
-                        <CalendarIcon size={13} color="#3B82F6" /> <span>Registrar Visita</span>
+                        <CalendarIcon size={13} color="#3B82F6" /> <span>{bySegment('Registrar Visita', 'Registrar reunião ou visita')}</span>
                       </button>
-                      <button
+                      {!isServices() && <button
                         type="button"
                         onClick={() => { setIsCommitmentAddOpen(false); if (hasOpenCommitment('tasting')) { toast.error('Já existe uma degustação em aberto nesta unidade. Remarque ou cancele antes de marcar outra.'); return; } handleRequestSchedule('tasting'); }}
                         style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '7px 10px', borderRadius: '6px', border: 'none', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer', textAlign: 'left' }}
                       >
                         <Utensils size={13} color="#A855F7" /> <span>Registrar Degustação</span>
-                      </button>
+                      </button>}
                       <button
                         type="button"
                         onClick={() => { setIsCommitmentAddOpen(false); setProposalTrigger(n => n + 1); }}
@@ -7144,6 +7167,8 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
           </div>
         )}
 
+        {activeTab === 'resumo' && <LeadSummaryTab leadId={lead.id} lastMessageAt={lead.lastMessageAt} />}
+
         {/* ABA: JORNADA DO LEAD */}
         {activeTab === 'jornada' && (
           <div style={{ padding: '10px 12px 72px' }}>
@@ -7242,7 +7267,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
 
               {activeMqlQuestions.length === 0 ? (
                 <div style={{ padding: '24px', textAlign: 'center', color: 'var(--adm-text-muted)', background: 'var(--adm-bg-input)', borderRadius: '10px' }}>
-                  Nenhum critério de ICP configurado para esta casa de festas.
+                  {bySegment('Nenhum critério de ICP configurado para esta casa de festas.', 'Nenhum critério de ICP configurado para esta unidade.')}
                 </div>
               ) : (
                 activeMqlQuestions.map((q, qIdx) => {

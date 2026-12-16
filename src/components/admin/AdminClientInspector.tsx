@@ -24,6 +24,7 @@ import type { Client, ClientStage, ClientDocument, LeadContact, AdminTask, TaskS
 import { toast } from 'sonner';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { isMessagingPaused, MESSAGING_PAUSED_TEXT } from '../../utils/messagingPause';
+import { bySegment } from '../../utils/segment';
 
 interface AdminClientInspectorProps {
   clientId: string | null;
@@ -1421,7 +1422,7 @@ export const AdminClientInspector: React.FC<AdminClientInspectorProps> = ({
             />
 
             <div style={cardRowStyle}>
-              <span style={cardLabelStyle}>Casa de Festas</span>
+              <span style={cardLabelStyle}>{bySegment('Casa de Festas', 'Unidade')}</span>
               <div style={cardValueStyle}>
                 <Select
                   value={client.venueId || ''}

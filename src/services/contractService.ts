@@ -1,3 +1,4 @@
+import { isServices } from '../utils/segment';
 import { financeService } from './financeService';
 import { describePlan, parsePlan, planSignalEntry } from '../utils/paymentPlan';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
@@ -1771,8 +1772,10 @@ export const contractService = {
     if (!plan || plan.items.length === 0) missing.push('Condições de pagamento (sinal, entrada e parcelas)');
     const snap = c.clientSnapshot || {};
     if (!(snap.name || snap.payerName) || !snap.phone) missing.push('Nome e telefone do contratante');
-    if (!c.eventDate) missing.push('Data da festa');
-    if (!(Number(c.guestCount) > 0)) missing.push('Número de convidados');
+    if (!isServices()) {
+      if (!c.eventDate) missing.push('Data da festa');
+      if (!(Number(c.guestCount) > 0)) missing.push('Número de convidados');
+    }
     return missing;
   },
 

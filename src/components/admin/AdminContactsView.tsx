@@ -1,3 +1,4 @@
+import { MobileFilters } from '../ui/MobileFilters';
 import { DateField, Select } from '../ui';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
@@ -813,6 +814,7 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                   </div>
                 )}
 
+                <MobileFilters active={Boolean(hasActive)}>
                 {withIcon(<Building2 size={14} />, (
                   <Select className="adm-input" value={venueFilter} onChange={e => setVenueFilter(e.target.value)} title="Unidade dos ativos do contato" style={field}>
                     <option value="all">Todas as unidades</option>
@@ -840,6 +842,7 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                     Limpar filtros
                   </button>
                 )}
+                </MobileFilters>
               </div>
             );
           })()}
