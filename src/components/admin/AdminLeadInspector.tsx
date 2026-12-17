@@ -7167,7 +7167,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
           </div>
         )}
 
-        {activeTab === 'resumo' && <LeadSummaryTab leadId={lead.id} lastMessageAt={lead.lastMessageAt} />}
+        {activeTab === 'resumo' && <LeadSummaryTab key={lead.id} leadId={lead.id} lastMessageAt={lead.lastMessageAt} canRequest={!readOnly} />}
 
         {/* ABA: JORNADA DO LEAD */}
         {activeTab === 'jornada' && (

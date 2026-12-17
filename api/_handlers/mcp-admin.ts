@@ -1,4 +1,4 @@
-import { requestSummaries, summaryScope, summarizerRules } from './agent-summary.js';
+import { requestSummaries, requestLeadSummary, summaryScope, summarizerRules } from './agent-summary.js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { randomBytes, randomUUID } from 'crypto';
@@ -179,6 +179,14 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
     if (!member) return send(res, 403, { error: 'Sessão inválida.' });
     const out = await campaignOp(String(b.op), b, member);
     return send(res, out.status, out.body);
+  }
+  // botão "Pedir resumo" da ficha: qualquer pessoa da conta; o lead precisa ser da conta dela e nada é devolvido
+  if (String(b.op || '') === 'request_lead_summary') {
+    const member = await resolveMember(req);
+    if (!member) return send(res, 403, { error: 'Sessão inválida.' });
+    if (!isUuid(String(b.leadId || ''))) return send(res, 400, { error: 'Lead inválido.' });
+    const out = await requestLeadSummary(member.masterId, String(b.leadId), member.name);
+    return send(res, out.sent ? 200 : 400, out);
   }
   const caller = await resolveCaller(req);
   if (!caller) return send(res, 403, { error: 'Somente Gerência, Diretoria ou Master gerenciam agentes de IA.' });

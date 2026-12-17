@@ -29,6 +29,23 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-17-v3-76-0',
+    version: 'v3.76.0',
+    date: '17 de Dezembro de 2026',
+    title: 'Pedir resumo, resumo mais legível e ajustes do celular',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'A ficha ganha o botão para pedir o resumo, o resumo fica mais fácil de ler e o celular ganha correções de saída, teclado e corretor.',
+    features: [
+      { name: 'Pedir resumo', description: 'Na aba Resumo, lead sem resumo tem o botão Pedir resumo, e resumo desatualizado tem Atualizar. O pedido segue ao agente resumidor.', status: 'new', kind: 'new', area: 'Atendimento' },
+      { name: 'Visual do resumo', description: 'O resumo aparece em cartões (situação atual, o que sabemos e pendências em destaque) e a história como linha do tempo.', status: 'improved', kind: 'improved', area: 'Atendimento' },
+      { name: 'Corretor do teclado', description: 'Nomes próprios com inicial maiúscula deixam de ser trocados. O corretor só troca palavras comuns quando tem certeza.', status: 'improved', kind: 'fix', area: 'Celular' },
+      { name: 'Enviar com o teclado aberto', description: 'Tocar em enviar não fecha mais o teclado, para seguir conversando com o lead.', status: 'improved', kind: 'fix', area: 'Celular' },
+      { name: 'Sair do lead', description: 'As janelas do lead ocupam a tela no celular, com botão Voltar visível, e o gesto de voltar não reabre o lead.', status: 'improved', kind: 'fix', area: 'Celular' },
+      { name: 'Configurações no celular', description: 'A tela de configurações passa a empilhar o menu e o conteúdo em vez de espremê-los lado a lado.', status: 'improved', kind: 'fix', area: 'Celular' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-16-v3-75-0',
     version: 'v3.75.0',
     date: '16 de Dezembro de 2026',

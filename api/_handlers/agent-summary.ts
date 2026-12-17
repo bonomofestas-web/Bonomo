@@ -242,11 +242,11 @@ export async function saveLeadSummary(ctx: SummaryCtx, ref: unknown, rawText: st
     lead_id: lead.id, master_id: ctx.masterId, text: lines.join('\n'), read_through_at: through.toISOString(), updated_by: ctx.agentId, updated_at: new Date().toISOString(),
   }, { onConflict: 'lead_id' });
   if (error) throw new SummaryError('Não foi possível gravar o resumo.');
-  const { data: done } = await db().from('summary_jobs').update({ status: 'done', finished_at: new Date().toISOString() }).eq('lead_id', lead.id).eq('master_id', ctx.masterId).eq('status', 'sent').select('id');
+  const { data: done } = await db().from('summary_jobs').update({ status: 'done', finished_at: new Date().toISOString() }).eq('lead_id', lead.id).eq('master_id', ctx.masterId).eq('status', 'sent').select('reason');
   // destrava o lead e acorda o agente responsável, que esperava o resumo
   const { data: st } = await db().from('agent_lead_state').update({ summarizing_until: null }).eq('lead_id', lead.id).eq('master_id', ctx.masterId).select('agent_id, owner').maybeSingle();
-  // só o resumo automático (conversa encerrada) acorda o agente; pedido em lote não pode pôr o agente em centenas de leads
-  if (done?.length && st?.owner === 'bot' && st.agent_id) {
+  // só o resumo automático (conversa encerrada) acorda o agente; pedido em lote ou pelo botão da ficha não
+  if (done?.some(j => j.reason !== 'requested') && st?.owner === 'bot' && st.agent_id) {
     // sinal explícito de resumo pronto (se já houver aviso do lead na fila, ele mesmo leva o resumo)
     await db().rpc('f5_agent_enqueue_summary_ready', { p_lead: lead.id }).then(() => undefined, e => console.error('[agent-summary] sinal', e?.message));
     const { pump } = await import('./agent-queue.js');
@@ -372,4 +372,50 @@ export async function requestSummaries(masterId: string, summarizerId: string, p
   });
   await record(hook, res);
   return { sent: res.ok, ...(res.ok ? {} : { reason: res.error || 'falha' }) };
+}
+
+/** Botão "Pedir resumo" da ficha: avisa o resumidor da conta para resumir só este lead. */
+export async function requestLeadSummary(masterId: string, leadId: string, requestedBy: string): Promise<{ sent: boolean; error?: string }> {
+  const no = (error: string) => ({ sent: false, error });
+  const { data: lead } = await db().from('leads').select('id, code, name, stage, funnel_id, venue_id').eq('id', leadId).eq('master_id', masterId).maybeSingle();
+  if (!lead) return no('Lead não encontrado.');
+  const { data: funnel } = await db().from('commercial_funnels').select('name, stages, is_post_sale').eq('id', lead.funnel_id).eq('master_id', masterId).maybeSingle();
+  if (!funnel || funnel.name === PARTNER_FUNNEL) return no('Este funil não recebe resumo.');
+  const sector = funnel.is_post_sale ? 'pos_venda' : 'comercial';
+  const { data: agents } = await db().from('collaborators').select('id, name, agent_config')
+    .eq('master_id', masterId).eq('is_agent', true).neq('active', false).eq('agent_config->>role', 'summarizer');
+  const ofSector = (agents || []).filter((a: any) => (a.agent_config?.sector === 'pos_venda' ? 'pos_venda' : 'comercial') === sector);
+  if (!ofSector.length) return no(`Não há agente resumidor ativo para o ${sector === 'pos_venda' ? 'pós-venda' : 'comercial'}.`);
+  const hooks = await loadHooks(masterId);
+  const connected = ofSector.filter((a: any) => hooks.some(h => h.collaborator_id === a.id && h.enabled));
+  if (!connected.length) return no('O agente resumidor não está conectado (webhook desligado).');
+  const agent: any = connected.find((a: any) => summaryScope(a.agent_config || {}).venueIds.includes(lead.venue_id));
+  if (!agent) return no('O agente resumidor não está liberado para a unidade deste lead.');
+  const hook = hooks.find(h => h.collaborator_id === agent.id && h.enabled)!;
+
+  const { data: pending } = await db().from('summary_jobs').select('id').eq('lead_id', lead.id).eq('master_id', masterId)
+    .eq('status', 'sent').gte('created_at', new Date(Date.now() - JOB_EXPIRE_MS).toISOString()).limit(1);
+  if (pending?.length) return no('Já há um resumo sendo feito para este lead.');
+  const { data: job, error } = await db().from('summary_jobs')
+    .insert({ master_id: masterId, lead_id: lead.id, summarizer_id: agent.id, reason: 'requested', basis_at: new Date().toISOString() }).select('id').single();
+  if (error || !job) return no('Não foi possível registrar o pedido.');
+
+  const sum = await summaryOf(lead.id, masterId);
+  const m = await messagesAfter(lead.id, null, EVENT_MESSAGES);
+  const res = await attempt(hook, 'summary.requested', {
+    summarizer: { id: agent.id, name: agent.name },
+    job_id: job.id,
+    request: { single_lead: true, requested_by: requestedBy },
+    lead: { id: lead.id, code: lead.code, name: lead.name, stage: lead.stage, stage_name: (Array.isArray(funnel.stages) ? funnel.stages : []).find((x: any) => x?.id === lead.stage)?.name || lead.stage, funnel_name: funnel.name },
+    previous_summary: sum ? { text: sum.text, updated_at: sum.updated_at } : null,
+    new_messages: { count: m.items.length, items: m.items, has_more: m.more, next_after: m.cursor },
+    next: `A equipe pediu o resumo SÓ deste lead; não liste outros. Leia com get_conversation_for_summary (full: true), ${CONSOLIDATE.charAt(0).toLowerCase()}${CONSOLIDATE.slice(1)} Grave com save_lead_summary usando job_id e read_through_at = next_after.`,
+  }, job.id);
+  await record(hook, res, lead.id);
+  if (!res.ok) {
+    // apaga o pedido que não chegou, para não bloquear um novo clique nem o resumo do próximo encerramento
+    await db().from('summary_jobs').delete().eq('id', job.id).eq('master_id', masterId);
+    return no('O agente resumidor não respondeu. Tente de novo em instantes.');
+  }
+  return { sent: true };
 }

@@ -12,7 +12,7 @@ import { createPortal } from 'react-dom';
 import { usePresenceContext } from '../../hooks/usePresence';
 import { animateList } from '../../utils/animateList';
 import { toast } from 'sonner';
-import { writeUrl } from '../../utils/appHistory';
+import { writeUrl, useHistoryNav } from '../../utils/appHistory';
 import { expandSharedVenueIds } from '../../services/venueSharingService';
 import { formatMonthYear } from '../ui';
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, useSyncExternalStore } from 'react';
@@ -1078,6 +1078,7 @@ ${d.text}` : d.text);
       {(hasText || hasPendingAttachment || hasStagedMedia) ? (
         <button
           type="button"
+          onPointerDown={e => e.preventDefault()} onMouseDown={e => e.preventDefault()}
           onClick={triggerSend}
           title={noteMode ? 'Salvar nota (Enter)' : 'Enviar mensagem (Enter)'}
           style={{
@@ -1475,6 +1476,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   useEffect(() => {
     if (hideConversationList || isEmbeddedInFunnel) return;
     const onPop = () => {
+      // no celular o voltar é do useMobileBack; ler a URL antiga aqui reabria o lead que a pessoa acabou de fechar
+      if (!useHistoryNav()) return;
       try {
         const p = new URLSearchParams(window.location.search);
         if (p.get('tab') !== 'whatsapp') return;
@@ -14903,6 +14906,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
                         <button
                           type="submit"
+                          onPointerDown={e => e.preventDefault()} onMouseDown={e => e.preventDefault()}
                           style={{ width: isMobile ? 36 : 34, height: isMobile ? 36 : 34, borderRadius: '50%', border: 'none', background: '#00a884', color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, cursor: 'pointer', padding: 0 }}
                           title="Agendar tarefa (Enter)"
                         >
@@ -15104,6 +15108,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         {messageText.trim().length > 0 ? (
                           <button
                             type="submit"
+                            onPointerDown={e => e.preventDefault()} onMouseDown={e => e.preventDefault()}
                             title="Salvar anotação"
                             style={{ width: isMobile ? 36 : 34, height: isMobile ? 36 : 34, borderRadius: '50%', border: 'none', background: '#00a884', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, cursor: 'pointer', padding: 0 }}
                           >

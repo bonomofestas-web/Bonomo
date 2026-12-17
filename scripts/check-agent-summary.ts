@@ -187,6 +187,26 @@ async function main() {
   const whole = await tool('get_conversation_for_summary', { lead: A, full: true });
   check('leitura completa traz a conversa inteira e o histórico', whole.json?.messages?.length >= 3 && Array.isArray(whole.json?.history?.stages) && Array.isArray(whole.json?.history?.appointments), whole.text.slice(0, 200));
 
+  // ── Botão "Pedir resumo" da ficha
+  const { requestLeadSummary } = await import('../api/_handlers/agent-summary.ts');
+  await db.from('summary_jobs').delete().in('lead_id', leads);
+  await db.from('agent_queue').delete().in('lead_id', leads);
+  const F = await newLead('[TESTE SM] Pedido pelo botão');
+  await inMsg(F, 'quero orçamento', 30);
+  const asked = await requestLeadSummary(MASTER, F, 'Teste');
+  const evF = sumEvents.find(p => p.type === 'summary.requested' && p.lead?.id === F);
+  check('botão envia o sinal ao webhook do resumidor com o lead e a conversa', asked.sent && evF?.request?.single_lead === true && Boolean(evF?.job_id) && evF?.new_messages?.count === 1, asked.error || evF);
+  const twice = await requestLeadSummary(MASTER, F, 'Teste');
+  check('segundo clique não dispara de novo', !twice.sent && /sendo feito/.test(twice.error || ''), twice);
+  await db.from('agent_lead_state').update({ agent_id: AG, owner: 'bot' }).eq('lead_id', F);
+  await tool('save_lead_summary', { lead: F, text: 'Pediu orçamento.', job_id: evF?.job_id });
+  check('resumo pedido pelo botão não acorda o agente', !(await db.from('agent_queue').select('id').eq('lead_id', F).eq('kind', 'summary_ready')).data?.length);
+  const foreign = (await db.from('leads').select('id').neq('master_id', MASTER).limit(1)).data?.[0];
+  if (foreign) check('botão não alcança lead de outra conta', !(await requestLeadSummary(MASTER, foreign.id, 'Teste')).sent);
+  await db.from('collaborators').update({ agent_config: { role: 'summarizer', summary_venues: [] } }).eq('id', SUM);
+  const blocked = await requestLeadSummary(MASTER, F, 'Teste');
+  check('unidade não liberada é recusada com explicação', !blocked.sent && /unidade/.test(blocked.error || ''), blocked);
+
   // ── Isolamento entre contas
   const other = (await db.from('leads').select('id, code').neq('master_id', MASTER).limit(1)).data?.[0];
   if (other) {

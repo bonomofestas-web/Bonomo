@@ -153,7 +153,8 @@ export const EMPTY_SUGGESTIONS: KeyboardSuggestions = { primary: '', alts: [], a
 
 /**
  * Sugestoes para a palavra parcial antes do cursor.
- * `atSentenceStart` libera correcao de palavras capitalizadas; fora dele, maiuscula no meio da frase = nome proprio (nao corrige).
+ * Palavra com maiuscula so ganha acento (pode ser nome de gente, mesmo no comeco da frase: "Daiana" nao vira "Diana").
+ * Nas demais, a troca automatica exige erro bem provavel; o resto aparece so como sugestao.
  */
 export const getSuggestions = (typed: string, atSentenceStart: boolean): KeyboardSuggestions => {
   if (!typed) return EMPTY_SUGGESTIONS;
@@ -184,8 +185,8 @@ export const getSuggestions = (typed: string, atSentenceStart: boolean): Keyboar
   scored.sort((x, y) => x.score - y.score);
 
   const best = scored[0];
-  // Palavra curta só é trocada por erro bem provável (acento, tecla vizinha, letras invertidas)
-  const sure = Boolean(best) && (best.cost === 0 || (norm.length >= 3 && best.cost <= (norm.length <= 3 ? 0.7 : 1)));
+  // Sozinho, só acento ou erro bem provável (tecla vizinha, letra dobrada, letras invertidas) para uma palavra comum
+  const sure = Boolean(best) && (best.cost === 0 || (!startsUpper && norm.length >= 4 && best.cost <= 0.7 && (RANK.get(best.w) ?? 40000) < 20000));
   const canAuto = !isProper && sure && !/\d/.test(typed);
   const alts: string[] = [];
   const pushAlt = (w: string) => {

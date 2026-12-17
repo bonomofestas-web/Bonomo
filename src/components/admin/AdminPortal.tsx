@@ -111,7 +111,7 @@ const TAB_FEATURE_FLAG: Partial<Record<AdminTabType, FeatureFlagId>> = {
 
 import { useActiveTimeTracker } from '../../hooks/useActiveTimeTracker';
 import { useUsageTracker } from '../../hooks/useUsageTracker';
-import { writeUrl } from '../../utils/appHistory';
+import { writeUrl, useHistoryNav } from '../../utils/appHistory';
 import { usePresencePublisher } from '../../hooks/usePresence';
 import { createMonogramAvatar } from '../../utils/avatarUtils';
 
@@ -528,6 +528,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   // Botão Voltar/Avançar do navegador (computador): vai para a aba e o funil da URL, sem recarregar nem mexer em mais nada
   useEffect(() => {
     const onPop = () => {
+      if (!useHistoryNav()) return;
       try {
         const params = new URLSearchParams(window.location.search);
         const tab = params.get('tab');

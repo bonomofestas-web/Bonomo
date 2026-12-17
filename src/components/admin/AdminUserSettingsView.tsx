@@ -320,7 +320,7 @@ export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ on
         <div style={{ display: 'flex', flexShrink: 0 }}>{icon}</div>
         <div style={{ minWidth: 0 }}>
           <div style={{ fontSize: '0.84rem', fontWeight: 700, ...ellipsis }}>{title}</div>
-          <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)', ...ellipsis }} title={hint}>{hint}</div>
+          <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)', lineHeight: 1.4 }}>{hint}</div>
         </div>
       </div>
       <div style={{ flexShrink: 0 }}>{control}</div>
@@ -346,9 +346,9 @@ export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ on
         </button>
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(220px, 260px) minmax(0, 1fr)', gap: '24px', alignItems: 'start' }}>
+      <div className="f5-settings-grid" style={{ display: 'grid', gridTemplateColumns: 'minmax(220px, 260px) minmax(0, 1fr)', gap: '24px', alignItems: 'start' }}>
         {/* Coluna esquerda: identidade + navegação */}
-        <aside style={{ ...card, padding: '16px', position: 'sticky', top: '16px' }}>
+        <aside className="f5-settings-nav" style={{ ...card, padding: '16px', position: 'sticky', top: '16px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '4px 4px 14px', borderBottom: '1px solid var(--adm-border)', marginBottom: '10px' }}>
             <img src={savedAvatar} alt={currentUser?.name || 'Avatar'} style={{ width: 44, height: 44, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} />
             <div style={{ minWidth: 0 }}>

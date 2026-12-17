@@ -102,6 +102,8 @@ export const agentService = {
   /** Agente só de resumir, para a conta inteira (sem funil e sem lead próprio). */
   createSummarizer: (p: { name: string; summaryMinMessages?: number; summaryIdleMinutes?: number; summaryMinInterval?: number }) =>
     call<{ id: string }>('create_agent', { ...p, summarizer: true, area: 'comercial', funnelIds: [] }),
+  /** Botão da ficha: pede o resumo de um lead. */
+  requestLeadSummary: (leadId: string) => call<{ sent: boolean }>('request_lead_summary', { leadId }),
   /** Pede ao resumidor que resuma leads da conta (período e funil opcionais). */
   requestSummaries: (p: { agentId: string; by?: 'created' | 'last_message'; from?: string; to?: string; funnel?: string; note?: string }) =>
     call<{ sent: boolean }>('request_summaries', p),

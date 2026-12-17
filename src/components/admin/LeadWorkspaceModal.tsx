@@ -1,3 +1,4 @@
+import { useIsMobile } from '../../hooks/useIsMobile';
 import React, { useEffect, useState } from 'react';
 import { X, ChevronLeft, ChevronRight, Check } from 'lucide-react';
 import { AdminWhatsAppWorkspaceView } from './AdminWhatsAppWorkspaceView';
@@ -51,6 +52,7 @@ export const LeadWorkspaceModal: React.FC<Props> = ({ items, startIndex = 0, onC
   const [askingFeedback, setAskingFeedback] = useState(false);
   const [showDescription, setShowDescription] = useState(false);
   const item = items[index];
+  const isMobile = useIsMobile();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !askingFeedback) onClose(); };
@@ -80,9 +82,10 @@ export const LeadWorkspaceModal: React.FC<Props> = ({ items, startIndex = 0, onC
       style={{ position: 'fixed', inset: 0, zIndex: 1300, background: 'rgba(15,23,42,0.55)', backdropFilter: 'blur(2px)' }}
       onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}
     >
-      <div style={{ position: 'absolute', inset: '3vh 3vw', display: 'flex', flexDirection: 'column', borderRadius: 16, overflow: 'hidden', background: 'var(--adm-bg-card, #fff)', border: '1px solid var(--adm-border)', boxShadow: '0 24px 60px rgba(0,0,0,0.35)' }}>
+      <div style={{ position: 'absolute', inset: isMobile ? 0 : '3vh 3vw', paddingTop: isMobile ? 'env(safe-area-inset-top)' : 0, display: 'flex', flexDirection: 'column', borderRadius: isMobile ? 0 : 16, overflow: 'hidden', background: 'var(--adm-bg-card, #fff)', border: isMobile ? 'none' : '1px solid var(--adm-border)', boxShadow: '0 24px 60px rgba(0,0,0,0.35)' }}>
         {!bare && (
-        <header style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 16px', borderBottom: '1px solid var(--adm-border)', background: 'var(--adm-bg-surface, #F8FAFC)', flexShrink: 0 }}>
+        <header style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 8 : 12, flexWrap: isMobile ? 'wrap' : 'nowrap', padding: isMobile ? '8px 10px' : '10px 16px', borderBottom: '1px solid var(--adm-border)', background: 'var(--adm-bg-surface, #F8FAFC)', flexShrink: 0 }}>
+          {isMobile && <button type="button" onClick={onClose} aria-label="Voltar" style={{ ...iconBtn(false), width: 40, height: 40, flexShrink: 0 }}><ChevronLeft size={22} /></button>}
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: '0.95rem', fontWeight: 800, color: 'var(--adm-text-title)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.taskId ? 'Tarefas' : item.title}</div>
             {item.subtitle && <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.subtitle}</div>}
@@ -110,14 +113,14 @@ export const LeadWorkspaceModal: React.FC<Props> = ({ items, startIndex = 0, onC
             </button>
           )}
           {isDone && <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#059669' }}>Concluída</span>}
-          <button type="button" onClick={onClose} aria-label="Fechar" title="Fechar (Esc)" style={iconBtn(false)}><X size={16} /></button>
+          {!isMobile && <button type="button" onClick={onClose} aria-label="Fechar" title="Fechar (Esc)" style={iconBtn(false)}><X size={16} /></button>}
         </header>
         )}
         {headerExtra && <div style={{ flexShrink: 0, borderBottom: '1px solid var(--adm-border)' }}>{headerExtra(item)}</div>}
         <div key={item.key} className="f5-fade-in" style={{ flex: 1, minHeight: 0 }}>
           {/* key = lead: ao pular para o proximo item o painel reabre ja no lead dele (com esmaecimento leve, sem piscar) */}
           <TaskPanelContext.Provider value={taskPanel}>
-            <AdminWhatsAppWorkspaceView key={item.leadId} initialLeadId={item.leadId} activeFunnelId={item.funnelId} isEmbeddedInFunnel hideConversationList onClose={bare ? onClose : undefined} />
+            <AdminWhatsAppWorkspaceView key={item.leadId} initialLeadId={item.leadId} activeFunnelId={item.funnelId} isEmbeddedInFunnel hideConversationList onClose={bare || isMobile ? onClose : undefined} />
           </TaskPanelContext.Provider>
         </div>
       </div>

@@ -223,7 +223,8 @@ QUANDO VOCÊ É ACORDADO (webhook)
 3. Eventos:
    - "conversation.closed": a conversa foi encerrada. É o único momento em que você resume por conta própria. Traz job_id, lead, previous_summary e new_messages.
      O agente responsável pelo lead espera você gravar (no máximo 3 minutos).
-   - "summary.requested": a gestão pediu resumos (por data de criação ou de conversa, período e funil opcionais).
+   - "summary.requested" com request.single_lead: alguém clicou em "Pedir resumo" na ficha. Resuma SÓ o lead do aviso e grave
+     com o job_id recebido. Sem single_lead: a gestão pediu vários (por data de criação ou de conversa, período e funil opcionais).
 
 COMO ESCREVER O RESUMO
 1. Leia com get_conversation_for_summary: ficha, resumo atual, histórico e mensagens. Se o lead ainda não tem resumo
