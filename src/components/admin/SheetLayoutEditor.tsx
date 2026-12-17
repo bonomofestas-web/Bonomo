@@ -2,7 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowDown, ArrowUp, Copy, GripVertical, List, Lock, Plus, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
-import { Select, Switch, MultiSelect } from '../ui';
+import { Select, MultiSelect } from '../ui';
 import { useAdminState } from '../../context/AdminStateContext';
 import { funnelFieldService } from '../../services/funnelFieldService';
 import {
@@ -66,7 +66,8 @@ export const SheetLayoutEditor: React.FC<{ funnelId: string; onClose: () => void
   const [busy, setBusy] = useState(false);
   // campos que já existiam ao abrir: o que sumir da lista até o Salvar é apagado de vez (definição e valores nos leads do funil)
   const initialIds = useRef(new Set((funnel?.customFields || []).map(c => c.id)));
-  const [confirmRemove, setConfirmRemove] = useState<{ id: string; label: string; count: number | null } | null>(null);
+  const initialRemoved = useRef(new Set(resolveSheetLayout(funnel as any).sections.flatMap(sec => sec.fields).filter(f => f.removed).map(f => f.key)));
+  const [confirmRemove, setConfirmRemove] = useState<{ id: string; label: string; count: number | null; native?: boolean } | null>(null);
 
   const others = useMemo(
     () => funnels.filter(f => f.id !== funnelId && !f.isPostSale && f.name !== PARTNER_FUNNEL && f.masterId === funnel?.masterId),
@@ -124,7 +125,6 @@ export const SheetLayoutEditor: React.FC<{ funnelId: string; onClose: () => void
     return sections.map((s, k) => (k === target ? { ...s, fields: [...s.fields, ...orphan] } : s)).filter(s => s.id !== id);
   });
 
-  const toggleHidden = (key: string) => patchSections(sections => sections.map(s => ({ ...s, fields: s.fields.map(f => (f.key === key ? { ...f, hidden: !f.hidden } : f)) })));
 
   const patchField = (key: string, patch: Partial<SheetLayoutField>) => patchSections(sections => sections.map(s => ({ ...s, fields: s.fields.map(f => (f.key === key ? { ...f, ...patch } : f)) })));
   const patchCustom = (id: string, patch: Partial<FunnelCustomField>) => setCustomFields(prev => prev.map(c => (c.id === id ? { ...c, ...patch } : c)));
@@ -135,6 +135,16 @@ export const SheetLayoutEditor: React.FC<{ funnelId: string; onClose: () => void
     try { const count = await funnelFieldService.countValues(funnelId, id); setConfirmRemove(cur => (cur?.id === id ? { id, label, count } : cur)); }
     catch { setConfirmRemove(cur => (cur?.id === id ? { id, label, count: -1 } : cur)); }
   };
+
+  // campo padrão: tira da ficha deste funil e (ao salvar) limpa o valor nos leads do funil. Especialista só sai da ficha.
+  const askRemoveNative = async (key: string, label: string) => {
+    setConfirmRemove({ id: key, label, count: null, native: true });
+    if (key === 'closerId') { setConfirmRemove({ id: key, label, count: 0, native: true }); return; }
+    try { const count = await funnelFieldService.countNativeValues(funnelId, key); setConfirmRemove(cur => (cur?.id === key ? { id: key, label, count, native: true } : cur)); }
+    catch { setConfirmRemove(cur => (cur?.id === key ? { id: key, label, count: -1, native: true } : cur)); }
+  };
+  const removeNative = (key: string) => patchSections(sections => sections.map(sec => ({ ...sec, fields: sec.fields.map(f => (f.key === key ? { ...f, hidden: true, removed: true } : f)) })));
+  const restoreNative = (key: string) => patchSections(sections => sections.map(sec => ({ ...sec, fields: sec.fields.map(f => (f.key === key ? { ...f, hidden: false, removed: false } : f)) })));
 
   const removeCustom = (id: string) => {
     setCustomFields(prev => prev.filter(c => c.id !== id));
@@ -189,6 +199,8 @@ export const SheetLayoutEditor: React.FC<{ funnelId: string; onClose: () => void
       // apagar de verdade: primeiro os valores guardados nos leads deste funil, depois a definição
       const removed = [...initialIds.current].filter(id => !customFields.some(c => c.id === id));
       if (removed.length) await funnelFieldService.purgeValues(funnel.id, removed);
+      const nativeRemoved = layout.sections.flatMap(sec => sec.fields).filter(f => f.removed && !initialRemoved.current.has(f.key) && f.key !== 'closerId').map(f => f.key);
+      if (nativeRemoved.length) await funnelFieldService.purgeNativeValues(funnel.id, nativeRemoved);
       await updateFunnel(funnel.id, {
         duplicateRuleConfig: { ...(funnel.duplicateRuleConfig as any), _sheetLayout: layout },
         sheetLayout: layout,
@@ -234,8 +246,9 @@ export const SheetLayoutEditor: React.FC<{ funnelId: string; onClose: () => void
                 <button type="button" title="Descer seção" style={iconBtn} disabled={si === layout.sections.length - 1} onClick={() => shiftSection(si, 1)}><ArrowDown size={15} /></button>
                 <button type="button" title="Excluir seção (os campos vão para a seção vizinha)" style={iconBtn} disabled={layout.sections.length < 2} onClick={() => removeSection(sec.id)}><Trash2 size={15} /></button>
               </div>
-              {sec.fields.length === 0 && <div style={{ fontSize: '0.76rem', color: 'var(--adm-text-muted)', padding: '6px 4px' }}>Arraste um campo para cá.</div>}
+              {sec.fields.filter(f => !f.removed).length === 0 && <div style={{ fontSize: '0.76rem', color: 'var(--adm-text-muted)', padding: '6px 4px' }}>Arraste um campo para cá.</div>}
               {sec.fields.map((f, fi) => {
+                if (f.removed) return null;
                 const custom = f.key.startsWith('cf_') ? customFields.find(c => `cf_${c.id}` === f.key) : undefined;
                 const kind = custom ? null : nativeKind(f.key);
                 const type = custom ? 'default' : fieldTypeOf(f);
@@ -293,8 +306,9 @@ export const SheetLayoutEditor: React.FC<{ funnelId: string; onClose: () => void
                       </span>
                       <span style={{ width: 34, display: 'inline-flex', justifyContent: 'center' }}>
                         {locked
-                          ? <span title={f.key === 'dealValue' ? 'O valor da venda não pode ser retirado' : 'O primeiro responsável não pode ser retirado'} style={{ display: 'inline-flex', color: 'var(--adm-text-muted)' }}><Lock size={14} /></span>
-                          : <Switch size="sm" checked={!f.hidden} onChange={() => toggleHidden(f.key)} title={f.hidden ? 'Mostrar na ficha' : 'Esconder da ficha'} />}
+                          ? <span title={f.key === 'dealValue' ? 'O valor da venda não pode ser retirado' : f.key === 'temperature' ? 'A temperatura não pode ser retirada' : 'O primeiro responsável não pode ser retirado'} style={{ display: 'inline-flex', color: 'var(--adm-text-muted)' }}><Lock size={14} /></span>
+                          : custom ? null
+                          : <button type="button" title="Apagar este campo do funil" style={iconBtn} onClick={() => void askRemoveNative(f.key, f.label ?? LEAD_FIELD_BY_KEY[f.key]?.label ?? f.key)}><Trash2 size={14} /></button>}
                       </span>
                     </div>
                     {isList && openOptions === f.key && !fixedOptions && <OptionsEditor options={options} onChange={setOptions} inputStyle={input} iconStyle={iconBtn} />}
@@ -320,6 +334,19 @@ export const SheetLayoutEditor: React.FC<{ funnelId: string; onClose: () => void
             onClick={() => patchSections(s => [...s, { id: `s${Date.now().toString(36)}`, title: 'Nova seção', fields: [] }])}>
             <Plus size={14} /> Nova seção
           </button>
+
+          {layout.sections.flatMap(sec => sec.fields).some(f => f.removed) && (
+            <div style={{ borderTop: '1px solid var(--adm-border)', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ fontWeight: 800, fontSize: '0.8rem', color: 'var(--adm-text-title)' }}>Campos padrão apagados deste funil</div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {layout.sections.flatMap(sec => sec.fields).filter(f => f.removed).map(f => (
+                  <button key={f.key} type="button" style={btn} onClick={() => restoreNative(f.key)} title="Colocar de volta na ficha (sem os valores antigos)">
+                    <Plus size={14} /> {f.label ?? LEAD_FIELD_BY_KEY[f.key]?.label ?? f.key}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div style={{ borderTop: '1px solid var(--adm-border)', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
             <div style={{ fontWeight: 800, fontSize: '0.8rem', color: 'var(--adm-text-title)' }}>Criar campo extra</div>
@@ -378,6 +405,7 @@ export const SheetLayoutEditor: React.FC<{ funnelId: string; onClose: () => void
             <p style={{ margin: '10px 0 0', fontSize: '0.84rem', lineHeight: 1.5, color: 'var(--adm-text-muted)' }}>
               {confirmRemove.count === null ? 'Conferindo quantos leads têm valor neste campo...'
                 : confirmRemove.count === -1 ? 'Não consegui contar os leads. Ao salvar, o campo e todos os valores dele neste funil serão apagados de vez.'
+                : confirmRemove.id === 'closerId' ? 'O campo sai da ficha deste funil. Quem já está como Especialista nos leads continua como está.'
                 : confirmRemove.count === 0 ? 'Nenhum lead deste funil tem valor neste campo. Ao salvar, o campo some do funil.'
                 : `${confirmRemove.count} lead(s) deste funil têm valor neste campo. Ao salvar, o campo e esses valores serão apagados de vez, sem como recuperar.`}
               {' '}Outros funis não são afetados.
@@ -386,7 +414,7 @@ export const SheetLayoutEditor: React.FC<{ funnelId: string; onClose: () => void
               <button type="button" autoFocus style={btn} onClick={() => setConfirmRemove(null)}>Cancelar</button>
               <button type="button" disabled={confirmRemove.count === null}
                 style={{ ...btn, border: 'none', background: '#EF4444', color: '#fff', fontWeight: 800, opacity: confirmRemove.count === null ? 0.6 : 1 }}
-                onClick={() => { removeCustom(confirmRemove.id); setConfirmRemove(null); }}>Apagar</button>
+                onClick={() => { if (confirmRemove.native) removeNative(confirmRemove.id); else removeCustom(confirmRemove.id); setConfirmRemove(null); }}>Apagar</button>
             </div>
           </div>
         </div>

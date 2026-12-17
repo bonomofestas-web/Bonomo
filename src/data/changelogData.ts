@@ -29,6 +29,20 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-17-v3-80-0',
+    version: 'v3.80.0',
+    date: '17 de Dezembro de 2026',
+    title: 'Apagar campos padrão da ficha por funil e temperatura fixa',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'Os campos padrão da ficha ganham lixeira no lugar do interruptor, e SDR, Valor Venda e Temperatura ficam com cadeado.',
+    features: [
+      { name: 'Lixeira nos campos padrão', description: 'No editor da ficha, os campos padrão (Entrada, Parcelas, Tipo de evento, Bairro e os demais) têm lixeira. Ao salvar, o campo sai da ficha do funil e o valor é limpo nos leads daquele funil, sem como recuperar. A janela mostra quantos leads têm valor. O Especialista só sai da ficha, sem mexer em quem já está atribuído.', status: 'improved', kind: 'improved', area: 'Funis' },
+      { name: 'Cadeado em SDR, Valor Venda e Temperatura', description: 'Esses três campos não podem ser retirados da ficha, só renomeados.', status: 'improved', kind: 'improved', area: 'Funis' },
+      { name: 'Adicionar campo padrão de volta', description: 'Campos padrão apagados aparecem numa lista no editor da ficha e podem ser recolocados, sem os valores antigos. Etapas deixam de exigir o campo apagado.', status: 'new', kind: 'new', area: 'Funis' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-17-v3-79-1',
     version: 'v3.79.1',
     date: '17 de Dezembro de 2026',

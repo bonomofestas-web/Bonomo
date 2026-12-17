@@ -18,4 +18,17 @@ export const funnelFieldService = {
     if (error) throw new Error(error.message);
     return Number(data) || 0;
   },
+  /** Campos padrão da ficha (Entrada, Bairro, Tipo de evento...): quantos leads do funil têm valor. */
+  async countNativeValues(funnelId: string, key: string): Promise<number> {
+    const { data, error } = await supabase.rpc('f5_funnel_native_count', { p_funnel: funnelId, p_key: key });
+    if (error) throw new Error(error.message);
+    return Number(data) || 0;
+  },
+  /** Limpa o valor dos campos padrão nos leads do funil. Irreversível. Nunca vale para SDR, Especialista, Valor Venda e Temperatura. */
+  async purgeNativeValues(funnelId: string, keys: string[]): Promise<number> {
+    if (!keys.length) return 0;
+    const { data, error } = await supabase.rpc('f5_funnel_native_purge', { p_funnel: funnelId, p_keys: keys });
+    if (error) throw new Error(error.message);
+    return Number(data) || 0;
+  },
 };

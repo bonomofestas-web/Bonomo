@@ -117,6 +117,8 @@ export const LEAD_FIELD_BY_KEY: Record<string, LeadFieldDef> = Object.fromEntrie
 export interface SheetLayoutField {
   key: string;
   hidden?: boolean;
+  /** Campo padrão apagado deste funil (o valor nos leads do funil foi limpo). Pode ser adicionado de volta no editor. */
+  removed?: boolean;
   required?: boolean;
   /** Nome dado pelo usuário (vale na ficha e na exigência de etapa). */
   label?: string;
@@ -159,8 +161,8 @@ export function defaultSheetLayout(customFields: FunnelCustomField[] = []): Shee
 
 type FunnelLike = Pick<CommercialFunnel, 'customFields'> & { sheetLayout?: SheetLayout; duplicateRuleConfig?: any };
 
-/** Travados: o primeiro responsável (SDR) e o valor da venda. Podem ser renomeados, nunca retirados. */
-export const isLockedField = (key: string) => key === 'sdrId' || key === 'dealValue';
+/** Travados: o primeiro responsável (SDR), o valor da venda e a temperatura. Podem ser renomeados, nunca retirados. */
+export const isLockedField = (key: string) => key === 'sdrId' || key === 'dealValue' || key === 'temperature';
 
 const enforceLocked = (sections: SheetLayoutSection[]): SheetLayoutSection[] =>
   sections.map(s => ({ ...s, fields: s.fields.map(f => (isLockedField(f.key) ? { ...f, hidden: false } : f)) }));
@@ -202,7 +204,10 @@ export function leadMissingForStage(lead: Lead, funnel: { stages?: Array<{ id: s
   if (!stage || stage.isWon || stage.isLoss || !stage.requiredFieldKeys?.length) return [];
   const out: MissingField[] = [];
   const labels = sheetFieldLabels(funnel);
+  const savedLayout: SheetLayout | undefined = funnel?.sheetLayout || funnel?.duplicateRuleConfig?._sheetLayout;
+  const removedKeys = new Set((savedLayout?.sections || []).flatMap(sec => sec.fields || []).filter(f => f.removed).map(f => f.key));
   stage.requiredFieldKeys.forEach(key => {
+    if (removedKeys.has(key)) return; // campo padrão apagado do funil não é mais exigido
     if (key.startsWith('cf_')) {
       const cf = funnel?.customFields?.find(f => `cf_${f.id}` === key);
       const v = (lead.customFieldValues || {})[cf?.id || ''];
