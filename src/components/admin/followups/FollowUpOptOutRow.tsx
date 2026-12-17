@@ -31,7 +31,7 @@ export const FollowUpOptOutRow: React.FC<{
 
   return (
     <div style={rowStyle} title={optOut?.reason || undefined}>
-      <span style={labelStyle}>Não receber campanhas</span>
+      <span style={{ ...labelStyle, whiteSpace: 'nowrap' }} title="Não receber campanhas de follow-up">Sem campanhas</span>
       <Switch size="sm" checked={Boolean(optOut)} disabled={readOnly || busy} onChange={e => void change(e.target.checked)} />
     </div>
   );

@@ -1,9 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowDown, ArrowUp, Copy, GripVertical, List, Lock, Plus, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Select, Switch, MultiSelect } from '../ui';
 import { useAdminState } from '../../context/AdminStateContext';
+import { funnelFieldService } from '../../services/funnelFieldService';
 import {
   DEFAULT_EVENT_TYPES, DEFAULT_OPTION_LABELS, LEAD_FIELD_BY_KEY, NATIVE_KIND_LABEL, canChangeKind, deriveNativeValue, fieldTypeOf, isLockedField, nativeKind, resolveSheetLayout,
   type SheetFieldType, type SheetLayout, type SheetLayoutField, type SheetLayoutSection,
@@ -63,6 +64,9 @@ export const SheetLayoutEditor: React.FC<{ funnelId: string; onClose: () => void
   const [copyTo, setCopyTo] = useState<string[]>([]);
   const [openOptions, setOpenOptions] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // campos que já existiam ao abrir: o que sumir da lista até o Salvar é apagado de vez (definição e valores nos leads do funil)
+  const initialIds = useRef(new Set((funnel?.customFields || []).map(c => c.id)));
+  const [confirmRemove, setConfirmRemove] = useState<{ id: string; label: string; count: number | null } | null>(null);
 
   const others = useMemo(
     () => funnels.filter(f => f.id !== funnelId && !f.isPostSale && f.name !== PARTNER_FUNNEL && f.masterId === funnel?.masterId),
@@ -124,6 +128,14 @@ export const SheetLayoutEditor: React.FC<{ funnelId: string; onClose: () => void
 
   const patchField = (key: string, patch: Partial<SheetLayoutField>) => patchSections(sections => sections.map(s => ({ ...s, fields: s.fields.map(f => (f.key === key ? { ...f, ...patch } : f)) })));
   const patchCustom = (id: string, patch: Partial<FunnelCustomField>) => setCustomFields(prev => prev.map(c => (c.id === id ? { ...c, ...patch } : c)));
+  const askRemove = async (id: string) => {
+    const label = customFields.find(c => c.id === id)?.label || 'campo';
+    setConfirmRemove({ id, label, count: null });
+    if (!initialIds.current.has(id)) { setConfirmRemove({ id, label, count: 0 }); return; }
+    try { const count = await funnelFieldService.countValues(funnelId, id); setConfirmRemove(cur => (cur?.id === id ? { id, label, count } : cur)); }
+    catch { setConfirmRemove(cur => (cur?.id === id ? { id, label, count: -1 } : cur)); }
+  };
+
   const removeCustom = (id: string) => {
     setCustomFields(prev => prev.filter(c => c.id !== id));
     patchSections(sections => sections.map(s => ({ ...s, fields: s.fields.filter(f => f.key !== `cf_${id}`) })));
@@ -148,14 +160,20 @@ export const SheetLayoutEditor: React.FC<{ funnelId: string; onClose: () => void
   };
 
   const patchFor = (target: CommercialFunnel) => {
-    // ao copiar, os campos extras usados no layout vão junto (mesma definição e opções)
+    // cada funil tem os seus campos: na cópia os campos extras ganham id novo (sem valores), então apagar de um funil nunca mexe no outro
     const used = new Set(layout.sections.flatMap(s => s.fields).map(f => f.key));
     const extra = customFields.filter(c => c.section === 'origin' || used.has(`cf_${c.id}`));
-    const ids = new Set(extra.map(c => c.id));
+    const stamp = Date.now().toString(36);
+    const newId = new Map(extra.map((c, i) => [c.id, `f${stamp}${i.toString(36)}${Math.random().toString(36).slice(2, 5)}`]));
+    const copiedFields = extra.map(c => ({ ...c, id: newId.get(c.id) as string }));
+    const copiedLayout: SheetLayout = { sections: layout.sections.map(sec => ({ ...sec, fields: sec.fields.map(f => {
+      const old = f.key.startsWith('cf_') ? f.key.slice(3) : '';
+      return old && newId.has(old) ? { ...f, key: `cf_${newId.get(old)}` } : f;
+    }) })) };
     return {
-      duplicateRuleConfig: { ...(target.duplicateRuleConfig as any), _sheetLayout: layout },
-      sheetLayout: layout,
-      ...(extra.length ? { customFields: [...(target.customFields || []).filter(c => !ids.has(c.id)), ...extra] } : {}),
+      duplicateRuleConfig: { ...(target.duplicateRuleConfig as any), _sheetLayout: copiedLayout },
+      sheetLayout: copiedLayout,
+      ...(copiedFields.length ? { customFields: [...(target.customFields || []), ...copiedFields] } : {}),
     } as Partial<CommercialFunnel>;
   };
 
@@ -168,6 +186,9 @@ export const SheetLayoutEditor: React.FC<{ funnelId: string; onClose: () => void
     }));
     customFields.forEach(c => { if (c.options) c.options = clean(c.options); });
     try {
+      // apagar de verdade: primeiro os valores guardados nos leads deste funil, depois a definição
+      const removed = [...initialIds.current].filter(id => !customFields.some(c => c.id === id));
+      if (removed.length) await funnelFieldService.purgeValues(funnel.id, removed);
       await updateFunnel(funnel.id, {
         duplicateRuleConfig: { ...(funnel.duplicateRuleConfig as any), _sheetLayout: layout },
         sheetLayout: layout,
@@ -268,7 +289,7 @@ export const SheetLayoutEditor: React.FC<{ funnelId: string; onClose: () => void
                       <button type="button" title="Subir" style={iconBtn} disabled={atTop} onClick={() => shift(sec.id, f.key, -1)}><ArrowUp size={13} /></button>
                       <button type="button" title="Descer" style={iconBtn} disabled={atBottom} onClick={() => shift(sec.id, f.key, 1)}><ArrowDown size={13} /></button>
                       <span style={{ width: 22, display: 'inline-flex', justifyContent: 'center' }}>
-                        {custom && <button type="button" title="Excluir campo extra" style={iconBtn} onClick={() => removeCustom(custom.id)}><Trash2 size={14} /></button>}
+                        {custom && <button type="button" title="Excluir campo extra" style={iconBtn} onClick={() => void askRemove(custom.id)}><Trash2 size={14} /></button>}
                       </span>
                       <span style={{ width: 34, display: 'inline-flex', justifyContent: 'center' }}>
                         {locked
@@ -324,7 +345,7 @@ export const SheetLayoutEditor: React.FC<{ funnelId: string; onClose: () => void
                     {CUSTOM_TYPES.filter(t => ['text', 'number', 'date', 'todo'].includes(t.id)).map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
                   </Select>
                 </div>
-                <button type="button" title="Excluir campo de origem" style={iconBtn} onClick={() => removeCustom(c.id)}><Trash2 size={14} /></button>
+                <button type="button" title="Excluir campo de origem" style={iconBtn} onClick={() => void askRemove(c.id)}><Trash2 size={14} /></button>
               </div>
             ))}
             <div style={{ display: 'flex', gap: 8 }}>
@@ -350,6 +371,26 @@ export const SheetLayoutEditor: React.FC<{ funnelId: string; onClose: () => void
           </button>
         </div>
       </div>
+      {confirmRemove && (
+        <div onClick={() => setConfirmRemove(null)} style={{ position: 'fixed', inset: 0, zIndex: 100500, background: 'rgba(15,23,42,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+          <div role="alertdialog" aria-modal="true" onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 420, background: 'var(--adm-bg-card, #fff)', borderRadius: 16, padding: 22, boxShadow: '0 20px 50px rgba(0,0,0,0.3)' }}>
+            <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Apagar o campo "{confirmRemove.label}"?</h3>
+            <p style={{ margin: '10px 0 0', fontSize: '0.84rem', lineHeight: 1.5, color: 'var(--adm-text-muted)' }}>
+              {confirmRemove.count === null ? 'Conferindo quantos leads têm valor neste campo...'
+                : confirmRemove.count === -1 ? 'Não consegui contar os leads. Ao salvar, o campo e todos os valores dele neste funil serão apagados de vez.'
+                : confirmRemove.count === 0 ? 'Nenhum lead deste funil tem valor neste campo. Ao salvar, o campo some do funil.'
+                : `${confirmRemove.count} lead(s) deste funil têm valor neste campo. Ao salvar, o campo e esses valores serão apagados de vez, sem como recuperar.`}
+              {' '}Outros funis não são afetados.
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 }}>
+              <button type="button" autoFocus style={btn} onClick={() => setConfirmRemove(null)}>Cancelar</button>
+              <button type="button" disabled={confirmRemove.count === null}
+                style={{ ...btn, border: 'none', background: '#EF4444', color: '#fff', fontWeight: 800, opacity: confirmRemove.count === null ? 0.6 : 1 }}
+                onClick={() => { removeCustom(confirmRemove.id); setConfirmRemove(null); }}>Apagar</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>,
     document.body,
   );

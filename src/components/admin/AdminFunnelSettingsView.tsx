@@ -21,6 +21,7 @@ import {
 import { useAdminState } from '../../context/AdminStateContext';
 import { ICP_SITUATION_CONFIG } from '../../types/admin';
 import { AdminConfirmModal } from './AdminConfirmModal';
+import { funnelFieldService } from '../../services/funnelFieldService';
 import { AdminFunnelDeleteModal } from './AdminFunnelDeleteModal';
 import { getSendDisabledIds, canSourceServeFunnel } from '../../utils/senderResolver';
 import { SafeAvatar } from './SafeAvatar';
@@ -607,6 +608,9 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
     setIsSavingFunnel(true);
 
     try {
+      // campos tirados da lista: apaga de vez os valores guardados nos leads deste funil (a definição sai no salvar abaixo)
+      const removedFieldIds = (activeFunnel.customFields || []).map(f => f.id).filter(id => !customFields.some(f => f.id === id));
+      if (removedFieldIds.length) await funnelFieldService.purgeValues(activeFunnel.id, removedFieldIds);
       let finalStages = [...stages];
       if (isEntryStageActive) {
         const hasEntry = finalStages.some(s => s.id === 'new_lead' || s.name.toLowerCase().includes('entrada'));
@@ -4380,7 +4384,16 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
 
                                 <button
                                   type="button"
-                                  onClick={() => setPendingDelete({ title: 'Apagar campo', itemName: field.label, run: () => setCustomFields(prev => prev.filter(f => f.id !== field.id)) })}
+                                  onClick={async () => {
+                                    // só existe no banco o que já foi salvo: conta os leads do funil com valor neste campo
+                                    const saved = (activeFunnel?.customFields || []).some(f => f.id === field.id);
+                                    let count: number | null = 0;
+                                    if (saved && activeFunnel) { try { count = await funnelFieldService.countValues(activeFunnel.id, field.id); } catch { count = null; } }
+                                    const aviso = count === null ? 'Não consegui contar os leads. Ao salvar, o campo e todos os valores dele neste funil serão apagados de vez.'
+                                      : count > 0 ? `${count} lead(s) deste funil têm valor neste campo. Ao salvar, o campo e esses valores serão apagados de vez, sem como recuperar.`
+                                      : 'Ao salvar, o campo some deste funil.';
+                                    setPendingDelete({ title: 'Apagar campo', itemName: field.label, message: `Apagar o campo "${field.label}"? ${aviso} Outros funis não são afetados.`, run: () => setCustomFields(prev => prev.filter(f => f.id !== field.id)) });
+                                  }}
                                   style={{
                                     background: 'transparent',
                                     border: 'none',

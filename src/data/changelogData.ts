@@ -29,6 +29,20 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-17-v3-79-0',
+    version: 'v3.79.0',
+    date: '17 de Dezembro de 2026',
+    title: 'Apagar campo de verdade, por funil, e responsáveis mais compactos na ficha',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'Campos personalizados passam a ser de cada funil: ao apagar, o campo e os valores nos leads daquele funil somem de vez, sem tocar nos outros funis.',
+    features: [
+      { name: 'Apagar campo de verdade', description: 'Ao tirar um campo personalizado do funil e salvar, o campo e o valor guardado nos leads daquele funil são apagados, sem como recuperar. A janela de confirmação mostra quantos leads têm valor. Os campos padrão (responsável, preço, temperatura e os demais) continuam sem lixeira.', status: 'improved', kind: 'improved', area: 'Funis' },
+      { name: 'Campos independentes por funil', description: 'Ao copiar a ficha para outros funis, os campos extras ganham identificação própria. Apagar em um funil nunca afeta outro funil nem outra conta.', status: 'improved', kind: 'improved', area: 'Funis' },
+      { name: 'Responsáveis mais compactos', description: 'O bloco de responsáveis da ficha ocupa menos espaço: Sem campanhas em uma linha, linhas mais baixas e botão do agente menor.', status: 'improved', kind: 'improved', area: 'Ficha do lead' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-17-v3-78-0',
     version: 'v3.78.0',
     date: '17 de Dezembro de 2026',

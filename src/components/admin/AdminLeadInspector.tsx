@@ -4476,8 +4476,8 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
               </div>
 
               {/* Agente de IA (abaixo do SDR): acinzentado quando um humano está no comando */}
-              <AgentResponsibleField leadId={lead.id} funnelId={(lead as any).funnelId} readOnly={readOnly} rowStyle={cardRowStyle} labelStyle={cardLabelStyle} valueStyle={cardValueStyle} />
-              <FollowUpOptOutRow masterId={(lead as any).masterId || currentUser?.masterId || currentUser?.id} leadId={lead.id} readOnly={readOnly} rowStyle={cardRowStyle} labelStyle={cardLabelStyle} />
+              <AgentResponsibleField leadId={lead.id} funnelId={(lead as any).funnelId} readOnly={readOnly} rowStyle={{ ...cardRowStyle, minHeight: '22px', paddingTop: 0, paddingBottom: 0 }} labelStyle={cardLabelStyle} valueStyle={cardValueStyle} />
+              <FollowUpOptOutRow masterId={(lead as any).masterId || currentUser?.masterId || currentUser?.id} leadId={lead.id} readOnly={readOnly} rowStyle={{ ...cardRowStyle, minHeight: '22px', paddingTop: 0, paddingBottom: 0 }} labelStyle={cardLabelStyle} />
 
                     </>
                   ),

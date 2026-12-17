@@ -376,9 +376,9 @@ export const AgentResponsibleField: React.FC<{ leadId: string; funnelId?: string
       <>
         <div style={rowStyle}>
           <span style={labelStyle}>Agente</span>
-          <div style={{ ...valueStyle, display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+          <div style={{ ...valueStyle, display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
             {!readOnly && !next && (active || canManage) && (
-              <button type="button" disabled={busy} style={smallBtn(active ? MUTED : BOT_COLOR)}
+              <button type="button" disabled={busy} style={{ ...smallBtn(active ? MUTED : BOT_COLOR), padding: '1px 7px', fontSize: '0.64rem' }}
                 onClick={() => (active
                   ? assume(leadId, agent.name)
                   : run(() => reactivateAgent(leadId), `${agent.name} voltou a atender este lead.`))}>
