@@ -29,6 +29,21 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-17-v3-77-0',
+    version: 'v3.77.0',
+    date: '17 de Dezembro de 2026',
+    title: 'Motivos de perda por funil, encerramento por inatividade e tarefa de follow-up que segura o lead',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'Perder um lead fica mais simples e configurável, a conversa parada é encerrada sozinha e a equipe pode impedir que o agente assuma um lead com follow-up em andamento.',
+    features: [
+      { name: 'Motivo de perda: escolher ou escrever', description: 'Ao marcar um lead como perdido basta escolher um motivo ou escrever o que aconteceu. Um dos dois é suficiente.', status: 'improved', kind: 'improved', area: 'Funil' },
+      { name: 'Motivos de perda por funil', description: 'Cada funil tem a sua lista de motivos, editável em Campos e tags. Sem lista própria, vale a lista padrão. Os relatórios agrupam pelos motivos escolhidos.', status: 'new', kind: 'new', area: 'Funil' },
+      { name: 'Encerramento por inatividade', description: 'Conversa sem mensagens por 5 minutos é encerrada pelo sistema, não importa quem falou por último. O resumo e o agente seguem o fluxo do encerramento. Conversas com resposta do agente ou Standby pendente não são encerradas.', status: 'new', kind: 'new', area: 'Atendimento' },
+      { name: 'Tarefa de follow-up segura o lead', description: 'Regra opcional do agente no funil: com tarefa de follow-up em aberto o lead não passa ao agente. Tarefa sem hora segura por N horas da criação; tarefa com hora marcada segura até a hora mais a tolerância. Se o cliente escrever depois da tarefa e a equipe não responder no prazo do Standby, o agente assume.', status: 'new', kind: 'new', area: 'Agentes de IA' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-17-v3-76-0',
     version: 'v3.76.0',
     date: '17 de Dezembro de 2026',

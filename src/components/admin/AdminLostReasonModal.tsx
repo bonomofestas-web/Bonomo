@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X, XCircle, AlertTriangle, Check } from 'lucide-react';
 import type { Lead } from '../../types/admin';
+import { composeLossReason, DEFAULT_LOSS_REASONS } from '../../utils/lossReasons';
 
 interface AdminLostReasonModalProps {
   isOpen: boolean;
@@ -8,18 +9,9 @@ interface AdminLostReasonModalProps {
   lead: Lead | null;
   onConfirmLost?: (leadId: string, reason: string) => void;
   onConfirm?: (reason: string, details?: string) => void;
+  /** Motivos do funil do lead (sem lista própria, o padrão do sistema). */
+  reasons?: string[];
 }
-
-const COMMON_LOST_REASONS = [
-  'Preço / Orçamento fora da faixa',
-  'Fechou com outro espaço / concorrente',
-  'Data desejada indisponível',
-  'Desistência da festa / evento cancelado',
-  'Sem retorno após várias tentativas (Inativo)',
-  'Capacidade do espaço insuficiente para a lista',
-  'Localização distante / inacessível',
-  'Outro motivo...',
-];
 
 export const AdminLostReasonModal: React.FC<AdminLostReasonModalProps> = ({
   isOpen,
@@ -27,8 +19,9 @@ export const AdminLostReasonModal: React.FC<AdminLostReasonModalProps> = ({
   lead,
   onConfirmLost,
   onConfirm,
+  reasons = DEFAULT_LOSS_REASONS,
 }) => {
-  const [selectedReason, setSelectedReason] = useState(COMMON_LOST_REASONS[0]);
+  const [selectedReason, setSelectedReason] = useState('');
   const [customReasonText, setCustomReasonText] = useState('');
   const [error, setError] = useState('');
 
@@ -37,9 +30,10 @@ export const AdminLostReasonModal: React.FC<AdminLostReasonModalProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const written = customReasonText.trim();
-    const finalReason = selectedReason === 'Outro motivo...' ? written : `${selectedReason}: ${written}`;
-    if (!written) {
-      setError('Escreva o motivo pelo qual este lead foi perdido.');
+    // Um ou outro basta: escolher um motivo OU escrever o que aconteceu (os dois também vale)
+    const finalReason = composeLossReason(selectedReason, written);
+    if (!finalReason) {
+      setError('Escolha um motivo ou escreva o que aconteceu.');
       return;
     }
     if (onConfirm) {
@@ -161,7 +155,7 @@ export const AdminLostReasonModal: React.FC<AdminLostReasonModalProps> = ({
           }}>
             <AlertTriangle size={16} color="#EF4444" style={{ flexShrink: 0 }} />
             <span>
-              Para manter as métricas comerciais e relatórios de conversão precisos, informe obrigatoriamente a razão do encerramento.
+              Escolha um motivo ou escreva o que aconteceu. Um dos dois basta. Isso mantém os relatórios de conversão corretos.
             </span>
           </div>
 
@@ -174,16 +168,16 @@ export const AdminLostReasonModal: React.FC<AdminLostReasonModalProps> = ({
               textTransform: 'uppercase',
               marginBottom: '8px',
             }}>
-              Selecione o Motivo Principal *
+              Escolha um motivo
             </label>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-              {COMMON_LOST_REASONS.map(reason => {
+              {reasons.map(reason => {
                 const isSelected = selectedReason === reason;
                 return (
                   <div
                     key={reason}
                     onClick={() => {
-                      setSelectedReason(reason);
+                      setSelectedReason(prev => (prev === reason ? '' : reason));
                       setError('');
                     }}
                     style={{
@@ -218,17 +212,16 @@ export const AdminLostReasonModal: React.FC<AdminLostReasonModalProps> = ({
                 textTransform: 'uppercase',
                 marginBottom: '6px',
               }}>
-                Escreva por que o lead foi perdido *
+                Ou escreva o que aconteceu
               </label>
               <textarea
-                required
                 rows={3}
                 value={customReasonText}
                 onChange={(e) => {
                   setCustomReasonText(e.target.value);
                   setError('');
                 }}
-                placeholder="Detalhe o contexto, objeções levantadas pelo cliente ou o motivo que levou o lead a não fechar..."
+                placeholder="Se preferir, descreva o que levou o lead a não fechar."
                 style={{
                   width: '100%',
                   background: 'var(--adm-bg-input)',

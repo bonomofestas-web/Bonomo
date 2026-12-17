@@ -1,4 +1,5 @@
 import { rankSdrs } from '../utils/sdrScore';
+import { knownLossReasons, lossReasonKey } from '../utils/lossReasons';
 import { buildSales, type Sale } from '../utils/sales';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { buildCommercialEvents, commitmentType, type EventRow } from '../utils/commercialEvents';
@@ -1031,9 +1032,10 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
 
     // Motivos de perda (coorte do periodo)
     const lostCohort = cohort.filter(isLost);
+    const knownReasons = knownLossReasons(funnels);
     const reasonMap = new Map<string, number>();
     lostCohort.forEach(l => {
-      const key = (l.lossReason || '').trim() || 'Não informado';
+      const key = lossReasonKey(l.lossReason || '', knownReasons);
       reasonMap.set(key, (reasonMap.get(key) || 0) + 1);
     });
     const lossReasons = [...reasonMap.entries()].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count);
@@ -1452,7 +1454,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
           return leadsIn(jCur.lost.filter(l => pick(l) === a), `Perdidos: ${a}`);
         }
         case 'pipe': return a === 'stalled' ? leadsIn(stalled, 'Leads abertos sem interação há mais de 7 dias') : leadsIn(openLeads, 'Leads em aberto agora');
-        case 'lossReason': return leadsIn(lostCohort.filter(l => ((l.lossReason || '').trim() || 'Não informado') === a), `Perdidos: ${a}`);
+        case 'lossReason': return leadsIn(lostCohort.filter(l => lossReasonKey(l.lossReason || '', knownLossReasons(funnels)) === a), `Perdidos: ${a}`);
         case 'src': return mk(`Contratos da origem ${a}`, salesIn(current).filter(x => String(leadById.get(x.leadId)?.source || 'nao_informada') === a).map(saleItem), { sumValue: true });
         case 'eff': return leadsIn(cohort.filter(l => String(l.source || 'nao_informada') === a), `Leads da origem ${a}`);
         case 'venue': {

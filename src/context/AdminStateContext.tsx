@@ -803,6 +803,7 @@ export interface AdminContextType {
 
 import { LEADS_CACHE_KEY, LEADS_CACHE_MAX_CHARS } from '../utils/storageGuard';
 import { AdminLostReasonModal } from '../components/admin/AdminLostReasonModal';
+import { lossReasonsOf } from '../utils/lossReasons';
 const AdminStateContext = createContext<AdminContextType | undefined>(undefined);
 
 export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -5327,6 +5328,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       duplicateRuleConfig: clonedDuplicateRuleConfig,
       customFields: clonedCustomFields,
       predefinedTags: source.predefinedTags ? [...source.predefinedTags] : [],
+      lossReasons: source.lossReasons ? [...source.lossReasons] : undefined,
       allowCollaboratorsCreateTags: Boolean(source.allowCollaboratorsCreateTags),
       packageOptions: source.packageOptions ? [...source.packageOptions] : [],
       paymentOptions: source.paymentOptions ? [...source.paymentOptions] : [],
@@ -13414,6 +13416,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         isOpen={lossPrompts.length > 0}
         lead={leads.find(l => l.id === lossPrompts[0]?.leadId) || null}
         onClose={() => setLossPrompts(prev => prev.slice(1))}
+        reasons={lossReasonsOf(funnels.find(f => f.id === leads.find(l => l.id === lossPrompts[0]?.leadId)?.funnelId))}
         onConfirm={(reason) => updateLeadStage(lossPrompts[0].leadId, lossPrompts[0].stage, reason)}
       />
     </AdminStateContext.Provider>

@@ -1124,6 +1124,7 @@ export interface CommercialFunnel {
   packageOptions?: string[]; // Lista de pacotes de venda deste funil (legado)
   paymentOptions?: string[]; // Lista de condições/formatos de pagamento deste funil (legado)
   predefinedTags?: string[]; // Tags pré-configuradas e recomendadas para leads deste funil
+  lossReasons?: string[]; // Motivos de perda oferecidos neste funil (vazio = lista padrão do sistema)
   allowCollaboratorsCreateTags?: boolean; // Se colaboradores podem criar novas tags no lead ou apenas selecionar predefinidas
   distributionMode?: 'manual' | 'round_robin'; // Modo de distribuição dos novos leads (manual ou roleta)
   assignedSdrIds?: string[]; // IDs dos SDRs que participam da distribuição automática deste funil
@@ -1833,6 +1834,8 @@ export interface AgentFunnelRules {
   followup_minutes?: number; // tempo que a equipe tem para iniciar o follow-up (cliente sem responder, conversa aberta)
   followup_mode?: 'agent_takes' | 'agent_follows_up'; // sem follow-up da equipe: o agente assume o lead ou só faz o follow-up
   followup_reply?: 'sdr' | 'sdr_then_agent'; // se o cliente responder ao follow-up do agente
+  followup_task_guard_hours?: number; // tarefa de follow-up sem hora, em aberto, criada há menos que isso segura o lead (1 a 72 h; sem o campo = desligado)
+  followup_task_late_minutes?: number; // tarefa com hora marcada: tolerância de atraso antes de o lead passar ao agente (padrão 5)
   distribution?: 'round_robin' | 'random' | 'balanced'; // divisão entre vários agentes do funil
   rebalance_new_agent?: boolean; // agente novo pega sua parte dos leads já no funil (padrão: sim)
 }

@@ -59,6 +59,7 @@ export const funnelService = {
         packageOptions: Array.isArray(row.package_options) ? row.package_options : row.packageOptions,
         paymentOptions: Array.isArray(row.payment_options) ? row.payment_options : row.paymentOptions,
         predefinedTags: Array.isArray(row.predefined_tags) ? row.predefined_tags : row.predefinedTags,
+        lossReasons: Array.isArray(row.loss_reasons) ? row.loss_reasons : undefined,
         allowCollaboratorsCreateTags: row.allow_collaborators_create_tags ?? row.duplicate_rule_config?._allowCollaboratorsCreateTags ?? false,
         customFields: Array.isArray(row.custom_fields) ? row.custom_fields : (row.customFields || []),
         hiddenFieldKeys: Array.isArray(row.hidden_field_keys) ? row.hidden_field_keys : (row.duplicate_rule_config?._hiddenFieldKeys || []),
@@ -161,6 +162,7 @@ export const funnelService = {
       if (funnel.packageOptions !== undefined) payload.package_options = funnel.packageOptions;
       if (funnel.paymentOptions !== undefined) payload.payment_options = funnel.paymentOptions;
       if (funnel.predefinedTags !== undefined) payload.predefined_tags = funnel.predefinedTags;
+      if (funnel.lossReasons !== undefined) payload.loss_reasons = funnel.lossReasons;
       if (funnel.allowCollaboratorsCreateTags !== undefined) {
         payload.allow_collaborators_create_tags = funnel.allowCollaboratorsCreateTags;
         payload.duplicate_rule_config._allowCollaboratorsCreateTags = funnel.allowCollaboratorsCreateTags;

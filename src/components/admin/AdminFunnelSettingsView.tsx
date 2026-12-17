@@ -1,4 +1,5 @@
 import { SERVICE_POST_SALE_STAGES, SERVICE_STAGES, serviceStages } from '../../utils/serviceDefaults';
+import { cleanLossReasons, DEFAULT_LOSS_REASONS, lossReasonsOf } from '../../utils/lossReasons';
 import { isServices } from '../../utils/segment';
 import { Select, Switch, Checkbox, PopoverPanel, MultiSelect } from '../ui';
 import { SheetLayoutEditor } from './SheetLayoutEditor';
@@ -15,7 +16,7 @@ import {
   Calendar, Tag, Sliders, Check,
   ArrowLeft, Edit2, CheckSquare, Type, Hash, ListFilter,
   Eye, EyeOff, Thermometer, CreditCard,
-  Users, ClipboardCheck, Search, UserCheck, Loader2, GitMerge
+  Users, ClipboardCheck, Search, UserCheck, Loader2, GitMerge, ArrowUp, ArrowDown
 } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
 import { ICP_SITUATION_CONFIG } from '../../types/admin';
@@ -335,7 +336,9 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
   const [subParentDraft, setSubParentDraft] = useState<{ funnelId: string; parentId: string } | null>(null);
   const [hiddenFieldKeys, setHiddenFieldKeys] = useState<string[]>([]);
   const [isCustomDataModalOpen, setIsCustomDataModalOpen] = useState(false);
-  const [customDataModalView, setCustomDataModalView] = useState<'hub' | 'tags' | 'add_field' | 'edit_field'>('hub');
+  const [customDataModalView, setCustomDataModalView] = useState<'hub' | 'tags' | 'loss' | 'add_field' | 'edit_field'>('hub');
+  const [lossReasons, setLossReasons] = useState<string[]>(DEFAULT_LOSS_REASONS);
+  const [newLossInput, setNewLossInput] = useState('');
   const [editingFieldId, setEditingFieldId] = useState<string | null>(null);
   const [newTagInput, setNewTagInput] = useState('');
   const [newFieldLabel, setNewFieldLabel] = useState('');
@@ -449,6 +452,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
     setPackageOptions(activeFunnel.packageOptions || []);
     setPaymentOptions(activeFunnel.paymentOptions || []);
     setPredefinedTags(activeFunnel.predefinedTags || []);
+    setLossReasons(lossReasonsOf(activeFunnel));
     setAllowCollaboratorsCreateTags(Boolean(activeFunnel.allowCollaboratorsCreateTags));
     setCustomFields(activeFunnel.customFields || []);
     setHiddenFieldKeys(activeFunnel.hiddenFieldKeys || (activeFunnel as any)?.duplicateRuleConfig?._hiddenFieldKeys || []);
@@ -677,6 +681,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
         packageOptions,
         paymentOptions,
         predefinedTags,
+        lossReasons: cleanLossReasons(lossReasons),
         allowCollaboratorsCreateTags,
         customFields,
         defaultWhatsAppSourceId,
@@ -3874,12 +3879,14 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                   <h3 style={{ fontSize: '1rem', fontWeight: 900, color: 'var(--adm-text-title)', margin: 0 }}>
                     {customDataModalView === 'hub' && 'Gerenciador de Campos & Tags'}
                     {customDataModalView === 'tags' && 'Tags Recomendadas & Permissões'}
+                    {customDataModalView === 'loss' && 'Motivos de perda'}
                     {customDataModalView === 'add_field' && 'Novo Campo Personalizado'}
                     {customDataModalView === 'edit_field' && 'Editar Campo Personalizado'}
                   </h3>
                   <p style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)', margin: '2px 0 0 0' }}>
                     {customDataModalView === 'hub' && 'Gerencie as tags recomendadas e campos customizados exclusivos para este funil.'}
                     {customDataModalView === 'tags' && 'Tags pré-configuradas e permissões de etiquetagem dos leads.'}
+                    {customDataModalView === 'loss' && 'As opções que aparecem quando um lead deste funil é marcado como perdido.'}
                     {(customDataModalView === 'add_field' || customDataModalView === 'edit_field') && 'Defina o nome, seção de exibição e tipo do campo.'}
                   </p>
                 </div>
@@ -4004,6 +4011,26 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                           <span>Configurar Tags</span>
                         </button>
                       </div>
+                    </div>
+                  </div>
+
+                  {/* Seção: Motivos de perda */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', borderTop: '1px solid var(--adm-border)', paddingTop: '16px' }}>
+                    <div style={{ background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)', borderRadius: '12px', padding: '14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+                      <div>
+                        <div style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Motivos de perda</div>
+                        <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)', marginTop: '2px' }}>
+                          {lossReasons.length} opç{lossReasons.length === 1 ? 'ão' : 'ões'} ao marcar um lead como perdido
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setCustomDataModalView('loss')}
+                        style={{ background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', color: 'var(--adm-text-title)', borderRadius: '7px', padding: '7px 14px', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '5px' }}
+                      >
+                        <Settings size={13} />
+                        <span>Configurar</span>
+                      </button>
                     </div>
                   </div>
 
@@ -4488,6 +4515,82 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                         Nenhuma tag cadastrada para este funil.
                       </div>
                     )}
+                  </div>
+                </div>
+              )}
+
+              {/* ── VIEW: MOTIVOS DE PERDA ── */}
+              {customDataModalView === 'loss' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                  <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)', lineHeight: 1.5 }}>
+                    Ao perder um lead, a equipe escolhe uma destas opções ou escreve o que aconteceu (um dos dois basta). Os relatórios agrupam pelas opções.
+                  </div>
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    <input
+                      type="text"
+                      placeholder="Novo motivo (ex.: Preço acima do esperado)..."
+                      value={newLossInput}
+                      onChange={(e) => setNewLossInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          const v = newLossInput.trim();
+                          if (v && !lossReasons.includes(v)) setLossReasons(prev => [...prev, v]);
+                          setNewLossInput('');
+                        }
+                      }}
+                      style={{ flex: 1, background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)', borderRadius: '8px', padding: '8px 12px', color: 'var(--adm-text-title)', fontSize: '0.80rem', outline: 'none' }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const v = newLossInput.trim();
+                        if (v && !lossReasons.includes(v)) setLossReasons(prev => [...prev, v]);
+                        setNewLossInput('');
+                      }}
+                      style={{ background: 'var(--adm-accent)', color: '#FFFFFF', border: 'none', borderRadius: '8px', padding: '8px 16px', fontSize: '0.78rem', fontWeight: 800, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }}
+                    >
+                      <Plus size={14} />
+                      <span>Adicionar</span>
+                    </button>
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    {lossReasons.map((r, idx) => (
+                      <div key={`${r}-${idx}`} style={{ display: 'flex', alignItems: 'center', gap: '8px', background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)', borderRadius: '8px', padding: '6px 8px 6px 12px' }}>
+                        <input
+                          type="text"
+                          value={r}
+                          onChange={(e) => setLossReasons(prev => prev.map((x, i) => (i === idx ? e.target.value : x)))}
+                          style={{ flex: 1, minWidth: 0, background: 'transparent', border: 'none', outline: 'none', color: 'var(--adm-text-title)', fontSize: '0.8rem', fontWeight: 600 }}
+                        />
+                        <button type="button" title="Mover para cima" disabled={idx === 0}
+                          onClick={() => setLossReasons(prev => { const n = [...prev]; [n[idx - 1], n[idx]] = [n[idx], n[idx - 1]]; return n; })}
+                          style={{ background: 'transparent', border: 'none', color: 'var(--adm-text-muted)', cursor: idx === 0 ? 'default' : 'pointer', opacity: idx === 0 ? 0.3 : 1, padding: 2 }}>
+                          <ArrowUp size={14} />
+                        </button>
+                        <button type="button" title="Mover para baixo" disabled={idx === lossReasons.length - 1}
+                          onClick={() => setLossReasons(prev => { const n = [...prev]; [n[idx + 1], n[idx]] = [n[idx], n[idx + 1]]; return n; })}
+                          style={{ background: 'transparent', border: 'none', color: 'var(--adm-text-muted)', cursor: idx === lossReasons.length - 1 ? 'default' : 'pointer', opacity: idx === lossReasons.length - 1 ? 0.3 : 1, padding: 2 }}>
+                          <ArrowDown size={14} />
+                        </button>
+                        <button type="button" title="Remover motivo"
+                          onClick={() => setPendingDelete({ title: 'Apagar motivo de perda', itemName: r, run: () => setLossReasons(prev => prev.filter((_, i) => i !== idx)) })}
+                          style={{ background: 'transparent', border: 'none', color: 'var(--adm-text-muted)', cursor: 'pointer', padding: 2 }}>
+                          <X size={14} />
+                        </button>
+                      </div>
+                    ))}
+                    {lossReasons.length === 0 && (
+                      <div style={{ padding: '18px', textAlign: 'center', color: 'var(--adm-text-muted)', fontSize: '0.78rem' }}>
+                        Sem opções: a equipe só poderá escrever o motivo. Ao salvar, o funil volta a usar a lista padrão.
+                      </div>
+                    )}
+                  </div>
+                  <div>
+                    <button type="button" onClick={() => setLossReasons(DEFAULT_LOSS_REASONS)}
+                      style={{ background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', color: 'var(--adm-text-title)', borderRadius: '8px', padding: '7px 14px', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}>
+                      Restaurar lista padrão
+                    </button>
                   </div>
                 </div>
               )}

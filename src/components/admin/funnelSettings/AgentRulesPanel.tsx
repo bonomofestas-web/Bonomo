@@ -64,6 +64,7 @@ export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, stag
   const newLeadWait = typeof rules.new_lead_minutes === 'number' && rules.new_lead_minutes > 0;
   const standbyOn = typeof rules.standby_minutes === 'number';
   const followupOn = typeof rules.followup_minutes === 'number';
+  const taskGuardOn = typeof rules.followup_task_guard_hours === 'number' && rules.followup_task_guard_hours > 0;
   const fuHours = followupOn && (fuUnitH ?? ((rules.followup_minutes as number) >= 60 && (rules.followup_minutes as number) % 60 === 0));
   const targets = rules.handoff_targets || [];
   const restricted = Array.isArray(rules.intervener_roles) || Array.isArray(rules.intervener_ids);
@@ -128,6 +129,34 @@ export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, stag
           {standbyOn
             ? 'Todo lead nasce com o agente ligado, em Standby da equipe (menos na vez do agente no rodízio). Cada mensagem do cliente ou da equipe reinicia o prazo; conversa encerrada não conta. Passado o prazo sem interação, o F5 passa o lead ao agente, troca o SDR pelo SDR do agente e envia o aviso. Na conversa do próprio agente, o prazo parado gera um aviso para ele dar andamento ou devolver o lead ao SDR anterior.'
             : 'Desligado: em Standby o agente só acompanha e decide sozinho se assume (comportamento anterior).'}
+        </p>
+      </div>
+
+      <div style={box}>
+        <div style={{ ...row, justifyContent: 'space-between' }}>
+          <span style={title}>Tarefa de follow-up segura o lead</span>
+          <Switch size="sm" checked={taskGuardOn} disabled={disabled} onChange={e => set({ followup_task_guard_hours: e.target.checked ? (rules.followup_task_guard_hours ?? 12) : undefined })} />
+        </div>
+        {taskGuardOn && (
+          <>
+            <div style={row}>
+              <span style={help}>Tarefa sem hora: segura o lead por</span>
+              <input type="number" min={1} max={72} value={rules.followup_task_guard_hours} disabled={disabled} style={num}
+                onChange={e => set({ followup_task_guard_hours: Math.max(1, Math.min(72, Math.round(Number(e.target.value)) || 12)) })} />
+              <span style={help}>h a partir da criação</span>
+            </div>
+            <div style={row}>
+              <span style={help}>Tarefa com hora marcada: o agente assume se atrasar</span>
+              <input type="number" min={0} max={240} value={rules.followup_task_late_minutes ?? 5} disabled={disabled} style={num}
+                onChange={e => set({ followup_task_late_minutes: Math.max(0, Math.min(240, Math.round(Number(e.target.value)) || 0)) })} />
+              <span style={help}>min</span>
+            </div>
+          </>
+        )}
+        <p style={help}>
+          {taskGuardOn
+            ? 'Só vale para tarefas do tipo Follow-up em aberto. Enquanto a tarefa estiver dentro do prazo, o lead não passa para o agente. Se o cliente escrever depois da tarefa e a equipe não responder no prazo do Standby, o agente assume. Se a tarefa continuar aberta ao fim do prazo, o agente assume, mesmo com a conversa encerrada.'
+            : 'Desligado: o lead passa ao agente no prazo do Standby mesmo que a equipe tenha criado uma tarefa de follow-up.'}
         </p>
       </div>
 
