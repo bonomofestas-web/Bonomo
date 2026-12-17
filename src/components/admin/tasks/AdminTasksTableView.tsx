@@ -1,11 +1,11 @@
-import { MonthYearSwitcher } from '../../ui';
+import { MonthYearSwitcher, DropdownMenu } from '../../ui';
 import { formatMonthYear } from '../../ui';
 import React, { useState, useMemo } from 'react';
 import { 
   CheckSquare, Square, Calendar, Clock, 
   CheckCircle2, XCircle, Sparkles, ThumbsUp,
   Building2, UtensilsCrossed, ChevronLeft, ChevronRight, CalendarDays, Plus,
-  RotateCw, ExternalLink, Eye, ChevronDown
+  RotateCw, ExternalLink, Eye, ChevronDown, CheckCheck
 } from 'lucide-react';
 import type { AdminTask, Collaborator, Lead, Client, DebutanteAccount } from '../../../types/admin';
 import { useAdminState } from '../../../context/AdminStateContext';
@@ -26,6 +26,8 @@ interface AdminTasksTableViewProps {
   onOpenNotepad?: (task: AdminTask) => void;
   onReassignTask?: (taskId: string, newCollaboratorId: string) => void;
   onToggleStatus: (taskId: string) => void;
+  /** Pede para concluir sem descrição (a tela confirma antes). */
+  onQuickClose?: (taskId: string) => void;
   onScheduleForDate?: (dateStr: string) => void;
   todayStr: string;
   workspaceContext?: string;
@@ -62,6 +64,7 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
   onOpenNotepad,
   onReassignTask,
   onToggleStatus,
+  onQuickClose,
   onScheduleForDate,
   todayStr,
   workspaceContext = 'all',
@@ -1252,7 +1255,7 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
                       }}>
                         {isVisitsContext ? (
                           <>
-                            <th style={{ padding: '8px 14px', width: '40px', textAlign: 'center' }}>
+                            <th style={{ padding: '8px 14px', width: '76px', textAlign: 'center' }}>
                               <span className="sr-only">Status</span>
                             </th>
                             <th style={{ padding: '8px 10px', width: '60px', textAlign: 'center' }} title="Unidade da Casa de Festas">UNIDADE</th>
@@ -1266,7 +1269,7 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
                           </>
                         ) : (
                           <>
-                            <th style={{ padding: '8px 14px', width: '40px', textAlign: 'center' }}>
+                            <th style={{ padding: '8px 14px', width: '76px', textAlign: 'center' }}>
                               <span className="sr-only">Status</span>
                             </th>
                             <th style={{ padding: '8px 16px', minWidth: '140px' }}>PRAZO</th>
@@ -1392,6 +1395,7 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
                             onToggleStatus(task.id);
                           }}
                         >
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                           <button
                             type="button"
                             style={{
@@ -1408,6 +1412,22 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
                           >
                             {isCompleted ? <CheckSquare size={16} /> : <Square size={16} />}
                           </button>
+                          {onQuickClose && !isCompleted && (
+                            <span onClick={(e) => e.stopPropagation()}>
+                              <DropdownMenu
+                                aria-label="Mais ações da tarefa"
+                                minWidth={230}
+                                style={{ width: '24px', height: '24px', borderRadius: '6px' }}
+                                items={[{
+                                  id: 'quick-close',
+                                  label: 'Concluir sem descrição',
+                                  icon: <CheckCheck size={15} />,
+                                  onSelect: () => onQuickClose(task.id),
+                                }]}
+                              />
+                            </span>
+                          )}
+                          </div>
                         </td>
 
                         {/* Coluna da Unidade (Logo ou Iniciais com Tooltip) */}

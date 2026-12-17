@@ -17,6 +17,8 @@ interface Props {
   rules: AgentFunnelRules;
   onChange: (next: AgentFunnelRules) => void;
   people: RulePerson[];
+  /** Agentes de IA do funil (para as palavras-chave que ativam cada um) */
+  agents?: RulePerson[];
   /** Etapas do funil (ganho/perdido ficam de fora da escolha) */
   stages?: Array<{ id: string; name: string; isWon?: boolean; isLoss?: boolean }>;
   disabled?: boolean;
@@ -52,7 +54,24 @@ const HALF_HOURS = Array.from({ length: 48 }, (_, i) => `${String(Math.floor(i /
 
 const clampMin = (v: string) => Math.max(1, Math.min(1440, Math.round(Number(v) || 1)));
 
-export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, stages = [], disabled, onPublish, publishing, dirty }) => {
+const parseKeywords = (txt: string) => Array.from(new Set(txt.split(/[,\n;]/).map(k => k.trim().replace(/\s+/g, ' ')).filter(k => k && k.length <= 80))).slice(0, 30);
+
+const KeywordsField: React.FC<{ value: string[]; disabled?: boolean; onCommit: (v: string[]) => void }> = ({ value, disabled, onCommit }) => {
+  const [txt, setTxt] = useState(value.join(', '));
+  return (
+    <input
+      type="text"
+      value={txt}
+      disabled={disabled}
+      placeholder="Ex.: quero agendar, orçamento, falar com a Luana"
+      onChange={e => setTxt(e.target.value)}
+      onBlur={() => { const next = parseKeywords(txt); setTxt(next.join(', ')); onCommit(next); }}
+      style={{ flex: 1, minWidth: 220, padding: '6px 8px', borderRadius: 8, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-card)', color: 'var(--adm-text-title)', fontSize: '0.78rem' }}
+    />
+  );
+};
+
+export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, agents = [], stages = [], disabled, onPublish, publishing, dirty }) => {
   const [fuUnitH, setFuUnitH] = useState<boolean | null>(null);
   const set = (patch: Partial<AgentFunnelRules>) => {
     const next: AgentFunnelRules = { ...rules, ...patch };
@@ -159,6 +178,33 @@ export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, stag
             : 'Desligado: o lead passa ao agente no prazo do Standby mesmo que a equipe tenha criado uma tarefa de follow-up.'}
         </p>
       </div>
+
+      {agents.length > 0 && (
+        <div style={box}>
+          <span style={title}>Palavras que chamam o agente</span>
+          <p style={help}>
+            Quando o cliente escrever uma destas palavras ou frases, o agente assume o lead na hora, sem esperar o Standby nem a tarefa de follow-up. Separe por vírgula. Não diferencia maiúsculas nem acentos e vale só neste funil.
+          </p>
+          {agents.map(ag => {
+            const cur = (rules.keyword_agents || []).find(k => k.agent_id === ag.id);
+            return (
+              <div key={ag.id} style={row}>
+                <span style={{ ...title, minWidth: 110 }}>{ag.name}</span>
+                <KeywordsField
+                  key={`${ag.id}:${(cur?.keywords || []).join('|')}`}
+                  value={cur?.keywords || []}
+                  disabled={disabled}
+                  onCommit={kws => {
+                    const others = (rules.keyword_agents || []).filter(k => k.agent_id !== ag.id);
+                    const list = kws.length ? [...others, { agent_id: ag.id, keywords: kws }] : others;
+                    set({ keyword_agents: list.length ? list : undefined });
+                  }}
+                />
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       <div style={box}>
         <div style={{ ...row, justifyContent: 'space-between' }}>

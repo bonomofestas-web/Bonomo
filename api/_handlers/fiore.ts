@@ -636,6 +636,143 @@ async function sdrPerformance(ctx: Ctx, args: any) {
   return { period_days: days, rows };
 }
 
+/** Relatório do dia de UMA unidade, já somado: o Fiore só redige a mensagem (nunca recalcula). Sempre escopado por master e pelas unidades da pessoa. */
+async function teamDayReport(ctx: Ctx, args: any) {
+  const venues = (await venuesOf(ctx.masterId)).filter((v: any) => !ctx.venueIds || ctx.venueIds.includes(v.id));
+  const want = String(args.unit || '').trim().toLowerCase();
+  let unit: any = null;
+  if (want) unit = venues.find((v: any) => v.id === args.unit) || venues.find((v: any) => String(v.name).toLowerCase() === want) || venues.find((v: any) => String(v.name).toLowerCase().includes(want));
+  else if (venues.length === 1) unit = venues[0];
+  if (!unit) throw new FioreError(`Informe a unidade (unit). Disponíveis: ${venues.map((v: any) => v.name).join(', ') || 'nenhuma'}.`);
+
+  // dia em Brasília (UTC-3): início e fim da janela; "ontem" vai até a mesma hora
+  const todayBr = new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
+  const dateStr = /^\d{4}-\d{2}-\d{2}$/.test(String(args.date || '')) ? String(args.date) : todayBr;
+  const startMs = Date.parse(`${dateStr}T00:00:00Z`) + 3 * 3600_000;
+  const endMs = dateStr === todayBr ? Date.now() : startMs + 86_400_000;
+  const win = (shift: number) => ({ from: new Date(startMs - shift).toISOString(), to: new Date(endMs - shift).toISOString() });
+  const cur = win(0), prev = win(86_400_000);
+  const yest = new Date(Date.parse(`${dateStr}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+
+  const { data: leadRows } = await db().from('leads').select('id').eq('master_id', ctx.masterId).eq('venue_id', unit.id).limit(30000);
+  const leadSet = new Set((leadRows || []).map((l: any) => String(l.id)));
+  const inUnit = (r: any) => r.venue_id === unit.id || (r.lead_id && leadSet.has(String(r.lead_id)));
+
+  const { data: collabs } = await db().from('collaborators').select('id, name, role, active, venue_ids, venue_id, is_agent').eq('master_id', ctx.masterId);
+  const nameOf = new Map<string, string>((collabs || []).map((c: any) => [String(c.id), String(c.name)]));
+
+  const sentIn = async (w: { from: string; to: string }) => {
+    const { data } = await db().from('lead_activities').select('lead_id, author_id, author_name, metadata').eq('master_id', ctx.masterId).eq('type', 'contact').ilike('title', '%enviad%').gte('timestamp', w.from).lt('timestamp', w.to).limit(30000);
+    return (data || []).filter((a: any) => leadSet.has(String(a.lead_id)));
+  };
+  const [acts, actsPrev] = await Promise.all([sentIn(cur), sentIn(prev)]);
+
+  type P = { name: string; messages: number; leads: Set<string>; appointments: number; tasks_created: number; tasks_done: number };
+  const people = new Map<string, P>();
+  const person = (id: string, name?: string) => {
+    let p = people.get(id);
+    if (!p) { p = { name: name || nameOf.get(id) || 'Sem nome', messages: 0, leads: new Set(), appointments: 0, tasks_created: 0, tasks_done: 0 }; people.set(id, p); }
+    return p;
+  };
+  const off = { messages: 0, leads: new Set<string>(), by_source: new Map<string, number>() };
+  let inSystem = 0; const inSystemLeads = new Set<string>();
+  for (const a of acts as any[]) {
+    const md = a.metadata || {};
+    if (a.author_id && md.sentFromApp) {
+      const p = person(String(a.author_id), a.author_name); p.messages++; p.leads.add(String(a.lead_id)); inSystem++; inSystemLeads.add(String(a.lead_id));
+    } else if (!a.author_id && md.messageId && !md.sentFromApp && md.via !== 'ai_agent') {
+      off.messages++; off.leads.add(String(a.lead_id));
+      const src = String(md.senderSourceName || md.sourceName || 'Celular'); off.by_source.set(src, (off.by_source.get(src) || 0) + 1);
+    }
+  }
+  const prevInSystem = (actsPrev as any[]).filter(a => a.author_id && a.metadata?.sentFromApp).length;
+  const prevOff = (actsPrev as any[]).filter(a => !a.author_id && a.metadata?.messageId && !a.metadata?.sentFromApp && a.metadata?.via !== 'ai_agent').length;
+
+  // agendamentos: marcados no período (por quem marcou) e os do dia
+  const apCols = 'id, title, lead_id, lead_name, venue_id, time, date, status, commitment_type, category, scheduled_by_id, scheduled_by_name, created_at';
+  const [{ data: made }, { data: madePrev }, { data: today }] = await Promise.all([
+    db().from('appointments').select(apCols).eq('venue_id', unit.id).gte('created_at', cur.from).lt('created_at', cur.to).limit(5000),
+    db().from('appointments').select('id').eq('venue_id', unit.id).gte('created_at', prev.from).lt('created_at', prev.to).limit(5000),
+    db().from('appointments').select(apCols).eq('venue_id', unit.id).eq('date', dateStr).order('time').limit(500),
+  ]);
+  for (const a of (made || []) as any[]) if (a.status !== 'cancelled') person(String(a.scheduled_by_id || `n:${a.scheduled_by_name || ''}`), a.scheduled_by_name || undefined).appointments++;
+  const isTasting = (a: any) => a.commitment_type === 'tasting' || /degusta/i.test(a.category || '');
+  const isVisit = (a: any) => a.commitment_type === 'visit' || /visita/i.test(a.category || '');
+  const count = (list: any[]) => { const o: Record<string, number> = {}; for (const a of list) o[a.status] = (o[a.status] || 0) + 1; return o; };
+  const line = (a: any) => ({ time: String(a.time || '').slice(0, 5), name: a.lead_name || a.title, status: a.status, by: a.scheduled_by_name || null });
+  const tastings = ((today || []) as any[]).filter(isTasting), visits = ((today || []) as any[]).filter(a => isVisit(a) && !isTasting(a));
+
+  // tarefas (da unidade ou de leads da unidade): criadas e concluídas por pessoa
+  const taskCols = 'id, venue_id, lead_id, created_by_id, created_by_name, assigned_to_ids, created_at, completed_at, status';
+  const [{ data: tCreated }, { data: tDone }] = await Promise.all([
+    db().from('admin_tasks').select(taskCols).eq('master_id', ctx.masterId).gte('created_at', cur.from).lt('created_at', cur.to).limit(5000),
+    db().from('admin_tasks').select(taskCols).eq('master_id', ctx.masterId).gte('completed_at', cur.from).lt('completed_at', cur.to).limit(5000),
+  ]);
+  for (const t of ((tCreated || []) as any[]).filter(inUnit)) if (t.created_by_id) person(String(t.created_by_id), t.created_by_name || undefined).tasks_created++;
+  for (const t of ((tDone || []) as any[]).filter(inUnit)) for (const id of (t.assigned_to_ids || [])) person(String(id)).tasks_done++;
+
+  // equipe da unidade sem atividade aparece com zeros (agentes de IA só se tiveram atividade)
+  for (const c of (collabs || []) as any[]) {
+    if (c.active === false || c.is_agent || c.role !== 'crm') continue;
+    const mine = Array.isArray(c.venue_ids) && c.venue_ids.length ? c.venue_ids : (c.venue_id && c.venue_id !== 'all' ? [c.venue_id] : []);
+    if (!mine.length || mine.includes(unit.id)) person(String(c.id), c.name);
+  }
+
+  // vendas e orçamentos
+  const [{ data: sold }, { data: soldPrev }, { data: props }, { data: propsPrev }] = await Promise.all([
+    db().from('contracts').select('total_amount, sdr_name, closer_name, venue_id').eq('master_id', ctx.masterId).eq('venue_id', unit.id).in('approval_status', ['approved', 'completed']).gte('approved_at', cur.from).lt('approved_at', cur.to).limit(2000),
+    db().from('contracts').select('total_amount').eq('master_id', ctx.masterId).eq('venue_id', unit.id).in('approval_status', ['approved', 'completed']).gte('approved_at', prev.from).lt('approved_at', prev.to).limit(2000),
+    db().from('proposals').select('total_amount, created_by_name').eq('master_id', ctx.masterId).eq('venue_id', unit.id).gte('created_at', cur.from).lt('created_at', cur.to).limit(2000),
+    db().from('proposals').select('total_amount').eq('master_id', ctx.masterId).eq('venue_id', unit.id).gte('created_at', prev.from).lt('created_at', prev.to).limit(2000),
+  ]);
+  const sum = (l: any[] | null) => (l || []).reduce((t, r) => t + (Number(r.total_amount) || 0), 0);
+  const byWho = (l: any[] | null, key: string) => { const m = new Map<string, { count: number; amount: number }>(); for (const r of l || []) { const k = String(r[key] || 'Sem responsável'); const e = m.get(k) || { count: 0, amount: 0 }; e.count++; e.amount += Number(r.total_amount) || 0; m.set(k, e); } return [...m].map(([name, v]) => ({ name, ...v })); };
+
+  // festa do dia
+  const { data: parties } = await db().from('event_schedules').select('title, event_type, shift, start_time, guest_count, status').eq('master_id', ctx.masterId).eq('venue_id', unit.id).eq('event_date', dateStr).neq('status', 'cancelled').limit(50);
+
+  // funil do dia
+  const [{ data: newLeads }, { data: newPrev }, { data: moves }, { data: movesPrev }] = await Promise.all([
+    db().from('leads').select('id, first_attendant_at').eq('master_id', ctx.masterId).eq('venue_id', unit.id).gte('created_at', cur.from).lt('created_at', cur.to).limit(5000),
+    db().from('leads').select('id').eq('master_id', ctx.masterId).eq('venue_id', unit.id).gte('created_at', prev.from).lt('created_at', prev.to).limit(5000),
+    db().from('lead_stage_history').select('lead_id, stage_name').eq('master_id', ctx.masterId).gte('entered_at', cur.from).lt('entered_at', cur.to).limit(30000),
+    db().from('lead_stage_history').select('lead_id').eq('master_id', ctx.masterId).gte('entered_at', prev.from).lt('entered_at', prev.to).limit(30000),
+  ]);
+  const myMoves = ((moves || []) as any[]).filter(m => leadSet.has(String(m.lead_id)));
+  const lostIds = [...new Set(myMoves.filter(m => /perd/i.test(m.stage_name || '')).map(m => String(m.lead_id)))];
+  const reasons = new Map<string, number>();
+  if (lostIds.length) {
+    const { data: lost } = await db().from('leads').select('loss_reason').eq('master_id', ctx.masterId).in('id', lostIds.slice(0, 400));
+    for (const l of (lost || []) as any[]) { const k = String(l.loss_reason || 'Sem motivo').split(':')[0].trim() || 'Sem motivo'; reasons.set(k, (reasons.get(k) || 0) + 1); }
+  }
+  const top = [...reasons].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([reason, n]) => ({ reason, count: n }));
+
+  const rows = [...people.values()].map(p => ({ name: p.name, messages: p.messages, leads_reached: p.leads.size, appointments: p.appointments, tasks_created: p.tasks_created, tasks_done: p.tasks_done }))
+    .filter(r => r.name && r.name !== 'Sem nome' || r.messages || r.appointments || r.tasks_created || r.tasks_done)
+    .sort((a, b) => b.messages - a.messages || b.appointments - a.appointments || a.name.localeCompare(b.name, 'pt-BR'));
+  const appointmentsMade = (made || []).filter((a: any) => a.status !== 'cancelled').length;
+  const newCount = (newLeads || []).length;
+  const advanced = new Set(myMoves.map(m => String(m.lead_id))).size;
+  const advancedPrev = new Set(((movesPrev || []) as any[]).filter(m => leadSet.has(String(m.lead_id))).map(m => String(m.lead_id))).size;
+  const d = (a: number, b: number) => a - b;
+
+  return {
+    unit: unit.name, date: dateStr, until: dateStr === todayBr ? new Date(endMs - 3 * 3600_000).toISOString().slice(11, 16).replace(':', 'h') : 'fim do dia', compared_with: yest,
+    note: 'Horário de Brasília. Comparação com ontem até a mesma hora. Mensagens "no sistema" = enviadas pelo F5 (inclui agentes de IA); "fora do sistema" = enviadas pelo celular/WhatsApp Web, sem autor.',
+    people: rows,
+    off_system: { messages: off.messages, leads_reached: off.leads.size, by_source: [...off.by_source].map(([source, messages]) => ({ source, messages })) },
+    tastings_today: { total: tastings.length, by_status: count(tastings), list: tastings.map(line) },
+    visits_today: { total: visits.length, by_status: count(visits), list: visits.map(line) },
+    no_show_today: ((today || []) as any[]).filter(a => a.status === 'no_show').map(line),
+    parties_today: ((parties || []) as any[]).map(p => ({ title: p.title, type: p.event_type, shift: p.shift, start: p.start_time, guests: p.guest_count, status: p.status })),
+    sales: { count: (sold || []).length, amount: sum(sold), by_person: byWho(sold, 'closer_name') },
+    proposals: { count: (props || []).length, amount: sum(props), by_person: byWho(props, 'created_by_name') },
+    funnel: { new_leads: newCount, new_without_first_reply: (newLeads || []).filter((l: any) => !l.first_attendant_at).length, leads_moved: advanced, lost: lostIds.length, lost_top_reasons: top },
+    totals: { messages_in_system: inSystem, leads_reached: inSystemLeads.size, messages_off_system: off.messages, appointments_made: appointmentsMade, sales: (sold || []).length, sales_amount: sum(sold), proposals: (props || []).length, proposals_amount: sum(props), new_leads: newCount },
+    vs_yesterday: { messages_in_system: d(inSystem, prevInSystem), messages_off_system: d(off.messages, prevOff), appointments_made: d(appointmentsMade, (madePrev || []).length), sales: d((sold || []).length, (soldPrev || []).length), sales_amount: d(sum(sold), sum(soldPrev)), proposals: d((props || []).length, (propsPrev || []).length), new_leads: d(newCount, (newPrev || []).length), leads_moved: d(advanced, advancedPrev) },
+  };
+}
+
 async function funnelsOverview(ctx: Ctx) {
   const venues = (await venuesOf(ctx.masterId)).filter((v: any) => !ctx.venueIds || ctx.venueIds.includes(v.id));
   let fq = db().from('commercial_funnels').select('id, name, venue_id, is_post_sale').eq('master_id', ctx.masterId);
@@ -1020,6 +1157,7 @@ export const FIORE_TOOLS: Record<string, (ctx: Ctx, args: any) => Promise<unknow
   reply_media: replyMedia,
   day_report: dayReport,
   sdr_performance: sdrPerformance,
+  team_day_report: teamDayReport,
   funnels_overview: (ctx) => funnelsOverview(ctx),
   sources_overview: sourcesOverview,
   list_agents: (ctx) => listAgents(ctx),
@@ -1095,6 +1233,7 @@ export const FIORE_TOOL_DEFS = [
   def('request_alert_type', 'Registra para a equipe do F5 um aviso que a pessoa pediu e NÃO existe em list_alert_types. Depois diga que ainda não é possível.', { request: str('O que a pessoa quer ser avisada, com as palavras dela') }, ['request']),
   def('day_report', 'Atalho rápido: leads novos, mensagens e tarefas abertas dos últimos dias. Para qualquer análise mais específica use query_data.', { days: num('Dias (padrão 1 = hoje, máximo 90)') }),
   def('sdr_performance', 'Leads novos e mensagens enviadas por SDR/autor na conta escolhida.', { days: num('Dias (padrão 7)'), name: str('Filtrar por nome') }),
+  def('team_day_report', 'Relatório do dia de UMA unidade, já somado: por pessoa (mensagens enviadas pelo sistema, leads alcançados, agendamentos, tarefas criadas e concluídas), mensagens fora do sistema, degustações, visitas, no-show, festa do dia, vendas, orçamentos, funil e comparação com ontem. Use nas rotinas de relatório; não recalcule os números.', { unit: str('Nome ou id da unidade (obrigatório se a pessoa vê mais de uma)'), date: str('Dia YYYY-MM-DD (padrão hoje, Brasília)') }),
   def('funnels_overview', 'Unidades, funis e quantidade de leads da conta escolhida.'),
   def('sources_overview', 'Leads por origem na conta escolhida.', { days: num('Dias (padrão 7)') }),
   def('describe_data', 'Catálogo dos dados da conta: conjuntos (leads, agendamentos, mensagens, contratos, propostas, tarefas, financeiro...) e suas colunas. Chame antes de consultar um conjunto novo.', { dataset: str('Nome do conjunto para ver as colunas; vazio lista todos') }),

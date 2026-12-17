@@ -162,6 +162,7 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
   const [prefilledDueTime, setPrefilledDueTime] = useState<string | undefined>(undefined);
   const [prefilledCustomType, setPrefilledCustomType] = useState<string | undefined>(undefined);
   const [completingTask, setCompletingTask] = useState<AdminTask | null>(null);
+  const [quickClosingTask, setQuickClosingTask] = useState<AdminTask | null>(null);
   const [isAgendaModalOpen, setIsAgendaModalOpen] = useState(false);
   const [isAgendaTypeSelectorOpen, setIsAgendaTypeSelectorOpen] = useState(false);
   const [agendaSelectedType, setAgendaSelectedType] = useState<CommercialCommitmentType>('visit');
@@ -211,6 +212,16 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
       toggleTaskStatus(taskId);
     }
   }, [contextTasks, toggleTaskStatus, canUserInteractWithTask, showPermissionWarning]);
+
+  const handleQuickClose = useCallback((taskId: string) => {
+    const task = contextTasks.find(t => t.id === taskId);
+    if (!task || task.status === 'completed') return;
+    if (!canUserInteractWithTask(task)) {
+      showPermissionWarning();
+      return;
+    }
+    setQuickClosingTask(task);
+  }, [contextTasks, canUserInteractWithTask, showPermissionWarning]);
 
   const handleReassignTask = useCallback((taskId: string, newCollaboratorId: string) => {
     const task = contextTasks.find(t => t.id === taskId);
@@ -1382,6 +1393,7 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
             onOpenNotepad={handleOpenTaskInNotepad}
             onReassignTask={handleReassignTask}
             onToggleStatus={handleTableToggleStatus}
+            onQuickClose={handleQuickClose}
             onScheduleForDate={(dateStr) => {
               setCommitmentPresetDate(dateStr);
               setCommitmentModalType(visitsSubFilter === 'tasting' ? 'tasting' : 'visit');
@@ -1811,6 +1823,45 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
           }
         }}
       />
+
+      {quickClosingTask && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setQuickClosingTask(null)}
+          style={{ position: 'fixed', inset: 0, zIndex: 99999, background: 'rgba(15, 23, 42, 0.65)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{ width: '100%', maxWidth: '400px', background: 'var(--adm-bg-card, #fff)', borderRadius: '16px', padding: '22px', boxShadow: '0 20px 50px rgba(0,0,0,0.3)' }}
+          >
+            <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Concluir sem descrição?</h3>
+            <p style={{ margin: '10px 0 0', fontSize: '0.85rem', lineHeight: 1.45, color: 'var(--adm-text-muted)' }}>
+              A tarefa "{quickClosingTask.title}" será marcada como concluída sem registrar o que foi feito.
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '18px' }}>
+              <button
+                type="button"
+                autoFocus
+                onClick={() => setQuickClosingTask(null)}
+                style={{ padding: '9px 16px', borderRadius: '10px', border: '1px solid var(--adm-border)', background: 'transparent', color: 'var(--adm-text-title)', fontWeight: 700, fontSize: '0.82rem', cursor: 'pointer' }}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  completeTaskWithFeedback(quickClosingTask.id, '');
+                  setQuickClosingTask(null);
+                }}
+                style={{ padding: '9px 16px', borderRadius: '10px', border: 'none', background: '#059669', color: '#fff', fontWeight: 800, fontSize: '0.82rem', cursor: 'pointer' }}
+              >
+                Concluir
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── PRÉ-TELA / POP-UP: SELETOR DE DISPONIBILIDADE (VISITAS OU DEGUSTAÇÃO) ── */}
       {isAgendaTypeSelectorOpen && (

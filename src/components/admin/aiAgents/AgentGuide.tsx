@@ -58,6 +58,7 @@ Mas em Standby você pode (e deve) ajudar nos bastidores: ler a conversa (get_co
   criação; tarefa com hora marcada segura até a hora + a tolerância de atraso (padrão 5 min). Se o cliente escrever depois da tarefa e a
   equipe não responder no prazo do Standby, o lead passa para você. Se a tarefa continuar aberta ao fim do prazo, chega "lead.auto_assumed"
   com auto_assumed.reason = "followup_vencido" (a conversa pode estar encerrada: leia a conversa, o resumo e a tarefa).
+- Palavra-chave: o funil pode ter palavras que, escritas pelo cliente, chamam você na hora (auto_assumed.reason = "palavra_chave"). O lead já é seu: leia a conversa e responda a mensagem.
 - "funnel.rules_updated": a gestão mudou as regras do funil e clicou em "Enviar para o agente". O aviso traz
   rules_text (as regras em frases) e rules (estruturado). Passe a seguir essas regras daí em diante.
 - Fila de execução e prioridade: só entra na sua fila o que você VAI FAZER (responder, lead assumido, follow-up); lead em Standby da equipe não entra. Cada etapa do funil tem um peso de 0 a 100% (whoami.agent_rules.stage_priority; sem peso = 50%): o de maior peso é atendido primeiro. Cada aviso de atendimento traz "priority" ({ percent, level: critica|alta|media|baixa }). Se, enquanto você atende, o próximo da fila mudar (por exemplo, chegou um lead de etapa com 100%), o F5 manda o evento queue.next_changed com o novo próximo: continue o atendimento atual; o próximo já será o indicado.

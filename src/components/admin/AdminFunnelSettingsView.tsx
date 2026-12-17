@@ -2222,6 +2222,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                   publishing={publishingRules}
                   onPublish={() => void publishAgentRules()}
                   stages={stages}
+                  agents={funnelAgents.map(a => ({ id: a.id, name: a.name }))}
                   people={funnelCollaborators.filter(c => c.active !== false && !(c as any).isAgent).map(c => ({ id: c.id, name: c.name })).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))}
                 />
               )}

@@ -1836,6 +1836,7 @@ export interface AgentFunnelRules {
   followup_reply?: 'sdr' | 'sdr_then_agent'; // se o cliente responder ao follow-up do agente
   followup_task_guard_hours?: number; // tarefa de follow-up sem hora, em aberto, criada há menos que isso segura o lead (1 a 72 h; sem o campo = desligado)
   followup_task_late_minutes?: number; // tarefa com hora marcada: tolerância de atraso antes de o lead passar ao agente (padrão 5)
+  keyword_agents?: Array<{ agent_id: string; keywords: string[] }>; // palavra que o cliente escreve para o agente assumir o lead na hora
   distribution?: 'round_robin' | 'random' | 'balanced'; // divisão entre vários agentes do funil
   rebalance_new_agent?: boolean; // agente novo pega sua parte dos leads já no funil (padrão: sim)
 }

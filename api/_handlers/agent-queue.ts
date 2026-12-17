@@ -57,6 +57,7 @@ export interface AgentRules {
   followup_minutes?: number; // tempo que a equipe tem para iniciar o follow-up (cliente sem responder, conversa aberta)
   followup_mode?: 'agent_takes' | 'agent_follows_up'; followup_reply?: 'sdr' | 'sdr_then_agent';
   followup_task_guard_hours?: number; // tarefa de follow-up SEM hora, em aberto, criada há menos que isso, segura o lead (não passa ao agente)
+  keyword_agents?: Array<{ agent_id: string; keywords: string[] }>; // palavra do cliente que ativa o agente
   followup_task_late_minutes?: number; // tarefa COM hora marcada: tolerância de atraso antes de o lead passar ao agente (padrão 5)
   distribution?: 'round_robin' | 'random' | 'balanced'; rebalance_new_agent?: boolean;
   takeover_stages?: string[]; // etapas em que o agente age (fora delas não assume nem move)
@@ -769,6 +770,7 @@ async function leadEventPayload(hook: HookRow, item: any) {
   const idle = st?.reason === 'conversa_parada';
   const noFollowup = st?.reason === 'sem_followup';
   const taskExpired = st?.reason === 'followup_vencido';
+  const byKeyword = st?.reason === 'palavra_chave';
   const offHours = st?.reason === 'fora_do_expediente';
   return {
     agent: { id: hook.collaborator_id, name: hook.agentName },
@@ -786,6 +788,8 @@ async function leadEventPayload(hook: HookRow, item: any) {
       : item.kind === 'auto_takeover'
       ? { auto_assumed: offHours
           ? { reason: 'fora_do_expediente', at: new Date().toISOString(), sdr_kept: true, pending_reply: last ? !/enviad/i.test(last.title || '') : null, next: 'Fora do expediente da equipe: você recebeu TODOS os leads do funil com conversa aberta (pending_reply true = cliente aguardando resposta; false = candidato a follow-up). O lead continua com o SDR responsável (não troque o SDR) e você atende em colaboração, com prioridade total, na ordem da sua fila. Leia get_conversation, atenda dentro das regras do funil e decida se vale recuperar o lead; se não vale, use return_to_team. Quando o expediente da equipe voltar, o lead retorna ao SDR automaticamente.' }
+          : byKeyword
+          ? { reason: 'palavra_chave', at: new Date().toISOString(), next: 'O cliente escreveu uma palavra-chave configurada no funil para chamar você e o lead agora é seu. Leia get_conversation e responda a mensagem.' }
           : taskExpired
           ? { reason: 'followup_vencido', hours: rules.followup_task_guard_hours ?? null, late_minutes: rules.followup_task_late_minutes ?? 5, at: new Date().toISOString(), next: 'A equipe criou uma tarefa de follow-up para este lead e não a concluiu no prazo do funil; o lead agora é seu (o SDR de apoio é o seu). A conversa pode estar encerrada: leia get_conversation, o resumo e a tarefa, e retome o contato com o cliente.' }
           : noFollowup

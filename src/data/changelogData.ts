@@ -29,6 +29,20 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-17-v3-78-0',
+    version: 'v3.78.0',
+    date: '17 de Dezembro de 2026',
+    title: 'Palavra-chave que chama o agente, concluir tarefa sem descrição e relatório rápido do dia no Fiore',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'O cliente pode chamar o agente com uma palavra configurada no funil, as tarefas ganham conclusão rápida e o Fiore entrega o dia de cada unidade numa mensagem.',
+    features: [
+      { name: 'Palavra-chave que chama o agente', description: 'No funil, em regras do agente, cada agente pode ter palavras ou frases. Quando o cliente escreve uma delas, o agente assume o lead na hora, sem esperar o Standby. Não diferencia maiúsculas nem acentos e vale só naquele funil.', status: 'new', kind: 'new', area: 'Agentes de IA' },
+      { name: 'Concluir tarefa sem descrição', description: 'Nos três pontinhos da tarefa, na tela de Tarefas e dentro do lead, a opção Concluir sem descrição fecha a tarefa depois de uma confirmação.', status: 'new', kind: 'new', area: 'Tarefas' },
+      { name: 'Relatório rápido do dia no Fiore', description: 'Nova rotina pronta no Fiore: uma mensagem por unidade com equipe (mensagens, leads, agendamentos e tarefas por pessoa), mensagens fora do sistema, degustações e no-show, festa do dia, vendas, orçamentos, funil e comparação com ontem.', status: 'new', kind: 'new', area: 'Fiore' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-17-v3-77-0',
     version: 'v3.77.0',
     date: '17 de Dezembro de 2026',

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, ArrowRightLeft, Bell, CalendarCheck, CalendarClock, FileText, Loader2, Repeat, Sparkles, Target, Trophy, UserPlus } from 'lucide-react';
+import { ArrowLeft, ArrowRightLeft, Bell, CalendarCheck, CalendarClock, ClipboardList, FileText, Loader2, Repeat, Sparkles, Target, Trophy, UserPlus } from 'lucide-react';
 import { useAdminState } from '../../../context/AdminStateContext';
 import { fioreService, type FioreAlertFilters, type FioreContact } from '../../../services/fioreService';
 import { Select } from '../../ui';
@@ -22,6 +22,13 @@ const PRESETS: Preset[] = [
   { id: 'goal', label: 'Progresso da meta', description: 'Quando a meta do período chegar a 50%, 80% ou 100%.', icon: <Target size={20} />, event_type: 'goal.progress', filters: { metric: 'revenue', thresholds: [50, 80, 100] }, units: true, goal: true, example: 'Meta de faturamento do Espaço Realizar chegou a 80% (R$ 160.000 de R$ 200.000).' },
 ];
 
+/** Instruções da rotina "Relatório rápido do dia" (uma por unidade). O Fiore busca os números em team_day_report e só redige a mensagem. */
+const reportInstructions = (unit: string) => `Envie o relatório rápido do dia da unidade "${unit}", numa ÚNICA mensagem só desta unidade.
+1) Chame team_day_report com unit="${unit}" (sem date, vale hoje até agora). Use os números exatamente como vierem, nunca recalcule.
+2) Escreva compacto e bonito: uma linha por pessoa e uma linha por bloco; linha em branco só entre blocos; sem linhas vazias soltas; negrito do WhatsApp (*assim*) nos títulos; setas ↑↓ para a diferença contra ontem (vs_yesterday), omitindo o que não mudou; ✅ quando a pessoa agendou e ❌ quando não enviou mensagem ou não agendou.
+3) Ordem: cabeçalho (unidade, data e "até HHhMM"); *Resumo* em uma linha (mensagens, agendamentos, vendas, valor orçado, leads novos); *Equipe (enviadas pelo sistema)* com uma linha por pessoa: mensagens / leads alcançados / agendamentos / tarefas criadas e feitas; *Fora do sistema* (mensagens e leads); *Degustações hoje* (total, por status e hora com nome) e *No-show*; *Festa hoje*; *Vendas e orçamentos* (quantidade, valor e quem); *Funil* (leads novos, sem resposta, avançaram, perdidos e motivo principal); *Total* no fim.
+4) Bloco sem nada vira uma frase curta ("Festa hoje: nenhuma"). Se algo chamar atenção (ninguém agendou, no-show alto, leads sem resposta), diga em uma linha no fim.`;
+
 const DAY_PRESETS: Array<{ id: string; label: string; days: number[] }> = [
   { id: 'all', label: 'Todos os dias', days: [] },
   { id: 'work', label: 'Dias úteis', days: [1, 2, 3, 4, 5] },
@@ -34,7 +41,7 @@ const DAY_PRESETS: Array<{ id: string; label: string; days: number[] }> = [
 export const FioreRoutineModal: React.FC<{ contacts: FioreContact[]; defaultContactId: string; onClose: () => void; onSaved: () => void }> = ({ contacts, defaultContactId, onClose, onSaved }) => {
   const { venues: scopedVenues } = useAdminState();
   const venues = useMemo(() => (scopedVenues || []).map((v: { id: string; name: string }) => ({ id: v.id, name: v.name })), [scopedVenues]);
-  const [kind, setKind] = useState<'choose' | 'alert' | 'task'>('choose');
+  const [kind, setKind] = useState<'choose' | 'alert' | 'task' | 'report'>('choose');
   const [preset, setPreset] = useState<Preset | null>(null);
   const [contactId, setContactId] = useState(defaultContactId);
   const [units, setUnits] = useState<string[]>([]);
@@ -56,12 +63,15 @@ export const FioreRoutineModal: React.FC<{ contacts: FioreContact[]; defaultCont
   const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter(x => x !== v) : [...list, v]);
   const weekdays = dayPreset === 'custom' ? days : (DAY_PRESETS.find(p => p.id === dayPreset)?.days || []);
   const once = dayPreset === 'once';
+  const reportVenues = units.length ? venues.filter(v => units.includes(v.id)) : venues;
   const timeOk = /^\d{1,2}:\d{2}$/.test(time);
 
   const save = async () => {
     setBusy(true); setError('');
     try {
-      if (kind === 'task') {
+      if (kind === 'report') {
+        for (const v of reportVenues) await fioreService.addTask({ contact_id: contactId, title: `Relatório rápido - ${v.name}`, instructions: reportInstructions(v.name), time, weekdays, once });
+      } else if (kind === 'task') {
         await fioreService.addTask({ contact_id: contactId, title, instructions, time, weekdays, once });
       } else if (preset) {
         const filters: FioreAlertFilters = { ...preset.filters };
@@ -94,6 +104,12 @@ export const FioreRoutineModal: React.FC<{ contacts: FioreContact[]; defaultCont
               <span style={fx.hint}>{p.description}</span>
             </button>
           ))}
+          <button type="button" onClick={() => { setKind('report'); setDayPreset('work'); setTime('18:00'); }}
+            style={{ ...fx.card, padding: 16, textAlign: 'left', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 8, fontFamily: 'inherit', borderRadius: 16 }}>
+            <span style={{ color: 'var(--adm-accent)' }}><ClipboardList size={20} /></span>
+            <span style={{ fontWeight: 800, fontSize: '0.9rem', color: 'var(--adm-text-title)' }}>Relatório rápido do dia</span>
+            <span style={fx.hint}>O dia de cada unidade numa mensagem: equipe, degustações, vendas e funil, com comparação com ontem.</span>
+          </button>
           <button type="button" onClick={() => setKind('task')}
             style={{ ...fx.card, padding: 16, textAlign: 'left', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 8, fontFamily: 'inherit', borderRadius: 16, borderStyle: 'dashed', borderColor: 'var(--adm-accent)' }}>
             <span style={{ color: 'var(--adm-accent)' }}><Repeat size={20} /></span>
@@ -105,15 +121,17 @@ export const FioreRoutineModal: React.FC<{ contacts: FioreContact[]; defaultCont
     );
   }
 
-  const canSave = kind === 'task'
+  const canSave = kind === 'report'
+    ? Boolean(contactId && timeOk && reportVenues.length && (dayPreset !== 'custom' || days.length))
+    : kind === 'task'
     ? Boolean(title.trim() && instructions.trim() && timeOk && contactId && (dayPreset !== 'custom' || days.length))
     : Boolean(contactId && (!preset?.stage || stage.trim()) && (!preset?.goal || thresholds.length) && (mode === 'instant' || /^\d{1,2}:\d{2}$/.test(digestAt)));
 
   return (
     <FioreModal
-      title={kind === 'task' ? 'Rotina personalizada' : preset?.label || 'Aviso'}
-      subtitle={kind === 'task' ? 'O Fiore entrega no horário o que você descrever.' : preset?.description}
-      icon={kind === 'task' ? <Repeat size={18} /> : <Bell size={18} />} onClose={onClose}
+      title={kind === 'report' ? 'Relatório rápido do dia' : kind === 'task' ? 'Rotina personalizada' : preset?.label || 'Aviso'}
+      subtitle={kind === 'report' ? 'Uma mensagem por unidade, no horário escolhido.' : kind === 'task' ? 'O Fiore entrega no horário o que você descrever.' : preset?.description}
+      icon={kind === 'report' ? <ClipboardList size={18} /> : kind === 'task' ? <Repeat size={18} /> : <Bell size={18} />} onClose={onClose}
       footer={<>
         <button type="button" style={{ ...fx.btnGhost, marginRight: 'auto' }} onClick={() => setKind('choose')}><ArrowLeft size={15} /> Voltar</button>
         <button type="button" style={fx.btnGhost} onClick={onClose}>Cancelar</button>
@@ -124,7 +142,36 @@ export const FioreRoutineModal: React.FC<{ contacts: FioreContact[]; defaultCont
     >
       {personField}
 
-      {kind === 'task' ? (
+      {kind === 'report' ? (
+        <>
+          {venues.length > 0 && (
+            <Field label="Unidades" hint={`Uma rotina e uma mensagem por unidade (${reportVenues.length} ${reportVenues.length === 1 ? 'rotina' : 'rotinas'}).`}>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <Chip on={!units.length} onClick={() => setUnits([])}>Todas</Chip>
+                {venues.map(v => <Chip key={v.id} on={units.includes(v.id)} onClick={() => setUnits(u => toggle(u, v.id))}>{v.name}</Chip>)}
+              </div>
+            </Field>
+          )}
+          <Field label="Periodicidade">
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {DAY_PRESETS.map(p => <Chip key={p.id} on={dayPreset === p.id} onClick={() => setDayPreset(p.id)}>{p.label}</Chip>)}
+            </div>
+            {dayPreset === 'custom' && (
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
+                {WEEKDAY_LABELS.map((d, i) => <Chip key={d} on={days.includes(i)} onClick={() => setDays(v => toggle(v, i))}>{d}</Chip>)}
+              </div>
+            )}
+          </Field>
+          <Field label="Horário"><input style={{ ...fx.input, width: 120 }} placeholder="HH:MM" value={time} onChange={e => setTime(e.target.value)} /></Field>
+          <div style={{ ...fx.card, padding: '12px 14px', background: 'color-mix(in srgb, var(--adm-accent) 7%, transparent)', borderRadius: 12, display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <span style={fx.label}>O que vem em cada mensagem</span>
+            <span style={{ fontSize: '0.84rem', color: 'var(--adm-text-title)', lineHeight: 1.55 }}>
+              Resumo do dia, equipe (mensagens, leads, agendamentos e tarefas por pessoa), mensagens fora do sistema, degustações e no-show, festa do dia, vendas e orçamentos, funil e a comparação com ontem.
+            </span>
+            {timeOk && <span style={fx.hint}>{periodicityText(weekdays, once, time)}{person ? `, enviado a ${person.name}` : ''}.</span>}
+          </div>
+        </>
+      ) : kind === 'task' ? (
         <>
           <Field label="Título"><input style={fx.input} placeholder="Ex.: Métricas do dia" value={title} onChange={e => setTitle(e.target.value)} autoFocus /></Field>
           <Field label="O que o Fiore deve entregar" hint="Seja específico: período, unidades, números que importam.">

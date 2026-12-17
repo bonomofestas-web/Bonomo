@@ -6,7 +6,7 @@ import { useInboxMode, readInboxMode } from '../../utils/inboxMode';
 import { leadSearchScore } from '../../utils/leadSearch';
 import { useMessageSearch } from '../../hooks/useMessageSearch';
 import { useAgentSnapshot } from './aiAgents/agentStore';
-import { DateField, Select , MonthYearSwitcher, MultiSelect, SkeletonRows } from '../ui';
+import { DateField, Select , MonthYearSwitcher, MultiSelect, SkeletonRows, DropdownMenu } from '../ui';
 import { AgentComposerStrip, AgentChip, AgentInboxFaces, AgentInboxLine, BOT_COLOR as AGENT_BOT_COLOR, isAgentLead } from './aiAgents/AgentStatus';
 import { createPortal } from 'react-dom';
 import { usePresenceContext } from '../../hooks/usePresence';
@@ -2180,6 +2180,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   const [editingTask, setEditingTask] = useState<AdminTask | null>(null);
   const [taskToDelete, setTaskToDelete] = useState<AdminTask | null>(null);
   const [completingTask, setCompletingTask] = useState<any | null>(null);
+  const [quickClosingTask, setQuickClosingTask] = useState<any | null>(null);
 
   // Timeline Scroll to Bottom Refs & Effects
   const timelineContainerRef = useRef<HTMLDivElement>(null);
@@ -12952,6 +12953,18 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                         <XCircle size={12} />
                                         <span>Sem Sucesso</span>
                                       </button>
+
+                                      <DropdownMenu
+                                        aria-label="Mais ações da tarefa"
+                                        minWidth={230}
+                                        style={{ width: '26px', height: '26px', borderRadius: '6px' }}
+                                        items={[{
+                                          id: 'quick-close',
+                                          label: 'Concluir sem descrição',
+                                          icon: <CheckCheck size={15} />,
+                                          onSelect: () => setQuickClosingTask(task),
+                                        }]}
+                                      />
                                     </>
                                   )}
                                 </div>
@@ -17164,6 +17177,29 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
         initialClientId={selectedLead?.isClient ? selectedLead.id : undefined}
         initialLeadId={selectedLead && !selectedLead.isClient ? selectedLead.id : undefined}
       />
+
+      {quickClosingTask && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setQuickClosingTask(null)}
+          style={{ position: 'fixed', inset: 0, zIndex: 99999, background: 'rgba(15, 23, 42, 0.65)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{ width: '100%', maxWidth: '400px', background: 'var(--adm-bg-card, #fff)', borderRadius: '16px', padding: '22px', boxShadow: '0 20px 50px rgba(0,0,0,0.3)' }}
+          >
+            <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Concluir sem descrição?</h3>
+            <p style={{ margin: '10px 0 0', fontSize: '0.85rem', lineHeight: 1.45, color: 'var(--adm-text-muted)' }}>
+              A tarefa "{quickClosingTask.title || quickClosingTask.description}" será marcada como concluída sem registrar o que foi feito.
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '18px' }}>
+              <button type="button" autoFocus onClick={() => setQuickClosingTask(null)} style={{ padding: '9px 16px', borderRadius: '10px', border: '1px solid var(--adm-border)', background: 'transparent', color: 'var(--adm-text-title)', fontWeight: 700, fontSize: '0.82rem', cursor: 'pointer' }}>Cancelar</button>
+              <button type="button" onClick={() => { completeTaskWithFeedback(quickClosingTask.id, ''); setQuickClosingTask(null); }} style={{ padding: '9px 16px', borderRadius: '10px', border: 'none', background: '#059669', color: '#fff', fontWeight: 800, fontSize: '0.82rem', cursor: 'pointer' }}>Concluir</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <AdminTaskCompletionModal
         isOpen={!!completingTask}
