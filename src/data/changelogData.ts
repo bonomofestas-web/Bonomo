@@ -29,6 +29,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-17-v3-79-1',
+    version: 'v3.79.1',
+    date: '17 de Dezembro de 2026',
+    title: 'Status das visitas e degustações com nomes inteiros',
+    type: 'fix',
+    badge: 'Correções',
+    summary: 'O menu de status das visitas e degustações deixa de cortar os nomes.',
+    features: [
+      { name: 'Menu de status legível', description: 'Ao trocar o status de uma visita ou degustação, o menu abre largo o bastante para mostrar Agendado, Confirmado, Remarcado, Cancelado, Compareceu e Faltou por inteiro.', status: 'improved', kind: 'fix', area: 'Visitas e degustações' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-17-v3-79-0',
     version: 'v3.79.0',
     date: '17 de Dezembro de 2026',

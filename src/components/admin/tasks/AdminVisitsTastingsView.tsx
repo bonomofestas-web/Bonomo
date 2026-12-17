@@ -1049,7 +1049,7 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
                                 {(() => {
                                   const sc = VISIT_STATUS_STYLE[app.status] || VISIT_STATUS_STYLE.scheduled;
                                   if (isEditableItem(app)) return (
-                                    <Select value={app.status} onChange={e => changeItemStatus(app, e.target.value as VisitStatus)}
+                                    <Select value={app.status} onChange={e => changeItemStatus(app, e.target.value as VisitStatus)} menuMinWidth={190}
                                       style={{ fontSize: '0.72rem', padding: '3px 8px', borderRadius: 8, border: `1px solid ${sc.border}`, background: sc.bg, color: sc.color, fontWeight: 800 }}>
                                       {(Object.keys(VISIT_STATUS_STYLE) as VisitStatus[]).map(k => <option key={k} value={k}>{VISIT_STATUS_STYLE[k].label}</option>)}
                                     </Select>
