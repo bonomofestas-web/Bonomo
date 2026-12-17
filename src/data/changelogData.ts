@@ -29,6 +29,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-17-v3-80-1',
+    version: 'v3.80.1',
+    date: '17 de Dezembro de 2026',
+    title: 'Salvar a ficha ao apagar campos em funis grandes',
+    type: 'fix',
+    badge: 'Correções',
+    summary: 'Apagar campos da ficha deixou de estourar o tempo limite em funis com muitos leads.',
+    features: [
+      { name: 'Apagar campo em lotes', description: 'Ao salvar a ficha com campos apagados, o sistema limpa os valores só dos leads que têm valor e em lotes, sem estourar o tempo limite em funis grandes.', status: 'improved', kind: 'fix', area: 'Funis' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-17-v3-80-0',
     version: 'v3.80.0',
     date: '17 de Dezembro de 2026',
