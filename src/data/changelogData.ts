@@ -29,6 +29,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-18-v3-82-1',
+    version: 'v3.82.1',
+    date: '18 de Dezembro de 2026',
+    title: 'Agenda sem transparência nos compromissos sobrepostos',
+    type: 'fix',
+    badge: 'Correções',
+    summary: 'Na agenda por dia e semana, os compromissos no mesmo horário deixam de se misturar.',
+    features: [
+      { name: 'Blocos sólidos', description: 'Os compromissos sobrepostos têm fundo sólido, e o texto de um não aparece mais através do outro.', status: 'improved', kind: 'fix' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-18-v3-82-0',
     version: 'v3.82.0',
     date: '18 de Dezembro de 2026',
