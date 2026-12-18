@@ -27,7 +27,7 @@ import { canCollaboratorSeeStage, isCollaboratorAssignedToLead } from '../../uti
 import { headerPrimaryButtonStyle } from './HeaderActions';
 import { toast } from 'sonner';
 import { resolveFamilyMove } from '../../utils/funnelFamily';
-import { leadMissingForStage } from '../../utils/leadFieldCatalog';
+import { leadMissingForStage, leadMissingToLeave } from '../../utils/leadFieldCatalog';
 import { findCollaboratorMatch } from '../../utils/collaboratorAssets';
 import { pinnedLeadService } from '../../services/pinnedLeadService';
 import { useKeepCardAcrossFunnels } from '../../hooks/useKeepCardAcrossFunnels';
@@ -79,7 +79,7 @@ import { agendaAvailabilityService } from '../../services/agendaAvailabilityServ
 import { renderFunnelOrStageIcon } from '../../utils/funnelIconLibrary';
 import { formatPhone } from '../../utils/phoneFormatter';
 import { MQL_BAND_STYLE, hasMqlAnswers, mqlBand } from '../../utils/mqlScore';
-import { sortLeadsByCriteria, getLeadPendingWaitingTime, getLeadWaitTimeSla } from '../../utils/leadSorting';
+import { sortLeadsByCriteria, getLeadPendingWaitingTime, getLeadPendingClientCount, getLeadWaitTimeSla } from '../../utils/leadSorting';
 import { isPhoneMatch } from '../../services/leadService';
 import type { FunnelDuplicateRuleConfig, Lead, CrmStage, CommercialFunnel, FunnelStageConfig, CommercialCommitmentType } from '../../types/admin';
 import { formatEventType } from '../../utils/roleLabels';
@@ -992,7 +992,10 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
       const lead = leads.find(l => l.id === id);
       const move = resolveFamilyMove(funnels, lead?.funnelId, targetStage, selectedFunnelId || undefined);
       const missing = lead
-        ? leadMissingForStage(lead, funnels.find(f => f.id === (move.funnelId || lead.funnelId)), move.stageId || String(targetStage))
+        ? [
+            ...leadMissingToLeave(lead, funnels.find(f => f.id === lead.funnelId), lead.stage, move.stageId || String(targetStage)),
+            ...leadMissingForStage(lead, funnels.find(f => f.id === (move.funnelId || lead.funnelId)), move.stageId || String(targetStage)),
+          ]
         : [];
       if (missing.length) {
         blocked += 1;
@@ -4565,7 +4568,9 @@ return (
 
                             {/* ── 3. Data de criação, última mensagem e rodapé fixo com valor e origem ── */}
                             {(() => {
-                              const unreadN = Number((lead as any).unreadCount || 0);
+                              // Pendente = cliente esperando resposta: a bolinha verde com o número de mensagens sem resposta não some ao abrir a conversa
+                              const pendingN = getLeadPendingClientCount(lead);
+                              const unreadN = Math.max(Number((lead as any).unreadCount || 0), pendingN);
                               const rawPreview = String((lead as any).lastMessageText || '');
                               const preview = rawPreview.replace(/\[(media|failed):[^\]]*\]/g, '').trim() || (rawPreview ? 'Mídia' : '');
                               const lineStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0, fontSize: '0.72rem', fontWeight: 500, color: 'var(--adm-text-muted, #64748B)' };
@@ -4579,14 +4584,14 @@ return (
                                   )}
                                   {(preview || unreadN > 0) && (
                                     <div style={lineStyle}>
-                                      <MessageCircle size={12} style={{ flexShrink: 0 }} />
-                                      <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{preview || 'Mensagem nova'}</span>
+                                      <MessageCircle size={12} color={pendingN > 0 ? '#DC2626' : undefined} fill={pendingN > 0 ? 'rgba(220,38,38,0.18)' : 'none'} style={{ flexShrink: 0 }} />
+                                      <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: pendingN > 0 ? 'var(--adm-text-title)' : undefined, fontWeight: pendingN > 0 ? 700 : undefined }}>{preview || 'Mensagem nova'}</span>
                                       {unreadN > 0 && (
                                         <button
                                           type="button"
-                                          title={`${unreadN} mensagem(ns) não lida(s)`}
+                                          title={`${unreadN} mensagem(ns) sem resposta`}
                                           onClick={(e) => { e.stopPropagation(); handleOpenLeadWorkspace(lead, 'whatsapp'); }}
-                                          style={{ minWidth: '18px', height: '18px', padding: '0 5px', borderRadius: '9999px', border: 'none', cursor: 'pointer', background: '#DC2626', color: '#fff', fontSize: '0.62rem', fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
+                                          style={{ minWidth: '18px', height: '18px', padding: '0 5px', borderRadius: '9999px', border: 'none', cursor: 'pointer', background: '#10B981', color: '#fff', fontSize: '0.62rem', fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
                                         >
                                           {unreadN > 99 ? '99+' : unreadN}
                                         </button>

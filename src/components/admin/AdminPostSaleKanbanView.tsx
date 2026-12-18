@@ -1400,7 +1400,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
               <Clock size={19} />
             </div>
             <div>
-              <div style={{ fontSize: '0.68rem', color: 'var(--adm-text-muted)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.3px' }}>{bySegment('Visitas & Degustações', 'Reuniões e visitas')}</div>
+              <div style={{ fontSize: '0.68rem', color: 'var(--adm-text-muted)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.3px' }}>{'Agendamentos'}</div>
               <div style={{ fontSize: '1.25rem', fontWeight: 900, color: 'var(--adm-text-title)' }}>{tastingsAndVisitsCount}</div>
             </div>
           </div>

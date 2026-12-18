@@ -101,6 +101,7 @@ export const agentStateLabel = (s?: AgentLeadState | null, position = 0) => {
       if (s.reason === 'agente_ocioso') return 'Aguardando cliente · o lead é do agente';
       const m = dueIn(s); return m === null ? 'Standby' : `Standby · assume em ${m} min sem interação`;
     }
+    if (s.reason === 'assumido_manual' || s.reason === 'desativado') return 'Desativado à mão · só a gerência reativa';
     return 'Com humano';
   }
   return s.state === 'acionado' ? 'Agente acionado' : s.state === 'replying' ? 'Escrevendo' : s.state === 'queued' ? (position ? `Na fila (${position}º)` : 'Na fila') : 'Aguardando cliente · o lead é do agente';
@@ -143,13 +144,13 @@ function useAgentAction() {
         timestamp: new Date().toISOString(),
         type: 'note',
         title: 'Atendimento assumido',
-        text: `${currentUser?.name || 'Um atendente'} assumiu o atendimento. ${agentName} ficou em Standby e só assume se o cliente ficar sem resposta.`,
+        text: `${currentUser?.name || 'Um atendente'} assumiu o atendimento. ${agentName} foi desativado neste lead e só volta se a gerência reativar.`,
         authorId: currentUser?.id,
         authorName: currentUser?.name,
         authorAvatarUrl: currentUser?.avatarUrl,
       });
     } catch { /* o histórico não impede o atendimento */ }
-  }, `Você assumiu este lead; ${agentName} ficou em Standby.`);
+  }, `Você assumiu este lead; ${agentName} foi desativado e só volta se a gerência reativar.`);
   return { busy, run, assume };
 }
 
@@ -375,8 +376,8 @@ export const AgentResponsibleField: React.FC<{ leadId: string; funnelId?: string
     return (
       <>
         <div style={rowStyle}>
-          <span style={labelStyle}>Agente</span>
-          <div style={{ ...valueStyle, display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+          <span style={{ ...labelStyle, display: 'inline-flex', alignItems: 'center', gap: 6, width: 'auto', minWidth: labelStyle.width }}>
+            Agente
             {!readOnly && !next && (active || canManage) && (
               <button type="button" disabled={busy} style={{ ...smallBtn(active ? MUTED : BOT_COLOR), padding: '1px 7px', fontSize: '0.64rem' }}
                 onClick={() => (active
@@ -385,6 +386,8 @@ export const AgentResponsibleField: React.FC<{ leadId: string; funnelId?: string
                 {active ? <><Pause size={10} /> Assumir</> : <><Play size={10} /> Reativar</>}
               </button>
             )}
+          </span>
+          <div style={{ ...valueStyle, display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
             <span style={{ opacity: active ? 1 : 0.5, display: 'inline-flex' }}><AgentFace agent={agent} size={14} color={active ? BOT_COLOR : MUTED} /></span>
             {!readOnly && canManage ? (
               <Select value={pendingAgent || agent.id} onChange={e => choose(e.target.value)} aria-label="Agente deste lead"

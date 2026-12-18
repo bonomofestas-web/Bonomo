@@ -53,7 +53,7 @@ const MODE_CONFIG: Record<CalendarViewMode, {
     allowedTargetTypes: ['lead'],
   },
   commercial_visits_tastings: {
-    title: 'Visitas & Degustações Comerciais',
+    title: 'Agendamentos Comerciais',
     subtitle: 'Visitas para conhecer os espaços e degustações de cardápio com leads',
     icon: <Utensils size={22} color="#FB923C" />,
     defaultCategory: 'Visita Técnica / Apresentação',
@@ -85,7 +85,7 @@ const MODE_CONFIG: Record<CalendarViewMode, {
     allowedTargetTypes: ['client'],
   },
   post_sale_visits_tastings: {
-    title: 'Visitas & Degustações do Pós-Venda',
+    title: 'Agendamentos do Pós-Venda',
     subtitle: 'Visitas técnicas, ensaios da valsa e degustações oficiais de cardápio',
     icon: <Utensils size={22} color="#A78BFA" />,
     defaultCategory: 'Visita Técnica / Apresentação',

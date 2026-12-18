@@ -1,7 +1,7 @@
 import { SERVICE_POST_SALE_STAGES, SERVICE_STAGES, serviceStages } from '../../utils/serviceDefaults';
 import { cleanLossReasons, DEFAULT_LOSS_REASONS, lossReasonsOf } from '../../utils/lossReasons';
 import { isServices } from '../../utils/segment';
-import { Select, Switch, Checkbox, PopoverPanel, MultiSelect } from '../ui';
+import { Select, Switch, Checkbox, PopoverPanel } from '../ui';
 import { SheetLayoutEditor } from './SheetLayoutEditor';
 import { LEAD_FIELD_CATALOG, sheetFieldLabels } from '../../utils/leadFieldCatalog';
 import { AgentRulesPanel } from './funnelSettings/AgentRulesPanel';
@@ -29,10 +29,10 @@ import { FunnelAttendancePanel } from './FunnelAttendancePanel';
 import { SettingsSection } from './funnelSettings/SettingsSection';
 import { SubFunnelLinks } from './funnelSettings/SubFunnelLinks';
 import { SubFunnelFollowUp } from './funnelSettings/SubFunnelFollowUp';
-import { AutomationCard, AutomationModal, type AutomationType } from './funnelSettings/StageAutomations';
+import { AutomationCard, AutomationModal, RequirementCard, type AutomationType } from './funnelSettings/StageAutomations';
 import { OrderedPeopleList, DistributionPreview, AiAgentTag, type QueuePerson } from './funnelSettings/DistributionQueue';
 import { attendanceService } from '../../services/attendanceService';
-import { collaboratorsOfVenues, funnelVenueIds, canManageCommercial } from '../../utils/accessPermissions';
+import { collaboratorsOfVenues, funnelVenueIds, canManageCommercial, isUserDirector, sectorAccess } from '../../utils/accessPermissions';
 import { formatPhone } from '../../utils/phoneFormatter';
 import { 
   FUNNEL_AND_STAGE_ICONS, 
@@ -314,6 +314,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
   const [editingTriggerId, setEditingTriggerId] = useState<string | null>(null);
   const [activeTriggerStageId, setActiveTriggerStageId] = useState<string | null>(null);
   const [selectedTriggerType, setSelectedTriggerType] = useState<AutomationType>('open_schedule');
+  const [selectedRequiredKeys, setSelectedRequiredKeys] = useState<string[]>([]);
   const [selectedScheduleType, setSelectedScheduleType] = useState<'visit' | 'tasting' | 'any'>('visit');
   const [selectedTargetFunnelId, setSelectedTargetFunnelId] = useState<string>('');
   const [selectedTargetStageId, setSelectedTargetStageId] = useState<string>('');
@@ -926,6 +927,14 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
   }, [funnels]);
 
   const handleSaveTrigger = (stageId: string) => {
+    if (selectedTriggerType === 'require_enter' || selectedTriggerType === 'require_leave') {
+      const field = selectedTriggerType === 'require_enter' ? 'requiredFieldKeys' : 'exitRequiredFieldKeys';
+      if (!selectedRequiredKeys.length) return;
+      setStages(prev => prev.map(s => (s.id === stageId ? { ...s, [field]: selectedRequiredKeys } : s)));
+      setEditingTriggerId(null);
+      setActiveTriggerStageId(null);
+      return;
+    }
     let newTrigger: any;
     if (selectedTriggerType === 'on_reply_move') {
       const target = stages.find(s => s.id === selectedTargetStageId);
@@ -1002,6 +1011,25 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
     }));
   };
 
+  const fieldOptions = useMemo(() => {
+    const removed = new Set(((activeFunnel as any)?.sheetLayout?.sections || (activeFunnel as any)?.duplicateRuleConfig?._sheetLayout?.sections || []).flatMap((sec: any) => sec.fields || []).filter((f: any) => f.removed).map((f: any) => f.key));
+    const labels = sheetFieldLabels(activeFunnel);
+    return [
+      ...LEAD_FIELD_CATALOG.filter(f => !removed.has(f.key)).map(f => ({ id: f.key, label: labels[f.key] || f.label })),
+      ...customFields.map(c => ({ id: `cf_${c.id}`, label: `${c.label} (extra)` })),
+    ];
+  }, [activeFunnel, customFields]);
+
+  const editRequirement = (stageId: string, mode: 'enter' | 'leave') => {
+    const st = stages.find(s => s.id === stageId);
+    setSelectedTriggerType(mode === 'enter' ? 'require_enter' : 'require_leave');
+    setSelectedRequiredKeys((mode === 'enter' ? st?.requiredFieldKeys : st?.exitRequiredFieldKeys) || []);
+    setEditingTriggerId(`req_${mode}`);
+    setActiveTriggerStageId(stageId);
+  };
+  const removeRequirement = (stageId: string, mode: 'enter' | 'leave') =>
+    setStages(prev => prev.map(s => (s.id === stageId ? { ...s, [mode === 'enter' ? 'requiredFieldKeys' : 'exitRequiredFieldKeys']: undefined } : s)));
+
   const handleEditTrigger = (stageId: string, trigger: any) => {
     const type = trigger.type === 'transfer_funnel' ? 'move_to_funnel' : trigger.type;
     setSelectedTriggerType(type);
@@ -1076,6 +1104,11 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
     // resposta do cliente: só no comercial, fora de ganho/perdido e do funil que já é subfunil
     if (!isPostSale && !isStageWon && !stage.isLoss && !activeFunnel?.parentFunnelId) options.push({ id: 'on_reply_move', disabled: triggers.some(t => t.type === 'on_reply_move') });
     if (isStageWon) options.push({ id: 'create_post_sale_client', disabled: false });
+    // trava de evolução: dados da ficha exigidos para entrar ou sair da etapa
+    if (!isPostSale && !isStageWon && !stage.isLoss) {
+      options.push({ id: 'require_enter', disabled: Boolean(stage.requiredFieldKeys?.length) });
+      options.push({ id: 'require_leave', disabled: Boolean(stage.exitRequiredFieldKeys?.length) });
+    }
     return options;
   };
 
@@ -1091,6 +1124,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
 
   const pickAutomationType = (type: AutomationType) => {
     setSelectedTriggerType(type);
+    if (type === 'require_enter' || type === 'require_leave') { setSelectedRequiredKeys([]); return; }
     if (type === 'open_schedule') setSelectedScheduleType('visit');
     else if (type === 'on_reply_move') setSelectedTargetStageId(stages.find(s => s.id === 'in_negotiation')?.id || '');
     else pickAutomationFunnel(type, automationTargets(type)[0]?.id || '');
@@ -1107,8 +1141,15 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
   const renderStageAutomations = (stage: FunnelStageConfig) => (
     <div style={{ background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '8px', padding: '10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
       <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: '0.66rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--adm-text-muted)' }}>
-        <Zap size={12} /> Automações{stage.triggers?.length ? ` (${stage.triggers.length})` : ''}
+        <Zap size={12} /> Automações{(stage.triggers?.length || 0) + (stage.requiredFieldKeys?.length ? 1 : 0) + (stage.exitRequiredFieldKeys?.length ? 1 : 0) ? ` (${(stage.triggers?.length || 0) + (stage.requiredFieldKeys?.length ? 1 : 0) + (stage.exitRequiredFieldKeys?.length ? 1 : 0)})` : ''}
       </span>
+      {(['enter', 'leave'] as const).map(mode => {
+        const keys = (mode === 'enter' ? stage.requiredFieldKeys : stage.exitRequiredFieldKeys) || [];
+        if (!keys.length) return null;
+        const names = keys.map(k => fieldOptions.find(o => o.id === k)?.label).filter(Boolean) as string[];
+        return <RequirementCard key={mode} mode={mode} labels={names.length ? names : ['Dados apagados da ficha']} onEdit={() => editRequirement(stage.id, mode)}
+          onDelete={() => setPendingDelete({ title: 'Apagar regra', itemName: mode === 'enter' ? 'Exigir para entrar' : 'Exigir para sair', run: () => removeRequirement(stage.id, mode) })} />;
+      })}
       {(stage.triggers || []).map(trigger => (
         <AutomationCard
           key={trigger.id}
@@ -2227,7 +2268,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                   onPublish={() => void publishAgentRules()}
                   stages={stages}
                   agents={funnelAgents.map(a => ({ id: a.id, name: a.name }))}
-                  people={funnelCollaborators.filter(c => c.active !== false && !(c as any).isAgent).map(c => ({ id: c.id, name: c.name })).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))}
+                  people={funnelCollaborators.filter(c => c.active !== false && !(c as any).isAgent && !isUserDirector(c) && sectorAccess(c, 'comercial') === 'act').map(c => ({ id: c.id, name: c.name })).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))}
                 />
               )}
               <div style={{ background: 'var(--adm-bg-input)', border: '1px dashed var(--adm-border)', borderRadius: '10px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
@@ -2757,19 +2798,6 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                         <Checkbox size={14} checked={Boolean(stage.alwaysCollapsed)}
                           onChange={e => setStages(prev => prev.map(s => s.id === stage.id ? { ...s, alwaysCollapsed: e.target.checked || undefined } : s))}
                           label={<span style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>Sempre fechado <span style={{ fontWeight: 500, color: 'var(--adm-text-muted)' }}>· a coluna abre recolhida no funil</span></span>} />
-                      )}
-                      {/* Trava de evolução: sem estes dados o lead não entra na etapa (salva junto com o funil) */}
-                      {!isPostSale && !stage.isWon && !stage.isLoss && (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                          <span style={{ fontSize: '0.68rem', fontWeight: 800, color: 'var(--adm-text-muted)', textTransform: 'uppercase' }}>Exige para entrar</span>
-                          <MultiSelect label="Dados" allLabel="Nada"
-                            options={[
-                              ...LEAD_FIELD_CATALOG.map(f => ({ id: f.key, label: sheetFieldLabels(activeFunnel)[f.key] || f.label })),
-                              ...customFields.map(c => ({ id: `cf_${c.id}`, label: `${c.label} (extra)` })),
-                            ]}
-                            value={stage.requiredFieldKeys || []}
-                            onChange={v => setStages(prev => prev.map(s => s.id === stage.id ? { ...s, requiredFieldKeys: v.length ? v : undefined } : s))} />
-                        </div>
                       )}
                       {/* Orientação: sempre visível, clique para editar */}
                       <div style={{ background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderLeft: `3px solid ${stage.color || '#3B82F6'}`, borderRadius: '8px', padding: '10px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
@@ -4894,6 +4922,9 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
             targetStageId={selectedTargetStageId}
             onPickFunnel={id => pickAutomationFunnel(selectedTriggerType, id)}
             onPickStage={setSelectedTargetStageId}
+            fieldOptions={fieldOptions}
+            requiredKeys={selectedRequiredKeys}
+            onPickKeys={setSelectedRequiredKeys}
             onClose={() => setActiveTriggerStageId(null)}
             onSave={() => handleSaveTrigger(automationStage.id)}
           />

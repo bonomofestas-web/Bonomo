@@ -1,5 +1,5 @@
-import { isServices } from '../../utils/segment';
-import { Select , MonthYearSwitcher } from '../ui';
+import { isServices, bySegment, sp } from '../../utils/segment';
+import { Select , MonthYearSwitcher, DateField } from '../ui';
 import { canManageCommercial } from '../../utils/accessPermissions';
 import { getAppointmentTheme } from '../../utils/appointmentTheme';
 import { formatMonthYear } from '../ui';
@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
 import type { Lead, CommercialCommitmentType } from '../../types/admin';
-import { getScheduleValues, scheduleFieldKeys, SCHEDULE_FIELD_LABELS, type ScheduleValues } from '../../utils/scheduleRequirements';
+import { scheduleRequiredKeys, scheduleFieldLabel, scheduleInput, getScheduleFieldValue, isScheduleValueFilled, buildSchedulePatch } from '../../utils/scheduleRequirements';
 import { formatEventType } from '../../utils/roleLabels';
 import { agendaAvailabilityService } from '../../services/agendaAvailabilityService';
 import { appointmentService } from '../../services/appointmentService';
@@ -66,16 +66,6 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
   const [type, setType] = useState<CommercialCommitmentType>(initialType);
 
   type WizardStepKey = 'lead_select' | 'ficha' | 'datetime' | 'pax_closer' | 'confirmations';
-  const wizardSteps: WizardStepKey[] = useMemo(() => {
-    const all: WizardStepKey[] = initialLead
-      ? ['ficha', 'datetime', 'pax_closer', 'confirmations']
-      : ['lead_select', 'ficha', 'datetime', 'pax_closer', 'confirmations'];
-    return scheduleFieldKeys().length ? all : all.filter(k => k !== 'ficha');
-  }, [initialLead]);
-
-  const [currentStepIdx, setCurrentStepIdx] = useState<number>(0);
-  const activeStepKey: WizardStepKey = wizardSteps[Math.min(currentStepIdx, wizardSteps.length - 1)] || 'datetime';
-
   // Seleção de Lead (se não veio via props)
   const [selectedLeadId, setSelectedLeadId] = useState<string>(initialLead?.id || '');
   const [leadSearchQuery, setLeadSearchQuery] = useState('');
@@ -95,22 +85,6 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
   const currentLead = useMemo(() => {
     return leads.find(l => l.id === selectedLeadId) || initialLead || null;
   }, [leads, selectedLeadId, initialLead]);
-
-  // Dados obrigatórios do agendamento: vêm da ficha; o que faltar é preenchido aqui e volta para ela
-  const [fichaValues, setFichaValues] = useState<ScheduleValues>(() => getScheduleValues(currentLead));
-  useEffect(() => {
-    setFichaValues(getScheduleValues(currentLead));
-  }, [currentLead?.id]);
-  const fichaMissing = scheduleFieldKeys().filter(k => !fichaValues[k].trim() || (k === 'estimatedGuests' && !(Number(fichaValues[k]) > 0)));
-  const saveFicha = () => {
-    if (!currentLead) return;
-    const patch: Record<string, any> = {};
-    scheduleFieldKeys().forEach(k => {
-      const value = fichaValues[k].trim();
-      if (value !== String((currentLead as any)[k] ?? '')) patch[k] = k === 'estimatedGuests' ? Number(value) : value;
-    });
-    if (Object.keys(patch).length > 0) updateLeadData(currentLead.id, patch);
-  };
 
   // A casa é detectada automaticamente do lead
   const targetVenueId = currentLead?.venueId || venues[0]?.id || 'all';
@@ -184,6 +158,29 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
     if (!currentLead?.funnelId) return undefined;
     return funnels.find(f => f.id === currentLead.funnelId || f.name === currentLead.funnelId);
   }, [funnels, currentLead?.funnelId]);
+
+
+  // Dados exigidos para agendar: configurados por funil e por tipo (Agendamento > Dados obrigatórios). O que já está na ficha vem preenchido.
+  const requiredKeys = useMemo(() => scheduleRequiredKeys(leadFunnel, type === 'visit' ? 'visit' : 'tasting'), [leadFunnel, type]);
+  const [fichaEdits, setFichaEdits] = useState<Record<string, string>>({});
+  useEffect(() => { setFichaEdits({}); }, [currentLead?.id]);
+  const fichaValues = useMemo(() => Object.fromEntries(requiredKeys.map(k => [k, fichaEdits[k] ?? getScheduleFieldValue(currentLead, k)])) as Record<string, string>, [requiredKeys, fichaEdits, currentLead]);
+  const fichaMissing = requiredKeys.filter(k => !isScheduleValueFilled(k, leadFunnel, fichaValues[k]));
+  const saveFicha = () => {
+    if (!currentLead) return;
+    const patch = buildSchedulePatch(currentLead, leadFunnel, fichaValues);
+    if (Object.keys(patch).length > 0) updateLeadData(currentLead.id, patch);
+  };
+
+  const wizardSteps: WizardStepKey[] = useMemo(() => {
+    const all: WizardStepKey[] = initialLead
+      ? ['ficha', 'datetime', 'pax_closer', 'confirmations']
+      : ['lead_select', 'ficha', 'datetime', 'pax_closer', 'confirmations'];
+    return requiredKeys.length ? all : all.filter(k => k !== 'ficha');
+  }, [initialLead, requiredKeys]);
+
+  const [currentStepIdx, setCurrentStepIdx] = useState<number>(0);
+  const activeStepKey: WizardStepKey = wizardSteps[Math.min(currentStepIdx, wizardSteps.length - 1)] || 'datetime';
 
   // SDRs elegíveis (prioriza Equipe Atuante configurada no funil)
   const eligibleSdrs = useMemo(() => {
@@ -534,7 +531,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
       return;
     }
     if (fichaMissing.length > 0) {
-      setErrorMessage(`Preencha: ${fichaMissing.map(k => SCHEDULE_FIELD_LABELS[k]).join(', ')}.`);
+      setErrorMessage(`Preencha: ${fichaMissing.map(k => scheduleFieldLabel(leadFunnel, k)).join(', ')}.`);
       setCurrentStepIdx(wizardSteps.indexOf('ficha'));
       return;
     }
@@ -662,7 +659,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
 
       await addTask({
         title: taskTitle,
-        description: `Agendamento confirmado (${receiptCode})\nLocal: ${targetVenue?.name}\nHorário: ${selectedTime}\nAcompanhantes: Até ${pax} pessoas\nEspecialista: ${assignedUser?.name || 'Equipe'}\nSDR: ${sdrUser?.name || 'Equipe'}\nObs: ${notes || 'Sem observações.'}`,
+        description: `Agendamento confirmado (${receiptCode})\nLocal: ${targetVenue?.name}\nHorário: ${selectedTime}\nAcompanhantes: Até ${pax} pessoas\n${bySegment('Especialista', 'Closer')}: ${assignedUser?.name || 'Equipe'}\nSDR: ${sdrUser?.name || 'Equipe'}\nObs: ${notes || 'Sem observações.'}`,
         dueDate: selectedDate,
         dueTime: selectedTime,
         venueId: targetVenueId,
@@ -702,7 +699,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
         const c1Date = computeConfirm1DateStr(confirm1Days);
         await addTask({
           title: `Confirmação 1 (${confirm1Days}d antes): ${type === 'visit' ? 'Visita' : 'Degustação'} • ${currentLead.name}`,
-          description: `Primeira confirmação (${confirm1Days} dia(s) antes) com ${currentLead.name} para ${selectedDate.split('-').reverse().join('/')} às ${selectedTime} (${targetVenue?.name || 'Unidade'}).\nEspecialista: ${assignedUser?.name || 'Equipe'}\nOrientações: ${followUpNotes || 'Confirmar presença e lembrar endereço da unidade.'}`,
+          description: `Primeira confirmação (${confirm1Days} dia(s) antes) com ${currentLead.name} para ${selectedDate.split('-').reverse().join('/')} às ${selectedTime} (${targetVenue?.name || 'Unidade'}).\n${bySegment('Especialista', 'Closer')}: ${assignedUser?.name || 'Equipe'}\nOrientações: ${followUpNotes || 'Confirmar presença e lembrar endereço da unidade.'}`,
           dueDate: c1Date,
           dueTime: confirm1Time,
           venueId: targetVenueId,
@@ -734,7 +731,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
         const c2 = computeConfirm2DateTime(confirm2Hours);
         await addTask({
           title: `Confirmação 2 (${confirm2Hours}h antes): ${type === 'visit' ? 'Visita' : 'Degustação'} • ${currentLead.name}`,
-          description: `Reforço final (${confirm2Hours} hora(s) antes) com ${currentLead.name} para ${selectedDate.split('-').reverse().join('/')} às ${selectedTime} (${targetVenue?.name || 'Unidade'}).\nEspecialista: ${assignedUser?.name || 'Equipe'}\nOrientações: ${followUpNotes || 'Enviar mensagem de confirmação e localização.'}`,
+          description: `Reforço final (${confirm2Hours} hora(s) antes) com ${currentLead.name} para ${selectedDate.split('-').reverse().join('/')} às ${selectedTime} (${targetVenue?.name || 'Unidade'}).\n${bySegment('Especialista', 'Closer')}: ${assignedUser?.name || 'Equipe'}\nOrientações: ${followUpNotes || 'Enviar mensagem de confirmação e localização.'}`,
           dueDate: c2.date,
           dueTime: c2.time,
           venueId: targetVenueId,
@@ -908,9 +905,9 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
               const current = idx === currentStepIdx;
               const stepLabel =
                 stepKey === 'lead_select' ? 'Lead ou cliente' :
-                stepKey === 'ficha' ? 'Dados da festa' :
+                stepKey === 'ficha' ? 'Dados para agendar' :
                 stepKey === 'datetime' ? 'Data e horário' :
-                stepKey === 'pax_closer' ? 'Pessoas e especialista' : 'Confirmações';
+                stepKey === 'pax_closer' ? sp('Pessoas e especialista') : 'Confirmações';
               return (
                 <li key={stepKey} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '6px 4px' }}>
                   <span style={{
@@ -937,7 +934,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
               { label: 'Unidade', value: currentLead ? targetVenue?.name : undefined },
               { label: 'Data', value: selectedDate && selectedTime ? `${selectedDate.split('-').reverse().join('/')} às ${selectedTime}` : undefined },
               { label: 'Pessoas', value: activeStepKey === 'pax_closer' || activeStepKey === 'confirmations' ? `${pax}` : undefined },
-              { label: 'Especialista', value: commercialCollaborators.find(c => c.id === responsibleId)?.name },
+              { label: bySegment('Especialista', 'Closer'), value: commercialCollaborators.find(c => c.id === responsibleId)?.name },
             ].map(row => (
               <div key={row.label} style={{ display: 'flex', flexDirection: 'column', gap: '1px' }}>
                 <span style={{ fontSize: '0.64rem', fontWeight: 700, color: '#94A3B8' }}>{row.label}</span>
@@ -950,39 +947,6 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
         </aside>
 
         <div className="f5-sched-main" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-          {activeStepKey === 'ficha' && (
-            <div className="f5-sched-ficha" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              <div style={{ fontSize: '0.78rem', color: '#64748B' }}>
-                Todos são obrigatórios para agendar. O que já está na ficha vem preenchido e pode ser corrigido.
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
-                {scheduleFieldKeys().map(k => (
-                  <div key={k}>
-                    <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase', color: '#475569', marginBottom: 5 }}>
-                      {SCHEDULE_FIELD_LABELS[k]} *
-                    </label>
-                    {k === 'eventType' ? (
-                      <Select value={fichaValues.eventType} onChange={(e) => setFichaValues(p => ({ ...p, eventType: e.target.value }))}>
-                        <option value="">Selecione</option>
-                        {[...EVENT_TYPE_VALUES, ...(fichaValues.eventType && !EVENT_TYPE_VALUES.includes(fichaValues.eventType) ? [fichaValues.eventType] : [])].map(v => (
-                          <option key={v} value={v}>{formatEventType(v)}</option>
-                        ))}
-                      </Select>
-                    ) : (
-                      <input
-                        type={k === 'estimatedGuests' ? 'number' : 'text'}
-                        value={fichaValues[k]}
-                        onChange={(e) => setFichaValues(p => ({ ...p, [k]: e.target.value }))}
-                        placeholder={k === 'eventYear' ? 'Ex: 2027' : k === 'desiredPeriod' ? 'Ex: segundo semestre' : k === 'decisionMakers' ? 'Ex: mãe e pai' : ''}
-                        style={{ width: '100%', boxSizing: 'border-box', padding: '9px 12px', borderRadius: 8, border: `1px solid ${fichaValues[k].trim() ? '#CBD5E1' : '#F59E0B'}`, background: '#FFFFFF', color: '#0F172A', fontSize: '0.84rem' }}
-                      />
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
         {/* Cabeçalho da etapa */}
         <div className="f5-sched-head" style={{
           padding: '16px 24px',
@@ -998,9 +962,9 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
             </span>
             <h2 style={{ margin: '2px 0 0', fontSize: '1.2rem', fontWeight: 900, color: '#0F172A' }}>
               {activeStepKey === 'lead_select' && 'Quem é o lead ou cliente?'}
-              {activeStepKey === 'ficha' && 'Dados da festa'}
+              {activeStepKey === 'ficha' && 'Dados para agendar'}
               {activeStepKey === 'datetime' && 'Escolha a data e o horário'}
-              {activeStepKey === 'pax_closer' && (isCloserFixed || isAutoSplitConfigured ? 'Número de pessoas (PAX)' : 'Número de pessoas e especialista')}
+              {activeStepKey === 'pax_closer' && (isCloserFixed || isAutoSplitConfigured ? 'Número de pessoas (PAX)' : sp('Número de pessoas e especialista'))}
               {activeStepKey === 'confirmations' && 'Confirmações e notificações'}
             </h2>
           </div>
@@ -1045,6 +1009,60 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
             }}>
               <AlertCircle size={16} />
               <span>{errorMessage}</span>
+            </div>
+          )}
+
+          {/* ════ ETAPA: DADOS EXIGIDOS PARA AGENDAR (configurados por funil) ════ */}
+          {activeStepKey === 'ficha' && (
+            <div className="f5-sched-ficha" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              <div style={{ fontSize: '0.8rem', color: '#64748B', lineHeight: 1.45 }}>
+                O que já está na ficha vem preenchido e pode ser corrigido. Ao avançar, os dados voltam para a ficha do lead.
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '14px 16px' }}>
+                {requiredKeys.map(k => {
+                  const input = scheduleInput(leadFunnel, k);
+                  const value = fichaValues[k] ?? '';
+                  const filled = isScheduleValueFilled(k, leadFunnel, value);
+                  const set = (v: string) => setFichaEdits(prev => ({ ...prev, [k]: v }));
+                  const inputStyle: React.CSSProperties = { width: '100%', boxSizing: 'border-box', padding: '10px 12px', borderRadius: 8, border: `1px solid ${filled ? '#CBD5E1' : '#F59E0B'}`, background: '#FFFFFF', color: '#0F172A', fontSize: '0.88rem', outline: 'none' };
+                  return (
+                    <div key={k} style={{ display: 'flex', flexDirection: 'column', gap: 5, minWidth: 0 }}>
+                      <label style={{ fontSize: '0.68rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#475569' }}>
+                        {scheduleFieldLabel(leadFunnel, k)} *
+                      </label>
+                      {input.kind === 'select_event' ? (
+                        <Select value={value} onChange={(e) => set(e.target.value)}>
+                          <option value="">Selecione</option>
+                          {[...EVENT_TYPE_VALUES, ...(value && !EVENT_TYPE_VALUES.includes(value) ? [value] : [])].map(v => (
+                            <option key={v} value={v}>{formatEventType(v)}</option>
+                          ))}
+                        </Select>
+                      ) : input.kind === 'select' ? (
+                        <Select value={value} onChange={(e) => set(e.target.value)}>
+                          <option value="">Selecione</option>
+                          {(input.options || []).map(v => <option key={v} value={v}>{v}</option>)}
+                        </Select>
+                      ) : input.kind === 'yesno' ? (
+                        <Select value={value} onChange={(e) => set(e.target.value)}>
+                          <option value="">Selecione</option>
+                          <option value="sim">Sim</option>
+                          <option value="nao">Não</option>
+                        </Select>
+                      ) : input.kind === 'date' ? (
+                        <DateField value={value} onChange={(e) => set(e.target.value)} />
+                      ) : (
+                        <input
+                          type={input.kind === 'number' ? 'number' : 'text'}
+                          value={value}
+                          onChange={(e) => set(e.target.value)}
+                          placeholder={k === 'eventYear' ? 'Ex: 2027' : k === 'desiredPeriod' ? 'Ex: segundo semestre' : k === 'decisionMakers' ? 'Ex: mãe e pai' : ''}
+                          style={inputStyle}
+                        />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           )}
 
@@ -1794,13 +1812,13 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
                   <div>
                     <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0F172A' }}>
                       {isCloserFixed
-                        ? `Especialista do lead: ${collaborators.find(c => c.id === existingFixedCloserId)?.name || 'Especialista'}`
-                        : 'Especialista definido automaticamente pela distribuição da unidade'}
+                        ? `${bySegment('Especialista', 'Closer')} do lead: ${collaborators.find(c => c.id === existingFixedCloserId)?.name || bySegment('Especialista', 'Closer')}`
+                        : `${bySegment('Especialista', 'Closer')} definido automaticamente pela distribuição da unidade`}
                     </div>
                     <div style={{ fontSize: '0.72rem', color: '#64748B' }}>
                       {isCloserFixed
-                        ? 'O lead já tem um especialista fixo no histórico.'
-                        : `Próximo especialista na fila: ${collaborators.find(c => c.id === autoSplitCloserId)?.name || 'Será atribuído ao confirmar'}.`}
+                        ? sp('O lead já tem um especialista fixo no histórico.')
+                        : sp(`Próximo especialista na fila: ${collaborators.find(c => c.id === autoSplitCloserId)?.name || 'Será atribuído ao confirmar'}.`)}
                     </div>
                   </div>
                 </div>
@@ -1811,7 +1829,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
                       SELECIONE O ESPECIALISTA RESPONSÁVEL *
                     </label>
                     <span style={{ fontSize: '0.70rem', color: '#64748B' }}>
-                      Mostra só os especialistas configurados para esta unidade e funil
+                      {sp('Mostra só os especialistas configurados para esta unidade e funil')}
                     </span>
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '10px' }}>

@@ -3,19 +3,19 @@ import { toast } from 'sonner';
 import { Bell, CalendarClock, CalendarCheck2, FileSignature, Headset, ListChecks, ListTodo, Megaphone, MessageCircle, Sparkles, Workflow } from 'lucide-react';
 import { SafeAvatar } from '../SafeAvatar';
 import type { AdminNotification, NotificationType } from '../../../services/notificationService';
-import { bySegment } from '../../../utils/segment';
+import { pushActiveHere } from '../../../utils/push';
 
-export const NOTIFICATION_META: Record<NotificationType, { label: string; color: string; Icon: React.ComponentType<{ size?: number; color?: string }> }> = {
-  new_opportunity: { label: 'Oportunidades', color: '#10B981', Icon: Sparkles },
-  message:         { label: 'Mensagens',     color: '#25D366', Icon: MessageCircle },
-  task:            { label: 'Tarefas',       color: '#F59E0B', Icon: ListChecks },
-  contract:        { label: 'Contratos',     color: '#8B5CF6', Icon: FileSignature },
-  post_sale:       { label: 'Pós-venda',     color: '#06B6D4', Icon: Workflow },
-  appointment:     { label: 'Compromissos',  color: '#3B82F6', Icon: CalendarClock },
-  visit_tasting:   { get label() { return bySegment('Visitas e degustações', 'Reuniões e visitas'); }, color: '#EC4899', Icon: CalendarCheck2 },
-  support:         { label: 'Suporte',       color: '#EF4444', Icon: Headset },
-  announcement:    { label: 'Comunicados',   color: '#14A9D7', Icon: Megaphone },
-  opentask:        { label: 'OpenTask',      color: '#A78BFA', Icon: ListTodo },
+export const NOTIFICATION_META: Record<NotificationType, { label: string; kind?: string; color: string; Icon: React.ComponentType<{ size?: number; color?: string }> }> = {
+  new_opportunity: { label: 'Oportunidades', kind: 'Novo lead', color: '#10B981', Icon: Sparkles },
+  message:         { label: 'Mensagens', kind: 'Mensagem do WhatsApp', color: '#25D366', Icon: MessageCircle },
+  task:            { label: 'Tarefas', kind: 'Tarefa', color: '#F59E0B', Icon: ListChecks },
+  contract:        { label: 'Contratos', kind: 'Contrato', color: '#8B5CF6', Icon: FileSignature },
+  post_sale:       { label: 'Pós-venda', kind: 'Pós-venda', color: '#06B6D4', Icon: Workflow },
+  appointment:     { label: 'Compromissos', kind: 'Compromisso', color: '#3B82F6', Icon: CalendarClock },
+  visit_tasting:   { get label() { return 'Agendamentos'; }, get kind() { return 'Agendamento'; }, color: '#EC4899', Icon: CalendarCheck2 },
+  support:         { label: 'Suporte', kind: 'Suporte', color: '#EF4444', Icon: Headset },
+  announcement:    { label: 'Comunicados', kind: 'Comunicado', color: '#14A9D7', Icon: Megaphone },
+  opentask:        { label: 'OpenTask', kind: 'OpenTask', color: '#A78BFA', Icon: ListTodo },
 };
 
 export const timeAgo = (iso: string): string => {
@@ -48,6 +48,8 @@ const shownKeys = new Set<string>();
 
 /** Retorna false (sem exibir) quando este mesmo evento ja foi mostrado. */
 export function showNotificationToast(n: AdminNotification, onOpen: (n: AdminNotification) => void, toastId?: string): boolean {
+  // No celular com push ligado quem avisa é o próprio aparelho: sem pop-up dentro do sistema
+  if (window.innerWidth <= 768 && pushActiveHere()) return false;
   const dedupeKey = n.dedupeKey || n.id;
   if (dedupeKey) {
     if (shownKeys.has(dedupeKey)) return false;

@@ -4,6 +4,8 @@ import type { Source, SourceEventType } from '../types/sources';
 import type { Venue, CommercialFunnel } from '../types/admin';
 import { uazapiService } from './uazapiService';
 
+const FINANCE_SOURCE_AUTO_CREATE = false as boolean;
+
 export const sourceService = {
   /**
    * Mensagens RECEBIDAS por esta origem nos ultimos dias (so o horario, para o grafico do detalhe).
@@ -352,6 +354,8 @@ export const sourceService = {
    */
   /** Garante a conexao de WhatsApp FIXA do Financeiro em toda casa (sem funil; e o unico numero usado dentro do Financeiro). */
   async ensureFinanceSources(venues: Venue[]): Promise<void> {
+    // Desligado: o Financeiro não está pronto. Criava uma conexão nova por carregamento (Viena chegou a ter 4).
+    if (FINANCE_SOURCE_AUTO_CREATE === false) return;
     if (!isSupabaseConfigured || venues.length === 0) return;
     try {
       const existing = await this.getAll();

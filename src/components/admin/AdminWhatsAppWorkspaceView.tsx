@@ -126,7 +126,7 @@ import { WaMessageMenu, WaReactions, WaMessageActionSheet, WA_EMOJI_GRID } from 
 import { WaForwardModal } from './whatsapp/WaForwardModal';
 import { WaSaveHistoryModal } from './whatsapp/WaSaveHistoryModal';
 import { findCollaboratorMatch } from '../../utils/collaboratorAssets';
-import { getLeadPendingWaitingTime, getLeadWaitTimeSla, getLeadConversationTime, memoByLead } from '../../utils/leadSorting';
+import { getLeadPendingWaitingTime, getLeadPendingClientCount, getLeadWaitTimeSla, getLeadConversationTime, memoByLead } from '../../utils/leadSorting';
 import { renderFunnelOrStageIcon } from '../../utils/funnelIconLibrary';
 import { getDefaultPostSaleFunnelId, filterExtraPostSaleLeads, groupFunnelsByVenue } from '../../utils/funnelUtils';
 import { buildVenueAccentMap } from '../../utils/venueColors';
@@ -8755,7 +8755,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                           />
                         </span>
                       </div>
-                      {Boolean(lead.unreadCount && lead.unreadCount > 0) && (
+                      {(lead.unreadCount || 0) > 0 || getLeadPendingClientCount(lead) > 0 ? (
                         <div style={{
                           background: '#10B981',
                           color: '#fff',
@@ -8772,9 +8772,9 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                           lineHeight: '1',
                           flexShrink: 0,
                         }}>
-                          {lead.unreadCount}
+                          {(lead.unreadCount || 0) > 0 ? lead.unreadCount : getLeadPendingClientCount(lead)}
                         </div>
-                      )}
+                      ) : null}
                     </div>
 
                     {/* 3. Linha Inferior: Funil na Frente (com Logo) + Unidade com Ícone (Mesma Altura Uniforme) */}

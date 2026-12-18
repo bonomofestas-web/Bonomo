@@ -133,6 +133,8 @@ export const AdminNewLeadModal: React.FC<AdminNewLeadModalProps> = ({
 
   // Verificação em Tempo Real de Lead Existente na MESMA unidade
   const matchedExistingLead = useMemo(() => {
+    // Durante o salvamento o próprio lead recém-criado entra na lista: não pode acusar "já existe"
+    if (isSubmitting) return null;
     const cleanDigits = sanitizeBrazilianPhone(phone);
     if (cleanDigits.length < 8) return null;
 
@@ -148,7 +150,7 @@ export const AdminNewLeadModal: React.FC<AdminNewLeadModalProps> = ({
         (cleanDigits.length >= 8 && lp.endsWith(cleanDigits.slice(-8))) ||
         (lp.length >= 8 && cleanDigits.endsWith(lp.slice(-8)));
     }) || null;
-  }, [phone, leads, venueId]);
+  }, [phone, leads, venueId, isSubmitting]);
 
   const scopedMasterId = currentUser?.masterId || currentUser?.id;
   const {
@@ -161,7 +163,7 @@ export const AdminNewLeadModal: React.FC<AdminNewLeadModalProps> = ({
     venueId,
     nameQuery: name,
     phoneValue: phone,
-    enabled: isOpen,
+    enabled: isOpen && !isSubmitting,
   });
   const [showSuggestions, setShowSuggestions] = useState(false);
 

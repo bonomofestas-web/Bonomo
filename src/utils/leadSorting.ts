@@ -197,6 +197,30 @@ export function getLeadPendingWaitingTime(lead: Lead, collaboratorIdSet?: Set<st
 }
 
 /**
+ * Quantas mensagens do cliente seguem sem resposta da equipe (as ultimas, em sequencia). 0 quando nao ha espera.
+ * Ao contrario de unreadCount, nao zera ao abrir a conversa: some so quando a equipe responde.
+ */
+export function getLeadPendingClientCount(lead: Lead, collaboratorIdSet?: Set<string>): number {
+  if (getLeadPendingWaitingTime(lead, collaboratorIdSet) <= 0) return 0;
+  const acts = (lead.activities && lead.activities.length > 0) ? lead.activities : leadService.getActivitiesFromCache(lead.id);
+  const chat = (acts || []).filter(a => {
+    const t = (a.title || '').toLowerCase();
+    if ((a.type as string) === 'view' || t.includes('visualiz') || (a as any).metadata?.isViewAudit === true) return false;
+    return a.type === 'contact' && Boolean(a.text?.trim() || a.mediaUrl || a.mediaType);
+  }).sort((a, b) => new Date(a.timestamp || 0).getTime() - new Date(b.timestamp || 0).getTime());
+  let n = 0;
+  for (let i = chat.length - 1; i >= 0; i--) {
+    const a = chat[i];
+    const t = (a.title || '').toLowerCase();
+    const m = (a as any).metadata;
+    const fromTeam = m?.isSessionEnd === true || m?.fromMe === true || t.includes('enviad') || t.includes('encerrada') || (collaboratorIdSet && a.authorId && collaboratorIdSet.has(a.authorId));
+    if (fromTeam) break;
+    n++;
+  }
+  return Math.max(n, Number(lead.unreadCount || 0), 1);
+}
+
+/**
  * Retorna o timestamp da última atividade/mensagem relevante do lead
  */
 export function getLastLeadMessageTime(l: Lead): number {

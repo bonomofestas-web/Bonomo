@@ -847,6 +847,7 @@ body.admin-theme-light th {
 /* Celular: barra do funil some quando uma conversa (ou folha) ocupa a tela; seus controles ficam tocaveis */
 @media (max-width: 768px) {
   body[data-f5-fullscreen="1"] .f5-crm-toolbar { display: none !important; }
+  body[data-f5-fullscreen="1"] .f5-push-prompt { display: none !important; }
   .f5-settings-grid { grid-template-columns: minmax(0, 1fr) !important; gap: 14px !important; }
   .f5-settings-nav { position: static !important; }
   .f5-crm-toolbar { padding: 8px 12px !important; gap: 8px !important; }

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Send } from 'lucide-react';
-import { Checkbox, Select, Switch } from '../../ui';
+import { Checkbox, MultiSelect, Select, Switch } from '../../ui';
 import type { AgentFunnelRules, AgentHandoffTarget, AgentOffHoursWindow } from '../../../types/admin';
 
 /**
@@ -20,7 +20,7 @@ interface Props {
   /** Agentes de IA do funil (para as palavras-chave que ativam cada um) */
   agents?: RulePerson[];
   /** Etapas do funil (ganho/perdido ficam de fora da escolha) */
-  stages?: Array<{ id: string; name: string; isWon?: boolean; isLoss?: boolean }>;
+  stages?: Array<{ id: string; name: string; color?: string; isWon?: boolean; isLoss?: boolean }>;
   disabled?: boolean;
   /** "Enviar para o agente": manda o aviso funnel.rules_updated com as regras salvas. */
   onPublish?: () => void;
@@ -36,7 +36,6 @@ const num: React.CSSProperties = { width: 70, padding: '6px 8px', borderRadius: 
 const row: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' };
 
 const ROLES: Array<{ id: string; label: string }> = [
-  { id: 'gerencia', label: 'Diretoria / Gerência' },
   { id: 'comercial:gerente', label: 'Gerente comercial' },
   { id: 'comercial:closer', label: 'Especialista (Closer)' },
   { id: 'comercial:sdr', label: 'SDR' },
@@ -78,7 +77,6 @@ export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, agen
     (Object.keys(next) as Array<keyof AgentFunnelRules>).forEach(k => { if (next[k] === undefined) delete next[k]; });
     onChange(next);
   };
-  const toggle = <T extends string>(list: T[] | undefined, id: T, on: boolean) => on ? Array.from(new Set([...(list || []), id])) : (list || []).filter(x => x !== id);
 
   const newLeadWait = typeof rules.new_lead_minutes === 'number' && rules.new_lead_minutes > 0;
   const standbyOn = typeof rules.standby_minutes === 'number';
@@ -90,7 +88,6 @@ export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, agen
   // ganho e perdido não se escolhem: o agente nunca age neles, mas sempre pode mover para perdido
   const pickable = stages.filter(s => !s.isWon && !s.isLoss && s.id !== 'deal_closed' && s.id !== 'lost');
   const stageLimited = Array.isArray(rules.takeover_stages);
-  const chosen = new Set(stageLimited ? rules.takeover_stages : pickable.map(s => s.id));
 
   return (
     <>
@@ -106,6 +103,20 @@ export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, agen
             <Send size={13} /> {publishing ? 'Enviando...' : 'Enviar para o agente'}
           </button>
         )}
+      </div>
+
+      <div style={box}>
+        <span style={title}>Quais leads o agente acompanha</span>
+        <Select value={rules.monitor_existing === false ? 'new' : 'all'} disabled={disabled} style={{ minWidth: 300 }}
+          onChange={e => set({ monitor_existing: e.target.value === 'new' ? false : undefined })}>
+          <option value="all">Todos os leads abertos do funil (Standby em todos)</option>
+          <option value="new">Só os leads novos que chegarem</option>
+        </Select>
+        <p style={help}>
+          {rules.monitor_existing === false
+            ? 'O agente só entra nos leads que chegarem a partir de agora. Para colocá-lo nos que já estão no funil, use "Impulsionar" na configuração do agente.'
+            : 'O agente fica em Standby em todos os leads abertos e só age quando a equipe passa do prazo ou o cliente escreve.'}
+        </p>
       </div>
 
       <div style={box}>
@@ -272,23 +283,9 @@ export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, agen
       {pickable.length > 0 && (
         <div style={box}>
           <span style={title}>Etapas em que o agente atua</span>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            {pickable.map((s, i) => (
-              <div key={s.id} style={{ ...row, justifyContent: 'space-between' }}>
-                <Checkbox size={14} disabled={disabled} checked={chosen.has(s.id)}
-                  onChange={e => {
-                    const next = pickable.map(x => x.id).filter(id => (id === s.id ? e.target.checked : chosen.has(id)));
-                    set({ takeover_stages: next.length === pickable.length ? undefined : next });
-                  }}
-                  label={<span style={{ fontSize: '0.76rem', color: 'var(--adm-text-title)' }}>{s.name}</span>} />
-                <button type="button" disabled={disabled}
-                  onClick={() => { const upTo = pickable.slice(0, i + 1).map(x => x.id); set({ takeover_stages: upTo.length === pickable.length ? undefined : upTo }); }}
-                  style={{ background: 'none', border: 'none', color: 'var(--adm-accent)', fontSize: '0.68rem', fontWeight: 700, cursor: disabled ? 'default' : 'pointer', padding: 0 }}>
-                  até aqui
-                </button>
-              </div>
-            ))}
-          </div>
+          <MultiSelect label="Etapas" allLabel="Todas as etapas" value={stageLimited ? (rules.takeover_stages as string[]) : []}
+            options={pickable.map(x => ({ id: x.id, label: x.name, color: x.color }))}
+            onChange={ids => set({ takeover_stages: ids.length === 0 || ids.length === pickable.length ? undefined : ids })} />
           <p style={help}>Fora das etapas marcadas o agente não assume (nem pelo prazo), não recebe aviso e não move o lead: o lead fica com a equipe. Ganho e perdido não entram na escolha; o agente sempre pode mover para perdido.</p>
         </div>
       )}
@@ -346,17 +343,9 @@ export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, agen
                   onChange={e => set({ takeover_limit: { ...rules.takeover_limit, max_age_hours: e.target.value ? Math.max(1, Math.round(Number(e.target.value))) : undefined } })} />
                 <span style={help}>horas, e nas etapas:</span>
               </div>
-              {pickable.map(s => {
-                const picked = rules.takeover_limit!.stages;
-                return (
-                  <Checkbox key={s.id} size={14} disabled={disabled} checked={!picked || picked.includes(s.id)}
-                    onChange={e => {
-                      const next = pickable.map(x => x.id).filter(id => (id === s.id ? e.target.checked : !picked || picked.includes(id)));
-                      set({ takeover_limit: { ...rules.takeover_limit, stages: next.length === pickable.length ? undefined : next } });
-                    }}
-                    label={<span style={{ fontSize: '0.76rem', color: 'var(--adm-text-title)' }}>{s.name}</span>} />
-                );
-              })}
+              <MultiSelect label="Etapas" allLabel="Todas as etapas" value={rules.takeover_limit.stages || []}
+                options={pickable.map(x => ({ id: x.id, label: x.name, color: x.color }))}
+                onChange={ids => set({ takeover_limit: { ...rules.takeover_limit, stages: ids.length === 0 || ids.length === pickable.length ? undefined : ids } })} />
             </>
           )}
           <p style={help}>
@@ -402,17 +391,9 @@ export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, agen
               const allDay = w.from === w.to;
               return (
                 <div key={i} style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 8, borderRadius: 8, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-card)' }}>
-                  <div style={{ ...row, gap: 4 }}>
-                    {WEEKDAYS.map(wd => {
-                      const on = w.days.includes(wd.d);
-                      return (
-                        <button key={wd.d} type="button" disabled={disabled} onClick={() => upd({ days: on ? w.days.filter(x => x !== wd.d) : [...w.days, wd.d].sort() })}
-                          style={{ padding: '4px 9px', borderRadius: 8, fontSize: '0.7rem', fontWeight: 700, cursor: disabled ? 'default' : 'pointer', border: `1px solid ${on ? 'var(--adm-accent)' : 'var(--adm-border)'}`, background: on ? 'var(--adm-accent-bg)' : 'transparent', color: on ? 'var(--adm-accent)' : 'var(--adm-text-muted)' }}>
-                          {wd.label}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <MultiSelect label="Dias" allLabel="Nenhum dia" value={w.days.map(String)}
+                    options={WEEKDAYS.map(wd => ({ id: String(wd.d), label: wd.label }))}
+                    onChange={ids => upd({ days: ids.map(Number).sort() })} />
                   <div style={row}>
                     <Checkbox size={14} disabled={disabled} checked={allDay} onChange={e => upd(e.target.checked ? { from: '00:00', to: '00:00' } : { from: '18:00', to: '08:00' })}
                       label={<span style={{ fontSize: '0.74rem', color: 'var(--adm-text-title)' }}>Dia inteiro</span>} />
@@ -451,14 +432,12 @@ export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, agen
 
       <div style={box}>
         <span style={title}>Quando o agente precisar de ajuda humana, pode chamar</span>
-        {TARGETS.map(t => (
-          <Checkbox key={t.id} size={14} disabled={disabled} checked={targets.includes(t.id)}
-            onChange={e => {
-              const nextTargets = toggle(targets, t.id, e.target.checked);
-              set({ handoff_targets: nextTargets.length ? nextTargets : undefined, handoff_default: nextTargets.includes(rules.handoff_default as AgentHandoffTarget) ? rules.handoff_default : nextTargets[0] });
-            }}
-            label={<span style={{ fontSize: '0.76rem', color: 'var(--adm-text-title)' }}>{t.label} <span style={{ color: 'var(--adm-text-muted)' }}>· {t.hint}</span></span>} />
-        ))}
+        <MultiSelect label="Chamar" allLabel="Ordem padrão" value={targets}
+          options={TARGETS.map(t => ({ id: t.id, label: `${t.label} · ${t.hint}` }))}
+          onChange={ids => {
+            const nextTargets = ids as AgentHandoffTarget[];
+            set({ handoff_targets: nextTargets.length ? nextTargets : undefined, handoff_default: nextTargets.includes(rules.handoff_default as AgentHandoffTarget) ? rules.handoff_default : nextTargets[0] });
+          }} />
         {targets.includes('person') && (
           <Select value={rules.handoff_person_id || ''} disabled={disabled} onChange={e => set({ handoff_person_id: e.target.value || undefined })}>
             <option value="">Escolha a pessoa</option>
@@ -484,21 +463,15 @@ export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, agen
         </div>
         {restricted ? (
           <>
-            <div style={row}>
-              {ROLES.map(r => (
-                <Checkbox key={r.id} size={14} disabled={disabled} checked={(rules.intervener_roles || []).includes(r.id)}
-                  onChange={e => set({ intervener_roles: toggle(rules.intervener_roles, r.id, e.target.checked) })}
-                  label={<span style={{ fontSize: '0.76rem', color: 'var(--adm-text-title)' }}>{r.label}</span>} />
-              ))}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 8 }}>
+              <MultiSelect label="Cargos" allLabel="Nenhum" value={(rules.intervener_roles || []).filter(r => r !== 'gerencia')}
+                options={ROLES}
+                onChange={ids => set({ intervener_roles: ['gerencia', ...ids] })} />
+              <MultiSelect label="Pessoas" allLabel="Nenhuma" value={rules.intervener_ids || []}
+                options={people.map(p => ({ id: p.id, label: p.name }))}
+                onChange={ids => set({ intervener_ids: ids })} />
             </div>
-            <span style={help}>Pessoas liberadas além dos cargos:</span>
-            <div style={{ ...row, maxHeight: 150, overflowY: 'auto' }}>
-              {people.map(p => (
-                <Checkbox key={p.id} size={14} disabled={disabled} checked={(rules.intervener_ids || []).includes(p.id)}
-                  onChange={e => set({ intervener_ids: toggle(rules.intervener_ids, p.id, e.target.checked) })}
-                  label={<span style={{ fontSize: '0.74rem', color: 'var(--adm-text-title)' }}>{p.name}</span>} />
-              ))}
-            </div>
+            <span style={help}>Diretoria e gerência geral sempre podem. Em Pessoas só aparece quem atua no comercial.</span>
             <p style={help}>A restrição vale somente para SDR: o SDR não liberado só visualiza a conversa enquanto o agente estiver no lead (não envia mensagem, não assume, não desativa nem ativa o agente). Especialistas e os demais cargos sempre podem.</p>
           </>
         ) : (

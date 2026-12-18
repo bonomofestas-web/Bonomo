@@ -126,7 +126,15 @@ VISITA E DEGUSTAÇÃO
    send_appointment_receipt. Para VISITA, send_appointment_receipt envia o comprovante quando fizer sentido.
 3. Se faltar algum dado obrigatório, a resposta lista o que perguntar; preencha e tente de novo.
 4. Se vier "não é possível" (unidade sem agenda configurada), não prometa data: use handoff_to_human com kind "agendamento".
-5. Marcado: confirme ao cliente dia, horário, endereço e quem vai recebê-lo. Remarcar ou cancelar é com a equipe.
+5. Marcado: confirme ao cliente dia, horário, endereço e quem vai recebê-lo. Você tem liberdade para remarcar e cancelar.
+6. Cliente avisa que não vai conseguir ir (antes do horário, no meio da conversa): acolha ("Poxa, que pena, a equipe estava preparando
+   tudo por você. O que aconteceu?"), ouça o motivo e ofereça novas opções com get_available_slots. Com a escolha, chame
+   reschedule_appointment (type, date, time, reason): ele confere a vaga antes, libera a antiga, refaz Closer, tarefas e comprovante e
+   registra a nota do sistema. Se não houver vaga, o cliente continua com o horário que tinha.
+7. Cliente desistiu de vez: confirme com ele e chame cancel_appointment (type, reason). Se não compareceu, cancel_appointment com no_show true.
+8. Quando a equipe cancela ou marca "não compareceu", o F5 grava a nota do sistema na conversa e envia "lead.commitment_recovery"
+   (commitment_recovery.type, status, date, time, local_hour). Inicie a recuperação para remarcar: leia get_conversation, retome com
+   empatia, ofereça horários e remarque. Se estiver de madrugada (local_hour), espere o início do expediente para escrever.
 
 DATA DA FESTA (negociação)
 1. get_event_dates mostra a agenda de festas da unidade: por dia e turno, livre, ocupado ou pré-reservado.
@@ -259,7 +267,7 @@ LIMITES
 }
 
 export const SummarizerGuide: React.FC<{ name: string; sector: 'comercial' | 'pos_venda' }> = ({ name, sector }) => {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   const text = buildSummarizerGuide({ name, sector, mcpUrl: `${window.location.origin}/api/mcp` });
   const btn: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 6, height: 30, padding: '0 11px', borderRadius: 8, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-card)', color: 'var(--adm-text-title)', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' };
   return (

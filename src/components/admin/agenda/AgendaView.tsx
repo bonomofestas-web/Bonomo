@@ -1,7 +1,7 @@
 // Agenda do F5 (somente leitura): Dia, 3 e 4 dias, Semana, Mês, Ano e Programação, com agendas
 // pessoais, de unidade e de colaboradores (conforme o papel). Tocar num item abre o card existente.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight, Menu, PanelLeftClose, PanelLeftOpen, Plus, Search, X } from 'lucide-react';
+import { CalendarClock, ChevronDown, ChevronLeft, ChevronRight, Menu, PanelLeftClose, PanelLeftOpen, Plus, Search, X } from 'lucide-react';
 import { useAdminState } from '../../../context/AdminStateContext';
 import { useIsMobile } from '../../../hooks/useIsMobile';
 import { useSwipeNav } from '../../../hooks/useSwipeNav';
@@ -22,6 +22,7 @@ import { MONTHS, MonthView, ScheduleView, TimeGridView, YearView, addDays } from
 import { AGENDA_KIND_COLORS, KIND_LABEL, STATUS_FILTERS, TASTING_STATUS, ME_KINDS, VENUE_KINDS, type AgendaItem, type AgendaPrefs, type AgendaViewId } from './agendaTypes';
 import { useAgendaItems } from './useAgendaItems';
 import { isServices } from '../../../utils/segment';
+import { AgendaAvailabilityConfigModal } from './AgendaAvailabilityConfigModal';
 
 const VIEW_LABELS: Record<AgendaViewId, string> = { day: 'Dia', days3: '3 dias', month: 'Mês', year: 'Ano', schedule: 'Programação' };
 const SHORTCUTS: Record<string, AgendaViewId> = { d: 'day', x: 'days3', m: 'month', y: 'year', a: 'schedule' };
@@ -57,6 +58,14 @@ export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab }) => {
   const me = viewingAsCollaborator || currentUser;
   const userId: string = currentUser?.id || 'anon';
   const mobile = useIsMobile();
+  const [availOpen, setAvailOpen] = useState(false);
+  // "Configurar" do aviso do topo abre a agenda já na disponibilidade
+  useEffect(() => {
+    const open = () => { try { sessionStorage.removeItem('f5_open_availability'); } catch { /* ok */ } setAvailOpen(true); };
+    try { if (sessionStorage.getItem('f5_open_availability') === '1') open(); } catch { /* ok */ }
+    window.addEventListener('f5:open-availability-config', open);
+    return () => window.removeEventListener('f5:open-availability-config', open);
+  }, []);
   const rootRef = useRef<HTMLDivElement>(null);
 
   const [prefs, setPrefs] = useState<AgendaPrefs>(() => loadPrefs(userId));
@@ -150,6 +159,17 @@ export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab }) => {
     setTaskModal(t);
   };
 
+  // Marcação rápida: cria a tarefa pessoal já com o título digitado, sem abrir a janela de tarefa.
+  const quickCreate = (date: string, time: string, title: string) => {
+    if (!me?.id) return;
+    addTask({
+      id: crypto.randomUUID(), databaseId: 'default_collabs', title, description: '', content: '',
+      dueDate: date, dueTime: time, status: 'todo', customStatusId: 'st_todo', priority: 'none', type: 'general',
+      createdById: me.id, createdByName: me.name || 'Sistema', assignedToIds: [me.id],
+      customProperties: { personal: true }, createdAt: new Date().toISOString(),
+    } as AdminTask);
+  };
+
   // Festa: mesmo resumo da Agenda de Eventos (ContractQuickViewModal), que já respeita as permissões de cada campo.
   const [partySummary, setPartySummary] = useState<{ ev: VenueEvent; contract: Contract } | null>(null);
   const openItem = async (it: AgendaItem) => {
@@ -232,6 +252,7 @@ export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab }) => {
   const sidebar = (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', fontSize: '0.82rem' }}>
       {!mobile && <button type="button" onClick={() => createPersonalTask()} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', minHeight: '40px', borderRadius: '10px', border: 'none', background: 'var(--adm-accent)', color: '#fff', fontWeight: 700, fontSize: '0.85rem', cursor: 'pointer' }}><Plus size={16} />Tarefa pessoal</button>}
+      {!mobile && <button type="button" onClick={() => setAvailOpen(true)} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', minHeight: '40px', borderRadius: '10px', border: '1px solid var(--adm-border)', background: 'transparent', color: 'var(--adm-text)', fontWeight: 700, fontSize: '0.85rem', cursor: 'pointer' }}><CalendarClock size={16} />Disponibilidade</button>}
       {!mobile && <div style={{ background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '12px', padding: '8px' }}><CalendarGrid key={cursor.slice(0, 7)} value={cursor} onSelect={d => setCursor(d)} showToday={false} /></div>}
       <div style={{ background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '12px', padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
         <Section id="me" title="Minha agenda" count={`${meOn}/${meKinds.length}`}>
@@ -297,7 +318,7 @@ export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab }) => {
   } else if (view === 'month') body = <MonthView cursor={cursor} byDate={byDate} showWeekends={prefs.showWeekends} mobile={mobile} onOpen={openItem} onPickDay={mobile ? setCursor : pickDay} onCreate={createPersonalTask} />;
   else if (view === 'year') body = <YearView year={c.getFullYear()} byDate={byDate} mobile={mobile} onPickMonth={d => { setCursor(d); updatePrefs({ view: 'month' }); }} onPickDay={pickDay} />;
   else if (view === 'schedule') body = <ScheduleView dates={scheduleDates} byDate={byDate} mobile={mobile} onOpen={openItem} emptyText="Nada agendado nos próximos 60 dias. Ligue mais agendas na lateral para ver outros itens." />;
-  else body = <TimeGridView days={days} byDate={byDate} mobile={mobile} onOpen={openItem} onPickDay={pickDay} onCreate={createPersonalTask} />;
+  else body = <TimeGridView days={days} byDate={byDate} mobile={mobile} onOpen={openItem} onPickDay={pickDay} onCreate={createPersonalTask} onQuickCreate={quickCreate} />;
 
   const pill: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '10px' };
   const titleNode = (view === 'month' || view === 'schedule') && !mobile
@@ -306,9 +327,10 @@ export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab }) => {
 
   return (
     <div ref={rootRef} style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, padding: mobile ? '10px' : '16px 24px', gap: '12px' }}>
-      <div style={{ display: 'flex', flex: 1, minHeight: 0, gap: '18px' }}>
-        {!mobile && isOpen('sidebar') && <aside style={{ width: '256px', flexShrink: 0, overflowY: 'auto', position: 'sticky', top: 0, alignSelf: 'flex-start', maxHeight: 'calc(100vh - 120px)' }}>{sidebar}</aside>}
-        <section style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '12px' }}>
+      {/* Altura presa à tela: o menu lateral fica parado e só a agenda (section) rola */}
+      <div style={{ display: 'flex', flex: 1, minHeight: 0, alignItems: 'stretch', gap: '18px' }}>
+        {!mobile && isOpen('sidebar') && <aside style={{ width: '256px', flexShrink: 0, overflowY: 'auto', minHeight: 0 }}>{sidebar}</aside>}
+        <section style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <header style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: mobile ? 'nowrap' : 'wrap' }}>
             {mobile && <button type="button" aria-label="Menu da agenda" onClick={() => setDrawer(true)} style={btn}><Menu size={20} /></button>}
             {!mobile && <button type="button" aria-label={isOpen('sidebar') ? 'Recolher painel lateral' : 'Abrir painel lateral'} title={isOpen('sidebar') ? 'Recolher painel lateral' : 'Abrir painel lateral'} onClick={() => toggleOpen('sidebar')} style={{ ...btn, ...pill }}>{isOpen('sidebar') ? <PanelLeftClose size={18} /> : <PanelLeftOpen size={18} />}</button>}
@@ -339,7 +361,7 @@ export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab }) => {
             )}
           </header>
           {tastingSummary && <div style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--adm-text-muted)' }}>{tastingSummary}</div>}
-          <div style={{ flex: '1 0 auto', display: 'flex', flexDirection: 'column' }}>{body}</div>
+          <div style={mobile ? { flex: '1 0 auto', display: 'flex', flexDirection: 'column' } : { flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>{body}</div>
         </section>
       </div>
 
@@ -361,6 +383,7 @@ export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab }) => {
           onAccessContract={canAccessContractFromAgenda(currentUser) ? () => { const id = partySummary.contract.id; setPartySummary(null); window.dispatchEvent(new CustomEvent('admin_switch_tab', { detail: { tab: 'contracts', contractId: id } })); } : undefined}
         />
       )}
+      {availOpen && <AgendaAvailabilityConfigModal onClose={() => setAvailOpen(false)} />}
       <AgendaItemSheet item={selected} mobile={mobile} venueName={venueName(selected?.venueId)} ownerNames={selected ? ownerNames(selected) : []} onClose={() => setSelected(null)} onOpenSource={openSource} onOpenLead={onOpenLead} onPickAppt={id => { const it = items.find((x: AgendaItem) => x.apptId === id); if (it) setSelected(it); }} />
     </div>
   );

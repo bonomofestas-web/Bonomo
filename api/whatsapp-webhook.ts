@@ -1234,8 +1234,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             .select('*')
             .or(`whatsapp_instance_id.eq.${candidateOwner},configuration->>connectedPhone.eq.${candidateOwner}`)
             .order('created_at', { ascending: true })
-            .limit(1);
-          matchedSource = srcs?.[0] || null;
+            .limit(10);
+          // Isolamento: o mesmo numero pode estar em contas (Masters) diferentes; so roteia por telefone se for de uma conta so.
+          const ownerMasters = new Set((srcs || []).map((s: any) => s.master_id || s.venue_id));
+          matchedSource = ownerMasters.size === 1 ? (srcs?.[0] || null) : null;
         }
 
         if (!matchedSource && candidateInstanceName) {

@@ -75,8 +75,37 @@ export const DEFAULT_TASTINGS_RULE: AgendaRecurringRule = {
   daySchedules: DEFAULT_DAY_SCHEDULES_TASTINGS,
 };
 
+/** Agenda de disponibilidade de quem atende (Especialista na casa de festas, Closer no geral). Dados puros: serve ao navegador e ao servidor. */
+export interface SpecialistAvail {
+  userId: string;
+  venueId: string;
+  kind: 'visit' | 'tasting';
+  active: boolean;
+  weekly: Record<string, Array<{ from: string; to: string }>>;
+  blockedDates: string[];
+  slotMinutes: number;
+  bufferMinutes: number;
+  maxPeople: number;
+  /** Famílias ao mesmo tempo no horário (padrão 1) */
+  maxFamilies?: number;
+}
+
+const hmToMin = (t: string) => { const [h, m] = String(t).split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+const minToHm = (n: number) => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
+
+/** Horários de início de cada atendimento num dia da semana: duração + descanso entre um e outro. */
+export function specialistSlotsForDay(cfg: Pick<SpecialistAvail, 'weekly' | 'slotMinutes' | 'bufferMinutes'>, dayOfWeek: number): string[] {
+  const out: string[] = [];
+  (cfg.weekly?.[String(dayOfWeek)] || []).forEach(w => {
+    for (let t = hmToMin(w.from); t + cfg.slotMinutes <= hmToMin(w.to); t += cfg.slotMinutes + cfg.bufferMinutes) out.push(minToHm(t));
+  });
+  return out;
+}
+
 export interface CalculatedSlot {
   time: string;
+  /** Modo livre: quem atende neste horário (agendas dos especialistas/closers). */
+  specialistIds?: string[];
   available: boolean;
   isAvailable: boolean;
   currentBookings: number;
@@ -106,10 +135,14 @@ export function isCommitmentTypeConfigured(
   type: CommercialCommitmentType
 ): boolean {
   if (!config) return false;
-  if (config.isFreeMode) return true;
-
   const rule = type === 'visit' ? config.visitsRule : config.tastingsRule;
+  if (rule?.disabled) return false;
+  if (config.isFreeMode) return true;
   if (!rule) return false;
+  const targetBlockTypeExplicit = type === 'visit' ? 'visits' : 'tastings';
+  if (rule.mode === 'free') return true;
+  if (rule.mode === 'period') return Boolean(config.blockRules && config.blockRules.some(b => b.type === 'both' || b.type === targetBlockTypeExplicit));
+  if (rule.mode === 'recurring') return Boolean((rule.enabledDays && rule.enabledDays.length > 0) || (rule.daySchedules && Object.values(rule.daySchedules).some(s => s && s.enabled)));
 
   // Modo Livre ativado para este tipo de compromisso
   if (rule.isFreeMode) return true;
@@ -152,6 +185,7 @@ export function computeAvailableSlots(
   type: CommercialCommitmentType,
   existingAppointments: Appointment[] = [],
   venueIdIn = '',
+  specialists: SpecialistAvail[] = [],
 ): AvailabilityResult {
   let targetVenueId = venueIdIn;
   if (!targetVenueId && config?.venueId) {
@@ -191,9 +225,13 @@ export function computeAvailableSlots(
   const dayOfWeek = dateObj.getDay(); // 0=Dom, 1=Seg, ..., 6=Sab
 
   // ── 1 & 2. PRECEDÊNCIA TEMPORAL DINÂMICA: Bloco vs Data Pontual (Override) ──
-  const override = config?.dateOverrides?.find(o => o.date === dateStr);
+  // Modo da agenda: só um vale por vez. Sem modo salvo (cadastro antigo), segue a regra de sempre, exceto o Modo livre,
+  // que agora é a agenda de cada especialista/closer. Dia bloqueado fecha em qualquer modo.
+  const agendaMode: 'free' | 'recurring' | 'period' | undefined = rule.mode || ((rule.isFreeMode || config?.isFreeMode) ? 'free' : undefined);
+  const rawOverride = config?.dateOverrides?.find(o => o.date === dateStr);
+  const override = agendaMode === 'free' && rawOverride && !rawOverride.isBlocked ? undefined : rawOverride;
   const targetBlockType = type === 'visit' ? 'visits' : 'tastings';
-  const activeBlock = (config?.blockRules || []).find(b => {
+  const activeBlock = agendaMode === 'free' || agendaMode === 'recurring' ? undefined : (config?.blockRules || []).find(b => {
     const matchesType = b.type === 'both' || b.type === targetBlockType;
     return matchesType && b.startDate <= dateStr && dateStr <= b.endDate;
   });
@@ -213,6 +251,7 @@ export function computeAvailableSlots(
   let effectiveMaxBookings = rule.maxConcurrentPerSlot || 3;
   let effectiveMaxPax = rule.maxPaxPerSlot;
   let appliedMode: 'override' | 'block' | 'recurring' | 'free' = 'recurring';
+  let freeSlotMap: Map<string, Array<{ userId: string; slotMinutes: number; bufferMinutes: number; maxPeople: number; maxFamilies: number }>> | null = null;
 
   if (useOverride && override) {
     appliedMode = 'override';
@@ -303,14 +342,24 @@ export function computeAvailableSlots(
     }
   } else {
     // ── 3. PRECEDÊNCIA BASE: Modo Livre vs Regra Recorrente Semanal ──────────
-    const isFreeModeActive = Boolean(rule.isFreeMode || config?.isFreeMode);
-
-    if (isFreeModeActive) {
+    if (agendaMode === 'free') {
+      // Modo livre: vale a agenda de cada especialista/closer (dias, janelas, duração e descanso que ele configurou)
       appliedMode = 'free';
-      effectiveDuration = rule.durationMinutes || 60;
-      effectiveMaxBookings = rule.maxConcurrentPerSlot || 10;
-      effectiveMaxPax = rule.maxPaxPerSlot || 50;
-      effectiveSlots = generateSlotsFromRange('08:00', '22:00', effectiveDuration);
+      const venueSpecs = specialists.filter(s => s.active && s.kind === type && (!targetVenueId || s.venueId === targetVenueId) && !(s.blockedDates || []).includes(dateStr));
+      freeSlotMap = new Map();
+      venueSpecs.forEach(s => specialistSlotsForDay(s, dayOfWeek).forEach(t => {
+        const list = freeSlotMap!.get(t) || [];
+        list.push({ userId: s.userId, slotMinutes: s.slotMinutes, bufferMinutes: s.bufferMinutes, maxPeople: s.maxPeople, maxFamilies: s.maxFamilies || 1 });
+        freeSlotMap!.set(t, list);
+      }));
+      effectiveSlots = Array.from(freeSlotMap.keys()).sort();
+      if (effectiveSlots.length === 0) {
+        const none = venueSpecs.length === 0 && !specialists.some(s => s.active && s.kind === type);
+        const msg = none ? 'Nenhum especialista com agenda de disponibilidade configurada.' : 'Ninguém atende neste dia pela agenda dos especialistas.';
+        return { isBlocked: true, isDayAvailable: false, blockReason: msg, reason: msg, appliedMode: 'free', slots: [] };
+      }
+    } else if (agendaMode === 'period') {
+      return { isBlocked: true, isDayAvailable: false, blockReason: 'Data fora dos períodos configurados.', reason: 'Data fora dos períodos configurados.', appliedMode: 'block', slots: [] };
     } else {
       if (rule.enabled === false) {
         return {
@@ -374,8 +423,35 @@ export function computeAvailableSlots(
     return targetCategory.some(tc => cat.includes(tc) || title.includes(tc));
   });
 
+  const dayAnyAppointments = existingAppointments.filter(a => a.date === dateStr && !['cancelled', 'no_show', 'rescheduled'].includes(String(a.status)));
+
   // ── 5. Calcula vagas e capacidade por slot ──────────────────────────────────
   const calculatedSlots: CalculatedSlot[] = effectiveSlots.map(time => {
+    if (freeSlotMap) {
+      const offered = freeSlotMap.get(time) || [];
+      const tStart = hmToMin(time);
+      const busy = (a: Appointment, s: { slotMinutes: number }) => {
+        const aStart = hmToMin(String(a.time || '00:00'));
+        const aDur = Number((a as any).durationMinutes) || s.slotMinutes;
+        return aStart < tStart + s.slotMinutes && tStart < aStart + aDur;
+      };
+      // Visita e degustação dividem a mesma agenda: qualquer compromisso do especialista no horário conta
+      const mine = (s: { userId: string }) => dayAnyAppointments.filter(a => ((a as any).responsibleCollaboratorId || (a as any).responsibleId) === s.userId);
+      const free = offered.filter(s => mine(s).filter(a => busy(a, s)).length < s.maxFamilies);
+      const totalSeats = offered.reduce((n, s) => n + s.maxFamilies, 0);
+      const usedSeats = offered.reduce((n, s) => n + Math.min(s.maxFamilies, mine(s).filter(a => busy(a, s)).length), 0);
+      const unassigned = dayAnyAppointments.filter(a => !((a as any).responsibleCollaboratorId || (a as any).responsibleId) && a.time === time).length;
+      const remainingSpots = Math.max(0, totalSeats - usedSeats - unassigned);
+      const isAvail = remainingSpots > 0 && free.length > 0;
+      const cap = free.reduce((m, s) => Math.max(m, s.maxPeople), 0);
+      return {
+        time, available: isAvail, isAvailable: isAvail,
+        currentBookings: totalSeats - remainingSpots, maxBookings: totalSeats,
+        currentPax: 0, maxPax: cap, remainingSpots, remainingPax: isAvail ? cap : 0,
+        durationMinutes: offered[0]?.slotMinutes || effectiveDuration,
+        specialistIds: free.map(s => s.userId),
+      };
+    }
     const slotAppointments = dayAppointments.filter(a => a.time === time);
     const currentBookings = slotAppointments.length;
     

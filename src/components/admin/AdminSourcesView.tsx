@@ -196,8 +196,8 @@ export const AdminSourcesView: React.FC = () => {
       venueId, venue, venueName,
       commercial: sortSources(list.filter(s => !isFinanceSource(s) && !isPostSaleSource(s))),
       postSale: sortSources(list.filter(s => !isFinanceSource(s) && isPostSaleSource(s))),
-      finance: sortSources(list.filter(isFinanceSource)),
-      total: list.length,
+      finance: [], // Financeiro ainda não está pronto: a conexão fixa do Financeiro não aparece em Origens
+      total: list.filter(s => !isFinanceSource(s)).length,
       contacts: list.reduce((acc, s) => acc + (movement[s.id]?.total || 0), 0),
     });
 

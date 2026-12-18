@@ -601,7 +601,7 @@ export async function publishFunnelRules(masterId: string, funnelId: string): Pr
   return { sent, failed };
 }
 
-const LEAD_EVENT: Record<string, string> = { activated: 'lead.reactivated', auto_takeover: 'lead.auto_assumed', team_followup: 'lead.follow_up', task_due: 'task.due', summary_ready: 'lead.summary_ready' };
+const LEAD_EVENT: Record<string, string> = { activated: 'lead.reactivated', auto_takeover: 'lead.auto_assumed', team_followup: 'lead.follow_up', task_due: 'task.due', summary_ready: 'lead.summary_ready', commitment_recovery: 'lead.commitment_recovery' };
 
 /* ───────────────────────────── Filtro e marcação do aviso ───────────────────────────── */
 
@@ -781,6 +781,8 @@ async function leadEventPayload(hook: HookRow, item: any) {
     },
     ...(item.kind === 'task_due'
       ? { task: await dueTaskOf(hook.master_id, lead.id, item.task_id) }
+      : item.kind === 'commitment_recovery'
+      ? { commitment_recovery: await recoveryOf(hook.master_id, lead.id) }
       : item.kind === 'summary_ready'
       ? { summary_ready: { at: new Date().toISOString(), next: 'O agente resumidor terminou o resumo deste lead (veja package.summary). Decida o próximo passo com o pacote: follow-up, tarefa com aviso, mudança de etapa ou nada. Não releia a conversa inteira.' } }
       : item.kind === 'team_followup'
@@ -825,6 +827,38 @@ export async function activateLead(p: { masterId: string; leadId: string; by?: {
     return { sent: true, queued: true };
   } catch (e) {
     console.error('[agent-queue] activateLead falhou:', e);
+    return { sent: false, reason: 'erro' };
+  }
+}
+
+/** Dados do compromisso cancelado / não comparecido para o sinal de recuperação. */
+async function recoveryOf(masterId: string, leadId: string) {
+  const { data: l } = await db().from('leads').select('visit_commitment, tasting_commitment').eq('id', leadId).eq('master_id', masterId).maybeSingle();
+  const items = [['visit', l?.visit_commitment], ['tasting', l?.tasting_commitment]]
+    .filter(([, c]: any) => c && ['cancelled', 'no_show'].includes(c.status))
+    .sort((a: any, b: any) => String(b[1].cancelledAt || '').localeCompare(String(a[1].cancelledAt || '')));
+  const [type, c]: any = items[0] || [null, null];
+  const now = new Date();
+  const hour = Number(new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', hour12: false }).format(now));
+  return {
+    type, status: c?.status || null, date: c?.date || null, time: c?.time || null, at: now.toISOString(), local_hour: hour,
+    next: 'O cliente cancelou ou não compareceu a um agendamento. Leia get_conversation e a nota do sistema no histórico. Faça a recuperação com empatia: entenda o que aconteceu, ofereça novos horários (get_available_slots) e remarque com reschedule_appointment ou book_appointment. Se o cliente disser que desistiu, cancele de vez e registre o motivo (cancel_appointment, add_note). Se for madrugada ou tarde da noite, aguarde o início do expediente para enviar a mensagem. Não insista em excesso: uma abordagem e depois siga o follow-up do funil.',
+  };
+}
+
+/** Sinal ao agente dono do lead: compromisso cancelado/não compareceu, recuperar e remarcar. */
+export async function signalCommitmentRecovery(p: { masterId: string; leadId: string }): Promise<{ sent: boolean; reason?: string }> {
+  try {
+    const { data: state } = await db().from('agent_lead_state').select('agent_id, owner').eq('lead_id', p.leadId).eq('master_id', p.masterId).maybeSingle();
+    if (!state || state.owner !== 'bot') return { sent: false, reason: 'lead_sem_agente' };
+    const hook = (await loadHooks(p.masterId)).find(h => h.collaborator_id === state.agent_id);
+    if (!hook || !hook.enabled) return { sent: false, reason: 'agente_sem_webhook' };
+    const { data: ok, error } = await db().rpc('f5_agent_enqueue_recovery', { p_lead: p.leadId });
+    if (error || !ok) return { sent: false, reason: error?.message || 'fora_da_fila' };
+    await pump(p.masterId, state.agent_id);
+    return { sent: true };
+  } catch (e) {
+    console.error('[agent-queue] recuperação falhou:', e);
     return { sent: false, reason: 'erro' };
   }
 }

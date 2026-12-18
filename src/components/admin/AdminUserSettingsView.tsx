@@ -25,6 +25,7 @@ import { contractService } from '../../services/contractService';
 import { clientService } from '../../services/clientService';
 import { APP_VERSION, type ThemeMode } from '../../types/admin';
 import type { NotificationPrefs, NotificationType } from '../../services/notificationService';
+import { PUSH_HINT, usePushState } from './notifications/PushControls';
 
 interface AdminUserSettingsViewProps {
   onBack?: () => void;
@@ -71,9 +72,7 @@ export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ on
   const [sendingReset, setSendingReset] = useState(false);
 
   // Notificações (permissão real do navegador)
-  const [notifPermission, setNotifPermission] = useState<NotificationPermission | 'unsupported'>(
-    typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported'
-  );
+  const push = usePushState();
 
   const [isSupportOpen, setIsSupportOpen] = useState(false);
 
@@ -218,13 +217,6 @@ export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ on
     } finally {
       setSendingReset(false);
     }
-  };
-
-  const handleEnableNotifications = async () => {
-    if (!('Notification' in window)) return;
-    const permission = await Notification.requestPermission();
-    setNotifPermission(permission);
-    if (permission === 'granted') toast.success('Notificações ativadas neste navegador.');
   };
 
   const toggleNotifType = (type: NotificationType, enabled: boolean) => {
@@ -670,16 +662,13 @@ export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ on
                   {toggleRow(
                     'browser',
                     <Bell size={18} color="var(--adm-accent)" />,
-                    'Notificações neste navegador',
-                    notifPermission === 'granted' ? 'Ativadas.'
-                      : notifPermission === 'default' ? 'Ainda não autorizadas.'
-                      : notifPermission === 'denied' ? 'Bloqueadas. Libere nas permissões do site, no cadeado da barra de endereço.'
-                      : 'Este navegador não suporta notificações.',
-                    notifPermission === 'default' ? (
-                      <button type="button" className="adm-btn-primary" onClick={() => void handleEnableNotifications()} style={primaryBtn(false)}>
+                    'Notificações neste aparelho',
+                    push.state ? PUSH_HINT[push.state] : 'Verificando...',
+                    push.state === 'off' ? (
+                      <button type="button" className="adm-btn-primary" disabled={push.busy} onClick={() => void push.enable()} style={primaryBtn(push.busy)}>
                         <span>Ativar</span>
                       </button>
-                    ) : notifPermission === 'granted' ? <CheckCircle2 size={18} color="var(--adm-green, #22C55E)" /> : null
+                    ) : push.state === 'on' ? <Switch checked onChange={() => void push.disable()} aria-label="Notificações neste aparelho" /> : null
                   )}
                   {notifPrefs && toggleRow(
                     'sound',
@@ -693,7 +682,7 @@ export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ on
 
               {notifPrefs && (
                 <div style={card}>
-                  {sectionHeader('O que avisar', 'Desligue os tipos de aviso que você não quer receber. Vale para o sino e para os pop-ups.')}
+                  {sectionHeader('O que avisar', 'Desligue os tipos de aviso que você não quer receber. Vale para o sino, os pop-ups e o celular.')}
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '10px' }}>
                     {NOTIFICATION_TYPES.map(type => {
                       const meta = NOTIFICATION_META[type];

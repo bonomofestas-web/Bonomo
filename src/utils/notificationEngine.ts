@@ -89,7 +89,11 @@ export function buildTaskNotifications(row: any, ctx: Ctx): NewNotification[] {
     body: [row.title, when && `para ${when}`].filter(Boolean).join(' · '),
     entityType: 'task' as const,
     entityId: row.id,
-    payload: { taskId: row.id, leadId: row.lead_id, dueDate: row.due_date },
+    payload: {
+      taskId: row.id, leadId: row.lead_id, dueDate: row.due_date, dueTime: row.due_time || undefined,
+      taskTitle: row.title, preview: String(row.description || '').slice(0, 240) || undefined, taskType: row.custom_type || row.type || undefined,
+      createdByName: row.created_by_name || 'Sistema', createdById: row.created_by_id || undefined,
+    },
     dedupeKey: `task:${row.id}`,
   }));
 }
@@ -109,7 +113,7 @@ export function buildAppointmentNotifications(row: any, ctx: Ctx): NewNotificati
     body: [row.title, [row.date, row.time].filter(Boolean).join(' ')].filter(Boolean).join(' · '),
     entityType: 'appointment' as const,
     entityId: row.id,
-    payload: { appointmentId: row.id, leadId: row.lead_id, date: row.date, time: row.time },
+    payload: { appointmentId: row.id, leadId: row.lead_id, date: row.date, time: row.time, appointmentTitle: row.title, category: row.category, createdByName: row.created_by_name || undefined },
     dedupeKey: `appt:${row.id}:${row.date || ''}:${row.time || ''}`,
   }));
 }

@@ -148,6 +148,19 @@ async function announceReactivation(leadId: string) {
     });
   } catch { /* o agente ainda recebe a próxima mensagem do cliente normalmente */ }
 }
+/** Visita/degustação cancelada ou não compareceu: o servidor avisa o agente dono do lead para recuperar e remarcar. Falha não atrapalha o cancelamento. */
+export async function signalCommitmentRecovery(leadId: string) {
+  try {
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) return;
+    await fetch('/api/mcp?action=admin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', authorization: `Bearer ${token}` },
+      body: JSON.stringify({ op: 'commitment_closed', lead_id: leadId }),
+    });
+  } catch { /* sem sinal, o agente ainda recebe a próxima mensagem do cliente */ }
+}
 /** Assumir: a pessoa conduz e o agente fica em Standby (acompanha e assume se a equipe não responder no prazo do funil). */
 export const assumeAgent = (leadId: string) => rpc('f5_agent_take', { p_lead: leadId });
 /** Desativar: tira o agente do lead de vez. */

@@ -540,6 +540,7 @@ export interface FunnelStageConfig {
   responsibility?: StageResponsibility; // De quem e o lead nesta etapa (padrao: 'both' = responsabilidade mutua)
   alwaysCollapsed?: boolean; // "Sempre fechado": a coluna abre recolhida no Kanban
   requiredFieldKeys?: string[]; // Dados que o lead precisa ter preenchidos para entrar nesta etapa (chaves de leadFieldCatalog ou cf_<id>)
+  exitRequiredFieldKeys?: string[]; // Dados que o lead precisa ter preenchidos para SAIR desta etapa (exceto para Perdido)
 }
 
 export type StageVisibility = 'all' | 'sdr' | 'closer' | 'specific';
@@ -869,6 +870,10 @@ export interface AgendaBlockRule {
 }
 
 export interface AgendaRecurringRule {
+  /** Agendamento (visita ou degustação) desligado nesta unidade: some das opções de compromisso e fica cinza na ficha. */
+  disabled?: boolean;
+  /** Como a agenda funciona: 'free' = agenda de cada especialista/closer; 'recurring' = grade semanal; 'period' = períodos. Só um vale por vez; dias bloqueados valem sempre. */
+  mode?: 'free' | 'recurring' | 'period';
   enabled?: boolean;            // Se false, a regra recorrente semanal está desativada
   isFreeMode?: boolean;         // Modo Livre: libera agendamento em qualquer horário e desativa a regra semanal fixa            // Se false, a regra recorrente semanal está desativada
   enabledDays: number[];        // 0=Domingo, 1=Segunda, ..., 6=Sábado
@@ -1818,6 +1823,8 @@ export interface AgentOffHoursWindow { days: number[]; from: string; to: string 
 export interface AgentOffHours { enabled: boolean; windows: AgentOffHoursWindow[]; sweep?: boolean }
 
 export interface AgentFunnelRules {
+  /** false = o agente só acompanha os leads novos; padrão (ausente) = todos os leads abertos do funil em Standby */
+  monitor_existing?: boolean;
   new_lead_minutes?: number;
   standby_minutes?: number;
   handoff_targets?: AgentHandoffTarget[];

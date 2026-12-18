@@ -4475,9 +4475,6 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 </div>
               </div>
 
-              {/* Agente de IA (abaixo do SDR): acinzentado quando um humano está no comando */}
-              <AgentResponsibleField leadId={lead.id} funnelId={(lead as any).funnelId} readOnly={readOnly} rowStyle={{ ...cardRowStyle, minHeight: '22px', paddingTop: 0, paddingBottom: 0 }} labelStyle={cardLabelStyle} valueStyle={cardValueStyle} />
-              <FollowUpOptOutRow masterId={(lead as any).masterId || currentUser?.masterId || currentUser?.id} leadId={lead.id} readOnly={readOnly} rowStyle={{ ...cardRowStyle, minHeight: '22px', paddingTop: 0, paddingBottom: 0 }} labelStyle={cardLabelStyle} />
 
                     </>
                   ),
@@ -4487,7 +4484,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
               {!isPostSale && (
                 <div data-inspector-dropdown style={{ ...cardRowStyle, ...getMissingHighlightStyle('closerId'), position: 'relative' }}>
                   <span style={cardLabelStyle}>
-                    {lbl('closerId', 'Especialista')} {isFieldMissing('closerId') && <span style={{ color: '#EF4444' }}>*</span>}
+                    {lbl('closerId', bySegment('Especialista', 'Closer'))} {isFieldMissing('closerId') && <span style={{ color: '#EF4444' }}>*</span>}
                   </span>
                   <div style={cardValueStyle}>
                     <div
@@ -4543,7 +4540,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                             )}
                           </div>
                           <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--adm-text-title)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                            {closerList.find(c => c.id === lead.closerId)?.name || lead.closerName || 'Especialista'}
+                            {closerList.find(c => c.id === lead.closerId)?.name || lead.closerName || bySegment('Especialista', 'Closer')}
                           </span>
                         </div>
                       ) : (
@@ -5402,7 +5399,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                     </div>
                   );
                 };
-                return layout.sections.map((sec, si) => (
+                return (<>{layout.sections.map((sec, si) => (
                   <React.Fragment key={sec.id}>
                     <div style={si === 0 ? fieldGroupFirstStyle : fieldGroupStyle}>{sec.title}</div>
                     {sec.fields.filter(f => !f.hidden).map(f => {
@@ -5412,7 +5409,16 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                       return <React.Fragment key={f.key}>{pending ? <div style={{ border: '1.5px solid #EF4444', borderRadius: 8, background: 'rgba(239, 68, 68, 0.08)', boxShadow: '0 0 0 2px rgba(239, 68, 68, 0.2)' }}>{row}</div> : row}</React.Fragment>;
                     })}
                   </React.Fragment>
-                ));
+                ))}
+                {/* Agente de IA e campanhas ficam à parte: a seção Responsáveis fica só com SDR e Especialista */}
+                {leadFunnel && !leadFunnel.isPostSale && (agentSnapForSdr.agents.some(a => a.active && a.funnelIds.includes((lead as any).funnelId || '')) || agentSnapForSdr.states.has(lead.id)) && (
+                  <>
+                    <div style={fieldGroupStyle}>Agente de IA</div>
+                    <AgentResponsibleField leadId={lead.id} funnelId={(lead as any).funnelId} readOnly={readOnly} rowStyle={{ ...cardRowStyle, minHeight: '22px', paddingTop: 0, paddingBottom: 0 }} labelStyle={cardLabelStyle} valueStyle={cardValueStyle} />
+                    <FollowUpOptOutRow masterId={(lead as any).masterId || currentUser?.masterId || currentUser?.id} leadId={lead.id} readOnly={readOnly} rowStyle={{ ...cardRowStyle, minHeight: '22px', paddingTop: 0, paddingBottom: 0 }} labelStyle={cardLabelStyle} />
+                  </>
+                )}
+                </>);
               })()}
             </div>
 
@@ -6504,7 +6510,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                             {new Date(commitment.date + 'T12:00:00').toLocaleDateString('pt-BR')} às {commitment.time}
                           </span>
                           <span style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>
-                            {commitment.pax} {commitment.pax === 1 ? 'pessoa' : 'pessoas'} · Especialista: {commitment.responsibleName || 'a definir'}
+                            {commitment.pax} {commitment.pax === 1 ? 'pessoa' : 'pessoas'} · {bySegment('Especialista', 'Closer')}: {commitment.responsibleName || 'a definir'}
                           </span>
                         </div>
 
@@ -6684,17 +6690,21 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                     }}>
                       <button
                         type="button"
+                        disabled={Boolean((leadVenueConfig as any)?.visitsRule?.disabled)}
+                        title={(leadVenueConfig as any)?.visitsRule?.disabled ? 'Desativado nesta unidade' : undefined}
                         onClick={() => { setIsCommitmentAddOpen(false); if (hasOpenCommitment('visit')) { toast.error('Já existe uma visita em aberto nesta unidade. Remarque ou cancele antes de marcar outra.'); return; } handleRequestSchedule('visit'); }}
                         style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '7px 10px', borderRadius: '6px', border: 'none', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer', textAlign: 'left' }}
                       >
-                        <CalendarIcon size={13} color="#3B82F6" /> <span>{bySegment('Registrar Visita', 'Registrar reunião ou visita')}</span>
+                        <CalendarIcon size={13} color={(leadVenueConfig as any)?.visitsRule?.disabled ? '#94A3B8' : '#3B82F6'} /> <span style={(leadVenueConfig as any)?.visitsRule?.disabled ? { opacity: 0.45 } : undefined}>{bySegment('Registrar Visita', 'Registrar reunião ou visita')}{(leadVenueConfig as any)?.visitsRule?.disabled ? ' (indisponível)' : ''}</span>
                       </button>
                       {!isServices() && <button
                         type="button"
+                        disabled={Boolean((leadVenueConfig as any)?.tastingsRule?.disabled)}
+                        title={(leadVenueConfig as any)?.tastingsRule?.disabled ? 'Desativado nesta unidade' : undefined}
                         onClick={() => { setIsCommitmentAddOpen(false); if (hasOpenCommitment('tasting')) { toast.error('Já existe uma degustação em aberto nesta unidade. Remarque ou cancele antes de marcar outra.'); return; } handleRequestSchedule('tasting'); }}
                         style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '7px 10px', borderRadius: '6px', border: 'none', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer', textAlign: 'left' }}
                       >
-                        <Utensils size={13} color="#A855F7" /> <span>Registrar Degustação</span>
+                        <Utensils size={13} color={(leadVenueConfig as any)?.tastingsRule?.disabled ? '#94A3B8' : '#A855F7'} /> <span style={(leadVenueConfig as any)?.tastingsRule?.disabled ? { opacity: 0.45 } : undefined}>Registrar Degustação{(leadVenueConfig as any)?.tastingsRule?.disabled ? ' (indisponível)' : ''}</span>
                       </button>}
                       <button
                         type="button"
@@ -7446,7 +7456,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 </div>
               </div>
               <div style={rowStyle}>
-                <span style={rowLabelStyle}>Especialista</span>
+                <span style={rowLabelStyle}>{bySegment('Especialista', 'Closer')}</span>
                 <div style={rowValueStyle}>
                   {lead.closerName || 'Venda Direta / Balcão'}
                 </div>

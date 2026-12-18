@@ -1,5 +1,6 @@
 // Blocos de disponibilidade de visita e degustação por unidade e dia (só para o intervalo visível).
 import { computeAvailableSlots } from '../../../utils/agendaSlots';
+import { cachedSpecialistAvailability } from '../../../services/specialistAvailabilityService';
 import { AGENDA_KIND_COLORS, type AgendaItem } from './agendaTypes';
 
 const toMin = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
@@ -17,7 +18,7 @@ export const buildAvailabilityBlocks = (
   const out: AgendaItem[] = [];
   const label = type === 'tasting' ? 'Degustação' : 'Visitas';
   for (const date of dates) {
-    const r = computeAvailableSlots(config, date, type, appointments, venueId);
+    const r = computeAvailableSlots(config, date, type, appointments, venueId, cachedSpecialistAvailability());
     const base = { kind: 'availability' as const, date, allDay: false, venueId, ownerIds: [], calendarId: `venue:${venueId}`, source: { type: 'event' as const, id: '' } };
     if (r.isBlocked || !r.isDayAvailable) {
       // Só marca "Indisponível" quando há regra de bloqueio explícita (não polui dias fora da rotina semanal).

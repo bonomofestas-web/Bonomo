@@ -7,6 +7,7 @@ import type {
 import type { Appointment } from '../types';
 import { isUuid, generateUuid } from '../utils/uuid';
 import { safeLocalStorageSet } from '../utils/mediaStorage';
+import { cachedSpecialistAvailability } from './specialistAvailabilityService';
 import { computeAvailableSlots, isCommitmentTypeConfigured, DEFAULT_VISITS_RULE, DEFAULT_TASTINGS_RULE, type AvailabilityResult } from '../utils/agendaSlots';
 
 const STORAGE_KEY_AGENDA_CONFIGS = 'bonomo_venue_agenda_configs';
@@ -205,11 +206,6 @@ export const agendaAvailabilityService = {
       };
     }
 
-    const rule = type === 'visit' ? config.visitsRule : config.tastingsRule;
-    if (rule?.isFreeMode || config.isFreeMode) {
-      return { available: true };
-    }
-
     // Verifica disponibilidade nos próximos 30 dias
     const today = new Date();
     let foundAvailableSlot = false;
@@ -278,7 +274,7 @@ export const agendaAvailabilityService = {
       existingAppointments = Array.isArray(arg4) ? arg4 : [];
     }
 
-    return computeAvailableSlots(config, dateStr, type, existingAppointments, targetVenueId);
+    return computeAvailableSlots(config, dateStr, type, existingAppointments, targetVenueId, cachedSpecialistAvailability());
   },
 
   /**

@@ -46,11 +46,14 @@ const fmtBr = (date: string) => date.split('-').reverse().join('/');
 async function loadAgendaConfig(venueId: string): Promise<any | null> {
   const { data: row } = await db().from('venue_agenda_configs').select('*').eq('venue_id', venueId).maybeSingle();
   if (!row) return null;
+  const { data: specRows } = await db().from('specialist_availability').select('user_id, venue_id, kind, active, weekly, blocked_dates, slot_minutes, buffer_minutes, max_people, max_families').eq('venue_id', venueId).eq('active', true);
+  const specialists = (specRows || []).map((r: any) => ({ userId: r.user_id, venueId: r.venue_id, kind: r.kind, active: true, weekly: r.weekly || {}, blockedDates: r.blocked_dates || [], slotMinutes: r.slot_minutes, bufferMinutes: r.buffer_minutes, maxPeople: r.max_people, maxFamilies: r.max_families || 1 }));
   const blackout = Array.isArray(row.blackout_dates) ? row.blackout_dates : [];
   const visits = (row.visits_rule && typeof row.visits_rule === 'object') ? row.visits_rule : {};
   return {
     id: row.id,
     venueId,
+    specialists,
     visitsRule: visits,
     tastingsRule: (row.tastings_rule && typeof row.tastings_rule === 'object') ? row.tastings_rule : {},
     blockRules: visits.blockRules || blackout.filter((i: any) => i && i.startDate && i.endDate),
@@ -63,14 +66,26 @@ async function loadAgendaConfig(venueId: string): Promise<any | null> {
 }
 
 /** Agendamentos pendentes da unidade no período (para descontar vagas). */
-async function loadAppointments(venueId: string, from: string, to: string) {
-  const { data } = await db().from('appointments').select('id, title, category, date, time, status, pax')
+/** Quem atende no modo livre desta unidade (para contar também os compromissos dele em outras unidades). */
+function freeUserIds(config: any, type: CType): string[] {
+  const rule = type === 'visit' ? config.visitsRule : config.tastingsRule;
+  const free = rule?.mode === 'free' || (!rule?.mode && (rule?.isFreeMode || config.isFreeMode));
+  return free ? (config.specialists || []).map((x: any) => x.userId) : [];
+}
+
+async function loadAppointments(venueId: string, from: string, to: string, userIds: string[] = []) {
+  const cols = 'id, title, category, date, time, status, pax, responsible_collaborator_id, venue_id';
+  const { data } = await db().from('appointments').select(cols)
     .eq('venue_id', venueId).gte('date', from).lte('date', to).not('status', 'in', '(cancelled,no_show,rescheduled)');
-  return (data || []).map((a: any) => ({ ...a, location: '', pax: a.pax ?? undefined, guestsCount: a.pax ?? undefined }));
+  // a agenda de quem atende é uma só: o que ele tem em outras unidades também ocupa o horário
+  const { data: others } = userIds.length
+    ? await db().from('appointments').select(cols).in('responsible_collaborator_id', userIds).neq('venue_id', venueId).gte('date', from).lte('date', to).not('status', 'in', '(cancelled,no_show,rescheduled)')
+    : { data: [] as any[] };
+  return [...(data || []), ...(others || [])].map((a: any) => ({ ...a, responsibleCollaboratorId: a.responsible_collaborator_id || undefined, location: '', pax: a.pax ?? undefined, guestsCount: a.pax ?? undefined }));
 }
 
 function freeTimes(config: any, date: string, type: CType, appts: any[], now: { date: string; time: string }, pax = 1) {
-  const r = computeAvailableSlots(config, date, type, appts as any, config.venueId);
+  const r = computeAvailableSlots(config, date, type, appts as any, config.venueId, config.specialists || []);
   if (r.isBlocked) return [];
   // hoje: só horários com pelo menos 1 h de antecedência
   const minMin = date === now.date ? minutesOf(now.time) + 60 : -1;
@@ -100,7 +115,7 @@ export async function getAvailableSlots(ctx: AgentCtx, leadRef: string, p: { typ
   const days = Math.min(Math.max(Number(p.days) || 14, 1), 30);
   const pax = Math.max(1, Math.min(Number(p.pax) || 1, 200));
   const to = addDays(from, days - 1);
-  const appts = await loadAppointments(venue.id, from, to);
+  const appts = await loadAppointments(venue.id, from, to, freeUserIds(config, type));
   const out: Array<{ date: string; weekday: string; times: string[] }> = [];
   let total = 0;
   for (let i = 0; i < days && total < 60; i++) {
@@ -142,11 +157,21 @@ function scheduleMissing(l: any): string[] {
 
 /* ───────────────────────────── Closer (fixo do lead ou rodízio da unidade) ───────────────────────────── */
 
-async function pickCloser(ctx: AgentCtx, config: any, lead: any): Promise<{ id: string; name: string; phone: string | null } | null> {
+async function pickCloser(ctx: AgentCtx, config: any, lead: any, allowed?: string[]): Promise<{ id: string; name: string; phone: string | null } | null> {
   const active = async (id: string) => {
     const { data } = await db().from('collaborators').select('id, name, phone, active, master_id, is_agent').eq('id', id).maybeSingle();
     return data && data.active !== false && !data.is_agent && (data.master_id === ctx.masterId || data.id === ctx.masterId) ? data : null;
   };
+  // Modo livre: só quem tem aquele horário livre na própria agenda (o do lead primeiro, depois a ordem do rodízio)
+  if (allowed?.length) {
+    const rank = (id: string) => { const i = (config.closerIds || []).indexOf(id); return i < 0 ? 999 : i; };
+    const order = [...allowed].sort((a, b) => (a === lead.closer_id ? -1 : b === lead.closer_id ? 1 : rank(a) - rank(b)));
+    for (const id of order) {
+      const c = await active(id);
+      if (c) return { id: c.id, name: c.name, phone: c.phone || null };
+    }
+    return null;
+  }
   // Closer já definido no lead continua (regra do "Closer fixo")
   if (lead.closer_id) {
     const c = await active(lead.closer_id);
@@ -213,14 +238,14 @@ export async function bookAppointment(ctx: AgentCtx, leadRef: string, p: { type:
   if (p.date < now.date) throw new AgentError('Data no passado.');
 
   // revalida a vaga na hora (outra pessoa pode ter marcado no meio da conversa)
-  const appts = await loadAppointments(venue.id, p.date, p.date);
+  const appts = await loadAppointments(venue.id, p.date, p.date, freeUserIds(config, type));
   const slot = freeTimes(config, p.date, type, appts, now, pax).find(s => s.time === p.time);
   if (!slot) {
     const alt = freeTimes(config, p.date, type, appts, now, pax).map(s => s.time);
     return { lead_id: lead.id, booked: false, reason: 'horario_indisponivel', message: 'Esse horário não está mais livre.', other_times_same_day: alt };
   }
 
-  const closer = await pickCloser(ctx, config, lead);
+  const closer = await pickCloser(ctx, config, lead, slot.specialistIds);
   const sdrId: string | null = lead.sdr_id || null;
   const sdrName: string | null = lead.sdr_name || null;
   const duration = slot.durationMinutes || (type === 'visit' ? 45 : 60);
@@ -344,6 +369,63 @@ export async function bookAppointment(ctx: AgentCtx, leadRef: string, p: { type:
   };
 }
 
+
+/** Encerra o compromisso aberto do lead (cancelado, não compareceu ou remarcado): agenda, ficha, tarefas e nota no histórico. */
+async function closeCommitment(ctx: AgentCtx, lead: any, type: CType, status: 'cancelled' | 'no_show' | 'rescheduled', reason: string) {
+  const column = type === 'visit' ? 'visit_commitment' : 'tasting_commitment';
+  const current = lead[column];
+  if (!current || current.status !== 'scheduled') return null;
+  const closed = { ...current, status, cancelledAt: new Date().toISOString(), notes: reason ? `${current.notes || ''} [${status === 'no_show' ? 'Não compareceu' : status === 'rescheduled' ? 'Remarcado' : 'Cancelamento'}: ${reason}]`.trim() : current.notes };
+  const { error } = await db().from('leads').update({ [column]: closed, updated_at: new Date().toISOString() }).eq('id', lead.id).eq('master_id', ctx.masterId).eq('funnel_id', lead.funnel_id);
+  if (error) throw new AgentError('Falha ao atualizar o compromisso do lead.');
+  const { data: appts } = await db().from('appointments').select('id, date, commitment_type').eq('lead_id', lead.id).eq('venue_id', current.venueId || lead.venue_id).eq('commitment_type', type).not('status', 'in', '(cancelled,no_show,rescheduled,completed)');
+  for (const a of appts || []) await db().from('appointments').update({ status }).eq('id', a.id);
+  if (status !== 'no_show') {
+    const { data: tasks } = await db().from('admin_tasks').select('id, custom_properties').eq('master_id', ctx.masterId).eq('lead_id', lead.id).neq('status', 'completed');
+    const ids = (tasks || []).filter((t: any) => t.custom_properties?.commitmentType === type && (t.custom_properties?.createdVia === 'ai_agent' || t.custom_properties?.isFollowUp || t.custom_properties?.scheduledTime)).map((t: any) => t.id);
+    if (ids.length) await db().from('admin_tasks').delete().in('id', ids).eq('master_id', ctx.masterId);
+  }
+  const verb = status === 'no_show' ? 'não compareceu' : status === 'rescheduled' ? 'remarcada' : 'cancelada';
+  await insertActivity(ctx, lead.id, {
+    type: 'note',
+    title: `${LABEL_CAP[type]} ${verb}`,
+    text: `${LABEL_CAP[type]} de ${fmtBr(current.date)} às ${current.time} ${verb} por Agente ${ctx.agentName} em ${stampBr()}.${reason ? ` Motivo: ${reason}.` : ''}`,
+    metadata: { commitmentType: type, commitmentStatus: status, via: 'ai_agent' },
+  });
+  return { previous: current, column };
+}
+
+export async function cancelAppointment(ctx: AgentCtx, leadRef: string, p: { type: unknown; reason?: string; no_show?: boolean }) {
+  const type = parseType(p.type);
+  const lead = await loadLead(ctx, leadRef, 'id, name, venue_id, visit_commitment, tasting_commitment');
+  await assertOwnership(ctx, lead.id, false, true);
+  const done = await closeCommitment(ctx, lead, type, p.no_show ? 'no_show' : 'cancelled', String(p.reason || '').trim().slice(0, 500));
+  if (!done) return { lead_id: lead.id, cancelled: false, message: `Este cliente não tem ${LABEL[type]} marcada em aberto.` };
+  return { lead_id: lead.id, cancelled: true, type, tip: 'Vaga liberada e tarefas de confirmação removidas. Se o cliente ainda quiser, ofereça novo horário (get_available_slots + book_appointment).' };
+}
+
+export async function rescheduleAppointment(ctx: AgentCtx, leadRef: string, p: { type: unknown; date: string; time: string; pax?: number; reason?: string; notes?: string }) {
+  const type = parseType(p.type);
+  const lead = await loadLead(ctx, leadRef, 'id, name, venue_id, visit_commitment, tasting_commitment');
+  await assertOwnership(ctx, lead.id, false, true);
+  const column = type === 'visit' ? 'visit_commitment' : 'tasting_commitment';
+  const current = lead[column];
+  if (!current || current.status !== 'scheduled') return { lead_id: lead.id, rescheduled: false, message: `Não há ${LABEL[type]} em aberto para remarcar. Use book_appointment para marcar uma nova.` };
+  // confere a vaga ANTES de soltar a atual: se não houver, o cliente continua com o horário que tinha
+  const probe = await getAvailableSlots(ctx, lead.id, { type, from: p.date, days: 1, pax: p.pax || current.pax });
+  const day: any = (probe as any)?.days?.find?.((d: any) => d.date === p.date) || (probe as any)?.slots?.filter?.((s: any) => s.date === p.date);
+  const times: string[] = Array.isArray(day) ? day.map((s: any) => s.time) : (day?.times || []);
+  if (!times.includes(p.time)) return { lead_id: lead.id, rescheduled: false, reason: 'horario_indisponivel', message: 'Esse horário não está livre. O cliente continua com o horário anterior.', other_times_same_day: times };
+  await closeCommitment(ctx, lead, type, 'rescheduled', String(p.reason || '').trim().slice(0, 500));
+  const res: any = await bookAppointment(ctx, lead.id, { type, date: p.date, time: p.time, pax: p.pax || current.pax, notes: p.notes });
+  if (!res?.booked) {
+    // não conseguiu: devolve o horário anterior
+    await db().from('leads').update({ [column]: current }).eq('id', lead.id).eq('master_id', ctx.masterId);
+    await db().from('appointments').update({ status: 'scheduled' }).eq('lead_id', lead.id).eq('commitment_type', type).eq('status', 'rescheduled').eq('date', current.date);
+    return { ...res, rescheduled: false, message: `${res?.message || 'Não foi possível remarcar.'} O cliente continua com o horário anterior.` };
+  }
+  return { ...res, rescheduled: true, previous: { date: current.date, time: current.time } };
+}
 
 /* ───────────────────────────── Comprovante em imagem ───────────────────────────── */
 

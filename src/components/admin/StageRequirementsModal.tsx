@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, X } from 'lucide-react';
 
-interface Blocked { leadId: string; leadName: string; stageName: string; missing: Array<{ key: string; label: string }> }
+interface Blocked { leadId: string; leadName: string; stageName: string; missing: Array<{ key: string; label: string }>; mode?: 'leave' }
 
 /**
  * Janela "Faltam dados para avançar": aparece quando a etapa de destino exige dados que o lead ainda não tem.
@@ -33,7 +33,7 @@ export const StageRequirementsModal: React.FC<{ onFill: (leadId: string) => void
           <button type="button" aria-label="Fechar" onClick={() => setBlocked(null)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--adm-text-muted)' }}><X size={16} /></button>
         </div>
         <div style={{ fontSize: '0.82rem', color: 'var(--adm-text-body)', lineHeight: 1.45 }}>
-          <strong>{blocked.leadName}</strong> não pode ir para <strong>{blocked.stageName}</strong> enquanto estes dados não forem preenchidos:
+          <strong>{blocked.leadName}</strong> não pode {blocked.mode === 'leave' ? 'sair de' : 'ir para'} <strong>{blocked.stageName}</strong> enquanto estes dados não forem preenchidos:
         </div>
         <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.82rem', fontWeight: 700, color: '#EF4444' }}>
           {blocked.missing.map(m => <li key={m.key}>{m.label}</li>)}

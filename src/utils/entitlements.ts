@@ -67,6 +67,8 @@ const EVENTS_ONLY_VIEWS = ['venue-events', 'debutantes', 'benefits', 'templates'
 
 export const isViewEnabled = (e: Entitlements, view: string) => {
   if (!isEventsSegment(e) && EVENTS_ONLY_VIEWS.includes(view)) return false;
+  // Conta sem o módulo Financeiro (clientes) mantém só o calendário de lançamentos dos contratos, dentro do Pós-venda
+  if (view === 'finance-calendar') return isModuleEnabled(e, 'financeiro') || isModuleEnabled(e, 'posvenda');
   const m = MODULES.find(x => x.views.includes(view));
   return !m || isModuleEnabled(e, m.id);
 };

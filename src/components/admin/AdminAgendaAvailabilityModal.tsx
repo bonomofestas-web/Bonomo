@@ -9,7 +9,7 @@ import {
   Plus, Building2, UtensilsCrossed,
   Repeat, CalendarRange, ArrowRight, ArrowLeft, ArrowUp, ArrowDown,
   Edit3, CheckCircle2, AlertCircle, RotateCcw,
-  Users, UserCheck, Send, Search, LayoutGrid, CalendarCheck2 } from 'lucide-react';
+  Users, UserCheck, Send, Search, LayoutGrid, CalendarCheck2, ListChecks, Power } from 'lucide-react';
 import { AgendaMonthCalendar, DayAgenda, type DayItem } from './agenda/AgendaMonthCalendar';
 import { eventsOnDay } from '../../utils/venueEventDay';
 import { useAdminState } from '../../context/AdminStateContext';
@@ -30,7 +30,8 @@ import {
   generateSlotsFromRange,
   agendaAvailabilityService 
 } from '../../services/agendaAvailabilityService';
-import { bySegment, isServices } from '../../utils/segment';
+import { bySegment, isServices, sp } from '../../utils/segment';
+import { pickableScheduleFields, savedScheduleKeys, scheduleRequiredKeys } from '../../utils/scheduleRequirements';
 
 interface AdminAgendaAvailabilityModalProps {
   venueId?: string;
@@ -138,7 +139,9 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
     updateTask,
     collaborators,
     appointments,
-    venueEvents
+    venueEvents,
+    funnels,
+    updateFunnel,
   } = useAdminState();
 
   const [selectedVenueId, setSelectedVenueId] = useState<string>(() => {
@@ -155,7 +158,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
     || agendaAvailabilityService.getDefaultConfig(selectedVenueId);
 
   // Modo ativo dentro da Etapa 3: 'hub', 'recurring', 'block', 'override', 'closers'
-  const [activeMode, setActiveMode] = useState<'hub' | 'recurring' | 'block' | 'override' | 'closers'>('hub');
+  const [activeMode, setActiveMode] = useState<'hub' | 'recurring' | 'block' | 'override' | 'closers' | 'requirements'>('hub');
 
   // Distribuição de Closers (Split)
   const [closerDistributionMode, setCloserDistributionMode] = useState<'manual' | 'round_robin'>(() => existingConfig.closerDistributionMode || 'round_robin');
@@ -295,7 +298,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
   const themeColor = theme.color;
   const themeSoft = theme.soft;
 
-  type PlanningMode = 'hub' | 'recurring' | 'block' | 'override' | 'closers';
+  type PlanningMode = 'hub' | 'recurring' | 'block' | 'override' | 'closers' | 'requirements';
   // Instantâneo das regras ao abrir a grade semanal: "Descartar" volta a ele (antes "Cancelar edição" mantinha as mudanças)
   const recurringSnapshotRef = useRef<{ visits: AgendaRecurringRule; tastings: AgendaRecurringRule } | null>(null);
 
@@ -317,16 +320,12 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
     openMode('hub');
   };
 
-  // Auto-Save reativo ao alternar o Modo Livre no Hub
-  const handleToggleFreeModeAutoSave = async (willBeFree: boolean) => {
-    const updatedRule: AgendaRecurringRule = {
-      ...currentRule,
-      isFreeMode: willBeFree,
-      // Se ligar Modo Livre, suspende a grade fixa semanal; se desligar, reativa a grade
-      enabled: willBeFree ? false : (currentRule.enabled !== false),
-    };
-    setCurrentRule(updatedRule);
+  // Modo atual da agenda do tipo: só um vale por vez (livre = agenda de cada especialista, grade semanal ou períodos).
+  const resolveMode = (): 'free' | 'recurring' | 'period' => currentRule.mode
+    || (currentRule.isFreeMode ? 'free' : currentRule.enabled !== false ? 'recurring' : (activeTypeBlockRules.length > 0 ? 'period' : 'recurring'));
 
+  const saveRule = async (updatedRule: AgendaRecurringRule) => {
+    setCurrentRule(updatedRule);
     const updatedConfig: VenueAgendaConfig = {
       ...existingConfig,
       venueId: selectedVenueId,
@@ -336,36 +335,23 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
       dateOverrides,
       updatedAt: new Date().toISOString(),
     };
-
     await updateVenueAgendaConfig(updatedConfig);
     setSaveSuccessToast(true);
     setTimeout(() => setSaveSuccessToast(false), 2000);
   };
 
-  // Auto-Save reativo ao alternar a Recorrência Semanal no Hub
-  const handleToggleRecurringAutoSave = async (willBeActive: boolean) => {
-    const updatedRule: AgendaRecurringRule = {
-      ...currentRule,
-      enabled: willBeActive,
-      // Se ligar a grade semanal, desliga o Modo Livre
-      isFreeMode: willBeActive ? false : Boolean(currentRule.isFreeMode),
-    };
-    setCurrentRule(updatedRule);
-
-    const updatedConfig: VenueAgendaConfig = {
-      ...existingConfig,
-      venueId: selectedVenueId,
-      visitsRule: activeType === 'visit' ? updatedRule : visitsRule,
-      tastingsRule: activeType === 'tasting' ? updatedRule : tastingsRule,
-      blockRules,
-      dateOverrides,
-      updatedAt: new Date().toISOString(),
-    };
-
-    await updateVenueAgendaConfig(updatedConfig);
-    setSaveSuccessToast(true);
-    setTimeout(() => setSaveSuccessToast(false), 2000);
+  // Escolher um modo desliga os outros. Desligar o modo ativo sem escolher outro não é permitido (use o interruptor de ativar/desativar).
+  const setAgendaMode = (mode: 'free' | 'recurring' | 'period', on: boolean) => {
+    if (!on) {
+      if (mode === resolveMode()) toast.info('Escolha outro modo para trocar, ou desative o agendamento no topo.');
+      return;
+    }
+    return saveRule({ ...currentRule, mode, isFreeMode: mode === 'free', enabled: mode === 'recurring' });
   };
+  const handleToggleFreeModeAutoSave = (willBeFree: boolean) => setAgendaMode('free', willBeFree);
+  const handleToggleRecurringAutoSave = (willBeActive: boolean) => setAgendaMode('recurring', willBeActive);
+  // Ativar ou desativar o agendamento deste tipo na unidade: desativado, some das opções de compromisso (fica cinza na ficha)
+  const handleToggleTypeEnabled = (enabled: boolean) => saveRule({ ...currentRule, disabled: enabled ? undefined : true });
 
   // Atualiza campo individual de um dia na Recorrência Semanal
   const handleUpdateDayScheduleField = (
@@ -908,13 +894,12 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
 
     // Se estiver no editor de bloco no Passo 2, valida se todas as datas foram configuradas
     if (activeMode === 'block' && blockViewMode === 'editor' && blockCreationStep === 2) {
-      const unconfigured = blockPeriodDays.filter(d => !blockDaysConfig[d]?.isConfigured);
-      if (unconfigured.length > 0) {
-        toast.warning(`Atenção: Existem ${unconfigured.length} data(s) ainda não configuradas no período (destacadas em branco no calendário).\n\nTodas as datas precisam ser configuradas (ativas ou desativadas) antes de salvar o bloco. Você também pode clicar no botão "Configurar Restantes com Padrão" para aprovar as datas pendentes.`);
-        return;
-      }
+      // Dia que ninguém mexeu fica FECHADO: só abre o que foi configurado
+      const closedDefaults = (): AgendaBlockDayConfig => ({ enabled: false, isConfigured: true, startTime: newBlockDefaultStartTime, endTime: newBlockDefaultEndTime, durationMinutes: newBlockDuration || 60, maxConcurrentPerSlot: currentRule.maxConcurrentPerSlot || 3, maxPaxPerSlot: currentRule.maxPaxPerSlot || 15, timeSlots: [] });
+      const finalDaysConfig: Record<string, AgendaBlockDayConfig> = { ...blockDaysConfig };
+      blockPeriodDays.forEach(d => { if (!finalDaysConfig[d]?.isConfigured) finalDaysConfig[d] = closedDefaults(); });
 
-      const activeDates = Object.entries(blockDaysConfig).filter(([_, cfg]) => cfg.enabled);
+      const activeDates = Object.entries(finalDaysConfig).filter(([_, cfg]) => cfg.enabled);
       const enabledDaysOfWeek = Array.from(new Set(activeDates.map(([dateStr]) => {
         const [y, m, d] = dateStr.split('-').map(Number);
         return new Date(y, m - 1, d).getDay();
@@ -936,7 +921,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
         timeSlots: generateSlotsFromRange(defaultStartTime, defaultEndTime, defaultDuration),
         maxConcurrentPerSlot: firstActiveCfg?.maxConcurrentPerSlot || currentRule.maxConcurrentPerSlot || 3,
         maxPaxPerSlot: firstActiveCfg?.maxPaxPerSlot || currentRule.maxPaxPerSlot || 15,
-        dateSchedules: blockDaysConfig,
+        dateSchedules: finalDaysConfig,
         updatedAt: new Date().toISOString(),
       };
 
@@ -1070,15 +1055,32 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
 
   const venueName = venues.find(v => v.id === selectedVenueId)?.name || 'Todas as Unidades';
 
+  // Dados obrigatórios para agendar: por funil e por tipo. Ligados aos campos da ficha do funil (campo apagado deixa de ser exigido).
+  const reqFunnels = useMemo(() => (funnels || []).filter(f => !f.isPostSale && (f.venueId === selectedVenueId || (f as any).sharedVenueIds?.includes?.(selectedVenueId))), [funnels, selectedVenueId]);
+  const [reqFunnelId, setReqFunnelId] = useState<string>('');
+  const reqFunnel = reqFunnels.find(f => f.id === reqFunnelId) || reqFunnels[0];
+  const reqKind = activeType === 'visit' ? 'visit' : 'tasting';
+  const reqKeys = reqFunnel ? scheduleRequiredKeys(reqFunnel, reqKind) : [];
+  const reqIsDefault = reqFunnel ? savedScheduleKeys(reqFunnel, reqKind) === null : true;
+  const saveReqKeys = (keys: string[]) => {
+    if (!reqFunnel) return;
+    const cfg = { ...(reqFunnel.duplicateRuleConfig || {}) } as any;
+    cfg._scheduleRequirements = { ...(cfg._scheduleRequirements || {}), [reqKind]: keys };
+    updateFunnel(reqFunnel.id, { duplicateRuleConfig: cfg });
+  };
+
+  const currentMode = resolveMode();
+
   const planningNavItems: { mode: PlanningMode; label: string; icon: React.ReactNode; badge?: string }[] = [
     { mode: 'hub', label: 'Visão geral', icon: <LayoutGrid size={16} /> },
     {
-      mode: 'recurring', label: currentRule.isFreeMode ? 'Modo livre' : 'Grade semanal', icon: currentRule.isFreeMode ? <CalendarCheck2 size={16} /> : <Repeat size={16} />,
-      badge: currentRule.isFreeMode ? 'Ativo' : (currentRule.enabled !== false ? `${currentRule.enabledDays.length} dias` : 'Off'),
+      mode: 'recurring', label: currentMode === 'free' ? 'Modo livre' : 'Grade semanal', icon: currentMode === 'free' ? <CalendarCheck2 size={16} /> : <Repeat size={16} />,
+      badge: currentMode === 'free' ? 'Ativo' : (currentMode === 'recurring' ? `${currentRule.enabledDays.length} dias` : 'Off'),
     },
-    { mode: 'block', label: 'Períodos', icon: <CalendarRange size={16} />, badge: activeTypeBlockRules.length > 0 ? String(activeTypeBlockRules.length) : undefined },
+    { mode: 'block', label: 'Períodos', icon: <CalendarRange size={16} />, badge: currentMode === 'period' ? 'Ativo' : (activeTypeBlockRules.length > 0 ? String(activeTypeBlockRules.length) : undefined) },
     { mode: 'override', label: 'Datas especiais', icon: <Calendar size={16} />, badge: dateOverrides.length > 0 ? String(dateOverrides.length) : undefined },
-    { mode: 'closers', label: 'Especialistas', icon: <Users size={16} />, badge: closerDistributionMode === 'round_robin' ? 'Rodízio' : 'Manual' },
+    { mode: 'closers', label: sp('Especialistas'), icon: <Users size={16} />, badge: closerDistributionMode === 'round_robin' ? 'Rodízio' : 'Manual' },
+    { mode: 'requirements', label: 'Dados obrigatórios', icon: <ListChecks size={16} /> },
   ];
 
   // ═════════════════════════════════════════════════════════════════════════════
@@ -1305,45 +1307,37 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
         {/* ═══ VISÃO GERAL ═══ */}
         {activeMode === 'hub' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', maxWidth: '860px', margin: '0 auto', width: '100%' }}>
-            {!currentRule.isFreeMode && currentRule.enabled === false && activeTypeBlockRules.length === 0 && (
-              <div style={{
-                background: 'rgba(239, 68, 68, 0.05)', border: '1px solid rgba(239, 68, 68, 0.25)', borderRadius: '12px',
-                padding: '14px 18px', display: 'flex', alignItems: 'center', gap: '14px', color: '#991B1B',
-              }}>
-                <AlertCircle size={20} color="#DC2626" style={{ flexShrink: 0 }} />
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#B91C1C' }}>
-                    Agenda de {activeType === 'visit' ? 'visitas comerciais' : 'degustações'} desativada nesta unidade
-                  </div>
-                  <div style={{ fontSize: '0.76rem', color: '#7F1D1D', marginTop: '2px', lineHeight: 1.45 }}>
-                    Nenhum dia ou horário está aberto na unidade <strong>{venueName}</strong>. Ligue a <strong>Grade semanal</strong> ou o <strong>Modo livre</strong> para liberar a agenda.
-                  </div>
-                </div>
-              </div>
-            )}
+            <OverviewRow
+              icon={<Power size={20} />}
+              color={currentRule.disabled ? '#64748B' : '#16A34A'}
+              active={!currentRule.disabled}
+              title={activeType === 'visit' ? bySegment('Visitas ativas', 'Agendamentos ativos') : 'Degustações ativas'}
+              description={currentRule.disabled
+                ? `Desativado nesta unidade. Na ficha do cliente, ${activeType === 'visit' ? bySegment('a visita', 'o agendamento') : 'a degustação'} aparece apagado, sem poder marcar.`
+                : `Ativo. Escolha abaixo como a agenda funciona: só um modo vale por vez. Dias bloqueados em Datas especiais fecham a agenda em qualquer modo.`}
+              control={<ToggleSwitch checked={!currentRule.disabled} onChange={handleToggleTypeEnabled} activeColor="#16A34A" size="sm" />}
+            />
 
             <OverviewRow
               icon={<Sparkles size={20} />}
               color={themeColor}
-              active={Boolean(currentRule.isFreeMode)}
-              title="Modo livre"
-              description="Permite agendar em qualquer horário, sem a grade semanal. Períodos e datas especiais continuam valendo."
-              control={<ToggleSwitch checked={Boolean(currentRule.isFreeMode)} onChange={handleToggleFreeModeAutoSave} activeColor={themeColor} size="sm" />}
+              active={currentMode === 'free'}
+              title={sp('Modo livre: agenda do especialista')}
+              description={currentMode === 'free'
+                ? sp('Vale a agenda de disponibilidade de cada especialista (dias, horários, duração e descanso que ele configurou). Grade semanal e períodos ficam ignorados; só os dias bloqueados continuam fechando a agenda.')
+                : sp('Usa a agenda de disponibilidade de cada especialista para marcar. Desliga a grade semanal e os períodos.')}
+              control={<ToggleSwitch checked={currentMode === 'free'} onChange={handleToggleFreeModeAutoSave} activeColor={themeColor} size="sm" />}
             />
 
             <OverviewRow
               icon={<Repeat size={20} />}
               color={themeColor}
-              active={currentRule.enabled !== false && !currentRule.isFreeMode}
-              title="Grade semanal"
-              description={
-                currentRule.enabled !== false && !currentRule.isFreeMode
-                  ? `Aberta em ${currentRule.enabledDays.length} dia(s) da semana, com horários, vagas e limite de pessoas por dia.`
-                  : currentRule.isFreeMode
-                    ? 'Suspensa enquanto o Modo livre estiver ligado.'
-                    : 'Desativada. Ligue o interruptor para abrir a agenda nos dias da semana.'
-              }
-              control={<ToggleSwitch checked={Boolean(currentRule.enabled !== false && !currentRule.isFreeMode)} onChange={handleToggleRecurringAutoSave} activeColor={themeColor} size="sm" />}
+              active={currentMode === 'recurring'}
+              title="Grade semanal (recorrente)"
+              description={currentMode === 'recurring'
+                ? `Aberta em ${currentRule.enabledDays.length} dia(s) da semana, com horários, vagas e limite de pessoas por dia.`
+                : 'Dias da semana fixos, com horários, vagas e limite de pessoas. Desliga o modo livre e os períodos.'}
+              control={<ToggleSwitch checked={currentMode === 'recurring'} onChange={handleToggleRecurringAutoSave} activeColor={themeColor} size="sm" />}
               actionLabel="Configurar grade"
               onOpen={() => openMode('recurring')}
             />
@@ -1351,9 +1345,11 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
             <OverviewRow
               icon={<CalendarRange size={20} />}
               color="#0284C7"
+              active={currentMode === 'period'}
               title="Períodos"
               badge={`${activeTypeBlockRules.length} configurado(s)`}
-              description={bySegment('Períodos com dias, horários e vagas próprios, como férias ou temporada de eventos.', 'Períodos com dias, horários e vagas próprios, como férias ou alta temporada.')}
+              description={bySegment('Períodos com dias, horários e vagas próprios, como férias ou temporada de eventos. Fora dos períodos não há agenda.', 'Períodos com dias, horários e vagas próprios, como férias ou alta temporada. Fora dos períodos não há agenda.')}
+              control={<ToggleSwitch checked={currentMode === 'period'} onChange={(v: boolean) => setAgendaMode('period', v)} activeColor="#0284C7" size="sm" />}
               actionLabel="Gerenciar períodos"
               onOpen={() => openMode('block')}
             />
@@ -1372,27 +1368,74 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
               icon={<Users size={20} />}
               color="#7C3AED"
               active={closerDistributionMode === 'round_robin'}
-              title="Distribuição de especialistas"
+              title={sp('Distribuição de especialistas')}
               badge={closerDistributionMode === 'round_robin' ? 'Rodízio ativo' : 'Manual'}
               description={closerDistributionMode === 'round_robin'
-                ? `Rodízio automático entre ${(closerIds.length > 0 ? closerIds.length : availableClosers.length)} especialista(s) da unidade. Lead que já foi atendido mantém o mesmo especialista.`
-                : 'Manual: quem agenda escolhe o especialista na hora de registrar.'}
+                ? sp(`Rodízio automático entre ${(closerIds.length > 0 ? closerIds.length : availableClosers.length)} especialista(s) da unidade. Lead que já foi atendido mantém o mesmo especialista.`)
+                : sp('Manual: quem agenda escolhe o especialista na hora de registrar.')}
               actionLabel="Configurar distribuição"
               onOpen={() => openMode('closers')}
+            />
+
+            <OverviewRow
+              icon={<ListChecks size={20} />}
+              color="#0F766E"
+              title="Dados obrigatórios"
+              description="Quais campos da ficha do funil precisam estar preenchidos para agendar. Pode ser nenhum."
+              actionLabel="Configurar dados"
+              onOpen={() => openMode('requirements')}
             />
           </div>
         )}
 
-        {activeMode === 'recurring' && currentRule.isFreeMode && (
+        {activeMode === 'requirements' && (
+          <div style={{ maxWidth: '760px', margin: '0 auto', width: '100%', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <div>
+              <h3 style={{ margin: 0, fontSize: '1.02rem', fontWeight: 900, color: 'var(--adm-text-title, #0F172A)' }}>Dados obrigatórios para agendar</h3>
+              <p style={{ margin: '4px 0 0', fontSize: '0.78rem', color: 'var(--adm-text-muted)', lineHeight: 1.45 }}>
+                Escolha, para cada funil, o que precisa estar na ficha antes de marcar {activeType === 'visit' ? 'uma visita' : 'uma degustação'}. Sem nenhum campo marcado, o agendamento abre direto na agenda. Os campos são os da ficha do funil: se um campo for apagado lá, ele deixa de ser exigido aqui.
+              </p>
+            </div>
+            {reqFunnels.length === 0 ? (
+              <div style={{ fontSize: '0.8rem', color: 'var(--adm-text-muted)' }}>Esta unidade não tem funil comercial.</div>
+            ) : (
+              <>
+                <div style={{ maxWidth: '320px' }}>
+                  <Select value={reqFunnel?.id || ''} onChange={(e) => setReqFunnelId(e.target.value)}>
+                    {reqFunnels.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
+                  </Select>
+                </div>
+                {reqIsDefault && !isServices() && (
+                  <div style={{ fontSize: '0.74rem', color: '#B45309', background: '#FEF3C7', border: '1px solid #FCD34D', borderRadius: 8, padding: '8px 12px' }}>
+                    Este funil ainda usa o padrão antigo (tipo, convidados, período, ano, decisor e aniversariante). Marque ou desmarque para definir o seu.
+                  </div>
+                )}
+                <div style={{ background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border, #E2E8F0)', borderRadius: 12, overflow: 'hidden' }}>
+                  {pickableScheduleFields(reqFunnel).map((f, idx) => {
+                    const on = reqKeys.includes(f.key);
+                    return (
+                      <div key={f.key} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '11px 16px', borderTop: idx ? '1px solid var(--adm-border, #E2E8F0)' : 'none' }}>
+                        <span style={{ flex: 1, fontSize: '0.85rem', fontWeight: 600, color: 'var(--adm-text-title)' }}>{f.label}</span>
+                        <ToggleSwitch checked={on} onChange={(v: boolean) => saveReqKeys(v ? [...reqKeys, f.key] : reqKeys.filter(k => k !== f.key))} activeColor={themeColor} size="sm" />
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
+        {activeMode === 'recurring' && currentMode === 'free' && (
           <div style={{ maxWidth: '520px', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '14px', padding: '20px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            <strong style={{ fontSize: '1rem', color: 'var(--adm-text-title)' }}>Modo livre ativo</strong>
-            <span style={{ fontSize: '0.8rem', color: 'var(--adm-text-muted)', lineHeight: 1.45 }}>Qualquer dia e horário podem ser agendados. Períodos e datas especiais continuam valendo.</span>
+            <strong style={{ fontSize: '1rem', color: 'var(--adm-text-title)' }}>{sp('Modo livre: agenda do especialista')}</strong>
+            <span style={{ fontSize: '0.8rem', color: 'var(--adm-text-muted)', lineHeight: 1.45 }}>{sp('Os horários vêm da agenda de disponibilidade de cada especialista (botão Disponibilidade na Agenda). Quem não configurou não recebe agendamentos. Só os dias bloqueados continuam valendo.')}</span>
             <button type="button" onClick={() => handleToggleRecurringAutoSave(true)} style={{ alignSelf: 'flex-start', padding: '8px 14px', borderRadius: '8px', border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input)', color: 'var(--adm-text-title)', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer' }}>
               Trocar para grade semanal
             </button>
           </div>
         )}
-        {activeMode === 'recurring' && !currentRule.isFreeMode && (
+        {activeMode === 'recurring' && currentMode !== 'free' && (
           <div style={{
             background: 'var(--adm-bg-card)', borderRadius: '14px', border: '1px solid var(--adm-border, #E2E8F0)',
             display: 'flex', flexDirection: 'column', boxShadow: '0 2px 8px rgba(0,0,0,0.03)', overflow: 'hidden',
@@ -1979,7 +2022,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                                   border: '1px solid #FCD34D',
                                 }}>
                                   <AlertCircle size={16} />
-                                  <span>{unconfiguredDaysCount} data(s) pendente(s) de configuração</span>
+                                  <span>{unconfiguredDaysCount} data(s) sem configuração ficam fechadas</span>
                                 </div>
                               )}
 
@@ -2039,7 +2082,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                                   return !cfg?.isConfigured ? 'pending' : cfg.enabled ? 'open' : 'closed';
                                 }}
                                 getItems={dayItems}
-                                legend={[['pending', `Pendente (${unconfiguredDaysCount})`], ['open', `Aberto (${activeDaysCount})`], ['closed', `Fechado (${deactivatedDaysCount})`]]}
+                                legend={[['pending', `Sem configuração = fechado (${unconfiguredDaysCount})`], ['open', `Aberto (${activeDaysCount})`], ['closed', `Fechado (${deactivatedDaysCount})`]]}
                               />
                               {selectedBlockDate && <DayAgenda items={dayItems(selectedBlockDate)} />}
 
@@ -2805,7 +2848,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                 </div>
                 <div>
                   <h3 style={{ margin: 0, fontSize: '1.2rem', fontWeight: 900, color: 'var(--adm-text-title)' }}>
-                    Distribuição de especialistas
+                    {sp('Distribuição de especialistas')}
                   </h3>
                   <p style={{ margin: '3px 0 0', fontSize: '0.82rem', color: 'var(--adm-text-muted)' }}>
                     Unidade: <strong>{venueName}</strong> • Configure como os novos agendamentos serão atribuídos à equipe comercial.
@@ -2896,7 +2939,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                   </div>
                 </div>
                 <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--adm-text-muted)', lineHeight: 1.45 }}>
-                  O especialista responsável é escolhido manualmente por quem agenda, em cada novo agendamento, sem sorteio rotativo prévio.
+                  {sp('O especialista responsável')} é escolhido manualmente por quem agenda, em cada novo agendamento, sem sorteio rotativo prévio.
                 </p>
               </div>
             </div>
@@ -2916,10 +2959,10 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                 <Send size={16} color={closerAutoNotify ? '#10B981' : '#64748B'} />
                 <div>
                   <div style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
-                    Aviso automático ao especialista
+                    {sp('Aviso automático ao especialista')}
                   </div>
                   <div style={{ fontSize: '0.73rem', color: 'var(--adm-text-muted)' }}>
-                    Dispara automaticamente um resumo do agendamento via WhatsApp para o telefone do especialista atribuído.
+                    Dispara automaticamente um resumo do agendamento via WhatsApp para o telefone {sp('do especialista')} atribuído.
                   </div>
                 </div>
               </div>
@@ -3001,7 +3044,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                         }}
                       >
                         <Plus size={14} />
-                        <span>Adicionar especialista</span>
+                        <span>{sp('Adicionar especialista')}</span>
                       </button>
                       {closerIds.length > 0 && (
                         <button
@@ -3045,7 +3088,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                             autoFocus
                             value={closerDropdownSearch}
                             onChange={(e) => setCloserDropdownSearch(e.target.value)}
-                            placeholder="Buscar especialista..."
+                            placeholder={sp('Buscar especialista...')}
                             style={{
                               width: '100%',
                               padding: '6px 8px 6px 26px',
@@ -3100,7 +3143,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                             ))}
                           {availableClosers.length === 0 && (
                             <div style={{ padding: '12px', textAlign: 'center', fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>
-                              Nenhum especialista elegível encontrado nesta unidade.
+                              {sp('Nenhum especialista elegível encontrado nesta unidade.')}
                             </div>
                           )}
                         </div>
@@ -3208,7 +3251,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                             )}
                             <button
                               type="button"
-                              title="Repetir especialista na sequência (peso)"
+                              title={sp('Repetir especialista na sequência (peso)')}
                               onClick={() => {
                                 const updated = [...closerIds];
                                 updated.splice(idx + 1, 0, collabId);

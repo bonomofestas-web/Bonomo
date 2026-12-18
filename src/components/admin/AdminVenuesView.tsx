@@ -2555,7 +2555,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                         e.currentTarget.style.background = 'rgba(212, 175, 55, 0.12)';
                         e.currentTarget.style.borderColor = 'rgba(212, 175, 55, 0.35)';
                       }}
-                      title="Configurar horários de visitas e degustações desta unidade"
+                      title="Configurar agendamentos desta unidade"
                     >
                       <Calendar size={13} />
                       <span>Planejar Calendário</span>

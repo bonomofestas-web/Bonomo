@@ -1,5 +1,5 @@
 import type { Lead, CommercialFunnel, FunnelCustomField } from '../types/admin.js';
-import { isServices } from './segment.js';
+import { isServices, bySegment } from './segment.js';
 
 /**
  * Catálogo dos campos da ficha comercial, layout por funil e verificação de dados exigidos por etapa.
@@ -83,7 +83,7 @@ export const DEFAULT_OPTION_LABELS: Record<string, Array<{ id: string; label: st
 
 export const LEAD_FIELD_CATALOG: LeadFieldDef[] = [
   { key: 'sdrId', label: 'SDR', defaultSection: SHEET_SECTION_RESP, inSheet: true, isFilled: l => str(l.sdrId) || str(l.sdrName) },
-  { key: 'closerId', label: 'Especialista', defaultSection: SHEET_SECTION_RESP, inSheet: true, isFilled: l => str(l.closerId) || str(l.closerName) },
+  { key: 'closerId', get label() { return bySegment('Especialista', 'Closer'); }, defaultSection: SHEET_SECTION_RESP, inSheet: true, isFilled: l => str(l.closerId) || str(l.closerName) },
   { key: 'temperature', label: 'Temperatura', defaultSection: SHEET_SECTION_BUSINESS, inSheet: true, isFilled: l => str(l.temperature) },
   { key: 'dealValue', label: 'Valor Venda', defaultSection: SHEET_SECTION_BUSINESS, inSheet: true, isFilled: l => num(l.dealValue) },
   { key: 'downPayment', label: 'Entrada', defaultSection: SHEET_SECTION_BUSINESS, inSheet: true, isFilled: l => num(l.downPayment) },
@@ -199,14 +199,29 @@ export function sheetFieldLabels(funnel?: { sheetLayout?: SheetLayout; duplicate
 }
 
 /** Campos exigidos pela etapa de destino que o lead ainda não tem. Etapas de ganho e perda ficam fora (têm fluxo próprio). */
-export function leadMissingForStage(lead: Lead, funnel: { stages?: Array<{ id: string; isWon?: boolean; isLoss?: boolean; requiredFieldKeys?: string[] }>; customFields?: FunnelCustomField[]; sheetLayout?: SheetLayout; duplicateRuleConfig?: any } | undefined | null, stageId: string): MissingField[] {
+type GateFunnel = { stages?: Array<{ id: string; isWon?: boolean; isLoss?: boolean; requiredFieldKeys?: string[]; exitRequiredFieldKeys?: string[] }>; customFields?: FunnelCustomField[]; sheetLayout?: SheetLayout; duplicateRuleConfig?: any } | undefined | null;
+
+/** Campos exigidos para o lead SAIR da etapa em que está (mover para Perdido nunca é barrado). */
+export function leadMissingToLeave(lead: Lead, funnel: GateFunnel, fromStageId: string, toStageId?: string): MissingField[] {
+  const stage = funnel?.stages?.find(s => s.id === fromStageId);
+  if (!stage || stage.isWon || stage.isLoss || !stage.exitRequiredFieldKeys?.length) return [];
+  if (toStageId && toStageId === fromStageId) return [];
+  if (toStageId && (funnel?.stages?.find(s => s.id === toStageId)?.isLoss || toStageId === 'lost')) return [];
+  return missingForKeys(lead, funnel, stage.exitRequiredFieldKeys);
+}
+
+export function leadMissingForStage(lead: Lead, funnel: GateFunnel, stageId: string): MissingField[] {
   const stage = funnel?.stages?.find(s => s.id === stageId);
   if (!stage || stage.isWon || stage.isLoss || !stage.requiredFieldKeys?.length) return [];
+  return missingForKeys(lead, funnel, stage.requiredFieldKeys);
+}
+
+function missingForKeys(lead: Lead, funnel: GateFunnel, keys: string[]): MissingField[] {
   const out: MissingField[] = [];
   const labels = sheetFieldLabels(funnel);
   const savedLayout: SheetLayout | undefined = funnel?.sheetLayout || funnel?.duplicateRuleConfig?._sheetLayout;
   const removedKeys = new Set((savedLayout?.sections || []).flatMap(sec => sec.fields || []).filter(f => f.removed).map(f => f.key));
-  stage.requiredFieldKeys.forEach(key => {
+  keys.forEach(key => {
     if (removedKeys.has(key)) return; // campo padrão apagado do funil não é mais exigido
     if (key.startsWith('cf_')) {
       const cf = funnel?.customFields?.find(f => `cf_${f.id}` === key);

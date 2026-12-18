@@ -9,6 +9,7 @@ import mcp from './_handlers/mcp.js';
 import fiore from './_handlers/fiore.js';
 import tv from './_handlers/tv.js';
 import accountData from './_handlers/account-data.js';
+import push from './_handlers/push.js';
 
 /**
  * Uma função serverless para várias rotas: o plano Hobby da Vercel aceita no máximo 12 funções por deploy.
@@ -26,6 +27,7 @@ const ROUTES: Record<string, (req: VercelRequest, res: VercelResponse) => unknow
   mcp,
   fiore,
   tv,
+  push,
 };
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {

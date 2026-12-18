@@ -1,10 +1,11 @@
 import React from 'react';
-import { ArrowRight, ArrowRightLeft, Building2, CalendarClock, Check, MessageSquareReply, Pencil, ShieldCheck, Trash2, UtensilsCrossed, X } from 'lucide-react';
+import { ArrowRight, ArrowRightLeft, Building2, CalendarClock, Check, LogIn, LogOut, MessageSquareReply, Pencil, ShieldCheck, Trash2, UtensilsCrossed, X } from 'lucide-react';
+import { MultiSelect } from '../../ui';
 import { renderFunnelOrStageIcon } from '../../../utils/funnelIconLibrary';
 import type { CommercialFunnel, FunnelStageConfig, FunnelStageTrigger } from '../../../types/admin';
-import { isServices } from '../../../utils/segment';
+import { isServices, bySegment } from '../../../utils/segment';
 
-export type AutomationType = 'move_to_funnel' | 'open_schedule' | 'create_post_sale_client' | 'on_reply_move';
+export type AutomationType = 'move_to_funnel' | 'open_schedule' | 'create_post_sale_client' | 'on_reply_move' | 'require_enter' | 'require_leave';
 export type ScheduleKind = 'visit' | 'tasting' | 'any';
 
 const TYPES: Record<AutomationType, { title: string; hint: string; color: string; icon: typeof CalendarClock }> = {
@@ -12,10 +13,12 @@ const TYPES: Record<AutomationType, { title: string; hint: string; color: string
   move_to_funnel: { title: 'Mudar de funil', hint: 'Leva o card para outro funil', color: '#8B5CF6', icon: ArrowRightLeft },
   create_post_sale_client: { title: 'Vincular ao pós-venda', hint: 'Cria o cliente no funil de pós-venda', color: '#0891B2', icon: ShieldCheck },
   on_reply_move: { title: 'Quando o cliente responder', hint: 'Move o card para outra etapa deste funil', color: '#10B981', icon: MessageSquareReply },
+  require_enter: { title: 'Exigir para entrar', hint: 'O card só entra na etapa com estes dados da ficha preenchidos', color: '#F59E0B', icon: LogIn },
+  require_leave: { title: 'Exigir para sair', hint: 'O card só sai da etapa com estes dados da ficha preenchidos', color: '#EF4444', icon: LogOut },
 };
 
-const SCHEDULES = [
-  { id: 'visit' as const, title: 'Visita', hint: 'O cliente vem conhecer a casa', icon: Building2, color: '#3B82F6' },
+const getSchedules = () => [
+  { id: 'visit' as const, title: bySegment('Visita', 'Agendamento'), hint: bySegment('O cliente vem conhecer a casa', 'O cliente é atendido em data e horário marcados'), icon: Building2, color: '#3B82F6' },
   { id: 'tasting' as const, title: 'Degustação', hint: 'O cliente vem provar o cardápio', icon: UtensilsCrossed, color: '#EA580C' },
 ];
 
@@ -38,7 +41,7 @@ const describe = (trigger: FunnelStageTrigger, funnels: CommercialFunnel[], ownS
     return { title: TYPES[type].title, detail: `Vai para ${stage?.name || 'etapa não encontrada'}`, color: TYPES[type].color, Icon: TYPES[type].icon };
   }
   if (type === 'open_schedule') {
-    const kind = SCHEDULES.find(s => s.id === trigger.scheduleType) || SCHEDULES[0];
+    const kind = getSchedules().find(s => s.id === trigger.scheduleType) || getSchedules()[0];
     return { title: `Agendar ${kind.title.toLowerCase()}`, detail: kind.hint, color: kind.color, Icon: kind.icon };
   }
   const funnel = funnels.find(f => f.id === trigger.targetFunnelId);
@@ -98,6 +101,10 @@ interface AutomationModalProps {
   targetStageId: string;
   onPickFunnel: (funnelId: string) => void;
   onPickStage: (stageId: string) => void;
+  /** Dados da ficha que o card precisa ter (tipos 'exigir para entrar/sair'). */
+  fieldOptions: Array<{ id: string; label: string }>;
+  requiredKeys: string[];
+  onPickKeys: (keys: string[]) => void;
   onClose: () => void;
   onSave: () => void;
 }
@@ -116,20 +123,23 @@ const choice = (selected: boolean, color: string, disabled = false): React.CSSPr
 
 export const AutomationModal: React.FC<AutomationModalProps> = ({
   stage, ownStages, editing, types, type, onPickType, scheduleType, onPickSchedule,
-  funnels, targetFunnels, targetFunnelId, targetStageId, onPickFunnel, onPickStage, onClose, onSave,
+  funnels, targetFunnels, targetFunnelId, targetStageId, onPickFunnel, onPickStage, fieldOptions, requiredKeys, onPickKeys, onClose, onSave,
 }) => {
   const stageColor = stage.color || '#64748B';
   const meta = TYPES[type];
   const isReply = type === 'on_reply_move';
-  const needsFunnel = type !== 'open_schedule' && !isReply;
+  const isRequire = type === 'require_enter' || type === 'require_leave';
+  const needsFunnel = type !== 'open_schedule' && !isReply && !isRequire;
   const replyStage = ownStages.find(s => s.id === targetStageId);
-  const canSave = isReply ? Boolean(replyStage) : !needsFunnel || Boolean(targetFunnelId);
+  const canSave = isRequire ? requiredKeys.length > 0 : isReply ? Boolean(replyStage) : !needsFunnel || Boolean(targetFunnelId);
   const targetFunnel = funnels.find(f => f.id === targetFunnelId);
   const targetStage = targetFunnel?.stages?.find(s => s.id === targetStageId);
-  const schedule = SCHEDULES.find(s => s.id === scheduleType) || SCHEDULES[0];
+  const schedule = getSchedules().find(s => s.id === scheduleType) || getSchedules()[0];
   const resultColor = type === 'open_schedule' ? schedule.color : meta.color;
   const ResultIcon = type === 'open_schedule' ? schedule.icon : meta.icon;
-  const result = isReply
+  const result = isRequire
+    ? (requiredKeys.length ? `${type === 'require_enter' ? 'Só entra' : 'Só sai'} com ${requiredKeys.length} dado(s) preenchido(s)` : 'Escolha os dados da ficha')
+    : isReply
     ? (replyStage ? `Vai para ${replyStage.name}` : 'Escolha a etapa de destino')
     : type === 'open_schedule'
     ? `Abre o agendamento de ${schedule.title.toLowerCase()}`
@@ -154,7 +164,7 @@ export const AutomationModal: React.FC<AutomationModalProps> = ({
           <div style={{ flex: 1, minWidth: 0 }}>
             <h3 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{editing ? 'Editar automação' : 'Nova automação'}</h3>
             <p style={{ margin: '2px 0 0', fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>
-              {isReply ? 'Acontece quando o cliente responde e o card está em' : 'Acontece quando um card entra em'} <strong style={{ color: 'var(--adm-text-title)' }}>{stage.name}</strong>
+              {isReply ? 'Acontece quando o cliente responde e o card está em' : type === 'require_enter' ? 'Vale para o card que tenta entrar em' : type === 'require_leave' ? 'Vale para o card que tenta sair de' : 'Acontece quando um card entra em'} <strong style={{ color: 'var(--adm-text-title)' }}>{stage.name}</strong>
             </p>
           </div>
           <button type="button" onClick={onClose} aria-label="Fechar" style={{ background: 'transparent', border: 'none', color: 'var(--adm-text-muted)', cursor: 'pointer', padding: 4, display: 'flex' }}>
@@ -188,7 +198,7 @@ export const AutomationModal: React.FC<AutomationModalProps> = ({
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <p style={sectionTitle}>Tipo de compromisso</p>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 8 }}>
-                {SCHEDULES.filter(item => !(isServices() && item.id === 'tasting')).map(item => {
+                {getSchedules().filter(item => !(isServices() && item.id === 'tasting')).map(item => {
                   const selected = item.id === schedule.id;
                   return (
                     <button key={item.id} type="button" aria-pressed={selected} onClick={() => onPickSchedule(item.id)}
@@ -203,6 +213,18 @@ export const AutomationModal: React.FC<AutomationModalProps> = ({
                   );
                 })}
               </div>
+            </div>
+          )}
+
+          {isRequire && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <p style={sectionTitle}>Dados da ficha obrigatórios</p>
+              <MultiSelect label="Dados" allLabel="Nenhum" options={fieldOptions} value={requiredKeys} onChange={onPickKeys} />
+              <p style={{ margin: 0, fontSize: '0.7rem', color: 'var(--adm-text-muted)', lineHeight: 1.45 }}>
+                {type === 'require_enter'
+                  ? 'Enquanto algum destes dados estiver vazio, o card não consegue entrar nesta etapa. A ficha mostra o que falta.'
+                  : 'Enquanto algum destes dados estiver vazio, o card não consegue sair desta etapa (ir para Perdido continua livre). A ficha mostra o que falta.'}
+              </p>
             </div>
           )}
 
@@ -294,6 +316,25 @@ export const AutomationModal: React.FC<AutomationModalProps> = ({
           </div>
         </div>
       </div>
+    </div>
+  );
+};
+
+/** Regra de dados obrigatórios da etapa (entrar ou sair), mostrada junto das automações. */
+export const RequirementCard: React.FC<{ mode: 'enter' | 'leave'; labels: string[]; onEdit: () => void; onDelete: () => void }> = ({ mode, labels, onEdit, onDelete }) => {
+  const meta = TYPES[mode === 'enter' ? 'require_enter' : 'require_leave'];
+  const action: React.CSSProperties = { background: 'transparent', border: '1px solid var(--adm-border)', borderRadius: 7, cursor: 'pointer', width: 26, height: 26, display: 'flex', alignItems: 'center', justifyContent: 'center' };
+  return (
+    <div style={{ border: `1px solid ${tint(meta.color, 35)}`, borderLeft: `3px solid ${meta.color}`, background: tint(meta.color, 6), borderRadius: 9, padding: '9px 9px 9px 8px', display: 'flex', alignItems: 'center', gap: 9 }}>
+      <IconBox color={meta.color}><meta.icon size={17} /></IconBox>
+      <div style={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <span style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{meta.title}</span>
+        <span style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)', lineHeight: 1.35, overflowWrap: 'anywhere' }}>{labels.join(', ')}</span>
+      </div>
+      <span style={{ display: 'flex', flexDirection: 'column', gap: 4, flexShrink: 0 }}>
+        <button type="button" onClick={onEdit} title="Editar" aria-label="Editar regra" style={{ ...action, color: 'var(--adm-text-title)' }}><Pencil size={12} /></button>
+        <button type="button" onClick={onDelete} title="Apagar" aria-label="Apagar regra" style={{ ...action, color: '#EF4444', borderColor: 'rgba(239,68,68,0.35)' }}><Trash2 size={12} /></button>
+      </span>
     </div>
   );
 };

@@ -1,11 +1,11 @@
-import { requestSummaries, requestLeadSummary, summaryScope, summarizerRules } from './agent-summary.js';
+import { requestSummaries, requestLeadSummary, summaryScope, summarizerRules, summarySectors } from './agent-summary.js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { randomBytes, randomUUID } from 'crypto';
 import { ALL_SCOPES, hashKey, isUuid } from './mcp-scope.js';
 import { encryptSecret, decryptSecret } from './agent-crypto.js';
 import { validateWebhookUrl, generateWebhookSecret, sendPing, clearWebhookCache } from './agent-webhook.js';
-import { activateLead, publishFunnelRules, releaseAgentLeads } from './agent-queue.js';
+import { activateLead, publishFunnelRules, releaseAgentLeads, signalCommitmentRecovery } from './agent-queue.js';
 import { campaignOp } from './followup-admin.js';
 
 /**
@@ -145,7 +145,9 @@ const cleanConfig = (b: any, prev: any = {}) => ({
   // 'external' = ferramenta do cliente (MCP + webhook); 'internal' = o F5 roda o bot (via API)
   ...(b.mode === 'external' || b.mode === 'internal' ? { mode: b.mode } : {}),
   // agente resumidor (conta inteira): quando o F5 chama e quanto vale um resumo novo
-  ...(b.sector === 'comercial' || b.sector === 'pos_venda' ? { sector: b.sector } : {}),
+  ...(Array.isArray(b.sectors) && b.sectors.some((s: unknown) => s === 'comercial' || s === 'pos_venda')
+    ? (() => { const l = Array.from(new Set(b.sectors.filter((s: unknown) => s === 'comercial' || s === 'pos_venda'))); return { sectors: l, sector: l[0] }; })()
+    : b.sector === 'comercial' || b.sector === 'pos_venda' ? { sector: b.sector, sectors: [b.sector] } : {}),
   ...(b.summaryMinMessages !== undefined ? { summary_min_messages: Math.min(Math.max(Number(b.summaryMinMessages) || 3, 1), 50) } : {}),
   ...(b.summaryIdleMinutes !== undefined ? { summary_idle_minutes: Math.min(Math.max(Number(b.summaryIdleMinutes) || 5, 1), 120) } : {}),
   ...(b.summaryMinInterval !== undefined ? { summary_min_interval: Math.min(Math.max(Number(b.summaryMinInterval) || 0, 0), 1440) } : {}),
@@ -172,6 +174,15 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
     if (!can) return send(res, 403, { error: 'Você não pode interferir no agente deste funil.' });
     const out = await activateLead({ masterId: member.masterId, leadId: String(b.lead_id), by: { id: member.id, name: member.name } });
     return send(res, 200, out);
+  }
+  // Compromisso cancelado / não compareceu (feito por uma pessoa): o agente dono do lead recebe o sinal de recuperação
+  if (String(b.op || '') === 'commitment_closed') {
+    const member = await resolveMember(req);
+    if (!member) return send(res, 403, { error: 'Sessão inválida.' });
+    if (!isUuid(String(b.lead_id || ''))) return send(res, 400, { error: 'lead_id inválido.' });
+    const { data: lead } = await db().from('leads').select('id').eq('id', String(b.lead_id)).eq('master_id', member.masterId).maybeSingle();
+    if (!lead) return send(res, 404, { error: 'Lead não encontrado.' });
+    return send(res, 200, await signalCommitmentRecovery({ masterId: member.masterId, leadId: String(b.lead_id) }));
   }
   // conversa com o agente: qualquer pessoa da conta chega aqui; quem confere o acesso liberado é o próprio chat
   if (['agent_chat_send', 'agent_chat_close'].includes(String(b.op || ''))) {
@@ -558,8 +569,11 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
         const scope = summaryScope(agent.agent_config || {});
         if (!scope.venueIds.length) return send(res, 200, { done: [], queue: [], failed: [], in_progress: 0 });
         const rules = summarizerRules(agent.agent_config || {});
-        const sector = agent.agent_config?.sector === 'pos_venda' ? 'pos_venda' : 'comercial';
-        const { data: cands } = await db().rpc('f5_summary_candidates', { p_master: m, p_idle_minutes: rules.idle_minutes, p_min: rules.min_messages, p_interval_minutes: rules.min_interval, p_limit: 50, p_sector: sector, p_since: scope.since });
+        let cands: any[] = [];
+        for (const sector of summarySectors(agent.agent_config || {})) {
+          const { data } = await db().rpc('f5_summary_candidates', { p_master: m, p_idle_minutes: rules.idle_minutes, p_min: rules.min_messages, p_interval_minutes: rules.min_interval, p_limit: 50, p_sector: sector, p_since: scope.since });
+          cands = cands.concat(data || []);
+        }
         const { data: jobs } = await db().from('summary_jobs').select('lead_id, status, created_at, finished_at, error').eq('master_id', m).eq('summarizer_id', agent.id).order('created_at', { ascending: false }).limit(60);
         const { data: sums } = await db().from('lead_summaries').select('lead_id, text, updated_at').eq('master_id', m).order('updated_at', { ascending: false }).limit(200);
         const ids = Array.from(new Set([...(cands || []).map((x: any) => x.lead_id), ...(jobs || []).map((x: any) => x.lead_id), ...(sums || []).map((x: any) => x.lead_id)]));
@@ -569,6 +583,7 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
         const lead = (id: string) => { const l: any = byId.get(id); return { lead_id: id, code: l?.code || null, name: l?.name || null }; };
         return send(res, 200, {
           in_progress: (jobs || []).filter((j: any) => j.status === 'sent').length,
+          working: (jobs || []).filter((j: any) => j.status === 'sent' && inScope(j.lead_id)).slice(0, 20).map((j: any) => ({ ...lead(j.lead_id), at: j.created_at })),
           queue: (cands || []).filter((x: any) => inScope(x.lead_id)).map((x: any) => ({ ...lead(x.lead_id), basis_at: x.basis_at, new_count: x.new_count })),
           failed: (jobs || []).filter((j: any) => j.status === 'failed' && inScope(j.lead_id)).slice(0, 10).map((j: any) => ({ ...lead(j.lead_id), at: j.created_at, error: j.error })),
           done: (sums || []).filter((s: any) => inScope(s.lead_id)).slice(0, 40).map((s: any) => ({ ...lead(s.lead_id), updated_at: s.updated_at, text: String(s.text || '').slice(0, 400) })),

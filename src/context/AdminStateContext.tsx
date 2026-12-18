@@ -7,7 +7,7 @@ import { formatEventType } from '../utils/roleLabels';
 import { buildVenueAccentMap } from '../utils/venueColors';
 import { isUserDirector, sectorAccess, SECTOR_LABELS, type AccessSector, type SectorAccessLevel, canActOnAnyLead, canManageCommercial, canUndoSale } from '../utils/accessPermissions';
 import { hasJobRole } from '../utils/jobRoles';
-import { agentOwnerOf } from '../components/admin/aiAgents/agentStore';
+import { agentOwnerOf, signalCommitmentRecovery } from '../components/admin/aiAgents/agentStore';
 import { toast } from 'sonner';
 import { planSignalEntry } from '../utils/paymentPlan';
 import { canSeeTask } from '../utils/taskSector';
@@ -125,12 +125,14 @@ const leadLookupPools = (pool: Lead[], funnelId: string, srcs: Source[], funnelL
 import { isUuid } from '../utils/uuid';
 import { registerFunnelFamilies, sameFunnelFamily, resolveFamilyMove } from '../utils/funnelFamily';
 import { getLeadPendingWaitingTime, registerFinishedStages } from '../utils/leadSorting';
-import { leadMissingForStage } from '../utils/leadFieldCatalog';
+import { specialistAvailabilityService } from '../services/specialistAvailabilityService';
+import { leadMissingForStage, leadMissingToLeave } from '../utils/leadFieldCatalog';
 import { notificationService, type NewNotification } from '../services/notificationService';
 import { logNotif } from '../utils/notificationDiag';
 import { getLeadNotificationRecipientIds } from '../utils/funnelResponsibility';
 import { eventsOnDay, VENUE_DAY_TAKEN } from '../utils/venueEventDay';
 import { buildContractNotifications, buildTaskNotifications, buildAppointmentNotifications } from '../utils/notificationEngine';
+import { disablePush } from '../utils/push';
 import { WA_LABEL, isAudioLabel } from '../utils/whatsappMediaLabels';
 
 const STORAGE_KEY_USER = 'bonomo_admin_user_v7';
@@ -1605,6 +1607,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         const templatesReq = settled(journeyTemplateService.getAll());
         const mqlReq = settled(mqlService.getAll());
         const agendaReq = settled(agendaAvailabilityService.getAllConfigs());
+        void specialistAvailabilityService.list(activeMaster || ''); // agendas dos especialistas/closers (modo livre)
         const quickReq = settled(quickMessageService.getAll());
         const eventsReq = settled(venueEventService.getAll());
 
@@ -2981,10 +2984,13 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     setDebutantes([]);
     setTasks([]);
     setActiveVenueIdState(null);
-    if (isSupabaseConfigured) {
-      supabase.auth.signOut().catch(() => { });
-    }
-    window.location.href = window.location.origin + '/';
+    // O aparelho deixa de receber notificações ANTES de a sessão acabar (nunca segura a saída por mais de 3s)
+    void Promise.race([disablePush(), new Promise(resolve => setTimeout(resolve, 3000))]).finally(() => {
+      if (isSupabaseConfigured) {
+        supabase.auth.signOut().catch(() => { });
+      }
+      window.location.href = window.location.origin + '/';
+    });
   };
 
   const switchUserRoleDemo = (_role: AdminRole) => {
@@ -4550,23 +4556,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       updatedAt: new Date().toISOString(),
     };
 
-    // Conexao fixa do Financeiro desta casa (sem funil)
-    const financeSource: Source = {
-      id: generateUuid(),
-      venueId: id,
-      name: `Financeiro • ${newVenue.name}`,
-      type: 'whatsapp_api',
-      funnelId: '',
-      status: 'active',
-      configuration: { role: 'financeiro', fixed: true },
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    } as Source;
-    setSources(prev => {
-      const updated = [...prev, financeSource];
-      safeLocalStorageSet(STORAGE_KEY_SOURCES, JSON.stringify(updated));
-      return updated;
-    });
+    // Conexão fixa do Financeiro desligada: o Financeiro ainda não está pronto
 
     setSources(prev => {
       const updated = [...prev, defaultReferralSource];
@@ -6986,6 +6976,14 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     if (targetLead) {
       const destFunnel = funnels.find(f => f.id === (familyMove.funnelId || targetLead.funnelId));
       const missing = leadMissingForStage(targetLead, destFunnel as any, familyMove.stageId || String(newStage));
+      // Sair da etapa atual também pode exigir dados (nunca barra a ida para Perdido)
+      const originFunnel = funnels.find(f => f.id === targetLead.funnelId);
+      const missingToLeave = (familyMove.stageId || String(newStage)) !== targetLead.stage ? leadMissingToLeave(targetLead, originFunnel as any, targetLead.stage, familyMove.stageId || String(newStage)) : [];
+      if (missingToLeave.length > 0) {
+        const fromName = originFunnel?.stages?.find(st => st.id === targetLead.stage)?.name || String(targetLead.stage);
+        window.dispatchEvent(new CustomEvent('f5:stage-blocked', { detail: { leadId, leadName: targetLead.name, stageName: fromName, missing: missingToLeave, mode: 'leave' } }));
+        return;
+      }
       if (missing.length > 0) {
         const stageName = destFunnel?.stages?.find(st => st.id === (familyMove.stageId || newStage))?.name || String(newStage);
         window.dispatchEvent(new CustomEvent('f5:stage-blocked', { detail: { leadId, leadName: targetLead.name, stageName, missing } }));
@@ -12618,7 +12616,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     const actTitle = isNoShow
       ? (type === 'visit' ? 'Visita: Não Compareceu (No-Show)' : 'Degustação: Não Compareceu (No-Show)')
       : (type === 'visit' ? 'Visita Comercial Cancelada' : 'Degustação Gastronômica Cancelada');
-    const actText = `${isNoShow ? 'Cliente/família não compareceu ao compromisso agendado (No-Show).' : 'Compromisso comercial cancelado.'}${reason ? ` Motivo informado: "${reason}".` : ''} Registrado por ${author}.`;
+    const actText = `${isNoShow ? 'Cliente/família não compareceu ao compromisso agendado (No-Show).' : 'Compromisso comercial cancelado.'}${reason ? ` Motivo informado: "${reason}".` : ''} Compromisso de ${(currentCommitment.date || '').split('-').reverse().join('/')} às ${currentCommitment.time}. Registrado por ${author} em ${new Date().toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}.`;
 
     const cancelActivity: LeadActivity = {
       id: generateUuid(),
@@ -12660,6 +12658,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         ? { visitCommitment: cancelledCommitment }
         : { tastingCommitment: cancelledCommitment };
       await leadService.update(leadId, updatePayload as any);
+      void signalCommitmentRecovery(leadId);
       return true;
     } catch (err) {
       console.error('Falha ao atualizar status de cancelamento/no-show no Supabase:', err);

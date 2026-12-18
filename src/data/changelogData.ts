@@ -29,6 +29,21 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-18-v3-81-0',
+    version: 'v3.81.0',
+    date: '18 de Dezembro de 2026',
+    title: 'Agenda do especialista, agente que remarca e central de notificações',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'Cada especialista configura a própria agenda, o agente de IA remarca e cancela agendamentos e recupera quem faltou.',
+    features: [
+      { name: 'Agenda do especialista', description: 'Modo livre usa a agenda de cada especialista (ou closer), com famílias por horário, descanso e dias bloqueados; visita e degustação podem ser ativadas ou desativadas por unidade.', status: 'new', kind: 'new' },
+      { name: 'Agente remarca e cancela', description: 'O agente de IA remarca e cancela visitas e degustações e recebe um sinal de recuperação quando a equipe cancela ou o cliente não comparece.', status: 'new', kind: 'new' },
+      { name: 'Regras do funil', description: 'Campos obrigatórios para entrar e para sair de uma etapa, agente acompanhando só leads novos e impulso do agente nos últimos dias.', status: 'new', kind: 'new' },
+      { name: 'Notificações', description: 'Central de notificações com tipo, prévia, quem criou e para quando.', status: 'improved', kind: 'improved' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-17-v3-80-2',
     version: 'v3.80.2',
     date: '17 de Dezembro de 2026',

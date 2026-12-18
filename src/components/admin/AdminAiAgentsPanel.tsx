@@ -1,3 +1,5 @@
+import { refreshAgentStore } from './aiAgents/agentStore';
+import { AgentBoost } from './aiAgents/AgentBoost';
 import { AgentFunnelPicker } from './aiAgents/AgentFunnelPicker';
 import { ImageUploadField } from './ImageUploadField';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -8,9 +10,9 @@ import { useCanChatWithAgents } from './teamChat/AgentChatPane';
 import { AgentPipeline, actionPhrase } from './aiAgents/AgentPipeline';
 import { BOT_COLOR, BOT_TINT } from './aiAgents/AgentStatus';
 import { AgentAvatar, AgentStatusDots } from './aiAgents/agentPresence';
-import { FileText, Send, ArrowLeft, Bot, KeyRound, Copy, Plus, ChevronDown, ChevronRight, ShieldCheck, Activity, Trash2, Webhook, Building2, Settings2, Workflow, PlugZap, Server, Save, MessageCircle } from 'lucide-react';
+import { FileText, Send, ArrowLeft, Bot, KeyRound, Copy, Plus, Check, ChevronDown, ChevronRight, ShieldCheck, Activity, Trash2, Webhook, Building2, Settings2, Workflow, PlugZap, Server, Save, MessageCircle } from 'lucide-react';
 import { toast } from 'sonner';
-import { Select, Checkbox, Switch } from '../ui';
+import { Select, Checkbox, Switch, DateField } from '../ui';
 import { useAdminState } from '../../context/AdminStateContext';
 import { agentService, SCOPE_LABELS, type AiAgent, type AgentArea, type AiProvider, type AgentAuditItem } from '../../services/agentService';
 
@@ -72,6 +74,7 @@ export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead }> = ({ onOpen
     try {
       const r = await agentService.list();
       setAgents(r.agents);
+      void refreshAgentStore(); // fichas, cards e chat enxergam na hora o funil que o agente passou a atender
       setLoadError(null);
     } catch (e: any) {
       // Erro fica visível na tela (não confundir com "nenhum agente"); os agentes já carregados são mantidos
@@ -147,6 +150,7 @@ export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead }> = ({ onOpen
                   onChanged={reload}
                   onKeyCreated={setRevealedKey}
                   onWebhookSecret={setRevealedWebhookSecret}
+                  onOpenLead={onOpenLead}
                 />
               ) : (
               <AgentCard
@@ -180,7 +184,7 @@ export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead }> = ({ onOpen
                       ? <span style={{ width: 68, height: 68, borderRadius: 999, display: 'grid', placeItems: 'center', background: SUMMARY_TINT, color: SUMMARY_COLOR }}><FileText size={30} /></span>
                       : <AgentAvatar agent={a} size={68} />}
                     <strong style={{ fontSize: '0.92rem', color: 'var(--adm-text-title)' }}>{a.name}</strong>
-                    {a.agent_config.role === 'summarizer' && <span style={{ ...pill, color: SUMMARY_COLOR, borderColor: SUMMARY_COLOR }}>Do sistema · Resumidor · {a.agent_config.sector === 'pos_venda' ? 'Pós-venda' : 'Comercial'}</span>}
+                    {a.agent_config.role === 'summarizer' && <span style={{ ...pill, color: SUMMARY_COLOR, borderColor: SUMMARY_COLOR }}>Do sistema · Resumidor · {(Array.isArray((a.agent_config as any).sectors) && (a.agent_config as any).sectors.length > 1) ? 'Comercial e Pós-venda' : a.agent_config.sector === 'pos_venda' ? 'Pós-venda' : 'Comercial'}</span>}
                     {a.agent_config.role !== 'summarizer' && (<>
                     <span style={{ ...pill, color: BOT_COLOR, borderColor: BOT_COLOR }}>Agente de IA · {AREA_LABEL[a.role]}</span>
                     <span style={muted}>{(a.agent_funnel_ids?.length ? a.agent_funnel_ids : [a.agent_funnel_id]).filter(Boolean).map(id => funnelName(id)).join(', ') || 'Sem funil'}</span>
@@ -210,33 +214,94 @@ const SUMMARY_TINT = 'rgba(217,70,239,0.12)';
 
 /**
  * Agente resumidor: padrão do sistema, da conta inteira. Sem foto, sem funil e sem limite de mensagens.
- * Só lê as conversas e grava a nota de resumo; o único ajuste é o setor (Comercial ou Pós-venda).
+ * Só lê as conversas e grava a nota de resumo. Abas: Fila (kanban lead a lead), Configuração e Atividade.
  */
+type SummaryData = Awaited<ReturnType<typeof agentService.summaryQueue>>;
+type SumTab = 'queue' | 'config' | 'activity';
+
+const Chip: React.FC<{ on: boolean; disabled?: boolean; onClick: () => void; children: React.ReactNode }> = ({ on, disabled, onClick, children }) => (
+  <button type="button" aria-pressed={on} disabled={disabled} onClick={onClick}
+    style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 32, padding: '0 12px', borderRadius: 999, cursor: disabled ? 'default' : 'pointer', fontFamily: 'inherit', fontSize: '0.76rem', fontWeight: 700,
+      border: `1px solid ${on ? SUMMARY_COLOR : 'var(--adm-border)'}`, background: on ? SUMMARY_TINT : 'var(--adm-bg-input)', color: on ? SUMMARY_COLOR : 'var(--adm-text-title)', opacity: disabled ? 0.6 : 1 }}>
+    {on && <Check size={13} />}{children}
+  </button>
+);
+
 const SummarizerCard: React.FC<{
   agent: AiAgent;
   onChanged: () => Promise<void>;
   onKeyCreated: (key: string) => void;
   onWebhookSecret: (secret: string) => void;
-}> = ({ agent, onChanged, onKeyCreated, onWebhookSecret }) => {
+  onOpenLead?: OpenLead;
+}> = ({ agent, onChanged, onKeyCreated, onWebhookSecret, onOpenLead }) => {
+  const { venues } = useAdminState();
   const [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState<SumTab>('queue');
   const [hookUrl, setHookUrl] = useState(agent.webhook?.url || '');
   const [keyName, setKeyName] = useState('');
   const [period, setPeriod] = useState({ from: '', to: '', by: 'created' as 'created' | 'last_message' });
   const [audit, setAudit] = useState<AgentAuditItem[] | null>(null);
-  const sector = agent.agent_config.sector === 'pos_venda' ? 'pos_venda' : 'comercial';
+  const [data, setData] = useState<SummaryData | null>(null);
+  const [connOpen, setConnOpen] = useState(!agent.webhook);
+  const cfg: any = agent.agent_config;
+  const sectors: Array<'comercial' | 'pos_venda'> = Array.isArray(cfg.sectors) && cfg.sectors.length ? cfg.sectors : [cfg.sector === 'pos_venda' ? 'pos_venda' : 'comercial'];
+  const chosen: string[] = (cfg.summary_venues || []).map((v: any) => v.id);
   const activeKeys = useMemo(() => agent.keys.filter(k => !k.revoked_at), [agent.keys]);
   const run = async (fn: () => Promise<unknown>, ok?: string) => {
     setBusy(true);
     try { await fn(); if (ok) toast.success(ok); await onChanged(); } catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
   };
-  useEffect(() => { void agentService.audit(agent.id).then(r => setAudit(r.items)).catch(() => setAudit([])); }, [agent.id]);
+  const load = useCallback(() => { void agentService.summaryQueue(agent.id).then(r => setData({ ...r, in_progress: r.in_progress || 0, queue: r.queue || [], failed: r.failed || [], done: r.done || [] })).catch(() => setData(null)); }, [agent.id]);
+  useEffect(() => { load(); }, [load, chosen.join()]);
+  useEffect(() => { if (tab !== 'queue') return; const t = window.setInterval(load, 20000); return () => window.clearInterval(t); }, [tab, load]);
+  useEffect(() => { if (tab === 'activity' && audit === null) void agentService.audit(agent.id).then(r => setAudit(r.items)).catch(() => setAudit([])); }, [tab, audit, agent.id]);
   const fmt = (v?: string | null) => (v ? new Date(v).toLocaleString('pt-BR') : 'nunca');
+  const when = (v: string) => new Date(v).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+
+  const toggleSector = (s: 'comercial' | 'pos_venda') => {
+    const next = sectors.includes(s) ? sectors.filter(x => x !== s) : [...sectors, s];
+    if (!next.length) { toast.error('Deixe ao menos um setor marcado.'); return; }
+    void run(() => agentService.update({ agentId: agent.id, sectors: next }), 'Setores atualizados.');
+  };
+  const toggleVenue = (id: string) => run(() => agentService.update({ agentId: agent.id, summaryVenueIds: chosen.includes(id) ? chosen.filter(x => x !== id) : [...chosen, id] }), 'Unidades atualizadas.');
+
+  const pending: string[] = [];
+  if (!chosen.length) pending.push('marque ao menos uma unidade');
+  if (activeKeys.length === 0) pending.push('gere a chave do F5');
+  if (!agent.webhook?.enabled) pending.push('cadastre e ative o webhook');
+
+  const tabBtn = (id: SumTab, text: string, count?: number) => (
+    <button key={id} type="button" onClick={() => setTab(id)}
+      style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 30, padding: '0 14px', borderRadius: 8, border: 'none', cursor: 'pointer', fontWeight: 800, fontSize: '0.76rem', fontFamily: 'inherit',
+        background: tab === id ? 'var(--adm-bg-card)' : 'transparent', color: tab === id ? SUMMARY_COLOR : 'var(--adm-text-muted)', boxShadow: tab === id ? '0 1px 3px rgba(0,0,0,0.12)' : 'none' }}>
+      {text}{count ? <span style={{ ...pill, padding: '0 6px' }}>{count}</span> : null}
+    </button>
+  );
+
+  const column = (title: string, color: string, items: Array<{ lead_id: string; code: string | null; name: string | null; sub: string; text?: string; bad?: boolean }>, empty: string) => (
+    <div style={{ flex: '1 1 210px', minWidth: 210, display: 'flex', flexDirection: 'column', gap: 8, background: 'var(--adm-bg-input, transparent)', border: '1px solid var(--adm-border)', borderRadius: 12, padding: 10 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: '0.76rem', color: 'var(--adm-text-title)' }}>
+        <span style={{ width: 8, height: 8, borderRadius: 999, background: color }} />{title}<span style={{ ...pill, marginLeft: 'auto' }}>{items.length}</span>
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 420, overflowY: 'auto' }}>
+        {items.length === 0 && <span style={muted}>{empty}</span>}
+        {items.map(it => (
+          <button key={it.lead_id + it.sub} type="button" onClick={() => onOpenLead?.(it.lead_id, 'card')} disabled={!onOpenLead} title="Abrir o lead"
+            style={{ textAlign: 'left', fontFamily: 'inherit', cursor: onOpenLead ? 'pointer' : 'default', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderLeft: `3px solid ${color}`, borderRadius: 8, padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <strong style={{ fontSize: '0.78rem', color: 'var(--adm-text-title)' }}>{it.name || it.code || 'Lead'}</strong>
+            <span style={{ ...muted, color: it.bad ? '#EF4444' : undefined }}>{it.sub}</span>
+            {it.text && <span style={{ ...muted, display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{it.text}</span>}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 
   return (
     <div style={{ ...card, padding: 0, overflow: 'hidden', borderColor: SUMMARY_COLOR }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 14 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 14, flexWrap: 'wrap' }}>
         <span style={{ width: 38, height: 38, borderRadius: 999, display: 'grid', placeItems: 'center', background: SUMMARY_TINT, color: SUMMARY_COLOR }}><FileText size={18} /></span>
-        <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ flex: 1, minWidth: 220 }}>
           <div style={{ fontWeight: 800, fontSize: '0.9rem', color: 'var(--adm-text-title)', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             {agent.name}
             <span style={{ ...pill, color: SUMMARY_COLOR, borderColor: SUMMARY_COLOR }}>Do sistema</span>
@@ -250,106 +315,159 @@ const SummarizerCard: React.FC<{
         </div>
       </div>
 
+      {pending.length > 0 && (
+        <div style={{ margin: '0 14px 12px', padding: '8px 12px', borderRadius: 10, background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.4)', color: '#B45309', fontSize: '0.76rem', fontWeight: 700 }}>
+          Para começar: {pending.join(', ')}.
+          <button type="button" onClick={() => setTab('config')} style={{ ...btn, height: 26, marginLeft: 10 }}>Abrir configuração</button>
+        </div>
+      )}
+
+      <div style={{ padding: '0 14px 10px' }}>
+        <div style={{ display: 'inline-flex', gap: 2, padding: 3, borderRadius: 10, background: 'var(--adm-bg-input, rgba(0,0,0,0.05))' }}>
+          {tabBtn('queue', 'Fila de resumos', data ? data.queue.length + (data.working?.length || 0) : 0)}
+          {tabBtn('config', 'Configuração')}
+          {tabBtn('activity', 'Atividade')}
+        </div>
+      </div>
+
       <div style={{ padding: 14, borderTop: '1px solid var(--adm-border)', display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <div style={section}><SummarizerGuide name={agent.name} sector={sector} /></div>
-
-        <div style={section}>
-          <div style={sectionTitle}><Workflow size={14} /> Setor</div>
-          <div style={{ maxWidth: 260 }}>
-            <Select value={sector} disabled={busy} onChange={e => run(() => agentService.update({ agentId: agent.id, sector: e.target.value as 'comercial' | 'pos_venda' }), 'Setor atualizado.')}>
-              <option value="comercial">Comercial</option>
-              <option value="pos_venda">Pós-venda</option>
-            </Select>
-          </div>
-          <span style={muted}>Atua em todos os funis do setor escolhido, em todas as unidades da conta. Para cobrir os dois setores, use um resumidor por setor.</span>
-        </div>
-
-        <SummarizerScope agent={agent} busy={busy} run={run} />
-
-        <div style={section}>
-          <div style={sectionTitle}><Send size={14} /> Pedir resumos agora</div>
-          <span style={muted}>Escolha o período para ele resumir lead por lead. Sem datas, ele pega o que estiver desatualizado.</span>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-            <div style={{ minWidth: 190 }}>
-              <Select aria-label="Período considerado" value={period.by} onChange={e => setPeriod(p => ({ ...p, by: e.target.value as 'created' | 'last_message' }))}>
-                <option value="created">Leads criados entre</option>
-                <option value="last_message">Leads com conversa entre</option>
-              </Select>
+        {tab === 'queue' && (
+          <>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <span style={muted}>Clique em um lead para abrir a ficha. Atualiza sozinho a cada 20 segundos.</span>
+              <button type="button" style={{ ...btn, marginLeft: 'auto' }} onClick={load}>Atualizar</button>
             </div>
-            <input type="text" style={{ ...input, maxWidth: 170 }} placeholder="De (AAAA-MM-DD)" value={period.from} onChange={e => setPeriod(p => ({ ...p, from: e.target.value }))} />
-            <input type="text" style={{ ...input, maxWidth: 170 }} placeholder="Até (AAAA-MM-DD)" value={period.to} onChange={e => setPeriod(p => ({ ...p, to: e.target.value }))} />
-            <button type="button" className="adm-btn-primary" style={btnPrimary} disabled={busy || !agent.webhook?.enabled}
-              onClick={() => run(() => agentService.requestSummaries({ agentId: agent.id, by: period.by, from: period.from || undefined, to: period.to || undefined }), 'Pedido enviado ao resumidor.')}>
-              Pedir resumos
-            </button>
-          </div>
-          {!agent.webhook?.enabled && <span style={muted}>Cadastre e ative o webhook abaixo para poder pedir resumos.</span>}
-        </div>
-
-        <div style={section}>
-          <div style={sectionTitle}><KeyRound size={14} /> Chave do F5</div>
-          <span style={muted}>Permissão fixa: só leitura de leads e conversas, mais gravar o resumo. Nada além disso.</span>
-          {activeKeys.map(k => (
-            <div key={k.id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ fontSize: '0.78rem', fontWeight: 700 }}>{k.name}</span>
-              <span style={muted}>{k.key_prefix}… · último uso: {fmt(k.last_used_at)}</span>
-              <button type="button" style={{ ...btn, marginLeft: 'auto' }} disabled={busy} onClick={() => run(() => agentService.revokeKey(k.id), 'Chave revogada.')}>Revogar</button>
-            </div>
-          ))}
-          <div style={{ display: 'flex', gap: 8 }}>
-            <input style={{ ...input, maxWidth: 260 }} placeholder="Nome da chave (ex.: OpenBot)" maxLength={60} value={keyName} onChange={e => setKeyName(e.target.value)} />
-            <button type="button" className="adm-btn-primary" style={btnPrimary} disabled={busy}
-              onClick={() => run(async () => { const r = await agentService.createKey({ agentId: agent.id, name: keyName || 'Chave', scopes: ['leads:read'] }); setKeyName(''); onKeyCreated(r.key); })}>
-              <KeyRound size={13} /> Gerar chave
-            </button>
-          </div>
-        </div>
-
-        <div style={section}>
-          <div style={sectionTitle}><Webhook size={14} /> Sinais que ele recebe (webhook)</div>
-          <span style={muted}>Conversa encerrada e pedidos de resumo. É só isso que chega aqui.</span>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <input style={{ ...input, flex: 1, minWidth: 260 }} placeholder="https://seu-agente.exemplo.com/webhook/f5" maxLength={500} value={hookUrl} onChange={e => setHookUrl(e.target.value)} />
-            <button type="button" style={btn} disabled={busy || hookUrl.trim().length < 12 || hookUrl.trim() === (agent.webhook?.url || '')}
-              onClick={() => run(async () => { const r = await agentService.saveWebhook({ agentId: agent.id, url: hookUrl.trim() }); if (r.secret) onWebhookSecret(r.secret); }, agent.webhook ? 'Endereço atualizado.' : 'Aviso cadastrado.')}>
-              {agent.webhook ? 'Salvar endereço' : 'Cadastrar aviso'}
-            </button>
-          </div>
-          {agent.webhook && (
-            <>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                <Switch checked={agent.webhook.enabled} disabled={busy} onChange={e => run(() => agentService.toggleWebhook(agent.id, e.target.checked))} />
-                <span style={muted}>
-                  {agent.webhook.enabled ? 'Ativo' : agent.webhook.consecutive_failures >= 5 ? 'Pausado por falhas seguidas' : 'Pausado'}
-                  {' · última entrega: '}{fmt(agent.webhook.last_delivery_at)}{agent.webhook.last_status ? ` (HTTP ${agent.webhook.last_status})` : ''}
-                </span>
+            {!data ? <span style={muted}>Carregando...</span> : (
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'stretch' }}>
+                {column('Na fila', '#F59E0B', data.queue.map(q => ({ ...q, sub: `Encerrada ${when(q.basis_at)} · ${q.new_count} mensagens novas` })), 'Nada na fila.')}
+                {column('Resumindo agora', SUMMARY_COLOR, (data.working || []).map(w => ({ ...w, sub: `Pedido ${when(w.at)}` })), 'Nenhum em andamento.')}
+                {column('Resumidos', '#10B981', data.done.map(d => ({ ...d, sub: when(d.updated_at), text: d.text })), 'Nenhum ainda.')}
+                {data.failed.length > 0 && column('Falharam', '#EF4444', data.failed.map(f => ({ ...f, sub: `${when(f.at)} · ${f.error || 'falha'}`, bad: true })), '')}
               </div>
-              {agent.webhook.last_error && <span style={{ ...muted, color: '#EF4444' }}>{agent.webhook.last_error}</span>}
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <button type="button" style={btn} disabled={busy} onClick={() => run(async () => {
-                  const r = await agentService.testWebhook(agent.id);
-                  if (r.ok) toast.success(`Teste entregue (HTTP ${r.status}).`); else toast.error(r.error || 'O teste não foi entregue.');
-                })}>Enviar teste</button>
-                <button type="button" style={btn} disabled={busy} onClick={() => run(async () => { const r = await agentService.saveWebhook({ agentId: agent.id, url: agent.webhook!.url, rotateSecret: true }); if (r.secret) onWebhookSecret(r.secret); })}>Gerar novo segredo</button>
-                <button type="button" style={btn} disabled={busy} onClick={() => run(async () => { await agentService.deleteWebhook(agent.id); setHookUrl(''); }, 'Aviso removido.')}><Trash2 size={13} /> Remover</button>
-              </div>
-            </>
-          )}
-        </div>
+            )}
+          </>
+        )}
 
-        <div style={section}>
-          <div style={sectionTitle}><Activity size={14} /> Esteira: resumos gravados</div>
-          {audit === null ? <span style={muted}>Carregando...</span> : audit.length === 0 ? <span style={muted}>Nenhum resumo gravado ainda.</span> : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              {audit.slice(0, 15).map((i, n) => (
-                <div key={n} style={{ display: 'flex', gap: 8, fontSize: '0.76rem' }}>
-                  <span style={{ ...muted, minWidth: 120 }}>{fmt(i.created_at)}</span>
-                  <span style={{ color: i.result_status === 'ok' ? 'var(--adm-text-body)' : '#EF4444' }}>{i.tool === 'save_lead_summary' ? `Resumo gravado${i.lead_name ? ` · ${i.lead_name}` : ''}` : auditPhrase(i)}</span>
+        {tab === 'config' && (
+          <>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 12 }}>
+              <div style={section}>
+                <div style={sectionTitle}><Workflow size={14} /> Setores</div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {(['comercial', 'pos_venda'] as const).map(s => <Chip key={s} on={sectors.includes(s)} disabled={busy} onClick={() => toggleSector(s)}>{AREA_LABEL[s]}</Chip>)}
                 </div>
-              ))}
+                <span style={muted}>Marque os dois para resumir comercial e pós-venda com o mesmo agente.</span>
+              </div>
+              <div style={section}>
+                <div style={sectionTitle}><Building2 size={14} /> Unidades</div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {venues.map(v => <Chip key={v.id} on={chosen.includes(v.id)} disabled={busy} onClick={() => toggleVenue(v.id)}>{v.name}</Chip>)}
+                </div>
+                <span style={muted}>Resume só conversas encerradas depois de liberar a unidade. Nada do passado entra. Sem unidade marcada, ele não faz nada.</span>
+              </div>
             </div>
-          )}
-        </div>
+
+            <div style={section}>
+              <div style={sectionTitle}><Send size={14} /> Pedir resumos agora</div>
+              <span style={muted}>Escolha o período para ele resumir lead por lead. Sem datas, ele pega o que estiver desatualizado.</span>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                <div style={{ minWidth: 190 }}>
+                  <Select aria-label="Período considerado" value={period.by} onChange={e => setPeriod(p => ({ ...p, by: e.target.value as 'created' | 'last_message' }))}>
+                    <option value="created">Leads criados entre</option>
+                    <option value="last_message">Leads com conversa entre</option>
+                  </Select>
+                </div>
+                <div style={{ width: 170 }}><DateField value={period.from} placeholder="De" onChange={e => setPeriod(p => ({ ...p, from: e.target.value }))} /></div>
+                <div style={{ width: 170 }}><DateField value={period.to} placeholder="Até" onChange={e => setPeriod(p => ({ ...p, to: e.target.value }))} /></div>
+                <button type="button" className="adm-btn-primary" style={btnPrimary} disabled={busy || !agent.webhook?.enabled}
+                  onClick={() => run(() => agentService.requestSummaries({ agentId: agent.id, by: period.by, from: period.from || undefined, to: period.to || undefined }), 'Pedido enviado ao resumidor.')}>
+                  Pedir resumos
+                </button>
+              </div>
+              {!agent.webhook?.enabled && <span style={muted}>Ative a conexão abaixo para poder pedir resumos.</span>}
+            </div>
+
+            <div style={section}>
+              <button type="button" onClick={() => setConnOpen(o => !o)} style={{ ...sectionTitle, background: 'transparent', border: 'none', padding: 0, cursor: 'pointer', fontFamily: 'inherit' }}>
+                {connOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />} <PlugZap size={14} /> Conexão com o seu agente
+                <span style={{ ...pill, marginLeft: 6, color: agent.webhook?.enabled && activeKeys.length ? '#10B981' : '#F59E0B' }}>{agent.webhook?.enabled && activeKeys.length ? 'Conectado' : 'Falta configurar'}</span>
+              </button>
+              {connOpen && (
+                <>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 12 }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      <div style={sectionTitle}><KeyRound size={14} /> 1. Chave do F5</div>
+                      <span style={muted}>Só leitura de leads e conversas, mais gravar o resumo.</span>
+                      {activeKeys.map(k => (
+                        <div key={k.id} style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                          <span style={{ fontSize: '0.78rem', fontWeight: 700 }}>{k.name}</span>
+                          <span style={muted}>{k.key_prefix}… · último uso: {fmt(k.last_used_at)}</span>
+                          <button type="button" style={{ ...btn, marginLeft: 'auto' }} disabled={busy} onClick={() => run(() => agentService.revokeKey(k.id), 'Chave revogada.')}>Revogar</button>
+                        </div>
+                      ))}
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        <input style={{ ...input, flex: 1, minWidth: 150 }} placeholder="Nome da chave (ex.: OpenBot)" maxLength={60} value={keyName} onChange={e => setKeyName(e.target.value)} />
+                        <button type="button" className="adm-btn-primary" style={btnPrimary} disabled={busy}
+                          onClick={() => run(async () => { const r = await agentService.createKey({ agentId: agent.id, name: keyName || 'Chave', scopes: ['leads:read'] }); setKeyName(''); onKeyCreated(r.key); })}>
+                          <KeyRound size={13} /> Gerar chave
+                        </button>
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      <div style={sectionTitle}><Webhook size={14} /> 2. Aviso para o seu agente (webhook)</div>
+                      <span style={muted}>Conversa encerrada e pedidos de resumo chegam neste endereço.</span>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        <input style={{ ...input, flex: 1, minWidth: 200 }} placeholder="https://seu-agente.exemplo.com/webhook/f5" maxLength={500} value={hookUrl} onChange={e => setHookUrl(e.target.value)} />
+                        <button type="button" style={btn} disabled={busy || hookUrl.trim().length < 12 || hookUrl.trim() === (agent.webhook?.url || '')}
+                          onClick={() => run(async () => { const r = await agentService.saveWebhook({ agentId: agent.id, url: hookUrl.trim() }); if (r.secret) onWebhookSecret(r.secret); }, agent.webhook ? 'Endereço atualizado.' : 'Aviso cadastrado.')}>
+                          {agent.webhook ? 'Salvar endereço' : 'Cadastrar aviso'}
+                        </button>
+                      </div>
+                      {agent.webhook && (
+                        <>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                            <Switch checked={agent.webhook.enabled} disabled={busy} onChange={e => run(() => agentService.toggleWebhook(agent.id, e.target.checked))} />
+                            <span style={muted}>
+                              {agent.webhook.enabled ? 'Ativo' : agent.webhook.consecutive_failures >= 5 ? 'Pausado por falhas seguidas' : 'Pausado'}
+                              {' · última entrega: '}{fmt(agent.webhook.last_delivery_at)}{agent.webhook.last_status ? ` (HTTP ${agent.webhook.last_status})` : ''}
+                            </span>
+                          </div>
+                          {agent.webhook.last_error && <span style={{ ...muted, color: '#EF4444' }}>{agent.webhook.last_error}</span>}
+                          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                            <button type="button" style={btn} disabled={busy} onClick={() => run(async () => {
+                              const r = await agentService.testWebhook(agent.id);
+                              if (r.ok) toast.success(`Teste entregue (HTTP ${r.status}).`); else toast.error(r.error || 'O teste não foi entregue.');
+                            })}>Enviar teste</button>
+                            <button type="button" style={btn} disabled={busy} onClick={() => run(async () => { const r = await agentService.saveWebhook({ agentId: agent.id, url: agent.webhook!.url, rotateSecret: true }); if (r.secret) onWebhookSecret(r.secret); })}>Gerar novo segredo</button>
+                            <button type="button" style={btn} disabled={busy} onClick={() => run(async () => { await agentService.deleteWebhook(agent.id); setHookUrl(''); }, 'Aviso removido.')}><Trash2 size={13} /> Remover</button>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div style={section}><SummarizerGuide name={agent.name} sector={sectors[0]} /></div>
+          </>
+        )}
+
+        {tab === 'activity' && (
+          <div style={section}>
+            <div style={sectionTitle}><Activity size={14} /> Resumos gravados</div>
+            {audit === null ? <span style={muted}>Carregando...</span> : audit.length === 0 ? <span style={muted}>Nenhum resumo gravado ainda.</span> : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                {audit.slice(0, 30).map((i, n) => (
+                  <div key={n} style={{ display: 'flex', gap: 8, fontSize: '0.76rem' }}>
+                    <span style={{ ...muted, minWidth: 120 }}>{fmt(i.created_at)}</span>
+                    <span style={{ color: i.result_status === 'ok' ? 'var(--adm-text-body)' : '#EF4444' }}>{i.tool === 'save_lead_summary' ? `Resumo gravado${i.lead_name ? ` · ${i.lead_name}` : ''}` : auditPhrase(i)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -491,6 +609,8 @@ const AgentCard: React.FC<{
                   </div>
                 )}
               </div>
+
+              {!isInternal && isDirector && agent.active && savedFunnels.length > 0 && <AgentBoost agentId={agent.id} funnelIds={savedFunnels} />}
 
               {!isInternal && isDirector && (
                 <div style={section}>
@@ -774,47 +894,5 @@ webhook-signature: v1,<base64(HMAC-SHA256(chave, "<id>.<timestamp>.<corpo>"))>`;
         </div>
       </div>
     </div>
-  );
-};
-
-
-/** Unidades em que o resumidor atua + o que ele já resumiu e o que está na fila. */
-const SummarizerScope: React.FC<{ agent: AiAgent; busy: boolean; run: (fn: () => Promise<unknown>, ok?: string) => Promise<void> }> = ({ agent, busy, run }) => {
-  const { venues } = useAdminState();
-  const chosen: string[] = ((agent.agent_config as any).summary_venues || []).map((v: any) => v.id);
-  const [data, setData] = useState<Awaited<ReturnType<typeof agentService.summaryQueue>> | null>(null);
-  const load = useCallback(() => { void agentService.summaryQueue(agent.id).then(r => setData({ in_progress: r.in_progress || 0, queue: r.queue || [], failed: r.failed || [], done: r.done || [] })).catch(() => setData(null)); }, [agent.id]);
-  useEffect(() => { load(); }, [load, chosen.join()]);
-  const toggle = (id: string) => run(() => agentService.update({ agentId: agent.id, summaryVenueIds: chosen.includes(id) ? chosen.filter(x => x !== id) : [...chosen, id] }), 'Unidades atualizadas.');
-  const when = (v: string) => new Date(v).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-  return (
-    <>
-      <div style={section}>
-        <div style={sectionTitle}><Building2 size={14} /> Unidades em que ele atua</div>
-        <span style={muted}>Só resume conversas encerradas depois que a unidade foi liberada (e depois de o agente ser ativado). Nada do passado entra. Sem unidade marcada, ele não faz nada.</span>
-        {venues.map(v => (
-          <label key={v.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.82rem', cursor: 'pointer' }}>
-            <Checkbox checked={chosen.includes(v.id)} disabled={busy} onChange={() => toggle(v.id)} /> {v.name}
-          </label>
-        ))}
-      </div>
-      <div style={section}>
-        <div style={sectionTitle}><FileText size={14} /> Fila e resumos</div>
-        {!data ? <span style={muted}>Carregando...</span> : (
-          <>
-            <span style={muted}>Em andamento: {data.in_progress} · Na fila: {data.queue.length} · Resumidos (últimos): {data.done.length}</span>
-            <div style={{ fontWeight: 700, fontSize: '0.78rem' }}>Na fila para resumir</div>
-            {data.queue.length === 0 && <span style={muted}>Nada na fila.</span>}
-            {data.queue.map(q => <div key={q.lead_id} style={{ fontSize: '0.78rem' }}>{q.name || q.code} <span style={muted}>· encerrada {when(q.basis_at)} · {q.new_count} mensagens novas</span></div>)}
-            {data.failed.length > 0 && <div style={{ fontWeight: 700, fontSize: '0.78rem' }}>Falharam</div>}
-            {data.failed.map(q => <div key={q.lead_id + q.at} style={{ fontSize: '0.78rem' }}>{q.name || q.code} <span style={muted}>· {when(q.at)} · {q.error || 'falha'}</span></div>)}
-            <div style={{ fontWeight: 700, fontSize: '0.78rem' }}>Já resumidos</div>
-            {data.done.length === 0 && <span style={muted}>Nenhum ainda.</span>}
-            {data.done.map(d => <div key={d.lead_id} style={{ fontSize: '0.78rem' }}><b>{d.name || d.code}</b> <span style={muted}>· {when(d.updated_at)}</span><div style={muted}>{d.text}</div></div>)}
-            <button type="button" style={btn} onClick={load}>Atualizar</button>
-          </>
-        )}
-      </div>
-    </>
   );
 };

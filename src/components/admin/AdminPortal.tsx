@@ -3,6 +3,8 @@ import { accessSectorsOf, canAccessFinance, isUserDirector } from '../../utils/a
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useAdminState } from '../../context/AdminStateContext';
 import { useNotificationCenter } from '../../hooks/useNotificationCenter';
+import { setupPwa, syncPush } from '../../utils/push';
+import { PushPrompt } from './notifications/PushControls';
 import { notificationService, type AdminNotification } from '../../services/notificationService';
 import { setUnreadNotifications } from '../../utils/notificationBadge';
 import { AdminNotificationsList } from './notifications/AdminNotificationsList';
@@ -15,6 +17,7 @@ import { AccountDeletionLock } from './AdminPrivacyPanel';
 import { AdminSidebar, type AdminTabType } from './AdminSidebar';
 import { AdminHomeView } from './AdminHomeView';
 import { AppUpdateNotice } from './AppUpdateNotice';
+import { SpecialistAgendaNotice } from './SpecialistAgendaNotice';
 import { AdminLoginView } from './AdminLoginView';
 import { AdminVenueModal } from './AdminVenueModal';
 import { AdminDebutanteModal } from './AdminDebutanteModal';
@@ -644,6 +647,29 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     }
   };
   const notif = useNotificationCenter(currentUser?.id, openNotification);
+
+  // PWA: liga o service worker e abre o que foi tocado na notificação do aparelho
+  const openPushRef = useRef(openNotification);
+  openPushRef.current = openNotification;
+  useEffect(() => {
+    if (!currentUser?.id) return;
+    setupPwa();
+    void syncPush();
+    const open = (data: any) => {
+      if (!data?.type) return;
+      openPushRef.current({ ...data, id: data.notificationId || 'live:push', payload: data.payload || {} });
+    };
+    const url = new URL(window.location.href);
+    const pending = url.searchParams.get('push');
+    if (pending) {
+      url.searchParams.delete('push');
+      window.history.replaceState(window.history.state, '', url.toString());
+      try { open(JSON.parse(pending)); } catch { /* endereço adulterado: ignora */ }
+    }
+    const onMessage = (e: MessageEvent) => { if (e.data?.type === 'f5-push-open') open(e.data.data); };
+    navigator.serviceWorker?.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker?.removeEventListener('message', onMessage);
+  }, [currentUser?.id]);
 
   // Qualquer troca para fora dos funis (inclusive as que não passam por handleSelectTab) esquece o funil aberto
   useEffect(() => {
@@ -1505,6 +1531,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       {entitlements.deletion_scheduled_for && <AccountDeletionLock scheduledFor={entitlements.deletion_scheduled_for} />}
       {!isPlatformAdmin && entitlements.billing?.state === 'blocked' && <BillingLock billing={entitlements.billing} onLogout={logout} />}
       <PlanLimitNotice />
+      {!isPlatformAdmin && <PushPrompt />}
       <main className="admin-portal-main" style={{
         flex: 1,
         minWidth: 0,
@@ -1518,6 +1545,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         boxSizing: 'border-box',
       }}>
         <AppUpdateNotice />
+        <SpecialistAgendaNotice onConfigure={() => { try { sessionStorage.setItem('f5_open_availability', '1'); } catch { /* segue sem a memória */ } window.dispatchEvent(new CustomEvent('admin_switch_tab', { detail: { tab: 'agenda' } })); window.dispatchEvent(new CustomEvent('f5:open-availability-config')); }} />
         {!isPlatformAdmin && entitlements.billing?.state === 'warning' && <BillingBanner billing={entitlements.billing} />}
         {/* Top Header Bar (Fixed & Always Black #0B090E as specified in Audio 1) */}
         <header className="admin-portal-header" style={{

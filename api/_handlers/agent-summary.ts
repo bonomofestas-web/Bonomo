@@ -35,7 +35,7 @@ const db = (): SupabaseClient => {
 class SummaryError extends Error {}
 
 export interface SummaryCtx { keyId: string; masterId: string; agentId: string; agentName: string; config: SummarizerConfig }
-export interface SummarizerConfig { summary_venues?: Array<{ id: string; since: string }>; role?: string; sector?: string; summary_min_messages?: number; summary_idle_minutes?: number; summary_min_interval?: number; instructions?: string }
+export interface SummarizerConfig { summary_venues?: Array<{ id: string; since: string }>; role?: string; sector?: string; sectors?: string[]; summary_min_messages?: number; summary_idle_minutes?: number; summary_min_interval?: number; instructions?: string }
 
 const cfgNum = (v: unknown, d: number, min: number, max: number) => { const n = Number(v); return Number.isFinite(n) ? Math.min(Math.max(Math.round(n), min), max) : d; };
 export const summarizerRules = (c: SummarizerConfig) => ({
@@ -43,6 +43,12 @@ export const summarizerRules = (c: SummarizerConfig) => ({
   idle_minutes: cfgNum(c.summary_idle_minutes, 5, 1, 120),
   min_interval: cfgNum(c.summary_min_interval, 0, 0, 1440),
 });
+
+/** Setores que o resumidor atende (um ou os dois). Sem `sectors`, vale o `sector` antigo. */
+export const summarySectors = (c: { sector?: string; sectors?: string[] }): Array<'comercial' | 'pos_venda'> => {
+  const l = (Array.isArray(c.sectors) ? c.sectors : []).filter(s => s === 'comercial' || s === 'pos_venda') as Array<'comercial' | 'pos_venda'>;
+  return l.length ? Array.from(new Set(l)) : [c.sector === 'pos_venda' ? 'pos_venda' : 'comercial'];
+};
 
 /** Unidades liberadas ao resumidor e a partir de quando (nada antes disso é resumido). Sem unidade escolhida = não atua. */
 export const summaryScope = (c: SummarizerConfig) => {
@@ -168,7 +174,7 @@ const TOOLS: SummaryTool[] = [
       const offset = Math.max(Math.floor(Number(a.offset) || 0), 0);
       const column = a.by === 'created' ? 'created_at' : 'last_message_at';
       const { data: fs } = await db().from('commercial_funnels').select('id, name, is_post_sale').eq('master_id', ctx.masterId);
-      let allowed = (fs || []).filter((f: any) => Boolean(f.is_post_sale) === (ctx.config.sector === 'pos_venda') && f.name !== PARTNER_FUNNEL);
+      let allowed = (fs || []).filter((f: any) => summarySectors(ctx.config).includes(f.is_post_sale ? 'pos_venda' : 'comercial') && f.name !== PARTNER_FUNNEL);
       if (a.funnel) {
         const key = String(a.funnel);
         allowed = allowed.filter((f: any) => f.id === key || String(f.name).toLowerCase() === key.toLowerCase());
@@ -327,8 +333,15 @@ export async function summaryTick(): Promise<{ sent: number }> {
     const rules = summarizerRules(ag.agent_config || {});
     const scope = summaryScope(ag.agent_config || {});
     if (!scope.venueIds.length) continue;
-    const { data: cands, error } = await db().rpc('f5_summary_candidates', { p_master: ag.master_id, p_idle_minutes: rules.idle_minutes, p_min: rules.min_messages, p_interval_minutes: rules.min_interval, p_limit: 3, p_sector: (ag.agent_config || {}).sector === 'pos_venda' ? 'pos_venda' : 'comercial', p_since: scope.since });
-    if (error) { console.error('[agent-summary] candidatos', error.message); continue; }
+    let cands: any[] = [];
+    let failedRpc = false;
+    for (const sec of summarySectors(ag.agent_config || {})) {
+      const { data, error } = await db().rpc('f5_summary_candidates', { p_master: ag.master_id, p_idle_minutes: rules.idle_minutes, p_min: rules.min_messages, p_interval_minutes: rules.min_interval, p_limit: 3, p_sector: sec, p_since: scope.since });
+      if (error) { console.error('[agent-summary] candidatos', error.message); failedRpc = true; break; }
+      cands = cands.concat(data || []);
+    }
+    if (failedRpc) continue;
+    cands = cands.slice(0, 3);
     for (const c of (cands || []) as Array<{ lead_id: string; basis_at: string; reason: 'closed' | 'idle' }>) {
       try {
         const { data: job, error: jobError } = await db().from('summary_jobs').insert({ master_id: ag.master_id, lead_id: c.lead_id, summarizer_id: ag.id, reason: c.reason, basis_at: c.basis_at }).select('id').single();
@@ -384,7 +397,7 @@ export async function requestLeadSummary(masterId: string, leadId: string, reque
   const sector = funnel.is_post_sale ? 'pos_venda' : 'comercial';
   const { data: agents } = await db().from('collaborators').select('id, name, agent_config')
     .eq('master_id', masterId).eq('is_agent', true).neq('active', false).eq('agent_config->>role', 'summarizer');
-  const ofSector = (agents || []).filter((a: any) => (a.agent_config?.sector === 'pos_venda' ? 'pos_venda' : 'comercial') === sector);
+  const ofSector = (agents || []).filter((a: any) => summarySectors(a.agent_config || {}).includes(sector));
   if (!ofSector.length) return no(`Não há agente resumidor ativo para o ${sector === 'pos_venda' ? 'pós-venda' : 'comercial'}.`);
   const hooks = await loadHooks(masterId);
   const connected = ofSector.filter((a: any) => hooks.some(h => h.collaborator_id === a.id && h.enabled));

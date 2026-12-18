@@ -45,6 +45,10 @@
       "destination": "/api/hub?__fn=tv"
     },
     {
+      "source": "/api/push",
+      "destination": "/api/hub?__fn=push"
+    },
+    {
       "source": "/api/(.*)",
       "destination": "/api/$1"
     },

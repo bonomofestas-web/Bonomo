@@ -613,7 +613,7 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
               fontFamily: "'Inter', sans-serif",
             }}
           >
-            <option value="all">Visitas & Degustações</option>
+            <option value="all">Todos os agendamentos</option>
             <option value="visits">Visitas Comerciais</option>
             <option value="tastings">Degustações Gastronômicas</option>
             <option value="history">Histórico & Realizadas</option>

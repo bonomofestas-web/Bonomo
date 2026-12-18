@@ -272,7 +272,7 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
       case 'visits_tastings':
         if (visitsSubFilter === 'visit') return 'Visitas';
         if (visitsSubFilter === 'tasting') return 'Degustações';
-        return 'Visitas & Degustações';
+        return 'Agendamentos';
       case 'appointments': return 'Compromissos';
       default: return 'Tarefas';
     }

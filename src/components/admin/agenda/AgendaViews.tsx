@@ -1,5 +1,5 @@
 // Visões da Agenda (Mês, grade de horas para Dia/3/4 dias/Semana, Programação e Ano). Somente leitura.
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { fromLocalDateStr, toLocalDateStr } from '../../../utils/dateUtils';
 import { CalendarClock, CheckSquare, FolderKanban, MapPin, PartyPopper, Plus, UserRound, Utensils } from 'lucide-react';
 import { SafeAvatar } from '../SafeAvatar';
@@ -16,7 +16,7 @@ export const WEEKDAYS_SHORT = ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB']
 const BORDER = '1px solid var(--adm-border)';
 const CARD = 'var(--adm-bg-card)';
 const ACCENT = 'var(--adm-accent)';
-const HOUR_H = 48;
+const HOUR_H = 72;
 const TITLE = 'var(--adm-text-title)';
 const MUTED = 'var(--adm-text-muted)';
 
@@ -147,8 +147,11 @@ export const MonthView: React.FC<{ cursor: string; byDate: Map<string, AgendaIte
 };
 
 // ── Grade de horas (Dia, 3 dias, 4 dias, Semana) ─────────────────────────────
-export const TimeGridView: React.FC<{ days: string[]; byDate: Map<string, AgendaItem[]>; mobile: boolean; onOpen: OnOpen; onPickDay: (d: string) => void; onCreate?: (date: string, time?: string) => void }> = ({ days, byDate, mobile, onOpen, onPickDay, onCreate }) => {
+export const TimeGridView: React.FC<{ days: string[]; byDate: Map<string, AgendaItem[]>; mobile: boolean; onOpen: OnOpen; onPickDay: (d: string) => void; onCreate?: (date: string, time?: string) => void; onQuickCreate?: (date: string, time: string, title: string) => void }> = ({ days, byDate, mobile, onOpen, onPickDay, onCreate, onQuickCreate }) => {
   const scroller = useRef<HTMLDivElement>(null);
+  // Marcação rápida: clicar num horário abre um campo no próprio quadrado; Enter cria a tarefa sem abrir a janela
+  const [draft, setDraft] = useState<{ date: string; time: string } | null>(null);
+  const [draftText, setDraftText] = useState('');
   const today = toLocalDateStr();
   const now = new Date();
   const nowMin = now.getHours() * 60 + now.getMinutes();
@@ -200,7 +203,7 @@ export const TimeGridView: React.FC<{ days: string[]; byDate: Map<string, Agenda
             const blocks = timed.filter(i => i.blockOf);
             const items = layout(timed.filter(i => !i.blockOf));
             return (
-              <div key={d} onClick={onCreate ? e => { const r = e.currentTarget.getBoundingClientRect(); const h = Math.min(23, Math.max(0, Math.floor((e.clientY - r.top) / HOUR_H))); onCreate(d, `${String(h).padStart(2, '0')}:00`); } : undefined} style={{ position: 'relative', borderLeft: BORDER, cursor: onCreate ? 'cell' : undefined, backgroundImage: `repeating-linear-gradient(to bottom, transparent 0, transparent ${HOUR_H - 1}px, var(--adm-border, #334155) ${HOUR_H - 1}px, var(--adm-border, #334155) ${HOUR_H}px)` }}>
+              <div key={d} onClick={onCreate ? e => { const r = e.currentTarget.getBoundingClientRect(); const h = Math.min(23, Math.max(0, Math.floor((e.clientY - r.top) / HOUR_H))); const t = `${String(h).padStart(2, '0')}:00`; if (onQuickCreate) { setDraft({ date: d, time: t }); setDraftText(''); } else onCreate(d, t); } : undefined} style={{ position: 'relative', borderLeft: BORDER, cursor: onCreate ? 'cell' : undefined, backgroundImage: `repeating-linear-gradient(to bottom, transparent 0, transparent ${HOUR_H - 1}px, var(--adm-border, #334155) ${HOUR_H - 1}px, var(--adm-border, #334155) ${HOUR_H}px)` }}>
                 {blocks.map(b => {
                   const top = toMin(b.startTime) / 60 * HOUR_H;
                   const h = Math.max(24, (toMin(b.endTime) - toMin(b.startTime)) / 60 * HOUR_H);
@@ -210,7 +213,7 @@ export const TimeGridView: React.FC<{ days: string[]; byDate: Map<string, Agenda
                   const boxH = Math.max(22, (e - s) / 60 * HOUR_H - 2);
                   return (
                     <div key={it.id} role="button" tabIndex={0} onClick={ev => { ev.stopPropagation(); onOpen(it); }} title={it.title}
-                      style={{ position: 'absolute', top: s / 60 * HOUR_H, height: Math.max(22, (e - s) / 60 * HOUR_H - 2), left: `calc(${lane / lanes * 100}% + 2px)`, width: `calc(${100 / lanes}% - 4px)`, background: `${it.color}2E`, border: `1px solid ${it.color}40`, borderLeft: `4px solid ${it.venueColor || it.color}`, color: 'var(--adm-text-title)', borderRadius: '6px', padding: '2px 5px', fontSize: '0.7rem', overflow: 'hidden', cursor: 'pointer', opacity: it.inactive ? 0.8 : 1, boxSizing: 'border-box', zIndex: 1 }}>
+                      style={{ position: 'absolute', top: s / 60 * HOUR_H, height: Math.max(22, (e - s) / 60 * HOUR_H - 2), left: `calc(${lane * Math.min(16, 56 / Math.max(1, lanes - 1))}% + 2px)`, width: `calc(${100 - (lanes - 1) * Math.min(16, 56 / Math.max(1, lanes - 1))}% - 4px)`, boxShadow: lanes > 1 ? '-3px 2px 8px rgba(0,0,0,0.22)' : undefined, background: `${it.color}2E`, border: `1px solid ${it.color}40`, borderLeft: `4px solid ${it.venueColor || it.color}`, color: 'var(--adm-text-title)', borderRadius: '6px', padding: '2px 5px', fontSize: '0.7rem', overflow: 'hidden', cursor: 'pointer', opacity: it.inactive ? 0.8 : 1, boxSizing: 'border-box', zIndex: 1 + lane }}>
                       {it.venueName && boxH >= 44 && <div style={{ fontSize: '0.58rem', fontWeight: 800, textTransform: 'uppercase', color: it.venueColor || it.color, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.venueName}</div>}
                       <div style={{ display: 'flex', gap: '4px', alignItems: 'center', fontWeight: 700 }}>{boxH >= 30 && <OwnerAvatars it={it} size={14} inline />}<span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{it.startTime} {it.title}</span></div>
                       {boxH >= 30 && <div style={{ marginTop: '1px' }}><StatusPill it={it} small /></div>}
@@ -218,6 +221,19 @@ export const TimeGridView: React.FC<{ days: string[]; byDate: Map<string, Agenda
                     </div>
                   );
                 })}
+                {draft && draft.date === d && onQuickCreate && (
+                  <div onClick={ev => ev.stopPropagation()} style={{ position: 'absolute', left: 2, right: 2, top: toMin(draft.time) / 60 * HOUR_H, height: HOUR_H - 2, zIndex: 20, background: 'var(--adm-bg-card, #fff)', border: '2px solid var(--adm-accent, #14A9D7)', borderRadius: 8, boxShadow: '0 6px 18px rgba(0,0,0,0.25)', padding: '6px 8px', display: 'flex', flexDirection: 'column', gap: 4, boxSizing: 'border-box' }}>
+                    <span style={{ fontSize: '0.62rem', fontWeight: 800, color: MUTED }}>{draft.time} · Enter cria, Esc cancela</span>
+                    <input autoFocus value={draftText} onChange={ev => setDraftText(ev.target.value)} placeholder="Escreva o compromisso"
+                      onKeyDown={ev => {
+                        if (ev.key === 'Escape') { setDraft(null); return; }
+                        if (ev.key === 'Enter' && draftText.trim()) { onQuickCreate(draft.date, draft.time, draftText.trim()); setDraft(null); setDraftText(''); }
+                      }}
+                      onBlur={() => { if (!draftText.trim()) setDraft(null); }}
+                      style={{ border: 'none', outline: 'none', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.8rem', fontWeight: 700, width: '100%' }} />
+                    <button type="button" onMouseDown={ev => ev.preventDefault()} onClick={() => { onCreate?.(draft.date, draft.time); setDraft(null); }} style={{ alignSelf: 'flex-start', background: 'transparent', border: 'none', color: 'var(--adm-accent, #14A9D7)', fontSize: '0.64rem', fontWeight: 800, cursor: 'pointer', padding: 0 }}>Mais detalhes</button>
+                  </div>
+                )}
                 {d === today && <div style={{ position: 'absolute', left: 0, right: 0, top: nowMin / 60 * HOUR_H, height: '2px', background: '#EF4444', pointerEvents: 'none', zIndex: 2 }} />}
               </div>
             );

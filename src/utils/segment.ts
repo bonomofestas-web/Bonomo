@@ -5,3 +5,6 @@ export const setSegment = (segment?: string | null) => { services = segment === 
 export const isServices = () => services;
 /** Texto para casa de festas ou para venda de serviço. */
 export const bySegment = <T,>(party: T, service: T): T => (services ? service : party);
+
+/** Troca o termo Especialista (casa de festas) por Closer no sistema geral de serviços. */
+export const sp = (text: string): string => (services ? text.replace(/Especialista/g, 'Closer').replace(/especialista/g, 'closer') : text);

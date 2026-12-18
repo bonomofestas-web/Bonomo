@@ -1,5 +1,4 @@
 import { isModuleEnabled, isViewEnabled } from '../../utils/entitlements';
-import { bySegment } from '../../utils/segment';
 import { canAccessFinance, isUserDirector, canUseCommunication, canUseOpenTask, accessSectorsOf, isUserManager } from '../../utils/accessPermissions';
 import React, { useLayoutEffect, useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { useJobRoleCatalog } from '../../hooks/useJobRoleCatalog';
@@ -349,7 +348,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   const commercialItems: { id: AdminTabType; label: string; icon: React.ReactNode; roles: string[]; alertBadge?: boolean }[] = [
     { id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer'] },
     { id: 'crm', label: 'Funil Comercial', icon: <Target size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer'] },
-    { id: 'post-sale-visits-tastings', label: bySegment('Visitas & Degustações', 'Reuniões e visitas'), icon: <Calendar size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda'] },
+    { id: 'post-sale-visits-tastings', label: 'Agendamentos', icon: <Calendar size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda'] },
     // Quem é só do Comercial não vê o bloco Pós-Venda: os contratos (até "Preenchido") precisam aparecer aqui
     ...(effectiveSectors.includes('pos_venda') ? [] : [{ id: 'contracts' as AdminTabType, label: 'Contratos', icon: <FileCheck2 size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer'] }]),
   ];
@@ -360,6 +359,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     { id: 'contracts', label: 'Contratos', icon: <FileCheck2 size={15} />, roles: ['master', 'admin', 'pos_venda', 'closer', 'sdr'] },
     { id: 'partners', label: 'Parceiros', icon: <Users size={15} />, roles: ['master', 'admin', 'pos_venda'] },
     { id: 'debutantes', label: 'App Aniversariantes', icon: <Gift size={15} />, roles: ['master', 'admin', 'pos_venda'] },
+    // Só para quem não tem o módulo Financeiro (nos fundadores o calendário já fica em Financeiro)
+    ...(isModuleEnabled(entitlements, 'financeiro') ? [] : [{ id: 'finance-calendar' as AdminTabType, label: 'Calendário de lançamentos', icon: <CalendarDays size={15} />, roles: ['master', 'admin', 'pos_venda'] }]),
   ];
 
   // 4. Gerência: Central de Tarefas da Rede, Qualificação ICP, Origens, Metas, Dashboard Gerência
