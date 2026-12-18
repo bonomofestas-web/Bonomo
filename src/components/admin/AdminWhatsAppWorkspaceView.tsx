@@ -3282,6 +3282,16 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     );
     return !hasCt;
   }, [selectedLead, isSelectedLeadInCommercialFunnel, isPostSaleFunnel, isPostSale, clients, targetContractClient]);
+  // "Contratante Pagante" so vale para quem fechou venda ou tem contrato; lead em negociacao e apenas Contato
+  const isPayingContractor = Boolean(
+    selectedLead && (
+      (selectedLead as any).stage === 'deal_closed' ||
+      (selectedLead as any).contractId ||
+      (selectedLead as any).hasContract ||
+      (targetContractClient && (targetContractClient as any).contractNumber) ||
+      (isSelectedLeadPostSale && !isPostSaleNoContract)
+    )
+  );
   usePresenceContext(selectedLead ? { type: isSelectedLeadPostSale ? 'client' : 'lead', id: selectedLead.id, label: selectedLead.debutanteName } : null);
 
   useEffect(() => {
@@ -3668,7 +3678,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       : (leadAny.payerRelationship 
         ? translateRole(leadAny.payerRelationship) 
         : (selectedLead.name && /\((mother|mae|mãe)\)/i.test(selectedLead.name) ? 'Mãe (Contratante)' : 
-          (selectedLead.name && /\((father|pai)\)/i.test(selectedLead.name) ? 'Pai (Contratante)' : 'Contratante Pagante')));
+          (selectedLead.name && /\((father|pai)\)/i.test(selectedLead.name) ? 'Pai (Contratante)' : (isPayingContractor ? 'Contratante Pagante' : 'Contato'))));
 
     const extractPayerFromTitle = (title?: string) => {
       if (!title) return '';
@@ -3873,7 +3883,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     });
 
     return list;
-  }, [selectedLead, isPostSaleNoContract, targetContractClient, sourceLeads, leads, clients]);
+  }, [selectedLead, isPostSaleNoContract, isPayingContractor, targetContractClient, sourceLeads, leads, clients]);
 
   // Apenas quem tem telefone proprio pode receber mensagem; os demais so aparecem como chip informativo
   const availableRecipients = useMemo(() => allRecipientsWithInfo.filter(r => !r.noPhone), [allRecipientsWithInfo]);
@@ -9228,7 +9238,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                           ) : null
                         ) : (
                           <>
-                            {activeRecipient?.roleBadge && activeRecipient.roleBadge !== 'indefinido' && (
+                            {activeRecipient?.roleBadge && activeRecipient.roleBadge !== 'indefinido' && activeRecipient.roleBadge !== 'Contato' && (
                               <span style={{
                                 fontSize: '0.68rem',
                                 fontWeight: 700,
@@ -9666,7 +9676,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     name: selectedLead?.name || (isPostSaleNoContract ? 'Cliente' : 'Contratante'),
                     label: selectedLead?.name || (isPostSaleNoContract ? 'Cliente' : 'Contratante'),
                     role: isPostSaleNoContract ? 'Cliente' : 'Contratante',
-                    roleBadge: isPostSaleNoContract ? 'Cliente' : 'Contratante Pagante',
+                    roleBadge: isPostSaleNoContract ? 'Cliente' : (isPayingContractor ? 'Contratante Pagante' : 'Contato'),
                     isDecisor: !isPostSaleNoContract,
                     isMain: true,
                     avatarUrl: selectedLead?.avatarUrl,

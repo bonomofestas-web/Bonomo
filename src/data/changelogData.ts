@@ -29,6 +29,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-17-v3-80-2',
+    version: 'v3.80.2',
+    date: '17 de Dezembro de 2026',
+    title: 'Selo de Contratante Pagante só para quem fechou',
+    type: 'fix',
+    badge: 'Correções',
+    summary: 'Na conversa do WhatsApp, só quem fechou venda ou tem contrato aparece como Contratante Pagante.',
+    features: [
+      { name: 'Selo na conversa', description: 'Leads em negociação deixam de aparecer como Contratante Pagante e passam a ser tratados como Contato; o selo continua para quem fechou venda ou tem contrato.', status: 'improved', kind: 'fix', area: 'WhatsApp' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-17-v3-80-1',
     version: 'v3.80.1',
     date: '17 de Dezembro de 2026',
