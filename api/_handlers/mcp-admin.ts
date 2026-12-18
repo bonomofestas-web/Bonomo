@@ -292,8 +292,8 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
       }
 
       case 'request_summaries': {
-        const out = await requestSummaries(m, String(b.agentId || ''), { by: b.by, from: b.from, to: b.to, funnel: b.funnel, note: b.note });
-        return send(res, out.sent ? 200 : 400, out.sent ? out : { error: out.reason === 'agente_sem_webhook' ? 'O agente resumidor ainda não tem webhook ativo.' : 'Não foi possível pedir os resumos.' });
+        const out = await requestSummaries(m, String(b.agentId || ''), { by: b.by, from: b.from, to: b.to, funnel: b.funnel, note: b.note, requester: { id: caller.id, name: caller.name } });
+        return send(res, out.sent ? 200 : 400, out.sent ? out : { error: out.reason === 'funil_invalido' ? 'Este funil não é do setor do resumidor.' : out.reason === 'agente_sem_webhook' ? 'O agente resumidor ainda não tem webhook ativo.' : 'Não foi possível pedir os resumos.' });
       }
 
       case 'update_agent': {
@@ -561,6 +561,14 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
         const agent = await loadAgent(m, b.agentId);
         if (!agent) return send(res, 404, { error: 'Agente não encontrado.' });
         return send(res, 200, await sendPing(m, agent.id));
+      }
+
+      case 'summary_requests': {
+        const agent = await loadAgent(m, b.agentId);
+        if (!agent || agent.agent_config?.role !== 'summarizer') return send(res, 404, { error: 'Resumidor não encontrado.' });
+        const { data } = await db().from('summary_requests').select('id, requested_by_name, period_by, from_date, to_date, funnel_name, lead_count, status, error, created_at')
+          .eq('master_id', m).eq('summarizer_id', agent.id).order('created_at', { ascending: false }).limit(100);
+        return send(res, 200, { items: data || [] });
       }
 
       case 'summary_queue': {

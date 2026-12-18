@@ -29,6 +29,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-18-v3-81-1',
+    version: 'v3.81.1',
+    date: '18 de Dezembro de 2026',
+    title: 'Pedir resumos por funil e histórico de solicitações',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'No agente resumidor, o pedido de resumos agora escolhe o funil e fica registrado em um histórico.',
+    features: [
+      { name: 'Funil no pedido', description: 'Ao pedir resumos, escolha o funil, o período e se vale por criação ou por conversa.', status: 'improved', kind: 'improved' },
+      { name: 'Histórico de solicitações', description: 'Nova aba no agente resumidor com quem pediu, quando, período, funil, quantos leads e se foi enviado.', status: 'new', kind: 'new' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-18-v3-81-0',
     version: 'v3.81.0',
     date: '18 de Dezembro de 2026',

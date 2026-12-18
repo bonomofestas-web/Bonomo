@@ -107,6 +107,9 @@ export const agentService = {
   /** Pede ao resumidor que resuma leads da conta (período e funil opcionais). */
   requestSummaries: (p: { agentId: string; by?: 'created' | 'last_message'; from?: string; to?: string; funnel?: string; note?: string }) =>
     call<{ sent: boolean }>('request_summaries', p),
+  /** Histórico de pedidos de resumo feitos a este resumidor. */
+  summaryRequests: (agentId: string) =>
+    call<{ items: Array<{ id: string; requested_by_name: string | null; period_by: 'created' | 'last_message'; from_date: string | null; to_date: string | null; funnel_name: string | null; lead_count: number | null; status: 'sent' | 'failed'; error: string | null; created_at: string }> }>('summary_requests', { agentId }),
   removeFromFunnel: (agentId: string, funnelId: string) => call<{ ok: true }>('remove_funnel', { agentId, funnelId }),
   createKey: (p: { agentId: string; name: string; scopes: string[] }) => call<{ id: string; key: string }>('create_key', p),
   revokeKey: (keyId: string) => call<{ ok: true }>('revoke_key', { keyId }),

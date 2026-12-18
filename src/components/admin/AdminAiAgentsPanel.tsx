@@ -217,7 +217,7 @@ const SUMMARY_TINT = 'rgba(217,70,239,0.12)';
  * Só lê as conversas e grava a nota de resumo. Abas: Fila (kanban lead a lead), Configuração e Atividade.
  */
 type SummaryData = Awaited<ReturnType<typeof agentService.summaryQueue>>;
-type SumTab = 'queue' | 'config' | 'activity';
+type SumTab = 'queue' | 'config' | 'activity' | 'requests';
 
 const Chip: React.FC<{ on: boolean; disabled?: boolean; onClick: () => void; children: React.ReactNode }> = ({ on, disabled, onClick, children }) => (
   <button type="button" aria-pressed={on} disabled={disabled} onClick={onClick}
@@ -234,9 +234,11 @@ const SummarizerCard: React.FC<{
   onWebhookSecret: (secret: string) => void;
   onOpenLead?: OpenLead;
 }> = ({ agent, onChanged, onKeyCreated, onWebhookSecret, onOpenLead }) => {
-  const { venues } = useAdminState();
+  const { venues, funnels } = useAdminState();
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<SumTab>('queue');
+  const [funnelPick, setFunnelPick] = useState('');
+  const [requests, setRequests] = useState<Awaited<ReturnType<typeof agentService.summaryRequests>>['items'] | null>(null);
   const [hookUrl, setHookUrl] = useState(agent.webhook?.url || '');
   const [keyName, setKeyName] = useState('');
   const [period, setPeriod] = useState({ from: '', to: '', by: 'created' as 'created' | 'last_message' });
@@ -255,6 +257,8 @@ const SummarizerCard: React.FC<{
   useEffect(() => { load(); }, [load, chosen.join()]);
   useEffect(() => { if (tab !== 'queue') return; const t = window.setInterval(load, 20000); return () => window.clearInterval(t); }, [tab, load]);
   useEffect(() => { if (tab === 'activity' && audit === null) void agentService.audit(agent.id).then(r => setAudit(r.items)).catch(() => setAudit([])); }, [tab, audit, agent.id]);
+  const loadRequests = useCallback(() => { void agentService.summaryRequests(agent.id).then(r => setRequests(r.items)).catch(() => setRequests([])); }, [agent.id]);
+  useEffect(() => { if (tab === 'requests') loadRequests(); }, [tab, loadRequests]);
   const fmt = (v?: string | null) => (v ? new Date(v).toLocaleString('pt-BR') : 'nunca');
   const when = (v: string) => new Date(v).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
@@ -327,6 +331,7 @@ const SummarizerCard: React.FC<{
           {tabBtn('queue', 'Fila de resumos', data ? data.queue.length + (data.working?.length || 0) : 0)}
           {tabBtn('config', 'Configuração')}
           {tabBtn('activity', 'Atividade')}
+          {tabBtn('requests', 'Histórico de solicitações')}
         </div>
       </div>
 
@@ -377,10 +382,18 @@ const SummarizerCard: React.FC<{
                     <option value="last_message">Leads com conversa entre</option>
                   </Select>
                 </div>
+                <div style={{ minWidth: 220 }}>
+                  <Select aria-label="Funil" value={funnelPick} onChange={e => setFunnelPick(e.target.value)}>
+                    <option value="">Todos os funis dele</option>
+                    {funnels.filter(f => chosen.includes(f.venueId || '') && sectors.includes(f.isPostSale ? 'pos_venda' : 'comercial')).map(f => (
+                      <option key={f.id} value={f.id}>{f.name}{venues.length > 1 ? ` · ${venues.find(v => v.id === f.venueId)?.name || ''}` : ''}</option>
+                    ))}
+                  </Select>
+                </div>
                 <div style={{ width: 170 }}><DateField value={period.from} placeholder="De" onChange={e => setPeriod(p => ({ ...p, from: e.target.value }))} /></div>
                 <div style={{ width: 170 }}><DateField value={period.to} placeholder="Até" onChange={e => setPeriod(p => ({ ...p, to: e.target.value }))} /></div>
                 <button type="button" className="adm-btn-primary" style={btnPrimary} disabled={busy || !agent.webhook?.enabled}
-                  onClick={() => run(() => agentService.requestSummaries({ agentId: agent.id, by: period.by, from: period.from || undefined, to: period.to || undefined }), 'Pedido enviado ao resumidor.')}>
+                  onClick={() => run(() => agentService.requestSummaries({ agentId: agent.id, by: period.by, from: period.from || undefined, to: period.to || undefined, funnel: funnelPick || undefined }).then(() => { setRequests(null); if (tab === 'config') setTab('requests'); }), 'Pedido enviado ao resumidor. Veja em Histórico de solicitações.')}>
                   Pedir resumos
                 </button>
               </div>
@@ -464,6 +477,33 @@ const SummarizerCard: React.FC<{
                     <span style={{ color: i.result_status === 'ok' ? 'var(--adm-text-body)' : '#EF4444' }}>{i.tool === 'save_lead_summary' ? `Resumo gravado${i.lead_name ? ` · ${i.lead_name}` : ''}` : auditPhrase(i)}</span>
                   </div>
                 ))}
+              </div>
+            )}
+          </div>
+        )}
+        {tab === 'requests' && (
+          <div style={section}>
+            <div style={sectionTitle}><Send size={14} /> Histórico de solicitações</div>
+            <span style={muted}>Cada pedido de resumo feito a este agente: quem pediu, o período, o funil e quantos leads entraram.</span>
+            {requests === null ? <span style={muted}>Carregando...</span> : requests.length === 0 ? <span style={muted}>Nenhuma solicitação ainda.</span> : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {requests.map(r => {
+                  const br = (d: string | null) => (d ? d.split('-').reverse().join('/') : null);
+                  const range = r.from_date || r.to_date ? `${br(r.from_date) || 'início'} a ${br(r.to_date) || 'hoje'}` : 'últimos 7 dias';
+                  return (
+                    <div key={r.id} style={{ display: 'flex', flexDirection: 'column', gap: 2, padding: '8px 10px', border: '1px solid var(--adm-border)', borderRadius: 10, background: 'var(--adm-bg-card)' }}>
+                      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>{r.requested_by_name || 'Equipe'}</span>
+                        <span style={muted}>{fmt(r.created_at)}</span>
+                        <span style={{ ...pill, color: r.status === 'sent' ? '#10B981' : '#EF4444' }}>{r.status === 'sent' ? 'Enviado ao agente' : 'Falhou'}</span>
+                      </div>
+                      <span style={{ fontSize: '0.76rem', color: 'var(--adm-text-body)' }}>
+                        {r.period_by === 'created' ? 'Leads criados' : 'Leads com conversa'} entre {range} · {r.funnel_name || 'todos os funis'}{r.lead_count !== null ? ` · ${r.lead_count} lead(s)` : ''}
+                      </span>
+                      {r.error && <span style={{ ...muted, color: '#EF4444' }}>{r.error}</span>}
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>

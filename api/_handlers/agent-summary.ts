@@ -372,18 +372,42 @@ export async function summaryTick(): Promise<{ sent: number }> {
 }
 
 /** Pedido da equipe: o resumidor resume o que quiser (todos os leads ou um período). Só avisa; ele escolhe como trabalhar. */
-export async function requestSummaries(masterId: string, summarizerId: string, p: { by?: string; from?: string; to?: string; funnel?: string; note?: string }): Promise<{ sent: boolean; reason?: string }> {
+export async function requestSummaries(masterId: string, summarizerId: string, p: { by?: string; from?: string; to?: string; funnel?: string; note?: string; requester?: { id: string; name: string } }): Promise<{ sent: boolean; reason?: string }> {
   const { data: ag } = await db().from('collaborators').select('id, name, agent_config').eq('id', summarizerId).eq('master_id', masterId).eq('is_agent', true).maybeSingle();
   if (!ag || ag.agent_config?.role !== 'summarizer') return { sent: false, reason: 'agente_nao_e_resumidor' };
   if (!summaryScope(ag.agent_config || {}).venueIds.length) return { sent: false, reason: 'nenhuma_unidade_liberada' };
   const hook = (await loadHooks(masterId)).find(h => h.collaborator_id === ag.id);
   if (!hook || !hook.enabled) return { sent: false, reason: 'agente_sem_webhook' };
+  // funil pedido: precisa ser do Master e de um setor do resumidor
+  const { data: fs } = await db().from('commercial_funnels').select('id, name, is_post_sale').eq('master_id', masterId);
+  const sectors = summarySectors(ag.agent_config || {});
+  const allowed = (fs || []).filter((f: any) => sectors.includes(f.is_post_sale ? 'pos_venda' : 'comercial') && f.name !== PARTNER_FUNNEL);
+  const chosen = p.funnel ? allowed.find((f: any) => f.id === p.funnel) : null;
+  if (p.funnel && !chosen) return { sent: false, reason: 'funil_invalido' };
+  const day = (v?: string) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : null);
+  const periodBy = p.by === 'created' ? 'created' : 'last_message';
+  // quantos leads o pedido alcança (mesmo filtro da ferramenta list_leads_to_summarize)
+  let leadCount: number | null = null;
+  try {
+    const column = periodBy === 'created' ? 'created_at' : 'last_message_at';
+    const to = day(p.to) ? new Date(`${day(p.to)}T23:59:59-03:00`) : new Date();
+    const from = day(p.from) ? new Date(`${day(p.from)}T00:00:00-03:00`) : new Date(to.getTime() - 7 * 86400_000);
+    const { count } = await db().from('leads').select('id', { count: 'exact', head: true })
+      .eq('master_id', masterId).in('venue_id', summaryScope(ag.agent_config || {}).venueIds).in('funnel_id', (chosen ? [chosen] : allowed).map((f: any) => f.id))
+      .eq('is_archived', false).gte(column, from.toISOString()).lte(column, to.toISOString());
+    leadCount = count ?? null;
+  } catch { /* contagem é só informativa */ }
   const res = await attempt(hook, 'summary.requested', {
     summarizer: { id: ag.id, name: ag.name },
     request: { by: p.by === 'created' ? 'created' : 'last_message', from: p.from || null, to: p.to || null, funnel: p.funnel || null, note: String(p.note || '').slice(0, 500) || null },
     next: 'A equipe pediu resumos. Use list_leads_to_summarize (by, from, to, funnel), percorra todas as páginas (next_offset) e, para cada lead, um de cada vez: get_conversation_for_summary (full: true) e save_lead_summary. Sem período informado, resuma o que estiver desatualizado (only_stale).',
   });
   await record(hook, res);
+  await db().from('summary_requests').insert({
+    master_id: masterId, summarizer_id: ag.id, requested_by_id: p.requester?.id || null, requested_by_name: p.requester?.name || null,
+    period_by: periodBy, from_date: day(p.from), to_date: day(p.to), funnel_id: chosen?.id || null, funnel_name: chosen?.name || null,
+    lead_count: leadCount, status: res.ok ? 'sent' : 'failed', error: res.ok ? null : String(res.error || 'falha').slice(0, 300),
+  }).then(() => undefined, (e: any) => console.error('[agent-summary] histórico do pedido', e?.message));
   return { sent: res.ok, ...(res.ok ? {} : { reason: res.error || 'falha' }) };
 }
 
