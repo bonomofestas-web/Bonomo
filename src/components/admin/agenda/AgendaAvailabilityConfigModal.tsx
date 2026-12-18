@@ -53,7 +53,8 @@ export const AgendaAvailabilityConfigModal: React.FC<Props> = ({ onClose }) => {
   const me = viewingAsCollaborator || currentUser;
   const masterId: string = currentUser?.masterId || currentUser?.id || '';
   const roleName = bySegment('Especialista', 'Closer');
-  const isManager = canManageCommercial(currentUser);
+  // quem manda é a pessoa que está vendo a tela (no "ver como", a vendedora): só gerência, diretoria e gerente comercial mexem na agenda dos outros
+  const isManager = canManageCommercial(me);
 
   const venueList: any[] = useMemo(() => (venues || []).filter((v: any) => v.active !== false), [venues]);
   const [userId, setUserId] = useState<string>(me?.id || '');

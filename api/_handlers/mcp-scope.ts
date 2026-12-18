@@ -2,7 +2,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createHash, randomUUID } from 'crypto';
 import { waitUntil } from '@vercel/functions';
 import { assignLead, clientContractsOf, finishTurn, funnelRules, handoffLead, leadPackage, pump, HANDOFF_TARGETS, type HandoffKind } from './agent-queue.js';
-import { leadMissingForStage } from '../../src/utils/leadFieldCatalog.js';
+import { leadMissingForStage, leadMissingToLeave } from '../../src/utils/leadFieldCatalog.js';
 import { adOf, cleanMessageText, leadAdOrigin, mediaOf } from './agent-media.js';
 import { openAd } from './agent-ad.js';
 import { activeFollowup, audience, campaignContext, CampaignError, followupSent, loadCampaign, saveDraft, SKIP_LABELS } from './followup-engine.js';
@@ -412,8 +412,9 @@ export async function getLead(ctx: AgentCtx, leadRef: string) {
   const contracts = await clientContractsOf(ctx.masterId, lead).catch(() => []);
   // anúncio que trouxe o lead (link, título, texto): serve para personalizar o atendimento
   const adOrigin = await leadAdOrigin(db(), lead.id).catch(() => null);
+  const gate = await stageGate(ctx, lead.id, lead.funnel_id, lead.stage);
   const out = {
-    ...lead, stage_name: stageName(ctx, lead, lead.stage), funnel_name: funnelOf(ctx, lead).name, atendimento: owners.get(lead.id) || 'sem_vinculo',
+    ...lead, ...(gate ? { stage_gate: gate } : {}), stage_name: stageName(ctx, lead, lead.stage), funnel_name: funnelOf(ctx, lead).name, atendimento: owners.get(lead.id) || 'sem_vinculo',
     // já é cliente: contrato fechado com a casa (mesmo dado que aparece na ficha do lead)
     is_client: contracts.length > 0, client_contracts: contracts,
     ...(contracts.length ? { client_tip: 'Esta pessoa já é cliente: cumprimente pelo nome, como quem já conhece, cite a festa (aniversariante e data) e pergunte como pode ajudar. Ela pode querer outro setor (pós-venda, financeiro): entenda o pedido e use handoff_to_human se não for comercial.' } : {}),
@@ -643,8 +644,8 @@ export async function insertActivity(ctx: AgentCtx, leadId: string, a: { type: s
   return row.id as string;
 }
 
-/** Trava de evolução: dados que a etapa de destino exige (configurados no funil) e o lead ainda não tem. Mesma regra da tela. */
-async function missingForStage(ctx: AgentCtx, leadId: string, funnelId: string, stageId: string) {
+/** Funil (com herança do principal) e lead no formato da tela, para conferir o que cada etapa exige. */
+async function gateContext(ctx: { masterId: string }, leadId: string, funnelId: string, stageId?: string) {
   const load = async (id: string) => {
     const { data, error } = await db().from('commercial_funnels').select('stages, custom_fields, parent_funnel_id, duplicate_rule_config')
       .eq('id', id).eq('master_id', ctx.masterId).maybeSingle();
@@ -653,9 +654,7 @@ async function missingForStage(ctx: AgentCtx, leadId: string, funnelId: string, 
   };
   let funnel = await load(funnelId);
   // etapa herdada do funil principal (subfunil): a exigência é a de lá
-  if (funnel?.parent_funnel_id && !(funnel.stages || []).some((s: any) => s.id === stageId)) funnel = await load(funnel.parent_funnel_id);
-  const stage = (funnel?.stages || []).find((s: any) => s.id === stageId);
-  if (!stage?.requiredFieldKeys?.length) return [];
+  if (funnel?.parent_funnel_id && stageId && !(funnel.stages || []).some((s: any) => s.id === stageId)) funnel = await load(funnel.parent_funnel_id);
   const { data: row, error } = await db().from('leads').select('*').eq('id', leadId).eq('master_id', ctx.masterId).maybeSingle();
   if (error || !row) throw new AgentError('Falha ao conferir os dados exigidos pela etapa.');
   const extra: any = row.custom_field_values || {};
@@ -676,7 +675,42 @@ async function missingForStage(ctx: AgentCtx, leadId: string, funnelId: string, 
     debutanteBirthDate: row.debutante_birth_date || row.birthday || extra.debutanteBirthDate || extra.birthday,
     customFieldValues: extra,
   };
-  return leadMissingForStage(lead, { stages: funnel.stages, customFields: funnel.custom_fields || [], duplicateRuleConfig: funnel.duplicate_rule_config }, stageId);
+  return { lead, gate: { stages: funnel?.stages || [], customFields: funnel?.custom_fields || [], duplicateRuleConfig: funnel?.duplicate_rule_config } };
+}
+
+/** Trava de entrada: dados que a etapa de destino exige (configurados no funil) e o lead ainda não tem. Mesma regra da tela. */
+async function missingForStage(ctx: AgentCtx, leadId: string, funnelId: string, stageId: string) {
+  const { lead, gate } = await gateContext(ctx, leadId, funnelId, stageId);
+  return leadMissingForStage(lead, gate, stageId);
+}
+
+/** Trava de saída: dados que a etapa atual exige para o lead SAIR dela. Mesma regra da tela. */
+async function missingToLeave(ctx: AgentCtx, leadId: string, funnelId: string, fromStage: string, toStage: string) {
+  const { lead, gate } = await gateContext(ctx, leadId, funnelId, fromStage);
+  return leadMissingToLeave(lead, gate, fromStage, toStage);
+}
+
+/**
+ * O que o lead precisa para andar na esteira: o que falta para sair da etapa atual e, para cada outra etapa com exigência,
+ * o que falta para entrar. Vai no pacote do aviso e no get_lead para o agente coletar o dado antes de tentar mover.
+ */
+export async function stageGate(ctx: { masterId: string }, leadId: string, funnelId: string, stageId: string) {
+  try {
+    const { lead, gate } = await gateContext(ctx, leadId, funnelId, stageId);
+    const leave = leadMissingToLeave(lead, gate, stageId).map(m => m.label);
+    const enter = (gate.stages as any[])
+      .filter(st => st.id !== stageId && !st.isWon && !st.isLoss && st.id !== 'lost' && Array.isArray(st.requiredFieldKeys) && st.requiredFieldKeys.length)
+      .map(st => ({ id: st.id, name: st.name, missing: leadMissingForStage(lead, gate, st.id).map(m => m.label) }))
+      .filter(x => x.missing.length);
+    if (!leave.length && !enter.length) return null;
+    return {
+      to_leave_current_stage: leave,
+      to_enter_other_stages: enter,
+      next: leave.length
+        ? `O lead não sai desta etapa enquanto faltar: ${leave.join(', ')}. Pergunte ao cliente na conversa, grave com update_lead (ou custom_fields) e só então mova com move_lead_stage. O F5 bloqueia o movimento sem esses dados.`
+        : 'Para entrar nas etapas listadas em to_enter_other_stages, o lead precisa ter os dados de "missing". Conduza a conversa para obtê-los, grave com update_lead e então mova.',
+    };
+  } catch { return null; }
 }
 
 export async function moveLeadStage(ctx: AgentCtx, leadRef: string, stageId: string, lossReason?: string) {
@@ -698,6 +732,10 @@ export async function moveLeadStage(ctx: AgentCtx, leadRef: string, stageId: str
   const reason = String(lossReason || '').trim().slice(0, 1000);
   if (isLoss && !reason) throw new AgentError('Para mover para uma etapa de perda, informe loss_reason com o motivo.');
   if (!isLoss) {
+    const leaving = await missingToLeave(ctx, lead.id, lead.funnel_id, lead.stage, stageId);
+    if (leaving.length) {
+      throw new AgentError(`O lead não pode sair de "${stageName(ctx, lead, lead.stage)}": faltam ${leaving.map(m => m.label).join(', ')}. Pergunte ao cliente, preencha com update_lead e tente de novo; o que você não conseguir obter, deixe o lead onde está e peça ajuda (handoff_to_human).`);
+    }
     const missing = await missingForStage(ctx, lead.id, lead.funnel_id, stageId);
     if (missing.length) {
       throw new AgentError(`O lead não pode entrar em "${target.name}": faltam ${missing.map(m => m.label).join(', ')}. Preencha com update_lead o que o cliente já informou e tente de novo; o que você não puder preencher, deixe o lead onde está e peça ajuda (handoff_to_human).`);

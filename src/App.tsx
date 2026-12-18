@@ -639,7 +639,13 @@ const TvPublicPage = React.lazy(() => import('./components/admin/tv/TvPublicPage
 // Página de apresentação (/conheca): pública, sem login, sem estado do admin e sem acesso ao banco
 const LandingPage = React.lazy(() => import('./components/landing/LandingPage'));
 
+// Primeiro acesso (/demo-onboarding): demonstração isolada, sem login e sem banco; atualizar a página zera tudo
+const OnboardingDemoPage = React.lazy(() => import('./components/onboarding/OnboardingDemoPage'));
+
 export default function App() {
+  if (/^\/demo-onboarding\/?$/.test(window.location.pathname)) {
+    return <React.Suspense fallback={null}><OnboardingDemoPage /></React.Suspense>;
+  }
   if (/^\/conheca\/?$/.test(window.location.pathname)) {
     return <React.Suspense fallback={null}><LandingPage /></React.Suspense>;
   }

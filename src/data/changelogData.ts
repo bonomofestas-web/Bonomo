@@ -29,6 +29,20 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-18-v3-82-0',
+    version: 'v3.82.0',
+    date: '18 de Dezembro de 2026',
+    title: 'Agente respeita a trava da esteira e aviso de agenda mais claro',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'O agente de IA só avança o lead quando os dados exigidos pelo funil estão preenchidos, e sabe o que precisa coletar.',
+    features: [
+      { name: 'Trava da esteira para o agente', description: 'O agente não sai de uma etapa nem entra em outra sem os campos obrigatórios do funil e recebe a lista do que falta para coletar na conversa.', status: 'improved', kind: 'improved' },
+      { name: 'Aviso de agenda', description: 'O aviso do topo cita só o que falta configurar (visitas, degustações ou ambos) e volta ao atualizar a página até a agenda ser configurada.', status: 'improved', kind: 'improved' },
+      { name: 'Agenda de outras pessoas', description: 'Só gerência, diretoria e gerente comercial escolhem a agenda de outra pessoa; quem vende vê só a própria.', status: 'improved', kind: 'fix' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-18-v3-81-1',
     version: 'v3.81.1',
     date: '18 de Dezembro de 2026',

@@ -4,6 +4,7 @@ import { attempt, record, loadHooks, clearWebhookCache, sendPing, type HookRow }
 import { adOf, cleanMessageText, leadAdOrigin, mediaOf } from './agent-media.js';
 import { dispatchDue, followupNotSent, followupPayload, handleReplies } from './followup-engine.js';
 import { summaryTick } from './agent-summary.js';
+import { stageGate } from './mcp-scope.js';
 
 /**
  * Operação dos bots: fila (uma conversa por vez por bot), entrega do aviso quando chega a vez, encerramento da vez,
@@ -684,11 +685,13 @@ export async function leadPackage(masterId: string, leadId: string, agentId: str
   }
   const lastHumanSend = st?.owner === 'human' && st.updated_at ? Date.now() - Date.parse(st.updated_at) < HUMAN_ACTIVE_MINUTES * 60_000 : false;
   const { id: _id, funnel_id: _funnel, stage: _stage, team_context, ...essential } = lead as any;
+  const gate = await stageGate({ masterId }, lead.id, lead.funnel_id, lead.stage);
   return {
     cursor: rows.length ? rows[rows.length - 1].timestamp : null,
     package: {
       lead: { ...essential, stage: lead.stage, stage_name: stageName, funnel_name: funnel?.name || null },
       summary: sum ? { text: sum.text, updated_at: sum.updated_at } : null,
+      ...(gate ? { stage_gate: gate } : {}),
       agent_context: note ? { text: note.text, updated_at: note.updated_at } : null,
       team_context: team_context || null,
       new_messages: { since, count: messages.length, items: messages, note: messages.length >= PACKAGE_MESSAGES ? 'Há mais antigas: use get_conversation com before.' : null },
