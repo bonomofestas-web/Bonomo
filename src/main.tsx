@@ -1,3 +1,4 @@
+import './demo/bootstrap' // modo demonstração (?demo=...): precisa vir antes de tudo
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './styles/globals.css'

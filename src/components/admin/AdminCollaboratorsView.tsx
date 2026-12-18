@@ -18,7 +18,7 @@ import type { Collaborator, AdminRole, LeadActivity, Lead } from '../../types/ad
 import type { AdminTabType } from './AdminSidebar';
 import { GOALS_COLLAB_KEY } from './AdminVenueGoalsView';
 import { JOB_ROLE_OPTIONS, DEFAULT_JOB_SECTORS, jobRoleLabel, orderedSectorRoleIds, slugifyRole, normalizeSector, type CustomJobRole, type JobSector, type JobSectorConfig } from '../../utils/jobRoles';
-import { isUserDirector, isUserMaster, isUserManager } from '../../utils/accessPermissions';
+import { isUserDirector, isUserMaster, isUserManager, collaboratorsOfVenues } from '../../utils/accessPermissions';
 import { jobRoleService } from '../../services/jobRoleService';
 import { collaboratorHistoryService, type CollaboratorHistoryAction } from '../../services/collaboratorHistoryService';
 import { useJobRoleCatalog } from '../../hooks/useJobRoleCatalog';
@@ -34,7 +34,7 @@ import { collaboratorSectors, collaboratorRank, jobRoleLabels, resolveProfileKin
 
 
 const VIEW_LABEL: Record<string, string> = {
-  home: 'no Início', tasks: 'na Central de Tarefas', dashboard: 'no Dashboard', crm: 'no Funil Comercial', contacts: 'em Contatos',
+  home: 'no Início', tasks: 'na Central de Tarefas', dashboard: 'no Dashboard', crm: 'no Pipeline', contacts: 'em Contatos',
   leads: 'em Leads', contracts: 'em Contratos', followups: 'em Follow-ups', whatsapp: 'em Mensagens', 'quick-messages': 'em Mensagens Rápidas',
   'post-sale-crm': 'no Funil de Pós-Venda', 'post-sale-clients': 'em Clientes do Pós-Venda', sources: 'em Origens', 'venue-goals': 'em Metas',
   collaborators: 'em Colaboradores', calendar: 'na Agenda',
@@ -89,7 +89,8 @@ interface AdminCollaboratorsViewProps {
 
 export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ onNavigateTab, headerSwitcher }) => {
   const {
-    collaborators,
+    collaborators: allCollaborators,
+    activeVenueId,
     venues,
     clients,
     appointments,
@@ -106,6 +107,12 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
     featureFlags,
     setViewingAsCollaborator,
   } = useAdminState();
+
+  // Com uma unidade selecionada no topo, a equipe é só a dela (Master e quem atende todas as unidades continuam aparecendo)
+  const collaborators = useMemo(
+    () => (activeVenueId && activeVenueId !== 'all' && activeVenueId !== 'multi' ? collaboratorsOfVenues(allCollaborators, activeVenueId) : allCollaborators),
+    [allCollaborators, activeVenueId],
+  );
 
   const isCurrentUserManager = currentUser?.role === 'admin' || currentUser?.role === 'gerencia';
 
@@ -902,7 +909,7 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
                   <strong>{({ gerencia: 'Gerência', comercial: 'Comercial', pos_venda: 'Pós-Venda', marketing: 'Marketing', financeiro: 'Financeiro' } as Record<string, string>)[sec]}</strong>
                   <div style={{ color: 'var(--adm-text-muted)' }}>{({
                     gerencia: 'Dashboard executivo, tarefas, origens, metas e equipe.',
-                    comercial: 'Funil comercial, mensagens, visitas e dashboard.',
+                    comercial: 'Pipeline, mensagens, visitas e dashboard.',
                     pos_venda: 'Funis de pós-venda, contratos e compromissos.',
                     marketing: 'Visão do comercial para acompanhar resultados.',
                     financeiro: 'Área financeira.',

@@ -47,7 +47,7 @@ export const level = (p: number) => (p >= 85 ? { color: RED, text: 'Atenção' }
 
 /** Nomes das telas do sistema (presença mostra só o módulo, nunca o registro aberto). */
 const VIEW_NAMES: Record<string, string> = {
-  home: 'Início', tasks: 'Tarefas', whatsapp: 'WhatsApp', crm: 'Funil comercial', 'post-sale-crm': 'Pós-venda', contacts: 'Contatos',
+  home: 'Início', tasks: 'Tarefas', whatsapp: 'WhatsApp', crm: 'Pipeline', 'post-sale-crm': 'Pós-venda', contacts: 'Contatos',
   leads: 'Leads', contracts: 'Contratos', dashboard: 'Dashboard', 'master-dashboard': 'Painel do Master', team: 'Equipe', settings: 'Configurações',
   sources: 'Origens', venues: 'Unidades', debutantes: 'Debutantes', followups: 'Follow-ups', 'quick-messages': 'Mensagens rápidas', opentask: 'Projetos',
   'vip-journey': 'Jornada VIP', finance: 'Financeiro', collaborators: 'Colaboradores',

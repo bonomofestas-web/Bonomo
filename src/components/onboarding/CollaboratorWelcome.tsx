@@ -1,0 +1,61 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { ArrowRight, Camera, Check } from 'lucide-react';
+import './onboarding.css';
+
+/** Primeiro acesso de quem foi convidado para uma unidade: boas-vindas, foto e visão do que faz ali. */
+export const CollaboratorWelcome: React.FC<{ name: string; unitName: string; roleLabel: string; onFinish: () => void }> = ({ name, unitName, roleLabel, onFinish }) => {
+  const [step, setStep] = useState(0);
+  const [photo, setPhoto] = useState('');
+  const ref = useRef<HTMLInputElement>(null);
+  const first = name.trim().split(/\s+/)[0] || '';
+  const next = () => (step >= 2 ? onFinish() : setStep(s => s + 1));
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); next(); } };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  return (
+    <div className="ob">
+      <div className="ob-glow" />
+      <div className="ob-wiz">
+        <div className="ob-top">
+          <div className="ob-bar"><i style={{ width: `${((step + 1) / 3) * 100}%` }} /></div>
+          <div className="ob-head"><img src="/f5_logo.png" alt="F5 System" /><span>{step + 1} de 3</span></div>
+        </div>
+        <div className="ob-stage">
+          <div className="ob-q" key={step}>
+            {step === 0 && (<>
+              <h1 className="ob-title">Olá, {first}. Você agora faz parte da <em>{unitName}</em></h1>
+              <p className="ob-sub">Você foi convidado para trabalhar nesta unidade como <b style={{ color: '#fff' }}>{roleLabel}</b>. Vamos deixar o seu espaço pronto em um minuto.</p>
+              <button type="button" className="ob-btn" onClick={next}>Vamos começar <ArrowRight size={18} /></button>
+            </>)}
+            {step === 1 && (<>
+              <h2 className="ob-title">Quer colocar uma foto, {first}?</h2>
+              <p className="ob-sub">Ela aparece para a equipe nas conversas, tarefas e agendamentos. Você pode pular e trocar depois.</p>
+              <div className="ob-photo">
+                <div className="ob-avatar">{photo ? <img src={photo} alt="" /> : <Camera size={34} />}</div>
+                <button type="button" className="ob-btn ghost" onClick={() => ref.current?.click()}><Camera size={16} /> {photo ? 'Trocar foto' : 'Escolher foto'}</button>
+                <input ref={ref} type="file" accept="image/*" hidden onChange={e => { const f = e.target.files?.[0]; if (f && f.type.startsWith('image/')) setPhoto(URL.createObjectURL(f)); }} />
+              </div>
+              <div className="ob-ok"><button type="button" className="ob-btn" onClick={next}>{photo ? 'OK' : 'Pular por agora'} <Check size={18} /></button><span className="ob-hint">pressione <kbd>Enter</kbd></span></div>
+            </>)}
+            {step === 2 && (<>
+              <h2 className="ob-title">O que você vai encontrar aqui</h2>
+              <p className="ob-sub">Um passeio rápido pelas telas que você mais vai usar. Você pode pular quando quiser.</p>
+              <div className="ob-opts">
+                {[['Seus leads e conversas', 'Os clientes da unidade em um pipeline, com o WhatsApp ao lado.'], ['Sua agenda e tarefas', 'O que fazer hoje e os compromissos com os clientes.'], ['Sua equipe', 'Quem está na unidade e o que cada um está fazendo.']].map(([t, d]) => (
+                  <div key={t} className="ob-opt" style={{ cursor: 'default' }}><span className="ob-key"><Check size={14} /></span><span>{t}<small>{d}</small></span></div>
+                ))}
+              </div>
+              <div className="ob-ok"><button type="button" className="ob-btn" onClick={next}>Ver o sistema <ArrowRight size={18} /></button></div>
+            </>)}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default CollaboratorWelcome;

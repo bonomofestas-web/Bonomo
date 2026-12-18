@@ -2,10 +2,28 @@
 export type ObSegment = 'eventos' | 'servicos';
 export type ObFunnelStyle = 'simples' | 'consultivo' | 'agendamento';
 
+export type ObActor = 'empresa' | 'autonomo';
+
 export interface OnboardingResult {
   name: string;
   photoUrl: string;
+  /** Empresa com nome próprio ou prestador de serviço (autônomo, MEI): a unidade leva o nome da pessoa. */
+  actor: ObActor;
+  /** Nome da unidade: o da empresa ou, para o prestador, o nome da própria pessoa. */
   company: string;
+  physical: boolean;
+  address: string;
+  whatsapp: string;
+  email: string;
+  social: string;
+  hours: string;
+  tagline: string;
+  description: string;
+  logoUrl: string;
+  /** 'logo' = PNG transparente, mostrado inteiro; 'photo' = foto da pessoa, mostrada em círculo. */
+  logoKind: 'logo' | 'photo';
+  bannerUrl: string;
+  color: string;
   segment: ObSegment;
   serviceType: string;
   teamSize: string;
@@ -24,6 +42,15 @@ export const SERVICE_TYPES: Record<ObSegment, string[]> = {
   eventos: ['Casa de festas infantis', 'Buffet', 'Casamentos', 'Eventos corporativos', 'Espaço de eventos', 'Outro'],
   servicos: ['Esquadrias e vidros', 'Consultoria', 'Agência e marketing', 'Saúde e clínicas', 'Educação', 'Tecnologia', 'Outro'],
 };
+
+export const ACTORS: Array<{ id: ObActor; title: string; text: string }> = [
+  { id: 'empresa', title: 'Uma empresa', text: 'Tenho um negócio com nome próprio, com ou sem equipe.' },
+  { id: 'autonomo', title: 'Prestador de serviço', text: 'Atuo por conta própria, como autônomo ou MEI. O negócio sou eu.' },
+];
+
+export const HOURS_PRESETS = ['Segunda a sexta, das 9h às 18h', 'Segunda a sábado, das 9h às 18h', 'Todos os dias, das 9h às 18h', 'Somente com agendamento'];
+
+export const BRAND_COLORS = ['#10a8dc', '#8B5CF6', '#EC4899', '#EF4444', '#F59E0B', '#10B981', '#64748B'];
 
 export const TEAM_SIZES = ['Só eu', '2 a 5 pessoas', '6 a 15 pessoas', 'Mais de 15 pessoas'];
 

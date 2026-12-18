@@ -29,6 +29,22 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-18-v3-83-0',
+    version: 'v3.83.0',
+    date: '18 de Dezembro de 2026',
+    title: 'Dados separados por unidade e mensagens rápidas com unidade',
+    type: 'fix',
+    badge: 'Correções',
+    summary: 'Cada unidade vê só os seus leads, contatos e mensagens rápidas, e a navegação ganha o nome Pipeline.',
+    features: [
+      { name: 'Leads na unidade certa', description: 'Leads importados com a unidade errada voltaram para a unidade do funil, e cada um passou a usar o contato da base da sua unidade.', status: 'improved', kind: 'fix', area: 'Segurança' },
+      { name: 'Mensagem que chega só procura na unidade', description: 'O mesmo número em unidades diferentes é uma ficha em cada unidade, a menos que o Master tenha ligado o compartilhamento.', status: 'improved', kind: 'fix', area: 'WhatsApp' },
+      { name: 'Mensagens rápidas sempre com unidade', description: 'A unidade já vem preenchida, só aparecem as unidades a que a pessoa tem acesso, e quem criou, a gerência e o Master editam.', status: 'improved', kind: 'fix', area: 'Mensagens rápidas' },
+      { name: 'Pipeline', description: 'O Funil comercial passou a se chamar Pipeline. Com uma unidade selecionada, Unidades e Equipe abrem direto nela.', status: 'improved', kind: 'improved', area: 'Navegação' },
+      { name: 'Página inexistente', description: 'Link que não existe mostra uma página própria, com volta ao início.', status: 'new', kind: 'new', area: 'Acesso' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-18-v3-82-1',
     version: 'v3.82.1',
     date: '18 de Dezembro de 2026',

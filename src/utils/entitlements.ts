@@ -30,7 +30,7 @@ export interface BillingState {
 export const ALL_ACCESS: Entitlements = { modules: {}, limits: {} };
 
 export const MODULES: Array<{ id: string; label: string; hint: string; views: string[] }> = [
-  { id: 'funil', label: 'Funil comercial', hint: 'Funis, leads e dashboard', views: ['dashboard', 'crm', 'leads'] },
+  { id: 'funil', label: 'Pipeline', hint: 'Funis, leads e dashboard', views: ['dashboard', 'crm', 'leads'] },
   { id: 'mensagens', label: 'Mensagens', hint: 'WhatsApp e mensagens rápidas', views: ['whatsapp', 'quick-messages'] },
   { id: 'contatos', label: 'Contatos', hint: 'Central de contatos', views: ['contacts'] },
   { id: 'agenda', label: 'Agendamento', hint: 'Agenda, visitas e datas', views: ['agenda', 'post-sale-appointments', 'appointments', 'team-calendar', 'venue-events', 'post-sale-visits-tastings'] },

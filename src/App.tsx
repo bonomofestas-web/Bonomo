@@ -16,6 +16,7 @@ import { ReferralFormModal } from './components/referrals/ReferralFormModal';
 import { GlobalMobileKeyboard } from './components/admin/GlobalMobileKeyboard';
 import { WelcomeVideoIntroView } from './components/journey/WelcomeVideoIntroView';
 import { InactiveDebutanteView } from './components/common/InactiveDebutanteView';
+import { PageNotFoundView } from './components/common/PageNotFoundView';
 import { debutanteService } from './services/debutanteService';
 import type { Venue } from './types/admin';
 import { Wifi, Battery, Signal, ChevronLeft, Bell, Crown } from 'lucide-react';
@@ -596,7 +597,7 @@ const RootAppRouter: React.FC = () => {
 
   // If debutante was requested by slug/URL but does not exist in DB or memory -> Inactive / Invalid link
   if (viewMode === 'debutante' && cleanSlug && !inMemoryDeb && !asyncDeb && !isLoadingSlug) {
-    return <InactiveDebutanteView venue={activeVenue} reason="not_found" />;
+    return <PageNotFoundView />;
   }
 
   // If debutante is inactive or expired
@@ -639,13 +640,10 @@ const TvPublicPage = React.lazy(() => import('./components/admin/tv/TvPublicPage
 // Página de apresentação (/conheca): pública, sem login, sem estado do admin e sem acesso ao banco
 const LandingPage = React.lazy(() => import('./components/landing/LandingPage'));
 
-// Primeiro acesso (/demo-onboarding): demonstração isolada, sem login e sem banco; atualizar a página zera tudo
-const OnboardingDemoPage = React.lazy(() => import('./components/onboarding/OnboardingDemoPage'));
+// Primeiro acesso sobre o sistema real (?demo=onboarding ou ?demo=colaborador): camada por cima do portal logado, sem gravar nada
+const OnboardingLayer = React.lazy(() => import('./components/onboarding/OnboardingLayer'));
 
 export default function App() {
-  if (/^\/demo-onboarding\/?$/.test(window.location.pathname)) {
-    return <React.Suspense fallback={null}><OnboardingDemoPage /></React.Suspense>;
-  }
   if (/^\/conheca\/?$/.test(window.location.pathname)) {
     return <React.Suspense fallback={null}><LandingPage /></React.Suspense>;
   }
@@ -659,6 +657,7 @@ export default function App() {
       <React.Suspense fallback={null}>
         <RootAppRouter />
       </React.Suspense>
+      <React.Suspense fallback={null}><OnboardingLayer /></React.Suspense>
       <GlobalMobileKeyboard />
     </AdminStateProvider>
   );

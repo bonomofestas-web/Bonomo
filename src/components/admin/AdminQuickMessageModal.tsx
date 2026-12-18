@@ -19,6 +19,14 @@ export const AdminQuickMessageModal: React.FC<AdminQuickMessageModalProps> = ({
 }) => {
   const { currentUser, addQuickMessage, updateQuickMessage, quickMessages, venues, activeVenueId } = useAdminState();
   const [venueId, setVenueId] = useState('');
+  // Só as unidades a que a pessoa tem acesso (Master e dev veem todas as do tenant)
+  const allowedVenues = React.useMemo(() => {
+    if (!currentUser || currentUser.isDev || currentUser.role === 'master') return venues;
+    const mine = new Set<string>([...(currentUser.venueIds || []), ...(((currentUser as any).venueId && (currentUser as any).venueId !== 'all') ? [(currentUser as any).venueId as string] : [])]);
+    return venues.filter(v => mine.has(v.id));
+  }, [venues, currentUser]);
+  // Mensagem nunca fica sem unidade: a do filtro do topo, senão a primeira a que a pessoa tem acesso
+  const defaultVenueId = allowedVenues.some(v => v.id === activeVenueId) ? String(activeVenueId) : (allowedVenues[0]?.id || '');
   const [visibility, setVisibility] = useState<'team' | 'private'>('team');
 
   const [keyword, setKeyword] = useState('');
@@ -35,13 +43,13 @@ export const AdminQuickMessageModal: React.FC<AdminQuickMessageModalProps> = ({
         setKeyword(messageToEdit.keyword);
         setMessageText(messageToEdit.message);
         setIsActive(messageToEdit.isActive);
-        setVenueId(messageToEdit.venueId || '');
+        setVenueId(messageToEdit.venueId && allowedVenues.some(v => v.id === messageToEdit.venueId) ? messageToEdit.venueId : defaultVenueId);
         setVisibility(messageToEdit.visibility || 'team');
       } else {
         setKeyword('');
         setMessageText('');
         setIsActive(true);
-        setVenueId(venues.some(v => v.id === activeVenueId) ? String(activeVenueId) : '');
+        setVenueId(defaultVenueId);
         setVisibility('team');
       }
       setError(null);
@@ -77,6 +85,11 @@ export const AdminQuickMessageModal: React.FC<AdminQuickMessageModalProps> = ({
       return;
     }
 
+    if (!venueId || !allowedVenues.some(v => v.id === venueId)) {
+      setError('Escolha a unidade da mensagem rápida.');
+      return;
+    }
+
     // Checa duplicidade de palavra-chave
     const duplicate = quickMessages.find(
       qm => qm.keyword.toLowerCase() === cleanKeyword && qm.id !== messageToEdit?.id
@@ -93,7 +106,7 @@ export const AdminQuickMessageModal: React.FC<AdminQuickMessageModalProps> = ({
           keyword: cleanKeyword,
           message: messageText.trim(),
           isActive,
-          venueId: venueId || null,
+          venueId,
           visibility,
           // quem torna privada passa a ser o dono
           ownerId: visibility === 'private' ? currentUser?.id : messageToEdit.ownerId,
@@ -104,7 +117,7 @@ export const AdminQuickMessageModal: React.FC<AdminQuickMessageModalProps> = ({
           message: messageText.trim(),
           createdBy: currentUser?.name || 'Administrador',
           isActive,
-          venueId: venueId || null,
+          venueId,
           visibility,
           ownerId: currentUser?.id,
         });
@@ -276,8 +289,7 @@ export const AdminQuickMessageModal: React.FC<AdminQuickMessageModalProps> = ({
             <label style={{ flex: '1 1 200px', fontSize: '0.82rem', fontWeight: 600, color: 'var(--adm-text-title, #f8fafc)' }}>
               Unidade
               <Select className="adm-input" value={venueId} onChange={e => setVenueId(e.target.value)} style={{ width: '100%', marginTop: '6px' }}>
-                <option value="">Todas as unidades</option>
-                {venues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
+                {allowedVenues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
               </Select>
             </label>
             <label style={{ flex: '1 1 200px', fontSize: '0.82rem', fontWeight: 600, color: 'var(--adm-text-title, #f8fafc)' }}>

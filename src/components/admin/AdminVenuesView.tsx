@@ -194,6 +194,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
     deleteVenue,
     updateVenue,
     entitlements,
+    activeVenueId,
   } = useAdminState();
 
   const [viewMode, setViewMode] = useState<'list' | 'detail'>('list');
@@ -224,6 +225,19 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
   const videoFileInputRef = useRef<HTMLInputElement>(null);
 
   const selectedVenue = venues.find(v => v.id === selectedVenueId) || null;
+
+  // Unidade selecionada no topo (ou conta de uma unidade só): a configuração abre direto nela, sem lista de unidades
+  const lockedVenueId = activeVenueId && activeVenueId !== 'all' && activeVenueId !== 'multi' && venues.some(v => v.id === activeVenueId)
+    ? activeVenueId
+    : (venues.length === 1 ? venues[0].id : null);
+  useEffect(() => {
+    if (lockedVenueId && (viewMode !== 'detail' || selectedVenueId !== lockedVenueId)) {
+      setSelectedVenueId(lockedVenueId);
+      setViewMode('detail');
+      setEditingField(null);
+      setOpenMediaMenu(null);
+    }
+  }, [lockedVenueId, viewMode, selectedVenueId]);
 
   // Upload direto para Cloudflare R2 com atualização instantânea e feedback visual
   const handleFileUpload = useCallback(async (
@@ -438,7 +452,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
           gap: '24px',
         }}>
           {/* Top Header Navigation Bar (Limpo: apenas retorno) */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '14px' }}>
+          <div style={{ display: lockedVenueId ? 'none' : 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '14px' }}>
             <button
               type="button"
               onClick={() => setViewMode('list')}

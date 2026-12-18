@@ -71,6 +71,7 @@ import {
 } from '../data/mockData';
 import { safeLocalStorageSet, safeLocalStorageGet } from '../utils/mediaStorage';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { isDemoMode } from '../demo/demoMode';
 import { venueService } from '../services/venueService';
 import { funnelService } from '../services/funnelService';
 import { getDefaultPostSaleFunnelId } from '../utils/funnelUtils';
@@ -116,6 +117,10 @@ const leadLookupPools = (pool: Lead[], funnelId: string, srcs: Source[], funnelL
     || Boolean(funnelList.find(f => f.id === id)?.postSaleChannels?.some((c: any) => c.instanceId));
   const recent = (list: Lead[]) => [...list].sort((a, b) =>
     new Date((b as any).lastInteractionAt || b.createdAt || 0).getTime() - new Date((a as any).lastInteractionAt || a.createdAt || 0).getTime());
+  // Cada unidade tem a sua base: funil de uma unidade só procura card dessa unidade (mesmo número em outra unidade é outra ficha)
+  const target = funnelList.find(f => f.id === funnelId);
+  const onlyVenue = target?.venueId && target.venueId !== 'all' && (target.sharedVenueIds?.length || 0) <= 1 ? String(target.venueId) : '';
+  if (onlyVenue) pool = pool.filter(l => !l.venueId || l.venueId === onlyVenue);
   return [
     recent(pool.filter(l => sameFunnelFamily(l.funnelId, funnelId))),
     recent(pool.filter(l => sameFunnelFamily(l.entryFunnelId, funnelId))),
@@ -1238,8 +1243,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     return {} as Record<FeatureFlagId, string>;
   });
 
-  const [isFlagsLoaded, setIsFlagsLoaded] = useState<boolean>(false);
-  const [isInitialSyncComplete, setIsInitialSyncComplete] = useState<boolean>(false);
+  const [isFlagsLoaded, setIsFlagsLoaded] = useState<boolean>(isDemoMode);
+  const [isInitialSyncComplete, setIsInitialSyncComplete] = useState<boolean>(isDemoMode); // demonstração: não há banco para esperar
   // Lista completa da última visita já na tela: dashboard e funis não esperam o banco
   const [hasCachedData, setHasCachedData] = useState<boolean>(false);
 
@@ -3740,13 +3745,20 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   // Mensagens Rápidas do Tenant Ativo (estritamente isoladas por master_id e unidade ativa)
   const scopedQuickMessages = useMemo(() => {
     if (!currentUser) return [];
+    const isNetworkUser = Boolean(currentUser.isDev || (currentUser.role === 'master' && !viewingAsCollaborator));
+    const myVenueIds = new Set<string>([
+      ...(Array.isArray(currentUser.venueIds) ? currentUser.venueIds : []),
+      ...(((currentUser as any).venueId && (currentUser as any).venueId !== 'all') ? [(currentUser as any).venueId as string] : []),
+    ]);
     return quickMessages.filter(qm => {
-      if (qm.masterId && scopedMasterId && qm.masterId !== scopedMasterId) return false;
+      if (!qm.masterId || (scopedMasterId && qm.masterId !== scopedMasterId)) return false;
       if (activeVenueId && activeVenueId !== 'all' && qm.venueId && qm.venueId !== activeVenueId) return false;
+      // Mensagem de uma unidade só aparece para quem tem acesso a ela (inclusive na visão "todas as unidades")
+      if (!isNetworkUser && qm.venueId && !myVenueIds.has(qm.venueId)) return false;
       if (qm.visibility === 'private' && qm.ownerId !== currentUser.id) return false; // privada: só quem criou
       return true;
     });
-  }, [quickMessages, scopedMasterId, activeVenueId, currentUser]);
+  }, [quickMessages, scopedMasterId, activeVenueId, currentUser, viewingAsCollaborator]);
 
   // Catálogo de Benefícios do Tenant Ativo
   const scopedBenefitsCatalog = useMemo(() => {
@@ -5705,7 +5717,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const loadFunnelLeads = useCallback((funnelIds: string[], venueIds?: string[]): Promise<boolean> => {
     const master = coldMaster();
-    if (!master || !funnelIds.length || allLeadsLoaded.current) return Promise.resolve(true);
+    if (isDemoMode || !master || !funnelIds.length || allLeadsLoaded.current) return Promise.resolve(true);
     const key = `${master}|${[...funnelIds].sort().join(',')}|${(venueIds || []).join(',')}`;
     let pending = funnelLoads.current.get(key);
     if (!pending) {
@@ -5725,7 +5737,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const loadOlderConversations = useCallback((): Promise<boolean> => {
     const master = coldMaster();
     const cursor = olderCursor.current;
-    if (!master || cursor.done || allLeadsLoaded.current) return Promise.resolve(false);
+    if (isDemoMode || !master || cursor.done || allLeadsLoaded.current) return Promise.resolve(false);
     if (cursor.running) return cursor.running;
     const before = cursor.before || new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
     cursor.running = leadService.getOlderConversations(master, before, 200).then(found => {

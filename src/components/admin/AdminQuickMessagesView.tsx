@@ -4,14 +4,20 @@ import {
   XCircle, User, Calendar, MessageSquare, LayoutGrid, List as ListIcon, CheckCheck
 } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
+import { canManageCommercial } from '../../utils/accessPermissions';
 import { AdminQuickMessageModal } from './AdminQuickMessageModal';
 import { AdminConfirmModal } from './AdminConfirmModal';
 import { renderWhatsAppFormattedText } from '../../utils/whatsappFormatter';
 import type { QuickMessage } from '../../types/admin';
 
 export const AdminQuickMessagesView: React.FC = () => {
-  const { quickMessages, deleteQuickMessage, toggleQuickMessageActive, venues } = useAdminState();
-  const scopeLabel = (m: QuickMessage) => `${m.visibility === 'private' ? 'Só eu' : 'Time'} · ${venues.find(x => x.id === m.venueId)?.name || 'Todas as unidades'}`;
+  const { quickMessages, deleteQuickMessage, toggleQuickMessageActive, venues, currentUser } = useAdminState();
+  // Edita e exclui: quem criou, gerência comercial, Master ou dev
+  const canChange = (m: QuickMessage) => Boolean(
+    currentUser && (currentUser.isDev || currentUser.role === 'master' || canManageCommercial(currentUser as any)
+      || (m.ownerId && m.ownerId === currentUser.id)
+      || (m.createdBy && m.createdBy === currentUser.name)));
+  const scopeLabel = (m: QuickMessage) => `${m.visibility === 'private' ? 'Só eu' : 'Time'} · ${venues.find(x => x.id === m.venueId)?.name || 'Sem unidade'}`;
 
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
@@ -426,6 +432,7 @@ export const AdminQuickMessagesView: React.FC = () => {
 
                 {/* Status Toggle */}
                 <div style={{ textAlign: 'center' }}>
+                  {canChange(msg) && (
                   <button
                     type="button"
                     onClick={() => toggleQuickMessageActive(msg.id, !msg.isActive)}
@@ -446,10 +453,12 @@ export const AdminQuickMessagesView: React.FC = () => {
                     {msg.isActive ? <CheckCircle2 size={12} /> : <XCircle size={12} />}
                     {msg.isActive ? 'Ativa' : 'Inativa'}
                   </button>
+                  )}
                 </div>
 
                 {/* Ações */}
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '4px' }}>
+                  {canChange(msg) && (
                   <button
                     type="button"
                     onClick={() => handleOpenEditModal(msg)}
@@ -468,6 +477,8 @@ export const AdminQuickMessagesView: React.FC = () => {
                   >
                     <Edit3 size={15} />
                   </button>
+                  )}
+                  {canChange(msg) && (
                   <button
                     type="button"
                     onClick={() => setMessageToDelete(msg)}
@@ -486,6 +497,7 @@ export const AdminQuickMessagesView: React.FC = () => {
                   >
                     <Trash2 size={15} />
                   </button>
+                  )}
                 </div>
               </div>
             ))}
@@ -572,6 +584,7 @@ export const AdminQuickMessagesView: React.FC = () => {
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                   {/* Switch Ativo/Inativo */}
+                  {canChange(msg) && (
                   <button
                     type="button"
                     onClick={() => toggleQuickMessageActive(msg.id, !msg.isActive)}
@@ -588,8 +601,10 @@ export const AdminQuickMessagesView: React.FC = () => {
                   >
                     {msg.isActive ? <CheckCircle2 size={16} /> : <XCircle size={16} />}
                   </button>
+                  )}
 
                   {/* Editar */}
+                  {canChange(msg) && (
                   <button
                     type="button"
                     onClick={() => handleOpenEditModal(msg)}
@@ -608,8 +623,10 @@ export const AdminQuickMessagesView: React.FC = () => {
                   >
                     <Edit3 size={16} />
                   </button>
+                  )}
 
                   {/* Excluir */}
+                  {canChange(msg) && (
                   <button
                     type="button"
                     onClick={() => setMessageToDelete(msg)}
@@ -628,6 +645,7 @@ export const AdminQuickMessagesView: React.FC = () => {
                   >
                     <Trash2 size={16} />
                   </button>
+                  )}
                 </div>
               </div>
 

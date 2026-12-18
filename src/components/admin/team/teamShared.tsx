@@ -145,7 +145,7 @@ export const AssetChips: React.FC<{ kind: ProfileKind; summary?: AssetSummary }>
 /** Presenca ao vivo (quase tempo real) de uma pessoa, quando permitido e disponivel. */
 export interface PresenceView {
   online: boolean;
-  /** Frase pronta: "atendendo o lead Mary" / "no contrato X" / "na tela Funil Comercial". */
+  /** Frase pronta: "atendendo o lead Mary" / "no contrato X" / "na tela Pipeline". */
   activity?: string;
   entityType?: 'lead' | 'client' | 'task' | 'appointment' | 'none';
   entityId?: string;

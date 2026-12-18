@@ -1618,7 +1618,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               else if (activeTab === 'team') { category = 'Workspace'; title = 'Equipe'; }
               else if (activeTab === 'team-calendar') { category = 'Workspace'; title = 'Agenda'; }
               else if (activeTab === 'contacts') { category = 'Comercial'; title = 'Central de Contatos'; }
-              else if (activeTab === 'crm') { category = 'Comercial'; title = activeFunnel ? `Funil • ${activeFunnel.name}` : 'Funil Comercial'; }
+              else if (activeTab === 'crm') { category = 'Comercial'; title = activeFunnel ? `Funil • ${activeFunnel.name}` : 'Pipeline'; }
               else if (activeTab === 'dashboard') { category = 'Comercial'; title = 'Dashboard Comercial'; }
               else if (activeTab === 'contracts') { category = 'Pós-Venda'; title = 'Central de Contratos'; }
               else if (activeTab === 'whatsapp') { category = 'Ferramentas'; title = 'Mensagens'; }

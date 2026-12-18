@@ -13,7 +13,7 @@ const STATE: Record<TeamPresenceState | 'never', { color: string; text: string }
   never: { color: '#CBD5E1', text: 'Sem registro' },
 };
 const VIEW: Record<string, string> = {
-  home: 'Início', whatsapp: 'WhatsApp', crm: 'Funil comercial', 'post-sale-crm': 'Pós-venda', contacts: 'Contatos', tasks: 'Tarefas',
+  home: 'Início', whatsapp: 'WhatsApp', crm: 'Pipeline', 'post-sale-crm': 'Pós-venda', contacts: 'Contatos', tasks: 'Tarefas',
   contracts: 'Contratos', finance: 'Financeiro', opentask: 'Projetos', dashboard: 'Dashboard', team: 'Equipe',
 };
 const ago = (ms: number) => { const m = Math.floor((Date.now() - ms) / 60000); return m < 1 ? 'agora' : m < 60 ? `há ${m} min` : m < 1440 ? `há ${Math.floor(m / 60)} h` : `há ${Math.floor(m / 1440)} d`; };
