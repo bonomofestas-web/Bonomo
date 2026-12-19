@@ -3,6 +3,7 @@ import { Wallet, Search, ShieldAlert, XCircle, CheckCircle2, LayoutGrid, List, A
 import { toast } from 'sonner';
 import { Select } from '../../ui';
 import { useAdminState } from '../../../context/AdminStateContext';
+import { useUnitScope } from '../../../hooks/useUnitScope';
 import { financeService, isImportedContract } from '../../../services/financeService';
 import { contractService } from '../../../services/contractService';
 import { type FinContractSummary, type FinReview } from '../../../types/finance';
@@ -27,7 +28,8 @@ type Row = FinReview & { contract: any };
  * Contas a pagar, fluxo de caixa, DRE e configurações seguem docs/PLANO_FINANCEIRO.md.
  */
 export const AdminFinanceView: React.FC<{ section?: 'aprovacao' | 'geral' | 'soon'; soonTitle?: string; soonText?: string }> = ({ section = 'geral', soonTitle, soonText }) => {
-  const { currentUser, venues } = useAdminState();
+  const { currentUser } = useAdminState();
+  const { unitId, unitVenues: venues } = useUnitScope();
   const masterId = currentUser?.masterId || currentUser?.id || '';
   const [summaries, setSummaries] = useState<FinContractSummary[]>([]);
   const [pending, setPending] = useState<Row[]>([]);
@@ -59,12 +61,13 @@ export const AdminFinanceView: React.FC<{ section?: 'aprovacao' | 'geral' | 'soo
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return pending.filter(r => {
+      if (unitId && r.contract.venue_id !== unitId) return false;
       if (venueFilter !== 'all' && r.contract.venue_id !== venueFilter) return false;
       if (!q) return true;
       const snap = r.contract.client_snapshot || {};
       return `${r.contract.contract_title} ${r.contract.contract_code} ${snap.payerName || snap.name || ''}`.toLowerCase().includes(q);
     });
-  }, [pending, search, venueFilter]);
+  }, [pending, search, venueFilter, unitId]);
 
   const quickApprove = (_r: Row) => {
     toast.warning('Esta área está em desenvolvimento e nenhuma ação pode ser feita no momento.', { duration: 4000 });
@@ -153,12 +156,13 @@ export const AdminFinanceView: React.FC<{ section?: 'aprovacao' | 'geral' | 'soo
   }
 
   if (section === 'geral') {
-    const inFunnel = summaries.filter(s => !['aguardando_aprovacao', 'reprovado', 'sem_plano'].includes(s.stageKey)).length;
+    const unitSummaries = unitId ? summaries.filter(s => s.venueId === unitId) : summaries;
+    const inFunnel = unitSummaries.filter(s => !['aguardando_aprovacao', 'reprovado', 'sem_plano'].includes(s.stageKey)).length;
     return (
       <div style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 16, width: '100%', boxSizing: 'border-box' }}>
         {devBanner}
         {header('Funil financeiro', loading ? 'Carregando...' : `${inFunnel} contratos no funil: acompanhe quem está em dia, inadimplente, em negociação, quitado ou cancelado`)}
-        <FinanceFunnelBoard summaries={summaries} onOpen={setOpenSummary} />
+        <FinanceFunnelBoard summaries={unitSummaries} onOpen={setOpenSummary} />
       </div>
     );
   }
@@ -242,7 +246,7 @@ export const AdminFinanceView: React.FC<{ section?: 'aprovacao' | 'geral' | 'soo
           <ContractBoard height="calc(100vh - 240px)"
             onOpen={id => { const r = pending.find(x => x.id === id); if (r) setOpenRow(r); else setOpenEarlyId(id); }}
             cards={[
-              ...early.filter(c => (venueFilter === 'all' || c.venueId === venueFilter) && (!search.trim() || `${c.contractTitle} ${c.contractCode} ${c.clientSnapshot?.name || ''}`.toLowerCase().includes(search.trim().toLowerCase()))).map<BoardCard>(c => ({
+              ...early.filter(c => (!unitId || c.venueId === unitId) && (venueFilter === 'all' || c.venueId === venueFilter) && (!search.trim() || `${c.contractTitle} ${c.contractCode} ${c.clientSnapshot?.name || ''}`.toLowerCase().includes(search.trim().toLowerCase()))).map<BoardCard>(c => ({
                 id: c.id, stage: c.fillStage || 'pendente', title: c.contractTitle || c.title || c.contractCode, payer: c.clientSnapshot?.payerName || c.clientSnapshot?.name,
                 venueId: c.venueId, total: c.totalAmount || 0, eventDate: c.eventDate, signal: c.signalAmount, entry: c.entryAmount, closer: c.closerName, tag: 'Só leitura',
               })),

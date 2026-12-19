@@ -5,7 +5,7 @@ import { getCaptchaToken } from '../utils/turnstile';
 import { toLocalDateStr } from '../utils/dateUtils';
 import { formatEventType } from '../utils/roleLabels';
 import { buildVenueAccentMap } from '../utils/venueColors';
-import { isUserDirector, sectorAccess, SECTOR_LABELS, type AccessSector, type SectorAccessLevel, canActOnAnyLead, canManageCommercial, canUndoSale } from '../utils/accessPermissions';
+import { isUserDirector, sectorAccess, funnelVenueIds, SECTOR_LABELS, type AccessSector, type SectorAccessLevel, canActOnAnyLead, canManageCommercial, canUndoSale } from '../utils/accessPermissions';
 import { hasJobRole } from '../utils/jobRoles';
 import { agentOwnerOf, signalCommitmentRecovery } from '../components/admin/aiAgents/agentStore';
 import { toast } from 'sonner';
@@ -57,7 +57,6 @@ import type {
 import type { Source } from '../types/sources';
 import type { ShareResource, VenueShareMembership } from '../types/admin';
 import { venueSharingService, expandSharedVenueIds } from '../services/venueSharingService';
-import { venueModuleService, type VenueModule, type VenueModuleId } from '../services/venueModuleService';
 import { platformService } from '../services/platformService';
 import { ALL_ACCESS, type Entitlements } from '../utils/entitlements';
 import type {
@@ -388,14 +387,10 @@ export interface AdminContextType {
   /** Módulos ativados pelo Master por unidade (Diretoria). */
   /** Admin da plataforma (Central de Gestão). Só o banco decide (f5_is_platform_admin). */
   isPlatformAdmin: boolean;
-  venueModules: VenueModule[];
-  /** Unidades do usuário (scopedVenues) com o módulo ativo. */
-  venueIdsWithModule: (moduleId: VenueModuleId) => string[];
-  /** Módulos, limites e marca do plano da conta. */
-  entitlements: Entitlements;
-  refreshVenueModules: () => Promise<void>;
   collaborators: Collaborator[];
   venues: Venue[];
+  /** Módulos, limites e marca do plano da conta. */
+  entitlements: Entitlements;
   debutantes: DebutanteAccount[];
   leads: Lead[];
   /** Leads das unidades do usuário sem a trava de etapa: só para os totais do Dashboard. */
@@ -3337,24 +3332,6 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     return () => { cancelled = true; window.clearInterval(timer); };
   }, [currentUser?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const [venueModules, setVenueModules] = useState<VenueModule[]>([]);
-  const refreshVenueModules = useCallback(async () => {
-    if (!scopedMasterId || !isSupabaseConfigured) {
-      setVenueModules([]);
-      return;
-    }
-    setVenueModules(await venueModuleService.list(scopedMasterId));
-  }, [scopedMasterId]);
-  useEffect(() => {
-    void refreshVenueModules();
-  }, [refreshVenueModules]);
-  const venueIdsWithModule = useCallback(
-    (moduleId: VenueModuleId) => {
-      const on = new Set(venueModules.filter(m => m.moduleId === moduleId && m.enabled).map(m => m.venueId));
-      return scopedVenues.filter(v => on.has(v.id)).map(v => v.id);
-    },
-    [venueModules, scopedVenues]
-  );
 
   const scopedVenueIdsFor = useCallback(
     (resource: ShareResource) => expandSharedVenueIds(venueShareMembership, scopedVenues.map(v => v.id), resource),
@@ -5960,6 +5937,16 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       toast.warning('Mova o lead para outra etapa deste funil e depois marque como perdido, informando o motivo.');
       return false;
     }
+    // Mudar de unidade só pela transferência: aqui o funil precisa atender a unidade do lead
+    const destVenueIds = funnelVenueIds(destFunnel);
+    const leadVenueId = targetLead.venueId && targetLead.venueId !== 'all' ? targetLead.venueId : undefined;
+    if (leadVenueId && destVenueIds.length > 0 && !destVenueIds.includes(leadVenueId)) {
+      toast.warning('Esse funil é de outra unidade. Para mudar de unidade, use Transferir unidade na ficha do lead.');
+      return false;
+    }
+    // funil compartilhado não troca a unidade do lead
+    const nextVenueId = leadVenueId || (destFunnel.venueId !== 'all' ? destFunnel.venueId : undefined);
+
     const oldFunnel = funnels.find(f => f.id === targetLead.funnelId);
     const oldFunnelName = oldFunnel ? oldFunnel.name : 'Sem Funil (Desindexado)';
     const now = new Date().toISOString();
@@ -6018,7 +6005,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         ...l,
         funnelId: destinationFunnelId,
         stage: defaultStage,
-        venueId: destFunnel.venueId !== 'all' ? destFunnel.venueId : l.venueId,
+        venueId: nextVenueId || l.venueId,
         group: isDestPostSale ? 'Pós-Venda' : 'Comercial',
         isClient: isDestPostSale ? true : false,
         tags: cleanTags,
@@ -6031,7 +6018,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     });
 
     if (isDestPostSale) {
-      const targetVenueId = destFunnel.venueId !== 'all' ? destFunnel.venueId : targetLead.venueId;
+      const targetVenueId = nextVenueId || targetLead.venueId;
       const targetVenue = venues.find(v => v.id === targetVenueId);
       const clientCode = (targetLead.code && targetLead.code.startsWith('CLI-')) ? targetLead.code : generateClientCode();
       const handoverAct = buildHandoverActivity(targetLead, clientCode, oldFunnelName, destFunnel.name, currentUser?.name, currentUser?.id);
@@ -6078,7 +6065,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         id: leadId,
         funnelId: destinationFunnelId,
         stage: defaultStage,
-        venueId: destFunnel.venueId !== 'all' ? destFunnel.venueId : undefined,
+        venueId: nextVenueId,
         group: isDestPostSale ? 'Pós-Venda' : 'Comercial',
         isClient: isDestPostSale ? true : false,
         tags: cleanTags,
@@ -13128,10 +13115,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       scopedVenueIdsFor,
       refreshVenueSharing,
       isPlatformAdmin,
-      venueModules,
-      venueIdsWithModule,
       entitlements,
-      refreshVenueModules,
       collaborators: scopedCollaborators,
       allCollaborators: collaborators,
       venues: scopedVenues,

@@ -38,7 +38,6 @@ export const MODULES: Array<{ id: string; label: string; hint: string; views: st
   { id: 'contratos', label: 'Contratos', hint: 'Triagem e contratos', views: ['contracts'] },
   { id: 'posvenda', label: 'Pós-venda', hint: 'Funis e clientes do pós-venda', views: ['post-sale-crm', 'post-sale-clients'] },
   { id: 'financeiro', label: 'Financeiro', hint: 'Aprovação, visão geral e calendário', views: ['finance', 'finance-approval', 'finance-calendar', 'finance-payables', 'finance-cashflow', 'finance-dre', 'finance-settings'] },
-  { id: 'projetos', label: 'Projetos e marketing', hint: 'Gerenciador de projetos', views: ['opentask'] },
   { id: 'aniversariantes', label: 'Aniversariante e indicações', hint: 'App do aniversariante, benefícios e links', views: ['debutantes', 'benefits', 'templates'] },
   { id: 'agentes', label: 'Agentes de IA', hint: 'Atendimento por agentes', views: ['agentes-ia'] },
   { id: 'assistente', label: 'Assistente', hint: 'Assistente Fiore', views: ['assistente'] },

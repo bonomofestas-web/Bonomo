@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { CalendarCheck, Trophy, UserPlus, UtensilsCrossed, XCircle } from 'lucide-react';
 import { leadService } from '../../services/leadService';
 
-export interface JourneyStage { name: string; color?: string; enteredAt: string; leftAt?: string; movedBy?: string }
+export interface JourneyStage { name: string; color?: string; enteredAt: string; leftAt?: string; movedBy?: string; funnelName?: string }
 export interface JourneyMark { id: string; kind: 'visit' | 'tasting' | 'won' | 'lost'; at: string; detail?: string }
 
 interface Props {
@@ -15,6 +15,9 @@ interface Props {
   fallbackStages: JourneyStage[];
   marks: JourneyMark[];
   stageInfo: (stageId: string, funnelId?: string) => { name: string; color?: string };
+  funnelLabel: (funnelId: string) => string;
+  /** Funil onde o lead está hoje; só as passagens por outros funis mostram o nome. */
+  currentFunnelId?: string;
 }
 
 const MARK = {
@@ -38,7 +41,7 @@ const duration = (ms: number) => {
   return `${days} ${days === 1 ? 'dia' : 'dias'}`;
 };
 
-export const LeadJourneyTimeline: React.FC<Props> = ({ leadId, masterId, createdAt, closedAt, fallbackStages, marks, stageInfo }) => {
+export const LeadJourneyTimeline: React.FC<Props> = ({ leadId, masterId, createdAt, closedAt, fallbackStages, marks, stageInfo, funnelLabel, currentFunnelId }) => {
   const [history, setHistory] = useState<Awaited<ReturnType<typeof leadService.getStageHistory>>>([]);
   useEffect(() => {
     let alive = true;
@@ -48,7 +51,8 @@ export const LeadJourneyTimeline: React.FC<Props> = ({ leadId, masterId, created
   }, [leadId, masterId, fallbackStages.length]);
 
   const stages: JourneyStage[] = history.length
-    ? history.map(h => ({ ...stageInfo(h.stageId, h.funnelId), ...(h.stageName ? { name: h.stageName } : {}), enteredAt: h.enteredAt, leftAt: h.leftAt, movedBy: h.movedByName }))
+    ? history.map(h => ({ ...stageInfo(h.stageId, h.funnelId), ...(h.stageName ? { name: h.stageName } : {}), enteredAt: h.enteredAt, leftAt: h.leftAt, movedBy: h.movedByName,
+        funnelName: h.funnelId && h.funnelId !== currentFunnelId ? funnelLabel(h.funnelId) : undefined }))
     : fallbackStages;
 
   const items = [
@@ -94,7 +98,8 @@ export const LeadJourneyTimeline: React.FC<Props> = ({ leadId, masterId, created
               <span style={{ ...title, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.name}</span>
               <span style={{ ...muted, fontWeight: 700, flexShrink: 0 }}>{duration(Math.max(0, spent))}</span>
             </div>
-            <div style={muted}>{[when(s.enteredAt), s.movedBy, item.current ? 'etapa atual' : ''].filter(Boolean).join(' · ')}</div>
+            <div style={muted}>{[when(s.enteredAt), s.movedBy ? `por ${s.movedBy}` : '', item.current ? 'etapa atual' : ''].filter(Boolean).join(' · ')}</div>
+            {s.funnelName && <div style={{ ...muted, fontSize: '0.62rem', fontWeight: 700, color: 'var(--adm-accent)' }}>Funil: {s.funnelName}</div>}
           </>,
           last,
         );

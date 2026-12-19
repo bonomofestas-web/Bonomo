@@ -2,6 +2,7 @@
 import React, { useMemo } from 'react';
 import { Award, CalendarRange, CheckCircle2, Flame, Gauge, Loader2, Target, Trophy, TrendingUp, Wallet } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
+import { useUnitScope } from '../../hooks/useUnitScope';
 import { useMyGoals } from '../../hooks/useMyGoals';
 import { computeGoalActuals, collaboratorActual, goalMet, goalPct, LOWER_IS_BETTER } from '../../utils/goalActuals';
 import { GOAL_METRICS, GOAL_METRIC_LABEL, goalMetricDef, periodTarget, todayISO } from '../../services/goalPlanService';
@@ -29,7 +30,8 @@ const Bar: React.FC<{ value: number; color?: string }> = ({ value, color = 'var(
 );
 
 export const AdminMyGoalsView: React.FC = () => {
-  const { currentUser, viewingAsCollaborator, leads = [], clients = [], funnels = [], collaborators = [], venues = [] } = useAdminState();
+  const { currentUser, viewingAsCollaborator, leads = [], clients = [], funnels = [], collaborators = [] } = useAdminState();
+  const { unitId, unitVenues: venues } = useUnitScope();
   const me: any = viewingAsCollaborator || currentUser;
   const masterId = me?.masterId || currentUser?.masterId || currentUser?.id;
   const { data, loading } = useMyGoals(masterId, me?.id);
@@ -73,7 +75,7 @@ export const AdminMyGoalsView: React.FC = () => {
   const isSdr = jobs.includes('comercial:sdr') || ['sdr'].includes(String(me?.role));
   const isCloser = jobs.includes('comercial:closer') || ['closer'].includes(String(me?.role));
   // Metas próprias (volume e taxas individuais) + taxas da unidade para o que não tiver meta própria
-  const volumeGoals = (data?.goals || []).map(g => ({ ...g, inherited: false }));
+  const volumeGoals = (data?.goals || []).filter(g => !unitId || !g.venueId || g.venueId === unitId).map(g => ({ ...g, inherited: false }));
   const ownMetrics = new Set(volumeGoals.map(g => g.metric));
   const inherited = period ? GOAL_METRICS.filter(m => !m.additive && !ownMetrics.has(m.key) && (m.group === 'service' ? (isSdr || isCloser) : (m.group === 'sdr' && isSdr) || (m.group === 'closer' && isCloser)))
     .map(m => ({ id: `unit-${m.key}`, metric: m.key, targetValue: periodTarget(period, m.key), venueId: period.venueId, inherited: true }))

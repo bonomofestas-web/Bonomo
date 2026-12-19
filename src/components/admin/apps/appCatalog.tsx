@@ -1,11 +1,11 @@
 // Catálogo de aplicativos da conta (seção Diretoria > Aplicativos). Um lugar só para ativar e configurar
 // os apps de cada unidade. Novos apps entram aqui; os "Em breve" aparecem desabilitados.
 import React from 'react';
-import { Cake, KanbanSquare } from 'lucide-react';
-import { FacebookLogo, GoogleAdsLogo, GoogleDriveLogo, InstagramLogo, MetaLogo } from './BrandLogos';
+import { Cake } from 'lucide-react';
+import { FacebookLogo, GoogleAdsLogo, InstagramLogo, MetaLogo } from './BrandLogos';
 
-export type AppId = 'projetos' | 'aniversariante' | 'meta_ads' | 'google_ads' | 'instagram' | 'facebook';
-export type AppCategory = 'Produtividade' | 'Experiência do cliente' | 'Anúncios' | 'Canais de entrada';
+export type AppId = 'aniversariante' | 'meta_ads' | 'google_ads' | 'instagram' | 'facebook';
+export type AppCategory = 'Experiência do cliente' | 'Anúncios' | 'Canais de entrada';
 
 export interface AppDefinition {
   id: AppId;
@@ -24,19 +24,9 @@ export interface AppDefinition {
   details?: string;
 }
 
-export const APP_CATEGORIES: AppCategory[] = ['Produtividade', 'Experiência do cliente', 'Anúncios', 'Canais de entrada'];
+export const APP_CATEGORIES: AppCategory[] = ['Experiência do cliente', 'Anúncios', 'Canais de entrada'];
 
 export const APP_CATALOG: AppDefinition[] = [
-  {
-    id: 'projetos',
-    name: 'Projetos',
-    description: 'Planejamento e tarefas do Marketing, com espaços por unidade e arquivos no Google Drive.',
-    category: 'Produtividade',
-    icon: <KanbanSquare size={20} />,
-    color: '#6366F1',
-    status: 'available',
-    connects: [{ name: 'Google Drive', logo: <GoogleDriveLogo size={14} /> }],
-  },
   {
     id: 'aniversariante',
     name: 'App da Aniversariante',

@@ -1758,6 +1758,7 @@ export interface ContractFunnelPlacement {
 }
 
 export type AdminTabType =
+  | 'marketing-ads'
   | 'tv-mode'
   | 'home'
   | 'agenda'
@@ -1805,7 +1806,6 @@ export type AdminTabType =
   | 'dev-users'
   | 'dev-announcements'
   | 'dev-support'
-  | 'opentask'
   | 'my-goals'
   | 'diretoria'
   | 'agentes-ia'

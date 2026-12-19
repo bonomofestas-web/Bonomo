@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { Select, DateField, Checkbox, MonthYearSwitcher, MultiSelect } from '../../ui';
 import { buildVenueAccentMap } from '../../../utils/venueColors';
 import { useAdminState } from '../../../context/AdminStateContext';
+import { useUnitScope } from '../../../hooks/useUnitScope';
 import { financeService, type CalendarMovements } from '../../../services/financeService';
 import { expandPlan, toCents, fromCents } from '../../../utils/paymentPlan';
 import { FinanceContractModal } from './FinanceContractModal';
@@ -72,7 +73,8 @@ const smallBtn: React.CSSProperties = { padding: '3px 8px', borderRadius: 6, bor
 
 /** Lancamento de saida (conta a pagar), ja paga ou a vencer. */
 const PayableForm: React.FC<{ defaultDate: string; defaultVenue: string; onClose: () => void; onSaved: () => void }> = ({ defaultDate, defaultVenue, onClose, onSaved }) => {
-  const { currentUser, venues } = useAdminState();
+  const { currentUser } = useAdminState();
+  const { unitVenues: venues } = useUnitScope();
   const [description, setDescription] = useState('');
   const [supplier, setSupplier] = useState('');
   const [amount, setAmount] = useState('');
@@ -148,7 +150,8 @@ const ContractPreview: React.FC<{ review: PendingReview; onClose: () => void; on
  * (parcelas de contratos aprovados, parcelas de contratos em aprovacao e contas a pagar).
  */
 export const FinanceCalendarView: React.FC = () => {
-  const { currentUser, venues } = useAdminState();
+  const { currentUser } = useAdminState();
+  const { unitVenues: venues } = useUnitScope();
   const masterId = currentUser?.masterId || currentUser?.id || '';
   const now = new Date();
   const today = iso(now.getFullYear(), now.getMonth(), now.getDate());

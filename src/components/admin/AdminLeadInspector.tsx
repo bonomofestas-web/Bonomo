@@ -44,7 +44,7 @@ import { AdminTransferLeadVenueModal } from './AdminTransferLeadVenueModal';
 import { AdminDuplicateLeadModal } from './AdminDuplicateLeadModal';
 import { ContractContactSuggestion } from './ContractContactSuggestion';
 import { linkedClientIdOf } from '../../utils/contractContactLink';
-import { isUserDirector, canChangeLeadVenue, collaboratorsOfVenues, canManageCommercial } from '../../utils/accessPermissions';
+import { isUserDirector, canChangeLeadVenue, collaboratorsOfVenues, canManageCommercial, funnelVenueIds as venueIdsOfFunnel } from '../../utils/accessPermissions';
 import { lastSystemSentSourceId } from '../../utils/senderResolver';
 import { ContactExtraPhones } from './ContactExtraPhones';
 import { AdminLinkLeadsModal } from './AdminLinkLeadsModal';
@@ -6932,7 +6932,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                           gap: '2px',
                         }}
                       >
-                        {funnels.map(f => {
+                        {funnels.filter(f => !lead.venueId || lead.venueId === 'all' || venueIdsOfFunnel(f).length === 0 || venueIdsOfFunnel(f).includes(lead.venueId)).map(f => {
                           const isCurrent = f.id === leadFunnel?.id;
                           let allowedStagesForF = f.stages || [];
                           if (!isManagerOrMaster && !isUserDirector(effectiveUser) && effectiveUser?.id) {
@@ -7188,6 +7188,13 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
               createdAt={lead.createdAt}
               closedAt={journeyData.isWon || journeyData.isLost ? (journeyData.stageItems[journeyData.stageItems.length - 1]?.enteredAt || lead.updatedAt) : undefined}
               fallbackStages={journeyData.stageItems.map(i => ({ name: i.stageName, color: journeyData.targetFunnel?.stages?.find(st => st.id === i.stageId)?.color, enteredAt: i.enteredAt, leftAt: i.exitedAt }))}
+              currentFunnelId={lead.funnelId}
+              funnelLabel={funnelId => {
+                const funnel = funnels.find(f => f.id === funnelId);
+                if (!funnel) return 'outro funil';
+                const venueName = venues.find(v => v.id === funnel.venueId)?.name;
+                return venueName ? `${funnel.name} (${venueName})` : funnel.name;
+              }}
               stageInfo={(stageId, funnelId) => {
                 const funnel = funnels.find(f => f.id === (funnelId || lead.funnelId));
                 const stage = funnel?.stages?.find(st => st.id === stageId);

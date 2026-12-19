@@ -95,5 +95,5 @@ export const FUNNEL_STYLES: Array<{ id: ObFunnelStyle; title: string; text: stri
 export const DEMO_PLAN = {
   name: 'Essencial',
   limits: { users: 1, venues: 1, funnels: 1, whatsapp: 1 },
-  locked: ['equipe', 'agentes', 'financeiro', 'projetos'] as string[],
+  locked: ['equipe', 'agentes', 'financeiro'] as string[],
 };

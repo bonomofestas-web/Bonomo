@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, Download, LayoutGrid, Pencil } from 'lucide-react';
+import { Check, Download, LayoutGrid, Pencil, SlidersHorizontal } from 'lucide-react';
 import { DateRangeField, Select } from '../ui';
 import { useAdminState } from '../../context/AdminStateContext';
+import { useUnitScope } from '../../hooks/useUnitScope';
 import { useCommercialDashboardData } from '../../hooks/useCommercialDashboardData';
 import { DEFAULT_PERIOD, type PeriodSelection } from '../../utils/dashboardPeriod';
 import { buildToday } from '../../utils/dashboardToday';
@@ -29,6 +30,7 @@ const PRESETS = [['today', 'Hoje'], ['7d', '7 dias'], ['30d', '30 dias'], ['this
 const COMPARE = [['auto', 'Contra o período anterior'], ['custom', 'Contra outro período'], ['baseline', 'Contra a base da unidade']] as const;
 
 const filterStyle: React.CSSProperties = { height: '34px', borderRadius: '8px', fontSize: '0.78rem', fontWeight: 700, padding: '0 10px', minWidth: '170px' };
+const ghostButton: React.CSSProperties = { ...filterStyle, minWidth: 0, display: 'inline-flex', alignItems: 'center', gap: '7px', cursor: 'pointer', fontFamily: 'inherit', background: 'transparent', border: '1px solid var(--adm-border)', color: 'var(--adm-text-title)' };
 
 export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNavigateTab, onOpenLead }) => {
   const { venues, funnels, currentUser, dashboardLeads } = useAdminState();
@@ -37,7 +39,10 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
   const [analysisPeriod, setAnalysisPeriod] = useState<PeriodSelection>({ preset: 'this_month', compareMode: 'auto' });
   const period = tab === 'main' ? mainPeriod : analysisPeriod;
   const setPeriod = tab === 'main' ? setMainPeriod : setAnalysisPeriod;
-  const [venueScope, setVenueScope] = useState('all');
+  const { unitId, unitVenues } = useUnitScope();
+  const [venueFilter, setVenueScope] = useState('all');
+  const venueScope = unitId || venueFilter;
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [sellerId, setSellerId] = useState('');
   const [source, setSource] = useState('');
   const [funnelId, setFunnelId] = useState('');
@@ -78,10 +83,15 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
   const funnelOptions = funnels.filter(f => !f.isPostSale && (base.venueIds.includes(f.venueId) || (f.sharedVenueIds || []).some(id => base.venueIds.includes(id))));
   const activeFunnel = funnelOptions.find(f => f.id === funnelId);
   useEffect(() => { if (funnelId && !activeFunnel) setFunnelId(''); }, [funnelId, activeFunnel]);
+  const scopeKey = base.venueIds.join(',');
   const sourceOptions = useMemo(
-    () => [...new Set(dashboardLeads.map(l => String(l.source || 'nao_informada')))].sort((a, b) => sourceLabel(a).localeCompare(sourceLabel(b))),
-    [dashboardLeads],
+    () => [...new Set(dashboardLeads.filter(l => !l.venueId || scopeKey.includes(l.venueId)).map(l => String(l.source || 'nao_informada')))].sort((a, b) => sourceLabel(a).localeCompare(sourceLabel(b))),
+    [dashboardLeads, scopeKey],
   );
+  // trocar a unidade do topo zera o que era de outra unidade
+  useEffect(() => { setSellerId(''); setSource(''); setPipelineId(''); }, [unitId]);
+  const filterCount = [!unitId && venueFilter !== 'all', tab !== 'pipeline' && funnelId, sellerId, source, tab !== 'main' && period.compareMode !== 'auto'].filter(Boolean).length;
+  const clearFilters = () => { setVenueScope('all'); setFunnelId(''); setSellerId(''); setSource(''); setPeriod({ ...period, compareMode: 'auto' }); };
   const canSetGoals = Boolean(currentUser && (currentUser.role === 'master' || isUserManager(currentUser as any)));
 
   /** Planilha com os números da tela (abre no Excel). */
@@ -131,6 +141,26 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
               <DateRangeField className="adm-input" style={{ ...filterStyle, width: '236px' }} start={period.customStart || ''} end={period.customEnd || ''}
                 onChange={(x, z) => setPeriod({ ...period, customStart: x, customEnd: z })} aria-label="Período" />
             )}
+            <button type="button" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(o => !o)} style={{ ...ghostButton, borderColor: filterCount || filtersOpen ? 'var(--adm-accent)' : 'var(--adm-border)' }}>
+              <SlidersHorizontal size={14} /> Filtros{filterCount ? ` (${filterCount})` : ''}
+            </button>
+            {filterCount > 0 && (
+              <button type="button" onClick={clearFilters} style={{ ...ghostButton, border: 0, color: 'var(--adm-text-muted)', padding: '0 4px' }}>Limpar</button>
+            )}
+          </div>
+          {tab === 'main' && (
+            <div style={{ display: 'flex', gap: '8px' }}>
+            <button type="button" onClick={() => setEditing(true)} style={ghostButton}>
+              <LayoutGrid size={14} /> Personalizar
+            </button>
+            <button type="button" onClick={exportCsv} style={ghostButton}>
+              <Download size={14} /> Exportar
+            </button>
+            </div>
+          )}
+        </div>
+        {filtersOpen && (
+          <div role="group" aria-label="Filtros" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center', padding: '12px', border: '1px solid var(--adm-border)', borderRadius: '10px', background: 'var(--adm-bg-card)' }}>
             {tab !== 'main' && (
               <Select className="adm-input" value={period.compareMode} onChange={e => setPeriod({ ...period, compareMode: e.target.value as PeriodSelection['compareMode'] })} aria-label="Comparar com" style={filterStyle}>
                 {COMPARE.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
@@ -140,8 +170,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
               <DateRangeField className="adm-input" style={{ ...filterStyle, width: '236px' }} start={period.compareStart || ''} end={period.compareEnd || ''}
                 onChange={(x, z) => setPeriod({ ...period, compareStart: x, compareEnd: z })} aria-label="Período de comparação" />
             )}
-            {venues.length > 1 && (
-              <Select className="adm-input" value={venueScope} onChange={e => setVenueScope(e.target.value)} aria-label="Unidade" style={filterStyle}>
+            {!unitId && venues.length > 1 && (
+              <Select className="adm-input" value={venueFilter} onChange={e => setVenueScope(e.target.value)} aria-label="Unidade" style={filterStyle}>
                 <option value="all">Todas as unidades</option>
                 {venues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
               </Select>
@@ -149,7 +179,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
             {tab !== 'pipeline' && funnelOptions.length > 0 && (
               <Select className="adm-input" value={funnelId} onChange={e => setFunnelId(e.target.value)} aria-label="Funil" style={filterStyle}>
                 <option value="">Todos os funis</option>
-                {funnelOptions.map(f => <option key={f.id} value={f.id}>{venues.length > 1 ? `${f.name} · ${venues.find(v => v.id === f.venueId)?.name || ''}` : f.name}</option>)}
+                {funnelOptions.map(f => <option key={f.id} value={f.id}>{unitVenues.length > 1 ? `${f.name} · ${venues.find(v => v.id === f.venueId)?.name || ''}` : f.name}</option>)}
               </Select>
             )}
             <Select className="adm-input" value={sellerId} onChange={e => setSellerId(e.target.value)} aria-label="Vendedor" style={filterStyle}>
@@ -161,17 +191,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
               {sourceOptions.map(s => <option key={s} value={s}>{sourceLabel(s)}</option>)}
             </Select>
           </div>
-          {tab === 'main' && (
-            <div style={{ display: 'flex', gap: '8px' }}>
-            <button type="button" onClick={() => setEditing(true)} style={{ ...filterStyle, minWidth: 0, display: 'inline-flex', alignItems: 'center', gap: '7px', cursor: 'pointer', fontFamily: 'inherit', background: 'transparent', border: '1px solid var(--adm-border)', color: 'var(--adm-text-title)' }}>
-              <LayoutGrid size={14} /> Personalizar
-            </button>
-            <button type="button" onClick={exportCsv} style={{ ...filterStyle, minWidth: 0, display: 'inline-flex', alignItems: 'center', gap: '7px', cursor: 'pointer', fontFamily: 'inherit', background: 'transparent', border: '1px solid var(--adm-border)', color: 'var(--adm-text-title)' }}>
-              <Download size={14} /> Exportar
-            </button>
-            </div>
-          )}
-        </div>
+        )}
         </>)}
         {data.loading ? (
           <div role="status" style={{ padding: '40px 0', textAlign: 'center', fontSize: '0.82rem', fontWeight: 700, color: 'var(--adm-text-muted)' }}>Carregando os números...</div>
@@ -201,7 +221,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
         ) : (
           tab === 'pipeline' ? (
             <PipelineTab key={pipeline?.id || 'all'} funnel={pipeline} onPick={setPipelineId}
-              pipelines={pipelines.map(f => ({ id: f.id, name: venues.length > 1 ? `${f.name} · ${venues.find(v => v.id === f.venueId)?.name || ''}` : f.name }))}
+              pipelines={pipelines.map(f => ({ id: f.id, name: unitVenues.length > 1 ? `${f.name} · ${venues.find(v => v.id === f.venueId)?.name || ''}` : f.name }))}
               data={data} today={today} masterId={masterId} onOpenLead={onOpenLead} />
           ) : <AnalysisTab view={tab === 'team' ? 'team' : 'analysis'}
             data={data} masterId={masterId} venueIds={base.venueIds} sellerId={sellerId} today={today} funnel={activeFunnel}

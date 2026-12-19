@@ -7,7 +7,7 @@ import {
   Phone, Users, Utensils, MessageSquare, Briefcase, 
   ChevronLeft, ChevronRight, ExternalLink, ArrowRight,
   Target, MapPin, Flag, Paperclip, AlertTriangle,
-  Maximize2, Minimize2, PanelRightClose, GitBranch, KanbanSquare,
+  Maximize2, Minimize2, PanelRightClose, GitBranch,
   PartyPopper,
 } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
@@ -26,9 +26,6 @@ import { createPortal } from 'react-dom';
 import { formatPhone } from '../../utils/phoneFormatter';
 import { getLeadPendingWaitingTime } from '../../utils/leadSorting';
 import { collaboratorSectors } from '../../utils/collaboratorAssets';
-import { canUseOpenTask } from '../../utils/accessPermissions';
-import { useMyProjectTasks, projectTaskDueDate, projectTaskDueTime } from '../../services/projectTaskService';
-import { AdminHomeProjectTasks } from './AdminHomeProjectTasks';
 import { useActiveMenuSections, useActiveMenuPresetId } from '../../hooks/useMenuPreset';
 import { accessSectorsOf, canAccessFinance, isMarketingOnly, isUserManager } from '../../utils/accessPermissions';
 import { useHomeFinance } from '../../hooks/useHomeFinance';
@@ -122,14 +119,11 @@ const LinkedHoverCard: React.FC<{
 interface AdminHomeViewProps {
   onOpenLead: (leadId: string) => void;
   onNavigateTab: (tab: any) => void;
-  /** Abre uma tarefa do módulo Projetos (OpenTask). */
-  onOpenProjectTask?: (taskId: string) => void;
 }
 
 export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
   onOpenLead,
   onNavigateTab,
-  onOpenProjectTask,
 }) => {
   const { 
     currentUser, 
@@ -146,7 +140,6 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
     deleteTask, 
     toggleTaskStatus,
     completeTaskWithFeedback,
-    venueIdsWithModule,
     entitlements,
     loadMyLeads,
   } = useAdminState();
@@ -504,18 +497,6 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
   const menuSections = marketingOnly ? (['workspace', 'marketing'] as typeof storedSections) : storedSections;
   const presetHas = (s: 'comercial' | 'pos_venda' | 'financeiro' | 'marketing') => menuSections.includes(s);
   const showCommercialInbox = (userSectors.includes('comercial') || userSectors.includes('gerencia') || userSectors.includes('diretoria')) && presetHas('comercial');
-  // Seção Projetos (OpenTask): quem participa do módulo vê as próprias tarefas de Projetos num bloco à parte
-  const projectVenueIds = venueIdsWithModule('projetos');
-  const canSeeProjectsRaw = Boolean(effectiveUser && canUseOpenTask(effectiveUser as any)) && projectVenueIds.length > 0;
-  const canSeeProjects = canSeeProjectsRaw && presetHas('marketing');
-  const { tasks: projectTasksAll, loading: projectTasksLoading, reload: reloadProjectTasks } = useMyProjectTasks(canSeeProjects, effectiveUser?.id !== currentUser?.id ? effectiveUser?.id : undefined);
-  const projectTasks = useMemo(() => {
-    const mine = userAllowedVenueIds && userAllowedVenueIds.length > 0 ? new Set(userAllowedVenueIds) : null;
-    const allowed = new Set(projectVenueIds.filter(id => !mine || mine.has(id)));
-    const onlyActive = activeVenueId && activeVenueId !== 'all' && activeVenueId !== 'multi' ? activeVenueId : null;
-    return projectTasksAll.filter(t => t.venueId && allowed.has(t.venueId) && (!onlyActive || t.venueId === onlyActive));
-  }, [projectTasksAll, projectVenueIds, activeVenueId]);
-  const projectVenueName = (id: string | null) => venues.find(v => v.id === id)?.name ?? 'Unidade';
   const showPostSaleInbox = userSectors.includes('pos_venda') && presetHas('pos_venda');
   const showFinanceSection = userSectors.includes('financeiro') && presetHas('financeiro') && !showCommercialInbox && !showPostSaleInbox;
 
@@ -539,7 +520,6 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
     post_sale: planHas('posvenda') && accessSectors.includes('pos_venda'),
     finance: planHas('financeiro') && canAccessFinance(effectiveUser as any),
     network: isHomeManager && homeVenueIds.length > 1,
-    projects: planHas('projetos') && canSeeProjectsRaw,
     inboxes: userSectors.includes('comercial') || userSectors.includes('gerencia') || userSectors.includes('diretoria') || userSectors.includes('pos_venda'),
     // Degustações da semana: SDR, Especialista e gestão do comercial. Contratos para finalizar: Especialista e gestão.
     tastings_week: planHas('funil') && (accessSectors.includes('comercial') || isHomeManager),
@@ -550,7 +530,6 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
   const home = useHomeLayout(effectiveUser?.id, menuPresetId, menuSections, homeAccess, commercialRole);
   const homeMain = home.layout.main;
   const homeWidgets = home.layout.widgets;
-  const projectsOnlyHome = homeMain === 'projects';
   const [isCustomizingHome, setIsCustomizingHome] = useState(false);
 
   // Dados dos blocos (estado global; presença e financeiro só para quem tem acesso)
@@ -765,13 +744,7 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
   const dayTasks = useMemo(() => {
     return scopedTasks.filter(t => t.dueDate === selectedCalendarDate);
   }, [scopedTasks, selectedCalendarDate]);
-  // Tarefas de Projetos (OpenTask) atribuídas ao usuário com prazo no dia selecionado
   const dayParties = usePartiesInRange(homeVenueIds, selectedCalendarDate, selectedCalendarDate);
-  const dayProjectTasks = useMemo(
-    () => projectTasks.filter(t => projectTaskDueDate(t) === selectedCalendarDate).sort((a, b) => String(a.dueAt).localeCompare(String(b.dueAt))),
-    [projectTasks, selectedCalendarDate]
-  );
-
   // Depois das 22h, a agenda de hoje continua pela madrugada do dia seguinte (00h a 06h)
   const nextDayStr = useMemo(() => {
     const d = new Date(selectedCalendarDate + 'T12:00:00');
@@ -1071,7 +1044,7 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
       </div>}
 
       <div className="admin-home-section-title" style={{ display: 'flex', alignItems: 'center' }}>
-        <span>{homeMain === 'projects' ? 'Meus projetos' : homeMain === 'parties' ? 'Festas' : homeMain === 'finance' ? 'Financeiro' : 'Meus afazeres'}</span>
+        <span>{homeMain === 'parties' ? 'Festas' : homeMain === 'finance' ? 'Financeiro' : 'Meus afazeres'}</span>
         <div style={{ marginLeft: 'auto', marginRight: 8, textTransform: 'none', letterSpacing: 0 }}>
           <HomeFilterMenu layout={home.layout} available={home.available} onSave={home.save} onReset={home.reset} isCustom={home.isCustom} />
         </div>
@@ -1102,20 +1075,6 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
         ) : homeMain === 'finance' ? (
           <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0, height: '100%' }}>
             {HOME_FINANCE_READY ? <HomeFinance data={homeFinanceData} loading={homeFinanceLoading} onNavigateTab={onNavigateTab} tall /> : <HomeFinanceSoon tall />}
-          </div>
-        ) : projectsOnlyHome ? (
-          <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0, height: '100%' }}>
-            <AdminHomeProjectTasks
-              tasks={projectTasks}
-              loading={projectTasksLoading}
-              todayStr={todayStr}
-              venueName={projectVenueName}
-              showVenue={projectVenueIds.length > 1}
-              onOpenTask={id => (onOpenProjectTask ? onOpenProjectTask(id) : onNavigateTab('opentask'))}
-              onOpenModule={() => onNavigateTab('opentask')}
-              readOnly={effectiveUser?.id !== currentUser?.id}
-              onChanged={() => void reloadProjectTasks()}
-            />
           </div>
         ) : (
         <div style={{
@@ -1835,38 +1794,6 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
             </div>
           )}
 
-          {/* Tarefas do módulo Projetos com prazo no dia selecionado */}
-          {dayProjectTasks.length > 0 && (
-            <div style={{
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '6px',
-              background: 'var(--adm-bg-input)',
-              border: '1px solid var(--adm-border)',
-              borderRadius: '12px',
-              padding: '8px 10px',
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: '0.66rem', fontWeight: 800, color: 'var(--adm-text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                <KanbanSquare size={11} /> Projetos ({dayProjectTasks.length})
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                {dayProjectTasks.map(t => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => (onOpenProjectTask ? onOpenProjectTask(t.id) : onNavigateTab('opentask'))}
-                    title={`${t.spaceName} / ${t.listName}`}
-                    style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', textAlign: 'left', border: 'none', background: 'transparent', padding: '2px 0', cursor: 'pointer' }}
-                  >
-                    <span style={{ width: 6, height: 6, borderRadius: 999, background: 'var(--adm-accent)', flexShrink: 0 }} />
-                    <span style={{ flex: 1, minWidth: 0, fontSize: '0.76rem', fontWeight: 600, color: 'var(--adm-text-title)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.title}</span>
-                    {projectTaskDueTime(t) && <span style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)' }}>{projectTaskDueTime(t)}</span>}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
           {/* All-Day Tasks / Dia Inteiro com Nome do Lead ao Lado e cores temáticas */}
           {dayTasks.filter(t => !t.dueTime || !t.dueTime.trim()).length > 0 && (
             <div style={{
@@ -2200,26 +2127,6 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
       {isCustomizingHome && (
         <HomeCustomizeModal kind={home.kind} layout={home.layout} available={home.available} mainOptions={home.mainOptions}
           onSave={home.save} onReset={home.reset} onClose={() => setIsCustomizingHome(false)} />
-      )}
-
-      {/* ── PROJETOS (OpenTask): tarefas do usuário nos projetos das unidades com o módulo ativo ── */}
-      {canSeeProjectsRaw && homeWidgets.includes('projects') && !projectsOnlyHome && (
-        <>
-          <div className="admin-home-section-title"><span>Projetos</span></div>
-          <div style={{ height: 'max(480px, calc(100vh - 260px))', display: 'flex', flexDirection: 'column' }}>
-            <AdminHomeProjectTasks
-              tasks={projectTasks}
-              loading={projectTasksLoading}
-              todayStr={todayStr}
-              venueName={projectVenueName}
-              showVenue={projectVenueIds.length > 1}
-              onOpenTask={id => (onOpenProjectTask ? onOpenProjectTask(id) : onNavigateTab('opentask'))}
-              onOpenModule={() => onNavigateTab('opentask')}
-              readOnly={effectiveUser?.id !== currentUser?.id}
-              onChanged={() => void reloadProjectTasks()}
-            />
-          </div>
-        </>
       )}
 
       {/* ── CAIXAS DE ENTRADA POR SETOR (comercial, pós-venda, financeiro) ── */}

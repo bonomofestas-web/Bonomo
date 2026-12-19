@@ -21,7 +21,7 @@ interface Props {
 }
 
 const STATUS_TEXT: Record<string, string> = { scheduled: 'Agendada', confirmed: 'Confirmada', in_progress: 'Em andamento', completed: 'Realizada', no_show: 'Não compareceu', cancelled: 'Cancelada', rescheduled: 'Remarcada', reschedule_target: 'Agendada' };
-const OPEN_LABEL: Record<string, string> = { lead: 'Abrir lead', task: 'Abrir tarefa', event: 'Abrir agenda de eventos', appointment: 'Abrir agendamentos', project: 'Abrir projeto' };
+const OPEN_LABEL: Record<string, string> = { lead: 'Abrir lead', task: 'Abrir tarefa', event: 'Abrir agenda de eventos', appointment: 'Abrir agendamentos' };
 
 const Detail: React.FC<{ label: string; value: string }> = ({ label, value }) => (
   <div style={{ minWidth: 0 }}>

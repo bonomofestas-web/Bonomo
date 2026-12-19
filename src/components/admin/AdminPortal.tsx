@@ -32,12 +32,10 @@ import { AdminLoadingSplash } from './AdminLoadingSplash';
 import { AdminErrorBoundary } from './AdminErrorBoundary';
 import { ComingSoonOverlay } from './ComingSoonOverlay';
 import { AdminGlobalSearch } from './AdminGlobalSearch';
-import { ProjectsHeaderSearch } from '../opentask/components/shell/header-search';
 import { PinnedChatsBar } from './PinnedChatsBar';
-import { canUseCommunication, canUseOpenTask } from '../../utils/accessPermissions';
+import { canUseCommunication, canUseMarketing } from '../../utils/accessPermissions';
 
-const loadOpenTaskView = () => import('../opentask/OpenTaskView');
-const OpenTaskView = lazyWithReload(loadOpenTaskView);
+
 /** Carregamento de módulo dentro do portal: esqueleto leve no lugar da tela de abertura do sistema
  *  (antes abrir Projetos mostrava "Iniciando F5 System..." como se o app inteiro recarregasse). */
 const ModuleSkeleton: React.FC = () => (
@@ -128,7 +126,7 @@ const isSafeEntityId = (v: string | null | undefined): v is string =>
 
 /** Telas que trabalham com o que já está carregado; todas as outras pedem a base inteira ao serem abertas. */
 const LIGHT_LEAD_VIEWS = new Set<AdminTabType>(['home', 'crm', 'whatsapp', 'tasks', 'followups', 'team-calendar', 'agenda', 'post-sale-appointments',
-  'quick-messages', 'notifications', 'templates', 'venue-events', 'opentask', 'finance', 'finance-approval', 'finance-payables', 'finance-cashflow',
+  'quick-messages', 'notifications', 'templates', 'venue-events', 'marketing-ads', 'finance', 'finance-approval', 'finance-payables', 'finance-cashflow',
   'finance-calendar', 'finance-dre', 'finance-settings', 'dev-features', 'dev-users', 'dev-announcements', 'dev-support']);
 
 export const AdminPortal: React.FC<AdminPortalProps> = ({
@@ -155,8 +153,6 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     venues: loadedVenues,
     isRefreshing,
     featureFlags,
-    venueIdsWithModule,
-    activeVenueId,
     isPlatformAdmin,
     entitlements,
     loadColdLeads,
@@ -171,14 +167,6 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const allowCommunication = canUseCommunication(accessUser);
   // Diretoria: só o Master nativo (não vale no modo "olhar com olhos" de colaborador)
   const isAccountOwner = Boolean(currentUser && (currentUser.role === 'master' || currentUser.isDev) && !viewingAsCollaborator);
-  // Projetos (OpenTask): Marketing/gestão e ao menos uma unidade do usuário com o módulo ativo (o Master vê para ativar)
-  const projectVenues = React.useMemo(() => {
-    const ids = new Set(venueIdsWithModule('projetos'));
-    return venues.filter(v => ids.has(v.id)).map(v => ({ id: v.id, name: v.name }));
-  }, [venueIdsWithModule, venues]);
-  const allowOpenTask = canUseOpenTask(accessUser) && (projectVenues.length > 0 || isAccountOwner);
-  // Tarefa do OpenTask a abrir (vinda do clique numa notificação)
-  const [openTaskTaskId, setOpenTaskTaskId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<AdminTabType>(() => {
     try {
       if (typeof window !== 'undefined') {
@@ -186,8 +174,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         if (params.get('funnel_settings') === 'true') return 'crm';
         const urlTab = params.get('tab');
         if (isValidTab(urlTab)) return urlTab;
-        // Celular: o sistema é o "WhatsApp de bolso", abre sempre em Mensagens (link direto para um lead ou projeto continua valendo)
-        if (window.matchMedia('(max-width: 768px)').matches && !['lead_id', 'crm_lead_id', 'funnel_id', 'ot'].some(k => params.has(k))) return 'whatsapp';
+        // Celular: o sistema é o "WhatsApp de bolso", abre sempre em Mensagens (link direto para um lead continua valendo)
+        if (window.matchMedia('(max-width: 768px)').matches && !['lead_id', 'crm_lead_id', 'funnel_id'].some(k => params.has(k))) return 'whatsapp';
       }
       const saved = localStorage.getItem('bonomo_admin_active_tab');
       if (isValidTab(saved)) return saved;
@@ -195,24 +183,6 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     return 'home';
   });
 
-  // Link do OpenTask na URL (?ot=, ex.: volta da conexão com o Google Drive): abre o módulo
-  useEffect(() => {
-    if (!allowOpenTask) return;
-    try {
-      if (new URLSearchParams(window.location.search).get('ot')) setActiveTab('opentask');
-    } catch { /* ignore */ }
-  }, [allowOpenTask]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Fora do OpenTask, o caminho interno dele sai da URL
-  useEffect(() => {
-    if (activeTab === 'opentask') return;
-    try {
-      const url = new URL(window.location.href);
-      if (url.searchParams.has('ot')) {
-        url.searchParams.delete('ot');
-        window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
-      }
-    } catch { /* ignore */ }
-  }, [activeTab]);
 
   // Presenca ao vivo da equipe (sem Realtime; parada pela chave remota team_presence)
   usePresencePublisher({
@@ -438,14 +408,6 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   };
   const toggleSidebarCollapse = () => changeSidebarMode(isSidebarCollapsed ? 'expanded' : 'collapsed');
 
-  // Projetos abre na hora: o código do módulo é baixado em segundo plano logo depois que o portal carrega
-  useEffect(() => {
-    const w = window as Window & { requestIdleCallback?: (cb: () => void) => number };
-    const run = () => { void loadOpenTaskView().catch(() => undefined); };
-    const t = window.setTimeout(() => (w.requestIdleCallback ? w.requestIdleCallback(run) : run()), 2500);
-    return () => window.clearTimeout(t);
-  }, []);
-
   // Menu inteligente: abre com o mouse parado na borda esquerda (pequeno atraso evita aberturas sem querer)
   // e fecha logo depois que o mouse sai, ao escolher um item ou com Esc.
   const [isSmartSidebarOpen, setIsSmartSidebarOpen] = useState(false);
@@ -538,7 +500,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       try {
         const params = new URLSearchParams(window.location.search);
         const tab = params.get('tab');
-        if (!isValidTab(tab) || tab === 'opentask') return;
+        if (!isValidTab(tab)) return;
         setActiveTab(tab);
         const fid = params.get('funnel_id');
         setActiveFunnelId((tab === 'crm' || tab === 'post-sale-crm') && fid && isSafeEntityId(fid) ? fid : null);
@@ -625,10 +587,6 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       case 'message':
         if (!allowCommunication) { handleSelectTab('notifications'); break; }
         if (leadId) handleOpenLeadInWhatsApp(leadId);
-        break;
-      case 'opentask':
-        if (n.payload?.taskId) setOpenTaskTaskId(String(n.payload.taskId));
-        handleSelectTab('opentask');
         break;
       case 'contract':
         // A tela de contratos abre o contrato pelo status atual (pendente na mesa de aprovação, aprovado no contrato)
@@ -965,11 +923,11 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       }
     }
 
-    // Marketing puro não acessa Comunicação (WhatsApp, Mensagens Rápidas, Contatos); OpenTask só Marketing e gestão
+    // Marketing puro não acessa Comunicação (WhatsApp, Mensagens Rápidas, Contatos)
     const blockedForUser =
       !isViewEnabled(entitlements, activeTab) ||
       (!allowCommunication && (activeTab === 'whatsapp' || activeTab === 'quick-messages' || activeTab === 'contacts')) ||
-      (activeTab === 'opentask' && !allowOpenTask) ||
+      (activeTab === 'marketing-ads' && !canUseMarketing(accessUser)) ||
       (activeTab === 'diretoria' && !(isAccountOwner || isUserDirector(accessUser as any)));
     if (blockedForUser) {
       return (
@@ -985,18 +943,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         return <AdminMyGoalsView />;
       case 'assistente':
         return <FioreAssistantView />;
-      case 'opentask':
+      case 'marketing-ads':
         return (
-          <React.Suspense fallback={<ModuleSkeleton />}>
-            <OpenTaskView
-              openTaskId={openTaskTaskId}
-              onTaskOpened={() => setOpenTaskTaskId(null)}
-              venues={projectVenues}
-              activeVenueId={activeVenueId}
-              isMaster={isAccountOwner}
-              onOpenDirectorate={() => handleSelectTab('diretoria')}
-            />
-          </React.Suspense>
+          <div style={{ maxWidth: 560, margin: '64px auto', padding: '0 20px', textAlign: 'center' }}>
+            <h1 style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--adm-text-title)', margin: '0 0 8px' }}>Anúncios</h1>
+            <p style={{ fontSize: '0.86rem', color: 'var(--adm-text-muted)', margin: 0 }}>Em breve: campanhas e resultados dos anúncios.</p>
+          </div>
         );
       case 'diretoria':
         return (
@@ -1017,7 +969,6 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       case 'home':
         return (
           <AdminHomeView
-            onOpenProjectTask={(taskId) => { setOpenTaskTaskId(taskId); handleSelectTab('opentask'); }}
             onOpenLead={handleOpenLeadFromTask}
             onNavigateTab={(tab) => handleSelectTab(tab)}
           />
@@ -1645,7 +1596,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               else if (activeTab === 'post-sale-appointments') { category = 'Operação'; title = 'Compromissos'; }
               else if (activeTab === 'venue-events') { category = 'Operação'; title = 'Agenda de Eventos'; }
               else if (activeTab === 'master-dashboard') { category = 'Gerência'; title = 'Dashboard Gerência'; }
-              else if (activeTab === 'opentask') { category = 'Marketing'; title = 'Projetos'; }
+              else if (activeTab === 'marketing-ads') { category = 'Marketing'; title = 'Anúncios'; }
               else if (activeTab === 'diretoria') { category = 'Diretoria'; title = 'Aplicativos'; }
               else if (activeTab === 'agentes-ia') { category = 'Configurações'; title = 'Agentes'; }
               else if (activeTab === 'system-settings') { category = 'Configurações'; title = 'Unidades, Colaboradores e Agentes'; }
@@ -1906,9 +1857,6 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             justifyContent: 'center',
             zIndex: 10,
           }}>
-            {activeTab === 'opentask' ? (
-              <ProjectsHeaderSearch />
-            ) : (
             <AdminGlobalSearch
               activeTab={activeTab}
               activeFunnelId={activeFunnelId}
@@ -1935,7 +1883,6 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 }
               }}
             />
-            )}
           </div>
 
           {/* Right Header Actions: Conversas Fixadas + Indicador de Espectador */}
@@ -1978,7 +1925,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
           data-area="area-de-conteudo"
           style={{
             flex: 1,
-            overflowY: (activeTab === 'whatsapp' || activeTab === 'crm' || activeTab === 'opentask' || activeTab === 'team') ? 'hidden' : 'auto',
+            overflowY: (activeTab === 'whatsapp' || activeTab === 'crm' || activeTab === 'team') ? 'hidden' : 'auto',
             overflowX: 'hidden',
             background: 'var(--adm-bg-app)',
             height: 'calc(100dvh - 64px)',
@@ -1996,7 +1943,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             >
               <React.Suspense fallback={<ModuleSkeleton />}>{renderContent()}</React.Suspense>
               {/* Celular: espaco no fim para o ultimo item nao ficar atras da barra flutuante */}
-              {!(activeTab === 'whatsapp' || activeTab === 'crm' || activeTab === 'opentask' || activeTab === 'team') && (
+              {!(activeTab === 'whatsapp' || activeTab === 'crm' || activeTab === 'team') && (
                 <div className="f5-mobile-scroll-end" aria-hidden="true" />
               )}
             </div>
@@ -2131,7 +2078,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     <AdminLeadDetailModal isOpen={Boolean(popupLead)} lead={popupLead} onClose={() => setPopupLeadId(null)} />
     {isPlatformAdmin && <React.Suspense fallback={null}><PlatformTestsBar onBack={() => setPlatformMode('console')} /></React.Suspense>}
     <AgentReturnPrompt />
-      <FloatingChatDock autoHide={['whatsapp', 'crm', 'post-sale-crm', 'opentask'].includes(String(activeTab))} />
+      <FloatingChatDock autoHide={['whatsapp', 'crm', 'post-sale-crm'].includes(String(activeTab))} />
     </>
   );
 };

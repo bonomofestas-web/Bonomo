@@ -12,6 +12,7 @@ import {
   Check, Send, History, CheckSquare, Plus
 } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
+import { useUnitScope } from '../../hooks/useUnitScope';
 import { toast } from 'sonner';
 import { contractService } from '../../services/contractService';
 import { getExtraContractDocuments } from '../../utils/contractDocuments';
@@ -113,7 +114,8 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
   const screenSearch = useScreenSearch();
   const searchQuery = screenQueryTerm(screenSearch);
   const [venueFilterLocal, setSelectedVenueFilter] = useState<string>('all');
-  const selectedVenueFilter = venueFilterLocal !== 'all' ? venueFilterLocal : screenSearch.venueId;
+  const { unitId, unitVenues } = useUnitScope();
+  const selectedVenueFilter = unitId || (venueFilterLocal !== 'all' ? venueFilterLocal : screenSearch.venueId);
   // Filtros da lista: situacao (so em Contratos aprovados), responsavel (especialista ou SDR), tipo de evento e periodo da festa
   const [statusFilter, setStatusFilter] = useState<'active' | 'canceled' | 'all'>('active');
   const defaultResponsible = ownOnly ? myId : '';
@@ -661,7 +663,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
             )}
 
             <MobileFilters active={hasListFilters}>
-            {venues.length > 1 && (
+            {unitVenues.length > 1 && (
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <Building2 size={14} color={colors.textMuted} />
                 <Select

@@ -1,9 +1,7 @@
 // Diretoria > Aplicativos (só o Master): catálogo dos apps da conta e a configuração de cada um por unidade.
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { ArrowLeft, Clock, Settings2 } from 'lucide-react';
-import { useAdminState } from '../../../context/AdminStateContext';
 import { APP_CATALOG, APP_CATEGORIES, softBg, type AppCategory, type AppDefinition, type AppId } from './appCatalog';
-import { ProjectsAppConfig } from './ProjectsAppConfig';
 import { BirthdayAppConfig } from './BirthdayAppConfig';
 import { appCard } from './appUi';
 
@@ -35,40 +33,13 @@ const StatusBadge: React.FC<{ text: string; tone: 'on' | 'off' | 'soon' }> = ({ 
 };
 
 const AdminAppsView: React.FC = () => {
-  const { venues, venueModules } = useAdminState();
   // Volta do OAuth do Google (?drive=...): abre direto em Projetos > Google Drive
-  const [driveFlash] = useState<string | null>(() => {
-    try {
-      return new URL(window.location.href).searchParams.get('drive');
-    } catch {
-      return null;
-    }
-  });
-  const [openApp, setOpenApp] = useState<AppId | null>(driveFlash ? 'projetos' : null);
+  const [openApp, setOpenApp] = useState<AppId | null>(null);
   const [category, setCategory] = useState<AppCategory | 'Todos'>('Todos');
-
-  useEffect(() => {
-    if (!driveFlash) return;
-    try {
-      const url = new URL(window.location.href);
-      url.searchParams.delete('drive');
-      window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
-    } catch { /* ignore */ }
-  }, [driveFlash]);
-
-  const projectsOnCount = useMemo(() => {
-    const ids = new Set(venues.map(v => v.id));
-    return new Set(venueModules.filter(m => m.moduleId === 'projetos' && m.enabled && ids.has(m.venueId)).map(m => m.venueId)).size;
-  }, [venueModules, venues]);
 
   const statusOf = (app: AppDefinition): { text: string; tone: 'on' | 'off' | 'soon' } => {
     if (app.status === 'soon') return { text: 'Em breve', tone: 'soon' };
     if (app.id === 'aniversariante') return { text: 'Ativo em todas as unidades', tone: 'on' };
-    if (app.id === 'projetos') {
-      if (projectsOnCount === 0) return { text: 'Desativado', tone: 'off' };
-      if (projectsOnCount >= venues.length) return { text: 'Ativo em todas as unidades', tone: 'on' };
-      return { text: `Ativo em ${projectsOnCount} de ${venues.length} unidades`, tone: 'on' };
-    }
     return { text: 'Disponível', tone: 'off' };
   };
 
@@ -97,7 +68,6 @@ const AdminAppsView: React.FC = () => {
             </div>
           </div>
 
-          {current.id === 'projetos' && <ProjectsAppConfig initialTab={driveFlash ? 'drive' : 'unidades'} driveFlash={driveFlash} />}
           {current.id === 'aniversariante' && <BirthdayAppConfig />}
           {current.status === 'soon' && (
             <section style={{ ...appCard, display: 'flex', alignItems: 'flex-start', gap: 12 }}>

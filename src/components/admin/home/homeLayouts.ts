@@ -5,11 +5,11 @@ import type { MenuSectionId } from '../../../services/menuPresetService';
 export type HomeKind = 'geral' | 'gerencia' | 'comercial' | 'pos_venda' | 'financeiro' | 'marketing';
 
 /** Bloco principal (ao lado da Agenda do dia) */
-export type HomeMainBlock = 'tasks' | 'parties' | 'finance' | 'projects';
+export type HomeMainBlock = 'tasks' | 'parties' | 'finance';
 
 /** Blocos de apoio (grade abaixo da faixa principal) */
 export type HomeWidgetId =
-  | 'network' | 'parties' | 'team' | 'commercial' | 'post_sale' | 'finance' | 'projects' | 'inboxes' | 'tastings_week' | 'contracts_pending';
+  | 'network' | 'parties' | 'team' | 'commercial' | 'post_sale' | 'finance' | 'inboxes' | 'tastings_week' | 'contracts_pending';
 
 export const HOME_WIDGET_LABELS: Record<HomeWidgetId, string> = {
   network: 'Resumo da rede',
@@ -18,7 +18,6 @@ export const HOME_WIDGET_LABELS: Record<HomeWidgetId, string> = {
   commercial: 'Comercial hoje',
   post_sale: 'Pós-venda hoje',
   finance: 'Financeiro',
-  projects: 'Projetos',
   inboxes: 'Caixas de entrada',
   tastings_week: 'Degustações da semana',
   contracts_pending: 'Contratos para finalizar',
@@ -31,14 +30,14 @@ export const HOME_KIND_LABELS: Record<HomeKind, string> = {
 export interface HomeLayout { main: HomeMainBlock; widgets: HomeWidgetId[] }
 
 export const DEFAULT_HOME_LAYOUTS: Record<HomeKind, HomeLayout> = {
-  // Geral: resumo por área (cartões compactos no topo) + afazeres e agenda + caixas/projetos. Detalhe fica no Início de cada setor.
-  geral: { main: 'tasks', widgets: ['inboxes', 'projects'] },
+  // Geral: resumo por área (cartões compactos no topo) + afazeres e agenda + caixas. Detalhe fica no Início de cada setor.
+  geral: { main: 'tasks', widgets: ['inboxes'] },
   // Diretoria: festas e agenda em cima; equipe e financeiro lado a lado; rede inteira embaixo
   gerencia: { main: 'parties', widgets: ['team', 'finance', 'network'] },
   comercial: { main: 'tasks', widgets: ['tastings_week', 'contracts_pending', 'commercial', 'inboxes', 'team'] },
   pos_venda: { main: 'tasks', widgets: ['post_sale', 'parties', 'inboxes'] },
   financeiro: { main: 'finance', widgets: ['parties'] },
-  marketing: { main: 'projects', widgets: [] },
+  marketing: { main: 'tasks', widgets: [] },
 };
 
 /** Tipo do Início a partir do preset ativo (prontos pelo id; pessoais pelas seções escolhidas). */

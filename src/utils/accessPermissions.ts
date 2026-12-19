@@ -214,12 +214,9 @@ export const isMarketingOnlyUser = (user?: Partial<Collaborator> | null): boolea
 /** Comunicação (Mensagens/WhatsApp, Mensagens Rápidas, Contatos, Acesso Rápido): todos, exceto quem é só do Marketing. */
 export const canUseCommunication = (user?: Partial<Collaborator> | null): boolean => !isMarketingOnlyUser(user);
 
-/** OpenTask: setor Marketing e gestão (master, diretoria, admin/gerência, dev). Espelha public.ot_access_role() no banco. */
-export const canUseOpenTask = (user?: Partial<Collaborator> | null): boolean => {
-  if (!user) return false;
-  if (isUserManager(user)) return true;
-  return normalizedSectors(user).includes('marketing');
-};
+/** Marketing: setor Marketing e gestão. */
+export const canUseMarketing = (user?: Partial<Collaborator> | null): boolean =>
+  Boolean(user) && (isUserManager(user!) || normalizedSectors(user!).includes('marketing'));
 
 /** Quem só tem acesso ao Marketing (o Início e o menu abrem direto na visão de Marketing). */
 export const isMarketingOnly = (user?: Partial<Collaborator> | null): boolean => {

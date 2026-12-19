@@ -29,6 +29,22 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-19-v3-85-0',
+    version: 'v3.85.0',
+    date: '19 de Dezembro de 2026',
+    title: 'Unidade do topo em todo o sistema, filtros no dashboard e leads protegidos entre unidades',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'A unidade escolhida no topo vale nas telas, os filtros do dashboard ficam em um botão e um lead só muda de unidade pela transferência.',
+    features: [
+      { name: 'Lead protegido entre unidades', description: 'Mudar de funil não leva mais o lead para outra casa: isso só acontece pela transferência de unidade.', status: 'improved', kind: 'fix', area: 'Pipeline' },
+      { name: 'Jornada mais clara', description: 'Cada passagem mostra quem moveu e, quando foi em outro funil, o nome dele.', status: 'improved', kind: 'improved', area: 'Ficha do lead' },
+      { name: 'Filtros do dashboard', description: 'Funil, time, origem e comparação ficam em um botão Filtros.', status: 'improved', kind: 'improved', area: 'Dashboard' },
+      { name: 'Unidade do topo', description: 'Dashboard, contratos, financeiro, metas, agenda, pesquisas e TV acompanham a unidade escolhida.', status: 'improved', kind: 'fix', area: 'Navegação' },
+      { name: 'Projetos descontinuado', description: 'O gerenciador de projetos saiu do sistema. O Marketing continua, e receberá a área de anúncios.', status: 'deprecated', kind: 'improved', area: 'Marketing' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-19-v3-84-0',
     version: 'v3.84.0',
     date: '19 de Dezembro de 2026',

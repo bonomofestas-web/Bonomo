@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarClock, ChevronDown, ChevronLeft, ChevronRight, Menu, PanelLeftClose, PanelLeftOpen, Plus, Search, X } from 'lucide-react';
 import { useAdminState } from '../../../context/AdminStateContext';
+import { useUnitScope } from '../../../hooks/useUnitScope';
 import { useIsMobile } from '../../../hooks/useIsMobile';
 import { useSwipeNav } from '../../../hooks/useSwipeNav';
 import { CalendarGrid } from '../../ui/CalendarGrid';
@@ -54,7 +55,8 @@ const loadPrefs = (userId: string): AgendaPrefs => {
 };
 
 export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab }) => {
-  const { venues, collaborators, currentUser, viewingAsCollaborator, tasks, venueEvents, addTask } = useAdminState() as any;
+  const { collaborators, currentUser, viewingAsCollaborator, tasks, venueEvents, addTask } = useAdminState() as any;
+  const { unitVenues: venues } = useUnitScope();
   const me = viewingAsCollaborator || currentUser;
   const userId: string = currentUser?.id || 'anon';
   const mobile = useIsMobile();
@@ -101,7 +103,7 @@ export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab }) => {
     return { days: d, visibleDates: view === 'year' ? [] : vis, scheduleDates: sched };
   }, [cursor, view]);
 
-  const { items, allItems, byDate, collaborators: viewable, canProjects } = useAgendaItems(prefs, visibleDates);
+  const { items, allItems, byDate, collaborators: viewable, } = useAgendaItems(prefs, visibleDates);
 
   const q = query.trim().toLowerCase();
   const searchResults = useMemo(() => {
@@ -140,8 +142,7 @@ export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab }) => {
     if (s.type === 'lead') onOpenLead(s.id);
     else if (s.type === 'task') { const t = (s as any).leadId; if (t) onOpenLead(t); else onNavigateTab('tasks'); }
     else if (s.type === 'event') onNavigateTab('venue-events');
-    else if (s.type === 'appointment') onNavigateTab('appointments');
-    else onNavigateTab('opentask');
+    else onNavigateTab('appointments');
   };
   const pickDay = (d: string) => { setCursor(d); updatePrefs({ view: 'day' }); };
 
@@ -244,7 +245,7 @@ export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab }) => {
       </div>
     );
   };
-  const meKinds = ME_KINDS.filter(k => (k.kind !== 'project' || canProjects) && !(isServices() && k.kind === 'tasting'));
+  const meKinds = ME_KINDS.filter(k => !(isServices() && k.kind === 'tasting'));
   const meKeys = meKinds.map(k => `me:${k.kind}`);
   const meOn = meKeys.filter(k => prefs.calendars[k] !== false).length;
   const collabOn = viewable.filter((col: any) => prefs.calendars[`collab:${col.id}`]).length;

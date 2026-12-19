@@ -1,12 +1,11 @@
-// Junta as fontes da Agenda (tarefas, compromissos do lead, agendamentos, festas, projetos) em AgendaItem,
+// Junta as fontes da Agenda (tarefas, compromissos do lead, agendamentos, festas) em AgendaItem,
 // deduplica visita/degustação (lead + appointment + tarefa do mural) e agrupa por data.
 import { useMemo } from 'react';
 import { useAdminState } from '../../../context/AdminStateContext';
 import { AGENDA_KIND_COLORS, type AgendaItem, type AgendaPrefs } from './agendaTypes';
 import { canSeeKindInVenue } from './agendaAccess';
 import { buildAvailabilityBlocks } from './agendaBlocks';
-import { projectTaskDueDate, projectTaskDueTime, useMyProjectTasks } from '../../../services/projectTaskService';
-import { canUseOpenTask, viewableAgendaCollaborators } from '../../../utils/accessPermissions';
+import { viewableAgendaCollaborators } from '../../../utils/accessPermissions';
 import { buildVenueAccentMap } from '../../../utils/venueColors';
 import { formatEventType } from '../../../utils/roleLabels';
 
@@ -17,7 +16,7 @@ const addMinutes = (time: string | undefined, min: number): string | undefined =
   return `${String(Math.floor(t / 60) % 24).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
 };
 
-const kindsWithOwner = new Set(['task', 'visit', 'tasting', 'appointment', 'project']);
+const kindsWithOwner = new Set(['task', 'visit', 'tasting', 'appointment']);
 const COMMITMENT_STATUS: Record<string, string> = { scheduled: 'Agendado', in_progress: 'Em andamento', completed: 'Concluído' };
 const APPOINTMENT_STATUS: Record<string, string> = { scheduled: 'Agendado', confirmed: 'Confirmado', completed: 'Concluído', cancelled: 'Cancelado', rescheduled: 'Remarcado', no_show: 'Não compareceu' };
 const EVENT_STATUS: Record<string, string> = { scheduled: 'Agendada', confirmed: 'Confirmada', completed: 'Concluída', cancelled: 'Cancelada' };
@@ -32,9 +31,6 @@ export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
   const { tasks, appointments, venueEvents, leads, currentUser, viewingAsCollaborator, venues, collaborators, venueAgendaConfigs } = useAdminState() as any;
   const me = viewingAsCollaborator || currentUser;
   const meId: string | undefined = me?.id;
-  // Projetos (OpenTask): só quem tem acesso ao módulo (marketing e gestão) vê tarefas de projeto.
-  const canProjects = canUseOpenTask(me);
-  const projectTasks = useMyProjectTasks(Boolean(meId) && canProjects, meId);
   const viewable = useMemo(() => viewableAgendaCollaborators(me, collaborators || []), [me, collaborators]);
 
   const all = useMemo(() => {
@@ -127,26 +123,13 @@ export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
       });
     }
 
-    // 5. Tarefas de Projetos (só agenda pessoal).
-    for (const pt of (canProjects ? projectTasks.tasks || [] : [])) {
-      const date = projectTaskDueDate(pt);
-      if (!date) continue;
-      const time = projectTaskDueTime(pt) || undefined;
-      items.push({
-        id: `proj:${pt.id}`, kind: 'project', title: pt.title, subtitle: pt.spaceName, date, startTime: time, endTime: addMinutes(time, 60),
-        allDay: !time, venueId: pt.venueId || undefined, ownerIds: [meId], mine: true, calendarId: 'me',
-        color: AGENDA_KIND_COLORS.project, done: pt.statusCategory === 'done', statusLabel: pt.statusName,
-        details: compact([['Espaço', pt.spaceName], ['Lista', pt.listName], ['Tarefa principal', pt.parentTitle]]),
-        source: { type: 'project', id: pt.id },
-      });
-    }
     const collabById = new Map<string, any>((collaborators || []).map((c: any) => [c.id, c] as [string, any]));
     for (const it of items) {
       it.owners = it.ownerIds.map(id => collabById.get(id)).filter(Boolean).map((c: any) => ({ id: c.id, name: c.name, avatarUrl: c.avatarUrl }));
       if (it.venueId) { const a = accents.get(it.venueId); if (a) { it.venueColor = a.color; it.venueName = a.label; } }
     }
     return items;
-  }, [tasks, appointments, venueEvents, leads, meId, projectTasks.tasks, venues, collaborators, canProjects]);
+  }, [tasks, appointments, venueEvents, leads, meId, venues, collaborators]);
 
   const visible = useMemo(() => {
     const cal = prefs.calendars;
@@ -162,7 +145,7 @@ export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
       const off = (calKey: string) => Boolean(it.statusKey) && cal[`st:${calKey}:${it.statusKey}`] === false;
       if (it.mine && it.kind !== 'party' && cal[meKey] !== false && !off(meKey)) return true;
       const venueKey = `venue:${it.venueId}:${it.kind}`;
-      if (it.venueId && it.kind !== 'task' && it.kind !== 'project' && cal[venueKey] && !off(venueKey) && canSeeKindInVenue(me, it.kind)) return true;
+      if (it.venueId && it.kind !== 'task' && cal[venueKey] && !off(venueKey) && canSeeKindInVenue(me, it.kind)) return true;
       if (!it.personal && kindsWithOwner.has(it.kind) && it.ownerIds.some(o => allowedCollabs.has(o))) return true;
       return false;
     });
@@ -196,5 +179,5 @@ export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
     return map;
   }, [visible, blocks]);
 
-  return { items: visible, allItems: all, blocks, byDate, collaborators: viewable as any[], canProjects };
+  return { items: visible, allItems: all, blocks, byDate, collaborators: viewable as any[] };
 };

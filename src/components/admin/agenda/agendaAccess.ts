@@ -21,6 +21,6 @@ export const canSeeKindInVenue = (user: Partial<Collaborator> | null | undefined
     case 'party':
       return hasAny(sectors, 'comercial', 'sdr', 'closer', 'crm', 'pos_venda', 'gerencia');
     default:
-      return false; // tarefas e projetos só na agenda pessoal
+      return false; // tarefas só na agenda pessoal
   }
 };

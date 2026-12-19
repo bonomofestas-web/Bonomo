@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Copy, ExternalLink, Pencil, Plus, RefreshCw, Trash2, Tv } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAdminState } from '../../../context/AdminStateContext';
+import { useUnitScope } from '../../../hooks/useUnitScope';
 import { tvLink, tvService, type TvScreen } from '../../../services/tvService';
 import { DEFAULT_RULES } from '../../../types/tv';
 import { Checkbox, Switch } from '../../ui';
@@ -11,6 +12,7 @@ import { newSlide } from './tvTemplates';
 const AdminTvView: React.FC = () => {
   // `venues` do contexto ja vem restrito a conta e as unidades da pessoa
   const { scopedMasterId, venues } = useAdminState();
+  const { unitId } = useUnitScope();
   const [screens, setScreens] = useState<TvScreen[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -119,7 +121,7 @@ const AdminTvView: React.FC = () => {
       )}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 14 }}>
-        {[...screens].sort((a, b) => a.venueIds.length - b.venueIds.length || a.name.localeCompare(b.name)).map(s => (
+        {screens.filter(s => !unitId || s.venueIds.includes(unitId)).sort((a, b) => a.venueIds.length - b.venueIds.length || a.name.localeCompare(b.name)).map(s => (
           <div key={s.id} style={{ background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 12, padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--adm-text-title)', fontWeight: 700 }}>
               <Tv size={17} /> {s.name}

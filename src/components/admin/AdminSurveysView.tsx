@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { BarChart3, Copy, ExternalLink, Link2, Loader2, Pencil, Plus, ClipboardList } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAdminState } from '../../context/AdminStateContext';
+import { useUnitScope } from '../../hooks/useUnitScope';
 import { surveyPublicUrl, surveyService, type SurveyListItem } from '../../services/surveyService';
 import { headerPrimaryButtonStyle } from './HeaderActions';
 import { AdminConfirmModal } from './AdminConfirmModal';
@@ -20,9 +21,10 @@ type Mode = { kind: 'list' } | { kind: 'edit'; id: string } | { kind: 'results';
 /** Pesquisa (Gerencia): lista de pesquisas; abre o editor (perguntas, logica, telas) e os resultados (graficos e fichas). */
 export const AdminSurveysView: React.FC = () => {
   const { scopedMasterId, currentUser } = useAdminState();
+  const { unitId } = useUnitScope();
   const masterId = scopedMasterId || '';
   const [mode, setMode] = useState<Mode>({ kind: 'list' });
-  const [items, setItems] = useState<SurveyListItem[]>([]);
+  const [allItems, setItems] = useState<SurveyListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
   const [newTitle, setNewTitle] = useState('');
@@ -47,6 +49,9 @@ export const AdminSurveysView: React.FC = () => {
 
   if (mode.kind === 'edit') return <AdminSurveyBuilderView surveyId={mode.id} masterId={masterId} onBack={() => setMode({ kind: 'list' })} onOpenResults={id => setMode({ kind: 'results', id })} />;
   if (mode.kind === 'results') return <AdminSurveyResultsView surveyId={mode.id} masterId={masterId} onBack={() => setMode({ kind: 'list' })} onEdit={id => setMode({ kind: 'edit', id })} />;
+
+  // pesquisa sem unidade vale para todas
+  const items = unitId ? allItems.filter(s => !s.venueId || s.venueId === unitId) : allItems;
 
   return (
     <div style={{ padding: '20px 24px', height: '100%', overflowY: 'auto', background: 'var(--adm-bg-app)' }}>

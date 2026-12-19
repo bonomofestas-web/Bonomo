@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { ArrowDown, ArrowUp, Check, RotateCcw, X } from 'lucide-react';
 import { HOME_KIND_LABELS, HOME_WIDGET_LABELS, type HomeKind, type HomeLayout, type HomeMainBlock, type HomeWidgetId } from './homeLayouts';
 
-const MAIN_LABELS: Record<HomeMainBlock, string> = { tasks: 'Minhas tarefas', parties: 'Festas', finance: 'Financeiro', projects: 'Projetos' };
+const MAIN_LABELS: Record<HomeMainBlock, string> = { tasks: 'Minhas tarefas', parties: 'Festas', finance: 'Financeiro' };
 
 export const HomeCustomizeModal: React.FC<{
   kind: HomeKind; layout: HomeLayout; available: HomeWidgetId[]; mainOptions: HomeMainBlock[];

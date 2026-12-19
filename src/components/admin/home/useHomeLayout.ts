@@ -5,7 +5,7 @@ import type { MenuSectionId } from '../../../services/menuPresetService';
 /** O que a pessoa pode ver (checado antes do preset; o preset nunca libera dado novo). */
 export interface HomeAccess {
   tasks: boolean; parties: boolean; team: boolean; commercial: boolean; post_sale: boolean;
-  finance: boolean; network: boolean; projects: boolean; inboxes: boolean;
+  finance: boolean; network: boolean; inboxes: boolean;
   tastings_week: boolean; contracts_pending: boolean;
 }
 
@@ -39,7 +39,7 @@ export const useHomeLayout = (userId: string | undefined, presetId: string, sect
   useEffect(() => { setCustom(readCustom(userId, kind)); }, [userId, kind]);
 
   const base = custom || (kind === 'comercial' && commercialRole ? ROLE_LAYOUTS[commercialRole] : DEFAULT_HOME_LAYOUTS[kind]);
-  const canMain = (m: HomeMainBlock) => (m === 'tasks' ? true : m === 'parties' ? access.parties : m === 'finance' ? access.finance : access.projects);
+  const canMain = (m: HomeMainBlock) => (m === 'tasks' ? true : m === 'parties' ? access.parties : access.finance);
   const layout = useMemo<HomeLayout>(() => {
     const main: HomeMainBlock = canMain(base.main) ? base.main : 'tasks';
     const widgets = base.widgets.filter((w, i, a) => a.indexOf(w) === i && access[w] && !(w === main));
@@ -59,7 +59,7 @@ export const useHomeLayout = (userId: string | undefined, presetId: string, sect
 
   /** Blocos que a pessoa pode ligar neste Início (para o "Personalizar") */
   const available = (Object.keys(access) as Array<keyof HomeAccess>).filter(k => k !== 'tasks' && access[k]) as HomeWidgetId[];
-  const mainOptions = (['tasks', 'parties', 'finance', 'projects'] as HomeMainBlock[]).filter(canMain);
+  const mainOptions = (['tasks', 'parties', 'finance'] as HomeMainBlock[]).filter(canMain);
 
   return { kind, layout, isCustom: Boolean(custom), save, reset, available, mainOptions };
 };

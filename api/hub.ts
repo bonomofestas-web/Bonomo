@@ -1,7 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import publicForm from './_handlers/public-form.js';
 import uazapiAdmin from './_handlers/uazapi-admin.js';
-import opentaskDrive from './_handlers/opentask-drive.js';
 import whatsappReplay from './_handlers/whatsapp-replay.js';
 import r2Cleanup from './_handlers/r2-cleanup.js';
 import platform from './_handlers/platform.js';
@@ -19,7 +18,6 @@ import push from './_handlers/push.js';
 const ROUTES: Record<string, (req: VercelRequest, res: VercelResponse) => unknown> = {
   'public-form': publicForm,
   'uazapi-admin': uazapiAdmin,
-  'opentask-drive': opentaskDrive,
   'whatsapp-replay': whatsappReplay,
   'r2-cleanup': r2Cleanup,
   platform,

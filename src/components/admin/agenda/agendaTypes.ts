@@ -1,5 +1,5 @@
 // Tipos da Agenda do F5 (somente leitura): um item unificado e as agendas que o agrupam.
-export type AgendaItemKind = 'task' | 'appointment' | 'visit' | 'tasting' | 'party' | 'project' | 'availability';
+export type AgendaItemKind = 'task' | 'appointment' | 'visit' | 'tasting' | 'party' | 'availability';
 export type AgendaCalendarGroup = 'personal' | 'venue' | 'collaborator';
 
 export interface AgendaItem {
@@ -19,7 +19,7 @@ export interface AgendaItem {
   /** Cancelado, remarcado ou não compareceu: continua no histórico, mas fora do caminho. */
   inactive?: boolean;
   /** Referência de origem para abrir o card existente. */
-  source: { type: 'lead' | 'task' | 'event' | 'appointment' | 'project'; id: string; leadId?: string };
+  source: { type: 'lead' | 'task' | 'event' | 'appointment'; id: string; leadId?: string };
   statusLabel?: string;
   /** Agendamento (appointments) por trás do item e quem pode agir sobre ele. */
   /** Responsáveis mostrados como fotos no canto do item. */
@@ -56,13 +56,12 @@ export interface AgendaPrefs {
   /** Seções da lateral recolhidas/abertas pelo usuário ('me', 'collabs', 'venue:<id>'). */
   open?: Record<string, boolean>;
 }
-export const ME_KINDS: { kind: 'task' | 'personal' | 'visit' | 'tasting' | 'appointment' | 'project'; label: string }[] = [
+export const ME_KINDS: { kind: 'task' | 'personal' | 'visit' | 'tasting' | 'appointment'; label: string }[] = [
   { kind: 'task', label: 'Tarefas' },
   { kind: 'personal', label: 'Tarefas pessoais' },
   { kind: 'visit', label: 'Visitas' },
   { kind: 'tasting', label: 'Degustações' },
   { kind: 'appointment', label: 'Compromissos' },
-  { kind: 'project', label: 'Projetos' },
 ];
 export type AgendaViewId = 'day' | 'month' | 'year' | 'schedule' | 'days3';
 export const VENUE_KINDS: { kind: 'party' | 'appointment' | 'tasting' | 'visit'; label: string }[] = [
@@ -86,7 +85,7 @@ export const TASTING_STATUS: { key: string; label: string; color: string }[] = [
   ...STATUS_FILTERS.slice(2),
 ];
 export const KIND_LABEL: Record<AgendaItemKind, string> = {
-  task: 'Tarefa', appointment: 'Compromisso', visit: 'Visita', tasting: 'Degustação', party: 'Festa', project: 'Tarefa de projeto', availability: 'Disponibilidade',
+  task: 'Tarefa', appointment: 'Compromisso', visit: 'Visita', tasting: 'Degustação', party: 'Festa', availability: 'Disponibilidade',
 };
 
 export interface AgendaCalendar {
@@ -105,6 +104,5 @@ export const AGENDA_KIND_COLORS: Record<string, string> = {
   appointment: '#F59E0B',
   task: '#10B981',
   personal: '#14B8A6',
-  project: '#10B981',
   availability: '#94A3B8',
 };

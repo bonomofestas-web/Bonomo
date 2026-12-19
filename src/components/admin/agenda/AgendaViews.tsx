@@ -1,12 +1,12 @@
 // Visões da Agenda (Mês, grade de horas para Dia/3/4 dias/Semana, Programação e Ano). Somente leitura.
 import React, { useEffect, useRef, useState } from 'react';
 import { fromLocalDateStr, toLocalDateStr } from '../../../utils/dateUtils';
-import { CalendarClock, CheckSquare, FolderKanban, MapPin, PartyPopper, Plus, UserRound, Utensils } from 'lucide-react';
+import { CalendarClock, CheckSquare, MapPin, PartyPopper, Plus, UserRound, Utensils } from 'lucide-react';
 import { SafeAvatar } from '../SafeAvatar';
 import type { AgendaItem, AgendaItemKind } from './agendaTypes';
 
 export const KIND_ICON: Record<AgendaItemKind, React.ElementType> = {
-  party: PartyPopper, visit: MapPin, tasting: Utensils, appointment: CalendarClock, task: CheckSquare, project: FolderKanban, availability: CalendarClock,
+  party: PartyPopper, visit: MapPin, tasting: Utensils, appointment: CalendarClock, task: CheckSquare, availability: CalendarClock,
 };
 export const iconFor = (it: AgendaItem): React.ElementType => (it.personal ? UserRound : KIND_ICON[it.kind]);
 const timeText = (it: AgendaItem) => (it.allDay ? '' : `${it.startTime}${it.endTime && it.kind !== 'task' ? ` - ${it.endTime}` : ''}`);

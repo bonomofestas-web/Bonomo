@@ -1,5 +1,5 @@
 import { isModuleEnabled, isViewEnabled } from '../../utils/entitlements';
-import { canAccessFinance, isUserDirector, canUseCommunication, canUseOpenTask, accessSectorsOf, isUserManager } from '../../utils/accessPermissions';
+import { canAccessFinance, isUserDirector, canUseCommunication, canUseMarketing, accessSectorsOf, isUserManager } from '../../utils/accessPermissions';
 import React, { useLayoutEffect, useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { useJobRoleCatalog } from '../../hooks/useJobRoleCatalog';
 import { motion } from 'motion/react';
@@ -13,7 +13,7 @@ import {
   ShieldCheck, Star, X, AlertTriangle, Sliders, Headset, Settings,
   Gift, Calendar, CalendarCheck2, GripVertical, UserCheck, Zap,
   Contact as ContactIcon, FileCheck2, LogOut, MessageSquare, Wallet, ArrowDownCircle, TrendingUp, BarChart3,
-  CalendarDays, KanbanSquare, LayoutGrid, } from 'lucide-react';
+  CalendarDays, LayoutGrid, Megaphone, } from 'lucide-react';
 import { useTeamChatUnreadTotal } from '../../services/teamChatStore';
 import { SafeAvatar } from './SafeAvatar';
 import { NotificationBell } from './notifications/NotificationBell';
@@ -75,7 +75,7 @@ export type AdminTabType =
   | 'dev-users'
   | 'dev-announcements'
   | 'dev-support'
-  | 'opentask'
+  | 'marketing-ads'
   | 'my-goals'
   | 'diretoria'
   | 'agentes-ia'
@@ -120,14 +120,12 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     userPinnedFunnelIds,
     reorderPinnedFunnels,
     announcements,
-    venueIdsWithModule,
     entitlements,
   } = useAdminState();
   // Diretoria: só o Master nativo (ou dev), fora do modo "olhar com olhos" de colaborador
   const isAccountOwner = Boolean(currentUser && (currentUser.role === 'master' || currentUser.isDev) && !viewingAsCollaborator);
   // seção Diretoria: dono da conta e qualquer cargo do setor Diretoria (inclusive criado à mão)
   const canSeeDirectorate = isAccountOwner || isUserDirector((viewingAsCollaborator || currentUser) as any);
-  const hasProjectVenues = venueIdsWithModule('projetos').length > 0;
   const { titleOf: roleTitleOf } = useJobRoleCatalog(currentUser?.masterId || currentUser?.id);
 
   const [isRefreshingLogo, setIsRefreshingLogo] = useState(false);
@@ -307,7 +305,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     pos_venda: effectiveSectors.includes('pos_venda'),
     financeiro: Boolean(canAccessFinance(effectiveUser as any) || isDevUser),
     gerencia: Boolean(isDevUser || userRole === 'master' || effectiveSectors.includes('gerencia')),
-    marketing: Boolean(canUseOpenTask(effectiveUser)),
+    marketing: canUseMarketing(effectiveUser),
     diretoria: canSeeDirectorate,
   };
   const menuPreset = useMenuPreset((effectiveUser as any)?.id || currentUser?.id, currentUser?.masterId || currentUser?.id, sectionAvailable, isUserManager(effectiveUser as any) || isDevUser || userRole === 'master');
@@ -375,9 +373,9 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     { id: 'master-dashboard', label: 'Dashboard Gerência', icon: <LayoutDashboard size={15} />, roles: ['master', 'admin'] },
   ];
 
-  // 6. Marketing: Projetos (OpenTask: gerenciador de tarefas e planejamento do marketing, separado da Central de Tarefas)
+  // 6. Marketing: anúncios e campanhas
   const marketingItems: { id: AdminTabType; label: string; icon: React.ReactNode; roles: string[] }[] = [
-    { id: 'opentask', label: 'Projetos', icon: <KanbanSquare size={15} />, roles: ['master', 'admin'] },
+    { id: 'marketing-ads', label: 'Anúncios', icon: <Megaphone size={15} />, roles: ['master', 'admin'] },
   ];
 
   // 7. Diretoria: central de Aplicativos (ativar e configurar apps por unidade). Só o Master.
@@ -1013,10 +1011,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     if (['whatsapp', 'quick-messages', 'contacts'].includes(item.id) && !canUseCommunication(effectiveUser)) {
       return null;
     }
-    // Projetos (OpenTask): setor Marketing e gestão, com o módulo ativo em alguma unidade (o Master vê para ativar)
-    if (item.id === 'opentask' && (!canUseOpenTask(effectiveUser) || (!hasProjectVenues && !isAccountOwner))) {
-      return null;
-    }
+
     if (!isViewEnabled(entitlements, item.id)) {
       return null;
     }
@@ -1032,7 +1027,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
       const hasSectorMatch = (
         (effectiveSectors.includes('comercial') && (itemRoles.includes('crm') || itemRoles.includes('sdr') || itemRoles.includes('closer') || item.id === 'post-sale-visits-tastings')) ||
         // Marketing consulta o Comercial (dashboard, funil e visitas); o modulo proprio de marketing ainda sera desenvolvido
-        (effectiveSectors.includes('marketing') && ['home', 'agenda', 'notifications', 'team', 'dashboard', 'crm', 'post-sale-visits-tastings', 'opentask'].includes(item.id)) ||
+        (effectiveSectors.includes('marketing') && ['home', 'agenda', 'notifications', 'team', 'dashboard', 'crm', 'post-sale-visits-tastings', 'marketing-ads'].includes(item.id)) ||
         (effectiveSectors.includes('pos_venda') && itemRoles.includes('pos_venda')) ||
         (effectiveSectors.includes('gerencia') && (itemRoles.includes('admin') || itemRoles.includes('master')))
       );
@@ -2384,8 +2379,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
 
           </div>
           <div className="f5-menu-sec" style={{ order: menuPreset.orderOf('marketing'), display: menuPreset.isHidden('marketing') ? 'none' : 'flex', flexDirection: 'column', gap: isCollapsed ? '8px' : '10px' }}>
-          {/* 6. Setor Marketing: Projetos (planejamento e tarefas do marketing) */}
-          {canUseOpenTask(effectiveUser) && (hasProjectVenues || isAccountOwner) && isModuleEnabled(entitlements, 'projetos') && (
+          {/* 6. Setor Marketing */}
+          {canUseMarketing(effectiveUser) && (
             <div>
               {!isCollapsed && <div style={{
                 fontSize: '0.56rem',
