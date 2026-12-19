@@ -1,36 +1,21 @@
-import { EntryCashCard } from './dashboard/EntryCashCard';
-import { ClosingPipelineCard } from './dashboard/ClosingPipelineCard';
-import { Select } from '../ui';
-import React, { useState } from 'react';
-import { Award, Building2, CalendarCheck, Clock, Percent, Timer } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Check, Download, LayoutGrid, Pencil } from 'lucide-react';
+import { DateRangeField, Select } from '../ui';
 import { useAdminState } from '../../context/AdminStateContext';
 import { useCommercialDashboardData } from '../../hooks/useCommercialDashboardData';
 import { DEFAULT_PERIOD, type PeriodSelection } from '../../utils/dashboardPeriod';
-import { DashboardPeriodSelector } from './dashboard/DashboardPeriodSelector';
-import { KpiCard, formatMinutes } from './dashboard/DashboardKpi';
-import { DrillProvider, DrillTarget } from './dashboard/DrillDown';
-import { PacingThermometer } from './dashboard/PacingThermometer';
-import { FunnelStrip } from './dashboard/FunnelStrip';
-import { EvolutionChart } from './dashboard/EvolutionChart';
-import { TopSources } from './dashboard/TopSources';
+import { buildToday } from '../../utils/dashboardToday';
+import { proposalService, type DashboardProposal } from '../../services/proposalService';
+import { isUserManager } from '../../utils/accessPermissions';
+import { sourceLabel } from './dashboard/DashboardKpi';
+import { DrillProvider } from './dashboard/DrillDown';
+import { ActionAlerts, DailyChart, HeatMap, HourChart, KpiRow, LossFunnel, MonthGoals, OriginTable, PaceChart, TeamRanking, WorkLine } from './dashboard/TodayBlocks';
 import { ClosersPodium, SdrsPodium } from './dashboard/TeamPodiums';
-import { RecoveryPanel } from './dashboard/RecoveryPanel';
-import { AgentsPanel } from './dashboard/AgentsPanel';
-import { LeadJourneyTimes } from './dashboard/LeadJourneyTimes';
-import { OriginSplitPanel } from './dashboard/OriginSplitPanel';
-import { CollaboratorRadar } from './dashboard/CollaboratorRadar';
-import { UsagePanel } from './dashboard/UsagePanel';
-import { RioMap } from './dashboard/RioMap';
-import { bairroInText } from '../../utils/rioNeighborhoods';
-import { AppointmentKpis } from './dashboard/AppointmentKpis';
-import { GoalTrack } from './dashboard/GoalTrack';
-import { AlertsPanel } from './dashboard/AlertsPanel';
-import { AppointmentsChart } from './dashboard/AppointmentsChart';
-import {
-  DeepKpiRow, LeadJourneyPanel, PipelinePanel, LossReasons, LeadHeatmap, SourceEfficiencyTable, VenueComparison,
-} from './dashboard/DeepInsights';
+import { AnalysisTab, Segmented } from './dashboard/AnalysisBlocks';
+import { CustomDashboard } from './dashboard/CustomDashboard';
+import { PipelineTab } from './dashboard/PipelineTab';
+import { loadBlocks, saveBlocks, defaultBlocks, viewDrill, type DashBlock } from '../../utils/dashboardViews';
 import type { AdminTabType } from './AdminSidebar';
-import { isServices } from '../../utils/segment';
 
 interface AdminDashboardViewProps {
   onNavigateTab?: (tab: AdminTabType) => void;
@@ -38,283 +23,191 @@ interface AdminDashboardViewProps {
   onOpenLead?: (leadId: string) => void;
 }
 
-const SkeletonBlock: React.FC<{ height: number }> = ({ height }) => (
-  <div className="animate-pulse" style={{
-    height, borderRadius: '14px', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)',
-  }} />
-);
+type Tab = 'main' | 'analysis' | 'team' | 'pipeline';
 
-const GroupTitle: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <h2 style={{
-    margin: '8px 0 -6px', paddingBottom: '8px', borderBottom: '1px solid var(--adm-border)', fontSize: '0.78rem',
-    fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--adm-text-muted)',
-  }}>
-    {children}
-  </h2>
-);
+const PRESETS = [['today', 'Hoje'], ['7d', '7 dias'], ['30d', '30 dias'], ['this_month', 'Este mês'], ['this_year', 'Este ano'], ['custom', 'Personalizado']] as const;
+const COMPARE = [['auto', 'Contra o período anterior'], ['custom', 'Contra outro período'], ['baseline', 'Contra a base da unidade']] as const;
 
-const BLOCKS = [
-  { id: 'kpis', label: 'Indicadores' }, { id: 'origin', label: 'Período x origem' }, { id: 'money', label: 'Dinheiro' }, { id: 'feedback', label: 'Feedback' }, { id: 'team', label: 'Equipe' },
-  { id: 'journey', label: 'Jornada e funil' }, { id: 'sources', label: 'Origens e evolução' }, { id: 'response', label: 'Tempo de resposta' },
-  { id: 'recovery', label: 'Recuperações' }, { id: 'quality', label: 'Perdas e unidades' }, { id: 'map', label: 'Mapa' },
-];
-const BLOCK_PRESETS = [
-  { label: 'Só KPIs', ids: ['kpis'] },
-  { label: 'Só tempo de resposta', ids: ['response'] },
-  { label: 'Só jornada', ids: ['journey'] },
-];
-const pillStyle = (active: boolean): React.CSSProperties => ({
-  padding: '5px 12px', borderRadius: '999px', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer',
-  border: `1px solid ${active ? 'var(--adm-accent)' : 'var(--adm-border)'}`,
-  background: active ? 'var(--adm-accent)' : 'transparent', color: active ? '#fff' : 'var(--adm-text-muted)',
-});
-
-const responseColor = (current: number | null, target: number | null): string | undefined => {
-  if (current === null || !target) return undefined;
-  if (current <= target) return '#10B981';
-  if (current <= target * 1.5) return '#F59E0B';
-  return '#EF4444';
-};
+const filterStyle: React.CSSProperties = { height: '34px', borderRadius: '8px', fontSize: '0.78rem', fontWeight: 700, padding: '0 10px', minWidth: '170px' };
 
 export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNavigateTab, onOpenLead }) => {
-  const { venues, currentUser, collaborators } = useAdminState();
-  const [period, setPeriod] = useState<PeriodSelection>(DEFAULT_PERIOD);
-  const [venueScope, setVenueScope] = useState<string>('all');
-  const [neighborhood, setNeighborhood] = useState<string | null>(null);
-  const data = useCommercialDashboardData(period, venueScope, neighborhood);
-  // Blocos visiveis: por usuario, guardado no navegador. null = tudo.
-  const blocksKey = `f5_dash_blocks_${currentUser?.id || 'anon'}`;
-  const [blocks, setBlocks] = useState<string[] | null>(() => {
-    try { const v = JSON.parse(localStorage.getItem(blocksKey) || 'null'); return Array.isArray(v) ? v : null; } catch { return null; }
-  });
-  const chooseBlocks = (next: string[] | null) => { setBlocks(next); try { localStorage.setItem(blocksKey, JSON.stringify(next)); } catch { /* sem armazenamento */ } };
-  const show = (id: string) => blocks === null || blocks.includes(id);
-  const { kpis, resolved } = data;
+  const { venues, funnels, currentUser, dashboardLeads } = useAdminState();
+  const [tab, setTab] = useState<Tab>('main');
+  const [mainPeriod, setMainPeriod] = useState<PeriodSelection>(DEFAULT_PERIOD);
+  const [analysisPeriod, setAnalysisPeriod] = useState<PeriodSelection>({ preset: 'this_month', compareMode: 'auto' });
+  const period = tab === 'main' ? mainPeriod : analysisPeriod;
+  const setPeriod = tab === 'main' ? setMainPeriod : setAnalysisPeriod;
+  const [venueScope, setVenueScope] = useState('all');
+  const [sellerId, setSellerId] = useState('');
+  const [source, setSource] = useState('');
+  const [funnelId, setFunnelId] = useState('');
+  const [pipelineId, setPipelineId] = useState('');
+  // na aba Pipeline: vazio = todas (visão geral); escolhida = detalhe das etapas. Nas outras o funil é um filtro
+  const pipelines = funnels.filter(f => !f.isPostSale && !f.parentFunnelId && !f.isHidden && (venueScope === 'all' || f.venueId === venueScope || (f.sharedVenueIds || []).includes(venueScope)));
+  const pipeline = pipelines.find(f => f.id === pipelineId);
+  const scopeFunnelId = tab === 'pipeline' ? pipeline?.id || '' : funnelId;
+  const data = useCommercialDashboardData(period, venueScope, { sellerId, source, funnelId: scopeFunnelId });
+  const { resolved, base } = data;
+  const masterId = currentUser?.masterId || currentUser?.id || '';
 
-  const iconProps = { size: 15 } as const;
+  // Orçamentos: em aberto de qualquer data e os criados desde o início das janelas em uso
+  const [proposals, setProposals] = useState<DashboardProposal[]>([]);
+  const venueKey = base.venueIds.join(',');
+  const since = new Date(Math.min(resolved.compared.start.getTime(), resolved.current.start.getTime(), Date.now() - 90 * 86_400_000)).toISOString().slice(0, 10);
+  useEffect(() => {
+    let cancelled = false;
+    proposalService.listForDashboard(masterId, venueKey ? venueKey.split(',') : [], since)
+      .then(rows => { if (!cancelled) setProposals(rows); })
+      .catch(() => { if (!cancelled) setProposals([]); });
+    return () => { cancelled = true; };
+  }, [masterId, venueKey, since]);
+
+  const today = useMemo(
+    () => buildToday({ base, resolved, selection: period, proposals, sellerId, source, funnelId: scopeFunnelId }),
+    [base, resolved, period, proposals, sellerId, source, scopeFunnelId],
+  );
+  const userId = currentUser?.id || 'anon';
+  const [blocks, setBlocks] = useState<DashBlock[]>(() => loadBlocks(masterId, userId));
+  const [editing, setEditing] = useState(false);
+  useEffect(() => { setBlocks(loadBlocks(masterId, userId)); }, [masterId, userId]);
+  const changeBlocks = (next: DashBlock[] | null) => { setBlocks(next || defaultBlocks()); saveBlocks(masterId, userId, next); };
+  const fieldContext = useMemo(() => ({ funnels: funnels.filter(f => !f.isPostSale), venues, sourceLabel, nameOf: base.nameOf }), [funnels, venues, base]);
+  const drill = useMemo(() => (key: string) => (key.startsWith('d|') ? today.drill(key)
+    : key.startsWith('v|') ? viewDrill(key, today.rows, fieldContext, l => base.leadItem(l)) : data.drill(key)), [today, data, fieldContext, base]);
+  // funis comerciais das unidades em uso; o filtro escolhido some se a unidade mudar
+  const funnelOptions = funnels.filter(f => !f.isPostSale && (base.venueIds.includes(f.venueId) || (f.sharedVenueIds || []).some(id => base.venueIds.includes(id))));
+  const activeFunnel = funnelOptions.find(f => f.id === funnelId);
+  useEffect(() => { if (funnelId && !activeFunnel) setFunnelId(''); }, [funnelId, activeFunnel]);
+  const sourceOptions = useMemo(
+    () => [...new Set(dashboardLeads.map(l => String(l.source || 'nao_informada')))].sort((a, b) => sourceLabel(a).localeCompare(sourceLabel(b))),
+    [dashboardLeads],
+  );
+  const canSetGoals = Boolean(currentUser && (currentUser.role === 'master' || isUserManager(currentUser as any)));
+
+  /** Planilha com os números da tela (abre no Excel). */
+  const exportCsv = () => {
+    const rows: (string | number)[][] = [
+      ['Indicador', 'Valor', 'Comparado', 'R$'],
+      ...today.kpis.map(k => [k.label, Math.round((k.value ?? 0) * 10) / 10, Math.round((k.previous ?? 0) * 10) / 10, Math.round(k.money ?? 0) || '']),
+      [],
+      ['Pessoa', 'Agendou', 'Compareceram', 'Vendas', 'R$', '% da meta'],
+      ...today.ranking.map(r => [r.name, r.booked, r.attended, r.sales, Math.round(r.revenue), r.goalPct === null ? '' : Math.round(r.goalPct)]),
+    ];
+    const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""').replace(/^[=+@-]/, "'$&").replace('.', ',')}"`).join(';')).join('\n');
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' }));
+    link.download = `dashboard-${new Date().toLocaleDateString('sv-SE')}.csv`;
+    link.click();
+    URL.revokeObjectURL(link.href);
+  };
 
   return (
-    <DrillProvider drill={data.loading ? null : data.drill} onOpenLead={onOpenLead}>
-    <div style={{
-      display: 'flex', flexDirection: 'column', gap: '20px', padding: '16px 28px 60px', width: '100%',
-      boxSizing: 'border-box',
-    }}>
-      {/* Titulo fica no cabecalho do portal; aqui so os filtros (periodo e comparacao a esquerda, unidade a direita) */}
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap' }}>
-        <DashboardPeriodSelector value={period} resolved={resolved} onChange={setPeriod} />
-        {venues.length > 1 && (
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
-            <Building2 size={15} color="var(--adm-text-muted)" />
-            <Select
-              className="adm-input"
-              value={venueScope}
-              onChange={e => setVenueScope(e.target.value)}
-              aria-label="Filtrar por unidade"
-              style={{ height: '34px', borderRadius: '8px', fontSize: '0.78rem', fontWeight: 700, padding: '0 10px', minWidth: '180px' }}
-            >
-              <option value="all">Todas as unidades</option>
-              {venues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
+    <DrillProvider drill={data.loading ? null : drill} onOpenLead={onOpenLead}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', padding: '16px clamp(12px, 3vw, 28px) 60px', width: '100%', boxSizing: 'border-box' }}>
+        {editing && tab === 'main' ? (
+          <div className="f5-dash-editbar" role="status">
+            <Pencil size={18} />
+            <div style={{ flex: 1, minWidth: 180 }}>
+              <div style={{ fontSize: '0.95rem', fontWeight: 800 }}>Modo de edição</div>
+              <div style={{ fontSize: '0.76rem', fontWeight: 600, opacity: 0.85 }}>Você está montando a tela: arraste, adicione ou esconda blocos.</div>
+            </div>
+            <button type="button" onClick={() => setEditing(false)}><Check size={15} /> Concluir edição</button>
+          </div>
+        ) : (<>
+        <div role="tablist" data-tour="dashboard-tabs" style={{ display: 'flex', gap: '20px', borderBottom: '1px solid var(--adm-border)' }}>
+          {([['main', 'Principal'], ['analysis', 'Agendamentos'], ['pipeline', 'Pipeline'], ['team', 'Equipe']] as [Tab, string][]).map(([id, label]) => (
+            <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} style={{
+              border: 0, background: 'transparent', padding: '0 0 8px', cursor: 'pointer', fontFamily: 'inherit', fontSize: '0.86rem', fontWeight: 800,
+              color: tab === id ? 'var(--adm-text-title)' : 'var(--adm-text-muted)',
+              borderBottom: `2px solid ${tab === id ? 'var(--adm-accent)' : 'transparent'}`, marginBottom: '-1px',
+            }}>{label}</button>
+          ))}
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+            <Segmented value={period.preset} options={PRESETS} onChange={id => setPeriod({ ...period, preset: id as PeriodSelection['preset'] })} />
+            {period.preset === 'custom' && (
+              <DateRangeField className="adm-input" style={{ ...filterStyle, width: '236px' }} start={period.customStart || ''} end={period.customEnd || ''}
+                onChange={(x, z) => setPeriod({ ...period, customStart: x, customEnd: z })} aria-label="Período" />
+            )}
+            {tab !== 'main' && (
+              <Select className="adm-input" value={period.compareMode} onChange={e => setPeriod({ ...period, compareMode: e.target.value as PeriodSelection['compareMode'] })} aria-label="Comparar com" style={filterStyle}>
+                {COMPARE.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+              </Select>
+            )}
+            {tab !== 'main' && period.compareMode === 'custom' && (
+              <DateRangeField className="adm-input" style={{ ...filterStyle, width: '236px' }} start={period.compareStart || ''} end={period.compareEnd || ''}
+                onChange={(x, z) => setPeriod({ ...period, compareStart: x, compareEnd: z })} aria-label="Período de comparação" />
+            )}
+            {venues.length > 1 && (
+              <Select className="adm-input" value={venueScope} onChange={e => setVenueScope(e.target.value)} aria-label="Unidade" style={filterStyle}>
+                <option value="all">Todas as unidades</option>
+                {venues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
+              </Select>
+            )}
+            {tab !== 'pipeline' && funnelOptions.length > 0 && (
+              <Select className="adm-input" value={funnelId} onChange={e => setFunnelId(e.target.value)} aria-label="Funil" style={filterStyle}>
+                <option value="">Todos os funis</option>
+                {funnelOptions.map(f => <option key={f.id} value={f.id}>{venues.length > 1 ? `${f.name} · ${venues.find(v => v.id === f.venueId)?.name || ''}` : f.name}</option>)}
+              </Select>
+            )}
+            <Select className="adm-input" value={sellerId} onChange={e => setSellerId(e.target.value)} aria-label="Vendedor" style={filterStyle}>
+              <option value="">Todo o time</option>
+              {base.people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
             </Select>
-          </label>
+            <Select className="adm-input" value={source} onChange={e => setSource(e.target.value)} aria-label="Origem" style={filterStyle}>
+              <option value="">Todas as origens</option>
+              {sourceOptions.map(s => <option key={s} value={s}>{sourceLabel(s)}</option>)}
+            </Select>
+          </div>
+          {tab === 'main' && (
+            <div style={{ display: 'flex', gap: '8px' }}>
+            <button type="button" onClick={() => setEditing(true)} style={{ ...filterStyle, minWidth: 0, display: 'inline-flex', alignItems: 'center', gap: '7px', cursor: 'pointer', fontFamily: 'inherit', background: 'transparent', border: '1px solid var(--adm-border)', color: 'var(--adm-text-title)' }}>
+              <LayoutGrid size={14} /> Personalizar
+            </button>
+            <button type="button" onClick={exportCsv} style={{ ...filterStyle, minWidth: 0, display: 'inline-flex', alignItems: 'center', gap: '7px', cursor: 'pointer', fontFamily: 'inherit', background: 'transparent', border: '1px solid var(--adm-border)', color: 'var(--adm-text-title)' }}>
+              <Download size={14} /> Exportar
+            </button>
+            </div>
+          )}
+        </div>
+        </>)}
+        {data.loading ? (
+          <div role="status" style={{ padding: '40px 0', textAlign: 'center', fontSize: '0.82rem', fontWeight: 700, color: 'var(--adm-text-muted)' }}>Carregando os números...</div>
+        ) : tab === 'main' ? (
+          <CustomDashboard
+            blocks={blocks} editing={editing} onChange={changeBlocks} onDone={() => setEditing(false)} rows={today.rows} ctx={fieldContext} today={today}
+            viewHint={today.funnelUsesLast30 ? 'Leads dos últimos 30 dias' : 'Leads do período'}
+            render={block => {
+              switch (block.id) {
+                case 'kpis': return <KpiRow data={today} style={block.style} />;
+                case 'work': return <WorkLine data={today} isToday={period.preset === 'today'} appts={data.appts.all.today} />;
+                case 'pace': return <PaceChart data={today} />;
+                case 'goals': return <MonthGoals data={today} onConfigure={canSetGoals && !source && !funnelId && onNavigateTab ? () => onNavigateTab('venue-goals') : undefined} />;
+                case 'funnel': return <LossFunnel data={today} />;
+                case 'alerts': return <ActionAlerts data={today} onOpenLead={onOpenLead} />;
+                case 'ranking': return <TeamRanking data={today} />;
+                case 'closers': return <ClosersPodium closers={data.closers} />;
+                case 'sdrs': return <SdrsPodium sdrs={data.sdrs} />;
+                case 'daily': return <DailyChart data={today} />;
+                case 'origins': return <OriginTable data={today} />;
+                case 'hours': return <HourChart data={today} />;
+                case 'heat': return <HeatMap data={today} />;
+                default: return null;
+              }
+            }}
+          />
+        ) : (
+          tab === 'pipeline' ? (
+            <PipelineTab key={pipeline?.id || 'all'} funnel={pipeline} onPick={setPipelineId}
+              pipelines={pipelines.map(f => ({ id: f.id, name: venues.length > 1 ? `${f.name} · ${venues.find(v => v.id === f.venueId)?.name || ''}` : f.name }))}
+              data={data} today={today} masterId={masterId} onOpenLead={onOpenLead} />
+          ) : <AnalysisTab view={tab === 'team' ? 'team' : 'analysis'}
+            data={data} masterId={masterId} venueIds={base.venueIds} sellerId={sellerId} today={today} funnel={activeFunnel}
+          />
         )}
       </div>
-
-      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-        <span style={{ fontSize: '0.72rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--adm-text-muted)', marginRight: '4px' }}>Blocos</span>
-        {[{ label: 'Tudo', value: null as string[] | null }, ...BLOCK_PRESETS.map(p => ({ label: p.label, value: p.ids as string[] | null }))].map(p => {
-          const active = p.value === null ? blocks === null : blocks !== null && blocks.length === p.value.length && p.value.every(x => blocks.includes(x));
-          return <button key={p.label} type="button" onClick={() => chooseBlocks(p.value)} style={{ ...pillStyle(active), fontWeight: 800 }}>{p.label}</button>;
-        })}
-        <span style={{ width: '1px', height: '18px', background: 'var(--adm-border)', margin: '0 4px' }} />
-        {BLOCKS.map(b => {
-          const on = show(b.id);
-          return <button key={b.id} type="button" aria-pressed={on} onClick={() => {
-            const current = blocks === null ? BLOCKS.map(x => x.id) : blocks;
-            const next = on ? current.filter(x => x !== b.id) : [...current, b.id];
-            chooseBlocks(next.length === BLOCKS.length ? null : next);
-          }} style={pillStyle(on)}>{b.label}</button>;
-        })}
-      </div>
-
-      {neighborhood && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '8px 12px', borderRadius: '10px', border: '1px solid #D4AF37', background: 'rgba(212,175,55,0.10)', fontSize: '0.8rem', color: 'var(--adm-text-title)' }}>
-          <span>Dashboard filtrado pelo bairro <strong>{neighborhood}</strong></span>
-          <button type="button" onClick={() => setNeighborhood(null)} style={{ marginLeft: 'auto', border: 0, background: 'transparent', cursor: 'pointer', fontWeight: 800, color: 'var(--adm-text-title)', fontFamily: 'inherit' }}>Limpar filtro</button>
-        </div>
-      )}
-
-      {period.compareMode === 'baseline' && data.baselineMissing && !data.loading && (
-        <div style={{
-          fontSize: '0.76rem', color: 'var(--adm-text-muted)', padding: '8px 12px', borderRadius: '10px',
-          border: '1px dashed var(--adm-border)',
-        }}>
-          Sem base cadastrada para {venueScope === 'all' ? 'as unidades' : 'esta unidade'}. Preencha em Casas de Festa, seção Métricas base, para comparar.
-        </div>
-      )}
-
-      {data.loading ? (
-        <>
-          <div role="status" style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--adm-text-muted)' }}>Carregando os números...</div>
-          <SkeletonBlock height={170} />
-          <SkeletonBlock height={120} />
-          <SkeletonBlock height={320} />
-        </>
-      ) : (
-        <>
-{show('kpis') && (<>
-          {/* 1. Indicadores principais */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '12px' }}>
-            <KpiCard
-              label="Contratos fechados"
-              icon={<Award {...iconProps} />}
-              value={kpis.closings.current.toLocaleString('pt-BR')}
-              pct={kpis.closings.pct}
-              hasCurrent={kpis.closings.current > 0}
-              previousLabel={String(kpis.closings.previous)}
-              spark={data.evolution.map(e => e.closings)}
-              sparkColor="#D4AF37" drill="closings"
-              detail={data.targets.closings !== null ? <>Meta: <strong>{Math.round(data.targets.closings * 10) / 10}</strong></> : undefined}
-            />
-            <KpiCard
-              label="Agendamentos realizados"
-              icon={<CalendarCheck {...iconProps} />}
-              value={kpis.appointments.current.toLocaleString('pt-BR')}
-              pct={kpis.appointments.pct}
-              hasCurrent={kpis.appointments.current > 0}
-              previousLabel={String(kpis.appointments.previous)}
-              spark={data.evolution.map(e => e.visits + e.tastings)}
-              sparkColor="#14A9D7" drill="appointments"
-              detail={
-                <>
-                  {isServices() ? 'Reunião ou visita' : 'Visita comercial'} <DrillTarget k="visits"><strong>{kpis.visits.current}</strong></DrillTarget>
-                  {!isServices() && <>{' · '}Degustação <DrillTarget k="tastings"><strong>{kpis.tastings.current}</strong></DrillTarget></>}
-                  {data.targets.appointments !== null && <>{' · '}Meta <strong>{Math.round(data.targets.appointments * 10) / 10}</strong></>}
-                  <br />Marcados no período <DrillTarget k="booked"><strong>{kpis.booked.current}</strong></DrillTarget>
-                </>
-              }
-            />
-            <DeepKpiRow deep={data.deep} targets={data.targets} show={['leads']} />
-            <KpiCard
-              label="Conversão lead → contrato"
-              icon={<Percent {...iconProps} />}
-              value={`${(Math.round(kpis.conversion.current * 10) / 10).toLocaleString('pt-BR')}%`}
-              pct={kpis.conversion.pct}
-              hasCurrent={kpis.conversion.current > 0}
-              previousLabel={`${(Math.round(kpis.conversion.previous * 10) / 10).toLocaleString('pt-BR')}%`}
-              drill="conversion"
-            />
-            <DeepKpiRow deep={data.deep} targets={data.targets} show={['ticket']} />
-            <KpiCard
-              label="Tempo médio 1ª resposta"
-              icon={<Clock {...iconProps} />}
-              value={formatMinutes(kpis.response.current)}
-              valueColor={responseColor(kpis.response.current, kpis.response.target)}
-              pct={kpis.response.pct}
-              hasCurrent={kpis.response.current !== null}
-              lowerIsBetter
-              previousLabel={formatMinutes(kpis.response.previous)} drill="response"
-              detail={kpis.response.target ? <>Meta: <strong>{formatMinutes(kpis.response.target)}</strong></> : 'Sem meta de tempo definida'}
-            />
-          </div>
-
-          <AppointmentKpis appts={data.appts} />
-</>)}
-
-{show('origin') && <OriginSplitPanel split={data.originSplit} />}
-{show('money') && (<>
-          {/* 2. Dinheiro: faturamento vs meta ao lado da entrada e do que esta em fechamento */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 420px), 1fr))', gap: '16px', alignItems: 'start' }}>
-            <PacingThermometer
-              pacing={data.pacing}
-              revenuePct={kpis.revenue.pct}
-              comparedLabel={resolved.comparedLabel}
-              onConfigureGoals={onNavigateTab ? () => onNavigateTab('venue-goals') : undefined}
-              venueRows={data.venueRows}
-            />
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', minWidth: 0 }}>
-              <EntryCashCard revenue={data.kpis.revenue} entry={data.entry} comparedLabel={resolved.comparedLabel} />
-              <ClosingPipelineCard masterId={currentUser?.masterId || currentUser?.id || ''} venueIds={venueScope !== 'all' ? [venueScope] : venues.map(v => v.id)} />
-            </div>
-          </div>
-
-</>)}
-{show('feedback') && (<>
-          {/* 3. Feedback do periodo (caixa unica, fechada por padrao) */}
-          <AlertsPanel data={data} />
-</>)}
-
-{show('team') && (<>
-          <GroupTitle>Equipe</GroupTitle>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '16px' }}>
-            <ClosersPodium closers={data.closers} />
-            <SdrsPodium sdrs={data.sdrs} />
-          </div>
-          <AgentsPanel agents={data.agents} />
-          <GoalTrack rows={data.collaborators} expectedPct={data.pacing.expectedPct} />
-          <CollaboratorRadar rows={data.collaborators} loadingPresence={data.loadingPresence} truncated={data.presenceTruncated} usageStartDay={data.usageStartDay} />
-          <UsagePanel
-            masterId={currentUser?.masterId || currentUser?.id || ''}
-            start={resolved.current.start}
-            end={resolved.current.end}
-            people={collaborators
-              .filter(c => c.active !== false && !(c as { isAgent?: boolean }).isAgent && (venueScope === 'all' || !c.venueId || c.venueId === 'all' || c.venueId === venueScope || (c.venueIds || []).includes(venueScope)))
-              .map(c => ({ id: c.id, name: c.name, avatarUrl: c.avatarUrl }))}
-          />
-</>)}
-
-{show('recovery') && <RecoveryPanel data={data.recovery} />}
-{show('journey') && (<>
-          <GroupTitle>Funil e origens</GroupTitle>
-          <LeadJourneyPanel journey={data.journey} targets={data.targets} />
-          <FunnelStrip steps={data.funnel} />
-          <LeadJourneyTimes masterId={currentUser?.masterId || currentUser?.id || ''} start={resolved.current.start} end={resolved.current.end} close={data.closeTimes} />
-</>)}
-{show('sources') && (<>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '16px' }}>
-            <EvolutionChart data={data.evolution} currentLabel={resolved.currentLabel} comparedLabel={resolved.comparedLabel} />
-            <TopSources sources={data.sources} />
-          </div>
-          <AppointmentsChart data={data.evolution} />
-          <SourceEfficiencyTable rows={data.sourceEfficiency} />
-</>)}
-
-{show('response') && (<>
-          <GroupTitle>Atendimento e qualidade</GroupTitle>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px' }}>
-            <KpiCard
-              label="Tempo médio de resposta"
-              icon={<Timer {...iconProps} />}
-              value={formatMinutes(kpis.avgResponse.current)}
-              valueColor={responseColor(kpis.avgResponse.current, kpis.avgResponse.target)}
-              pct={kpis.avgResponse.pct}
-              hasCurrent={kpis.avgResponse.current !== null}
-              lowerIsBetter
-              previousLabel={formatMinutes(kpis.avgResponse.previous)} drill="response"
-              detail={kpis.avgResponse.target
-                ? <>Meta: <strong>{formatMinutes(kpis.avgResponse.target)}</strong></>
-                : 'Qualquer mensagem, só comercial'}
-            />
-            <DeepKpiRow deep={data.deep} targets={data.targets} show={['cycle', 'show', 'loss']} />
-          </div>
-</>)}
-{show('quality') && (<>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '16px' }}>
-            <PipelinePanel pipeline={data.pipeline} />
-            <LossReasons reasons={data.lossReasons} total={data.lostCount} />
-            <LeadHeatmap matrix={data.heatmap} />
-          </div>
-
-          <VenueComparison rows={data.venueRows} />
-</>)}
-
-{show('map') && (<>
-          <GroupTitle>Origem geográfica</GroupTitle>
-          <RioMap leads={data.bairros} clients={data.bairrosClients} selected={neighborhood} onSelect={setNeighborhood}
-            pins={venues.filter(v => venueScope === 'all' || v.id === venueScope).flatMap(v => { const bairro = bairroInText(v.address); return bairro ? [{ id: v.id, name: v.name, bairro }] : []; })} />
-</>)}
-        </>
-      )}
-    </div>
     </DrillProvider>
   );
 };

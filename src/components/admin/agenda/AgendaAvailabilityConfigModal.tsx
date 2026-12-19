@@ -5,6 +5,7 @@ import { useAdminState } from '../../../context/AdminStateContext';
 import { Select } from '../../ui/Select';
 import { MultiSelect } from '../../ui/MultiSelect';
 import { SafeAvatar } from '../SafeAvatar';
+import { AgendaAuthorship } from './AgendaAuthorship';
 import { Switch } from '../../ui/Switch';
 import { DateField } from '../../ui/DateField';
 import { canManageCommercial, collaboratorVenueIds } from '../../../utils/accessPermissions';
@@ -164,6 +165,8 @@ export const AgendaAvailabilityConfigModal: React.FC<Props> = ({ onClose }) => {
               </div>
             )}
           </div>
+
+          <AgendaAuthorship itemKeys={[`specialist:${userId}:visit`, `specialist:${userId}:tasting`]} />
 
           {/* Unidades */}
           <div style={{ border: '1px solid var(--adm-border)', borderRadius: 18, padding: '16px 18px', background: 'var(--adm-bg-input)' }}>

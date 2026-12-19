@@ -1,3 +1,4 @@
+import { isDemoMode } from '../demo/demoMode';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 
 /** Visualização personalizada do Kanban de um funil. Só filtra/ordena etapas; nunca libera lead ou etapa. */
@@ -21,8 +22,11 @@ const map = (r: any): FunnelView => ({
   visibility: r.visibility === 'shared' ? 'shared' : 'private', isDefault: Boolean(r.is_default), position: Number(r.position) || 0,
 });
 
+const demoViews = (): FunnelView[] => JSON.parse(localStorage.getItem('f5_demo_funnel_views') || '[]');
+
 export const funnelViewService = {
   async list(funnelId: string): Promise<FunnelView[]> {
+    if (isDemoMode) return demoViews().filter(v => v.funnelId === funnelId);
     if (!isSupabaseConfigured || !funnelId) return [];
     const { data, error } = await supabase.from('funnel_views').select(COLS).eq('funnel_id', funnelId).order('position').order('created_at');
     if (error) return []; // tabela ainda não migrada
@@ -34,6 +38,11 @@ export const funnelViewService = {
       visibility: v.visibility, is_default: Boolean(v.isDefault && v.visibility === 'shared'), updated_at: new Date().toISOString(),
     };
     if (v.position !== undefined) row.position = v.position;
+    if (isDemoMode) {
+      const saved = map({ ...row, id: v.id || `demo-view-${Date.now()}`, position: v.position ?? 0 });
+      localStorage.setItem('f5_demo_funnel_views', JSON.stringify([...demoViews().filter(x => x.id !== saved.id), saved]));
+      return saved;
+    }
     if (row.is_default) {
       // só uma padrão por funil
       await supabase.from('funnel_views').update({ is_default: false }).eq('funnel_id', v.funnelId).eq('is_default', true).neq('id', v.id || '00000000-0000-0000-0000-000000000000');
@@ -46,6 +55,7 @@ export const funnelViewService = {
     return map(data);
   },
   async remove(id: string): Promise<void> {
+    if (isDemoMode) { localStorage.setItem('f5_demo_funnel_views', JSON.stringify(demoViews().filter(v => v.id !== id))); return; }
     const { error } = await supabase.from('funnel_views').delete().eq('id', id);
     if (error) throw new Error(error.message);
   },

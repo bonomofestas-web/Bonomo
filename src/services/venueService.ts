@@ -46,15 +46,13 @@ export const venueService = {
         .select('*')
         .order('name');
       
-      if (error) {
-        console.error('Erro ao buscar casas de festa:', error);
-        return [];
-      }
+      // Falha não pode parecer "conta sem unidade": quem chama precisa saber
+      if (error) throw new Error(error.message);
 
       return (data || []).map(mapVenueRow);
     } catch (err) {
       console.error('Falha em venueService.getAll:', err);
-      return [];
+      throw err;
     }
   },
 

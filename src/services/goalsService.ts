@@ -1,4 +1,5 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { isDemoMode } from '../demo/demoMode';
 import type { CollaboratorGoals, TeamGoals, VenueGoals } from '../types/admin';
 
 type GoalPeriod = 'monthly' | 'quarterly' | 'yearly';
@@ -130,6 +131,7 @@ export const goalsService = {
 
   /** Metas de unidade (venue_goals) do Master, opcionalmente de um periodo. */
   async listVenueGoals(masterId: string, filter?: { year?: number; month?: number }): Promise<VenueGoalRecord[]> {
+    if (isDemoMode) return JSON.parse(localStorage.getItem('f5_demo_venue_goals') || '[]');
     if (!isSupabaseConfigured || !masterId) return [];
     let query = supabase.from('venue_goals').select(VENUE_COLUMNS).eq('master_id', masterId);
     if (filter?.year !== undefined) query = query.eq('year', filter.year);

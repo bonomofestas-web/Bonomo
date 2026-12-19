@@ -1,4 +1,6 @@
 import { PartyScalePanel } from './PartyScalePanel';
+import { InstanceDateBadge } from './whatsapp/InstanceDateBadge';
+import { COMPOSER_CHIP, COMPOSER_ROW, composerButton, composerPill, composerText } from './whatsapp/composerStyles';
 import { isUserDirector, canActOnAnyLead, canInterveneAgent, collaboratorsOfVenues, canManageCommercial } from '../../utils/accessPermissions';
 import { sameFunnelFamily, scopeFunnelIds, sourceServesFunnel } from '../../utils/funnelFamily';
 import { LeadTaskPanel, useTaskPanel } from './LeadTaskPanel';
@@ -1993,8 +1995,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   const [quickFollowupTime, setQuickFollowupTime] = useState<string>('14:00');
   const [quickFollowupNote, setQuickFollowupNote] = useState<string>('');
   // Botoes de tipo e data so ganham cor depois que a pessoa escolhe algo (os padroes continuam valendo)
-  const [quickTypeTouched, setQuickTypeTouched] = useState(false);
-  const [quickDateTouched, setQuickDateTouched] = useState(false);
+  const [, setQuickTypeTouched] = useState(false);
+  const [, setQuickDateTouched] = useState(false);
   const [quickAssigneeId, setQuickAssigneeId] = useState<string>('');
   const [isQuickAssigneeOpen, setIsQuickAssigneeOpen] = useState(false);
 
@@ -2786,8 +2788,9 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
       // Helper para identificar Fornecedor / Colaborador
       const leadPhones = [lead.phone, ...((lead.contacts || []).map(ct => ct.phone))];
-      const isSupplierMsg = lead.group === 'Fornecedor' || leadPhones.some(ph => supplierPhoneKeys.has(phoneKey(ph)));
-      const isCollaboratorMsg = lead.group === 'Colaborador' || leadPhones.some(ph => collaboratorPhoneKeys.has(phoneKey(ph)));
+      const leadTagsLow = Array.isArray(lead.tags) ? lead.tags.map(t => String(t).toLowerCase()) : [];
+      const isSupplierMsg = lead.group === 'Fornecedor' || leadTagsLow.includes('fornecedor') || leadPhones.some(ph => supplierPhoneKeys.has(phoneKey(ph)));
+      const isCollaboratorMsg = lead.group === 'Colaborador' || leadTagsLow.includes('colaborador') || leadPhones.some(ph => collaboratorPhoneKeys.has(phoneKey(ph)));
       const isExtraMsg = isSupplierMsg || isCollaboratorMsg;
 
       // 1. Funnel Matching (Filtro Estrito por Funil & Setor)
@@ -2944,6 +2947,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
         if (filterStage === 'extras') {
           const pk = phoneKey(lead.phone);
           const isExtra = lead.group === 'Fornecedor' || lead.group === 'Colaborador' ||
+            (Array.isArray(lead.tags) && lead.tags.some(t => ['fornecedor', 'colaborador'].includes(String(t).toLowerCase()))) ||
             (pk.length === 8 && (supplierPhoneKeys.has(pk) || collaboratorPhoneKeys.has(pk)));
           if (!isExtra && lead.id !== selectedLeadId && lead.id !== initialLeadId) return false;
         } else if (filterStage === '__group_new__' || filterStage === '__group_won__' || filterStage === '__group_progress__') {
@@ -8831,8 +8835,9 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         {/* 2º Badge: Se Fornecedor/Colaborador -> Tag de Tipo + Origem; senão -> Unidade */}
                         {(() => {
                           const lPhones = [lead.phone, ...((lead.contacts || []).map(ct => ct.phone))];
-                          const isSup = lead.group === 'Fornecedor' || lPhones.some(ph => supplierPhoneKeys.has(phoneKey(ph)));
-                          const isCol = lead.group === 'Colaborador' || lPhones.some(ph => collaboratorPhoneKeys.has(phoneKey(ph)));
+                          const lTagsLow = Array.isArray(lead.tags) ? lead.tags.map(t => String(t).toLowerCase()) : [];
+                          const isSup = lead.group === 'Fornecedor' || lTagsLow.includes('fornecedor') || lPhones.some(ph => supplierPhoneKeys.has(phoneKey(ph)));
+                          const isCol = lead.group === 'Colaborador' || lTagsLow.includes('colaborador') || lPhones.some(ph => collaboratorPhoneKeys.has(phoneKey(ph)));
                           if (isSup || isCol) {
                             const originSrc = (lead.sourceId ? (sources || []).find(x => x.id === lead.sourceId) : null);
                             const originLabel = originSrc ? getSourceCleanLabel(originSrc).cleanName : (lead.sourceName || 'WhatsApp');
@@ -9977,7 +9982,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
             {/* ── TIMELINE DINÂMICA CONECTADA À ABA DO COMPOSER ── */}
             <div
-              ref={timelineContainerRef}
+              ref={timelineContainerRef} data-tour="conversation"
               onScroll={handleTimelineScroll}
               onWheel={() => { isManualUserScrollRef.current = true; }}
               onTouchMove={() => { isManualUserScrollRef.current = true; }}
@@ -9997,81 +10002,18 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
               {/* 1. ABA WHATSAPP: Exibe histórico de mensagens com layout bilateral */}
               {composerTab === 'whatsapp' && (
                 <>
-                  {/* Badge Flutuante no Topo com a Instância Ativa (Foto, Nome e Telefone) */}
+                  {/* Selo no topo: dia que está sendo lido + instância (o número aparece ao passar o mouse) */}
                   {activeSenderSource && (
-                    <div style={{
-                      position: 'sticky',
-                      top: 0,
-                      zIndex: 8,
-                      display: 'flex',
-                      justifyContent: 'center',
-                      marginBottom: '8px',
-                      pointerEvents: 'none',
-                    }}>
-                      <div
-                        style={{
-                          pointerEvents: 'auto',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '6px',
-                          padding: '3px 10px 3px 5px',
-                          borderRadius: '20px',
-                          background: isDarkMode ? 'rgba(30, 41, 59, 0.90)' : 'rgba(255, 255, 255, 0.94)',
-                          WebkitBackdropFilter: 'blur(8px)',
-                          border: isDarkMode ? '1px solid rgba(255, 255, 255, 0.12)' : '1px solid rgba(0, 0, 0, 0.08)',
-                          boxShadow: '0 2px 8px rgba(0, 0, 0, 0.08)',
-                          fontSize: '0.68rem',
-                          color: 'var(--adm-text-title)',
-                          maxWidth: '92%',
-                          animation: 'fadeIn 0.2s ease-out',
-                          userSelect: 'none',
-                        }}
-                        title={`Canal de disparo atual: ${getSourceCleanLabel(activeSenderSource).cleanName} (${getSourceCleanLabel(activeSenderSource).formattedPhone || ''})`}
-                      >
-                        {/* Avatar da Instância ou Ícone do WhatsApp */}
-                        {getSourceAvatar(activeSenderSource) ? (
-                          <img
-                            src={getSourceAvatar(activeSenderSource)!}
-                            alt=""
-                            style={{ width: 17, height: 17, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
-                          />
-                        ) : (
-                          <div style={{
-                            width: 17,
-                            height: 17,
-                            borderRadius: '50%',
-                            background: isSourceOnline(activeSenderSource) ? '#25D366' : '#EF4444',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            flexShrink: 0,
-                          }}>
-                            <WhatsAppBrandIcon size={10} color="#FFFFFF" />
-                          </div>
-                        )}
-
-                        {/* Ponto verde de conexão */}
-                        <span style={{
-                          width: 6,
-                          height: 6,
-                          borderRadius: '50%',
-                          background: isSourceOnline(activeSenderSource) ? '#10B981' : '#EF4444',
-                          flexShrink: 0,
-                        }} />
-
-                        {/* Nome da Instância */}
-                        <span style={{ fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                          {getSourceCleanLabel(activeSenderSource).cleanName}
-                        </span>
-
-                        {/* Telefone da Instância */}
-                        {getSourceCleanLabel(activeSenderSource).formattedPhone && (
-                          <span style={{ color: 'var(--adm-text-muted)', fontWeight: 600, whiteSpace: 'nowrap' }}>
-                            • {getSourceCleanLabel(activeSenderSource).formattedPhone}
-                          </span>
-                        )}
-                      </div>
-                    </div>
+                    <InstanceDateBadge
+                      containerRef={timelineContainerRef}
+                      isDarkMode={isDarkMode}
+                      name={getSourceCleanLabel(activeSenderSource).cleanName}
+                      phone={getSourceCleanLabel(activeSenderSource).formattedPhone || undefined}
+                      online={isSourceOnline(activeSenderSource)}
+                      icon={getSourceAvatar(activeSenderSource)
+                        ? <img src={getSourceAvatar(activeSenderSource)!} alt="" style={{ width: 17, height: 17, borderRadius: '50%', objectFit: 'cover' }} />
+                        : <span style={{ width: 17, height: 17, borderRadius: '50%', background: isSourceOnline(activeSenderSource) ? '#25D366' : '#EF4444', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><WhatsAppBrandIcon size={10} color="#FFFFFF" /></span>}
+                    />
                   )}
                   {/* Top status indicator for older messages loading */}
                   {isLoadingOlder ? (
@@ -10223,6 +10165,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         if (!isDifferentDayFromPrev || !dateDividerText) return null;
                         return (
                           <div
+                            data-day={String(act.timestamp)}
                             style={{
                               display: 'flex',
                               alignItems: 'center',
@@ -14156,7 +14099,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                 {selectedLead && <AgentComposerStrip leadId={selectedLead.id} funnelId={(selectedLead as any).funnelId} readOnly={isLeadSpectator || isSectorViewOnly} lastAgentAt={lastAgentActivityAt(selectedLead)} />}
 
                 {/* Tab Selector Pills (5 Abas Unificadas) */}
-                <div className="f5-composer-tabs" style={{
+                <div className="f5-composer-tabs" data-tour="composer-tabs" style={{
                   display: 'flex',
                   alignItems: 'center',
                   gap: '6px',
@@ -14480,46 +14423,17 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                   </div>
                 ) : composerTab === 'tasks' ? (
                   /* 3. COMPOSER: QUICK FOLLOW-UP BAR NO FORMATO CHAT WHATSAPP COM PRÉ-CONFIGURAÇÕES */
-                  <div style={{ padding: '4px 12px 12px 12px' }}>
-                    <form onSubmit={handleCreateQuickFollowup} style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '2px',
-                      background: isDarkMode ? '#202c33' : '#ffffff',
-                      border: isDarkMode ? '1px solid rgba(255,255,255,0.08)' : '1px solid #d1d7db',
-                      borderRadius: isMobile ? '22px' : '28px',
-                      padding: isMobile ? '2px 4px 2px 2px' : '5px 8px 5px 6px',
-                      boxShadow: isDarkMode ? 'none' : '0 1px 2px rgba(11,20,26,0.08)',
-                      position: 'relative',
-                      width: '100%',
-                      boxSizing: 'border-box',
-                    }}>
+                  <div>
+                    <form onSubmit={handleCreateQuickFollowup} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                       {/* LINHA SUPERIOR: PRÉ-CONFIGURAÇÕES (TIPO DO FOLLOW-UP + DATA E HORÁRIO) */}
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '2px', flexShrink: 0 }}>
+                      <div style={COMPOSER_ROW}>
                         {/* 1. Seletor Dropdown Elegante de Tipos (Idêntico à Ficha do Bloco de Notas) */}
                         <div style={{ position: 'relative' }} ref={quickTypePickerRef}>
                           {!isCustomTypeEditing ? (
-                            <button
-                              type="button"
-                              onClick={() => { if (isQuickTypePickerOpen) setQuickTypeTouched(true); setIsQuickTypePickerOpen(!isQuickTypePickerOpen); }}
-                              className={quickTypeTouched ? 'f5-task-chip f5-task-chip-filled' : 'f5-task-chip'}
-                              style={{
-                                background: 'var(--adm-bg-input)',
-                                color: 'var(--adm-text-title)',
-                                border: '1px solid var(--adm-border)',
-                                borderRadius: '8px',
-                                padding: '6px 12px',
-                                fontSize: '0.76rem',
-                                fontWeight: 700,
-                                cursor: 'pointer',
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '7px',
-                                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-                              }}
-                              title="Alterar tipo de follow-up"
-                            >
-                              {renderTaskTypeLucideIcon(quickFollowupType, isMobile ? 20 : 24)}
+                            <button type="button" onClick={() => setIsQuickTypePickerOpen(!isQuickTypePickerOpen)} style={COMPOSER_CHIP} title="Tipo da tarefa">
+                              {renderTaskTypeLucideIcon(quickFollowupType, 14)}
+                              <span>{quickFollowupType}</span>
+                              <ChevronDown size={13} color="var(--adm-text-muted)" />
                             </button>
                           ) : (
                             <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
@@ -14649,24 +14563,12 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                           <button
                             type="button"
                             onClick={() => { if (isQuickDatePickerOpen) setQuickDateTouched(true); setIsQuickDatePickerOpen(!isQuickDatePickerOpen); }}
-                            className={quickDateTouched ? 'f5-task-chip f5-task-chip-filled' : 'f5-task-chip'}
-                            style={{
-                              background: 'var(--adm-bg-input)',
-                              color: 'var(--adm-text-title)',
-                              border: '1px solid var(--adm-border)',
-                              borderRadius: '8px',
-                              padding: '6px 12px',
-                              fontSize: '0.76rem',
-                              fontWeight: 700,
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '7px',
-                              cursor: 'pointer',
-                              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-                            }}
-                            title="Escolher data e horário do follow-up"
+                            style={COMPOSER_CHIP}
+                            title="Data e horário da tarefa"
                           >
-                            <Calendar size={isMobile ? 20 : 24} />
+                            <Calendar size={14} />
+                            <span>{!quickFollowupDate || quickFollowupDate === todayStr ? 'Hoje' : quickFollowupDate === tomorrowStr ? 'Amanhã' : quickFollowupDate.split('-').reverse().join('/')}{quickFollowupTime ? `, ${quickFollowupTime}` : ''}</span>
+                            <ChevronDown size={13} color="var(--adm-text-muted)" />
                           </button>
 
                           {isQuickDatePickerOpen && (
@@ -14850,41 +14752,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                             </div>
                           )}
                         </div>
-                      </div>
-
-                      {/* LINHA INFERIOR: CAIXA DE TEXTO ESTILO CHAT WHATSAPP + BOTÃO ENVIAR */}
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flex: 1, minWidth: 0 }}>
-                        {taskKb.keyboard}
-                        <textarea
-                          ref={taskNoteRef}
-                          {...taskKb.fieldProps}
-                          value={quickFollowupNote}
-                          onChange={(e) => setQuickFollowupNote(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' && !e.shiftKey) {
-                              e.preventDefault();
-                              handleCreateQuickFollowup();
-                            }
-                          }}
-                          rows={1}
-                          style={{
-                            flex: 1,
-                            minWidth: 0,
-                            minHeight: isMobile ? '32px' : '28px',
-                            maxHeight: '120px',
-                            fontSize: isMobile ? 16 : 14,
-                            padding: isMobile ? '7px 4px' : '5px 6px',
-                            background: 'transparent',
-                            color: isDarkMode ? '#e9edef' : '#111b21',
-                            border: 'none',
-                            outline: 'none',
-                            resize: 'none',
-                            lineHeight: 1.35,
-                            fontFamily: 'inherit',
-                          }}
-                        />
-
-                        {/* Responsavel (no lugar do microfone): SDR humano so cria para si; gestao escolhe a equipe */}
+                                              {/* Responsavel (no lugar do microfone): SDR humano so cria para si; gestao escolhe a equipe */}
                         {(() => {
                           const meId = currentUser?.id || '';
                           const selId = quickAssigneeId || meId;
@@ -14894,14 +14762,15 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                             ? (collaborators || []).filter(c => c.active !== false && (!selectedLead?.venueId || selectedLead.venueId === 'all' || !c.venueIds?.length || c.venueIds.includes(selectedLead.venueId)))
                             : [];
                           return (
-                            <div style={{ position: 'relative', flexShrink: 0 }}>
+                            <div style={{ position: 'relative', flexShrink: 0, marginLeft: 'auto' }}>
                               <button
                                 type="button"
                                 onClick={() => { if (canPick) setIsQuickAssigneeOpen(v => !v); }}
                                 title={canPick ? `Responsável: ${selCollab?.name || 'Você'}` : 'Responsável: você'}
-                                style={{ width: isMobile ? 36 : 34, height: isMobile ? 36 : 34, borderRadius: '50%', border: 'none', background: 'transparent', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: canPick ? 'pointer' : 'default' }}
+                                style={{ ...COMPOSER_CHIP, paddingLeft: 6, cursor: canPick ? 'pointer' : 'default' }}
                               >
-                                <SafeAvatar src={selCollab?.avatarUrl} name={selCollab?.name || 'Você'} size={isMobile ? 28 : 34} border="2px solid var(--adm-accent, #0284C7)" />
+                                <SafeAvatar src={selCollab?.avatarUrl} name={selCollab?.name || 'Você'} size={18} />
+                                <span>{selCollab?.name || 'Você'}</span>
                               </button>
                               {canPick && isQuickAssigneeOpen && (
                                 <>
@@ -14927,13 +14796,32 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                           );
                         })()}
 
+                      </div>
+
+                      <div style={composerPill(isDarkMode, isMobile)}>
+                        {taskKb.keyboard}
+                        <textarea
+                          ref={taskNoteRef}
+                          {...taskKb.fieldProps}
+                          value={quickFollowupNote}
+                          onChange={(e) => setQuickFollowupNote(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && !e.shiftKey) {
+                              e.preventDefault();
+                              handleCreateQuickFollowup();
+                            }
+                          }}
+                          rows={1}
+                          placeholder="O que precisa ser feito?"
+                          style={{ ...composerText(isDarkMode, isMobile), paddingLeft: 12, height: isMobile ? 36 : 34, paddingTop: isMobile ? 8 : 7 }}
+                        />
                         <button
                           type="submit"
                           onPointerDown={e => e.preventDefault()} onMouseDown={e => e.preventDefault()}
-                          style={{ width: isMobile ? 36 : 34, height: isMobile ? 36 : 34, borderRadius: '50%', border: 'none', background: '#00a884', color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, cursor: 'pointer', padding: 0 }}
+                          style={{ ...composerButton(isDarkMode, isMobile), background: '#00a884', color: '#fff' }}
                           title="Agendar tarefa (Enter)"
                         >
-                          <Send size={isMobile ? 17 : 19} />
+                          <Send size={isMobile ? 17 : 16} />
                         </button>
                       </div>
                     </form>
@@ -15069,23 +14957,15 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                   ) : (
                     <form onSubmit={handleSendMessage} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                       {/* Quick Preset Pills (somem no celular: o compositor fica igual ao do WhatsApp) */}
-                      <div style={{ display: isMobile ? 'none' : 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                      <div style={{ ...COMPOSER_ROW, display: isMobile ? 'none' : 'flex' }}>
                         {['Tentativa 1 (Sem resposta)', 'Tentativa 2 (Caixa postal)', 'Orçamento enviado', 'Visita confirmada'].map(preset => (
                           <button
                             key={preset}
                             type="button"
                             onClick={() => setMessageText(prev => prev ? `${prev} - ${preset}` : preset)}
-                            style={{
-                              background: 'var(--adm-bg-card)',
-                              border: '1px solid var(--adm-border)',
-                              borderRadius: '6px',
-                              padding: '3px 8px',
-                              fontSize: '0.68rem',
-                              color: 'var(--adm-text-muted)',
-                              cursor: 'pointer',
-                            }}
+                            style={COMPOSER_CHIP}
                           >
-                            + {preset}
+                            <Plus size={13} color="var(--adm-text-muted)" /> {preset}
                           </button>
                         ))}
                       </div>
@@ -15110,12 +14990,12 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                             ))}
                           </div>
                         )}
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px', background: isDarkMode ? '#202c33' : '#ffffff', borderRadius: isMobile ? 22 : 28, padding: isMobile ? '2px 4px 2px 2px' : '5px 8px 5px 6px', border: isDarkMode ? '1px solid rgba(255,255,255,0.08)' : '1px solid #d1d7db', boxShadow: isDarkMode ? 'none' : '0 1px 2px rgba(11,20,26,0.08)', width: '100%', boxSizing: 'border-box' }}>
-                          <button type="button" onClick={() => { setIsNoteAttachOpen(v => !v); setIsNoteEmojiOpen(false); }} title="Anexar foto, vídeo ou documento na nota" style={{ background: 'transparent', border: 'none', color: isNoteAttachOpen ? 'var(--adm-accent, #6366F1)' : (isDarkMode ? '#8696a0' : '#54656f'), width: isMobile ? 36 : 34, height: isMobile ? 36 : 34, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, padding: 0 }}>
-                            <Plus size={isMobile ? 22 : 24} />
+                        <div style={composerPill(isDarkMode, isMobile)}>
+                          <button type="button" onClick={() => { setIsNoteAttachOpen(v => !v); setIsNoteEmojiOpen(false); }} title="Anexar foto, vídeo ou documento na nota" style={{ ...composerButton(isDarkMode, isMobile), ...(isNoteAttachOpen ? { color: '#00a884' } : {}) }}>
+                            <Plus size={isMobile ? 22 : 20} />
                           </button>
-                          {!isMobile && <button type="button" onClick={() => { setIsNoteEmojiOpen(v => !v); setIsNoteAttachOpen(false); }} title="Inserir emoji" style={{ background: 'transparent', border: 'none', color: isNoteEmojiOpen ? 'var(--adm-accent, #6366F1)' : (isDarkMode ? '#8696a0' : '#54656f'), width: 44, height: 44, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, padding: 0 }}>
-                            <Smile size={24} />
+                          {!isMobile && <button type="button" onClick={() => { setIsNoteEmojiOpen(v => !v); setIsNoteAttachOpen(false); }} title="Inserir emoji" style={{ ...composerButton(isDarkMode, false), ...(isNoteEmojiOpen ? { color: '#00a884' } : {}) }}>
+                            <Smile size={20} />
                           </button>}
                           {noteKb.keyboard}
                           <textarea
@@ -15125,7 +15005,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                             value={messageText}
                             onChange={(e) => setMessageText(e.target.value)}
                             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !isMobile) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }}
-                            style={{ flex: 1, minWidth: 0, minHeight: isMobile ? 32 : 28, maxHeight: 120, padding: isMobile ? '7px 4px' : '5px 4px', border: 'none', outline: 'none', resize: 'none', background: 'transparent', color: isDarkMode ? '#e9edef' : '#111b21', fontSize: isMobile ? 16 : 14, lineHeight: 1.35, fontFamily: 'inherit', overflowY: 'auto' }}
+                            placeholder="Anotação interna (o cliente não vê)"
+                            style={{ ...composerText(isDarkMode, isMobile), height: isMobile ? 36 : 34, paddingTop: isMobile ? 8 : 7 }}
                           />
 
                         {messageText.trim().length > 0 ? (
@@ -15133,9 +15014,9 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                             type="submit"
                             onPointerDown={e => e.preventDefault()} onMouseDown={e => e.preventDefault()}
                             title="Salvar anotação"
-                            style={{ width: isMobile ? 36 : 34, height: isMobile ? 36 : 34, borderRadius: '50%', border: 'none', background: '#00a884', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, cursor: 'pointer', padding: 0 }}
+                            style={{ ...composerButton(isDarkMode, isMobile), background: '#00a884', color: '#fff' }}
                           >
-                            <Send size={isMobile ? 17 : 19} />
+                            <Send size={isMobile ? 17 : 16} />
                           </button>
                         ) : (
                           <button
@@ -15164,20 +15045,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                               }
                             }}
                             title="Gravar nota de voz"
-                            style={{
-                              background: 'transparent',
-                              border: 'none',
-                              borderRadius: '50%',
-                              width: isMobile ? '36px' : '44px',
-                              height: isMobile ? '36px' : '44px',
-                              padding: 0,
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              color: isDarkMode ? '#8696a0' : '#54656f',
-                              cursor: 'pointer',
-                              flexShrink: 0,
-                            }}
+                            style={composerButton(isDarkMode, isMobile)}
                           >
                             <Mic size={isMobile ? 22 : 24} />
                           </button>

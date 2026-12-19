@@ -1,4 +1,5 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { isDemoMode } from '../demo/demoMode';
 import { generateBase36Code } from './contactService';
 import type { EventShift, Proposal, ProposalStatus } from '../types/admin';
 
@@ -72,7 +73,29 @@ export interface CreateProposalParams {
 }
 
 /** Propostas comerciais: ativo documental do comercial (lead/contato) que, ao evoluir, vira contrato. Sempre escopado por master_id. */
+/** Orçamento enxuto para o Dashboard (sem anexos nem snapshot). */
+export interface DashboardProposal {
+  id: string; venueId: string; leadId: string; title: string; total: number; status: string;
+  validUntil: string; createdAt: string; updatedAt: string; closerId: string; sdrId: string;
+}
+
 export const proposalService = {
+  /** Em aberto (qualquer data) e criadas desde `sinceIso`, só do Master e das unidades informadas. */
+  async listForDashboard(masterId: string, venueIds: string[], sinceIso: string): Promise<DashboardProposal[]> {
+    if (isDemoMode) return JSON.parse(localStorage.getItem('f5_demo_proposals') || '[]');
+    if (!masterId || !venueIds.length || !isSupabaseConfigured) return [];
+    const { data, error } = await supabase.from('proposals')
+      .select('id, venue_id, lead_id, title, total_amount, status, valid_until, created_at, updated_at, closer_id, sdr_id')
+      .eq('master_id', masterId).in('venue_id', venueIds)
+      .or(`status.in.(active,expired),created_at.gte.${sinceIso}`)
+      .order('created_at', { ascending: false }).limit(1000);
+    if (error) return [];
+    return (data || []).map((r: any) => ({
+      id: r.id, venueId: r.venue_id, leadId: r.lead_id || '', title: r.title || 'Orçamento', total: Number(r.total_amount || 0),
+      status: r.status, validUntil: r.valid_until || '', createdAt: r.created_at, updatedAt: r.updated_at || r.created_at,
+      closerId: r.closer_id || '', sdrId: r.sdr_id || '',
+    }));
+  },
   async list(params: { masterId: string; status?: ProposalStatus; leadId?: string; contactId?: string }): Promise<Proposal[]> {
     if (!isSupabaseConfigured || !params.masterId) return [];
     let q = supabase.from('proposals').select(COLUMNS).eq('master_id', params.masterId).order('created_at', { ascending: false }).limit(500);

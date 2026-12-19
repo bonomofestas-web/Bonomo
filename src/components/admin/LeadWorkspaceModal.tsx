@@ -82,7 +82,7 @@ export const LeadWorkspaceModal: React.FC<Props> = ({ items, startIndex = 0, onC
       style={{ position: 'fixed', inset: 0, zIndex: 1300, background: 'rgba(15,23,42,0.55)', backdropFilter: 'blur(2px)' }}
       onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}
     >
-      <div style={{ position: 'absolute', inset: isMobile ? 0 : '3vh 3vw', paddingTop: isMobile ? 'env(safe-area-inset-top)' : 0, display: 'flex', flexDirection: 'column', borderRadius: isMobile ? 0 : 16, overflow: 'hidden', background: 'var(--adm-bg-card, #fff)', border: isMobile ? 'none' : '1px solid var(--adm-border)', boxShadow: '0 24px 60px rgba(0,0,0,0.35)' }}>
+      <div data-tour="lead-workspace" style={{ position: 'absolute', inset: isMobile ? 0 : '3vh 3vw', paddingTop: isMobile ? 'env(safe-area-inset-top)' : 0, display: 'flex', flexDirection: 'column', borderRadius: isMobile ? 0 : 16, overflow: 'hidden', background: 'var(--adm-bg-card, #fff)', border: isMobile ? 'none' : '1px solid var(--adm-border)', boxShadow: '0 24px 60px rgba(0,0,0,0.35)' }}>
         {!bare && (
         <header style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 8 : 12, flexWrap: isMobile ? 'wrap' : 'nowrap', padding: isMobile ? '8px 10px' : '10px 16px', borderBottom: '1px solid var(--adm-border)', background: 'var(--adm-bg-surface, #F8FAFC)', flexShrink: 0 }}>
           {isMobile && <button type="button" onClick={onClose} aria-label="Voltar" style={{ ...iconBtn(false), width: 40, height: 40, flexShrink: 0 }}><ChevronLeft size={22} /></button>}

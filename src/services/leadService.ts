@@ -1,3 +1,4 @@
+import { isDemoMode } from '../demo/demoMode';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { isUuid, generateUuid } from '../utils/uuid';
 import { generateBase36Code, contactService } from './contactService';
@@ -449,6 +450,7 @@ export function formatLeadFromDb(row: any, leadActivities: LeadActivity[] = [], 
     unreadCount: row.unread_count !== undefined && row.unread_count !== null ? Number(row.unread_count) : 0,
     lastInteractionAt: row.last_interaction_at || undefined,
     lastMessageDirection: row.last_message_direction || undefined,
+    awaitingReplySince: row.awaiting_reply_since || undefined,
     lastMessageText: row.last_message_text || undefined,
     lastMessageAt: row.last_message_at || undefined,
     participants: leadParticipants,
@@ -1746,6 +1748,7 @@ export const leadService = {
 
   /** Passagens por etapa que comecaram na janela (todas as do Master; o painel filtra pelos leads do escopo). */
   async getStageDurations(masterId: string, startISO: string, endISO: string): Promise<{ rows: Array<{ leadId: string; stageId: string; stageName: string; funnelId?: string; enteredAt: string; leftAt?: string }>; truncated: boolean }> {
+    if (isDemoMode) return { rows: JSON.parse(localStorage.getItem('f5_demo_stage_history') || '[]').filter((r: { enteredAt: string }) => r.enteredAt >= startISO && r.enteredAt <= endISO), truncated: false };
     if (!isSupabaseConfigured || !masterId) return { rows: [], truncated: false };
     const PAGE = 1000; const MAX = 10;
     const out: Array<{ leadId: string; stageId: string; stageName: string; funnelId?: string; enteredAt: string; leftAt?: string }> = [];
@@ -1792,6 +1795,7 @@ export const leadService = {
     endISO: string
   ): Promise<{ presence: Record<string, { minutes: number; days: number; messages: number; conversations: number; leadIds?: string[] }>; truncated: boolean }> {
     const presence: Record<string, { minutes: number; days: number; messages: number; conversations: number; leadIds?: string[] }> = {};
+    if (isDemoMode) return { presence: JSON.parse(localStorage.getItem('f5_demo_presence') || '{}'), truncated: false };
     if (!isSupabaseConfigured || authorIds.length === 0) return { presence, truncated: false };
     const PAGE = 1000;
     const MAX_PAGES = 60;

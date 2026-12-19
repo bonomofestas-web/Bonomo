@@ -3,7 +3,7 @@ const uid = () => (crypto as Crypto).randomUUID();
 const iso = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000).toISOString();
 const dayStr = (offset: number) => { const d = new Date(); d.setDate(d.getDate() + offset); return d.toISOString().slice(0, 10); };
 
-export function buildDemoStorage(who: 'dono' | 'colaborador'): Record<string, unknown> {
+export function buildDemoStorage(who: 'dono' | 'colaborador', history = false): Record<string, unknown> {
   const masterId = uid();
   const venueId = uid();
   const sdrId = uid();
@@ -24,6 +24,13 @@ export function buildDemoStorage(who: 'dono' | 'colaborador'): Record<string, un
     person(closerId, 'Camila Duarte', 'closer', { sectors: ['comercial'], primarySector: 'comercial', department: 'comercial', jobRoles: ['comercial:closer'] }),
     person(posId, 'Bruno Lima', 'pos_venda', { sectors: ['pos_venda'], primarySector: 'pos_venda', department: 'pos_venda' }),
   ];
+
+  const sdr2 = uid();
+  const closer2 = uid();
+  if (history) collaborators.push(
+    person(sdr2, 'Larissa Melo', 'sdr', { sectors: ['comercial'], primarySector: 'comercial', department: 'comercial', jobRoles: ['comercial:sdr'] }),
+    person(closer2, 'Diego Ramos', 'closer', { sectors: ['comercial'], primarySector: 'comercial', department: 'comercial', jobRoles: ['comercial:closer'] }),
+  );
 
   const me = who === 'dono' ? collaborators[0] : collaborators[1];
   const currentUser = {
@@ -50,7 +57,16 @@ export function buildDemoStorage(who: 'dono' | 'colaborador'): Record<string, un
       stage('decision', 'PROPOSTA', '#F97316', 3, { requiredFieldKeys: ['estimatedGuests'] }),
       stage('deal_closed', 'GANHO', '#10B981', 4, { isFixed: true, isWon: true, icon: 'dollar' }),
       stage('lost', 'PERDIDO', '#64748B', 5, { isFixed: true, isLoss: true }),
-    ], customFields: [], createdAt: now,
+    ], customFields: [{ id: 'demo_tema', label: 'Tema da festa', type: 'select', options: ['Princesas', 'Super-heróis', 'Tropical', 'Clássico'] }], createdAt: now,
+  };
+  const funnel2Id = uid();
+  const funnel2 = {
+    ...funnel, id: funnel2Id, name: 'Pipeline Corporativo', customFields: [],
+    stages: [
+      stage('new_lead', 'PEDIDO RECEBIDO', '#0284C7', 0, { isFixed: true }), stage('in_negotiation', 'BRIEFING', '#F59E0B', 1),
+      stage('scheduled', 'VISITA TÉCNICA', '#8B5CF6', 2), stage('decision', 'ORÇAMENTO ENVIADO', '#EC4899', 3),
+      stage('deal_closed', 'FECHADO', '#10B981', 4, { isFixed: true, isWon: true }), stage('lost', 'PERDIDO', '#64748B', 5, { isFixed: true, isLoss: true }),
+    ],
   };
   const postFunnel = {
     id: postFunnelId, masterId, name: 'Pós-venda', category: 'Pós-Venda', venueId, isPostSale: true, badge: 'PÓS-VENDA', stages: [
@@ -71,18 +87,19 @@ export function buildDemoStorage(who: 'dono' | 'colaborador'): Record<string, un
     metadata: { fromMe: !fromClient },
   });
 
-  type Seed = { name: string; phone: string; stage: string; temp?: 'hot' | 'warm' | 'cold'; type?: string; guests?: number; unread?: number; chat?: Array<[number, boolean, string]>; sdr?: boolean; closer?: boolean };
+  type Seed = { name: string; phone: string; stage: string; value?: number; visit?: [number, string]; today?: boolean; temp?: 'hot' | 'warm' | 'cold'; type?: string; guests?: number; unread?: number; chat?: Array<[number, boolean, string]>; sdr?: boolean; closer?: boolean };
   const seeds: Seed[] = [
-    { name: 'Juliana Prado', phone: '5521988100001', stage: 'new_lead', temp: 'warm', type: 'Infantil', unread: 2, chat: [[42, true, 'Oi! Vi o perfil de vocês no Instagram, queria saber valores para festa infantil.'], [40, true, 'Seria para umas 60 pessoas, em março.']] },
+    { name: 'Juliana Prado', phone: '5521988100001', today: true, stage: 'new_lead', temp: 'warm', type: 'Infantil', unread: 2, chat: [[42, true, 'Oi! Vi o perfil de vocês no Instagram, queria saber valores para festa infantil.'], [40, true, 'Seria para umas 60 pessoas, em março.']] },
     { name: 'Carlos Menezes', phone: '5521988100002', stage: 'new_lead', temp: 'cold', type: 'Corporativo', unread: 1, chat: [[180, true, 'Boa tarde, vocês fazem confraternização de empresa?']] },
-    { name: 'Fernanda Lopes', phone: '5521988100003', stage: 'in_negotiation', temp: 'hot', type: 'Casamento', guests: 120, sdr: true, chat: [[2900, true, 'Olá, gostaria de conhecer o espaço para o meu casamento.'], [2880, false, 'Oi, Fernanda! Que alegria. Posso te mostrar o espaço numa visita, qual dia fica bom?'], [1500, true, 'Sábado pela manhã seria ótimo.']] },
+    { name: 'Fernanda Lopes', phone: '5521988100003', visit: [-2, 'no_show'], stage: 'in_negotiation', temp: 'hot', type: 'Casamento', guests: 120, sdr: true, chat: [[2900, true, 'Olá, gostaria de conhecer o espaço para o meu casamento.'], [2880, false, 'Oi, Fernanda! Que alegria. Posso te mostrar o espaço numa visita, qual dia fica bom?'], [1500, true, 'Sábado pela manhã seria ótimo.']] },
     { name: 'Roberto Almeida', phone: '5521988100004', stage: 'in_negotiation', temp: 'warm', type: '15 Anos', guests: 150, sdr: true, chat: [[4300, true, 'Quanto custa o pacote completo para 15 anos?'], [4290, false, 'Olá, Roberto! Te mando as opções agora. São quantos convidados?'], [4200, true, 'Uns 150.']] },
-    { name: 'Patrícia Nunes', phone: '5521988100005', stage: 'scheduled', temp: 'hot', type: '15 Anos', guests: 180, sdr: true, closer: true, chat: [[7000, true, 'Confirmando nossa visita de sexta às 15h!'], [6990, false, 'Confirmado, Patrícia! A Camila vai te receber.']] },
-    { name: 'Lucas Ferreira', phone: '5521988100006', stage: 'scheduled', temp: 'warm', type: 'Infantil', guests: 80, sdr: true, closer: true, chat: [[900, false, 'Lucas, lembrando da sua degustação amanhã às 11h.'], [880, true, 'Combinado, estaremos aí!']] },
-    { name: 'Beatriz Souza', phone: '5521988100007', stage: 'decision', temp: 'hot', type: 'Casamento', guests: 200, sdr: true, closer: true, chat: [[300, true, 'Recebi a proposta. Podemos ajustar a parcela da entrada?'], [290, false, 'Claro, Beatriz! A Camila retorna em instantes.']] },
-    { name: 'Eduardo Martins', phone: '5521988100008', stage: 'decision', temp: 'warm', type: 'Corporativo', guests: 90, sdr: true, closer: true },
-    { name: 'Amanda Rocha', phone: '5521988100009', stage: 'new_lead', temp: 'warm', type: 'Infantil', unread: 1, chat: [[15, true, 'Boa noite! Ainda tem data para outubro?']] },
+    { name: 'Patrícia Nunes', phone: '5521988100005', visit: [0, 'scheduled'], stage: 'scheduled', temp: 'hot', type: '15 Anos', guests: 180, sdr: true, closer: true, chat: [[7000, true, 'Confirmando nossa visita de sexta às 15h!'], [6990, false, 'Confirmado, Patrícia! A Camila vai te receber.']] },
+    { name: 'Lucas Ferreira', phone: '5521988100006', visit: [1, 'scheduled'], stage: 'scheduled', temp: 'warm', type: 'Infantil', guests: 80, sdr: true, closer: true, chat: [[900, false, 'Lucas, lembrando da sua degustação amanhã às 11h.'], [880, true, 'Combinado, estaremos aí!']] },
+    { name: 'Beatriz Souza', phone: '5521988100007', visit: [-1, 'completed'], value: 28500, stage: 'decision', temp: 'hot', type: 'Casamento', guests: 200, sdr: true, closer: true, chat: [[300, true, 'Recebi a proposta. Podemos ajustar a parcela da entrada?'], [290, false, 'Claro, Beatriz! A Camila retorna em instantes.']] },
+    { name: 'Eduardo Martins', phone: '5521988100008', visit: [-3, 'completed'], value: 14900, stage: 'decision', temp: 'warm', type: 'Corporativo', guests: 90, sdr: true, closer: true },
+    { name: 'Amanda Rocha', phone: '5521988100009', today: true, stage: 'new_lead', temp: 'warm', type: 'Infantil', unread: 1, chat: [[15, true, 'Boa noite! Ainda tem data para outubro?']] },
     { name: 'Thiago Barbosa', phone: '5521988100010', stage: 'in_negotiation', temp: 'cold', type: 'Outro', guests: 40, sdr: true },
+    { name: 'Renata Farias', phone: '5521988100011', stage: 'deal_closed', type: '15 Anos', guests: 160, value: 32000, visit: [-4, 'completed'], sdr: true, closer: true },
   ];
 
   const leads = seeds.map((s, i) => {
@@ -97,9 +114,56 @@ export function buildDemoStorage(who: 'dono' | 'colaborador'): Record<string, un
       closerId: s.closer ? closerId : undefined, closerName: s.closer ? 'Camila Duarte' : undefined,
       lastMessageText: lastChat?.[2], lastMessageAt: lastChat ? iso(lastChat[0]) : undefined, lastInteractionAt: lastChat ? iso(lastChat[0]) : undefined,
       lastMessageDirection: lastChat ? (lastChat[1] ? 'incoming' : 'outgoing') : undefined,
-      funnelEnteredAt: iso(5000 - i * 300), createdAt: iso(6000 - i * 400), updatedAt: lastChat ? iso(lastChat[0]) : iso(1000),
+      funnelEnteredAt: iso(5000 - i * 300), createdAt: s.today ? iso(50) : iso(6000 - i * 400),
+      dealValue: s.value, contractDate: s.stage === 'deal_closed' ? dayStr(0) : undefined,
+      visitCommitment: s.visit ? { scheduled: true, status: s.visit[1], date: dayStr(s.visit[0]), time: '15:00', createdAt: iso(20) } : undefined, updatedAt: lastChat ? iso(lastChat[0]) : iso(1000),
     };
   });
+
+  // Só no ?demo=sistema: dois meses de movimento para o Dashboard ter o que mostrar (sorteio fixo, sempre igual)
+  const pastProposals: Record<string, unknown>[] = [];
+  if (history) {
+    let n = 7;
+    const rnd = () => { n = (n * 9301 + 49297) % 233280; return n / 233280; };
+    const pick = <T,>(list: T[]) => list[Math.floor(rnd() * list.length)];
+    const firstNames = ['Ana', 'Bruna', 'Caio', 'Daniela', 'Elaine', 'Fábio', 'Gabriela', 'Helena', 'Igor', 'Joana', 'Kelly', 'Leandro', 'Márcia', 'Nathan', 'Olívia', 'Paulo', 'Raquel', 'Sérgio', 'Talita', 'Vitor'];
+    const lastNames = ['Azevedo', 'Bastos', 'Cardoso', 'Dias', 'Esteves', 'Freitas', 'Gomes', 'Henriques', 'Lima', 'Moura', 'Neves', 'Pires'];
+    const at = (daysAgo: number, hour: number) => { const d = new Date(); d.setDate(d.getDate() - daysAgo); d.setHours(hour, Math.floor(rnd() * 60), 0, 0); return new Date(Math.min(d.getTime(), Date.now() - 60_000)).toISOString(); };
+    for (let i = 0; i < 150; i++) {
+      const age = Math.floor(rnd() * rnd() * 70);
+      const id = uid();
+      const roll = rnd();
+      const visited = age > 1 && roll > 0.45;
+      const missed = visited && rnd() < 0.22;
+      const proposed = visited && !missed && rnd() < 0.75;
+      const won = proposed && age > 4 && rnd() < 0.45;
+      const lost = !won && age > 10 && rnd() < 0.3;
+      const value = 12000 + Math.floor(rnd() * 24) * 1000;
+      const visitAge = Math.max(0, age - 1 - Math.floor(rnd() * 4));
+      const createdAt = at(age, pick([9, 10, 10, 11, 12, 13, 14, 14, 15, 18, 19, 19, 20, 20, 21]));
+      const sdr = rnd() < 0.6 ? [sdrId, 'Rafael Costa'] : [sdr2, 'Larissa Melo'];
+      const closer = rnd() < 0.6 ? [closerId, 'Camila Duarte'] : [closer2, 'Diego Ramos'];
+      const touched = at(Math.max(0, age - Math.floor(rnd() * 9)), 10 + Math.floor(rnd() * 9));
+      leads.push({
+        id, masterId, code: `LEAD-H${String(i + 1).padStart(5, '0')}`, debutanteId: '', debutanteName: '', debutanteSlug: '', venueId, funnelId: history && i % 4 === 0 ? funnel2Id : funnelId, sourceId, sourceName: 'WhatsApp Comercial',
+        neighborhood: pick(['Jardim Botânico', 'Tijuca', 'Tijuca', 'Barra da Tijuca', 'Barra da Tijuca', 'Barra da Tijuca', 'Copacabana', 'Méier', 'Recreio dos Bandeirantes', 'Botafogo']),
+        customFieldValues: { demo_tema: pick(['Princesas', 'Super-heróis', 'Tropical', 'Clássico', 'Clássico']) },
+        source: pick(['instagram', 'instagram', 'instagram', 'trafego_pago', 'trafego_pago', 'indicacao', 'indicacao', 'whatsapp', 'parceria']),
+        name: `${pick(firstNames)} ${pick(lastNames)}`, phone: `55219770${String(10000 + i)}`, group: 'WhatsApp', age: 0,
+        stage: won ? 'deal_closed' : lost ? 'lost' : proposed ? 'decision' : visited ? 'scheduled' : roll > 0.2 ? 'in_negotiation' : 'new_lead',
+        isValidated: false, pointsGranted: 0, participants: [], tasks: [], activities: [], tags: [], unreadCount: 0,
+        sdrId: sdr[0], sdrName: sdr[1], assignedTo: sdr[1], closerId: visited ? closer[0] : undefined, closerName: visited ? closer[1] : undefined,
+        lastInteractionAt: touched, lastMessageDirection: rnd() < 0.06 && !won && !lost ? 'incoming' : 'outgoing',
+        funnelEnteredAt: createdAt, createdAt, updatedAt: touched, dealValue: proposed ? value : undefined,
+        contractDate: won ? dayStr(-Math.max(0, visitAge - 2)) : undefined,
+        visitCommitment: visited ? { scheduled: true, status: missed ? 'no_show' : 'completed', date: dayStr(-visitAge), time: '15:00', createdAt: at(age, 16) } : undefined,
+      } as unknown as (typeof leads)[number]);
+      if (proposed) pastProposals.push({
+        id: uid(), venueId, leadId: id, title: 'Orçamento', total: value, status: won ? 'converted' : lost ? 'lost' : 'active',
+        validUntil: dayStr(10), createdAt: at(visitAge, 17), updatedAt: at(visitAge, 17), closerId: closer[0], sdrId: sdr[0],
+      });
+    }
+  }
 
   const tasks = [
     { id: uid(), masterId, venueId, title: 'Ligar para Fernanda Lopes e confirmar a visita', status: 'todo', priority: 'high', type: 'call', createdById: sdrId, createdByName: 'Rafael Costa', assignedToIds: [sdrId], assignedToName: 'Rafael Costa', dueDate: dayStr(0), dueTime: '15:00', leadId: leads[2].id, leadName: 'Fernanda Lopes', createdAt: iso(300) },
@@ -112,11 +176,63 @@ export function buildDemoStorage(who: 'dono' | 'colaborador'): Record<string, un
     { id: uid(), masterId, venueId, keyword: 'visita', message: 'Que tal conhecer o espaço pessoalmente? Temos horários livres na semana. Qual dia fica melhor para você?', isActive: true, createdAt: now },
   ];
 
+  const proposal = (i: number, status: string, daysAgo: number) => ({
+    id: uid(), venueId, leadId: leads[i].id, title: leads[i].name, total: leads[i].dealValue || 0, status,
+    validUntil: dayStr(10), createdAt: iso(daysAgo * 1440), updatedAt: iso(daysAgo * 1440), closerId, sdrId,
+  });
+  const month = new Date().getMonth() + 1;
+  const venueGoals = [{ venueId, month, year: new Date().getFullYear(), period: 'monthly', revenueTarget: history ? 380000 : 120000, salesTarget: history ? 16 : 6, leadsTarget: 60, appointmentsTarget: history ? 50 : 20, responseTimeTargetMinutes: 15 }];
+  if (history) collaborators.forEach(c => { if (c.role === 'closer') c.goals = { cycle: 'monthly', revenueTarget: 190000 }; if (c.role === 'sdr') c.goals = { cycle: 'monthly', leadsTarget: 25 }; });
+
+  // Equipe na demonstração: mensagens, respostas e tempo de uso de quem é do comercial
+  const team = history ? collaborators.filter(c => c.role === 'sdr' || c.role === 'closer') : [];
+  const demoUsage = team.flatMap((c, p) => Array.from({ length: 30 }, (_u, d) => d).filter(d => (d + p) % 7 !== 0).map(d => {
+    const online = (5 + ((p * 3 + d) % 4)) * 3600 + d * 120;
+    return { collaboratorId: c.id, day: dayStr(-d), onlineSeconds: online, productiveSeconds: Math.round(online * (0.55 + p * 0.08)), byView: { whatsapp: Math.round(online * 0.4), crm: Math.round(online * 0.15) } };
+  }));
+  const demoPresence = Object.fromEntries(team.map((c, p) => {
+    const leadIds = leads.filter((_l, i) => i % team.length === p).slice(0, 30).map(l => l.id);
+    return [c.id, { messages: 420 - p * 71, conversations: leadIds.length - p * 3, leadIds, minutes: 0, days: 20 }];
+  }));
+  const demoPairs = team.length ? leads.slice(0, 120).map((l, i) => {
+    const p = i % team.length;
+    const clientAt = new Date(l.createdAt).getTime();
+    const minutes = 4 + p * 9 + (i % 13);
+    return { leadId: l.id, responderId: team[p].id, clientAt, replyAt: clientAt + minutes * 60000, minutes, isFirst: true };
+  }) : [];
+
+  // Passagens por etapa (com idas e voltas) para desenhar a jornada do funil na demonstração
+  const demoStages = history ? leads.filter(l => l.funnelId === funnelId || l.funnelId === funnel2Id).flatMap((l, i) => {
+    const path = ['new_lead', 'in_negotiation'];
+    if (i % 4 === 1) path.push('new_lead', 'in_negotiation');
+    if (['scheduled', 'decision', 'deal_closed'].includes(String(l.stage))) path.push('scheduled');
+    if (i % 5 === 2 && path.includes('scheduled')) path.push('in_negotiation', 'scheduled');
+    if (['decision', 'deal_closed'].includes(String(l.stage))) path.push('decision');
+    if (l.stage === 'deal_closed' || l.stage === 'lost') path.push(String(l.stage));
+    let at = new Date(l.createdAt).getTime();
+    return path.map((stageId, n) => {
+      const enteredAt = new Date(at).toISOString();
+      at += (3 + ((i + n * 5) % 40)) * 3_600_000;
+      return { leadId: l.id, stageId, stageName: stageId, funnelId: l.funnelId, enteredAt, leftAt: n < path.length - 1 ? new Date(at).toISOString() : undefined };
+    }).filter(r => r.enteredAt <= now);
+  }) : [];
+
+  const demoView = (name: string, stageIds: string[], position: number) => ({
+    id: uid(), funnelId, ownerId: masterId, name, stageIds, filters: {}, visibility: 'shared', isDefault: false, position,
+  });
+
   return {
+    f5_demo_funnel_views: [demoView('Visão do SDR', ['new_lead', 'in_negotiation', 'scheduled'], 0), demoView('Visão do vendedor', ['scheduled', 'decision', 'deal_closed'], 1)],
+    f5_demo_stage_history: demoStages,
+    f5_demo_usage: demoUsage,
+    f5_demo_presence: demoPresence,
+    f5_demo_response_pairs: demoPairs,
+    f5_demo_proposals: [proposal(6, 'active', 0), proposal(7, 'active', 6), proposal(10, 'converted', 2), ...pastProposals],
+    f5_demo_venue_goals: venueGoals,
     bonomo_admin_user_v7: currentUser,
     bonomo_admin_collaborators_v7: collaborators,
     bonomo_admin_venues_v7: [venue],
-    bonomo_admin_funnels_v7: [funnel, postFunnel],
+    bonomo_admin_funnels_v7: history ? [funnel, funnel2, postFunnel] : [funnel, postFunnel],
     bonomo_admin_sources_v1: [source],
     f5_admin_leads_v11: leads,
     bonomo_admin_tasks_v7: tasks,

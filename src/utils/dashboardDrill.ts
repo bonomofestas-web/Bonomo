@@ -9,6 +9,8 @@ export interface DrillItem {
   /** Chave de outro detalhe: a linha abre a lista de dentro (ex.: pessoa -> leads dela). */
   drill?: string;
   value?: number;        // valor em reais, quando o número é financeiro
+  photo?: string;        // foto de quem fez
+  hideWhen?: boolean;    // a data já está descrita no detalhe
 }
 
 export interface DrillResult {

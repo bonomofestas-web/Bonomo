@@ -57,6 +57,7 @@ export const specialistAvailabilityService = {
     if (error) throw new Error(error.message);
     cache = [...cache.filter(c => !(c.userId === cfg.userId && c.venueId === cfg.venueId && c.kind === cfg.kind)), cfg];
     window.dispatchEvent(new CustomEvent('f5:specialist-availability'));
+    window.dispatchEvent(new Event('f5:agenda-log-changed'));
   },
 
   /** Tira a agenda da pessoa das unidades que ela desmarcou. */
@@ -66,5 +67,6 @@ export const specialistAvailabilityService = {
     if (error) throw new Error(error.message);
     cache = cache.filter(c => !(c.userId === userId && venueIds.includes(c.venueId)));
     window.dispatchEvent(new CustomEvent('f5:specialist-availability'));
+    window.dispatchEvent(new Event('f5:agenda-log-changed'));
   },
 };

@@ -2513,6 +2513,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
                     <div
                       key={funnel.id}
                       className="f5-funnel-row"
+                      data-tour="funnel-card"
                       onClick={() => handleSelectFunnel(funnel.id)}
                       style={{
                         display: 'flex',
@@ -2692,6 +2693,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
             return (
               <div
                 key={funnel.id}
+                data-tour="funnel-card"
                 onClick={() => handleSelectFunnel(funnel.id)}
                 style={{
                   borderRadius: '14px',
@@ -3622,6 +3624,7 @@ return (
               return (
                 <div
                   key={col.id}
+                  data-tour="kanban-column"
                   onDragOver={handleDragOver}
                   onDrop={(e) => handleDrop(e, col.id)}
                   style={{
@@ -3805,6 +3808,7 @@ return (
                         return (
                           <div
                             key={lead.id}
+                            data-tour="lead-card"
                             draggable={!isReadOnlyForPosVenda && !isLeadSpectator(lead) && !isMultiSelectMode}
                             onDragStart={(e) => handleDragStart(e, lead.id)}
                             onContextMenu={(e) => { if (isMultiSelectMode) return; e.preventDefault(); setLeadCtxMenu({ leadId: lead.id, x: e.clientX, y: e.clientY }); }}

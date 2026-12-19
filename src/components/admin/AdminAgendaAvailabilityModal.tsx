@@ -32,6 +32,7 @@ import {
 } from '../../services/agendaAvailabilityService';
 import { bySegment, isServices, sp } from '../../utils/segment';
 import { pickableScheduleFields, savedScheduleKeys, scheduleRequiredKeys } from '../../utils/scheduleRequirements';
+import { AgendaAuthorship } from './agenda/AgendaAuthorship';
 
 interface AdminAgendaAvailabilityModalProps {
   venueId?: string;
@@ -1307,6 +1308,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
         {/* ═══ VISÃO GERAL ═══ */}
         {activeMode === 'hub' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', maxWidth: '860px', margin: '0 auto', width: '100%' }}>
+            <AgendaAuthorship venueId={selectedVenueId} itemKeys={[activeType === 'visit' ? 'visits' : 'tastings']} />
             <OverviewRow
               icon={<Power size={20} />}
               color={currentRule.disabled ? '#64748B' : '#16A34A'}
@@ -1448,6 +1450,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                 <h3 style={{ margin: 0, fontSize: '1.02rem', fontWeight: 900, color: 'var(--adm-text-title, #0F172A)' }}>
                   Grade semanal
                 </h3>
+                <AgendaAuthorship venueId={selectedVenueId} itemKeys={[activeType === 'visit' ? 'visits' : 'tastings']} style={{ marginTop: 6 }} />
                 <p style={{ margin: '3px 0 0', fontSize: '0.78rem', color: 'var(--adm-text-muted)' }}>
                   Para cada dia: horário, duração, vagas simultâneas e limite de pessoas (PAX).
                 </p>
@@ -1757,6 +1760,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                               <span>•</span>
                               <span>Slots de <strong>{b.durationMinutes} min</strong></span>
                             </div>
+                            <AgendaAuthorship venueId={selectedVenueId} itemKeys={[`block:${b.id}`]} style={{ marginTop: 6 }} />
                           </div>
                         </div>
 
@@ -2487,6 +2491,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
             ═══════════════════════════════════════════════════════════════════ */}
         {activeMode === 'override' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+            {selectedOverrideDate && <AgendaAuthorship venueId={selectedVenueId} itemKeys={[`date:${selectedOverrideDate}`]} />}
             {/* TELA DIVIDIDA (SPLIT-VIEW): Calendário 100% Livre à Esquerda e Painel do Dia à Direita */}
             <div style={{
               display: 'grid',

@@ -343,6 +343,7 @@ const RootAppRouter: React.FC = () => {
   const [asyncDeb, setAsyncDeb] = useState<any>(null);
   const [isLoadingSlug, setIsLoadingSlug] = useState<boolean>(false);
   const [asyncVenue, setAsyncVenue] = useState<Venue | null>(null);
+  const [appPaused, setAppPaused] = useState(false);
   const [sessionUnlockedSlugs, setSessionUnlockedSlugs] = useState<Record<string, boolean>>(
     () => getSeenVideoSlugs() // initialize from localStorage so it persists across page refreshes
   );
@@ -383,7 +384,7 @@ const RootAppRouter: React.FC = () => {
     if (hasFetchedRef.current === cleanSlug) return; // avoid duplicate fetches
     hasFetchedRef.current = cleanSlug;
     setIsLoadingSlug(true);
-    debutanteService.getBySlug(cleanSlug).then(result => {
+    debutanteService.getBySlug(cleanSlug, () => setAppPaused(true)).then(result => {
       if (result) {
         // A unidade vem junto (vídeo de boas-vindas e marca): sem login não dá para consultá-la à parte
         if (result.venue) setAsyncVenue(result.venue);
@@ -537,6 +538,18 @@ const RootAppRouter: React.FC = () => {
 
   if (viewMode === 'form' && currentDebutanteSlug) {
     return <PublicFormLandingView slug={currentDebutanteSlug} />;
+  }
+
+  // App do aniversariante desligado (na plataforma ou no plano da conta)
+  if ((viewMode === 'debutante' || viewMode === 'convite') && appPaused) {
+    return (
+      <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 24, textAlign: 'center', background: '#040307', color: '#FFF', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
+        <div>
+          <div style={{ fontSize: '1.15rem', fontWeight: 800 }}>Este app está pausado no momento</div>
+          <div style={{ fontSize: '0.85rem', color: '#A0988A', marginTop: 8 }}>Fale com a casa da sua festa para saber mais.</div>
+        </div>
+      </div>
+    );
   }
 
   if (viewMode === 'convite') {

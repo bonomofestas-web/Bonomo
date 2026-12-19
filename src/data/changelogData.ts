@@ -29,6 +29,27 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-19-v3-84-0',
+    version: 'v3.84.0',
+    date: '19 de Dezembro de 2026',
+    title: 'Novo dashboard comercial e apresentação no primeiro acesso',
+    type: 'major',
+    badge: 'Novidades',
+    summary: 'O dashboard foi refeito em quatro abas, quem entra pela primeira vez é guiado pelo sistema, e a conexão do WhatsApp começa direto em Mensagens.',
+    features: [
+      { name: 'Novo dashboard', description: 'Abas Principal, Agendamentos, Pipeline e Equipe, com o funil de vendas, a meta do mês, o pódio e a visão de todas as pipelines ou de uma só.', status: 'new', kind: 'new', area: 'Dashboard' },
+      { name: 'Personalizar', description: 'Na aba Principal dá para esconder, mover, adicionar e mudar a largura dos blocos, em um modo de edição.', status: 'new', kind: 'new', area: 'Dashboard' },
+      { name: 'Primeiro acesso guiado', description: 'Contas e colaboradores novos preenchem o cadastro e percorrem o sistema com um lead de exemplo, que some ao terminar e não é gravado.', status: 'new', kind: 'new', area: 'Acesso' },
+      { name: 'Conectar o WhatsApp', description: 'Sem número conectado, Mensagens mostra o passo a passo até o QR Code.', status: 'new', kind: 'new', area: 'WhatsApp' },
+      { name: 'Caixa de escrita igual em todo lugar', description: 'WhatsApp, Histórico e Tarefas usam a mesma caixa, e a data mostra por qual instância veio.', status: 'improved', kind: 'improved', area: 'WhatsApp' },
+      { name: 'Autoria da agenda', description: 'A disponibilidade mostra quem criou e quem ajustou cada período.', status: 'new', kind: 'new', area: 'Agenda' },
+      { name: 'Operação e Pós-venda', description: 'No menu, a seção Pós-venda passou a se chamar Operação, e Funis de Pós-Venda passou a ser Pós-venda.', status: 'improved', kind: 'improved', area: 'Navegação' },
+      { name: 'Planos e testes', description: 'Quem assina mantém os recursos do plano contratado, e a Central libera testes por período.', status: 'improved', kind: 'improved', area: 'Planos' },
+      { name: 'App do aniversariante pausado', description: 'O app, os convites e os benefícios ficam temporariamente indisponíveis.', status: 'deprecated', kind: 'improved', area: 'Aniversariantes' },
+      { name: 'Conta vazia por falha de conexão', description: 'Se os dados não carregarem, o sistema tenta de novo e avisa, em vez de abrir uma conta aparentemente vazia.', status: 'improved', kind: 'fix', area: 'Segurança' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-18-v3-83-0',
     version: 'v3.83.0',
     date: '18 de Dezembro de 2026',

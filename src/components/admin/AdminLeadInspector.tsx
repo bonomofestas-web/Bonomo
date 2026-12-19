@@ -2528,7 +2528,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
 
 
   return (
-    <div className="f5-inspector" style={{
+    <div className="f5-inspector" data-tour="lead-record" style={{
       width: '100%',
       height: '100%',
       display: 'flex',

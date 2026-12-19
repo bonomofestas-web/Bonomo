@@ -79,7 +79,8 @@ export type FeatureFlagId =
   | 'team_presence'
   | 'whatsapp_messaging'
   | 'chat_local_cache'
-  | 'finance';
+  | 'finance'
+  | 'birthday_app';
 
 export type FeatureFlagStatus = 'active' | 'coming_soon' | 'disabled';
 
@@ -772,6 +773,7 @@ export interface Lead {
   archivedAt?: string;        // Data em que o lead foi arquivado
   lastInteractionAt?: string; // Timestamp ISO da última interação / mensagem enviada ou recebida
   lastMessageDirection?: 'incoming' | 'outgoing'; // Direção da última mensagem
+  awaitingReplySince?: string; // Desde quando o cliente espera resposta (calculado no banco)
   lastMessageText?: string;   // Prévia persistida da última mensagem de chat (lista lateral do WhatsApp, sem baixar histórico)
   lastMessageAt?: string;     // Timestamp ISO da última mensagem de chat
   createdAt: string;

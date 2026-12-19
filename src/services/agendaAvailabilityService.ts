@@ -168,6 +168,7 @@ export const agendaAvailabilityService = {
         return false;
       }
 
+      window.dispatchEvent(new Event('f5:agenda-log-changed'));
       return Boolean(data && data.length > 0);
     } catch (err) {
       console.error('Falha em agendaAvailabilityService.upsert:', err);

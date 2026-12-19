@@ -131,3 +131,19 @@ export const EmptyHint: React.FC<{ children: React.ReactNode }> = ({ children })
     {children}
   </div>
 );
+
+const SOURCE_LABELS: Record<string, string> = {
+  indicacao: 'Indicação',
+  instagram: 'Instagram',
+  trafego_pago: 'Tráfego pago',
+  whatsapp: 'WhatsApp',
+  parceria: 'Parcerias',
+  evento_externo: 'Evento externo',
+  nao_informada: 'Não informada',
+};
+
+export const sourceLabel = (raw: string): string => {
+  if (SOURCE_LABELS[raw]) return SOURCE_LABELS[raw];
+  const text = raw.replace(/_/g, ' ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+};

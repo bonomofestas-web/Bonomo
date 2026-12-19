@@ -5,7 +5,7 @@ import { useJobRoleCatalog } from '../../hooks/useJobRoleCatalog';
 import { motion } from 'motion/react';
 import {
   Tv,
-  LayoutDashboard, Building2, Users, Target, Trophy,
+  LayoutDashboard, Building2, Users, Target, SquareKanban, Trophy,
   CheckSquare, Home, DollarSign, SlidersHorizontal,
   ChevronRight, ChevronLeft,
   ChevronDown, Globe,
@@ -333,6 +333,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     { id: 'notifications', label: 'Notificações', icon: <NotificationBell size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda'], alertBadge: Boolean(announcements && announcements.length > 0) },
     { id: 'team', label: 'Equipe', icon: <Users size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda'] },
     ...(fioreLinked ? [{ id: 'assistente' as AdminTabType, label: 'Assistente', icon: <Sparkles size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda', 'financeiro', 'marketing', 'diretor', 'diretoria', 'gerencia'] }] : []),
+    // Dashboard é de todos; quem tem o setor Comercial já o encontra lá
+    ...(effectiveSectors.includes('comercial') ? [] : [{ id: 'dashboard' as AdminTabType, label: 'Dashboard', icon: <LayoutDashboard size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda', 'financeiro', 'marketing', 'diretor', 'diretoria', 'gerencia', 'comercial'] }]),
     // Metas: só aparece para quem tem meta ou regra de ganho ativa no período
     ...(myGoals.hasGoals ? [{ id: 'my-goals' as AdminTabType, label: 'Metas', icon: <Trophy size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda', 'financeiro', 'marketing', 'diretor', 'diretoria', 'gerencia'] }] : []),
   ];
@@ -347,7 +349,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   // 2. Comercial: Dashboard, Funil Comercial, Visitas & Degustações
   const commercialItems: { id: AdminTabType; label: string; icon: React.ReactNode; roles: string[]; alertBadge?: boolean }[] = [
     { id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer'] },
-    { id: 'crm', label: 'Pipeline', icon: <Target size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer'] },
+    { id: 'crm', label: 'Pipeline', icon: <SquareKanban size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer'] },
     { id: 'post-sale-visits-tastings', label: 'Agendamentos', icon: <Calendar size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda'] },
     // Quem é só do Comercial não vê o bloco Pós-Venda: os contratos (até "Preenchido") precisam aparecer aqui
     ...(effectiveSectors.includes('pos_venda') ? [] : [{ id: 'contracts' as AdminTabType, label: 'Contratos', icon: <FileCheck2 size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer'] }]),
@@ -355,7 +357,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
 
   // 3. Pós-Venda: Funis de Pós-Venda, Contratos, App Aniversariantes, Agenda de Eventos
   const postSaleItems: { id: AdminTabType; label: string; icon: React.ReactNode; roles: string[] }[] = [
-    { id: 'post-sale-crm', label: 'Funis de Pós-Venda', icon: <Target size={15} />, roles: ['master', 'admin', 'pos_venda'] },
+    { id: 'post-sale-crm', label: 'Pós-venda', icon: <Target size={15} />, roles: ['master', 'admin', 'pos_venda'] },
     { id: 'contracts', label: 'Contratos', icon: <FileCheck2 size={15} />, roles: ['master', 'admin', 'pos_venda', 'closer', 'sdr'] },
     { id: 'partners', label: 'Parceiros', icon: <Users size={15} />, roles: ['master', 'admin', 'pos_venda'] },
     { id: 'debutantes', label: 'App Aniversariantes', icon: <Gift size={15} />, roles: ['master', 'admin', 'pos_venda'] },
@@ -584,7 +586,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     let items = commercialItems;
 
     if (sector === 'pos_venda') {
-      title = 'Pós-Venda';
+      title = 'Operação';
       accentColor = '#06B6D4';
       items = postSaleItems;
     } else if (sector === 'gerencia') {
@@ -1047,6 +1049,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         <button
           key={item.id}
           type="button"
+          aria-label={item.label}
           onClick={() => handleTabClick(item.id, null)}
           onMouseEnter={(e) => {
             const rect = e.currentTarget.getBoundingClientRect();
@@ -2251,7 +2254,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               </div>
             ) : (
               <div>
-                {renderSectionHeader('Pós-Venda', 'pos_venda')}
+                {renderSectionHeader('Operação', 'pos_venda')}
                 {!collapsedSections['pos_venda'] && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                     {postSaleItems.map(item => {

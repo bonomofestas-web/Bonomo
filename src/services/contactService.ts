@@ -143,6 +143,8 @@ export const contactService = {
       if (filter === 'supplier') query = query.eq('is_supplier', true);
       if (filter === 'collaborator') query = query.eq('is_collaborator', true);
       if (filter === 'extras') query = query.or('is_supplier.eq.true,is_collaborator.eq.true');
+      // Quem virou fornecedor ou colaborador deixa de ser contato comum: só aparece nas visões de Fornecedores e Colaboradores
+      if (filter !== 'supplier' && filter !== 'collaborator' && filter !== 'extras') query = query.or('is_supplier.is.null,is_supplier.eq.false').or('is_collaborator.is.null,is_collaborator.eq.false');
       if (filter === 'active_contract') query = query.in('contracts.approval_status', ['approved']);
 
       // Busca no banco (nome, e-mail, código, telefones e CPF com ou sem máscara)
@@ -260,6 +262,8 @@ export const contactService = {
       if (filter === 'supplier') query = query.eq('is_supplier', true);
       if (filter === 'collaborator') query = query.eq('is_collaborator', true);
       if (filter === 'extras') query = query.or('is_supplier.eq.true,is_collaborator.eq.true');
+      // Quem virou fornecedor ou colaborador deixa de ser contato comum: só aparece nas visões de Fornecedores e Colaboradores
+      if (filter !== 'supplier' && filter !== 'collaborator' && filter !== 'extras') query = query.or('is_supplier.is.null,is_supplier.eq.false').or('is_collaborator.is.null,is_collaborator.eq.false');
       if (filter === 'active_contract') query = query.in('contracts.approval_status', ['approved']);
 
       const searchFilter = buildContactSearchFilter(search);

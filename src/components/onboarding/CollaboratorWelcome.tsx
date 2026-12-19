@@ -3,12 +3,12 @@ import { ArrowRight, Camera, Check } from 'lucide-react';
 import './onboarding.css';
 
 /** Primeiro acesso de quem foi convidado para uma unidade: boas-vindas, foto e visão do que faz ali. */
-export const CollaboratorWelcome: React.FC<{ name: string; unitName: string; roleLabel: string; onFinish: () => void }> = ({ name, unitName, roleLabel, onFinish }) => {
+export const CollaboratorWelcome: React.FC<{ name: string; unitName: string; roleLabel: string; onFinish: (photo?: string) => void }> = ({ name, unitName, roleLabel, onFinish }) => {
   const [step, setStep] = useState(0);
   const [photo, setPhoto] = useState('');
   const ref = useRef<HTMLInputElement>(null);
   const first = name.trim().split(/\s+/)[0] || '';
-  const next = () => (step >= 2 ? onFinish() : setStep(s => s + 1));
+  const next = () => (step >= 2 ? onFinish(photo) : setStep(s => s + 1));
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); next(); } };

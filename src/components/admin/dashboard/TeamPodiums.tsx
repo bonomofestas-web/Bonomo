@@ -10,7 +10,7 @@ const GOLD = '#D4AF37';
 const SILVER = '#CBD5E1';
 const BRONZE = '#CD7F32';
 const MEDAL = [GOLD, SILVER, BRONZE];
-const PLATFORM_H = [170, 122, 84]; // 1o, 2o, 3o (desnivel maior para o 3o respirar)
+const PLATFORM_H = [96, 72, 56]; // 1o, 2o, 3o
 
 export const Avatar: React.FC<{ name: string; url?: string; size: number; ring?: string }> = ({ name, url, size, ring }) => {
   const initials = name.split(' ').filter(Boolean).slice(0, 2).map(p => p[0]?.toUpperCase()).join('');
@@ -45,7 +45,7 @@ const PodiumColumn: React.FC<{ item: PodiumItem; place: 0 | 1 | 2 }> = ({ item, 
   const Icon = place === 0 ? Crown : Medal;
   return (
     <div style={{ flex: '1 1 0', minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end' }}>
-      <Icon size={place === 0 ? 24 : 18} color={color} style={{ marginBottom: '4px', filter: place === 0 ? `drop-shadow(0 0 6px ${color})` : undefined }} />
+      <Icon size={place === 0 ? 22 : 16} color={color} style={{ marginBottom: '4px' }} />
       <Avatar name={item.name} url={item.avatarUrl} size={place === 0 ? 62 : 48} ring={color} />
       <div title={item.name} style={{
         marginTop: '8px', maxWidth: '100%', fontSize: place === 0 ? '0.86rem' : '0.78rem', fontWeight: 800,
@@ -63,12 +63,11 @@ const PodiumColumn: React.FC<{ item: PodiumItem; place: 0 | 1 | 2 }> = ({ item, 
       <div style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)', fontVariantNumeric: 'tabular-nums', textAlign: 'center' }}><DrillTarget k={item.drillSub} style={{ padding: '0 4px' }}>{item.sub}</DrillTarget></div>
       {item.extra}
       <div style={{
-        marginTop: '8px', width: '100%', height: PLATFORM_H[place], borderRadius: '10px 10px 0 0',
-        background: `linear-gradient(180deg, ${color}55 0%, ${color}14 100%)`,
-        borderTop: `3px solid ${color}`, boxShadow: place === 0 ? `0 -6px 22px ${color}33` : undefined,
+        marginTop: '8px', width: '100%', height: PLATFORM_H[place], borderRadius: '4px 4px 0 0',
+        background: 'var(--adm-bg-input)', borderTop: `3px solid ${color}`,
         display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '4px', padding: '6px',
       }}>
-        <span style={{ fontSize: '1.7rem', fontWeight: 800, lineHeight: 1, color, fontVariantNumeric: 'tabular-nums' }}>{place + 1}º</span>
+        <span style={{ fontSize: '1.1rem', fontWeight: 800, lineHeight: 1, color: 'var(--adm-text-title)', fontVariantNumeric: 'tabular-nums' }}>{place + 1}º</span>
         <span style={{ fontSize: place === 0 ? '0.9rem' : '0.8rem', fontWeight: 800, color: 'var(--adm-text-title)', fontVariantNumeric: 'tabular-nums' }}>
           <DrillTarget k={item.drillMain} style={{ padding: '0 4px' }}>{item.main}</DrillTarget>
         </span>
@@ -82,12 +81,11 @@ const Podium: React.FC<{
   title: string; hint: string; empty: string; items: PodiumItem[];
 }> = ({ title, hint, empty, items }) => {
   const [first, second, third] = items;
-  const rest = items.slice(3, 6);
   return (
     <Panel>
       <SectionTitle hint={hint}>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '7px' }}>
-          <Trophy size={16} color={GOLD} /> {title}
+          <Trophy size={16} color="var(--adm-text-muted)" /> {title}
         </span>
       </SectionTitle>
       {items.length === 0 ? (
@@ -99,22 +97,6 @@ const Podium: React.FC<{
             <PodiumColumn item={first} place={0} />
             {third ? <PodiumColumn item={third} place={2} /> : <div style={{ flex: '1 1 0' }} />}
           </div>
-          {rest.length > 0 && (
-            <div style={{ marginTop: '12px', borderTop: '1px solid var(--adm-border)' }}>
-              {rest.map((r, i) => (
-                <div key={r.id} style={{
-                  display: 'flex', alignItems: 'center', gap: '10px', padding: '8px 0',
-                  borderBottom: '1px solid var(--adm-border)', fontVariantNumeric: 'tabular-nums',
-                }}>
-                  <span style={{ width: '22px', fontSize: '0.74rem', fontWeight: 800, color: 'var(--adm-text-muted)' }}>{i + 4}º</span>
-                  <Avatar name={r.name} url={r.avatarUrl} size={26} />
-                  <span style={{ flex: 1, minWidth: 0, fontSize: '0.78rem', fontWeight: 700, color: 'var(--adm-text-title)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.name}</span>
-                  <span style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--adm-text-title)' }}><DrillTarget k={r.drillMain} style={{ padding: '0 4px' }}>{r.main}</DrillTarget></span>
-                  <DeltaBadge pct={r.pct} hasCurrent={r.hasCurrent} />
-                </div>
-              ))}
-            </div>
-          )}
         </>
       )}
     </Panel>
@@ -147,7 +129,7 @@ const pctTxt = (v: number | null) => (v === null ? '—' : `${Math.round(v)}%`);
 
 export const SdrsPodium: React.FC<{ sdrs: SdrRank[] }> = ({ sdrs }) => {
   const toItem = (s: SdrRank): PodiumItem => ({
-    id: s.id, name: s.isAgent ? `${s.name} (IA)` : s.name, avatarUrl: s.avatarUrl, role: 'sdr',
+    id: s.id, name: s.name, avatarUrl: s.avatarUrl, role: 'sdr',
     // A nota (score) fica so no calculo; o pódio exibe os resultados e a ordem ja vem dela.
     main: `${s.booked} ${s.booked === 1 ? 'marcado' : 'marcados'}`,
     sub: `${s.appointments} ${s.appointments === 1 ? 'realizado' : 'realizados'}`,

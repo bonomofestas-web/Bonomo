@@ -84,10 +84,11 @@ const Popup: React.FC<{ result: DrillResult; anchor?: DrillAnchor; onClose: () =
           color: 'var(--adm-text-title)', fontFamily: 'inherit',
         }}
       >
+        {i.photo && <img src={i.photo} alt="" style={{ width: 26, height: 26, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} />}
         <span style={{ flex: 1, minWidth: 0 }}>
           <span style={{ display: 'block', fontSize: '0.84rem', fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{i.name}</span>
           <span style={{ display: 'block', fontSize: '0.7rem', color: 'var(--adm-text-muted)' }}>
-            {[i.detail, i.who, dateText(i.when)].filter(Boolean).join(' · ')}
+            {[i.detail, i.who, i.hideWhen ? '' : dateText(i.when)].filter(Boolean).join(' · ')}
           </span>
         </span>
         {i.value !== undefined && <span style={{ fontSize: '0.8rem', fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>{money(i.value)}</span>}

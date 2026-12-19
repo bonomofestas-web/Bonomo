@@ -1,54 +1,109 @@
 import React, { useEffect, useState } from 'react';
 import { useAdminState } from '../../context/AdminStateContext';
+import { demoParam } from '../../demo/demoMode';
+import { TOUR_CTX_KEY, isTourCollaborator, readTourContext } from '../../demo/tourSeed';
+import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import OnboardingWizard from './OnboardingWizard';
 import CollaboratorWelcome from './CollaboratorWelcome';
 import ProductTour from './ProductTour';
 import type { TourVariant } from './tourSteps';
+import { saveCollaboratorPhoto, saveOwnerAnswers } from './saveOnboarding';
+import { toast } from 'sonner';
 
-type Phase = 'welcome' | 'fading' | 'tour' | 'done';
-
+type Phase = 'welcome' | 'fading' | 'tour';
+const DONE_KEY = 'f5_tour_finished';
 const ROLE_LABEL: Record<string, string> = { sdr: 'SDR', closer: 'Especialista', admin: 'Gerência', crm: 'Comercial', pos_venda: 'Pós-venda', financeiro: 'Financeiro', marketing: 'Marketing' };
 
-/**
- * Primeiro acesso sobre o sistema REAL. Demonstração: abra o app com ?demo=onboarding (quem comprou) ou ?demo=colaborador (convidado).
- * Nada é gravado: o assistente aparece por cima do sistema logado, "amanhece" e a apresentação guiada percorre as telas verdadeiras.
- */
-const Layer: React.FC<{ variant: TourVariant }> = ({ variant }) => {
-  const { currentUser, isInitialSyncComplete, venues, activeVenueId } = useAdminState() as any;
-  const [phase, setPhase] = useState<Phase>('welcome');
-  const ready = Boolean(currentUser?.id) && isInitialSyncComplete;
+/** Fim do passeio: recarrega sem o parâmetro. A sala de treino (memória) some e o sistema volta como é. */
+const leaveSandbox = () => {
+  try { window.sessionStorage.setItem(DONE_KEY, readTourContext().userId || ''); window.sessionStorage.removeItem(TOUR_CTX_KEY); } catch { /* sem armazenamento */ }
+  window.location.assign(window.location.pathname);
+};
 
-  const finishWelcome = () => {
-    setPhase('fading');
-    window.setTimeout(() => setPhase('tour'), 1100);
-  };
-  // Tirar o parâmetro da URL ao concluir: atualizar a página volta ao sistema normal (para repetir, abra o link de novo)
-  useEffect(() => {
-    if (phase === 'done') { try { const u = new URL(window.location.href); u.searchParams.delete('demo'); window.history.replaceState(null, '', u.pathname + u.search + u.hash); } catch { /* sem URL */ } }
-  }, [phase]);
+const Sandbox: React.FC<{ variant: TourVariant; welcome: boolean }> = ({ variant, welcome }) => {
+  const { currentUser, isInitialSyncComplete, venues, activeVenueId } = useAdminState();
+  const [phase, setPhase] = useState<Phase>(welcome ? 'welcome' : 'tour');
+  if (!currentUser?.id || !isInitialSyncComplete) return null;
+  const finishWelcome = () => { setPhase('fading'); window.setTimeout(() => setPhase('tour'), 1100); };
+  const unit = venues.find(v => v.id === activeVenueId) || venues[0];
 
-  if (!ready || phase === 'done') return null;
-  const unit = (venues || []).find((v: any) => v.id === activeVenueId) || (venues || [])[0];
-
+  if (phase === 'tour') return <ProductTour variant={variant} onClose={leaveSandbox} />;
   return (
-    <>
-      {phase !== 'tour' && (
-        <div className={`ob-overlay ${phase === 'fading' ? 'fading' : ''}`}>
-          {variant === 'owner'
-            ? <OnboardingWizard onFinish={finishWelcome} initial={{ name: currentUser.name || '' }} />
-            : <CollaboratorWelcome name={currentUser.name || ''} unitName={unit?.name || 'sua unidade'} roleLabel={ROLE_LABEL[String(currentUser.role)] || 'Colaborador'} onFinish={finishWelcome} />}
-        </div>
-      )}
-      {phase === 'tour' && <ProductTour variant={variant} onClose={() => setPhase('done')} />}
-    </>
+    <div className={`ob-overlay ${phase === 'fading' ? 'fading' : ''}`}>
+      {variant === 'owner'
+        ? <OnboardingWizard onFinish={finishWelcome} initial={{ name: currentUser.name || '' }} />
+        : <CollaboratorWelcome name={currentUser.name || ''} unitName={unit?.name || 'sua unidade'} roleLabel="Colaborador" onFinish={finishWelcome} />}
+    </div>
   );
 };
 
+/** Conta real, primeiro acesso: boas-vindas (grava o cadastro), passeio na sala de treino e, na volta, anota que já viu. */
+const FirstAccess: React.FC = () => {
+  const { currentUser, isInitialSyncComplete, dataLoadFailed, venues, funnels, leads, theme, isPlatformAdmin, updateVenue, updateCurrentUserProfile } = useAdminState();
+  const userId = currentUser?.id;
+  const [welcome, setWelcome] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const owner = currentUser?.role === 'master';
+
+  useEffect(() => {
+    if (!userId || !isInitialSyncComplete || dataLoadFailed || isPlatformAdmin || !isSupabaseConfigured) return;
+    if (!/^\/(admin.*)?$/.test(window.location.pathname)) return;
+    const seenKey = `f5_tour_done_${userId}`;
+    let cancelled = false;
+    void (async () => {
+      let finished = false;
+      try { finished = window.sessionStorage.getItem(DONE_KEY) === userId || Boolean(window.localStorage.getItem(seenKey)); } catch { /* sem armazenamento */ }
+      const { data: pending, error } = await supabase.rpc('f5_tour_pending');
+      if (cancelled || error || !pending) return;
+      if (finished) {
+        try { window.localStorage.setItem(seenKey, '1'); window.sessionStorage.removeItem(DONE_KEY); } catch { /* sem armazenamento */ }
+        await supabase.rpc('f5_tour_done');
+        updateCurrentUserProfile({ isFirstAccess: false });
+        return;
+      }
+      setWelcome(true);
+    })();
+    return () => { cancelled = true; };
+  }, [userId, isInitialSyncComplete, dataLoadFailed, isPlatformAdmin]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!welcome || !userId) return null;
+  const venue = venues[0];
+
+  const goToTour = (name: string, company: string) => {
+    try {
+      window.sessionStorage.setItem(TOUR_CTX_KEY, JSON.stringify({ userId, name, company, role: currentUser?.role, theme }));
+    } catch { setWelcome(false); return; } // sem armazenamento não há como voltar do passeio
+    window.location.assign(`${window.location.pathname}?demo=tour`);
+  };
+
+  const finish = async (save: () => Promise<void>, name: string, company: string) => {
+    setSaving(true);
+    try { await save(); } catch { toast.error('Não foi possível salvar tudo. Você pode completar depois em Configurações.'); }
+    goToTour(name, company);
+  };
+
+  return (
+    <div className="ob-overlay">
+      {saving && <div role="status" style={{ position: 'fixed', inset: 0, zIndex: 5, display: 'grid', placeItems: 'center', background: 'rgba(7,11,19,0.85)', color: '#fff', fontWeight: 800 }}>Salvando o seu cadastro...</div>}
+      {owner
+        ? <OnboardingWizard
+          initial={{ name: currentUser?.name || '', company: venue?.name || '', address: venue?.address || '', email: venue?.email || '', tagline: venue?.tagline || '', description: venue?.description || '' }}
+          onFinish={r => void finish(() => saveOwnerAnswers(r, {
+            userId, venue, updateVenue,
+            emptyFunnel: funnels.find(f => !f.isPostSale && !f.parentFunnelId && (!f.venueId || f.venueId === 'all' || f.venueId === venue?.id) && !leads.some(l => l.funnelId === f.id)),
+          }), r.name, r.company)} />
+        : <CollaboratorWelcome name={currentUser?.name || ''} unitName={venue?.name || 'sua unidade'} roleLabel={ROLE_LABEL[String(currentUser?.role)] || 'Colaborador'}
+          onFinish={photo => void finish(() => saveCollaboratorPhoto(userId, photo || ''), currentUser?.name || '', venue?.name || '')} />}
+    </div>
+  );
+};
+
+/** Para rever: ?demo=tour (dono) ou ?demo=tour&papel=colaborador. ?demo=onboarding e ?demo=colaborador mostram também as boas-vindas. */
 const OnboardingLayer: React.FC = () => {
-  let demo = '';
-  try { demo = new URLSearchParams(window.location.search).get('demo') || ''; } catch { /* sem URL */ }
-  if (demo !== 'onboarding' && demo !== 'colaborador') return null;
-  return <Layer variant={demo === 'colaborador' ? 'collaborator' : 'owner'} />;
+  const demo = demoParam();
+  if (demo === 'tour') return <Sandbox variant={isTourCollaborator(readTourContext()) ? 'collaborator' : 'owner'} welcome={false} />;
+  if (demo === 'onboarding' || demo === 'colaborador') return <Sandbox variant={demo === 'colaborador' ? 'collaborator' : 'owner'} welcome />;
+  return demo ? null : <FirstAccess />;
 };
 
 export default OnboardingLayer;

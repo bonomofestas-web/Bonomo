@@ -28,7 +28,7 @@ export interface ResolvedPeriod {
 
 export type Granularity = 'day' | 'week' | 'month';
 
-export const DEFAULT_PERIOD: PeriodSelection = { preset: 'this_month', compareMode: 'auto' };
+export const DEFAULT_PERIOD: PeriodSelection = { preset: 'today', compareMode: 'auto' };
 
 export const PERIOD_PRESETS: { id: PeriodPreset; label: string }[] = [
   { id: 'today', label: 'Hoje' },

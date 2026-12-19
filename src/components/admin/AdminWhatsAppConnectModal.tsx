@@ -15,6 +15,9 @@ interface AdminWhatsAppConnectModalProps {
   onConnected?: () => void;
   onOpenHistoryTriage?: () => void;
   onNavigateToEditSource?: (source: Source) => void;
+  /** Primeira conexão (aberta pelas Mensagens): ao conectar, só confirma e oferece seguir. */
+  firstConnection?: boolean;
+  onOpenSources?: () => void;
 }
 
 export const AdminWhatsAppConnectModal: React.FC<AdminWhatsAppConnectModalProps> = ({
@@ -24,6 +27,8 @@ export const AdminWhatsAppConnectModal: React.FC<AdminWhatsAppConnectModalProps>
   onConnected,
   onOpenHistoryTriage,
   onNavigateToEditSource,
+  firstConnection,
+  onOpenSources,
 }) => {
   const { sources, venues, updateSource } = useAdminState();
 
@@ -357,6 +362,20 @@ export const AdminWhatsAppConnectModal: React.FC<AdminWhatsAppConnectModalProps>
   };
 
   if (!isOpen || !source) return null;
+
+  if (firstConnection && connectionStatus === 'connected') {
+    return (
+      <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.8)', display: 'grid', placeItems: 'center', zIndex: 99999, padding: 20 }}>
+        <div role="dialog" style={{ width: '100%', maxWidth: 420, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12, textAlign: 'center', padding: 28, borderRadius: 20, background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)' }}>
+          <CheckCircle2 size={48} color="#10B981" />
+          <div style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>WhatsApp conectado com sucesso</div>
+          <div style={{ fontSize: '0.84rem', color: 'var(--adm-text-muted)', lineHeight: 1.5 }}>Para acompanhar a sua conexão, acesse Origens.</div>
+          <button type="button" autoFocus onClick={onClose} style={{ width: '100%', padding: 11, borderRadius: 12, border: 0, background: '#059669', color: '#fff', fontSize: '0.88rem', fontWeight: 800, fontFamily: 'inherit', cursor: 'pointer', marginTop: 6 }}>Continuar</button>
+          <button type="button" onClick={onOpenSources} style={{ background: 'none', border: 0, color: 'var(--adm-text-muted)', fontSize: '0.78rem', fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>Acessar Origens</button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div style={{

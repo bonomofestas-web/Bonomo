@@ -335,12 +335,13 @@ export const debutanteService = {
   },
 
   /** App da debutante e convites: funciona sem login e só devolve o que é do link. */
-  async getBySlug(slug: string): Promise<(DebutanteAccount & { venue?: Venue }) | null> {
+  async getBySlug(slug: string, onPaused?: () => void): Promise<(DebutanteAccount & { venue?: Venue }) | null> {
     const clean = decodeURIComponent(slug || '').trim().toLowerCase();
     if (!clean || !isSupabaseConfigured) return null;
     try {
       const { data, error } = await supabase.rpc('f5_public_debutante', { p_ref: clean });
       if (error) { console.error('Erro ao carregar debutante:', error.message); return null; }
+      if (data?.paused) { onPaused?.(); return null; }
       if (!data?.debutante) return null;
       const row = data.debutante;
 

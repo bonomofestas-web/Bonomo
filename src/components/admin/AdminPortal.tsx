@@ -79,6 +79,7 @@ const AdminMasterDashboardView = lazyNamed(() => import('./AdminMasterDashboardV
 const AdminSourcesView = lazyNamed(() => import('./AdminSourcesView'), 'AdminSourcesView');
 import { StageRequirementsModal } from './StageRequirementsModal';
 const LeadWorkspaceModal = lazyNamed(() => import('./LeadWorkspaceModal'), 'LeadWorkspaceModal');
+const WhatsAppFirstConnect = lazyNamed(() => import('./whatsapp/WhatsAppFirstConnect'), 'WhatsAppFirstConnect');
 const AdminWhatsAppWorkspaceView = lazyNamed(() => import('./AdminWhatsAppWorkspaceView'), 'AdminWhatsAppWorkspaceView');
 const TeamChatView = lazyNamed(() => import('./teamChat/TeamChatView'), 'TeamChatView');
 const AdminTasksWorkspaceView = lazyNamed(() => import('./AdminTasksWorkspaceView'), 'AdminTasksWorkspaceView');
@@ -150,6 +151,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     markAnnouncementAsRead,
     supportTickets,
     isInitialSyncComplete,
+    dataLoadFailed,
+    venues: loadedVenues,
     isRefreshing,
     featureFlags,
     venueIdsWithModule,
@@ -741,7 +744,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     ];
 
     for (const tab of menuTabsInOrder) {
-      if (['crm', 'whatsapp', 'leads', 'followups', 'dashboard'].includes(tab)) {
+      if (['crm', 'whatsapp', 'leads', 'followups'].includes(tab)) {
         if (!effectiveSectors.includes('comercial')) continue;
       }
       if (['post-sale-crm', 'debutantes'].includes(tab)) {
@@ -781,7 +784,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       handleSelectTab(getFirstAvailableTab());
       return;
     }
-    const commercialTabs: AdminTabType[] = ['dashboard', 'whatsapp', 'crm', 'leads', 'followups'];
+    const commercialTabs: AdminTabType[] = ['whatsapp', 'crm', 'leads', 'followups']; // o Dashboard é de todos
     const gerenciaTabs: AdminTabType[] = ['agentes-ia', 'system-settings', 'collaborators', 'venues', 'master-dashboard', 'sources', 'mql', 'venue-goals', 'tv-mode', 'surveys', 'templates', 'dev-features', 'dev-users', 'dev-announcements', 'dev-support'];
     const posVendaTabs: AdminTabType[] = ['post-sale-crm', 'debutantes'];
 
@@ -1198,6 +1201,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         return <AdminTasksWorkspaceView onOpenLead={handleOpenLeadFromTask} workspaceContext="all" />;
       case 'whatsapp':
         return (
+          <WhatsAppFirstConnect>
           <AdminWhatsAppWorkspaceView
             initialLeadId={activeWhatsAppLeadId || undefined}
             searchQuery={activeWhatsAppSearchQuery}
@@ -1220,6 +1224,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               } catch { }
             }}
           />
+          </WhatsAppFirstConnect>
         );
       case 'partners': {
         // Parceiros: conversas com colaboradores e fornecedores (vem dos Contatos; o funil que guarda as conversas fica oculto)
@@ -1443,6 +1448,15 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
           }}
         />
       )}
+      {dataLoadFailed && loadedVenues.length === 0 && (
+        <div role="alertdialog" style={{ position: 'fixed', inset: 0, zIndex: 99995, background: 'var(--adm-bg-card)', display: 'grid', placeItems: 'center', padding: 24, textAlign: 'center' }}>
+          <div style={{ maxWidth: 380, display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'center' }}>
+            <div style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Não foi possível carregar os seus dados</div>
+            <div style={{ fontSize: '0.86rem', color: 'var(--adm-text-muted)' }}>Nada foi apagado. Verifique a internet e tente de novo.</div>
+            <button type="button" onClick={() => window.location.reload()} style={{ padding: '10px 20px', borderRadius: 10, border: 0, background: 'var(--adm-accent)', color: '#fff', fontWeight: 800, fontFamily: 'inherit', cursor: 'pointer' }}>Tentar de novo</button>
+          </div>
+        </div>
+      )}
       {/* Pop-up de Comunicado Geral no Primeiro Acesso (Audio 6 & 7) */}
       {(unreadAnnouncement || selectedAnnouncementDetail) && (
         <AdminAnnouncementModal
@@ -1620,16 +1634,16 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               else if (activeTab === 'contacts') { category = 'Comercial'; title = 'Central de Contatos'; }
               else if (activeTab === 'crm') { category = 'Comercial'; title = activeFunnel ? `Funil • ${activeFunnel.name}` : 'Pipeline'; }
               else if (activeTab === 'dashboard') { category = 'Comercial'; title = 'Dashboard Comercial'; }
-              else if (activeTab === 'contracts') { category = 'Pós-Venda'; title = 'Central de Contratos'; }
+              else if (activeTab === 'contracts') { category = 'Operação'; title = 'Central de Contratos'; }
               else if (activeTab === 'whatsapp') { category = 'Ferramentas'; title = 'Mensagens'; }
               else if (activeTab === 'quick-messages') { category = 'Ferramentas'; title = 'Mensagens Rápidas'; }
               else if (activeTab === 'followups') { category = 'Ferramentas'; title = 'Central de Tarefas'; }
-              else if (activeTab === 'post-sale-crm') { category = 'Pós-Venda'; title = 'Funis de Pós-Venda'; }
-              else if (activeTab === 'debutantes') { category = 'Pós-Venda'; title = 'App Aniversariantes'; }
-              else if (activeTab === 'vip-journey') { category = 'Pós-Venda'; title = 'Jornada VIP'; }
+              else if (activeTab === 'post-sale-crm') { category = 'Operação'; title = 'Pós-venda'; }
+              else if (activeTab === 'debutantes') { category = 'Operação'; title = 'App Aniversariantes'; }
+              else if (activeTab === 'vip-journey') { category = 'Operação'; title = 'Jornada VIP'; }
               else if (activeTab === 'post-sale-visits-tastings') { category = 'Comercial'; title = 'Agendamentos'; }
-              else if (activeTab === 'post-sale-appointments') { category = 'Pós-Venda'; title = 'Compromissos'; }
-              else if (activeTab === 'venue-events') { category = 'Pós-Venda'; title = 'Agenda de Eventos'; }
+              else if (activeTab === 'post-sale-appointments') { category = 'Operação'; title = 'Compromissos'; }
+              else if (activeTab === 'venue-events') { category = 'Operação'; title = 'Agenda de Eventos'; }
               else if (activeTab === 'master-dashboard') { category = 'Gerência'; title = 'Dashboard Gerência'; }
               else if (activeTab === 'opentask') { category = 'Marketing'; title = 'Projetos'; }
               else if (activeTab === 'diretoria') { category = 'Diretoria'; title = 'Aplicativos'; }
@@ -1648,8 +1662,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               else if (activeTab === 'finance-settings') { category = 'Financeiro'; title = 'Configurações'; }
               else if (activeTab === 'sources') { category = 'Gerência'; title = 'Origens'; }
               else if (activeTab === 'mql') { category = 'Gerência'; title = 'Qualificação'; }
-              else if (activeTab === 'benefits') { category = 'Pós-Venda'; title = 'Catálogo de Prêmios'; }
-              else if (activeTab === 'templates') { category = 'Pós-Venda'; title = 'Jornadas VIP'; }
+              else if (activeTab === 'benefits') { category = 'Operação'; title = 'Catálogo de Prêmios'; }
+              else if (activeTab === 'templates') { category = 'Operação'; title = 'Jornadas VIP'; }
               else if (activeTab === 'settings') { category = 'Configurações'; title = 'Conta & Preferências'; }
               else if (activeTab === 'dev-features') { category = 'Desenvolvedor'; title = 'Feature Flags'; }
               else if (activeTab === 'dev-users') { category = 'Desenvolvedor'; title = 'Gestão de Usuários'; }

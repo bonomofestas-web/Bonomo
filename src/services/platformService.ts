@@ -190,6 +190,10 @@ export interface PlatformErrorDay { day: string; send: number; inbox: number }
 export interface ClientAccess {
   plan_features: PlanFeatures;
   features: PlanFeatures;
+  /** Plano congelado na compra (todos menos o Fundador). */
+  frozen?: boolean;
+  trial_features?: PlanFeatures | null;
+  trial_until?: string | null;
   brand_name: string | null; brand_logo_url: string | null;
   usage: Record<string, number>;
 }

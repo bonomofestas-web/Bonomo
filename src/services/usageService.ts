@@ -1,3 +1,4 @@
+import { isDemoMode } from '../demo/demoMode';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 
 export interface UsageDay {
@@ -18,12 +19,14 @@ export const usageService = {
 
   /** Primeiro dia com medicao no Master (antes disso o tempo online e indefinido). */
   async firstDay(masterId: string): Promise<string | null> {
+    if (isDemoMode) return (JSON.parse(localStorage.getItem('f5_demo_usage') || '[]') as UsageDay[]).map(r => r.day).sort()[0] || null;
     if (!isSupabaseConfigured || !masterId) return null;
     const { data } = await supabase.from('collaborator_usage_daily').select('day').eq('master_id', masterId).order('day', { ascending: true }).limit(1);
     return data?.[0]?.day || null;
   },
 
   async list(masterId: string, fromDay: string, toDay: string): Promise<UsageDay[]> {
+    if (isDemoMode) return (JSON.parse(localStorage.getItem('f5_demo_usage') || '[]') as UsageDay[]).filter(r => r.day >= fromDay && r.day <= toDay);
     if (!isSupabaseConfigured || !masterId) return [];
     const { data, error } = await supabase
       .from('collaborator_usage_daily')

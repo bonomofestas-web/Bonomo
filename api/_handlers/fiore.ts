@@ -654,11 +654,16 @@ async function teamDayReport(ctx: Ctx, args: any) {
   const cur = win(0), prev = win(86_400_000);
   const yest = new Date(Date.parse(`${dateStr}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
 
-  const { data: leadRows } = await db().from('leads').select('id').eq('master_id', ctx.masterId).eq('venue_id', unit.id).limit(30000);
-  const leadSet = new Set((leadRows || []).map((l: any) => String(l.id)));
+  // Área do relatório: comercial (padrão) ou pós-venda. Cada uma só enxerga os leads/conversas do seu lado.
+  const area: 'comercial' | 'pos_venda' = /p[oó]s/i.test(String(args.area || '')) ? 'pos_venda' : 'comercial';
+  const { data: postFunnels } = await db().from('commercial_funnels').select('id, name').eq('master_id', ctx.masterId).eq('venue_id', unit.id).eq('is_post_sale', true);
+  const postFunnelIds = new Set((postFunnels || []).map((f: any) => String(f.id)));
+  const { data: leadRows } = await db().from('leads').select('id, funnel_id, is_client').eq('master_id', ctx.masterId).eq('venue_id', unit.id).limit(30000);
+  const isPostLead = (l: any) => Boolean(l.is_client) || (l.funnel_id && postFunnelIds.has(String(l.funnel_id)));
+  const leadSet = new Set((leadRows || []).filter((l: any) => (area === 'pos_venda') === isPostLead(l)).map((l: any) => String(l.id)));
   const inUnit = (r: any) => r.venue_id === unit.id || (r.lead_id && leadSet.has(String(r.lead_id)));
 
-  const { data: collabs } = await db().from('collaborators').select('id, name, role, active, venue_ids, venue_id, is_agent').eq('master_id', ctx.masterId);
+  const { data: collabs } = await db().from('collaborators').select('id, name, role, active, venue_ids, venue_id, is_agent, sectors').eq('master_id', ctx.masterId);
   const nameOf = new Map<string, string>((collabs || []).map((c: any) => [String(c.id), String(c.name)]));
 
   const sentIn = async (w: { from: string; to: string }) => {
@@ -713,7 +718,10 @@ async function teamDayReport(ctx: Ctx, args: any) {
 
   // equipe da unidade sem atividade aparece com zeros (agentes de IA só se tiveram atividade)
   for (const c of (collabs || []) as any[]) {
-    if (c.active === false || c.is_agent || c.role !== 'crm') continue;
+    if (c.active === false || c.is_agent) continue;
+    const secs: string[] = Array.isArray(c.sectors) ? c.sectors : [];
+    const belongs = area === 'pos_venda' ? (c.role === 'pos_venda' || secs.includes('pos_venda')) : c.role === 'crm';
+    if (!belongs) continue;
     const mine = Array.isArray(c.venue_ids) && c.venue_ids.length ? c.venue_ids : (c.venue_id && c.venue_id !== 'all' ? [c.venue_id] : []);
     if (!mine.length || mine.includes(unit.id)) person(String(c.id), c.name);
   }
@@ -751,13 +759,52 @@ async function teamDayReport(ctx: Ctx, args: any) {
     .filter(r => r.name && r.name !== 'Sem nome' || r.messages || r.appointments || r.tasks_created || r.tasks_done)
     .sort((a, b) => b.messages - a.messages || b.appointments - a.appointments || a.name.localeCompare(b.name, 'pt-BR'));
   const appointmentsMade = (made || []).filter((a: any) => a.status !== 'cancelled').length;
-  const newCount = (newLeads || []).length;
+  const newLeadsArea = ((newLeads || []) as any[]).filter(l => leadSet.has(String(l.id)));
+  const newCount = newLeadsArea.length;
   const advanced = new Set(myMoves.map(m => String(m.lead_id))).size;
   const advancedPrev = new Set(((movesPrev || []) as any[]).filter(m => leadSet.has(String(m.lead_id))).map(m => String(m.lead_id))).size;
   const d = (a: number, b: number) => a - b;
 
+  if (area === 'pos_venda') {
+    const postIds = [...postFunnelIds];
+    const nameOfFunnel = new Map<string, string>((postFunnels || []).map((f: any) => [String(f.id), String(f.name)]));
+    const [{ data: placed }, { data: unread }, { data: upcoming }] = await Promise.all([
+      postIds.length
+        ? db().from('contract_funnel_placements').select('funnel_id, status, created_at, completed_at, assigned_to').eq('master_id', ctx.masterId).in('funnel_id', postIds).limit(20000)
+        : Promise.resolve({ data: [] as any[] }),
+      db().from('leads').select('id, name, funnel_id, unread_count, is_client').eq('master_id', ctx.masterId).eq('venue_id', unit.id).gt('unread_count', 0).limit(2000),
+      db().from('event_schedules').select('title, event_type, shift, event_date, guest_count, status').eq('master_id', ctx.masterId).eq('venue_id', unit.id).gte('event_date', dateStr).lte('event_date', new Date(Date.parse(`${dateStr}T00:00:00Z`) + 7 * 86_400_000).toISOString().slice(0, 10)).neq('status', 'cancelled').order('event_date').limit(60),
+    ]);
+    const inWin = (iso: any, w: { from: string; to: string }) => Boolean(iso) && String(iso) >= w.from && String(iso) < w.to;
+    const byFunnel = new Map<string, { funnel: string; open: number; entered_today: number; completed_today: number }>();
+    for (const r of (placed || []) as any[]) {
+      const f = String(r.funnel_id);
+      const e = byFunnel.get(f) || { funnel: nameOfFunnel.get(f) || 'Funil', open: 0, entered_today: 0, completed_today: 0 };
+      if (r.status === 'in_progress') e.open++;
+      if (inWin(r.created_at, cur)) e.entered_today++;
+      if (inWin(r.completed_at, cur)) e.completed_today++;
+      byFunnel.set(f, e);
+    }
+    const waiting = ((unread || []) as any[]).filter(l => leadSet.has(String(l.id)));
+    const peopleRows = rows.map(r => ({ name: r.name, messages: r.messages, leads_reached: r.leads_reached, tasks_created: r.tasks_created, tasks_done: r.tasks_done }))
+      .filter(r => r.messages || r.tasks_created || r.tasks_done || rows.length <= 12);
+    return {
+      area: 'pos_venda', unit: unit.name, date: dateStr, until: dateStr === todayBr ? new Date(endMs - 3 * 3600_000).toISOString().slice(11, 16).replace(':', 'h') : 'fim do dia', compared_with: yest,
+      note: 'Horário de Brasília. Só pós-venda: conversas de clientes (funis de pós-venda e clientes) e contratos nos funis de pós-venda. Comparação com ontem até a mesma hora. "No sistema" = enviadas pelo F5 (inclui agentes de IA); "fora do sistema" = pelo celular/WhatsApp Web.',
+      people: peopleRows,
+      off_system: { messages: off.messages, leads_reached: off.leads.size, by_source: [...off.by_source].map(([source, messages]) => ({ source, messages })) },
+      contracts_in_post_sale: [...byFunnel.values()],
+      new_contracts_today: { count: (sold || []).length, amount: sum(sold) },
+      waiting_reply: { count: waiting.length, oldest: waiting.slice(0, 5).map(l => ({ name: l.name, unread: l.unread_count })) },
+      parties_today: ((parties || []) as any[]).map(p => ({ title: p.title, type: p.event_type, shift: p.shift, start: p.start_time, guests: p.guest_count, status: p.status })),
+      parties_next_7_days: ((upcoming || []) as any[]).filter(p => p.event_date !== dateStr).map(p => ({ date: p.event_date, title: p.title, type: p.event_type, shift: p.shift, guests: p.guest_count })),
+      totals: { messages_in_system: inSystem, leads_reached: inSystemLeads.size, messages_off_system: off.messages, tasks_created: rows.reduce((t, r) => t + r.tasks_created, 0), tasks_done: rows.reduce((t, r) => t + r.tasks_done, 0), new_contracts: (sold || []).length },
+      vs_yesterday: { messages_in_system: d(inSystem, prevInSystem), messages_off_system: d(off.messages, prevOff), new_contracts: d((sold || []).length, (soldPrev || []).length) },
+    };
+  }
+
   return {
-    unit: unit.name, date: dateStr, until: dateStr === todayBr ? new Date(endMs - 3 * 3600_000).toISOString().slice(11, 16).replace(':', 'h') : 'fim do dia', compared_with: yest,
+    area: 'comercial', unit: unit.name, date: dateStr, until: dateStr === todayBr ? new Date(endMs - 3 * 3600_000).toISOString().slice(11, 16).replace(':', 'h') : 'fim do dia', compared_with: yest,
     note: 'Horário de Brasília. Comparação com ontem até a mesma hora. Mensagens "no sistema" = enviadas pelo F5 (inclui agentes de IA); "fora do sistema" = enviadas pelo celular/WhatsApp Web, sem autor.',
     people: rows,
     off_system: { messages: off.messages, leads_reached: off.leads.size, by_source: [...off.by_source].map(([source, messages]) => ({ source, messages })) },
@@ -767,7 +814,7 @@ async function teamDayReport(ctx: Ctx, args: any) {
     parties_today: ((parties || []) as any[]).map(p => ({ title: p.title, type: p.event_type, shift: p.shift, start: p.start_time, guests: p.guest_count, status: p.status })),
     sales: { count: (sold || []).length, amount: sum(sold), by_person: byWho(sold, 'closer_name') },
     proposals: { count: (props || []).length, amount: sum(props), by_person: byWho(props, 'created_by_name') },
-    funnel: { new_leads: newCount, new_without_first_reply: (newLeads || []).filter((l: any) => !l.first_attendant_at).length, leads_moved: advanced, lost: lostIds.length, lost_top_reasons: top },
+    funnel: { new_leads: newCount, new_without_first_reply: newLeadsArea.filter((l: any) => !l.first_attendant_at).length, leads_moved: advanced, lost: lostIds.length, lost_top_reasons: top },
     totals: { messages_in_system: inSystem, leads_reached: inSystemLeads.size, messages_off_system: off.messages, appointments_made: appointmentsMade, sales: (sold || []).length, sales_amount: sum(sold), proposals: (props || []).length, proposals_amount: sum(props), new_leads: newCount },
     vs_yesterday: { messages_in_system: d(inSystem, prevInSystem), messages_off_system: d(off.messages, prevOff), appointments_made: d(appointmentsMade, (madePrev || []).length), sales: d((sold || []).length, (soldPrev || []).length), sales_amount: d(sum(sold), sum(soldPrev)), proposals: d((props || []).length, (propsPrev || []).length), new_leads: d(newCount, (newPrev || []).length), leads_moved: d(advanced, advancedPrev) },
   };
@@ -1233,7 +1280,7 @@ export const FIORE_TOOL_DEFS = [
   def('request_alert_type', 'Registra para a equipe do F5 um aviso que a pessoa pediu e NÃO existe em list_alert_types. Depois diga que ainda não é possível.', { request: str('O que a pessoa quer ser avisada, com as palavras dela') }, ['request']),
   def('day_report', 'Atalho rápido: leads novos, mensagens e tarefas abertas dos últimos dias. Para qualquer análise mais específica use query_data.', { days: num('Dias (padrão 1 = hoje, máximo 90)') }),
   def('sdr_performance', 'Leads novos e mensagens enviadas por SDR/autor na conta escolhida.', { days: num('Dias (padrão 7)'), name: str('Filtrar por nome') }),
-  def('team_day_report', 'Relatório do dia de UMA unidade, já somado: por pessoa (mensagens enviadas pelo sistema, leads alcançados, agendamentos, tarefas criadas e concluídas), mensagens fora do sistema, degustações, visitas, no-show, festa do dia, vendas, orçamentos, funil e comparação com ontem. Use nas rotinas de relatório; não recalcule os números.', { unit: str('Nome ou id da unidade (obrigatório se a pessoa vê mais de uma)'), date: str('Dia YYYY-MM-DD (padrão hoje, Brasília)') }),
+  def('team_day_report', 'Relatório do dia de UMA unidade, já somado: por pessoa (mensagens enviadas pelo sistema, leads alcançados, agendamentos, tarefas criadas e concluídas), mensagens fora do sistema, degustações, visitas, no-show, festa do dia, vendas, orçamentos, funil e comparação com ontem. Use nas rotinas de relatório; não recalcule os números.', { unit: str('Nome ou id da unidade (obrigatório se a pessoa vê mais de uma)'), area: str('comercial (padrão) ou pos_venda: cada área só traz os números do seu lado'), date: str('Dia YYYY-MM-DD (padrão hoje, Brasília)') }),
   def('funnels_overview', 'Unidades, funis e quantidade de leads da conta escolhida.'),
   def('sources_overview', 'Leads por origem na conta escolhida.', { days: num('Dias (padrão 7)') }),
   def('describe_data', 'Catálogo dos dados da conta: conjuntos (leads, agendamentos, mensagens, contratos, propostas, tarefas, financeiro...) e suas colunas. Chame antes de consultar um conjunto novo.', { dataset: str('Nome do conjunto para ver as colunas; vazio lista todos') }),

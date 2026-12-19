@@ -2,7 +2,7 @@ import { toast } from 'sonner';
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { 
   Headphones, X, Plus, Clock, CheckCircle2, AlertCircle, 
-  Send, ArrowLeft, MessageSquare, ChevronRight, LayoutDashboard, Target,
+  Send, ArrowLeft, MessageSquare, ChevronRight, LayoutDashboard, SquareKanban,
   Crown, Building2, Users, Settings, Paperclip, RefreshCw
 } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
@@ -18,7 +18,7 @@ interface AdminSupportWidgetProps {
 
 const MODULE_OPTIONS: { id: SupportTicketModule; label: string; icon: React.ComponentType<{ size?: number; color?: string }> }[] = [
   { id: 'home', label: 'Início', icon: LayoutDashboard },
-  { id: 'crm', label: 'Funil de Vendas / CRM', icon: Target },
+  { id: 'crm', label: 'Funil de Vendas / CRM', icon: SquareKanban },
   { id: 'debutantes', label: 'Central de Debutantes', icon: Crown },
   { id: 'venues', label: 'Casas de Festa', icon: Building2 },
   { id: 'collaborators', label: 'Equipe & Colaboradores', icon: Users },

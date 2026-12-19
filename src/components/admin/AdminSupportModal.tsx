@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { 
   Headphones, X, Plus, Clock, CheckCircle2, AlertCircle, 
   Send, Image as ImageIcon, Video, ExternalLink, ArrowLeft,
-  MessageSquare, ChevronRight, Home, Target, Crown, Building2, Shield, Settings, HelpCircle, Zap
+  MessageSquare, ChevronRight, Home, SquareKanban, Crown, Building2, Shield, Settings, HelpCircle, Zap
 } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
 import { ImageUploadField } from './ImageUploadField';
@@ -15,7 +15,7 @@ interface AdminSupportModalProps {
 
 const MODULE_OPTIONS: { id: SupportTicketModule; label: string; icon: React.ComponentType<{ size?: number; color?: string }> }[] = [
   { id: 'home', label: 'Início', icon: Home },
-  { id: 'crm', label: 'Funil de Vendas / CRM', icon: Target },
+  { id: 'crm', label: 'Funil de Vendas / CRM', icon: SquareKanban },
   { id: 'debutantes', label: 'Central de Debutantes', icon: Crown },
   { id: 'venues', label: 'Casas de Festa', icon: Building2 },
   { id: 'collaborators', label: 'Equipe & Colaboradores', icon: Shield },

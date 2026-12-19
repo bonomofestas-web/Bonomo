@@ -71,6 +71,13 @@ export const AdminDevFeatureFlagsView: React.FC<{ embedded?: boolean }> = ({ emb
       category: 'Administrativo',
       status: featureFlags.finance || 'disabled',
     },
+    {
+      id: 'birthday_app',
+      name: 'App do aniversariante',
+      description: 'App, convites, benefícios e indicações. Desativado = some do menu de todas as contas e os links públicos mostram que está pausado. Os cadastros ficam guardados.',
+      category: 'Comercial & CRM',
+      status: featureFlags.birthday_app || 'active',
+    },
   ];
 
   const handleStatusChange = (id: FeatureFlagId, status: FeatureFlagStatus, name: string) => {

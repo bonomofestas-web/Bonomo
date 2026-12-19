@@ -71,7 +71,7 @@ import {
 } from '../data/mockData';
 import { safeLocalStorageSet, safeLocalStorageGet } from '../utils/mediaStorage';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
-import { isDemoMode } from '../demo/demoMode';
+import { isDemoMode, isTourSandbox } from '../demo/demoMode';
 import { venueService } from '../services/venueService';
 import { funnelService } from '../services/funnelService';
 import { getDefaultPostSaleFunnelId } from '../utils/funnelUtils';
@@ -354,6 +354,7 @@ const DEFAULT_FEATURE_FLAGS: Record<FeatureFlagId, FeatureFlagStatus> = {
   whatsapp_messaging: 'active',
   chat_local_cache: 'active',
   finance: 'disabled',
+  birthday_app: 'active',
 };
 
 const DEFAULT_ADMIN_USER: AdminUser | null = null;
@@ -397,6 +398,8 @@ export interface AdminContextType {
   venues: Venue[];
   debutantes: DebutanteAccount[];
   leads: Lead[];
+  /** Leads das unidades do usuário sem a trava de etapa: só para os totais do Dashboard. */
+  dashboardLeads: Lead[];
   templates: JourneyTemplate[];
   benefitsCatalog: BenefitCatalogItem[];
   vipCatalog: VipRewardCatalogItem[];
@@ -790,6 +793,8 @@ export interface AdminContextType {
   addMasterAccount: (name: string, email: string) => string;
   toggleMasterAccountStatus: (masterId: string, active: boolean) => void;
   isInitialSyncComplete: boolean;
+  /** A busca das unidades falhou: não é conta vazia. */
+  dataLoadFailed: boolean;
   hasCachedData: boolean;
   sendCollaboratorInvite: (
     email: string,
@@ -1245,6 +1250,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const [isFlagsLoaded, setIsFlagsLoaded] = useState<boolean>(isDemoMode);
   const [isInitialSyncComplete, setIsInitialSyncComplete] = useState<boolean>(isDemoMode); // demonstração: não há banco para esperar
+  const [dataLoadFailed, setDataLoadFailed] = useState(false);
   // Lista completa da última visita já na tela: dashboard e funis não esperam o banco
   const [hasCachedData, setHasCachedData] = useState<boolean>(false);
 
@@ -1598,7 +1604,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           });
         }
 
-        const venuesReq = settled(venueService.getAll());
+        // uma segunda tentativa antes de avisar que não carregou
+        const venuesReq = settled(venueService.getAll().catch(() => new Promise(r => setTimeout(r, 2500)).then(() => venueService.getAll())));
         const funnelsReq = settled(funnelService.getAll());
         const leadsReq = settled(leadService.getAll({ includeActivities: false, activeOnly: true, masterId: activeMaster || undefined })); // blindado por master_id
         const collabsReq = settled(collaboratorService.getAll());
@@ -1630,6 +1637,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         warnFailed([['venues', venuesRes], ['funnels', funnelsRes], ['leads', leadsRes], ['collaborators', collabsRes], ['sources', sourcesRes], ['clients', clientsRes], ['appointments', appointmentsRes]]);
 
         if (isMounted) {
+          setDataLoadFailed(venuesRes.status === 'rejected');
           const syncedFunnels = dbFunnels;
           const syncedSources: Source[] = dbSources;
           if (dbVenues.length > 0) {
@@ -2168,7 +2176,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     const realtimeChannel = supabase
       .channel(`bonomo-admin-realtime-v2-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'venues' }, async () => {
-        const updated = await venueService.getAll();
+        const updated = await venueService.getAll().catch(() => []);
         if (isMounted && updated.length > 0) setVenues(updated);
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'commercial_funnels' }, async () => {
@@ -3318,6 +3326,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   useEffect(() => {
     setSegment(null);
     setEntitlements(ALL_ACCESS);
+    // passeio guiado: sempre a ficha padrão de empresa, sem nada de casa de festas
+    if (isTourSandbox) { setSegment('servicos'); setEntitlements({ ...ALL_ACCESS, segment: 'servicos' }); return; }
     if (!currentUser || !isSupabaseConfigured) return;
     let cancelled = false;
     const read = () => void platformService.myEntitlements().then(v => { if (!cancelled && v) { setSegment(v.segment); setEntitlements(v); } });
@@ -3428,8 +3438,10 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }, [collaborators, scopedMasterId, scopedVenues, venues, currentUser]);
 
   // Leads do Tenant Ativo (pertencem estritamente às casas ou master do tenant)
-  const scopedLeads = useMemo(() => {
-    if (!effectiveUser || !scopedMasterId) return [];
+  // Regra de visibilidade do lead. stageGate = false ignora só a trava de etapa (totais do Dashboard: mesmo número
+  // para quem vê a mesma unidade). Master e unidades continuam valendo sempre.
+  const leadScope = useMemo((): ((l: Lead, stageGate: boolean) => boolean) => {
+    if (!effectiveUser || !scopedMasterId) return () => false;
 
     // Todas as casas físicas pertencentes à rede do Master
     const tenantVenues = venues.filter(v => !v.masterId || v.masterId === scopedMasterId);
@@ -3459,7 +3471,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       ? (Array.from(userAllowedVenueIds)[0] || null)
       : activeVenueId;
 
-    return leads.filter(l => {
+    return (l, stageGate) => {
       // REGRA SUPREMA E INEGOCIÁVEL: ISOLAMENTO TOTAL ENTRE MASTERS (VAZAMENTO ZERO)
       // 1. Se o lead possui masterId explícito, ele DEVE pertencer estritamente ao scopedMasterId
       if (l.masterId && l.masterId !== scopedMasterId) {
@@ -3481,7 +3493,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       // Gerentes e Masters possuem acesso total irrestrito a todas as etapas.
       // Colaboradores comuns só visualizam o lead se a etapa atual do lead NÃO for restrita
       // OU se o ID do colaborador estiver explicitamente listado em allowedCollaboratorIds da etapa!
-      if (!isManagerOrMaster && !isUserDirector(effectiveUser) && effectiveUser.id) {
+      if (stageGate && !isManagerOrMaster && !isUserDirector(effectiveUser) && effectiveUser.id) {
         const rawFunnelId = l.funnelId ? l.funnelId.toLowerCase().trim() : '';
         const leadFunnel = rawFunnelId
           ? funnels.find(f => f.id === l.funnelId || f.name.toLowerCase().trim() === rawFunnelId)
@@ -3573,8 +3585,11 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       }
 
       return l.venueId ? tenantVenueIds.has(l.venueId) : l.masterId === scopedMasterId;
-    });
-  }, [leads, sources, scopedMasterId, venues, activeVenueId, effectiveUser, effectiveViewingAsCollaborator, funnels]);
+    };
+  }, [sources, scopedMasterId, venues, activeVenueId, effectiveUser, effectiveViewingAsCollaborator, funnels]);
+
+  const scopedLeads = useMemo(() => leads.filter(l => leadScope(l, true)), [leads, leadScope]);
+  const dashboardLeads = useMemo(() => leads.filter(l => leadScope(l, false)), [leads, leadScope]);
 
   // Histórico de leads excluídos escopado estritamente por Conta Master (Vazamento Zero)
   const scopedDeletedLeadsHistory = useMemo(() => {
@@ -13124,6 +13139,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       debutantes: scopedDebutantes,
       allDebutantes: debutantes,
       leads: scopedLeads,
+      dashboardLeads,
       templates: scopedTemplates,
       benefitsCatalog: scopedBenefitsCatalog,
       vipCatalog: scopedVipCatalog,
@@ -13331,6 +13347,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       addMasterAccount,
       toggleMasterAccountStatus,
       isInitialSyncComplete,
+      dataLoadFailed,
       hasCachedData,
       sendCollaboratorInvite,
       activateCollabFirstAccess,

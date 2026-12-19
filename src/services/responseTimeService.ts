@@ -1,3 +1,4 @@
+import { isDemoMode } from '../demo/demoMode';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { classifyChatActivity } from '../utils/chatActivity';
 import type { CommercialFunnel, Lead } from '../types/admin';
@@ -116,6 +117,7 @@ export const responseTimeService = {
     collaboratorIds: Set<string>;
     ownerByLead: Map<string, string>;
   }): Promise<{ pairs: ResponsePair[]; truncated: boolean }> {
+    if (isDemoMode) return { pairs: JSON.parse(localStorage.getItem('f5_demo_response_pairs') || '[]'), truncated: false };
     const { leadIds, startMs, endMs, collaboratorIds, ownerByLead } = params;
     if (!isSupabaseConfigured || leadIds.length === 0) return { pairs: [], truncated: false };
     // Margem antes da janela: a pergunta do cliente pode ter vindo antes da resposta

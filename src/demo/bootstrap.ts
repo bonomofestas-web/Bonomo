@@ -2,6 +2,7 @@
 // antes de qualquer módulo ler a conta. Nada vai para o banco nem para o navegador real; atualizar a página zera tudo.
 import { isDemoMode, demoParam } from './demoMode';
 import { buildDemoStorage } from './demoSeed';
+import { buildTourStorage } from './tourSeed';
 
 if (isDemoMode) {
   const data = new Map<string, string>();
@@ -21,7 +22,8 @@ if (isDemoMode) {
     deleteProperty: (_t, p) => { if (typeof p === 'string') data.delete(p); return true; },
   }) as unknown as Storage;
   try { Object.defineProperty(window, 'localStorage', { value: memory, configurable: true }); } catch { /* navegador não deixa trocar: segue com o real */ }
-  const seed = buildDemoStorage(demoParam() === 'colaborador' ? 'colaborador' : 'dono');
+  // Só o ?demo=sistema mostra a casa de festas com histórico; o passeio usa uma empresa genérica com um cliente de exemplo
+  const seed = demoParam() === 'sistema' ? buildDemoStorage('dono', true) : buildTourStorage();
   Object.entries(seed).forEach(([k, v]) => memory.setItem(k, JSON.stringify(v)));
   // O banco fica desligado: qualquer chamada a /api devolve vazio em vez de tentar o servidor
   const realFetch = window.fetch.bind(window);

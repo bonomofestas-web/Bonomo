@@ -23,11 +23,18 @@ const PRESETS: Preset[] = [
 ];
 
 /** Instruções da rotina "Relatório rápido do dia" (uma por unidade). O Fiore busca os números em team_day_report e só redige a mensagem. */
-const reportInstructions = (unit: string) => `Envie o relatório rápido do dia da unidade "${unit}", numa ÚNICA mensagem só desta unidade.
-1) Chame team_day_report com unit="${unit}" (sem date, vale hoje até agora). Use os números exatamente como vierem, nunca recalcule.
+const reportInstructions = (unit: string) => `Envie o relatório rápido do dia COMERCIAL da unidade "${unit}", numa ÚNICA mensagem só desta unidade.
+1) Chame team_day_report com unit="${unit}" e area="comercial" (sem date, vale hoje até agora). Use os números exatamente como vierem, nunca recalcule.
 2) Escreva compacto e bonito: uma linha por pessoa e uma linha por bloco; linha em branco só entre blocos; sem linhas vazias soltas; negrito do WhatsApp (*assim*) nos títulos; setas ↑↓ para a diferença contra ontem (vs_yesterday), omitindo o que não mudou; ✅ quando a pessoa agendou e ❌ quando não enviou mensagem ou não agendou.
 3) Ordem: cabeçalho (unidade, data e "até HHhMM"); *Resumo* em uma linha (mensagens, agendamentos, vendas, valor orçado, leads novos); *Equipe (enviadas pelo sistema)* com uma linha por pessoa: mensagens / leads alcançados / agendamentos / tarefas criadas e feitas; *Fora do sistema* (mensagens e leads); *Degustações hoje* (total, por status e hora com nome) e *No-show*; *Festa hoje*; *Vendas e orçamentos* (quantidade, valor e quem); *Funil* (leads novos, sem resposta, avançaram, perdidos e motivo principal); *Total* no fim.
 4) Bloco sem nada vira uma frase curta ("Festa hoje: nenhuma"). Se algo chamar atenção (ninguém agendou, no-show alto, leads sem resposta), diga em uma linha no fim.`;
+
+/** Instruções do relatório do dia de PÓS-VENDA (uma por unidade): só conversas de clientes e contratos nos funis de pós-venda. */
+const postSaleReportInstructions = (unit: string) => `Envie o relatório rápido do dia de PÓS-VENDA da unidade "${unit}", numa ÚNICA mensagem só desta unidade.
+1) Chame team_day_report com unit="${unit}" e area="pos_venda" (sem date, vale hoje até agora). Use os números exatamente como vierem, nunca recalcule.
+2) Escreva compacto e bonito: uma linha por pessoa e uma linha por bloco; linha em branco só entre blocos; sem linhas vazias soltas; negrito do WhatsApp (*assim*) nos títulos; setas ↑↓ para a diferença contra ontem (vs_yesterday), omitindo o que não mudou.
+3) Ordem: cabeçalho (*Pós-venda*, unidade, data e "até HHhMM"); *Resumo* em uma linha (mensagens, contratos novos, tarefas feitas, conversas aguardando resposta); *Equipe (enviadas pelo sistema)* com uma linha por pessoa: mensagens / clientes alcançados / tarefas criadas e feitas; *Fora do sistema* (mensagens e clientes); *Contratos no pós-venda* com uma linha por funil (em andamento, entraram hoje, concluídos hoje); *Aguardando resposta* (quantidade e quem está esperando há mais tempo); *Festa hoje* e *Festas dos próximos 7 dias* (data, tipo, convidados); *Total* no fim.
+4) Bloco sem nada vira uma frase curta ("Festa hoje: nenhuma"). Se algo chamar atenção (muitas conversas sem resposta, nenhum contrato andou, festa próxima sem movimento), diga em uma linha no fim.`;
 
 const DAY_PRESETS: Array<{ id: string; label: string; days: number[] }> = [
   { id: 'all', label: 'Todos os dias', days: [] },
@@ -45,6 +52,8 @@ export const FioreRoutineModal: React.FC<{ contacts: FioreContact[]; defaultCont
   const [preset, setPreset] = useState<Preset | null>(null);
   const [contactId, setContactId] = useState(defaultContactId);
   const [units, setUnits] = useState<string[]>([]);
+  // Relatório: comercial e pós-venda são mensagens separadas
+  const [areas, setAreas] = useState<Array<'comercial' | 'pos_venda'>>(['comercial']);
   const [stage, setStage] = useState('');
   const [metric, setMetric] = useState('revenue');
   const [thresholds, setThresholds] = useState<number[]>([50, 80, 100]);
@@ -70,7 +79,10 @@ export const FioreRoutineModal: React.FC<{ contacts: FioreContact[]; defaultCont
     setBusy(true); setError('');
     try {
       if (kind === 'report') {
-        for (const v of reportVenues) await fioreService.addTask({ contact_id: contactId, title: `Relatório rápido - ${v.name}`, instructions: reportInstructions(v.name), time, weekdays, once });
+        for (const v of reportVenues) {
+          if (areas.includes('comercial')) await fioreService.addTask({ contact_id: contactId, title: `Relatório rápido Comercial - ${v.name}`, instructions: reportInstructions(v.name), time, weekdays, once });
+          if (areas.includes('pos_venda')) await fioreService.addTask({ contact_id: contactId, title: `Relatório rápido Pós-venda - ${v.name}`, instructions: postSaleReportInstructions(v.name), time, weekdays, once });
+        }
       } else if (kind === 'task') {
         await fioreService.addTask({ contact_id: contactId, title, instructions, time, weekdays, once });
       } else if (preset) {
@@ -108,7 +120,7 @@ export const FioreRoutineModal: React.FC<{ contacts: FioreContact[]; defaultCont
             style={{ ...fx.card, padding: 16, textAlign: 'left', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 8, fontFamily: 'inherit', borderRadius: 16 }}>
             <span style={{ color: 'var(--adm-accent)' }}><ClipboardList size={20} /></span>
             <span style={{ fontWeight: 800, fontSize: '0.9rem', color: 'var(--adm-text-title)' }}>Relatório rápido do dia</span>
-            <span style={fx.hint}>O dia de cada unidade numa mensagem: equipe, degustações, vendas e funil, com comparação com ontem.</span>
+            <span style={fx.hint}>O dia de cada unidade numa mensagem, separado em Comercial e Pós-venda, com comparação com ontem.</span>
           </button>
           <button type="button" onClick={() => setKind('task')}
             style={{ ...fx.card, padding: 16, textAlign: 'left', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 8, fontFamily: 'inherit', borderRadius: 16, borderStyle: 'dashed', borderColor: 'var(--adm-accent)' }}>
@@ -122,7 +134,7 @@ export const FioreRoutineModal: React.FC<{ contacts: FioreContact[]; defaultCont
   }
 
   const canSave = kind === 'report'
-    ? Boolean(contactId && timeOk && reportVenues.length && (dayPreset !== 'custom' || days.length))
+    ? Boolean(contactId && timeOk && reportVenues.length && areas.length && (dayPreset !== 'custom' || days.length))
     : kind === 'task'
     ? Boolean(title.trim() && instructions.trim() && timeOk && contactId && (dayPreset !== 'custom' || days.length))
     : Boolean(contactId && (!preset?.stage || stage.trim()) && (!preset?.goal || thresholds.length) && (mode === 'instant' || /^\d{1,2}:\d{2}$/.test(digestAt)));
@@ -152,6 +164,12 @@ export const FioreRoutineModal: React.FC<{ contacts: FioreContact[]; defaultCont
               </div>
             </Field>
           )}
+          <Field label="Área" hint={`Comercial e pós-venda são mensagens separadas (${reportVenues.length * areas.length} ${reportVenues.length * areas.length === 1 ? 'rotina' : 'rotinas'} no total).`}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <Chip on={areas.includes('comercial')} onClick={() => setAreas(a => (a.includes('comercial') && a.length === 1 ? a : toggle(a, 'comercial')))}>Comercial</Chip>
+              <Chip on={areas.includes('pos_venda')} onClick={() => setAreas(a => (a.includes('pos_venda') && a.length === 1 ? a : toggle(a, 'pos_venda')))}>Pós-venda</Chip>
+            </div>
+          </Field>
           <Field label="Periodicidade">
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               {DAY_PRESETS.map(p => <Chip key={p.id} on={dayPreset === p.id} onClick={() => setDayPreset(p.id)}>{p.label}</Chip>)}
@@ -166,7 +184,9 @@ export const FioreRoutineModal: React.FC<{ contacts: FioreContact[]; defaultCont
           <div style={{ ...fx.card, padding: '12px 14px', background: 'color-mix(in srgb, var(--adm-accent) 7%, transparent)', borderRadius: 12, display: 'flex', flexDirection: 'column', gap: 4 }}>
             <span style={fx.label}>O que vem em cada mensagem</span>
             <span style={{ fontSize: '0.84rem', color: 'var(--adm-text-title)', lineHeight: 1.55 }}>
-              Resumo do dia, equipe (mensagens, leads, agendamentos e tarefas por pessoa), mensagens fora do sistema, degustações e no-show, festa do dia, vendas e orçamentos, funil e a comparação com ontem.
+              {areas.includes('comercial') && 'Comercial: resumo do dia, equipe (mensagens, leads, agendamentos e tarefas por pessoa), mensagens fora do sistema, degustações e no-show, festa do dia, vendas e orçamentos, funil e a comparação com ontem.'}
+              {areas.length === 2 && <br />}
+              {areas.includes('pos_venda') && 'Pós-venda: resumo do dia, equipe (mensagens, clientes e tarefas por pessoa), mensagens fora do sistema, contratos em cada funil de pós-venda, conversas aguardando resposta, festas de hoje e dos próximos 7 dias e a comparação com ontem.'}
             </span>
             {timeOk && <span style={fx.hint}>{periodicityText(weekdays, once, time)}{person ? `, enviado a ${person.name}` : ''}.</span>}
           </div>
