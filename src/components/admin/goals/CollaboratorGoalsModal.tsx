@@ -66,13 +66,13 @@ export const CollaboratorGoalsModal: React.FC<Props> = ({ venue, collaborators, 
   const allChecked = checkedCount === GOAL_METRICS.length;
 
   // Histórico da pessoa (3 meses fechados antes do período): base para a conta de viabilidade
-  const { leads = [], clients = [], funnels = [], collaborators: allCollabs = [] } = useAdminState();
+  const { leads = [], clients = [], funnels = [], collaborators: allCollabs = [], appointments = [] } = useAdminState();
   const history = useMemo(() => {
     if (!collab || !period.venueId) return null;
     const start = new Date(`${period.startsOn}T12:00:00`);
     const a = new Date(start.getFullYear(), start.getMonth() - 3, 1);
     const b = new Date(start.getFullYear(), start.getMonth(), 0);
-    const act = computeGoalActuals({ leads, clients, funnels, collaborators: allCollabs }, period.venueId, toISO(a), toISO(b));
+    const act = computeGoalActuals({ leads, clients, funnels, collaborators: allCollabs, appointments }, period.venueId, toISO(a), toISO(b));
     const unit = act.venue;
     const rev = collaboratorActual(act, collab.id, 'revenue') || 0;
     const clo = collaboratorActual(act, collab.id, 'closings') || 0;
@@ -82,7 +82,7 @@ export const CollaboratorGoalsModal: React.FC<Props> = ({ venue, collaborators, 
       attendancesPerMonth: att / 3,
       unitAttendancesPerMonth: unit.appointments / 3,
     };
-  }, [collab, period.venueId, period.startsOn, leads, clients, funnels, allCollabs]);
+  }, [collab, period.venueId, period.startsOn, leads, clients, funnels, allCollabs, appointments]);
   const roles: FunnelMemberRoles = collab ? (rolesById[collab.id] || {} as FunnelMemberRoles) : ({} as FunnelMemberRoles);
   const inheritedRates = GOAL_METRICS.filter(m => !m.additive && (
     m.group === 'service' || (m.group === 'sdr' && roles.sdr) || (m.group === 'closer' && roles.closer)

@@ -72,6 +72,11 @@ const Popup: React.FC<{ result: DrillResult; anchor?: DrillAnchor; onClose: () =
     return term ? result.items.filter(i => `${i.name} ${i.detail || ''} ${i.who || ''}`.toLowerCase().includes(term)) : result.items;
   }, [q, result.items]);
   const total = result.sumValue ? result.items.reduce((s, i) => s + (i.value || 0), 0) : null;
+  const face = (url: string | undefined, name: string | undefined, size: number) => (url
+    ? <img src={url} alt="" style={{ width: size, height: size, borderRadius: '50%', objectFit: 'cover', display: 'block', border: '1px solid var(--adm-bg-card)' }} />
+    : <span style={{ width: size, height: size, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: size * 0.36, fontWeight: 800, background: 'var(--adm-bg-input)', color: 'var(--adm-text-title)', border: '1px solid var(--adm-border)' }}>
+      {(name || '').split(' ').filter(Boolean).slice(0, 2).map(x => x[0]?.toUpperCase()).join('')}
+    </span>);
   const row = (i: DrillItem) => {
     const clickable = Boolean((i.leadId && onOpenLead) || (i.drill && onDrill));
     return (
@@ -84,7 +89,12 @@ const Popup: React.FC<{ result: DrillResult; anchor?: DrillAnchor; onClose: () =
           color: 'var(--adm-text-title)', fontFamily: 'inherit',
         }}
       >
-        {i.photo && <img src={i.photo} alt="" style={{ width: 26, height: 26, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} />}
+        {(i.photo || i.photoName) && (
+          <span title={i.overlayName ? `${i.photoName} com ${i.overlayName}` : i.photoName} style={{ position: 'relative', flexShrink: 0, marginRight: i.overlayName ? 8 : 0 }}>
+            {face(i.photo, i.photoName, 28)}
+            {i.overlayName && <span style={{ position: 'absolute', right: -8, bottom: -5 }}>{face(i.overlay, i.overlayName, 18)}</span>}
+          </span>
+        )}
         <span style={{ flex: 1, minWidth: 0 }}>
           <span style={{ display: 'block', fontSize: '0.84rem', fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{i.name}</span>
           <span style={{ display: 'block', fontSize: '0.7rem', color: 'var(--adm-text-muted)' }}>

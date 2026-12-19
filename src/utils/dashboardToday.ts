@@ -2,7 +2,7 @@
 import type { Lead } from '../types/admin';
 import type { DashboardBase } from '../hooks/useCommercialDashboardData';
 import type { DashboardProposal } from '../services/proposalService';
-import { overlapDays, periodDays, toISO, type GoalPeriod } from '../services/goalPlanService';
+import { overlapDays, periodDays, toISO } from '../services/goalPlanService';
 import { inRange, type DateRange, type ResolvedPeriod, type PeriodSelection, endOfDay, pctDelta } from './dashboardPeriod';
 import { wasAttended, wasScheduled } from './leadJourney';
 import type { DrillFn, DrillItem, DrillResult } from './dashboardDrill';
@@ -24,7 +24,7 @@ export interface Queue { id: string; label: string; count: number; value?: numbe
 export interface FunnelRow { id: string; label: string; count: number; passRate: number | null; worst: boolean; action: string }
 export interface OriginRow { source: string; leads: number; scheduled: number; sales: number; conversion: number; revenue: number }
 export interface DayPoint { label: string; leads: number; booked: number; sales: number }
-export interface PacePoint { day: number; atual: number | null; anterior: number | null; meta: number | null }
+export interface PacePoint { day: string; atual: number | null; anterior: number | null; meta: number | null }
 export interface AlertItem { id: string; kind: 'noshow' | 'quote' | 'waiting' | 'stalled'; leadId?: string; title: string; detail: string; action: string }
 export interface RankRow { goalDone: number; goalTarget: number; goalMoney: boolean; trend: number | null; id: string; name: string; avatarUrl?: string; booked: number; attended: number; sales: number; revenue: number; responseMinutes: number | null; goalPct: number | null }
 
@@ -126,32 +126,33 @@ export function buildToday({ base, resolved, selection, proposals, sellerId, sou
   const daysInMonth = month.end.getDate();
   const daysLeft = daysInMonth - today.getDate() + 1;
   const expected = (today.getDate() / daysInMonth) * 100;
-  const mStart = toISO(month.start);
-  const mEnd = toISO(month.end);
-  const share = (p: GoalPeriod) => overlapDays(p, mStart, mEnd) / periodDays(p);
 
   // id do crédito do agendamento: agente de IA que marcou leva; senão o SDR gravado
   const creditOf = (e: (typeof events)[number]) => (e.bookedById && base.agentIds.has(e.bookedById) ? e.bookedById : e.sdrId);
   const doneEvents = events.filter(e => e.done);
 
   type Metric = 'closings' | 'revenue' | 'appointments';
-  const venueTarget = (metric: Metric): number => base.venueIds.reduce((total, vid) => {
-    const mine = base.goalPeriods.filter(p => p.venueId === vid && overlapDays(p, mStart, mEnd) > 0);
+  // meta de um mês (o atual, por padrão): o gráfico de evolução pede também os meses do período escolhido
+  const boundsOf = (yy: number, mm: number) => ({ start: toISO(new Date(yy, mm - 1, 1)), end: toISO(new Date(yy, mm, 0)) });
+  const venueTarget = (metric: Metric, yy = y, mm = m): number => base.venueIds.reduce((total, vid) => {
+    const b = boundsOf(yy, mm);
+    const mine = base.goalPeriods.filter(p => p.venueId === vid && overlapDays(p, b.start, b.end) > 0);
     const field = metric === 'closings' ? 'closingsTarget' : metric === 'revenue' ? 'revenueTarget' : 'appointmentsTarget';
-    if (mine.length) return total + mine.reduce((a, p) => a + p[field] * share(p), 0);
-    const legacy = base.venueGoals.find(g => g.venueId === vid && g.year === y && g.month === m && g.period === 'monthly');
+    if (mine.length) return total + mine.reduce((a, p) => a + p[field] * (overlapDays(p, b.start, b.end) / periodDays(p)), 0);
+    const legacy = base.venueGoals.find(g => g.venueId === vid && g.year === yy && g.month === mm && g.period === 'monthly');
     if (!legacy) return total;
     return total + (metric === 'closings' ? legacy.salesTarget : metric === 'revenue' ? legacy.revenueTarget : legacy.appointmentsTarget || 0);
   }, 0);
 
-  const personTarget = (id: string, metric: Metric): number => {
+  const personTarget = (id: string, metric: Metric, yy = y, mm = m): number => {
+    const b = boundsOf(yy, mm);
     const plan = base.collabGoals.filter(g => g.collaboratorId === id && g.metric === metric && base.venueIds.includes(g.venueId))
-      .reduce((a, g) => { const p = base.goalPeriods.find(x => x.id === g.periodId); return p && overlapDays(p, mStart, mEnd) > 0 ? a + g.targetValue * share(p) : a; }, 0);
+      .reduce((a, g) => { const p = base.goalPeriods.find(x => x.id === g.periodId); return p && overlapDays(p, b.start, b.end) > 0 ? a + g.targetValue * (overlapDays(p, b.start, b.end) / periodDays(p)) : a; }, 0);
     if (plan > 0) return plan;
     const g = base.people.find(x => x.id === id)?.goals;
     if (!g) return 0;
     const raw = metric === 'revenue' ? g.revenueTarget : metric === 'closings' ? g.closingsTarget : g.leadsTarget;
-    return (raw || 0) * (g.cycle === 'weekly' ? daysInMonth / 7 : 1);
+    return (raw || 0) * (g.cycle === 'weekly' ? new Date(yy, mm, 0).getDate() / 7 : 1);
   };
 
   const personDone = (id: string, metric: Metric, r: DateRange): number => {
@@ -183,9 +184,11 @@ export function buildToday({ base, resolved, selection, proposals, sellerId, sou
   const lastTouch = (l: Lead) => new Date(l.lastInteractionAt || l.updatedAt || l.createdAt).getTime();
   const waitingSince = (l: Lead) => l.awaitingReplySince ? new Date(l.awaitingReplySince).getTime()
     : l.lastMessageDirection === 'incoming' ? lastTouch(l) : 0;
-  const waiting = open.filter(l => { const t = waitingSince(l); return t > 0 && now.getTime() - t < 30 * DAY; })
+  const allPending = selection.preset === 'today';
+  const inPeriod = (t: number) => t >= current.start.getTime() && t <= current.end.getTime();
+  const waiting = open.filter(l => { const t = waitingSince(l); return t > 0 && (allPending ? now.getTime() - t < 30 * DAY : inPeriod(t)); })
     .sort((a, b) => waitingSince(a) - waitingSince(b));
-  const noShows = events.filter(e => e.status === 'no_show' && inRange(e.date, { start: addDays(today, -30), end: endOfDay(today) }))
+  const noShows = events.filter(e => e.status === 'no_show' && inRange(e.date, allPending ? { start: addDays(today, -30), end: endOfDay(today) } : current))
     .filter(e => {
       const lead = leadById.get(e.leadId);
       return lead && !isClosed(lead) && !isLost(lead)
@@ -195,11 +198,12 @@ export function buildToday({ base, resolved, selection, proposals, sellerId, sou
   const stale = myProposals.filter(p => {
     const lead = leadById.get(p.leadId);
     if (lead && (isClosed(lead) || isLost(lead))) return false;
+    if (!allPending && !inRange(p.updatedAt, current)) return false;
     if (p.status === 'expired') return true;
     return p.status === 'active' && ((p.validUntil && p.validUntil < todayIso) || now.getTime() - new Date(p.updatedAt).getTime() > 3 * DAY);
   });
   // parados há mais de 7 dias (até 90: antes disso é base fria, não negócio em andamento)
-  const stalled = open.filter(l => { const age = now.getTime() - lastTouch(l); return age > 7 * DAY && age < 90 * DAY; })
+  const stalled = open.filter(l => { const age = now.getTime() - lastTouch(l); return age > 7 * DAY && (allPending ? age < 90 * DAY : inPeriod(lastTouch(l))); })
     .sort((a, b) => Number(b.dealValue || 0) - Number(a.dealValue || 0) || lastTouch(b) - lastTouch(a));
   const queues: Queue[] = [
     { id: 'waiting', label: 'Leads sem resposta', count: waiting.length },
@@ -255,7 +259,10 @@ export function buildToday({ base, resolved, selection, proposals, sellerId, sou
     .sort((a, b) => b.leads - a.leads).slice(0, 8);
 
   /* ───── Ranking do time (SDR e Closer) ───── */
-  const ranking: RankRow[] = base.people.filter(p => !sellerId || p.id === sellerId).map(p => {
+  // os agentes de IA entram no ranking junto do time (sem meta)
+  const contenders = [...base.people, ...base.sdrRows.filter(r => r.isAgent && !base.people.some(p => p.id === r.id))
+    .map(r => ({ id: r.id, name: r.name, avatarUrl: r.avatarUrl, avgResponseMinutes: null as number | null, isAgent: true }))];
+  const ranking: RankRow[] = contenders.filter(p => !sellerId || p.id === sellerId).map(p => {
     const sdr = base.sdrRows.find(r => r.id === p.id);
     const mine = sold(current).filter(x => x.closerId === p.id);
     // % da meta do mês: faturamento, senão vendas, senão agendamentos
@@ -300,19 +307,36 @@ export function buildToday({ base, resolved, selection, proposals, sellerId, sou
     return { id: f.id, label: f.label, count: f.count, avgMs: gaps.length ? gaps.reduce((a, b) => a + b, 0) / gaps.length : null };
   });
 
-  /* ───── Faturamento acumulado no mês: este mês, mês passado e ritmo da meta ───── */
-  const revenueTarget = noGoals ? 0 : sellerId ? personTarget(sellerId, 'revenue') : venueTarget('revenue');
-  const prevStart = new Date(y, m - 2, 1);
-  const prevDays = new Date(y, m - 1, 0).getDate();
+  /* ───── Faturamento acumulado no período escolhido, contra o período comparado e o ritmo da meta ───── */
+  // em "Hoje" um dia só não desenha evolução: mostra o mês até aqui
+  const paceRange: DateRange = selection.preset === 'today' ? { start: month.start, end: month.end } : current;
+  const paceBefore: DateRange = selection.preset === 'today' ? { start: new Date(y, m - 2, 1), end: endOfDay(new Date(y, m - 1, 0)) } : resolved.compared;
+  const dayCount = (r: DateRange) => Math.max(1, Math.round((new Date(r.end.getFullYear(), r.end.getMonth(), r.end.getDate()).getTime() - new Date(r.start.getFullYear(), r.start.getMonth(), r.start.getDate()).getTime()) / DAY) + 1);
+  const paceDays = Math.min(400, dayCount(paceRange));
+  const beforeDays = dayCount(paceBefore);
+  const targetCache = new Map<string, number>();
+  const dayTarget = (d: Date) => {
+    const yy = d.getFullYear();
+    const mm = d.getMonth() + 1;
+    const key = `${yy}-${mm}`;
+    if (!targetCache.has(key)) targetCache.set(key, noGoals ? 0 : (sellerId ? personTarget(sellerId, 'revenue', yy, mm) : venueTarget('revenue', yy, mm)) / new Date(yy, mm, 0).getDate());
+    return targetCache.get(key)!;
+  };
   let acc = 0;
   let accPrev = 0;
-  const points: PacePoint[] = Array.from({ length: daysInMonth }, (_, i) => {
-    const day = i + 1;
-    acc += sum(sold(dayRange(new Date(y, m - 1, day))), x => x.total);
-    if (day <= prevDays) accPrev += sum(sold(dayRange(new Date(prevStart.getFullYear(), prevStart.getMonth(), day))), x => x.total);
-    return { day, atual: day <= today.getDate() ? acc : null, anterior: day <= prevDays ? accPrev : null, meta: revenueTarget ? (revenueTarget / daysInMonth) * day : null };
+  let accTarget = 0;
+  let lastReal = 0;
+  let lastPrev = 0;
+  const points: PacePoint[] = Array.from({ length: paceDays }, (_, i) => {
+    const d = addDays(paceRange.start, i);
+    acc += sum(sold(dayRange(d)), x => x.total);
+    if (i < beforeDays) accPrev += sum(sold(dayRange(addDays(paceBefore.start, i))), x => x.total);
+    accTarget += dayTarget(d);
+    const past = d <= today;
+    if (past) { lastReal = acc; lastPrev = accPrev; }
+    return { day: dayLabel(d), atual: past ? acc : null, anterior: i < beforeDays ? accPrev : null, meta: accTarget ? accTarget : null };
   });
-  const pace = { points, target: revenueTarget, current: points[today.getDate() - 1]?.atual || 0, previousSameDay: points[Math.min(today.getDate(), prevDays) - 1]?.anterior || 0 };
+  const pace = { points, target: accTarget, current: lastReal, previousSameDay: lastPrev };
 
   /* ───── Quando os leads chegam (hora e dia da semana) ───── */
   const HOURS = Array.from({ length: 24 }, (_, i) => i); // madrugada aparece na madrugada
@@ -350,10 +374,10 @@ export function buildToday({ base, resolved, selection, proposals, sellerId, sou
         return mk('Vendas do mês', sold(month).filter(x => !sellerId || x.closerId === sellerId).map(saleItem), { sumValue: true });
       }
       case 'queue': {
-        if (arg === 'waiting') return mk('Leads sem resposta', waiting.map(l => leadItem(l, { detail: `esperando há ${ageText(now.getTime() - waitingSince(l))}`, hideWhen: true })), { note: 'Mais antigo primeiro. Últimos 30 dias.' });
-        if (arg === 'noshow') return mk('Faltas sem remarcação', noShows.map(eventItem), { note: 'Faltas dos últimos 30 dias sem novo horário.' });
+        if (arg === 'waiting') return mk('Leads sem resposta', waiting.map(l => leadItem(l, { detail: `esperando há ${ageText(now.getTime() - waitingSince(l))}`, hideWhen: true })), { note: allPending ? 'Mais antigo primeiro. Últimos 30 dias.' : 'Mais antigo primeiro. Do período escolhido.' });
+        if (arg === 'noshow') return mk('Faltas sem remarcação', noShows.map(eventItem), { note: allPending ? 'Faltas dos últimos 30 dias sem novo horário.' : 'Faltas do período sem novo horário.' });
         if (arg === 'quotes') return mk('Orçamentos para retomar', stale.map(quoteItem), { sumValue: true });
-        return mk('Negócios parados há mais de 7 dias', stalled.map(l => leadItem(l, { detail: `sem contato há ${ageText(now.getTime() - lastTouch(l))}`, value: l.dealValue ? Number(l.dealValue) : undefined, hideWhen: true })), { note: `Parados entre 7 e 90 dias. Total: ${money(sum(stalled, l => Number(l.dealValue || 0)))}.` });
+        return mk('Negócios parados há mais de 7 dias', stalled.map(l => leadItem(l, { detail: `sem contato há ${ageText(now.getTime() - lastTouch(l))}`, value: l.dealValue ? Number(l.dealValue) : undefined, hideWhen: true })), { note: `${allPending ? 'Parados entre 7 e 90 dias' : 'Último contato no período, há mais de 7 dias'}. Total: ${money(sum(stalled, l => Number(l.dealValue || 0)))}.` });
       }
       case 'funnel': return mk(`Funil: ${steps.find(s => s.id === arg)?.label || ''}`, (stepLeads.get(arg) || []).map(l => leadItem(l)));
       case 'origin': return mk(`Leads da origem ${arg}`, cohort.filter(l => String(l.source || 'nao_informada') === arg).map(l => leadItem(l)));

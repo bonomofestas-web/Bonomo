@@ -1,36 +1,54 @@
 import React from 'react';
 import { Bot } from 'lucide-react';
-import { EmptyHint, Panel, SectionTitle } from './DashboardKpi';
+import { EmptyHint, Panel, SectionTitle, formatBRL } from './DashboardKpi';
 import { DrillTarget } from './DrillDown';
+import { Avatar } from './TeamPodiums';
 import { BOT_COLOR } from '../aiAgents/AgentStatus';
 import type { AgentRow } from '../../../hooks/useCommercialDashboardData';
 
-const cell: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: '2px', minWidth: '120px' };
 const big: React.CSSProperties = { fontSize: '1.3rem', fontWeight: 800, color: 'var(--adm-text-title)', fontVariantNumeric: 'tabular-nums' };
 const lab: React.CSSProperties = { fontSize: '0.66rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--adm-text-muted)' };
 
-/** Agentes de IA, o básico do período: mensagens enviadas, leads com quem conversou e agendamentos que marcou. */
+/** Time de agentes de IA: um cartão por agente, com o que ele entregou no período (agente não tem meta). */
 export const AgentsPanel: React.FC<{ agents: AgentRow[] }> = ({ agents }) => {
-  const rows = agents.filter(a => a.messages > 0 || a.leadsTalked > 0 || a.booked > 0);
+  const rows = agents.filter(a => a.messages > 0 || a.leadsTalked > 0 || a.booked > 0 || a.participated > 0 || a.sales > 0);
   return (
     <Panel>
-      <SectionTitle hint="Mensagens enviadas, leads com quem conversou e agendamentos que o agente marcou no período">
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '7px' }}><Bot size={16} color={BOT_COLOR} /> Agentes de IA</span>
+      <SectionTitle hint="O que cada agente entregou no período. Clique em um número para ver a lista">
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '7px' }}><Bot size={16} color={BOT_COLOR} /> Time de agentes</span>
       </SectionTitle>
       {rows.length === 0 ? <EmptyHint>Nenhuma atuação de agente de IA neste período.</EmptyHint> : (
-        <div style={{ display: 'grid', gap: '14px' }}>
-          {rows.map(a => (
-            <div key={a.id} style={{ display: 'flex', alignItems: 'center', gap: '28px', flexWrap: 'wrap', paddingBottom: '12px', borderBottom: '1px solid var(--adm-border)' }}>
-              <div style={{ minWidth: '160px', fontWeight: 800, color: 'var(--adm-text-title)', display: 'inline-flex', alignItems: 'center', gap: '8px' }}><Bot size={15} color={BOT_COLOR} />{a.name}</div>
-              <div style={cell}><span style={big}>{a.messages.toLocaleString('pt-BR')}</span><span style={lab}>Mensagens enviadas</span></div>
-              <div style={cell}><span style={big}>{a.leadsTalked.toLocaleString('pt-BR')}</span><span style={lab}>Leads conversados</span></div>
-              <div style={cell}>
-                <span style={big}><DrillTarget k={a.booked > 0 ? `sdr|${a.id}|booked` : undefined}>{a.booked.toLocaleString('pt-BR')}</DrillTarget></span>
-                <span style={lab}>Agendamentos marcados</span>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', gap: '12px' }}>
+          {rows.map(a => {
+            const stats: [string, string, number, string?][] = [
+              ['Mensagens enviadas', a.messages.toLocaleString('pt-BR'), 0],
+              ['Leads conversados', a.leadsTalked.toLocaleString('pt-BR'), 0],
+              ['Participações', a.participated.toLocaleString('pt-BR'), a.participated, 'participated'],
+              ['Agendamentos marcados', a.booked.toLocaleString('pt-BR'), a.booked, 'booked'],
+              ['Já realizados', a.bookedDone.toLocaleString('pt-BR'), a.bookedDone, 'done'],
+              ['Vendas com participação', a.sales.toLocaleString('pt-BR'), a.sales, 'sales'],
+              ['Faturamento dessas vendas', formatBRL(a.revenue), a.sales, 'revenue'],
+            ];
+            return (
+              <div key={a.id} style={{ border: '1px solid var(--adm-border)', borderRadius: '12px', padding: '14px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <Avatar name={a.name} url={a.avatarUrl} size={40} ring={BOT_COLOR} />
+                  <div>
+                    <div style={{ fontWeight: 800, color: 'var(--adm-text-title)' }}>{a.name}</div>
+                    <div style={lab}>Agente de IA</div>
+                  </div>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: '12px' }}>
+                  {stats.map(([label, value, count, key]) => (
+                    <div key={label} style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                      <span style={big}><DrillTarget k={key && count > 0 ? `agent|${a.id}|${key}` : undefined}>{value}</DrillTarget></span>
+                      <span style={lab}>{label}</span>
+                    </div>
+                  ))}
+                </div>
               </div>
-              <div style={cell}><span style={big}>{a.bookedDone.toLocaleString('pt-BR')}</span><span style={lab}>Já realizados</span></div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </Panel>

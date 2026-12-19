@@ -30,7 +30,7 @@ const Bar: React.FC<{ value: number; color?: string }> = ({ value, color = 'var(
 );
 
 export const AdminMyGoalsView: React.FC = () => {
-  const { currentUser, viewingAsCollaborator, leads = [], clients = [], funnels = [], collaborators = [] } = useAdminState();
+  const { currentUser, viewingAsCollaborator, leads = [], clients = [], funnels = [], collaborators = [], appointments = [] } = useAdminState();
   const { unitId, unitVenues: venues } = useUnitScope();
   const me: any = viewingAsCollaborator || currentUser;
   const masterId = me?.masterId || currentUser?.masterId || currentUser?.id;
@@ -50,7 +50,7 @@ export const AdminMyGoalsView: React.FC = () => {
     return own.filter((id: string) => venues.some(v => v.id === id));
   }, [me, venues]);
 
-  const goalActuals = useMemo(() => computeGoalActuals({ leads, clients, funnels, collaborators }, myVenueIds, startsOn, endsOn), [leads, clients, funnels, collaborators, myVenueIds, startsOn, endsOn]);
+  const goalActuals = useMemo(() => computeGoalActuals({ leads, clients, funnels, collaborators, appointments }, myVenueIds, startsOn, endsOn), [leads, clients, funnels, collaborators, appointments, myVenueIds, startsOn, endsOn]);
   const earningActuals = useMemo(() => computeEarningActuals({ leads, clients, funnels }, me?.id, myVenueIds, startsOn, endsOn), [leads, clients, funnels, me?.id, myVenueIds, startsOn, endsOn]);
   const earnings = useMemo(() => evaluateAll(data?.rules || [], earningActuals), [data?.rules, earningActuals]);
   const levelOutcome = earnings.outcomes.find(o => o.rule.kind === 'levels');

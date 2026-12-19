@@ -17,17 +17,17 @@ let inFlight: Promise<boolean> | null = null;
  * Chama `onClosed` quando algum periodo foi encerrado.
  */
 export const useGoalRollover = (onClosed?: () => void): void => {
-  const { leads, clients, funnels, collaborators, currentUser } = useAdminState();
+  const { leads, clients, funnels, collaborators, appointments, currentUser } = useAdminState();
   const masterId = currentUser?.masterId || currentUser?.id || '';
   const dataReady = leads.length > 0; // nunca grava resultado antes dos leads carregarem
   // Sempre le os dados mais recentes quando o timer dispara (o efeito nao refaz a cada lead)
-  const latest = useRef({ leads, clients, funnels, collaborators, currentUser });
-  latest.current = { leads, clients, funnels, collaborators, currentUser };
+  const latest = useRef({ leads, clients, funnels, collaborators, appointments, currentUser });
+  latest.current = { leads, clients, funnels, collaborators, appointments, currentUser };
 
   useEffect(() => {
     if (!masterId || !dataReady || inFlight) return;
     const timer = window.setTimeout(() => {
-      const { leads, clients, funnels, collaborators, currentUser } = latest.current;
+      const { leads, clients, funnels, collaborators, appointments, currentUser } = latest.current;
       inFlight = (async () => {
         const expired = await goalPlanService.listPeriods(masterId, { statuses: ['active'] });
         const due = expired.filter(p => p.endsOn < todayISO());
@@ -43,7 +43,7 @@ export const useGoalRollover = (onClosed?: () => void): void => {
           const response = await summarizeVenueResponseWindow({
             leads, funnels, collaboratorIds, venueId: period.venueId, startsOn: period.startsOn, endsOn: period.endsOn,
           });
-          const actuals = computeGoalActuals({ leads, clients, funnels, collaborators }, period.venueId, period.startsOn, period.endsOn, response);
+          const actuals = computeGoalActuals({ leads, clients, funnels, collaborators, appointments }, period.venueId, period.startsOn, period.endsOn, response);
           const myGoals: CollaboratorGoal[] = goalRows.filter(g => g.periodId === period.id && g.status === 'active');
 
           const results = [

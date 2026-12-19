@@ -1,4 +1,6 @@
 import type { Client, Collaborator, CommercialFunnel, Lead } from '../types/admin';
+import type { Appointment } from '../types';
+import { buildCommercialEvents, commitmentType, type EventRow } from './commercialEvents';
 import { buildJourneyCohort, journeyRates, pctOf } from './leadJourney';
 
 /** Metas comerciais: resultado, esteira (taxas), fechamento e atendimento. Marketing (leads captados) fica de fora. */
@@ -16,7 +18,8 @@ export interface ActualsInput {
   leads: Lead[];
   clients: Client[];
   funnels: CommercialFunnel[];
-  collaborators: Pick<Collaborator, 'id' | 'role'>[];
+  collaborators: (Pick<Collaborator, 'id' | 'role'> & { isAgent?: boolean })[];
+  appointments?: Appointment[];
 }
 
 /** Resumo de tempo de resposta (so comercial) da janela, vindo de responseTimeService. */
@@ -118,17 +121,26 @@ export const computeGoalActuals = (
         r.closings += 1;
       });
     }
-    [l.visitCommitment, l.tastingCommitment].forEach(c => {
-      if (!c) return;
-      if (!inWindow(c.completedAt || c.date || c.scheduledAt, start, end)) return;
-      if (c.status === 'completed') {
-        venueRow.appointments += 1; venueRow.done += 1; venueRow.finished += 1;
-        if (l.sdrId) { const r = ensure(l.sdrId); r.appointments += 1; r.done += 1; r.finished += 1; }
-      } else if (c.status === 'no_show' || c.status === 'cancelled') {
-        venueRow.finished += 1;
-        if (l.sdrId) ensure(l.sdrId).finished += 1;
-      }
-    });
+  });
+
+  // Agendamentos: a agenda é a fonte (mesma regra do Dashboard); a ficha do lead só completa o que não está lá.
+  // Quem leva o crédito: o agente de IA que marcou; senão o SDR gravado no agendamento.
+  const agentIds = new Set(input.collaborators.filter(c => c.isAgent).map(c => c.id));
+  const rows: EventRow[] = [];
+  (input.appointments || []).forEach(a => {
+    const type = commitmentType(a.category, a.commitmentType);
+    if (type && a.leadId) rows.push({ leadId: a.leadId, type, status: a.status, date: a.date, createdAt: a.createdAt || a.date, sdrId: a.sdrId || '', bookedById: a.scheduledById || '' });
+  });
+  buildCommercialEvents(rows, scoped.map(l => ({ id: l.id, sdrId: l.sdrId, visit: l.visitCommitment, tasting: l.tastingCommitment }))).forEach(e => {
+    if (!e.finished || !inWindow(e.date, start, end)) return;
+    const creditId = e.bookedById && agentIds.has(e.bookedById) ? e.bookedById : e.sdrId;
+    const own = creditId ? ensure(creditId) : null;
+    venueRow.finished += 1;
+    if (own) own.finished += 1;
+    if (e.done) {
+      venueRow.appointments += 1; venueRow.done += 1;
+      if (own) { own.appointments += 1; own.done += 1; }
+    }
   });
 
   // Coorte (leads criados na janela): taxa de agendamento por SDR e de fechamento por Closer

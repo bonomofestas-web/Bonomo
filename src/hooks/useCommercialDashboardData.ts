@@ -216,6 +216,9 @@ export interface AgentRow {
   leadsTalked: number;  // leads com quem conversou
   booked: number;       // agendamentos que ele marcou
   bookedDone: number;   // desses, quantos aconteceram
+  participated: number; // leads em que atuou no periodo, em qualquer ponto da conversa
+  sales: number;        // vendas do periodo em leads que ele atendeu
+  revenue: number;      // valor dessas vendas
 }
 
 /** Tempo entre a entrada do lead e o fechamento, para as vendas do periodo. */
@@ -606,6 +609,29 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       .catch(() => { if (!cancelled) setAgentStats([]); });
     return () => { cancelled = true; };
   }, [masterId, venueIdsKey, presenceStart, presenceEnd]);
+
+  // Onde o agente atuou (mesmo sem agendar) e os leads que estão com ele agora: sempre só do próprio Master
+  const [agentTouch, setAgentTouch] = useState<{ part: { lead_id: string; agent_id: string; first_at: string; last_at: string }[]; bot: Map<string, string> }>({ part: [], bot: new Map() });
+  useEffect(() => {
+    let cancelled = false;
+    if (!masterId || !isSupabaseConfigured) { setAgentTouch({ part: [], bot: new Map() }); return; }
+    const all = async <T,>(page: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>): Promise<T[]> => {
+      const out: T[] = [];
+      for (let i = 0; i < 20; i++) {
+        const { data, error } = await page(i * 1000, i * 1000 + 999);
+        if (error || !data) break;
+        out.push(...(data as T[]));
+        if ((data as T[]).length < 1000) break;
+      }
+      return out;
+    };
+    Promise.all([
+      all<{ lead_id: string; agent_id: string; first_at: string; last_at: string }>((a, b) => supabase.from('agent_lead_participation').select('lead_id, agent_id, first_at, last_at').eq('master_id', masterId).order('lead_id').order('agent_id').range(a, b)),
+      all<{ lead_id: string; agent_id: string }>((a, b) => supabase.from('agent_lead_state').select('lead_id, agent_id').eq('master_id', masterId).eq('owner', 'bot').order('lead_id').range(a, b)),
+    ]).then(([part, bot]) => { if (!cancelled) setAgentTouch({ part, bot: new Map(bot.map(r => [r.lead_id, r.agent_id])) }); })
+      .catch(() => { if (!cancelled) setAgentTouch({ part: [], bot: new Map() }); });
+    return () => { cancelled = true; };
+  }, [masterId]);
 
   // Tempo online REAL (medidor de uso). Nao ha estimativa por mensagens: sem medicao fica indefinido.
   const [usage, setUsage] = useState<{ byId: Record<string, { seconds: number; productive: number; days: number }>; firstDay: string | null }>({ byId: {}, firstDay: null });
@@ -1273,14 +1299,22 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       const pick = [l.name, l.debutanteName].map(v => (v || '').trim()).find(v => v && !/^(indica[cç][aã]o externa|whatsapp direto|sem indica[cç][aã]o|direto|teste)$/i.test(v));
       return pick || l.phone || 'Lead sem nome';
     };
+    const face = (id?: string) => {
+      const c = id ? collaborators.find(x => x.id === id) : undefined;
+      const name = id ? nameOf(id, '') : '';
+      return name ? { photo: c?.avatarUrl, photoName: name } : {};
+    };
+    // responsável pelo lead: o agente, quando o atendimento está com ele (o SDR fica de apoio); senão SDR ou Closer
+    const responsibleOf = (l?: Lead) => (l ? agentTouch.bot.get(l.id) || l.sdrId || l.closerId : undefined);
     const leadItem = (l: Lead, extra: Partial<DrillItem> = {}): DrillItem => ({
       id: l.id, leadId: l.id, name: leadLabel(l), detail: [stageLabel(l), l.source ? String(l.source) : ''].filter(Boolean).join(' · '),
-      when: l.createdAt, who: l.sdrName || nameOf(l.sdrId, '') || undefined, ...extra,
+      when: l.createdAt, who: nameOf(responsibleOf(l), '') || l.sdrName || undefined, ...face(responsibleOf(l)), ...extra,
     });
     const saleItem = (x: Sale): DrillItem => {
       const l = allLeadById.get(x.leadId);
       // o nome vem do lead; contrato criado direto no sistema nao tem lead, entao vale o nome do cadastro do contrato
-      return { id: x.key, leadId: l?.id, name: (l ? leadLabel(l) : '') || x.name || 'Contrato sem nome', detail: l ? 'Contrato fechado' : 'Contrato fechado · sem lead vinculado', when: x.day, who: nameOf(x.closerId, '') || undefined, value: x.total };
+      const seller = x.closerId || l?.closerId || x.sdrId || l?.sdrId;
+      return { id: x.key, leadId: l?.id, name: (l ? leadLabel(l) : '') || x.name || 'Contrato sem nome', detail: l ? 'Contrato fechado' : 'Contrato fechado · sem lead vinculado', when: x.day, who: nameOf(seller, '') || undefined, value: x.total, ...face(seller) };
     };
     const timeByAppt = new Map<string, string>();
     appointments.forEach(a => { const type = commitmentType(a.category, a.commitmentType); if (type && a.leadId && a.time) timeByAppt.set(`${a.leadId}|${type}|${a.date}`, a.time); });
@@ -1294,7 +1328,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
         id: `${e.leadId}|${e.type}|${e.date}|${e.createdAt}`, leadId: l?.id, name: l ? leadLabel(l) : 'Lead não encontrado',
         detail: [e.type === 'visit' ? 'Visita comercial' : 'Degustação', `para ${shortDay(e.date)}${time ? ` às ${time.slice(0, 5)}` : ''}`,
           `marcado em ${shortDay(e.createdAt)}${by && by !== 'Sem nome' ? ` por ${by}` : ''}`].join(' · '),
-        when: e.date, hideWhen: true, photo: collaborators.find(c => c.id === byId)?.avatarUrl,
+        when: e.date, hideWhen: true, ...face(byId),
       };
     };
     const byWhenDesc = (a: DrillItem, b: DrillItem) => String(b.when || '').localeCompare(String(a.when || ''));
@@ -1472,6 +1506,18 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
           return leadsIn(vLeads.filter(l => inRange(l.createdAt, current)), `Leads: ${venues.find(v => v.id === a)?.name || 'Unidade'}`);
         }
         case 'closer': return mk(`Contratos de ${nameOf(a)}`, salesIn(current, sales.filter(x => x.closerId === a)).map(saleItem), { sumValue: true });
+        case 'agent': {
+          const row = agents.find(x => x.id === a);
+          if (!row) return null;
+          const bot = face(a);
+          // participação: foto do responsável com a do agente por cima; se é só do agente, só a dele
+          const shared = <T extends DrillItem>(it: T, humanId?: string): DrillItem => (humanId && humanId !== a
+            ? { ...it, ...face(humanId), overlay: bot.photo, overlayName: row.name } : { ...it, ...bot });
+          if (b === 'sales' || b === 'revenue') return mk(`Vendas com participação de ${row.name}`, agentSales(a!).map(x => shared(saleItem(x), x.closerId || x.sdrId)), { sumValue: true });
+          if (b === 'participated' || b === 'talked') return mk(`Leads com participação de ${row.name}`, agentLeads(a!).map(l => shared(leadItem(l), agentTouch.bot.get(l.id) || l.sdrId || l.closerId)));
+          const booked = agentBooked(a!).filter(e => b !== 'done' || e.done);
+          return mk(b === 'done' ? `Realizados, marcados por ${row.name}` : `Marcados por ${row.name}`, booked.map(e => ({ ...eventItem(e), ...bot })));
+        }
         case 'sdr': {
           const mine = events.filter(e => (e.bookedById && agentNames.has(e.bookedById) ? e.bookedById : e.sdrId) === a);
           if (b === 'booked') return mk(`Marcados por ${nameOf(a)}`, mine.filter(e => e.booked && inRange(e.createdAt, current)).map(e => ({ ...eventItem(e), when: e.createdAt })));
@@ -1514,7 +1560,27 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       won: recDetail.filter(r => r.status === 'won').length, lost: recDetail.filter(r => r.status === 'lost').length, open: recDetail.filter(r => r.status === 'open').length,
       ranking: [...rankMap.values()].sort((a, b) => b.recoveries - a.recoveries).slice(0, 12),
     };
-    const agents: AgentRow[] = agentStats.map(a => ({ id: a.agent_id, name: a.agent_name, messages: a.messages, leadsTalked: a.leads_talked, booked: a.booked, bookedDone: a.booked_done }));
+    const agentBooked = (id: string) => events.filter(e => e.bookedById === id && inRange(e.createdAt, current));
+    const scopedById = new Map(scopedLeads.map(l => [l.id, l]));
+    const touched = (id: string, until: Date, from?: Date) => agentTouch.part.filter(r => r.agent_id === id
+      && new Date(r.first_at) <= until && (!from || new Date(r.last_at) >= from));
+    const agentLeads = (id: string) => {
+      const ids = new Set([...touched(id, current.end, current.start).map(r => r.lead_id), ...agentBooked(id).map(e => e.leadId)]);
+      return [...ids].map(x => scopedById.get(x)).filter(Boolean) as Lead[];
+    };
+    const agentSales = (id: string) => {
+      const ids = new Set([...touched(id, current.end).map(r => r.lead_id), ...events.filter(e => e.bookedById === id).map(e => e.leadId)]);
+      return salesIn(current).filter(x => ids.has(x.leadId));
+    };
+    const agents: AgentRow[] = agentStats.map(a => {
+      const booked = agentBooked(a.agent_id);
+      const sold = agentSales(a.agent_id);
+      return {
+        id: a.agent_id, name: a.agent_name, avatarUrl: collaborators.find(c => c.id === a.agent_id)?.avatarUrl,
+        messages: a.messages, leadsTalked: a.leads_talked, booked: booked.length, bookedDone: booked.filter(e => e.done).length,
+        participated: agentLeads(a.agent_id).length, sales: sold.length, revenue: sumSales(sold),
+      };
+    });
     const closedWithoutDate = undated.length;
 
     return {
@@ -1579,12 +1645,12 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       evolution: visibleEvo,
       sources,
       closers: closers.filter(c => commercialIds.has(c.id)),
-      sdrs: sdrs.filter(r => commercialIds.has(r.id)),
+      sdrs: sdrs.filter(r => commercialIds.has(r.id) || r.isAgent),
       collaborators: collabRows,
       base: {
         venueIds, leads: scopedLeads, events, sales, commercialFunnelIds: new Set(commercialFunnels.map(f => f.id)),
         isClosed, isLost, leadLabel, leadItem, saleItem, eventItem, nameOf,
-        people: collabRows, sdrRows: sdrs.filter(r => commercialIds.has(r.id)), agentIds: new Set(agentNames.keys()),
+        people: collabRows, sdrRows: sdrs.filter(r => commercialIds.has(r.id) || r.isAgent), agentIds: new Set(agentNames.keys()),
         goalPeriods, collabGoals, venueGoals,
         contactedLeadIds: new Set(responsePairs.map(p => p.leadId)),
         responseAvg: respCur.total.avgFirst,
@@ -1596,5 +1662,5 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       },
       hasData: scopedLeads.length > 0,
     };
-  }, [resolved, leads, clients, appointments, collaborators, funnels, venueIds, venueGoals, loadingGoals, presence, usage, agentStats, recRows, presenceTruncated, loadingPresence, wantsBaseline, baselines, goalPeriods, collabGoals, responsePairs, responseInput, responseTruncated, contractFacts, entryCashFacts, isInitialSyncComplete, hasCachedData, factsKey, venueIdsKey, masterId, sellerId, sourceFilter, funnelFilter]);
+  }, [resolved, leads, clients, appointments, collaborators, funnels, venueIds, venueGoals, loadingGoals, presence, usage, agentStats, recRows, agentTouch, presenceTruncated, loadingPresence, wantsBaseline, baselines, goalPeriods, collabGoals, responsePairs, responseInput, responseTruncated, contractFacts, entryCashFacts, isInitialSyncComplete, hasCachedData, factsKey, venueIdsKey, masterId, sellerId, sourceFilter, funnelFilter]);
 };

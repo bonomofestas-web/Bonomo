@@ -9,7 +9,10 @@ export interface DrillItem {
   /** Chave de outro detalhe: a linha abre a lista de dentro (ex.: pessoa -> leads dela). */
   drill?: string;
   value?: number;        // valor em reais, quando o número é financeiro
-  photo?: string;        // foto de quem fez
+  photo?: string;        // foto do responsável (nunca a do lead)
+  photoName?: string;    // nome de quem está na foto (iniciais quando não há imagem)
+  overlay?: string;      // participação de um agente de IA: foto dele por cima da do responsável
+  overlayName?: string;
   hideWhen?: boolean;    // a data já está descrita no detalhe
 }
 

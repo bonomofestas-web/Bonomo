@@ -78,7 +78,7 @@ export const GoalWizard: React.FC<Props> = ({ venues, lockedVenueId, editing, di
   const [saving, setSaving] = useState(false);
 
   const venue = venues.find(v => v.id === venueId);
-  const { leads = [], clients = [], funnels = [], collaborators = [] } = useAdminState();
+  const { leads = [], clients = [], funnels = [], collaborators = [], appointments = [] } = useAdminState();
 
   const period = useMemo(() => {
     if (editing) return { kind: editing.kind, startsOn: editing.startsOn, endsOn: editing.endsOn };
@@ -95,7 +95,7 @@ export const GoalWizard: React.FC<Props> = ({ venues, lockedVenueId, editing, di
     const months = [1, 2, 3].map(i => {
       const a = new Date(start.getFullYear(), start.getMonth() - i, 1);
       const b = new Date(start.getFullYear(), start.getMonth() - i + 1, 0);
-      return computeGoalActuals({ leads, clients, funnels, collaborators }, venueId, toISO(a), toISO(b));
+      return computeGoalActuals({ leads, clients, funnels, collaborators, appointments }, venueId, toISO(a), toISO(b));
     });
     const out: Partial<Record<GoalMetricKey, { avg: number; best: number; n: number }>> = {};
     GOAL_METRICS.forEach(m => {
@@ -108,7 +108,7 @@ export const GoalWizard: React.FC<Props> = ({ venues, lockedVenueId, editing, di
     const closings = months.reduce((x, a) => x + a.venue.closings, 0);
     const revenue = months.reduce((x, a) => x + a.venue.revenue, 0);
     return { byMetric: out, avgTicket: closings ? revenue / closings : 0 };
-  }, [venueId, period.startsOn, leads, clients, funnels, collaborators]);
+  }, [venueId, period.startsOn, leads, clients, funnels, collaborators, appointments]);
 
   // Mínimo da unidade = soma das metas individuais já definidas no MESMO período (processo inverso)
   const distributed: Partial<Record<GoalMetricKey, number>> = (editing || (distributedFor && distributedFor.venueId === venueId && distributedFor.startsOn === period.startsOn && distributedFor.endsOn === period.endsOn))

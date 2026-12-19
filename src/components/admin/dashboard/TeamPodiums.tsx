@@ -10,7 +10,7 @@ const GOLD = '#D4AF37';
 const SILVER = '#CBD5E1';
 const BRONZE = '#CD7F32';
 const MEDAL = [GOLD, SILVER, BRONZE];
-const PLATFORM_H = [96, 72, 56]; // 1o, 2o, 3o
+const PLATFORM_H = [132, 112, 100]; // 1o, 2o, 3o
 
 export const Avatar: React.FC<{ name: string; url?: string; size: number; ring?: string }> = ({ name, url, size, ring }) => {
   const initials = name.split(' ').filter(Boolean).slice(0, 2).map(p => p[0]?.toUpperCase()).join('');
@@ -129,7 +129,7 @@ const pctTxt = (v: number | null) => (v === null ? '—' : `${Math.round(v)}%`);
 
 export const SdrsPodium: React.FC<{ sdrs: SdrRank[] }> = ({ sdrs }) => {
   const toItem = (s: SdrRank): PodiumItem => ({
-    id: s.id, name: s.name, avatarUrl: s.avatarUrl, role: 'sdr',
+    id: s.id, name: s.name, avatarUrl: s.avatarUrl, role: s.isAgent ? 'Agente de IA' : 'sdr',
     // A nota (score) fica so no calculo; o pódio exibe os resultados e a ordem ja vem dela.
     main: `${s.booked} ${s.booked === 1 ? 'marcado' : 'marcados'}`,
     sub: `${s.appointments} ${s.appointments === 1 ? 'realizado' : 'realizados'}`,

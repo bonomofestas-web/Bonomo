@@ -125,10 +125,10 @@ export const CollaboratorProfile: React.FC<Props> = ({
       if (k === 'pos_venda') post.add(p.id);
     });
     return computeManagerResults({
-      kind, venues: scoped.map(v => ({ id: v.id, name: v.name })), period, leads, clients, funnels, collaborators, assets,
+      kind, venues: scoped.map(v => ({ id: v.id, name: v.name })), period, leads, clients, funnels, collaborators, appointments, assets,
       commercialTeamIds: comm, postSaleTeamIds: post,
     });
-  }, [manager, kind, venueInfo.list, venueFilter, period, leads, clients, funnels, collaborators, assets, kindOf, venues]);
+  }, [manager, kind, venueInfo.list, venueFilter, period, leads, clients, funnels, collaborators, appointments, assets, kindOf, venues]);
 
   const mine = assets.get(c.id) || { leads: 0, contracts: 0, tasks: 0, overdueTasks: 0, appointments: 0 };
   const showLeads = !manager && kind !== 'pos_venda' && kind !== 'marketing' && kind !== 'financeiro' && kind !== 'outro';
@@ -327,7 +327,7 @@ export const CollaboratorProfile: React.FC<Props> = ({
               <Stat label="Compromissos" value={mine.appointments} />
             </div>
           )}
-          <CollaboratorPerformanceChart collaborator={c} kind={kind} venueIds={venueInfo.list.map(v => v.id)} leads={leads} clients={clients} funnels={funnels} collaborators={collaborators} />
+          <CollaboratorPerformanceChart collaborator={c} kind={kind} venueIds={venueInfo.list.map(v => v.id)} leads={leads} clients={clients} funnels={funnels} collaborators={collaborators} appointments={appointments} />
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(300px,1fr))', gap: 14 }}>
             {tasksList}
             {apptList}

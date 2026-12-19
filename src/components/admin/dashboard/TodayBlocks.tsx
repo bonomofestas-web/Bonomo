@@ -145,23 +145,23 @@ export const PaceChart: React.FC<{ data: TodayData }> = ({ data }) => {
   const growth = pace.previousSameDay > 0 ? ((pace.current - pace.previousSameDay) / pace.previousSameDay) * 100 : null;
   return (
     <Panel>
-      <SectionTitle hint="Faturamento acumulado dia a dia">Quanto a empresa avançou no mês</SectionTitle>
+      <SectionTitle hint="Faturamento acumulado dia a dia, no período escolhido (em Hoje, o mês)">Quanto a empresa avançou</SectionTitle>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px', flexWrap: 'wrap', marginBottom: '8px' }}>
         <span style={{ ...title, fontSize: '1.9rem', fontWeight: 800 }}>{formatBRL(pace.current)}</span>
-        <Chip pct={growth} empty="sem mês anterior para comparar" />
-        <span style={muted}>mês passado nesta data: {formatBRL(pace.previousSameDay)}</span>
+        <Chip pct={growth} empty="sem vendas antes para comparar" />
+        <span style={muted}>período anterior até este ponto: {formatBRL(pace.previousSameDay)}</span>
       </div>
       <div style={{ height: 250 }}>
         <ResponsiveContainer>
           <ComposedChart data={pace.points} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
             <CartesianGrid stroke="rgba(148,163,184,0.18)" vertical={false} />
-            <XAxis dataKey="day" {...axis} />
+            <XAxis dataKey="day" {...axis} minTickGap={16} />
             <YAxis {...axis} width={56} tickFormatter={compact} />
             <Tooltip {...tooltipStyle} formatter={(v: number) => formatBRL(v)} labelFormatter={d => `Dia ${d}`} />
             <Legend iconType="plainline" formatter={legendText} />
             {pace.target > 0 && <Line name="Ritmo da meta" dataKey="meta" stroke={GRAY} strokeDasharray="5 5" strokeWidth={2} dot={false} isAnimationActive={false} />}
-            <Line name="Mês passado" dataKey="anterior" stroke={ORANGE} strokeWidth={2} dot={false} isAnimationActive={false} />
-            <Line name="Este mês" dataKey="atual" stroke={BLUE} strokeWidth={3} dot={false} isAnimationActive={false} />
+            <Line name="Período anterior" dataKey="anterior" stroke={ORANGE} strokeWidth={2} dot={pace.points.length < 3} isAnimationActive={false} />
+            <Line name="Período" dataKey="atual" stroke={BLUE} strokeWidth={3} dot={pace.points.length < 3} isAnimationActive={false} />
           </ComposedChart>
         </ResponsiveContainer>
       </div>
@@ -233,7 +233,7 @@ const ALERT_ICON: Record<AlertItem['kind'], [React.ReactNode, string]> = {
 
 export const ActionAlerts: React.FC<{ data: TodayData; onOpenLead?: (id: string) => void }> = ({ data, onOpenLead }) => (
   <Panel style={{ display: 'flex', flexDirection: 'column' }}>
-    <SectionTitle hint="O que resolver agora">Alertas de ação rápida</SectionTitle>
+    <SectionTitle hint="Pendências do período escolhido (em Hoje, tudo o que está em aberto)">Alertas de ação rápida</SectionTitle>
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '10px' }}>
       {data.queues.map(q => (
         <DrillTarget key={q.id} k={q.count ? `d|queue|${q.id}` : undefined}>
@@ -244,7 +244,7 @@ export const ActionAlerts: React.FC<{ data: TodayData; onOpenLead?: (id: string)
         </DrillTarget>
       ))}
     </div>
-    {!data.alerts.length ? <EmptyHint>Nada pendente agora.</EmptyHint> : (
+    {!data.alerts.length ? <EmptyHint>Nada pendente neste período.</EmptyHint> : (
       <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '330px', overflowY: 'auto' }}>
         {data.alerts.map(a => {
           const [icon, color] = ALERT_ICON[a.kind];

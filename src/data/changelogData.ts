@@ -29,6 +29,23 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-19-v3-86-0',
+    version: 'v3.86.0',
+    date: '19 de Dezembro de 2026',
+    title: 'Agentes de IA no dashboard, metas pela agenda e pipeline do período',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'Os agentes ganharam cartão próprio, as metas passam a contar os agendamentos da agenda e o Pipeline mostra a jornada dos leads do período.',
+    features: [
+      { name: 'Time de agentes', description: 'Cada agente mostra mensagens, participações, agendamentos, realizados, vendas e faturamento, com a lista por trás de cada número. Também entra no pódio e no ranking.', status: 'new', kind: 'new', area: 'Dashboard' },
+      { name: 'Metas pela agenda', description: 'Agendamentos realizados e comparecimento passam a ser contados pela agenda, como no dashboard.', status: 'improved', kind: 'fix', area: 'Metas' },
+      { name: 'Tela de metas', description: 'Corrigido o texto quebrado que aparecia em Metas da equipe.', status: 'improved', kind: 'fix', area: 'Metas' },
+      { name: 'Pipeline do período', description: 'Cada etapa conta quem passou por ela entre os leads que entraram no período, sem duplicar.', status: 'improved', kind: 'fix', area: 'Dashboard' },
+      { name: 'Evolução e alertas', description: 'O gráfico de faturamento e os alertas acompanham o período escolhido.', status: 'improved', kind: 'improved', area: 'Dashboard' },
+      { name: 'Fotos nas listas', description: 'Leads e vendas mostram a foto de quem é responsável.', status: 'improved', kind: 'improved', area: 'Dashboard' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-19-v3-85-0',
     version: 'v3.85.0',
     date: '19 de Dezembro de 2026',

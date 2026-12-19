@@ -42,7 +42,7 @@ export interface AdminVenueGoalsViewProps {
 }
 
 export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initialTab = 'unidade' }) => {
-  const { venues, activeVenueId, leads, clients, funnels, collaborators, currentUser, systemSlaConfig, updateSystemSlaConfig } = useAdminState();
+  const { venues, activeVenueId, leads, clients, funnels, collaborators, appointments, currentUser, systemSlaConfig, updateSystemSlaConfig } = useAdminState();
   const masterId = currentUser?.masterId || currentUser?.id || '';
   const canEdit = currentUser?.role === 'master' || currentUser?.role === 'admin' || (currentUser as any)?.role === 'manager';
   const actor = useMemo(() => ({ id: currentUser?.id, name: currentUser?.name }), [currentUser]);
@@ -184,9 +184,9 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
 
   const actuals = useMemo(
     () => (period && period.status === 'active'
-      ? computeGoalActuals({ leads, clients, funnels, collaborators }, venueId, period.startsOn, period.endsOn, response || undefined)
+      ? computeGoalActuals({ leads, clients, funnels, collaborators, appointments }, venueId, period.startsOn, period.endsOn, response || undefined)
       : null),
-    [period, leads, clients, funnels, collaborators, venueId, response],
+    [period, leads, clients, funnels, collaborators, appointments, venueId, response],
   );
 
   // "Todas as unidades": periodo ativo de cada unidade e o realizado dele
@@ -199,10 +199,10 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
       return {
         venue: v,
         period: p,
-        actuals: p ? computeGoalActuals({ leads, clients, funnels, collaborators }, v.id, p.startsOn, p.endsOn) : null,
+        actuals: p ? computeGoalActuals({ leads, clients, funnels, collaborators, appointments }, v.id, p.startsOn, p.endsOn) : null,
       };
     });
-  }, [scopeAll, venues, periods, leads, clients, funnels, collaborators]);
+  }, [scopeAll, venues, periods, leads, clients, funnels, collaborators, appointments]);
 
   const goalsByCollab = useMemo(() => {
     const map = new Map<string, CollaboratorGoal[]>();
@@ -1044,7 +1044,7 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
                   <Users size={16} color="var(--adm-accent)" />
                   <span style={{ fontSize: '0.95rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Metas da equipe</span>
                 </div>
-            !period ? emptyBox(<Users size={26} />, 'Metas da equipe',
+            {!period ? emptyBox(<Users size={26} />, 'Metas da equipe',
               'Defina as metas da unidade e distribua, ou comece pelas metas individuais: a meta da unidade passa a ser a soma (volumes) e a média (taxas) da equipe.',
               canEdit ? <button type="button" className="adm-btn-secondary" onClick={() => openCollaboratorGoals()} style={{ padding: '10px 22px', borderRadius: '10px', fontWeight: 800 }}>Começar pelas metas individuais</button> : null) : (
               <>
@@ -1134,7 +1134,7 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
                   </div>
                 )}
               </>
-            )
+            )}
               </div>
             </>
           ) : tab === 'sla' ? (

@@ -46,7 +46,7 @@ const Flow: React.FC<{ steps: Step[]; total: number }> = ({ steps, total }) => {
                   <span style={{ fontSize: '0.72rem', fontWeight: 700 }}>{total ? Math.round((x.count / total) * 100) : 0}%</span>
                 </div>
               </div>
-              <span style={muted}>{i === 0 ? 'entrada' : before ? <><strong style={title}>{Math.round((x.count / before) * 100)}%</strong> passaram da anterior</> : '—'}</span>
+              <span style={muted}>{i === 0 ? 'entrada' : before && x.count <= before ? <><strong style={title}>{Math.round((x.count / before) * 100)}%</strong> passaram da anterior</> : '—'}</span>
               <span style={muted}>{x.time}</span>
             </div>
           );
@@ -70,7 +70,7 @@ export const PipelineTab: React.FC<{
   const filters = viewFiltersOf(views.active);
   const [hist, setHist] = useState<Awaited<ReturnType<typeof leadService.getStageDurations>>['rows']>([]);
   const from = data.resolved.current.start.toISOString();
-  const to = data.resolved.current.end.toISOString();
+  const to = new Date(new Date().setHours(23, 59, 59, 999)).toISOString();
   useEffect(() => {
     let off = false;
     leadService.getStageDurations(masterId, from, to).then(r => { if (!off) setHist(r.rows); });
@@ -85,37 +85,39 @@ export const PipelineTab: React.FC<{
       && commitmentMatches(filters.tasting, l.tastingCommitment) && commitmentMatches(filters.visit, l.visitCommitment);
   });
 
-  // Quem PASSOU por cada etapa: conta a etapa mais avançada que o lead alcançou (e todas antes dela),
-  // então mover para Ganho não esvazia as anteriores. Perda não é degrau.
-  const isLossStage = (x: (typeof stages)[number]) => x.isLoss || x.id === 'lost';
-  const path = stages.filter(x => !isLossStage(x));
-  const order = new Map(path.map((x, i) => [x.id, i]));
-  const wonAt = path.findIndex(x => x.isWon);
+  // Jornada exata dos leads que ENTRARAM no período: cada etapa conta quem esteve nela de fato
+  // (histórico de movimentação + etapa atual), cada lead uma vez. Nada é presumido por estar mais à frente.
   const start = data.resolved.current.start.getTime();
   const end = data.resolved.current.end.getTime();
-  const reached = new Map<string, number>();
-  const moved = new Set<string>();
-  const known = new Set(inView.map(l => l.id));
-  hist.forEach(r => {
-    if (!known.has(r.leadId)) return;
-    moved.add(r.leadId);
-    const i = order.get(r.stageId);
-    if (i !== undefined) reached.set(r.leadId, Math.max(i, reached.get(r.leadId) ?? 0));
-  });
-  const leads = inView.filter(l => { const t = Date.parse(l.createdAt); return moved.has(l.id) || (t >= start && t <= end); });
-  leads.forEach(l => {
-    const now = data.base.isClosed(l) && wonAt >= 0 ? wonAt : order.get(String(l.stage)) ?? 0;
-    reached.set(l.id, Math.max(now, reached.get(l.id) ?? 0));
-  });
-  const passed = new Map(path.map((x, i) => [x.id, leads.filter(l => reached.get(l.id)! >= i)]));
-  const shown = columns.filter(x => !isLossStage(x));
+  const own = hist.filter(r => !r.funnelId || r.funnelId === funnel?.id);
+  const visited = new Map<string, Set<string>>();
+  own.forEach(r => { const set = visited.get(r.leadId); if (set) set.add(r.stageId); else visited.set(r.leadId, new Set([r.stageId])); });
+  const leads = inView.filter(l => { const t = Date.parse(l.createdAt); return t >= start && t <= end && (l.funnelId === funnel?.id || visited.has(l.id)); });
+  const wasIn = (l: Lead, x: (typeof stages)[number]) => l.stage === x.id || Boolean(visited.get(l.id)?.has(x.id)) || Boolean(x.isWon && data.base.isClosed(l));
+  // fora do caminho da venda: perda, temperatura, sem resposta, falta, equipe e currículo
+  const isSide = (x: (typeof stages)[number]) => Boolean(x.isLoss || x.id === 'lost' || x.alwaysCollapsed
+    || /sem resposta|follow|no.?show|frio|morno|quente|colaborador|curr[ií]culo|fornecedor/i.test(x.name));
+  const isMeeting = (x: (typeof stages)[number]) => Boolean(x.isMeetingStage || (x.triggers || []).some(t => t.type === 'open_schedule'));
+  // visita e degustação seguidas são o mesmo degrau (agendou): o lead faz uma, a outra ou as duas
+  const path = columns.filter(x => !isSide(x)).reduce<{ id: string; name: string; members: typeof stages }[]>((list, x) => {
+    const stage = stages.find(s => s.id === x.id) || (x as (typeof stages)[number]);
+    const last = list[list.length - 1];
+    if (last && isMeeting(stage) && isMeeting(last.members[0])) { last.members.push(stage); last.name = last.members.map(s => s.name.replace(/\s*AGENDADA/i, '')).join(' / ') + ' AGENDADA'; }
+    else list.push({ id: stage.id, name: stage.name, members: [stage] });
+    return list;
+  }, []);
+  const side = columns.filter(x => isSide(x));
+  // o primeiro degrau é a entrada: todos os leads do período
+  const passed = new Map(path.map((step, i) => [step.id, i === 0 ? leads : leads.filter(l => step.members.some(x => wasIn(l, x)))]));
+  side.forEach(x => passed.set(x.id, leads.filter(l => wasIn(l, stages.find(s => s.id === x.id) || (x as (typeof stages)[number])))));
   const ids = new Set(leads.map(l => l.id));
   const stageDrill = (key: string) => {
-    const stage = path.find(x => x.id === key.split('|')[1]);
-    return { title: `Passaram por ${stage?.name || ''}`, items: (passed.get(stage?.id || '') || []).map(l => data.base.leadItem(l)) };
+    const id = key.split('|')[1];
+    const name = path.find(x => x.id === id)?.name || stages.find(x => x.id === id)?.name || '';
+    return { title: `Passaram por ${name}`, items: (passed.get(id) || []).map(l => data.base.leadItem(l)) };
   };
-  const averageIn = (stageId: string) => {
-    const t = hist.filter(r => r.stageId === stageId && r.leftAt && ids.has(r.leadId)).map(r => Date.parse(r.leftAt!) - Date.parse(r.enteredAt));
+  const averageIn = (stageIds: string[]) => {
+    const t = own.filter(r => stageIds.includes(r.stageId) && r.leftAt && ids.has(r.leadId)).map(r => Date.parse(r.leftAt!) - Date.parse(r.enteredAt)).filter(v => v >= 0);
     return t.length ? t.reduce((a, b) => a + b, 0) / t.length : null;
   };
 
@@ -138,12 +140,25 @@ export const PipelineTab: React.FC<{
           <>
             <FunnelViewTabs state={views} withFilters stages={stages.map(x => ({ id: x.id, title: x.name, color: x.color }))}
               collaborators={collaborators.filter(c => data.base.people.some(p => p.id === c.id)).map(c => ({ id: c.id, name: c.name }))} />
-            {!shown.length || !leads.length ? <EmptyHint>{shown.length ? 'Nenhum lead passou por esta pipeline no período.' : 'Esta visualização não tem etapas.'}</EmptyHint> : (
+            {!path.length || !leads.length ? <EmptyHint>{path.length ? 'Nenhum lead entrou nesta pipeline no período.' : 'Esta visualização não tem etapas.'}</EmptyHint> : (
               <DrillProvider drill={stageDrill} onOpenLead={onOpenLead}>
-                <Flow total={leads.length} steps={shown.map(x => ({
-                  id: x.id, name: x.name, count: passed.get(x.id)!.length, drill: `p|${x.id}`,
-                  time: <>fica em média <strong style={title}>{span(averageIn(x.id))}</strong></>,
+                <Flow total={leads.length} steps={path.map(step => ({
+                  id: step.id, name: step.name, count: passed.get(step.id)!.length, drill: `p|${step.id}`,
+                  time: <>fica em média <strong style={title}>{span(averageIn(step.members.map(x => x.id)))}</strong></>,
                 }))} />
+                <div style={{ padding: '0 20px 18px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  {side.length > 0 && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
+                      <span style={muted}>Fora do caminho da venda:</span>
+                      {side.map(x => (
+                        <span key={x.id} style={{ ...muted, padding: '4px 10px', borderRadius: '8px', border: '1px solid var(--adm-border)' }}>
+                          <DrillTarget k={passed.get(x.id)!.length ? `p|${x.id}` : undefined}><strong style={title}>{passed.get(x.id)!.length}</strong></DrillTarget> {x.name}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  <span style={muted}>Base: leads que entraram no período. Cada etapa conta quem passou por ela de fato, uma vez por lead.</span>
+                </div>
               </DrillProvider>
             )}
           </>
