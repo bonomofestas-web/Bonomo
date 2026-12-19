@@ -838,7 +838,7 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
                 borderRadius: '8px',
                 border: '1px solid var(--adm-border)',
               }}>
-                Média da Casa: {(response.total.avgFirst ?? response.total.avgAll) ? `${Math.round(response.total.avgFirst ?? response.total.avgAll ?? 0)} min` : '—'}
+                Típico da casa: {(response.total.avgFirst ?? response.total.avgAll) ? `${Math.round(response.total.avgFirst ?? response.total.avgAll ?? 0)} min` : '—'}
               </span>
             )}
           </div>

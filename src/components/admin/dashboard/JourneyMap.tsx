@@ -114,7 +114,7 @@ export const JourneyMap: React.FC<{
         {funnel ? `Jornada média no funil ${funnel.name}` : 'Jornada média do lead'}
       </SectionTitle>
       <div style={{ display: 'flex', gap: '28px', flexWrap: 'wrap', marginBottom: '18px' }}>
-        {figure('tempo de resposta', <DrillTarget k="response">{span(response === null ? null : response * 60_000)}</DrillTarget>)}
+        {figure('1ª resposta (típico)', <DrillTarget k="response">{span(response === null ? null : response * 60_000)}</DrillTarget>)}
         {figure('média até comprar', close.n ? <DrillTarget k="jt|all">{span((close.mean ?? 0) * 86_400_000)}</DrillTarget> : '—')}
         {figure('dos leads se perderam', <DrillTarget k="loss">{num(lossRate)}%</DrillTarget>)}
       </div>

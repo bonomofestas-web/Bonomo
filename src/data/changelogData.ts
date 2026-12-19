@@ -29,6 +29,21 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-19-v3-88-0',
+    version: 'v3.88.0',
+    date: '19 de Dezembro de 2026',
+    title: 'Tempo de resposta mais fiel, agendamentos do agente e números da equipe',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'O tempo de resposta passa a mostrar o atendimento típico, o cartão do agente separa o que é dele do que ele ajudou e a equipe ganha cargo, tempo produtivo e leads assumidos.',
+    features: [
+      { name: 'Tempo de resposta típico', description: '1ª resposta e tempo de resposta aparecem separados, pelo tempo do meio (mediana). Pessoas contam das 8h às 20h, agentes em tempo real, e o agradecimento depois de conversa encerrada não abre espera. Vale também para o histórico.', status: 'improved', kind: 'fix', area: 'Dashboard' },
+      { name: 'Agendamentos do agente', description: 'O que o agente marca é dele. A participação mostra os agendamentos creditados a outra pessoa em que ele falou com o cliente antes, com comparecimento e faltas.', status: 'improved', kind: 'fix', area: 'Dashboard' },
+      { name: 'Equipe', description: 'Cada pessoa mostra o cargo, o tempo online e o produtivo; as SDRs mostram quantos leads o agente assumiu por demora.', status: 'new', kind: 'new', area: 'Dashboard' },
+      { name: 'Tempo online', description: 'Para de contar após 15 minutos sem uso do sistema.', status: 'improved', kind: 'fix', area: 'Equipe' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-19-v3-87-1',
     version: 'v3.87.1',
     date: '19 de Dezembro de 2026',

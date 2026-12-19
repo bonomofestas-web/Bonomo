@@ -32,7 +32,7 @@ export interface TodayData {
   comparedLabel: string;
   dailyAverage: boolean;
   kpis: TodayKpi[];
-  work: { messages: number; conversations: number; responseMinutes: number | null };
+  work: { messages: number; conversations: number; responseMinutes: number | null; replyMinutes: number | null };
   agentBooked: number;
   goals: GoalRow[];
   queues: Queue[];
@@ -391,6 +391,6 @@ export function buildToday({ base, resolved, selection, proposals, sellerId, sou
 
   return {
     personGoals, proposals: myProposals, journey, rows, daily: daily_, pace, hours, heat, alerts, comparedLabel, dailyAverage: daily, kpis, agentBooked, goals, queues, funnel, funnelUsesLast30, origins, ranking, drill,
-    work: { messages: base.activity.messages, conversations: base.activity.leadIds.size, responseMinutes: base.responseAvg },
+    work: { messages: base.activity.messages, conversations: base.activity.leadIds.size, responseMinutes: base.responseAvg, replyMinutes: base.replyTypical },
   };
 }

@@ -232,8 +232,10 @@ const Team: React.FC<{ people: Person[] }> = ({ people }) => {
     </div>
   );
   const link = (c: Person, what: string, v: number) => <DrillTarget k={v ? `tm|${c.id}|${what}` : undefined}>{v.toLocaleString('pt-BR')}</DrillTarget>;
-  const sdrs = people.filter(c => c.isSdr);
-  const closers = people.filter(c => c.isCloser);
+  // gerente tambem atende, mas lidera o time: fica no fim da lista
+  const ordered = [...people].sort((a, b) => Number(a.isManager) - Number(b.isManager));
+  const sdrs = ordered.filter(c => c.isSdr);
+  const closers = ordered.filter(c => c.isCloser);
   const mean = (list: Person[], get: (c: Person) => number) => num(avg(list, get) || 0);
   const minutes = (list: Person[], get: (c: Person) => number | null) => { const v = avg(list, get); return formatMinutes(v === null ? null : Math.round(v)); };
   const grid: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '12px' };
@@ -241,25 +243,33 @@ const Team: React.FC<{ people: Person[] }> = ({ people }) => {
     <Panel key={c.id} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
         <Avatar name={c.name} url={c.avatarUrl} size={36} />
-        <span style={{ ...title, fontSize: '0.92rem', fontWeight: 800, flex: 1 }}>{c.name}</span>
-        {c.activeMinutes !== null && <span style={muted}>online {formatMinutes(Math.round(c.activeMinutes))}</span>}
+        <span style={{ flex: 1, minWidth: 0 }}>
+          <span style={{ ...title, display: 'block', fontSize: '0.92rem', fontWeight: 800 }}>{c.name}</span>
+          {c.cargo && <span style={muted}>{c.cargo}</span>}
+        </span>
+        {c.activeMinutes !== null && <span style={{ ...muted, textAlign: 'right' }}>online {formatMinutes(Math.round(c.activeMinutes))}<br />produtivo {formatMinutes(Math.round(c.productiveMinutes || 0))}</span>}
       </div>
       {rows.map((row, i) => <div key={i} style={{ ...grid, ...(i ? { paddingTop: '12px', borderTop: '1px solid var(--adm-border)' } : null) }}>{row}</div>)}
     </Panel>
   );
-  const service = (c: Person, list: Person[]) => [
-    figure('Tempo médio de resposta', formatMinutes(c.avgReplyMinutes), minutes(list, x => x.avgReplyMinutes)),
+  const service = (c: Person, list: Person[]) => [[
+    figure('1ª resposta (típico)', formatMinutes(c.avgResponseMinutes), minutes(list, x => x.avgResponseMinutes)),
+    figure('Tempo de resposta (típico)', formatMinutes(c.avgReplyMinutes), minutes(list, x => x.avgReplyMinutes)),
+  ], [
     figure('Mensagens enviadas', <DrillTarget k={c.messages ? `msgs|${c.id}` : undefined}>{c.messages.toLocaleString('pt-BR')}</DrillTarget>, mean(list, x => x.messages)),
     figure('Leads atendidos', <DrillTarget k={c.conversations ? `conv|${c.id}` : undefined}>{c.conversations.toLocaleString('pt-BR')}</DrillTarget>, mean(list, x => x.conversations)),
-  ];
+  ]];
   const columns: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 420px), 1fr))', gap: '16px', alignItems: 'stretch' };
   return (
     <>
+      <span style={muted}>
+        Tempo de resposta: típico (mediana), das 8h às 20h. Online: sistema aberto, para após 15 min parado.
+      </span>
       {sdrs.length > 0 && <>
         <Heading>SDRs</Heading>
         <div style={columns}>
           {sdrs.map(c => card(c, [
-            service(c, sdrs),
+            ...service(c, sdrs),
             [
               figure('Agendamentos feitos', link(c, 'booked', c.stats.booked), mean(sdrs, x => x.stats.booked)),
               figure('Compareceram', link(c, 'attended', c.stats.attended), mean(sdrs, x => x.stats.attended)),
@@ -270,6 +280,7 @@ const Team: React.FC<{ people: Person[] }> = ({ people }) => {
               figure('Faltas remarcadas', link(c, 'rebooked', c.stats.rebooked), mean(sdrs, x => x.stats.rebooked)),
               figure('Taxa de remarcação', pct(c.stats.rebooked, c.stats.noShow), pct(total(sdrs, x => x.stats.rebooked), total(sdrs, x => x.stats.noShow))),
             ],
+            [figure('Leads assumidos pelo agente', link(c, 'lost', c.stats.lostToAgent), mean(sdrs, x => x.stats.lostToAgent))],
           ]))}
         </div>
       </>}
@@ -277,7 +288,7 @@ const Team: React.FC<{ people: Person[] }> = ({ people }) => {
         <Heading>Vendas</Heading>
         <div style={columns}>
           {closers.map(c => card(c, [
-            service(c, closers),
+            ...service(c, closers),
             [
               figure('Atendidos que compareceram', link(c, 'closerAttended', c.stats.closerAttended), mean(closers, x => x.stats.closerAttended)),
               figure('Desses, compraram', link(c, 'closerSold', c.stats.closerSold), mean(closers, x => x.stats.closerSold)),

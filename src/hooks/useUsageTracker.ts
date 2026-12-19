@@ -3,7 +3,8 @@ import { usageService } from '../services/usageService';
 
 /**
  * Tempo de uso por pessoa.
- * - Online: sistema aberto (aba visivel ou nao), contado em passos de 10 s. Computador dormindo nao conta.
+ * - Online: sistema aberto (aba visivel ou nao), contado em passos de 10 s. Para apos 15 min sem nenhuma acao no
+ *   sistema (mouse, tecla, clique, rolagem, toque) e volta na primeira. Computador dormindo nao conta.
  * - Produtivo: aba visivel e com acao nos ultimos 60 s (mouse, clique, tecla, rolagem, toque).
  *   Na caixa de conversas, ler tambem conta: ali a janela e de 3 min.
  * - Varias abas abertas: so a aba em uso conta (uma "licenca" curta no localStorage), para nao dobrar o tempo.
@@ -15,6 +16,9 @@ const MAX_GAP_MS = 90_000;
 const FLUSH_MS = 120_000;
 const ACTIVE_MS = 60_000;
 const READING_MS = 180_000;
+const IDLE_MS = 15 * 60_000;
+/** Ultima acao em qualquer aba do sistema. */
+const INPUT_KEY = 'f5_usage_input';
 const LEASE_KEY = 'f5_usage_lease';
 const BUFFER_KEY = 'f5_usage_buffer';
 
@@ -37,7 +41,14 @@ export const useUsageTracker = (opts: { enabled: boolean; userId?: string; view:
     let buffer: Buffer = readBuffer();
     let flushing = false;
 
-    const onInput = () => { lastInput = Date.now(); };
+    let sharedAt = 0;
+    const onInput = () => {
+      lastInput = Date.now();
+      if (lastInput - sharedAt < 5_000) return;
+      sharedAt = lastInput;
+      try { localStorage.setItem(INPUT_KEY, String(lastInput)); } catch { /* sem espaco */ }
+    };
+    const lastAnywhere = () => { try { return Math.max(lastInput, Number(localStorage.getItem(INPUT_KEY)) || 0); } catch { return lastInput; } };
     const events: Array<keyof WindowEventMap> = ['mousemove', 'mousedown', 'keydown', 'wheel', 'touchstart', 'scroll'];
     events.forEach(e => window.addEventListener(e, onInput, { passive: true, capture: true }));
 
@@ -78,7 +89,7 @@ export const useUsageTracker = (opts: { enabled: boolean; userId?: string; view:
       const delta = now - lastTick;
       lastTick = now;
       // salto grande = computador dormiu ou aba congelada: nao vira tempo de uso
-      if (delta <= 0 || delta > MAX_GAP_MS || !holdsLease()) return;
+      if (delta <= 0 || delta > MAX_GAP_MS || now - lastAnywhere() > IDLE_MS || !holdsLease()) return;
       const step = delta / 1000;
       const visible = document.visibilityState === 'visible';
       const window_ = currentView === 'whatsapp' ? READING_MS : ACTIVE_MS;

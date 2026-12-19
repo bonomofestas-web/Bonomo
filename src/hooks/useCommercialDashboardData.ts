@@ -4,7 +4,12 @@ import { buildSales, type Sale } from '../utils/sales';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { buildCommercialEvents, commitmentType, type CommercialEvent, type EventRow } from '../utils/commercialEvents';
 import { useEffect, useMemo, useRef, useState, useDeferredValue } from 'react';
-import { responseTimeService, summarizeResponsePairs, type ResponsePair } from '../services/responseTimeService';
+import { median, responseTimeService, summarizeResponsePairs, type ResponsePair } from '../services/responseTimeService';
+import { agentIdsService } from '../services/agentIdsService';
+import { jobRoleService } from '../services/jobRoleService';
+import { useJobRoleCatalog } from './useJobRoleCatalog';
+import { jobRoleLabels } from '../utils/collaboratorAssets';
+import type { CustomJobRole } from '../utils/jobRoles';
 import { useAdminState } from '../context/AdminStateContext';
 import { goalsService, type VenueBaseline, type VenueGoalRecord } from '../services/goalsService';
 import { usageService } from '../services/usageService';
@@ -150,6 +155,8 @@ export interface CollaboratorRow {
   isAgent?: boolean;     // agente de IA: aparece junto com a equipe
   isSdr: boolean;
   isCloser: boolean;
+  cargo: string;         // cargo(s) do cadastro
+  isManager: boolean;
   stats: PersonStats;
 }
 
@@ -159,7 +166,10 @@ export interface PersonStats {
   attended: number; noShow: number; rebooked: number; // SDR: compromissos do periodo (rebooked = faltas remarcadas)
   closerAttended: number; closerSold: number;   // Closer: leads que compareceram e quantos deles compraram
   sales: number; revenue: number;
+  lostToAgent: number;                          // SDR: leads que o agente assumiu por demora
 }
+
+export interface ApptOutcome { total: number; done: number; noShow: number; pending: number }
 
 export interface DeepKpis {
   leads: Delta;
@@ -230,12 +240,11 @@ export interface AgentRow {
   participated: number; // leads em que atuou no periodo, em qualquer ponto da conversa
   sales: number;        // vendas do periodo em leads que ele atendeu
   revenue: number;      // valor dessas vendas
-  apptsIn: number;      // agendamentos do periodo com atuacao do agente
-  apptsTotal: number;   // todos os agendamentos do periodo
-  apptsOwn: number;     // dos que ele participou: marcados por ele,
-  apptsDone: number;    // com comparecimento,
-  apptsNoShow: number;  // com falta
-  apptsPending: number; // e ainda sem resultado
+  apptsTotal: number;   // todos os agendamentos marcados no periodo
+  own: ApptOutcome;     // marcados pelo agente: sao dele
+  part: ApptOutcome;    // credito de outra pessoa, com mensagem do agente antes da marcacao
+  firstMinutes: number | null; // tempo tipico da 1a resposta
+  replyMinutes: number | null; // tempo tipico das demais respostas
   salesTotal: number;   // todas as vendas do periodo
 }
 
@@ -331,6 +340,7 @@ export interface DashboardBase {
   venueGoals: VenueGoalRecord[];
   contactedLeadIds: Set<string>;
   responseAvg: number | null;
+  replyTypical: number | null;
   activity: { messages: number; leadIds: Set<string> };
 }
 
@@ -548,6 +558,21 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
   const collaboratorsRef = useRef(collaborators);
   collaboratorsRef.current = collaborators;
 
+  const [agentIds, setAgentIds] = useState<string[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    void agentIdsService.list().then(ids => { if (!cancelled) setAgentIds(ids); });
+    return () => { cancelled = true; };
+  }, [masterId]);
+
+  const { aliases: roleAliases } = useJobRoleCatalog(masterId || undefined);
+  const [customRoles, setCustomRoles] = useState<CustomJobRole[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    void jobRoleService.list(masterId).then(r => { if (!cancelled) setCustomRoles(r); });
+    return () => { cancelled = true; };
+  }, [masterId]);
+
   const [responsePairs, setResponsePairs] = useState<ResponsePair[]>([]);
   const [responseTruncated, setResponseTruncated] = useState(false);
   const respStart = Math.min(resolved.current.start.getTime(), resolved.compared.start.getTime());
@@ -681,6 +706,40 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
     return () => { cancelled = true; };
   }, [masterId, presenceStart, presenceEnd]);
 
+  // Primeira mensagem de cada agente nos leads agendados: define a participacao em agendamento de outra pessoa
+  const [agentFirst, setAgentFirst] = useState<Map<string, number>>(new Map()); // `${agente}|${lead}` -> ms
+  const apptLeadKey = useMemo(() => [...new Set(appointments.map(a => a.leadId).filter(Boolean) as string[])].sort().join(','), [appointments]);
+  useEffect(() => {
+    let cancelled = false;
+    const ids = apptLeadKey ? apptLeadKey.split(',') : [];
+    if (!masterId || !isSupabaseConfigured || !ids.length) { setAgentFirst(new Map()); return; }
+    const chunks: string[][] = [];
+    for (let i = 0; i < ids.length; i += 500) chunks.push(ids.slice(i, i + 500));
+    void Promise.all(chunks.map(c => Promise.resolve(supabase.rpc('f5_agent_first_message', { p_leads: c }))))
+      .then(results => {
+        if (cancelled) return;
+        const map = new Map<string, number>();
+        results.forEach(r => (r.data || []).forEach((x: { lead_id: string; agent_id: string; first_at: string }) => map.set(`${x.agent_id}|${x.lead_id}`, new Date(x.first_at).getTime())));
+        setAgentFirst(map);
+      })
+      .catch(() => { if (!cancelled) setAgentFirst(new Map()); });
+    return () => { cancelled = true; };
+  }, [masterId, apptLeadKey]);
+
+  // Leads que o agente assumiu por demora (fora do expediente nao conta), com o SDR de quem eram
+  const [takeovers, setTakeovers] = useState<Array<{ leadId: string; sdrId: string }>>([]);
+  useEffect(() => {
+    let cancelled = false;
+    if (!masterId || !isSupabaseConfigured) { setTakeovers([]); return; }
+    Promise.resolve(supabase.from('lead_activities').select('lead_id, sdr:metadata->>prevSdrId')
+      .eq('master_id', masterId).eq('type', 'note').eq('title', 'Agente de IA assumiu o atendimento')
+      .gte('timestamp', new Date(presenceStart).toISOString()).lte('timestamp', new Date(presenceEnd).toISOString())
+      .order('timestamp', { ascending: false }).limit(5000))
+      .then(({ data }) => { if (!cancelled) setTakeovers(((data || []) as unknown as Array<{ lead_id: string; sdr: string | null }>).filter(r => r.sdr).map(r => ({ leadId: r.lead_id, sdrId: r.sdr! }))); })
+      .catch(() => { if (!cancelled) setTakeovers([]); });
+    return () => { cancelled = true; };
+  }, [masterId, presenceStart, presenceEnd]);
+
   return useMemo<CommercialDashboardData>(() => {
     const { current, compared } = resolved;
 
@@ -797,8 +856,11 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
     const prevPeriod = kpisFor(compared);
 
     // Tempo de resposta real (so comercial): 1a resposta e media de qualquer mensagem
-    const respCur = summarizeResponsePairs(responsePairs, { start: current.start.getTime(), end: current.end.getTime() }, responseInput.created);
-    const respPrev = summarizeResponsePairs(responsePairs, { start: compared.start.getTime(), end: compared.end.getTime() }, responseInput.created);
+    // media so do time comercial (pessoas e agentes de IA); resposta de outro setor nao entra
+    const teamIds = new Set([...collaborators.filter(isCommercialCollaborator).map(c => c.id), ...agentIds]);
+    const teamPairs = responsePairs.filter(p => !p.responderId || teamIds.has(p.responderId));
+    const respCur = summarizeResponsePairs(teamPairs, { start: current.start.getTime(), end: current.end.getTime() }, responseInput.created);
+    const respPrev = summarizeResponsePairs(teamPairs, { start: compared.start.getTime(), end: compared.end.getTime() }, responseInput.created);
     cur.avgResponseMinutes = respCur.total.avgFirst;
     prevPeriod.avgResponseMinutes = respPrev.total.avgFirst;
 
@@ -1242,6 +1304,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
     const agentIdSet = new Set(agentStats.map(a => a.agent_id));
     const leadOf = new Map(scopedLeads.map(l => [l.id, l]));
     const soldLeads = new Set(salesIn(current).map(x => x.leadId));
+    const lostBy = (id: string) => [...new Set(takeovers.filter(t => t.sdrId === id).map(t => t.leadId))].map(x => leadOf.get(x)).filter(Boolean) as Lead[];
     const personLists = (id: string) => {
       // o agendamento marcado pelo agente e dele, nao do SDR de apoio
       const own = events.filter(e => (e.bookedById && agentIdSet.has(e.bookedById) ? e.bookedById : e.sdrId) === id);
@@ -1337,6 +1400,8 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
         goalDetail,
         isSdr: flags.sdr,
         isCloser: flags.closer,
+        cargo: jobRoleLabels(c, customRoles, roleAliases).join(' · '),
+        isManager: (c.jobRoles || []).some(r => r.includes(':gerente')),
         stats: (() => {
           const p = personLists(c.id);
           const mine = salesIn(current, mySales);
@@ -1345,6 +1410,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
             attended: p.attended.length, noShow: p.noShow.length, rebooked: p.rebooked.length,
             closerAttended: p.closerAttended.length, closerSold: p.closerSold.length,
             sales: mine.length, revenue: sumSales(mine),
+            lostToAgent: lostBy(c.id).length,
           };
         })(),
       };
@@ -1453,7 +1519,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
     const originSplit: OriginSplit = { rows: originRows, base: { total: touchedBefore.size, byMonth: [...byMonthMap.values()].sort((a, b) => b.key.localeCompare(a.key)).slice(0, 12).map(({ label, count }) => ({ label, count })) } };
     const leadsIn = (list: Lead[], title: string, note?: string) => mk(title, list.map(l => leadItem(l)), { note });
     // tempo de resposta separado pelo horario em que o cliente escreveu
-    const bandPairs = (band: 'biz' | 'off') => responsePairs.filter(p => {
+    const bandPairs = (band: 'biz' | 'off') => teamPairs.filter(p => {
       const hour = new Date(p.clientAt).getHours();
       return p.replyAt >= current.start.getTime() && p.replyAt <= current.end.getTime() && (band === 'biz') === (hour >= 8 && hour < 20);
     });
@@ -1521,24 +1587,34 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
         case 'conversion': return leadsIn(cohort, 'Leads criados no período', `${cohort.filter(isClosed).length} deles viraram contrato.`);
         case 'response': {
           const fmt = (m: number | null | undefined) => m === null || m === undefined ? '—' : m >= 60 ? `${Math.floor(m / 60)}h ${Math.round(m % 60)}min` : `${Math.round(m)}min`;
+          const inCur = (p: ResponsePair) => p.replyAt >= current.start.getTime() && p.replyAt <= current.end.getTime();
+          const both = (list: ResponsePair[]) => `1ª resposta ${fmt(median(list.filter(p => p.isFirst).map(p => p.minutes)))} · tempo de resposta ${fmt(median(list.filter(p => !p.isFirst).map(p => p.minutes)))} · ${list.length} respostas`;
+          const isAgentPair = (p: ResponsePair) => agentIds.includes(p.responderId || '');
+          const groups: DrillItem[] = [
+            { id: 'who:people', name: 'Pessoas', detail: both(teamPairs.filter(p => inCur(p) && !isAgentPair(p))) },
+            { id: 'who:agents', name: 'Agentes de IA', detail: both(teamPairs.filter(p => inCur(p) && isAgentPair(p))) },
+            { id: 'band:biz', name: 'Cliente escreveu das 8h às 20h', detail: both(bandPairs('biz')), drill: 'band|biz' },
+            { id: 'band:off', name: 'Cliente escreveu das 20h às 8h', detail: both(bandPairs('off')), drill: 'band|off' },
+            { id: 'slow', name: 'Respostas que passaram de 1h', detail: `${teamPairs.filter(p => inCur(p) && p.minutes > 60).length} no período`, drill: 'slow' },
+          ];
           const items: DrillItem[] = [...respCur.byResponder.entries()].map(([id, r]) => {
             const row = collabRows.find(x => x.id === id);
             const target = row?.responseTarget ? ` · meta ${fmt(row.responseTarget)}` : '';
             const isPerson = collaborators.some(c => c.id === id);
-            return { id: `resp:${id}`, name: isPerson ? nameOf(id) : 'Agente de IA', detail: `1ª resposta ${fmt(r.avgFirst)} · média geral ${fmt(r.avgAll)} · ${r.pairs} respostas${target}`, drill: `resp|${id}`, sort: r.avgFirst ?? 1e9 } as DrillItem & { sort: number };
+            return { id: `resp:${id}`, name: isPerson ? nameOf(id) : agentNames.get(id) || 'Agente de IA', detail: `1ª resposta ${fmt(r.avgFirst)} · tempo de resposta ${fmt(r.avgAll)} · ${r.pairs} respostas${target}`, drill: `resp|${id}`, sort: r.avgFirst ?? 1e9 } as DrillItem & { sort: number };
           }).sort((a: any, b: any) => a.sort - b.sort);
-          const bands: DrillItem[] = (['biz', 'off'] as const).map(band => {
-            const list = bandPairs(band);
-            const firsts = list.filter(p => p.isFirst);
-            const avg = (l: ResponsePair[]) => (l.length ? l.reduce((s, p) => s + p.minutes, 0) / l.length : null);
-            return { id: `band:${band}`, name: band === 'biz' ? 'Horário comercial (8h às 20h)' : 'Fora do expediente (20h às 8h)',
-              detail: `1ª resposta ${fmt(avg(firsts))} · média geral ${fmt(avg(list))} · ${list.length} respostas`, drill: `band|${band}` };
-          });
-          return { title: 'Tempo médio de resposta', items: [...bands, ...items], note: 'O horário é o da mensagem do cliente. Abaixo, por pessoa; clique para ver as conversas.' };
+          return { title: 'Tempo de resposta (típico)', items: [...groups, ...items], note: `Tempo típico (mediana). Pessoas: só das 8h às 20h. Agentes de IA: tempo real.` };
+        }
+        case 'slow': {
+          const mins = (m: number) => `${Math.floor(m / 60)}h ${Math.round(m % 60)}min`;
+          const items = teamPairs.filter(p => p.minutes > 60 && p.replyAt >= current.start.getTime() && p.replyAt <= current.end.getTime())
+            .map((p, i) => { const l = allLeadById.get(p.leadId); return l ? { ...leadItem(l, { detail: `levou ${mins(p.minutes)} · ${nameOf(p.responderId, '')}`, when: new Date(p.clientAt).toISOString() }), id: `slow:${p.leadId}:${i}` } : null; }).filter(Boolean) as DrillItem[];
+          return mk('Respostas que passaram de 1h', items);
         }
         case 'tm': {
           const [, person, what] = key.split('|');
           const p = personLists(person);
+          if (what === 'lost') return leadsIn(lostBy(person), 'Leads que o agente assumiu por demora', 'Conversa parada ou follow-up não feito no prazo. Fora do expediente não conta.');
           if (what === 'closerAttended' || what === 'closerSold') return leadsIn(p[what].map(id => leadOf.get(id)).filter(Boolean) as Lead[], what === 'closerSold' ? 'Compareceram e compraram' : 'Atendidos que compareceram');
           const names = { booked: 'Agendamentos marcados', attended: 'Compareceram', noShow: 'Não compareceram', rebooked: 'Faltas remarcadas' } as const;
           return mk(names[what as keyof typeof names] || '', (p[what as keyof typeof names] || []).map(eventItem));
@@ -1547,9 +1623,9 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
           const mins = (m: number) => m >= 60 ? `${Math.floor(m / 60)}h ${Math.round(m % 60)}min` : `${Math.round(m)}min`;
           const byLead = new Map<string, number[]>();
           bandPairs(a as 'biz' | 'off').forEach(p => { const list = byLead.get(p.leadId); if (list) list.push(p.minutes); else byLead.set(p.leadId, [p.minutes]); });
-          const items = [...byLead.entries()].map(([leadId, list]) => ({ leadId, avg: list.reduce((s, v) => s + v, 0) / list.length, n: list.length }))
+          const items = [...byLead.entries()].map(([leadId, list]) => ({ leadId, avg: median(list) || 0, n: list.length }))
             .sort((x, y) => y.avg - x.avg)
-            .map(x => { const l = allLeadById.get(x.leadId); return l ? leadItem(l, { detail: `média de ${mins(x.avg)} em ${x.n} respostas` }) : null; }).filter(Boolean) as DrillItem[];
+            .map(x => { const l = allLeadById.get(x.leadId); return l ? leadItem(l, { detail: `típico de ${mins(x.avg)} em ${x.n} respostas` }) : null; }).filter(Boolean) as DrillItem[];
           return mk(a === 'biz' ? 'Conversas no horário comercial' : 'Conversas fora do expediente', items);
         }
         case 'resp': {
@@ -1603,9 +1679,11 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
           const shared = <T extends DrillItem>(it: T, humanId?: string): DrillItem => (humanId && humanId !== a
             ? { ...it, ...face(humanId), overlay: bot.photo, overlayName: row.name } : { ...it, ...bot });
           if (b === 'sales' || b === 'revenue') return mk(`Vendas com participação de ${row.name}`, agentSales(a!).map(x => shared(saleItem(x), x.closerId || x.sdrId)), { sumValue: true });
-          if (b?.startsWith('appts')) {
-            const [title, list] = apptSplit(a!)[b as keyof ReturnType<typeof apptSplit>];
-            return mk(`${title}: ${row.name}`, list.map(e => { const it = shared(eventItem(e), agentTouch.bot.get(e.leadId) || e.sdrId); return { ...it, detail: `${it.detail} · ${e.done ? 'compareceu' : e.status === 'no_show' ? 'não compareceu' : 'sem resultado'}` }; }));
+          const split = apptSplit(a!);
+          if (b && split[b]) {
+            const [title, list] = split[b];
+            const together = b.startsWith('part');
+            return mk(`${title}: ${row.name}`, list.map(e => { const it = together ? shared(eventItem(e), e.bookedById || e.sdrId) : { ...eventItem(e), ...bot }; return { ...it, detail: `${it.detail} · ${e.done ? 'compareceu' : e.status === 'no_show' ? 'não compareceu' : 'sem resultado'}` }; }));
           }
           if (b === 'participated' || b === 'talked') return mk(`Leads com participação de ${row.name}`, agentLeads(a!).map(l => shared(leadItem(l), agentTouch.bot.get(l.id) || l.sdrId || l.closerId)));
           const booked = agentBooked(a!).filter(e => b !== 'done' || e.done);
@@ -1665,22 +1743,22 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       const ids = new Set([...touched(id, current.end).map(r => r.lead_id), ...events.filter(e => e.bookedById === id).map(e => e.leadId)]);
       return salesIn(current).filter(x => ids.has(x.leadId));
     };
-    // agendamentos da casa no periodo (mesma regra de "marcados": sem cancelados nem remarcados) e em quais o agente atuou
+    // agendamentos da casa no periodo (mesma regra de "marcados"). O que o agente marca e dele; participacao e o credito
+    // de outra pessoa em lead que o agente ja tinha mandado mensagem
     const periodAppts = events.filter(e => e.booked && inRange(e.createdAt, current));
-    const agentAppts = (id: string) => {
-      const since = new Map(agentTouch.part.filter(r => r.agent_id === id).map(r => [r.lead_id, new Date(r.first_at).getTime()]));
-      return periodAppts.filter(e => e.bookedById === id || (since.get(e.leadId) ?? Infinity) <= new Date(e.createdAt).getTime() + 300_000);
-    };
     const apptSplit = (id: string) => {
-      const mine = agentAppts(id);
+      const own = periodAppts.filter(e => e.bookedById === id);
+      const part = periodAppts.filter(e => e.bookedById !== id && (agentFirst.get(`${id}|${e.leadId}`) ?? Infinity) <= new Date(e.createdAt).getTime() + 300_000);
+      const by = (list: typeof own) => ({ done: list.filter(e => e.done), noshow: list.filter(e => e.status === 'no_show'), pending: list.filter(e => !e.done && e.status !== 'no_show') });
+      const o = by(own); const p = by(part);
       return {
-        appts: ['Agendamentos com participação', mine],
-        'appts-own': ['Agendamentos marcados pelo agente', mine.filter(e => e.bookedById === id)],
-        'appts-done': ['Compareceram', mine.filter(e => e.done)],
-        'appts-noshow': ['Não compareceram', mine.filter(e => e.status === 'no_show')],
-        'appts-pending': ['Ainda sem resultado', mine.filter(e => !e.done && e.status !== 'no_show')],
-      } as Record<'appts' | 'appts-own' | 'appts-done' | 'appts-noshow' | 'appts-pending', [string, typeof mine]>;
+        own: ['Agendamentos do agente', own], 'own-done': ['Do agente: compareceram', o.done], 'own-noshow': ['Do agente: não compareceram', o.noshow], 'own-pending': ['Do agente: sem resultado', o.pending],
+        part: ['Participação em agendamentos', part], 'part-done': ['Participação: compareceram', p.done], 'part-noshow': ['Participação: não compareceram', p.noshow], 'part-pending': ['Participação: sem resultado', p.pending],
+      } as Record<string, [string, typeof own]>;
     };
+    const outcome = (split: ReturnType<typeof apptSplit>, key: 'own' | 'part') => ({
+      total: split[key][1].length, done: split[`${key}-done`][1].length, noShow: split[`${key}-noshow`][1].length, pending: split[`${key}-pending`][1].length,
+    });
     const agents: AgentRow[] = agentStats.map(a => {
       const split = apptSplit(a.agent_id);
       const booked = agentBooked(a.agent_id);
@@ -1689,9 +1767,9 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
         id: a.agent_id, name: a.agent_name, avatarUrl: agentPhotos[a.agent_id] || collaborators.find(c => c.id === a.agent_id)?.avatarUrl,
         messages: a.messages, leadsTalked: a.leads_talked, booked: booked.length, bookedDone: booked.filter(e => e.done).length,
         participated: agentLeads(a.agent_id).length, sales: sold.length, revenue: sumSales(sold),
-        apptsIn: split.appts[1].length, apptsTotal: periodAppts.length, salesTotal: salesIn(current).length,
-        apptsOwn: split['appts-own'][1].length, apptsDone: split['appts-done'][1].length,
-        apptsNoShow: split['appts-noshow'][1].length, apptsPending: split['appts-pending'][1].length,
+        apptsTotal: periodAppts.length, salesTotal: salesIn(current).length,
+        own: outcome(split, 'own'), part: outcome(split, 'part'),
+        firstMinutes: respCur.byResponder.get(a.agent_id)?.avgFirst ?? null, replyMinutes: respCur.byResponder.get(a.agent_id)?.avgAll ?? null,
       };
     });
     const closedWithoutDate = undated.length;
@@ -1767,7 +1845,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
         people: collabRows, sdrRows: sdrs.filter(r => commercialIds.has(r.id) || r.isAgent), agentIds: new Set(agentNames.keys()),
         goalPeriods, collabGoals, venueGoals,
         contactedLeadIds: new Set(responsePairs.map(p => p.leadId)),
-        responseAvg: respCur.total.avgFirst,
+        responseAvg: respCur.total.avgFirst, replyTypical: respCur.total.avgAll,
         activity: scopedCollabs.filter(c => !sellerId || c.id === sellerId).reduce((acc, c) => {
           acc.messages += presence[c.id]?.messages ?? 0;
           (presence[c.id]?.leadIds || []).forEach(id => acc.leadIds.add(id));
@@ -1776,5 +1854,5 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       },
       hasData: scopedLeads.length > 0,
     };
-  }, [resolved, leads, clients, appointments, collaborators, funnels, venueIds, venueGoals, loadingGoals, presence, usage, agentStats, recRows, agentTouch, presenceTruncated, loadingPresence, wantsBaseline, baselines, goalPeriods, collabGoals, responsePairs, responseInput, responseTruncated, contractFacts, entryCashFacts, isInitialSyncComplete, hasCachedData, factsKey, venueIdsKey, masterId, sellerId, sourceFilter, funnelFilter]);
+  }, [resolved, leads, clients, appointments, collaborators, funnels, venueIds, venueGoals, loadingGoals, presence, usage, agentStats, recRows, agentTouch, presenceTruncated, loadingPresence, wantsBaseline, baselines, goalPeriods, collabGoals, responsePairs, responseInput, responseTruncated, contractFacts, entryCashFacts, isInitialSyncComplete, hasCachedData, factsKey, venueIdsKey, masterId, sellerId, sourceFilter, funnelFilter, agentIds, customRoles, roleAliases, agentFirst, takeovers]);
 };

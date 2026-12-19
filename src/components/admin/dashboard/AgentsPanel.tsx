@@ -1,6 +1,6 @@
 import React from 'react';
 import { Bot } from 'lucide-react';
-import { EmptyHint, Panel, formatBRL } from './DashboardKpi';
+import { EmptyHint, Panel, formatBRL, formatMinutes } from './DashboardKpi';
 import { DrillTarget } from './DrillDown';
 import { Avatar } from './TeamPodiums';
 import { BOT_COLOR } from '../aiAgents/AgentStatus';
@@ -15,9 +15,10 @@ const heading: React.CSSProperties = { fontSize: '0.78rem', fontWeight: 800, col
 
 /** Agentes de IA no mesmo formato dos cartões da equipe (agente não tem meta). */
 export const AgentsPanel: React.FC<{ agents: AgentRow[] }> = ({ agents }) => {
-  const rows = agents.filter(a => a.messages > 0 || a.leadsTalked > 0 || a.apptsIn > 0 || a.sales > 0);
+  const rows = agents.filter(a => a.messages > 0 || a.leadsTalked > 0 || a.own.total > 0 || a.part.total > 0 || a.sales > 0);
   if (rows.length === 0) return <Panel><EmptyHint>Nenhuma atuação de agente de IA neste período.</EmptyHint></Panel>;
-  const share = (part: number, total: number) => (total ? `de ${total.toLocaleString('pt-BR')} · ${Math.round((part / total) * 100)}%` : 'nenhum no período');
+  const share = (total: number) => `de ${total.toLocaleString('pt-BR')} marcados no período`;
+  const of = (part: number, total: number) => (total ? `de ${total.toLocaleString('pt-BR')} · ${Math.round((part / total) * 100)}%` : 'nenhum no período');
   const drill = (a: AgentRow, what: string, n: number) => (n ? `agent|${a.id}|${what}` : undefined);
   const figure = (label: string, value: string, extra?: string, k?: string) => (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
@@ -41,24 +42,26 @@ export const AgentsPanel: React.FC<{ agents: AgentRow[] }> = ({ agents }) => {
             {figure('Mensagens enviadas', a.messages.toLocaleString('pt-BR'))}
             {figure('Leads conversados', a.leadsTalked.toLocaleString('pt-BR'))}
           </div>
-          <div style={section}>
-            <span style={heading}>Agendamentos marcados no período</span>
-            <div style={three}>
-              {figure('Total da casa', a.apptsTotal.toLocaleString('pt-BR'))}
-              {figure('Com participação', a.apptsIn.toLocaleString('pt-BR'), share(a.apptsIn, a.apptsTotal), drill(a, 'appts', a.apptsIn))}
-              {figure('Marcados pelo agente', a.apptsOwn.toLocaleString('pt-BR'), share(a.apptsOwn, a.apptsIn), drill(a, 'appts-own', a.apptsOwn))}
-            </div>
-          </div>
-          <div style={section}>
-            <span style={heading}>Dos {a.apptsIn.toLocaleString('pt-BR')} com participação</span>
-            <div style={three}>
-              {figure('Compareceram', a.apptsDone.toLocaleString('pt-BR'), share(a.apptsDone, a.apptsIn), drill(a, 'appts-done', a.apptsDone))}
-              {figure('Não compareceram', a.apptsNoShow.toLocaleString('pt-BR'), share(a.apptsNoShow, a.apptsIn), drill(a, 'appts-noshow', a.apptsNoShow))}
-              {figure('Ainda sem resultado', a.apptsPending.toLocaleString('pt-BR'), share(a.apptsPending, a.apptsIn), drill(a, 'appts-pending', a.apptsPending))}
-            </div>
-          </div>
           <div style={{ ...section, ...three }}>
-            {figure('Participou de vendas', a.sales.toLocaleString('pt-BR'), share(a.sales, a.salesTotal), a.sales ? `agent|${a.id}|sales` : undefined)}
+            {figure('1ª resposta (típico)', formatMinutes(a.firstMinutes))}
+            {figure('Tempo de resposta (típico)', formatMinutes(a.replyMinutes))}
+          </div>
+          {(['own', 'part'] as const).map(key => {
+            const o = a[key];
+            return (
+              <div key={key} style={section}>
+                <span style={heading}>{key === 'own' ? 'Agendamentos do agente' : 'Participação em agendamentos de outros'}</span>
+                <span style={muted}><DrillTarget k={drill(a, key, o.total)}>{o.total.toLocaleString('pt-BR')}</DrillTarget> {share(a.apptsTotal)}</span>
+                <div style={three}>
+                  {figure('Compareceram', o.done.toLocaleString('pt-BR'), undefined, drill(a, `${key}-done`, o.done))}
+                  {figure('Não compareceram', o.noShow.toLocaleString('pt-BR'), undefined, drill(a, `${key}-noshow`, o.noShow))}
+                  {figure('Sem resultado', o.pending.toLocaleString('pt-BR'), undefined, drill(a, `${key}-pending`, o.pending))}
+                </div>
+              </div>
+            );
+          })}
+          <div style={{ ...section, ...three }}>
+            {figure('Participou de vendas', a.sales.toLocaleString('pt-BR'), of(a.sales, a.salesTotal), a.sales ? `agent|${a.id}|sales` : undefined)}
             {figure('Faturamento dessas vendas', formatBRL(a.revenue), undefined, a.sales ? `agent|${a.id}|revenue` : undefined)}
           </div>
         </Panel>

@@ -91,7 +91,8 @@ export const WorkLine: React.FC<{ data: TodayData; isToday: boolean; appts: { do
   const items: [React.ReactNode, string, React.ReactNode][] = [
     [<MessageCircle size={15} key="m" />, 'Mensagens enviadas', data.work.messages.toLocaleString('pt-BR')],
     [<UserPlus size={15} key="c" />, 'Conversas atendidas', data.work.conversations.toLocaleString('pt-BR')],
-    [<Clock size={15} key="r" />, 'Tempo médio da 1ª resposta', <DrillTarget key="d" k={data.work.responseMinutes === null ? undefined : 'response'}>{formatMinutes(data.work.responseMinutes)}</DrillTarget>],
+    [<Clock size={15} key="r" />, '1ª resposta (típico)', <DrillTarget key="d" k={data.work.responseMinutes === null ? undefined : 'response'}>{formatMinutes(data.work.responseMinutes)}</DrillTarget>],
+    [<Clock size={15} key="t" />, 'Tempo de resposta (típico)', <DrillTarget key="t" k={data.work.replyMinutes === null ? undefined : 'response'}>{formatMinutes(data.work.replyMinutes)}</DrillTarget>],
     [<CalendarCheck size={15} key="a" />, 'Compromissos de hoje', `${appts.done} feitos · ${appts.pending} por vir · ${appts.noShow} ${appts.noShow === 1 ? 'falta' : 'faltas'}`],
   ];
   return (
