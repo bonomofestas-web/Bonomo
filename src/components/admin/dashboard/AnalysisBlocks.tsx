@@ -15,7 +15,6 @@ import { Avatar } from './TeamPodiums';
 import { AgentsPanel } from './AgentsPanel';
 
 const BLUE = '#0284C7';
-const ORANGE = '#D97706';
 const GRAY = '#94A3B8';
 const BAD = '#EF4444';
 
@@ -208,60 +207,91 @@ const Journey: React.FC<{ data: CommercialDashboardData; masterId: string; today
   );
 };
 
-const amount = (v: number, money: boolean) => (money ? formatBRL(Math.round(v)) : (Math.round(v * 10) / 10).toLocaleString('pt-BR'));
-const Change: React.FC<{ now: number | null; before: number | null; lowerIsBetter?: boolean; format: (v: number) => string }> = ({ now, before, lowerIsBetter, format }) => {
-  if (now === null || before === null || (!now && !before)) return null;
-  const good = lowerIsBetter ? now <= before : now >= before;
-  return <span style={{ fontSize: '0.68rem', fontWeight: 800, color: now === before ? 'var(--adm-text-muted)' : good ? '#10B981' : BAD }}>antes {format(before)}</span>;
-};
 
-/** Um cartão por pessoa do comercial: meta do mês, o que falta, comparação e atendimento. */
-const Team: React.FC<{ people: CommercialDashboardData['collaborators']; goals: TodayData['personGoals'] }> = ({ people, goals }) => {
+const Heading: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <h3 style={{ ...title, margin: '10px 0 0', fontSize: '1rem', fontWeight: 800 }}>{children}</h3>
+);
+
+type Person = CommercialDashboardData['collaborators'][number];
+
+/** Números de cada pessoa do comercial, com a média do time ao lado. Metas ficam na tela de Metas. */
+const Team: React.FC<{ people: Person[] }> = ({ people }) => {
   if (!people.length) return <Panel><EmptyHint>Nenhum SDR ou Closer definido nos funis.</EmptyHint></Panel>;
-  const figure = (label: string, value: React.ReactNode, extra?: React.ReactNode) => (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
+  const num = (v: number) => (Math.round(v * 10) / 10).toLocaleString('pt-BR');
+  const pct = (part: number, total: number) => (total ? `${Math.round((part / total) * 100)}%` : '—');
+  const avg = (list: Person[], get: (c: Person) => number | null) => {
+    const values = list.map(get).filter((v): v is number => v !== null);
+    return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
+  };
+  const total = (list: Person[], get: (c: Person) => number) => list.reduce((a, c) => a + get(c), 0);
+  const figure = (label: string, value: React.ReactNode, team?: string) => (
+    <div key={label} style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
       <span style={muted}>{label}</span>
-      <span style={{ ...title, fontSize: '1rem', fontWeight: 800 }}>{value}</span>
-      {extra}
+      <span style={{ ...title, fontSize: '1.05rem', fontWeight: 800 }}>{value}</span>
+      {team && <span style={{ ...muted, fontSize: '0.66rem' }}>time: {team}</span>}
     </div>
   );
+  const link = (c: Person, what: string, v: number) => <DrillTarget k={v ? `tm|${c.id}|${what}` : undefined}>{v.toLocaleString('pt-BR')}</DrillTarget>;
+  const sdrs = people.filter(c => c.isSdr);
+  const closers = people.filter(c => c.isCloser);
+  const mean = (list: Person[], get: (c: Person) => number) => num(avg(list, get) || 0);
+  const minutes = (list: Person[], get: (c: Person) => number | null) => { const v = avg(list, get); return formatMinutes(v === null ? null : Math.round(v)); };
+  const grid: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '12px' };
+  const card = (c: Person, rows: React.ReactNode[][]) => (
+    <Panel key={c.id} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+        <Avatar name={c.name} url={c.avatarUrl} size={36} />
+        <span style={{ ...title, fontSize: '0.92rem', fontWeight: 800, flex: 1 }}>{c.name}</span>
+        {c.activeMinutes !== null && <span style={muted}>online {formatMinutes(Math.round(c.activeMinutes))}</span>}
+      </div>
+      {rows.map((row, i) => <div key={i} style={{ ...grid, ...(i ? { paddingTop: '12px', borderTop: '1px solid var(--adm-border)' } : null) }}>{row}</div>)}
+    </Panel>
+  );
+  const service = (c: Person, list: Person[]) => [
+    figure('Tempo médio de resposta', formatMinutes(c.avgReplyMinutes), minutes(list, x => x.avgReplyMinutes)),
+    figure('Mensagens enviadas', <DrillTarget k={c.messages ? `msgs|${c.id}` : undefined}>{c.messages.toLocaleString('pt-BR')}</DrillTarget>, mean(list, x => x.messages)),
+    figure('Leads atendidos', <DrillTarget k={c.conversations ? `conv|${c.id}` : undefined}>{c.conversations.toLocaleString('pt-BR')}</DrillTarget>, mean(list, x => x.conversations)),
+  ];
+  const columns: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 420px), 1fr))', gap: '16px', alignItems: 'stretch' };
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 420px), 1fr))', gap: '16px', alignItems: 'stretch' }}>
-      {people.map(c => (
-        <Panel key={c.id} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <Avatar name={c.name} url={c.avatarUrl} size={36} />
-            <span style={{ ...title, fontSize: '0.92rem', fontWeight: 800, flex: 1 }}>{c.name}</span>
-            <span style={{ textAlign: 'right' }}>
-              <span style={{ ...title, fontSize: '1.1rem', fontWeight: 800 }}>{c.deliveries}</span> <span style={muted}>{c.deliveriesLabel}</span>
-              <div><Change now={c.deliveries} before={c.deliveriesPrev} format={v => String(v)} /></div>
-            </span>
-          </div>
-          <div style={{ flex: 1 }}>
-            {!(goals[c.id] || []).length ? <div style={muted}>Sem meta individual neste mês.</div> : goals[c.id].map(g => (
-              <div key={g.id} style={{ padding: '6px 0' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', fontSize: '0.78rem', marginBottom: '5px' }}>
-                  <span style={{ ...title, fontWeight: 700 }}>Meta de {g.label.toLowerCase()}</span>
-                  <span style={{ ...title, fontWeight: 800 }}>{amount(g.done, g.money)} <span style={muted}>de {amount(g.target, g.money)} · {Math.round(g.pct)}%</span></span>
-                </div>
-                <div style={{ position: 'relative', height: 8, borderRadius: 4, background: 'var(--adm-bg-input)' }}>
-                  <div style={{ height: '100%', width: `${Math.min(100, g.pct)}%`, borderRadius: 4, background: g.pct >= g.expected ? '#10B981' : ORANGE }} />
-                  <span style={{ position: 'absolute', left: `${Math.min(100, g.expected)}%`, top: -2, bottom: -2, width: 2, background: 'var(--adm-text-title)' }} />
-                </div>
-                <div style={{ ...muted, marginTop: '5px' }}>
-                  {g.done >= g.target ? 'Meta batida.' : <>Falta <strong style={title}>{amount(g.target - g.done, g.money)}</strong> · {amount(g.perDay, g.money)} por dia</>}
-                </div>
-              </div>
-            ))}
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '10px', paddingTop: '12px', borderTop: '1px solid var(--adm-border)' }}>
-            {figure('Mensagens', <DrillTarget k={c.messages ? `msgs|${c.id}` : undefined}>{c.messages.toLocaleString('pt-BR')}</DrillTarget>)}
-            {figure('1ª resposta', formatMinutes(c.avgResponseMinutes), <Change now={c.avgResponseMinutes} before={c.avgResponsePrev} lowerIsBetter format={v => formatMinutes(Math.round(v))} />)}
-            {figure('Tempo online', c.activeMinutes === null ? '—' : formatMinutes(Math.round(c.activeMinutes)))}
-          </div>
-        </Panel>
-      ))}
-    </div>
+    <>
+      {sdrs.length > 0 && <>
+        <Heading>SDRs</Heading>
+        <div style={columns}>
+          {sdrs.map(c => card(c, [
+            service(c, sdrs),
+            [
+              figure('Agendamentos feitos', link(c, 'booked', c.stats.booked), mean(sdrs, x => x.stats.booked)),
+              figure('Compareceram', link(c, 'attended', c.stats.attended), mean(sdrs, x => x.stats.attended)),
+              figure('Não compareceram', link(c, 'noShow', c.stats.noShow), mean(sdrs, x => x.stats.noShow)),
+            ],
+            [
+              figure('Taxa de comparecimento', pct(c.stats.attended, c.stats.attended + c.stats.noShow), pct(total(sdrs, x => x.stats.attended), total(sdrs, x => x.stats.attended + x.stats.noShow))),
+              figure('Faltas remarcadas', link(c, 'rebooked', c.stats.rebooked), mean(sdrs, x => x.stats.rebooked)),
+              figure('Taxa de remarcação', pct(c.stats.rebooked, c.stats.noShow), pct(total(sdrs, x => x.stats.rebooked), total(sdrs, x => x.stats.noShow))),
+            ],
+          ]))}
+        </div>
+      </>}
+      {closers.length > 0 && <>
+        <Heading>Vendas</Heading>
+        <div style={columns}>
+          {closers.map(c => card(c, [
+            service(c, closers),
+            [
+              figure('Atendidos que compareceram', link(c, 'closerAttended', c.stats.closerAttended), mean(closers, x => x.stats.closerAttended)),
+              figure('Desses, compraram', link(c, 'closerSold', c.stats.closerSold), mean(closers, x => x.stats.closerSold)),
+              figure('Conversão', pct(c.stats.closerSold, c.stats.closerAttended), pct(total(closers, x => x.stats.closerSold), total(closers, x => x.stats.closerAttended))),
+            ],
+            [
+              figure('Vendas no período', c.stats.sales.toLocaleString('pt-BR'), mean(closers, x => x.stats.sales)),
+              figure('Faturamento', formatBRL(c.stats.revenue), formatBRL(Math.round(avg(closers, x => x.stats.revenue) || 0))),
+              figure('Ticket médio', c.stats.sales ? formatBRL(Math.round(c.stats.revenue / c.stats.sales)) : '—'),
+            ],
+          ]))}
+        </div>
+      </>}
+    </>
   );
 };
 
@@ -280,10 +310,6 @@ const Segmented: React.FC<{ value: string; onChange: (v: string) => void; option
 );
 export { Segmented };
 
-const Heading: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <h3 style={{ ...title, margin: '10px 0 0', fontSize: '1rem', fontWeight: 800 }}>{children}</h3>
-);
-
 export const AnalysisTab: React.FC<{
   view: 'analysis' | 'team'; data: CommercialDashboardData; masterId: string; venueIds: string[];
   sellerId?: string; today: TodayData; funnel?: CommercialFunnel;
@@ -293,8 +319,8 @@ export const AnalysisTab: React.FC<{
   if (view === 'team') {
     return (
       <>
-        <Team people={team} goals={today.personGoals} />
-        {data.agents.length > 0 && <AgentsPanel agents={data.agents} />}
+        <Team people={team} />
+        {data.agents.length > 0 && <><Heading>Agentes</Heading><AgentsPanel agents={data.agents} /></>}
       </>
     );
   }

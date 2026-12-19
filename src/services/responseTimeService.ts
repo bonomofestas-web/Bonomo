@@ -5,8 +5,8 @@ import type { CommercialFunnel, Lead } from '../types/admin';
 
 /**
  * Tempo de resposta do COMERCIAL (pos-venda nunca entra: quem chama filtra os leads comerciais).
- * Um par = uma mensagem do cliente sem resposta ate a proxima mensagem da equipe OU o marcador
- * "Conversa Encerrada" (que classifica a ultima mensagem como respondida). Bot/automacao nao responde.
+ * Um par = uma mensagem do cliente sem resposta ate a proxima mensagem da equipe. "Conversa Encerrada"
+ * para o contador sem gerar par (o "obrigado" final do cliente nao pesa na media). Bot/automacao nao responde.
  */
 export interface ResponsePair {
   leadId: string;
@@ -52,7 +52,8 @@ export const buildResponsePairs = (
       if (pendingSince === null) pendingSince = t; // varias seguidas contam a partir da primeira
       return;
     }
-    if ((kind === 'team' || kind === 'session_end') && pendingSince !== null) {
+    if (kind === 'session_end') { pendingSince = null; return; }
+    if (kind === 'team' && pendingSince !== null) {
       pairs.push({
         leadId,
         clientAt: pendingSince,
@@ -100,7 +101,7 @@ export const summarizeResponsePairs = (
 
 const CHUNK = 120;
 const PAGE = 1000;
-const MAX_PAGES = 20;
+const MAX_PAGES = 100;
 /** Cache em memoria: o mesmo escopo/janela nao volta ao banco por 10 min (protege a banda do plano gratuito). */
 const CACHE_TTL_MS = 10 * 60 * 1000;
 const pairsCache = new Map<string, { at: number; value: { pairs: ResponsePair[]; truncated: boolean } }>();
@@ -135,7 +136,8 @@ export const responseTimeService = {
     for (let i = 0; i < leadIds.length; i += CHUNK) chunks.push(leadIds.slice(i, i + CHUNK));
     let nextChunk = 0;
     const runChunk = async (chunk: string[]) => {
-      for (let page = 0; page < MAX_PAGES && pagesUsed < MAX_PAGES * 2; page++) {
+      for (let page = 0; page < MAX_PAGES; page++) {
+        if (pagesUsed >= MAX_PAGES) { truncated = true; break; } // limite total: avisa que ficou incompleto
         pagesUsed += 1;
         const { data, error } = await supabase
           .from('lead_activities')

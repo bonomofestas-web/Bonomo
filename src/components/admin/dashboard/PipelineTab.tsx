@@ -14,6 +14,7 @@ import { DrillProvider, DrillTarget } from './DrillDown';
 import { DailyChart, KpiRow } from './TodayBlocks';
 import { Segmented } from './AnalysisBlocks';
 import { span } from './JourneyMap';
+import { MultiSelect } from '../../ui/MultiSelect';
 
 const muted: React.CSSProperties = { fontSize: '0.72rem', color: 'var(--adm-text-muted)', fontVariantNumeric: 'tabular-nums' };
 const title: React.CSSProperties = { color: 'var(--adm-text-title)', fontVariantNumeric: 'tabular-nums' };
@@ -58,10 +59,19 @@ const Flow: React.FC<{ steps: Step[]; total: number }> = ({ steps, total }) => {
 
 const MACRO: Record<string, string> = { lead: 'Entrada', scheduled: 'Agendamento', attended: 'Comparecimento', quote: 'Orçamento', sale: 'Ganho' };
 
+type Basis = 'created' | 'moved' | 'recovered';
+const BASIS: [Basis, string][] = [['created', 'Criados no período'], ['moved', 'Movimentados no período'], ['recovered', 'Recuperados']];
+const BASIS_NOTE: Record<Basis, string> = {
+  created: 'Base: leads que entraram no período. Cada etapa conta quem passou por ela de fato, uma vez por lead.',
+  moved: 'Base: leads de qualquer data que andaram no período. Cada etapa conta só o que aconteceu dentro dele.',
+  recovered: 'Base: leads de antes do período que estavam há mais de 3 dias sem responder e voltaram. Cada etapa conta o que veio depois da volta.',
+};
+const at = (v?: string | null) => (v ? Date.parse(v.length === 10 ? `${v}T12:00:00` : v) : NaN);
+
 export const PipelineTab: React.FC<{
-  funnel?: CommercialFunnel; pipelines: { id: string; name: string }[]; onPick: (id: string) => void;
+  funnel?: CommercialFunnel; pipelines: { id: string; name: string }[]; selected: string[]; onSelect: (ids: string[]) => void;
   data: CommercialDashboardData; today: TodayData; masterId: string; onOpenLead?: (leadId: string) => void;
-}> = ({ funnel, pipelines, onPick, data, today, masterId, onOpenLead }) => {
+}> = ({ funnel, pipelines, selected, onSelect, data, today, masterId, onOpenLead }) => {
   const { currentUser, collaborators } = useAdminState();
   const views = useFunnelViews(funnel?.id, currentUser?.id, masterId,
     Boolean(currentUser && (isUserDirector(currentUser as any) || isUserManager(currentUser as any))));
@@ -69,6 +79,7 @@ export const PipelineTab: React.FC<{
   const columns = applyFunnelView(stages, views.active);
   const filters = viewFiltersOf(views.active);
   const [hist, setHist] = useState<Awaited<ReturnType<typeof leadService.getStageDurations>>['rows']>([]);
+  const [basis, setBasis] = useState<Basis>('created');
   const from = data.resolved.current.start.toISOString();
   const to = new Date(new Date().setHours(23, 59, 59, 999)).toISOString();
   useEffect(() => {
@@ -89,11 +100,22 @@ export const PipelineTab: React.FC<{
   // (histórico de movimentação + etapa atual), cada lead uma vez. Nada é presumido por estar mais à frente.
   const start = data.resolved.current.start.getTime();
   const end = data.resolved.current.end.getTime();
-  const own = hist.filter(r => !r.funnelId || r.funnelId === funnel?.id);
+  const own = hist.filter(r => (!r.funnelId || r.funnelId === funnel?.id) && Date.parse(r.enteredAt) <= end);
   const visited = new Map<string, Set<string>>();
   own.forEach(r => { const set = visited.get(r.leadId); if (set) set.add(r.stageId); else visited.set(r.leadId, new Set([r.stageId])); });
-  const leads = inView.filter(l => { const t = Date.parse(l.createdAt); return t >= start && t <= end && (l.funnelId === funnel?.id || visited.has(l.id)); });
-  const wasIn = (l: Lead, x: (typeof stages)[number]) => l.stage === x.id || Boolean(visited.get(l.id)?.has(x.id)) || Boolean(x.isWon && data.base.isClosed(l));
+  const recovered = data.base.recovered;
+  const leads = inView.filter(l => {
+    const t = Date.parse(l.createdAt);
+    if (basis === 'created') return t >= start && t <= end && (l.funnelId === funnel?.id || visited.has(l.id));
+    if (basis === 'moved') return visited.has(l.id);
+    return t < start && recovered.has(l.id) && l.funnelId === funnel?.id;
+  });
+  const afterReturn = new Set(own.filter(r => recovered.has(r.leadId) && Date.parse(r.enteredAt) >= Date.parse(recovered.get(r.leadId)!)).map(r => `${r.leadId}|${r.stageId}`));
+  const wasIn = (l: Lead, x: (typeof stages)[number]) => {
+    if (basis === 'moved') return Boolean(visited.get(l.id)?.has(x.id));
+    if (basis === 'recovered') return l.stage === x.id || afterReturn.has(`${l.id}|${x.id}`);
+    return l.stage === x.id || Boolean(visited.get(l.id)?.has(x.id)) || Boolean(x.isWon && data.base.isClosed(l));
+  };
   // fora do caminho da venda: perda, temperatura, sem resposta, falta, equipe e currículo
   const isSide = (x: (typeof stages)[number]) => Boolean(x.isLoss || x.id === 'lost' || x.alwaysCollapsed
     || /sem resposta|follow|no.?show|frio|morno|quente|colaborador|curr[ií]culo|fornecedor/i.test(x.name));
@@ -108,6 +130,8 @@ export const PipelineTab: React.FC<{
   }, []);
   const side = columns.filter(x => isSide(x));
   // o primeiro degrau é a entrada: todos os leads do período
+  // fora dos criados, a entrada é a própria base (movimentados ou recuperados), antes das etapas
+  if (basis !== 'created' && path.length) path.unshift({ id: '__base', name: basis === 'moved' ? 'Movimentados' : 'Recuperados', members: [] });
   const passed = new Map(path.map((step, i) => [step.id, i === 0 ? leads : leads.filter(l => step.members.some(x => wasIn(l, x)))]));
   side.forEach(x => passed.set(x.id, leads.filter(l => wasIn(l, stages.find(s => s.id === x.id) || (x as (typeof stages)[number])))));
   const ids = new Set(leads.map(l => l.id));
@@ -121,15 +145,53 @@ export const PipelineTab: React.FC<{
     return t.length ? t.reduce((a, b) => a + b, 0) / t.length : null;
   };
 
+  // visão geral (todas ou várias pipelines) para movimentados e recuperados: o mesmo caminho, contado pelo que aconteceu no período
+  const macro = (() => {
+    if (funnel || basis === 'created') return null;
+    const inWindow = (v: string | null | undefined, since: number) => at(v) >= since && at(v) <= end;
+    const moves = new Set(hist.filter(r => Date.parse(r.enteredAt) <= end).map(r => r.leadId));
+    data.base.events.forEach(e => { if ((e.booked && inWindow(e.createdAt, start)) || (e.done && inWindow(e.date, start))) moves.add(e.leadId); });
+    today.proposals.forEach(q => { if (inWindow(q.createdAt, start)) moves.add(q.leadId); });
+    data.base.sales.forEach(x => { if (x.leadId && inWindow(x.day, start)) moves.add(x.leadId); });
+    const pool = data.base.leads.filter(l => (basis === 'moved' ? moves.has(l.id) : recovered.has(l.id) && Date.parse(l.createdAt) < start));
+    const since = (id: string) => (basis === 'moved' ? start : Date.parse(recovered.get(id)!));
+    const pick = (ids: (string | undefined)[]) => { const set = new Set(ids); return pool.filter(l => set.has(l.id)); };
+    const day = (ms: number) => new Date(ms).setHours(0, 0, 0, 0);
+    const steps: [string, string, Lead[]][] = [
+      ['__base', basis === 'moved' ? 'Movimentados' : 'Recuperados', pool],
+      ['scheduled', 'Agendamento', pick(data.base.events.filter(e => pool.length && ((e.booked && inWindow(e.createdAt, start) && at(e.createdAt) >= since(e.leadId)) || (e.done && inWindow(e.date, start) && at(e.date) >= day(since(e.leadId))))).map(e => e.leadId))],
+      ['attended', 'Comparecimento', pick(data.base.events.filter(e => e.done && inWindow(e.date, start) && at(e.date) >= day(since(e.leadId))).map(e => e.leadId))],
+      ['quote', 'Orçamento', pick(today.proposals.filter(q => inWindow(q.createdAt, start) && at(q.createdAt) >= since(q.leadId)).map(q => q.leadId))],
+      ['sale', 'Ganho', pick(data.base.sales.filter(x => inWindow(x.day, start) && at(x.day) >= day(since(x.leadId || ''))).map(x => x.leadId))],
+    ];
+    return steps;
+  })();
+  const macroDrill = (key: string) => {
+    const step = macro?.find(s => s[0] === key.split('|')[1]);
+    return { title: step?.[1] || '', items: (step?.[2] || []).map(l => data.base.leadItem(l)) };
+  };
+
   return (
     <>
       <KpiRow data={today} />
       <Panel style={{ padding: 0, overflow: 'hidden' }}>
         <div style={{ padding: '16px 20px 10px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          <SectionTitle hint={funnel ? 'Quantos leads passaram por cada etapa no período' : 'Visão geral, somando todas as pipelines'}>Evolução da pipeline</SectionTitle>
-          <Segmented value={funnel?.id || ''} onChange={onPick} options={[['', 'Todas as pipelines'], ...pipelines.map(p => [p.id, p.name] as const)]} />
+          <SectionTitle hint={funnel ? 'Quantos leads passaram por cada etapa no período' : selected.length ? `Visão geral, somando ${selected.length} pipelines` : 'Visão geral, somando todas as pipelines'}>Evolução da pipeline</SectionTitle>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center' }}>
+            <div style={{ width: 'min(100%, 320px)' }}>
+              <MultiSelect label="Pipeline" allLabel="Todas as pipelines" value={selected} onChange={onSelect} options={pipelines.map(p => ({ id: p.id, label: p.name }))} />
+            </div>
+            <Segmented value={basis} onChange={v => setBasis(v as Basis)} options={BASIS} />
+          </div>
+          {!funnel && <span style={muted}>{BASIS_NOTE[basis]}</span>}
         </div>
-        {!funnel ? (
+        {macro ? (
+          macro[0][2].length ? (
+            <DrillProvider drill={macroDrill} onOpenLead={onOpenLead}>
+              <Flow total={macro[0][2].length} steps={macro.map(([id, name, list]) => ({ id, name, count: list.length, drill: `m|${id}`, time: '\u00A0' }))} />
+            </DrillProvider>
+          ) : <EmptyHint>{basis === 'moved' ? 'Nenhum lead se movimentou no período.' : 'Nenhum lead recuperado no período.'}</EmptyHint>
+        ) : !funnel ? (
           today.funnel[0]?.count ? (
             <Flow total={today.funnel[0].count} steps={today.funnel.map((f, i) => ({
               id: f.id, name: MACRO[f.id] || f.label, count: f.count, drill: `d|funnel|${f.id}`,
@@ -140,7 +202,7 @@ export const PipelineTab: React.FC<{
           <>
             <FunnelViewTabs state={views} withFilters stages={stages.map(x => ({ id: x.id, title: x.name, color: x.color }))}
               collaborators={collaborators.filter(c => data.base.people.some(p => p.id === c.id)).map(c => ({ id: c.id, name: c.name }))} />
-            {!path.length || !leads.length ? <EmptyHint>{path.length ? 'Nenhum lead entrou nesta pipeline no período.' : 'Esta visualização não tem etapas.'}</EmptyHint> : (
+            {!path.length || !leads.length ? <EmptyHint>{path.length ? 'Nenhum lead nesta pipeline para esta visão no período.' : 'Esta visualização não tem etapas.'}</EmptyHint> : (
               <DrillProvider drill={stageDrill} onOpenLead={onOpenLead}>
                 <Flow total={leads.length} steps={path.map(step => ({
                   id: step.id, name: step.name, count: passed.get(step.id)!.length, drill: `p|${step.id}`,
@@ -157,7 +219,7 @@ export const PipelineTab: React.FC<{
                       ))}
                     </div>
                   )}
-                  <span style={muted}>Base: leads que entraram no período. Cada etapa conta quem passou por ela de fato, uma vez por lead.</span>
+                  <span style={muted}>{BASIS_NOTE[basis]}</span>
                 </div>
               </DrillProvider>
             )}

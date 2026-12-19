@@ -9,7 +9,7 @@ import { useAgentSnapshot } from './aiAgents/agentStore';
 import { FollowUpOptOutRow } from './followups/FollowUpOptOutRow';
 import { getAppointmentTheme } from '../../utils/appointmentTheme';
 import { usePresenceContext } from '../../hooks/usePresence';
-import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
+import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { LeadTaskPanel, useTaskPanel } from './LeadTaskPanel';
 import { CheckSquare, Pencil,
   ChevronDown, Trash2, Check, Archive,
@@ -19,9 +19,9 @@ import { CheckSquare, Pencil,
   Globe, ExternalLink, FileText, Copy, Tag,
   Building2, Eye, MessageSquare,
   User, UserCheck, Calendar as CalendarIcon, Utensils,
-  Lock, Unlock, AlertTriangle, Send, Edit3,
+  Lock, Unlock, AlertTriangle, Send,
   ArrowRightLeft, GitBranch, UserX, Repeat,
-  Route, Crown, MoreVertical, Truck
+  Route, MoreVertical, Truck
 } from 'lucide-react';
 import { LeadProposalsSection } from './contracts/LeadProposalsSection';
 import { AdminConvertToSupplierModal } from './AdminConvertToSupplierModal';
@@ -44,7 +44,7 @@ import { AdminTransferLeadVenueModal } from './AdminTransferLeadVenueModal';
 import { AdminDuplicateLeadModal } from './AdminDuplicateLeadModal';
 import { ContractContactSuggestion } from './ContractContactSuggestion';
 import { linkedClientIdOf } from '../../utils/contractContactLink';
-import { isUserDirector, canChangeLeadVenue, collaboratorsOfVenues, canManageCommercial, funnelVenueIds as venueIdsOfFunnel } from '../../utils/accessPermissions';
+import { isUserDirector, canChangeLeadVenue, collaboratorsOfVenues, canManageCommercial } from '../../utils/accessPermissions';
 import { lastSystemSentSourceId } from '../../utils/senderResolver';
 import { ContactExtraPhones } from './ContactExtraPhones';
 import { AdminLinkLeadsModal } from './AdminLinkLeadsModal';
@@ -65,7 +65,7 @@ import { whatsappMediaService } from '../../services/whatsappMediaService';
 import { getLeadPendingWaitingTime, getLeadWaitTimeSla } from '../../utils/leadSorting';
 import { ICP_SITUATION_CONFIG } from '../../types/admin';
 import { generateUuid } from '../../utils/uuid';
-import type {
+import type { CommercialFunnel,
   FunnelCustomField,
   Lead,
   CrmStage,
@@ -142,6 +142,78 @@ const OriginRow: React.FC<{ label: string; children: React.ReactNode }> = ({ lab
     <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--adm-text-title)', textAlign: 'right', minWidth: 0 }}>{children}</div>
   </div>
 );
+
+const TRACKING_SUGGESTIONS = ['Origem (utm_source)', 'Mídia (utm_medium)', 'Campanha (utm_campaign)', 'Anúncio', 'Página de entrada', 'ID do clique'];
+
+/** Parte de baixo da aba Origem: a gestão escolhe o que o funil rastreia. */
+const TrackingBlock: React.FC<{
+  funnel: CommercialFunnel;
+  canEdit: boolean;
+  onSave: (fields: FunnelCustomField[]) => void;
+  renderField: (field: FunnelCustomField) => React.ReactNode;
+}> = ({ funnel, canEdit, onSave, renderField }) => {
+  const [editing, setEditing] = useState(false);
+  const [label, setLabel] = useState('');
+  const [type, setType] = useState<FunnelCustomField['type']>('text');
+  const all = funnel.customFields || [];
+  const fields = all.filter(f => f.section === 'origin');
+  const exists = (name: string) => fields.some(f => f.label.trim().toLowerCase() === name.trim().toLowerCase());
+  const add = (name: string, fieldType: FunnelCustomField['type']) => {
+    const clean = name.trim();
+    if (!clean || exists(clean)) return;
+    onSave([...all, { id: `trk_${Date.now().toString(36)}`, label: clean, type: fieldType, section: 'origin' }]);
+    setLabel('');
+  };
+  const linkStyle: React.CSSProperties = { background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'var(--adm-accent)', fontSize: '0.72rem', fontWeight: 700 };
+
+  return (
+    <div style={{ background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '10px', padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+        <span style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--adm-accent)', textTransform: 'uppercase', letterSpacing: '0.4px' }}>Rastreamento</span>
+        {canEdit && <button type="button" style={linkStyle} onClick={() => setEditing(v => !v)}>{editing ? 'Concluir' : 'Personalizar'}</button>}
+      </div>
+
+      {fields.length === 0 && !editing && (
+        <span style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>Nenhum campo de rastreamento neste funil.</span>
+      )}
+
+      {fields.map(field => (
+        <div key={field.id} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <div style={{ flex: 1, minWidth: 0 }}>{renderField(field)}</div>
+          {editing && (
+            <button type="button" title="Remover campo" aria-label={`Remover ${field.label}`} style={{ ...linkStyle, color: 'var(--adm-text-muted)', display: 'inline-flex' }}
+              onClick={() => onSave(all.filter(f => f.id !== field.id))}>
+              <X size={13} />
+            </button>
+          )}
+        </div>
+      ))}
+
+      {editing && (
+        <>
+          <span style={{ fontSize: '0.68rem', color: 'var(--adm-text-muted)' }}>Vale para todos os leads do funil {funnel.name}.</span>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+            {TRACKING_SUGGESTIONS.filter(n => !exists(n)).map(n => (
+              <button key={n} type="button" onClick={() => add(n, 'text')}
+                style={{ ...linkStyle, fontSize: '0.68rem', border: '1px solid var(--adm-border)', borderRadius: '6px', padding: '3px 8px' }}>
+                + {n}
+              </button>
+            ))}
+          </div>
+          <form onSubmit={(e) => { e.preventDefault(); add(label, type); }} style={{ display: 'flex', gap: '6px' }}>
+            <input className="adm-input" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Nome do campo" style={{ flex: 1, minWidth: 0, height: '32px', fontSize: '0.76rem' }} />
+            <Select value={type} onChange={(e) => setType(e.target.value as FunnelCustomField['type'])} className="adm-input" style={{ width: '96px', height: '32px', fontSize: '0.76rem' }}>
+              <option value="text">Texto</option>
+              <option value="number">Número</option>
+              <option value="date">Data</option>
+            </Select>
+            <button type="submit" disabled={!label.trim()} className="adm-input" style={{ height: '32px', cursor: 'pointer', fontSize: '0.74rem', fontWeight: 700 }}>Adicionar</button>
+          </form>
+        </>
+      )}
+    </div>
+  );
+};
 
 const URGENCY_OPTIONS: { key: string; label: string; color: string }[] = [
   { key: '', label: 'Não Definida', color: 'var(--adm-text-muted)' },
@@ -732,6 +804,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
     completeCommercialCommitment,
     cancelCommercialCommitment,
     reassignLeadFunnel,
+    updateFunnel,
     closeLeadSaleWithValue,
     venueAgendaConfigs,
     venueEvents,
@@ -771,23 +844,6 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
     window.addEventListener('f5:highlight-lead-fields', onHighlight);
     return () => window.removeEventListener('f5:highlight-lead-fields', onHighlight);
   }, [lead.id]);
-  const [isFunnelPickerOpen, setIsFunnelPickerOpen] = useState(false);
-  const funnelPickerRef = useRef<HTMLDivElement>(null);
-
-  // Fechar o dropdown de funil ao clicar fora
-  useEffect(() => {
-    if (!isFunnelPickerOpen) return;
-    const handleClickOutside = (e: MouseEvent) => {
-      if (funnelPickerRef.current && !funnelPickerRef.current.contains(e.target as Node)) {
-        setIsFunnelPickerOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [isFunnelPickerOpen]);
-
-
-
   const [isTransferVenueModalOpen, setIsTransferVenueModalOpen] = useState(false);
   // Ficha aberta a partir de uma tarefa: a aba "Tarefa" aparece primeiro e já selecionada
   const taskPanel = useTaskPanel();
@@ -6887,101 +6943,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                   ))}
                 </span>
               </OriginRow>
-              <OriginRow label="Funil">
-                <div ref={funnelPickerRef} style={{ position: 'relative', display: 'inline-block' }}>
-                    <button
-                      type="button"
-                      disabled={readOnly}
-                      onClick={() => setIsFunnelPickerOpen(!isFunnelPickerOpen)}
-                      style={{
-                        background: 'transparent',
-                        border: 'none',
-                        padding: 0,
-                        margin: 0,
-                        fontSize: '0.80rem',
-                        fontWeight: 700,
-                        color: 'var(--adm-accent, #6366F1)',
-                        cursor: readOnly ? 'default' : 'pointer',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '4px',
-                        textAlign: 'left',
-                      }}
-                      title="Clique para realocar este lead em outro funil"
-                    >
-                      <span>{leadFunnel?.name || 'Funil Comercial Padrão'}</span>
-                      {!readOnly && <Edit3 size={11} color="var(--adm-accent, #6366F1)" />}
-                    </button>
-
-                    {isFunnelPickerOpen && (
-                      <div
-                        onClick={(e) => e.stopPropagation()}
-                        style={{
-                          position: 'absolute',
-                          top: 'calc(100% + 4px)',
-                          right: 0,
-                          zIndex: 9999,
-                          minWidth: '220px',
-                          background: 'var(--adm-bg-card)',
-                          border: '1px solid var(--adm-border)',
-                          borderRadius: '8px',
-                          boxShadow: '0 8px 24px rgba(0,0,0,0.3)',
-                          padding: '4px',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '2px',
-                        }}
-                      >
-                        {funnels.filter(f => !lead.venueId || lead.venueId === 'all' || venueIdsOfFunnel(f).length === 0 || venueIdsOfFunnel(f).includes(lead.venueId)).map(f => {
-                          const isCurrent = f.id === leadFunnel?.id;
-                          let allowedStagesForF = f.stages || [];
-                          if (!isManagerOrMaster && !isUserDirector(effectiveUser) && effectiveUser?.id) {
-                            allowedStagesForF = allowedStagesForF.filter(st => {
-                              if (!st.allowedCollaboratorIds || st.allowedCollaboratorIds.length === 0) return true;
-                              return st.allowedCollaboratorIds.includes(effectiveUser.id);
-                            });
-                          }
-                          const currentStageName = funnels.find(x => x.id === lead.funnelId)?.stages?.find(s => s.id === lead.stage)?.name?.trim().toLowerCase();
-                          const targetFirstStageId = allowedStagesForF.find(s => !s.isWon && !s.isLoss && s.name.trim().toLowerCase() === currentStageName)?.id
-                            || allowedStagesForF[0]?.id || f.stages?.[0]?.id;
-                          return (
-                            <button
-                              key={f.id}
-                              type="button"
-                              onClick={async () => {
-                                setIsFunnelPickerOpen(false);
-                                if (!isCurrent) {
-                                  await reassignLeadFunnel(lead.id, f.id, targetFirstStageId);
-                                }
-                              }}
-                              style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'space-between',
-                                gap: '6px',
-                                padding: '6px 8px',
-                                borderRadius: '5px',
-                                border: 'none',
-                                background: isCurrent ? 'var(--adm-accent-bg)' : 'transparent',
-                                color: isCurrent ? 'var(--adm-accent)' : 'var(--adm-text-title)',
-                                fontSize: '0.72rem',
-                                fontWeight: isCurrent ? 700 : 500,
-                                cursor: 'pointer',
-                                textAlign: 'left',
-                                width: '100%',
-                              }}
-                            >
-                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                                {f.name} {f.isPostSale && <Crown size={12} color="#D4AF37" />}
-                              </span>
-                              {isCurrent && <Check size={12} color="var(--adm-accent)" />}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-              </OriginRow>
+              <OriginRow label="Funil">{leadFunnel?.name || 'Funil Comercial Padrão'}</OriginRow>
               {lastSentSource && <OriginRow label="Último número usado">{lastSentSource.name}</OriginRow>}
               {(lead.subSource || lead.source === 'whatsapp' || leadSource?.type === 'whatsapp_api') && (
                 <OriginRow label="Sub-origem">
@@ -7003,14 +6965,14 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
               )}
             </div>
 
-            {/* Campos de tráfego e origem criados no funil (UTM, anúncios): ficam só aqui, fora da ficha */}
-            {leadFunnel?.customFields?.some(f => f.section === 'origin') && (
-              <div style={{ background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '10px', padding: '10px 12px' }}>
-                <span style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--adm-accent)', textTransform: 'uppercase', letterSpacing: '0.4px' }}>Tráfego e campanha</span>
-                <div style={{ marginTop: '8px' }}>
-                  {leadFunnel.customFields.filter(f => f.section === 'origin').map(field => renderCustomFieldRow(field))}
-                </div>
-              </div>
+            {/* Campos de rastreamento (UTM, anúncios): valem para o funil inteiro e ficam só aqui, fora da ficha */}
+            {leadFunnel && (
+              <TrackingBlock
+                funnel={leadFunnel}
+                canEdit={!readOnly && canManageCommercial(effectiveUser as any)}
+                onSave={(customFields) => updateFunnel(leadFunnel.id, { customFields })}
+                renderField={renderCustomFieldRow}
+              />
             )}
 
             {/* Bloco Específico: Indicação de Debutante (Clean card matching app style) */}

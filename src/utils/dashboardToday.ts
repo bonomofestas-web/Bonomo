@@ -48,6 +48,7 @@ export interface TodayData {
   drill: DrillFn;
   rows: CohortRow[];
   personGoals: Record<string, GoalRow[]>;
+  proposals: DashboardProposal[];
   journey: JourneyPoint[];
 }
 
@@ -389,7 +390,7 @@ export function buildToday({ base, resolved, selection, proposals, sellerId, sou
   const rows: CohortRow[] = cohort.map(l => ({ lead: l, scheduled: scheduled(l), attended: attended(l), quoted: quoted(l), won: won(l), revenue: salesByLead.get(l.id) || 0 }));
 
   return {
-    personGoals, journey, rows, daily: daily_, pace, hours, heat, alerts, comparedLabel, dailyAverage: daily, kpis, agentBooked, goals, queues, funnel, funnelUsesLast30, origins, ranking, drill,
+    personGoals, proposals: myProposals, journey, rows, daily: daily_, pace, hours, heat, alerts, comparedLabel, dailyAverage: daily, kpis, agentBooked, goals, queues, funnel, funnelUsesLast30, origins, ranking, drill,
     work: { messages: base.activity.messages, conversations: base.activity.leadIds.size, responseMinutes: base.responseAvg },
   };
 }

@@ -320,6 +320,12 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
         authorAvatarUrl: currentUser?.avatarUrl,
       };
 
+      // cartão dentro da conversa: quem recebe entende de onde o lead veio e por quê
+      const card = (direction: 'move' | 'in' | 'out') => ({
+        inChat: true,
+        transfer: { direction, fromVenueName: currentVenueName, toVenueName: targetVenue.name, funnelName: destinationFunnel.name, byName: authorName, reason: transferReason.trim() },
+      });
+
       if (mode === 'copy') {
         const origName = lead.sourceName || (lead.source ? String(lead.source) : 'Origem não informada');
         const origin = [origName, lead.subSource].filter(Boolean).join(' · ');
@@ -344,11 +350,13 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
         });
         if (lead.contactId) updateLeadData(newId, { contactId: lead.contactId });
         updateLeadData(newId, {
-          activities: [{ ...auditActivity, id: generateUuid(), leadId: newId, title: 'Cópia recebida de outra unidade',
+          // a lista de conversas mostra o motivo da chegada em vez de uma linha vazia
+          lastMessageText: `Lead transferido de ${currentVenueName}`, lastMessageAt: new Date().toISOString(),
+          activities: [{ ...auditActivity, id: generateUuid(), leadId: newId, title: 'Cópia recebida de outra unidade', metadata: card('in'),
             text: `Cópia recebida da unidade "${currentVenueName}" por ${authorName}.\nOrigem original: ${origin}.\nMotivo: "${transferReason.trim()}"` }],
         });
         updateLeadData(lead.id, {
-          activities: [...(lead.activities || []), { ...auditActivity, title: 'Cópia enviada para outra unidade',
+          activities: [...(lead.activities || []), { ...auditActivity, title: 'Cópia enviada para outra unidade', metadata: card('out'),
             text: `Cópia enviada para "${targetVenue.name}" (funil "${destinationFunnel.name}") por ${authorName}. Este lead continua nesta unidade.\nMotivo: "${transferReason.trim()}"` }],
         });
         showSystemAlert(`Cópia de "${lead.name}" criada na unidade "${targetVenue.name}". O lead original continua aqui.`, 'Cópia Concluída', 'success');
@@ -361,7 +369,7 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
         venueName: targetVenue.name,
         funnelId: destinationFunnel.id,
         tags: updatedTags,
-        activities: [...(lead.activities || []), auditActivity],
+        activities: [...(lead.activities || []), { ...auditActivity, metadata: card('move') }],
       };
 
       if (isFunnelChanging) {

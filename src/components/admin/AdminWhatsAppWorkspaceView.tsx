@@ -10490,6 +10490,24 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         (isIncoming && (isAudioMsg || effectiveMediaType === 'image') && !effectiveMediaUrl && mediaIdsOf(act).length > 0)
                       );
 
+                      // transferência entre unidades: cartão no meio da conversa, marcando onde o atendimento mudou
+                      const transfer = (act as any).metadata?.transfer as Record<string, string> | undefined;
+                      if (transfer) {
+                        return (
+                          <React.Fragment key={act.id}>
+                            {renderDateDivider()}
+                            <div id={`msg-${act.id}`} data-testid="transfer-card" style={{ alignSelf: 'center', width: 320, maxWidth: '90%', boxSizing: 'border-box', margin: '12px 0', padding: '10px 12px', borderRadius: 10, borderLeft: '3px solid var(--adm-accent)', background: isDarkMode ? '#202c33' : '#ffffff', boxShadow: '0 2px 6px rgba(0,0,0,0.12)', color: isDarkMode ? '#e9edef' : '#111b21', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.64rem', fontWeight: 800, textTransform: 'uppercase', color: 'var(--adm-accent)' }}>
+                                <ArrowRightLeft size={12} /> {transfer.direction === 'out' ? 'Lead enviado para outra unidade' : 'Lead transferido'}
+                              </span>
+                              <span style={{ fontSize: '0.82rem', fontWeight: 800 }}>{transfer.fromVenueName} para {transfer.toVenueName}</span>
+                              {transfer.reason && <span style={{ fontSize: '0.78rem', lineHeight: 1.5, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{transfer.reason}</span>}
+                              <span style={{ fontSize: '0.66rem', opacity: 0.65 }}>Por {transfer.byName || act.authorName || 'Equipe'} · {formattedTime}</span>
+                            </div>
+                          </React.Fragment>
+                        );
+                      }
+
                       // anotações: texto discreto no fundo da conversa, sem balão nem foto; autor e horário embaixo
                       if (act.type === 'note' && !act.mediaUrl && act.title !== 'Mensagem Visualizada'
                         && !(act as any).metadata?.isViewAudit && !(act as any).metadata?.isSessionEnd

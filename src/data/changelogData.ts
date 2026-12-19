@@ -29,6 +29,24 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-19-v3-87-0',
+    version: 'v3.87.0',
+    date: '19 de Dezembro de 2026',
+    title: 'Equipe em números, pipeline por movimento e transferência visível na conversa',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'A aba Equipe mostra o desempenho de cada pessoa, o Pipeline ganhou seleção e novas visões, e a transferência de lead aparece na conversa.',
+    features: [
+      { name: 'Equipe em números', description: 'Cada SDR mostra resposta, mensagens, leads, agendamentos, comparecimento e remarcação; cada vendedor mostra quem compareceu, quem comprou e a conversão, com a média do time. Metas ficam na tela de Metas.', status: 'new', kind: 'new', area: 'Dashboard' },
+      { name: 'Agentes de IA', description: 'O cartão do agente mostra mensagens, leads e a participação dele nos agendamentos e nas vendas.', status: 'improved', kind: 'improved', area: 'Dashboard' },
+      { name: 'Pipeline', description: 'Escolha uma ou várias pipelines e veja os leads criados, movimentados ou recuperados no período.', status: 'new', kind: 'new', area: 'Dashboard' },
+      { name: 'Tempo médio de resposta', description: 'Ao clicar, compara o horário comercial (8h às 20h) com o fora do expediente. Encerrar conversa para o contador sem pesar na média, e a leitura não deixa mais conversas de fora.', status: 'improved', kind: 'fix', area: 'Dashboard' },
+      { name: 'Tempo online', description: 'Passa a contar também com o sistema em segundo plano.', status: 'improved', kind: 'fix', area: 'Equipe' },
+      { name: 'Transferência de lead', description: 'A conversa mostra um cartão com as unidades, quem transferiu e o motivo.', status: 'new', kind: 'new', area: 'WhatsApp' },
+      { name: 'Aba Origem do lead', description: 'O funil aparece só para consulta e a gestão personaliza os campos de rastreamento.', status: 'improved', kind: 'improved', area: 'CRM' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-19-v3-86-0',
     version: 'v3.86.0',
     date: '19 de Dezembro de 2026',

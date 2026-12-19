@@ -10,6 +10,8 @@ import { usageService } from '../services/usageService';
  * - Envia a cada 2 min, em lote por tela, e guarda o que sobrar ao recarregar (sessionStorage).
  */
 const STEP_MS = 10_000;
+/** Aba em segundo plano: o navegador atrasa o relogio para ~1 passo por minuto. Acima disso e computador dormindo. */
+const MAX_GAP_MS = 90_000;
 const FLUSH_MS = 120_000;
 const ACTIVE_MS = 60_000;
 const READING_MS = 180_000;
@@ -44,7 +46,7 @@ export const useUsageTracker = (opts: { enabled: boolean; userId?: string; view:
         const raw = localStorage.getItem(LEASE_KEY);
         const lease = raw ? JSON.parse(raw) as { id: string; ts: number; hidden: boolean } : null;
         const hidden = document.visibilityState !== 'visible';
-        const free = !lease || Date.now() - lease.ts > 25_000 || lease.id === me || (lease.hidden && !hidden);
+        const free = !lease || Date.now() - lease.ts > MAX_GAP_MS || lease.id === me || (lease.hidden && !hidden);
         if (free) localStorage.setItem(LEASE_KEY, JSON.stringify({ id: me, ts: Date.now(), hidden }));
         return free;
       } catch { return true; }
@@ -76,8 +78,8 @@ export const useUsageTracker = (opts: { enabled: boolean; userId?: string; view:
       const delta = now - lastTick;
       lastTick = now;
       // salto grande = computador dormiu ou aba congelada: nao vira tempo de uso
-      const step = Math.min(delta, STEP_MS + 2_000) / 1000;
-      if (step <= 0 || delta > 60_000 || !holdsLease()) return;
+      if (delta <= 0 || delta > MAX_GAP_MS || !holdsLease()) return;
+      const step = delta / 1000;
       const visible = document.visibilityState === 'visible';
       const window_ = currentView === 'whatsapp' ? READING_MS : ACTIVE_MS;
       const productive = visible && now - lastInput < window_;

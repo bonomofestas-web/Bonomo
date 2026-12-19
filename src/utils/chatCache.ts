@@ -12,7 +12,8 @@
  */
 import type { LeadActivity } from '../types/admin';
 
-const DB_PREFIX = 'f5-chat-cache-v5-';
+// v6: descarta cópias antigas que ainda guardavam mensagens movidas de uma ficha para outra
+const DB_PREFIX = 'f5-chat-cache-v6-';
 const STORE = 'conversations';
 // Acompanha a pré-carga (até 300 conversas por sessão): antes guardava só 60 e baixava o resto de novo a cada sessão
 const MAX_LEADS = 400;
@@ -158,7 +159,7 @@ export const chatCache = {
         if (typeof indexedDB !== 'undefined' && (indexedDB as any).databases) {
           const dbs = await (indexedDB as any).databases();
           (dbs || []).forEach((d: any) => {
-            if (d?.name && (String(d.name).startsWith('f5-chat-cache-v1-') || String(d.name).startsWith('f5-chat-cache-v2-'))) {
+            if (d?.name && (String(d.name).startsWith('f5-chat-cache-v1-') || String(d.name).startsWith('f5-chat-cache-v2-') || /^f5-chat-cache-v[345]-/.test(String(d.name)))) {
               try { indexedDB.deleteDatabase(d.name); } catch {}
             }
           });

@@ -1,6 +1,6 @@
 // O navegador dá cerca de 5 MB por site. Cópias de leads/clientes são refeitas pelo servidor, então podem ser descartadas.
 // Login, preferências e rascunhos nunca são apagados daqui.
-export const LEADS_CACHE_KEY = 'f5_admin_leads_v11';
+export const LEADS_CACHE_KEY = 'f5_admin_leads_v12';
 const CLIENTS_CACHE_KEY = 'bonomo_admin_clients_v9';
 export const LEADS_CACHE_MAX_CHARS = 1_500_000;
 

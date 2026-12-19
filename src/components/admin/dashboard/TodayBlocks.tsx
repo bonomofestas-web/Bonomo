@@ -88,10 +88,10 @@ export const KpiRow: React.FC<{ data: TodayData; style?: KpiStyle }> = ({ data, 
 );
 
 export const WorkLine: React.FC<{ data: TodayData; isToday: boolean; appts: { done: number; pending: number; noShow: number } }> = ({ data, isToday, appts }) => {
-  const items: [React.ReactNode, string, string][] = [
+  const items: [React.ReactNode, string, React.ReactNode][] = [
     [<MessageCircle size={15} key="m" />, 'Mensagens enviadas', data.work.messages.toLocaleString('pt-BR')],
     [<UserPlus size={15} key="c" />, 'Conversas atendidas', data.work.conversations.toLocaleString('pt-BR')],
-    [<Clock size={15} key="r" />, 'Tempo da 1ª resposta', formatMinutes(data.work.responseMinutes)],
+    [<Clock size={15} key="r" />, 'Tempo médio da 1ª resposta', <DrillTarget key="d" k={data.work.responseMinutes === null ? undefined : 'response'}>{formatMinutes(data.work.responseMinutes)}</DrillTarget>],
     [<CalendarCheck size={15} key="a" />, 'Compromissos de hoje', `${appts.done} feitos · ${appts.pending} por vir · ${appts.noShow} ${appts.noShow === 1 ? 'falta' : 'faltas'}`],
   ];
   return (

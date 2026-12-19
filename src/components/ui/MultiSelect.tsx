@@ -23,6 +23,7 @@ interface MultiSelectProps {
 /** Lista de multipla escolha: marca varias opcoes sem fechar o painel. */
 export const MultiSelect: React.FC<MultiSelectProps> = ({ options, value, onChange, label, allLabel = 'Todas' }) => {
   const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState('');
   const anchorRef = useRef<HTMLButtonElement>(null);
   const close = useCallback(() => setOpen(false), []);
   const selected = options.filter(o => value.includes(o.id));
@@ -66,7 +67,11 @@ export const MultiSelect: React.FC<MultiSelectProps> = ({ options, value, onChan
       <PopoverPanel anchorRef={anchorRef} open={open} onClose={close} minWidth={220} maxHeight={360} sheetTitle={label}>
         <div style={{ display: 'flex', flexDirection: 'column', padding: 6, overflowY: 'auto', flex: 1, minHeight: 0 }}>
           {row('__all__', value.length === 0, () => onChange([]), allLabel)}
-          {options.map(o => row(o.id, value.includes(o.id), () => toggle(o.id), o.label, o.color, o.count))}
+          {options.length > 8 && (
+            <input className="adm-input" value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar" aria-label={`Buscar em ${label}`}
+              style={{ height: 32, flexShrink: 0, margin: '4px 4px 6px', fontSize: '0.78rem' }} />
+          )}
+          {options.filter(o => o.label.toLowerCase().includes(search.trim().toLowerCase())).map(o => row(o.id, value.includes(o.id), () => toggle(o.id), o.label, o.color, o.count))}
         </div>
       </PopoverPanel>
     </>

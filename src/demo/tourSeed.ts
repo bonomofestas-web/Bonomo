@@ -36,7 +36,7 @@ export function buildTourStorage(): Record<string, unknown> {
   const closer = people.find(p => p.role === 'closer');
   const at = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
   const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
-  const base = (data.f5_admin_leads_v11 as any[])[0];
+  const base = (data.f5_admin_leads_v12 as any[])[0];
   const message = (minutes: number, fromClient: boolean, text: string) => ({
     ...base.activities[0], id: crypto.randomUUID(), leadId: base.id, timestamp: at(minutes), text,
     title: fromClient ? 'Mensagem Recebida' : 'Mensagem Enviada', authorName: fromClient ? 'Marcos Teixeira' : sdr.name, authorId: fromClient ? undefined : sdr.id,
@@ -55,7 +55,7 @@ export function buildTourStorage(): Record<string, unknown> {
     lastMessageText: 'Pode ser amanhã às 15h. Manda o valor do plano anual também?', lastMessageAt: at(12), lastInteractionAt: at(12), lastMessageDirection: 'incoming',
     visitCommitment: undefined, createdAt: at(120), funnelEnteredAt: at(120), updatedAt: at(12),
   };
-  data.f5_admin_leads_v11 = [lead];
+  data.f5_admin_leads_v12 = [lead];
   data.bonomo_admin_tasks_v7 = [{
     ...data.bonomo_admin_tasks_v7[0], title: 'Enviar a proposta para Marcos Teixeira', type: 'followup', dueDate: tomorrow, dueTime: '10:00', leadId: lead.id, leadName: lead.name,
   }];

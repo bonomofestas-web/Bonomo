@@ -234,7 +234,7 @@ export function buildDemoStorage(who: 'dono' | 'colaborador', history = false): 
     bonomo_admin_venues_v7: [venue],
     bonomo_admin_funnels_v7: history ? [funnel, funnel2, postFunnel] : [funnel, postFunnel],
     bonomo_admin_sources_v1: [source],
-    f5_admin_leads_v11: leads,
+    f5_admin_leads_v12: leads,
     bonomo_admin_tasks_v7: tasks,
     f5_admin_quick_messages_v1: quickMessages,
     bonomo_admin_active_venue_v7: venueId,

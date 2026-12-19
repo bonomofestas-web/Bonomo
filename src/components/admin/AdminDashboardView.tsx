@@ -46,11 +46,12 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
   const [sellerId, setSellerId] = useState('');
   const [source, setSource] = useState('');
   const [funnelId, setFunnelId] = useState('');
-  const [pipelineId, setPipelineId] = useState('');
+  const [pipelineIds, setPipelineIds] = useState<string[]>([]);
   // na aba Pipeline: vazio = todas (visão geral); escolhida = detalhe das etapas. Nas outras o funil é um filtro
   const pipelines = funnels.filter(f => !f.isPostSale && !f.parentFunnelId && !f.isHidden && (venueScope === 'all' || f.venueId === venueScope || (f.sharedVenueIds || []).includes(venueScope)));
-  const pipeline = pipelines.find(f => f.id === pipelineId);
-  const scopeFunnelId = tab === 'pipeline' ? pipeline?.id || '' : funnelId;
+  const chosen = pipelines.filter(f => pipelineIds.includes(f.id));
+  const pipeline = chosen.length === 1 ? chosen[0] : undefined; // uma só: etapas dela; várias ou nenhuma: visão geral
+  const scopeFunnelId = tab === 'pipeline' ? chosen.map(f => f.id).join(',') : funnelId;
   const data = useCommercialDashboardData(period, venueScope, { sellerId, source, funnelId: scopeFunnelId });
   const { resolved, base } = data;
   const masterId = currentUser?.masterId || currentUser?.id || '';
@@ -89,7 +90,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
     [dashboardLeads, scopeKey],
   );
   // trocar a unidade do topo zera o que era de outra unidade
-  useEffect(() => { setSellerId(''); setSource(''); setPipelineId(''); }, [unitId]);
+  useEffect(() => { setSellerId(''); setSource(''); setPipelineIds([]); }, [unitId]);
   const filterCount = [!unitId && venueFilter !== 'all', tab !== 'pipeline' && funnelId, sellerId, source, tab !== 'main' && period.compareMode !== 'auto'].filter(Boolean).length;
   const clearFilters = () => { setVenueScope('all'); setFunnelId(''); setSellerId(''); setSource(''); setPeriod({ ...period, compareMode: 'auto' }); };
   const canSetGoals = Boolean(currentUser && (currentUser.role === 'master' || isUserManager(currentUser as any)));
@@ -220,7 +221,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
           />
         ) : (
           tab === 'pipeline' ? (
-            <PipelineTab key={pipeline?.id || 'all'} funnel={pipeline} onPick={setPipelineId}
+            <PipelineTab funnel={pipeline} selected={chosen.map(f => f.id)} onSelect={setPipelineIds}
               pipelines={pipelines.map(f => ({ id: f.id, name: unitVenues.length > 1 ? `${f.name} · ${venues.find(v => v.id === f.venueId)?.name || ''}` : f.name }))}
               data={data} today={today} masterId={masterId} onOpenLead={onOpenLead} />
           ) : <AnalysisTab view={tab === 'team' ? 'team' : 'analysis'}
