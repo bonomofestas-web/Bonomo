@@ -29,6 +29,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-19-v3-87-1',
+    version: 'v3.87.1',
+    date: '19 de Dezembro de 2026',
+    title: 'Agendamentos do agente de IA detalhados',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'O cartão do agente passa a bater com o total de agendamentos marcados e mostra o que aconteceu com cada um.',
+    features: [
+      { name: 'Mesmo total em todo o painel', description: 'Cancelados e remarcados deixam de entrar no total do cartão do agente.', status: 'improved', kind: 'fix', area: 'Dashboard' },
+      { name: 'Agendamentos do agente', description: 'Mostra em quantos ele participou, quantos ele mesmo marcou, quem compareceu, quem faltou e o que ainda está sem resultado, com a lista de leads em cada número.', status: 'improved', kind: 'improved', area: 'Dashboard' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-19-v3-87-0',
     version: 'v3.87.0',
     date: '19 de Dezembro de 2026',

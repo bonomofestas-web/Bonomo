@@ -232,6 +232,10 @@ export interface AgentRow {
   revenue: number;      // valor dessas vendas
   apptsIn: number;      // agendamentos do periodo com atuacao do agente
   apptsTotal: number;   // todos os agendamentos do periodo
+  apptsOwn: number;     // dos que ele participou: marcados por ele,
+  apptsDone: number;    // com comparecimento,
+  apptsNoShow: number;  // com falta
+  apptsPending: number; // e ainda sem resultado
   salesTotal: number;   // todas as vendas do periodo
 }
 
@@ -1599,7 +1603,10 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
           const shared = <T extends DrillItem>(it: T, humanId?: string): DrillItem => (humanId && humanId !== a
             ? { ...it, ...face(humanId), overlay: bot.photo, overlayName: row.name } : { ...it, ...bot });
           if (b === 'sales' || b === 'revenue') return mk(`Vendas com participação de ${row.name}`, agentSales(a!).map(x => shared(saleItem(x), x.closerId || x.sdrId)), { sumValue: true });
-          if (b === 'appts') return mk(`Agendamentos com participação de ${row.name}`, agentAppts(a!).map(e => shared(eventItem(e), agentTouch.bot.get(e.leadId) || e.sdrId)));
+          if (b?.startsWith('appts')) {
+            const [title, list] = apptSplit(a!)[b as keyof ReturnType<typeof apptSplit>];
+            return mk(`${title}: ${row.name}`, list.map(e => { const it = shared(eventItem(e), agentTouch.bot.get(e.leadId) || e.sdrId); return { ...it, detail: `${it.detail} · ${e.done ? 'compareceu' : e.status === 'no_show' ? 'não compareceu' : 'sem resultado'}` }; }));
+          }
           if (b === 'participated' || b === 'talked') return mk(`Leads com participação de ${row.name}`, agentLeads(a!).map(l => shared(leadItem(l), agentTouch.bot.get(l.id) || l.sdrId || l.closerId)));
           const booked = agentBooked(a!).filter(e => b !== 'done' || e.done);
           return mk(b === 'done' ? `Realizados, marcados por ${row.name}` : `Marcados por ${row.name}`, booked.map(e => ({ ...eventItem(e), ...bot })));
@@ -1646,7 +1653,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       won: recDetail.filter(r => r.status === 'won').length, lost: recDetail.filter(r => r.status === 'lost').length, open: recDetail.filter(r => r.status === 'open').length,
       ranking: [...rankMap.values()].sort((a, b) => b.recoveries - a.recoveries).slice(0, 12),
     };
-    const agentBooked = (id: string) => events.filter(e => e.bookedById === id && inRange(e.createdAt, current));
+    const agentBooked = (id: string) => events.filter(e => e.booked && e.bookedById === id && inRange(e.createdAt, current));
     const scopedById = new Map(scopedLeads.map(l => [l.id, l]));
     const touched = (id: string, until: Date, from?: Date) => agentTouch.part.filter(r => r.agent_id === id
       && new Date(r.first_at) <= until && (!from || new Date(r.last_at) >= from));
@@ -1658,20 +1665,33 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       const ids = new Set([...touched(id, current.end).map(r => r.lead_id), ...events.filter(e => e.bookedById === id).map(e => e.leadId)]);
       return salesIn(current).filter(x => ids.has(x.leadId));
     };
-    // agendamentos da casa no periodo e em quais o agente atuou (marcou, ou atendeu o lead antes da marcacao)
-    const periodAppts = events.filter(e => inRange(e.createdAt, current));
+    // agendamentos da casa no periodo (mesma regra de "marcados": sem cancelados nem remarcados) e em quais o agente atuou
+    const periodAppts = events.filter(e => e.booked && inRange(e.createdAt, current));
     const agentAppts = (id: string) => {
       const since = new Map(agentTouch.part.filter(r => r.agent_id === id).map(r => [r.lead_id, new Date(r.first_at).getTime()]));
       return periodAppts.filter(e => e.bookedById === id || (since.get(e.leadId) ?? Infinity) <= new Date(e.createdAt).getTime() + 300_000);
     };
+    const apptSplit = (id: string) => {
+      const mine = agentAppts(id);
+      return {
+        appts: ['Agendamentos com participação', mine],
+        'appts-own': ['Agendamentos marcados pelo agente', mine.filter(e => e.bookedById === id)],
+        'appts-done': ['Compareceram', mine.filter(e => e.done)],
+        'appts-noshow': ['Não compareceram', mine.filter(e => e.status === 'no_show')],
+        'appts-pending': ['Ainda sem resultado', mine.filter(e => !e.done && e.status !== 'no_show')],
+      } as Record<'appts' | 'appts-own' | 'appts-done' | 'appts-noshow' | 'appts-pending', [string, typeof mine]>;
+    };
     const agents: AgentRow[] = agentStats.map(a => {
+      const split = apptSplit(a.agent_id);
       const booked = agentBooked(a.agent_id);
       const sold = agentSales(a.agent_id);
       return {
         id: a.agent_id, name: a.agent_name, avatarUrl: agentPhotos[a.agent_id] || collaborators.find(c => c.id === a.agent_id)?.avatarUrl,
         messages: a.messages, leadsTalked: a.leads_talked, booked: booked.length, bookedDone: booked.filter(e => e.done).length,
         participated: agentLeads(a.agent_id).length, sales: sold.length, revenue: sumSales(sold),
-        apptsIn: agentAppts(a.agent_id).length, apptsTotal: periodAppts.length, salesTotal: salesIn(current).length,
+        apptsIn: split.appts[1].length, apptsTotal: periodAppts.length, salesTotal: salesIn(current).length,
+        apptsOwn: split['appts-own'][1].length, apptsDone: split['appts-done'][1].length,
+        apptsNoShow: split['appts-noshow'][1].length, apptsPending: split['appts-pending'][1].length,
       };
     });
     const closedWithoutDate = undated.length;
