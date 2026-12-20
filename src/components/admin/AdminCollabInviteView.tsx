@@ -14,7 +14,7 @@ interface AdminCollabInviteViewProps {
 export const AdminCollabInviteView: React.FC<AdminCollabInviteViewProps> = ({ token, onSuccessLogin }) => {
   const { collaborators, activateCollabFirstAccess } = useAdminState();
 
-  const [tokenData, setTokenData] = useState<{ id: string; email: string; name?: string } | null>(null);
+  const [tokenData, setTokenData] = useState<{ id: string; email: string; name?: string; exp?: number; sig?: string } | null>(null);
   const [step, setStep] = useState<'verify_email' | 'set_password' | 'success'>('verify_email');
   
   // Inputs
@@ -92,7 +92,8 @@ export const AdminCollabInviteView: React.FC<AdminCollabInviteViewProps> = ({ to
       }
 
       // Ativa o primeiro acesso com a senha, grava no Supabase e autentica automaticamente
-      const activationResult = await activateCollabFirstAccess(collabId, password.trim(), emailFallback);
+      const activationResult = await activateCollabFirstAccess(collabId, password.trim(), emailFallback,
+        tokenData?.sig && tokenData.exp ? { exp: tokenData.exp, sig: tokenData.sig } : undefined);
       if (!activationResult.success) {
         throw new Error(activationResult.message || 'Erro ao registrar sua senha de acesso.');
       }

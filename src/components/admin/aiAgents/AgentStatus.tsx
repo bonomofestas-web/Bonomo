@@ -47,7 +47,7 @@ export const agentVisualLabel = (v: AgentVisual) => (v === 'acting' ? 'Atuando' 
 /** Etapas do agente no lead: Agente acionado (F5 mandou o webhook) -> Escrevendo -> Standby (equipe atende, ele aguarda). */
 export const agentStepLabel = (s?: AgentLeadState | null): string => {
   if (!s) return '';
-  if (s.state === 'acionado') return 'Agente acionado';
+  if (s.state === 'acionado') return 'Avatar acionado';
   if (s.state === 'replying') return 'Escrevendo';
   if (s.followup_since) return 'Em follow-up';
   if (s.state === 'standby') return s.reason === 'agente_ocioso' ? 'Aguardando cliente' : 'Standby';
@@ -98,13 +98,13 @@ export const agentStateLabel = (s?: AgentLeadState | null, position = 0) => {
   if (s.owner === 'human') {
     if (s.state === 'needs_human') return 'Aguardando atendimento humano';
     if (s.state === 'standby') {
-      if (s.reason === 'agente_ocioso') return 'Aguardando cliente · o lead é do agente';
+      if (s.reason === 'agente_ocioso') return 'Aguardando cliente · o lead é do avatar';
       const m = dueIn(s); return m === null ? 'Standby' : `Standby · assume em ${m} min sem interação`;
     }
     if (s.reason === 'assumido_manual' || s.reason === 'desativado') return 'Desativado à mão · só a gerência reativa';
     return 'Com humano';
   }
-  return s.state === 'acionado' ? 'Agente acionado' : s.state === 'replying' ? 'Escrevendo' : s.state === 'queued' ? (position ? `Na fila (${position}º)` : 'Na fila') : 'Aguardando cliente · o lead é do agente';
+  return s.state === 'acionado' ? 'Avatar acionado' : s.state === 'replying' ? 'Escrevendo' : s.state === 'queued' ? (position ? `Na fila (${position}º)` : 'Na fila') : 'Aguardando cliente · o lead é do avatar';
 };
 
 /** O agente só age nas etapas liberadas no funil (takeover_stages; sem lista = todas menos Ganho). Fora delas ele não participa: sem botões. */
@@ -187,7 +187,7 @@ export const AgentCardBanner: React.FC<{ leadId: string; funnelId?: string; read
       <AgentFace agent={agent} size={13} color={color} />
       <div style={{ minWidth: 0, flex: 1, lineHeight: 1.25 }}>
         <div style={{ fontSize: '0.68rem', fontWeight: 800, color, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {acting ? `${agentStepLabel(state)} · ${agent.name}` : state?.followup_since ? `Em follow-up · ${agent.name}` : owned ? `Aguardando cliente · ${agent.name}${state.reason === 'esteira' ? ' · prioridade' : ''}` : needs ? `Aguardando atendimento humano · ${agent.name}` : state?.state === 'standby' ? (state.reason === 'agente_ocioso' ? `Aguardando cliente · ${agent.name}` : `Standby · ${agent.name}`) : `Agente desativado · ${agent.name}`}
+          {acting ? `${agentStepLabel(state)} · ${agent.name}` : state?.followup_since ? `Em follow-up · ${agent.name}` : owned ? `Aguardando cliente · ${agent.name}${state.reason === 'esteira' ? ' · prioridade' : ''}` : needs ? `Aguardando atendimento humano · ${agent.name}` : state?.state === 'standby' ? (state.reason === 'agente_ocioso' ? `Aguardando cliente · ${agent.name}` : `Standby · ${agent.name}`) : `Avatar desativado · ${agent.name}`}
         </div>
         {acting && <div style={{ fontSize: '0.62rem', fontWeight: 600, color: 'rgba(255,255,255,0.85)' }}>{agentStateLabel(state, position)}</div>}
       </div>
@@ -216,7 +216,7 @@ export const AgentChip: React.FC<{ leadId: string; funnelId?: string; lastAgentA
   return (
     <span
       className="f5-agent-chip"
-      title={`${agent.name}: ${agentStateLabel(state, position)}${state.owner === 'bot' && state.reason === 'esteira' ? ' · o agente é a prioridade de atendimento neste lead' : ''}`}
+      title={`${agent.name}: ${agentStateLabel(state, position)}${state.owner === 'bot' && state.reason === 'esteira' ? ' · o avatar é a prioridade de atendimento neste lead' : ''}`}
       style={{
         display: 'inline-flex', alignItems: 'center', gap: 4, padding: '1px 7px 1px 2px', borderRadius: 999, fontSize: '0.64rem', fontWeight: 800,
         background: acting ? BOT_COLOR : needs ? 'rgba(217, 119, 6, 0.10)' : 'transparent', color: fg,
@@ -244,7 +244,7 @@ export const AgentInboxLine: React.FC<{ leadId: string; funnelId?: string; lastA
     : state.state === 'replying' ? `${agent.name} esta digitando`
     : followUp ? `${agent.name} esta realizando o follow-up`
     : state.state === 'acionado' ? `${agent.name} foi acionado e vai responder`
-    : state.state === 'queued' ? (position ? `Na fila do agente (${position}o)` : 'Na fila do agente')
+    : state.state === 'queued' ? (position ? `Na fila do avatar (${position}o)` : 'Na fila do avatar')
     : `${agent.name} esta conversando com o lead`;
   const color = needs ? NEEDS_COLOR : '#7C3AED';
   return (
@@ -272,8 +272,8 @@ export const AgentInboxFaces: React.FC<{ leadId: string; funnelId?: string; sdr?
   if (!state || !agent) return <>{children}</>;
   if (isAgentLead(state)) {
     const faces: Array<{ key: string; title: string; face: Face | null | undefined; isBot?: boolean }> = [
-      { key: 'bot', title: `Agente: ${agent.name}`, face: { name: agent.name, avatarUrl: agent.avatarUrl }, isBot: true },
-      { key: 'sdr', title: sdr ? `Suporte do agente (SDR): ${sdr.name}` : '', face: sdr },
+      { key: 'bot', title: `Avatar: ${agent.name}`, face: { name: agent.name, avatarUrl: agent.avatarUrl }, isBot: true },
+      { key: 'sdr', title: sdr ? `Suporte do avatar (SDR): ${sdr.name}` : '', face: sdr },
       { key: 'closer', title: closer ? `Closer: ${closer.name}` : '', face: closer },
     ].filter(f => f.face);
     return (
@@ -313,11 +313,11 @@ export const AgentComposerStrip: React.FC<{ leadId: string; funnelId?: string; r
   const active = state?.owner === 'bot';
   const color = visual === 'acting' ? BOT_COLOR : visual === 'waiting' ? BOT_COLOR : visual === 'needs' ? NEEDS_COLOR : MUTED;
   const title = visual === 'acting' ? `${agent.name} · ${agentStepLabel(state)}` : state?.followup_since ? `${agent.name} · em follow-up` : visual === 'waiting' ? `${agent.name} · aguardando o cliente (responsável pelo lead)` : visual === 'needs' ? `${agent.name} · aguardando atendimento humano (pediu o SDR)` : state?.state === 'standby' ? `${agent.name} · em Standby (observando a equipe)` : `${agent.name} desativado`;
-  const sub = !canIntervene && state ? 'Atendimento do agente de IA: somente visualização'
-    : visual === 'acting' ? agentStateLabel(state, position) + ' · se você responder, o agente fica em Standby'
-    : visual === 'waiting' ? (state?.reason === 'esteira' ? 'O agente é a prioridade de atendimento neste lead · assuma se precisar' : 'Fica de prontidão · se você responder, o agente fica em Standby')
+  const sub = !canIntervene && state ? 'Atendimento do Avatar de IA: somente visualização'
+    : visual === 'acting' ? agentStateLabel(state, position) + ' · se você responder, o avatar fica em Standby'
+    : visual === 'waiting' ? (state?.reason === 'esteira' ? 'O avatar é a prioridade de atendimento neste lead · assuma se precisar' : 'Fica de prontidão · se você responder, o avatar fica em Standby')
       : visual === 'needs' ? 'Este cliente precisa de atendimento humano'
-        : state?.state === 'standby' ? (state.reason === 'agente_ocioso' ? 'Agente parado: responde na hora quando o cliente escrever' : dueIn(state) !== null ? `Equipe atendendo · assume em ${dueIn(state)} min se a conversa parar` : 'Equipe atendendo · o prazo conta a partir da próxima mensagem')
+        : state?.state === 'standby' ? (state.reason === 'agente_ocioso' ? 'Avatar parado: responde na hora quando o cliente escrever' : dueIn(state) !== null ? `Equipe atendendo · assume em ${dueIn(state)} min se a conversa parar` : 'Equipe atendendo · o prazo conta a partir da próxima mensagem')
           : state ? 'Não responde esta conversa' : 'Não está nesta conversa';
   return (
     <div className="f5-agent-strip" style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '3px 8px', borderRadius: 10, border: visual === 'acting' ? `1px solid ${color}` : `1px dashed ${color}`, background: visual === 'acting' ? BOT_TINT : visual === 'needs' ? 'rgba(217,119,6,0.08)' : 'transparent' }}>
@@ -352,11 +352,11 @@ export const AgentResponsibleField: React.FC<{ leadId: string; funnelId?: string
     // Etapa sem agente: nada de botoes. So fica marcado que ele participou do atendimento deste lead.
     if (!allowed) {
       if (!participation && !state) return null;
-      const who = (participation && agents.find(a => a.id === participation.agentId)?.name) || agent?.name || 'Agente de IA';
+      const who = (participation && agents.find(a => a.id === participation.agentId)?.name) || agent?.name || 'Avatar de IA';
       return (
         <div style={rowStyle}>
-          <span style={labelStyle}>Agente</span>
-          <div style={{ ...valueStyle, display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, color: MUTED }} title="O agente não atua nesta etapa do funil; fica registrado que participou do atendimento.">
+          <span style={labelStyle}>Avatar</span>
+          <div style={{ ...valueStyle, display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, color: MUTED }} title="O avatar não atua nesta etapa do funil; fica registrado que participou do atendimento.">
             <Bot size={13} color={BOT_COLOR} />
             <span style={{ fontSize: '0.78rem', fontWeight: 700 }}>{who} · participou do atendimento</span>
           </div>
@@ -368,7 +368,7 @@ export const AgentResponsibleField: React.FC<{ leadId: string; funnelId?: string
     const outside = agents.filter(a => a.active && a.masterId === scopedMasterId && a.id !== agent.id && !funnelAgents.some(f => f.id === a.id));
     const choose = (id: string) => {
       const other = outside.find(a => a.id === id);
-      if (other) { toast.info(`${other.name} ainda não atende este funil. Inclua o funil no cadastro do agente, em Configurações, na área de Agentes.`); return; }
+      if (other) { toast.info(`${other.name} ainda não atende este funil. Inclua o funil no cadastro do avatar, em Configurações, na área de Avatares.`); return; }
       setPendingAgent(id === agent.id ? '' : id);
     };
     const active = state?.owner === 'bot';
@@ -377,7 +377,7 @@ export const AgentResponsibleField: React.FC<{ leadId: string; funnelId?: string
       <>
         <div style={rowStyle}>
           <span style={{ ...labelStyle, display: 'inline-flex', alignItems: 'center', gap: 6, width: 'auto', minWidth: labelStyle.width }}>
-            Agente
+            Avatar
             {!readOnly && !next && (active || canManage) && (
               <button type="button" disabled={busy} style={{ ...smallBtn(active ? MUTED : BOT_COLOR), padding: '1px 7px', fontSize: '0.64rem' }}
                 onClick={() => (active
@@ -390,7 +390,7 @@ export const AgentResponsibleField: React.FC<{ leadId: string; funnelId?: string
           <div style={{ ...valueStyle, display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
             <span style={{ opacity: active ? 1 : 0.5, display: 'inline-flex' }}><AgentFace agent={agent} size={14} color={active ? BOT_COLOR : MUTED} /></span>
             {!readOnly && canManage ? (
-              <Select value={pendingAgent || agent.id} onChange={e => choose(e.target.value)} aria-label="Agente deste lead"
+              <Select value={pendingAgent || agent.id} onChange={e => choose(e.target.value)} aria-label="Avatar deste lead"
                 style={{ flex: 1, minWidth: 0, background: 'transparent', border: 'none', fontSize: '0.78rem', fontWeight: 700, opacity: active ? 1 : 0.55 }}>
                 {!funnelAgents.some(a => a.id === agent.id) && <option value={agent.id}>{agent.name}</option>}
                 {funnelAgents.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
@@ -432,7 +432,7 @@ export const AgentReturnPrompt: React.FC = () => {
       const before = owners.current.get(s.lead_id);
       owners.current.set(s.lead_id, s.owner);
       if (before !== 'bot' || s.owner !== 'human' || s.taken_by !== currentUser?.id || !['mensagem', 'trabalho'].includes(s.reason || '')) return;
-      const name = agents.find(a => a.id === s.agent_id)?.name || 'o agente';
+      const name = agents.find(a => a.id === s.agent_id)?.name || 'o avatar';
       const lead = (leads as any[]).find(l => l.id === s.lead_id)?.name || 'este lead';
       toast.info(`Você assumiu ${lead}; ${name} parou.`, {
         duration: 8000,
@@ -487,10 +487,10 @@ export const AgentFunnelFilter: React.FC<{ funnelId?: string; value: AgentFilter
   return (
     <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
       <Bot size={14} color={value === 'all' ? MUTED : BOT_COLOR} />
-      <Select value={value} aria-label="Filtro de agente" onChange={e => onChange(e.target.value as AgentFilterValue)}
+      <Select value={value} aria-label="Filtro de avatar" onChange={e => onChange(e.target.value as AgentFilterValue)}
         style={{ height: 32, padding: '0 10px', borderRadius: 8, border: `1px solid ${value === 'all' ? 'var(--adm-border)' : BOT_COLOR}`, background: 'var(--adm-bg-card)', color: 'var(--adm-text-title)', fontSize: '0.74rem', fontWeight: 700 }}>
         <option value="all">Todos os leads</option>
-        <option value="bot">Atendidos pelo agente</option>
+        <option value="bot">Atendidos pelo avatar</option>
         <option value="help">Precisam de humano</option>
       </Select>
     </div>
@@ -510,21 +510,21 @@ export const AgentBulkActions: React.FC<{ leadIds: string[]; funnelId?: string; 
     let fail = 0;
     for (const id of leadIds) { try { await fn(id); ok++; } catch { fail++; } }
     setBusy(false);
-    if (ok) toast.success(`Agente ${verb} em ${ok} lead(s).`);
+    if (ok) toast.success(`Avatar ${verb} em ${ok} lead(s).`);
     if (fail) toast.error(`${fail} lead(s) não puderam ser alterados.`);
     onDone?.();
   };
   const style = (color: string): React.CSSProperties => ({ ...smallBtn(color), padding: '6px 12px', fontSize: '0.76rem', ...buttonStyle, opacity: busy || !leadIds.length ? 0.45 : 1 });
   return (
     <>
-      <button type="button" disabled={busy || !leadIds.length} style={style(BOT_COLOR)} title="Ativar agente" aria-label="Ativar agente" onClick={() => apply(id => reactivateAgent(id), 'ativado')}><Play size={12} />{!compact && ' Ativar agente'}</button>
+      <button type="button" disabled={busy || !leadIds.length} style={style(BOT_COLOR)} title="Ativar avatar" aria-label="Ativar avatar" onClick={() => apply(id => reactivateAgent(id), 'ativado')}><Play size={12} />{!compact && ' Ativar avatar'}</button>
       {canManage && (
-        <button type="button" disabled={busy || !leadIds.length} style={style(BOT_COLOR)} title="Agente em Standby" aria-label="Agente em Standby"
-          onClick={() => { if (window.confirm(`Tem certeza que deseja colocar o agente em Standby em ${leadIds.length} lead(s)? Ele acompanha as conversas e assume se a equipe demorar.`)) apply(id => standbyAgent(id), 'em Standby'); }}>
+        <button type="button" disabled={busy || !leadIds.length} style={style(BOT_COLOR)} title="Avatar em Standby" aria-label="Avatar em Standby"
+          onClick={() => { if (window.confirm(`Tem certeza que deseja colocar o avatar em Standby em ${leadIds.length} lead(s)? Ele acompanha as conversas e assume se a equipe demorar.`)) apply(id => standbyAgent(id), 'em Standby'); }}>
           <Eye size={12} />{!compact && ' Standby'}
         </button>
       )}
-      <button type="button" disabled={busy || !leadIds.length} style={style(MUTED)} title="Desativar agente" aria-label="Desativar agente" onClick={() => apply(stopAgent, 'desativado')}><Pause size={12} />{!compact && ' Desativar agente'}</button>
+      <button type="button" disabled={busy || !leadIds.length} style={style(MUTED)} title="Desativar avatar" aria-label="Desativar avatar" onClick={() => apply(stopAgent, 'desativado')}><Pause size={12} />{!compact && ' Desativar avatar'}</button>
     </>
   );
 };

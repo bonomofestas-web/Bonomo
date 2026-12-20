@@ -265,7 +265,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
       if (!res.ok) throw new Error(out?.error || 'Não foi possível enviar.');
       if (out.failed?.length) toast.error(`Não chegou em: ${out.failed.join(', ')}`);
       if (out.sent?.length) toast.success(`Regras enviadas para ${out.sent.join(', ')}`);
-      if (!out.sent?.length && !out.failed?.length) toast.warning('Nenhum agente com aviso (webhook) ativo neste funil.');
+      if (!out.sent?.length && !out.failed?.length) toast.warning('Nenhum avatar com aviso (webhook) ativo neste funil.');
     } catch (e: any) { toast.error(e?.message || 'Não foi possível enviar.'); }
     finally { setPublishingRules(false); }
   };
@@ -588,7 +588,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
       dropFromQueues(id);
       toast.success('Agente removido do funil.');
     } catch (err: any) {
-      toast.error(err?.message || 'Não foi possível remover o agente.');
+      toast.error(err?.message || 'Não foi possível remover o avatar.');
     }
   };
 
@@ -599,7 +599,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
     const orphan = Object.entries(venueDistributionConfig).find(([, cfg]) => cfg.distributionMode === 'round_robin'
       && (cfg.queue ?? cfg.assignedSdrIds ?? []).some(id => agentIds.has(id) && !(cfg.agentOwners || {})[id]));
     if (orphan) {
-      toast.error('Há agente de IA na fila de prioridade sem SDR. Clique na bolinha com + ao lado do agente e escolha o SDR.');
+      toast.error('Há um Avatar de IA na fila de prioridade sem SDR. Clique na bolinha com + ao lado do avatar e escolha o SDR.');
       return;
     }
     const rulesChanged = JSON.stringify(agentRules) !== JSON.stringify(activeFunnel.agentRules || {});
@@ -1542,7 +1542,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                   <Switch size="sm" checked={sdrCanReassign} onChange={(e) => setSdrCanReassign(e.target.checked)} />
                 </div>
                 <p style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)', margin: 0, lineHeight: 1.45 }}>
-                  Ligado, o SDR troca o SDR e o especialista dos leads deste funil, inclusive de outra pessoa. Não vale enquanto o agente de IA está atendendo o lead.
+                  Ligado, o SDR troca o SDR e o especialista dos leads deste funil, inclusive de outra pessoa. Não vale enquanto o Avatar de IA está atendendo o lead.
                 </p>
               </div>
             )}
@@ -1697,7 +1697,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                     <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
                       <AiAgentTag />
                       <button type="button" aria-label={`Remover ${a.name} do funil`} title="Remover do funil"
-                        onClick={() => setPendingDelete({ title: 'Remover agente do funil', itemName: a.name, confirmText: 'Sim, remover', message: `Remover "${a.name}" deste funil? Os clientes que estão com o agente aqui voltam para a equipe. Vale na hora, sem precisar salvar.`, run: () => void removeAgent(a.id) })}
+                        onClick={() => setPendingDelete({ title: 'Remover avatar do funil', itemName: a.name, confirmText: 'Sim, remover', message: `Remover "${a.name}" deste funil? Os clientes que estão com o avatar aqui voltam para a equipe. Vale na hora, sem precisar salvar.`, run: () => void removeAgent(a.id) })}
                         style={{ display: 'inline-flex', background: 'transparent', border: 'none', padding: 3, cursor: 'pointer', color: 'var(--adm-text-muted)' }}>
                         <X size={14} />
                       </button>
@@ -2136,7 +2136,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                                   : 'No modo manual, os novos leads entram na Caixa de Entrada e qualquer SDR disponível pode puxar para atendimento.')
                                 : isPostSale
                                   ? 'No modo rodízio, cada contato novo vai para a próxima pessoa da fila.'
-                                  : 'No modo rodízio, cada lead novo vai para a próxima posição da fila, que pode ter colaboradores e agentes de IA.'}
+                                  : 'No modo rodízio, cada lead novo vai para a próxima posição da fila, que pode ter colaboradores e Avatares de IA.'}
                             </div>
 
                             {venueDistMode === 'round_robin' && (() => {
@@ -2170,7 +2170,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                                     onChange={next => patch({ queue: next, assignedSdrIds: next.filter(id => !funnelAgents.some(a => a.id === id)) })}
                                   />
                                   {queue.some(id => funnelAgents.some(a => a.id === id) && !agentOwners[id]) && (
-                                    <span style={{ fontSize: '0.68rem', color: '#F59E0B', fontWeight: 700 }}>O agente nunca entra na fila sem SDR: clique na bolinha com + ao lado dele e escolha o SDR. Sem isso o funil não salva.</span>
+                                    <span style={{ fontSize: '0.68rem', color: '#F59E0B', fontWeight: 700 }}>O avatar nunca entra na fila sem SDR: clique na bolinha com + ao lado dele e escolha o SDR. Sem isso o funil não salva.</span>
                                   )}
                                   <DistributionPreview queue={queue} ownerIds={[]} agentOwners={agentOwners} humans={humans} agents={agents} />
                                 </>
@@ -2240,7 +2240,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
           {/* Agente de IA do funil: ativacao automatica e prioridade na fila */}
           {!isPostSale && (
             <SettingsSection
-              title="Agente de IA"
+              title="Avatar de IA"
               icon={<Sparkles size={16} />}
               summary={funnelAgents.length === 0 ? 'Nenhum agente vinculado' : `${funnelAgents.map(a => a.name).join(', ')} · ${agentAutoActivate ? 'ativo em todo lead novo' : 'ativação manual'}`}
               open={openSection === 'agent'}
@@ -2248,15 +2248,15 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
             >
               <div style={{ background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)', borderRadius: '10px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                  <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>Ativar o agente em todo lead novo</span>
+                  <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>Ativar o avatar em todo lead novo</span>
                   <Switch size="sm" checked={agentAutoActivate} onChange={(e) => setAgentAutoActivate(e.target.checked)} disabled={funnelAgents.length === 0} />
                 </div>
                 <p style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)', margin: 0, lineHeight: 1.45 }}>
                   {funnelAgents.length === 0
-                    ? 'Vincule um agente a este funil em Agentes de IA para usar esta opção.'
+                    ? 'Vincule um avatar a este funil em Avatares de IA para usar esta opção.'
                     : agentAutoActivate
-                      ? 'Todo lead que entrar neste funil já vem com o agente de prontidão. Ativo não significa que ele inicia a conversa: isso depende da configuração do agente. Ele fica pronto para assumir quando o cliente responder ou quando uma pessoa pedir.'
-                      : 'O agente não entra sozinho nos leads novos. Uma pessoa precisa ativá-lo lead a lead (botão Ativar na conversa ou no card).'}
+                      ? 'Todo lead que entrar neste funil já vem com o avatar de prontidão. Ativo não significa que ele inicia a conversa: isso depende da configuração do avatar. Ele fica pronto para assumir quando o cliente responder ou quando uma pessoa pedir.'
+                      : 'O avatar não entra sozinho nos leads novos. Uma pessoa precisa ativá-lo lead a lead (botão Ativar na conversa ou no card).'}
                 </p>
               </div>
               {funnelAgents.length > 0 && (
@@ -2272,9 +2272,9 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                 />
               )}
               <div style={{ background: 'var(--adm-bg-input)', border: '1px dashed var(--adm-border)', borderRadius: '10px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                <span style={{ fontSize: '0.76rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Agente na fila do rodízio</span>
+                <span style={{ fontSize: '0.76rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Avatar na fila do rodízio</span>
                 <p style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)', margin: 0, lineHeight: 1.45 }}>
-                  Em "Atendimento por unidade", se o agente entrar na fila de quem recebe os leads, ele passa a ser a prioridade de atendimento naquele lead. O agente nunca entra na fila sem o SDR dele (bolinha com + ao lado do agente). O SDR responsável por ele aparece como secundário: o lead continua em Meus leads, marcado com "agente é a prioridade", e a pessoa pode assumir pelo botão Assumir (fica registrado no histórico). Esta regra vale mesmo com a ativação automática desligada.
+                  Em "Atendimento por unidade", se o avatar entrar na fila de quem recebe os leads, ele passa a ser a prioridade de atendimento naquele lead. O avatar nunca entra na fila sem o SDR dele (bolinha com + ao lado do avatar). O SDR responsável por ele aparece como secundário: o lead continua em Meus leads, marcado com "agente é a prioridade", e a pessoa pode assumir pelo botão Assumir (fica registrado no histórico). Esta regra vale mesmo com a ativação automática desligada.
                 </p>
               </div>
             </SettingsSection>
@@ -2365,7 +2365,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 6, borderTop: '1px solid var(--adm-border)', paddingTop: 8 }}>
                             <span style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>Números do {parent.name} neste subfunil</span>
                             <p style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)', margin: 0, lineHeight: 1.45 }}>
-                              Desligados por padrão. Ligado, este subfunil também pode enviar pelo número do funil principal. Os agentes do principal não atuam aqui, a não ser que sejam adicionados a este subfunil.
+                              Desligados por padrão. Ligado, este subfunil também pode enviar pelo número do funil principal. Os avatares do principal não atuam aqui, a não ser que sejam adicionados a este subfunil.
                             </p>
                             {numbers.length === 0 && <span style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)' }}>O funil principal não tem número de WhatsApp.</span>}
                             {numbers.map(n => (

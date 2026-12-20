@@ -36,7 +36,7 @@ export const DATASETS: Record<string, DS> = {
     cols: [t('id'), t('code', 'Código LEAD-XXXX'), t('name', 'Nome do lead'), t('venue_id'), t('funnel_id'), t('entry_funnel_id', 'Funil em que o lead entrou'), t('stage', 'Etapa (id)'),
       t('sdr_name'), t('closer_name'), t('source_name', 'Origem'), t('sub_source'), t('temperature'), t('mql_level'), nm('mql_score'), t('event_type'), dt('event_date'), dt('party_date'),
       nm('estimated_guests'), nm('estimated_budget'), nm('deal_value', 'Valor fechado'), t('package_sold'), dt('contract_date'), ts('contract_signed_at'), t('desired_period'), t('interest_service'),
-      t('loss_reason'), t('rejection_reason'), bl('is_client'), bl('is_archived'), t('post_sale_step'), t('first_attendant_name', 'Quem atendeu primeiro'), bl('first_attendant_is_agent', 'Primeiro atendimento foi agente de IA'),
+      t('loss_reason'), t('rejection_reason'), bl('is_client'), bl('is_archived'), t('post_sale_step'), t('first_attendant_name', 'Quem atendeu primeiro'), bl('first_attendant_is_agent', 'Primeiro atendimento foi Avatar de IA'),
       ts('first_attendant_at'), ts('created_at', 'Entrada do lead'), ts('funnel_entered_at', 'Entrada na etapa atual'), ts('last_interaction_at'), ts('last_message_at'), t('last_message_direction'),
       nm('unread_count'), t('created_by_name'), t('neighborhood'), t('urgency_level'), t('payment_method'), nm('down_payment'), nm('installments'), t('import_batch_id')],
   },
@@ -89,7 +89,7 @@ export const DATASETS: Record<string, DS> = {
     cols: [t('id'), t('campaign_id'), t('lead_id'), t('status'), t('reason'), nm('steps_sent'), ts('last_sent_at'), ts('replied_at'), ts('created_at')],
   },
   agent_queue: {
-    label: 'Atendimento dos agentes de IA', desc: 'Fila e execuções dos agentes de IA nos leads (quando atenderam, quanto demorou, erros).', table: 'agent_queue', scope: 'master_only', date: 'first_message_at',
+    label: 'Atendimento dos Avatares de IA', desc: 'Fila e execuções dos Avatares de IA nos leads (quando atenderam, quanto demorou, erros).', table: 'agent_queue', scope: 'master_only', date: 'first_message_at',
     cols: [t('id'), t('agent_id'), t('lead_id'), t('status'), nm('attempts'), t('kind'), t('error'), ts('first_message_at'), ts('started_at'), ts('finished_at')],
   },
   goals: {

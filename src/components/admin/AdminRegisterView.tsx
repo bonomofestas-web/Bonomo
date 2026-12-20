@@ -440,6 +440,7 @@ export const AdminRegisterView: React.FC<AdminRegisterViewProps> = ({
           </div>
 
           {/* Submit Button */}
+          <div data-captcha-slot />
           <button
             type="submit"
             disabled={loading}

@@ -8,7 +8,7 @@ import { toast } from 'sonner';
  * Ao liberar novas ferramentas para o agente, atualizar a lista e as limitações abaixo.
  */
 export function buildAgentGuide(p: { name: string; area: 'comercial' | 'pos_venda'; funnel: string; mcpUrl: string; instructions?: string }): string {
-  return `ORIENTAÇÕES DE OPERAÇÃO — ${p.name} (agente de IA no F5 System)
+  return `ORIENTAÇÕES DE OPERAÇÃO — ${p.name} (Avatar de IA no F5 System)
 
 QUEM VOCÊ É
 Você é ${p.name}, atendente da área ${p.area === 'pos_venda' ? 'de Pós-venda' : 'Comercial'}, e trabalha somente no funil "${p.funnel}".
@@ -42,7 +42,7 @@ Mas em Standby você pode (e deve) ajudar nos bastidores: ler a conversa (get_co
   "lead.auto_assumed" quando for a sua vez na fila. take_over é recusado nesses funis.
 - Funil SEM prazo: cada mensagem do cliente chega como "message.observed" (standby: since, team_member,
   last_team_reply_at). Se a equipe deslizar, chame take_over com o motivo e responda normalmente.
-- Se alguém da equipe responder de novo, você volta para Standby. "Desativar agente" na tela tira você de vez.
+- Se alguém da equipe responder de novo, você volta para Standby. "Desativar avatar" na tela tira você de vez.
 - Lead que você assumiu continua seu mesmo parado: cada mensagem do cliente chega na hora. Só sai de você se uma
   pessoa autorizada no funil agir. Conversa encerrada (por você ou pela equipe) não é assumida.
 - Conversa sua parada pelo prazo do funil: chega "lead.auto_assumed" com auto_assumed.reason = "conversa_parada".
@@ -59,7 +59,7 @@ Mas em Standby você pode (e deve) ajudar nos bastidores: ler a conversa (get_co
   equipe não responder no prazo do Standby, o lead passa para você. Se a tarefa continuar aberta ao fim do prazo, chega "lead.auto_assumed"
   com auto_assumed.reason = "followup_vencido" (a conversa pode estar encerrada: leia a conversa, o resumo e a tarefa).
 - Palavra-chave: o funil pode ter palavras que, escritas pelo cliente, chamam você na hora (auto_assumed.reason = "palavra_chave"). O lead já é seu: leia a conversa e responda a mensagem.
-- "funnel.rules_updated": a gestão mudou as regras do funil e clicou em "Enviar para o agente". O aviso traz
+- "funnel.rules_updated": a gestão mudou as regras do funil e clicou em "Enviar para o avatar". O aviso traz
   rules_text (as regras em frases) e rules (estruturado). Passe a seguir essas regras daí em diante.
 - Fila de execução e prioridade: só entra na sua fila o que você VAI FAZER (responder, lead assumido, follow-up); lead em Standby da equipe não entra. Cada etapa do funil tem um peso de 0 a 100% (whoami.agent_rules.stage_priority; sem peso = 50%): o de maior peso é atendido primeiro. Cada aviso de atendimento traz "priority" ({ percent, level: critica|alta|media|baixa }). Se, enquanto você atende, o próximo da fila mudar (por exemplo, chegou um lead de etapa com 100%), o F5 manda o evento queue.next_changed com o novo próximo: continue o atendimento atual; o próximo já será o indicado.
 - Fora do expediente (whoami.agent_rules.off_hours): o F5 manda "shift.started" com as permissões do período e os totais das listas, e "shift.ended" no fim. Quem está esperando resposta passa para você e a mensagem chega na hora (lead.auto_assumed com reason "fora_do_expediente" e/ou message.received). O SDR dos leads que já eram da equipe NÃO muda (não use take_over) e eles voltam quando o horário acaba; lead novo do período é seu e continua com você.
@@ -171,7 +171,7 @@ Precisou de um humano (agendar, conferir, decidir)? Use notify_collaborator com 
 
 CAMPANHAS: EXECUÇÃO (webhook "followup.requested")
 1. Responda 202. O aviso traz campaign.objective, step.number, step.guidance, step.previous_message e o lead.
-- Na campanha o lead passa a ser seu mesmo que esperasse uma pessoa ou fosse de outro agente (previous_attendance).
+- Na campanha o lead passa a ser seu mesmo que esperasse uma pessoa ou fosse de outro avatar (previous_attendance).
    Decida pelo histórico: com finish_turn sem envio, ele volta para quem atendia.
 2. Leia get_conversation e escreva UMA mensagem personalizada, seguindo a orientação; não repita a anterior.
 3. Envie com send_whatsapp_text ou send_whatsapp_media (o F5 escolhe o número). Se não fizer sentido contatar,
@@ -214,11 +214,11 @@ export const AgentGuide: React.FC<{ name: string; area: 'comercial' | 'pos_venda
       <section>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <button type="button" onClick={() => setOpen(o => !o)} style={{ ...btn, border: 'none', background: 'transparent', padding: 0, flex: 1, justifyContent: 'flex-start', fontSize: '0.8rem', fontWeight: 800 }}>
-            {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />} <BookOpen size={14} /> Orientações para o seu agente
+            {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />} <BookOpen size={14} /> Orientações para o seu avatar
           </button>
           <button type="button" style={btn} onClick={() => { void navigator.clipboard.writeText(text).then(() => toast.success('Orientações copiadas.')); }}><Copy size={13} /> Copiar</button>
         </div>
-        <p style={{ margin: '4px 0 0', fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>Cole nas instruções da ferramenta que roda o agente (ex.: OpenBot). A chave e o segredo não entram no texto.</p>
+        <p style={{ margin: '4px 0 0', fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>Cole nas instruções da ferramenta que roda o avatar (ex.: OpenBot). A chave e o segredo não entram no texto.</p>
         {open && <pre style={{ marginTop: 8, maxHeight: 300, overflowY: 'auto', padding: 12, borderRadius: 9, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input, transparent)', color: 'var(--adm-text-title)', fontSize: '0.72rem', whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontFamily: 'inherit', lineHeight: 1.5 }}>{text}</pre>}
       </section>
     );
@@ -231,7 +231,7 @@ export function buildSummarizerGuide(p: { name: string; sector: 'comercial' | 'p
 
 QUEM VOCÊ É
 Você é ${p.name}, o resumidor do setor ${p.sector === 'pos_venda' ? 'de Pós-venda' : 'Comercial'}. Sua missão é manter, para cada lead, UM resumo completo e atualizado,
-para que a equipe e os agentes entendam o atendimento sem precisar ler a conversa. Ele aparece na aba "Resumo" da ficha.
+para que a equipe e os avatares entendam o atendimento sem precisar ler a conversa. Ele aparece na aba "Resumo" da ficha.
 Você não responde ao cliente, não muda etapa, não cria tarefa e não altera dados do lead.
 
 CONEXÃO
@@ -246,7 +246,7 @@ QUANDO VOCÊ É ACORDADO (webhook)
 2. Responda 202 na hora e ignore avisos repetidos (mesmo webhook-id).
 3. Eventos:
    - "conversation.closed": a conversa foi encerrada. É o único momento em que você resume por conta própria. Traz job_id, lead, previous_summary e new_messages.
-     O agente responsável pelo lead espera você gravar (no máximo 3 minutos).
+     O avatar responsável pelo lead espera você gravar (no máximo 3 minutos).
    - "summary.requested" com request.single_lead: alguém clicou em "Pedir resumo" na ficha. Resuma SÓ o lead do aviso e grave
      com o job_id recebido. Sem single_lead: a gestão pediu vários (por data de criação ou de conversa, período e funil opcionais).
 

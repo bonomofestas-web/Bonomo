@@ -410,7 +410,7 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
                             {a.online_now > 0 && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: '0.72rem', fontWeight: 800, color: GREEN }}><StatusDot state="active" size={8} />{a.online_now}</span>}
                           </div>
                           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
-                            {[['Usuários', a.users], ['Agentes', a.agents], ['Unidades', a.venues], ['Leads', a.leads], ['Contratos', a.contracts], ['Msgs 30d', a.messages_30d]].map(([k, v]) => (
+                            {[['Usuários', a.users], ['Avatares', a.agents], ['Unidades', a.venues], ['Leads', a.leads], ['Contratos', a.contracts], ['Msgs 30d', a.messages_30d]].map(([k, v]) => (
                               <div key={String(k)}><div style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)' }}>{k}</div><div style={{ fontWeight: 800, color: 'var(--adm-text-title)', fontSize: '0.92rem' }}>{compact(v as number)}</div></div>
                             ))}
                           </div>

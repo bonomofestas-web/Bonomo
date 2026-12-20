@@ -16,7 +16,7 @@ const COLLECTED: Array<{ what: string; why: string }> = [
   { what: 'Contatos e leads (nome, telefone, e-mail, documento, anotações, etapa, origem)', why: 'Atendimento e gestão comercial da sua empresa.' },
   { what: 'Conversas de WhatsApp, áudios, imagens, vídeos e documentos', why: 'Mostrar e responder as conversas dentro do sistema.' },
   { what: 'Agenda, tarefas, contratos e financeiro', why: 'Os registros que a sua equipe lança no dia a dia.' },
-  { what: 'Trechos de conversa enviados ao provedor de IA (só se houver agente ativo)', why: 'Gerar as respostas do agente.' },
+  { what: 'Trechos de conversa enviados ao provedor de IA (só se houver avatar ativo)', why: 'Gerar as respostas do avatar.' },
   { what: 'Registros técnicos de funcionamento e erros', why: 'Corrigir falhas e manter o sistema estável.' },
 ];
 
@@ -100,7 +100,7 @@ export const PrivacyPanel: React.FC = () => {
             ) : (
               <>
                 <p style={{ ...muted, margin: '0 0 10px' }}>
-                  Apaga contatos, leads, conversas, arquivos, contratos, equipe, conexões de WhatsApp e agentes. A conta fica bloqueada por 15 dias, tempo em que você pode desistir. Depois disso, não há volta. Ficam guardados apenas o registro de cobrança e pagamentos e o comprovante da exclusão, sem conteúdo.
+                  Apaga contatos, leads, conversas, arquivos, contratos, equipe, conexões de WhatsApp e avatares. A conta fica bloqueada por 15 dias, tempo em que você pode desistir. Depois disso, não há volta. Ficam guardados apenas o registro de cobrança e pagamentos e o comprovante da exclusão, sem conteúdo.
                 </p>
                 <p style={{ ...muted, margin: '0 0 14px' }}>Antes, baixe seus dados. Para confirmar, digite o nome da empresa: <strong>{status.company}</strong></p>
                 <input style={{ ...input, marginBottom: 12 }} value={confirm} onChange={e => setConfirm(e.target.value)} placeholder="Nome da empresa" />

@@ -295,7 +295,7 @@ export async function bookAppointment(ctx: AgentCtx, leadRef: string, p: { type:
   const tasks: any[] = [{
     ...base, id: randomUUID(),
     title: `${type === 'visit' ? 'Visita Comercial' : 'Degustação Gastronômica'}: ${lead.name} (${venue.name || 'Unidade'})`,
-    description: `Agendamento confirmado (${code})\nLocal: ${venue.name}\nHorário: ${p.time}\nAcompanhantes: Até ${pax} pessoas\nEspecialista: ${closer?.name || 'Equipe'}\nSDR: ${sdrName || 'Equipe'}\nObs: ${notes || 'Sem observações.'}\nAgendado pelo agente de IA ${ctx.agentName}.`,
+    description: `Agendamento confirmado (${code})\nLocal: ${venue.name}\nHorário: ${p.time}\nAcompanhantes: Até ${pax} pessoas\nEspecialista: ${closer?.name || 'Equipe'}\nSDR: ${sdrName || 'Equipe'}\nObs: ${notes || 'Sem observações.'}\nAgendado pelo Avatar de IA ${ctx.agentName}.`,
     due_date: p.date, due_time: p.time, database_id: 'db_visits_tastings', type: 'meeting', custom_type: LABEL_CAP[type],
     assigned_to_ids: closer ? [closer.id] : (sdrId ? [sdrId] : []),
     custom_properties: { masterId: ctx.masterId, createdVia: 'ai_agent', leadId: lead.id, leadName: lead.name, leadPhone: lead.phone, commitmentType: type, scheduledTime: p.time, pax, receiptCode: code, venueName: venue.name, venueAddress: venue.address, closerId: closer?.id, closerName: closer?.name, sdrId, sdrName, appointmentId: appt.id },

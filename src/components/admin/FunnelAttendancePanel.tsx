@@ -63,10 +63,10 @@ export const FunnelAttendancePanel: React.FC<Props> = ({ masterId, funnelId, ven
         <Select value={config.onMove} onChange={e => void save({ ...config, onMove: e.target.value as AttendanceConfig['onMove'] })}>
           <option value="keep">Manter quem atendia</option>
           <option value="reroll">Passar pelo rodízio deste funil</option>
-          <option value="agent">Enviar para um agente</option>
+          <option value="agent">Enviar para um avatar</option>
         </Select>
         {config.onMove === 'agent' && (
-          <Select value={config.onMoveAgent} placeholder="Escolha o agente" onChange={e => void save({ ...config, onMoveAgent: e.target.value })}>
+          <Select value={config.onMoveAgent} placeholder="Escolha o avatar" onChange={e => void save({ ...config, onMoveAgent: e.target.value })}>
             {agents.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
           </Select>
         )}
@@ -78,7 +78,7 @@ export const FunnelAttendancePanel: React.FC<Props> = ({ masterId, funnelId, ven
         {attendants.length === 0 && <span style={hint}>Adicione pessoas à fila de atendimento para escolher os números.</span>}
         {attendants.map(p => (
           <div key={p.id} style={row}>
-            <span>{p.name}{p.is_agent ? ' (agente)' : ''}</span>
+            <span>{p.name}{p.is_agent ? ' (avatar)' : ''}</span>
             <Select value={numbers[p.id] || ''} onChange={e => void setNumber(p.id, e.target.value)} style={{ width: '170px' }}>
               <option value="">Sem preferência</option>
               {sources.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
@@ -99,7 +99,7 @@ export const FunnelAttendancePanel: React.FC<Props> = ({ masterId, funnelId, ven
             <tbody>
               {report.map(r => (
                 <tr key={`${r.starter}-${r.agent_name}`}>
-                  <td>{r.starter === 'human' ? 'Humano' : r.agent_name || 'Agente'}</td>
+                  <td>{r.starter === 'human' ? 'Humano' : r.agent_name || 'Avatar de IA'}</td>
                   <td>{r.leads}</td><td>{r.replied}</td><td>{r.visits}</td><td>{r.contracts}</td>
                   <td>{r.starter === 'agent' ? r.handoffs : '-'}</td><td>{r.first_reply_minutes ?? '-'}</td>
                 </tr>

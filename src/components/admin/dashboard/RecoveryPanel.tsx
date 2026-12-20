@@ -41,7 +41,7 @@ export const RecoveryPanel: React.FC<{ data: RecoveryData }> = ({ data }) => (
         </div>
         <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)', marginBottom: '14px' }}>Perdido também é resposta: um não é melhor que um talvez.</div>
         <div style={{ ...lab, marginBottom: '4px' }}>Quem mais recuperou</div>
-        {data.ranking.length === 0 ? <EmptyHint>Nenhuma recuperação com mensagem da equipe ou do agente nas 24 horas antes da volta.</EmptyHint> : (
+        {data.ranking.length === 0 ? <EmptyHint>Nenhuma recuperação com mensagem da equipe ou do avatar nas 24 horas antes da volta.</EmptyHint> : (
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '520px' }}>
               <thead><tr><th style={{ ...th, textAlign: 'left' }}>Quem</th><th style={th}>Recuperações</th><th style={th}>Agendaram</th><th style={th}>Fecharam</th><th style={th}>Perdidos</th></tr></thead>

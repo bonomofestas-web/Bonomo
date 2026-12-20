@@ -11363,8 +11363,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                         {authorName}
                                       </span>
                                       {isAiAgentMsg && (
-                                        <span title="Mensagem enviada automaticamente por um agente de IA" style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '0.62rem', fontWeight: 800, padding: '1px 6px', borderRadius: '999px', background: 'rgba(124, 58, 237, 0.14)', color: '#7C3AED', border: '1px solid rgba(124, 58, 237, 0.35)' }}>
-                                          <Bot size={10} /> Agente de IA
+                                        <span title="Mensagem enviada automaticamente por um Avatar de IA" style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '0.62rem', fontWeight: 800, padding: '1px 6px', borderRadius: '999px', background: 'rgba(124, 58, 237, 0.14)', color: '#7C3AED', border: '1px solid rgba(124, 58, 237, 0.35)' }}>
+                                          <Bot size={10} /> Avatar de IA
                                         </span>
                                       )}
                                       {isKommoMsg && (
@@ -11961,7 +11961,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     const titleLabel = isSummaryNote
                       ? `${authorDisplayName} (Resumo da conversa)`
                       : isAgentNote
-                      ? `${authorDisplayName} (${act.type === 'note' ? 'Nota do agente de IA' : 'Ação do agente de IA'})`
+                      ? `${authorDisplayName} (${act.type === 'note' ? 'Nota do Avatar de IA' : 'Ação do Avatar de IA'})`
                       : isTaskOrFollowUpNote
                       ? `${authorDisplayName} (Resumo Follow-up)`
                       : isAutomaticNote
@@ -14073,7 +14073,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                 {selectedLead && <AgentComposerStrip leadId={selectedLead.id} funnelId={(selectedLead as any).funnelId} readOnly lastAgentAt={lastAgentActivityAt(selectedLead)} />}
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '0.8rem', color: 'var(--adm-text-title)', lineHeight: 1.45 }}>
                   <Eye size={18} color="#8B5CF6" />
-                  <span><strong style={{ color: '#8B5CF6' }}>Atendimento do agente de IA:</strong> somente visualização. Neste funil, só as pessoas liberadas pela gestão podem responder, assumir ou desativar o agente.</span>
+                  <span><strong style={{ color: '#8B5CF6' }}>Atendimento do Avatar de IA:</strong> somente visualização. Neste funil, só as pessoas liberadas pela gestão podem responder, assumir ou desativar o avatar.</span>
                 </div>
               </div>
             ) : isLeadSpectator ? (

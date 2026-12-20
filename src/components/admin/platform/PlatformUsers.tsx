@@ -44,10 +44,10 @@ export const UserDrawer: React.FC<{ user: PlatformUser; onClose: () => void; onO
           <Avatar name={user.name} url={user.avatar_url} size={84} state={st} />
           <div>
             <div style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{user.name}</div>
-            <div style={muted}>{user.is_agent ? 'Agente de IA' : user.email}</div>
+            <div style={muted}>{user.is_agent ? 'Avatar de IA' : user.email}</div>
           </div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'center' }}>
-            {user.is_agent ? <Pill color="#7C3AED">Agente de IA</Pill> : <Pill color={STATE_META[st].color}><StatusDot state={st} size={7} />{STATE_META[st].text}</Pill>}
+            {user.is_agent ? <Pill color="#7C3AED">Avatar de IA</Pill> : <Pill color={STATE_META[st].color}><StatusDot state={st} size={7} />{STATE_META[st].text}</Pill>}
             <Pill color={ACCENT}>{roleName(user.role)}</Pill>
             {!user.active && <Pill color="#94A3B8">Inativo</Pill>}
             {user.is_platform && <Pill color="#7C3AED">Gestão</Pill>}
@@ -60,7 +60,7 @@ export const UserDrawer: React.FC<{ user: PlatformUser; onClose: () => void; onO
           ) : '—')}
           {row(<Building2 size={14} />, 'Unidades', user.venue_names?.length ? user.venue_names.join(', ') : '—')}
           {row(<ShieldCheck size={14} />, 'Cargo', [user.job_title, user.department].filter(Boolean).join(' · ') || roleName(user.role))}
-          {row(<Mail size={14} />, 'E-mail', user.is_agent ? 'Agente de IA (não faz login)' : user.email)}
+          {row(<Mail size={14} />, 'E-mail', user.is_agent ? 'Avatar de IA (não faz login)' : user.email)}
           {row(<Monitor size={14} />, 'Tela atual', st === 'active' || st === 'away' ? viewName(user.view) : '—')}
           {row(<Clock size={14} />, 'Sessão aberta há', st === 'active' || st === 'away' ? since(user.session_started_at) : '—')}
           {row(<Clock size={14} />, 'Visto por último', user.last_seen_at ? `${ago(user.last_seen_at)} (${dateTime(user.last_seen_at)})` : '—')}
@@ -130,7 +130,7 @@ export const UsersBrowser: React.FC<{
           <button key={u.id} type="button" onClick={() => setOpen(u)} style={{ ...card, cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, textAlign: 'center', opacity: u.active ? 1 : 0.55 }}>
             <Avatar name={u.name} url={u.avatar_url} size={60} state={s} />
             <div style={{ fontWeight: 800, color: 'var(--adm-text-title)', fontSize: '0.88rem' }}>{u.name}</div>
-            <div style={{ ...muted, fontSize: '0.72rem', wordBreak: 'break-all' }}>{u.is_agent ? 'Agente de IA' : u.email}</div>
+            <div style={{ ...muted, fontSize: '0.72rem', wordBreak: 'break-all' }}>{u.is_agent ? 'Avatar de IA' : u.email}</div>
             <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-body)' }}>{roleName(u.role)}</div>
             <div style={{ fontSize: '0.7rem', color: s ? STATE_META[s].color : 'var(--adm-text-muted)', fontWeight: 700 }}>{statusText(u)}</div>
           </button>
@@ -149,7 +149,7 @@ export const UsersBrowser: React.FC<{
             <Avatar name={u.name} url={u.avatar_url} size={38} state={s} />
             <div style={{ flex: 2, minWidth: 0 }}>
               <div style={{ fontWeight: 700, color: 'var(--adm-text-title)', fontSize: '0.86rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{u.name}</div>
-              <div style={{ ...muted, fontSize: '0.72rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{u.is_agent ? 'Agente de IA' : u.email}</div>
+              <div style={{ ...muted, fontSize: '0.72rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{u.is_agent ? 'Avatar de IA' : u.email}</div>
             </div>
             <div style={{ flex: 2, minWidth: 0, fontSize: '0.76rem', color: 'var(--adm-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{u.venue_names?.join(', ')}</div>
             <div style={{ width: 110, fontSize: '0.76rem', color: 'var(--adm-text-body)' }}>{roleName(u.role)}</div>
@@ -195,7 +195,7 @@ export const UsersBrowser: React.FC<{
         </div>
       </div>
       <div style={muted}>
-        {list.filter(u => !u.is_agent && u.active).length} usuário(s) · {list.filter(u => u.is_agent && u.active).length} agente(s) · {list.filter(u => !u.active).length} inativo(s)
+        {list.filter(u => !u.is_agent && u.active).length} usuário(s) · {list.filter(u => u.is_agent && u.active).length} avatar(s) · {list.filter(u => !u.active).length} inativo(s)
         {showAccountFilter ? ` · ${groups.length} conta(s)` : ''}
       </div>
       {list.length === 0 && <div style={{ ...card, ...muted }}>Nenhum usuário com esses filtros.</div>}
@@ -212,7 +212,7 @@ export const UsersBrowser: React.FC<{
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                   <Building2 size={15} color={ACCENT} />
                   <span style={{ fontWeight: 800, color: 'var(--adm-text-title)', fontSize: '0.95rem' }}>{g.name}</span>
-                  <span style={muted}>{people.filter(u => u.active).length} usuário(s) · {agents.filter(u => u.active).length} agente(s){inactive ? ` · ${inactive} inativo(s)` : ''}</span>
+                  <span style={muted}>{people.filter(u => u.active).length} usuário(s) · {agents.filter(u => u.active).length} avatar(s){inactive ? ` · ${inactive} inativo(s)` : ''}</span>
                   {onOpenAccount && <button type="button" onClick={() => onOpenAccount(g.id)} style={{ marginLeft: 'auto', background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: ACCENT, fontWeight: 700, fontSize: '0.78rem' }}>Ver conta</button>}
                 </div>
               </>
@@ -220,7 +220,7 @@ export const UsersBrowser: React.FC<{
             {people.length > 0 && renderMembers(people)}
             {agents.length > 0 && (
               <>
-                <div style={{ ...muted, fontSize: '0.72rem', fontWeight: 700 }}>Agentes de IA</div>
+                <div style={{ ...muted, fontSize: '0.72rem', fontWeight: 700 }}>Avatares de IA</div>
                 {renderMembers(agents)}
               </>
             )}

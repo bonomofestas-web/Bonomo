@@ -29,8 +29,12 @@ export async function getCaptchaToken(action: CaptchaAction): Promise<string | u
   const turnstile = (window as any).turnstile;
 
   const box = document.createElement('div');
-  box.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483647;';
-  document.body.appendChild(box);
+  // Tela com um lugar reservado (ex.: acima do botão de entrar) mostra a caixa ali; sem ele, fica no rodapé
+  const slot = Array.from(document.querySelectorAll<HTMLElement>('[data-captcha-slot]')).find(el => el.getClientRects().length > 0);
+  box.style.cssText = slot
+    ? 'display:flex;justify-content:center;'
+    : 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483647;';
+  (slot || document.body).appendChild(box);
 
   return new Promise<string | undefined>(resolve => {
     let widgetId: string | undefined;

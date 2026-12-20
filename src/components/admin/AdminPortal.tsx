@@ -864,6 +864,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     // Se não há casas de festa cadastradas, a tela mandatória para Master é registrar a 1ª unidade (exceto Dev ou Configurações)
     const isDevSession = Boolean(currentUser?.isDev) || activeTab.startsWith('dev-');
     if (venues.length === 0 && !isDevSession && activeTab !== 'settings' && currentUser?.role === 'master') {
+      // Só é conta nova depois que o banco respondeu; antes disso é carregamento, não cadastro
+      if (!isInitialSyncComplete) return <ModuleSkeleton />;
       return (
         <AdminVenuesView
           onNavigateToFunnel={(funnelId: string) => {
@@ -1572,7 +1574,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               let category = 'Workspace';
               let title = 'Início';
 
-              if (venues.length === 0 && activeTab !== 'dev-features' && activeTab !== 'dev-users' && activeTab !== 'settings') {
+              if (venues.length === 0 && isInitialSyncComplete && activeTab !== 'dev-features' && activeTab !== 'dev-users' && activeTab !== 'settings') {
                 category = 'Inicialização';
                 title = isEventsSegment(entitlements) ? 'Registrar Primeira Casa de Festas' : 'Registrar primeira unidade';
               } else if (!isViewEnabled(entitlements, activeTab)) { category = 'Workspace'; title = 'Início'; }
@@ -1598,8 +1600,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               else if (activeTab === 'master-dashboard') { category = 'Gerência'; title = 'Dashboard Gerência'; }
               else if (activeTab === 'marketing-ads') { category = 'Marketing'; title = 'Anúncios'; }
               else if (activeTab === 'diretoria') { category = 'Diretoria'; title = 'Aplicativos'; }
-              else if (activeTab === 'agentes-ia') { category = 'Configurações'; title = 'Agentes'; }
-              else if (activeTab === 'system-settings') { category = 'Configurações'; title = 'Unidades, Colaboradores e Agentes'; }
+              else if (activeTab === 'agentes-ia') { category = 'Configurações'; title = 'Avatares'; }
+              else if (activeTab === 'system-settings') { category = 'Configurações'; title = 'Unidades, Colaboradores e Avatares'; }
               else if (activeTab === 'collaborators') { category = 'Configurações'; title = 'Colaboradores'; }
               else if (activeTab === 'venues') { category = 'Configurações'; title = 'Unidades'; }
               else if (activeTab === 'venue-goals') { category = 'Gerência'; title = 'Metas'; }

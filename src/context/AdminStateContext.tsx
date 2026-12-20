@@ -438,7 +438,7 @@ export interface AdminContextType {
   deleteCollaborator: (id: string, reassignToId?: string | null, opts?: { roulette?: boolean }) => void;
   /** Nível de acesso do usuário efetivo ao setor: 'none' | 'view' (só vê) | 'act' (interage pelo cargo) */
   sectorAccessOf: (sector: AccessSector) => SectorAccessLevel;
-  activateCollabFirstAccess: (collabIdOrEmail: string, password: string, fallbackEmail?: string) => Promise<{ success: boolean; message?: string }>;
+  activateCollabFirstAccess: (collabIdOrEmail: string, password: string, fallbackEmail?: string, invite?: { exp: number; sig: string }) => Promise<{ success: boolean; message?: string }>;
   showSystemAlert: (message: string, title?: string, type?: 'error' | 'warning' | 'info' | 'success') => void;
 
   // Venue Management
@@ -1601,6 +1601,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
         // uma segunda tentativa antes de avisar que não carregou
         const venuesReq = settled(venueService.getAll().catch(() => new Promise(r => setTimeout(r, 2500)).then(() => venueService.getAll())));
+        // as casas entram assim que chegam: o menu e as telas dependem delas, sem esperar os leads
+        void venuesReq.then(res => { if (isMounted && res.status === 'fulfilled' && res.value.length) setVenues(res.value); });
         const funnelsReq = settled(funnelService.getAll());
         const leadsReq = settled(leadService.getAll({ includeActivities: false, activeOnly: true, masterId: activeMaster || undefined })); // blindado por master_id
         const collabsReq = settled(collaboratorService.getAll());
@@ -2121,6 +2123,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       } else if (session?.user && isMounted) {
         if (event === 'SIGNED_IN' && lastAuthUserId !== session.user.id) {
           lastAuthUserId = session.user.id;
+          // o que foi lido antes do login veio vazio: até recarregar, é carregamento (não "conta sem unidade")
+          setIsInitialSyncComplete(false);
           setTimeout(() => { if (isMounted) refreshDataRef.current(); }, 0);
         }
         if (event === 'PASSWORD_RECOVERY' || isRecoveryNavigation || (typeof window !== 'undefined' && (window.location.hash.includes('type=recovery') || window.location.search.includes('type=recovery')))) {
@@ -3124,7 +3128,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     const isSdr = String(me?.role || '').toLowerCase() === 'sdr' || hasJobRole(me, 'comercial:sdr');
     if (isSdr && funnel && !funnel.isPostSale && funnel.duplicateRuleConfig?._sdrCanReassign) {
       if (agentOwnerOf(leadId) !== 'bot') return true;
-      toast.warning('O agente de IA está atendendo este lead. O responsável não pode ser trocado agora.');
+      toast.warning('O Avatar de IA está atendendo este lead. O responsável não pode ser trocado agora.');
       return false;
     }
     toast.warning('Só o gerente do setor pode trocar o responsável de outra pessoa.');
@@ -4042,7 +4046,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     });
   };
 
-  const activateCollabFirstAccess = async (collabIdOrEmail: string, newPassword: string, fallbackEmail?: string): Promise<{ success: boolean; message?: string }> => {
+  const activateCollabFirstAccess = async (collabIdOrEmail: string, newPassword: string, fallbackEmail?: string, invite?: { exp: number; sig: string }): Promise<{ success: boolean; message?: string }> => {
     try {
       const cleanTarget = (collabIdOrEmail || '').trim().toLowerCase();
       const cleanFallback = (fallbackEmail || '').trim().toLowerCase();
@@ -4070,9 +4074,16 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             email: cleanFallback || (cleanTarget.includes('@') ? cleanTarget : ''),
             collabId: !cleanTarget.includes('@') ? cleanTarget : '',
             password: cleanPassword,
+            invite,
             turnstileToken: await getCaptchaToken('first_access'),
           }),
         });
+
+        // Recusa do servidor é final: não tenta gravar pelo navegador
+        if (resp.status === 400 || resp.status === 403) {
+          const refused = await resp.json().catch(() => null);
+          return { success: false, message: refused?.error || 'Não foi possível ativar o acesso.' };
+        }
 
         if (resp.ok) {
           const json = await resp.json();

@@ -34,7 +34,7 @@ const STEPS: Record<Mode, Array<{ id: StepId; title: string }>> = {
 };
 
 const PERMISSIONS: Array<{ scope: string; title: string; help: string; locked?: boolean }> = [
-  { scope: 'leads:read', title: 'Ver os clientes do funil', help: 'Obrigatório: sem isso o agente não enxerga ninguém.', locked: true },
+  { scope: 'leads:read', title: 'Ver os clientes do funil', help: 'Obrigatório: sem isso o avatar não enxerga ninguém.', locked: true },
   { scope: 'whatsapp:read', title: 'Ler as conversas', help: 'Para entender o que o cliente já disse, inclusive fotos, áudios e vídeos (por link).' },
   { scope: 'whatsapp:send', title: 'Responder no WhatsApp', help: 'Envia mensagens, fotos, áudios, vídeos e documentos de verdade para o cliente.' },
   { scope: 'leads:write', title: 'Preencher a ficha e mover de etapa', help: 'Atualiza dados, adiciona a debutante e outras pessoas na ficha e anda no funil.' },
@@ -198,7 +198,7 @@ export const AgentWizard: React.FC<{ onClose: () => void; onDone: () => Promise<
     await persist(step); // salva o endereço digitado antes de testar
     const r = await agentService.testWebhook(agentId);
     setHookTest(r.ok ? 'ok' : 'fail');
-    if (r.ok) toast.success('O seu agente respondeu ao teste.'); else toast.error(r.error || 'O endereço não respondeu ao teste.');
+    if (r.ok) toast.success('O seu avatar respondeu ao teste.'); else toast.error(r.error || 'O endereço não respondeu ao teste.');
   });
   const testAi = () => guard(async () => {
     await persist(step);
@@ -215,7 +215,7 @@ export const AgentWizard: React.FC<{ onClose: () => void; onDone: () => Promise<
   });
   const saveInternal = () => guard(async () => {
     await persist(step);
-    toast.success('Configuração salva. O F5 começa a rodar este agente na próxima etapa.');
+    toast.success('Configuração salva. O F5 começa a rodar este avatar na próxima etapa.');
     onClose();
   });
 
@@ -223,12 +223,12 @@ export const AgentWizard: React.FC<{ onClose: () => void; onDone: () => Promise<
 
   const checks = mode === 'external' ? [
     { ok: Boolean(apiKey) || Boolean(keyId), text: 'Chave de acesso criada' },
-    { ok: hasNumber, text: 'O funil tem um número de WhatsApp ligado', warn: 'Sem número no funil, o agente não consegue responder.' },
+    { ok: hasNumber, text: 'O funil tem um número de WhatsApp ligado', warn: 'Sem número no funil, o avatar não consegue responder.' },
     { ok: hookTest === 'ok', text: 'Aviso de mensagem testado', warn: 'Sem o aviso, a sua ferramenta precisa consultar o F5 por conta própria.' },
   ] : [
-    { ok: instructions.trim().length > 20, text: 'Instruções de atendimento escritas', warn: 'Diga como o agente deve falar e conduzir a conversa.' },
-    { ok: hasAiKey, text: 'Chave da IA salva', warn: 'Sem a chave do provedor o F5 não consegue rodar o agente.' },
-    { ok: hasNumber, text: 'O funil tem um número de WhatsApp ligado', warn: 'Sem número no funil, o agente não consegue responder.' },
+    { ok: instructions.trim().length > 20, text: 'Instruções de atendimento escritas', warn: 'Diga como o avatar deve falar e conduzir a conversa.' },
+    { ok: hasAiKey, text: 'Chave da IA salva', warn: 'Sem a chave do provedor o F5 não consegue rodar o avatar.' },
+    { ok: hasNumber, text: 'O funil tem um número de WhatsApp ligado', warn: 'Sem número no funil, o avatar não consegue responder.' },
   ];
 
   const pickMode = (m: Mode) => {
@@ -243,7 +243,7 @@ export const AgentWizard: React.FC<{ onClose: () => void; onDone: () => Promise<
         <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--adm-border)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Bot size={18} color={BOT_COLOR} />
-            <strong style={{ flex: 1, color: 'var(--adm-text-title)' }}>{resume ? 'Continuar agente' : 'Novo agente'} · passo {step + 1} de {steps.length}: {steps[step].title}</strong>
+            <strong style={{ flex: 1, color: 'var(--adm-text-title)' }}>{resume ? 'Continuar avatar' : 'Novo avatar'} · passo {step + 1} de {steps.length}: {steps[step].title}</strong>
             {agentId && <span style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)' }}>Salvo automaticamente</span>}
             <button type="button" onClick={close} disabled={busy} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--adm-text-muted)' }}><X size={18} /></button>
           </div>
@@ -255,10 +255,10 @@ export const AgentWizard: React.FC<{ onClose: () => void; onDone: () => Promise<
         <div style={{ padding: 18, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12 }}>
           {current === 'how' && (
             <>
-              <p style={{ ...help, margin: 0, fontSize: '0.82rem' }}>De onde vem a inteligência do seu agente?</p>
+              <p style={{ ...help, margin: 0, fontSize: '0.82rem' }}>De onde vem a inteligência do seu avatar?</p>
               {([
                 { m: 'external' as Mode, icon: PlugZap, title: 'Via saída: conectar uma ferramenta que eu já tenho', text: 'A conversa é configurada na sua ferramenta (ex.: OpenBot). O F5 entrega uma chave e avisa quando chega mensagem. Aqui você só configura a saída. Tenha em mãos: acesso à ferramenta.' },
-                { m: 'internal' as Mode, icon: Server, title: 'Via API: o F5 roda o agente (em desenvolvimento)', text: 'As instruções de atendimento, as informações da empresa e a chave do provedor ficam aqui no F5. Tenha em mãos: a chave de API do provedor.' },
+                { m: 'internal' as Mode, icon: Server, title: 'Via API: o F5 roda o avatar (em desenvolvimento)', text: 'As instruções de atendimento, as informações da empresa e a chave do provedor ficam aqui no F5. Tenha em mãos: a chave de API do provedor.' },
               ]).map(o => (
                 <button key={o.m} type="button" disabled={o.m === 'internal' || (Boolean(agentId) && o.m !== mode && Boolean(resume?.active))} onClick={() => pickMode(o.m)}
                   style={{ ...box, textAlign: 'left', cursor: o.m === 'internal' ? 'not-allowed' : 'pointer', opacity: o.m === 'internal' ? 0.55 : 1, display: 'flex', gap: 12, border: mode === o.m ? `2px solid ${BOT_COLOR}` : box.border, background: mode === o.m ? BOT_TINT : box.background }}>
@@ -274,10 +274,10 @@ export const AgentWizard: React.FC<{ onClose: () => void; onDone: () => Promise<
 
           {current === 'who' && (
             <>
-              <ImageUploadField label="Foto do agente (opcional)" value={avatarUrl} folder="avatars" shape="circle" aspectRatio="1:1" previewHeight="84px"
+              <ImageUploadField label="Foto do avatar (opcional)" value={avatarUrl} folder="avatars" shape="circle" aspectRatio="1:1" previewHeight="84px"
                 onChange={v => { if (/^(https?:\/\/|\/)/.test(v) || !v) setAvatarUrl(v); }} />
               <div>
-                <span style={label}>Nome do agente</span>
+                <span style={label}>Nome do avatar</span>
                 <input style={input} value={name} maxLength={80} placeholder="Ex.: Rafaela" onChange={e => setName(e.target.value)} />
                 <p style={help}>É o nome que a equipe vê nos cards e no histórico.</p>
               </div>
@@ -286,7 +286,7 @@ export const AgentWizard: React.FC<{ onClose: () => void; onDone: () => Promise<
                 <Select value={venueId} placeholder="Escolha a unidade" style={input} onChange={e => { setVenueId(e.target.value); setFunnelIds([]); }}>
                   {venues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
                 </Select>
-                <p style={help}>O agente pertence a esta unidade: só atende clientes dela.</p>
+                <p style={help}>O avatar pertence a esta unidade: só atende clientes dela.</p>
               </div>
               <div>
                 <span style={label}>Onde ele trabalha</span>
@@ -298,7 +298,7 @@ export const AgentWizard: React.FC<{ onClose: () => void; onDone: () => Promise<
               <div>
                 <span style={label}>Em quais funis</span>
                 <AgentFunnelPicker options={options} value={funnelIds} onChange={setFunnelIds} />
-                <p style={help}>O agente atende uma única unidade e área, mas pode participar de vários funis dela. Os clientes entram numa fila só, por ordem de chegada. Com dois agentes no mesmo funil, os clientes novos são revezados entre eles, e cada cliente fica sempre com o mesmo.</p>
+                <p style={help}>O avatar atende uma única unidade e área, mas pode participar de vários funis dela. Os clientes entram numa fila só, por ordem de chegada. Com dois avatares no mesmo funil, os clientes novos são revezados entre eles, e cada cliente fica sempre com o mesmo.</p>
               </div>
             </>
           )}
@@ -306,7 +306,7 @@ export const AgentWizard: React.FC<{ onClose: () => void; onDone: () => Promise<
           {current === 'behave' && (
             <>
               <div>
-                <span style={label}>Como o agente deve atender</span>
+                <span style={label}>Como o avatar deve atender</span>
                 <textarea style={{ ...input, minHeight: 150, resize: 'vertical' }} maxLength={60000} value={instructions} onChange={e => setInstructions(e.target.value)}
                   placeholder={'Ex.: Você é a Rafaela, da Bonomo Festas. Fale de forma acolhedora e curta. Descubra tipo de festa, data, número de convidados e quem decide. Convide para uma visita.'} />
                 <p style={help}>Tom de voz, o que perguntar, como conduzir até a visita ou degustação.</p>
@@ -315,7 +315,7 @@ export const AgentWizard: React.FC<{ onClose: () => void; onDone: () => Promise<
                 <span style={label}>Informações da empresa</span>
                 <textarea style={{ ...input, minHeight: 150, resize: 'vertical' }} maxLength={200000} value={companyInfo} onChange={e => setCompanyInfo(e.target.value)}
                   placeholder={'Ex.: endereço, pacotes e o que incluem, faixas de preço, formas de pagamento, perguntas frequentes.'} />
-                <p style={help}>O agente só usa o que estiver aqui ou na ficha do cliente. Nada de inventar preço.</p>
+                <p style={help}>O avatar só usa o que estiver aqui ou na ficha do cliente. Nada de inventar preço.</p>
               </div>
             </>
           )}
@@ -338,11 +338,11 @@ export const AgentWizard: React.FC<{ onClose: () => void; onDone: () => Promise<
                 <p style={help}>Protege o número de WhatsApp. 30 é um bom começo. Fotos, áudios e vídeos também contam.</p>
               </div>
               <div style={{ ...box, fontSize: '0.76rem', color: 'var(--adm-text-title)', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <strong>Regras que valem para todo agente</strong>
+                <strong>Regras que valem para todo avatar</strong>
                 <span>Atende uma pessoa por vez; os outros clientes esperam na fila dele.</span>
-                <span>Se alguém da equipe responder ou trabalhar no cliente, o agente fica em espera e assume se a equipe demorar. Só sai do cliente quando clicarem em "Desativar agente".</span>
+                <span>Se alguém da equipe responder ou trabalhar no cliente, o avatar fica em espera e assume se a equipe demorar. Só sai do cliente quando clicarem em "Desativar avatar".</span>
                 <span>Quando não consegue resolver, cria uma tarefa para a equipe, sem dizer ao cliente que vai chamar alguém.</span>
-                <span>Se demorar a responder, o próximo cliente da fila é atendido e este continua com o agente.</span>
+                <span>Se demorar a responder, o próximo cliente da fila é atendido e este continua com o avatar.</span>
               </div>
             </>
           )}
@@ -357,7 +357,7 @@ export const AgentWizard: React.FC<{ onClose: () => void; onDone: () => Promise<
                     <button type="button" style={ghost} disabled={busy || !agentId} onClick={newKey}>Gerar nova chave</button>
                   </div>
                 )}
-                <p style={help}>Ela aparece só agora. Se perder, gere outra depois na ficha do agente.</p>
+                <p style={help}>Ela aparece só agora. Se perder, gere outra depois na ficha do avatar.</p>
                 {apiKey && <><div style={{ display: 'flex', gap: 8, marginTop: 8 }}><pre style={code}>{apiKey}</pre><button type="button" style={ghost} onClick={() => copy(apiKey)}><Copy size={13} /> Copiar</button></div>
                 <p style={help}>Se a ferramenta pedir um comando de conexão (MCP):</p>
                 <div style={{ display: 'flex', gap: 8, marginTop: 4 }}><pre style={code}>{command}</pre><button type="button" style={ghost} onClick={() => copy(command)}><Copy size={13} /></button></div></>}
@@ -410,8 +410,8 @@ export const AgentWizard: React.FC<{ onClose: () => void; onDone: () => Promise<
               ))}
               <p style={{ ...help, fontSize: '0.78rem' }}>
                 {mode === 'external'
-                  ? `Ao ativar, ${name || 'o agente'} passa a atender ${funnelIds.length > 1 ? 'os funis' : 'o funil'} ${funnelNames}: os clientes sem conversa com a equipe ficam com ele; os que alguém já atende continuam com a pessoa.`
-                  : `Tudo fica salvo. O F5 começa a rodar ${name || 'este agente'} com a chave do provedor na próxima etapa; até lá ele não atende ninguém.`}
+                  ? `Ao ativar, ${name || 'o avatar'} passa a atender ${funnelIds.length > 1 ? 'os funis' : 'o funil'} ${funnelNames}: os clientes sem conversa com a equipe ficam com ele; os que alguém já atende continuam com a pessoa.`
+                  : `Tudo fica salvo. O F5 começa a rodar ${name || 'este avatar'} com a chave do provedor na próxima etapa; até lá ele não atende ninguém.`}
               </p>
             </>
           )}
@@ -427,7 +427,7 @@ export const AgentWizard: React.FC<{ onClose: () => void; onDone: () => Promise<
               {current === 'limits' && mode === 'external' && !keyId ? 'Criar e conectar' : 'Avançar'} <ArrowRight size={14} />
             </button>
           ) : mode === 'external' ? (
-            <button type="button" className="adm-btn-primary" style={primary} disabled={busy || !(apiKey || keyId)} onClick={activate}><Check size={14} /> Ativar agente</button>
+            <button type="button" className="adm-btn-primary" style={primary} disabled={busy || !(apiKey || keyId)} onClick={activate}><Check size={14} /> Ativar avatar</button>
           ) : (
             <button type="button" className="adm-btn-primary" style={primary} disabled={busy} onClick={saveInternal}><Check size={14} /> Salvar configuração</button>
           )}

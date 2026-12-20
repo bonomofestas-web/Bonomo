@@ -37,8 +37,8 @@ export const AgentTeamAccess: React.FC<{ agentId: string }> = ({ agentId }) => {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       <p style={muted}>
-        Conversa: a pessoa tira dúvidas e conversa com o agente. Conversa e treino: também ensina o agente e vê a memória dele.
-        Campanhas continuam só com a Diretoria. O que o agente sabe dos funis dele pode aparecer na conversa.
+        Conversa: a pessoa tira dúvidas e conversa com o avatar. Conversa e treino: também ensina o avatar e vê a memória dele.
+        Campanhas continuam só com a Diretoria. O que o avatar sabe dos funis dele pode aparecer na conversa.
       </p>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 280, overflowY: 'auto' }}>
         {people.map(p => (

@@ -552,7 +552,7 @@ export async function updateLead(ctx: AgentCtx, leadRef: string, fields: Record<
   payload.updated_at = new Date().toISOString();
   const { error } = await db().from('leads').update(payload).eq('id', lead.id).eq('master_id', ctx.masterId).eq('funnel_id', lead.funnel_id);
   if (error) throw new AgentError('Falha ao atualizar o lead.');
-  for (const text of respLog) await insertActivity(ctx, lead.id, { type: 'note', title: 'Responsável definido pelo agente de IA', text });
+  for (const text of respLog) await insertActivity(ctx, lead.id, { type: 'note', title: 'Responsável definido pelo Avatar de IA', text });
   return { lead_id: lead.id, updated: Object.keys(payload).filter(k => k !== 'updated_at') };
 }
 
@@ -800,7 +800,7 @@ export async function addNote(ctx: AgentCtx, leadRef: string, text: string) {
   if (!clean) throw new AgentError('Nota vazia.');
   const lead = await loadLead(ctx, leadRef);
   await assertOwnership(ctx, lead.id, false, true);
-  await insertActivity(ctx, lead.id, { type: 'note', title: 'Nota do agente de IA', text: clean });
+  await insertActivity(ctx, lead.id, { type: 'note', title: 'Nota do Avatar de IA', text: clean });
   return { lead_id: lead.id, saved: true };
 }
 
@@ -855,7 +855,7 @@ async function resolveFunnelPerson(ctx: AgentCtx, funnelId: string, id: unknown,
     .eq('id', funnelId).eq('master_id', ctx.masterId);
   if (!funnelRolesOf(rows || [])[role].has(ref)) throw new AgentError(`Essa pessoa não é ${role === 'sdr' ? 'SDR' : 'Closer'} vinculado ao funil do lead. Use list_team.`);
   const { data: person } = await db().from('collaborators').select('id, name, active, is_agent').eq('id', ref).eq('master_id', ctx.masterId).maybeSingle();
-  if (!person || person.active === false || person.is_agent) throw new AgentError('Pessoa indisponível (inativa, agente de IA ou de outro Master).');
+  if (!person || person.active === false || person.is_agent) throw new AgentError('Pessoa indisponível (inativa, Avatar de IA ou de outro Master).');
   return { id: person.id as string, name: String(person.name || '') };
 }
 
@@ -947,7 +947,7 @@ export async function updateTask(ctx: AgentCtx, taskId: string, t: { title?: str
   if (Object.keys(patch).length === 0) throw new AgentError('Informe title e/ou description.');
   const { error } = await db().from('admin_tasks').update(patch).eq('id', task.id).eq('master_id', ctx.masterId);
   if (error) throw new AgentError('Falha ao editar a tarefa.');
-  await insertActivity(ctx, task.lead_id, { type: 'note', title: 'Tarefa editada pelo agente de IA', text: String(patch.title || task.title), metadata: { taskId: task.id } });
+  await insertActivity(ctx, task.lead_id, { type: 'note', title: 'Tarefa editada pelo Avatar de IA', text: String(patch.title || task.title), metadata: { taskId: task.id } });
   return { task_id: task.id, updated: Object.keys(patch) };
 }
 
@@ -993,7 +993,7 @@ export async function reassignTask(ctx: AgentCtx, taskId: string, t: { assignToI
   const names = (ids: string[]) => ids.map(i => known.get(i) || 'outra pessoa').join(', ') || 'ninguém';
   const reason = t.reason ? String(t.reason).trim().slice(0, 300) : '';
   await insertActivity(ctx, task.lead_id, {
-    type: 'note', title: 'Responsável da tarefa alterado pelo agente de IA',
+    type: 'note', title: 'Responsável da tarefa alterado pelo Avatar de IA',
     text: `${task.title}: ${names(before)} → ${names(assignees)}${reason ? `. Motivo: ${reason}` : ''}`,
     metadata: { taskId: task.id, from: before, to: assignees },
   });
@@ -1010,7 +1010,7 @@ export async function deleteTask(ctx: AgentCtx, taskId: string) {
   const task = await ownTask(ctx, taskId);
   const { error } = await db().from('admin_tasks').delete().eq('id', task.id).eq('master_id', ctx.masterId);
   if (error) throw new AgentError('Falha ao apagar a tarefa.');
-  await insertActivity(ctx, task.lead_id, { type: 'note', title: 'Tarefa apagada pelo agente de IA', text: task.title, metadata: { taskId: task.id } });
+  await insertActivity(ctx, task.lead_id, { type: 'note', title: 'Tarefa apagada pelo Avatar de IA', text: task.title, metadata: { taskId: task.id } });
   return { task_id: task.id, deleted: true };
 }
 

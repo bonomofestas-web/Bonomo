@@ -29,6 +29,23 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-20-v3-89-0',
+    version: 'v3.89.0',
+    date: '20 de Dezembro de 2026',
+    title: 'Avatar de IA, nova tela de entrada e mais segurança nos convites',
+    type: 'major',
+    badge: 'Novidades',
+    summary: 'Os agentes de IA passam a se chamar Avatares de IA em todo o sistema, a tela de entrada e a página de apresentação foram refeitas e o acesso por convite ficou mais seguro.',
+    features: [
+      { name: 'Avatar de IA', description: 'Onde o sistema dizia agente de IA, agora diz Avatar de IA: configurações, funis, conversas, dashboard e equipe. O resumidor continua sendo um agente.', status: 'improved', kind: 'improved', area: 'Avatares' },
+      { name: 'Nova tela de entrada', description: 'Tela de login redesenhada, com a proteção contra robôs integrada.', status: 'improved', kind: 'improved', area: 'Acesso' },
+      { name: 'Convites mais seguros', description: 'O link de convite de colaborador passa a ser conferido pelo servidor antes de liberar o cadastro.', status: 'improved', kind: 'security', area: 'Segurança' },
+      { name: 'Dashboard', description: 'O período escolhido vale para todo o painel e o cartão do Avatar de IA ganhou o resumo do que ele fez.', status: 'improved', kind: 'improved', area: 'Dashboard' },
+      { name: 'Agenda de visitas e degustações', description: 'As linhas de agendamento podem ser editadas direto na lista.', status: 'improved', kind: 'improved', area: 'Agenda' },
+      { name: 'Primeiro acesso', description: 'Corrigido o piscar da primeira casa ao abrir o sistema.', status: 'improved', kind: 'fix', area: 'Acesso' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-19-v3-88-0',
     version: 'v3.88.0',
     date: '19 de Dezembro de 2026',

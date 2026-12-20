@@ -21,7 +21,7 @@ const muted: React.CSSProperties = { fontSize: '0.74rem', color: 'var(--adm-text
 const when = (iso: string) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const errorText = (e: unknown) => (e instanceof Error ? e.message : 'Não foi possível concluir.');
 const COMMANDS = [
-  { name: '/treino', help: 'Ensinar o agente: ele guarda na memória (use de novo para sair)' },
+  { name: '/treino', help: 'Ensinar o avatar: ele guarda na memória (use de novo para sair)' },
   { name: '/plano', help: 'Planejar ações sem executar (use de novo para sair)' },
   { name: '/clear', help: 'Limpar a conversa e começar do zero' },
 ];
@@ -154,20 +154,20 @@ export const AgentChatPane: React.FC<Props> = ({ agentId, variant = 'full', onBa
         {onBack && <button type="button" aria-label="Voltar" onClick={onBack} style={iconButtonStyle}><ArrowLeft size={15} /></button>}
         <ChatAgentAvatar agent={agent} size={32} />
         <div style={{ flex: 1, minWidth: 0 }}>
-          <strong style={{ display: 'block', fontSize: '0.86rem', color: 'var(--adm-text-title)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{agent?.name || 'Agente'}</strong>
-          <span style={{ ...muted, fontSize: '0.66rem' }}>Agente de IA{planning ? ' · modo plano' : training ? ' · modo treino' : ''}</span>
+          <strong style={{ display: 'block', fontSize: '0.86rem', color: 'var(--adm-text-title)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{agent?.name || 'Avatar'}</strong>
+          <span style={{ ...muted, fontSize: '0.66rem' }}>Avatar de IA{planning ? ' · modo plano' : training ? ' · modo treino' : ''}</span>
         </div>
         {variant === 'full' && header}
         {canTrain && !busyWith && (
-          <button type="button" disabled={busy} aria-pressed={training} onClick={() => void send(training ? '/treino sair' : '/treino')} style={controlStyle(training)} title={training ? 'Sair do modo treino' : 'Ensinar o agente'}>
+          <button type="button" disabled={busy} aria-pressed={training} onClick={() => void send(training ? '/treino sair' : '/treino')} style={controlStyle(training)} title={training ? 'Sair do modo treino' : 'Ensinar o avatar'}>
             <GraduationCap size={14} /> {variant === 'full' ? 'Treinar' : ''}
           </button>
         )}
         {canTrain && (
-          <button type="button" aria-pressed={showMemory} title="Memória do agente" aria-label="Memória do agente" onClick={() => setShowMemory(v => !v)} style={{ ...iconButtonStyle, ...(showMemory ? { color: 'var(--adm-accent)', background: 'var(--adm-accent-bg)' } : {}) }}><BookOpen size={15} /></button>
+          <button type="button" aria-pressed={showMemory} title="Memória do avatar" aria-label="Memória do avatar" onClick={() => setShowMemory(v => !v)} style={{ ...iconButtonStyle, ...(showMemory ? { color: 'var(--adm-accent)', background: 'var(--adm-accent-bg)' } : {}) }}><BookOpen size={15} /></button>
         )}
         {canChat && session?.user_id === currentUser?.id && (
-          <button type="button" onClick={() => void agentChatStore.release(agentId).catch(e => toast.error(errorText(e)))} style={controlStyle()} title="Libera o agente para outra pessoa conversar">Encerrar</button>
+          <button type="button" onClick={() => void agentChatStore.release(agentId).catch(e => toast.error(errorText(e)))} style={controlStyle()} title="Libera o avatar para outra pessoa conversar">Encerrar</button>
         )}
         {variant === 'full' && <button type="button" title="Deixar na lateral" aria-label="Deixar na lateral" onClick={() => agentChatStore.dock(agentId, true)} style={iconButtonStyle}><PanelRight size={15} /></button>}
         {onMinimize && <button type="button" aria-label="Minimizar" title="Minimizar" onClick={onMinimize} style={iconButtonStyle}><Minus size={15} /></button>}
@@ -189,7 +189,7 @@ export const AgentChatPane: React.FC<Props> = ({ agentId, variant = 'full', onBa
           {showMemory ? <AgentMemory agentId={agentId} version={chat.version + messages.length} /> : <>
           {messages.length === 0 && (
             <p style={{ ...muted, margin: 'auto', textAlign: 'center' }}>
-              {canChat ? 'Converse com o agente. Digite / para ver os comandos.' : 'Nenhum aviso deste agente.'}
+              {canChat ? 'Converse com o avatar. Digite / para ver os comandos.' : 'Nenhum aviso deste avatar.'}
             </p>
           )}
           {messages.map(m => {
@@ -215,7 +215,7 @@ export const AgentChatPane: React.FC<Props> = ({ agentId, variant = 'full', onBa
             );
           })}
           {waiting && last && (
-            <p style={muted}>{Date.now() - new Date(last.created_at).getTime() > 90_000 ? 'O agente ainda não respondeu. Confira a ferramenta dele ou envie de novo.' : 'O agente está pensando...'}</p>
+            <p style={muted}>{Date.now() - new Date(last.created_at).getTime() > 90_000 ? 'O avatar ainda não respondeu. Confira a ferramenta dele ou envie de novo.' : 'O avatar está pensando...'}</p>
           )}
           </>}
           <div ref={end} />
@@ -224,12 +224,12 @@ export const AgentChatPane: React.FC<Props> = ({ agentId, variant = 'full', onBa
 
       <div style={{ ...column, padding: '0 12px 12px', flexShrink: 0 }}>
         {!canChat ? (
-          <p style={{ ...muted, textAlign: 'center', paddingTop: 10 }}>Avisos do agente. Não é possível responder.</p>
+          <p style={{ ...muted, textAlign: 'center', paddingTop: 10 }}>Avisos do avatar. Não é possível responder.</p>
         ) : agent && (!agent.active || !agent.external) ? (
-          <p style={{ ...muted, textAlign: 'center', paddingTop: 10 }}>{agent.external ? 'Agente desativado. Ative em Configurações para conversar.' : 'Agente Via API está em desenvolvimento.'}</p>
+          <p style={{ ...muted, textAlign: 'center', paddingTop: 10 }}>{agent.external ? 'Avatar desativado. Ative em Configurações para conversar.' : 'Avatar Via API está em desenvolvimento.'}</p>
         ) : busyWith ? (
           <p style={{ ...muted, textAlign: 'center', padding: 10, borderRadius: 12, border: '1px solid var(--adm-border)' }}>
-            O agente está conversando com <strong>{busyWith}</strong>. Aguarde essa conversa terminar.
+            O avatar está conversando com <strong>{busyWith}</strong>. Aguarde essa conversa terminar.
           </p>
         ) : (
           <>
@@ -267,8 +267,8 @@ export const AgentChatPane: React.FC<Props> = ({ agentId, variant = 'full', onBa
                 onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(text, true); } }}
                 rows={Math.min(6, text.split('\n').length)}
                 maxLength={4000}
-                placeholder={audio.recording ? 'Gravando áudio...' : training ? 'Ensine algo: escreva, grave ou anexe' : planning ? 'O que vamos planejar?' : `Mensagem para ${agent?.name || 'o agente'}`}
-                aria-label="Mensagem para o agente"
+                placeholder={audio.recording ? 'Gravando áudio...' : training ? 'Ensine algo: escreva, grave ou anexe' : planning ? 'O que vamos planejar?' : `Mensagem para ${agent?.name || 'o avatar'}`}
+                aria-label="Mensagem para o avatar"
                 style={{ flex: 1, minWidth: 0, resize: 'none', border: 'none', outline: 'none', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.84rem', fontFamily: 'inherit', lineHeight: 1.5, padding: '6px 4px' }}
               />
               <button type="submit" disabled={busy || audio.recording || (!text.trim() && !files.length)} title="Enviar" aria-label="Enviar" style={{ ...controlStyle(true), height: 34, width: 34, padding: 0 }}><Send size={15} /></button>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, Copy, Check, KeyRound } from 'lucide-react';
 import type { Collaborator } from '../../types/admin';
 import { generateCollabInviteLink } from '../../utils/collabInvite';
@@ -26,17 +26,32 @@ export const AdminCollabInviteModal: React.FC<AdminCollabInviteModalProps> = ({
 }) => {
   const [copied, setCopied] = useState(false);
 
+  // O link é assinado no servidor; até chegar, os botões ficam esperando
+  const [link, setLink] = useState<{ id: string; url?: string; error?: string }>({ id: '' });
+  useEffect(() => {
+    if (!isOpen || !collaborator) return;
+    let cancelled = false;
+    setLink({ id: collaborator.id });
+    generateCollabInviteLink(collaborator)
+      .then(url => { if (!cancelled) setLink({ id: collaborator.id, url }); })
+      .catch(err => { if (!cancelled) setLink({ id: collaborator.id, error: err?.message || 'Não foi possível gerar o link.' }); });
+    return () => { cancelled = true; };
+  }, [isOpen, collaborator?.id]);
+
   if (!isOpen || !collaborator) return null;
 
-  const inviteLink = generateCollabInviteLink(collaborator);
+  const ready = link.id === collaborator.id ? link.url : undefined;
+  const inviteLink = ready || link.error || 'Gerando link seguro...';
 
   const handleCopyLink = () => {
+    if (!ready) return;
     navigator.clipboard.writeText(inviteLink);
     setCopied(true);
     setTimeout(() => setCopied(false), 2500);
   };
 
   const handleSendWhatsApp = () => {
+    if (!ready) return;
     const rawPhone = (collaborator.phone || '').replace(/\D/g, '');
     const cleanPhone = rawPhone.startsWith('55') ? rawPhone : (rawPhone.length >= 10 ? `55${rawPhone}` : '');
 

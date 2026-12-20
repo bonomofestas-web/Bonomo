@@ -43,7 +43,7 @@ export const SubFunnelFollowUp: React.FC<Props> = ({ funnel, agents, numbers, on
       </div>
 
       <div style={block}>
-        <span style={title}>Número que o agente usa aqui</span>
+        <span style={title}>Número que o avatar usa aqui</span>
         <p style={hint}>Lead que já tem conversa</p>
         <Select value={rules.number_with_chat || ''} onChange={e => set({ number_with_chat: e.target.value || undefined })}>
           <option value="">Os números deste subfunil</option>
@@ -55,7 +55,7 @@ export const SubFunnelFollowUp: React.FC<Props> = ({ funnel, agents, numbers, on
           <option value="">Os números deste subfunil</option>
           {numbers.map(n => <option key={n.id} value={n.id}>{n.name}</option>)}
         </Select>
-        <p style={hint}>Vale para os agentes. O que a equipe vê no chat não muda.</p>
+        <p style={hint}>Vale para os avatares. O que a equipe vê no chat não muda.</p>
       </div>
 
       <div style={block}>
@@ -66,10 +66,10 @@ export const SubFunnelFollowUp: React.FC<Props> = ({ funnel, agents, numbers, on
         </div>
         <p style={hint}>
           {agents.length === 0
-            ? 'Vincule um agente a este subfunil para usar.'
+            ? 'Vincule um avatar a este subfunil para usar.'
             : baton.enabled
-              ? 'O lead entra com o agente do funil principal, que usa o número da conversa, e passa para o agente escolhido abaixo. Se uma pessoa assumir o lead, não passa.'
-              : 'Desligada: o agente deste subfunil assume assim que o lead entra.'}
+              ? 'O lead entra com o avatar do funil principal, que usa o número da conversa, e passa para o avatar escolhido abaixo. Se uma pessoa assumir o lead, não passa.'
+              : 'Desligada: o avatar deste subfunil assume assim que o lead entra.'}
         </p>
         {baton.enabled && (
           <>
@@ -111,7 +111,7 @@ export const SubFunnelFollowUp: React.FC<Props> = ({ funnel, agents, numbers, on
             </div>
             {!funnel.agentRules?.followup_minutes && (
               <p style={{ ...hint, color: '#D97706' }}>
-                As regras de follow-up deste subfunil (seção do agente) estão vazias: o F5 não vai avisar o agente para fazer follow-up.
+                As regras de follow-up deste subfunil (seção do avatar) estão vazias: o F5 não vai avisar o avatar para fazer follow-up.
               </p>
             )}
           </>

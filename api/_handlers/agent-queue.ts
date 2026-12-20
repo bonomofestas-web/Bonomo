@@ -120,24 +120,24 @@ export async function handoffLead(p: { masterId: string; agentId: string; leadId
   const assignee = await pickHuman(p.masterId, lead as any, p.agentId, p.target);
   const taskId = randomUUID();
   const title = `${KIND[kind].title}: ${lead.name || 'cliente'}`.slice(0, 200);
-  const summary = String(p.summary || '').trim().slice(0, 4000) || 'O agente de IA não conseguiu seguir com este cliente. Leia a conversa e continue o atendimento.';
+  const summary = String(p.summary || '').trim().slice(0, 4000) || 'O Avatar de IA não conseguiu seguir com este cliente. Leia a conversa e continue o atendimento.';
   const { error } = await db().from('admin_tasks').insert({
     id: taskId, master_id: p.masterId, lead_id: lead.id, venue_id: lead.venue_id, title, description: summary,
     due_date: p.dueDate && /^\d{4}-\d{2}-\d{2}$/.test(p.dueDate) ? p.dueDate : todayBR(),
     status: 'todo', priority: 'high', type: KIND[kind].type,
-    created_by_id: p.agentId, created_by_name: agent?.name || 'Agente de IA', assigned_to_ids: [assignee],
+    created_by_id: p.agentId, created_by_name: agent?.name || 'Avatar de IA', assigned_to_ids: [assignee],
     custom_properties: { masterId: p.masterId, createdVia: 'ai_agent', agentHandoff: { agentId: p.agentId, kind, reason: p.reason } },
   });
   if (error) throw new Error(`Falha ao criar a tarefa: ${error.message}`);
   await db().rpc('f5_agent_set_human', { p_lead: lead.id, p_reason: p.reason, p_needs: true, p_task: taskId });
   await db().from('lead_activities').insert({
     id: randomUUID(), lead_id: lead.id, master_id: p.masterId, type: 'note', title: 'Agente passou para a equipe', text: summary,
-    author_name: agent?.name || 'Agente de IA', author_id: p.agentId, author_avatar_url: agent?.avatar_url || '',
+    author_name: agent?.name || 'Avatar de IA', author_id: p.agentId, author_avatar_url: agent?.avatar_url || '',
     timestamp: new Date().toISOString(), metadata: { via: 'ai_agent', handoff: true, taskId },
   });
   // A tela só gera notificações com alguém logado: o servidor grava a do responsável
   await db().from('notifications').upsert({
-    master_id: p.masterId, venue_id: lead.venue_id, recipient_id: assignee, type: 'task', title: `${agent?.name || 'Agente de IA'} precisa de você`,
+    master_id: p.masterId, venue_id: lead.venue_id, recipient_id: assignee, type: 'task', title: `${agent?.name || 'Avatar de IA'} precisa de você`,
     body: title, entity_type: 'task', entity_id: taskId, payload: { taskId, leadId: lead.id }, dedupe_key: `task:${taskId}`,
   }, { onConflict: 'recipient_id,dedupe_key', ignoreDuplicates: true });
   return { task_id: taskId, assigned_to: assignee, already: false };
@@ -337,7 +337,7 @@ export async function pump(masterId: string, agentId: string, depth = 0): Promis
     if (paused) await releaseAgentLeads(masterId, agentId, 'bot_fora');
   } else {
     await closeItem(item.id, 'failed', res.error);
-    await handoffLead({ masterId, agentId, leadId: item.lead_id, reason: 'bot_com_erro', summary: `O agente de IA está sem comunicação (${res.error || 'erro'}). Continue o atendimento.` });
+    await handoffLead({ masterId, agentId, leadId: item.lead_id, reason: 'bot_com_erro', summary: `O Avatar de IA está sem comunicação (${res.error || 'erro'}). Continue o atendimento.` });
     if (paused) await releaseAgentLeads(masterId, agentId, 'bot_fora');
   }
   if (depth < 3) await pump(masterId, agentId, depth + 1);
@@ -363,7 +363,7 @@ export async function releaseAgentLeads(masterId: string, agentId: string, reaso
   const { data: pending } = await db().from('agent_queue').select('lead_id').eq('master_id', masterId).eq('agent_id', agentId).eq('kind', 'reply').in('status', ['queued', 'active']).limit(200);
   const waiting = Array.from(new Set((pending || []).map((x: any) => x.lead_id as string))).filter(id => !onlyLeadIds || onlyLeadIds.includes(id));
   for (const leadId of waiting) {
-    await handoffLead({ masterId, agentId, leadId, reason, summary: 'O agente de IA ficou indisponível com este cliente aguardando resposta.' });
+    await handoffLead({ masterId, agentId, leadId, reason, summary: 'O Avatar de IA ficou indisponível com este cliente aguardando resposta.' });
   }
   let q = db().from('agent_lead_state').update({ owner: 'human', state: 'needs_human', reason, updated_at: new Date().toISOString(), since: new Date().toISOString() })
     .eq('master_id', masterId).eq('agent_id', agentId).eq('owner', 'bot');
@@ -908,7 +908,7 @@ export async function notifyAgents(p: { masterId?: string | null; leadId: string
     const hook = hooks.find(h => h.collaborator_id === state.agent_id);
     if (!hook || !hook.funnelIds.includes(lead.funnel_id)) return; // bot sem webhook (consulta por conta própria)
     if (!hook.enabled) {
-      await handoffLead({ masterId: p.masterId, agentId: state.agent_id, leadId: lead.id, reason: 'bot_fora', summary: 'O agente de IA está pausado e este cliente enviou mensagem.' });
+      await handoffLead({ masterId: p.masterId, agentId: state.agent_id, leadId: lead.id, reason: 'bot_fora', summary: 'O Avatar de IA está pausado e este cliente enviou mensagem.' });
       return;
     }
     await db().rpc('f5_agent_enqueue', { p_lead: lead.id, p_activity: act.id });

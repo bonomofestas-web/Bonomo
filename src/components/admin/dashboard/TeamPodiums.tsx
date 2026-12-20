@@ -129,7 +129,7 @@ const pctTxt = (v: number | null) => (v === null ? '—' : `${Math.round(v)}%`);
 
 export const SdrsPodium: React.FC<{ sdrs: SdrRank[] }> = ({ sdrs }) => {
   const toItem = (s: SdrRank): PodiumItem => ({
-    id: s.id, name: s.name, avatarUrl: s.avatarUrl, role: s.isAgent ? 'Agente de IA' : 'sdr',
+    id: s.id, name: s.name, avatarUrl: s.avatarUrl, role: s.isAgent ? 'Avatar de IA' : 'sdr',
     // A nota (score) fica so no calculo; o pódio exibe os resultados e a ordem ja vem dela.
     main: `${s.booked} ${s.booked === 1 ? 'marcado' : 'marcados'}`,
     sub: `${s.appointments} ${s.appointments === 1 ? 'realizado' : 'realizados'}`,

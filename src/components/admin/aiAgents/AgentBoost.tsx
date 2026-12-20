@@ -60,15 +60,15 @@ export const AgentBoost: React.FC<{ agentId: string; funnelIds: string[] }> = ({
       setProgress(`${ok + fail} de ${batch.length}`);
     }
     setBusy(false); setProgress(''); setFound(null);
-    if (fail) toast.warning(`${ok} lead(s) com o agente; ${fail} não puderam ser passados.`); else toast.success(`${ok} lead(s) passados ao agente.`);
+    if (fail) toast.warning(`${ok} lead(s) com o avatar; ${fail} não puderam ser passados.`); else toast.success(`${ok} lead(s) passados ao avatar.`);
   };
 
   const sec: React.CSSProperties = { border: '1px solid var(--adm-border)', borderRadius: 12, padding: 14, display: 'flex', flexDirection: 'column', gap: 12 };
   const muted: React.CSSProperties = { fontSize: '0.74rem', color: 'var(--adm-text-muted)' };
   return (
     <div style={sec}>
-      <div style={{ fontWeight: 800, fontSize: '0.8rem', color: 'var(--adm-text-title)', display: 'flex', alignItems: 'center', gap: 6 }}><Rocket size={14} /> Impulsionar o agente</div>
-      <span style={muted}>Passa para o agente os leads que entraram nos últimos dias e ainda não foram trabalhados. Ele começa a atender na ordem de prioridade das etapas. Quem foi assumido ou desativado à mão não entra.</span>
+      <div style={{ fontWeight: 800, fontSize: '0.8rem', color: 'var(--adm-text-title)', display: 'flex', alignItems: 'center', gap: 6 }}><Rocket size={14} /> Impulsionar o avatar</div>
+      <span style={muted}>Passa para o avatar os leads que entraram nos últimos dias e ainda não foram trabalhados. Ele começa a atender na ordem de prioridade das etapas. Quem foi assumido ou desativado à mão não entra.</span>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
         {options.length > 1 && (
           <div style={{ minWidth: 200 }}><Select aria-label="Funil" value={funnelId} onChange={e => { setFunnelId(e.target.value); setFound(null); }}>{options.map((f: any) => <option key={f.id} value={f.id}>{f.name}</option>)}</Select></div>
@@ -88,12 +88,12 @@ export const AgentBoost: React.FC<{ agentId: string; funnelIds: string[] }> = ({
       {found && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>
-            {found.length === 0 ? 'Nenhum lead para impulsionar neste período.' : `${found.length} lead(s) para o agente${found.length > MAX_PER_RUN ? ` (passa ${MAX_PER_RUN} por vez)` : ''}`}
+            {found.length === 0 ? 'Nenhum lead para impulsionar neste período.' : `${found.length} lead(s) para o avatar${found.length > MAX_PER_RUN ? ` (passa ${MAX_PER_RUN} por vez)` : ''}`}
           </span>
           {found.length > 0 && (
             <button type="button" className="adm-btn-primary" disabled={busy} onClick={() => void run()}
               style={{ height: 32, padding: '0 14px', borderRadius: 8, fontSize: '0.76rem', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <Rocket size={13} /> {busy ? `Passando ${progress}` : 'Passar ao agente'}
+              <Rocket size={13} /> {busy ? `Passando ${progress}` : 'Passar ao avatar'}
             </button>
           )}
         </div>

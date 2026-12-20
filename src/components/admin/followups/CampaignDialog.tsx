@@ -16,12 +16,12 @@ const STATUS: Record<CampaignStatus, [string, string]> = {
   finished: ['Concluída', '#3B82F6'], canceled: ['Encerrada', '#EF4444'],
 };
 const TARGET: Record<TargetRow['status'], string> = {
-  waiting: 'Aguardando', queued: 'Com o agente', replied: 'Respondeu', finished: 'Sem resposta', exited: 'Saiu', failed: 'Falhou',
+  waiting: 'Aguardando', queued: 'Com o avatar', replied: 'Respondeu', finished: 'Sem resposta', exited: 'Saiu', failed: 'Falhou',
 };
 const REASON: Record<string, string> = {
   opt_out: 'pediu para não ser contatado', cliente_chamou: 'chamou antes da 1ª mensagem', equipe_assumiu: 'equipe assumiu', encerrada: 'campanha encerrada',
   arquivado: 'arquivado', mudou_de_funil: 'mudou de funil', ganho: 'ganho', sem_conversa: 'sem telefone válido', agente_sem_acesso: 'agente sem acesso',
-  agente_nao_enviou: 'o agente preferiu não enviar', sem_resposta_do_agente: 'o agente não respondeu',
+  agente_nao_enviou: 'o avatar preferiu não enviar', sem_resposta_do_agente: 'o avatar não respondeu',
 };
 const muted: React.CSSProperties = { fontSize: '0.74rem', color: 'var(--adm-text-muted)', margin: 0 };
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '-');

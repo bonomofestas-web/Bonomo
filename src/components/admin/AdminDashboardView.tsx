@@ -4,7 +4,7 @@ import { DateRangeField, Select } from '../ui';
 import { useAdminState } from '../../context/AdminStateContext';
 import { useUnitScope } from '../../hooks/useUnitScope';
 import { useCommercialDashboardData } from '../../hooks/useCommercialDashboardData';
-import { DEFAULT_PERIOD, type PeriodSelection } from '../../utils/dashboardPeriod';
+import { type PeriodSelection } from '../../utils/dashboardPeriod';
 import { buildToday } from '../../utils/dashboardToday';
 import { proposalService, type DashboardProposal } from '../../services/proposalService';
 import { isUserManager } from '../../utils/accessPermissions';
@@ -35,10 +35,8 @@ const ghostButton: React.CSSProperties = { ...filterStyle, minWidth: 0, display:
 export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNavigateTab, onOpenLead }) => {
   const { venues, funnels, currentUser, dashboardLeads } = useAdminState();
   const [tab, setTab] = useState<Tab>('main');
-  const [mainPeriod, setMainPeriod] = useState<PeriodSelection>(DEFAULT_PERIOD);
-  const [analysisPeriod, setAnalysisPeriod] = useState<PeriodSelection>({ preset: 'this_month', compareMode: 'auto' });
-  const period = tab === 'main' ? mainPeriod : analysisPeriod;
-  const setPeriod = tab === 'main' ? setMainPeriod : setAnalysisPeriod;
+  // um período só: escolhido no topo, vale para todas as abas
+  const [period, setPeriod] = useState<PeriodSelection>({ preset: 'this_month', compareMode: 'auto' });
   const { unitId, unitVenues } = useUnitScope();
   const [venueFilter, setVenueScope] = useState('all');
   const venueScope = unitId || venueFilter;
@@ -125,7 +123,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
             <button type="button" onClick={() => setEditing(false)}><Check size={15} /> Concluir edição</button>
           </div>
         ) : (<>
-        <div role="tablist" data-tour="dashboard-tabs" style={{ display: 'flex', gap: '20px', borderBottom: '1px solid var(--adm-border)' }}>
+        <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap', borderBottom: '1px solid var(--adm-border)' }}>
+        <div role="tablist" data-tour="dashboard-tabs" style={{ display: 'flex', gap: '20px' }}>
           {([['main', 'Principal'], ['analysis', 'Agendamentos'], ['pipeline', 'Pipeline'], ['team', 'Equipe']] as [Tab, string][]).map(([id, label]) => (
             <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} style={{
               border: 0, background: 'transparent', padding: '0 0 8px', cursor: 'pointer', fontFamily: 'inherit', fontSize: '0.86rem', fontWeight: 800,
@@ -134,9 +133,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
             }}>{label}</button>
           ))}
         </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', marginLeft: 'auto', paddingBottom: '10px' }}>
             <Segmented value={period.preset} options={PRESETS} onChange={id => setPeriod({ ...period, preset: id as PeriodSelection['preset'] })} />
             {period.preset === 'custom' && (
               <DateRangeField className="adm-input" style={{ ...filterStyle, width: '236px' }} start={period.customStart || ''} end={period.customEnd || ''}
@@ -149,17 +146,17 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
               <button type="button" onClick={clearFilters} style={{ ...ghostButton, border: 0, color: 'var(--adm-text-muted)', padding: '0 4px' }}>Limpar</button>
             )}
           </div>
-          {tab === 'main' && (
-            <div style={{ display: 'flex', gap: '8px' }}>
+        </div>
+        {tab === 'main' && (
+          <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
             <button type="button" onClick={() => setEditing(true)} style={ghostButton}>
               <LayoutGrid size={14} /> Personalizar
             </button>
             <button type="button" onClick={exportCsv} style={ghostButton}>
               <Download size={14} /> Exportar
             </button>
-            </div>
-          )}
-        </div>
+          </div>
+        )}
         {filtersOpen && (
           <div role="group" aria-label="Filtros" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center', padding: '12px', border: '1px solid var(--adm-border)', borderRadius: '10px', background: 'var(--adm-bg-card)' }}>
             {tab !== 'main' && (

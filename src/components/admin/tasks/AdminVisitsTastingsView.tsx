@@ -331,6 +331,17 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
   };
 
   const isEditableItem = (it: VisitOrTastingItem) => Boolean(it.leadSource) || (appointments || []).some(a => a.id === it.id);
+  /** Data, hora, convidados e observação: na agenda ou, quando o compromisso só existe na ficha, no próprio lead. */
+  const updateItem = (id: string, patch: Record<string, any>) => {
+    const it = appointmentsList.find(x => x.id === id);
+    if (it?.leadSource && it.leadId) {
+      const l = (leads || []).find(x => x.id === it.leadId);
+      const c = it.leadSource === 'visit' ? l?.visitCommitment : l?.tastingCommitment;
+      if (l && c) updateLeadData(l.id, (it.leadSource === 'visit' ? { visitCommitment: { ...c, ...patch } } : { tastingCommitment: { ...c, ...patch } }) as any);
+      return;
+    }
+    void updateAppointment(id, patch as any).then(ok => { if (ok === false) toast.error('Não foi possível salvar a alteração.'); });
+  };
   /** Troca a situação: agendamento oficial ou compromisso gravado no lead. Cancelado gera tarefa de remarcação para o SDR. */
   const changeItemStatus = (it: VisitOrTastingItem, st: VisitStatus) => {
     if (it.leadSource && it.leadId) {
@@ -493,10 +504,10 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
             fullscreen={tableFull}
             groups={[...groupedByDate].reverse().map(g => ({ ...g, items: [...g.items].sort((a, b) => a.time.localeCompare(b.time)) }))}
             statusStyle={VISIT_STATUS_STYLE}
-            canEdit={(id) => (appointments || []).some(a => a.id === id)}
+            canEdit={(id) => { const it = appointmentsList.find(x => x.id === id); return Boolean(it && isEditableItem(it)); }}
             canEditStatus={(id) => { const it = appointmentsList.find(x => x.id === id); return Boolean(it && isEditableItem(it)); }}
             onStatus={(id, st) => { const it = appointmentsList.find(x => x.id === id); if (it) changeItemStatus(it, st); }}
-            onUpdate={(id, patch) => { const { status, ...rest } = patch; if (status) { const it = appointmentsList.find(x => x.id === id); if (it) changeItemStatus(it, status); } if (Object.keys(rest).length) void updateAppointment(id, rest as any).then(ok => { if (ok === false) toast.error('Não foi possível salvar a alteração.'); }); }}
+            onUpdate={(id, patch) => { const { status, ...rest } = patch; if (status) { const it = appointmentsList.find(x => x.id === id); if (it) changeItemStatus(it, status); } if (Object.keys(rest).length) updateItem(id, rest); }}
             onOpenLead={onOpenLead}
           />
   );

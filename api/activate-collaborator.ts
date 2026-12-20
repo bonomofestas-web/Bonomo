@@ -1,6 +1,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
 import { passesCaptcha } from './_handlers/turnstile.js';
+import { createInvite, validInvite } from './_handlers/invite-token.js';
+import { requireUser } from './_handlers/require-user.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || '';
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
@@ -30,7 +32,27 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   try {
-    const { email, collabId, password } = req.body || {};
+    // Gera a assinatura do link de primeiro acesso: só gerência ou acima, e só para alguém da própria conta
+    if (req.body?.action === 'invite_link') {
+      const caller = await requireUser(req);
+      if (!caller) return res.status(401).json({ success: false, error: 'Autenticação obrigatória.' });
+      const targetId = String(req.body?.collabId || '');
+      const { data: people } = await supabase.from('collaborators').select('id, master_id, role, is_dev, permissions').in('id', [caller.id, targetId]);
+      const me = people?.find((c: any) => c.id === caller.id);
+      const target = people?.find((c: any) => c.id === targetId);
+      const perms = (c: any): string[] => (Array.isArray(c?.permissions) ? c.permissions.map(String) : []);
+      const isTop = (c: any) => c?.is_dev === true || c?.id === caller.masterId
+        || ['master', 'dev', 'diretor', 'diretoria'].includes(String(c?.role || '').toLowerCase())
+        || perms(c).some(p => p.startsWith('jobrole:diretoria:'));
+      const isManager = isTop(me) || ['admin', 'gerencia', 'gerente'].includes(String(me?.role || '').toLowerCase())
+        || perms(me).some(p => p === 'sector:gerencia' || p.startsWith('jobrole:gerencia:'));
+      if (!target || target.master_id !== caller.masterId || !isManager || (isTop(target) && !isTop(me))) {
+        return res.status(403).json({ success: false, error: 'Sem permissão para gerar o link deste colaborador.' });
+      }
+      return res.status(200).json({ success: true, ...createInvite(target.id) });
+    }
+
+    const { email, collabId, password, invite } = req.body || {};
 
     const cleanEmail = (email && typeof email === 'string') ? email.trim().toLowerCase() : '';
     const cleanId = (collabId && typeof collabId === 'string') ? collabId.trim() : '';
@@ -58,7 +80,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const { data: byEmail } = await supabase
         .from('collaborators')
         .select('*')
-        .ilike('email', cleanEmail)
+        .ilike('email', cleanEmail.replace(/[\\%_]/g, '\\$&'))
         .limit(1);
       if (byEmail && byEmail.length > 0) {
         collabRecord = byEmail[0];
@@ -95,12 +117,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const effectiveEmail = (collabRecord.email || cleanEmail).trim().toLowerCase();
 
-    const { data: listData } = await supabase.auth.admin.listUsers();
+    const { data: listData } = await supabase.auth.admin.listUsers({ perPage: 1000 });
     const existingAuthUser = listData?.users?.find((u: any) => u.email?.toLowerCase() === effectiveEmail);
 
     // ── PROVA OBRIGATÓRIA: antes esta rota trocava a senha de QUALQUER conta só com o e-mail. ─────────────
     // Aceita: (a) sessão do próprio usuário (link/código de recuperação do Supabase Auth);
-    // (c) senha atual correta (autorreparo do login); (d) conta que nunca foi ativada (primeiro acesso pelo link).
+    // (c) senha atual correta (autorreparo do login); (d) conta nunca ativada, só com o link de primeiro acesso assinado pelo servidor.
     // NÃO aceita código da tabela password_reset_codes: ele é gerado no navegador e qualquer um pode inserir.
     let hasProof = false;
     const authHeader = String(req.headers.authorization || '');
@@ -118,11 +140,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const { data: isMatch } = await supabase.rpc('verify_collaborator_password', { email_input: effectiveEmail, password_input: cleanPassword });
       if (isMatch) hasProof = true;
     }
-    if (!hasProof && !hasStoredPassword && (!existingAuthUser || !existingAuthUser.last_sign_in_at)) {
+    if (!hasProof && !hasStoredPassword && (!existingAuthUser || !existingAuthUser.last_sign_in_at) && validInvite(collabRecord.id, invite)) {
       hasProof = true;
     }
     if (!hasProof) {
-      return res.status(403).json({ success: false, error: 'Não foi possível confirmar a identidade. Use o código enviado ao seu e-mail ou o link de recuperação.' });
+      return res.status(403).json({ success: false, error: 'Não foi possível confirmar a identidade. Peça um novo link de acesso à gerência ou use "Esqueceu a senha?".' });
     }
 
     // 2. Atualiza ou cria a conta no Supabase Auth com permissão administrativa (Admin API)

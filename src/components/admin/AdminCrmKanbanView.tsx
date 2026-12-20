@@ -3876,7 +3876,7 @@ return (
                                     </button>
                                   )}
                                   {people.length > 0 && (
-                                    <span title={ownerAgentT ? `Agente de IA: ${ownerAgentT.name}` : `Responsáveis: ${people.map(x => x.name).join(' e ')}`} style={{ position: 'absolute', top: '14px', right: isMobile ? '48px' : '14px', display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '3px 4px', borderRadius: '9999px', background: ownerAgentT ? 'rgba(139, 92, 246, 0.14)' : 'rgba(100, 116, 139, 0.12)' }}>
+                                    <span title={ownerAgentT ? `Avatar de IA: ${ownerAgentT.name}` : `Responsáveis: ${people.map(x => x.name).join(' e ')}`} style={{ position: 'absolute', top: '14px', right: isMobile ? '48px' : '14px', display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '3px 4px', borderRadius: '9999px', background: ownerAgentT ? 'rgba(139, 92, 246, 0.14)' : 'rgba(100, 116, 139, 0.12)' }}>
                                       {people.map(x => <SafeAvatar key={x.id} src={x.avatarUrl} name={x.name} size={22} />)}
                                       {ownerAgentT && <Bot size={14} color={BOT_COLOR} style={{ margin: '0 4px 0 2px' }} />}
                                     </span>

@@ -166,7 +166,7 @@ export const TeamChatView: React.FC = () => {
     <div className="f5-team-header" style={{ display: paneOpenOnMobile ? 'none' : 'flex', alignItems: 'center', gap: 12, padding: narrow ? '12px 14px' : '16px 24px', borderBottom: '1px solid var(--adm-border)', flexWrap: 'wrap' }}>
       <h1 style={{ margin: 0, fontSize: isMobile ? '1.75rem' : '1.25rem', fontWeight: 800, color: 'var(--adm-text-title)', flex: isMobile ? 1 : undefined }}>{isMobile ? 'Equipe' : 'Central de Mensagens'}</h1>
       <div style={{ display: 'none', gap: 4, padding: 3, borderRadius: 12, background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)' }}>
-        {([['chats', 'Conversas', MessagesSquare], ['people', 'Pessoas', Users], ...(canUseAgents ? [['agents', 'Agentes', Bot] as const] : [])] as const).map(([key, label, Icon]) => (
+        {([['chats', 'Conversas', MessagesSquare], ['people', 'Pessoas', Users], ...(canUseAgents ? [['agents', 'Avatares', Bot] as const] : [])] as const).map(([key, label, Icon]) => (
           <button
             key={key}
             type="button"
@@ -246,7 +246,7 @@ export const TeamChatView: React.FC = () => {
                   {chip('unread', 'Não lidas')}
                   {chip('people', 'Pessoas')}
                   {chip('groups', 'Grupos')}
-                  {agentRows.length > 0 && chip('agents', 'Agentes')}
+                  {agentRows.length > 0 && chip('agents', 'Avatares')}
                   <div style={{ flex: 1 }} />
                   <button type="button" onClick={() => setNewMode('group')} className="f5-team-chip" style={{ ...iconButtonStyle, width: 'auto', height: 26, flexShrink: 0, padding: '0 8px', gap: 4, fontSize: '0.72rem', fontWeight: 700, color: 'var(--adm-accent)' }} title="Criar grupo">
                     <Users size={13} /> Grupo
@@ -279,7 +279,7 @@ export const TeamChatView: React.FC = () => {
                       <ChatAgentAvatar agent={a} size={42} />
                       <span style={{ flex: 1, minWidth: 0 }}>
                         <span style={{ display: 'block', fontWeight: 700, fontSize: '0.84rem', color: 'var(--adm-text-title)' }}>{a.name}</span>
-                        <span style={{ display: 'block', fontSize: '0.7rem', color: 'var(--adm-text-muted)' }}>Agente de IA</span>
+                        <span style={{ display: 'block', fontSize: '0.7rem', color: 'var(--adm-text-muted)' }}>Avatar de IA</span>
                       </span>
                       {!!agentChat.unread[a.id] && (
                         <span style={{ minWidth: 18, height: 18, padding: '0 5px', borderRadius: 999, background: 'var(--adm-accent)', color: '#FFF', fontSize: '0.64rem', fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{agentChat.unread[a.id]}</span>

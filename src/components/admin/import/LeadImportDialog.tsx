@@ -196,7 +196,7 @@ export const LeadImportDialog: React.FC<{ funnel: CommercialFunnel; onClose: () 
               ))}
               {review.ready.some(l => l.commitments.length) && <p style={muted}><strong>{review.ready.reduce((n, l) => n + l.commitments.length, 0)}</strong> visita(s)/degustação(ões) vão para a agenda. Sem situação no arquivo, data passada entra como realizada. Sem horário, entra 12:00.</p>}
               {skippedList(review.skipped)}
-              <p style={muted}>Quem ainda não está na base de contatos é cadastrado. Nenhum agente de IA assume nem envia mensagem para os leads importados.</p>
+              <p style={muted}>Quem ainda não está na base de contatos é cadastrado. Nenhum Avatar de IA assume nem envia mensagem para os leads importados.</p>
             </>
           )}
 

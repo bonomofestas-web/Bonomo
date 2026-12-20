@@ -78,7 +78,7 @@ export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead }> = ({ onOpen
       setLoadError(null);
     } catch (e: any) {
       // Erro fica visível na tela (não confundir com "nenhum agente"); os agentes já carregados são mantidos
-      setLoadError(e.message || 'Falha ao carregar agentes.');
+      setLoadError(e.message || 'Falha ao carregar avatares.');
     } finally {
       setLoading(false);
     }
@@ -112,37 +112,37 @@ export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead }> = ({ onOpen
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <span style={{ width: 40, height: 40, borderRadius: 12, display: 'grid', placeItems: 'center', background: BOT_TINT, color: BOT_COLOR }}><Bot size={20} /></span>
           <div>
-            <h2 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Agentes de IA</h2>
+            <h2 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Avatares de IA</h2>
             <p style={{ ...muted, margin: '2px 0 0' }}>
-              {agents.length === 0 ? 'Atendentes de IA: cada um pertence a uma unidade e cuida de um funil.' : `${agents.length} agente(s) · ${totalActive} em operação. Cada agente pertence a uma unidade e cuida de um funil.`}
+              {agents.length === 0 ? 'Atendentes de IA: cada um pertence a uma unidade e cuida de um funil.' : `${agents.length} avatar(s) · ${totalActive} em operação. Cada avatar pertence a uma unidade e cuida de um funil.`}
             </p>
           </div>
         </div>
         {canCreateCustom
           ? <button type="button" className="adm-btn-primary" style={btnPrimary} onClick={() => setCreating(true)}>
-              <Plus size={14} /> Novo agente de IA
+              <Plus size={14} /> Novo Avatar de IA
             </button>
-          : <span style={muted}>Agentes personalizados: exclusivo do plano Fundador.</span>}
+          : <span style={muted}>Avatares personalizados: exclusivo do plano Fundador.</span>}
       </div>
 
       {(creating || resuming) && <AgentWizard resume={resuming} onClose={() => { setCreating(false); setResuming(null); void reload(); }} onDone={reload} />}
 
       {loadError && (
         <div style={{ ...card, borderColor: '#EF4444', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <span style={{ fontSize: '0.8rem', color: '#EF4444', fontWeight: 700, flex: 1 }}>Não foi possível carregar os agentes: {loadError}</span>
+          <span style={{ fontSize: '0.8rem', color: '#EF4444', fontWeight: 700, flex: 1 }}>Não foi possível carregar os avatares: {loadError}</span>
           <button type="button" style={btn} onClick={() => { setLoading(true); void reload(); }}>Tentar de novo</button>
         </div>
       )}
 
       {loading ? (
-        <p style={muted}>Carregando agentes...</p>
+        <p style={muted}>Carregando avatares...</p>
       ) : agents.length === 0 ? (
-        !loadError && <p style={muted}>{canCreateCustom ? 'Nenhum agente de IA ainda. Clique em "Novo agente de IA" para configurar passo a passo.' : 'Nenhum agente de IA ainda.'}</p>
+        !loadError && <p style={muted}>{canCreateCustom ? 'Nenhum Avatar de IA ainda. Clique em "Novo Avatar de IA" para configurar passo a passo.' : 'Nenhum Avatar de IA ainda.'}</p>
       ) : (
         <>
           {openAgent ? (
             <>
-              <button type="button" style={{ ...btn, alignSelf: 'flex-start' }} onClick={() => setOpenId(null)}><ArrowLeft size={14} /> Todos os agentes</button>
+              <button type="button" style={{ ...btn, alignSelf: 'flex-start' }} onClick={() => setOpenId(null)}><ArrowLeft size={14} /> Todos os avatares</button>
               {openAgent.agent_config.role === 'summarizer' ? (
                 <SummarizerCard
                   key={`${openAgent.id}:${openAgent.updated_at || ''}:${openAgent.webhook?.url || ''}`}
@@ -173,8 +173,8 @@ export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead }> = ({ onOpen
             <div key={venueId} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.78rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
                 <Building2 size={14} color="var(--adm-text-muted)" />
-                {venueId === 'default' ? 'Agentes padrões' : venueId === 'none' ? 'Sem unidade (funil sem unidade definida)' : venueName(venueId) || 'Unidade'}
-                <span style={muted}>· {list.length} agente(s)</span>
+                {venueId === 'default' ? 'Avatares padrões' : venueId === 'none' ? 'Sem unidade (funil sem unidade definida)' : venueName(venueId) || 'Unidade'}
+                <span style={muted}>· {list.length} avatar(s)</span>
               </div>
               {/* cada agente como um colega: foto, função, onde trabalha e situação */}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 12 }}>
@@ -186,7 +186,7 @@ export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead }> = ({ onOpen
                     <strong style={{ fontSize: '0.92rem', color: 'var(--adm-text-title)' }}>{a.name}</strong>
                     {a.agent_config.role === 'summarizer' && <span style={{ ...pill, color: SUMMARY_COLOR, borderColor: SUMMARY_COLOR }}>Do sistema · Resumidor · {(Array.isArray((a.agent_config as any).sectors) && (a.agent_config as any).sectors.length > 1) ? 'Comercial e Pós-venda' : a.agent_config.sector === 'pos_venda' ? 'Pós-venda' : 'Comercial'}</span>}
                     {a.agent_config.role !== 'summarizer' && (<>
-                    <span style={{ ...pill, color: BOT_COLOR, borderColor: BOT_COLOR }}>Agente de IA · {AREA_LABEL[a.role]}</span>
+                    <span style={{ ...pill, color: BOT_COLOR, borderColor: BOT_COLOR }}>Avatar de IA · {AREA_LABEL[a.role]}</span>
                     <span style={muted}>{(a.agent_funnel_ids?.length ? a.agent_funnel_ids : [a.agent_funnel_id]).filter(Boolean).map(id => funnelName(id)).join(', ') || 'Sem funil'}</span>
                     <AgentStatusDots agent={a} />
                     {a.agent_config.mode === 'internal' && <span style={pill}>Via API · em desenvolvimento</span>}
@@ -198,7 +198,7 @@ export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead }> = ({ onOpen
               </div>
             </div>
           ))}
-          {hiddenByVenue > 0 && <p style={muted}>{hiddenByVenue} agente(s) de outras unidades ocultos pela unidade escolhida no topo.</p>}
+          {hiddenByVenue > 0 && <p style={muted}>{hiddenByVenue} avatar(s) de outras unidades ocultos pela unidade escolhida no topo.</p>}
         </>
       )}
 
@@ -361,7 +361,7 @@ const SummarizerCard: React.FC<{
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   {(['comercial', 'pos_venda'] as const).map(s => <Chip key={s} on={sectors.includes(s)} disabled={busy} onClick={() => toggleSector(s)}>{AREA_LABEL[s]}</Chip>)}
                 </div>
-                <span style={muted}>Marque os dois para resumir comercial e pós-venda com o mesmo agente.</span>
+                <span style={muted}>Marque os dois para resumir comercial e pós-venda com o mesmo avatar.</span>
               </div>
               <div style={section}>
                 <div style={sectionTitle}><Building2 size={14} /> Unidades</div>
@@ -402,7 +402,7 @@ const SummarizerCard: React.FC<{
 
             <div style={section}>
               <button type="button" onClick={() => setConnOpen(o => !o)} style={{ ...sectionTitle, background: 'transparent', border: 'none', padding: 0, cursor: 'pointer', fontFamily: 'inherit' }}>
-                {connOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />} <PlugZap size={14} /> Conexão com o seu agente
+                {connOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />} <PlugZap size={14} /> Conexão com o seu avatar
                 <span style={{ ...pill, marginLeft: 6, color: agent.webhook?.enabled && activeKeys.length ? '#10B981' : '#F59E0B' }}>{agent.webhook?.enabled && activeKeys.length ? 'Conectado' : 'Falta configurar'}</span>
               </button>
               {connOpen && (
@@ -427,10 +427,10 @@ const SummarizerCard: React.FC<{
                       </div>
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                      <div style={sectionTitle}><Webhook size={14} /> 2. Aviso para o seu agente (webhook)</div>
+                      <div style={sectionTitle}><Webhook size={14} /> 2. Aviso para o seu avatar (webhook)</div>
                       <span style={muted}>Conversa encerrada e pedidos de resumo chegam neste endereço.</span>
                       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                        <input style={{ ...input, flex: 1, minWidth: 200 }} placeholder="https://seu-agente.exemplo.com/webhook/f5" maxLength={500} value={hookUrl} onChange={e => setHookUrl(e.target.value)} />
+                        <input style={{ ...input, flex: 1, minWidth: 200 }} placeholder="https://seu-avatar.exemplo.com/webhook/f5" maxLength={500} value={hookUrl} onChange={e => setHookUrl(e.target.value)} />
                         <button type="button" style={btn} disabled={busy || hookUrl.trim().length < 12 || hookUrl.trim() === (agent.webhook?.url || '')}
                           onClick={() => run(async () => { const r = await agentService.saveWebhook({ agentId: agent.id, url: hookUrl.trim() }); if (r.secret) onWebhookSecret(r.secret); }, agent.webhook ? 'Endereço atualizado.' : 'Aviso cadastrado.')}>
                           {agent.webhook ? 'Salvar endereço' : 'Cadastrar aviso'}
@@ -495,7 +495,7 @@ const SummarizerCard: React.FC<{
                       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                         <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>{r.requested_by_name || 'Equipe'}</span>
                         <span style={muted}>{fmt(r.created_at)}</span>
-                        <span style={{ ...pill, color: r.status === 'sent' ? '#10B981' : '#EF4444' }}>{r.status === 'sent' ? 'Enviado ao agente' : 'Falhou'}</span>
+                        <span style={{ ...pill, color: r.status === 'sent' ? '#10B981' : '#EF4444' }}>{r.status === 'sent' ? 'Enviado ao avatar' : 'Falhou'}</span>
                       </div>
                       <span style={{ fontSize: '0.76rem', color: 'var(--adm-text-body)' }}>
                         {r.period_by === 'created' ? 'Leads criados' : 'Leads com conversa'} entre {range} · {r.funnel_name || 'todos os funis'}{r.lead_count !== null ? ` · ${r.lead_count} lead(s)` : ''}
@@ -620,8 +620,8 @@ const AgentCard: React.FC<{
                 <div style={sectionTitle}><Settings2 size={14} /> Gerais</div>
                 {/* foto e nome aparecem no chat em toda mensagem enviada pelo agente */}
                 <div style={{ display: 'flex', alignItems: 'flex-end', gap: 14, flexWrap: 'wrap', marginBottom: 12 }}>
-                  <ImageUploadField label="Foto do agente" value={agent.avatar_url || ''} folder="avatars" shape="circle" aspectRatio="1:1" previewHeight="72px"
-                    onChange={v => { if (/^(https?:\/\/|\/)/.test(v) || !v) void run(() => agentService.update({ agentId: agent.id, avatarUrl: v }), 'Foto do agente atualizada.'); }} />
+                  <ImageUploadField label="Foto do avatar" value={agent.avatar_url || ''} folder="avatars" shape="circle" aspectRatio="1:1" previewHeight="72px"
+                    onChange={v => { if (/^(https?:\/\/|\/)/.test(v) || !v) void run(() => agentService.update({ agentId: agent.id, avatarUrl: v }), 'Foto do avatar atualizada.'); }} />
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
                   <div>
@@ -629,7 +629,7 @@ const AgentCard: React.FC<{
                     <Select value={edit.venueId} style={input} disabled={agent.active} onChange={e => setEdit(s => ({ ...s, venueId: e.target.value, funnelIds: [] }))}>
                       {venues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
                     </Select>
-                    {agent.active && <p style={{ ...muted, margin: '4px 0 0' }}>Desative o agente para trocar de unidade.</p>}
+                    {agent.active && <p style={{ ...muted, margin: '4px 0 0' }}>Desative o avatar para trocar de unidade.</p>}
                   </div>
                   <div>
                     <span style={label}>Funis ({AREA_LABEL[agent.role]})</span>
@@ -643,7 +643,7 @@ const AgentCard: React.FC<{
                 {generalDirty && (
                   <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                     <button type="button" className="adm-btn-primary" style={btnPrimary} disabled={busy || edit.funnelIds.length === 0}
-                      onClick={() => run(() => agentService.update({ agentId: agent.id, funnelIds: edit.funnelIds, maxMessagesPerHour: edit.max }), 'Agente atualizado.')}>
+                      onClick={() => run(() => agentService.update({ agentId: agent.id, funnelIds: edit.funnelIds, maxMessagesPerHour: edit.max }), 'Avatar atualizado.')}>
                       <Save size={13} /> Salvar
                     </button>
                   </div>
@@ -663,7 +663,7 @@ const AgentCard: React.FC<{
                 <>
                   {/* Via API: o F5 roda o agente — entradas */}
                   <div style={section}>
-                    <div style={sectionTitle}><Server size={14} /> Como o agente atende (via API)</div>
+                    <div style={sectionTitle}><Server size={14} /> Como o avatar atende (via API)</div>
                     <div>
                       <span style={label}>Instruções de atendimento</span>
                       <textarea style={{ ...input, minHeight: 100, resize: 'vertical' }} maxLength={60000} value={edit.instructions} onChange={e => setEdit(s => ({ ...s, instructions: e.target.value }))} />
@@ -694,7 +694,7 @@ const AgentCard: React.FC<{
                           <Trash2 size={13} /> Remover
                         </button>
                       </div>
-                    ) : <p style={{ ...muted, margin: 0 }}>Nenhuma chave de IA cadastrada. Sem ela o F5 não consegue rodar este agente.</p>}
+                    ) : <p style={{ ...muted, margin: 0 }}>Nenhuma chave de IA cadastrada. Sem ela o F5 não consegue rodar este avatar.</p>}
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 8 }}>
                       <Select value={cred.provider} style={input} onChange={e => setCred(c => ({ ...c, provider: e.target.value as AiProvider }))}>
                         {(Object.keys(PROVIDER_LABEL) as AiProvider[]).map(p => <option key={p} value={p}>{PROVIDER_LABEL[p]}</option>)}
@@ -770,9 +770,9 @@ const AgentCard: React.FC<{
                     </details>
 
                     <div style={sectionTitle}><Webhook size={14} /> Aviso de mensagem recebida (webhook)</div>
-                    <p style={{ ...muted, margin: 0 }}>Quando chega mensagem num cliente deste agente, o F5 chama este endereço (https) na hora, com assinatura. Fotos, áudios e vídeos vão com o link do arquivo.</p>
+                    <p style={{ ...muted, margin: 0 }}>Quando chega mensagem num cliente deste avatar, o F5 chama este endereço (https) na hora, com assinatura. Fotos, áudios e vídeos vão com o link do arquivo.</p>
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                      <input style={{ ...input, flex: 1, minWidth: 260 }} placeholder="https://seu-agente.exemplo.com/webhook/f5" maxLength={500} value={hookUrl} onChange={e => setHookUrl(e.target.value)} />
+                      <input style={{ ...input, flex: 1, minWidth: 260 }} placeholder="https://seu-avatar.exemplo.com/webhook/f5" maxLength={500} value={hookUrl} onChange={e => setHookUrl(e.target.value)} />
                       <button type="button" style={btn} disabled={busy || hookUrl.trim().length < 12 || hookUrl.trim() === (agent.webhook?.url || '')}
                         onClick={() => run(async () => {
                           const r = await agentService.saveWebhook({ agentId: agent.id, url: hookUrl.trim() });
@@ -915,7 +915,7 @@ webhook-signature: v1,<base64(HMAC-SHA256(chave, "<id>.<timestamp>.<corpo>"))>`;
           <pre style={{ ...block, flex: 1 }}>{secret}</pre>
           <button type="button" style={btn} onClick={() => copy(secret)}><Copy size={13} /> Copiar</button>
         </div>
-        <span style={label}>O que o seu agente recebe (POST, JSON)</span>
+        <span style={label}>O que o seu avatar recebe (POST, JSON)</span>
         <pre style={block}>{payloadExample || payload}</pre>
         <span style={label}>Cabeçalhos enviados</span>
         <pre style={block}>{headersDoc}</pre>

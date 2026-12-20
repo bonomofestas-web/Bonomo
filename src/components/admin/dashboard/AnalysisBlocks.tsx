@@ -253,8 +253,8 @@ const Team: React.FC<{ people: Person[] }> = ({ people }) => {
     </Panel>
   );
   const service = (c: Person, list: Person[]) => [[
-    figure('1ª resposta (típico)', formatMinutes(c.avgResponseMinutes), minutes(list, x => x.avgResponseMinutes)),
-    figure('Tempo de resposta (típico)', formatMinutes(c.avgReplyMinutes), minutes(list, x => x.avgReplyMinutes)),
+    figure('1ª resposta', formatMinutes(c.avgResponseMinutes), minutes(list, x => x.avgResponseMinutes)),
+    figure('Tempo de resposta', formatMinutes(c.avgReplyMinutes), minutes(list, x => x.avgReplyMinutes)),
   ], [
     figure('Mensagens enviadas', <DrillTarget k={c.messages ? `msgs|${c.id}` : undefined}>{c.messages.toLocaleString('pt-BR')}</DrillTarget>, mean(list, x => x.messages)),
     figure('Leads atendidos', <DrillTarget k={c.conversations ? `conv|${c.id}` : undefined}>{c.conversations.toLocaleString('pt-BR')}</DrillTarget>, mean(list, x => x.conversations)),
@@ -280,7 +280,7 @@ const Team: React.FC<{ people: Person[] }> = ({ people }) => {
               figure('Faltas remarcadas', link(c, 'rebooked', c.stats.rebooked), mean(sdrs, x => x.stats.rebooked)),
               figure('Taxa de remarcação', pct(c.stats.rebooked, c.stats.noShow), pct(total(sdrs, x => x.stats.rebooked), total(sdrs, x => x.stats.noShow))),
             ],
-            [figure('Leads assumidos pelo agente', link(c, 'lost', c.stats.lostToAgent), mean(sdrs, x => x.stats.lostToAgent))],
+            [figure('Leads assumidos pelo avatar', link(c, 'lost', c.stats.lostToAgent), mean(sdrs, x => x.stats.lostToAgent))],
           ]))}
         </div>
       </>}
@@ -331,7 +331,7 @@ export const AnalysisTab: React.FC<{
     return (
       <>
         <Team people={team} />
-        {data.agents.length > 0 && <><Heading>Agentes</Heading><AgentsPanel agents={data.agents} /></>}
+        {data.agents.length > 0 && <><Heading>Avatares</Heading><AgentsPanel agents={data.agents} /></>}
       </>
     );
   }

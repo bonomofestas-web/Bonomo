@@ -42,7 +42,7 @@ const ROLES: Array<{ id: string; label: string }> = [
 ];
 const TARGETS: Array<{ id: AgentHandoffTarget; label: string; hint: string }> = [
   { id: 'lead_sdr', label: 'SDR do lead', hint: 'quem está como SDR responsável no card' },
-  { id: 'agent_sdr', label: 'SDR do agente', hint: 'a pessoa marcada na bolinha do agente na fila de prioridade' },
+  { id: 'agent_sdr', label: 'SDR do avatar', hint: 'a pessoa marcada na bolinha do avatar na fila de prioridade' },
   { id: 'person', label: 'Pessoa específica', hint: 'escolha abaixo' },
 ];
 
@@ -93,20 +93,20 @@ export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, agen
     <>
       <div style={{ ...row, justifyContent: 'space-between' }}>
         <div>
-          <div style={{ fontSize: '0.86rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Regras do agente do funil</div>
-          <p style={help}>Tudo o que o agente segue neste funil. Depois de salvar, use o botão ao lado para avisar o agente das mudanças.</p>
+          <div style={{ fontSize: '0.86rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Regras do avatar do funil</div>
+          <p style={help}>Tudo o que o avatar segue neste funil. Depois de salvar, use o botão ao lado para avisar o avatar das mudanças.</p>
         </div>
         {onPublish && (
           <button type="button" onClick={onPublish} disabled={disabled || publishing || dirty}
-            title={dirty ? 'Salve o funil antes de enviar' : 'Envia as regras salvas para o agente por webhook'}
+            title={dirty ? 'Salve o funil antes de enviar' : 'Envia as regras salvas para o avatar por webhook'}
             style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '7px 12px', borderRadius: 8, border: '1px solid var(--adm-accent)', background: 'var(--adm-accent-bg)', color: 'var(--adm-accent)', fontWeight: 800, fontSize: '0.76rem', cursor: disabled || publishing || dirty ? 'not-allowed' : 'pointer', opacity: disabled || dirty ? 0.55 : 1 }}>
-            <Send size={13} /> {publishing ? 'Enviando...' : 'Enviar para o agente'}
+            <Send size={13} /> {publishing ? 'Enviando...' : 'Enviar para o avatar'}
           </button>
         )}
       </div>
 
       <div style={box}>
-        <span style={title}>Quais leads o agente acompanha</span>
+        <span style={title}>Quais leads o avatar acompanha</span>
         <Select value={rules.monitor_existing === false ? 'new' : 'all'} disabled={disabled} style={{ minWidth: 300 }}
           onChange={e => set({ monitor_existing: e.target.value === 'new' ? false : undefined })}>
           <option value="all">Todos os leads abertos do funil (Standby em todos)</option>
@@ -114,8 +114,8 @@ export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, agen
         </Select>
         <p style={help}>
           {rules.monitor_existing === false
-            ? 'O agente só entra nos leads que chegarem a partir de agora. Para colocá-lo nos que já estão no funil, use "Impulsionar" na configuração do agente.'
-            : 'O agente fica em Standby em todos os leads abertos e só age quando a equipe passa do prazo ou o cliente escreve.'}
+            ? 'O avatar só entra nos leads que chegarem a partir de agora. Para colocá-lo nos que já estão no funil, use "Impulsionar" na configuração do avatar.'
+            : 'O avatar fica em Standby em todos os leads abertos e só age quando a equipe passa do prazo ou o cliente escreve.'}
         </p>
       </div>
 
@@ -124,21 +124,21 @@ export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, agen
         <div style={row}>
           <Select value={newLeadWait ? 'wait' : 'now'} disabled={disabled} style={{ minWidth: 220 }}
             onChange={e => set({ new_lead_minutes: e.target.value === 'wait' ? (rules.new_lead_minutes || 5) : 0 })}>
-            <option value="now">Agente acionado na hora</option>
+            <option value="now">Avatar acionado na hora</option>
             <option value="wait">Standby: a equipe tem um prazo</option>
           </Select>
           {newLeadWait && (
             <>
               <input type="number" min={1} max={1440} value={rules.new_lead_minutes} disabled={disabled} style={num}
                 onChange={e => set({ new_lead_minutes: clampMin(e.target.value) })} />
-              <span style={help}>min sem resposta da equipe e o agente assume</span>
+              <span style={help}>min sem resposta da equipe e o avatar assume</span>
             </>
           )}
         </div>
         <p style={help}>
           {newLeadWait
-            ? 'O lead entra com o agente em Standby. Se ninguém da equipe responder no prazo, o F5 passa o lead ao agente e envia o aviso (webhook) para ele atender.'
-            : 'O agente já começa como prioridade no lead novo e recebe a primeira mensagem do cliente.'}
+            ? 'O lead entra com o avatar em Standby. Se ninguém da equipe responder no prazo, o F5 passa o lead ao avatar e envia o aviso (webhook) para ele atender.'
+            : 'O avatar já começa como prioridade no lead novo e recebe a primeira mensagem do cliente.'}
         </p>
       </div>
 
@@ -157,8 +157,8 @@ export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, agen
         )}
         <p style={help}>
           {standbyOn
-            ? 'Todo lead nasce com o agente ligado, em Standby da equipe (menos na vez do agente no rodízio). Cada mensagem do cliente ou da equipe reinicia o prazo; conversa encerrada não conta. Passado o prazo sem interação, o F5 passa o lead ao agente, troca o SDR pelo SDR do agente e envia o aviso. Na conversa do próprio agente, o prazo parado gera um aviso para ele dar andamento ou devolver o lead ao SDR anterior.'
-            : 'Desligado: em Standby o agente só acompanha e decide sozinho se assume (comportamento anterior).'}
+            ? 'Todo lead nasce com o avatar ligado, em Standby da equipe (menos na vez do avatar no rodízio). Cada mensagem do cliente ou da equipe reinicia o prazo; conversa encerrada não conta. Passado o prazo sem interação, o F5 passa o lead ao avatar, troca o SDR pelo SDR do avatar e envia o aviso. Na conversa do próprio avatar, o prazo parado gera um aviso para ele dar andamento ou devolver o lead ao SDR anterior.'
+            : 'Desligado: em Standby o avatar só acompanha e decide sozinho se assume (comportamento anterior).'}
         </p>
       </div>
 
@@ -176,7 +176,7 @@ export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, agen
               <span style={help}>h a partir da criação</span>
             </div>
             <div style={row}>
-              <span style={help}>Tarefa com hora marcada: o agente assume se atrasar</span>
+              <span style={help}>Tarefa com hora marcada: o avatar assume se atrasar</span>
               <input type="number" min={0} max={240} value={rules.followup_task_late_minutes ?? 5} disabled={disabled} style={num}
                 onChange={e => set({ followup_task_late_minutes: Math.max(0, Math.min(240, Math.round(Number(e.target.value)) || 0)) })} />
               <span style={help}>min</span>
@@ -185,16 +185,16 @@ export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, agen
         )}
         <p style={help}>
           {taskGuardOn
-            ? 'Só vale para tarefas do tipo Follow-up em aberto. Enquanto a tarefa estiver dentro do prazo, o lead não passa para o agente. Se o cliente escrever depois da tarefa e a equipe não responder no prazo do Standby, o agente assume. Se a tarefa continuar aberta ao fim do prazo, o agente assume, mesmo com a conversa encerrada.'
-            : 'Desligado: o lead passa ao agente no prazo do Standby mesmo que a equipe tenha criado uma tarefa de follow-up.'}
+            ? 'Só vale para tarefas do tipo Follow-up em aberto. Enquanto a tarefa estiver dentro do prazo, o lead não passa para o avatar. Se o cliente escrever depois da tarefa e a equipe não responder no prazo do Standby, o avatar assume. Se a tarefa continuar aberta ao fim do prazo, o avatar assume, mesmo com a conversa encerrada.'
+            : 'Desligado: o lead passa ao avatar no prazo do Standby mesmo que a equipe tenha criado uma tarefa de follow-up.'}
         </p>
       </div>
 
       {agents.length > 0 && (
         <div style={box}>
-          <span style={title}>Palavras que chamam o agente</span>
+          <span style={title}>Palavras que chamam o avatar</span>
           <p style={help}>
-            Quando o cliente escrever uma destas palavras ou frases, o agente assume o lead na hora, sem esperar o Standby nem a tarefa de follow-up. Separe por vírgula. Não diferencia maiúsculas nem acentos e vale só neste funil.
+            Quando o cliente escrever uma destas palavras ou frases, o avatar assume o lead na hora, sem esperar o Standby nem a tarefa de follow-up. Separe por vírgula. Não diferencia maiúsculas nem acentos e vale só neste funil.
           </p>
           {agents.map(ag => {
             const cur = (rules.keyword_agents || []).find(k => k.agent_id === ag.id);
@@ -239,17 +239,17 @@ export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, agen
               <span style={help}>Se a equipe não iniciar:</span>
               <Select value={rules.followup_mode || 'agent_follows_up'} disabled={disabled} style={{ minWidth: 300 }}
                 onChange={e => set({ followup_mode: e.target.value as 'agent_takes' | 'agent_follows_up' })}>
-                <option value="agent_follows_up">O agente faz o follow-up e o lead continua com o SDR</option>
-                <option value="agent_takes">O lead passa para o agente (SDR de apoio dele)</option>
+                <option value="agent_follows_up">O avatar faz o follow-up e o lead continua com o SDR</option>
+                <option value="agent_takes">O lead passa para o avatar (SDR de apoio dele)</option>
               </Select>
             </div>
             {(rules.followup_mode || 'agent_follows_up') === 'agent_follows_up' && (
               <div style={row}>
-                <span style={help}>Se o cliente responder ao agente:</span>
+                <span style={help}>Se o cliente responder ao avatar:</span>
                 <Select value={rules.followup_reply || 'sdr_then_agent'} disabled={disabled} style={{ minWidth: 300 }}
                   onChange={e => set({ followup_reply: e.target.value as 'sdr' | 'sdr_then_agent' })}>
-                  <option value="sdr_then_agent">Volta ao SDR, que tem o prazo do Standby; se não responder, vai para o agente</option>
-                  <option value="sdr">Volta ao SDR e fica com ele (não passa para o agente)</option>
+                  <option value="sdr_then_agent">Volta ao SDR, que tem o prazo do Standby; se não responder, vai para o avatar</option>
+                  <option value="sdr">Volta ao SDR e fica com ele (não passa para o avatar)</option>
                 </Select>
               </div>
             )}
@@ -258,14 +258,14 @@ export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, agen
         <p style={help}>
           {followupOn
             ? 'Vale quando a última mensagem foi da equipe, o cliente não respondeu e a conversa não foi encerrada. Se o SDR enviar mensagem, o tempo recomeça.'
-            : 'Desligado: qualquer silêncio da conversa aberta vale só o prazo do Standby acima, e o lead passa direto ao agente.'}
+            : 'Desligado: qualquer silêncio da conversa aberta vale só o prazo do Standby acima, e o lead passa direto ao avatar.'}
         </p>
       </div>
 
       <div style={box}>
-        <span style={title}>Vários agentes no funil</span>
+        <span style={title}>Vários avatares no funil</span>
         <div style={row}>
-          <span style={help}>Dividir os leads entre os agentes:</span>
+          <span style={help}>Dividir os leads entre os avatares:</span>
           <Select value={rules.distribution || 'round_robin'} disabled={disabled} style={{ minWidth: 220 }}
             onChange={e => set({ distribution: e.target.value as 'round_robin' | 'random' | 'balanced' })}>
             <option value="round_robin">Em sequência (um para cada)</option>
@@ -274,26 +274,26 @@ export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, agen
           </Select>
         </div>
         <div style={{ ...row, justifyContent: 'space-between' }}>
-          <span style={help}>Agente novo no funil pega sua parte dos leads que já estão lá (em Standby da equipe)</span>
+          <span style={help}>Avatar novo no funil pega sua parte dos leads que já estão lá (em Standby da equipe)</span>
           <Switch size="sm" checked={rules.rebalance_new_agent !== false} disabled={disabled} onChange={e => set({ rebalance_new_agent: e.target.checked ? undefined : false })} />
         </div>
-        <p style={help}>Leads que o agente já assumiu continuam com ele. Todo agente adicionado passa a cobrir todos os leads abertos do funil, não só os novos.</p>
+        <p style={help}>Leads que o avatar já assumiu continuam com ele. Todo avatar adicionado passa a cobrir todos os leads abertos do funil, não só os novos.</p>
       </div>
 
       {pickable.length > 0 && (
         <div style={box}>
-          <span style={title}>Etapas em que o agente atua</span>
+          <span style={title}>Etapas em que o avatar atua</span>
           <MultiSelect label="Etapas" allLabel="Todas as etapas" value={stageLimited ? (rules.takeover_stages as string[]) : []}
             options={pickable.map(x => ({ id: x.id, label: x.name, color: x.color }))}
             onChange={ids => set({ takeover_stages: ids.length === 0 || ids.length === pickable.length ? undefined : ids })} />
-          <p style={help}>Fora das etapas marcadas o agente não assume (nem pelo prazo), não recebe aviso e não move o lead: o lead fica com a equipe. Ganho e perdido não entram na escolha; o agente sempre pode mover para perdido.</p>
+          <p style={help}>Fora das etapas marcadas o avatar não assume (nem pelo prazo), não recebe aviso e não move o lead: o lead fica com a equipe. Ganho e perdido não entram na escolha; o avatar sempre pode mover para perdido.</p>
         </div>
       )}
 
       {pickable.length > 0 && (
         <div style={box}>
           <span style={title}>Prioridade de atendimento por etapa</span>
-          <p style={help}>Peso de 0 a 100% para cada etapa. A fila de execução do agente atende primeiro o lead de maior peso: se chegar um lead de etapa com 100% enquanto ele faz um follow-up de 20%, o próximo da fila já passa a ser o novo (o agente recebe o aviso no meio do atendimento). Etapa sem peso vale 50%. Leads em Standby da equipe não entram na fila.</p>
+          <p style={help}>Peso de 0 a 100% para cada etapa. A fila de execução do avatar atende primeiro o lead de maior peso: se chegar um lead de etapa com 100% enquanto ele faz um follow-up de 20%, o próximo da fila já passa a ser o novo (o avatar recebe o aviso no meio do atendimento). Etapa sem peso vale 50%. Leads em Standby da equipe não entram na fila.</p>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {pickable.map(s => {
               const raw = rules.stage_priority?.[s.id];
@@ -351,18 +351,18 @@ export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, agen
           <p style={help}>
             {rules.takeover_limit
               ? 'Fora desse limite o prazo vence e o lead continua com a equipe.'
-              : 'Desligado: vencido o prazo, o agente toma qualquer lead das etapas em que ele atua.'}
+              : 'Desligado: vencido o prazo, o avatar toma qualquer lead das etapas em que ele atua.'}
           </p>
         </div>
       )}
 
       <div style={box}>
-        <span style={title}>Follow-up e mensagens por iniciativa do agente</span>
+        <span style={title}>Follow-up e mensagens por iniciativa do avatar</span>
         <div style={row}>
-          <span style={help}>Quem responder ao follow-up do agente vai para</span>
+          <span style={help}>Quem responder ao follow-up do avatar vai para</span>
           <Select value={rules.followup_reply_stage || ''} disabled={disabled} style={{ minWidth: 200 }}
             onChange={e => set({ followup_reply_stage: e.target.value || undefined })}>
-            <option value="">O agente decide</option>
+            <option value="">O avatar decide</option>
             {pickable.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
           </Select>
         </div>
@@ -380,7 +380,7 @@ export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, agen
 
       <div style={box}>
         <div style={{ ...row, justifyContent: 'space-between' }}>
-          <span style={title}>Fora do expediente: o agente atende livremente</span>
+          <span style={title}>Fora do expediente: o avatar atende livremente</span>
           <Switch size="sm" checked={Boolean(rules.off_hours?.enabled)} disabled={disabled}
             onChange={e => set({ off_hours: e.target.checked ? { enabled: true, windows: rules.off_hours?.windows?.length ? rules.off_hours.windows : [{ days: [1, 2, 3, 4, 5], from: '18:00', to: '08:00' }, { days: [0, 6], from: '00:00', to: '00:00' }] } : undefined })} />
         </div>
@@ -425,13 +425,13 @@ export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, agen
         )}
         <p style={help}>
           {rules.off_hours?.enabled
-            ? 'No horário, quem está esperando resposta passa para o agente e cada mensagem nova chega a ele na hora, em qualquer etapa. Lead novo é distribuído só entre os agentes e continua com eles. Nos leads que já eram da equipe o SDR não muda, e eles voltam quando o horário termina. Follow-up não é tomado em massa: o agente puxa a lista e o lead só vira dele quando ele envia. O dia da semana é o dia em que o horário começa (sex 18:00 às 08:00 vai até sábado de manhã).'
-            : 'Desligado: o agente só assume pelas regras de Standby e Follow-up. Ligue para ele atender fora da jornada da equipe sem tirar o lead do SDR.'}
+            ? 'No horário, quem está esperando resposta passa para o avatar e cada mensagem nova chega a ele na hora, em qualquer etapa. Lead novo é distribuído só entre os avatares e continua com eles. Nos leads que já eram da equipe o SDR não muda, e eles voltam quando o horário termina. Follow-up não é tomado em massa: o avatar puxa a lista e o lead só vira dele quando ele envia. O dia da semana é o dia em que o horário começa (sex 18:00 às 08:00 vai até sábado de manhã).'
+            : 'Desligado: o avatar só assume pelas regras de Standby e Follow-up. Ligue para ele atender fora da jornada da equipe sem tirar o lead do SDR.'}
         </p>
       </div>
 
       <div style={box}>
-        <span style={title}>Quando o agente precisar de ajuda humana, pode chamar</span>
+        <span style={title}>Quando o avatar precisar de ajuda humana, pode chamar</span>
         <MultiSelect label="Chamar" allLabel="Ordem padrão" value={targets}
           options={TARGETS.map(t => ({ id: t.id, label: `${t.label} · ${t.hint}` }))}
           onChange={ids => {
@@ -446,18 +446,18 @@ export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, agen
         )}
         {targets.length > 1 && (
           <div style={row}>
-            <span style={help}>Padrão quando o agente não escolher:</span>
+            <span style={help}>Padrão quando o avatar não escolher:</span>
             <Select value={rules.handoff_default || targets[0]} disabled={disabled} onChange={e => set({ handoff_default: e.target.value as AgentHandoffTarget })}>
               {TARGETS.filter(t => targets.includes(t.id)).map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
             </Select>
           </div>
         )}
-        <p style={help}>{targets.length ? 'O agente cria a tarefa para quem você liberou, sem avisar o cliente.' : 'Nenhuma opção marcada: vale a ordem padrão (Closer, SDR do lead, equipe do funil).'}</p>
+        <p style={help}>{targets.length ? 'O avatar cria a tarefa para quem você liberou, sem avisar o cliente.' : 'Nenhuma opção marcada: vale a ordem padrão (Closer, SDR do lead, equipe do funil).'}</p>
       </div>
 
       <div style={box}>
         <div style={{ ...row, justifyContent: 'space-between' }}>
-          <span style={title}>Quem pode interferir no agente</span>
+          <span style={title}>Quem pode interferir no avatar</span>
           <Switch size="sm" checked={restricted} disabled={disabled}
             onChange={e => set(e.target.checked ? { intervener_roles: ['gerencia'], intervener_ids: [] } : { intervener_roles: undefined, intervener_ids: undefined })} />
         </div>
@@ -472,10 +472,10 @@ export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, agen
                 onChange={ids => set({ intervener_ids: ids })} />
             </div>
             <span style={help}>Diretoria e gerência geral sempre podem. Em Pessoas só aparece quem atua no comercial.</span>
-            <p style={help}>A restrição vale somente para SDR: o SDR não liberado só visualiza a conversa enquanto o agente estiver no lead (não envia mensagem, não assume, não desativa nem ativa o agente). Especialistas e os demais cargos sempre podem.</p>
+            <p style={help}>A restrição vale somente para SDR: o SDR não liberado só visualiza a conversa enquanto o avatar estiver no lead (não envia mensagem, não assume, não desativa nem ativa o avatar). Especialistas e os demais cargos sempre podem.</p>
           </>
         ) : (
-          <p style={help}>Desligado: qualquer pessoa da equipe pode assumir, desativar ou ativar o agente. Ligado, a restrição atinge somente SDR.</p>
+          <p style={help}>Desligado: qualquer pessoa da equipe pode assumir, desativar ou ativar o avatar. Ligado, a restrição atinge somente SDR.</p>
         )}
       </div>
     </>

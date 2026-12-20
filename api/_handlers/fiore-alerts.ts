@@ -117,7 +117,7 @@ const clientOf = (d: Record<string, any>): string => String(d.lead_name || '').t
 
 /** Quem marcou e o SDR: o agente de IA aparece como autor e o SDR humano como apoio. */
 function bookedLines(d: Record<string, any>): string {
-  if (d.booked_by_agent && d.booked_by) return `${line('Marcado por', `${d.booked_by} (agente de IA)`)}${line('SDR de apoio', d.sdr)}`;
+  if (d.booked_by_agent && d.booked_by) return `${line('Marcado por', `${d.booked_by} (Avatar de IA)`)}${line('SDR de apoio', d.sdr)}`;
   if (d.booked_by && d.booked_by !== d.sdr) return `${line('Marcado por', d.booked_by)}${line('SDR', d.sdr)}`;
   return line('SDR', d.sdr);
 }

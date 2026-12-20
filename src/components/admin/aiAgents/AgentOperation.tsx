@@ -13,8 +13,8 @@ const btn: React.CSSProperties = { display: 'inline-flex', alignItems: 'center',
 
 const REASON: Record<string, string> = {
   mensagem: 'alguém respondeu', trabalho: 'alguém trabalhou no cliente', assumido: 'assumido pela equipe', historico_humano: 'já era atendido por uma pessoa',
-  agente_pediu: 'o agente pediu ajuda', sem_resposta: 'o agente não respondeu a tempo', bot_com_erro: 'falha de comunicação', bot_fora: 'o agente ficou desligado',
-  aguardando_equipe: 'Standby: a equipe tem o prazo do funil', regra_do_funil: 'Standby pela regra do funil', standby_manual: 'Standby definido pela gestão', agente_ocioso: 'aguardando cliente: o lead é do agente', sem_interacao: 'assumiu: equipe sem interação', sem_followup: 'assumiu: equipe não fez o follow-up', conversa_parada: 'aviso de conversa parada', devolvido_pelo_agente: 'Standby: devolvido pelo agente', etapa_fora_do_agente: 'Standby: etapa fora do agente', agente_assumiu: 'agente assumiu', desativado: 'agente desativado',
+  agente_pediu: 'o avatar pediu ajuda', sem_resposta: 'o avatar não respondeu a tempo', bot_com_erro: 'falha de comunicação', bot_fora: 'o avatar ficou desligado',
+  aguardando_equipe: 'Standby: a equipe tem o prazo do funil', regra_do_funil: 'Standby pela regra do funil', standby_manual: 'Standby definido pela gestão', agente_ocioso: 'aguardando cliente: o lead é do avatar', sem_interacao: 'assumiu: equipe sem interação', sem_followup: 'assumiu: equipe não fez o follow-up', conversa_parada: 'aviso de conversa parada', devolvido_pelo_agente: 'Standby: devolvido pelo avatar', etapa_fora_do_agente: 'Standby: etapa fora do avatar', agente_assumiu: 'avatar assumiu', desativado: 'avatar desativado',
 };
 const minutes = (iso: string) => Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
 
@@ -39,8 +39,8 @@ export const AgentOperation: React.FC<{ agentId: string }> = ({ agentId }) => {
         <strong style={{ fontSize: '0.8rem', color: 'var(--adm-text-title)', flex: 1 }}>Operação agora</strong>
         <button type="button" style={btn} disabled={busy} onClick={load}><RefreshCw size={12} /> Atualizar</button>
       </div>
-      <div style={{ ...muted, marginBottom: 6 }}>{withBot} cliente(s) com o agente · {waiting.length} na fila · {withTeam.length} com a equipe</div>
-      {active.map(q => <div key={q.lead_id} style={row}><span style={{ color: BOT_COLOR, fontWeight: 800 }}>Agente acionado</span><span>{q.lead_name}</span></div>)}
+      <div style={{ ...muted, marginBottom: 6 }}>{withBot} cliente(s) com o avatar · {waiting.length} na fila · {withTeam.length} com a equipe</div>
+      {active.map(q => <div key={q.lead_id} style={row}><span style={{ color: BOT_COLOR, fontWeight: 800 }}>Avatar acionado</span><span>{q.lead_name}</span></div>)}
       {waiting.map((q, i) => <div key={q.lead_id + i} style={row}><span style={{ fontWeight: 800 }}>{i + 1}º na fila</span><span style={{ flex: 1 }}>{q.lead_name}</span><span style={muted}>há {minutes(q.first_message_at)} min</span></div>)}
       {active.length === 0 && waiting.length === 0 && <p style={muted}>Ninguém esperando.</p>}
       {withTeam.length > 0 && (
@@ -51,7 +51,7 @@ export const AgentOperation: React.FC<{ agentId: string }> = ({ agentId }) => {
               <button type="button" style={btn} disabled={busy} onClick={async () => {
                 let n = 0;
                 for (const l of withTeam.filter(x => x.reason === 'bot_fora')) { try { await reactivateAgent(l.lead_id); n++; } catch { /* segue os demais */ } }
-                toast.success(`Agente reativado em ${n} cliente(s).`); await load();
+                toast.success(`Avatar reativado em ${n} cliente(s).`); await load();
               }}><Play size={11} /> Reativar os parados pelo desligamento</button>
             )}
           </div>
@@ -59,7 +59,7 @@ export const AgentOperation: React.FC<{ agentId: string }> = ({ agentId }) => {
             <div key={l.lead_id} style={row}>
               <span style={{ flex: 1 }}>{l.lead_name} <span style={muted}>· {REASON[l.reason || ''] || 'com a equipe'}</span></span>
               <button type="button" style={btn} onClick={async () => {
-                try { await reactivateAgent(l.lead_id); toast.success('Agente reativado neste cliente.'); await load(); } catch (e: any) { toast.error(e.message); }
+                try { await reactivateAgent(l.lead_id); toast.success('Avatar reativado neste cliente.'); await load(); } catch (e: any) { toast.error(e.message); }
               }}><Play size={11} /> Reativar</button>
             </div>
           ))}

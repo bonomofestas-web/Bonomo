@@ -241,6 +241,7 @@ export interface AgentRow {
   sales: number;        // vendas do periodo em leads que ele atendeu
   revenue: number;      // valor dessas vendas
   apptsTotal: number;   // todos os agendamentos marcados no periodo
+  all: ApptOutcome;     // participacao geral: os dele + os que ajudou
   own: ApptOutcome;     // marcados pelo agente: sao dele
   part: ApptOutcome;    // credito de outra pessoa, com mensagem do agente antes da marcacao
   firstMinutes: number | null; // tempo tipico da 1a resposta
@@ -1564,7 +1565,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
         case 'rec': {
           // rec|<todos, equipe, sozinho, andou, agendou, ganho, perdido, aberto, pessoa:<id>>
           const pickers: Record<string, [string, (r: (typeof recDetail)[number]) => boolean]> = {
-            all: ['Leads recuperados no período', () => true], team: ['Recuperados com mensagem da equipe ou do agente', r => !!r.byId], alone: ['Voltaram sem mensagem recente nossa', r => !r.byId],
+            all: ['Leads recuperados no período', () => true], team: ['Recuperados com mensagem da equipe ou do avatar', r => !!r.byId], alone: ['Voltaram sem mensagem recente nossa', r => !r.byId],
             moved: ['Recuperados que andaram no funil', r => r.moved_after], sched: ['Recuperados que agendaram', r => r.scheduledAfter],
             won: ['Recuperados que fecharam', r => r.status === 'won'], lost: ['Recuperados que foram para perdido', r => r.status === 'lost'], open: ['Recuperados ainda em aberto', r => r.status === 'open'],
           };
@@ -1592,7 +1593,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
           const isAgentPair = (p: ResponsePair) => agentIds.includes(p.responderId || '');
           const groups: DrillItem[] = [
             { id: 'who:people', name: 'Pessoas', detail: both(teamPairs.filter(p => inCur(p) && !isAgentPair(p))) },
-            { id: 'who:agents', name: 'Agentes de IA', detail: both(teamPairs.filter(p => inCur(p) && isAgentPair(p))) },
+            { id: 'who:agents', name: 'Avatares de IA', detail: both(teamPairs.filter(p => inCur(p) && isAgentPair(p))) },
             { id: 'band:biz', name: 'Cliente escreveu das 8h às 20h', detail: both(bandPairs('biz')), drill: 'band|biz' },
             { id: 'band:off', name: 'Cliente escreveu das 20h às 8h', detail: both(bandPairs('off')), drill: 'band|off' },
             { id: 'slow', name: 'Respostas que passaram de 1h', detail: `${teamPairs.filter(p => inCur(p) && p.minutes > 60).length} no período`, drill: 'slow' },
@@ -1601,9 +1602,9 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
             const row = collabRows.find(x => x.id === id);
             const target = row?.responseTarget ? ` · meta ${fmt(row.responseTarget)}` : '';
             const isPerson = collaborators.some(c => c.id === id);
-            return { id: `resp:${id}`, name: isPerson ? nameOf(id) : agentNames.get(id) || 'Agente de IA', detail: `1ª resposta ${fmt(r.avgFirst)} · tempo de resposta ${fmt(r.avgAll)} · ${r.pairs} respostas${target}`, drill: `resp|${id}`, sort: r.avgFirst ?? 1e9 } as DrillItem & { sort: number };
+            return { id: `resp:${id}`, name: isPerson ? nameOf(id) : agentNames.get(id) || 'Avatar de IA', detail: `1ª resposta ${fmt(r.avgFirst)} · tempo de resposta ${fmt(r.avgAll)} · ${r.pairs} respostas${target}`, drill: `resp|${id}`, sort: r.avgFirst ?? 1e9 } as DrillItem & { sort: number };
           }).sort((a: any, b: any) => a.sort - b.sort);
-          return { title: 'Tempo de resposta (típico)', items: [...groups, ...items], note: `Tempo típico (mediana). Pessoas: só das 8h às 20h. Agentes de IA: tempo real.` };
+          return { title: 'Tempo de resposta (típico)', items: [...groups, ...items], note: `Tempo típico (mediana). Pessoas: só das 8h às 20h. Avatares de IA: tempo real.` };
         }
         case 'slow': {
           const mins = (m: number) => `${Math.floor(m / 60)}h ${Math.round(m % 60)}min`;
@@ -1614,7 +1615,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
         case 'tm': {
           const [, person, what] = key.split('|');
           const p = personLists(person);
-          if (what === 'lost') return leadsIn(lostBy(person), 'Leads que o agente assumiu por demora', 'Conversa parada ou follow-up não feito no prazo. Fora do expediente não conta.');
+          if (what === 'lost') return leadsIn(lostBy(person), 'Leads que o avatar assumiu por demora', 'Conversa parada ou follow-up não feito no prazo. Fora do expediente não conta.');
           if (what === 'closerAttended' || what === 'closerSold') return leadsIn(p[what].map(id => leadOf.get(id)).filter(Boolean) as Lead[], what === 'closerSold' ? 'Compareceram e compraram' : 'Atendidos que compareceram');
           const names = { booked: 'Agendamentos marcados', attended: 'Compareceram', noShow: 'Não compareceram', rebooked: 'Faltas remarcadas' } as const;
           return mk(names[what as keyof typeof names] || '', (p[what as keyof typeof names] || []).map(eventItem));
@@ -1634,7 +1635,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
           const byLead = new Map<string, number>();
           mine.forEach(p => { if (!byLead.has(p.leadId) || p.minutes < (byLead.get(p.leadId) as number)) byLead.set(p.leadId, p.minutes); });
           const items = [...byLead.entries()].map(([leadId, m]) => { const l = allLeadById.get(leadId); return l ? leadItem(l, { detail: `1ª resposta em ${mins(m)}` }) : null; }).filter(Boolean) as DrillItem[];
-          return mk(`Conversas medidas de ${collaborators.some(c => c.id === a) ? nameOf(a) : 'Agente de IA'}`, items);
+          return mk(`Conversas medidas de ${collaborators.some(c => c.id === a) ? nameOf(a) : 'Avatar de IA'}`, items);
         }
         case 'conv': case 'msgs': {
           const ids = presence[a]?.leadIds || [];
@@ -1679,10 +1680,29 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
           const shared = <T extends DrillItem>(it: T, humanId?: string): DrillItem => (humanId && humanId !== a
             ? { ...it, ...face(humanId), overlay: bot.photo, overlayName: row.name } : { ...it, ...bot });
           if (b === 'sales' || b === 'revenue') return mk(`Vendas com participação de ${row.name}`, agentSales(a!).map(x => shared(saleItem(x), x.closerId || x.sdrId)), { sumValue: true });
+          if (b === 'first' || b === 'reply') {
+            // mesma separacao do calculo (summarizeResponsePairs): 1a resposta de lead criado no periodo x demais respostas
+            const inWin = (t: number) => t >= current.start.getTime() && t <= current.end.getTime();
+            const isFirstOfPeriod = (p: ResponsePair) => p.isFirst && inWin(responseInput.created.get(p.leadId) ?? p.clientAt);
+            const mine = teamPairs.filter(p => p.responderId === a && (b === 'first' ? isFirstOfPeriod(p) : inWin(p.replyAt) && !isFirstOfPeriod(p)));
+            const byLead = new Map<string, ResponsePair[]>();
+            mine.forEach(p => { const list = byLead.get(p.leadId); if (list) list.push(p); else byLead.set(p.leadId, [p]); });
+            const mins = (m: number) => m >= 60 ? `${Math.floor(m / 60)}h ${Math.round(m % 60)}min` : m < 1 ? 'menos de 1 min' : `${Math.round(m)} min`;
+            const items = [...byLead.entries()]
+              .map(([leadId, list]) => ({ leadId, list, typical: median(list.map(p => p.minutes)) || 0 }))
+              .sort((x, y) => y.typical - x.typical)
+              .map(x => {
+                const l = allLeadById.get(x.leadId);
+                if (!l) return null;
+                const detail = b === 'first' ? `1ª resposta em ${mins(x.typical)}` : `${mins(x.typical)} em ${x.list.length} ${x.list.length === 1 ? 'resposta' : 'respostas'}`;
+                return { ...leadItem(l, { detail, when: new Date(x.list[0].clientAt).toISOString() }), ...bot };
+              }).filter(Boolean) as DrillItem[];
+            return mk(`${b === 'first' ? '1ª resposta' : 'Tempo de resposta'}: ${row.name}`, items, { note: 'Do mais demorado para o mais rápido.' });
+          }
           const split = apptSplit(a!);
           if (b && split[b]) {
             const [title, list] = split[b];
-            const together = b.startsWith('part');
+            const together = !b.startsWith('own');
             return mk(`${title}: ${row.name}`, list.map(e => { const it = together ? shared(eventItem(e), e.bookedById || e.sdrId) : { ...eventItem(e), ...bot }; return { ...it, detail: `${it.detail} · ${e.done ? 'compareceu' : e.status === 'no_show' ? 'não compareceu' : 'sem resultado'}` }; }));
           }
           if (b === 'participated' || b === 'talked') return mk(`Leads com participação de ${row.name}`, agentLeads(a!).map(l => shared(leadItem(l), agentTouch.bot.get(l.id) || l.sdrId || l.closerId)));
@@ -1751,12 +1771,15 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       const part = periodAppts.filter(e => e.bookedById !== id && (agentFirst.get(`${id}|${e.leadId}`) ?? Infinity) <= new Date(e.createdAt).getTime() + 300_000);
       const by = (list: typeof own) => ({ done: list.filter(e => e.done), noshow: list.filter(e => e.status === 'no_show'), pending: list.filter(e => !e.done && e.status !== 'no_show') });
       const o = by(own); const p = by(part);
+      const all = periodAppts.filter(e => own.includes(e) || part.includes(e));
+      const t = by(all);
       return {
-        own: ['Agendamentos do agente', own], 'own-done': ['Do agente: compareceram', o.done], 'own-noshow': ['Do agente: não compareceram', o.noshow], 'own-pending': ['Do agente: sem resultado', o.pending],
+        all: ['Participação geral', all], 'all-done': ['Participação geral: compareceram', t.done], 'all-noshow': ['Participação geral: não compareceram', t.noshow], 'all-pending': ['Participação geral: sem resultado', t.pending],
+        own: ['Agendamentos do avatar', own], 'own-done': ['Do avatar: compareceram', o.done], 'own-noshow': ['Do avatar: não compareceram', o.noshow], 'own-pending': ['Do avatar: sem resultado', o.pending],
         part: ['Participação em agendamentos', part], 'part-done': ['Participação: compareceram', p.done], 'part-noshow': ['Participação: não compareceram', p.noshow], 'part-pending': ['Participação: sem resultado', p.pending],
       } as Record<string, [string, typeof own]>;
     };
-    const outcome = (split: ReturnType<typeof apptSplit>, key: 'own' | 'part') => ({
+    const outcome = (split: ReturnType<typeof apptSplit>, key: 'all' | 'own' | 'part') => ({
       total: split[key][1].length, done: split[`${key}-done`][1].length, noShow: split[`${key}-noshow`][1].length, pending: split[`${key}-pending`][1].length,
     });
     const agents: AgentRow[] = agentStats.map(a => {
@@ -1768,7 +1791,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
         messages: a.messages, leadsTalked: a.leads_talked, booked: booked.length, bookedDone: booked.filter(e => e.done).length,
         participated: agentLeads(a.agent_id).length, sales: sold.length, revenue: sumSales(sold),
         apptsTotal: periodAppts.length, salesTotal: salesIn(current).length,
-        own: outcome(split, 'own'), part: outcome(split, 'part'),
+        all: outcome(split, 'all'), own: outcome(split, 'own'), part: outcome(split, 'part'),
         firstMinutes: respCur.byResponder.get(a.agent_id)?.avgFirst ?? null, replyMinutes: respCur.byResponder.get(a.agent_id)?.avgAll ?? null,
       };
     });

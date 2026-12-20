@@ -39,7 +39,7 @@ export const MODULES: Array<{ id: string; label: string; hint: string; views: st
   { id: 'posvenda', label: 'Pós-venda', hint: 'Funis e clientes do pós-venda', views: ['post-sale-crm', 'post-sale-clients'] },
   { id: 'financeiro', label: 'Financeiro', hint: 'Aprovação, visão geral e calendário', views: ['finance', 'finance-approval', 'finance-calendar', 'finance-payables', 'finance-cashflow', 'finance-dre', 'finance-settings'] },
   { id: 'aniversariantes', label: 'Aniversariante e indicações', hint: 'App do aniversariante, benefícios e links', views: ['debutantes', 'benefits', 'templates'] },
-  { id: 'agentes', label: 'Agentes de IA', hint: 'Atendimento por agentes', views: ['agentes-ia'] },
+  { id: 'agentes', label: 'Avatares de IA', hint: 'Atendimento por avatares', views: ['agentes-ia'] },
   { id: 'assistente', label: 'Assistente', hint: 'Assistente Fiore', views: ['assistente'] },
   { id: 'qualificacao', label: 'Qualificação', hint: 'Pontuação de leads', views: ['mql'] },
   { id: 'origens', label: 'Origens', hint: 'Números e rastreamento', views: ['sources'] },
@@ -54,9 +54,9 @@ export const LIMITS: Array<{ id: string; label: string; unit: string }> = [
   { id: 'venues', label: 'Unidades', unit: 'lojas ou casas' },
   { id: 'funnels', label: 'Funis', unit: 'funis criados' },
   { id: 'whatsapp', label: 'Números de WhatsApp', unit: 'instâncias' },
-  { id: 'agents', label: 'Agentes de IA', unit: 'agentes ativos' },
-  { id: 'agent_conversations', label: 'Conversas do agente', unit: 'contatos atendidos por mês' },
-  { id: 'agent_messages', label: 'Mensagens do agente', unit: 'envios por mês' },
+  { id: 'agents', label: 'Avatares de IA', unit: 'avatares ativos' },
+  { id: 'agent_conversations', label: 'Conversas do avatar', unit: 'contatos atendidos por mês' },
+  { id: 'agent_messages', label: 'Mensagens do avatar', unit: 'envios por mês' },
 ];
 
 export const isModuleEnabled = (e: Entitlements, moduleId: string) => e.modules?.[moduleId] !== false;

@@ -4390,7 +4390,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                           overflow: 'hidden',
                         }}>
                           {(ownerAgent?.avatarUrl || sdrCollab?.avatarUrl) ? (
-                            <img src={ownerAgent?.avatarUrl || sdrCollab?.avatarUrl} alt="" title={ownerAgent ? `Agente de IA: ${ownerAgent.name}` : undefined} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                            <img src={ownerAgent?.avatarUrl || sdrCollab?.avatarUrl} alt="" title={ownerAgent ? `Avatar de IA: ${ownerAgent.name}` : undefined} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                           ) : (
                             (ownerAgent?.name || sdrCollab?.name || lead.assignedTo || 'S').charAt(0).toUpperCase()
                           )}
@@ -5469,7 +5469,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 {/* Agente de IA e campanhas ficam à parte: a seção Responsáveis fica só com SDR e Especialista */}
                 {leadFunnel && !leadFunnel.isPostSale && (agentSnapForSdr.agents.some(a => a.active && a.funnelIds.includes((lead as any).funnelId || '')) || agentSnapForSdr.states.has(lead.id)) && (
                   <>
-                    <div style={fieldGroupStyle}>Agente de IA</div>
+                    <div style={fieldGroupStyle}>Avatar de IA</div>
                     <AgentResponsibleField leadId={lead.id} funnelId={(lead as any).funnelId} readOnly={readOnly} rowStyle={{ ...cardRowStyle, minHeight: '22px', paddingTop: 0, paddingBottom: 0 }} labelStyle={cardLabelStyle} valueStyle={cardValueStyle} />
                     <FollowUpOptOutRow masterId={(lead as any).masterId || currentUser?.masterId || currentUser?.id} leadId={lead.id} readOnly={readOnly} rowStyle={{ ...cardRowStyle, minHeight: '22px', paddingTop: 0, paddingBottom: 0 }} labelStyle={cardLabelStyle} />
                   </>
@@ -6912,7 +6912,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
               <OriginRow label="1º atendimento">
                 {lead.firstAttendantName ? (
                   <>
-                    {lead.firstAttendantName}{lead.firstAttendantIsAgent ? ' (agente de IA)' : ''}
+                    {lead.firstAttendantName}{lead.firstAttendantIsAgent ? ' (Avatar de IA)' : ''}
                     {lead.firstAttendantAt && <span style={{ display: 'block', fontWeight: 500, fontSize: '0.68rem', color: 'var(--adm-text-muted)' }}>{new Date(lead.firstAttendantAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>}
                   </>
                 ) : <span style={{ fontWeight: 500, color: 'var(--adm-text-muted)' }}>Ainda sem mensagem enviada</span>}

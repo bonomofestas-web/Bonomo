@@ -121,6 +121,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     reorderPinnedFunnels,
     announcements,
     entitlements,
+    isInitialSyncComplete,
   } = useAdminState();
   // Diretoria: só o Master nativo (ou dev), fora do modo "olhar com olhos" de colaborador
   const isAccountOwner = Boolean(currentUser && (currentUser.role === 'master' || currentUser.isDev) && !viewingAsCollaborator);
@@ -1657,7 +1658,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     e.stopPropagation();
                     onSelectTab('system-settings');
                   }}
-                  title="Central de Unidades, Colaboradores e Agentes"
+                  title="Central de Unidades, Colaboradores e Avatares"
                   style={{
                     padding: '4px',
                     borderRadius: '6px',
@@ -1764,7 +1765,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                   e.stopPropagation();
                   onSelectTab('system-settings');
                 }}
-                title="Central de Unidades, Colaboradores e Agentes"
+                title="Central de Unidades, Colaboradores e Avatares"
                 style={{
                   padding: '4px',
                   borderRadius: '6px',
@@ -2012,7 +2013,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         }}
       >
         {/* Se não há casas de festa registradas para esta conta Master/Dev, foca exclusivamente no registro da 1ª casa */}
-        {(venues.length === 0 && userRole === 'master') ? (
+        {(venues.length === 0 && userRole === 'master' && isInitialSyncComplete) ? (
         <div style={{
           flex: 1,
           display: 'flex',

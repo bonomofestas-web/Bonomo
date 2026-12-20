@@ -128,7 +128,7 @@ export const CampaignSummary: React.FC<{
                 {unitSelect(s.unit, v => step(i, { unit: v }))}
                 <button type="button" title="Remover mensagem" aria-label="Remover mensagem" onClick={() => set({ steps: draft.steps.filter((_, n) => n !== i) })} style={{ marginLeft: 'auto', background: 'none', border: 'none', cursor: 'pointer', color: '#EF4444' }}><Trash2 size={14} /></button>
               </div>
-              <textarea value={s.guidance} placeholder="O que o agente deve dizer nesta mensagem" aria-label={`Orientação da mensagem ${i + 1}`} onChange={e => step(i, { guidance: e.target.value })} style={area} />
+              <textarea value={s.guidance} placeholder="O que o avatar deve dizer nesta mensagem" aria-label={`Orientação da mensagem ${i + 1}`} onChange={e => step(i, { guidance: e.target.value })} style={area} />
             </div>
           ))}
           <button type="button" onClick={() => set({ steps: [...draft.steps, { wait: draft.steps.length ? 1 : 0, unit: draft.steps.length ? 'd' : 'min', guidance: '' }] })} style={{ ...controlStyle(), alignSelf: 'flex-start' }}><Plus size={14} /> Adicionar mensagem</button>
@@ -173,7 +173,7 @@ export const CampaignSummary: React.FC<{
           <span style={title}>Se o cliente responder</span>
           <p style={muted}>A sequência para na hora.</p>
           <Select value={draft.onReply.mode} aria-label="Quem continua" onChange={e => onReply({ mode: e.target.value as 'agent' | 'human' })} style={{ ...field, width: 280, cursor: 'pointer' }}>
-            <option value="agent">O agente continua a conversa</option>
+            <option value="agent">O avatar continua a conversa</option>
             <option value="human">Passa para o responsável (tarefa e aviso)</option>
           </Select>
           <div style={row}>
@@ -198,7 +198,7 @@ export const CampaignSummary: React.FC<{
 
         <div style={card}>
           <Switch checked={draft.simulate} onChange={e => set({ simulate: e.target.checked })} label="Modo simulação" />
-          <p style={muted}>O agente escreve as mensagens, mas nada é enviado ao WhatsApp nem entra na conversa.</p>
+          <p style={muted}>O avatar escreve as mensagens, mas nada é enviado ao WhatsApp nem entra na conversa.</p>
         </div>
       </div>
 

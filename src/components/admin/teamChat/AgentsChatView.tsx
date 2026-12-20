@@ -51,8 +51,8 @@ export const AgentsChatView: React.FC<{ narrow?: boolean }> = ({ narrow }) => {
     <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
       {showList && (
         <div style={{ width: narrow ? '100%' : 340, flexShrink: 0, borderRight: '1px solid var(--adm-border)', background: 'var(--adm-bg-card)', overflowY: 'auto', padding: 6 }}>
-          {agents === null && <p style={{ ...muted, padding: 14 }}>Carregando agentes...</p>}
-          {agents?.length === 0 && <p style={{ ...muted, padding: 14 }}>Nenhum agente externo. Crie em Configurações, na área de Agentes.</p>}
+          {agents === null && <p style={{ ...muted, padding: 14 }}>Carregando avatares...</p>}
+          {agents?.length === 0 && <p style={{ ...muted, padding: 14 }}>Nenhum avatar externo. Crie em Configurações, na área de Avatares.</p>}
           {agents?.map(a => (
             <button key={a.id} type="button" onClick={() => setAgentId(a.id)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 10, padding: '9px 8px', borderRadius: 12, cursor: 'pointer', textAlign: 'left', border: 'none', marginBottom: 2, background: a.id === agentId ? 'var(--adm-accent-bg)' : 'transparent' }}>
               <AgentAvatar agent={a} size={42} />
@@ -71,7 +71,7 @@ export const AgentsChatView: React.FC<{ narrow?: boolean }> = ({ narrow }) => {
           {!agent ? (
             <div style={{ margin: 'auto', textAlign: 'center', maxWidth: 360, padding: 24 }}>
               <Bot size={34} color="var(--adm-accent)" />
-              <p style={{ ...muted, marginTop: 10, fontSize: '0.84rem' }}>Escolha um agente para conversar e fazer pedidos, como uma campanha de follow-up.</p>
+              <p style={{ ...muted, marginTop: 10, fontSize: '0.84rem' }}>Escolha um avatar para conversar e fazer pedidos, como uma campanha de follow-up.</p>
             </div>
           ) : (
             <AgentChatPane

@@ -24,7 +24,7 @@ export const actionPhrase = (tool: string) => ACTIONS[tool] || tool;
 
 const REASON: Record<string, string> = {
   mensagem: 'alguém respondeu', trabalho: 'alguém trabalhou no cliente', assumido: 'assumido pela equipe', historico_humano: 'já era atendido por uma pessoa',
-  agente_pediu: 'o agente pediu ajuda', sem_resposta: 'o agente não respondeu a tempo', bot_com_erro: 'falha de comunicação', bot_fora: 'o agente ficou desligado',
+  agente_pediu: 'o avatar pediu ajuda', sem_resposta: 'o avatar não respondeu a tempo', bot_com_erro: 'falha de comunicação', bot_fora: 'o avatar ficou desligado',
 };
 
 const ago = (iso?: string | null) => {
@@ -78,11 +78,11 @@ export const AgentPipeline: React.FC<{
       items: data.queue.filter(q => q.status === 'queued').map((q, i) => ({ ...q, badge: `${i + 1}º`, sub: `esperando ${ago(q.first_message_at).replace('há ', '')}` })),
     },
     {
-      id: 'waiting', title: 'Aguardando cliente', hint: 'O lead é do agente; ele responde quando o cliente escrever', color: '#10B981', icon: <Clock size={13} />,
+      id: 'waiting', title: 'Aguardando cliente', hint: 'O lead é do avatar; ele responde quando o cliente escrever', color: '#10B981', icon: <Clock size={13} />,
       items: data.leads.filter(l => l.owner === 'bot' && !inQueue.has(l.lead_id)).slice(0, 60).map(l => ({ ...l, sub: l.last_message_at ? `última mensagem ${ago(l.last_message_at)}` : '' })),
     },
     {
-      id: 'team', title: 'Com a equipe', hint: 'O agente parou nestes', color: '#F59E0B', icon: <LifeBuoy size={13} />,
+      id: 'team', title: 'Com a equipe', hint: 'O avatar parou nestes', color: '#F59E0B', icon: <LifeBuoy size={13} />,
       items: data.leads.filter(l => l.owner === 'human').slice(0, 60).map(l => ({ ...l, teamReason: REASON[l.reason || ''] || 'com a equipe', sub: l.since ? ago(l.since) : '' })),
     },
   ];

@@ -38,7 +38,7 @@ const FioreAgentModal: React.FC<{ s: FioreSettings; onClose: () => void; onChang
       await onChanged();
       if (r.secret) setRevealSecret(r.secret);
       const t = await fioreService.testWebhook();
-      setTestMsg(t.ok ? { ok: true, text: `Teste enviado: o seu agente respondeu ${t.status}.` } : { ok: false, text: t.error || `O seu agente respondeu ${t.status}.` });
+      setTestMsg(t.ok ? { ok: true, text: `Teste enviado: o seu avatar respondeu ${t.status}.` } : { ok: false, text: t.error || `O seu avatar respondeu ${t.status}.` });
     } catch (e: any) { setError(e.message); } finally { setBusy(false); }
   };
 
@@ -48,10 +48,10 @@ const FioreAgentModal: React.FC<{ s: FioreSettings; onClose: () => void; onChang
       <div style={{ ...card, width: 'min(680px, 100%)', maxHeight: '90vh', overflowY: 'auto' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <Bot size={18} color="var(--adm-accent)" />
-          <span style={{ flex: 1, fontWeight: 800, fontSize: '1rem', color: 'var(--adm-text-title)' }}>Conectar o agente do Fiore</span>
+          <span style={{ flex: 1, fontWeight: 800, fontSize: '1rem', color: 'var(--adm-text-title)' }}>Conectar o avatar do Fiore</span>
           <button type="button" aria-label="Fechar" onClick={onClose} style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--adm-text-muted)' }}><X size={18} /></button>
         </div>
-        <p style={hint}>Igual ao agente tradicional: o seu agente (OpenBot, Claude etc.) usa a chave de liberação para ler os dados pelo MCP e recebe os avisos pelo webhook.</p>
+        <p style={hint}>Igual ao avatar tradicional: o seu avatar (OpenBot, Claude etc.) usa a chave de liberação para ler os dados pelo MCP e recebe os avisos pelo webhook.</p>
 
         <div style={step}>
           <div style={{ fontWeight: 800, fontSize: '0.86rem', display: 'flex', alignItems: 'center', gap: 6 }}><KeyRound size={15} /> 1. Chave de liberação do F5</div>
@@ -60,8 +60,8 @@ const FioreAgentModal: React.FC<{ s: FioreSettings; onClose: () => void; onChang
         </div>
 
         <div style={step}>
-          <div style={{ fontWeight: 800, fontSize: '0.86rem', display: 'flex', alignItems: 'center', gap: 6 }}><Webhook size={15} /> 2. Webhook do agente</div>
-          <p style={hint}>URL https do seu agente. O F5 avisa aqui cada mensagem, boas-vindas e tarefa. O segredo de assinatura aparece uma única vez.</p>
+          <div style={{ fontWeight: 800, fontSize: '0.86rem', display: 'flex', alignItems: 'center', gap: 6 }}><Webhook size={15} /> 2. Webhook do avatar</div>
+          <p style={hint}>URL https do seu avatar. O F5 avisa aqui cada mensagem, boas-vindas e tarefa. O segredo de assinatura aparece uma única vez.</p>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <input style={{ ...input, flex: '1 1 260px' }} value={url} onChange={e => setUrl(e.target.value)} placeholder="https://..." />
             <button type="button" style={btn} disabled={busy || !url.trim()} onClick={() => void saveAndTest()}>
@@ -75,11 +75,11 @@ const FioreAgentModal: React.FC<{ s: FioreSettings; onClose: () => void; onChang
         <div style={step}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <button type="button" onClick={() => setGuideOpen(o => !o)} style={{ border: 'none', background: 'transparent', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6, padding: 0, flex: 1, fontWeight: 800, fontSize: '0.86rem', color: 'var(--adm-text-title)' }}>
-              {guideOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />} <BookOpen size={14} /> 3. Orientações para o seu agente
+              {guideOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />} <BookOpen size={14} /> 3. Orientações para o seu avatar
             </button>
             <button type="button" style={ghost} onClick={() => { void navigator.clipboard.writeText(guide).then(() => toast.success('Orientações copiadas.')); }}><Copy size={13} /> Copiar</button>
           </div>
-          <p style={hint}>Cole nas instruções da ferramenta que roda o agente. Diz o que ele pode e não pode fazer. A chave e o segredo não entram no texto.</p>
+          <p style={hint}>Cole nas instruções da ferramenta que roda o avatar. Diz o que ele pode e não pode fazer. A chave e o segredo não entram no texto.</p>
           {guideOpen && <pre style={{ margin: 0, maxHeight: 300, overflowY: 'auto', padding: 12, borderRadius: 9, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input, transparent)', color: 'var(--adm-text-title)', fontSize: '0.72rem', whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontFamily: 'inherit', lineHeight: 1.5 }}>{guide}</pre>}
         </div>
         {error && <div style={red}>{error}</div>}
@@ -178,7 +178,7 @@ export const FioreAdminPanel: React.FC = () => {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div style={card}>
         <div style={title}><Bot size={20} color="var(--adm-accent)" /> Fiore Assistente</div>
-        <p style={hint}>O assistente que conversa pelo WhatsApp com os usuários cadastrados em cada conta. Conecte um número, conecte o agente e ligue.</p>
+        <p style={hint}>O assistente que conversa pelo WhatsApp com os usuários cadastrados em cada conta. Conecte um número, conecte o avatar e ligue.</p>
         <Switch label="Fiore ligado" checked={s.enabled} disabled={busy} onChange={e => void save({ enabled: e.target.checked })} />
         {s.enabled && !ready && <div style={{ ...hint, color: '#F59E0B' }}>Falta conectar: {[!s.instances.some(i => i.status === 'connected') && 'um número', !s.key && 'a chave', !(s.webhook_url && s.has_secret) && 'o webhook'].filter(Boolean).join(', ')}.</div>}
         <p style={hint}>Fila agora: {s.queue.active} em atendimento, {s.queue.queued} esperando.</p>
@@ -203,11 +203,11 @@ export const FioreAdminPanel: React.FC = () => {
       </div>
 
       <div style={card}>
-        <div style={title}><Webhook size={18} color="var(--adm-accent)" /> Agente</div>
+        <div style={title}><Webhook size={18} color="var(--adm-accent)" /> Avatar</div>
         <p style={hint}>
           Chave de liberação: {s.key ? `ativa (${s.key.key_prefix}…)` : 'não gerada'} · Webhook: {s.webhook_url && s.has_secret ? 'configurado' : 'não configurado'}.
         </p>
-        <div><button type="button" style={btn} onClick={() => setAgentModal(true)}><KeyRound size={14} /> {s.key || s.webhook_url ? 'Gerenciar conexão do agente' : 'Conectar agente'}</button></div>
+        <div><button type="button" style={btn} onClick={() => setAgentModal(true)}><KeyRound size={14} /> {s.key || s.webhook_url ? 'Gerenciar conexão do avatar' : 'Conectar avatar'}</button></div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', paddingTop: 8, borderTop: '1px solid var(--adm-border)' }}>
           <span style={hint}>Conversas ao mesmo tempo (fila):</span>
           <input style={{ ...input, width: 70 }} type="number" min={1} max={20} value={maxc} onChange={e => setMaxc(e.target.value)} />

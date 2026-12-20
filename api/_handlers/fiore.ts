@@ -790,7 +790,7 @@ async function teamDayReport(ctx: Ctx, args: any) {
       .filter(r => r.messages || r.tasks_created || r.tasks_done || rows.length <= 12);
     return {
       area: 'pos_venda', unit: unit.name, date: dateStr, until: dateStr === todayBr ? new Date(endMs - 3 * 3600_000).toISOString().slice(11, 16).replace(':', 'h') : 'fim do dia', compared_with: yest,
-      note: 'Horário de Brasília. Só pós-venda: conversas de clientes (funis de pós-venda e clientes) e contratos nos funis de pós-venda. Comparação com ontem até a mesma hora. "No sistema" = enviadas pelo F5 (inclui agentes de IA); "fora do sistema" = pelo celular/WhatsApp Web.',
+      note: 'Horário de Brasília. Só pós-venda: conversas de clientes (funis de pós-venda e clientes) e contratos nos funis de pós-venda. Comparação com ontem até a mesma hora. "No sistema" = enviadas pelo F5 (inclui Avatares de IA); "fora do sistema" = pelo celular/WhatsApp Web.',
       people: peopleRows,
       off_system: { messages: off.messages, leads_reached: off.leads.size, by_source: [...off.by_source].map(([source, messages]) => ({ source, messages })) },
       contracts_in_post_sale: [...byFunnel.values()],
@@ -805,7 +805,7 @@ async function teamDayReport(ctx: Ctx, args: any) {
 
   return {
     area: 'comercial', unit: unit.name, date: dateStr, until: dateStr === todayBr ? new Date(endMs - 3 * 3600_000).toISOString().slice(11, 16).replace(':', 'h') : 'fim do dia', compared_with: yest,
-    note: 'Horário de Brasília. Comparação com ontem até a mesma hora. Mensagens "no sistema" = enviadas pelo F5 (inclui agentes de IA); "fora do sistema" = enviadas pelo celular/WhatsApp Web, sem autor.',
+    note: 'Horário de Brasília. Comparação com ontem até a mesma hora. Mensagens "no sistema" = enviadas pelo F5 (inclui Avatares de IA); "fora do sistema" = enviadas pelo celular/WhatsApp Web, sem autor.',
     people: rows,
     off_system: { messages: off.messages, leads_reached: off.leads.size, by_source: [...off.by_source].map(([source, messages]) => ({ source, messages })) },
     tastings_today: { total: tastings.length, by_status: count(tastings), list: tastings.map(line) },
@@ -1301,9 +1301,9 @@ export const FIORE_TOOL_DEFS = [
     filters: { type: 'array', description: 'Filtros: [{field, op, value}]. op: eq, neq, in, gt, gte, lt, lte, contains, is_null, not_null. Também aceita field "unit" (nome da unidade), "funnel" e "stage_name" com o NOME.', items: { type: 'object' } }, order_by: str('Coluna para ordenar'), order: str('desc (padrão) ou asc'), limit: num('Linhas (padrão 50, máximo 200)'),
   }, ['dataset']),
   def('find_person', 'Procura leads por nome, telefone ou código (LEAD-XXXX) e mostra unidade, etapa, SDR, closer, origem e valores.', { query: str('Nome, telefone ou código (mín. 3 caracteres)') }, ['query']),
-  def('list_agents', 'Agentes de IA da conta escolhida com disponibilidade (livre ou conversando).'),
+  def('list_agents', 'Avatares de IA da conta escolhida com disponibilidade (livre ou conversando).'),
   def('connect_agent', 'Passa a conversa para um agente: a partir daqui a pessoa fala DIRETO com ele neste mesmo WhatsApp (o sistema faz a ponte, você não repassa nada) até ela escrever /sair ou ficar sem responder. Use quando ela pedir para falar com o agente. Depois de connected:true não envie mais nada. Se ele estiver em atendimento de funil, devolve can_interrupt=true: pergunte à pessoa antes e use force=true.', { agent_id: str('agent_id de list_agents'), force: { type: 'boolean', description: 'true só depois de a pessoa confirmar que o agente deve parar o atendimento atual de funil. Nunca funciona se ele estiver com outro membro da equipe.' }, message: str('Opcional: pergunta ou pedido que a pessoa já fez, para o agente receber logo ao entrar') }, ['agent_id']),
-  def('ask_agent', 'Pergunta a um agente de IA (ex.: o responsável por um funil) por dados que você não tem, por dentro do sistema, sem conectar a pessoa a ele. Escreva a pergunta completa (período com data e hora, funil, o que precisa). Espera até 40 s pela resposta; se não vier, devolve question_id para get_agent_answer. Monte a resposta à pessoa com o que o agente devolveu e cite que veio dele.', { agent_id: str('agent_id (list_agents)'), question: str('Pergunta completa e objetiva') }, ['agent_id', 'question']),
+  def('ask_agent', 'Pergunta a um Avatar de IA (ex.: o responsável por um funil) por dados que você não tem, por dentro do sistema, sem conectar a pessoa a ele. Escreva a pergunta completa (período com data e hora, funil, o que precisa). Espera até 40 s pela resposta; se não vier, devolve question_id para get_agent_answer. Monte a resposta à pessoa com o que o agente devolveu e cite que veio dele.', { agent_id: str('agent_id (list_agents)'), question: str('Pergunta completa e objetiva') }, ['agent_id', 'question']),
   def('get_agent_answer', 'Busca a resposta de uma pergunta feita com ask_agent que ainda estava pendente.', { question_id: str('question_id devolvido por ask_agent') }, ['question_id']),
   def('end_connection', 'Encerra a conversa direta ou libera o agente: ele retoma os atendimentos que estavam na fila.'),
   def('list_tasks', 'Tarefas agendadas deste telefone na conta escolhida.'),

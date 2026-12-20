@@ -37,14 +37,14 @@ export const AgentMemory: React.FC<{ agentId: string; version: number }> = ({ ag
   }, [agentId, version, removed]);
 
   const forget = async (k: Knowledge) => {
-    if (!window.confirm(`Apagar "${k.title}" da memória do agente?`)) return;
+    if (!window.confirm(`Apagar "${k.title}" da memória do avatar?`)) return;
     try { await agentChatStore.forget(k.id); setRemoved(n => n + 1); }
     catch (e) { toast.error(e instanceof Error ? e.message : 'Não foi possível apagar.'); }
   };
 
   const muted: React.CSSProperties = { fontSize: '0.68rem', color: 'var(--adm-text-muted)' };
   if (!items) return <p style={muted}>Carregando memória...</p>;
-  if (!items.length) return <p style={{ ...muted, textAlign: 'center', margin: 'auto' }}>Nada guardado ainda. Ligue o modo treino e ensine o agente.</p>;
+  if (!items.length) return <p style={{ ...muted, textAlign: 'center', margin: 'auto' }}>Nada guardado ainda. Ligue o modo treino e ensine o avatar.</p>;
   return (
     <>
       {items.map(k => (

@@ -108,7 +108,7 @@ export const NewConversationModal: React.FC<Props> = ({ initialMode, people, ven
 
         {mode === 'direct' && agents.length > 0 && (
           <div style={{ display: 'flex', gap: 4, padding: 3, borderRadius: 12, background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)' }}>
-            {([['people', 'Pessoas'], ['agents', 'Agentes']] as const).map(([k, label]) => (
+            {([['people', 'Pessoas'], ['agents', 'Avatares']] as const).map(([k, label]) => (
               <button
                 key={k}
                 type="button"
@@ -135,7 +135,7 @@ export const NewConversationModal: React.FC<Props> = ({ initialMode, people, ven
                 <ChatAgentAvatar agent={a} size={36} />
                 <span style={{ flex: 1, minWidth: 0 }}>
                   <span style={{ display: 'block', fontWeight: 700, fontSize: '0.86rem' }}>{a.name}</span>
-                  <span style={{ display: 'block', fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>Agente de IA</span>
+                  <span style={{ display: 'block', fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>Avatar de IA</span>
                 </span>
               </button>
             ))}

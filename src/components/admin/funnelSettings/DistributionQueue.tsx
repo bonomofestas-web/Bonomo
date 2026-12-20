@@ -7,7 +7,7 @@ export interface QueuePerson { id: string; name: string; avatarUrl?: string; job
 
 export const AiAgentTag: React.FC = () => (
   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', padding: '3px 7px', borderRadius: '5px', background: 'rgba(139, 92, 246, 0.14)', border: '1px solid rgba(139, 92, 246, 0.45)', color: '#8B5CF6', fontSize: '0.62rem', fontWeight: 800, flexShrink: 0 }}>
-    <Bot size={11} /> Agente de IA
+    <Bot size={11} /> Avatar de IA
   </span>
 );
 
@@ -33,7 +33,7 @@ const SdrCircle: React.FC<{ owner?: QueuePerson; candidates: QueuePerson[]; onPi
   const ref = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   useEffect(() => { if (autoOpen && !owner) setOpen(true); }, [autoOpen, owner]);
-  const label = owner ? `SDR do agente: ${owner.name}` : 'Escolher o SDR do agente (obrigatório)';
+  const label = owner ? `SDR do avatar: ${owner.name}` : 'Escolher o SDR do avatar (obrigatório)';
   return (
     <>
       <button
@@ -48,7 +48,7 @@ const SdrCircle: React.FC<{ owner?: QueuePerson; candidates: QueuePerson[]; onPi
       </button>
       <PopoverPanel anchorRef={ref} open={open} onClose={() => setOpen(false)} width={240} align="right">
         <div style={{ overflowY: 'auto', paddingBottom: '6px' }}>
-          <div style={groupTitle}>SDR do agente</div>
+          <div style={groupTitle}>SDR do avatar</div>
           {candidates.map(p => (
             <button
               key={p.id}
@@ -118,7 +118,7 @@ export const OrderedPeopleList: React.FC<ListProps> = ({ title, help, ids, onCha
         />
         <div style={{ overflowY: 'auto', paddingBottom: '6px' }}>
           {group('Colaboradores', humans, false)}
-          {group('Agentes de IA', agents, true)}
+          {group('Avatares de IA', agents, true)}
           {![...humans, ...agents].some(matches) && <div style={groupTitle}>Ninguém encontrado</div>}
         </div>
       </PopoverPanel>
@@ -155,7 +155,7 @@ export const DistributionPreview: React.FC<{ queue: string[]; ownerIds: string[]
   const nameOf = (id?: string) => [...humans, ...agents].find(p => p.id === id)?.name || 'indisponível';
   // sem SDR vinculada o agente sai da fila
   const turns = queue.filter(id => !agents.some(a => a.id === id) || agentOwners[id] || ownerIds.length);
-  if (turns.length === 0) return <span style={{ fontSize: '0.68rem', color: '#F59E0B' }}>Nenhum lead será distribuído: só há agentes na fila e nenhum tem SDR responsável.</span>;
+  if (turns.length === 0) return <span style={{ fontSize: '0.68rem', color: '#F59E0B' }}>Nenhum lead será distribuído: só há avatares na fila e nenhum tem SDR responsável.</span>;
   let agentTurns = 0;
   const rows = Array.from({ length: Math.min(8, Math.max(4, turns.length * 2)) }, (_, i) => {
     const id = turns[i % turns.length];
