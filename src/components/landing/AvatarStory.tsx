@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Bot, Brain, ClipboardList, ListChecks, MessageSquare, MoveRight, RotateCcw, Send, Moon, MousePointerClick, ArrowRight } from 'lucide-react';
 import { AI_PERSONA, StepFicha, StepTarefas, Step247, StepAnalisa, StepAtende, StepFollow, StepMove, StepRecupera } from './demos';
-import { AvatarCarousel } from './Mobile';
+import { Fit, FIT_H, FIT_W } from './BrowserDemo';
 import { scrollLock, useIdleHint, usePrefersReducedMotion } from './hooks';
 
 const STEPS: { icon: React.ElementType; title: string; text: string; Screen: React.FC }[] = [
@@ -32,7 +32,7 @@ export const AvatarStory: React.FC<{ onCta?: () => void }> = ({ onCta }) => {
   }, []);
 
   useEffect(() => {
-    if (mobile || reduced) return;
+    if (reduced) return;
     let frame = 0;
     let timer = 0;
     let on = false;
@@ -67,10 +67,23 @@ export const AvatarStory: React.FC<{ onCta?: () => void }> = ({ onCta }) => {
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onScroll);
     return () => { cancelAnimationFrame(frame); window.clearTimeout(timer); window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); };
-  }, [mobile, reduced]);
+  }, [reduced]);
 
-  if (mobile || reduced) {
-    return <AvatarCarousel steps={STEPS} onCta={onCta} />;
+  const shot = (Screen: React.FC) => (mobile ? <Fit w={FIT_W} h={FIT_H}><Screen /></Fit> : <Screen />);
+
+  if (reduced) {
+    return (
+      <ol className="as-list">
+        {STEPS.map(s => (
+          <li key={s.title} className="as-m">
+            <span className="as-icon"><s.icon size={18} /></span>
+            <h3>{s.title}</h3>
+            <p>{s.text}</p>
+            <div className="as-screen">{shot(s.Screen)}</div>
+          </li>
+        ))}
+      </ol>
+    );
   }
 
   const offer = index >= STEPS.length;
@@ -97,7 +110,7 @@ export const AvatarStory: React.FC<{ onCta?: () => void }> = ({ onCta }) => {
           </ol>
           {onCta && <button type="button" className={`lp-btn as-cta${offer ? ' is-gone' : ''}`} onClick={onCta} tabIndex={offer ? -1 : 0}>Quero um Avatar de IA na minha empresa <ArrowRight size={16} /></button>}
         </div>
-        <div className="as-screen" key={Math.min(index, STEPS.length - 1)}><step.Screen /></div>
+        <div className="as-screen" key={Math.min(index, STEPS.length - 1)}>{shot(step.Screen)}</div>
         {popup && onCta && (
           <div className="as-offer" role="dialog" aria-label="Convite">
             <div>

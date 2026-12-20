@@ -1,13 +1,12 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import {
   CheckCircle2, XCircle, MessageCircle, ArrowRight, BarChart3, Check, ChevronDown, Clock, Eye, FileSpreadsheet, Layers, Menu, MessageSquare, ShieldCheck, Smartphone,
-  Target, TrendingUp, Users, X, Download,
+  Target, TrendingUp, Users, X,
 } from 'lucide-react';
 import { BrowserDemo } from './BrowserDemo';
 import { AvatarStory } from './AvatarStory';
 import { LeadChat } from './LeadChat';
 import { smoothJump } from './hooks';
-import { applyViewport, BackToMobile, DesktopLink, InstallSheet, MobileHero } from './Mobile';
 import { FioreSection, Marquee, PhoneDemo } from './Sections';
 import { AI_PERSONA } from './demos';
 import './landing.css';
@@ -75,8 +74,6 @@ const Cta: React.FC<{ children?: React.ReactNode; className?: string }> = ({ chi
 export default function LandingPage() {
   const [menu, setMenu] = useState(false);
   const [chat, setChat] = useState(false);
-  const [install, setInstall] = useState(false);
-  const [bar, setBar] = useState(false);
   const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width: 900px)').matches);
   useEffect(() => {
     const q = window.matchMedia('(max-width: 900px)');
@@ -86,15 +83,6 @@ export default function LandingPage() {
     window.addEventListener('resize', on);
     return () => { q.removeEventListener('change', on); window.removeEventListener('resize', on); };
   }, []);
-  // Barra de ação fixa no celular, depois da primeira dobra
-  useEffect(() => {
-    if (!narrow) return;
-    const on = () => setBar(window.scrollY > 520);
-    on();
-    window.addEventListener('scroll', on, { passive: true });
-    return () => window.removeEventListener('scroll', on);
-  }, [narrow]);
-
   // Links de âncora descem com rolagem suave, sem animar as seções presas à rolagem no caminho
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
@@ -116,7 +104,9 @@ export default function LandingPage() {
     const meta = (name: string) => document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`);
     meta('description')?.setAttribute('content', 'Dados, processos e agentes de inteligência artificial para uma operação comercial mais eficiente e menos dependente do dono.');
     // O app trava o zoom; numa página de leitura ele precisa funcionar.
-    applyViewport();
+    const viewport = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+    viewport?.setAttribute('content', 'width=device-width, initial-scale=1.0, viewport-fit=cover');
+    try { localStorage.removeItem('f5lp-desktop'); } catch { /* sem armazenamento */ }
   }, []);
 
   return (
@@ -128,8 +118,6 @@ export default function LandingPage() {
           <div className={menu ? 'lp-links is-open' : 'lp-links'} onClick={() => setMenu(false)}>
             {NAV.map(([href, label]) => <a key={href} href={href}>{label}</a>)}
             <button type="button" className="lp-btn is-small" onClick={() => setChat(true)}>Agendar diagnóstico</button>
-            <button type="button" className="m-only m-link" onClick={() => setInstall(true)}><Download size={15} /> Instalar o app</button>
-            <DesktopLink className="m-only m-link" />
           </div>
           <button type="button" className="lp-burger" aria-expanded={menu} aria-label="Menu" onClick={() => setMenu(m => !m)}>
             {menu ? <X size={22} /> : <Menu size={22} />}
@@ -148,7 +136,7 @@ export default function LandingPage() {
               <a className="lp-btn is-ghost" href="#avatar">Ver o Avatar trabalhando</a>
             </div>
           </div>
-          <div className="lp-wrap lp-hero-demo" id="sistema">{narrow ? <MobileHero /> : <BrowserDemo />}</div>
+          <div className="lp-wrap lp-hero-demo" id="sistema"><BrowserDemo scroll={narrow} /></div>
         </section>
 
         <section className="lp-strip">
@@ -284,18 +272,9 @@ export default function LandingPage() {
           <img src="/f5_logo.png" alt="F5 System" />
           <span><TrendingUp size={14} /> F5 System: o reset que o seu comercial precisava.</span>
           <small><Layers size={12} /> As telas exibem dados fictícios. Recursos variam conforme o plano.</small>
-          <DesktopLink className="m-only m-link is-footer" />
         </div>
       </footer>
 
-      {narrow && bar && !chat && !menu && (
-        <div className="m-bar">
-          <button type="button" className="lp-btn" onClick={() => setChat(true)}>Quero meu Avatar de IA <ArrowRight size={16} /></button>
-          <button type="button" className="m-bar-app" onClick={() => setInstall(true)} aria-label="Instalar o app"><Download size={18} /></button>
-        </div>
-      )}
-      <InstallSheet open={install} onClose={() => setInstall(false)} />
-      <BackToMobile />
       {!chat && (
         <button type="button" className="lp-fab" onClick={() => setChat(true)} aria-label="Falar com a equipe F5 System">
           <span className="lp-fab-tip">Fale com a gente</span><MessageCircle size={26} />

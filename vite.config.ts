@@ -494,7 +494,11 @@ function landingHtmlPlugin() {
           '<meta property="og:type" content="website" />',
           `<meta property="og:title" content="${title}" />`,
           `<meta property="og:description" content="${description}" />`,
-          '<meta property="og:image" content="https://sistemaf5.com.br/landing/fundador.jpg" />',
+          '<meta property="og:image" content="https://sistemaf5.com.br/landing/og-conheca.jpg" />',
+          '<meta property="og:image:width" content="1440" />',
+          '<meta property="og:image:height" content="756" />',
+          '<meta name="twitter:card" content="summary_large_image" />',
+          '<meta name="twitter:image" content="https://sistemaf5.com.br/landing/og-conheca.jpg" />',
         ].join('\n    '));
       (this as any).emitFile({ type: 'asset', fileName: 'conheca.html', source: html });
     },

@@ -80,17 +80,8 @@ export const FioreSection: React.FC = () => {
   const reduced = usePrefersReducedMotion();
   const track = useRef<HTMLDivElement>(null);
   const [count, setCount] = useState(1);
-  const [mobile, setMobile] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 900px)').matches);
-
   useEffect(() => {
-    const query = window.matchMedia('(max-width: 900px)');
-    const on = () => setMobile(query.matches);
-    query.addEventListener('change', on);
-    return () => query.removeEventListener('change', on);
-  }, []);
-
-  useEffect(() => {
-    if (mobile || reduced) return;
+    if (reduced) return;
     let frame = 0;
     const onScroll = () => {
       if (scrollLock.on) return;
@@ -106,7 +97,7 @@ export const FioreSection: React.FC = () => {
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onScroll);
     return () => { cancelAnimationFrame(frame); window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); };
-  }, [mobile, reduced]);
+  }, [reduced]);
 
   const idle = useIdleHint(track);
   const goTo = (i: number) => {
@@ -129,7 +120,7 @@ export const FioreSection: React.FC = () => {
     </div>
   );
 
-  if (mobile || reduced) return <div className="fs-flat">{copy}<WhatsChat count={QUESTIONS.length} times={TIMES} /></div>;
+  if (reduced) return <div className="fs-flat">{copy}<WhatsChat count={QUESTIONS.length} times={TIMES} /></div>;
   return (
     <div className="fs-track" ref={track} style={{ height: `${QUESTIONS.length * 70 + 30}vh` }}>
       <div className="fs-stage">
