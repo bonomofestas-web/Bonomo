@@ -40,6 +40,10 @@ interface CallContextValue {
   live: LiveCall | null;
   /** Janela recolhida para o canto: a pessoa segue usando o sistema durante a ligação. */
   minimized: boolean;
+  /** Verdadeiro desde o clique até a linha estar reservada: o botão mostra que apertou. */
+  starting: boolean;
+  /** Números em que este navegador está pronto para receber ligação (e o motivo de cada falha). */
+  lines: { id: string; name: string; state: 'conectado' | 'falhou' | 'conectando'; detail?: string }[];
   setMinimized: (v: boolean) => void;
   startCall: (t: CallTarget) => Promise<void>;
   /** Escolha do número: lista aberta quando há mais de uma linha. */
@@ -95,6 +99,8 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [teamCalls, setTeamCalls] = useState<TeamCall[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [minimized, setMinimized] = useState(false);
+  const [startingUi, setStartingUi] = useState(false);
+  const [lineStates, setLineStates] = useState<Record<string, { state: 'conectado' | 'falhou' | 'conectando'; detail?: string }>>({});
   const [chooser, setChooser] = useState<{ target: CallTarget; lines: CallLine[] } | null>(null);
 
   const sdkCall = useRef<Call | null>(null);
@@ -114,14 +120,21 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // ---------- quais números escuto (para receber): só os funis em que a pessoa está na equipe ----------
   const listenIds = useMemo(() => {
     if (!canCall || !currentUser) return [] as string[];
+    // funis onde a pessoa é dona de algum lead (SDR ou Closer): quem é dono recebe a ligação daquele lead
+    const myFunnels = new Set<string>();
+    for (const l of (leads as any[] || [])) {
+      if (!l || l.isClient || !l.funnelId) continue;
+      if (l.sdrId === currentUser.id || l.closerId === currentUser.id) myFunnels.add(l.funnelId);
+    }
     return (sources as any[] || []).filter(s => {
       if (s.type !== 'whatsapp_api' || s.status === 'inactive' || !s.funnelId) return false;
       if (masterId && s.masterId && s.masterId !== masterId) return false;
+      if (myFunnels.has(s.funnelId)) return true;
       const f = (funnels as any[] || []).find(x => x.id === s.funnelId);
       if (!f) return false;
       return [...(f.teamMemberIds || []), ...(f.assignedSdrIds || []), ...(f.closerIds || [])].includes(currentUser.id);
     }).map(s => s.id as string);
-  }, [canCall, currentUser, sources, funnels, masterId]);
+  }, [canCall, currentUser, sources, funnels, leads, masterId]);
 
   listenRef.current = listenIds;
   const sourceName = (id: string) => (stateRef.current.sources as any[] || []).find(s => s.id === id)?.name || 'WhatsApp';
@@ -191,7 +204,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (attached.current.has(sourceId)) return;
     attached.current.add(sourceId);
 
-    calls.on('incoming', (call: Call) => { void handleIncoming(sourceId, call); });
+    calls.on('incoming', (call: Call) => { console.info('[calls] ligação recebida em', sourceName(sourceId)); void handleIncoming(sourceId, call); });
     calls.on('answered', (call: Call) => {
       const cur = liveRef.current;
       if (!cur || cur.sourceId !== sourceId) return;
@@ -199,6 +212,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       sdkCall.current = call;
       setLiveBoth(p => p && ({ ...p, state: 'active', answeredAt: Date.now() }));
       if (cur.callId) callApi('call-answered', { callId: cur.callId, providerCallId: call.id || undefined }).catch(() => {});
+      if (liveRef.current?.muted) { try { call.mute(true); } catch { /* ignora */ } }
       if (settings.current.beep) { try { call.beep(); } catch { /* ignora */ } }
       startRecording(call);
       startHeartbeat();
@@ -224,6 +238,8 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       void finish(call, reason);
     });
     calls.on('status', (status: string, detail: string) => {
+      console.info('[calls] linha', sourceName(sourceId), status, detail || '');
+      setLineStates(p => ({ ...p, [sourceId]: { state: status === 'connected' ? 'conectado' : status === 'connecting' ? 'conectando' : 'falhou', detail: status === 'disconnected' ? (detail || 'desconectado') : undefined } }));
       if (status === 'disconnected' && (detail === 'replaced' || detail === 'token_revoked')) {
         dropConnection(sourceId); attached.current.delete(sourceId);
         if (detail === 'replaced') setNotice('Este navegador foi desconectado da linha de ligação porque o número já tem 8 aparelhos conectados.');
@@ -331,13 +347,14 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (now - lastEndAt.current < COOLDOWN_MS) { setNotice('Aguarde alguns segundos para fazer outra ligação.'); return; }
     lastStartAt.current = now;
     starting.current = true;
+    setStartingUi(true);
     try {
       const { lines } = await callApi<{ lines: CallLine[] }>('call-lines', { leadId: t.leadId, preferredSourceId: t.preferredSourceId });
       // mais de um número possível: a pessoa escolhe; com um só, liga direto
       if (lines.length > 1) { setChooser({ target: t, lines }); return; }
       await proceed(t, lines[0]?.id);
     } catch (e: any) { setNotice(e?.message || 'Não foi possível ligar agora.'); }
-    finally { starting.current = false; }
+    finally { starting.current = false; setStartingUi(false); }
   }, [canCall, proceed]);
 
   const chooseLine = useCallback((sourceId: string) => {
@@ -359,8 +376,10 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [setLiveBoth]);
 
   const toggleMute = useCallback(() => {
-    const c = sdkCall.current; if (!c) return;
-    const next = !c.muted; c.mute(next);
+    const cur = liveRef.current; if (!cur) return;
+    const next = !cur.muted;
+    // ainda conectando: guarda a escolha e aplica quando a ligação for atendida
+    try { sdkCall.current?.mute(next); } catch { /* ignora */ }
     setLiveBoth(p => p && ({ ...p, muted: next }));
   }, [setLiveBoth]);
 
@@ -439,7 +458,12 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!canCall || listenIds.length === 0) return;
     let cancelled = false;
     const t = window.setTimeout(() => {
-      listenIds.forEach(id => { if (!cancelled && !isConnected(id)) ensure(id).catch(() => { /* sem linha: tenta de novo no próximo ciclo */ }); });
+      listenIds.forEach(id => {
+        if (cancelled || isConnected(id)) return;
+        setLineStates(p => ({ ...p, [id]: { state: 'conectando' } }));
+        ensure(id).then(() => setLineStates(p => ({ ...p, [id]: { state: 'conectado' } })))
+          .catch((e: any) => { console.warn('[calls] linha de ligação não conectou', sourceName(id), e?.message || e); setLineStates(p => ({ ...p, [id]: { state: 'falhou', detail: e?.message || 'não conectou' } })); });
+      });
     }, 4000);
     return () => { cancelled = true; window.clearTimeout(t); };
   }, [canCall, listenIds.join(','), ensure]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -461,7 +485,8 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const callOfCollaborator = useCallback((id?: string | null) => (id ? teamCalls.find(x => x.collaboratorId === id) || null : null), [teamCalls]);
 
   const value: CallContextValue = {
-    canCall, live, minimized, setMinimized, startCall, chooser, chooseLine, closeChooser: () => setChooser(null), hangup, toggleMute, answer, reject,
+    canCall, live, minimized, setMinimized, starting: startingUi,
+    lines: listenIds.map(id => ({ id, name: sourceName(id), ...(lineStates[id] || { state: 'conectando' as const }) })), startCall, chooser, chooseLine, closeChooser: () => setChooser(null), hangup, toggleMute, answer, reject,
     dismissError: () => setNotice(null), queue, cancelQueue, readyCountdown, claimNow,
     teamCalls, callOfLead, callOfCollaborator, notice, clearNotice: () => setNotice(null),
   };

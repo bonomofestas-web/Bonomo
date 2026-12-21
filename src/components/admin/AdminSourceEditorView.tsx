@@ -1,3 +1,5 @@
+import { toast } from 'sonner';
+import { callApi } from '../../services/callService';
 import { Select } from '../ui';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
@@ -1612,6 +1614,19 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
                   Permite que quem tem a permissão de ligar use este número quando a linha da conversa estiver ocupada. Não faz o número receber ligações.
                 </div>
               </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+              {currentSourceId && (
+                <button type="button" onClick={async () => {
+                  try {
+                    const r = await callApi<{ ok: boolean; status?: number; message?: string }>('call-check', { sourceId: currentSourceId });
+                    if (r.ok) toast.success('Este número aceita ligações pelo F5.');
+                    else toast.error(`Este número não abriu a linha de ligação${r.message ? `: ${r.message}` : ''}${r.status ? ` (código ${r.status})` : ''}.`);
+                  } catch (e: any) { toast.error(e?.message || 'Não foi possível testar agora.'); }
+                }}
+                  style={{ padding: '6px 14px', borderRadius: '999px', fontSize: '0.74rem', fontWeight: 800, cursor: 'pointer', border: '1px solid var(--adm-border)', background: 'transparent', color: 'var(--adm-text-title)', whiteSpace: 'nowrap' }}>
+                  Testar ligação
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setCallsPool(v => !v)}
@@ -1624,6 +1639,7 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
               >
                 {callsPool ? 'ATIVADA' : 'DESATIVADA'}
               </button>
+              </div>
             </div>
           )}
 

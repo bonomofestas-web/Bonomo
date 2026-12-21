@@ -9434,7 +9434,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                   <>
                     <LiveCallBadge leadId={selectedLead.id} />
                     {!isLeadSpectator && !selectedLead.isClient && (
-                      <CallButton target={{ leadId: selectedLead.id, phone: selectedLead.phone, name: selectedLead.name, avatarUrl: selectedLead.avatarUrl, preferredSourceId: activeSenderSource?.id }} size={15} style={{ width: 30, height: 30, borderRadius: 8, background: 'var(--adm-bg-input)', color: 'var(--adm-text-title)' }} />
+                      <CallButton target={{ leadId: selectedLead.id, phone: selectedLead.phone, name: selectedLead.name, avatarUrl: selectedLead.avatarUrl, preferredSourceId: activeSenderSource?.id }} size={15} style={{ width: 30, height: 30, borderRadius: 8 }} />
                     )}
                   </>
                 )}

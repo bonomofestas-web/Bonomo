@@ -1121,3 +1121,7 @@ body.admin-theme-light th {
 /* Ligações pelo F5 */
 @keyframes f5-call-spin { to { transform: rotate(360deg); } }
 @keyframes f5-call-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+/* Botões que afundam ao apertar (ligações) */
+.f5-press { transition: transform 0.12s ease, filter 0.12s ease, opacity 0.12s ease; }
+.f5-press:active:not(:disabled) { transform: scale(0.88); filter: brightness(0.82); }

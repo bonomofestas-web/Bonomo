@@ -201,6 +201,22 @@ async function writeActivity(who: Caller, call: any, upd: { status: string; dura
   });
 }
 
+
+/** Ligação conta como mensagem: sobe o lead em "recentes" e marca quem agiu por último (igual a uma mensagem enviada). */
+async function touchLead(who: Caller, call: any, status: string, duration: number) {
+  if (!call.lead_id || (status !== 'ended' && status !== 'missed')) return;
+  const out = call.direction === 'out';
+  const mm = `${String(Math.floor(duration / 60)).padStart(2, '0')}:${String(duration % 60).padStart(2, '0')}`;
+  const text = status === 'ended' ? `${out ? 'Ligação realizada' : 'Ligação recebida'} (${mm})` : out ? 'Ligação não atendida' : 'Ligação perdida';
+  const iso = new Date().toISOString();
+  // ligação perdida do cliente não é resposta nossa: segue como última do cliente, sem mexer nas não lidas
+  const fromUs = status === 'ended' || out;
+  await who.svc.from('leads').update({
+    last_interaction_at: iso, last_message_at: iso, last_message_direction: fromUs ? 'outgoing' : 'incoming', last_message_text: text, updated_at: iso,
+    ...(fromUs ? { unread_count: 0 } : {}),
+  }).eq('id', call.lead_id).eq('master_id', who.masterId);
+}
+
 /** Limpeza por prazo: só nos Masters que escolheram apagar; o registro fica, só o áudio sai. */
 export async function purgeExpiredRecordings() {
   if (!SUPABASE_URL || !SERVICE_KEY) return { removed: 0 };
@@ -237,6 +253,22 @@ async function handleMore(who: Caller, action: string, b: Record<string, unknown
 
   // Tudo abaixo exige a permissão de ligar
   if (!who.canCall) { send(res, 403, { error: 'Você não tem permissão para ligar.' }); return true; }
+
+  if (action === 'call-check') {
+    // Diagnóstico de um número: o servidor de WhatsApp aceita abrir a linha de ligação dele?
+    const sourceId = String(b.sourceId || '');
+    if (!UUID_RE.test(sourceId)) { send(res, 400, { error: 'Número inválido.' }); return true; }
+    const source = await ownSource(who, sourceId);
+    if (!source) { send(res, 404, { error: 'Número não encontrado.' }); return true; }
+    const token = sourceToken(source);
+    if (!TOKEN_RE.test(token)) { send(res, 200, { ok: false, message: 'Número sem conexão configurada.' }); return true; }
+    const inboxId = await inboxIdOf(who, source, token);
+    if (!inboxId) { send(res, 200, { ok: false, message: 'O servidor de WhatsApp não reconheceu este número (desconectado?).' }); return true; }
+    const r = await fetch(`${SERVER_URL}/calls/token`, { method: 'POST', headers: { 'Content-Type': 'application/json', token, inboxid: inboxId }, body: JSON.stringify({ ttl_seconds: 30 }) }).catch(() => null);
+    const j: any = r ? await r.json().catch(() => ({})) : {};
+    send(res, 200, { ok: Boolean(r && r.ok && j?.url), status: r?.status || 0, message: String(j?.message || j?.error || '').slice(0, 200) });
+    return true;
+  }
 
   if (action === 'call-lines') {
     await sweep(who);
@@ -389,6 +421,7 @@ async function handleMore(who: Caller, action: string, b: Record<string, unknown
       const sources = await masterSources(who);
       const src = sources.find((s: any) => s.id === call.source_id);
       await writeActivity(who, call, { status, duration, hasRecording: !!path }, String(src?.name || ''));
+      await touchLead(who, call, status, duration);
       if (src) await promoteQueue(who, src);
     }
     send(res, 200, { ok: true }); return true;
@@ -449,7 +482,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }).catch(() => null);
       if (!r) return send(res, 502, { error: 'Servidor de WhatsApp não respondeu.' });
       const j: any = await r.json().catch(() => ({}));
-      if (!r.ok || !j?.url) return send(res, r.status === 429 ? 429 : 502, { error: 'Não foi possível abrir a linha de ligação agora.' });
+      if (!r.ok || !j?.url) return send(res, r.status === 429 ? 429 : 502, { error: `Não foi possível abrir a linha de ligação deste número${j?.message ? `: ${String(j.message).slice(0, 160)}` : ' agora'}.` });
       // só a URL curta e o prazo seguem para o navegador
       return send(res, 200, { url: String(j.url), expiresAt: j.expires_at || null, inboxId, server: SERVER_URL });
     }

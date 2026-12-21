@@ -5783,7 +5783,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                       onBlurCapture={(e) => { e.target.style.borderBottomColor = 'transparent'; }}
                     />
                     {lead.phone && !effectiveReadOnly && (
-                      <CallButton target={{ leadId: lead.id, phone: lead.phone, name: lead.name, avatarUrl: lead.avatarUrl }} size={13} style={{ width: 26, height: 26, borderRadius: 6, background: 'var(--adm-bg-input)' }} />
+                      <CallButton target={{ leadId: lead.id, phone: lead.phone, name: lead.name, avatarUrl: lead.avatarUrl }} size={13} style={{ width: 26, height: 26, borderRadius: 6 }} />
                     )}
                     {lead.phone && onSelectRecipientPhone && (
                       <button

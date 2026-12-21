@@ -29,6 +29,21 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-21-v3-97-0',
+    version: 'v3.97.0',
+    date: '21 de Dezembro de 2026',
+    title: 'Ligação conta como mensagem, janela escura e diagnóstico das linhas de ligação',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'A ligação passa a contar como uma mensagem enviada e o lead sobe em recentes. A janela da ligação ficou escura, com mudo e desligar desde o primeiro instante, e a gravação usa o mesmo player do chat. Há um indicador das linhas que recebem ligação e um botão para testar cada número.',
+    features: [
+      { name: 'Ligação como última ação', description: 'Ao terminar uma ligação, o lead sobe em mais recentes e fica marcado como respondido pela equipe, como numa mensagem enviada.', status: 'new', kind: 'new', area: 'WhatsApp' },
+      { name: 'Janela da ligação escura', description: 'Foto grande ao centro, mudo e desligar visíveis desde que a ligação começa a conectar, e botões que afundam ao apertar.', status: 'improved', kind: 'improved', area: 'WhatsApp' },
+      { name: 'Player da gravação', description: 'A gravação aparece no cartão da ligação com o mesmo player dos áudios do chat.', status: 'improved', kind: 'improved', area: 'WhatsApp' },
+      { name: 'Linhas de ligação', description: 'Indicador no canto da tela com os números que estão recebendo ligação e botão Testar ligação na edição de cada número.', status: 'new', kind: 'new', area: 'WhatsApp' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-21-v3-96-0',
     version: 'v3.96.0',
     date: '21 de Dezembro de 2026',
