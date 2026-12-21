@@ -1,5 +1,6 @@
 // Aba Análise: o detalhe dividido por assunto, no mesmo visual da tela principal.
 import { CallStatsPanel } from './CallStatsPanel';
+import { formatClock } from '../../../services/callService';
 import React, { useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { ApptKind, CommercialDashboardData } from '../../../hooks/useCommercialDashboardData';
@@ -218,11 +219,12 @@ type Person = CommercialDashboardData['collaborators'][number];
 const dmy = (iso: string) => iso.split('-').reverse().slice(0, 2).join('/');
 
 /** Números de cada pessoa do comercial, com a média do time ao lado. Metas ficam na tela de Metas. */
-const SDR_FIGS = ['1ª resposta', 'Tempo de resposta', 'Mensagens enviadas', 'Leads atendidos', 'Agendamentos feitos', 'Compareceram', 'Não compareceram', 'Taxa de comparecimento', 'Faltas remarcadas', 'Taxa de remarcação', 'Leads assumidos pelo avatar'];
-const CLOSER_FIGS = ['1ª resposta', 'Tempo de resposta', 'Mensagens enviadas', 'Leads atendidos', 'Atendidos que compareceram', 'Desses, compraram', 'Conversão', 'Vendas no período', 'Faturamento', 'Ticket médio'];
+const CALL_FIGS = ['Ligações feitas', 'Ligações atendidas', 'Tempo médio de ligação'];
+const SDR_FIGS = ['1ª resposta', 'Tempo de resposta', 'Mensagens enviadas', 'Leads atendidos', 'Agendamentos feitos', 'Compareceram', 'Não compareceram', 'Taxa de comparecimento', 'Faltas remarcadas', 'Taxa de remarcação', 'Leads assumidos pelo avatar', ...CALL_FIGS];
+const CLOSER_FIGS = ['1ª resposta', 'Tempo de resposta', 'Mensagens enviadas', 'Leads atendidos', 'Atendidos que compareceram', 'Desses, compraram', 'Conversão', 'Vendas no período', 'Faturamento', 'Ticket médio', ...CALL_FIGS];
 const figOptions = (list: string[]) => list.map(l => ({ key: `team:${l}`, label: l }));
 
-const Team: React.FC<{ people: Person[]; usage: CommercialDashboardData['usageWindow'] }> = ({ people, usage }) => {
+const Team: React.FC<{ people: Person[]; usage: CommercialDashboardData['usageWindow']; calls: TodayData['callStats']['byPerson'] }> = ({ people, usage, calls }) => {
   const { editing, hidden } = useDashEdit();
   if (!people.length) return <Panel><EmptyHint>Nenhum SDR ou Closer definido nos funis.</EmptyHint></Panel>;
   const num = (v: number) => (Math.round(v * 10) / 10).toLocaleString('pt-BR');
@@ -277,7 +279,16 @@ const Team: React.FC<{ people: Person[]; usage: CommercialDashboardData['usageWi
   ], [
     figure('Mensagens enviadas', <DrillTarget k={c.messages ? `msgs|${c.id}` : undefined}>{c.messages.toLocaleString('pt-BR')}</DrillTarget>, mean(list, x => x.messages)),
     figure('Leads atendidos', <DrillTarget k={c.conversations ? `conv|${c.id}` : undefined}>{c.conversations.toLocaleString('pt-BR')}</DrillTarget>, mean(list, x => x.conversations)),
-  ]];
+  ], callRow(c)];
+  // Uma linha só de ligações em cada ficha: feitas, atendidas e tempo médio de conversa
+  const callRow = (c: Person) => {
+    const r = calls.find(x => x.id === c.id);
+    return [
+      figure('Ligações feitas', (r?.count || 0).toLocaleString('pt-BR')),
+      figure('Ligações atendidas', r ? `${r.answered} de ${r.count}` : '0'),
+      figure('Tempo médio de ligação', r?.answered ? formatClock(Math.round(r.seconds / r.answered)) : '—'),
+    ];
+  };
   const columns: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 420px), 1fr))', gap: '16px', alignItems: 'stretch' };
   return (
     <>
@@ -352,7 +363,7 @@ export const AnalysisTab: React.FC<{
   if (view === 'team') {
     return (
       <>
-        <Team people={team} usage={data.usageWindow} />
+        <Team people={team} usage={data.usageWindow} calls={today.callStats.byPerson} />
         <Cfg id="block:calls" label="Ligações">
           <Heading>Ligações</Heading>
           <CallStatsPanel stats={today.callStats} by="person" nameOf={id => data.collaborators.find(c => c.id === id)?.name || data.base.nameOf(id)} />

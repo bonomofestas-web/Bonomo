@@ -187,29 +187,37 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
   return (
     <div style={{ display: 'flex', minHeight: '100vh', background: 'var(--adm-bg-app)', color: 'var(--adm-text-body)', fontFamily: "'Inter', sans-serif" }}>
       {/* navegação */}
-      <aside style={{ width: 236, flexShrink: 0, borderRight: '1px solid var(--adm-border)', background: 'var(--adm-bg-sidebar)', display: 'flex', flexDirection: 'column', position: 'sticky', top: 0, height: '100vh' }}>
-        <div style={{ padding: '20px 16px 16px', display: 'flex', alignItems: 'center', gap: 12, borderBottom: '1px solid var(--adm-border)', marginBottom: 6 }}>
+      <aside style={{ width: 236, flexShrink: 0, borderRight: '1px solid rgba(212, 175, 55, 0.15)', background: '#0B090E', display: 'flex', flexDirection: 'column', position: 'sticky', top: 0, height: '100vh' }}>
+        <div style={{ padding: '20px 16px 16px', display: 'flex', alignItems: 'center', gap: 12, borderBottom: '1px solid rgba(255,255,255,0.08)', marginBottom: 6 }}>
           <img src="/f5_mark.png" alt="F5 System" style={{ height: 38, width: 'auto', display: 'block', flexShrink: 0 }} />
           <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: '0.95rem', fontWeight: 800, letterSpacing: '-0.01em', color: 'var(--adm-text-title)', lineHeight: 1.2 }}>F5 System</div>
-            <div style={{ fontSize: '0.68rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--adm-text-muted)', marginTop: 2 }}>Central de Gestão</div>
+            <div style={{ fontSize: '0.95rem', fontWeight: 800, letterSpacing: '-0.01em', color: '#FFFFFF', lineHeight: 1.2 }}>F5 System</div>
+            <div style={{ fontSize: '0.68rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: '#8096A8', marginTop: 2 }}>Central de Gestão</div>
           </div>
+        </div>
+        <div style={{ padding: '4px 10px 2px' }}>
+          <button type="button" onClick={onEnterTests} title="Funis, pipeline, origens e formulários da conta da F5. Para voltar, use o botão roxo no pé da tela."
+            style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '10px 12px', borderRadius: 10, border: 'none', cursor: 'pointer', background: '#14A9D7', color: '#fff', fontWeight: 800, fontSize: '0.8rem' }}>
+            <FlaskConical size={15} /> Entrar no CRM da F5
+          </button>
         </div>
         <nav style={{ flex: 1, padding: '6px 10px', display: 'flex', flexDirection: 'column', gap: 2, overflowY: 'auto' }}>
           {NAV.map(n => (
             <React.Fragment key={n.id}>
-              {n.group && <div style={{ ...label, fontSize: '0.62rem', padding: '12px 10px 4px' }}>{n.group}</div>}
+              {n.group && <div style={{ ...label, fontSize: '0.62rem', padding: '12px 10px 4px', color: '#8096A8' }}>{n.group}</div>}
               <button
                 type="button"
                 onClick={() => { setSection(n.id); if (n.id === 'accounts') setOpenAccount(null); }}
                 style={{
-                  display: 'flex', alignItems: 'center', gap: 10, padding: '9px 10px', borderRadius: 10, border: 'none', cursor: 'pointer', textAlign: 'left',
-                  fontSize: '0.84rem', fontWeight: 600,
-                  background: section === n.id ? 'var(--adm-accent-bg)' : 'transparent',
-                  color: section === n.id ? 'var(--adm-accent)' : 'var(--adm-text-body)',
+                  display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', borderRadius: 8, cursor: 'pointer', textAlign: 'left',
+                  fontSize: '0.78rem', fontWeight: section === n.id ? 700 : 500,
+                  background: section === n.id ? 'rgba(20, 169, 215, 0.14)' : 'transparent',
+                  border: section === n.id ? '1px solid #14A9D7' : '1px solid transparent',
+                  color: section === n.id ? '#14A9D7' : '#FFFFFF',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease',
                 }}
               >
-                {n.icon}{n.label}
+                <span style={{ display: 'flex', flexShrink: 0, color: section === n.id ? '#14A9D7' : '#8096A8' }}>{n.icon}</span>{n.label}
                 {n.id === 'overview' && alerts.some(a => a.tone === 'red') && <span style={{ marginLeft: 'auto', width: 8, height: 8, borderRadius: 999, background: RED }} />}
                 {n.id === 'support' && (overview?.support_open || 0) > 0 && <span style={{ marginLeft: 'auto', fontSize: '0.68rem', fontWeight: 800, padding: '1px 7px', borderRadius: 999, background: RED, color: '#fff' }}>{overview?.support_open}</span>}
                 {n.id === 'online' && online.length > 0 && <span style={{ marginLeft: 'auto', fontSize: '0.7rem', fontWeight: 800, color: GREEN }}>{online.length}</span>}
@@ -218,12 +226,12 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
             </React.Fragment>
           ))}
         </nav>
-        <div style={{ padding: 12, borderTop: '1px solid var(--adm-border)', display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ padding: 12, borderTop: '1px solid rgba(255,255,255,0.08)', display: 'flex', alignItems: 'center', gap: 8 }}>
           <button type="button" onClick={() => setSection('profile')} style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 8, background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left' }}>
             <Avatar name={displayName} url={profile?.avatar_url} size={30} />
             <span style={{ minWidth: 0 }}>
-              <span style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: 'var(--adm-text-title)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{displayName}</span>
-              <span style={{ display: 'block', fontSize: '0.66rem', color: 'var(--adm-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{profile?.email || currentUser?.email}</span>
+              <span style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#FFFFFF', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{displayName}</span>
+              <span style={{ display: 'block', fontSize: '0.66rem', color: '#8096A8', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{profile?.email || currentUser?.email}</span>
             </span>
           </button>
           <button type="button" title={theme === 'dark' ? 'Tema claro' : 'Tema escuro'} aria-label="Alternar tema" onClick={() => { const next = theme === 'dark' ? 'light' : 'dark'; localStorage.setItem('f5_central_theme', next); setTheme(next); }} style={iconBtn}>{theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}</button>
@@ -510,6 +518,6 @@ export const PlatformTestsBar: React.FC<{ onBack: () => void }> = ({ onBack }) =
       background: '#7C3AED', color: '#fff', fontWeight: 700, fontSize: '0.8rem', boxShadow: '0 6px 20px rgba(0,0,0,0.25)',
     }}
   >
-    <FlaskConical size={14} /> Espaço de testes · <ArrowLeft size={14} /> Voltar à Central de Gestão
+    <FlaskConical size={14} /> CRM da F5 · <ArrowLeft size={14} /> Voltar à Central de Gestão
   </button>
 );

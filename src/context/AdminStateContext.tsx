@@ -3032,9 +3032,17 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     setTasks([]);
     setActiveVenueIdState(null);
     // O aparelho deixa de receber notificações ANTES de a sessão acabar (nunca segura a saída por mais de 3s)
-    void Promise.race([disablePush(), new Promise(resolve => setTimeout(resolve, 3000))]).finally(() => {
+    void Promise.race([disablePush(), new Promise(resolve => setTimeout(resolve, 3000))]).finally(async () => {
       if (isSupabaseConfigured) {
-        supabase.auth.signOut().catch(() => { });
+        // Espera a sessão acabar de verdade: se a página recarregar antes, o navegador ainda guarda o login e a pessoa volta logada
+        await Promise.race([
+          supabase.auth.signOut({ scope: 'local' }).catch(() => { }),
+          new Promise(resolve => setTimeout(resolve, 2500)),
+        ]);
+        supabase.auth.signOut().catch(() => { }); // encerra também no servidor, sem segurar a saída
+        try {
+          Object.keys(localStorage).filter(k => /^sb-.*-auth-token/.test(k)).forEach(k => localStorage.removeItem(k));
+        } catch { /* sem armazenamento */ }
       }
       window.location.href = window.location.origin + '/';
     });

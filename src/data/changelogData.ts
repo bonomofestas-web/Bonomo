@@ -29,6 +29,20 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-21-v3-102-1',
+    version: 'v3.102.1',
+    date: '21 de Dezembro de 2026',
+    title: 'Ligações na equipe, atalho para o CRM da F5 e saída que realmente sai',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'A ficha de cada pessoa da equipe mostra as ligações, a Central de Gestão ganha atalho para o CRM da F5 e o menu no padrão do sistema, e sair da conta não volta mais logado.',
+    features: [
+      { status: 'new', kind: 'new', area: 'Dashboard', name: 'Ligações na ficha da equipe', description: 'Cada SDR e Closer mostra ligações feitas, atendidas e tempo médio de conversa em uma linha só. Dá para esconder em Personalizar.' },
+      { status: 'improved', kind: 'improved', area: 'Central de Gestão', name: 'Atalho para o CRM da F5', description: 'Botão Entrar no CRM da F5 no topo do menu e botão fixo para voltar à Central. O menu segue o mesmo padrão visual do menu do sistema.' },
+      { status: 'improved', kind: 'fix', area: 'Entrada', name: 'Sair encerra a sessão de verdade', description: 'O sistema espera a sessão acabar antes de recarregar, então não é mais preciso clicar em Sair duas vezes.' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-21-v3-102-0',
     version: 'v3.102.0',
     date: '21 de Dezembro de 2026',
