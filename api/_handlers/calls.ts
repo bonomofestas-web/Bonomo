@@ -53,8 +53,8 @@ export async function callerOf(req: VercelRequest) {
     me: String(me), masterId: String(master), svc,
     active: row?.active !== false,
     isManager: Boolean(row?.is_dev) || MANAGER_ROLES.has(role) || perms.some(p => p === 'sector:gerencia' || p === 'sector:diretoria' || p === 'dept:diretoria' || p.startsWith('jobrole:diretoria:')),
-    /** Só liga e recebe quem o Master liberou (permissão "calls"); o próprio Master sempre pode. */
-    canCall: perms.includes('calls') || role === 'master',
+    /** Qualquer pessoa ativa da conta pode ligar; quem pode ligar para cada lead é decidido pelo acesso ao funil dele (mayCallLead). */
+    canCall: true,
   };
 }
 type Caller = NonNullable<Awaited<ReturnType<typeof callerOf>>>;
@@ -162,9 +162,16 @@ async function leadOf(who: Caller, id: unknown) {
   return data && (!data.master_id || String(data.master_id) === who.masterId) ? data : null;
 }
 
-/** Regra: ligar para um lead é de quem responde por ele (SDR ou Closer) e da gestão (gerência, diretoria, Master). */
-const mayCallLead = (who: Caller, lead: { sdr_id?: unknown; closer_id?: unknown } | null): boolean =>
-  !lead || who.isManager || String(lead.sdr_id || '') === who.me || String(lead.closer_id || '') === who.me;
+/** Regra: liga para o lead quem tem acesso ao funil dele (funil sem lista de pessoas = toda a equipe), quem responde por ele (SDR/Closer) e a gestão. */
+async function mayCallLead(who: Caller, lead: { sdr_id?: unknown; closer_id?: unknown; funnel_id?: unknown } | null): Promise<boolean> {
+  if (!lead || who.isManager) return true;
+  if (String(lead.sdr_id || '') === who.me || String(lead.closer_id || '') === who.me) return true;
+  if (!lead.funnel_id) return false;
+  const { data: f } = await who.svc.from('commercial_funnels').select('allowed_collaborator_ids, master_id').eq('id', String(lead.funnel_id)).maybeSingle();
+  if (!f || (f.master_id && String(f.master_id) !== who.masterId)) return false;
+  const allowed: string[] = Array.isArray(f.allowed_collaborator_ids) ? f.allowed_collaborator_ids.map(String) : [];
+  return allowed.length === 0 || allowed.includes(who.me);
+}
 
 async function queuePosition(who: Caller, row: any) {
   const { count } = await who.svc.from('call_queue').select('id', { count: 'exact', head: true })
@@ -304,7 +311,7 @@ async function handleMore(who: Caller, action: string, b: Record<string, unknown
   if (action === 'call-lines') {
     await sweep(who);
     const lead = await leadOf(who, b.leadId);
-    if (!mayCallLead(who, lead)) { send(res, 403, { error: 'Só quem responde por este lead ou a gestão pode ligar para ele.' }); return true; }
+    if (!(await mayCallLead(who, lead))) { send(res, 403, { error: 'Você não tem acesso ao funil deste lead.' }); return true; }
     const { pref, ordered } = await pickLine(who, lead, true, typeof b.preferredSourceId === 'string' ? b.preferredSourceId : undefined);
     const busy = await liveByName(who, ordered.map((s: any) => s.id));
     send(res, 200, { lines: ordered.map((s: any) => ({
@@ -320,7 +327,7 @@ async function handleMore(who: Caller, action: string, b: Record<string, unknown
     if (phone.length < 10) { send(res, 400, { error: 'Telefone inválido.' }); return true; }
     if (b.leadId && !(await leadOf(who, b.leadId))) { send(res, 404, { error: 'Lead não encontrado.' }); return true; }
     const lead = await leadOf(who, b.leadId);
-    if (!mayCallLead(who, lead)) { send(res, 403, { error: 'Só quem responde por este lead ou a gestão pode ligar para ele.' }); return true; }
+    if (!(await mayCallLead(who, lead))) { send(res, 403, { error: 'Você não tem acesso ao funil deste lead.' }); return true; }
     const { pref, pool, ordered } = await pickLine(who, lead, true, typeof b.preferredSourceId === 'string' ? b.preferredSourceId : undefined);
     // escolha manual de um número: só ele (ou a fila dele)
     let candidates = ordered;

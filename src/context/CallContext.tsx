@@ -85,7 +85,8 @@ const COOLDOWN_MS = 4000;
 
 export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { currentUser, scopedMasterId, leads, funnels, collaborators, sources } = useAdminState() as any;
-  const canCall = Boolean(currentUser?.permissions?.includes('calls') || currentUser?.role === 'master');
+  // Quem pode ligar é decidido pelo funil (canCallLead); o botão aparece para quem tem acesso ao funil do lead
+  const canCall = Boolean(currentUser);
   const masterId: string | null = scopedMasterId || currentUser?.masterId || currentUser?.id || null;
 
   const [live, setLive] = useState<LiveCall | null>(null);
@@ -121,8 +122,13 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!leadId || !currentUser) return true;
     if (isUserManager(currentUser)) return true;
     const l = (leads as any[] || []).find(x => x.id === leadId);
-    return Boolean(l && (l.sdrId === currentUser.id || l.closerId === currentUser.id));
-  }, [canCall, currentUser, leads]);
+    if (!l) return false;
+    if (l.sdrId === currentUser.id || l.closerId === currentUser.id) return true;
+    const f = (funnels as any[] || []).find(x => x.id === l.funnelId);
+    if (!f) return false;
+    // funil sem lista de pessoas = toda a equipe tem acesso
+    return !(f.allowedCollaboratorIds || []).length || f.allowedCollaboratorIds.includes(currentUser.id);
+  }, [canCall, currentUser, leads, funnels]);
 
   const stateRef = useRef({ leads, funnels, collaborators, sources, currentUser, masterId });
   stateRef.current = { leads, funnels, collaborators, sources, currentUser, masterId };
@@ -143,7 +149,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (myFunnels.has(s.funnelId)) return true;
       const f = (funnels as any[] || []).find(x => x.id === s.funnelId);
       if (!f) return false;
-      return [...(f.teamMemberIds || []), ...(f.assignedSdrIds || []), ...(f.closerIds || [])].includes(currentUser.id);
+      return [...(f.teamMemberIds || []), ...(f.assignedSdrIds || []), ...(f.closerIds || []), ...(f.allowedCollaboratorIds || [])].includes(currentUser.id);
     }).map(s => s.id as string);
   }, [canCall, currentUser, sources, funnels, leads, masterId]);
 

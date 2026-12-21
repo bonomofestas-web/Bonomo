@@ -29,6 +29,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-21-v3-99-2',
+    version: 'v3.99.2',
+    date: '21 de Dezembro de 2026',
+    title: 'Ligações: quem tem acesso ao funil já pode ligar, sem liberar pessoa por pessoa',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'O botão de ligar aparece para quem tem acesso ao funil do lead. Quem decide é o funil, não existe mais interruptor por colaborador.',
+    features: [
+      { status: 'improved', kind: 'improved', area: 'Ligações', name: 'Acesso às ligações pelo funil', description: 'Todo colaborador com acesso ao funil (comercial ou pós-venda), além de quem responde pelo lead e da gestão, vê o botão de ligar e recebe ligações dos números do funil. O interruptor de ligações na ficha do colaborador foi retirado. O servidor confere a mesma regra.' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-21-v3-99-1',
     version: 'v3.99.1',
     date: '21 de Dezembro de 2026',
