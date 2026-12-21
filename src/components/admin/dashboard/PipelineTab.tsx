@@ -1,4 +1,5 @@
 // Evolução de uma pipeline: etapas na horizontal, usando as mesmas visualizações do Kanban.
+import { Cfg } from './DashEdit';
 import { CallStatsPanel } from './CallStatsPanel';
 import { AdsPanel } from './AdsPanel';
 import React, { useEffect, useState } from 'react';
@@ -176,10 +177,10 @@ export const PipelineTab: React.FC<{
 
   return (
     <>
-      <KpiRow data={today} />
-      <AdsPanel data={data} />
-      <CallStatsPanel stats={today.callStats} by="funnel" nameOf={id => pipelines.find(p => p.id === id)?.name || 'Sem funil'} />
-      <Panel style={{ padding: 0, overflow: 'hidden' }}>
+      <Cfg id="block:kpis" label="Números do topo"><KpiRow data={today} /></Cfg>
+      <Cfg id="block:ads" label="Anúncios"><AdsPanel data={data} /></Cfg>
+      <Cfg id="block:calls" label="Ligações"><CallStatsPanel stats={today.callStats} by="funnel" nameOf={id => pipelines.find(p => p.id === id)?.name || 'Sem funil'} /></Cfg>
+      <Cfg id="block:flow" label="Caminho dos leads"><Panel style={{ padding: 0, overflow: 'hidden' }}>
         <div style={{ padding: '16px 20px 10px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
           <SectionTitle hint={funnel ? 'Quantos leads passaram por cada etapa no período' : selected.length ? `Visão geral, somando ${selected.length} pipelines` : 'Visão geral, somando todas as pipelines'}>Evolução da pipeline</SectionTitle>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center' }}>
@@ -230,8 +231,8 @@ export const PipelineTab: React.FC<{
             )}
           </>
         )}
-      </Panel>
-      <DailyChart data={today} />
+      </Panel></Cfg>
+      <Cfg id="block:daily" label="Movimento por dia"><DailyChart data={today} /></Cfg>
     </>
   );
 };

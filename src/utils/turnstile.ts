@@ -32,7 +32,7 @@ export async function getCaptchaToken(action: CaptchaAction): Promise<string | u
   // Tela com um lugar reservado (ex.: acima do botão de entrar) mostra a caixa ali; sem ele, fica no rodapé
   const slot = Array.from(document.querySelectorAll<HTMLElement>('[data-captcha-slot]')).find(el => el.getClientRects().length > 0);
   box.style.cssText = slot
-    ? 'display:flex;justify-content:center;'
+    ? 'display:flex;justify-content:center;min-height:0;overflow:hidden;'
     : 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483647;';
   (slot || document.body).appendChild(box);
 
@@ -54,7 +54,8 @@ export async function getCaptchaToken(action: CaptchaAction): Promise<string | u
     widgetId = turnstile.render(box, {
       sitekey: SITE_KEY,
       action,
-      appearance: 'interaction-only',
+      // Na tela de entrada a caixa aparece sempre (com o símbolo da Cloudflare, "verificando"); nas outras, só quando pede clique
+      appearance: slot ? 'always' : 'interaction-only',
       callback: (token: string) => finish(token),
       'error-callback': () => finish(),
     });

@@ -89,9 +89,15 @@ export const KpiCard: React.FC<{ data: TodayData; metric: string; style?: KpiSty
   );
 };
 
-export const KpiRow: React.FC<{ data: TodayData; style?: KpiStyle; slots?: KpiSlot[] }> = ({ data, style, slots }) => (
+export const KpiRow: React.FC<{ data: TodayData; style?: KpiStyle; slots?: KpiSlot[]; onPick?: (n: number, rect: DOMRect) => void }> = ({ data, style, slots, onPick }) => (
   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: '12px' }}>
-    {(slots || DEFAULT_SLOTS).map((s, i) => <KpiCard key={`${i}-${s.metric}`} data={data} metric={s.metric} style={style} icon={s.icon} focus={s.focus} />)}
+    {(slots || DEFAULT_SLOTS).map((s, i) => onPick ? (
+      <div key={`${i}-${s.metric}`} style={{ position: 'relative', borderRadius: 14, outline: '2px dashed var(--adm-border)', outlineOffset: 2 }}>
+        <div inert><KpiCard data={data} metric={s.metric} style={style} icon={s.icon} focus={s.focus} /></div>
+        <button type="button" aria-label={`Configurar o número ${i + 1}`} title="Clique para configurar" onClick={e => onPick(i, e.currentTarget.getBoundingClientRect())}
+          style={{ position: 'absolute', inset: 0, border: 0, background: 'transparent', cursor: 'pointer', borderRadius: 14 }} />
+      </div>
+    ) : <KpiCard key={`${i}-${s.metric}`} data={data} metric={s.metric} style={style} icon={s.icon} focus={s.focus} />)}
   </div>
 );
 

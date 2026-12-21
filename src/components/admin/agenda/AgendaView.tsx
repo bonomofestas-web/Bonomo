@@ -192,6 +192,19 @@ export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab }) => {
     setSelected(it);
   };
 
+  // Vindo do Início: abre a Agenda no dia da festa, no modo Dia, com o resumo da festa aberto
+  useEffect(() => {
+    let raw: string | null = null;
+    try { raw = sessionStorage.getItem('f5_agenda_open'); sessionStorage.removeItem('f5_agenda_open'); } catch { /* ok */ }
+    if (!raw) return;
+    try {
+      const { date, eventId } = JSON.parse(raw) as { date?: string; eventId?: string };
+      if (date && fromLocalDateStr(date)) setCursor(date);
+      setPrefs(p => ({ ...p, view: 'day' })); // só para esta abertura: não grava a preferência
+      if (eventId) window.setTimeout(() => { void openItem({ id: `event:${eventId}`, source: { type: 'event', id: eventId } } as any); }, 0);
+    } catch { /* pedido inválido */ }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   const c = fromLocalDateStr(cursor) || new Date();
   const title = view === 'year' ? String(c.getFullYear())
     : view === 'day' ? `${c.getDate()} de ${MONTHS[c.getMonth()]} de ${c.getFullYear()}`
@@ -202,11 +215,12 @@ export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab }) => {
   const venueList: any[] = VENUE_KINDS.some(k => canSeeKindInVenue(me, k.kind)) ? (venues || []) : [];
 
   const dot = (color: string) => <span style={{ width: '9px', height: '9px', borderRadius: '3px', background: color, display: 'inline-block', marginRight: '7px', flexShrink: 0 }} />;
-  const Section: React.FC<{ id: string; title: React.ReactNode; count?: string; children: React.ReactNode }> = ({ id, title, count, children }) => (
+  const Section: React.FC<{ id: string; title: React.ReactNode; count?: string; children: React.ReactNode; allOn?: boolean; onAll?: (on: boolean) => void }> = ({ id, title, count, children, allOn, onAll }) => (
     <div style={{ borderBottom: '1px solid var(--adm-border)', paddingBottom: '10px' }}>
       <div role="button" tabIndex={0} onClick={() => toggleOpen(id)} style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', padding: '4px 0', minHeight: '28px' }}>
         <span style={{ flex: 1, fontSize: '0.72rem', fontWeight: 800, letterSpacing: '0.05em', textTransform: 'uppercase', color: MUTED, display: 'inline-flex', alignItems: 'center' }}>{title}</span>
         {count && <span style={{ fontSize: '0.68rem', color: MUTED }}>{count}</span>}
+        {onAll && <button type="button" onClick={e => { e.stopPropagation(); onAll(!allOn); }} title={allOn ? 'Desligar todos' : 'Ligar todos'} style={{ border: '1px solid var(--adm-border)', background: 'transparent', color: MUTED, borderRadius: '6px', padding: '1px 7px', fontSize: '0.66rem', fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>{allOn ? 'Nenhum' : 'Todos'}</button>}
         <ChevronDown size={14} style={{ transform: isOpen(id) ? 'rotate(180deg)' : 'none', color: MUTED, transition: 'transform .15s' }} />
       </div>
       {isOpen(id) && <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', paddingTop: '4px' }}>{children}</div>}
@@ -260,18 +274,23 @@ export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab }) => {
           <Checkbox size={14} checked={meOn === meKinds.length} indeterminate={meOn > 0 && meOn < meKinds.length} onChange={e => setGroup(meKeys, e.target.checked)} label="Tudo" />
           {meKinds.map(k => k.kind === 'tasting' ? tastingRow('me:tasting', prefs.calendars['me:tasting'] !== false) : <Checkbox key={k.kind} size={14} checked={prefs.calendars[`me:${k.kind}`] !== false} onChange={e => toggleCal(`me:${k.kind}`, e.target.checked)} label={<span style={{ display: 'inline-flex', alignItems: 'center' }}>{dot(AGENDA_KIND_COLORS[k.kind])}{k.label}</span>} />)}
         </Section>
+        {venueList.length > 1 && (() => {
+          const allKeys = venueList.flatMap((v: any) => VENUE_KINDS.filter(k => canSeeKindInVenue(me, k.kind) && !(isServices() && (k.kind === 'party' || k.kind === 'tasting'))).map(k => `venue:${v.id}:${k.kind}`));
+          const anyOn = allKeys.some(k => prefs.calendars[k]);
+          return <button type="button" onClick={() => setGroup(allKeys, !anyOn)} style={{ alignSelf: 'flex-start', border: '1px solid var(--adm-border)', background: 'transparent', color: MUTED, borderRadius: '6px', padding: '3px 10px', fontSize: '0.7rem', fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>{anyOn ? 'Desligar todas as unidades' : 'Ligar todas as unidades'}</button>;
+        })()}
         {venueList.map(v => {
           const kinds = VENUE_KINDS.filter(k => canSeeKindInVenue(me, k.kind) && !(isServices() && (k.kind === 'party' || k.kind === 'tasting')));
           const keys = kinds.map(k => `venue:${v.id}:${k.kind}`);
           const on = keys.filter(k => prefs.calendars[k]).length;
           return (
-            <Section key={v.id} id={`venue:${v.id}`} title={<>{dot(accents.get(v.id)?.color || '#3B82F6')}<span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{v.name}</span></>} count={`${on}/${kinds.length}`}>
+            <Section key={v.id} id={`venue:${v.id}`} title={<>{dot(accents.get(v.id)?.color || '#3B82F6')}<span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{v.name}</span></>} count={`${on}/${kinds.length}`} allOn={on > 0} onAll={want => setGroup(keys, want)}>
               {kinds.map(k => k.kind === 'tasting' ? tastingRow(`venue:${v.id}:tasting`, Boolean(prefs.calendars[`venue:${v.id}:tasting`]), v.id) : <Checkbox key={k.kind} size={14} checked={Boolean(prefs.calendars[`venue:${v.id}:${k.kind}`])} onChange={e => toggleCal(`venue:${v.id}:${k.kind}`, e.target.checked)} label={<span style={{ display: 'inline-flex', alignItems: 'center' }}>{dot(AGENDA_KIND_COLORS[k.kind])}{k.label}</span>} />)}
             </Section>
           );
         })}
         {viewable.length > 0 && (
-          <Section id="collabs" title="Colaboradores" count={collabOn ? `${collabOn} ligado${collabOn > 1 ? 's' : ''}` : `${viewable.length}`}>
+          <Section id="collabs" title="Colaboradores" count={collabOn ? `${collabOn} ligado${collabOn > 1 ? 's' : ''}` : `${viewable.length}`} allOn={collabOn > 0} onAll={on => setGroup(viewable.map((c: any) => `collab:${c.id}`), on)}>
             {viewable.map((col: any) => <Checkbox key={col.id} size={14} checked={Boolean(prefs.calendars[`collab:${col.id}`])} onChange={e => toggleCal(`collab:${col.id}`, e.target.checked)} label={col.name} />)}
           </Section>
         )}

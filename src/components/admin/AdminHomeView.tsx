@@ -1,5 +1,4 @@
-import { HomeTastingsWeek, HomeContractsPending } from './home/HomeSalesWatch';
-import { HomeFilterMenu } from './home/HomeFilterMenu';
+import { HomeWeekOverview, HomeContractsPending } from './home/HomeSalesWatch';
 import { isCollaboratorAssignedToLead } from '../../utils/funnelResponsibility';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
@@ -17,7 +16,6 @@ import { LeadWorkspaceModal, type WorkspaceItem } from './LeadWorkspaceModal';
 import { AdminConfirmModal } from './AdminConfirmModal';
 import { MessagingPausedBanner } from './MessagingPausedBanner';
 import type { AdminTask } from '../../types/admin';
-import type { Appointment } from '../../types';
 import { getTaskPriorityConfig, isTaskOverdue } from '../../utils/taskColors';
 import { toLocalDateStr } from '../../utils/dateUtils';
 import { SafeAvatar } from './SafeAvatar';
@@ -30,16 +28,14 @@ import { useActiveMenuSections, useActiveMenuPresetId } from '../../hooks/useMen
 import { accessSectorsOf, canAccessFinance, isMarketingOnly, isUserManager } from '../../utils/accessPermissions';
 import { useHomeFinance } from '../../hooks/useHomeFinance';
 import { useHomeLayout } from './home/useHomeLayout';
-import { HOME_KIND_LABELS } from './home/homeLayouts';
 import { HomeParties, usePartiesInRange } from './home/HomeParties';
-import { HomeTeamNow, useTeamPresence } from './home/HomeTeamNow';
-import { HomeCommercialToday, useCommercialToday } from './home/HomeCommercialToday';
-import { HomePostSaleToday, usePostSaleToday } from './home/HomePostSaleToday';
-import { HomeFinance, HomeFinanceSoon, summarizeFinance, HOME_FINANCE_READY } from './home/HomeFinance';
+import { HomeTeamNow } from './home/HomeTeamNow';
+import { HomeCommercialToday } from './home/HomeCommercialToday';
+import { HomePostSaleToday } from './home/HomePostSaleToday';
+import { HomeFinance, HomeFinanceSoon, HOME_FINANCE_READY } from './home/HomeFinance';
 import { HomeNetworkSummary } from './home/HomeNetworkSummary';
 import { HomeCustomizeModal } from './home/HomeCustomizeModal';
-import { HomeAreaSummary, AREA_ICONS, type AreaSummaryItem } from './home/HomeAreaSummary';
-import { brl, isoDay as homeIsoDay, addDays as homeAddDays } from './home/HomeCard';
+
 import { HomeMobile } from './home/HomeMobile';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { Select, DateRangeField } from '../ui';
@@ -131,6 +127,7 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
     debutantes, 
     venues,
     tasks, 
+    appointments: allAppointments = [],
     leads = [],
     clients = [],
     activeVenueId,
@@ -145,7 +142,6 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
   } = useAdminState();
   const planHas = (moduleId: string) => isModuleEnabled(entitlements, moduleId);
   const isParty = isEventsSegment(entitlements);
-  const hasApp = isParty && planHas('aniversariantes');
 
   // Effective user for scoping (prioritizes spectator mode collaborator)
   const effectiveUser = useMemo(() => {
@@ -528,87 +524,17 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
   const homeRole = String((effectiveUser as any)?.role || '').toLowerCase();
   const commercialRole = isHomeManager ? null : isHomeSpecialist ? 'closer' : (homeJobs.has('comercial:sdr') || homeRole === 'sdr') ? 'sdr' : null;
   const home = useHomeLayout(effectiveUser?.id, menuPresetId, menuSections, homeAccess, commercialRole);
-  const homeMain = home.layout.main;
-  const homeWidgets = home.layout.widgets;
+  // Início simplificado para todos: tarefas, agenda do dia e contratos em aberto para preencher
+  const homeMain = 'tasks' as 'tasks' | 'parties' | 'finance';
+  const homeWidgets: string[] = planHas('contratos') ? ['contracts_pending'] : [];
   const [isCustomizingHome, setIsCustomizingHome] = useState(false);
 
   // Dados dos blocos (estado global; presença e financeiro só para quem tem acesso)
   const scopedMasterIdHome = (effectiveUser as any)?.masterId || currentUser?.masterId || currentUser?.id;
   // Financeiro ainda não está pronto: no Início só o aviso "em breve" (sem consultar valores)
-  const needsFinance = HOME_FINANCE_READY && homeAccess.finance && (homeMain === 'finance' || homeWidgets.includes('finance') || homeWidgets.includes('network') || home.kind === 'financeiro' || home.kind === 'gerencia' || home.kind === 'geral');
+  const needsFinance = false && HOME_FINANCE_READY && homeAccess.finance && (homeMain === 'finance' || homeWidgets.includes('finance') || homeWidgets.includes('network') || home.kind === 'financeiro' || home.kind === 'gerencia' || home.kind === 'geral');
   const { data: homeFinanceData, loading: homeFinanceLoading } = useHomeFinance(needsFinance, scopedMasterIdHome, homeVenueIds);
-  const financeSummary = useMemo(() => summarizeFinance(homeFinanceData), [homeFinanceData]);
-  const teamPresence = useTeamPresence(scopedMasterIdHome, homeAccess.team && (home.kind === 'geral' || home.kind === 'gerencia'));
-  const commercialToday = useCommercialToday(homeVenueIds);
-  const postSaleToday = usePostSaleToday(homeVenueIds);
-  const partiesToday = usePartiesInRange(homeVenueIds, homeIsoDay(new Date()), homeIsoDay(new Date()));
-  const partiesWeek = usePartiesInRange(homeVenueIds, homeIsoDay(new Date()), homeIsoDay(homeAddDays(new Date(), 6)));
-  const onlineNow = teamPresence.filter(p => p.state !== 'offline' && collaborators.some(c => c.id === p.collaboratorId && c.role !== 'master')).length;
-  const contractsThisMonth = useMemo(() => {
-    const m = homeIsoDay(new Date()).slice(0, 7);
-    return (clients as any[]).filter(c => homeVenueIds.includes(c.venueId) && String(c.contractSignedAt || c.createdAt || '').slice(0, 7) === m).length;
-  }, [clients, homeVenueIds]);
 
-  // Geral adaptado a cada pessoa: um cartão por área que ela acessa
-  const areaSummary: AreaSummaryItem[] = [
-    ...(homeAccess.parties ? [{ id: 'parties', title: 'Festas', icon: AREA_ICONS.parties, color: '#EC4899', tab: 'venue-events', metrics: [
-      { label: 'hoje', value: partiesToday.length }, { label: 'em 7 dias', value: partiesWeek.length }] }] : []),
-    ...(homeAccess.team ? [{ id: 'team', title: 'Equipe', icon: AREA_ICONS.team, color: '#10B981', tab: 'team', metrics: [
-      { label: 'online agora', value: onlineNow, tone: onlineNow ? '#10B981' : undefined }, { label: 'na equipe', value: collaborators.filter(c => c.active !== false && c.role !== 'master').length }] }] : []),
-    ...(homeAccess.commercial ? [{ id: 'commercial', title: 'Comercial', icon: AREA_ICONS.commercial, color: '#14A9D7', tab: 'crm', metrics: [
-      { label: 'novos hoje', value: commercialToday.newToday.length, tone: commercialToday.newToday.length ? '#14A9D7' : undefined },
-      { label: 'sem resposta', value: commercialToday.unanswered.length, tone: commercialToday.unanswered.length > 10 ? '#F59E0B' : undefined },
-      { label: 'visitas hoje', value: commercialToday.visits.length + commercialToday.tastings.length }] }] : []),
-    ...(homeAccess.post_sale ? [{ id: 'post_sale', title: 'Pós-venda', icon: AREA_ICONS.post_sale, color: '#06B6D4', tab: 'post-sale-crm', metrics: [
-      { label: 'em andamento', value: postSaleToday.active.length }, { label: 'compromissos', value: postSaleToday.todayAppointments.length },
-      ...(hasApp ? [{ label: 'sem app', value: postSaleToday.noApp.length, tone: postSaleToday.noApp.length ? '#F59E0B' : undefined }] : [])] }] : []),
-    ...(homeAccess.finance && !HOME_FINANCE_READY ? [{ id: 'finance', title: 'Financeiro', icon: AREA_ICONS.finance, color: '#8B5CF6', tab: 'finance', metrics: [
-      { label: 'em breve', value: '—' }] }] : []),
-    ...(HOME_FINANCE_READY && homeAccess.finance && financeSummary ? [{ id: 'finance', title: 'Financeiro', icon: AREA_ICONS.finance, color: '#8B5CF6', tab: 'finance', metrics: [
-      { label: 'a receber hoje', value: brl(financeSummary.receivableToday), tone: '#10B981' },
-      { label: 'em atraso', value: brl(financeSummary.overdueAmount), tone: financeSummary.overdueAmount ? '#EF4444' : undefined }] }] : []),
-  ];
-
-  type HomeStat = { label: string; value: React.ReactNode; tone?: string; onClick?: () => void };
-  const allHomeStats: HomeStat[] = (() => {
-    const fin = financeSummary;
-    const finOk = HOME_FINANCE_READY && homeAccess.finance && fin;
-    switch (home.kind) {
-      case 'gerencia': return [
-        { label: 'Festas hoje', value: partiesToday.length, onClick: () => onNavigateTab('venue-events') },
-        { label: 'Festas em 7 dias', value: partiesWeek.length, onClick: () => onNavigateTab('venue-events') },
-        { label: 'Equipe online', value: onlineNow, tone: onlineNow ? '#10B981' : undefined, onClick: () => onNavigateTab('team') },
-        finOk ? { label: 'Em atraso', value: brl(fin!.overdueAmount), tone: fin!.overdueAmount ? '#EF4444' : undefined, onClick: () => onNavigateTab('finance') } : { label: 'Contratos no mês', value: contractsThisMonth },
-      ];
-      case 'comercial': return [
-        { label: 'Leads novos hoje', value: commercialToday.newToday.length, tone: '#14A9D7' },
-        { label: 'Sem resposta', value: commercialToday.unanswered.length, tone: commercialToday.unanswered.length > 10 ? '#F59E0B' : undefined, onClick: () => onNavigateTab('whatsapp') },
-        { label: 'Visitas hoje', value: commercialToday.visits.length, onClick: () => onNavigateTab('post-sale-visits-tastings') },
-        { label: 'Degustações hoje', value: commercialToday.tastings.length, onClick: () => onNavigateTab('post-sale-visits-tastings') },
-      ];
-      case 'pos_venda': return [
-        { label: 'Festas em 7 dias', value: partiesWeek.length, onClick: () => onNavigateTab('venue-events') },
-        { label: 'Compromissos hoje', value: postSaleToday.todayAppointments.length, onClick: () => onNavigateTab('post-sale-appointments') },
-        { label: 'Clientes sem app', value: postSaleToday.noApp.length, tone: postSaleToday.noApp.length ? '#F59E0B' : undefined, onClick: () => onNavigateTab('debutantes') },
-        { label: 'Conversas aguardando', value: myLeads.filter(l => isPostSaleLead(l) && (myLeadsWaiting.get(l.id) || 0) > 0).length },
-      ];
-      case 'financeiro': return !HOME_FINANCE_READY ? [{ label: 'Financeiro', value: 'Em breve', tone: 'var(--adm-text-muted)' }] : finOk ? [
-        { label: 'A receber hoje', value: brl(fin!.receivableToday), tone: '#10B981' },
-        { label: 'A pagar hoje', value: brl(fin!.payableToday), tone: '#EF4444' },
-        { label: 'Em atraso', value: brl(fin!.overdueAmount), tone: fin!.overdueAmount ? '#EF4444' : undefined, onClick: () => onNavigateTab('finance') },
-        { label: 'Aguardando aprovação', value: fin!.pendingReviews, tone: fin!.pendingReviews ? '#F59E0B' : undefined, onClick: () => onNavigateTab('finance-approval') },
-      ] : [];
-      case 'marketing': return [];
-      default: return [
-        ...(homeAccess.parties ? [{ label: 'Festas hoje', value: partiesToday.length, onClick: () => onNavigateTab('venue-events') }] : []),
-        ...(homeAccess.team ? [{ label: 'Equipe online', value: onlineNow, tone: onlineNow ? '#10B981' : undefined, onClick: () => onNavigateTab('team') }] : []),
-        ...(homeAccess.commercial ? [{ label: 'Leads novos hoje', value: commercialToday.newToday.length, tone: '#14A9D7' }] : []),
-        ...(finOk ? [{ label: 'A receber hoje', value: brl(fin!.receivableToday), tone: '#10B981' }] : []),
-      ].slice(0, 4);
-    }
-  })();
-  // Conta sem as ferramentas de eventos não mostra indicadores de festa
-  const homeStats = allHomeStats.filter(s => (isParty || !/Festas|Degustações/.test(s.label)) && (hasApp || !/sem app/.test(s.label)));
   const commercialInbox = useMemo(() => myLeads.filter(l => !isPostSaleLead(l)), [myLeads, funnels]); // eslint-disable-line react-hooks/exhaustive-deps
   const postSaleInbox = useMemo(() => myLeads.filter(l => isPostSaleLead(l)), [myLeads, funnels]); // eslint-disable-line react-hooks/exhaustive-deps
   const [inboxLimits, setInboxLimits] = useState<Record<string, number>>({});
@@ -721,30 +647,28 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
     return scopeTasks.filter(t => t.status === 'completed' && t.completedAt && toLocalDateStr(new Date(t.completedAt)) === todayStr).length;
   }, [scopeTasks, todayStr]);
 
-  // Aggregate All Appointments for the selected calendar date
-  const dayAppointments = useMemo(() => {
-    const list: (Appointment & { debutanteName: string; venueName: string; debutanteSlug: string })[] = [];
-    for (const deb of scopedDebutantes) {
-      const venue = venues.find(v => v.id === deb.venueId);
-      for (const app of (deb.appointments || [])) {
-        if (app.date === selectedCalendarDate) {
-          list.push({
-            ...app,
-            debutanteName: deb.name,
-            debutanteSlug: deb.slug,
-            venueName: venue?.name || 'Unidade',
-          });
-        }
-      }
-    }
-    return list.sort((a, b) => (a.time || '00:00').localeCompare(b.time || '00:00'));
-  }, [scopedDebutantes, venues, selectedCalendarDate]);
+  // Agenda do dia: SEMPRE só o que é da pessoa (responsável, SDR, closer ou quem marcou), mesmo sendo master ou diretoria
+  const myDayAppointmentsOf = (date: string) => {
+    const uid = effectiveUser?.id;
+    const allowed = new Set(homeVenueIds);
+    const dead = ['cancelled', 'no_show', 'rescheduled'];
+    return (allAppointments as any[])
+      .filter(a => {
+        if (!uid || a.date !== date || dead.includes(a.status)) return false;
+        if (allowed.size && a.venueId && !allowed.has(a.venueId)) return false;
+        const lead: any = a.leadId ? leads.find(l => l.id === a.leadId) : null;
+        return a.responsibleCollaboratorId === uid || a.sdrId === uid || a.scheduledById === uid || lead?.sdrId === uid || lead?.closerId === uid;
+      })
+      .map(a => ({ ...a, title: a.title || a.category || 'Agendamento', debutanteName: a.leadName || '', debutanteSlug: '', venueName: venues.find(v => v.id === a.venueId)?.name || 'Unidade' }))
+      .sort((x: any, y: any) => String(x.time || '00:00').localeCompare(String(y.time || '00:00')));
+  };
+  const dayAppointments = useMemo(() => myDayAppointmentsOf(selectedCalendarDate) as any[], [allAppointments, leads, venues, homeVenueIds, effectiveUser?.id, selectedCalendarDate]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Tasks scheduled for the selected calendar date (Audio 2: automatically appear on agenda)
   const dayTasks = useMemo(() => {
-    return scopedTasks.filter(t => t.dueDate === selectedCalendarDate);
-  }, [scopedTasks, selectedCalendarDate]);
-  const dayParties = usePartiesInRange(homeVenueIds, selectedCalendarDate, selectedCalendarDate);
+    return scopedTasks.filter(t => t.dueDate === selectedCalendarDate && effectiveUserId && (t.assignedToIds?.includes(effectiveUserId) || t.createdById === effectiveUserId));
+  }, [scopedTasks, selectedCalendarDate, effectiveUserId]);
+  const dayParties: any[] = []; // festas da casa ficam no bloco da semana; a agenda do dia é pessoal
   // Depois das 22h, a agenda de hoje continua pela madrugada do dia seguinte (00h a 06h)
   const nextDayStr = useMemo(() => {
     const d = new Date(selectedCalendarDate + 'T12:00:00');
@@ -786,14 +710,8 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
   const mobileTodayParties = usePartiesInRange(isMobile ? homeVenueIds : [], todayStr, todayStr);
   const mobileTodayAppointments = useMemo(() => {
     if (!isMobile) return [];
-    const list: { id: string; time?: string; title?: string; debutanteName: string }[] = [];
-    for (const deb of scopedDebutantes) {
-      for (const app of (deb.appointments || [])) {
-        if (app.date === todayStr) list.push({ id: `${deb.id}_${app.id}`, time: app.time, title: app.title, debutanteName: deb.name });
-      }
-    }
-    return list;
-  }, [isMobile, scopedDebutantes, todayStr]);
+    return myDayAppointmentsOf(todayStr).map((a: any) => ({ id: a.id, time: a.time, title: a.title, debutanteName: a.debutanteName }));
+  }, [isMobile, allAppointments, leads, homeVenueIds, effectiveUser?.id, todayStr]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleOpenNewTask = () => {
     const newId = crypto.randomUUID();
@@ -913,15 +831,15 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
       {/* Aviso fixo: envio e recebimento de mensagens pausados (chave remota whatsapp_messaging) */}
       <MessagingPausedBanner style={{ marginBottom: '-8px' }} />
 
-      {isMobile ? (
+      {isMobile ? (<>
         <HomeMobile
           name={effectiveUser?.name || 'Colaborador'}
           avatarUrl={effectiveUser?.avatarUrl}
           formattedToday={formattedToday}
           pendingCount={todayTasksCount}
           completedCount={completedTodayCount}
-          areas={home.kind === 'geral' ? areaSummary : []}
-          stats={home.kind !== 'geral' ? homeStats : []}
+          areas={[]}
+          stats={[]}
           tasks={mobileTodayTasks}
           parties={homeAccess.parties ? mobileTodayParties : []}
           appointments={mobileTodayAppointments}
@@ -929,7 +847,12 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
           onNewTask={handleOpenNewTask}
           onNavigateTab={onNavigateTab}
         />
-      ) : (<>
+        {planHas('contratos') && (
+          <div style={{ padding: '0 16px 24px' }}>
+            <HomeContractsPending masterId={scopedMasterIdHome} venueIds={homeVenueIds} userId={effectiveUser?.id} seeAll={false} list onNavigateTab={onNavigateTab} />
+          </div>
+        )}
+      </>) : (<>
       {/* ── TOP HERO BANNER & GREETING (Soft & Clean Executive Layout) ── */}
       <div style={{
         display: 'flex',
@@ -1032,26 +955,11 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
         </div>
       </div>
 
-      {/* Geral: resumo por área (adapta-se ao que a pessoa acessa). Setores: 4 números do setor. */}
-      {home.kind === 'geral' && <HomeAreaSummary items={areaSummary} onNavigateTab={onNavigateTab} />}
-      {home.kind !== 'geral' && homeStats.length > 0 && <div style={{ display: 'flex', alignItems: 'stretch', gap: 12, flexWrap: 'wrap' }}>
-        {homeStats.map(st => (
-          <div key={st.label} onClick={st.onClick} style={{ flex: '1 1 150px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 14, padding: '10px 14px', cursor: st.onClick ? 'pointer' : 'default', boxShadow: '0 1px 2px rgba(0,0,0,0.03)' }}>
-            <div style={{ fontSize: '0.64rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--adm-text-muted)', lineHeight: 1.3 }}>{st.label}</div>
-            <div style={{ fontSize: '1.15rem', fontWeight: 800, color: st.tone || 'var(--adm-text-title)', whiteSpace: 'nowrap' }}>{st.value}</div>
-          </div>
-        ))}
-      </div>}
+      {/* Parte de cima: agenda da semana (domingo a sábado) com festas, agendamentos e visitas dela; só as unidades da pessoa e o filtro global */}
+      <HomeWeekOverview venueIds={homeVenueIds} userId={effectiveUser?.id} showParties={isParty} onNavigateTab={onNavigateTab} />
 
       <div className="admin-home-section-title" style={{ display: 'flex', alignItems: 'center' }}>
         <span>{homeMain === 'parties' ? 'Festas' : homeMain === 'finance' ? 'Financeiro' : 'Meus afazeres'}</span>
-        <div style={{ marginLeft: 'auto', marginRight: 8, textTransform: 'none', letterSpacing: 0 }}>
-          <HomeFilterMenu layout={home.layout} available={home.available} onSave={home.save} onReset={home.reset} isCustom={home.isCustom} />
-        </div>
-        <button type="button" onClick={() => setIsCustomizingHome(true)} title={`Personalizar o Início ${HOME_KIND_LABELS[home.kind]}`}
-          style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '0.7rem', fontWeight: 600, color: 'var(--adm-text-muted)', padding: '2px 4px', textTransform: 'none', letterSpacing: 0 }}>
-          Personalizar início
-        </button>
       </div>
 
       {/* ── 2-COLUMN MAIN WORKSPACE: TASKS (LEFT) & DAY AGENDA (RIGHT) ── */}
@@ -1505,7 +1413,12 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
                                   <span title={typeConfig.label} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 22, height: 22, borderRadius: 6, background: typeConfig.bg, color: typeConfig.color, flexShrink: 0 }}>
                                     {typeConfig.icon}
                                   </span>
-                                  <span style={{
+                                  <button type="button" onClick={(e) => { e.stopPropagation(); handleTaskClick(task); }}
+                                    onMouseEnter={(e) => { e.currentTarget.style.textDecoration = 'underline'; }}
+                                    onMouseLeave={(e) => { e.currentTarget.style.textDecoration = isDone ? 'line-through' : 'none'; }}
+                                    aria-label={`Abrir tarefa ${task.title}`}
+                                    style={{
+                                    background: 'none', border: 'none', padding: 0, margin: 0, cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit',
                                     fontWeight: 700,
                                     color: isDone ? 'var(--adm-text-muted)' : group.titleColor,
                                     textDecoration: isDone ? 'line-through' : 'none',
@@ -1518,7 +1431,7 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
                                     title={task.title}
                                   >
                                     {cleanTaskTitle(task.title, resolvedName) || task.title}
-                                  </span>
+                                  </button>
 
                                   {/* Ícones de anotações e anexos estilo ClickUp */}
                                   {hasNotes && (
@@ -2115,8 +2028,7 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
             if (w === 'parties') return <HomeParties key={w} venueIds={homeVenueIds} onNavigateTab={onNavigateTab} />;
             if (w === 'team') return <HomeTeamNow key={w} venueIds={homeVenueIds} masterId={scopedMasterIdHome} onNavigateTab={onNavigateTab} />;
             if (w === 'commercial') return <HomeCommercialToday key={w} venueIds={homeVenueIds} onOpenLead={onOpenLead} onNavigateTab={onNavigateTab} />;
-            if (w === 'tastings_week') return <div key={w} style={homeWidgets.length === 1 ? { gridColumn: '1 / -1', minWidth: 0 } : { minWidth: 0 }}><HomeTastingsWeek venueIds={homeVenueIds} userId={effectiveUser?.id} seeAll={isHomeManager} onOpenLead={onOpenLead} onNavigateTab={onNavigateTab} /></div>;
-            if (w === 'contracts_pending') return <HomeContractsPending key={w} masterId={scopedMasterIdHome} venueIds={homeVenueIds} userId={effectiveUser?.id} seeAll={isHomeManager} onNavigateTab={onNavigateTab} />;
+            if (w === 'contracts_pending') return <div key={w} style={{ gridColumn: '1 / -1', minWidth: 0 }}><HomeContractsPending masterId={scopedMasterIdHome} venueIds={homeVenueIds} userId={effectiveUser?.id} seeAll={isHomeManager} onNavigateTab={onNavigateTab} /></div>;
             if (w === 'post_sale') return <HomePostSaleToday key={w} venueIds={homeVenueIds} onNavigateTab={onNavigateTab} />;
             if (w === 'finance') return HOME_FINANCE_READY ? <HomeFinance key={w} data={homeFinanceData} loading={homeFinanceLoading} onNavigateTab={onNavigateTab} /> : <HomeFinanceSoon key={w} />;
             return null;

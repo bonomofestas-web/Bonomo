@@ -5,6 +5,7 @@ import { DrillTarget } from './DrillDown';
 import { Avatar } from './TeamPodiums';
 import { BOT_COLOR } from '../aiAgents/AgentStatus';
 import { PopoverPanel } from '../../ui/Popover';
+import { Cfg, useDashEdit } from './DashEdit';
 import type { AgentRow } from '../../../hooks/useCommercialDashboardData';
 
 const big: React.CSSProperties = { fontSize: '1.3rem', fontWeight: 800, color: 'var(--adm-text-title)', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' };
@@ -43,7 +44,11 @@ const HELP = {
 };
 
 /** Agentes de IA: primeiro a participação nos agendamentos (é o que mostra se a IA vale a pena). */
+const AGENT_OPTIONS = ['Participação nos agendamentos', 'Tabela de agendamentos', '1ª resposta', 'Tempo de resposta', 'Mensagens enviadas', 'Leads conversados', 'Participou de vendas', 'Faturamento'].map(l => ({ key: `agent:${l}`, label: l }));
+
 export const AgentsPanel: React.FC<{ agents: AgentRow[] }> = ({ agents }) => {
+  const { editing, hidden } = useDashEdit();
+  const shown = (l: string) => editing || !hidden.includes(`agent:${l}`);
   const rows = agents.filter(a => a.messages > 0 || a.leadsTalked > 0 || a.all.total > 0 || a.sales > 0);
   if (rows.length === 0) return <Panel><EmptyHint>Nenhuma atuação de Avatar de IA neste período.</EmptyHint></Panel>;
   const pct = (part: number, total: number) => (total ? Math.round((part / total) * 100) : 0);
@@ -52,7 +57,7 @@ export const AgentsPanel: React.FC<{ agents: AgentRow[] }> = ({ agents }) => {
   const label = (text: string, help?: string) => (
     <span style={{ ...muted, display: 'inline-flex', alignItems: 'center', gap: '3px' }}>{text}{help && <Help title={text} text={help} />}</span>
   );
-  const figure = (title: string, value: string, extra?: string, k?: string, help?: string) => (
+  const figure = (title: string, value: string, extra?: string, k?: string, help?: string) => !shown(title) ? null : (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0, alignItems: 'flex-start' }}>
       {label(title, help)}
       <span style={big}><DrillTarget k={k}>{value}{k && <ChevronRight size={15} color="var(--adm-text-muted)" style={{ verticalAlign: '-2px' }} />}</DrillTarget></span>
@@ -62,7 +67,8 @@ export const AgentsPanel: React.FC<{ agents: AgentRow[] }> = ({ agents }) => {
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 420px), 1fr))', gap: '16px' }}>
       {rows.map(a => (
-        <Panel key={a.id} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+        <Cfg key={a.id} id={`agentcard:${a.id}`} label={a.name} options={AGENT_OPTIONS}>
+        <Panel style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <Avatar name={a.name} url={a.avatarUrl} size={40} ring={BOT_COLOR} />
             <div>
@@ -73,7 +79,7 @@ export const AgentsPanel: React.FC<{ agents: AgentRow[] }> = ({ agents }) => {
             <span style={{ ...muted, marginLeft: 'auto', textAlign: 'right' }}>online 24 horas por dia<br />7 dias por semana</span>
           </div>
 
-          <div style={{ borderRadius: '16px', padding: '18px', color: '#FFFFFF', background: 'linear-gradient(135deg, #5B21B6 0%, #8B5CF6 100%)' }}>
+          {shown('Participação nos agendamentos') && <div style={{ borderRadius: '16px', padding: '18px', color: '#FFFFFF', background: 'linear-gradient(135deg, #5B21B6 0%, #8B5CF6 100%)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.8rem', fontWeight: 700 }}>
               Participação da IA nos agendamentos <Help title="Participação da IA" text={HELP.share} color="rgba(255,255,255,0.85)" />
             </div>
@@ -94,9 +100,9 @@ export const AgentsPanel: React.FC<{ agents: AgentRow[] }> = ({ agents }) => {
                 </span>
               ))}
             </div>
-          </div>
+          </div>}
 
-          <div style={table}>
+          {shown('Tabela de agendamentos') && <div style={table}>
             <span style={{ ...muted, display: 'inline-flex', alignItems: 'center', gap: '3px' }}>Agendamentos<Help title="Agendamentos" text={HELP.rows} /></span>
             {['Total', 'Vieram', 'Faltaram', 'Em aberto'].map(h => <span key={h} style={{ ...muted, textAlign: 'right' }}>{h}</span>)}
             {([['all', 'Geral'], ['own', 'Só dela'], ['part', 'Ajudou']] as const).map(([key, name]) => {
@@ -110,7 +116,7 @@ export const AgentsPanel: React.FC<{ agents: AgentRow[] }> = ({ agents }) => {
                 </React.Fragment>
               );
             })}
-          </div>
+          </div>}
 
           <div style={{ ...section, ...two }}>
             {figure('1ª resposta', formatMinutes(a.firstMinutes), undefined, a.firstMinutes !== null ? `agent|${a.id}|first` : undefined, HELP.first)}
@@ -125,6 +131,7 @@ export const AgentsPanel: React.FC<{ agents: AgentRow[] }> = ({ agents }) => {
             {figure('Faturamento', formatBRL(a.revenue), 'dessas vendas', drill(a, 'revenue', a.sales))}
           </div>
         </Panel>
+        </Cfg>
       ))}
     </div>
   );

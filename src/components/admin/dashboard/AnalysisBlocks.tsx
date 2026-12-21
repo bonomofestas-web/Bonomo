@@ -14,6 +14,7 @@ import type { CommercialFunnel } from '../../../types/admin';
 import { RecoveryPanel } from './RecoveryPanel';
 import { Avatar } from './TeamPodiums';
 import { AgentsPanel } from './AgentsPanel';
+import { Cfg, useDashEdit } from './DashEdit';
 
 const BLUE = '#0284C7';
 const GRAY = '#94A3B8';
@@ -217,7 +218,12 @@ type Person = CommercialDashboardData['collaborators'][number];
 const dmy = (iso: string) => iso.split('-').reverse().slice(0, 2).join('/');
 
 /** Números de cada pessoa do comercial, com a média do time ao lado. Metas ficam na tela de Metas. */
+const SDR_FIGS = ['1ª resposta', 'Tempo de resposta', 'Mensagens enviadas', 'Leads atendidos', 'Agendamentos feitos', 'Compareceram', 'Não compareceram', 'Taxa de comparecimento', 'Faltas remarcadas', 'Taxa de remarcação', 'Leads assumidos pelo avatar'];
+const CLOSER_FIGS = ['1ª resposta', 'Tempo de resposta', 'Mensagens enviadas', 'Leads atendidos', 'Atendidos que compareceram', 'Desses, compraram', 'Conversão', 'Vendas no período', 'Faturamento', 'Ticket médio'];
+const figOptions = (list: string[]) => list.map(l => ({ key: `team:${l}`, label: l }));
+
 const Team: React.FC<{ people: Person[]; usage: CommercialDashboardData['usageWindow'] }> = ({ people, usage }) => {
+  const { editing, hidden } = useDashEdit();
   if (!people.length) return <Panel><EmptyHint>Nenhum SDR ou Closer definido nos funis.</EmptyHint></Panel>;
   const num = (v: number) => (Math.round(v * 10) / 10).toLocaleString('pt-BR');
   const pct = (part: number, total: number) => (total ? `${Math.round((part / total) * 100)}%` : '—');
@@ -225,14 +231,15 @@ const Team: React.FC<{ people: Person[]; usage: CommercialDashboardData['usageWi
     const values = list.map(get).filter((v): v is number => v !== null);
     return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
   };
-  const total = (list: Person[], get: (c: Person) => number) => list.reduce((a, c) => a + get(c), 0);
-  const figure = (label: string, value: React.ReactNode, team?: string) => (
+  const figure = (label: string, value: React.ReactNode, team?: string, own?: string) => (!editing && hidden.includes(`team:${label}`)) ? null : (
     <div key={label} style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
       <span style={muted}>{label}</span>
       <span style={{ ...title, fontSize: '1.05rem', fontWeight: 800 }}>{value}</span>
-      {team && <span style={{ ...muted, fontSize: '0.66rem' }}>time: {team}</span>}
+      {own ? <span style={{ ...muted, fontSize: '0.66rem' }}>{own}</span> : team && <span style={{ ...muted, fontSize: '0.66rem' }}>time: {team}</span>}
     </div>
   );
+  // Porcentagem sempre com o número equivalente embaixo ("5 de 20"); clicar abre a lista do numerador
+  const rateFig = (label: string, c: Person, what: string, part: number, base: number) => figure(label, <DrillTarget k={part ? `tm|${c.id}|${what}` : undefined}>{pct(part, base)}</DrillTarget>, undefined, `${part.toLocaleString('pt-BR')} de ${base.toLocaleString('pt-BR')}`);
   const link = (c: Person, what: string, v: number) => <DrillTarget k={v ? `tm|${c.id}|${what}` : undefined}>{v.toLocaleString('pt-BR')}</DrillTarget>;
   // gerente tambem atende, mas lidera o time: fica no fim da lista
   const ordered = [...people].sort((a, b) => Number(a.isManager) - Number(b.isManager));
@@ -241,8 +248,11 @@ const Team: React.FC<{ people: Person[]; usage: CommercialDashboardData['usageWi
   const mean = (list: Person[], get: (c: Person) => number) => num(avg(list, get) || 0);
   const minutes = (list: Person[], get: (c: Person) => number | null) => { const v = avg(list, get); return formatMinutes(v === null ? null : Math.round(v)); };
   const grid: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '12px' };
-  const card = (c: Person, rows: React.ReactNode[][]) => (
-    <Panel key={c.id} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+  const card = (c: Person, rowsRaw: React.ReactNode[][], figs: string[]) => {
+    const rows = rowsRaw.map(r => r.filter(Boolean)).filter(r => r.length);
+    return (
+    <Cfg key={c.id} id={`person:${c.id}`} label={c.name} options={figOptions(figs)}>
+    <Panel style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
         <Avatar name={c.name} url={c.avatarUrl} size={36} />
         <span style={{ flex: 1, minWidth: 0 }}>
@@ -258,7 +268,9 @@ const Team: React.FC<{ people: Person[]; usage: CommercialDashboardData['usageWi
       </div>
       {rows.map((row, i) => <div key={i} style={{ ...grid, ...(i ? { paddingTop: '12px', borderTop: '1px solid var(--adm-border)' } : null) }}>{row}</div>)}
     </Panel>
-  );
+    </Cfg>
+    );
+  };
   const service = (c: Person, list: Person[]) => [[
     figure('1ª resposta', formatMinutes(c.avgResponseMinutes), minutes(list, x => x.avgResponseMinutes)),
     figure('Tempo de resposta', formatMinutes(c.avgReplyMinutes), minutes(list, x => x.avgReplyMinutes)),
@@ -286,12 +298,12 @@ const Team: React.FC<{ people: Person[]; usage: CommercialDashboardData['usageWi
               figure('Não compareceram', link(c, 'noShow', c.stats.noShow), mean(sdrs, x => x.stats.noShow)),
             ],
             [
-              figure('Taxa de comparecimento', pct(c.stats.attended, c.stats.attended + c.stats.noShow), pct(total(sdrs, x => x.stats.attended), total(sdrs, x => x.stats.attended + x.stats.noShow))),
+              rateFig('Taxa de comparecimento', c, 'attended', c.stats.attended, c.stats.attended + c.stats.noShow),
               figure('Faltas remarcadas', link(c, 'rebooked', c.stats.rebooked), mean(sdrs, x => x.stats.rebooked)),
-              figure('Taxa de remarcação', pct(c.stats.rebooked, c.stats.noShow), pct(total(sdrs, x => x.stats.rebooked), total(sdrs, x => x.stats.noShow))),
+              rateFig('Taxa de remarcação', c, 'rebooked', c.stats.rebooked, c.stats.noShow),
             ],
             [figure('Leads assumidos pelo avatar', link(c, 'lost', c.stats.lostToAgent), mean(sdrs, x => x.stats.lostToAgent))],
-          ]))}
+          ], SDR_FIGS))}
         </div>
       </>}
       {closers.length > 0 && <>
@@ -302,14 +314,14 @@ const Team: React.FC<{ people: Person[]; usage: CommercialDashboardData['usageWi
             [
               figure('Atendidos que compareceram', link(c, 'closerAttended', c.stats.closerAttended), mean(closers, x => x.stats.closerAttended)),
               figure('Desses, compraram', link(c, 'closerSold', c.stats.closerSold), mean(closers, x => x.stats.closerSold)),
-              figure('Conversão', pct(c.stats.closerSold, c.stats.closerAttended), pct(total(closers, x => x.stats.closerSold), total(closers, x => x.stats.closerAttended))),
+              rateFig('Conversão', c, 'closerSold', c.stats.closerSold, c.stats.closerAttended),
             ],
             [
               figure('Vendas no período', c.stats.sales.toLocaleString('pt-BR'), mean(closers, x => x.stats.sales)),
               figure('Faturamento', formatBRL(c.stats.revenue), formatBRL(Math.round(avg(closers, x => x.stats.revenue) || 0))),
               figure('Ticket médio', c.stats.sales ? formatBRL(Math.round(c.stats.revenue / c.stats.sales)) : '—'),
             ],
-          ]))}
+          ], CLOSER_FIGS))}
         </div>
       </>}
     </>
@@ -341,20 +353,19 @@ export const AnalysisTab: React.FC<{
     return (
       <>
         <Team people={team} usage={data.usageWindow} />
-        <Heading>Ligações</Heading>
-        <CallStatsPanel stats={today.callStats} by="person" nameOf={id => data.collaborators.find(c => c.id === id)?.name || data.base.nameOf(id)} />
-        {data.agents.length > 0 && <><Heading>Avatares</Heading><AgentsPanel agents={data.agents} /></>}
+        <Cfg id="block:calls" label="Ligações">
+          <Heading>Ligações</Heading>
+          <CallStatsPanel stats={today.callStats} by="person" nameOf={id => data.collaborators.find(c => c.id === id)?.name || data.base.nameOf(id)} />
+        </Cfg>
+        {data.agents.length > 0 && <Cfg id="block:agents" label="Avatares de IA"><Heading>Avatares</Heading><AgentsPanel agents={data.agents} /></Cfg>}
       </>
     );
   }
   return (
     <>
-      <Heading>Agendamentos</Heading>
-      <Appointments data={data} />
-      <Heading>Jornada e perdas</Heading>
-      <Journey data={data} masterId={masterId} today={today} funnel={funnel} />
-      <Heading>Resultado</Heading>
-      <Result data={data} masterId={masterId} venueIds={venueIds} />
+      <Cfg id="block:appts" label="Agendamentos"><Heading>Agendamentos</Heading><Appointments data={data} /></Cfg>
+      <Cfg id="block:journey" label="Jornada e perdas"><Heading>Jornada e perdas</Heading><Journey data={data} masterId={masterId} today={today} funnel={funnel} /></Cfg>
+      <Cfg id="block:result" label="Resultado"><Heading>Resultado</Heading><Result data={data} masterId={masterId} venueIds={venueIds} /></Cfg>
     </>
   );
 };

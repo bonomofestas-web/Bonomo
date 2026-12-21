@@ -10,7 +10,8 @@ import {
 import type { TodayData } from '../../../utils/dashboardToday';
 import { EmptyHint, Panel, SectionTitle, formatBRL } from './DashboardKpi';
 import { DrillTarget } from './DrillDown';
-import { DEFAULT_ICON, ICONS, KpiCard } from './TodayBlocks';
+import { DEFAULT_ICON, ICONS, KpiCard, KpiRow } from './TodayBlocks';
+import { ConfigPopover } from './DashEdit';
 
 const muted: React.CSSProperties = { fontSize: '0.72rem', color: 'var(--adm-text-muted)', fontVariantNumeric: 'tabular-nums' };
 const title: React.CSSProperties = { color: 'var(--adm-text-title)', fontVariantNumeric: 'tabular-nums' };
@@ -224,6 +225,8 @@ export const CustomDashboard: React.FC<{
     next.splice(to, 0, ...next.splice(from, 1));
     onChange(next);
   };
+  const [slotEdit, setSlotEdit] = useState<{ n: number; rect: DOMRect } | null>(null);
+  const kpisBlock = blocks.find(x => x.id === 'kpis');
   const patch = (id: string, change: Partial<DashBlock>) => onChange(blocks.map(x => (x.id === id ? { ...x, ...change } : x)));
   const picker = (label: string, value: string, options: { id: string; label: string }[], onPick: (v: string) => void) => (
     <Select className="adm-input" style={{ ...control, height: 28, minWidth: 120 }} value={value} aria-label={label} onChange={e => onPick(e.target.value)}>
@@ -261,21 +264,6 @@ export const CustomDashboard: React.FC<{
                 <button type="button" aria-label="Ocultar" title="Ocultar" style={{ ...button, padding: 5 }} onClick={() => onChange(blocks.filter(x => x.id !== b.id))}><X size={14} /></button>
               </div>
             )}
-            {editing && b.id === 'kpis' && (
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', padding: '6px 8px', border: '1px dashed var(--adm-border)', borderRadius: '10px', marginBottom: '6px' }}>
-                {(b.slots || DEFAULT_SLOTS).map((sl, n) => {
-                  const setSlot = (change: Partial<KpiSlot>) => patch(b.id, { slots: (b.slots || DEFAULT_SLOTS).map((x, j) => (j === n ? { ...x, ...change } : x)) });
-                  return (
-                    <div key={n} style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                      <span style={{ ...muted, fontWeight: 800 }}>{n + 1}</span>
-                      {picker(`Número ${n + 1}`, sl.metric, KPI_METRICS, v => setSlot({ metric: v, icon: DEFAULT_ICON[v] || sl.icon }))}
-                      {RATE_METRICS.includes(sl.metric) && picker(`Destaque do número ${n + 1}`, sl.focus || 'rate', [{ id: 'rate', label: 'Porcentagem grande' }, { id: 'count', label: 'Número grande' }], v => setSlot({ focus: v as KpiFocus }))}
-                      {picker(`Ícone do número ${n + 1}`, sl.icon, Object.entries(ICONS).map(([id, x]) => ({ id, label: x.label })), v => setSlot({ icon: v }))}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
             {editing && b.id === 'work' && (
               <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center', padding: '6px 8px', border: '1px dashed var(--adm-border)', borderRadius: '10px', marginBottom: '6px' }}>
                 <span style={{ ...muted, fontWeight: 800 }}>Mostrar:</span>
@@ -292,8 +280,8 @@ export const CustomDashboard: React.FC<{
               </div>
 
             )}
-            <div className="f5-dash-body" inert={editing}>
-              {b.view ? <ViewBlock view={b.view} rows={rows} ctx={ctx} hint={viewHint} />
+            <div className="f5-dash-body" inert={editing && b.id !== 'kpis'}>
+              {editing && b.id === 'kpis' ? <KpiRow data={today} style={b.style} slots={b.slots} onPick={(n, rect) => setSlotEdit({ n, rect })} /> : b.view ? <ViewBlock view={b.view} rows={rows} ctx={ctx} hint={viewHint} />
                 : b.kpi ? <KpiCard data={today} metric={b.kpi.metric} style={b.kpi.style} icon={b.kpi.icon} focus={b.kpi.focus} /> : render(b)}
             </div>
           </div>
@@ -307,6 +295,24 @@ export const CustomDashboard: React.FC<{
           <button type="button" style={button} onClick={onDone}><Check size={14} /> Concluir</button>
         </div>
       )}
+      {slotEdit && kpisBlock && (() => {
+        const slots = kpisBlock.slots || DEFAULT_SLOTS;
+        const sl = slots[slotEdit.n];
+        if (!sl) return null;
+        const setSlot = (change: Partial<KpiSlot>) => patch('kpis', { slots: slots.map((x, j) => (j === slotEdit.n ? { ...x, ...change } : x)) });
+        return (
+          <ConfigPopover rect={slotEdit.rect} title={`Número ${slotEdit.n + 1}`} onClose={() => setSlotEdit(null)}>
+            <span style={muted}>O que mostrar</span>
+            {picker('Informação', sl.metric, KPI_METRICS, v => setSlot({ metric: v, icon: DEFAULT_ICON[v] || sl.icon }))}
+            {RATE_METRICS.includes(sl.metric) && <>
+              <span style={muted}>Destaque</span>
+              {picker('Destaque', sl.focus || 'rate', [{ id: 'rate', label: 'Porcentagem grande' }, { id: 'count', label: 'Número grande' }], v => setSlot({ focus: v as KpiFocus }))}
+            </>}
+            <span style={muted}>Ícone</span>
+            {picker('Ícone', sl.icon, Object.entries(ICONS).map(([id, x]) => ({ id, label: x.label })), v => setSlot({ icon: v }))}
+          </ConfigPopover>
+        );
+      })()}
       {adding && (
         <Gallery blocks={blocks} rows={rows} ctx={ctx} hint={viewHint} today={today} render={render} onClose={() => setAdding(false)}
           onAdd={b => { onChange([...blocks, b]); setAdding(false); setAdded(b.id); }} />

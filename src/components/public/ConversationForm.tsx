@@ -75,6 +75,7 @@ export const ConversationForm: React.FC<{ slug: string; overlay?: boolean; inten
   const [picked, setPicked] = useState<string[]>([]);
   const [other, setOther] = useState('');
   const [hp, setHp] = useState('');
+  const rootRef = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
 
@@ -105,7 +106,25 @@ export const ConversationForm: React.FC<{ slug: string; overlay?: boolean; inten
 
   // primeira pergunta
   useEffect(() => { if (cfg && chatFields.length) ask(0, chatFields); }, [cfg]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { body.current?.scrollTo({ top: body.current.scrollHeight, behavior: 'smooth' }); if (!typing) input.current?.focus(); }, [msgs, typing, phase]);
+  useEffect(() => {
+    body.current?.scrollTo({ top: body.current.scrollHeight, behavior: 'smooth' });
+    // preventScroll: o teclado não empurra a página; na confirmação o teclado fecha sozinho
+    if (phase === 'consent') (document.activeElement as HTMLElement | null)?.blur?.();
+    else if (!typing) input.current?.focus({ preventScroll: true });
+  }, [msgs, typing, phase]);
+  // Teclado do celular por cima: a barra de digitação sobe só o tamanho do teclado (visualViewport), sem zoom nem salto da página
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const root = rootRef.current;
+    const sync = () => {
+      const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+      root?.style.setProperty('--cf-kb', `${kb > 80 ? kb : 0}px`);
+      if (kb > 80) window.scrollTo(0, 0);
+    };
+    vv.addEventListener('resize', sync); vv.addEventListener('scroll', sync);
+    return () => { vv.removeEventListener('resize', sync); vv.removeEventListener('scroll', sync); };
+  }, []);
   useEffect(() => {
     if (!overlay || !onClose) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
@@ -198,11 +217,11 @@ export const ConversationForm: React.FC<{ slug: string; overlay?: boolean; inten
           <div><b>{brand?.title || cfg?.title || 'Formulário'}</b>{brand?.subtitle && <small>{brand.subtitle}</small>}</div>
           {onClose && <button type="button" onClick={onClose} aria-label="Fechar"><X size={18} /></button>}
         </header>
-        <div className="cf cf-in" style={{ ['--cf-accent' as string]: color }}>{children}</div>
+        <div className="cf cf-in" ref={rootRef} style={{ ['--cf-accent' as string]: color }}>{children}</div>
       </aside>
     </div>
   ) : (
-    <div className="cf" style={{ ['--cf-accent' as string]: color }}>
+    <div className="cf" ref={rootRef} style={{ ['--cf-accent' as string]: color }}>
       {children}
     </div>
   );
@@ -287,7 +306,7 @@ export const ConversationForm: React.FC<{ slug: string; overlay?: boolean; inten
             ref={input} value={value} disabled={typing}
             onChange={e => setValue(current.type === 'phone' ? maskPhone(e.target.value) : e.target.value)}
             placeholder={current.placeholder || 'Digite aqui'}
-            inputMode={current.type === 'phone' ? 'tel' : current.type === 'email' ? 'email' : 'text'}
+            inputMode={current.type === 'phone' ? 'tel' : current.type === 'email' ? 'email' : 'text'} enterKeyHint="send"
             type={current.type === 'email' ? 'email' : 'text'}
             autoComplete={current.type === 'phone' ? 'tel' : current.type === 'email' ? 'email' : current.id === 'name' ? 'name' : 'off'}
             maxLength={current.type === 'phone' ? 16 : 200}

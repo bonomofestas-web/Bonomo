@@ -39,6 +39,7 @@ const FioreChat: React.FC = () => {
   const cursor = useRef(new Date().toISOString());
   const lastActivity = useRef(Date.now());
   const waitingSince = useRef(0);
+  const answered = useRef(false); // já chegou resposta nesta espera: nunca mostrar "não respondeu"
   const bottom = useRef<HTMLDivElement>(null);
 
   // Encerra a conversa depois de 5 minutos parada
@@ -61,13 +62,16 @@ const FioreChat: React.FC = () => {
         const answers = r.messages.filter(m => m.role === 'assistant');
         if (answers.length) {
           cursor.current = answers[answers.length - 1].created_at;
+          answered.current = true;
           lastActivity.current = Date.now();
           setMessages(list => [...list, ...answers.filter(a => !list.some(x => x.id === a.id))]);
           if (!r.busy) setWaiting(false);
+        } else if (!r.busy && answered.current) {
+          setWaiting(false);
         } else if (!r.busy && Date.now() - waitingSince.current > 8000) {
           setWaiting(false); setError('O Fiore não respondeu. Tente de novo em instantes.');
         }
-        if (Date.now() - waitingSince.current > 3 * 60_000) { setWaiting(false); setError('O Fiore está demorando. Tente de novo em instantes.'); }
+        if (Date.now() - waitingSince.current > 3 * 60_000) { setWaiting(false); if (!answered.current) setError('O Fiore está demorando. Tente de novo em instantes.'); }
       } catch (e: any) { if (!stop) { setWaiting(false); setError(e.message); } }
     };
     const id = window.setInterval(() => void tick(), 2000);
@@ -82,7 +86,7 @@ const FioreChat: React.FC = () => {
     setError(''); setText('');
     const local: FioreChatMessage = { id: `local-${Date.now()}`, role: 'user', text: value, created_at: new Date().toISOString() };
     setMessages(list => [...list, local]);
-    lastActivity.current = Date.now(); waitingSince.current = Date.now();
+    lastActivity.current = Date.now(); waitingSince.current = Date.now(); answered.current = false;
     try {
       const r = await fioreChat.send(value);
       cursor.current = r.message.created_at;

@@ -43,15 +43,8 @@ export const CallLayer: React.FC = () => {
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') escRef.current(); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, []);
   if (!c || !c.canCall) return null;
   const { live, queue, notice, chooser } = c;
-  const statusChip = c.lines.length > 0 && !live && !queue && !chooser && !notice ? (
-    <div title={c.lines.map(l => `${l.name}: ${l.state}${l.detail ? ` (${l.detail})` : ''}`).join('\n')}
-      style={{ position: 'fixed', left: 12, bottom: 12, zIndex: 9000, display: 'flex', alignItems: 'center', gap: 6, padding: '4px 10px', borderRadius: 999, background: DARK, color: '#cbd5e1', border: '1px solid rgba(255,255,255,0.1)', fontSize: '0.68rem', fontWeight: 700, opacity: 0.85 }}>
-      <span style={{ width: 7, height: 7, borderRadius: '50%', background: c.lines.some(l => l.state === 'conectado') ? '#34d399' : c.lines.some(l => l.state === 'conectando') ? '#fbbf24' : '#f87171' }} />
-      {c.lines.filter(l => l.state === 'conectado').length > 0
-        ? `Recebendo ligações em ${c.lines.filter(l => l.state === 'conectado').length} ${c.lines.filter(l => l.state === 'conectado').length === 1 ? 'número' : 'números'}`
-        : c.lines.some(l => l.state === 'conectando') ? 'Conectando linha de ligação...' : 'Sem linha de ligação conectada'}
-    </div>
-  ) : null;
+  // Sem o aviso fixo "Recebendo ligações em N número": a linha segue ativa, só não aparece na tela
+  const statusChip = null;
 
   if (!live && !queue && !chooser && !notice) return statusChip;
 

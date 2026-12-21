@@ -1693,8 +1693,9 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
   // Side Drawer: Lead Inspector (Ficha do Lead / Contrato)
   const taskPanel = useTaskPanel();
-  const [isInspectorOpen, setIsInspectorOpen] = useState<boolean>(() => Boolean(initialLeadId) && (Boolean(taskPanel) || (isOpenedFromCrmOrKanban && !isMobile)));
+  const [isInspectorOpen, setIsInspectorOpen] = useState<boolean>(() => Boolean(initialLeadId) && !taskPanel && isOpenedFromCrmOrKanban && !isMobile); // com tarefa aberta, a ficha da tarefa vem primeiro e a do lead só ao pedir
   const [isReadOnlyModalOpen, setIsReadOnlyModalOpen] = useState(false);
+  const [mobileTaskSheetHidden, setMobileTaskSheetHidden] = useState(false);
   const [highlightMissingFields, setHighlightMissingFields] = useState<boolean>(false);
 
   // Coluna Lateral de Conversas: Recuada por padrão ao abrir pelo CRM / Kanban quando já há lead selecionado (Modo Foco)
@@ -1706,7 +1707,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
   useEffect(() => {
     // No celular a conversa abre direto (estilo WhatsApp); a ficha so abre ao tocar no nome
-    if (isOpenedFromCrmOrKanban && selectedLeadId && !isMobile) {
+    if (isOpenedFromCrmOrKanban && selectedLeadId && !isMobile && !taskPanel) {
       if (!isFreeMode) setIsConversationsCollapsed(true);
       setIsInspectorOpen(true);
     }
@@ -7065,6 +7066,37 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       position: 'relative',
     }}>
 
+      {/* ── FICHA DA TAREFA: no lugar da lista de conversas; abrir a ficha do lead fecha esta ─────────────── */}
+      {taskPanel && !chatOnly && !isInspectorOpen && !(isMobile && mobileTaskSheetHidden) && (
+        <div className="f5-thin-scroll" style={{
+          order: 1, flexShrink: 0, overflowY: 'auto', background: 'var(--adm-bg-card)', borderRight: '1px solid var(--adm-border)', animation: 'fadeIn 0.18s ease-out',
+          ...(isMobile ? { position: 'absolute', inset: 0, zIndex: 30, width: '100%' } : { width: 'clamp(300px, 24vw, 360px)' }),
+        }}>
+          {isMobile && (
+            <button type="button" onClick={() => setMobileTaskSheetHidden(true)}
+              style={{ position: 'sticky', top: 0, zIndex: 2, display: 'flex', alignItems: 'center', gap: 6, width: '100%', padding: '12px 14px', background: 'var(--adm-bg-input)', border: 'none', borderBottom: '1px solid var(--adm-border)', color: 'var(--adm-text-title)', fontWeight: 800, fontSize: '0.86rem', cursor: 'pointer', fontFamily: 'inherit' }}>
+              Ver a conversa
+            </button>
+          )}
+          <LeadTaskPanel />
+        </div>
+      )}
+
+      {/* Ficha do lead aberta: trilho para voltar à ficha da tarefa (fecha a do lead) */}
+      {taskPanel && !chatOnly && !isMobile && isInspectorOpen && (
+        <button type="button" onClick={() => { setIsInspectorOpen(false); setHighlightMissingFields(false); }} title="Abrir a ficha da tarefa" aria-label="Abrir a ficha da tarefa"
+          style={{ order: 1, flexShrink: 0, width: 38, border: 'none', borderRight: '1px solid var(--adm-border)', background: 'var(--adm-bg-input)', color: 'var(--adm-accent)', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-start', gap: 10, padding: '14px 0', fontFamily: 'inherit' }}>
+          <ChevronRight size={16} />
+          <span style={{ writingMode: 'vertical-rl', fontSize: '0.74rem', fontWeight: 800, letterSpacing: '0.04em' }}>Ficha da tarefa</span>
+        </button>
+      )}
+      {taskPanel && isMobile && mobileTaskSheetHidden && !isInspectorOpen && (
+        <button type="button" onClick={() => setMobileTaskSheetHidden(false)} aria-label="Abrir a ficha da tarefa"
+          style={{ position: 'absolute', top: 8, right: 8, zIndex: 25, padding: '8px 12px', borderRadius: 999, border: '1px solid var(--adm-accent)', background: 'var(--adm-bg-card)', color: 'var(--adm-accent)', fontWeight: 800, fontSize: '0.76rem', cursor: 'pointer', fontFamily: 'inherit' }}>
+          Ficha da tarefa
+        </button>
+      )}
+
       {/* ── COLUNA 1: TRILHO COMPACTO OU LISTA DE CONVERSAS ─────────────── */}
       {chatOnly || hideConversationList || (isMobile && selectedLead) ? null : (isConversationsCollapsed && !isMobile) ? (
         <div 
@@ -9110,11 +9142,6 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
               <span>Voltar para a conversa</span>
             </button>
           )}
-          {isSelectedLeadPostSale && taskPanel && (
-            <div className="f5-thin-scroll" style={{ maxHeight: '55%', overflowY: 'auto', flexShrink: 0, borderBottom: '1px solid var(--adm-border)' }}>
-              <LeadTaskPanel />
-            </div>
-          )}
           {isSelectedLeadPostSale ? (
             <AdminClientDrawerInspector
               lead={(targetContractClient || selectedLead) as any}
@@ -9481,9 +9508,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                 {!isMobile && selectedLead && (
                   <>
                     <LiveCallBadge leadId={selectedLead.id} />
-                    {!isLeadSpectator && !selectedLead.isClient && (
+                    {/* Comercial, pós-venda e financeiro: quem pode ligar é decidido pelo acesso ao funil (canCallLead), não pelo setor da ficha */}
                       <CallButton target={{ leadId: selectedLead.id, phone: selectedLead.phone, name: selectedLead.name, avatarUrl: selectedLead.avatarUrl, preferredSourceId: activeSenderSource?.id }} size={15} style={{ width: 30, height: 30, borderRadius: 8 }} />
-                    )}
                   </>
                 )}
                 {!isMobile && selectedLead && (() => {

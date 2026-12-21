@@ -2,6 +2,7 @@
 // deduplica visita/degustação (lead + appointment + tarefa do mural) e agrupa por data.
 import { useMemo } from 'react';
 import { useAdminState } from '../../../context/AdminStateContext';
+import { useUnitScope } from '../../../hooks/useUnitScope';
 import { AGENDA_KIND_COLORS, type AgendaItem, type AgendaPrefs } from './agendaTypes';
 import { canSeeKindInVenue } from './agendaAccess';
 import { buildAvailabilityBlocks } from './agendaBlocks';
@@ -31,6 +32,7 @@ export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
   const { tasks, appointments, venueEvents, leads, currentUser, viewingAsCollaborator, venues, collaborators, venueAgendaConfigs, appointmentTypeLabel } = useAdminState() as any;
   const me = viewingAsCollaborator || currentUser;
   const meId: string | undefined = me?.id;
+  const { unitId } = useUnitScope();
   const viewable = useMemo(() => viewableAgendaCollaborators(me, collaborators || []), [me, collaborators]);
 
   const all = useMemo(() => {
@@ -139,6 +141,8 @@ export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
     const allowedCollabs = new Set(viewable.map((c: any) => c.id).filter((id: string) => cal[`collab:${id}`]));
     return all.filter(it => {
       if (it.done && !prefs.showCompleted) return false;
+      // Unidade escolhida no topo: some tudo que é de outra unidade (inclusive tarefas dos colaboradores); sem unidade fica
+      if (unitId && it.venueId && it.venueId !== unitId) return false;
       if (it.statusKey) {
         const legacyOff = prefs.showCanceled === false && ['cancelled', 'rescheduled', 'no_show'].includes(it.statusKey);
         if (prefs.statuses ? prefs.statuses[it.statusKey] === false : legacyOff) return false;
@@ -152,7 +156,7 @@ export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
       if (!it.personal && kindsWithOwner.has(it.kind) && it.ownerIds.some(o => allowedCollabs.has(o))) return true;
       return false;
     });
-  }, [all, prefs, me, viewable]);
+  }, [all, prefs, me, viewable, unitId]);
 
   const blocks = useMemo(() => {
     const out: AgendaItem[] = [];

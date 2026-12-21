@@ -294,6 +294,8 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
 
         // Dispara o e-mail oficial de recuperação de senha pelo Supabase Auth (apenas com o código)
         try {
+          // Pedir recuperação na tela de login encerra a sessão de outra conta que ficou aberta
+          await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
           const { error: mailErr } = await supabase.auth.resetPasswordForEmail(cleanEmail, { captchaToken: await getCaptchaToken('password_reset') });
           if (mailErr) {
             console.warn('[Supabase Auth resetPasswordForEmail]:', mailErr.message);
@@ -1248,8 +1250,10 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
         .login-footer { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px; font-size: 0.72rem; color: #94A3B8; }
         .login-footer a { color: #64748B; text-decoration: none; }
         .login-footer a:hover { color: #0F7FA5; }
-        .login-captcha { min-height: 1px; }
-        .login-captcha:empty { margin-bottom: -15px; }
+        .login-captcha { display: grid; grid-template-rows: 0fr; opacity: 0; margin-bottom: -15px; transition: grid-template-rows .4s ease, opacity .3s ease, margin-bottom .4s ease; }
+        .login-captcha:not(:empty) { grid-template-rows: 1fr; opacity: 1; margin-bottom: 0; }
+        .login-captcha > div { min-height: 0; overflow: hidden; }
+        @media (prefers-reduced-motion: reduce) { .login-captcha { transition: none; } }
 
         .login-art { margin: 14px; border-radius: 28px; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 24px 40px; color: #FFFFFF;
           background: radial-gradient(70% 50% at 50% 0%, rgba(20, 169, 215, 0.24), transparent 70%), radial-gradient(50% 45% at 100% 100%, rgba(139, 92, 246, 0.14), transparent 70%), #080C14; }

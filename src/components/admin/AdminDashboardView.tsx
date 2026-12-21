@@ -17,7 +17,9 @@ import { ClosersPodium, SdrsPodium } from './dashboard/TeamPodiums';
 import { AnalysisTab, Segmented } from './dashboard/AnalysisBlocks';
 import { CustomDashboard } from './dashboard/CustomDashboard';
 import { PipelineTab } from './dashboard/PipelineTab';
-import { loadBlocks, saveBlocks, defaultBlocks, viewDrill, type DashBlock } from '../../utils/dashboardViews';
+import { defaultBlocks, viewDrill, BUILTIN_BLOCKS, type DashBlock } from '../../utils/dashboardViews';
+import { useDashPref } from '../../hooks/useDashPref';
+import { DashEditProvider } from './dashboard/DashEdit';
 import type { AdminTabType } from './AdminSidebar';
 
 interface AdminDashboardViewProps {
@@ -85,10 +87,19 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
     [base, resolved, period, proposals, sellerId, source, scopeFunnelId, calls],
   );
   const userId = currentUser?.id || 'anon';
-  const [blocks, setBlocks] = useState<DashBlock[]>(() => loadBlocks(masterId, userId));
+  // A personalização fica no banco (por conta, pessoa e tela)
+  const [savedBlocks, saveBlocks] = useDashPref<DashBlock[]>(masterId, userId, 'main', defaultBlocks());
+  const blocks = useMemo(() => (Array.isArray(savedBlocks) && savedBlocks.every(b => b && typeof b.id === 'string' && (b.view || b.kpi || BUILTIN_BLOCKS.some(x => x.id === b.id))) ? savedBlocks : defaultBlocks()), [savedBlocks]);
   const [editing, setEditing] = useState(false);
-  useEffect(() => { setBlocks(loadBlocks(masterId, userId)); }, [masterId, userId]);
-  const changeBlocks = (next: DashBlock[] | null) => { setBlocks(next || defaultBlocks()); saveBlocks(masterId, userId, next); };
+  const changeBlocks = (next: DashBlock[] | null) => saveBlocks(next);
+  const [hiddenAnalysis, setHiddenAnalysis] = useDashPref<string[]>(masterId, userId, 'analysis', []);
+  const [hiddenPipeline, setHiddenPipeline] = useDashPref<string[]>(masterId, userId, 'pipeline', []);
+  const [hiddenTeam, setHiddenTeam] = useDashPref<string[]>(masterId, userId, 'team', []);
+  const editState = {
+    editing: editing && tab !== 'main',
+    hidden: (tab === 'team' ? hiddenTeam : tab === 'pipeline' ? hiddenPipeline : hiddenAnalysis) || [],
+    setHidden: (next: string[]) => (tab === 'team' ? setHiddenTeam(next) : tab === 'pipeline' ? setHiddenPipeline(next) : setHiddenAnalysis(next)),
+  };
   const fieldContext = useMemo(() => ({ funnels: funnels.filter(f => !f.isPostSale), venues, sourceLabel, nameOf: base.nameOf }), [funnels, venues, base]);
   const drill = useMemo(() => (key: string) => (key.startsWith('d|') ? today.drill(key)
     : key.startsWith('v|') ? viewDrill(key, today.rows, fieldContext, l => base.leadItem(l)) : data.drill(key)), [today, data, fieldContext, base]);
@@ -126,13 +137,14 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
 
   return (
     <DrillProvider drill={data.loading ? null : drill} onOpenLead={onOpenLead}>
+      <DashEditProvider value={editState}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', padding: '16px clamp(12px, 3vw, 28px) 60px', width: '100%', boxSizing: 'border-box' }}>
-        {editing && tab === 'main' ? (
+        {editing ? (
           <div className="f5-dash-editbar" role="status">
             <Pencil size={18} />
             <div style={{ flex: 1, minWidth: 180 }}>
               <div style={{ fontSize: '0.95rem', fontWeight: 800 }}>Modo de edição</div>
-              <div style={{ fontSize: '0.76rem', fontWeight: 600, opacity: 0.85 }}>Você está montando a tela: arraste, adicione ou esconda blocos.</div>
+              <div style={{ fontSize: '0.76rem', fontWeight: 600, opacity: 0.85 }}>{tab === 'main' ? 'Você está montando a tela: arraste, adicione ou esconda blocos.' : 'Clique em um elemento para escolher o que mostrar nele. A escolha fica salva na sua conta.'}</div>
             </div>
             <button type="button" onClick={() => setEditing(false)}><Check size={15} /> Concluir edição</button>
           </div>
@@ -161,16 +173,16 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
             )}
           </div>
         </div>
-        {tab === 'main' && (
-          <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
-            <button type="button" onClick={() => setEditing(true)} style={ghostButton}>
-              <LayoutGrid size={14} /> Personalizar
-            </button>
+        <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+          <button type="button" onClick={() => setEditing(true)} style={ghostButton}>
+            <LayoutGrid size={14} /> Personalizar
+          </button>
+          {tab === 'main' && (
             <button type="button" onClick={exportCsv} style={ghostButton}>
               <Download size={14} /> Exportar
             </button>
-          </div>
-        )}
+          )}
+        </div>
         {filtersOpen && (
           <div role="group" aria-label="Filtros" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center', padding: '12px', border: '1px solid var(--adm-border)', borderRadius: '10px', background: 'var(--adm-bg-card)' }}>
             {tab !== 'main' && (
@@ -240,6 +252,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
           />
         )}
       </div>
+      </DashEditProvider>
     </DrillProvider>
   );
 };

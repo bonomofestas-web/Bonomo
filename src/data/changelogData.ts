@@ -29,6 +29,25 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-21-v3-102-0',
+    version: 'v3.102.0',
+    date: '21 de Dezembro de 2026',
+    title: 'Dashboards personalizáveis, Início simplificado e agenda mais inteligente',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'Em Personalizar, clique em qualquer elemento do dashboard para escolher o que mostrar; a escolha fica salva na sua conta. O Início ficou enxuto, a ficha da tarefa abre ao lado da conversa e a agenda respeita a unidade escolhida.',
+    features: [
+      { status: 'new', kind: 'new', area: 'Dashboard', name: 'Personalização por clique', description: 'No modo Personalizar, clique em um número, cartão de SDR, Avatar de IA ou bloco para mostrar ou esconder informações. Vale para a principal, agendamentos, pipeline e equipe, e fica salvo no banco.' },
+      { status: 'improved', kind: 'improved', area: 'Dashboard', name: 'Equipe e Avatares mais claros', description: 'Porcentagens trazem o número equivalente ("5 de 20") e abrem a lista ao clicar. A participação do Avatar é a mesma em todas as unidades e só aparece na equipe quem está vinculado a um funil comercial.' },
+      { status: 'improved', kind: 'improved', area: 'Início', name: 'Início simplificado', description: 'Agenda da semana da unidade, seus afazeres do dia e seus contratos em aberto no kanban. Clicar na festa abre a agenda no dia.' },
+      { status: 'improved', kind: 'improved', area: 'Tarefas', name: 'Ficha da tarefa ao lado da conversa', description: 'A ficha da tarefa abre primeiro, no lugar da lista de conversas, e o botão de ligar aparece em comercial, pós-venda e financeiro.' },
+      { status: 'improved', kind: 'improved', area: 'Agenda', name: 'Filtros inteligentes e botões Todos', description: 'Com uma unidade escolhida no topo, a agenda mostra só o que é dela, inclusive as tarefas dos colaboradores. Há botões para ligar ou desligar todas as unidades e todos os colaboradores, e as tarefas não passam mais por cima do cabeçalho.' },
+      { status: 'improved', kind: 'improved', area: 'Entrada', name: 'Verificação da Cloudflare no login', description: 'A verificação aparece entre a senha e o botão Entrar, com animação. Entrar ou recuperar a senha encerra a sessão de outra conta que tenha ficado aberta.' },
+      { status: 'improved', kind: 'improved', area: 'Site', name: 'Formulário no celular', description: 'O teclado do iPhone não dá mais zoom, o Enter envia e o teclado fecha na confirmação.' },
+      { status: 'improved', kind: 'fix', area: 'Fiore', name: 'Chat do Fiore sem erro falso', description: 'O aviso de "não respondeu" não aparece mais depois que a resposta chegou. Contas do plano Fundador não veem Uso e Marketplace.' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-21-v3-101-0',
     version: 'v3.101.0',
     date: '21 de Dezembro de 2026',

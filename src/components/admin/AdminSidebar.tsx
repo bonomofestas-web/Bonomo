@@ -129,6 +129,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   // Diretoria: só o Master nativo (ou dev), fora do modo "olhar com olhos" de colaborador
   const isAccountOwner = Boolean(currentUser && (currentUser.role === 'master' || currentUser.isDev) && !viewingAsCollaborator);
   // seção Diretoria: dono da conta e qualquer cargo do setor Diretoria (inclusive criado à mão)
+  // Conta Fundador não usa Uso nem Marketplace (valem para os demais planos)
+  const isFounderPlan = entitlements?.plan_code === 'fundador';
   const canSeeDirectorate = isAccountOwner || isUserDirector((viewingAsCollaborator || currentUser) as any);
   const { titleOf: roleTitleOf } = useJobRoleCatalog(currentUser?.masterId || currentUser?.id);
 
@@ -342,9 +344,9 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     ...(hasTeamMates ? [{ id: 'team' as AdminTabType, label: 'Equipe', icon: <Users size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda'] }] : []),
     ...(fioreLinked ? [{ id: 'assistente' as AdminTabType, label: 'Fiore', icon: <Sparkles size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda', 'financeiro', 'marketing', 'diretor', 'diretoria', 'gerencia'] }] : []),
     // Marketplace: loja de avatares de IA, só para o dono da conta
-    ...(isAccountOwner ? [{ id: 'marketplace' as AdminTabType, label: 'Marketplace', icon: <ShoppingBag size={15} />, roles: ['master'] }] : []),
+    ...(isAccountOwner && !isFounderPlan ? [{ id: 'marketplace' as AdminTabType, label: 'Marketplace', icon: <ShoppingBag size={15} />, roles: ['master'] }] : []),
     // Uso da conta: só o dono vê o que o plano libera e quanto já usou
-    ...(isAccountOwner ? [{ id: 'usage' as AdminTabType, label: 'Uso', icon: <BarChart3 size={15} />, roles: ['master'] }] : []),
+    ...(isAccountOwner && !isFounderPlan ? [{ id: 'usage' as AdminTabType, label: 'Uso', icon: <BarChart3 size={15} />, roles: ['master'] }] : []),
     // Dashboard é de todos; quem tem o setor Comercial já o encontra lá
     ...(effectiveSectors.includes('comercial') ? [] : [{ id: 'dashboard' as AdminTabType, label: 'Dashboard', icon: <LayoutDashboard size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda', 'financeiro', 'marketing', 'diretor', 'diretoria', 'gerencia', 'comercial'] }]),
     // Metas: só aparece para quem tem meta ou regra de ganho ativa no período

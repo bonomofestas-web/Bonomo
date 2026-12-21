@@ -175,7 +175,7 @@ export const TimeGridView: React.FC<{ days: string[]; byDate: Map<string, Agenda
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', border: BORDER, borderRadius: '12px', background: CARD }}>
-      <div style={{ display: 'grid', gridTemplateColumns: `${gutter}px repeat(${days.length}, minmax(0, 1fr))`, borderBottom: BORDER, position: 'sticky', top: 0, zIndex: 5, background: CARD, borderRadius: '12px 12px 0 0' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: `${gutter}px repeat(${days.length}, minmax(0, 1fr))`, borderBottom: BORDER, position: 'sticky', top: 0, zIndex: 30, background: CARD, borderRadius: '12px 12px 0 0' }}>
         <div />
         {days.map(d => {
           const dt = fromLocalDateStr(d)!;
@@ -192,7 +192,7 @@ export const TimeGridView: React.FC<{ days: string[]; byDate: Map<string, Agenda
           );
         })}
       </div>
-      <div style={{ position: 'relative' }}>
+      <div style={{ position: 'relative', zIndex: 0, isolation: 'isolate' }}>
         <div ref={scroller} aria-hidden="true" style={{ position: 'absolute', top: Math.max(0, (hasToday ? Math.max(0, nowMin - 60) : 7 * 60) / 60 * HOUR_H), height: 1, width: 1, scrollMarginTop: '150px', pointerEvents: 'none' }} />
         <div style={{ display: 'grid', gridTemplateColumns: `${gutter}px repeat(${days.length}, minmax(0, 1fr))`, height: HOUR_H * 24, position: 'relative' }}>
           <div>

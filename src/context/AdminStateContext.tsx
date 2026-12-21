@@ -2892,6 +2892,11 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     //    dessincronizada, o servidor confere o hash da senha e sincroniza (/api/activate-collaborator).
     let foundCollab: Collaborator | undefined;
     if (isSupabaseConfigured) {
+      // Quem entra na tela de login não pode continuar com a sessão de outra conta aberta por baixo: sai dela antes
+      try {
+        const { data: current } = await supabase.auth.getSession();
+        if (current.session?.user?.email && current.session.user.email.toLowerCase() !== cleanEmail) await supabase.auth.signOut({ scope: 'local' });
+      } catch { /* segue para o login */ }
       let { error: authSignErr } = await supabase.auth.signInWithPassword({ email: cleanEmail, password: cleanPass, options: { captchaToken: await getCaptchaToken('login') } });
       // Só sincroniza conta que JÁ tem senha (o servidor confere o hash). Conta sem senha nunca é ativada pelo login.
       if (authSignErr && cleanPass.length >= 6 && status?.has_password) {

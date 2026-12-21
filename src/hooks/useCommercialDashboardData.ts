@@ -1304,13 +1304,23 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
     /* Linhas por colaborador (TMA, entregas, progresso da meta individual) */
     const inVenueScope = (c: (typeof collaborators)[number]): boolean =>
       !c.venueId || c.venueId === 'all' || venueIds.includes(c.venueId) || (c.venueIds || []).some(id => venueIds.includes(id));
+    // Quem a equipe dos funis comerciais da unidade aponta como SDR ou Closer sempre conta, seja qual for o cargo no cadastro
+    const scopeFunnels = funnels.filter(f => !f.isPostSale && venueIds.some(v => f.venueId === v || (f.sharedVenueIds || []).includes(v)));
+    const sdrLinked = new Set(scopeFunnels.flatMap(f => [...(f.teamMemberIds || []), ...(f.assignedSdrIds || []), ...Object.values(f.venueDistributionConfig || {}).flatMap(v => v?.assignedSdrIds || [])]));
+    const closerLinked = new Set(scopeFunnels.flatMap(f => f.closerIds || []));
+    const linkedIds = new Set([...sdrLinked, ...closerLinked]);
     // O cargo no cadastro e generico (crm, admin...): SDR e Closer vem da equipe dos funis comerciais da unidade
-    const roleFlags = (c: (typeof collaborators)[number]) => venueIds.reduce(
-      (acc, vid) => { const r = getCommercialRolesInVenue(funnels, vid, c); return { sdr: acc.sdr || r.sdr, closer: acc.closer || r.closer }; },
-      { sdr: false, closer: false },
-    );
+    const roleFlags = (c: (typeof collaborators)[number]) => {
+      const base = venueIds.reduce(
+        (acc, vid) => { const r = getCommercialRolesInVenue(funnels, vid, c); return { sdr: acc.sdr || r.sdr, closer: acc.closer || r.closer }; },
+        { sdr: false, closer: false },
+      );
+      return { sdr: base.sdr || sdrLinked.has(c.id), closer: base.closer || closerLinked.has(c.id) };
+    };
+    // Só entra na Equipe quem está vinculado a um funil comercial das unidades do escopo (quando os funis definem equipe)
     const scopedCollabs = collaborators.filter(c => {
       if (!c.active || !inVenueScope(c)) return false;
+      if (linkedIds.size > 0 && !linkedIds.has(c.id)) return false;
       const f = roleFlags(c);
       return f.sdr || f.closer;
     });
@@ -1805,11 +1815,17 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       const split = apptSplit(a.agent_id);
       const booked = agentBooked(a.agent_id);
       const sold = agentSales(a.agent_id);
+      // Participação: base = só as unidades onde o avatar atua (mesmo percentual em "todas" e na unidade dele)
+      const myVenues = new Set<string>();
+      agentTouch.part.forEach(r => { if (r.agent_id === a.agent_id) { const v = scopedById.get(r.lead_id)?.venueId; if (v) myVenues.add(v); } });
+      booked.forEach(e => { const v = scopedById.get(e.leadId)?.venueId; if (v) myVenues.add(v); });
+      const baseAppts = myVenues.size ? periodAppts.filter(e => { const v = scopedById.get(e.leadId)?.venueId; return !v || myVenues.has(v); }) : periodAppts;
+      const baseSales = myVenues.size ? salesIn(current).filter(x => !x.venueId || myVenues.has(x.venueId)) : salesIn(current);
       return {
         id: a.agent_id, name: a.agent_name, avatarUrl: agentPhotos[a.agent_id] || collaborators.find(c => c.id === a.agent_id)?.avatarUrl,
         messages: a.messages, leadsTalked: a.leads_talked, booked: booked.length, bookedDone: booked.filter(e => e.done).length,
         participated: agentLeads(a.agent_id).length, sales: sold.length, revenue: sumSales(sold),
-        apptsTotal: periodAppts.length, salesTotal: salesIn(current).length,
+        apptsTotal: baseAppts.length, salesTotal: baseSales.length,
         all: outcome(split, 'all'), own: outcome(split, 'own'), part: outcome(split, 'part'),
         firstMinutes: respCur.byResponder.get(a.agent_id)?.avgFirst ?? null, replyMinutes: respCur.byResponder.get(a.agent_id)?.avgAll ?? null,
       };
