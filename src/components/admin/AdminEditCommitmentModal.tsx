@@ -4,11 +4,12 @@ import { useAdminState } from '../../context/AdminStateContext';
 import type { Lead } from '../../types/admin';
 import { Select, DateField } from '../ui';
 import { canManageCommercial } from '../../utils/accessPermissions';
+import { getCommitment } from '../../utils/commitmentAccess';
 import { agendaAvailabilityService } from '../../services/agendaAvailabilityService';
 
 interface Props {
   lead: Lead;
-  type: 'visit' | 'tasting';
+  type: string;
   onClose: () => void;
 }
 
@@ -20,8 +21,8 @@ const label: React.CSSProperties = { display: 'flex', flexDirection: 'column', g
 
 /** Corrige um agendamento ja marcado (a data muda por "Remarcar", que guarda o historico). */
 export const AdminEditCommitmentModal: React.FC<Props> = ({ lead, type, onClose }) => {
-  const { collaborators, updateCommercialCommitment, currentUser, appointments, venueAgendaConfigs, venueEvents } = useAdminState();
-  const current = type === 'visit' ? lead.visitCommitment : lead.tastingCommitment;
+  const { appointmentTypeLabel, collaborators, updateCommercialCommitment, currentUser, appointments, venueAgendaConfigs, venueEvents } = useAdminState();
+  const current = getCommitment(lead, type);
   const [time, setTime] = useState(current?.time || '');
   const [pax, setPax] = useState(String(current?.pax || 2));
   const [responsibleId, setResponsibleId] = useState(current?.responsibleCollaboratorId || '');
@@ -63,7 +64,7 @@ export const AdminEditCommitmentModal: React.FC<Props> = ({ lead, type, onClose 
       <form onSubmit={save} onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: '380px', maxHeight: '90vh', overflowY: 'auto', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '12px', padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <strong style={{ color: 'var(--adm-text-title)', fontSize: '0.9rem' }}>
-            Editar {type === 'visit' ? 'visita' : 'degustação'} de {new Date(current.date + 'T12:00:00').toLocaleDateString('pt-BR')}
+            Editar {type === 'visit' ? 'visita' : type === 'tasting' ? 'degustação' : appointmentTypeLabel(type, lead.venueId).toLowerCase()} de {new Date(current.date + 'T12:00:00').toLocaleDateString('pt-BR')}
           </strong>
           <button type="button" onClick={onClose} aria-label="Fechar" style={{ background: 'none', border: 'none', color: 'var(--adm-text-muted)', cursor: 'pointer' }}><X size={16} /></button>
         </div>

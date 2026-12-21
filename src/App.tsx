@@ -325,6 +325,10 @@ const parseRouteFromLocation = (): {
 
 import { generateBlackGoldPwaIcon } from './utils/avatarUtils';
 import { lazyNamed } from './utils/lazyWithReload';
+import { installLockedNotice } from './lib/lockedNotice';
+
+// Conta em teste vencido: mostra a mensagem amigável quando o banco recusa uma gravação
+installLockedNotice();
 
 // Cada tipo de página baixa só o próprio código
 const AdminPortal = lazyNamed(() => import('./components/admin/AdminPortal'), 'AdminPortal');
@@ -440,6 +444,12 @@ const RootAppRouter: React.FC = () => {
       appleTitleMeta.content = 'F5 System';
     } else if (viewMode === 'admin') {
       document.title = 'F5 System • Painel de Gestão & CRM';
+      link.href = '/favicon.png';
+      link.type = 'image/png';
+      appleLink.href = '/favicon.png';
+      appleTitleMeta.content = 'F5 System';
+    } else if (viewMode === 'form' || viewMode === 'tracking_link' || viewMode === 'survey' || viewMode === 'legal') {
+      // Páginas públicas da F5 (formulário, link rastreável, pesquisa, termos): ícone da F5 e título definido pela própria página
       link.href = '/favicon.png';
       link.type = 'image/png';
       appleLink.href = '/favicon.png';
@@ -662,6 +672,12 @@ const LandingPage = React.lazy(() => import('./components/landing/LandingPage'))
 
 // Primeiro acesso sobre o sistema real (?demo=onboarding ou ?demo=colaborador): camada por cima do portal logado, sem gravar nada
 const OnboardingLayer = React.lazy(() => import('./components/onboarding/OnboardingLayer'));
+
+// Link de convite para testar (/primeiro-acesso): guarda a marca para a tela de login abrir no primeiro acesso e deixa a URL limpa
+if (typeof window !== 'undefined' && /^\/primeiro-acesso\/?$/.test(window.location.pathname)) {
+  try { sessionStorage.setItem('f5_first_access_link', String(Date.now())); } catch { /* sem armazenamento: abre o login normal */ }
+  window.history.replaceState(null, '', '/');
+}
 
 export default function App() {
   if (/^\/conheca\/?$/.test(window.location.pathname)) {

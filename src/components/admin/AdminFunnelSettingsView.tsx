@@ -120,6 +120,13 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
     loadColdLeads,
     loadFunnelLeads
   } = useAdminState();
+  const { appointmentTypes } = useAdminState();
+  // Tipos de agendamento criados pelas unidades (visita e degustação já são fixos na tela de automação)
+  const extraSchedules = React.useMemo(() => {
+    const seen = new Map<string, string>();
+    appointmentTypes.filter(t => t.isActive && t.area === 'comercial' && t.key !== 'visit' && t.key !== 'tasting').forEach(t => { if (!seen.has(t.key)) seen.set(t.key, t.label); });
+    return Array.from(seen, ([id, title]) => ({ id, title, hint: 'Tipo de agendamento criado nesta conta', color: '#8B5CF6' }));
+  }, [appointmentTypes]);
 
   const [selectedFunnelId, setSelectedFunnelId] = useState<string>(() => {
     return initialFunnelId || funnels[0]?.id || '';
@@ -315,7 +322,8 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
   const [activeTriggerStageId, setActiveTriggerStageId] = useState<string | null>(null);
   const [selectedTriggerType, setSelectedTriggerType] = useState<AutomationType>('open_schedule');
   const [selectedRequiredKeys, setSelectedRequiredKeys] = useState<string[]>([]);
-  const [selectedScheduleType, setSelectedScheduleType] = useState<'visit' | 'tasting' | 'any'>('visit');
+  const [selectedScheduleType, setSelectedScheduleType] = useState<string>('visit');
+  const [selectedCreateContract, setSelectedCreateContract] = useState<boolean>(true);
   const [selectedTargetFunnelId, setSelectedTargetFunnelId] = useState<string>('');
   const [selectedTargetStageId, setSelectedTargetStageId] = useState<string>('');
   const [funnelVenueId, setFunnelVenueId] = useState<string>('all');
@@ -968,20 +976,22 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
         label: `Vínculo com Pós-Venda: ${targetFunnel?.name || 'Pós-Venda'}`,
         targetFunnelId: selectedTargetFunnelId,
         targetStageId: selectedTargetStageId,
+        createContract: selectedCreateContract,
         description: `Duplica o lead ganho para o funil ${targetFunnel?.name || ''} na etapa ${targetStage?.name || 'Onboarding'}`,
       };
     } else {
+      const customTypeLabel = extraSchedules.find(e => e.id === selectedScheduleType)?.title;
       const scheduleLabel = selectedScheduleType === 'tasting' 
         ? 'Agendamento: Degustação Gastronômica' 
         : selectedScheduleType === 'visit' 
           ? 'Agendamento: Visita Comercial' 
-          : 'Agendamento Automático';
+          : customTypeLabel ? `Agendamento: ${customTypeLabel}` : 'Agendamento Automático';
       newTrigger = {
         id: `trig_${Date.now()}`,
         type: 'open_schedule' as const,
         label: scheduleLabel,
         scheduleType: selectedScheduleType,
-        description: `Abre agendamento de: ${selectedScheduleType === 'tasting' ? 'Degustação Gastronômica' : 'Visita Comercial'}`,
+        description: `Abre agendamento de: ${selectedScheduleType === 'tasting' ? 'Degustação Gastronômica' : customTypeLabel || 'Visita Comercial'}`,
       };
     }
 
@@ -1034,6 +1044,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
     const type = trigger.type === 'transfer_funnel' ? 'move_to_funnel' : trigger.type;
     setSelectedTriggerType(type);
     setSelectedScheduleType(trigger.scheduleType || 'visit');
+    setSelectedCreateContract(trigger.createContract !== false);
     setSelectedTargetFunnelId(trigger.targetFunnelId || '');
     setSelectedTargetStageId(trigger.targetStageId || '');
     setEditingTriggerId(trigger.id);
@@ -1126,6 +1137,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
     setSelectedTriggerType(type);
     if (type === 'require_enter' || type === 'require_leave') { setSelectedRequiredKeys([]); return; }
     if (type === 'open_schedule') setSelectedScheduleType('visit');
+    if (type === 'create_post_sale_client') setSelectedCreateContract(true);
     else if (type === 'on_reply_move') setSelectedTargetStageId(stages.find(s => s.id === 'in_negotiation')?.id || '');
     else pickAutomationFunnel(type, automationTargets(type)[0]?.id || '');
   };
@@ -1152,6 +1164,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
       })}
       {(stage.triggers || []).map(trigger => (
         <AutomationCard
+          extraSchedules={extraSchedules}
           key={trigger.id}
           trigger={trigger}
           funnels={funnels}
@@ -4916,6 +4929,9 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
             onPickType={pickAutomationType}
             scheduleType={selectedScheduleType}
             onPickSchedule={setSelectedScheduleType}
+            extraSchedules={extraSchedules}
+            createContract={selectedCreateContract}
+            onPickCreateContract={setSelectedCreateContract}
             funnels={funnels}
             targetFunnels={automationTargets(selectedTriggerType)}
             targetFunnelId={selectedTargetFunnelId}

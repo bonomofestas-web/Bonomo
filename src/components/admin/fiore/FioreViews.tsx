@@ -1,10 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Bell, CalendarClock, History, Loader2, Plus, Repeat, Sparkles, Trash2 } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowUp, Bell, CalendarClock, History, Loader2, MessageSquare, Plus, Repeat, Sparkles, Trash2 } from 'lucide-react';
 import { Switch } from '../../ui';
 import { useAdminState } from '../../../context/AdminStateContext';
-import { fioreService, type FioreAlert, type FioreAlertType, type FioreContact, type FioreRecord, type FioreTask } from '../../../services/fioreService';
+import { fioreChat, fioreService, type FioreChatMessage, type FioreAlert, type FioreAlertType, type FioreContact, type FioreRecord, type FioreTask } from '../../../services/fioreService';
 import { FioreRoutineModal } from './FioreRoutineModal';
-import { Chip, fx, periodicityText } from './FioreShared';
+import { fx, periodicityText } from './FioreShared';
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : null);
 
@@ -26,7 +26,111 @@ export const FioreRecordsList: React.FC<{ contactId: string }> = ({ contactId })
   );
 };
 
-/** Central do Assistente: rotinas e avisos de cada pessoa, criados em pop-up. */
+
+/** A conversa é encerrada depois deste tempo sem mensagens: a tela limpa e volta a caixa de texto no meio. */
+const CHAT_IDLE_MS = 5 * 60_000;
+
+/** Chat com o Fiore: caixa no meio da tela (como um chat de IA); a resposta chega pela mesma fila do WhatsApp. */
+const FioreChat: React.FC = () => {
+  const [messages, setMessages] = useState<FioreChatMessage[]>([]);
+  const [text, setText] = useState('');
+  const [waiting, setWaiting] = useState(false);
+  const [error, setError] = useState('');
+  const cursor = useRef(new Date().toISOString());
+  const lastActivity = useRef(Date.now());
+  const waitingSince = useRef(0);
+  const bottom = useRef<HTMLDivElement>(null);
+
+  // Encerra a conversa depois de 5 minutos parada
+  useEffect(() => {
+    const t = window.setInterval(() => {
+      if (!messages.length || waiting || Date.now() - lastActivity.current < CHAT_IDLE_MS) return;
+      setMessages([]); setError(''); cursor.current = new Date().toISOString();
+    }, 10_000);
+    return () => window.clearInterval(t);
+  }, [messages.length, waiting]);
+
+  // Espera a resposta: pergunta ao servidor a cada 2 s, até chegar ou passar de 3 minutos
+  useEffect(() => {
+    if (!waiting) return;
+    let stop = false;
+    const tick = async () => {
+      try {
+        const r = await fioreChat.poll(cursor.current);
+        if (stop) return;
+        const answers = r.messages.filter(m => m.role === 'assistant');
+        if (answers.length) {
+          cursor.current = answers[answers.length - 1].created_at;
+          lastActivity.current = Date.now();
+          setMessages(list => [...list, ...answers.filter(a => !list.some(x => x.id === a.id))]);
+          if (!r.busy) setWaiting(false);
+        } else if (!r.busy && Date.now() - waitingSince.current > 8000) {
+          setWaiting(false); setError('O Fiore não respondeu. Tente de novo em instantes.');
+        }
+        if (Date.now() - waitingSince.current > 3 * 60_000) { setWaiting(false); setError('O Fiore está demorando. Tente de novo em instantes.'); }
+      } catch (e: any) { if (!stop) { setWaiting(false); setError(e.message); } }
+    };
+    const id = window.setInterval(() => void tick(), 2000);
+    return () => { stop = true; window.clearInterval(id); };
+  }, [waiting]);
+
+  useEffect(() => { bottom.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [messages, waiting]);
+
+  const submit = async () => {
+    const value = text.trim();
+    if (!value || waiting) return;
+    setError(''); setText('');
+    const local: FioreChatMessage = { id: `local-${Date.now()}`, role: 'user', text: value, created_at: new Date().toISOString() };
+    setMessages(list => [...list, local]);
+    lastActivity.current = Date.now(); waitingSince.current = Date.now();
+    try {
+      const r = await fioreChat.send(value);
+      cursor.current = r.message.created_at;
+      setWaiting(true);
+    } catch (e: any) { setError(e.message); }
+  };
+
+  const empty = messages.length === 0;
+  const box = (
+    <div style={{ ...fx.card, width: 'min(720px, 100%)', padding: '12px 14px', display: 'flex', alignItems: 'flex-end', gap: 10, borderRadius: 22 }}>
+      <textarea value={text} rows={1} maxLength={2000} placeholder="Pergunte ao Fiore" aria-label="Mensagem para o Fiore"
+        onChange={e => { setText(e.target.value); e.target.style.height = 'auto'; e.target.style.height = `${Math.min(160, e.target.scrollHeight)}px`; }}
+        onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void submit(); } }}
+        style={{ flex: 1, border: 'none', outline: 'none', resize: 'none', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '1rem', fontFamily: 'inherit', padding: '8px 6px', maxHeight: 160 }} />
+      <button type="button" aria-label="Enviar" disabled={!text.trim() || waiting} onClick={() => void submit()}
+        style={{ width: 40, height: 40, borderRadius: 14, border: 'none', cursor: text.trim() && !waiting ? 'pointer' : 'default', display: 'grid', placeItems: 'center', background: 'var(--adm-accent)', color: '#fff', opacity: text.trim() && !waiting ? 1 : 0.45, flex: 'none' }}>
+        <ArrowUp size={18} />
+      </button>
+    </div>
+  );
+
+  if (empty) {
+    return (
+      <div style={{ minHeight: 'min(60vh, 520px)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 22, padding: '20px 0' }}>
+        <div style={{ width: 60, height: 60, borderRadius: 18, display: 'grid', placeItems: 'center', background: 'var(--adm-accent)', color: '#fff' }}><Sparkles size={28} /></div>
+        <h2 style={{ margin: 0, fontSize: '1.5rem', color: 'var(--adm-text-title)', textAlign: 'center' }}>Como posso ajudar?</h2>
+        {box}
+        {error && <div style={fx.error}>{error}</div>}
+      </div>
+    );
+  }
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16, minHeight: 'min(60vh, 520px)' }}>
+      <div style={{ width: 'min(720px, 100%)', display: 'flex', flexDirection: 'column', gap: 12, flex: 1 }}>
+        {messages.map(m => (
+          <div key={m.id} style={{ alignSelf: m.role === 'user' ? 'flex-end' : 'flex-start', maxWidth: '85%', padding: '11px 15px', borderRadius: 18, whiteSpace: 'pre-wrap', lineHeight: 1.55, fontSize: '0.94rem',
+            background: m.role === 'user' ? 'var(--adm-accent)' : 'var(--adm-bg-card)', color: m.role === 'user' ? '#fff' : 'var(--adm-text-title)', border: m.role === 'user' ? 'none' : '1px solid var(--adm-border)' }}>{m.text}</div>
+        ))}
+        {waiting && <div style={{ ...fx.hint, display: 'flex', alignItems: 'center', gap: 8 }}><Loader2 size={15} className="spin" /> O Fiore está respondendo</div>}
+        {error && <div style={fx.error}>{error}</div>}
+        <div ref={bottom} />
+      </div>
+      {box}
+    </div>
+  );
+};
+
+/** Central do Fiore: conversa, rotinas e avisos de cada pessoa. */
 export const FioreAssistantView: React.FC = () => {
   const { currentUser } = useAdminState() as any;
   const [state, setState] = useState<{ master: boolean; allowed: boolean } | null>(null);
@@ -35,7 +139,7 @@ export const FioreAssistantView: React.FC = () => {
   const [alerts, setAlerts] = useState<FioreAlert[]>([]);
   const [types, setTypes] = useState<FioreAlertType[]>([]);
   const [selected, setSelected] = useState('');
-  const [tab, setTab] = useState<'routines' | 'history'>('routines');
+  const [tab, setTab] = useState<'chat' | 'routines' | 'history'>('chat');
   const [modal, setModal] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -57,37 +161,30 @@ export const FioreAssistantView: React.FC = () => {
   const labelOf = (type: string) => types.find(t => t.type === type)?.label || type;
 
   if (loading) return <div style={{ padding: 32 }}><Loader2 size={18} className="spin" /></div>;
-  if (!state?.allowed) return <div style={{ padding: 32 }}><p style={fx.hint}>Seu usuário não está vinculado ao Assistente. Peça ao Master.</p></div>;
+  if (!state?.allowed) return <div style={{ padding: 32 }}><p style={fx.hint}>Seu usuário não está vinculado ao Fiore. Peça ao Master.</p></div>;
 
   return (
     <div style={{ padding: '24px 32px 60px', width: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 22, overflowY: 'auto', height: '100%' }}>
       <div style={{ ...fx.card, padding: '22px 26px', display: 'flex', alignItems: 'center', gap: 18, flexWrap: 'wrap', background: 'linear-gradient(135deg, color-mix(in srgb, var(--adm-accent) 16%, var(--adm-bg-card)), var(--adm-bg-card))' }}>
         <div style={{ width: 54, height: 54, borderRadius: 16, display: 'grid', placeItems: 'center', background: 'var(--adm-accent)', color: '#fff' }}><Sparkles size={26} /></div>
         <div style={{ flex: 1, minWidth: 220 }}>
-          <div style={{ fontWeight: 800, fontSize: '1.3rem', color: 'var(--adm-text-title)' }}>Seu assistente</div>
+          <div style={{ fontWeight: 800, fontSize: '1.3rem', color: 'var(--adm-text-title)' }}>Fiore</div>
           <p style={fx.hint}>O Fiore trabalha por você no WhatsApp: entrega rotinas no horário e avisa quando algo importante acontece no sistema.</p>
         </div>
-        <button type="button" style={fx.btn} disabled={!person} onClick={() => setModal(true)}><Plus size={16} /> Nova rotina</button>
+        {tab === 'routines' && <button type="button" style={fx.btn} disabled={!person} onClick={() => setModal(true)}><Plus size={16} /> Nova rotina</button>}
       </div>
 
       {error && <div style={fx.error}>{error}</div>}
 
-      {contacts.length > 1 && (
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-          <span style={fx.label}>Pessoa</span>
-          {contacts.map(c => <Chip key={c.id} on={c.id === selected} onClick={() => setSelected(c.id)}>{c.name}</Chip>)}
-        </div>
-      )}
-
       <div role="tablist" style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--adm-border)' }}>
-        {([['routines', 'Rotinas e avisos', <Repeat size={15} key="r" />], ['history', 'Histórico', <History size={15} key="h" />]] as const).map(([id, label, icon]) => (
+        {([['chat', 'Fiore', <MessageSquare size={15} key="c" />], ['routines', 'Rotina', <Repeat size={15} key="r" />], ['history', 'Histórico', <History size={15} key="h" />]] as const).map(([id, label, icon]) => (
           <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
             style={{ display: 'inline-flex', alignItems: 'center', gap: 7, padding: '10px 16px', border: 'none', marginBottom: -1, background: 'transparent', cursor: 'pointer', fontFamily: 'inherit', fontSize: '0.84rem',
               borderBottom: tab === id ? '2px solid var(--adm-accent)' : '2px solid transparent', color: tab === id ? 'var(--adm-accent)' : 'var(--adm-text-muted)', fontWeight: tab === id ? 800 : 700 }}>{icon}{label}</button>
         ))}
       </div>
 
-      {!person ? <p style={fx.hint}>Nenhuma pessoa ativa no Assistente.</p> : tab === 'history' ? <FioreRecordsList contactId={person.id} /> : (
+      {tab === 'chat' ? <FioreChat /> : !person ? <p style={fx.hint}>Nenhuma pessoa ativa no Fiore.</p> : tab === 'history' ? <FioreRecordsList contactId={person.id} /> : (
         myTasks.length + myAlerts.length === 0 ? (
           <div style={{ ...fx.card, padding: 36, textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
             <Bell size={30} color="var(--adm-accent)" />

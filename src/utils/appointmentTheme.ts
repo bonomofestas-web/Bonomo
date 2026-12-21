@@ -45,3 +45,10 @@ export const getAppointmentTheme = (kind?: string | null): AppointmentTheme => {
   if (kind === 'tasting' || kind === 'degustacao') return APPOINTMENT_THEMES.tasting;
   return isServices() ? { ...APPOINTMENT_THEMES.visit, label: 'Reunião', fullLabel: 'Reunião ou visita' } : APPOINTMENT_THEMES.visit;
 };
+
+/** Tema de qualquer tipo: visita e degustação como sempre; tipo criado pela unidade usa a cor e o nome dele. */
+export const themeForType = (key: string, color?: string, label?: string): AppointmentTheme => {
+  if (key === 'visit' || key === 'tasting') return getAppointmentTheme(key);
+  const c = color || '#8B5CF6';
+  return { kind: 'visit', label: label || key, fullLabel: label || key, color: c, soft: `${c}1A`, border: `${c}59`, text: c };
+};

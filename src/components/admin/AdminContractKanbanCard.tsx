@@ -373,6 +373,13 @@ export const AdminContractKanbanCard: React.FC<AdminContractKanbanCardProps> = (
         </div>
       )}
 
+      {client.noContract && !isLooseLead && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '4px 8px', borderRadius: '8px', background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.35)' }}>
+          <Check size={12} color="#059669" strokeWidth={3} />
+          <span style={{ fontSize: '0.66rem', fontWeight: 800, color: '#047857', textTransform: 'uppercase', letterSpacing: '0.4px' }}>Cliente ativo</span>
+        </div>
+      )}
+
       {/* ── 1. TOPO: Menu / Multi-Select + Código CTR à Esquerda + Badge Tipo de Evento à Direita ── */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '5px', minWidth: 0 }}>

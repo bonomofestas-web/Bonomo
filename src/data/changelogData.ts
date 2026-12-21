@@ -29,6 +29,36 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-21-v3-101-0',
+    version: 'v3.101.0',
+    date: '21 de Dezembro de 2026',
+    title: 'Agendamentos livres, formulário em 2 etapas, tráfego como origem e avisos mais claros',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'Cada casa cria os próprios tipos de agendamento, o contrato passa a ser opcional, o formulário do site vira lead já na primeira etapa, o lead que veio de anúncio ganha a origem Tráfego sem perder o WhatsApp e os avisos do Fiore ficam mais completos.',
+    features: [
+      { status: 'new', kind: 'new', area: 'Agenda', name: 'Tipos de agendamento livres', description: 'Cada unidade cria os tipos de compromisso que usa (degustação, visita, reunião, o que quiser) e todos geram aviso com o nome que você deu.' },
+      { status: 'new', kind: 'new', area: 'Formulários', name: 'Formulário em 2 etapas', description: 'Na primeira etapa a pessoa informa nome, WhatsApp e e-mail e já vira lead (card com a linha Preenchendo formulário). Na segunda responde às perguntas, uma por vez. Registra dia, horário, página e UTMs do preenchimento.' },
+      { status: 'new', kind: 'new', area: 'Origens', name: 'Tráfego sobrepõe a origem de entrada', description: 'Leads que chegaram por clique em anúncio ganham a origem Tráfego, mantendo o número de WhatsApp pelo qual entraram. O anúncio (criativo, texto e link) fica salvo no lead, inclusive nos leads antigos.' },
+      { status: 'improved', kind: 'improved', area: 'Fiore', name: 'Avisos do Fiore mais claros', description: 'Lead novo traz nome ou código, telefone, funil e origem. Remarcação gera um aviso só, com de e para.' },
+      { status: 'improved', kind: 'improved', area: 'Contratos', name: 'Contrato opcional e cliente ativo', description: 'Dá para cadastrar cliente ativo sem contrato e escolher quem participa de cada compromisso.' },
+      { status: 'improved', kind: 'security', area: 'Segurança', name: 'Reforço de segurança', description: 'Restrições de origem (CORS), validação de envios e cabeçalhos de proteção revisados.' },
+    ],
+  },
+  {
+    id: 'deploy-2026-12-21-v3-100-0',
+    version: 'v3.100.0',
+    date: '21 de Dezembro de 2026',
+    title: 'Link de primeiro acesso com tela de boas-vindas e prévia própria',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'Nova página sistemaf5.com.br/primeiro-acesso para mandar a quem vai testar: a pessoa digita o e-mail, recebe o código e cria a senha. A prévia do link mostra o convite para testar o F5 System.',
+    features: [
+      { status: 'new', name: 'Tela de primeiro acesso por link', description: 'O link abre direto na tela de boas-vindas. Se o e-mail estiver cadastrado como primeiro acesso, o código é enviado e a pessoa cria a senha; quem já tem senha é orientado a entrar pelo login.' },
+      { status: 'new', name: 'Prévia do link de convite', description: 'Ao copiar o link, a imagem de prévia mostra: Parabéns, você foi convidado para testar o F5 System. Chegou a hora de dar o reset no seu comercial.' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-21-v3-99-2',
     version: 'v3.99.2',
     date: '21 de Dezembro de 2026',

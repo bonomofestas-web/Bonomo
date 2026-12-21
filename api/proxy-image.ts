@@ -1,4 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { applyCors } from './_handlers/cors.js';
 
 /** Só as mídias do próprio F5: sem isso a rota buscava qualquer endereço da internet em nome do servidor. */
 function isAllowed(url: string): boolean {
@@ -13,9 +14,7 @@ function isAllowed(url: string): boolean {
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method === 'OPTIONS') {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', '*');
+    applyCors(req, res, 'GET, OPTIONS');
     return res.status(200).end();
   }
 
@@ -41,14 +40,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!contentType.startsWith('image/')) return res.status(415).json({ error: 'O endereço não é uma imagem.' });
     const arrayBuffer = await remoteRes.arrayBuffer();
 
-    res.setHeader('Access-Control-Allow-Origin', '*');
+    applyCors(req, res, 'GET, OPTIONS');
     res.setHeader('Content-Type', contentType);
     res.setHeader('Cache-Control', 'public, max-age=86400');
     return res.status(200).send(Buffer.from(arrayBuffer));
   } catch (err: any) {
     console.error('[Proxy Image Error]:', err);
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    return res.status(500).json({ error: err?.message || 'Proxy error' });
+    return res.status(500).json({ error: 'Não foi possível carregar a imagem.' });
   }
 }
 

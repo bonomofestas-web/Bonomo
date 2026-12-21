@@ -1765,8 +1765,9 @@ export const contractService = {
   getFillMissing(c: { contractFileUrl?: string | null; paymentFileUrl?: string | null; attachments?: any[]; totalAmount?: number; signalAmount?: number; paymentTerms?: any; eventDate?: string | null; guestCount?: number | null; clientSnapshot?: Record<string, any> | null; closerName?: string; sdrName?: string }): string[] {
     const missing: string[] = [];
     const hasSigned = Boolean(c.contractFileUrl) || (c.attachments || []).some((a: any) => /contrato|assinad/i.test(`${a?.type || ''} ${a?.name || ''}`));
-    if (!hasSigned) missing.push('Contrato assinado anexado');
-    if ((c.signalAmount || 0) > 0 && !c.paymentFileUrl && !(c.attachments || []).some((a: any) => /comprov|pagamento|pix/i.test(`${a?.type || ''} ${a?.name || ''}`))) missing.push('Comprovante do sinal');
+    // Contrato assinado e comprovante só travam casa de festas (como sempre); venda de serviço fecha com os dados da venda
+    if (!hasSigned && !isServices()) missing.push('Contrato assinado anexado');
+    if (!isServices() && (c.signalAmount || 0) > 0 && !c.paymentFileUrl && !(c.attachments || []).some((a: any) => /comprov|pagamento|pix/i.test(`${a?.type || ''} ${a?.name || ''}`))) missing.push('Comprovante do sinal');
     if (!(Number(c.totalAmount) > 0)) missing.push('Valor da venda');
     const plan = parsePlan(c.paymentTerms);
     if (!plan || plan.items.length === 0) missing.push('Condições de pagamento (sinal, entrada e parcelas)');

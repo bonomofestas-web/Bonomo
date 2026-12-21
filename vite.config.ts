@@ -92,7 +92,8 @@ function r2DevUploadPlugin() {
               end: () => { res.end(); return vres; },
             };
             const mod = await server.ssrLoadModule('/api/_handlers/public-form.ts');
-            await mod.default({ method: req.method, body, query: {}, headers: req.headers, socket: req.socket }, vres);
+            const query = Object.fromEntries(new URL(req.originalUrl || req.url, 'http://localhost').searchParams);
+            await mod.default({ method: req.method, body, query, headers: req.headers, socket: req.socket }, vres);
           } catch (err: any) {
             send(500, { ok: false, error: err?.message || 'Erro no formulário público.' });
           }
@@ -486,6 +487,8 @@ function landingHtmlPlugin() {
     generateBundle(_: unknown, bundle: Record<string, any>) {
       const index = bundle['index.html'];
       if (!index) return;
+      // as páginas abaixo trazem as próprias tags de prévia: tira as padrão para não duplicar
+      index.source = String(index.source).replace(/\s*<meta (?:property="og:[^"]*"|name="twitter:[^"]*")[^>]*>/g, '');
       const html = String(index.source)
         .replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`)
         .replace(/<meta name="description"[^>]*>/, [
@@ -501,6 +504,24 @@ function landingHtmlPlugin() {
           '<meta name="twitter:image" content="https://sistemaf5.com.br/landing/og-conheca.jpg" />',
         ].join('\n    '));
       (this as any).emitFile({ type: 'asset', fileName: 'conheca.html', source: html });
+      // /primeiro-acesso: link de convite para testar, com prévia própria
+      const inviteTitle = 'Parabéns, você foi convidado para testar o F5 System';
+      const inviteDescription = 'Chegou a hora de dar o reset no seu comercial.';
+      const invite = String(index.source)
+        .replace(/<title>[^<]*<\/title>/, `<title>${inviteTitle}</title>`)
+        .replace(/<meta name="description"[^>]*>/, [
+          `<meta name="description" content="${inviteDescription}" />`,
+          '<meta name="robots" content="noindex" />',
+          '<meta property="og:type" content="website" />',
+          `<meta property="og:title" content="${inviteTitle}" />`,
+          `<meta property="og:description" content="${inviteDescription}" />`,
+          '<meta property="og:image" content="https://sistemaf5.com.br/landing/og-primeiro-acesso.jpg" />',
+          '<meta property="og:image:width" content="1200" />',
+          '<meta property="og:image:height" content="630" />',
+          '<meta name="twitter:card" content="summary_large_image" />',
+          '<meta name="twitter:image" content="https://sistemaf5.com.br/landing/og-primeiro-acesso.jpg" />',
+        ].join('\n    '));
+      (this as any).emitFile({ type: 'asset', fileName: 'primeiro-acesso.html', source: invite });
     },
   };
 }

@@ -1,3 +1,4 @@
+import { bySegment } from './segment';
 /**
  * Plano de pagamento estruturado do contrato (guardado em contracts.payment_terms, jsonb, version 1).
  * Ver docs/PLANO_FINANCEIRO.md. Todo calculo e feito em CENTAVOS (inteiros) para nao ter erro de arredondamento.
@@ -184,7 +185,7 @@ export function validatePlan(plan: PaymentPlan | null, totalAmount: number, opts
       if (!it.date) dateIssue(`${label} (cartão): falta a data da passagem.`);
     }
     if (it.type === 'saldo') {
-      if (!it.date && opts.hasEventDate === false) dateIssue(`${label} (saldo): o contrato ainda não tem data da festa para calcular o vencimento.`);
+      if (!it.date && opts.hasEventDate === false) dateIssue(`${label} (saldo): o contrato ainda não tem ${bySegment('data da festa', 'data do serviço')} para calcular o vencimento.`);
     }
     if (it.type === 'pos_evento') {
       if (toCents(it.amount) <= 0) errors.push(`${label} (pós-evento): informe o valor.`);
@@ -314,10 +315,10 @@ export function describePlan(plan: PaymentPlan | null | undefined, totalAmount?:
     } else if (it.type === 'cartao') {
       parts.push(`${brl(it.gross_amount)} no cartão em ${it.installments}x`);
     } else if (it.type === 'pos_evento') {
-      parts.push(`${brl(it.amount)} após o evento`);
+      parts.push(`${brl(it.amount)} ${bySegment('após o evento', 'após o serviço')}`);
     } else if (it.type === 'saldo') {
       const v = totalAmount != null ? saldoCents(plan, totalAmount) : 0;
-      parts.push(`saldo${v > 0 ? ` de ${brl(fromCents(v))}` : ''} ${it.date ? `em ${brDate(it.date)}` : `${Math.abs(it.offset_days ?? DEFAULT_SALDO_OFFSET_DAYS)} dias ${(it.offset_days ?? DEFAULT_SALDO_OFFSET_DAYS) < 0 ? 'antes' : 'depois'} da festa`}`);
+      parts.push(`saldo${v > 0 ? ` de ${brl(fromCents(v))}` : ''} ${it.date ? `em ${brDate(it.date)}` : `${Math.abs(it.offset_days ?? DEFAULT_SALDO_OFFSET_DAYS)} dias ${(it.offset_days ?? DEFAULT_SALDO_OFFSET_DAYS) < 0 ? 'antes' : 'depois'} ${bySegment('da festa', 'do serviço')}`}`);
     }
   }
   return parts.join(' + ');

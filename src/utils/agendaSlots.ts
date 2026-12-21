@@ -127,6 +127,14 @@ export interface AvailabilityResult {
   slots: CalculatedSlot[];
 }
 
+/** Grade do tipo: visita e degustação ficam na unidade; os demais vêm de customRules. */
+export function ruleForType(config: VenueAgendaConfig | null | undefined, type: string) {
+  if (!config) return undefined;
+  if (type === 'visit') return config.visitsRule;
+  if (type === 'tasting') return config.tastingsRule;
+  return config.customRules?.[type];
+}
+
 /**
  * Verifica se o compromisso (visita ou degustação) está efetivamente configurado e habilitado para a casa de festas
  */
@@ -135,11 +143,11 @@ export function isCommitmentTypeConfigured(
   type: CommercialCommitmentType
 ): boolean {
   if (!config) return false;
-  const rule = type === 'visit' ? config.visitsRule : config.tastingsRule;
+  const rule = ruleForType(config, type);
   if (rule?.disabled) return false;
   if (config.isFreeMode) return true;
   if (!rule) return false;
-  const targetBlockTypeExplicit = type === 'visit' ? 'visits' : 'tastings';
+  const targetBlockTypeExplicit = type === 'visit' ? 'visits' : 'tastings'; // tipos novos só valem por grade/modo livre próprios
   if (rule.mode === 'free') return true;
   if (rule.mode === 'period') return Boolean(config.blockRules && config.blockRules.some(b => b.type === 'both' || b.type === targetBlockTypeExplicit));
   if (rule.mode === 'recurring') return Boolean((rule.enabledDays && rule.enabledDays.length > 0) || (rule.daySchedules && Object.values(rule.daySchedules).some(s => s && s.enabled)));
@@ -148,7 +156,7 @@ export function isCommitmentTypeConfigured(
   if (rule.isFreeMode) return true;
 
   // Checa se há blocos de período cobrindo este compromisso
-  const targetBlockType = type === 'visit' ? 'visits' : 'tastings';
+  const targetBlockType = type === 'visit' ? 'visits' : type === 'tasting' ? 'tastings' : '__custom__';
   const hasActiveBlocks = Boolean(
     config.blockRules && config.blockRules.some(b => b.type === 'both' || b.type === targetBlockType)
   );
@@ -217,8 +225,8 @@ export function computeAvailableSlots(
     };
   }
 
-  const defaultRule = type === 'visit' ? DEFAULT_VISITS_RULE : DEFAULT_TASTINGS_RULE;
-  const rule = (type === 'visit' ? config?.visitsRule : config?.tastingsRule) || defaultRule;
+  const defaultRule = type === 'visit' ? DEFAULT_VISITS_RULE : type === 'tasting' ? DEFAULT_TASTINGS_RULE : DEFAULT_VISITS_RULE;
+  const rule = ruleForType(config, type) || defaultRule;
 
   const [year, month, day] = dateStr.split('-').map(Number);
   const dateObj = new Date(year, month - 1, day);
@@ -230,7 +238,7 @@ export function computeAvailableSlots(
   const agendaMode: 'free' | 'recurring' | 'period' | undefined = rule.mode || ((rule.isFreeMode || config?.isFreeMode) ? 'free' : undefined);
   const rawOverride = config?.dateOverrides?.find(o => o.date === dateStr);
   const override = agendaMode === 'free' && rawOverride && !rawOverride.isBlocked ? undefined : rawOverride;
-  const targetBlockType = type === 'visit' ? 'visits' : 'tastings';
+  const targetBlockType = type === 'visit' ? 'visits' : type === 'tasting' ? 'tastings' : '__custom__';
   const activeBlock = agendaMode === 'free' || agendaMode === 'recurring' ? undefined : (config?.blockRules || []).find(b => {
     const matchesType = b.type === 'both' || b.type === targetBlockType;
     return matchesType && b.startDate <= dateStr && dateStr <= b.endDate;
@@ -345,7 +353,7 @@ export function computeAvailableSlots(
     if (agendaMode === 'free') {
       // Modo livre: vale a agenda de cada especialista/closer (dias, janelas, duração e descanso que ele configurou)
       appliedMode = 'free';
-      const venueSpecs = specialists.filter(s => s.active && s.kind === type && (!targetVenueId || s.venueId === targetVenueId) && !(s.blockedDates || []).includes(dateStr));
+      const venueSpecs = specialists.filter(s => s.active && s.kind === (type === 'tasting' ? 'tasting' : 'visit') && (!targetVenueId || s.venueId === targetVenueId) && !(s.blockedDates || []).includes(dateStr));
       freeSlotMap = new Map();
       venueSpecs.forEach(s => specialistSlotsForDay(s, dayOfWeek).forEach(t => {
         const list = freeSlotMap!.get(t) || [];
@@ -354,7 +362,7 @@ export function computeAvailableSlots(
       }));
       effectiveSlots = Array.from(freeSlotMap.keys()).sort();
       if (effectiveSlots.length === 0) {
-        const none = venueSpecs.length === 0 && !specialists.some(s => s.active && s.kind === type);
+        const none = venueSpecs.length === 0 && !specialists.some(s => s.active && s.kind === (type === 'tasting' ? 'tasting' : 'visit'));
         const msg = none ? 'Nenhum especialista com agenda de disponibilidade configurada.' : 'Ninguém atende neste dia pela agenda dos especialistas.';
         return { isBlocked: true, isDayAvailable: false, blockReason: msg, reason: msg, appliedMode: 'free', slots: [] };
       }
@@ -413,13 +421,16 @@ export function computeAvailableSlots(
   // ── 4. Filtra agendamentos existentes no dia ─────────────────────────────────
   const targetCategory = type === 'visit' 
     ? ['Visita Comercial', 'Visita Técnica / Apresentação', 'visita'] 
-    : ['Degustação Gastronômica', 'Buffet & Degustação', 'degustação', 'degustacao'];
+    : type === 'tasting'
+      ? ['Degustação Gastronômica', 'Buffet & Degustação', 'degustação', 'degustacao']
+      : [`tipo:${type}`];
 
   const dayAppointments = existingAppointments.filter(a => {
     if (a.date !== dateStr) return false;
     if (a.status === 'cancelled' || a.status === 'no_show' || a.status === 'rescheduled') return false;
     const cat = (a.category || '').toLowerCase();
     const title = (a.title || '').toLowerCase();
+    if (cat.startsWith('tipo:')) return cat === `tipo:${type}`; // tipo criado pela unidade só conta para ele mesmo
     return targetCategory.some(tc => cat.includes(tc) || title.includes(tc));
   });
 

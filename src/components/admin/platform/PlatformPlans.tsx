@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Copy, EyeOff, Eye, Loader2, Package, Pencil, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { platformService, type SaasPlan } from '../../../services/platformService';
-import { LIMITS, MODULES } from '../../../utils/entitlements';
+import { LIMITS, MODULES, moduleOn } from '../../../utils/entitlements';
 import { Checkbox, Switch } from '../../ui';
 import {
   Empty, Field, PageHeader, Pill, SideWindow, SummaryRow, card, field, grid, h2, money, moneyInput, muted, num, parseMoney, primary, secondary, textarea,
@@ -24,14 +24,14 @@ const toDraft = (p?: SaasPlan): Draft => ({
     const v = p?.features?.limits?.[l.id];
     return [l.id, v === undefined ? null : v === null ? 'unlimited' : String(v)];
   })),
-  modules: Object.fromEntries(MODULES.map(m => [m.id, p?.features?.modules?.[m.id] !== false])),
+  modules: Object.fromEntries(MODULES.map(m => [m.id, moduleOn(p?.features?.modules, m.id)])),
 });
 
 const limitText = (p: SaasPlan, id: string) => {
   const v = p.features?.limits?.[id];
   return v == null ? 'Ilimitado' : num(v);
 };
-const modulesOn = (p: SaasPlan) => MODULES.filter(m => p.features?.modules?.[m.id] !== false);
+const modulesOn = (p: SaasPlan) => MODULES.filter(m => moduleOn(p.features?.modules, m.id));
 
 const PlanWindow: React.FC<{ initial: Draft; onClose: () => void; onSaved: () => Promise<void> }> = ({ initial, onClose, onSaved }) => {
   const [d, setD] = useState<Draft>(initial);

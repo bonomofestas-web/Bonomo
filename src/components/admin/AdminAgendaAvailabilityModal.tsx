@@ -1,5 +1,5 @@
 import { DateRangeField, Select , Switch, Checkbox } from '../ui';
-import { getAppointmentTheme } from '../../utils/appointmentTheme';
+import { getAppointmentTheme, themeForType } from '../../utils/appointmentTheme';
 import { toast } from 'sonner';
 import { getTodayLocalStr } from '../../utils/dateUtils';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
@@ -9,7 +9,7 @@ import {
   Plus, Building2, UtensilsCrossed,
   Repeat, CalendarRange, ArrowRight, ArrowLeft, ArrowUp, ArrowDown,
   Edit3, CheckCircle2, AlertCircle, RotateCcw,
-  Users, UserCheck, Send, Search, LayoutGrid, CalendarCheck2, ListChecks, Power } from 'lucide-react';
+  Users, UserCheck, Send, Search, LayoutGrid, CalendarCheck2, ListChecks, Power, CalendarDays } from 'lucide-react';
 import { AgendaMonthCalendar, DayAgenda, type DayItem } from './agenda/AgendaMonthCalendar';
 import { eventsOnDay } from '../../utils/venueEventDay';
 import { useAdminState } from '../../context/AdminStateContext';
@@ -143,6 +143,10 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
     venueEvents,
     funnels,
     updateFunnel,
+    appointmentTypes,
+    typesForVenue,
+    createAppointmentType,
+    updateAppointmentType,
   } = useAdminState();
 
   const [selectedVenueId, setSelectedVenueId] = useState<string>(() => {
@@ -293,9 +297,22 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
 
   const [isSaving, setIsSaving] = useState(false);
 
-  const currentRule = activeType === 'visit' ? visitsRule : tastingsRule;
-  const setCurrentRule = activeType === 'visit' ? setVisitsRule : setTastingsRule;
-  const theme = getAppointmentTheme(activeType);
+  // Tipos criados pela unidade têm grade própria (customRules); visita e degustação seguem como sempre.
+  const isCustomType = activeType !== 'visit' && activeType !== 'tasting';
+  const [customRules, setCustomRules] = useState<Record<string, AgendaRecurringRule>>(() => existingConfig.customRules || {});
+  useEffect(() => { setCustomRules(venueAgendaConfigs.find(c => c.venueId === selectedVenueId)?.customRules || {}); }, [selectedVenueId, venueAgendaConfigs]);
+  const customRuleOf = (key: string): AgendaRecurringRule => ({ ...DEFAULT_VISITS_RULE, mode: 'recurring', enabled: true, ...(customRules[key] || {}) });
+  const currentRule = isCustomType ? customRuleOf(activeType) : activeType === 'visit' ? visitsRule : tastingsRule;
+  const setCurrentRule = isCustomType
+    ? (r: AgendaRecurringRule | ((p: AgendaRecurringRule) => AgendaRecurringRule)) => setCustomRules(prev => ({ ...prev, [activeType]: typeof r === 'function' ? r(customRuleOf(activeType)) : r }))
+    : activeType === 'visit' ? setVisitsRule : setTastingsRule;
+  const venueTypes = typesForVenue(selectedVenueId);
+  const removedTypes = appointmentTypes.filter(t => t.venueId === selectedVenueId && !t.isActive);
+  const activeTypeDef = venueTypes.find(t => t.key === activeType);
+  const [newTypeName, setNewTypeName] = useState('');
+  const [addingType, setAddingType] = useState(false);
+  const [confirmRemoveType, setConfirmRemoveType] = useState(false);
+  const theme = isCustomType ? themeForType(activeType, activeTypeDef?.color, activeTypeDef?.label) : getAppointmentTheme(activeType);
   const themeColor = theme.color;
   const themeSoft = theme.soft;
 
@@ -332,6 +349,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
       venueId: selectedVenueId,
       visitsRule: activeType === 'visit' ? updatedRule : visitsRule,
       tastingsRule: activeType === 'tasting' ? updatedRule : tastingsRule,
+      ...(isCustomType ? { customRules: { ...(existingConfig.customRules || {}), ...customRules, [activeType]: updatedRule } } : {}),
       blockRules,
       dateOverrides,
       updatedAt: new Date().toISOString(),
@@ -347,6 +365,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
       if (mode === resolveMode()) toast.info('Escolha outro modo para trocar, ou desative o agendamento no topo.');
       return;
     }
+    if (isCustomType && mode !== 'recurring') { toast.info('Este tipo usa só a grade semanal.'); return; }
     return saveRule({ ...currentRule, mode, isFreeMode: mode === 'free', enabled: mode === 'recurring' });
   };
   const handleToggleFreeModeAutoSave = (willBeFree: boolean) => setAgendaMode('free', willBeFree);
@@ -940,6 +959,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
       venueId: selectedVenueId,
       visitsRule,
       tastingsRule,
+      customRules,
       blockRules: nextBlockRules,
       dateOverrides,
       closerDistributionMode,
@@ -1015,6 +1035,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
 
   // Blocos filtrados para o tipo ativo
   const activeTypeBlockRules = useMemo(() => {
+    if (isCustomType) return [];
     const targetType = activeType === 'visit' ? 'visits' : 'tastings';
     return blockRules.filter(b => b.type === targetType);
   }, [blockRules, activeType]);
@@ -1060,7 +1081,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
   const reqFunnels = useMemo(() => (funnels || []).filter(f => !f.isPostSale && (f.venueId === selectedVenueId || (f as any).sharedVenueIds?.includes?.(selectedVenueId))), [funnels, selectedVenueId]);
   const [reqFunnelId, setReqFunnelId] = useState<string>('');
   const reqFunnel = reqFunnels.find(f => f.id === reqFunnelId) || reqFunnels[0];
-  const reqKind = activeType === 'visit' ? 'visit' : 'tasting';
+  const reqKind = activeType === 'tasting' ? 'tasting' : 'visit';
   const reqKeys = reqFunnel ? scheduleRequiredKeys(reqFunnel, reqKind) : [];
   const reqIsDefault = reqFunnel ? savedScheduleKeys(reqFunnel, reqKind) === null : true;
   const saveReqKeys = (keys: string[]) => {
@@ -1078,7 +1099,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
       mode: 'recurring', label: currentMode === 'free' ? 'Modo livre' : 'Grade semanal', icon: currentMode === 'free' ? <CalendarCheck2 size={16} /> : <Repeat size={16} />,
       badge: currentMode === 'free' ? 'Ativo' : (currentMode === 'recurring' ? `${currentRule.enabledDays.length} dias` : 'Off'),
     },
-    { mode: 'block', label: 'Períodos', icon: <CalendarRange size={16} />, badge: currentMode === 'period' ? 'Ativo' : (activeTypeBlockRules.length > 0 ? String(activeTypeBlockRules.length) : undefined) },
+    ...(isCustomType ? [] : [{ mode: 'block' as PlanningMode, label: 'Períodos', icon: <CalendarRange size={16} />, badge: currentMode === 'period' ? 'Ativo' : (activeTypeBlockRules.length > 0 ? String(activeTypeBlockRules.length) : undefined) }]),
     { mode: 'override', label: 'Datas especiais', icon: <Calendar size={16} />, badge: dateOverrides.length > 0 ? String(dateOverrides.length) : undefined },
     { mode: 'closers', label: sp('Especialistas'), icon: <Users size={16} />, badge: closerDistributionMode === 'round_robin' ? 'Rodízio' : 'Manual' },
     { mode: 'requirements', label: 'Dados obrigatórios', icon: <ListChecks size={16} /> },
@@ -1197,8 +1218,9 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
               display: 'flex', alignItems: 'center', gap: '3px', background: 'var(--adm-bg-input, #E2E8F0)',
               padding: '3px', borderRadius: '8px', border: '1px solid var(--adm-border, #CBD5E1)',
             }}>
-              {(isServices() ? ['visit'] as const : ['visit', 'tasting'] as const).map(kind => {
-                const t = getAppointmentTheme(kind);
+              {venueTypes.filter(def => !(def.key === 'tasting' && isServices())).map(def => {
+                const kind = def.key;
+                const t = themeForType(kind, def.color, def.label);
                 const selected = activeType === kind;
                 return (
                   <button
@@ -1214,12 +1236,74 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                       boxShadow: selected ? `0 1px 4px ${t.color}4d` : 'none',
                     }}
                   >
-                    {kind === 'visit' ? <Building2 size={13} /> : <UtensilsCrossed size={13} />}
-                    <span>{kind === 'visit' ? 'Visitas' : 'Degustações'}</span>
+                    {kind === 'visit' ? <Building2 size={13} /> : kind === 'tasting' ? <UtensilsCrossed size={13} /> : <CalendarDays size={13} />}
+                    <span>{kind === 'visit' ? bySegment('Visitas', 'Agendamentos') : kind === 'tasting' ? 'Degustações' : def.label}</span>
                   </button>
                 );
               })}
+              {/* Novo tipo de agendamento (ex.: Orçamento) */}
+              {addingType ? (
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                  <input
+                    autoFocus value={newTypeName} maxLength={60} placeholder="Nome do tipo (ex.: Orçamento)"
+                    onChange={e => setNewTypeName(e.target.value)}
+                    onKeyDown={async e => {
+                      if (e.key === 'Escape') { setAddingType(false); setNewTypeName(''); }
+                      if (e.key === 'Enter' && newTypeName.trim()) {
+                        const created = await createAppointmentType(selectedVenueId, newTypeName.trim());
+                        if (created) { setActiveType(created.key); toast.success(`Tipo "${created.label}" criado. Configure a grade semanal.`); }
+                        else toast.error('Não foi possível criar o tipo.');
+                        setAddingType(false); setNewTypeName('');
+                      }
+                    }}
+                    style={{ padding: '4px 8px', borderRadius: '6px', border: '1px solid var(--adm-border, #CBD5E1)', fontSize: '0.78rem', width: '190px', background: 'var(--adm-bg-card, #fff)', color: 'var(--adm-text-title, #0F172A)' }}
+                  />
+                  <button type="button" onClick={() => { setAddingType(false); setNewTypeName(''); }} style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--adm-text-muted, #64748B)' }}><X size={14} /></button>
+                </span>
+              ) : (
+                <button type="button" onClick={() => setAddingType(true)} title="Criar um novo tipo de agendamento nesta unidade"
+                  style={{ padding: '5px 10px', borderRadius: '6px', border: '1px dashed var(--adm-border, #CBD5E1)', background: 'transparent', color: 'var(--adm-text-muted, #64748B)', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                  <Plus size={13} /><span>Novo tipo</span>
+                </button>
+              )}
             </div>
+            {/* Renomear e remover o tipo aberto; tipos removidos podem voltar */}
+            {activeTypeDef && !activeTypeDef.id.startsWith('factory_') && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '6px', flexWrap: 'wrap' }}>
+                <input
+                  key={activeTypeDef.id} defaultValue={activeTypeDef.label} maxLength={60}
+                  onBlur={e => { const v = e.target.value.trim(); if (v && v !== activeTypeDef.label) void updateAppointmentType(activeTypeDef.id, { label: v }); }}
+                  style={{ padding: '4px 8px', borderRadius: '6px', border: '1px solid var(--adm-border, #CBD5E1)', fontSize: '0.76rem', width: '170px', background: 'var(--adm-bg-card, #fff)', color: 'var(--adm-text-title, #0F172A)' }}
+                  title="Nome do tipo (salva ao sair do campo)"
+                />
+                <div style={{ width: '150px' }} title="Onde o tipo aparece: no comercial (leads) ou no agendamento do pós-venda (clientes)">
+                  <Select value={activeTypeDef.area} onChange={e => void updateAppointmentType(activeTypeDef.id, { area: e.target.value as 'comercial' | 'pos_venda' })} aria-label="Área do tipo">
+                    <option value="comercial">Comercial</option>
+                    <option value="pos_venda">Pós-venda</option>
+                  </Select>
+                </div>
+                {venueTypes.length > 1 && (
+                  <button type="button"
+                    onClick={async () => {
+                      if (!confirmRemoveType) { setConfirmRemoveType(true); setTimeout(() => setConfirmRemoveType(false), 4000); return; }
+                      const next = venueTypes.find(t => t.key !== activeType);
+                      await updateAppointmentType(activeTypeDef.id, { isActive: false });
+                      if (next) setActiveType(next.key);
+                      setConfirmRemoveType(false);
+                      toast.success('Tipo removido. Os agendamentos já marcados continuam no histórico.');
+                    }}
+                    style={{ padding: '4px 9px', borderRadius: '6px', border: '1px solid rgba(239,68,68,0.4)', background: confirmRemoveType ? '#EF4444' : 'transparent', color: confirmRemoveType ? '#fff' : '#EF4444', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                    <Trash2 size={12} /><span>{confirmRemoveType ? 'Clique de novo para remover' : 'Remover tipo'}</span>
+                  </button>
+                )}
+                {removedTypes.map(t => (
+                  <button key={t.id} type="button" onClick={() => void updateAppointmentType(t.id, { isActive: true })}
+                    style={{ padding: '4px 9px', borderRadius: '6px', border: '1px solid var(--adm-border, #CBD5E1)', background: 'transparent', color: 'var(--adm-text-muted, #64748B)', fontSize: '0.72rem', fontWeight: 600, cursor: 'pointer' }}>
+                    Restaurar {t.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexShrink: 0 }}>

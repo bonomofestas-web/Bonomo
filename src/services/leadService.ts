@@ -123,6 +123,7 @@ export function mapLeadToDatabase(lead: Partial<Lead>): Record<string, any> {
   if (lead.tags !== undefined) payload.tags = lead.tags;
   if (lead.visitCommitment !== undefined) payload.visit_commitment = lead.visitCommitment;
   if (lead.tastingCommitment !== undefined) payload.tasting_commitment = lead.tastingCommitment;
+  if (lead.extraCommitments !== undefined) payload.extra_commitments = lead.extraCommitments;
   if (lead.updatedAt !== undefined) payload.updated_at = lead.updatedAt;
   // Data de ENTRADA do lead: só grava quando vem com data E hora (ISO). Datas soltas (YYYY-MM-DD) nunca sobrescrevem
   // o horário real; leads criados por sincronização entram com a hora da primeira mensagem, não "agora".
@@ -403,6 +404,7 @@ export function formatLeadFromDb(row: any, leadActivities: LeadActivity[] = [], 
     adSourceUrl: row.ad_source_url || undefined,
     adCtwaClid: row.ad_ctwa_clid || undefined,
     adFirstSeenAt: row.ad_first_seen_at || undefined,
+    fromTraffic: row.from_traffic === true,
     firstAttendantName: row.first_attendant_name || undefined,
     firstAttendantIsAgent: Boolean(row.first_attendant_is_agent),
     firstAttendantAt: row.first_attendant_at || undefined,
@@ -441,6 +443,7 @@ export function formatLeadFromDb(row: any, leadActivities: LeadActivity[] = [], 
     mqlSnapshot: row.mql_snapshot || undefined,
     visitCommitment: row.visit_commitment || undefined,
     tastingCommitment: row.tasting_commitment || undefined,
+    extraCommitments: row.extra_commitments || undefined,
     customFieldValues: row.custom_field_values || {},
     createdBy: row.created_by || undefined,
     createdByName: row.created_by_name || undefined,
@@ -456,6 +459,8 @@ export function formatLeadFromDb(row: any, leadActivities: LeadActivity[] = [], 
     lastInteractionAt: row.last_interaction_at || undefined,
     lastMessageDirection: row.last_message_direction || undefined,
     awaitingReplySince: row.awaiting_reply_since || undefined,
+    formStatus: row.form_status || undefined,
+    formHeartbeatAt: row.form_heartbeat_at || undefined,
     lastMessageText: row.last_message_text || undefined,
     lastMessageAt: row.last_message_at || undefined,
     participants: leadParticipants,

@@ -4,11 +4,11 @@ import { useAdminState } from '../../context/AdminStateContext';
 
 interface AdminAgendaUnavailableModalProps {
   isOpen: boolean;
-  type: 'visit' | 'tasting';
+  type: string;
   venueId?: string;
   venueName?: string;
   onClose: () => void;
-  onOpenPlanning?: (venueId?: string, type?: 'visit' | 'tasting') => void;
+  onOpenPlanning?: (venueId?: string, type?: string) => void;
 }
 
 export const AdminAgendaUnavailableModal: React.FC<AdminAgendaUnavailableModalProps> = ({
@@ -19,7 +19,7 @@ export const AdminAgendaUnavailableModal: React.FC<AdminAgendaUnavailableModalPr
   onClose,
   onOpenPlanning,
 }) => {
-  const { currentUser } = useAdminState();
+  const { currentUser, appointmentTypeLabel } = useAdminState();
 
   if (!isOpen) return null;
 
@@ -28,7 +28,7 @@ export const AdminAgendaUnavailableModal: React.FC<AdminAgendaUnavailableModalPr
     currentUser?.role === 'admin' || 
     currentUser?.role === 'gerencia';
 
-  const typeLabel = type === 'visit' ? 'Visita Comercial' : 'Degustação Gastronômica';
+  const typeLabel = type === 'visit' ? 'Visita Comercial' : type === 'tasting' ? 'Degustação Gastronômica' : appointmentTypeLabel(type, venueId);
 
   return (
     <div style={{

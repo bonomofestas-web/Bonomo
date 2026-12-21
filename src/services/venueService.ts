@@ -33,6 +33,7 @@ export const mapVenueRow = (row: any): Venue => ({
     leadDistributionMode: row.lead_distribution_mode || 'queue',
     leadDistributionSdrIds: row.lead_distribution_sdr_ids || [],
     roundRobinNextIndex: row.round_robin_next_index || 0,
+    hiddenChatTabs: Array.isArray(row.hidden_chat_tabs) ? row.hidden_chat_tabs : [],
     active: row.active ?? row.is_active ?? true,
     createdAt: row.created_at || new Date().toISOString(),
 });
@@ -143,6 +144,7 @@ export const venueService = {
       if (venue.leadDistributionMode !== undefined) payload.lead_distribution_mode = venue.leadDistributionMode;
       if (venue.leadDistributionSdrIds !== undefined) payload.lead_distribution_sdr_ids = venue.leadDistributionSdrIds;
       if (venue.roundRobinNextIndex !== undefined) payload.round_robin_next_index = venue.roundRobinNextIndex;
+      if (venue.hiddenChatTabs !== undefined) payload.hidden_chat_tabs = venue.hiddenChatTabs;
       if (venue.masterId !== undefined) payload.master_id = venue.masterId;
 
       if (isUuid) {

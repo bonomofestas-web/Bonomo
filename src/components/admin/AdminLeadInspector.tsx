@@ -8,7 +8,8 @@ import { DateField, Select, Checkbox } from '../ui';
 import { AgentResponsibleField, isAgentLead } from './aiAgents/AgentStatus';
 import { useAgentSnapshot } from './aiAgents/agentStore';
 import { FollowUpOptOutRow } from './followups/FollowUpOptOutRow';
-import { getAppointmentTheme } from '../../utils/appointmentTheme';
+import { themeForType } from '../../utils/appointmentTheme';
+import { getCommitment, typeKeyOfCategory } from '../../utils/commitmentAccess';
 import { usePresenceContext } from '../../hooks/usePresence';
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { LeadTaskPanel, useTaskPanel } from './LeadTaskPanel';
@@ -813,6 +814,8 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
     systemSlaConfig,
     unlinkLead,
     deleteCommercialCommitment,
+    typesForVenue,
+    appointmentTypeLabel,
     loadLeadHistory,
     loadContactLeads,
   } = useAdminState();
@@ -887,14 +890,14 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
   }, [lead.id, lead.funnelId, lead.stage]);
 
   const [scheduleCommitmentType, setScheduleCommitmentType] = useState<CommercialCommitmentType | null>(null);
-  const [editCommitmentType, setEditCommitmentType] = useState<'visit' | 'tasting' | null>(null);
+  const [editCommitmentType, setEditCommitmentType] = useState<string | null>(null);
   const [activeReceiptModal, setActiveReceiptModal] = useState<AppointmentReceiptData | null>(null);
   const [isDuplicateModalOpen, setIsDuplicateModalOpen] = useState(false);
   // juntar fichas: `other` vazio abre a busca
   const [linkRequest, setLinkRequest] = useState<{ other: Lead | null } | null>(null);
 
-  const handleOpenReceipt = useCallback((type: 'visit' | 'tasting') => {
-    const commitment = type === 'visit' ? lead.visitCommitment : lead.tastingCommitment;
+  const handleOpenReceipt = useCallback((type: string) => {
+    const commitment = getCommitment(lead, type);
     if (!commitment) return;
     const venue = venues.find(v => v.id === (commitment.venueId || lead.venueId)) ||
       venues.find(v => (v.name || '').trim().toLowerCase() === (lead.venueName || '').trim().toLowerCase());
@@ -939,40 +942,40 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
   // Modal de Aviso: Agenda sem horários / Não configurada
   const [unavailableModal, setUnavailableModal] = useState<{
     isOpen: boolean;
-    type: 'visit' | 'tasting';
+    type: string;
   } | null>(null);
 
   // Modal de Planejamento de Agenda aberto direto do pop-up
   const [planningModal, setPlanningModal] = useState<{
     isOpen: boolean;
     venueId?: string;
-    type?: 'visit' | 'tasting';
+    type?: string;
   } | null>(null);
 
   // Manipulador prévio para requisição de agendamento/remarcação (Anti-frustração)
   /** Histórico de visitas/degustações do lead (agendamentos gravados, inclusive remarcados e cancelados). */
-  const isTastingApp = (a: any) => /degust|buffet/i.test(a.category || '');
+  const venueTypeDefs = typesForVenue(lead.venueId).filter(t => t.area === 'comercial');
   const OPEN_APP_STATUS = ['scheduled', 'confirmed', 'in_progress'];
   const sameContactElsewhere = useMemo(() => {
     const d = String(lead.phone || '').replace(/\D/g, '').slice(-9);
     if (d.length < 9) return [];
     return leads.filter(o => o.id !== lead.id && o.venueId !== lead.venueId && String(o.phone || '').replace(/\D/g, '').slice(-9) === d);
   }, [leads, lead.id, lead.phone, lead.venueId]);
-  const hasOpenCommitment = (reqType: 'visit' | 'tasting') => {
-    const c = reqType === 'visit' ? lead.visitCommitment : lead.tastingCommitment;
+  const hasOpenCommitment = (reqType: string) => {
+    const c = getCommitment(lead, reqType);
     if (c && c.status === 'scheduled') return true;
     return appointments.some((a: any) => a.leadId === lead.id && (!a.venueId || a.venueId === lead.venueId)
-      && isTastingApp(a) === (reqType === 'tasting') && OPEN_APP_STATUS.includes(a.status));
+      && typeKeyOfCategory(a.category, a.title) === reqType && OPEN_APP_STATUS.includes(a.status));
   };
   const commitmentHistory = useMemo(() => {
-    const cur = new Set([lead.visitCommitment?.appointmentId, lead.tastingCommitment?.appointmentId].filter(Boolean));
+    const cur = new Set([lead.visitCommitment?.appointmentId, lead.tastingCommitment?.appointmentId, ...Object.values(lead.extraCommitments || {}).map(c => c.appointmentId)].filter(Boolean));
     return appointments
       .filter((a: any) => a.leadId === lead.id && a.date && !cur.has(a.id)
-        && !(() => { const c = isTastingApp(a) ? lead.tastingCommitment : lead.visitCommitment; return Boolean(c && c.date === a.date && (!c.time || !a.time || c.time === a.time)); })())
+        && !(() => { const c = getCommitment(lead, typeKeyOfCategory(a.category, a.title)); return Boolean(c && c.date === a.date && (!c.time || !a.time || c.time === a.time)); })())
       .sort((x: any, y: any) => `${y.date} ${y.time || ''}`.localeCompare(`${x.date} ${x.time || ''}`));
-  }, [appointments, lead.id, lead.visitCommitment, lead.tastingCommitment]);
+  }, [appointments, lead.id, lead.visitCommitment, lead.tastingCommitment, lead.extraCommitments]);
 
-  const handleRequestSchedule = useCallback((reqType: 'visit' | 'tasting') => {
+  const handleRequestSchedule = useCallback((reqType: string) => {
     const availabilityCheck = agendaAvailabilityService.hasUpcomingAvailableSlots(
       leadVenueConfig,
       reqType,
@@ -1456,10 +1459,11 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
 
   const originTag = useMemo(() => {
     if (isReferralLead) return 'Indicação';
+    if (lead.fromTraffic) return lead.subSource ? `Tráfego / ${lead.subSource}` : 'Tráfego';
     if (lead.subSource) return `WhatsApp / ${lead.subSource}`;
     if (lead.source === 'whatsapp' || lead.sourceName?.toLowerCase().includes('whatsapp')) return 'WhatsApp';
     return lead.sourceName || lead.source || 'Entrada Direta';
-  }, [isReferralLead, lead.subSource, lead.source, lead.sourceName]);
+  }, [isReferralLead, lead.fromTraffic, lead.subSource, lead.source, lead.sourceName]);
 
   // Verificação estrita de regra: No máximo 1 Aniversariante / Debutante por ficha
   const alreadyHasDebutanteOrAniversariante = useMemo(() => {
@@ -1742,7 +1746,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
     // Gatilho de Automação: Agendamento Automático
     const scheduleTrigger = targetStageConfig?.triggers?.find(t => t.type === 'open_schedule');
     if (scheduleTrigger || targetStageConfig?.isMeetingStage) {
-      const initialType: CommercialCommitmentType = scheduleTrigger?.scheduleType === 'tasting' ? 'tasting' : 'visit';
+      const initialType: CommercialCommitmentType = scheduleTrigger?.scheduleType && scheduleTrigger.scheduleType !== 'any' ? scheduleTrigger.scheduleType : 'visit';
       handleRequestSchedule(initialType);
     }
 
@@ -6514,14 +6518,15 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 openNewSignal={proposalTrigger}
                 compactWhenEmpty={true}
               />
-              {(['visit', 'tasting'] as const).filter(k => Boolean(k === 'visit' ? lead.visitCommitment : lead.tastingCommitment)).map(kind => {
-                const kindTheme = getAppointmentTheme(kind);
-                const commitment = kind === 'visit' ? lead.visitCommitment : lead.tastingCommitment;
+              {(['visit', 'tasting', ...Object.keys(lead.extraCommitments || {})] as string[]).filter(k => Boolean(getCommitment(lead, k))).map(kind => {
+                const kindDef = venueTypeDefs.find(t => t.key === kind);
+                const kindTheme = themeForType(kind, kindDef?.color, appointmentTypeLabel(kind, lead.venueId));
+                const commitment = getCommitment(lead, kind);
                 const status = commitment?.status;
                 const statusColor = status === 'completed' ? '#10B981' : status === 'scheduled' ? kindTheme.color : '#EF4444';
                 const statusLabel = status === 'completed' ? 'Realizada' : status === 'scheduled' ? 'Agendada' : status === 'no_show' ? 'Não compareceu' : 'Cancelada';
                 const canReschedule = status === 'no_show' || status === 'cancelled';
-                const KindIcon = kind === 'visit' ? CalendarIcon : Utensils;
+                const KindIcon = kind === 'tasting' ? Utensils : CalendarIcon;
                 const actionBtn: React.CSSProperties = {
                   padding: '5px 10px', borderRadius: '6px', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer',
                   display: 'inline-flex', alignItems: 'center', gap: '5px',
@@ -6695,7 +6700,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                   return (
                     <div key={a.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', padding: '6px 10px', borderRadius: '8px', border: '1px solid var(--adm-border)', fontSize: '0.74rem', color: 'var(--adm-text-body)' }}>
                       <span>
-                        <strong style={{ color: 'var(--adm-text-title)' }}>{isTastingApp(a) ? 'Degustação' : 'Visita'}</strong>
+                        <strong style={{ color: 'var(--adm-text-title)' }}>{(() => { const k = typeKeyOfCategory(a.category, a.title); return k === 'tasting' ? 'Degustação' : k === 'visit' ? 'Visita' : appointmentTypeLabel(k, lead.venueId); })()}</strong>
                         {' · '}{new Date(a.date + 'T12:00:00').toLocaleDateString('pt-BR')}{a.time ? ` às ${a.time}` : ''}
                         {a.responsibleName ? ` · ${a.responsibleName}` : ''}
                       </span>
@@ -6748,7 +6753,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                       background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '10px',
                       boxShadow: '0 10px 25px rgba(0,0,0,0.28)', display: 'flex', flexDirection: 'column', gap: '2px',
                     }}>
-                      <button
+                      {venueTypeDefs.some(t => t.key === 'visit') && <button
                         type="button"
                         disabled={Boolean((leadVenueConfig as any)?.visitsRule?.disabled)}
                         title={(leadVenueConfig as any)?.visitsRule?.disabled ? 'Desativado nesta unidade' : undefined}
@@ -6756,8 +6761,8 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                         style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '7px 10px', borderRadius: '6px', border: 'none', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer', textAlign: 'left' }}
                       >
                         <CalendarIcon size={13} color={(leadVenueConfig as any)?.visitsRule?.disabled ? '#94A3B8' : '#3B82F6'} /> <span style={(leadVenueConfig as any)?.visitsRule?.disabled ? { opacity: 0.45 } : undefined}>{bySegment('Registrar Visita', 'Registrar reunião ou visita')}{(leadVenueConfig as any)?.visitsRule?.disabled ? ' (indisponível)' : ''}</span>
-                      </button>
-                      {!isServices() && <button
+                      </button>}
+                      {!isServices() && venueTypeDefs.some(t => t.key === 'tasting') && <button
                         type="button"
                         disabled={Boolean((leadVenueConfig as any)?.tastingsRule?.disabled)}
                         title={(leadVenueConfig as any)?.tastingsRule?.disabled ? 'Desativado nesta unidade' : undefined}
@@ -6766,6 +6771,19 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                       >
                         <Utensils size={13} color={(leadVenueConfig as any)?.tastingsRule?.disabled ? '#94A3B8' : '#A855F7'} /> <span style={(leadVenueConfig as any)?.tastingsRule?.disabled ? { opacity: 0.45 } : undefined}>Registrar Degustação{(leadVenueConfig as any)?.tastingsRule?.disabled ? ' (indisponível)' : ''}</span>
                       </button>}
+                      {venueTypeDefs.filter(t => t.area === 'comercial' && t.key !== 'visit' && t.key !== 'tasting').map(t => {
+                        const off = Boolean((leadVenueConfig as any)?.customRules?.[t.key]?.disabled);
+                        return (
+                          <button
+                            key={t.key} type="button" disabled={off}
+                            title={off ? 'Desativado nesta unidade' : undefined}
+                            onClick={() => { setIsCommitmentAddOpen(false); if (hasOpenCommitment(t.key)) { toast.error(`Já existe ${t.label} em aberto nesta unidade. Remarque ou cancele antes de marcar outro.`); return; } handleRequestSchedule(t.key); }}
+                            style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '7px 10px', borderRadius: '6px', border: 'none', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.76rem', fontWeight: 700, cursor: off ? 'not-allowed' : 'pointer', textAlign: 'left' }}
+                          >
+                            <CalendarIcon size={13} color={off ? '#94A3B8' : (t.color || '#8B5CF6')} /> <span style={off ? { opacity: 0.45 } : undefined}>Registrar {t.label}</span>
+                          </button>
+                        );
+                      })}
                       <button
                         type="button"
                         onClick={() => { setIsCommitmentAddOpen(false); setProposalTrigger(n => n + 1); }}
@@ -7408,6 +7426,12 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                   {lead.sourceName || lead.source || 'WhatsApp Direto'}
                 </div>
               </div>
+              {lead.fromTraffic && (
+                <div style={rowStyle}>
+                  <span style={rowLabelStyle}>Origem real</span>
+                  <div style={rowValueStyle}>Tráfego pago (chegou pelo WhatsApp acima)</div>
+                </div>
+              )}
               {lead.subSource && (
                 <div style={rowStyle}>
                   <span style={rowLabelStyle}>Sub-origem</span>

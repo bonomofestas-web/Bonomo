@@ -6,7 +6,8 @@ import type { CommercialFunnel, FunnelStageConfig, FunnelStageTrigger } from '..
 import { isServices, bySegment } from '../../../utils/segment';
 
 export type AutomationType = 'move_to_funnel' | 'open_schedule' | 'create_post_sale_client' | 'on_reply_move' | 'require_enter' | 'require_leave';
-export type ScheduleKind = 'visit' | 'tasting' | 'any';
+export type ScheduleKind = string; // 'visit', 'tasting', 'any' ou a chave de um tipo criado pela unidade
+export interface ExtraSchedule { id: string; title: string; hint: string; color: string }
 
 const TYPES: Record<AutomationType, { title: string; hint: string; color: string; icon: typeof CalendarClock }> = {
   open_schedule: { title: 'Agendamento', hint: 'Abre a janela para marcar data e horário', color: '#3B82F6', icon: CalendarClock },
@@ -17,9 +18,10 @@ const TYPES: Record<AutomationType, { title: string; hint: string; color: string
   require_leave: { title: 'Exigir para sair', hint: 'O card só sai da etapa com estes dados da ficha preenchidos', color: '#EF4444', icon: LogOut },
 };
 
-const getSchedules = () => [
+const getSchedules = (extra: ExtraSchedule[] = []) => [
   { id: 'visit' as const, title: bySegment('Visita', 'Agendamento'), hint: bySegment('O cliente vem conhecer a casa', 'O cliente é atendido em data e horário marcados'), icon: Building2, color: '#3B82F6' },
   { id: 'tasting' as const, title: 'Degustação', hint: 'O cliente vem provar o cardápio', icon: UtensilsCrossed, color: '#EA580C' },
+  ...extra.map(e => ({ ...e, icon: CalendarClock })),
 ];
 
 const tint = (color: string, pct: number) => `color-mix(in srgb, ${color} ${pct}%, transparent)`;
@@ -34,14 +36,14 @@ const normalizeType = (type: string): AutomationType =>
   type === 'open_schedule' || type === 'create_post_sale_client' || type === 'on_reply_move' ? type : 'move_to_funnel';
 
 /** Título, ícone e destino de uma automação salva. */
-const describe = (trigger: FunnelStageTrigger, funnels: CommercialFunnel[], ownStages: FunnelStageConfig[]) => {
+const describe = (trigger: FunnelStageTrigger, funnels: CommercialFunnel[], ownStages: FunnelStageConfig[], extraSchedules: ExtraSchedule[] = []) => {
   const type = normalizeType(trigger.type);
   if (type === 'on_reply_move') {
     const stage = ownStages.find(s => s.id === trigger.targetStageId);
     return { title: TYPES[type].title, detail: `Vai para ${stage?.name || 'etapa não encontrada'}`, color: TYPES[type].color, Icon: TYPES[type].icon };
   }
   if (type === 'open_schedule') {
-    const kind = getSchedules().find(s => s.id === trigger.scheduleType) || getSchedules()[0];
+    const kind = getSchedules(extraSchedules).find(s => s.id === trigger.scheduleType) || getSchedules()[0];
     return { title: `Agendar ${kind.title.toLowerCase()}`, detail: kind.hint, color: kind.color, Icon: kind.icon };
   }
   const funnel = funnels.find(f => f.id === trigger.targetFunnelId);
@@ -49,7 +51,7 @@ const describe = (trigger: FunnelStageTrigger, funnels: CommercialFunnel[], ownS
   const meta = TYPES[type];
   return {
     title: meta.title,
-    detail: `${funnel?.name || 'Funil não encontrado'}${stage ? `  •  ${stage.name}` : ''}`,
+    detail: `${funnel?.name || 'Funil não encontrado'}${stage ? `  •  ${stage.name}` : ''}${type === 'create_post_sale_client' && trigger.createContract === false ? '  •  sem contrato' : ''}`,
     color: meta.color,
     Icon: meta.icon,
   };
@@ -60,10 +62,11 @@ export const AutomationCard: React.FC<{
   funnels: CommercialFunnel[];
   /** Etapas do funil que está sendo configurado. */
   ownStages: FunnelStageConfig[];
+  extraSchedules?: ExtraSchedule[];
   onEdit: () => void;
   onDelete: () => void;
-}> = ({ trigger, funnels, ownStages, onEdit, onDelete }) => {
-  const { title, detail, color, Icon } = describe(trigger, funnels, ownStages);
+}> = ({ trigger, funnels, ownStages, extraSchedules, onEdit, onDelete }) => {
+  const { title, detail, color, Icon } = describe(trigger, funnels, ownStages, extraSchedules);
   const action: React.CSSProperties = { background: 'transparent', border: '1px solid var(--adm-border)', borderRadius: 7, cursor: 'pointer', width: 26, height: 26, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 };
   return (
     <div style={{ border: `1px solid ${tint(color, 35)}`, borderLeft: `3px solid ${color}`, background: tint(color, 6), borderRadius: 9, padding: '9px 9px 9px 8px', display: 'flex', alignItems: 'center', gap: 9 }}>
@@ -95,6 +98,10 @@ interface AutomationModalProps {
   onPickType: (type: AutomationType) => void;
   scheduleType: ScheduleKind;
   onPickSchedule: (kind: ScheduleKind) => void;
+  extraSchedules?: ExtraSchedule[];
+  /** Só para 'Vincular ao pós-venda': cadastra contrato (sim) ou cria cliente ativo sem contrato (não). */
+  createContract?: boolean;
+  onPickCreateContract?: (value: boolean) => void;
   funnels: CommercialFunnel[];
   targetFunnels: CommercialFunnel[];
   targetFunnelId: string;
@@ -122,7 +129,7 @@ const choice = (selected: boolean, color: string, disabled = false): React.CSSPr
 });
 
 export const AutomationModal: React.FC<AutomationModalProps> = ({
-  stage, ownStages, editing, types, type, onPickType, scheduleType, onPickSchedule,
+  stage, ownStages, editing, types, type, onPickType, scheduleType, onPickSchedule, extraSchedules, createContract = true, onPickCreateContract,
   funnels, targetFunnels, targetFunnelId, targetStageId, onPickFunnel, onPickStage, fieldOptions, requiredKeys, onPickKeys, onClose, onSave,
 }) => {
   const stageColor = stage.color || '#64748B';
@@ -134,7 +141,7 @@ export const AutomationModal: React.FC<AutomationModalProps> = ({
   const canSave = isRequire ? requiredKeys.length > 0 : isReply ? Boolean(replyStage) : !needsFunnel || Boolean(targetFunnelId);
   const targetFunnel = funnels.find(f => f.id === targetFunnelId);
   const targetStage = targetFunnel?.stages?.find(s => s.id === targetStageId);
-  const schedule = getSchedules().find(s => s.id === scheduleType) || getSchedules()[0];
+  const schedule = getSchedules(extraSchedules).find(s => s.id === scheduleType) || getSchedules()[0];
   const resultColor = type === 'open_schedule' ? schedule.color : meta.color;
   const ResultIcon = type === 'open_schedule' ? schedule.icon : meta.icon;
   const result = isRequire
@@ -198,7 +205,7 @@ export const AutomationModal: React.FC<AutomationModalProps> = ({
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <p style={sectionTitle}>Tipo de compromisso</p>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 8 }}>
-                {getSchedules().filter(item => !(isServices() && item.id === 'tasting')).map(item => {
+                {getSchedules(extraSchedules).filter(item => !(isServices() && item.id === 'tasting')).map(item => {
                   const selected = item.id === schedule.id;
                   return (
                     <button key={item.id} type="button" aria-pressed={selected} onClick={() => onPickSchedule(item.id)}
@@ -271,6 +278,20 @@ export const AutomationModal: React.FC<AutomationModalProps> = ({
                 </div>
               )}
             </div>
+          )}
+
+          {type === 'create_post_sale_client' && (
+            <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer', padding: '10px 12px', borderRadius: 10, border: '1px solid var(--adm-border)' }}>
+              <input type="checkbox" checked={createContract} onChange={e => onPickCreateContract?.(e.target.checked)} style={{ marginTop: 3 }} />
+              <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                <span style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Cadastrar contrato</span>
+                <span style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)', lineHeight: 1.4 }}>
+                  {createContract
+                    ? 'A venda passa pela aprovação e vira contrato no pós-venda (como funciona hoje).'
+                    : 'Sem contrato: a venda vira um cliente ativo no pós-venda, sem aprovação e sem tela de contrato. Valor, pagamento e documentos ficam no cartão do cliente.'}
+                </span>
+              </span>
+            </label>
           )}
 
           {needsFunnel && Boolean(targetFunnel?.stages?.length) && (

@@ -22,6 +22,7 @@ export interface FormField {
   required: boolean;
   placeholder?: string;
   options?: string[]; // For select type
+  step?: 1 | 2; // Modo conversa: 1 = chat inicial (cria o lead), 2 = perguntas uma a uma (libera o lead)
 }
 
 export interface SourceConfiguration {
@@ -46,6 +47,8 @@ export interface SourceConfiguration {
   themeColor?: string;
   successMessage?: string;
   buttonText?: string;
+  mode?: 'simple' | 'conversation'; // conversa em 2 etapas
+  consent?: { text: string; linkLabel?: string; linkUrl?: string; required?: boolean };
   afterSubmit?: 'message' | 'redirect'; // Depois do envio: mostra a mensagem ou leva para outra página
   redirectUrl?: string;
 

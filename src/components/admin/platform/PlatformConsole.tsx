@@ -20,6 +20,7 @@ import {
 import { ACCOUNT_KINDS, accountKind, UsersBrowser } from './PlatformUsers';
 import { PlatformAccountDetail } from './PlatformAccountDetail';
 import { PlatformInfra } from './PlatformInfra';
+import { PlatformMarketplace } from './PlatformMarketplace';
 import { PlatformProfile } from './PlatformProfile';
 import { PlatformClients } from './PlatformClients';
 import { PlatformPlans } from './PlatformPlans';
@@ -27,7 +28,7 @@ import { PlatformPrivacy } from './PlatformPrivacy';
 import { FinanceSummary, PlatformFinance } from './PlatformFinance';
 import { FioreAdminPanel } from '../fiore/FioreAdminPanel';
 
-type Section = 'overview' | 'finance' | 'clients' | 'plans' | 'accounts' | 'users' | 'online' | 'infra' | 'support' | 'announcements' | 'flags' | 'fiore' | 'tests' | 'privacy' | 'profile';
+type Section = 'overview' | 'finance' | 'clients' | 'plans' | 'accounts' | 'users' | 'online' | 'infra' | 'support' | 'announcements' | 'flags' | 'fiore' | 'marketplace' | 'tests' | 'privacy' | 'profile';
 
 const NAV: Array<{ id: Section; label: string; icon: React.ReactNode; group?: string }> = [
   { id: 'overview', label: 'Visão geral', icon: <LayoutDashboard size={16} />, group: 'Plataforma' },
@@ -42,6 +43,7 @@ const NAV: Array<{ id: Section; label: string; icon: React.ReactNode; group?: st
   { id: 'announcements', label: 'Avisos', icon: <Megaphone size={16} /> },
   { id: 'flags', label: 'Feature flags', icon: <Sliders size={16} /> },
   { id: 'fiore', label: 'Fiore Assistente', icon: <Bot size={16} /> },
+  { id: 'marketplace', label: 'Marketplace', icon: <Package size={16} /> },
   { id: 'tests', label: 'Espaço de testes', icon: <FlaskConical size={16} /> },
   { id: 'privacy', label: 'Privacidade', icon: <ShieldCheck size={16} /> },
   { id: 'profile', label: 'Minha conta', icon: <UserCog size={16} />, group: 'Conta' },
@@ -477,6 +479,7 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
         {section === 'announcements' && <AdminDevAnnouncementsView embedded />}
         {section === 'flags' && <AdminDevFeatureFlagsView embedded />}
         {section === 'fiore' && <FioreAdminPanel />}
+        {section === 'marketplace' && <PlatformMarketplace />}
         {section === 'profile' && <PlatformProfile key={profile?.id || 'p'} profile={profile} onSaved={setProfile} />}
 
         {section === 'tests' && (

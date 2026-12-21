@@ -17,6 +17,8 @@ interface Props {
   catalog: FormCatalogItem[];
   canCreateFunnelField: boolean;
   onCreateFunnelField: (field: FunnelCustomField) => Promise<void> | void;
+  /** Modo conversa em etapas: cada campo escolhe a etapa (1 = chat que cria o lead, 2 = perguntas uma a uma). */
+  conversation?: boolean;
 }
 
 const GROUPS: FormFieldGroup[] = ['Contato', 'Festa', 'Comercial', 'Campos do funil'];
@@ -37,7 +39,7 @@ const iconBtn: React.CSSProperties = {
   color: 'var(--adm-text-muted)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', padding: 0, flexShrink: 0,
 };
 
-export const AdminFormFieldsBuilder: React.FC<Props> = ({ fields, onChange, catalog, canCreateFunnelField, onCreateFunnelField }) => {
+export const AdminFormFieldsBuilder: React.FC<Props> = ({ fields, onChange, catalog, canCreateFunnelField, onCreateFunnelField, conversation }) => {
   const [adding, setAdding] = useState(false);
   const [search, setSearch] = useState('');
   const [openSettings, setOpenSettings] = useState<string | null>(null);
@@ -133,6 +135,14 @@ export const AdminFormFieldsBuilder: React.FC<Props> = ({ fields, onChange, cata
                   onChange={(e) => patch(field.id, { required: e.target.checked })}
                   label={<span style={{ fontSize: '0.74rem', color: 'var(--adm-text-body)' }}>Obrigatório</span>}
                 />
+                {conversation && (
+                  <div style={{ width: 132 }} title="Etapa 1: conversa que já cria o lead. Etapa 2: perguntas uma por vez; o lead é liberado ao terminar.">
+                    <Select value={String(field.step === 2 ? 2 : 1)} onChange={(e) => patch(field.id, { step: e.target.value === '2' ? 2 : 1 })} aria-label="Etapa">
+                      <option value="1">Etapa 1 (chat)</option>
+                      <option value="2">Etapa 2 (perguntas)</option>
+                    </Select>
+                  </div>
+                )}
                 {canOptions && (
                   <button type="button" style={{ ...iconBtn, color: settingsOpen ? 'var(--adm-accent)' : iconBtn.color }} title="Respostas: texto livre ou lista de opções" onClick={() => setOpenSettings(settingsOpen ? null : field.id)}>
                     <SlidersHorizontal size={14} />

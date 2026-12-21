@@ -24,7 +24,8 @@ export const AdminSourceEmbedModal: React.FC<AdminSourceEmbedModalProps> = ({
   source,
 }) => {
   const [copiedType, setCopiedType] = useState<CopyKind | null>(null);
-  const [tab, setTab] = useState<'html' | 'agent' | 'link'>('html');
+  const isConv = (source?.configuration as any)?.mode === 'conversation';
+  const [tab, setTab] = useState<'html' | 'agent' | 'link'>('link');
 
   if (!isOpen || !source) return null;
 
@@ -142,7 +143,7 @@ export const AdminSourceEmbedModal: React.FC<AdminSourceEmbedModalProps> = ({
         <div style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: '16px', overflowY: 'auto' }}>
           {isForm && (
             <div style={{ display: 'flex', gap: '6px', padding: '4px', borderRadius: '12px', background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)' }}>
-              {([['html', 'Incorporar no site', Code], ['agent', 'Para agente de IA', Bot], ['link', 'Link direto', LinkIcon]] as const).map(([key, lbl, Icon]) => (
+              {([['link', 'Link do formulário', LinkIcon], ['html', 'Incorporar no site', Code], ['agent', 'Prompt para IA', Bot]] as const).map(([key, lbl, Icon]) => (
                 <button
                   key={key}
                   type="button"
@@ -162,7 +163,16 @@ export const AdminSourceEmbedModal: React.FC<AdminSourceEmbedModalProps> = ({
             </div>
           )}
 
-          {isForm && tab === 'html' && (
+          {isForm && isConv && tab === 'html' && (
+            <>
+              {codeBlock(iframeCode, 'html', 'Código para colar no site (iframe)', 4)}
+              <Hint>
+                Cole num bloco de HTML do site (WordPress, Elementor, Wix, site próprio). O Typeform aparece já pronto, em duas etapas, e o lead cai direto no CRM. Mudou perguntas aqui? O site atualiza sozinho, sem copiar de novo.
+              </Hint>
+            </>
+          )}
+
+          {isForm && !isConv && tab === 'html' && (
             <>
               {codeBlock(htmlCode, 'html', 'HTML + CSS do formulário', 12)}
               <Hint>

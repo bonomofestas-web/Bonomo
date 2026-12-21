@@ -1,12 +1,11 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { signedMediaUpload, storageConfigured } from './_handlers/storage.js';
-import { isSafeUploadPath, requireUser } from './_handlers/require-user.js';
+import { isAllowedUpload, isSafeUploadPath, requireUser } from './_handlers/require-user.js';
+import { applyCors } from './_handlers/cors.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   // Allow CORS so the browser can PUT directly to R2
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  applyCors(req, res, 'POST, OPTIONS');
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
@@ -30,6 +29,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(400).json({ error: 'contentType não fornecido.' });
     }
 
+    if (!isAllowedUpload(fileName, contentType) || (customKey && !isAllowedUpload(customKey, contentType))) return res.status(415).json({ error: 'Tipo de arquivo não permitido.' });
     if (!isSafeUploadPath(folder, customKey, user.masterId)) return res.status(400).json({ error: 'Caminho de arquivo inválido.' });
 
     let ext = fileName && fileName.includes('.') ? fileName.split('.').pop()?.toLowerCase() : '';

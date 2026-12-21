@@ -1,4 +1,5 @@
 import { isModuleEnabled, isViewEnabled } from '../../utils/entitlements';
+import { useAgentSnapshot } from './aiAgents/agentStore';
 import { canAccessFinance, isUserDirector, canUseCommunication, canUseMarketing, accessSectorsOf, isUserManager } from '../../utils/accessPermissions';
 import React, { useLayoutEffect, useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { useJobRoleCatalog } from '../../hooks/useJobRoleCatalog';
@@ -13,7 +14,7 @@ import {
   ShieldCheck, Star, X, AlertTriangle, Sliders, Headset, Settings,
   Gift, Calendar, CalendarCheck2, GripVertical, UserCheck, Zap,
   Contact as ContactIcon, FileCheck2, LogOut, MessageSquare, Wallet, ArrowDownCircle, TrendingUp, BarChart3,
-  CalendarDays, LayoutGrid, Megaphone, } from 'lucide-react';
+  CalendarDays, LayoutGrid, Megaphone, ShoppingBag, } from 'lucide-react';
 import { useTeamChatUnreadTotal } from '../../services/teamChatStore';
 import { SafeAvatar } from './SafeAvatar';
 import { NotificationBell } from './notifications/NotificationBell';
@@ -79,7 +80,9 @@ export type AdminTabType =
   | 'my-goals'
   | 'diretoria'
   | 'agentes-ia'
-  | 'assistente';
+  | 'assistente'
+  | 'marketplace'
+  | 'usage';
 
 interface AdminSidebarProps {
   activeTab: AdminTabType;
@@ -290,6 +293,12 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
 
   const activeVenue = venues.find(v => v.id === activeVenueId) || null;
   // Assistente (Fiore) no Workspace: só o Master e o usuário (diretor/gerente) vinculado a um número
+  // Equipe só aparece quando há com quem conversar: um avatar ativo ou outra pessoa ativa na conta
+  const agentSnapshot = useAgentSnapshot();
+  const hasTeamMates = useMemo(() => (
+    agentSnapshot.agents.some(a => a.active) ||
+    (collaborators || []).some(c => c.active !== false && c.id !== (currentUser as any)?.id)
+  ), [agentSnapshot.agents, collaborators, currentUser]);
   const [fioreLinked, setFioreLinked] = useState(false);
   useEffect(() => {
     let on = true;
@@ -330,8 +339,12 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     { id: 'home', label: 'Início', icon: <Home size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda'] },
     { id: 'agenda', label: 'Agenda', icon: <CalendarDays size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda'] },
     { id: 'notifications', label: 'Notificações', icon: <NotificationBell size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda'], alertBadge: Boolean(announcements && announcements.length > 0) },
-    { id: 'team', label: 'Equipe', icon: <Users size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda'] },
-    ...(fioreLinked ? [{ id: 'assistente' as AdminTabType, label: 'Assistente', icon: <Sparkles size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda', 'financeiro', 'marketing', 'diretor', 'diretoria', 'gerencia'] }] : []),
+    ...(hasTeamMates ? [{ id: 'team' as AdminTabType, label: 'Equipe', icon: <Users size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda'] }] : []),
+    ...(fioreLinked ? [{ id: 'assistente' as AdminTabType, label: 'Fiore', icon: <Sparkles size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda', 'financeiro', 'marketing', 'diretor', 'diretoria', 'gerencia'] }] : []),
+    // Marketplace: loja de avatares de IA, só para o dono da conta
+    ...(isAccountOwner ? [{ id: 'marketplace' as AdminTabType, label: 'Marketplace', icon: <ShoppingBag size={15} />, roles: ['master'] }] : []),
+    // Uso da conta: só o dono vê o que o plano libera e quanto já usou
+    ...(isAccountOwner ? [{ id: 'usage' as AdminTabType, label: 'Uso', icon: <BarChart3 size={15} />, roles: ['master'] }] : []),
     // Dashboard é de todos; quem tem o setor Comercial já o encontra lá
     ...(effectiveSectors.includes('comercial') ? [] : [{ id: 'dashboard' as AdminTabType, label: 'Dashboard', icon: <LayoutDashboard size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda', 'financeiro', 'marketing', 'diretor', 'diretoria', 'gerencia', 'comercial'] }]),
     // Metas: só aparece para quem tem meta ou regra de ganho ativa no período
@@ -361,7 +374,6 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     { id: 'partners', label: 'Parceiros', icon: <Users size={15} />, roles: ['master', 'admin', 'pos_venda'] },
     { id: 'debutantes', label: 'App Aniversariantes', icon: <Gift size={15} />, roles: ['master', 'admin', 'pos_venda'] },
     // Só para quem não tem o módulo Financeiro (nos fundadores o calendário já fica em Financeiro)
-    ...(isModuleEnabled(entitlements, 'financeiro') ? [] : [{ id: 'finance-calendar' as AdminTabType, label: 'Calendário de lançamentos', icon: <CalendarDays size={15} />, roles: ['master', 'admin', 'pos_venda'] }]),
   ];
 
   // 4. Gerência: Central de Tarefas da Rede, Qualificação ICP, Origens, Metas, Dashboard Gerência
@@ -382,6 +394,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   // 7. Diretoria: central de Aplicativos (ativar e configurar apps por unidade). Só o Master.
   const directorateItems: { id: AdminTabType; label: string; icon: React.ReactNode; roles: string[] }[] = [
     { id: 'diretoria', label: 'Aplicativos', icon: <LayoutGrid size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda', 'financeiro', 'marketing', 'diretor', 'diretoria', 'gerencia', 'comercial'] },
+    { id: 'finance-calendar', label: 'Calendário financeiro', icon: <CalendarDays size={15} />, roles: ['master', 'diretor', 'diretoria'] },
   ];
 
   const allowedVenues = useMemo(() => {
@@ -1016,7 +1029,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     if (!isViewEnabled(entitlements, item.id)) {
       return null;
     }
-    if (item.id === 'diretoria' && !canSeeDirectorate) {
+    if (item.id === 'diretoria' && !isAccountOwner) {
       return null;
     }
 
@@ -2316,7 +2329,6 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                   {([
                     { id: 'finance-approval' as AdminTabType, label: 'Aprovação', icon: <FileCheck2 size={15} />, soon: false },
                     { id: 'finance' as AdminTabType, label: 'Visão geral', icon: <Wallet size={15} />, soon: false },
-                    { id: 'finance-calendar' as AdminTabType, label: 'Calendário', icon: <CalendarDays size={15} />, soon: false },
                     { id: 'finance-payables' as AdminTabType, label: 'Contas a pagar', icon: <ArrowDownCircle size={15} />, soon: true },
                     { id: 'finance-cashflow' as AdminTabType, label: 'Fluxo de caixa', icon: <TrendingUp size={15} />, soon: true },
                     { id: 'finance-dre' as AdminTabType, label: 'DRE', icon: <BarChart3 size={15} />, soon: true },
@@ -2381,7 +2393,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           </div>
           <div className="f5-menu-sec" style={{ order: menuPreset.orderOf('marketing'), display: menuPreset.isHidden('marketing') ? 'none' : 'flex', flexDirection: 'column', gap: isCollapsed ? '8px' : '10px' }}>
           {/* 6. Setor Marketing */}
-          {canUseMarketing(effectiveUser) && (
+          {canUseMarketing(effectiveUser) && isModuleEnabled(entitlements, 'marketing') && (
             <div>
               {!isCollapsed && <div style={{
                 fontSize: '0.56rem',
@@ -2402,7 +2414,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           </div>
           <div className="f5-menu-sec" style={{ order: menuPreset.orderOf('diretoria'), display: menuPreset.isHidden('diretoria') ? 'none' : 'flex', flexDirection: 'column', gap: isCollapsed ? '8px' : '10px' }}>
           {/* 7. Diretoria: Aplicativos (só o Master) */}
-          {isAccountOwner && isViewEnabled(entitlements, 'diretoria') && (
+          {canSeeDirectorate && (
             <div>
               {!isCollapsed && <div style={{
                 fontSize: '0.56rem',

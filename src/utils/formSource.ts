@@ -180,6 +180,7 @@ const TYPE_DOC: Record<string, string> = {
 /** Especificação para colar num agente de IA que vai construir o formulário personalizado no site. */
 export function buildAgentSpec(source: Source, origin: string): string {
   const cfg = source.configuration || {};
+  if (cfg.mode === 'conversation') return buildConversationSpec(source, origin);
   const fields = normalizeFormFields(cfg.fields);
   const slug = source.slug || source.id;
   const lines = fields.map(f => {
@@ -229,5 +230,57 @@ const r = await fetch('${formEndpoint(origin)}', {
 if (!r.ok) throw new Error(r.error);
 if (r.redirect_url) location.href = r.redirect_url; else mostrarMensagem(r.message);
 \`\`\`
+`;
+}
+
+/** Prompt do formulário em 2 etapas (Typeform): para uma IA montar a página usando as perguntas e o envio do F5. */
+function buildConversationSpec(source: Source, origin: string): string {
+  const cfg = source.configuration || {};
+  const slug = source.slug || source.id;
+  const endpoint = formEndpoint(origin);
+  const fields = (cfg.fields || []).filter(f => f && f.id);
+  const table = (step: number) => fields.filter(f => (f.step === 2 ? 2 : 1) === step).map(f =>
+    `| \`${f.id}\` | ${f.label} | ${TYPE_DOC[f.type] || 'texto'}${f.options?.length ? `: ${f.options.map(o => `"${o}"`).join(' | ')}` : ''} | ${f.required ? 'sim' : 'não'} |`).join('\n');
+  const consent = cfg.consent;
+  return `# Formulário em 2 etapas (estilo Typeform): "${source.name}"
+
+Monte no site o formulário com o visual que combinar com a página e ligue-o ao CRM F5 System como abaixo. Se não quiser desenhar nada, basta incorporar \`${origin}/f/${slug}\` num iframe (já vem pronto).
+
+## Como funciona
+- **Etapa 1 (conversa)**: o visitante informa os dados de contato. Ao enviar, ele já vira lead no CRM, marcado como "preenchendo formulário" (o time só trabalha o lead quando terminar).
+- **Etapa 2 (uma pergunta por vez)**: cada resposta é gravada na hora. Ao responder tudo, o lead é liberado para o time.
+- A sessão vive só na tela aberta: se a página for recarregada, o token se perde e a etapa 2 não continua (a etapa 1 já está guardada).
+
+## Acesso (não há senha nem chave: o endereço e o slug bastam; o acesso do visitante é um token de sessão)
+- URL única: ${endpoint}
+- Slug: \`${slug}\`
+- Cabeçalho nos POST: \`Content-Type: text/plain;charset=UTF-8\` (corpo JSON; evita bloqueio de CORS).
+- **Configuração viva (opcional)**: \`GET ${endpoint}?slug=${slug}\` devolve título, cor, textos, consentimento e todos os campos (\`id\`, \`label\`, \`type\`, \`step\`, \`options\`). Use para não deixar perguntas fixas no código.
+
+## Campos
+**Etapa 1** (conversa)
+| Chave | Pergunta | Tipo | Obrigatório |
+|---|---|---|---|
+${table(1)}
+
+**Etapa 2** (uma por vez; \`multi_select\` aceita várias opções, enviadas juntas separadas por vírgula e espaço)
+| Chave | Pergunta | Tipo / opções | Obrigatório |
+|---|---|---|---|
+${table(2)}
+${consent ? `\n## Consentimento (obrigatório na etapa 1)\nMostre uma caixa de seleção com o texto: "${consent.text}"${consent.linkUrl ? ` e o link "${consent.linkLabel || 'política'}" para ${origin}${consent.linkUrl}` : ''}. Só envie a etapa 1 com a caixa marcada (\`consent: "true"\`).\n` : ''}
+## Chamadas (todas POST em ${endpoint})
+1. **Início** (fim da etapa 1) \`{ "slug": "${slug}", "phase": "start", "formData": { ...campos da etapa 1, "consent": "true", "intent": "diagnostico", "_hp": "" }, "pageUrl": location.href, "referrer": document.referrer }\`
+   Resposta: \`{ "ok": true, "token": "...", "lead_code": "..." }\`. Guarde o \`token\` **só em memória** (variável), nunca em localStorage, cookie ou URL.
+2. **Resposta** (a cada pergunta da etapa 2) \`{ "slug": "${slug}", "phase": "answer", "token": "<token>", "key": "<chave>", "value": "<resposta>" }\`
+3. **Fim** (depois da última) \`{ "slug": "${slug}", "phase": "finish", "token": "<token>", "formData": { "<chave>": "<resposta>", ... todas da etapa 2 } }\`
+   Resposta: \`{ "ok": true, "message": "..." }\`: mostre a mensagem de agradecimento.
+
+## Regras obrigatórias
+1. Validação no navegador (o servidor valida de novo): nome com 2+ letras, WhatsApp com DDD (10 ou 11 dígitos, aplique máscara enquanto digita), e-mail no formato nome@dominio.com. Dado inválido não avança.
+2. Anti-spam: campo oculto \`_hp\` (fora da tela, vazio) na etapa 1. Preenchido = envio descartado.
+3. Para selects, envie exatamente o texto de uma das opções; qualquer outro valor é recusado. Respostas só entram para as chaves da tabela.
+4. Segurança: o token só serve para esta sessão, expira em 2 horas e vale uma vez. Não registre o token em logs, analytics nem URL. A API nunca devolve dados de lead.
+5. Em erro (\`ok: false\`), mostre o texto de \`error\` e deixe tentar de novo; desabilite o botão enquanto envia.
+6. Modo Typeform: uma pergunta por tela, opções como cartões grandes, barra de progresso, botão voltar, "Pergunta X de N".
 `;
 }

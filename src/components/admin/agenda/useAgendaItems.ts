@@ -28,7 +28,7 @@ const compact = (rows: Array<[string, string | number | undefined | null]>) =>
 const uniq = (ids: Array<string | undefined>) => [...new Set(ids.filter(Boolean) as string[])];
 
 export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
-  const { tasks, appointments, venueEvents, leads, currentUser, viewingAsCollaborator, venues, collaborators, venueAgendaConfigs } = useAdminState() as any;
+  const { tasks, appointments, venueEvents, leads, currentUser, viewingAsCollaborator, venues, collaborators, venueAgendaConfigs, appointmentTypeLabel } = useAdminState() as any;
   const me = viewingAsCollaborator || currentUser;
   const meId: string | undefined = me?.id;
   const viewable = useMemo(() => viewableAgendaCollaborators(me, collaborators || []), [me, collaborators]);
@@ -45,19 +45,22 @@ export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
     const seenSlots = new Set<string>(); // leadId|date|time|type
     const apptById = new Map<string, any>((appointments || []).map((a: any) => [a.id, a] as [string, any]));
     for (const lead of (leads || [])) {
-      for (const c of [lead.visitCommitment, lead.tastingCommitment]) {
+      const extraKeys = Object.keys(lead.extraCommitments || {});
+      for (const c of [lead.visitCommitment, lead.tastingCommitment, ...extraKeys.map(k => ({ ...lead.extraCommitments[k], type: k }))] as any[]) {
         if (!c || !c.date) continue;
         if (!['scheduled', 'in_progress', 'completed'].includes(c.status)) continue;
-        const kind = c.type === 'tasting' ? 'tasting' : 'visit';
+        const customKey = c.type && c.type !== 'visit' && c.type !== 'tasting' ? String(c.type) : '';
+        const kind = customKey ? 'appointment' : c.type === 'tasting' ? 'tasting' : 'visit';
+        const kindLabel = customKey ? (appointmentTypeLabel?.(customKey, c.venueId || lead.venueId) || customKey) : kind === 'tasting' ? 'Degustação' : 'Visita';
         if (c.appointmentId) seenAppointmentIds.add(c.appointmentId);
-        seenSlots.add(`${lead.id}|${c.date}|${c.time || ''}|${kind}`);
+        seenSlots.add(`${lead.id}|${c.date}|${c.time || ''}|${customKey || kind}`);
         const resp = c.responsibleCollaboratorId || c.responsibleId;
         const owners = uniq([resp, lead.sdrId, lead.closerId]);
         const vId = c.venueId || lead.venueId;
         items.push({
-          id: `lead:${lead.id}:${kind}`, kind,
-          title: `${kind === 'tasting' ? 'Degustação' : 'Visita'} · ${lead.name || 'Lead'}`,
-          subtitle: kind === 'tasting' ? 'Degustação' : 'Visita comercial',
+          id: `lead:${lead.id}:${customKey || kind}`, kind,
+          title: `${kindLabel} · ${lead.name || 'Lead'}`,
+          subtitle: customKey ? kindLabel : kind === 'tasting' ? 'Degustação' : 'Visita comercial',
           date: c.date, startTime: c.time, endTime: addMinutes(c.time, c.durationMinutes || 60),
           allDay: !c.time, venueId: vId,
           ownerIds: owners, mine: owners.includes(meId), calendarId: `venue:${vId}`,
@@ -79,7 +82,7 @@ export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
       // o SDR do agendamento tambem enxerga (cancelados e remarcados saem so por aqui)
       const owners = uniq([a.responsibleCollaboratorId, a.sdrId]);
       items.push({
-        id: `appt:${a.id}`, kind, title: a.title || 'Compromisso', subtitle: a.category ? String(a.category) : undefined,
+        id: `appt:${a.id}`, kind, title: a.title || 'Compromisso', subtitle: a.category ? (cat.startsWith('tipo:') ? (appointmentTypeLabel?.(cat.slice(5), a.venueId) || cat.slice(5)) : String(a.category)) : undefined,
         date: a.date, startTime: a.time || undefined, endTime: addMinutes(a.time, 60),
         allDay: !a.time, venueId: a.venueId, ownerIds: owners, mine: owners.includes(meId), calendarId: `venue:${a.venueId}`,
         color: AGENDA_KIND_COLORS[kind], done: a.status === 'completed',

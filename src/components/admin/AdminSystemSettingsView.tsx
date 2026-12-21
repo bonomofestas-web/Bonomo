@@ -6,6 +6,8 @@ import { AdminVenuesView } from './AdminVenuesView';
 import { AdminCollaboratorsView } from './AdminCollaboratorsView';
 import { AdminAiAgentsPanel } from './AdminAiAgentsPanel';
 import { bySegment } from '../../utils/segment';
+import { isModuleEnabled } from '../../utils/entitlements';
+import { useAdminState } from '../../context/AdminStateContext';
 
 type SystemSection = 'unidades' | 'colaboradores' | 'agentes' | 'assistente' | 'ligacoes';
 
@@ -21,7 +23,7 @@ const SECTIONS: Array<{ id: SystemSection; label: string; description: string; i
   { id: 'colaboradores', label: 'Colaboradores', description: 'Equipe, cargos, permissões e unidades de cada pessoa.', icon: <Users size={15} /> },
   { id: 'agentes', label: 'Avatares', description: 'Avatares de IA da equipe: unidade, funis, conexão e permissões.', icon: <Bot size={15} /> },
   { id: 'ligacoes', label: 'Ligações', description: 'Gravação das ligações pelo F5: quanto tempo guardar e aviso ao contato.', icon: <Phone size={15} /> },
-  { id: 'assistente', label: 'Assistente', description: 'Pessoas com acesso ao Fiore, vínculos e histórico das conversas.', icon: <Sparkles size={15} /> },
+  { id: 'assistente', label: 'Fiore', description: 'Pessoas com acesso ao Fiore, vínculos e histórico das conversas.', icon: <Sparkles size={15} /> },
 ];
 
 /**
@@ -36,8 +38,12 @@ export const AdminSystemSettingsView: React.FC<AdminSystemSettingsViewProps> = (
   onNavigateToFunnel,
   onOpenLead,
 }) => {
+  const { entitlements } = useAdminState();
+  // Módulo desligado na Gestão: a aba some junto com tudo o que é dele
+  const MODULE_OF: Partial<Record<SystemSection, string>> = { agentes: 'agentes', ligacoes: 'ligacoes', assistente: 'assistente' };
+  const sections = SECTIONS.filter(s => !MODULE_OF[s.id] || isModuleEnabled(entitlements, MODULE_OF[s.id]!));
   const [activeSection, setActiveSection] = useState<SystemSection>(initialSection);
-  const current = SECTIONS.find(s => s.id === activeSection) || SECTIONS[0];
+  const current = sections.find(s => s.id === activeSection) || sections[0];
 
   return (
     <div style={{
@@ -65,7 +71,7 @@ export const AdminSystemSettingsView: React.FC<AdminSystemSettingsViewProps> = (
           <p style={{ margin: '3px 0 0', fontSize: '0.8rem', color: 'var(--adm-text-muted)' }}>{current.description}</p>
         </div>
         <div role="tablist" style={{ display: 'flex', gap: '4px' }}>
-          {SECTIONS.map(s => {
+          {sections.map(s => {
             const active = s.id === activeSection;
             return (
               <button
@@ -100,13 +106,13 @@ export const AdminSystemSettingsView: React.FC<AdminSystemSettingsViewProps> = (
       </div>
 
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
-        {activeSection === 'unidades' ? (
+        {current.id === 'unidades' ? (
           <AdminVenuesView onNavigateToFunnel={onNavigateToFunnel} />
-        ) : activeSection === 'colaboradores' ? (
+        ) : current.id === 'colaboradores' ? (
           <AdminCollaboratorsView onNavigateTab={onNavigateTab as any} />
-        ) : activeSection === 'ligacoes' ? (
+        ) : current.id === 'ligacoes' ? (
           <CallSettingsPanel />
-        ) : activeSection === 'assistente' ? (
+        ) : current.id === 'assistente' ? (
           <FioreSettingsPanel />
         ) : (
           <div style={{ padding: '24px 32px 60px', width: '100%', boxSizing: 'border-box' }}>

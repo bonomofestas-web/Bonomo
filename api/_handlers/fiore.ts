@@ -29,6 +29,8 @@ const UAZAPI_ADMIN_TOKEN = (process.env.UAZAPI_ADMIN_TOKEN || '').trim();
 const WEBHOOK_SECRET = (process.env.WHATSAPP_WEBHOOK_SECRET || '').trim();
 const PUBLIC_URL = (process.env.WEBHOOK_PUBLIC_URL || process.env.APP_URL || 'https://sistemaf5.com.br').trim().replace(/\/$/, '').replace(/\/api\/whatsapp-webhook.*$/, '');
 const SESSION_TTL_MS = 6 * 3600_000;
+/** Depois de uma mensagem do chat da tela, as respostas voltam para a tela por este tempo. */
+const WEB_CHAT_TTL_MS = 15 * 60_000;
 /** Quanto tempo a fila de um agente espera depois que alguém pede para falar com ele pelo Fiore. */
 export const HOLD_MS = 10 * 60_000;
 /** Teto da pausa do agente durante a conversa direta (mesmo limite da conversa). */
@@ -246,6 +248,8 @@ export async function pumpFiore(depth = 0): Promise<void> {
     const { data: vs } = scope ? await db().from('venues').select('name').in('id', scope) : { data: null };
     welcome = { account_name: chosen.account_name, person_name: chosen.name, scope: scope ? (vs || []).map((v: any) => v.name) : 'todas as unidades da conta', linked_user: !!chosen.collaborator_id };
   }
+  // tarefas e boas-vindas sempre saem pelo WhatsApp
+  if (next.kind === 'task' || next.kind === 'welcome') await db().from('fiore_sessions').update({ reply_channel: 'whatsapp' }).eq('phone', next.phone);
   const res = next.kind === 'welcome'
     ? await attempt(hookOf(st, chosen?.master_id || ''), 'fiore.welcome', { ...base, welcome })
     : next.kind === 'task'
@@ -397,7 +401,7 @@ export async function handleFioreMessage(inst: { id: string; name: string; token
   const only = accounts.length === 1 ? accounts[0] : null;
 
   await db().from('fiore_sessions').upsert({
-    phone, instance_id: inst.id, last_message_at: now, status: 'waiting_agent',
+    phone, instance_id: inst.id, last_message_at: now, status: 'waiting_agent', reply_channel: 'whatsapp',
     ...(only ? { master_id: only.master_id, contact_id: only.contact_id, selected_contact_id: only.contact_id, selected_at: now } : {}),
   }, { onConflict: 'phone' });
 
@@ -991,6 +995,14 @@ async function replyText(ctx: Ctx, args: any) {
   if (!text) throw new FioreError('Mensagem vazia.');
   if (text.length > 4096) throw new FioreError('Mensagem acima de 4096 caracteres.');
   if (await directSession(ctx.phone)) throw new FioreError('A pessoa está conversando direto com um agente. Não envie nada até essa conversa encerrar.');
+  // Conversa começada no chat da tela: a resposta volta para a tela, não para o WhatsApp
+  const { data: web } = await db().from('fiore_sessions').select('reply_channel, web_at').eq('phone', ctx.phone).maybeSingle();
+  if (web?.reply_channel === 'web' && web.web_at && Date.now() - new Date(web.web_at).getTime() < WEB_CHAT_TTL_MS) {
+    const { error } = await db().from('fiore_web_messages').insert({ master_id: ctx.masterId, contact_id: ctx.contactId, role: 'assistant', text });
+    if (error) throw new FioreError('Não consegui entregar a resposta na tela.');
+    await db().from('fiore_sessions').update({ last_reply_at: new Date().toISOString(), status: 'idle' }).eq('phone', ctx.phone);
+    return { sent: true, channel: 'web' };
+  }
   const inst = await instanceFor(ctx.phone);
   if (!inst) throw new FioreError('Nenhum número do Fiore conectado.');
   const messageId = await sendText(inst, ctx.phone, text);
@@ -1507,6 +1519,47 @@ async function adminOp(req: VercelRequest, res: VercelResponse, token: string) {
   if (op === 'access_me') return send(res, 200, { master: me.isMaster, allowed: me.isMaster || me.contactIds.length > 0 });
   if (!me.isMaster && !me.contactIds.length) return send(res, 403, { error: 'Sem permissão.' });
   const masterOnly = () => (me.isMaster ? null : send(res, 403, { error: 'Só o Master configura o acesso ao Fiore.' }));
+
+  // Chat da tela: a mensagem entra na mesma fila do WhatsApp e a resposta do Fiore volta para a tela
+  if (op === 'web_send' || op === 'web_poll') {
+    // O plano vale aqui no servidor: Fiore desligado ou conta em somente leitura não conversa
+    const [{ data: ent }, { data: locked }] = await Promise.all([db().rpc('f5_entitlements', { p_master: me.masterId }), db().rpc('f5_account_locked', { p_master: me.masterId })]);
+    if ((ent as any)?.modules?.assistente === false) return send(res, 403, { error: 'O plano desta conta não inclui o Fiore.' });
+    if (locked) return send(res, 403, { error: String(locked) });
+    const contactId = me.contactIds[0];
+    if (!contactId) return send(res, 403, { error: 'Vincule o seu número ao Fiore em Configurações para conversar por aqui.' });
+    const { data: contact } = await db().from('fiore_contacts').select('id, phone, master_id, active').eq('id', contactId).eq('master_id', me.masterId).maybeSingle();
+    if (!contact || !contact.active) return send(res, 403, { error: 'Seu acesso ao Fiore está desativado.' });
+    const phone = String(contact.phone);
+    if (op === 'web_poll') {
+      const after = typeof body.after === 'string' && !Number.isNaN(Date.parse(body.after)) ? body.after : new Date(Date.now() - 6 * 3600_000).toISOString();
+      const { data: msgs } = await db().from('fiore_web_messages').select('id, role, text, created_at').eq('contact_id', contact.id).eq('master_id', me.masterId).gt('created_at', after).order('created_at').limit(50);
+      const { data: waiting } = await db().from('fiore_queue').select('id, status').eq('phone', phone).in('status', ['queued', 'active']).limit(1);
+      return send(res, 200, { messages: msgs || [], busy: !!waiting?.length });
+    }
+    const text = String(body.text || '').trim().slice(0, 2000);
+    if (!text) return send(res, 400, { error: 'Escreva uma mensagem.' });
+    const st = await settings();
+    if (!st?.enabled) return send(res, 503, { error: 'O Fiore está desligado no momento.' });
+    const now = new Date().toISOString();
+    await db().from('fiore_web_messages').delete().eq('contact_id', contact.id).lt('created_at', new Date(Date.now() - 24 * 3600_000).toISOString());
+    const { data: saved, error: saveErr } = await db().from('fiore_web_messages').insert({ master_id: me.masterId, contact_id: contact.id, role: 'user', text }).select('id, role, text, created_at').single();
+    if (saveErr) return send(res, 500, { error: 'Não consegui enviar a mensagem.' });
+    await db().from('fiore_sessions').upsert({ phone, master_id: me.masterId, contact_id: contact.id, selected_contact_id: contact.id, selected_at: now, last_message_at: now, status: 'waiting_agent', reply_channel: 'web', web_at: now }, { onConflict: 'phone' });
+    const message = { id: null, text, push_name: null, received_at: now, media_url: null, media_type: null, channel: 'web' };
+    if (!(await deliverFollowUp(phone, message).catch(() => false))) {
+      const { data: waiting } = await db().from('fiore_queue').select('id, payload').eq('phone', phone).eq('kind', 'message').eq('status', 'queued').maybeSingle();
+      if (waiting) {
+        const list = Array.isArray(waiting.payload?.messages) ? waiting.payload.messages : [];
+        await db().from('fiore_queue').update({ payload: { messages: [...list, message].slice(-20) } }).eq('id', waiting.id);
+      } else {
+        const { error } = await db().from('fiore_queue').insert({ master_id: me.masterId, contact_id: contact.id, instance_id: null, phone, kind: 'message', payload: { messages: [message] } });
+        if (error) return send(res, 500, { error: 'Não consegui colocar na fila do Fiore.' });
+      }
+      await pumpFiore();
+    }
+    return send(res, 200, { message: saved });
+  }
 
   if (op === 'contacts_list') {
     let q = db().from('fiore_contacts').select('id, name, phone, active, collaborator_id, created_at').eq('master_id', me.masterId).order('created_at', { ascending: false });

@@ -31,7 +31,7 @@ export const AdminCreatePostSaleFunnelModal: React.FC<AdminCreatePostSaleFunnelM
   onFunnelCreated,
   onCreated,
 }) => {
-  const { venues, addFunnel } = useAdminState();
+  const { venues, funnels, addFunnel } = useAdminState();
 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -53,6 +53,15 @@ export const AdminCreatePostSaleFunnelModal: React.FC<AdminCreatePostSaleFunnelM
     }
 
     const effectiveVenueIds = isAllVenues ? [] : selectedVenueIds;
+    // Um funil de pós-venda principal por unidade: o que muda de assunto vira subfunil dentro dele
+    const targetVenues = effectiveVenueIds.length > 0 ? effectiveVenueIds : activeVenues.map(v => v.id);
+    const existing = (funnels || []).find(f => f.isPostSale && !f.parentFunnelId
+      && targetVenues.some(id => f.venueId === id || f.venueId === 'all' || (f.sharedVenueIds || []).includes(id)));
+    if (existing) {
+      toast.warning(`Já existe o funil de pós-venda "${existing.name}" nesta unidade. Crie um subfunil dentro dele em vez de um segundo funil.`);
+      return;
+    }
+
     const primaryVenue = effectiveVenueIds.length > 0 ? effectiveVenueIds[0] : 'all';
 
     const newId = addFunnel({

@@ -49,12 +49,15 @@ export async function callerOf(req: VercelRequest) {
   const { data: row } = await svc.from('collaborators').select('role, is_dev, permissions, active').eq('id', String(me)).maybeSingle();
   const role = String(row?.role || '').toLowerCase();
   const perms: string[] = Array.isArray(row?.permissions) ? (row!.permissions as unknown[]).map(String) : [];
+  // O que o plano libera vale aqui no servidor (esconder o botão no navegador não basta): módulo desligado ou conta em somente leitura = sem ligação
+  const [{ data: ent }, { data: locked }] = await Promise.all([svc.rpc('f5_entitlements', { p_master: String(master) }), svc.rpc('f5_account_locked', { p_master: String(master) })]);
+  const planAllows = (ent as any)?.modules?.ligacoes !== false && !locked;
   return {
     me: String(me), masterId: String(master), svc,
     active: row?.active !== false,
     isManager: Boolean(row?.is_dev) || MANAGER_ROLES.has(role) || perms.some(p => p === 'sector:gerencia' || p === 'sector:diretoria' || p === 'dept:diretoria' || p.startsWith('jobrole:diretoria:')),
-    /** Qualquer pessoa ativa da conta pode ligar; quem pode ligar para cada lead é decidido pelo acesso ao funil dele (mayCallLead). */
-    canCall: true,
+    /** Qualquer pessoa ativa da conta pode ligar (quem liga para cada lead é decidido pelo acesso ao funil: mayCallLead); módulo desligado ou conta em somente leitura = ninguém. */
+    canCall: planAllows,
   };
 }
 type Caller = NonNullable<Awaited<ReturnType<typeof callerOf>>>;

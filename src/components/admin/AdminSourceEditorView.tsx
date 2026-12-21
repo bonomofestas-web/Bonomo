@@ -107,6 +107,8 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
   const [successMessage, setSuccessMessage] = useState('Obrigado! Recebemos sua solicitação e entraremos em contato via WhatsApp.');
   const [buttonText, setButtonText] = useState('Enviar Solicitação');
   const [afterSubmit, setAfterSubmit] = useState<'message' | 'redirect'>('message');
+  const [convMode, setConvMode] = useState(false);
+  const [consentText, setConsentText] = useState('');
   const [redirectUrl, setRedirectUrl] = useState('');
 
   // Error & Submit State
@@ -163,6 +165,8 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
       setFormDescription(config.description || '');
       setFormFields(normalizeFormFields(config.fields && config.fields.length > 0 ? config.fields : DEFAULT_FORM_FIELDS));
       setAfterSubmit(config.afterSubmit === 'redirect' ? 'redirect' : 'message');
+      setConvMode(config.mode === 'conversation');
+      setConsentText(config.consent?.text || '');
       setRedirectUrl(config.redirectUrl || '');
       setSuccessMessage(config.successMessage || 'Obrigado! Entraremos em contato.');
       setButtonText(config.buttonText || 'Enviar Solicitação');
@@ -399,6 +403,13 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
           // Só os campos que existem no funil de destino (troca de funil descarta campos personalizados do anterior)
           fields: normalizeFormFields(formFields.filter(f => formFieldCatalog.some(c => c.id === f.id))),
           afterSubmit, redirectUrl: afterSubmit === 'redirect' ? redirectUrl.trim() : '',
+          mode: (convMode ? 'conversation' : 'simple') as 'conversation' | 'simple',
+          ...(convMode ? {
+            themeColor: (sourceToEdit?.configuration as any)?.themeColor,
+            consent: consentText.trim()
+              ? { ...((sourceToEdit?.configuration as any)?.consent || { linkLabel: 'política de privacidade', linkUrl: '/privacidade' }), text: consentText.trim(), required: true }
+              : undefined,
+          } : {}),
         } : {}),
       };
 
@@ -1868,6 +1879,26 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
             </div>
           </div>
 
+          {/* Modo do formulário: simples ou conversa em 2 etapas */}
+          <div>
+            <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 800, color: 'var(--adm-text-title)', marginBottom: '4px' }}>Modo do formulário</label>
+            <div style={{ maxWidth: 360 }}>
+              <Select value={convMode ? 'conversation' : 'simple'} onChange={e => setConvMode(e.target.value === 'conversation')} aria-label="Modo do formulário">
+                <option value="simple">Formulário normal (todas as perguntas numa tela)</option>
+                <option value="conversation">Typeform em 2 etapas (o lead nasce na etapa 1)</option>
+              </Select>
+            </div>
+            {convMode && (
+              <>
+                <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)', margin: '8px 0 6px' }}>
+                  Na etapa 1 o visitante conversa por texto e já vira lead, travado no funil como "Preenchendo formulário". Na etapa 2 responde uma pergunta por vez e o lead é liberado para o time. Em cada campo abaixo, escolha a etapa.
+                </div>
+                <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: 'var(--adm-text-muted)', marginBottom: 4 }}>Texto do consentimento (caixa de seleção; o link vai para a política de privacidade)</label>
+                <textarea className="adm-input" rows={2} value={consentText} onChange={e => setConsentText(e.target.value)} style={{ width: '100%', boxSizing: 'border-box', borderRadius: 8, padding: '8px 10px', fontSize: '0.82rem' }} />
+              </>
+            )}
+          </div>
+
           {/* Campos do formulário (qualquer campo da ficha do lead ou do funil de destino) */}
           <div>
             <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 800, color: 'var(--adm-text-title)', marginBottom: '4px' }}>
@@ -1879,6 +1910,7 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
             </div>
             <AdminFormFieldsBuilder
               fields={formFields}
+              conversation={convMode}
               onChange={setFormFields}
               catalog={formFieldCatalog}
               canCreateFunnelField={Boolean(funnels.find(f => f.id === funnelId))}

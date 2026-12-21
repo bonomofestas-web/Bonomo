@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { putMedia, storageConfigured } from './_handlers/storage.js';
-import { isSafeUploadPath, requireUser } from './_handlers/require-user.js';
+import { MAX_UPLOAD_BYTES, isAllowedUpload, isSafeUploadPath, requireUser } from './_handlers/require-user.js';
 
 // Force serverless nodejs runtime
 export const config = {
@@ -13,7 +13,7 @@ export const config = {
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') {
-    return res.status(455).json({ error: 'Método não permitido. Use POST.' });
+    return res.status(405).json({ error: 'Método não permitido. Use POST.' });
   }
 
   const user = await requireUser(req);
@@ -30,11 +30,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(400).json({ error: 'Arquivo fileBase64 não fornecido.' });
     }
 
+    if (!isAllowedUpload(fileName, contentType) || (customKey && !isAllowedUpload(customKey, contentType))) return res.status(415).json({ error: 'Tipo de arquivo não permitido.' });
     if (!isSafeUploadPath(folder, customKey, user.masterId)) return res.status(400).json({ error: 'Caminho de arquivo inválido.' });
 
     // Convert base64 to buffer
     const base64Data = fileBase64.replace(/^data:([A-Za-z-+/]+);base64,/, '');
     const buffer = Buffer.from(base64Data, 'base64');
+    if (buffer.length > MAX_UPLOAD_BYTES) return res.status(413).json({ error: 'Arquivo grande demais.' });
 
     const ext = fileName ? fileName.split('.').pop() : (contentType ? contentType.split('/')[1] : 'bin');
     const timestamp = Date.now();
@@ -51,7 +53,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   } catch (error: any) {
     console.error('Erro no upload para o Supabase Storage:', error);
     return res.status(500).json({
-      error: error.message || 'Falha ao realizar upload do arquivo',
+      error: 'Falha ao realizar upload do arquivo',
     });
   }
 }

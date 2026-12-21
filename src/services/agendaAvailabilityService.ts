@@ -8,6 +8,7 @@ import type { Appointment } from '../types';
 import { isUuid, generateUuid } from '../utils/uuid';
 import { safeLocalStorageSet } from '../utils/mediaStorage';
 import { cachedSpecialistAvailability } from './specialistAvailabilityService';
+import { appointmentTypeService } from './appointmentTypeService';
 import { computeAvailableSlots, isCommitmentTypeConfigured, DEFAULT_VISITS_RULE, DEFAULT_TASTINGS_RULE, type AvailabilityResult } from '../utils/agendaSlots';
 
 const STORAGE_KEY_AGENDA_CONFIGS = 'bonomo_venue_agenda_configs';
@@ -55,7 +56,10 @@ export const agendaAvailabilityService = {
         return stored ? JSON.parse(stored) : [];
       }
 
+      const typeRows = await appointmentTypeService.list();
       return (data || []).map((row: any) => {
+        const customRules: Record<string, any> = {};
+        typeRows.filter(t => t.venueId === row.venue_id && t.isActive && t.rule && t.key !== 'visit' && t.key !== 'tasting').forEach(t => { customRules[t.key] = t.rule; });
         const blackout = row.blackout_dates || [];
         const dateOverrides = Array.isArray(blackout) 
           ? blackout.filter((item: any) => item && !item.startDate)
@@ -85,6 +89,7 @@ export const agendaAvailabilityService = {
             ...DEFAULT_TASTINGS_RULE,
             ...(row.tastings_rule || {}),
           },
+          customRules,
           blockRules: rawBlocks || [],
           dateOverrides,
           closerDistributionMode: rawCloserMode,
@@ -166,6 +171,15 @@ export const agendaAvailabilityService = {
       if (error) {
         console.warn('⚠️ Falha ao salvar venue_agenda_configs no Supabase (persistido localmente):', error.message);
         return false;
+      }
+
+      // Grades dos tipos criados pela unidade ficam na própria linha do tipo
+      if (config.customRules && isUuid(config.venueId)) {
+        const types = (await appointmentTypeService.list()).filter(t => t.venueId === config.venueId);
+        for (const t of types) {
+          const rule = config.customRules[t.key];
+          if (rule && t.key !== 'visit' && t.key !== 'tasting') await appointmentTypeService.update(t.id, { rule });
+        }
       }
 
       window.dispatchEvent(new Event('f5:agenda-log-changed'));

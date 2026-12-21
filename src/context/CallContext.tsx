@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { Call, Calls } from '@orkesio-labs/sdk-calls';
 import { useAdminState } from './AdminStateContext';
+import { isModuleEnabled } from '../utils/entitlements';
 import { supabase } from '../lib/supabase';
 import { isUserManager } from '../utils/accessPermissions';
 import { getLeadNotificationRecipientIds } from '../utils/funnelResponsibility';
@@ -84,9 +85,9 @@ const READY_SECONDS = 5;
 const COOLDOWN_MS = 4000;
 
 export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { currentUser, scopedMasterId, leads, funnels, collaborators, sources } = useAdminState() as any;
-  // Quem pode ligar é decidido pelo funil (canCallLead); o botão aparece para quem tem acesso ao funil do lead
-  const canCall = Boolean(currentUser);
+  const { currentUser, scopedMasterId, leads, funnels, collaborators, sources, entitlements } = useAdminState() as any;
+  // Ligações desligadas na Gestão: nenhum botão, toque, selo ou painel de ligação aparece. Quem pode ligar é decidido pelo funil (canCallLead).
+  const canCall = isModuleEnabled(entitlements, 'ligacoes') && Boolean(currentUser);
   const masterId: string | null = scopedMasterId || currentUser?.masterId || currentUser?.id || null;
 
   const [live, setLive] = useState<LiveCall | null>(null);

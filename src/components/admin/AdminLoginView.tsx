@@ -21,13 +21,22 @@ interface PasswordChecklist {
   hasSpecial: boolean;
 }
 
+// Link de primeiro acesso (/primeiro-acesso): o App guarda a marca e limpa a URL; aqui ela abre a tela de boas-vindas
+const takeInviteLinkFlag = () => {
+  try {
+    // a marca vale 30 minutos (a tela pode montar mais de uma vez); depois disso o login volta ao normal
+    return Date.now() - Number(sessionStorage.getItem('f5_first_access_link') || 0) < 30 * 60_000;
+  } catch { return false; }
+};
+
 export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
   onSuccessLogin,
 }) => {
   const { login, collaborators } = useAdminState();
+  const [fromInviteLink] = useState(takeInviteLinkFlag);
 
   // Auth Mode: login | first_access_email | first_access_code
-  const [authMode, setAuthMode] = useState<AuthMode>('login');
+  const [authMode, setAuthMode] = useState<AuthMode>(fromInviteLink ? 'first_access_email' : 'login');
 
   // Standard Login State
   const [email, setEmail] = useState('');
@@ -265,6 +274,13 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
 
       if (!found) {
         setError('Esse e-mail não está cadastrado no sistema. Verifique a digitação ou converse com o administrador.');
+        setLoading(false);
+        return;
+      }
+
+      // Pelo link de primeiro acesso só entra quem ainda não criou a senha; quem já tem conta segue pelo login normal
+      if (fromInviteLink && !(found as any).isFirstAccess && !(found as any).is_first_access) {
+        setError('Esse e-mail já tem uma senha criada. Volte ao login e entre com ela (se esqueceu, use a recuperação de senha).');
         setLoading(false);
         return;
       }
@@ -682,12 +698,14 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
               <span>{isResetMode ? 'F5 System • Recuperação de Senha' : 'F5 System • Primeiro Acesso'}</span>
             </div>
             <h2 style={{ fontSize: '1.45rem', fontWeight: 800, color: '#0B1526', margin: '0 0 6px 0' }}>
-              {isResetMode ? 'Redefinir Senha de Acesso' : 'Ativação de Conta'}
+              {isResetMode ? 'Redefinir Senha de Acesso' : fromInviteLink ? 'Seja bem-vindo ao seu primeiro acesso' : 'Ativação de Conta'}
             </h2>
             <p style={{ fontSize: '0.8rem', color: '#5B6B7F', margin: 0, lineHeight: '1.5' }}>
               {isResetMode 
                 ? 'Informe o seu e-mail corporativo cadastrado para receber o código de segurança.' 
-                : 'Informe o seu e-mail corporativo para receber o código de segurança.'}
+                : fromInviteLink
+                  ? 'Digite o e-mail em que você recebeu o convite. Vamos enviar um código para você criar a sua senha.'
+                  : 'Informe o seu e-mail corporativo para receber o código de segurança.'}
             </p>
           </div>
 
@@ -785,7 +803,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
                 }}
               >
                 <ArrowLeft size={13} />
-                <span>Já tem uma senha? Voltar ao Login</span>
+                <span>{fromInviteLink ? 'Já criei minha senha: ir para o login' : 'Já tem uma senha? Voltar ao Login'}</span>
               </button>
             </div>
           </form>

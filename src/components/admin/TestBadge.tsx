@@ -1,0 +1,33 @@
+// Faixa no topo durante o período de teste: dias restantes; vermelha quando o teste acabou (conta somente leitura).
+import React, { useEffect, useState } from 'react';
+import { AlertTriangle, Clock } from 'lucide-react';
+import { fetchAccountStatus, type AccountTest } from '../../services/accountService';
+import { LOCK_EVENT } from '../../lib/lockedNotice';
+
+export const TestBadge: React.FC = () => {
+  const [test, setTest] = useState<AccountTest | null>(null);
+  useEffect(() => {
+    let on = true;
+    const load = () => { void fetchAccountStatus().then(s => { if (on) setTest(s?.test || null); }); };
+    load();
+    const timer = window.setInterval(load, 10 * 60_000);
+    window.addEventListener(LOCK_EVENT, load);
+    return () => { on = false; window.clearInterval(timer); window.removeEventListener(LOCK_EVENT, load); };
+  }, []);
+  if (!test) return null;
+  const until = test.until.split('-').reverse().join('/');
+  const expired = test.expired;
+  return (
+    <div role={expired ? 'alert' : 'status'} style={{
+      display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, flexWrap: 'wrap', flexShrink: 0, padding: '8px 14px', fontSize: '0.8rem', fontWeight: 700, textAlign: 'center',
+      background: expired ? '#B91C1C' : 'var(--adm-accent)', color: '#fff',
+    }}>
+      {expired ? <AlertTriangle size={15} /> : <Clock size={15} />}
+      <span>
+        {expired
+          ? `Seu teste terminou em ${until}. Você continua vendo seus dados, mas não consegue registrar nada. Fale com o F5 System para ativar o plano.`
+          : test.days_left <= 1 ? `Seu período de teste termina hoje (${until}).` : `Período de teste: ${test.days_left} dias restantes (até ${until}).`}
+      </span>
+    </div>
+  );
+};

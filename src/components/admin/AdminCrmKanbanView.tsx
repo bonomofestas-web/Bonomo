@@ -9,7 +9,7 @@ import { useFunnelViews, applyFunnelView, viewForBoard } from './funnelViews/use
 import { isLinkedToParent } from '../../utils/funnelFamily';
 import { viewFiltersOf, periodMatches, commitmentMatches, COMMITMENT_FILTER_OPTIONS } from './funnelViews/viewFilters';
 import { DateRangeField, FunnelSummaryBar } from '../ui';
-import { AgentBulkActions, AgentFunnelFilter, agentVisualOf, isAgentLead, BOT_COLOR, type AgentFilterValue } from './aiAgents/AgentStatus';
+import { AgentBulkActions, AgentFunnelFilter, agentVisualOf, isAgentLead, BOT_COLOR, FormFillingLine, formFillingOf, type AgentFilterValue } from './aiAgents/AgentStatus';
 import { useAgentSnapshot } from './aiAgents/agentStore';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { MobileStageBar, useStageSwipe } from './kanban/MobileStageBar';
@@ -440,7 +440,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
 
   const [unavailableModal, setUnavailableModal] = useState<{
     isOpen: boolean;
-    type: 'visit' | 'tasting';
+    type: string;
     venueId?: string;
     venueName?: string;
   } | null>(null);
@@ -448,7 +448,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
   const [planningModal, setPlanningModal] = useState<{
     isOpen: boolean;
     venueId?: string;
-    type?: 'visit' | 'tasting';
+    type?: string;
   } | null>(null);
 
   const [showRemovedLeads, setShowRemovedLeads] = useState(false);
@@ -2020,7 +2020,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
       // Automação de Gatilho de Ação: Agendamento Automático ao mover para etapa
       const scheduleTrigger = targetStageConfig?.triggers?.find(t => t.type === 'open_schedule');
       if (scheduleTrigger || targetStageConfig?.isMeetingStage) {
-        const scheduleType: CommercialCommitmentType = scheduleTrigger?.scheduleType === 'tasting' ? 'tasting' : 'visit';
+        const scheduleType: CommercialCommitmentType = scheduleTrigger?.scheduleType && scheduleTrigger.scheduleType !== 'any' ? scheduleTrigger.scheduleType : 'visit';
 
         const leadVenueConfig = venueAgendaConfigs.find(c => c.venueId === lead.venueId);
         const availabilityCheck = agendaAvailabilityService.hasUpcomingAvailableSlots(
@@ -3810,10 +3810,11 @@ return (
                           <div
                             key={lead.id}
                             data-tour="lead-card"
-                            draggable={!isReadOnlyForPosVenda && !isLeadSpectator(lead) && !isMultiSelectMode}
+                            draggable={!isReadOnlyForPosVenda && !isLeadSpectator(lead) && !isMultiSelectMode && formFillingOf(lead) !== 'live'}
                             onDragStart={(e) => handleDragStart(e, lead.id)}
-                            onContextMenu={(e) => { if (isMultiSelectMode) return; e.preventDefault(); setLeadCtxMenu({ leadId: lead.id, x: e.clientX, y: e.clientY }); }}
+                            onContextMenu={(e) => { if (isMultiSelectMode || formFillingOf(lead) === 'live') return; e.preventDefault(); setLeadCtxMenu({ leadId: lead.id, x: e.clientX, y: e.clientY }); }}
                             onClick={(e) => {
+                              if (formFillingOf(lead) === 'live') return;
                               if (isMultiSelectMode) {
                                 toggleLeadSelection(lead.id);
                               } else if (e.ctrlKey || e.metaKey) {
@@ -3833,7 +3834,8 @@ return (
                               ...(!isSelectedInMulti && botActive ? { background: `linear-gradient(${agentActing ? 'rgba(139, 92, 246, 0.2)' : 'rgba(139, 92, 246, 0.13)'}, ${agentActing ? 'rgba(139, 92, 246, 0.2)' : 'rgba(139, 92, 246, 0.13)'}), var(--adm-bg-card, #ffffff)`, border: `${agentActing ? 2 : 1.5}px solid ${BOT_COLOR}` } : {}),
                               borderRadius: '12px',
                               padding: '12px 14px',
-                              cursor: 'pointer',
+                              cursor: formFillingOf(lead) === 'live' ? 'default' : 'pointer',
+                              ...(formFillingOf(lead) === 'live' ? { opacity: 0.75, borderStyle: 'dashed' } : {}),
                               display: 'flex',
                               flexDirection: 'column',
                               gap: '9px',
@@ -4742,6 +4744,7 @@ return (
                               );
                             })()}
 
+                            {lead.formStatus === 'filling' && <FormFillingLine lead={lead} />}
                           </div>
                         );
                       })}</WhenVisible>

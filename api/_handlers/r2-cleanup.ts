@@ -94,6 +94,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(200).json({ success: true, ...summary, sample, accountPurges });
   } catch (err: any) {
     console.error('[r2-cleanup] erro:', err);
-    return res.status(500).json({ error: err?.message || 'Falha na limpeza.', ...summary });
+    return res.status(500).json({ error: 'Falha na limpeza.', ...summary });
   }
 }

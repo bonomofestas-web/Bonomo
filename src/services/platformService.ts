@@ -198,6 +198,8 @@ export interface ClientAccess {
   usage: Record<string, number>;
 }
 
+export interface TestState { until: string; days_left: number; expired: boolean }
+
 /** Gravações da Central: o erro do banco chega à tela. */
 const mutate = async (fn: string, args: Record<string, unknown>): Promise<void> => {
   const { error } = await supabase.rpc(fn, args);
@@ -214,6 +216,9 @@ export const platformService = {
   deleteEntry: (id: string, scope: 'month' | 'future') => mutate('platform_delete_entry', { p_id: id, p_scope: scope }),
   clientAccess: (masterId: string) => rpc<ClientAccess>('platform_client_access', { p_master_id: masterId }),
   saveClientAccess: (masterId: string, access: Record<string, unknown>) => mutate('platform_save_client_access', { p_master_id: masterId, p: access }),
+  /** Teste do cliente: data final (null = conta ativa, fora de teste). Só o admin da plataforma grava. */
+  setTest: (masterId: string, until: string | null) => mutate('platform_set_test', { p_master: masterId, p_until: until }),
+  testState: (masterId: string) => rpc<TestState>('platform_test_state', { p_master: masterId }),
   /** Do próprio usuário logado. null = banco sem a função (tudo liberado). */
   myEntitlements: () => rpc<Entitlements>('my_entitlements'),
   plans: async () => (await rpc<SaasPlan[]>('platform_plans')) || [],
@@ -238,6 +243,15 @@ export const platformService = {
     const body = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(body.error || 'Não foi possível criar a conta.');
     return body.master_id as string;
+  },
+  /** Colaboradores da minha conta com acesso à Central de Gestão; null = não tenho permissão para gerir isso. */
+  async accessList(): Promise<string[] | null> {
+    const r = await rpc<string[]>('f5_platform_access_list');
+    return Array.isArray(r) ? r : null;
+  },
+  async setAccess(collaboratorId: string, on: boolean): Promise<void> {
+    const { error } = await supabase.rpc('f5_set_platform_access', { p_collaborator: collaboratorId, p_on: on });
+    if (error) throw new Error(error.message);
   },
   async isPlatformAdmin(): Promise<boolean> {
     return (await rpc<boolean>('f5_is_platform_admin')) === true;

@@ -1,3 +1,4 @@
+import { AdminPostSaleAppointmentModal } from './AdminPostSaleAppointmentModal';
 import { CallButton, LiveCallBadge, CallTimelineCard } from './calls/CallUI';
 import { PartyScalePanel } from './PartyScalePanel';
 import { InstanceDateBadge } from './whatsapp/InstanceDateBadge';
@@ -10,7 +11,7 @@ import { leadSearchScore } from '../../utils/leadSearch';
 import { useMessageSearch } from '../../hooks/useMessageSearch';
 import { useAgentSnapshot } from './aiAgents/agentStore';
 import { DateField, Select , MonthYearSwitcher, MultiSelect, SkeletonRows, DropdownMenu } from '../ui';
-import { AgentComposerStrip, AgentChip, AgentInboxFaces, AgentInboxLine, BOT_COLOR as AGENT_BOT_COLOR, isAgentLead } from './aiAgents/AgentStatus';
+import { AgentComposerStrip, AgentChip, AgentInboxFaces, AgentInboxLine, FormFillingLine, BOT_COLOR as AGENT_BOT_COLOR, isAgentLead } from './aiAgents/AgentStatus';
 import { createPortal } from 'react-dom';
 import { usePresenceContext } from '../../hooks/usePresence';
 import { animateList } from '../../utils/animateList';
@@ -135,7 +136,8 @@ import { getDefaultPostSaleFunnelId, filterExtraPostSaleLeads, groupFunnelsByVen
 import { buildVenueAccentMap } from '../../utils/venueColors';
 import type { Client, Lead, LeadActivity, CrmStage, ClientStage, AdminTask, TaskStatus, ClientUpsellSale, ClientDocument, PostSaleChannelConfig, LeadEventType } from '../../types/admin';
 import { splitByContact, phoneTail, personByTail } from '../../utils/inboxContactRows';
-import { bySegment } from '../../utils/segment';
+import { bySegment, isServices } from '../../utils/segment';
+const TAB_LABELS: Record<string, string> = { notes: 'Histórico', tasks: 'Tarefas', appointments: 'Agendamentos', upsell: 'Vendas & Upsell', documents: 'Documentos & Anexos', scale: 'Escala' };
 
 export const formatWhatsAppDateDivider = (timestamp?: string | number | Date): string => {
   if (!timestamp) return '';
@@ -1188,6 +1190,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     clients,
     funnels,
     venues,
+    updateVenue,
     sources,
     collaborators,
     currentUser,
@@ -1748,6 +1751,11 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
   // Composer Mode: 'whatsapp' | 'notes' | 'tasks' | 'appointments' | 'upsell' | 'documents'
   const [composerTab, setComposerTab] = useState<'whatsapp' | 'notes' | 'tasks' | 'appointments' | 'upsell' | 'documents' | 'scale'>(initialComposerTab || 'whatsapp');
+  // Abas do rodapé da conversa escondidas pela unidade (botão direito > Esconder); vale para todo o time da unidade
+  const [tabMenu, setTabMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  const [postSaleApptOpen, setPostSaleApptOpen] = useState(false);
+  const [showHiddenTabs, setShowHiddenTabs] = useState(false);
+
 
   useEffect(() => {
     if (initialComposerTab) {
@@ -3167,6 +3175,29 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   const selectedLead = useMemo(() => {
     return sourceLeads.find(l => l.id === selectedLeadId) || null;
   }, [sourceLeads, selectedLeadId]);
+
+  // Abas escondidas da unidade do card aberto. Fora de festas, a Escala nasce escondida ('!scale' = a gestão decidiu mostrar).
+  const tabVenue = venues.find(v => v.id === (selectedLead as any)?.venueId);
+  const hiddenTabs: string[] = useMemo(() => {
+    const saved = (tabVenue?.hiddenChatTabs || []).filter(t => t !== '!scale');
+    if (isServices() && !(tabVenue?.hiddenChatTabs || []).includes('!scale') && !saved.includes('scale')) saved.push('scale');
+    return saved.filter(t => t !== 'whatsapp');
+  }, [tabVenue?.hiddenChatTabs]);
+  const canHideTabs = canManageCommercial(viewingAsCollaborator || currentUser);
+  const setTabHidden = (id: string, hide: boolean) => {
+    if (!tabVenue || !canHideTabs) { toast.info('Só a gestão pode esconder ou mostrar abas.'); return; }
+    const base = (tabVenue.hiddenChatTabs || []).filter(t => t !== id && t !== '!scale');
+    const next = hide ? [...base, id] : base;
+    if (id === 'scale') { if (!hide && isServices()) next.push('!scale'); }
+    else if (isServices() && (tabVenue.hiddenChatTabs || []).includes('!scale')) next.push('!scale');
+    void updateVenue(tabVenue.id, { hiddenChatTabs: next });
+    if (hide && composerTab === id) setComposerTab('whatsapp');
+  };
+  const openTabMenu = (e: React.MouseEvent, id: string) => {
+    e.preventDefault();
+    setShowHiddenTabs(false);
+    setTabMenu({ id, x: Math.min(e.clientX, window.innerWidth - 200), y: Math.min(e.clientY, window.innerHeight - 90) });
+  };
 
   // Card de contrato aberto: traz a conversa dos contatos avulsos vinculados ou com o mesmo número
   useEffect(() => {
@@ -5286,6 +5317,22 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       });
     }
 
+    (appointments || []).forEach(a => {
+      if (a.debutanteId !== selectedLead.id || a.status === 'cancelled') return;
+      list.push({
+        id: a.id,
+        type: 'appointment',
+        typeLabel: 'Compromisso',
+        title: a.title || 'Compromisso',
+        date: a.date,
+        time: a.time,
+        venueName: selectedLead.venueName || '',
+        status: a.status === 'completed' ? 'completed' : 'scheduled',
+        closerName: (a.participantIds || []).map(id => collaborators.find(c => c.id === id)?.name).filter(Boolean).join(', ') || a.responsibleName,
+        notes: a.notes,
+      });
+    });
+
     (combinedLeadTasks || []).forEach(t => {
       const isApp = t.type === 'meeting' || t.type === 'appointment' || t.type === 'visit' || t.type === 'tasting' || (t as any).isCommitment || (t as any).customProperties?.type === 'appointment';
       if (isApp) {
@@ -5306,7 +5353,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     });
 
     return list;
-  }, [selectedLead, combinedLeadTasks]);
+  }, [selectedLead, combinedLeadTasks, appointments, collaborators]);
 
   // Cliente Atual & Métricas Financeiras / Upsell / Documentos
   const currentClient = useMemo(() => {
@@ -9013,6 +9060,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     {/* Estado do agente de IA (Atuando / Aguardando cliente / Precisa de humano) fica abaixo das etiquetas */}
                     <div className="f5-agent-row" style={{ display: 'flex', marginTop: '1px', minHeight: 0 }}>
                       <AgentInboxLine leadId={lead.id} funnelId={(lead as any).funnelId} lastAgentAt={lastAgentActivityAt(lead)} />
+                      {lead.formStatus === 'filling' && <FormFillingLine lead={lead} />}
                     </div>
                   </div>
                 </div>
@@ -13090,6 +13138,9 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                 </div>
               )}
 
+              {postSaleApptOpen && selectedLead && (
+                <AdminPostSaleAppointmentModal clientId={selectedLead.id} clientName={selectedLead.name} venueId={selectedLead.venueId} leadId={selectedLead.id} onClose={() => setPostSaleApptOpen(false)} />
+              )}
               {/* 3.1 ABA AGENDAMENTOS: Compromissos do Contrato */}
               {composerTab === 'appointments' && (
                 <div style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: '14px', height: '100%', overflowY: 'auto' }}>
@@ -13106,10 +13157,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
                     <button
                       type="button"
-                      onClick={() => {
-                        setEditingTask({ type: 'appointment', title: 'Novo Agendamento', customProperties: { type: 'appointment' } } as any);
-                        setIsTaskModalOpen(true);
-                      }}
+                      onClick={() => setPostSaleApptOpen(true)}
                       style={{
                         padding: '6px 14px',
                         borderRadius: '8px',
@@ -14176,6 +14224,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                   <button
                     type="button"
                     onClick={() => setComposerTab('notes')}
+                      onContextMenu={(e) => openTabMenu(e, 'notes')}
                     style={{
                       padding: '5px 11px',
                       borderRadius: '8px',
@@ -14185,7 +14234,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       fontSize: '0.74rem',
                       fontWeight: composerTab === 'notes' ? 800 : 600,
                       cursor: 'pointer',
-                      display: 'flex',
+                      display: hiddenTabs.includes('notes') ? 'none' : 'flex',
                       alignItems: 'center',
                       gap: '5px',
                       whiteSpace: 'nowrap',
@@ -14212,6 +14261,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                   <button
                     type="button"
                     onClick={() => setComposerTab('tasks')}
+                      onContextMenu={(e) => openTabMenu(e, 'tasks')}
                     style={{
                       padding: '5px 11px',
                       borderRadius: '8px',
@@ -14221,7 +14271,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       fontSize: '0.74rem',
                       fontWeight: composerTab === 'tasks' ? 800 : 600,
                       cursor: 'pointer',
-                      display: 'flex',
+                      display: hiddenTabs.includes('tasks') ? 'none' : 'flex',
                       alignItems: 'center',
                       gap: '5px',
                       whiteSpace: 'nowrap',
@@ -14247,6 +14297,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     <button
                       type="button"
                       onClick={() => setComposerTab('appointments')}
+                      onContextMenu={(e) => openTabMenu(e, 'appointments')}
                       style={{
                         padding: '5px 11px',
                         borderRadius: '8px',
@@ -14256,7 +14307,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         fontSize: '0.74rem',
                         fontWeight: composerTab === 'appointments' ? 800 : 600,
                         cursor: 'pointer',
-                        display: 'flex',
+                        display: hiddenTabs.includes('appointments') ? 'none' : 'flex',
                         alignItems: 'center',
                         gap: '5px',
                         whiteSpace: 'nowrap',
@@ -14283,6 +14334,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     <button
                       type="button"
                       onClick={() => setComposerTab('upsell')}
+                      onContextMenu={(e) => openTabMenu(e, 'upsell')}
                       style={{
                         padding: '5px 11px',
                         borderRadius: '8px',
@@ -14292,7 +14344,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         fontSize: '0.74rem',
                         fontWeight: composerTab === 'upsell' ? 800 : 600,
                         cursor: 'pointer',
-                        display: 'flex',
+                        display: hiddenTabs.includes('upsell') ? 'none' : 'flex',
                         alignItems: 'center',
                         gap: '5px',
                         whiteSpace: 'nowrap',
@@ -14319,6 +14371,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     <button
                       type="button"
                       onClick={() => setComposerTab('documents')}
+                      onContextMenu={(e) => openTabMenu(e, 'documents')}
                       style={{
                         padding: '5px 11px',
                         borderRadius: '8px',
@@ -14328,7 +14381,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         fontSize: '0.74rem',
                         fontWeight: composerTab === 'documents' ? 800 : 600,
                         cursor: 'pointer',
-                        display: 'flex',
+                        display: hiddenTabs.includes('documents') ? 'none' : 'flex',
                         alignItems: 'center',
                         gap: '5px',
                         whiteSpace: 'nowrap',
@@ -14355,18 +14408,54 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     <button
                       type="button"
                       onClick={() => setComposerTab('scale')}
+                      onContextMenu={(e) => openTabMenu(e, 'scale')}
                       style={{
                         padding: '5px 11px', borderRadius: '8px',
                         background: composerTab === 'scale' ? 'rgba(6, 182, 212, 0.15)' : 'transparent',
                         border: composerTab === 'scale' ? '1px solid #06B6D4' : '1px solid transparent',
                         color: composerTab === 'scale' ? '#06B6D4' : 'var(--adm-text-muted)',
                         fontSize: '0.74rem', fontWeight: composerTab === 'scale' ? 800 : 600, cursor: 'pointer',
-                        display: 'flex', alignItems: 'center', gap: '5px', whiteSpace: 'nowrap',
+                        display: hiddenTabs.includes('scale') ? 'none' : 'flex', alignItems: 'center', gap: '5px', whiteSpace: 'nowrap',
                       }}
                     >
                       <Users size={13} />
                       <span>Escala</span>
                     </button>
+                  )}
+                  {/* Abas escondidas: seta que mostra as que a unidade escondeu */}
+                  {hiddenTabs.length > 0 && (
+                    <div style={{ position: 'relative', flexShrink: 0 }}>
+                      <button type="button" title="Abas escondidas" onClick={() => setShowHiddenTabs(v => !v)}
+                        style={{ padding: '5px 8px', borderRadius: '8px', border: '1px solid transparent', background: 'transparent', color: 'var(--adm-text-muted)', cursor: 'pointer', display: 'flex', alignItems: 'center' }}>
+                        <ChevronRight size={14} style={{ transform: showHiddenTabs ? 'rotate(90deg)' : 'none', transition: 'transform 0.15s ease' }} />
+                      </button>
+                      {showHiddenTabs && (
+                        <div style={{ position: 'fixed', zIndex: 60, marginTop: 4, minWidth: 190, padding: 6, background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 10, boxShadow: '0 10px 25px rgba(0,0,0,0.28)', display: 'flex', flexDirection: 'column', gap: 2 }}>
+                          {hiddenTabs.map(id => (
+                            <div key={id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '6px 8px' }}>
+                              <span style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>{TAB_LABELS[id] || id}</span>
+                              {canHideTabs && (
+                                <button type="button" onClick={() => setTabHidden(id, false)}
+                                  style={{ fontSize: '0.7rem', fontWeight: 800, color: 'var(--adm-accent)', background: 'transparent', border: 'none', cursor: 'pointer' }}>Mostrar</button>
+                              )}
+                            </div>
+                          ))}
+                          {!canHideTabs && <span style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)', padding: '2px 8px' }}>Só a gestão mostra ou esconde abas.</span>}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  {tabMenu && (
+                    <>
+                      <div onClick={() => setTabMenu(null)} onContextMenu={e => { e.preventDefault(); setTabMenu(null); }} style={{ position: 'fixed', inset: 0, zIndex: 59 }} />
+                      <div role="menu" style={{ position: 'fixed', left: tabMenu.x, top: tabMenu.y, zIndex: 61, minWidth: 170, padding: 6, background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 10, boxShadow: '0 10px 25px rgba(0,0,0,0.28)' }}>
+                        <button type="button" onClick={() => { setTabHidden(tabMenu.id, true); setTabMenu(null); }}
+                          style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', padding: '7px 10px', borderRadius: 6, border: 'none', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer', textAlign: 'left' }}>
+                          Esconder "{TAB_LABELS[tabMenu.id] || tabMenu.id}"
+                        </button>
+                        {!canHideTabs && <span style={{ display: 'block', fontSize: '0.66rem', color: 'var(--adm-text-muted)', padding: '2px 10px' }}>Só a gestão pode esconder abas.</span>}
+                      </div>
+                    </>
                   )}
                 </div>
 

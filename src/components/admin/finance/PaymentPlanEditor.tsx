@@ -6,7 +6,7 @@ import {
   saldoCents, saldoDueDate, terminalFeePct, toCents, validatePlan,
   type PaymentPlan, type PlanInstallmentsItem, type PlanItem, type PlanSaldoItem, type PlanValidation,
 } from '../../../utils/paymentPlan';
-import { isServices } from '../../../utils/segment';
+import { bySegment } from '../../../utils/segment';
 
 export interface CardTerminalOption { id: string; name: string; feeTable?: Record<string, number> }
 
@@ -84,8 +84,8 @@ const META: Record<PlanItem['type'], { label: string; color: string; Icon: React
   entrada: { label: 'Entrada', color: '#0284C7', Icon: Banknote },
   parcelas: { label: 'Parcelas PIX/boleto', color: '#7C3AED', Icon: CalendarClock },
   cartao: { label: 'Cartão de crédito', color: '#EA580C', Icon: CreditCard },
-  pos_evento: { label: 'Pós-evento', color: '#059669', Icon: Hourglass },
-  saldo: { label: 'Saldo final (automático)', color: '#475569', Icon: Scale },
+  pos_evento: { label: bySegment('Pós-evento', 'Após o serviço'), color: '#059669', Icon: Hourglass },
+  saldo: { label: bySegment('Saldo final (automático)', 'Saldo restante (automático)'), color: '#475569', Icon: Scale },
 };
 
 /** Lista expansivel das parcelas: cada uma com data e valor; mudar uma recalcula o saldo. */
@@ -256,7 +256,7 @@ export const PaymentPlanEditor: React.FC<Props> = ({ value, onChange, total, ter
             {it.type === 'saldo' && (
               <>
                 <div style={GRID}>
-                  <Field label="Dias antes da festa"><NumberInput value={Math.abs(it.offset_days ?? DEFAULT_SALDO_OFFSET_DAYS)} onChange={n => setItem(i, { offset_days: -n, date: undefined })} disabled={readOnly} max={365} /></Field>
+                  <Field label={bySegment('Dias antes da festa', 'Dias antes do serviço')}><NumberInput value={Math.abs(it.offset_days ?? DEFAULT_SALDO_OFFSET_DAYS)} onChange={n => setItem(i, { offset_days: -n, date: undefined })} disabled={readOnly} max={365} /></Field>
                   <Field label="Ou data fixa"><DateField className="adm-input" style={CTRL} value={it.date || ''} onChange={e => setItem(i, { date: e.target.value || undefined })} disabled={readOnly} /></Field>
                   <Field label="Meio">
                     <Select className="adm-input" style={CTRL} value={it.method || 'pix'} onChange={e => setItem(i, { method: e.target.value as any })} disabled={readOnly}>
@@ -273,7 +273,7 @@ export const PaymentPlanEditor: React.FC<Props> = ({ value, onChange, total, ter
             {it.type === 'pos_evento' && (
               <div style={GRID}>
                 <Field label="Valor"><MoneyInput value={it.amount} onChange={n => setItem(i, { amount: n })} disabled={readOnly} /></Field>
-                <Field label="Dias depois da festa"><NumberInput value={it.offset_days} onChange={n => setItem(i, { offset_days: n })} disabled={readOnly} max={365} /></Field>
+                <Field label={bySegment('Dias depois da festa', 'Dias depois do serviço')}><NumberInput value={it.offset_days} onChange={n => setItem(i, { offset_days: n })} disabled={readOnly} max={365} /></Field>
                 <Field label="Meio">
                   <Select className="adm-input" style={CTRL} value={it.method || 'pix'} onChange={e => setItem(i, { method: e.target.value as any })} disabled={readOnly}>
                     {METHODS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -291,9 +291,9 @@ export const PaymentPlanEditor: React.FC<Props> = ({ value, onChange, total, ter
             ['Sinal / entrada', () => addItem({ type: 'entrada', amount: missing ? fromCents(missing) : 0, method: 'pix' })],
             ['Parcelas PIX/boleto', () => addItem({ type: 'parcelas', count: 1, amount: missing ? fromCents(missing) : 0, method: 'pix' })],
             ['Cartão de crédito', () => addItem({ type: 'cartao', gross_amount: missing ? fromCents(missing) : 0, installments: 1 })],
-            // Pós-evento e saldo final vencem em relação à data do evento: não existem para quem vende serviço
-            ...(isServices() ? [] : [['Pós-evento', () => addItem({ type: 'pos_evento', amount: missing ? fromCents(missing) : 0, offset_days: 30, method: 'pix' })] as [string, () => void]]),
-            ...(hasSaldo || isServices() ? [] : [['Saldo final (30 dias antes)', () => onChange({ ...value, items: [...value.items, { type: 'saldo', offset_days: DEFAULT_SALDO_OFFSET_DAYS, method: 'pix' }] })] as [string, () => void]]),
+            // Pós-evento e saldo final vencem em relação à data do evento (ou do serviço, para quem vende serviço)
+            ...([[bySegment('Pós-evento', 'Pagar depois do serviço'), () => addItem({ type: 'pos_evento', amount: missing ? fromCents(missing) : 0, offset_days: 30, method: 'pix' })] as [string, () => void]]),
+            ...(hasSaldo ? [] : [[bySegment('Saldo final (30 dias antes)', 'Saldo restante (30 dias antes do serviço)'), () => onChange({ ...value, items: [...value.items, { type: 'saldo', offset_days: DEFAULT_SALDO_OFFSET_DAYS, method: 'pix' }] })] as [string, () => void]]),
           ] as Array<[string, () => void]>).map(([label, fn]) => (
             <button key={label} type="button" onClick={fn}
               style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '5px 10px', borderRadius: 8, border: '1px dashed var(--adm-border)', background: 'transparent', cursor: 'pointer', fontSize: '0.72rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>

@@ -2636,7 +2636,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
 
                       const isLoose = !(clients || []).some(c => c.id === client.id);
                       const hasContract = contractClientIds ? contractClientIds.has(client.id) : Boolean(client.contractTitle);
-                      if (isLoose || !hasContract) {
+                      if (isLoose || (!hasContract && !client.noContract)) {
                         return (
                           <ClientPersonKanbanCard
                             key={client.id}

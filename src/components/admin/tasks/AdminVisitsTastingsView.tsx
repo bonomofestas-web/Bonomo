@@ -2,9 +2,8 @@ import { Select, DateField } from '../../ui';
 import React, { useState, useMemo, Suspense } from 'react';
 import { VisitsTastingsTable } from './VisitsTastingsTable';
 import {
-  Calendar, Utensils, Search, RotateCcw,
+  Calendar, Search, RotateCcw,
   CheckCircle2, Clock, Check, Building2, Users,
-  CalendarPlus,
   CalendarDays, Ticket, Settings2, Maximize2, X, XCircle, UserX, ChevronLeft, ChevronRight, List, Table2
 } from 'lucide-react';
 import { useAdminState } from '../../../context/AdminStateContext';
@@ -46,7 +45,7 @@ const addDaysStr = (ymd: string, n: number) => { const d = new Date(`${ymd}T12:0
 
 export interface VisitOrTastingItem {
   id: string;
-  type: 'visit' | 'tasting';
+  type: string;
   typeLabel: string;
   voucherCode: string;
   title: string;
@@ -94,11 +93,14 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
     leads = [],
     updateAppointment,
     updateLeadData,
-    addTask
+    addTask,
+    appointmentTypes,
+    typesForVenue,
+    appointmentTypeLabel,
   } = useAdminState();
 
   // Navigation tabs: 'all' | 'visits' | 'tastings' | 'history'
-  const [currentTab, setCurrentTab] = useState<'all' | 'visits' | 'tastings' | 'history'>('all');
+  const [currentTab, setCurrentTab] = useState<string>('all');
 
   // Unified Filter Controls
   const [searchQuery, setSearchQuery] = useState('');
@@ -119,6 +121,15 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
   const [selectedVoucherModal, setSelectedVoucherModal] = useState<VisitOrTastingItem | null>(null);
   const [isCommitmentModalOpen, setIsCommitmentModalOpen] = useState(false);
   const [commitmentModalType, setCommitmentModalType] = useState<CommercialCommitmentType>('visit');
+  // Tipos de agendamento disponíveis (da unidade escolhida; sem unidade escolhida, a união das unidades)
+  const typeFilterOptions = React.useMemo(() => {
+    const venueIds = activeVenueId && activeVenueId !== 'all' ? [activeVenueId] : venues.map(v => v.id);
+    const seen = new Map<string, string>();
+    venueIds.forEach(id => typesForVenue(id).filter(t => t.area === 'comercial').forEach(t => { if (!seen.has(t.key)) seen.set(t.key, t.label); }));
+    return Array.from(seen, ([key, label]) => ({ key, label }));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [appointmentTypes, venues, activeVenueId]);
+  const scheduleTypeOptions = typeFilterOptions.filter(t => !(t.key === 'tasting' && isServices()));
   const [isAgendaModalOpen, setIsAgendaModalOpen] = useState(false);
 
   // ── 1. DADOS 100% REAIS E BLINDADOS POR MASTER_ID (ZERO MOCK) ──
@@ -139,9 +150,10 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
       if (seenKeys.has(key)) return;
       
       const typeStr = (app.category || (app as any).type || app.title || '').toLowerCase();
-      const isVisit = typeStr.includes('visit') || typeStr.includes('visita');
-      const isTasting = typeStr.includes('degust') || typeStr.includes('tasting');
-      if (!isVisit && !isTasting) return;
+      const customKey = typeStr.startsWith('tipo:') ? typeStr.slice(5) : '';
+      const isVisit = !customKey && (typeStr.includes('visit') || typeStr.includes('visita'));
+      const isTasting = !customKey && (typeStr.includes('degust') || typeStr.includes('tasting'));
+      if (!isVisit && !isTasting && !customKey) return;
 
       seenKeys.add(key);
       const vObj = venues.find(v => v.id === app.venueId);
@@ -149,7 +161,7 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
       const closerName = app.responsibleName || collab?.name || 'Equipe Bonomo';
       const closerAvatar = closerName.split(' ').map((n: string) => n[0]).slice(0, 2).join('').toUpperCase();
       const clientName = app.leadName || (leads || []).find(l => l.id === app.leadId)?.name || app.debutanteName || 'Cliente Bonomo';
-      const slotA = slotOf(app.leadId, isTasting ? 'tasting' : 'visit', app.date, app.time);
+      const slotA = slotOf(app.leadId, customKey || (isTasting ? 'tasting' : 'visit'), app.date, app.time);
       if (slotA) seenSlots.add(slotA);
       const isToday = Boolean(app.date && app.date === todayStr);
       const rawPax = app.pax || app.guestsCount || 3;
@@ -157,15 +169,16 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
 
       const st = visitStatusOf(app.status);
 
-      const prefix = isTasting ? 'AGD' : 'AGV';
+      const prefix = customKey ? 'AGX' : isTasting ? 'AGD' : 'AGV';
+      const customLabel = customKey ? appointmentTypeLabel(customKey, app.venueId) : '';
       const code = (app as any).voucherCode || (app as any).receiptCode || `${prefix}-${app.id.slice(0, 5).toUpperCase()}`;
 
       list.push({
         id: app.id,
-        type: isTasting ? 'tasting' : 'visit',
-        typeLabel: isTasting ? 'Degustação Gastronômica' : 'Visita Comercial',
+        type: customKey || (isTasting ? 'tasting' : 'visit'),
+        typeLabel: customKey ? customLabel : isTasting ? 'Degustação Gastronômica' : 'Visita Comercial',
         voucherCode: code.replace('#', ''),
-        title: app.title || (isTasting ? `Degustação VIP • ${clientName}` : `Visita Comercial • ${clientName}`),
+        title: app.title || (customKey ? `${customLabel} • ${clientName}` : isTasting ? `Degustação VIP • ${clientName}` : `Visita Comercial • ${clientName}`),
         clientName,
         phone: app.responsiblePhone || '',
         venueId: app.venueId || vObj?.id || '',
@@ -371,7 +384,9 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
   const filteredList = useMemo(() => {
     let result = appointmentsList;
 
-    if (currentTab === 'visits') {
+    if (currentTab.startsWith('type:')) {
+      result = result.filter(a => a.type === currentTab.slice(5));
+    } else if (currentTab === 'visits') {
       result = result.filter(a => a.type === 'visit');
     } else if (currentTab === 'tastings') {
       result = result.filter(a => a.type === 'tasting');
@@ -625,8 +640,7 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
             }}
           >
             <option value="all">Todos os agendamentos</option>
-            <option value="visits">Visitas Comerciais</option>
-            <option value="tastings">Degustações Gastronômicas</option>
+            {typeFilterOptions.map(t => <option key={t.key} value={`type:${t.key}`}>{t.label}</option>)}
             <option value="history">Histórico & Realizadas</option>
           </Select>
 
@@ -760,59 +774,28 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
             </button>
           )}
 
-          {/* Agendar Visita Comercial */}
-          <button
-            type="button"
-            onClick={() => {
-              setCommitmentModalType('visit');
+          {/* Agendar: um menu com os tipos de agendamento da unidade (visita, degustação e os criados pelo usuário) */}
+          <Select
+            value=""
+            onChange={(e) => {
+              if (!e.target.value) return;
+              setCommitmentModalType(e.target.value);
               setIsCommitmentModalOpen(true);
             }}
             style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: '6px 10px',
+              fontSize: '0.76rem',
+              fontWeight: 700,
+              padding: '7px 12px',
               borderRadius: '8px',
               border: 'none',
               background: '#0284C7',
               color: '#FFFFFF',
-              fontSize: '0.76rem',
-              fontWeight: 700,
               cursor: 'pointer',
-              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-              boxShadow: '0 2px 6px rgba(2, 132, 199, 0.25)',
             }}
           >
-            <CalendarPlus size={15} />
-            <span>Visita</span>
-          </button>
-
-          {/* Agendar Degustação Gastronômica */}
-          {!isServices() && <button
-            type="button"
-            onClick={() => {
-              setCommitmentModalType('tasting');
-              setIsCommitmentModalOpen(true);
-            }}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: '6px 10px',
-              borderRadius: '8px',
-              border: 'none',
-              background: '#9333EA',
-              color: '#FFFFFF',
-              fontSize: '0.76rem',
-              fontWeight: 700,
-              cursor: 'pointer',
-              transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-              boxShadow: '0 2px 6px rgba(147, 51, 234, 0.25)',
-            }}
-          >
-            <Utensils size={15} />
-            <span>Degustação</span>
-          </button>}
+            <option value="">Agendar</option>
+            {scheduleTypeOptions.map(t => <option key={t.key} value={t.key}>{t.label}</option>)}
+          </Select>
         </div>
         </div>
       </div>
@@ -1173,7 +1156,7 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
           onClose={() => setIsCommitmentModalOpen(false)}
           onScheduled={() => {
             setIsCommitmentModalOpen(false);
-            toast.success(`${commitmentModalType === 'visit' ? 'Visita' : 'Degustação'} agendada com sucesso!`);
+            toast.success(`${commitmentModalType === 'visit' ? 'Visita' : commitmentModalType === 'tasting' ? 'Degustação' : appointmentTypeLabel(commitmentModalType, activeVenueId)} agendado(a) com sucesso!`);
           }}
         />
       )}

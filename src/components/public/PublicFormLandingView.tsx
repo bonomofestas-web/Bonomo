@@ -7,12 +7,13 @@ import {
 import { sourceService } from '../../services/sourceService';
 import type { Source } from '../../types/sources';
 import { normalizeFormFields } from '../../utils/formSource';
+import { ConversationForm } from './ConversationForm';
 
 interface PublicFormLandingViewProps {
   slug: string;
 }
 
-export const PublicFormLandingView: React.FC<PublicFormLandingViewProps> = ({ slug }) => {
+const PlainFormView: React.FC<PublicFormLandingViewProps> = ({ slug }) => {
   const [source, setSource] = useState<Source | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -51,6 +52,7 @@ export const PublicFormLandingView: React.FC<PublicFormLandingViewProps> = ({ sl
         }
 
         setSource(foundSource);
+        document.title = `${foundSource.configuration?.title || foundSource.name || 'Formulário'} | F5 System`;
 
         // 1. Registra o evento de visualização do formulário (form_view)
         sourceService.recordEvent(foundSource.id, foundSource.venueId, 'form_view', undefined, {
@@ -386,4 +388,18 @@ export const PublicFormLandingView: React.FC<PublicFormLandingViewProps> = ({ sl
       `}</style>
     </div>
   );
+};
+
+/** Escolhe o desenho pelo modo da origem: Typeform em 2 etapas ou formulário normal. */
+export const PublicFormLandingView: React.FC<PublicFormLandingViewProps> = ({ slug }) => {
+  const [mode, setMode] = useState<'conversation' | 'simple' | null>(null);
+  useEffect(() => {
+    let alive = true;
+    fetch(`/api/public-form?slug=${encodeURIComponent(slug)}`).then(r => r.json())
+      .then(j => { if (alive) setMode(j?.ok && j.mode === 'conversation' ? 'conversation' : 'simple'); })
+      .catch(() => { if (alive) setMode('simple'); });
+    return () => { alive = false; };
+  }, [slug]);
+  if (mode === null) return <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', background: '#f4f4f2' }}><Loader2 size={22} className="animate-spin" /></div>;
+  return mode === 'conversation' ? <ConversationForm slug={slug} /> : <PlainFormView slug={slug} />;
 };

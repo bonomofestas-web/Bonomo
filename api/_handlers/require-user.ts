@@ -36,3 +36,16 @@ export function isSafeUploadPath(folder: unknown, customKey: unknown, masterId: 
   if (PER_MASTER.includes(parts[0]) && UUID.test(parts[1] || '') && parts[1].toLowerCase() !== masterId.toLowerCase()) return false;
   return true;
 }
+
+const BLOCKED_EXT = /\.(html?|xhtml|svg|js|mjs|cjs|php\d?|exe|bat|cmd|sh|msi|dll|jar|apk|com|scr|vbs|ps1|swf)$/i;
+const BLOCKED_MIME = /(html|svg|javascript|ecmascript|x-msdownload|x-sh|x-httpd|xml)/i;
+export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+
+/** Nunca aceita arquivo que o navegador executaria (HTML, SVG, JS) nem executável; o resto vale por tipo declarado. */
+export function isAllowedUpload(fileName: unknown, contentType: unknown): boolean {
+  const name = typeof fileName === 'string' ? fileName : '';
+  const mime = typeof contentType === 'string' ? contentType : '';
+  if (name.length > 255 || mime.length > 120) return false;
+  if (BLOCKED_EXT.test(name) || BLOCKED_MIME.test(mime)) return false;
+  return true;
+}

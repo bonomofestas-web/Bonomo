@@ -113,6 +113,8 @@ const kindOf = (d: Record<string, any>): string => {
   return k;
 };
 /** Nome do cliente: o campo do agendamento ou o que vem depois do "•" no título. */
+/** Nome do tipo de agendamento: o padrão (Degustação/Visita) ou o título que a pessoa deu ao tipo ("Reunião de alinhamento • Cliente"). */
+const typeLabelOf = (d: Record<string, any>): string => KIND_LABEL[kindOf(d)] || String(d.category || '').trim() || String(d.title || '').split('•')[0].trim() || 'Agendamento';
 const clientOf = (d: Record<string, any>): string => String(d.lead_name || '').trim() || String(d.title || '').split('•').slice(1).join('•').trim() || '-';
 
 /** Quem marcou e o SDR: o agente de IA aparece como autor e o SDR humano como apoio. */
@@ -124,15 +126,26 @@ function bookedLines(d: Record<string, any>): string {
 
 export function eventText(type: string, d: Record<string, any>): string {
   switch (type) {
-    case 'lead.created': return `*Novo lead*\n${d.name || 'Sem nome'}${line('Unidade', d.unit)}${line('Origem', d.source)}${line('SDR', d.sdr)}${line('Funil', d.funnel)}`;
+    case 'lead.created': {
+      const nome = String(d.name || '').trim();
+      const fone = String(d.phone || '').replace(/\D/g, '');
+      const foneFmt = fone.length >= 12 ? `+${fone.slice(0, 2)} (${fone.slice(2, 4)}) ${fone.slice(4, -4)}-${fone.slice(-4)}` : fone.length >= 10 ? `(${fone.slice(0, 2)}) ${fone.slice(2, -4)}-${fone.slice(-4)}` : fone;
+      const ehTelefone = !nome || /^\+?[\d\s()-]{8,}$/.test(nome);
+      // Origem: o canal (número/formulário) e, quando houver, de onde veio (Google, Instagram, UTM)
+      const canal = [d.sub_source, d.utm_source && d.utm_source !== d.sub_source ? d.utm_source : '', d.utm_medium].filter(Boolean).join(' / ');
+      return `*Novo lead*\n${ehTelefone ? (d.code || 'Sem nome') : nome}${ehTelefone ? '' : line('Código', d.code)}${line('Telefone', foneFmt)}${line('Funil', d.funnel)}${line('Origem', d.source)}${line('Veio de', canal)}${line('Campanha', d.utm_campaign)}${line('Unidade', d.unit)}${line('SDR', d.sdr)}`;
+    }
     case 'appointment.created': {
-      const k = KIND_LABEL[kindOf(d)] || d.category || 'Agendamento';
+      const k = typeLabelOf(d);
       return `*${k} marcada*\nCliente: ${clientOf(d)}\nDia: ${dateBr(d.date)} às ${d.time || '-'}${line('Pessoas', d.pax)}${bookedLines(d)}${line('Closer', d.closer)}${line('Unidade', d.unit)}`;
     }
     case 'appointment.status': {
-      const k = KIND_LABEL[kindOf(d)] || d.category || 'Agendamento';
-      const was = d.prev_date ? `\nEra: ${dateBr(d.prev_date)} às ${d.prev_time || '-'}` : '';
-      return `*${k} ${STATUS_LABEL[d.status] || d.status}*\nCliente: ${clientOf(d)}\nDia: ${dateBr(d.date)} às ${d.time || '-'}${was}${bookedLines(d)}${line('Closer', d.closer)}${line('Unidade', d.unit)}`;
+      const k = typeLabelOf(d);
+      // Remarcação: um aviso só, "de ... para ..."
+      if (d.status === 'rescheduled' && d.prev_date) {
+        return `*${k} remarcada*\nCliente: ${clientOf(d)}\nDe: ${dateBr(d.prev_date)} às ${d.prev_time || '-'}\nPara: ${dateBr(d.date)} às ${d.time || '-'}${line('Responsável', d.responsible)}${bookedLines(d)}${line('Unidade', d.unit)}`;
+      }
+      return `*${k} ${STATUS_LABEL[d.status] || d.status}*\nCliente: ${clientOf(d)}\nDia: ${dateBr(d.date)} às ${d.time || '-'}${bookedLines(d)}${line('Closer', d.closer)}${line('Unidade', d.unit)}`;
     }
     case 'proposal.created': return `*Orçamento registrado*\nCliente: ${d.name || '-'}${d.amount ? `\nValor: ${money(d.amount)}` : ''}${line('Pacote', d.package)}${line('Evento', [d.event_type, d.event_date ? dateBr(d.event_date) : ''].filter(Boolean).join(' - '))}${line('SDR', d.sdr)}${line('Closer', d.closer)}${line('Unidade', d.unit)}`;
     case 'contract.closed': return `*Venda fechada*\nCliente: ${d.name || '-'}${d.amount ? `\nValor: ${money(d.amount)}` : ''}${line('Pacote', d.package)}${line('Evento', [d.event_type, d.event_date ? dateBr(d.event_date) : ''].filter(Boolean).join(' - '))}${line('SDR', d.sdr)}${line('Closer', d.closer)}${line('Unidade', d.unit)}`;

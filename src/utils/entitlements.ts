@@ -41,7 +41,9 @@ export const MODULES: Array<{ id: string; label: string; hint: string; views: st
   { id: 'aniversariantes', label: 'Aniversariante e indicações', hint: 'App do aniversariante, benefícios e links', views: ['debutantes', 'benefits', 'templates'] },
   { id: 'agentes', label: 'Avatares de IA', hint: 'Atendimento por avatares', views: ['agentes-ia'] },
   { id: 'ligacoes', label: 'Ligações', hint: 'Ligar e gravar pelo F5', views: [] },
-  { id: 'assistente', label: 'Assistente', hint: 'Assistente Fiore', views: ['assistente'] },
+  { id: 'assistente', label: 'Fiore', hint: 'Chat, rotinas e avisos do Fiore', views: ['assistente'] },
+  { id: 'marketplace', label: 'Marketplace', hint: 'Loja de avatares de IA (só Master)', views: ['marketplace'] },
+  { id: 'marketing', label: 'Marketing', hint: 'Anúncios e campanhas (desligado por padrão)', views: ['marketing-ads'] },
   { id: 'qualificacao', label: 'Qualificação', hint: 'Pontuação de leads', views: ['mql'] },
   { id: 'origens', label: 'Origens', hint: 'Números e rastreamento', views: ['sources'] },
   { id: 'metas', label: 'Metas', hint: 'Metas da equipe', views: ['venue-goals', 'my-goals', 'sla-settings'] },
@@ -60,7 +62,11 @@ export const LIMITS: Array<{ id: string; label: string; unit: string }> = [
   { id: 'agent_messages', label: 'Mensagens do avatar', unit: 'envios por mês' },
 ];
 
-export const isModuleEnabled = (e: Entitlements, moduleId: string) => e.modules?.[moduleId] !== false;
+/** Módulos que nascem desligados: só ficam ativos quando a Gestão liga de propósito. */
+export const DEFAULT_OFF_MODULES = ['marketing'];
+export const moduleDefault = (moduleId: string) => !DEFAULT_OFF_MODULES.includes(moduleId);
+export const moduleOn = (modules: Record<string, boolean> | undefined | null, moduleId: string) => modules?.[moduleId] ?? moduleDefault(moduleId);
+export const isModuleEnabled = (e: Entitlements, moduleId: string) => moduleOn(e.modules, moduleId);
 
 /** Telas que só fazem sentido para casa de festas. */
 const EVENTS_ONLY_VIEWS = ['venue-events', 'debutantes', 'benefits', 'templates', 'diretoria'];

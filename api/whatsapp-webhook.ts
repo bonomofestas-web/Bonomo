@@ -721,10 +721,7 @@ function findRawAd(node: unknown, depth = 0): Record<string, string> | null {
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  // CORS
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, GET, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, token, admintoken');
+  // Servidor a servidor: sem CORS (navegador nenhum precisa chamar este endereço)
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
@@ -2004,6 +2001,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             source_name: matchedSource?.name || 'WhatsApp Oficial',
             // Chegou por anúncio: guarda o aplicativo (Instagram ou Facebook) para o card mostrar de onde veio
             ...(/^(instagram|facebook)$/i.test(adReferral?.sourceApp || '') ? { sub_source: /insta/i.test(adReferral!.sourceApp) ? 'Instagram' : 'Facebook' } : {}),
+            // Anúncio de origem (clique para o WhatsApp): campos próprios do lead, para filtrar, exibir e medir por criativo
+            ...(adReferral && (adReferral.sourceId || adReferral.ctwaClid || adReferral.sourceUrl) ? {
+              from_traffic: true, ad_source_id: adReferral.sourceId || null, ad_headline: adReferral.title || null, ad_body: adReferral.body || null,
+              ad_source_url: adReferral.sourceUrl || null, ad_media_url: adReferral.storedImageUrl || adReferral.thumbnailUrl || null,
+              ad_ctwa_clid: adReferral.ctwaClid || null, ad_first_seen_at: new Date().toISOString(),
+            } : {}),
             stage: targetStage,
             group: partnerFunnelId ? 'Parceiros' : isPostSaleTarget ? 'Pós-Venda' : 'WhatsApp',
             is_client: partnerFunnelId ? false : isPostSaleTarget,

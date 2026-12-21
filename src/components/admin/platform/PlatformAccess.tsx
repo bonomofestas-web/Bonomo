@@ -2,11 +2,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Loader2, Upload } from 'lucide-react';
 import { toast } from 'sonner';
-import { platformService, type ClientAccess } from '../../../services/platformService';
+import { platformService, type ClientAccess, type TestState } from '../../../services/platformService';
 import { cloudflareR2Service } from '../../../lib/cloudflareR2';
-import { LIMITS, MODULES } from '../../../utils/entitlements';
+import { LIMITS, MODULES, moduleDefault, moduleOn } from '../../../utils/entitlements';
 import { DateField, Switch } from '../../ui';
-import { AMBER, RED, card, iconBtn, label, muted, num } from './platformUi';
+import { AMBER, RED, card, dayBr, iconBtn, label, muted, num, todayBr } from './platformUi';
 
 export type Features = { modules?: Record<string, boolean>; limits?: Record<string, number | null> };
 
@@ -25,7 +25,7 @@ export const AccessEditor: React.FC<{
   /** O que veio na compra não pode ser tirado nem reduzido. */
   lockBought?: boolean;
 }> = ({ value, base, baseName, usage, onChange, lockBought }) => {
-  const inherited = (id: string) => base.modules?.[id] ?? true;
+  const inherited = (id: string) => base.modules?.[id] ?? moduleDefault(id);
   const toggle = (id: string, on: boolean) => {
     const modules = { ...value.modules };
     if (on === inherited(id)) delete modules[id]; else modules[id] = on;
@@ -80,6 +80,42 @@ export const AccessEditor: React.FC<{
 };
 
 /** Bloco "Acesso e marca" do cadastro do cliente. `refresh` muda quando o plano é trocado. */
+const addDays = (iso: string, days: number) => { const d = new Date(`${iso}T12:00:00`); d.setDate(d.getDate() + days); return d.toLocaleDateString('en-CA'); };
+
+/** Teste do cliente: define, estende ou encerra o prazo. Só a plataforma grava (o banco recusa qualquer outra pessoa). */
+const TestCard: React.FC<{ masterId: string }> = ({ masterId }) => {
+  const [state, setState] = useState<TestState | null | undefined>(undefined);
+  const [until, setUntil] = useState('');
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => { const s = await platformService.testState(masterId).catch(() => null); setState(s); setUntil(s?.until || ''); }, [masterId]);
+  useEffect(() => { void load(); }, [load]);
+  const apply = async (value: string | null, ok: string) => {
+    setBusy(true);
+    try { await platformService.setTest(masterId, value); toast.success(ok); await load(); }
+    catch (e) { toast.error(e instanceof Error ? e.message : 'Não foi possível salvar.'); } finally { setBusy(false); }
+  };
+  if (state === undefined) return null;
+  return (
+    <div style={{ ...card, display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div style={{ fontWeight: 800, color: 'var(--adm-text-title)', fontSize: '0.95rem' }}>Teste do cliente</div>
+      <div style={muted}>
+        {state ? (state.expired ? `Teste encerrado em ${dayBr(state.until)}: a pessoa entra e vê tudo, mas não consegue registrar nada.` : `Em teste até ${dayBr(state.until)} (${state.days_left} dia(s) restantes).`) : 'Conta fora de teste (ativa).'}
+      </div>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, width: 190 }}>
+          <span style={label}>Termina em</span>
+          <DateField style={{ width: '100%' }} value={until} onChange={e => setUntil(e.target.value)} />
+        </div>
+        <button type="button" style={primary} disabled={busy || !until} onClick={() => void apply(until, 'Prazo do teste salvo.')}>Salvar prazo</button>
+        <button type="button" style={iconBtn_} disabled={busy} onClick={() => void apply(addDays(state && !state.expired ? state.until : todayBr(), 7), 'Teste estendido em 7 dias.')}>+7 dias</button>
+        {state && <button type="button" style={iconBtn_} disabled={busy} onClick={() => { if (window.confirm('Encerrar o teste e deixar a conta ativa?')) void apply(null, 'Conta ativada (fora de teste).'); }}>Ativar conta (sair do teste)</button>}
+        {!state && <button type="button" style={iconBtn_} disabled={busy} onClick={() => void apply(addDays(todayBr(), 7), 'Conta colocada em teste por 7 dias.')}>Colocar em teste (7 dias)</button>}
+      </div>
+    </div>
+  );
+};
+const iconBtn_: React.CSSProperties = { ...iconBtn, width: 'auto', height: 36, padding: '0 14px', fontSize: '0.8rem', fontWeight: 700 };
+
 export const ClientAccessCard: React.FC<{ masterId: string; refresh: string }> = ({ masterId, refresh }) => {
   const [data, setData] = useState<ClientAccess | null>(null);
   const [features, setFeatures] = useState<Features>({});
@@ -104,7 +140,7 @@ export const ClientAccessCard: React.FC<{ masterId: string; refresh: string }> =
 
   // O que o cliente tem de forma permanente: a compra mais os ajustes dele
   const owned: Features = { modules: { ...data.plan_features.modules, ...features.modules }, limits: { ...data.plan_features.limits, ...features.limits } };
-  const extraModules = MODULES.filter(m => owned.modules?.[m.id] === false);
+  const extraModules = MODULES.filter(m => !moduleOn(owned.modules, m.id));
   const extraLimits = LIMITS.filter(l => owned.limits?.[l.id] != null);
   const today = new Date().toLocaleDateString('en-CA');
   const trialOn = Boolean(trialUntil) && trialUntil >= today;
@@ -149,6 +185,8 @@ export const ClientAccessCard: React.FC<{ masterId: string; refresh: string }> =
         <span style={{ flex: 1, fontWeight: 800, color: 'var(--adm-text-title)', fontSize: '0.95rem' }}>Acesso e marca</span>
         <button type="button" style={primary} disabled={busy} onClick={() => void save()}>{busy && <Loader2 size={14} className="animate-spin" />} Salvar acesso</button>
       </div>
+
+      <TestCard masterId={masterId} />
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'flex-end' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: '1 1 240px' }}>

@@ -176,6 +176,8 @@ export interface Collaborator {
 export interface Venue {
   id: string;
   masterId?: string; // ID do Master proprietário desta unidade
+  /** Abas do rodapé da conversa escondidas pela unidade ('!scale' = Escala mostrada de propósito fora de festas). */
+  hiddenChatTabs?: string[];
   name: string;
   tagline: string;
   logoUrl?: string;
@@ -523,7 +525,9 @@ export interface FunnelStageTrigger {
   targetRoleId?: string;
   description?: string;
   whatsappTemplate?: string;
-  scheduleType?: 'visit' | 'tasting' | 'any'; // Tipo de agendamento automático ao entrar na etapa (Visita Comercial ou Degustação)
+  /** create_post_sale_client: cadastra contrato (padrão, ausente = sim) ou cria só o cliente ativo, sem contrato. */
+  createContract?: boolean;
+  scheduleType?: string; // 'any' ou a chave do tipo de agendamento (visit, tasting ou criado pela unidade); // Tipo de agendamento automático ao entrar na etapa (Visita Comercial ou Degustação)
 }
 
 export interface FunnelStageConfig {
@@ -702,6 +706,7 @@ export interface Lead {
   adSourceUrl?: string;
   adCtwaClid?: string;
   adFirstSeenAt?: string;
+  fromTraffic?: boolean; // veio de anúncio: sobrepõe a origem de entrada (WhatsApp), sem anulá-la
   firstAttendantName?: string;
   firstAttendantIsAgent?: boolean;
   firstAttendantAt?: string;
@@ -763,6 +768,8 @@ export interface Lead {
   // Compromissos Comerciais Exclusivos (Máximo 1 de cada por lead, eterno)
   visitCommitment?: CommercialCommitment;
   tastingCommitment?: CommercialCommitment;
+  /** Compromissos dos tipos criados pela unidade (chave do tipo -> compromisso). */
+  extraCommitments?: Record<string, CommercialCommitment>;
 
   partyDate?: string;   // Data prevista para a festa de 15 anos do lead
   funnelEnteredAt?: string; // Data exata em que o lead entrou no funil
@@ -782,6 +789,8 @@ export interface Lead {
   lastInteractionAt?: string; // Timestamp ISO da última interação / mensagem enviada ou recebida
   lastMessageDirection?: 'incoming' | 'outgoing'; // Direção da última mensagem
   awaitingReplySince?: string; // Desde quando o cliente espera resposta (calculado no banco)
+  formStatus?: 'filling' | 'done'; // Formulário em etapas: 'filling' = ainda preenchendo (lead travado para o time)
+  formHeartbeatAt?: string; // Último sinal de vida do preenchimento
   lastMessageText?: string;   // Prévia persistida da última mensagem de chat (lista lateral do WhatsApp, sem baixar histórico)
   lastMessageAt?: string;     // Timestamp ISO da última mensagem de chat
   createdAt: string;
@@ -802,7 +811,24 @@ export interface DeletedLeadRecord {
 }
 
 // ── Compromissos Comerciais & Motor de Agenda (F5 System) ───────────────────
-export type CommercialCommitmentType = 'visit' | 'tasting';
+/** 'visit' e 'tasting' vêm de fábrica; qualquer outra chave é um tipo criado pela unidade. */
+export type CommercialCommitmentType = 'visit' | 'tasting' | (string & {});
+
+/** Tipo de agendamento de uma unidade (visita, degustação, orçamento...). */
+export interface AppointmentTypeDef {
+  id: string;
+  masterId: string;
+  venueId: string;
+  key: string;
+  label: string;
+  color?: string;
+  area: 'comercial' | 'pos_venda';
+  participantMode: 'closer' | 'team';
+  /** Grade própria; nula nos dois de fábrica (usam visitsRule/tastingsRule da unidade). */
+  rule?: AgendaRecurringRule | null;
+  sort: number;
+  isActive: boolean;
+}
 export type CommercialCommitmentStatus = 
   | 'not_scheduled' 
   | 'scheduled' 
@@ -914,6 +940,8 @@ export interface VenueAgendaConfig {
   isFreeMode?: boolean;         // Modo Livre geral para a unidade
   visitsRule: AgendaRecurringRule;
   tastingsRule: AgendaRecurringRule;
+  /** Grades dos tipos criados pela unidade (chave -> regra); vem de appointment_types. */
+  customRules?: Record<string, AgendaRecurringRule>;
   blockRules?: AgendaBlockRule[]; // Configurações por período com precedência
   dateOverrides: AgendaDateOverride[];
   closerDistributionMode?: 'manual' | 'round_robin'; // Modo de divisão de Closers
@@ -987,6 +1015,8 @@ export type ClientStage =
 
 export interface Client {
   masterId?: string;
+  /** Cliente ativo: comprou sem contrato (o funil de pós-venda não cadastra contrato). */
+  noContract?: boolean;
   profession?: string;
   id: string;
   code: string;                          // ex: 'CLI-8W3K9P'
@@ -1817,7 +1847,9 @@ export type AdminTabType =
   | 'my-goals'
   | 'diretoria'
   | 'agentes-ia'
-  | 'assistente';
+  | 'assistente'
+  | 'marketplace'
+  | 'usage';
 
 /** Para quem o agente pode pedir ajuda: SDR do lead, SDR responsável pelo agente (fila do rodízio) ou uma pessoa fixa. */
 export type AgentHandoffTarget = 'lead_sdr' | 'agent_sdr' | 'person';

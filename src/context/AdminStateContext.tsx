@@ -46,6 +46,7 @@ import type {
   ClientDocument,
   ClientActivity,
   VenueAgendaConfig,
+  AppointmentTypeDef,
   CommercialCommitment,
   DeletedLeadRecord,
   DuplicateResolutionAction,
@@ -79,7 +80,9 @@ import { sourceService } from '../services/sourceService';
 import { debutanteService, taskService } from '../services/debutanteService';
 import { appointmentService, APPOINTMENT_PENDING_STATUSES } from '../services/appointmentService';
 import { TASK_CLOSED_STATUSES } from '../services/taskService';
-import { agendaAvailabilityService } from '../services/agendaAvailabilityService';
+import { agendaAvailabilityService, DEFAULT_VISITS_RULE } from '../services/agendaAvailabilityService';
+import { appointmentTypeService, FACTORY_TYPES } from '../services/appointmentTypeService';
+import { getCommitment, commitmentPatch, categoryForType, typeKeyOfCategory } from '../utils/commitmentAccess';
 import { venueEventService, STORAGE_KEY_VENUE_EVENTS } from '../services/venueEventService';
 import { catalogService } from '../services/catalogService';
 import { collaboratorService, featureFlagService, mapCollaboratorRow } from '../services/collaboratorService';
@@ -713,11 +716,19 @@ export interface AdminContextType {
   // Motor de Disponibilidade de Agenda & Compromissos Comerciais (Visitas e Degustações)
   venueAgendaConfigs: VenueAgendaConfig[];
   updateVenueAgendaConfig: (config: VenueAgendaConfig) => Promise<boolean>;
+  /** Tipos de agendamento de todas as unidades do escopo (visita, degustação e os criados pelo usuário). */
+  appointmentTypes: AppointmentTypeDef[];
+  /** Tipos ativos de uma unidade; sem cadastro ainda, visita e degustação de fábrica. */
+  typesForVenue: (venueId?: string | null) => AppointmentTypeDef[];
+  /** Nome do tipo (ex.: 'Visita comercial'); chave desconhecida volta como veio. */
+  appointmentTypeLabel: (key: string, venueId?: string | null) => string;
+  createAppointmentType: (venueId: string, label: string, opts?: { color?: string; area?: 'comercial' | 'pos_venda'; participantMode?: 'closer' | 'team' }) => Promise<AppointmentTypeDef | null>;
+  updateAppointmentType: (id: string, patch: Partial<Pick<AppointmentTypeDef, 'label' | 'color' | 'area' | 'participantMode' | 'isActive'>>) => Promise<boolean>;
   getNextCloserRoundRobinPreview: (venueId: string) => Collaborator | null;
   consumeCloserRoundRobinSlot: (venueId: string) => Promise<Collaborator | null>;
-  updateCommercialCommitment: (leadId: string, type: 'visit' | 'tasting', patch: { time: string; pax: number; responsibleCollaboratorId?: string; responsibleName?: string; notes?: string; date?: string; status?: CommercialCommitment['status'] }) => Promise<boolean>;
-  deleteCommercialCommitment: (leadId: string, type: 'visit' | 'tasting') => Promise<boolean>;
-  scheduleCommercialCommitment: (leadId: string, type: 'visit' | 'tasting', commitmentData: {
+  updateCommercialCommitment: (leadId: string, type: string, patch: { time: string; pax: number; responsibleCollaboratorId?: string; responsibleName?: string; notes?: string; date?: string; status?: CommercialCommitment['status'] }) => Promise<boolean>;
+  deleteCommercialCommitment: (leadId: string, type: string) => Promise<boolean>;
+  scheduleCommercialCommitment: (leadId: string, type: string, commitmentData: {
     date: string;
     time: string;
     durationMinutes?: number;
@@ -727,8 +738,8 @@ export interface AdminContextType {
     notes?: string;
     venueId?: string;
   }) => Promise<boolean>;
-  completeCommercialCommitment: (leadId: string, type: 'visit' | 'tasting', feedback?: string) => Promise<boolean>;
-  cancelCommercialCommitment: (leadId: string, type: 'visit' | 'tasting', reason?: string, statusOverride?: 'cancelled' | 'no_show') => Promise<boolean>;
+  completeCommercialCommitment: (leadId: string, type: string, feedback?: string) => Promise<boolean>;
+  cancelCommercialCommitment: (leadId: string, type: string, reason?: string, statusOverride?: 'cancelled' | 'no_show') => Promise<boolean>;
 
   // Agenda de Eventos da Unidade (Trava de Data Compartilhada)
   venueEvents: VenueEvent[];
@@ -1129,6 +1140,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     return saved ? JSON.parse(saved) : [];
   });
 
+  const [appointmentTypes, setAppointmentTypes] = useState<AppointmentTypeDef[]>([]);
   const [venueAgendaConfigs, setVenueAgendaConfigs] = useState<VenueAgendaConfig[]>(() => {
     const saved = localStorage.getItem(STORAGE_KEY_AGENDA_CONFIGS);
     return saved ? JSON.parse(saved) : [];
@@ -1911,6 +1923,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             templates.forEach(t => journeyTemplateService.upsert(t));
           }
 
+          void appointmentTypeService.list().then(setAppointmentTypes);
           if (Array.isArray(dbAgendaConfigs) && dbAgendaConfigs.length > 0) {
             setVenueAgendaConfigs(dbAgendaConfigs);
             safeLocalStorageSet(STORAGE_KEY_AGENDA_CONFIGS, JSON.stringify(dbAgendaConfigs));
@@ -7499,7 +7512,10 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         written.push(newClient);
       })(clients);
 
+      // Funil de pós-venda sem contrato: vira cliente ativo e nenhum contrato é aberto
+      const skipContract = (destStageConfig?.triggers || []).some(t => t.type === 'create_post_sale_client' && t.createContract === false);
       const clientCard = written[0];
+      if (clientCard && skipContract) clientCard.noContract = true;
       if (clientCard) {
         setClients(prev => {
           const list = [clientCard, ...prev.filter(c => c.id !== clientCard.id)];
@@ -7509,7 +7525,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       }
       const clientSaved = clientCard ? clientService.upsert(clientCard) : Promise.resolve(true);
 
-      if (isSupabaseConfigured) {
+      if (isSupabaseConfigured && !skipContract) {
         const effectiveContractMasterId = targetLead.masterId || currentUser?.masterId || currentUser?.id;
         const effectiveVenueId = targetLead.venueId || venues[0]?.id;
         if (effectiveContractMasterId && effectiveVenueId) {
@@ -10739,7 +10755,9 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         }
       })(clients);
 
+      const skipContract = (wonStageInFunnel?.triggers || []).some(t => t.type === 'create_post_sale_client' && t.createContract === false);
       const clientCard = written[0];
+      if (clientCard && skipContract) clientCard.noContract = true;
       if (clientCard) {
         setClients(prev => {
           const list = prev.some(c => c.id === clientCard.id)
@@ -10809,7 +10827,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         const effectiveVenueId = currentLead.venueId || venues[0]?.id;
         const effectiveMaster = scopedMasterId || currentLead.masterId || currentUser?.masterId || currentUser?.id || '00000000-0000-0000-0000-000000000001';
 
-        if (effectiveVenueId && effectiveMaster) {
+        if (effectiveVenueId && effectiveMaster && !skipContract) {
           const contractAttachments: Array<{ name: string; url: string; size?: number; type?: string }> = [];
           if (finalContractFileUrl) {
             contractAttachments.push({
@@ -12088,6 +12106,31 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     return appointments;
   };
 
+  const typesForVenue = (venueId?: string | null): AppointmentTypeDef[] => {
+    const own = appointmentTypes.filter(t => t.venueId === venueId && t.isActive).sort((a, b) => a.sort - b.sort);
+    if (own.length > 0 || appointmentTypes.some(t => t.venueId === venueId)) return own;
+    return FACTORY_TYPES.map((t, i) => ({ id: `factory_${t.key}`, masterId: '', venueId: venueId || '', key: t.key, label: t.label, color: t.color, area: 'comercial' as const, participantMode: 'closer' as const, rule: null, sort: i, isActive: true }));
+  };
+  const appointmentTypeLabel = (key: string, venueId?: string | null): string =>
+    (venueId ? appointmentTypes.find(t => t.venueId === venueId && t.key === key) : undefined)?.label
+    || appointmentTypes.find(t => t.key === key)?.label
+    || FACTORY_TYPES.find(t => t.key === key)?.label || key;
+  const reloadAppointmentTypes = async () => {
+    const [types, cfgs] = await Promise.all([appointmentTypeService.list(), agendaAvailabilityService.getAll()]);
+    setAppointmentTypes(types);
+    if (cfgs.length > 0) setVenueAgendaConfigs(cfgs);
+  };
+  const createAppointmentType = async (venueId: string, label: string, opts?: { color?: string; area?: 'comercial' | 'pos_venda'; participantMode?: 'closer' | 'team' }) => {
+    const created = await appointmentTypeService.create(venueId, label, { ...opts, rule: { ...DEFAULT_VISITS_RULE, mode: 'recurring' } });
+    if (created) await reloadAppointmentTypes();
+    return created;
+  };
+  const updateAppointmentType = async (id: string, patch: Partial<Pick<AppointmentTypeDef, 'label' | 'color' | 'area' | 'participantMode' | 'isActive'>>) => {
+    const ok = await appointmentTypeService.update(id, patch);
+    if (ok) await reloadAppointmentTypes();
+    return ok;
+  };
+
   const updateVenueAgendaConfig = async (config: VenueAgendaConfig): Promise<boolean> => {
     setVenueAgendaConfigs(prev => {
       const idx = prev.findIndex(c => c.venueId === config.venueId);
@@ -12299,7 +12342,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const scheduleCommercialCommitment = async (
     leadId: string,
-    type: 'visit' | 'tasting',
+    type: string,
     commitmentData: {
       date: string;
       time: string;
@@ -12325,7 +12368,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       type,
       date: commitmentData.date,
       time: commitmentData.time,
-      durationMinutes: commitmentData.durationMinutes || (type === 'visit' ? 45 : 60),
+      durationMinutes: commitmentData.durationMinutes || (type === 'visit' ? 45 : type === 'tasting' ? 60 : 30),
       pax: Number(commitmentData.pax || 2),
       status: 'scheduled',
       responsibleCollaboratorId: commitmentData.responsibleCollaboratorId,
@@ -12336,22 +12379,22 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     };
 
     const isReschedule = Boolean((commitmentData as any).isReschedule) ||
-      (type === 'visit' ? Boolean(targetLead.visitCommitment && targetLead.visitCommitment.status !== 'completed') : Boolean(targetLead.tastingCommitment && targetLead.tastingCommitment.status !== 'completed'));
+      Boolean(getCommitment(targetLead, type) && getCommitment(targetLead, type)!.status !== 'completed');
     const author = currentUser?.name || 'Administrador';
     const authorId = currentUser?.id;
     const authorAvatar = currentUser?.avatarUrl;
 
     const [y, m, d] = commitmentData.date.split('-').map(Number);
     const dateFormatted = new Date(y, m - 1, d).toLocaleDateString('pt-BR');
-    const typeLabel = type === 'visit' ? 'visita' : 'degustação';
-    const typeLabelCap = type === 'visit' ? 'Visita' : 'Degustação';
+    const typeLabelCap = type === 'visit' ? 'Visita' : type === 'tasting' ? 'Degustação' : appointmentTypeLabel(type, targetLead.venueId);
+    const typeLabel = type === 'visit' ? 'visita' : type === 'tasting' ? 'degustação' : typeLabelCap.toLowerCase();
 
     let actTitle = `${author} (Agendamento)`;
     let actText = '';
 
     if (isReschedule) {
-      const prevDate = (commitmentData as any).previousDate || (type === 'visit' ? targetLead.visitCommitment?.date : targetLead.tastingCommitment?.date);
-      const prevTime = (commitmentData as any).previousTime || (type === 'visit' ? targetLead.visitCommitment?.time : targetLead.tastingCommitment?.time);
+      const prevDate = (commitmentData as any).previousDate || getCommitment(targetLead, type)?.date;
+      const prevTime = (commitmentData as any).previousTime || getCommitment(targetLead, type)?.time;
       const prevFormatted = prevDate ? new Date(prevDate + 'T12:00:00').toLocaleDateString('pt-BR') : '';
       actTitle = `${author} (Remarcação de ${typeLabelCap})`;
       actText = `A ${typeLabel} marcada para ${prevFormatted || 'a data anterior'}${prevTime ? ` às ${prevTime}` : ''} foi remarcada no sistema e a nova data está prevista para o dia ${dateFormatted} às ${commitmentData.time}, com ${commitmentData.pax || 2} convidados e o anfitrião vai ser o ${commitmentData.responsibleName || 'Responsável'}.${commitmentData.notes ? ` Observações: "${commitmentData.notes}".` : ''}`;
@@ -12382,8 +12425,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
     // Cria também na tabela central de appointments para visualização no calendário e app da debutante
     const createdApp = await addAppointment({
-      title: `${type === 'visit' ? 'Visita Comercial' : 'Degustação Gastronômica'} • ${targetLead.name}`,
-      category: type === 'visit' ? 'Visita Técnica / Apresentação' : 'Buffet & Degustação',
+      title: `${type === 'visit' ? 'Visita Comercial' : type === 'tasting' ? 'Degustação Gastronômica' : typeLabelCap} • ${targetLead.name}`,
+      category: categoryForType(type) as any,
       date: commitmentData.date,
       time: commitmentData.time,
       location: (venues.find(v => v.id === (commitmentData.venueId || targetLead.venueId))?.name) || 'Casa de Festas',
@@ -12415,9 +12458,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
     // Persistência no Lead no Supabase
     try {
-      const updatePayload: any = type === 'visit'
-        ? { visitCommitment: newCommitment }
-        : { tastingCommitment: newCommitment };
+      const updatePayload: any = commitmentPatch(targetLead, type, newCommitment);
 
       if (commitmentData.responsibleCollaboratorId) {
         updatePayload.closerId = commitmentData.responsibleCollaboratorId;
@@ -12450,7 +12491,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
               sdrId: (commitmentData as any).sdrId,
               sdrName: (commitmentData as any).sdrName,
             } : {}),
-            ...(type === 'visit' ? { visitCommitment: newCommitment } : { tastingCommitment: newCommitment }),
+            ...commitmentPatch(l, type, newCommitment),
             activities: [...currentActs, scheduleActivity],
           };
           return updatedLead;
@@ -12487,11 +12528,11 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
   };
 
-  const pendingAppointmentsOf = (leadId: string, type: 'visit' | 'tasting') =>
-    appointments.filter(a => (a as any).leadId === leadId && !['completed', 'cancelled', 'no_show', 'rescheduled'].includes(a.status) && /degust/i.test(a.category || '') === (type === 'tasting'));
+  const pendingAppointmentsOf = (leadId: string, type: string) =>
+    appointments.filter(a => (a as any).leadId === leadId && !['completed', 'cancelled', 'no_show', 'rescheduled'].includes(a.status) && typeKeyOfCategory(a.category, a.title) === type);
 
-  const commitmentTasksOf = (leadId: string, type: 'visit' | 'tasting') => {
-    const label = type === 'visit' ? /visita/i : /degusta/i;
+  const commitmentTasksOf = (leadId: string, type: string) => {
+    const label = type === 'visit' ? /visita/i : type === 'tasting' ? /degusta/i : new RegExp(appointmentTypeLabel(type).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
     return tasks.filter(t => t.leadId === leadId && t.status !== 'completed' && label.test(t.title || '') &&
       (t.databaseId === 'db_visits_tastings' || (t.databaseId === 'db_follow_ups' && /^Confirma/i.test(t.title || ''))));
   };
@@ -12499,11 +12540,11 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   /** Correção de um agendamento (sem registrar remarcação): atualiza ficha, agenda e tarefa. */
   const updateCommercialCommitment = async (
     leadId: string,
-    type: 'visit' | 'tasting',
+    type: string,
     patch: { time: string; pax: number; responsibleCollaboratorId?: string; responsibleName?: string; notes?: string; date?: string; status?: CommercialCommitment['status'] }
   ): Promise<boolean> => {
     const lead = leadsRef.current.find(l => l.id === leadId);
-    const current = type === 'visit' ? lead?.visitCommitment : lead?.tastingCommitment;
+    const current = getCommitment(lead, type);
     if (!lead || !current) return false;
     // data e status (inclusive de realizadas) só pela gestão do comercial
     const adjust = canManageCommercial(currentUser);
@@ -12511,12 +12552,10 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     const newStatus = adjust && patch.status && patch.status !== current.status ? patch.status : undefined;
     const { date: _d, status: _s, ...base } = patch;
     const next: CommercialCommitment = { ...current, ...base, ...(newDate ? { date: newDate } : {}), ...(newStatus ? { status: newStatus } : {}) };
-    const key = type === 'visit' ? 'visitCommitment' : 'tastingCommitment';
-    await leadService.update(leadId, { [key]: next } as any);
-    setLeads(prev => prev.map(l => l.id === leadId ? { ...l, [key]: next } : l));
-    const isTasting = type === 'tasting';
+    await leadService.update(leadId, commitmentPatch(lead, type, next) as any);
+    setLeads(prev => prev.map(l => l.id === leadId ? { ...l, ...commitmentPatch(l, type, next) } : l));
     const targets = adjust
-      ? appointments.filter(a => (a as any).leadId === leadId && /degust/i.test(a.category || '') === isTasting
+      ? appointments.filter(a => (a as any).leadId === leadId && typeKeyOfCategory(a.category, a.title) === type
           && (a.id === current.appointmentId || a.date === current.date) && a.status !== 'rescheduled')
       : pendingAppointmentsOf(leadId, type);
     for (const a of targets) {
@@ -12528,7 +12567,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
     commitmentTasksOf(leadId, type).filter(t => t.databaseId === 'db_visits_tastings')
       .forEach(t => updateTask(t.id, { dueTime: patch.time }));
-    const label = type === 'visit' ? 'Visita' : 'Degustação';
+    const label = type === 'visit' ? 'Visita' : type === 'tasting' ? 'Degustação' : appointmentTypeLabel(type, lead?.venueId);
     addLeadActivity(leadId, {
       type: 'note', title: `${currentUser?.name || 'Administrador'} (Edição de ${label})`,
       text: `${label} corrigida: ${current.date ? new Date(current.date + 'T12:00:00').toLocaleDateString('pt-BR') + ' ' : ''}${current.time} com ${current.pax} pessoas passou para ${newDate ? new Date(newDate + 'T12:00:00').toLocaleDateString('pt-BR') + ' ' : ''}${patch.time} com ${patch.pax} pessoas.${newStatus ? ` Status: ${current.status} para ${newStatus}.` : ''} Especialista: ${patch.responsibleName || 'a definir'}.${patch.notes ? ` Observações: "${patch.notes}".` : ''}`,
@@ -12538,18 +12577,17 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   /** Apaga um agendamento marcado por engano: ficha, agenda e tarefas abertas. */
-  const deleteCommercialCommitment = async (leadId: string, type: 'visit' | 'tasting'): Promise<boolean> => {
+  const deleteCommercialCommitment = async (leadId: string, type: string): Promise<boolean> => {
     const lead = leadsRef.current.find(l => l.id === leadId);
-    const current = type === 'visit' ? lead?.visitCommitment : lead?.tastingCommitment;
+    const current = getCommitment(lead, type);
     if (!lead || !current) return false;
-    const key = type === 'visit' ? 'visitCommitment' : 'tastingCommitment';
     for (const a of pendingAppointmentsOf(leadId, type)) {
       if (!(await deleteAppointment(a.id))) return false;
     }
-    await leadService.update(leadId, { [key]: null } as any);
-    setLeads(prev => prev.map(l => l.id === leadId ? { ...l, [key]: undefined } : l));
+    await leadService.update(leadId, (type === 'visit' ? { visitCommitment: null } : type === 'tasting' ? { tastingCommitment: null } : commitmentPatch(lead, type, null)) as any);
+    setLeads(prev => prev.map(l => l.id === leadId ? { ...l, ...commitmentPatch(l, type, null) } : l));
     commitmentTasksOf(leadId, type).forEach(t => deleteTask(t.id));
-    const label = type === 'visit' ? 'Visita' : 'Degustação';
+    const label = type === 'visit' ? 'Visita' : type === 'tasting' ? 'Degustação' : appointmentTypeLabel(type, lead?.venueId);
     addLeadActivity(leadId, {
       type: 'note', title: `${currentUser?.name || 'Administrador'} (Exclusão de ${label})`,
       text: `${label} de ${new Date(current.date + 'T12:00:00').toLocaleDateString('pt-BR')} às ${current.time} excluída.`,
@@ -12560,13 +12598,13 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const completeCommercialCommitment = async (
     leadId: string,
-    type: 'visit' | 'tasting',
+    type: string,
     feedback?: string
   ): Promise<boolean> => {
     const targetLead = leads.find(l => l.id === leadId);
     if (!targetLead) return false;
 
-    const currentCommitment = type === 'visit' ? targetLead.visitCommitment : targetLead.tastingCommitment;
+    const currentCommitment = getCommitment(targetLead, type);
     if (!currentCommitment) return false;
 
     const author = currentUser?.name || 'Administrador';
@@ -12580,8 +12618,9 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       notes: feedback ? `${currentCommitment.notes || ''} [Conclusão: ${feedback}]`.trim() : currentCommitment.notes,
     };
 
-    const actTitle = type === 'visit' ? 'Visita Realizada com Sucesso' : 'Degustação Realizada com Sucesso';
-    const actText = `${type === 'visit' ? 'Visita comercial' : 'Degustação gastronômica'} realizada com sucesso no dia ${new Date().toLocaleDateString('pt-BR')}.${feedback ? ` Parecer / Feedback da realização: "${feedback}".` : ''} Registrado por ${author}.`;
+    const tLabel = type === 'visit' ? 'Visita' : type === 'tasting' ? 'Degustação' : appointmentTypeLabel(type, targetLead.venueId);
+    const actTitle = type === 'visit' ? 'Visita Realizada com Sucesso' : type === 'tasting' ? 'Degustação Realizada com Sucesso' : `${tLabel} realizado(a) com sucesso`;
+    const actText = `${type === 'visit' ? 'Visita comercial' : type === 'tasting' ? 'Degustação gastronômica' : tLabel} realizada com sucesso no dia ${new Date().toLocaleDateString('pt-BR')}.${feedback ? ` Parecer / Feedback da realização: "${feedback}".` : ''} Registrado por ${author}.`;
 
     const completeActivity: LeadActivity = {
       id: generateUuid(),
@@ -12599,11 +12638,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       const next = prev.map(l => {
         if (l.id === leadId) {
           const currentActs = l.activities || [];
-          if (type === 'visit') {
-            return { ...l, visitCommitment: completedCommitment, activities: [...currentActs, completeActivity] };
-          } else {
-            return { ...l, tastingCommitment: completedCommitment, activities: [...currentActs, completeActivity] };
-          }
+          return { ...l, ...commitmentPatch(l, type, completedCommitment), activities: [...currentActs, completeActivity] };
         }
         return l;
       });
@@ -12617,9 +12652,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
 
     try {
-      const updatePayload = type === 'visit'
-        ? { visitCommitment: completedCommitment }
-        : { tastingCommitment: completedCommitment };
+      const updatePayload = commitmentPatch(targetLead, type, completedCommitment);
       await leadService.update(leadId, updatePayload as any);
       leadService.addActivity(leadId, completeActivity).catch(err => console.error('Erro ao salvar nota de conclusão:', err));
       return true;
@@ -12632,14 +12665,14 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const cancelCommercialCommitment = async (
     leadId: string,
-    type: 'visit' | 'tasting',
+    type: string,
     reason?: string,
     statusOverride?: 'cancelled' | 'no_show'
   ): Promise<boolean> => {
     const targetLead = leads.find(l => l.id === leadId);
     if (!targetLead) return false;
 
-    const currentCommitment = type === 'visit' ? targetLead.visitCommitment : targetLead.tastingCommitment;
+    const currentCommitment = getCommitment(targetLead, type);
     if (!currentCommitment) return false;
 
     const finalStatus = statusOverride || 'cancelled';
@@ -12656,8 +12689,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
     const isNoShow = finalStatus === 'no_show';
     const actTitle = isNoShow
-      ? (type === 'visit' ? 'Visita: Não Compareceu (No-Show)' : 'Degustação: Não Compareceu (No-Show)')
-      : (type === 'visit' ? 'Visita Comercial Cancelada' : 'Degustação Gastronômica Cancelada');
+      ? `${type === 'visit' ? 'Visita' : type === 'tasting' ? 'Degustação' : appointmentTypeLabel(type, targetLead.venueId)}: Não Compareceu (No-Show)`
+      : (type === 'visit' ? 'Visita Comercial Cancelada' : type === 'tasting' ? 'Degustação Gastronômica Cancelada' : `${appointmentTypeLabel(type, targetLead.venueId)} cancelado(a)`);
     const actText = `${isNoShow ? 'Cliente/família não compareceu ao compromisso agendado (No-Show).' : 'Compromisso comercial cancelado.'}${reason ? ` Motivo informado: "${reason}".` : ''} Compromisso de ${(currentCommitment.date || '').split('-').reverse().join('/')} às ${currentCommitment.time}. Registrado por ${author} em ${new Date().toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}.`;
 
     const cancelActivity: LeadActivity = {
@@ -12676,11 +12709,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       const next = prev.map(l => {
         if (l.id === leadId) {
           const currentActs = l.activities || [];
-          if (type === 'visit') {
-            return { ...l, visitCommitment: cancelledCommitment, activities: [...currentActs, cancelActivity] };
-          } else {
-            return { ...l, tastingCommitment: cancelledCommitment, activities: [...currentActs, cancelActivity] };
-          }
+          return { ...l, ...commitmentPatch(l, type, cancelledCommitment), activities: [...currentActs, cancelActivity] };
         }
         return l;
       });
@@ -12696,9 +12725,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     if (finalStatus === 'cancelled') commitmentTasksOf(leadId, type).forEach(t => deleteTask(t.id));
 
     try {
-      const updatePayload = type === 'visit'
-        ? { visitCommitment: cancelledCommitment }
-        : { tastingCommitment: cancelledCommitment };
+      const updatePayload = commitmentPatch(targetLead, type, cancelledCommitment);
       await leadService.update(leadId, updatePayload as any);
       void signalCommitmentRecovery(leadId);
       return true;
@@ -13309,6 +13336,11 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       refreshAppointments,
       venueAgendaConfigs,
       updateVenueAgendaConfig,
+      appointmentTypes,
+      typesForVenue,
+      appointmentTypeLabel,
+      createAppointmentType,
+      updateAppointmentType,
       getNextCloserRoundRobinPreview,
       consumeCloserRoundRobinSlot,
       scheduleCommercialCommitment,

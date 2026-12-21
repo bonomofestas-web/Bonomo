@@ -26,7 +26,8 @@ const choice = (on: boolean): React.CSSProperties => ({
 });
 const title: React.CSSProperties = { fontWeight: 800, color: 'var(--adm-text-title)', fontSize: '1rem' };
 
-type StepId = 'company' | 'document' | 'name' | 'email' | 'phone' | 'segment' | 'plan' | 'billing' | 'sales' | 'review';
+type StepId = 'company' | 'document' | 'name' | 'email' | 'phone' | 'segment' | 'plan' | 'test' | 'billing' | 'sales' | 'review';
+const addDaysBr = (iso: string, days: number) => { const d = new Date(`${iso}T12:00:00`); d.setDate(d.getDate() + days); return d.toLocaleDateString('en-CA'); };
 const STEPS: Array<{ id: StepId; q: string; help?: string }> = [
   { id: 'company', q: 'Qual é o nome da empresa?' },
   { id: 'document', q: 'CNPJ ou CPF', help: 'Opcional por enquanto. Se preencher, os dígitos são conferidos.' },
@@ -35,6 +36,7 @@ const STEPS: Array<{ id: StepId; q: string; help?: string }> = [
   { id: 'phone', q: 'WhatsApp para contato', help: 'Opcional.' },
   { id: 'segment', q: 'Que tipo de negócio é?', help: 'Define o que o sistema mostra: funil, ficha do lead, venda e agendamento.' },
   { id: 'plan', q: 'Qual plano?' },
+  { id: 'test', q: 'O cliente está em teste?', help: 'Em teste, o pacote escolhido vale até o prazo. Passado o prazo, a pessoa ainda entra e vê tudo, mas não consegue registrar nada até você ativar o plano.' },
   { id: 'billing', q: 'Como vai ser a cobrança?', help: 'O sistema gera as parcelas e você dá baixa em cada uma.' },
   { id: 'sales', q: 'Alguém vendeu ou indicou?', help: 'Opcional.' },
   { id: 'review', q: 'Confira antes de criar' },
@@ -43,7 +45,7 @@ const STEPS: Array<{ id: StepId; q: string; help?: string }> = [
 export const NewClientWizard: React.FC<{ plans: SaasPlan[]; onClose: () => void; onCreated: (masterId: string) => void }> = ({ plans, onClose, onCreated }) => {
   const [f, setF] = useState({
     company: '', document: '', name: '', email: '', phone: '', segment: '' as Segment | '', plan: '', cycle: 'monthly' as SaasCycle,
-    charge: true, discount: '', start: todayBr(), seller: '', referrer: '',
+    test: true, testDays: '7', charge: true, discount: '', start: todayBr(), seller: '', referrer: '',
   });
   const [index, setIndex] = useState(0);
   const [reached, setReached] = useState(0);
@@ -63,8 +65,9 @@ export const NewClientWizard: React.FC<{ plans: SaasPlan[]; onClose: () => void;
     if (id === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim())) return 'Informe um e-mail válido.';
     if (id === 'segment' && !f.segment) return 'Escolha o tipo de negócio.';
     if (id === 'plan' && !f.plan) return 'Escolha um plano.';
-    if (id === 'billing' && (!Number.isFinite(discount) || discount < 0 || discount > 100)) return 'O desconto vai de 0 a 100.';
-    if (id === 'billing' && f.charge && !f.start) return 'Informe o primeiro vencimento.';
+    if (id === 'test' && f.test && !(Number(f.testDays) >= 1 && Number(f.testDays) <= 365)) return 'O prazo do teste vai de 1 a 365 dias.';
+    if (id === 'billing' && !f.test && (!Number.isFinite(discount) || discount < 0 || discount > 100)) return 'O desconto vai de 0 a 100.';
+    if (id === 'billing' && !f.test && f.charge && !f.start) return 'Informe o primeiro vencimento.';
     return '';
   };
 
@@ -84,9 +87,10 @@ export const NewClientWizard: React.FC<{ plans: SaasPlan[]; onClose: () => void;
       const niche = f.segment as Segment;
       id = await platformService.createClient({ email: f.email.trim(), name: f.name.trim(), company_name: f.company.trim(), plan_id: f.plan, niche });
       await platformService.saveClient(id, {
-        company_name: f.company.trim(), document: f.document, phone: f.phone, plan_id: f.plan, niche, status: 'active', cycle: f.cycle,
-        amount: f.charge ? amount : 0, discount_pct: discount, billing_start: f.charge ? f.start : '', seller_name: f.seller, referrer_name: f.referrer,
+        company_name: f.company.trim(), document: f.document, phone: f.phone, plan_id: f.plan, niche, status: f.test ? 'trial' : 'active', cycle: f.cycle,
+        amount: f.charge && !f.test ? amount : 0, discount_pct: discount, billing_start: f.charge && !f.test ? f.start : '', seller_name: f.seller, referrer_name: f.referrer,
       });
+      if (f.test) await platformService.setTest(id, addDaysBr(todayBr(), Number(f.testDays)));
       toast.success(`Conta criada. O convite foi enviado para ${f.email.trim()}.`);
       onCreated(id);
     } catch (e) {
@@ -169,7 +173,19 @@ export const NewClientWizard: React.FC<{ plans: SaasPlan[]; onClose: () => void;
             </div>
           ))}
 
-          {step.id === 'billing' && <>
+          {step.id === 'test' && <>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 12, fontWeight: 700 }}>
+              <Switch checked={f.test} onChange={e => set('test', e.target.checked)} aria-label="Cliente em teste" />
+              Cliente em período de teste
+            </label>
+            {f.test ? (
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 6, maxWidth: 240 }}><span style={muted}>Prazo do teste (dias)</span>
+                <input style={field} inputMode="numeric" value={f.testDays} onChange={e => set('testDays', e.target.value.replace(/\D/g, ''))} placeholder="7" />
+                <span style={muted}>Termina em {dayBr(addDaysBr(todayBr(), Number(f.testDays) || 0))}. O pacote escolhido no passo anterior vale até lá. Dá para estender na ficha da conta.</span></label>
+            ) : <div style={muted}>A conta nasce ativa, com a cobrança do próximo passo.</div>}
+          </>}
+          {step.id === 'billing' && f.test && <div style={muted}>Conta em teste não gera cobrança. A cobrança é configurada na ficha quando o cliente ativar o plano.</div>}
+          {step.id === 'billing' && !f.test && <>
             <label style={{ display: 'flex', alignItems: 'center', gap: 12, fontWeight: 700 }}>
               <Switch checked={f.charge} onChange={e => set('charge', e.target.checked)} aria-label="Gerar cobranças" />
               Gerar cobranças desta conta

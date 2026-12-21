@@ -528,3 +528,32 @@ export const AgentBulkActions: React.FC<{ leadIds: string[]; funnelId?: string; 
     </>
   );
 };
+
+/* ───── Formulário em etapas: lead ainda preenchendo (travado) ou que abandonou ───── */
+const FORM_STALE_MS = 3 * 60 * 1000;
+type FormLeadLike = { formStatus?: string; formHeartbeatAt?: string };
+/** 'live' = preenchendo agora (travado para o time); 'stale' = parou de responder (liberado, mas avisa); null = normal. */
+export const formFillingOf = (l: FormLeadLike, now = Date.now()): 'live' | 'stale' | null => {
+  if (l.formStatus !== 'filling') return null;
+  const last = l.formHeartbeatAt ? new Date(l.formHeartbeatAt).getTime() : 0;
+  return now - last > FORM_STALE_MS ? 'stale' : 'live';
+};
+export const FormFillingLine: React.FC<{ lead: FormLeadLike }> = ({ lead }) => {
+  const [now, setNow] = React.useState(() => Date.now());
+  const filling = lead.formStatus === 'filling';
+  React.useEffect(() => {
+    if (!filling) return;
+    const t = window.setInterval(() => setNow(Date.now()), 20000);
+    return () => window.clearInterval(t);
+  }, [filling]);
+  const st = formFillingOf(lead, now);
+  if (!st) return null;
+  const live = st === 'live';
+  return (
+    <span title={live ? 'O lead ainda está preenchendo o formulário do site. Fica liberado quando terminar.' : 'O lead parou de preencher o formulário, mas os dados da primeira etapa já estão aqui.'}
+      style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: '0.64rem', fontWeight: 800, color: live ? '#7C3AED' : '#94A3B8', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+      <span style={{ width: 6, height: 6, borderRadius: '50%', background: live ? '#7C3AED' : '#94A3B8', flexShrink: 0, animation: live ? 'f5AgentPulse 1.8s ease-in-out infinite' : undefined }} />
+      <span style={{ animation: live ? 'f5AgentPulse 1.8s ease-in-out infinite' : undefined }}>{live ? 'Preenchendo formulário' : 'Abandonou o formulário'}</span>
+    </span>
+  );
+};

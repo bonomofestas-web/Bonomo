@@ -1,7 +1,8 @@
 import { isServices, bySegment, sp } from '../../utils/segment';
 import { Select , MonthYearSwitcher, DateField } from '../ui';
 import { canManageCommercial } from '../../utils/accessPermissions';
-import { getAppointmentTheme } from '../../utils/appointmentTheme';
+import { getAppointmentTheme, themeForType } from '../../utils/appointmentTheme';
+import { ruleForType } from '../../utils/agendaSlots';
 import { formatMonthYear } from '../ui';
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { eventsOnDay, venueEventWarning } from '../../utils/venueEventDay';
@@ -11,7 +12,7 @@ import {
   UtensilsCrossed, User, Sparkles, Clock,
   ArrowRight, ArrowLeft,
   RotateCw, Loader2, AlertTriangle, Lock
-} from 'lucide-react';
+, CalendarDays } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
 import type { Lead, CommercialCommitmentType } from '../../types/admin';
 import { scheduleRequiredKeys, scheduleFieldLabel, scheduleInput, getScheduleFieldValue, isScheduleValueFilled, buildSchedulePatch } from '../../utils/scheduleRequirements';
@@ -48,6 +49,8 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
     collaborators, 
     currentUser, 
     venueAgendaConfigs,
+    typesForVenue,
+    appointmentTypeLabel,
     venueEvents, 
     appointments, 
     refreshAppointments,
@@ -103,16 +106,22 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
     return !isServices() && agendaAvailabilityService.isCommitmentTypeConfigured(venueConfig, 'tasting');
   }, [venueConfig, currentLead]);
 
-  const isCurrentTypeConfigured = type === 'visit' ? isVisitConfigured : isTastingConfigured;
+  // Tipos de agendamento da unidade do lead (visita e degustação de fábrica + os que a unidade criou)
+  const typeOptions = useMemo(() => typesForVenue(targetVenueId === 'all' ? venues[0]?.id : targetVenueId)
+    .filter(t => t.area === 'comercial' && !(t.key === 'tasting' && isServices())), [typesForVenue, targetVenueId, venues]);
+  const isTypeOk = (key: string) => key === 'visit' ? isVisitConfigured : key === 'tasting' ? isTastingConfigured
+    : (!currentLead || agendaAvailabilityService.isCommitmentTypeConfigured(venueConfig, key));
+  const isCurrentTypeConfigured = isTypeOk(type);
+  const typeName = type === 'visit' ? 'Visita' : type === 'tasting' ? 'Degustação' : appointmentTypeLabel(type, targetVenueId);
 
-  // Auto-ajusta o tipo selecionado caso o tipo inicial esteja desabilitado mas o outro esteja habilitado
+  // Auto-ajusta o tipo selecionado caso o tipo atual esteja indisponível (desligado, apagado ou sem grade) e exista outro habilitado
   useEffect(() => {
-    if (type === 'visit' && !isVisitConfigured && isTastingConfigured) {
-      setType('tasting');
-    } else if (type === 'tasting' && !isTastingConfigured && isVisitConfigured) {
-      setType('visit');
-    }
-  }, [type, isVisitConfigured, isTastingConfigured]);
+    if (typeOptions.length === 0) return;
+    if (typeOptions.some(o => o.key === type) && isTypeOk(type)) return;
+    const next = typeOptions.find(o => isTypeOk(o.key));
+    if (next && next.key !== type) setType(next.key);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [type, typeOptions, isVisitConfigured, isTastingConfigured, venueConfig, currentLead]);
 
   // Calendário de Navegação (Etapa 3)
   const [calendarMonth, setCalendarMonth] = useState<Date>(() => {
@@ -161,7 +170,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
 
 
   // Dados exigidos para agendar: configurados por funil e por tipo (Agendamento > Dados obrigatórios). O que já está na ficha vem preenchido.
-  const requiredKeys = useMemo(() => scheduleRequiredKeys(leadFunnel, type === 'visit' ? 'visit' : 'tasting'), [leadFunnel, type]);
+  const requiredKeys = useMemo(() => scheduleRequiredKeys(leadFunnel, type === 'tasting' ? 'tasting' : 'visit'), [leadFunnel, type]);
   const [fichaEdits, setFichaEdits] = useState<Record<string, string>>({});
   useEffect(() => { setFichaEdits({}); }, [currentLead?.id]);
   const fichaValues = useMemo(() => Object.fromEntries(requiredKeys.map(k => [k, fichaEdits[k] ?? getScheduleFieldValue(currentLead, k)])) as Record<string, string>, [requiredKeys, fichaEdits, currentLead]);
@@ -500,7 +509,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
     const matchingSlot = selectedTime
       ? selectedDayAvailability.slots.find(s => s.time === selectedTime)
       : selectedDayAvailability.slots[0];
-    const configuredMax = matchingSlot?.maxPax ?? (type === 'tasting' ? venueConfig?.tastingsRule?.maxPaxPerSlot : venueConfig?.visitsRule?.maxPaxPerSlot);
+    const configuredMax = matchingSlot?.maxPax ?? (type === 'tasting' ? venueConfig?.tastingsRule?.maxPaxPerSlot : ruleForType(venueConfig, type)?.maxPaxPerSlot);
     if (configuredMax !== undefined && configuredMax !== null && configuredMax > 0) {
       const remaining = matchingSlot?.remainingPax !== undefined ? matchingSlot.remainingPax : configuredMax;
       return {
@@ -580,7 +589,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
       // 1. CHECAGEM ATÔMICA EM TEMPO REAL DIRETAMENTE NO SUPABASE
       // Previne que dois consultores salvem o mesmo horário simultaneamente
       const chosenSlot = selectedDayAvailability.slots.find(s => s.time === selectedTime);
-      const activeRule = venueConfig ? (type === 'visit' ? venueConfig.visitsRule : venueConfig.tastingsRule) : undefined;
+      const activeRule = venueConfig ? ruleForType(venueConfig, type) : undefined;
       const realtimeCheck = await appointmentService.checkSlotAvailabilityRealtime({
         venueId: targetVenueId,
         date: selectedDate,
@@ -610,7 +619,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
 
       // 2. Horário livre e verificado: prossegue com a criação no banco
       setIsCheckingRealtime(false);
-      const prefix = type === 'visit' ? 'AGV' : 'AGD';
+      const prefix = type === 'visit' ? 'AGV' : type === 'tasting' ? 'AGD' : 'AGX';
       const randomCode = Math.floor(10000 + Math.random() * 90000);
       const receiptCode = `#${prefix}-${randomCode}`;
 
@@ -654,7 +663,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
       }
 
       // Cria a tarefa no mural de agendamentos (db_visits_tastings)
-      const titlePrefix = getAppointmentTheme(type).fullLabel;
+      const titlePrefix = type === 'visit' || type === 'tasting' ? getAppointmentTheme(type).fullLabel : typeName;
       const taskTitle = `${titlePrefix}: ${currentLead.name} (${targetVenue?.name || 'Unidade'})`;
 
       await addTask({
@@ -670,7 +679,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
         createdById: currentUser?.id || 'admin',
         createdByName: currentUser?.name || 'Administrador',
         type: 'meeting', 
-        customType: type === 'visit' ? 'Visita' : 'Degustação',
+        customType: typeName,
         status: 'todo',
         priority: 'high',
         
@@ -698,7 +707,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
       if (cleanReminder1) {
         const c1Date = computeConfirm1DateStr(confirm1Days);
         await addTask({
-          title: `Confirmação 1 (${confirm1Days}d antes): ${type === 'visit' ? 'Visita' : 'Degustação'} • ${currentLead.name}`,
+          title: `Confirmação 1 (${confirm1Days}d antes): ${typeName} • ${currentLead.name}`,
           description: `Primeira confirmação (${confirm1Days} dia(s) antes) com ${currentLead.name} para ${selectedDate.split('-').reverse().join('/')} às ${selectedTime} (${targetVenue?.name || 'Unidade'}).\n${bySegment('Especialista', 'Closer')}: ${assignedUser?.name || 'Equipe'}\nOrientações: ${followUpNotes || 'Confirmar presença e lembrar endereço da unidade.'}`,
           dueDate: c1Date,
           dueTime: confirm1Time,
@@ -730,7 +739,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
       if (cleanReminder2) {
         const c2 = computeConfirm2DateTime(confirm2Hours);
         await addTask({
-          title: `Confirmação 2 (${confirm2Hours}h antes): ${type === 'visit' ? 'Visita' : 'Degustação'} • ${currentLead.name}`,
+          title: `Confirmação 2 (${confirm2Hours}h antes): ${typeName} • ${currentLead.name}`,
           description: `Reforço final (${confirm2Hours} hora(s) antes) com ${currentLead.name} para ${selectedDate.split('-').reverse().join('/')} às ${selectedTime} (${targetVenue?.name || 'Unidade'}).\n${bySegment('Especialista', 'Closer')}: ${assignedUser?.name || 'Equipe'}\nOrientações: ${followUpNotes || 'Enviar mensagem de confirmação e localização.'}`,
           dueDate: c2.date,
           dueTime: c2.time,
@@ -822,7 +831,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
     );
   }
 
-  const theme = getAppointmentTheme(type);
+  const theme = themeForType(type, typeOptions.find(o => o.key === type)?.color);
   const themeColor = theme.color;
 
   return (
@@ -868,11 +877,8 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
               Novo agendamento
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-              {([
-                { kind: 'visit' as const, ok: isVisitConfigured, icon: <Building2 size={15} /> },
-                { kind: 'tasting' as const, ok: isTastingConfigured, icon: <UtensilsCrossed size={15} /> },
-              ]).filter(opt => opt.kind !== 'tasting' || !isServices()).map(opt => {
-                const t = getAppointmentTheme(opt.kind);
+              {typeOptions.map(def => ({ kind: def.key, ok: isTypeOk(def.key), def, icon: def.key === 'tasting' ? <UtensilsCrossed size={15} /> : def.key === 'visit' ? <Building2 size={15} /> : <CalendarDays size={15} /> })).map(opt => {
+                const t = themeForType(opt.kind, opt.def.color, opt.def.label);
                 const selected = type === opt.kind;
                 return (
                   <button

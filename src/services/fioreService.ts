@@ -75,3 +75,10 @@ export const fioreService = {
   instanceStatus: (id: string) => call<FioreConnectResult>('instance_status', { id }),
   removeInstance: (id: string) => call<{ ok: true }>('instance_remove', { id }),
 };
+
+/** Chat do Fiore na tela: a mensagem entra na mesma fila do WhatsApp e a resposta volta para cá. */
+export interface FioreChatMessage { id: string; role: 'user' | 'assistant'; text: string; created_at: string }
+export const fioreChat = {
+  send: (text: string) => call<{ message: FioreChatMessage }>('web_send', { text }),
+  poll: (after?: string) => call<{ messages: FioreChatMessage[]; busy: boolean }>('web_poll', after ? { after } : {}),
+};

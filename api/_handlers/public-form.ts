@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { createClient } from '@supabase/supabase-js';
-import { randomUUID } from 'crypto';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { randomUUID, randomBytes } from 'crypto';
 
 /**
  * POST /api/public-form — envio do formulário de uma origem: página /f/:slug, código incorporado no site
@@ -117,18 +117,232 @@ const convert = (kind: Kind, v: string, max = 500): unknown => {
   }
 };
 
+
+/* ───────────── Formulário em etapas (conversa): lead nasce na etapa 1 e é liberado na etapa 2 ───────────── */
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+type CfgField = { id: string; label?: string; type?: string; required?: boolean; step?: number; options?: string[] };
+type SrcRow = { id: string; name: string; venue_id: string; funnel_id: string | null; slug?: string };
+
+const stepOf = (f: CfgField): number => (f.step === 2 ? 2 : 1);
+const customKey = (id: string): string | null => (id.startsWith('cf_') ? id.slice(3) : null);
+const splitMulti = (v: string): string[] => v.split(',').map(x => x.trim()).filter(Boolean);
+
+/** GET ?slug=: só o necessário para desenhar o formulário (nunca Master, unidade ou funil). */
+async function publicConfig(req: VercelRequest, res: VercelResponse) {
+  const url = process.env.VITE_SUPABASE_URL || '';
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+  if (!url || !key) return res.status(500).json({ ok: false, error: 'Servidor sem configuração.' });
+  const slug = clip(req.query?.slug, 120).toLowerCase();
+  if (!slug) return res.status(400).json({ ok: false, error: 'Formulário inválido.' });
+  const supabase = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data: source } = await supabase.from('sources').select('name, status, type, configuration').eq('slug', slug).eq('status', 'active').maybeSingle();
+  if (!source || (source.type && source.type !== 'form')) return res.status(404).json({ ok: false, error: 'Formulário não encontrado ou desativado.' });
+  const cfg = (source.configuration && typeof source.configuration === 'object') ? source.configuration as Record<string, any> : {};
+  const fields: CfgField[] = Array.isArray(cfg.fields) ? cfg.fields.filter((f: any) => f && typeof f.id === 'string') : [];
+  res.setHeader('Cache-Control', 'public, max-age=60');
+  return res.status(200).json({
+    ok: true,
+    name: source.name,
+    mode: cfg.mode === 'conversation' ? 'conversation' : 'simple',
+    title: cfg.title || '',
+    description: cfg.description || '',
+    themeColor: cfg.themeColor || '',
+    successMessage: cfg.successMessage || '',
+    consent: cfg.consent && typeof cfg.consent === 'object' ? {
+      text: clip(cfg.consent.text, 400), linkLabel: clip(cfg.consent.linkLabel, 80), linkUrl: clip(cfg.consent.linkUrl, 300), required: cfg.consent.required !== false,
+    } : null,
+    fields: fields.map(f => ({ id: f.id, label: f.label || '', type: f.type || 'text', required: Boolean(f.required), step: stepOf(f), options: Array.isArray(f.options) ? f.options : undefined, placeholder: (f as any).placeholder || undefined })),
+  });
+}
+
+async function conversationPhase(a: {
+  req: VercelRequest; res: VercelResponse; supabase: SupabaseClient<any, any, any>; source: SrcRow;
+  cfg: Record<string, any>; body: Record<string, any>; formData: Record<string, string>;
+}) {
+  const { req, res, supabase, source, cfg, body, formData } = a;
+  const phase = String(body.phase);
+  const fields: CfgField[] = Array.isArray(cfg.fields) ? cfg.fields.filter((f: any) => f && typeof f.id === 'string') : [];
+  const fail = (status: number, error: string) => res.status(status).json({ ok: false, error });
+  const notFound = () => fail(404, 'Sessão inválida. Recarregue a página.');
+  const message = String(cfg.successMessage || 'Recebemos suas respostas. Em breve entraremos em contato.');
+
+  // Robô: campo oculto preenchido. Responde como se tivesse dado certo, sem gravar.
+  if (formData['_hp']) return res.status(200).json({ ok: true, token: 'x', message });
+
+  // Etapas 2: validação pelas opções configuradas (o que não está na lista é descartado)
+  const cleanAnswer = (f: CfgField, raw: string): string | null => {
+    const v = raw.trim();
+    if (!v) return null;
+    const opts = Array.isArray(f.options) ? f.options : [];
+    // "Outros: texto livre" vale quando a lista tem a opção "Outros"
+    const otherOpt = opts.find(o => /^outros?$/i.test(o.trim()));
+    const valid = (x: string): string | null => {
+      if (opts.includes(x)) return x;
+      if (otherOpt) {
+        const m = x.match(/^(outros?):\s*(.+)$/i);
+        if (m && m[1].toLowerCase() === otherOpt.trim().toLowerCase()) return `${otherOpt}: ${m[2].trim().slice(0, 120)}`;
+      }
+      return null;
+    };
+    if (f.type === 'multi_select') {
+      const picked = splitMulti(v).map(valid).filter((x): x is string => Boolean(x));
+      return picked.length ? picked.join(', ') : null;
+    }
+    if (opts.length) return valid(v);
+    return v.slice(0, 500);
+  };
+
+  const loadSession = async (token: string) => {
+    if (!/^[a-f0-9]{48}$/.test(token)) return null;
+    const { data: sess } = await supabase.from('lead_form_sessions').select('token, lead_id, master_id, source_id, attempts, finished_at, created_at').eq('token', token).maybeSingle();
+    if (!sess || (sess.source_id && sess.source_id !== source.id)) return null;
+    if ((sess.attempts || 0) > 300) return null;
+    if (Date.now() - new Date(sess.created_at).getTime() > 2 * 3600 * 1000) return null; // sessão vale 2 horas
+    await supabase.from('lead_form_sessions').update({ attempts: (sess.attempts || 0) + 1 }).eq('token', token);
+    return sess;
+  };
+
+  if (phase === 'start') {
+    const name = (formData.name || '').trim().slice(0, 200);
+    const email = (formData.email || '').trim().toLowerCase().slice(0, 200);
+    const digits = (formData.phone || '').replace(/\D/g, '');
+    const phone = normalizePhone(formData.phone || '');
+    const requiredConsent = cfg.consent ? cfg.consent.required !== false : false;
+    if (name.length < 2) return fail(400, 'Informe o seu nome.');
+    if (!(digits.length === 10 || digits.length === 11 || (digits.length >= 12 && digits.length <= 13 && digits.startsWith('55')))) return fail(400, 'Informe o WhatsApp com DDD.');
+    if (!EMAIL_RE.test(email)) return fail(400, 'Informe um e-mail válido.');
+    if (requiredConsent && !/^(true|sim|1|on)$/i.test(formData.consent || '')) return fail(400, 'É preciso concordar com a política de privacidade.');
+
+    const { data: venue } = await supabase.from('venues').select('master_id').eq('id', source.venue_id).maybeSingle();
+    const masterId = venue?.master_id || null;
+    if (!masterId) return fail(400, 'Formulário sem unidade configurada.');
+
+    let stage = 'new_lead';
+    if (source.funnel_id) {
+      const { data: f } = await supabase.from('commercial_funnels').select('stages').eq('id', source.funnel_id).eq('master_id', masterId).maybeSingle();
+      const stages = Array.isArray(f?.stages) ? [...f.stages] : [];
+      stages.sort((x: any, y: any) => (x?.order ?? 0) - (y?.order ?? 0));
+      const first = stages.find((st: any) => st && !st.isLoss && !st.isWon);
+      if (first?.id) stage = String(first.id);
+    }
+
+    // Rastreio: página do preenchimento, página de entrada no site (1ª URL da visita, com os UTMs de origem), referência e horário
+    const pageUrl = safeUrl(clip(body.pageUrl, 1000)) || safeUrl(header(req, 'referer'));
+    const landingUrl = safeUrl(clip(body.landingUrl, 1000));
+    const referrer = safeUrl(clip(body.referrer, 1000));
+    const tracking: Record<string, string> = {};
+    if (pageUrl) tracking.formPageUrl = pageUrl;
+    if (landingUrl) tracking.formLandingUrl = landingUrl;
+    if (referrer) tracking.formReferrer = referrer;
+    // UTMs: os da página do formulário valem; os que faltarem vêm da página de entrada
+    [pageUrl, landingUrl].forEach(u => {
+      if (!u) return;
+      try {
+        const sp = new URL(u).searchParams;
+        ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'gclid', 'fbclid'].forEach(k => { const v = sp.get(k); if (v && !tracking[k]) tracking[k] = v.slice(0, 200); });
+      } catch { /* URL já validada */ }
+    });
+    const now = new Date().toISOString();
+    tracking.formStartedAt = now;
+    const custom: Record<string, unknown> = { ...tracking };
+    fields.filter(f => stepOf(f) === 1).forEach(f => {
+      const k = customKey(f.id);
+      const v = clip(formData[f.id], 200);
+      if (k && v) custom[k] = v;
+    });
+    if (requiredConsent) custom.consentimento = `${now} | ${clip(cfg.consent?.linkUrl, 100) || 'politica'}`;
+    const intent = clip(formData.intent, 40);
+    if (intent) custom.interesse = intent;
+
+    // Mesmo WhatsApp ainda preenchendo no mesmo funil (últimas 24h): retoma em vez de duplicar
+    const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+    let q = supabase.from('leads').select('id, commercial_code, custom_field_values').eq('master_id', masterId).eq('phone', phone).eq('form_status', 'filling').gte('created_at', since);
+    q = source.funnel_id ? q.eq('funnel_id', source.funnel_id) : q;
+    const { data: again } = await q.limit(1).maybeSingle();
+
+    const token = randomBytes(24).toString('hex');
+    let leadId: string; let leadCode: string;
+    if (again?.id) {
+      leadId = again.id; leadCode = again.commercial_code || '';
+      const merged = { ...((again.custom_field_values as Record<string, unknown>) || {}), ...custom };
+      const { error } = await supabase.from('leads').update({ name, email, custom_field_values: merged, form_heartbeat_at: now }).eq('id', leadId).eq('master_id', masterId);
+      if (error) return fail(500, 'Não foi possível continuar. Tente novamente.');
+    } else {
+      leadId = randomUUID(); leadCode = code('LEAD');
+      const { error } = await supabase.from('leads').insert({
+        id: leadId, master_id: masterId, venue_id: source.venue_id, funnel_id: source.funnel_id || null, source_id: source.id,
+        source_name: 'outro', sub_source: source.name, name, phone, email, stage,
+        notes: `Formulário: ${source.name}${pageUrl ? `\nPágina: ${pageUrl}` : ''}`,
+        custom_field_values: custom, commercial_code: leadCode, form_status: 'filling', form_heartbeat_at: now,
+      });
+      if (error) return fail(500, 'Não foi possível continuar. Tente novamente.');
+      const meta = { slug: source.slug, userAgent: clip(req.headers?.['user-agent'], 300), timestamp: now, pageUrl: pageUrl || null, referrer: referrer || null, landingUrl: landingUrl || null, ...tracking };
+      await supabase.from('source_events').insert({ id: randomUUID(), source_id: source.id, venue_id: source.venue_id, event_type: 'lead_created', lead_id: leadId, metadata: { ...meta, leadName: name, leadPhone: phone, funnelId: source.funnel_id, formStep: 1 } });
+    }
+    const { error: sErr } = await supabase.from('lead_form_sessions').insert({ token, lead_id: leadId, master_id: masterId, source_id: source.id });
+    if (sErr) return fail(500, 'Não foi possível continuar. Tente novamente.');
+    return res.status(200).json({ ok: true, token, lead_code: leadCode });
+  }
+
+  // Resposta avulsa (etapa 2) e fim: precisam do token da sessão
+  const sess = await loadSession(clip(body.token, 80));
+  if (!sess || sess.finished_at) return notFound();
+  const { data: lead } = await supabase.from('leads').select('id, custom_field_values, form_status').eq('id', sess.lead_id).eq('master_id', sess.master_id).maybeSingle();
+  if (!lead || lead.form_status !== 'filling') return notFound();
+  const custom = { ...((lead.custom_field_values as Record<string, unknown>) || {}) } as Record<string, unknown>;
+  const now = new Date().toISOString();
+
+  if (phase === 'answer') {
+    const f = fields.find(x => x.id === clip(body.key, 60) && stepOf(x) === 2);
+    const k = f ? customKey(f.id) : null;
+    const v = f ? cleanAnswer(f, clip(body.value, 2000)) : null;
+    if (!f || !k || v === null) return fail(400, 'Resposta inválida.');
+    custom[k] = f.type === 'multi_select' ? splitMulti(v) : v;
+    await supabase.from('leads').update({ custom_field_values: custom, form_heartbeat_at: now }).eq('id', lead.id).eq('master_id', sess.master_id);
+    return res.status(200).json({ ok: true });
+  }
+
+  if (phase === 'finish') {
+    custom.formFinishedAt = now;
+    const startedAt = typeof custom.formStartedAt === 'string' ? Date.parse(custom.formStartedAt) : NaN;
+    if (Number.isFinite(startedAt)) custom.formDurationSec = Math.max(0, Math.round((Date.now() - startedAt) / 1000));
+    const missing: string[] = [];
+    fields.filter(f => stepOf(f) === 2).forEach(f => {
+      const k = customKey(f.id);
+      if (!k) return;
+      const v = formData[f.id] !== undefined ? cleanAnswer(f, formData[f.id]) : null;
+      if (v !== null) custom[k] = f.type === 'multi_select' ? splitMulti(v) : v;
+      else if (f.required && (custom[k] === undefined || (Array.isArray(custom[k]) && !(custom[k] as unknown[]).length))) missing.push(f.label || f.id);
+    });
+    if (missing.length) return fail(400, `Faltam respostas: ${missing.join(', ')}.`);
+    const summary = fields.filter(f => stepOf(f) === 2).map(f => { const k = customKey(f.id); const v = k ? custom[k] : undefined; return v ? `${f.label || f.id}: ${Array.isArray(v) ? v.join(', ') : v}` : ''; }).filter(Boolean);
+    const { error } = await supabase.from('leads')
+      .update({ custom_field_values: custom, form_status: 'done', form_heartbeat_at: now, notes: `Formulário: ${source.name}\n\n${summary.join('\n')}` })
+      .eq('id', lead.id).eq('master_id', sess.master_id);
+    if (error) return fail(500, 'Não foi possível enviar. Tente novamente.');
+    await supabase.from('lead_form_sessions').update({ finished_at: now }).eq('token', sess.token);
+    await supabase.from('source_events').insert({ id: randomUUID(), source_id: source.id, venue_id: source.venue_id, event_type: 'form_submit', lead_id: lead.id, metadata: { slug: source.slug, userAgent: clip(req.headers?.['user-agent'], 300), timestamp: now, pageUrl: clip(body.pageUrl, 1000) || null, submittedData: custom } });
+    return res.status(200).json({ ok: true, message });
+  }
+
+  return fail(400, 'Formulário inválido.');
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
   if (req.method === 'OPTIONS') { res.status(204); return res.end(); }
   res.setHeader('Content-Type', 'application/json');
+  if (req.method === 'GET') return publicConfig(req, res);
   if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'Use POST.' });
 
   const url = process.env.VITE_SUPABASE_URL || '';
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
   if (!url || !key) return res.status(500).json({ ok: false, error: 'Servidor sem configuração.' });
-  if (ipLimited(clientIp(req))) return res.status(429).json({ ok: false, error: 'Muitos envios. Tente novamente em alguns minutos.' });
+  const isAnswer = (typeof req.body === 'object' && req.body && (req.body as Record<string, unknown>).phase === 'answer');
+  if (!isAnswer && ipLimited(clientIp(req))) return res.status(429).json({ ok: false, error: 'Muitos envios. Tente novamente em alguns minutos.' });
 
   // Corpo: objeto (JSON/urlencoded já interpretados) ou texto JSON (text/plain)
   let body: Record<string, any> = {};
@@ -169,6 +383,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     res.status(status);
     return res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font-family:sans-serif;display:flex;align-items:center;justify-content:center;min-height:90vh;padding:24px;text-align:center"><p>${escHtml(String(payload.ok ? payload.message : payload.error))}</p></body>`);
   };
+
+  if (typeof body.phase === 'string' && cfg.mode === 'conversation') {
+    return conversationPhase({ req, res, supabase, source, cfg, body, formData });
+  }
 
   // Robô: campo oculto preenchido. Responde sucesso sem gravar.
   if (formData['_hp']) return reply(200, { ok: true, message, ...(redirectUrl ? { redirect_url: redirectUrl } : {}) });

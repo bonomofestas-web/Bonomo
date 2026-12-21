@@ -38,7 +38,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     .order('created_at', { ascending: true })
     .limit(BATCH_LIMIT);
 
-  if (error) return res.status(500).json({ error: error.message });
+  if (error) return res.status(500).json({ error: 'Falha ao ler a fila.' });
 
   let reprocessed = 0;
   let failed = 0;

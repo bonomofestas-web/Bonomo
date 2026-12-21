@@ -754,3 +754,13 @@ html:has(.lp), .lp, .as-track, .as-stage { overflow-anchor: none; }
   .as-scroll-hint { bottom: calc(132px + env(safe-area-inset-bottom)); }
 }
 @keyframes as-fade { from { opacity: 0; } }
+
+/* Avatar de IA no celular: cada bloco tem altura FIXA (título, texto, bolinhas, tela e cartões), para a troca de passo não empurrar nada */
+@media (max-width: 900px) {
+  .as-copy { height: 178px; min-height: 0; overflow: hidden; justify-content: flex-start; }
+  .as-copy h3 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.5em; }
+  .as-copy p { min-height: 4.1em; }
+  .as-points { height: 92px; min-height: 0; overflow: hidden; align-content: flex-start; }
+  .as-swap, .as-screen { animation: none; }
+  .as-main { flex: none; }
+}

@@ -1,5 +1,6 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import type { Appointment } from '../types';
+import { typeKeyOfCategory } from '../utils/commitmentAccess';
 import { fetchAllRows } from '../utils/fetchAllRows';
 
 /** Status de compromisso ainda não realizado. */
@@ -34,6 +35,7 @@ export const appointmentService = {
         commitmentType: a.commitment_type || undefined,
         createdAt: a.created_at || undefined,
         sdrId: a.sdr_id || undefined,
+        participantIds: Array.isArray(a.participant_ids) && a.participant_ids.length ? a.participant_ids : undefined,
         scheduledById: a.scheduled_by_id || undefined,
         scheduledByName: a.scheduled_by_name || undefined,
         id: a.id,
@@ -119,6 +121,7 @@ export const appointmentService = {
 
       const freshAppointments: (Appointment & { debutanteId?: string; leadId?: string; venueId?: string })[] = (data || []).map(a => ({
         id: a.id,
+        participantIds: Array.isArray(a.participant_ids) && a.participant_ids.length ? a.participant_ids : undefined,
         debutanteId: a.debutante_id || undefined,
         leadId: a.lead_id || undefined,
         venueId: a.venue_id || undefined,
@@ -227,7 +230,7 @@ export const appointmentService = {
    * vale quem entrou primeiro; o que passou do limite devolve true e deve ser desfeito.
    */
   async isSlotOverbooked(appointmentId: string, slot: {
-    venueId: string; date: string; time: string; type: 'visit' | 'tasting'; maxConcurrent: number; maxPax?: number;
+    venueId: string; date: string; time: string; type: string; maxConcurrent: number; maxPax?: number;
   }): Promise<boolean> {
     if (!isSupabaseConfigured) return false;
     const { data, error } = await supabase
@@ -237,7 +240,7 @@ export const appointmentService = {
       .not('status', 'in', '(cancelled,no_show,rescheduled)')
       .order('created_at', { ascending: true }).order('id', { ascending: true });
     if (error || !data) return false;
-    const sameType = data.filter(a => /degust|buffet/i.test(`${a.category || ''} ${a.title || ''}`) === (slot.type === 'tasting'));
+    const sameType = data.filter(a => typeKeyOfCategory(a.category, a.title) === slot.type);
     const mine = sameType.findIndex(a => a.id === appointmentId);
     if (mine < 0) return false;
     const upToMine = sameType.slice(0, mine + 1);
@@ -355,11 +358,14 @@ export const appointmentService = {
       // SDR de quem marcou, para os indicadores; coluna nova, então a falha nunca derruba o agendamento
       const sdrId = (data.appointment as { sdrId?: string }).sdrId;
       if (sdrId) await supabase.from('appointments').update({ sdr_id: sdrId }).eq('id', inserted.id).then(() => undefined, () => undefined);
+      const participantIds = (data.appointment as { participantIds?: string[] }).participantIds;
+      if (participantIds?.length) await supabase.from('appointments').update({ participant_ids: participantIds }).eq('id', inserted.id).then(() => undefined, () => undefined);
 
       return {
         commitmentType: inserted.commitment_type || undefined,
         createdAt: inserted.created_at || undefined,
         sdrId,
+        participantIds: participantIds?.length ? participantIds : undefined,
         id: inserted.id,
         title: inserted.title,
         category: inserted.category,
@@ -425,6 +431,10 @@ export const appointmentService = {
       const paxVal = (updates as any).pax ?? updates.guestsCount;
       if (paxVal !== undefined && paxVal !== null) {
         payload.pax = Number(paxVal);
+      }
+
+      if ((updates as { participantIds?: string[] }).participantIds !== undefined) {
+        await supabase.from('appointments').update({ participant_ids: (updates as { participantIds?: string[] }).participantIds }).eq('id', id).then(() => undefined, () => undefined);
       }
 
       let { error } = await supabase

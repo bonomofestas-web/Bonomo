@@ -52,7 +52,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!lead) return done(res, 503, { retry: 'lead ainda não existe' });
       if (!lead.ad_first_seen_at) {
         await svc.from('leads').update({
-          ad_source_id: ref.source_id ? String(ref.source_id) : null, ad_headline: ref.headline || null, ad_body: ref.body || null,
+          from_traffic: true, ad_source_id: ref.source_id ? String(ref.source_id) : null, ad_headline: ref.headline || null, ad_body: ref.body || null,
           ad_source_url: ref.source_url || null, ad_media_url: ref.media_url || null, ad_ctwa_clid: ref.ctwa_clid || null,
           ad_first_seen_at: new Date().toISOString(),
         }).eq('id', lead.id).eq('master_id', masterId).is('ad_first_seen_at', null);

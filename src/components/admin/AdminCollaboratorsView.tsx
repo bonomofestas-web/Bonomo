@@ -1,4 +1,5 @@
-import { Select } from '../ui';
+import { Select, Switch } from '../ui';
+import { platformService } from '../../services/platformService';
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   Building2,
@@ -824,6 +825,23 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
   };
   const scrollToSection = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
+  // Acesso à Central de Gestão (só aparece para quem pode gerir: admin da plataforma ou diretor da conta da Gestão)
+  const [platformIds, setPlatformIds] = useState<string[] | null>(null);
+  useEffect(() => {
+    if (!isFormOpen || !collaboratorToEdit) return;
+    let alive = true;
+    void platformService.accessList().then(l => { if (alive) setPlatformIds(l); }).catch(() => { if (alive) setPlatformIds(null); });
+    return () => { alive = false; };
+  }, [isFormOpen, collaboratorToEdit?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const togglePlatformAccess = async (id: string, on: boolean) => {
+    try {
+      await platformService.setAccess(id, on);
+      setPlatformIds(prev => (prev ? (on ? [...prev, id] : prev.filter(x => x !== id)) : prev));
+      logHistory(id, 'updated', on ? 'Acesso à Central de Gestão concedido.' : 'Acesso à Central de Gestão removido.');
+      toast.success(on ? 'Acesso à Central de Gestão concedido.' : 'Acesso à Central de Gestão removido.');
+    } catch (e) { toast.error((e as Error).message || 'Não foi possível alterar o acesso.'); }
+  };
+
   const profileCollab = profileCollabId ? collaborators.find(x => x.id === profileCollabId) || null : null;
 
   const teamActions: TeamActions = {
@@ -884,6 +902,16 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
             </button>
           </div>
         </div>
+
+        {platformIds && collaboratorToEdit && (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, padding: '14px 18px', borderRadius: 14, background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)' }}>
+            <div style={{ minWidth: 0 }}>
+              <strong style={{ fontSize: '0.86rem', color: 'var(--adm-text-title)' }}>Acesso à Central de Gestão</strong>
+              <p style={{ margin: '2px 0 0', fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>Permite abrir a Central de Gestão da plataforma (clientes, planos e uso). Vale na hora, sem precisar salvar.</p>
+            </div>
+            <Switch checked={platformIds.includes(collaboratorToEdit.id)} onChange={() => void togglePlatformAccess(collaboratorToEdit.id, !platformIds.includes(collaboratorToEdit.id))} />
+          </div>
+        )}
 
         {/* 2-Column Responsive Layout */}
         <style>{`@media (max-width: 960px) { .team-editor-layout { grid-template-columns: minmax(0, 1fr) !important; } .team-editor-side { position: static !important; } }`}</style>

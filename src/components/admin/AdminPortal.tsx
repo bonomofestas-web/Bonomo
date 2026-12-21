@@ -13,6 +13,7 @@ import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { isEventsSegment, isViewEnabled } from '../../utils/entitlements';
 import { PlanLimitNotice } from './PlanLimitNotice';
 import { BillingBanner, BillingLock } from './BillingNotice';
+import { TestBadge } from './TestBadge';
 import { AccountDeletionLock } from './AdminPrivacyPanel';
 import { AdminSidebar, type AdminTabType } from './AdminSidebar';
 import { AdminHomeView } from './AdminHomeView';
@@ -68,6 +69,8 @@ const AdminCrmKanbanView = lazyNamed(() => import('./AdminCrmKanbanView'), 'Admi
 const AdminAppointmentsView = lazyNamed(() => import('./AdminAppointmentsView'), 'AdminAppointmentsView');
 const AdminVenueEventsView = lazyNamed(() => import('./AdminVenueEventsView'), 'AdminVenueEventsView');
 const AdminSystemSettingsView = lazyNamed(() => import('./AdminSystemSettingsView'), 'AdminSystemSettingsView');
+const AdminUsageView = lazyNamed(() => import('./AdminUsageView'), 'AdminUsageView');
+const AdminMarketplaceView = lazyNamed(() => import('./AdminMarketplaceView'), 'AdminMarketplaceView');
 const FioreAssistantView = lazyNamed(() => import('./fiore/FioreViews'), 'FioreAssistantView');
 const AdminJourneysConfigView = lazyNamed(() => import('./AdminJourneysConfigView'), 'AdminJourneysConfigView');
 const AdminBenefitsCatalogView = lazyNamed(() => import('./AdminBenefitsCatalogView'), 'AdminBenefitsCatalogView');
@@ -118,7 +121,7 @@ import { usePresencePublisher } from '../../hooks/usePresence';
 import { createMonogramAvatar } from '../../utils/avatarUtils';
 
 /** Telas que podem vir da URL/navegador. Qualquer outro valor é ignorado (vai para Início). */
-const VALID_TABS = new Set<string>(['home', 'agenda', 'tasks', 'quick-messages', 'team-calendar', 'dashboard', 'crm', 'contacts', 'leads', 'contracts', 'followups', 'whatsapp', 'post-sale-crm', 'post-sale-clients', 'vip-journey', 'post-sale-appointments', 'post-sale-visits-tastings', 'partners', 'venue-events', 'team', 'sources', 'mql', 'sla-settings', 'debutantes', 'venue-goals', 'tv-mode', 'surveys', 'finance', 'finance-approval', 'finance-payables', 'finance-cashflow', 'finance-calendar', 'finance-dre', 'finance-settings', 'master-dashboard', 'system-settings', 'venues', 'benefits', 'collaborators', 'templates', 'appointments', 'notifications', 'settings', 'dev-features', 'dev-users', 'dev-announcements', 'dev-support', 'opentask', 'diretoria', 'agentes-ia', 'assistente', 'my-goals']);
+const VALID_TABS = new Set<string>(['marketplace', 'usage', 'home', 'agenda', 'tasks', 'quick-messages', 'team-calendar', 'dashboard', 'crm', 'contacts', 'leads', 'contracts', 'followups', 'whatsapp', 'post-sale-crm', 'post-sale-clients', 'vip-journey', 'post-sale-appointments', 'post-sale-visits-tastings', 'partners', 'venue-events', 'team', 'sources', 'mql', 'sla-settings', 'debutantes', 'venue-goals', 'tv-mode', 'surveys', 'finance', 'finance-approval', 'finance-payables', 'finance-cashflow', 'finance-calendar', 'finance-dre', 'finance-settings', 'master-dashboard', 'system-settings', 'venues', 'benefits', 'collaborators', 'templates', 'appointments', 'notifications', 'settings', 'dev-features', 'dev-users', 'dev-announcements', 'dev-support', 'opentask', 'diretoria', 'agentes-ia', 'assistente', 'my-goals']);
 const isValidTab = (t: string | null | undefined): t is AdminTabType => Boolean(t && VALID_TABS.has(t));
 /** Ids aceitos na URL: UUID ou código do sistema (LEAD-XXXXXXXX, CTR-AAAA-XXXXXX...). Qualquer outra coisa é descartada. */
 const isSafeEntityId = (v: string | null | undefined): v is string =>
@@ -936,6 +939,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       !isViewEnabled(entitlements, activeTab) ||
       (!allowCommunication && (activeTab === 'whatsapp' || activeTab === 'quick-messages' || activeTab === 'contacts')) ||
       (activeTab === 'marketing-ads' && !canUseMarketing(accessUser)) ||
+      (activeTab === 'marketplace' && !isAccountOwner) ||
+      (activeTab === 'usage' && !isAccountOwner) ||
       (activeTab === 'diretoria' && !(isAccountOwner || isUserDirector(accessUser as any)));
     if (blockedForUser) {
       return (
@@ -951,6 +956,10 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         return <AdminMyGoalsView />;
       case 'assistente':
         return <FioreAssistantView />;
+      case 'marketplace':
+        return <AdminMarketplaceView />;
+      case 'usage':
+        return <AdminUsageView />;
       case 'marketing-ads':
         return (
           <div style={{ maxWidth: 560, margin: '64px auto', padding: '0 20px', textAlign: 'center' }}>
@@ -1521,6 +1530,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         <AppUpdateNotice />
         <SpecialistAgendaNotice onConfigure={() => { try { sessionStorage.setItem('f5_open_availability', '1'); } catch { /* segue sem a memória */ } window.dispatchEvent(new CustomEvent('admin_switch_tab', { detail: { tab: 'agenda' } })); window.dispatchEvent(new CustomEvent('f5:open-availability-config')); }} />
         {!isPlatformAdmin && entitlements.billing?.state === 'warning' && <BillingBanner billing={entitlements.billing} />}
+        {!isPlatformAdmin && <TestBadge />}
         {/* Top Header Bar (Fixed & Always Black #0B090E as specified in Audio 1) */}
         <header className="admin-portal-header" style={{
           position: 'sticky',

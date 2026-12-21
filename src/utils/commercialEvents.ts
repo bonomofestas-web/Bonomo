@@ -21,6 +21,7 @@ export interface CommercialEvent extends EventRow {
 }
 
 export function commitmentType(category?: string | null, type?: string | null): 'visit' | 'tasting' | null {
+  if ((category || '').startsWith('tipo:')) return null; // tipo criado pela unidade: fora dos indicadores de visita/degustação
   if (type === 'tasting' || /degusta/i.test(category || '')) return 'tasting';
   if (type === 'visit' || /visita/i.test(category || '')) return 'visit';
   return null;
