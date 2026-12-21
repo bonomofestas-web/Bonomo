@@ -1152,7 +1152,6 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
         {/* Só no celular: faixa escura de marca no topo, como o painel do computador */}
         <header className="login-top">
           <img src="/f5_logo.png" alt="F5 System" />
-          <p>O comercial da sua casa de festas, num só lugar</p>
         </header>
         <div className="login-card">
           {renderAuthForm()}
@@ -1273,13 +1272,13 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
         @media (max-width: 960px) {
           .login-page { grid-template-columns: 1fr; }
           .login-art { display: none; }
-          .login-side { padding: 0 0 24px; background: #F3F6FA; }
-          .login-top { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; padding: max(44px, env(safe-area-inset-top)) 24px 72px; border-radius: 0 0 32px 32px; text-align: center; color: #FFFFFF;
-            background: radial-gradient(80% 90% at 50% 0%, rgba(20, 169, 215, 0.3), transparent 70%), radial-gradient(60% 70% at 100% 100%, rgba(139, 92, 246, 0.16), transparent 70%), #080C14; }
-          .login-top img { height: 40px; width: auto; }
-          .login-top p { margin: 0; max-width: 260px; font-size: 0.8rem; line-height: 1.4; color: #A9B8CC; }
-          .login-card { position: relative; width: calc(100% - 32px); max-width: 420px; margin: -40px 0 auto; padding: 26px 22px 22px; box-sizing: border-box; background: #FFFFFF; border-radius: 24px; box-shadow: 0 18px 44px rgba(11, 21, 38, 0.14); }
-          .login-card h2 { font-size: 1.5rem !important; }
+          .login-side { padding: 0 0 24px; background: #FFFFFF; }
+          /* Topo alto e escuro com a logo grande no meio, cantos de baixo arredondados; o formulário segue na folha branca, sem sobrepor */
+          .login-top { display: flex; align-items: center; justify-content: center; width: 100%; box-sizing: border-box; min-height: clamp(240px, 38svh, 380px); padding: max(32px, env(safe-area-inset-top)) 24px 32px; border-radius: 0 0 30px 30px; background: linear-gradient(90deg, #14212C 0%, #0B131C 55%, #070B11 100%); }
+          .login-top img { width: min(62%, 280px); height: auto; }
+          .login-card { width: 100%; max-width: 420px; margin: 0 auto auto; padding: 30px 24px 8px; box-sizing: border-box; background: transparent; box-shadow: none; border-radius: 0; text-align: center; }
+          .login-card h2 { font-size: 1.6rem !important; text-align: center; }
+          .login-card form, .login-card label { text-align: left; }
           .login-footer { margin-top: 18px; }
         }
       `}</style>

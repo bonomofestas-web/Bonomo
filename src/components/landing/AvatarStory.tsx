@@ -59,7 +59,7 @@ export const AvatarStory: React.FC<{ onCta?: () => void }> = ({ onCta }) => {
   const started = useInView(stage, true, 0.6);
   const [index, setIndex] = useState(0);
   const [tgt, setTgt] = useState(0);
-  const lastMove = useRef(0);
+  const lastInput = useRef(0);
   const [offer, setOffer] = useState(false);
   const dismissed = useRef(false);
   const shownAt = useRef(0);
@@ -97,17 +97,15 @@ export const AvatarStory: React.FC<{ onCta?: () => void }> = ({ onCta }) => {
       });
     };
     onScroll();
+    const touch = () => { lastInput.current = performance.now(); };
+    ['wheel', 'touchstart', 'touchmove', 'keydown'].forEach(n => window.addEventListener(n, touch, { passive: true }));
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onScroll);
-    return () => { cancelAnimationFrame(frame); window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); };
+    return () => { cancelAnimationFrame(frame); ['wheel', 'touchstart', 'touchmove', 'keydown'].forEach(n => window.removeEventListener(n, touch)); window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); };
   }, []);
 
-  useEffect(() => {
-    if (index === tgt) return;
-    const wait = Math.max(0, 550 - (performance.now() - lastMove.current));
-    const timer = window.setTimeout(() => { lastMove.current = performance.now(); setIndex(i => i + Math.sign(tgt - i)); }, wait);
-    return () => window.clearTimeout(timer);
-  }, [tgt, index]);
+  // O passo mostrado acompanha a rolagem na hora (sem fila nem espera): segurar a troca fazia a tela tremer ao rolar
+  useEffect(() => { setIndex(tgt); }, [tgt]);
 
   const at = Math.min(index, last);
 
@@ -152,13 +150,20 @@ export const AvatarStory: React.FC<{ onCta?: () => void }> = ({ onCta }) => {
   // Se a pessoa rolar por conta própria, o passo muda e a contagem recomeça.
   useEffect(() => {
     if (at >= last || index !== tgt || offer || !started) return;
-    const timer = window.setTimeout(() => {
-      const node = track.current;
-      if (!node || document.hidden) return;
-      const r = node.getBoundingClientRect();
-      if (r.top > 40 || r.bottom < window.innerHeight) return;
-      goTo(at + 1);
-    }, STEP_MS[at]);
+    let timer = 0;
+    const arm = (ms: number) => {
+      timer = window.setTimeout(() => {
+        const node = track.current;
+        if (!node || document.hidden) return;
+        // a pessoa mexeu na tela há pouco: espera ela parar, para a página não brigar com o dedo
+        const idle = performance.now() - lastInput.current;
+        if (idle < 1800) { arm(1800 - idle); return; }
+        const r = node.getBoundingClientRect();
+        if (r.top > 40 || r.bottom < window.innerHeight) return;
+        goTo(at + 1);
+      }, ms);
+    };
+    arm(STEP_MS[at]);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [at, index, tgt, offer, started, last]);
@@ -179,7 +184,7 @@ export const AvatarStory: React.FC<{ onCta?: () => void }> = ({ onCta }) => {
                 <li key={s.title}><button type="button" className={i === at ? 'is-on' : i < at ? 'is-done' : ''} onClick={() => goTo(i)} aria-label={`Passo ${i + 1}: ${s.title}`} aria-current={i === at}><s.icon size={14} /></button></li>
               ))}
             </ol>
-            {onCta && !mobile && <button type="button" className="lp-btn as-cta" onClick={onCta}>Quero um Avatar de IA na minha empresa <ArrowRight size={16} /></button>}
+            {onCta && <button type="button" className="lp-btn as-cta" onClick={onCta}>Quero um Avatar de IA na minha empresa <ArrowRight size={16} /></button>}
           </div>
           <div className="as-main">
             <div className="as-screen" key={at}>{mobile ? <Fit w={FIT_W} h={FIT_H} ch={at === 3 ? FUNIL_CH : undefined} focus={cam.at === at ? cam.f : null}>{started ? <Screen /> : null}</Fit> : started ? <Screen /> : null}</div>
@@ -196,14 +201,13 @@ export const AvatarStory: React.FC<{ onCta?: () => void }> = ({ onCta }) => {
                 <span className="lp-ai-tag"><Bot size={14} /> {AI_PERSONA}</span>
                 <h4>Aproveite agora e construa o seu Avatar de IA.</h4>
                 <p>Ele já pode estar atendendo, analisando e fazendo follow-up na sua operação ainda este mês.</p>
-                <button type="button" className="lp-btn" onClick={() => { closeOffer(); onCta(); }}>Quero comprar agora <ArrowRight size={16} /></button>
-                <button type="button" className="as-leave" onClick={closeOffer}>Sair</button>
+                <button type="button" className="lp-btn" onClick={() => { closeOffer(); onCta(); }}>Quero ter acesso ao meu Avatar de IA <ArrowRight size={16} /></button>
+                <button type="button" className="as-leave" onClick={() => { closeOffer(); goTo(last); }}>Ainda preciso ver mais</button>
               </div>
             </div>
           )}
         </div>
       </div>
-      {onCta && mobile && <div className="as-end"><button type="button" className="lp-btn" onClick={onCta}>Quero um Avatar de IA na minha empresa <ArrowRight size={16} /></button></div>}
     </>
   );
 };

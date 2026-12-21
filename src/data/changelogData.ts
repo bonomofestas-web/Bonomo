@@ -29,6 +29,21 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-21-v3-93-0',
+    version: 'v3.93.0',
+    date: '21 de Dezembro de 2026',
+    title: 'Login do celular no novo desenho e apresentação do Avatar mais suave',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'A tela de login no celular segue o novo desenho: topo escuro com a logo grande e formulário na folha branca. Na apresentação do Avatar de IA, a rolagem deixou de tremer, o convite final ganhou novos textos e o botão de compra aparece em cada passo no celular.',
+    features: [
+      { name: 'Login no celular', description: 'Topo escuro alto com a logo grande e cantos arredondados; abaixo, o formulário centralizado na folha branca.', status: 'improved', kind: 'improved', area: 'Acesso' },
+      { name: 'Rolagem sem tremer', description: 'O passo mostrado acompanha a rolagem na hora, e a rolagem automática espera a pessoa parar de mexer na tela.', status: 'improved', kind: 'improved', area: 'Site' },
+      { name: 'Convite final', description: 'Botões "Quero ter acesso ao meu Avatar de IA" e "Ainda preciso ver mais", que fecha o convite e volta ao passo anterior.', status: 'improved', kind: 'improved', area: 'Site' },
+      { name: 'Botão de compra em cada passo', description: 'No celular, o botão aparece em todas as telas do Avatar, como no computador.', status: 'improved', kind: 'improved', area: 'Site' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-21-v3-92-0',
     version: 'v3.92.0',
     date: '21 de Dezembro de 2026',

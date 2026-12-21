@@ -729,3 +729,8 @@ html:has(.lp) body { overflow: visible; }
   .as-stage { padding: 12px 0 96px; align-content: center; justify-content: center; transform: translateZ(0); backface-visibility: hidden; -webkit-backface-visibility: hidden; contain: layout paint; }
   .as-copy, .as-main { transform: translateZ(0); }
 }
+
+/* Celular: o botão de compra acompanha cada tela do Avatar, como no computador */
+@media (max-width: 900px) {
+  .as-cta { margin-top: 10px; align-self: center; padding: 10px 16px; font-size: .8rem; }
+}
