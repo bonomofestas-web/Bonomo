@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Phone, PhoneOff, PhoneIncoming, PhoneOutgoing, PhoneMissed, Mic, MicOff, Clock, Loader2, Play, Radio } from 'lucide-react';
+import { Minimize2, Maximize2, Phone, PhoneOff, PhoneIncoming, PhoneOutgoing, PhoneMissed, Mic, MicOff, Clock, Loader2, Play, Radio } from 'lucide-react';
 import { useCallsOptional, type CallTarget } from '../../../context/CallContext';
 import { formatClock, recordingUrl } from '../../../services/callService';
 import { formatPhone } from '../../../utils/phoneFormatter';
@@ -18,15 +18,54 @@ const Face: React.FC<{ name: string; src?: string; size: number }> = ({ name, sr
 );
 
 const overlay: React.CSSProperties = { position: 'fixed', inset: 0, zIndex: 10050, display: 'grid', placeItems: 'center', background: 'rgba(0,0,0,0.55)', padding: 16 };
-const sheet: React.CSSProperties = { width: 'min(360px, 100%)', borderRadius: 20, padding: '26px 22px 22px', background: 'var(--adm-bg-card, #151a22)', color: 'var(--adm-text-title, #fff)', border: '1px solid var(--adm-border)', boxShadow: '0 24px 70px rgba(0,0,0,0.5)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, textAlign: 'center' };
+const sheet: React.CSSProperties = { position: 'relative', width: 'min(360px, 100%)', borderRadius: 20, padding: '26px 22px 22px', background: 'var(--adm-bg-card, #151a22)', color: 'var(--adm-text-title, #fff)', border: '1px solid var(--adm-border)', boxShadow: '0 24px 70px rgba(0,0,0,0.5)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, textAlign: 'center' };
+const Btn: React.FC<{ onClick: () => void; primary?: boolean; children: React.ReactNode; style?: React.CSSProperties }> = ({ onClick, primary, children, style }) => (
+  <button type="button" onClick={onClick}
+    style={{ padding: '9px 18px', borderRadius: 10, fontSize: '0.84rem', fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit',
+      border: primary ? 'none' : '1px solid var(--adm-border, #94a3b8)', background: primary ? 'var(--adm-accent, #0284C7)' : 'transparent', color: primary ? '#fff' : 'var(--adm-text-title, #0f172a)', ...style }}>
+    {children}
+  </button>
+);
+const CloseX: React.FC<{ onClick: () => void }> = ({ onClick }) => (
+  <button type="button" onClick={onClick} aria-label="Fechar" title="Fechar"
+    style={{ position: 'absolute', top: 10, right: 10, width: 30, height: 30, borderRadius: '50%', border: '1px solid var(--adm-border, #94a3b8)', background: 'transparent', color: 'var(--adm-text-title, #0f172a)', cursor: 'pointer', display: 'grid', placeItems: 'center', fontSize: 16, lineHeight: 1 }}>
+    ×
+  </button>
+);
 const round = (bg: string): React.CSSProperties => ({ width: 56, height: 56, borderRadius: '50%', border: 'none', cursor: 'pointer', display: 'grid', placeItems: 'center', background: bg, color: '#fff' });
 
 /** Janela central da ligação (saída, entrada, fila e avisos). Montada uma vez no portal. */
 export const CallLayer: React.FC = () => {
   const c = useCallsOptional();
   useTick(Boolean(c && (c.live || c.queue)));
+  const escRef = useRef<() => void>(() => {});
+  escRef.current = () => { if (!c || c.live) return; if (c.chooser) c.closeChooser(); else if (c.queue) c.cancelQueue(); else if (c.notice) c.clearNotice(); };
+  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') escRef.current(); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, []);
   if (!c || !c.canCall) return null;
   const { live, queue, notice, chooser } = c;
+
+  if (live && c.minimized && live.state !== 'ringing') {
+    const secs = live.answeredAt ? (Date.now() - live.answeredAt) / 1000 : 0;
+    const mini = (bg: string): React.CSSProperties => ({ width: 32, height: 32, borderRadius: '50%', border: 'none', cursor: 'pointer', display: 'grid', placeItems: 'center', background: bg, color: '#fff', flexShrink: 0 });
+    return (
+      <div data-testid="call-mini" style={{ position: 'fixed', top: 12, right: 12, zIndex: 10050, display: 'flex', alignItems: 'center', gap: 8, padding: '6px 8px 6px 6px', borderRadius: 999, background: 'var(--adm-bg-card, #151a22)', color: 'var(--adm-text-title, #fff)', border: '1px solid var(--adm-border)', boxShadow: '0 10px 30px rgba(0,0,0,0.35)', maxWidth: 'calc(100vw - 24px)' }}>
+        <Face name={live.name} src={live.avatarUrl} size={32} />
+        <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, lineHeight: 1.15 }}>
+          <span style={{ fontSize: '0.76rem', fontWeight: 800, maxWidth: 130, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{live.name}</span>
+          <span style={{ fontSize: '0.7rem', fontVariantNumeric: 'tabular-nums', color: live.state === 'active' ? '#10B981' : undefined }}>
+            {live.state === 'active' ? formatClock(secs) : live.state === 'calling' ? 'Chamando...' : 'Preparando...'}
+          </span>
+        </div>
+        {live.state === 'active' && (
+          <button type="button" onClick={c.toggleMute} aria-label={live.muted ? 'Ativar microfone' : 'Silenciar'} title={live.muted ? 'Ativar microfone' : 'Silenciar'} style={mini(live.muted ? '#F59E0B' : 'rgba(148,163,184,0.45)')}>
+            {live.muted ? <MicOff size={15} /> : <Mic size={15} />}
+          </button>
+        )}
+        <button type="button" onClick={c.hangup} aria-label="Desligar" title="Desligar" style={mini('#EF4444')}><PhoneOff size={15} /></button>
+        <button type="button" onClick={() => c.setMinimized(false)} aria-label="Ampliar" title="Ampliar" style={mini('rgba(148,163,184,0.45)')}><Maximize2 size={14} /></button>
+      </div>
+    );
+  }
 
   if (live) {
     const secs = live.answeredAt ? (Date.now() - live.answeredAt) / 1000 : 0;
@@ -34,6 +73,12 @@ export const CallLayer: React.FC = () => {
     return (
       <div style={overlay} role="dialog" aria-modal="true" aria-label="Ligação" data-testid="call-modal">
         <div style={sheet}>
+          {live.state !== 'ringing' && (
+            <button type="button" onClick={() => c.setMinimized(true)} aria-label="Minimizar" title="Minimizar: continuar usando o sistema"
+              style={{ position: 'absolute', top: 10, right: 10, width: 32, height: 32, borderRadius: '50%', border: '1px solid var(--adm-border, #94a3b8)', background: 'transparent', color: 'var(--adm-text-title, #0f172a)', cursor: 'pointer', display: 'grid', placeItems: 'center' }}>
+              <Minimize2 size={15} />
+            </button>
+          )}
           <div style={{ fontSize: '0.66rem', fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', opacity: 0.6 }}>
             {live.direction === 'in' ? 'Recebendo' : 'Ligando'}{live.sourceName ? ` · ${live.sourceName}` : ''}{live.viaPool ? ' (número global)' : ''}
           </div>
@@ -71,6 +116,7 @@ export const CallLayer: React.FC = () => {
     return (
       <div style={overlay} role="dialog" aria-modal="true" aria-label="Escolher número" data-testid="call-chooser" onClick={c.closeChooser}>
         <div style={{ ...sheet, alignItems: 'stretch', textAlign: 'left' }} onClick={e => e.stopPropagation()}>
+          <CloseX onClick={c.closeChooser} />
           <div style={{ fontSize: '1rem', fontWeight: 800 }}>Ligar por qual número?</div>
           <div style={{ fontSize: '0.78rem', opacity: 0.7, marginBottom: 6 }}>Para {chooser.target.name || formatPhone(chooser.target.phone)}</div>
           {chooser.lines.map(l => (
@@ -82,7 +128,7 @@ export const CallLayer: React.FC = () => {
               </span>
             </button>
           ))}
-          <button type="button" className="btn-secondary" style={{ marginTop: 8 }} onClick={c.closeChooser}>Cancelar</button>
+          <Btn style={{ marginTop: 8 }} onClick={c.closeChooser}>Cancelar</Btn>
         </div>
       </div>
     );
@@ -95,14 +141,15 @@ export const CallLayer: React.FC = () => {
     return (
       <div style={overlay} role="dialog" aria-modal="true" aria-label="Fila de ligação" data-testid="call-queue">
         <div style={sheet}>
+          <CloseX onClick={c.cancelQueue} />
           <Clock size={30} color={ready ? '#10B981' : 'var(--adm-accent)'} />
           {ready ? (
             <>
               <div style={{ fontSize: '1.05rem', fontWeight: 800 }}>É a sua vez</div>
               <div style={{ fontSize: '0.82rem', opacity: 0.75 }}>A ligação para {formatPhone(queue.phone)} começa em {c.readyCountdown ?? 0}s.</div>
               <div style={{ display: 'flex', gap: 10, marginTop: 12 }}>
-                <button type="button" className="btn-secondary" onClick={c.cancelQueue}>Cancelar</button>
-                <button type="button" className="btn-primary" onClick={c.claimNow}>Ligar agora</button>
+                <Btn onClick={c.cancelQueue}>Cancelar</Btn>
+                <Btn primary onClick={c.claimNow}>Ligar agora</Btn>
               </div>
             </>
           ) : (
@@ -111,7 +158,7 @@ export const CallLayer: React.FC = () => {
               <div style={{ fontSize: '0.82rem', opacity: 0.75 }}>Para {formatPhone(queue.phone)} · posição {queue.position}</div>
               {first && <div style={{ fontSize: '0.8rem', opacity: 0.85 }}>{first.name} está em ligação há <strong style={{ fontVariantNumeric: 'tabular-nums' }}>{formatClock(since)}</strong></div>}
               <div style={{ fontSize: '0.72rem', opacity: 0.6 }}>Quando a linha liberar, a ligação sai sozinha em 5 segundos.</div>
-              <button type="button" className="btn-secondary" style={{ marginTop: 12 }} onClick={c.cancelQueue}>Sair da fila</button>
+              <Btn style={{ marginTop: 12 }} onClick={c.cancelQueue}>Sair da fila</Btn>
             </>
           )}
         </div>
@@ -121,11 +168,12 @@ export const CallLayer: React.FC = () => {
 
   if (notice) {
     return (
-      <div style={overlay} role="alertdialog" aria-modal="true" data-testid="call-notice">
-        <div style={sheet}>
+      <div style={overlay} role="alertdialog" aria-modal="true" data-testid="call-notice" onClick={c.clearNotice}>
+        <div style={sheet} onClick={e => e.stopPropagation()}>
+          <CloseX onClick={c.clearNotice} />
           <PhoneMissed size={28} color="#EF4444" />
           <div style={{ fontSize: '0.9rem', lineHeight: 1.5 }}>{notice}</div>
-          <button type="button" className="btn-primary" style={{ marginTop: 10 }} onClick={c.clearNotice}>Entendi</button>
+          <Btn primary style={{ marginTop: 10 }} onClick={c.clearNotice}>Entendi</Btn>
         </div>
       </div>
     );

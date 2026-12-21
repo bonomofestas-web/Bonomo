@@ -20,7 +20,7 @@ const AVAILABLE_ROLES: { id: AdminRole; label: string; description: string }[] =
 ];
 
 export const AdminDevAnnouncementsView: React.FC<{ embedded?: boolean }> = ({ embedded }) => {
-  const { announcements, createAnnouncement } = useAdminState();
+  const { announcements, createAnnouncement, reactivateAnnouncement } = useAdminState();
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [selectedAnnouncementForReceipts, setSelectedAnnouncementForReceipts] = useState<SystemAnnouncement | null>(null);
@@ -33,6 +33,8 @@ export const AdminDevAnnouncementsView: React.FC<{ embedded?: boolean }> = ({ em
   const [mediaUrl, setMediaUrl] = useState('');
   const [targetRoles, setTargetRoles] = useState<AdminRole[]>(['master']);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [repeatOn, setRepeatOn] = useState(false);
+  const [repeatHours, setRepeatHours] = useState('24');
 
   // Audio 2 Mandatory Role Rule:
   // Whenever any subordinate role is checked, Master MUST ALWAYS be checked!
@@ -81,7 +83,10 @@ export const AdminDevAnnouncementsView: React.FC<{ embedded?: boolean }> = ({ em
         mediaUrl: mediaUrl.trim() || undefined,
         targetRoles: targetRoles.length > 0 ? targetRoles : ['master'],
         targetAudience: targetRoles.length >= 5 ? 'all' : targetRoles.length === 1 && targetRoles[0] === 'master' ? 'masters' : 'custom',
+        repeatHours: repeatOn ? Math.max(1, Math.min(720, Math.floor(Number(repeatHours) || 24))) : undefined,
       });
+      setRepeatOn(false);
+      setRepeatHours('24');
       setTitle('');
       setContent('');
       setType('feature');
@@ -331,6 +336,18 @@ export const AdminDevAnnouncementsView: React.FC<{ embedded?: boolean }> = ({ em
                         <Calendar size={12} />
                         <span>{new Date(ann.createdAt).toLocaleDateString('pt-BR')} às {new Date(ann.createdAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>
                       </span>
+                      {ann.repeatHours ? (
+                        <span style={{ fontSize: '0.72rem', display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--adm-text-muted)' }}>
+                          <Clock size={12} />
+                          {Date.now() < new Date(ann.createdAt).getTime() + ann.repeatHours * 3_600_000
+                            ? `Repetindo até ${new Date(new Date(ann.createdAt).getTime() + ann.repeatHours * 3_600_000).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`
+                            : `Repetição encerrada (${ann.repeatHours} h)`}
+                          <button type="button" onClick={() => { void reactivateAnnouncement(ann.id).then(() => toast.success(`Aviso reativado por mais ${ann.repeatHours} horas.`)); }}
+                            style={{ padding: '2px 9px', borderRadius: '999px', border: '1px solid var(--adm-border)', background: 'transparent', color: '#14A9D7', fontSize: '0.68rem', fontWeight: 800, cursor: 'pointer' }}>
+                            Reativar
+                          </button>
+                        </span>
+                      ) : null}
                     </div>
 
                     <h3 style={{ fontSize: '1.02rem', fontWeight: 800, color: 'var(--adm-text-title)', margin: '0 0 4px 0' }}>
@@ -756,6 +773,28 @@ export const AdminDevAnnouncementsView: React.FC<{ embedded?: boolean }> = ({ em
                   <AlertCircle size={12} color="#14A9D7" />
                   <span>Se qualquer cargo subordinado for marcado, o cargo <strong>Master</strong> é incluído automaticamente por regra de hierarquia.</span>
                 </div>
+              </div>
+
+              {/* Repetição: reaparece a cada abertura do app */}
+              <div style={{ background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)', borderRadius: '10px', padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
+                  <div>
+                    <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>Repetir a cada vez que abrir o app</div>
+                    <div style={{ fontSize: '0.68rem', color: 'var(--adm-text-muted)' }}>O aviso volta sempre que a pessoa entrar ou atualizar a página, mesmo já tendo fechado, até acabar o prazo.</div>
+                  </div>
+                  <button type="button" onClick={() => setRepeatOn(v => !v)}
+                    style={{ padding: '5px 12px', borderRadius: '999px', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer', border: '1px solid var(--adm-border)', background: repeatOn ? 'rgba(20, 169, 215, 0.18)' : 'transparent', color: repeatOn ? '#14A9D7' : 'var(--adm-text-muted)', whiteSpace: 'nowrap' }}>
+                    {repeatOn ? 'LIGADO' : 'DESLIGADO'}
+                  </button>
+                </div>
+                {repeatOn && (
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.78rem', color: 'var(--adm-text-title)' }}>
+                    Durante
+                    <input type="number" min={1} max={720} value={repeatHours} onChange={e => setRepeatHours(e.target.value)}
+                      style={{ width: '76px', padding: '6px 8px', borderRadius: '8px', border: '1px solid var(--adm-border)', background: 'var(--adm-bg-card)', color: 'var(--adm-text-title)' }} />
+                    horas desde que for publicado (24 = um dia)
+                  </label>
+                )}
               </div>
 
               {/* Mensagem / Conteúdo */}

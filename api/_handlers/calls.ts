@@ -264,6 +264,9 @@ async function handleMore(who: Caller, action: string, b: Record<string, unknown
       if (!forced) { send(res, 404, { error: 'Número não disponível para ligar.' }); return true; }
       candidates = [forced];
     }
+    // quem já está em ligação não abre outra (nem entra na fila atrás de si mesmo)
+    const { data: own } = await who.svc.from('lead_calls').select('id').eq('master_id', who.masterId).eq('collaborator_id', who.me).in('status', LIVE).limit(1).maybeSingle();
+    if (own) { send(res, 409, { error: 'Você já está em uma ligação.' }); return true; }
     // quem já está na fila não entra de novo
     const { data: mine } = await who.svc.from('call_queue').select('id, created_at, status').eq('master_id', who.masterId).eq('collaborator_id', who.me).in('status', ['waiting', 'ready']).maybeSingle();
     if (!candidates.length) { send(res, 409, { error: 'Nenhum número disponível para ligar. Peça à gestão para ativar a ligação global em algum número.' }); return true; }

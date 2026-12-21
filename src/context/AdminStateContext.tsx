@@ -776,6 +776,7 @@ export interface AdminContextType {
   announcements: SystemAnnouncement[];
   createAnnouncement: (data: Omit<SystemAnnouncement, 'id' | 'createdAt' | 'readReceipts' | 'authorId'>) => Promise<string>;
   markAnnouncementAsRead: (announcementId: string) => Promise<void>;
+  reactivateAnnouncement: (announcementId: string) => Promise<void>;
 
   // Multi-Tenant & Developer Management
   allCollaborators: Collaborator[];
@@ -1364,11 +1365,26 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           target_roles: newAnn.targetRoles,
           author_id: newAnn.authorId,
           read_receipts: [],
+          ...(newAnn.repeatHours ? { repeat_hours: newAnn.repeatHours } : {}),
         })
       ).catch(err => console.warn('Falha ao salvar broadcast no Supabase:', err));
     }
 
     return id;
+  };
+
+  /** Reinicia a janela de repetição de um aviso repetido (por exemplo, toda semana). */
+  const reactivateAnnouncement = async (announcementId: string): Promise<void> => {
+    const now = new Date().toISOString();
+    setAnnouncements(prev => {
+      const updated = prev.map(a => (a.id === announcementId ? { ...a, createdAt: now } : a));
+      safeLocalStorageSet(STORAGE_KEY_ANNOUNCEMENTS, JSON.stringify(updated));
+      return updated;
+    });
+    if (isSupabaseConfigured) {
+      await Promise.resolve(supabase.from('system_broadcast_announcements').update({ created_at: now }).eq('id', announcementId))
+        .catch((err: any) => console.warn('Falha ao reativar aviso:', err));
+    }
   };
 
   const markAnnouncementAsRead = async (announcementId: string): Promise<void> => {
@@ -2625,6 +2641,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
               createdAt: row.created_at || new Date().toISOString(),
               authorId: row.author_id || 'dev',
               readReceipts: row.read_receipts || [],
+              repeatHours: row.repeat_hours || undefined,
             }));
             setAnnouncements(mapped);
             safeLocalStorageSet(STORAGE_KEY_ANNOUNCEMENTS, JSON.stringify(mapped));
@@ -13328,6 +13345,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       announcements,
       createAnnouncement,
       markAnnouncementAsRead,
+      reactivateAnnouncement,
       impersonatingMaster,
       startImpersonation,
       stopImpersonation,

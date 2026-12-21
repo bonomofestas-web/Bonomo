@@ -38,6 +38,9 @@ export interface TeamCall { id: string; leadId: string | null; collaboratorId: s
 interface CallContextValue {
   canCall: boolean;
   live: LiveCall | null;
+  /** Janela recolhida para o canto: a pessoa segue usando o sistema durante a ligação. */
+  minimized: boolean;
+  setMinimized: (v: boolean) => void;
   startCall: (t: CallTarget) => Promise<void>;
   /** Escolha do número: lista aberta quando há mais de uma linha. */
   chooser: { target: CallTarget; lines: CallLine[] } | null;
@@ -71,6 +74,7 @@ export const useCalls = (): CallContextValue => {
 export const useCallsOptional = () => useContext(Ctx);
 
 const READY_SECONDS = 5;
+const COOLDOWN_MS = 4000;
 
 export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { currentUser, scopedMasterId, leads, funnels, collaborators, sources } = useAdminState() as any;
@@ -78,15 +82,19 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const masterId: string | null = scopedMasterId || currentUser?.masterId || currentUser?.id || null;
 
   const [live, setLive] = useState<LiveCall | null>(null);
+  const lastEndAt = useRef(0);
+  const lastStartAt = useRef(0);
   const liveRef = useRef<LiveCall | null>(null);
   const setLiveBoth = useCallback((v: LiveCall | null | ((p: LiveCall | null) => LiveCall | null)) => {
     const next = typeof v === 'function' ? (v as any)(liveRef.current) : v;
     liveRef.current = next; setLive(next);
+    if (!next) { setMinimized(false); lastEndAt.current = Date.now(); }
   }, []);
   const [queue, setQueue] = useState<CallQueueItem | null>(null);
   const [readyCountdown, setReadyCountdown] = useState<number | null>(null);
   const [teamCalls, setTeamCalls] = useState<TeamCall[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
+  const [minimized, setMinimized] = useState(false);
   const [chooser, setChooser] = useState<{ target: CallTarget; lines: CallLine[] } | null>(null);
 
   const sdkCall = useRef<Call | null>(null);
@@ -295,13 +303,15 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [ensure, setLiveBoth, startHeartbeat]);
 
   const targetOfQueue = useRef<CallTarget | null>(null);
+  /** Trava síncrona: dois cliques seguidos não abrem duas ligações nem uma fila atrás de si mesmo. */
+  const starting = useRef(false);
 
   const proceed = useCallback(async (t: CallTarget, sourceId?: string) => {
     setLiveBoth({ callId: null, leadId: t.leadId, phone: t.phone, name: t.name || t.phone, avatarUrl: t.avatarUrl, direction: 'out', sourceId: '', sourceName: '', viaPool: false, state: 'preparing', startedAt: Date.now(), muted: false });
     try {
       const plan = await callApi<any>('call-plan', { leadId: t.leadId, phone: t.phone, preferredSourceId: t.preferredSourceId, sourceId });
       if (plan.queued) {
-        setLiveBoth(null);
+        if (liveRef.current && !liveRef.current.callId) setLiveBoth(null);
         targetOfQueue.current = t;
         setQueue({ id: plan.queueId, lead_id: t.leadId || null, phone: t.phone, preferred_source_id: null, status: 'waiting', chosen_source_id: null, created_at: new Date().toISOString(), position: plan.position, busy: plan.busy || [] });
         return;
@@ -314,19 +324,27 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const startCall = useCallback(async (t: CallTarget) => {
     if (!canCall) return;
-    if (liveRef.current) { setNotice('Você já está em uma ligação.'); return; }
+    if (liveRef.current || starting.current) { if (liveRef.current) setNotice('Você já está em uma ligação.'); return; }
+    // intervalo de segurança: cliques seguidos e a ligação logo depois de outra esperam alguns segundos
+    const now = Date.now();
+    if (now - lastStartAt.current < COOLDOWN_MS) return;
+    if (now - lastEndAt.current < COOLDOWN_MS) { setNotice('Aguarde alguns segundos para fazer outra ligação.'); return; }
+    lastStartAt.current = now;
+    starting.current = true;
     try {
       const { lines } = await callApi<{ lines: CallLine[] }>('call-lines', { leadId: t.leadId, preferredSourceId: t.preferredSourceId });
       // mais de um número possível: a pessoa escolhe; com um só, liga direto
       if (lines.length > 1) { setChooser({ target: t, lines }); return; }
       await proceed(t, lines[0]?.id);
     } catch (e: any) { setNotice(e?.message || 'Não foi possível ligar agora.'); }
+    finally { starting.current = false; }
   }, [canCall, proceed]);
 
   const chooseLine = useCallback((sourceId: string) => {
-    const c = chooser; if (!c) return;
+    const c = chooser; if (!c || starting.current) return;
+    starting.current = true;
     setChooser(null);
-    void proceed(c.target, sourceId);
+    void proceed(c.target, sourceId).finally(() => { starting.current = false; });
   }, [chooser, proceed]);
 
   const hangup = useCallback(() => {
@@ -443,7 +461,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const callOfCollaborator = useCallback((id?: string | null) => (id ? teamCalls.find(x => x.collaboratorId === id) || null : null), [teamCalls]);
 
   const value: CallContextValue = {
-    canCall, live, startCall, chooser, chooseLine, closeChooser: () => setChooser(null), hangup, toggleMute, answer, reject,
+    canCall, live, minimized, setMinimized, startCall, chooser, chooseLine, closeChooser: () => setChooser(null), hangup, toggleMute, answer, reject,
     dismissError: () => setNotice(null), queue, cancelQueue, readyCountdown, claimNow,
     teamCalls, callOfLead, callOfCollaborator, notice, clearNotice: () => setNotice(null),
   };

@@ -831,14 +831,20 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     return false;
   }, [currentUser]);
 
+  // Aviso repetido: reaparece a cada abertura/atualização da página enquanto durar a janela; fechar vale só até recarregar
+  const [sessionDismissed, setSessionDismissed] = useState<string[]>([]);
+  const isRepeatingNow = (a: SystemAnnouncement) => Boolean(a.repeatHours) && Date.now() < new Date(a.createdAt).getTime() + (a.repeatHours as number) * 3_600_000;
   const unreadAnnouncement = React.useMemo(() => {
     if (!currentUser) return null;
-    return announcements.find(a => {
-      if (!isUserTargetedByAnnouncement(a)) return false;
+    const mine = announcements.filter(isUserTargetedByAnnouncement);
+    const repeating = mine.find(a => isRepeatingNow(a) && !sessionDismissed.includes(a.id));
+    if (repeating) return repeating;
+    return mine.find(a => {
+      if (a.repeatHours) return false; // repetido: só pela regra acima (depois de vencido, não volta)
       const alreadyRead = a.readReceipts && a.readReceipts.some(r => r.userId === currentUser.id);
       return !alreadyRead;
     }) || null;
-  }, [announcements, currentUser, isUserTargetedByAnnouncement]);
+  }, [announcements, currentUser, isUserTargetedByAnnouncement, sessionDismissed]);
 
   const userAnnouncements = useMemo<SystemAnnouncement[]>(() => announcements.filter(isUserTargetedByAnnouncement), [announcements, isUserTargetedByAnnouncement]);
   const totalNotificationsCount = notif.unreadCount + (unreadAnnouncement ? 1 : 0) + (unreadSupportCount > 0 ? 1 : 0);
@@ -1417,6 +1423,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
           onDismiss={() => {
             if (unreadAnnouncement && (!selectedAnnouncementDetail || selectedAnnouncementDetail.id === unreadAnnouncement.id)) {
               markAnnouncementAsRead(unreadAnnouncement.id);
+              if (unreadAnnouncement.repeatHours) setSessionDismissed(prev => [...prev, unreadAnnouncement.id]);
             }
             setSelectedAnnouncementDetail(null);
           }}

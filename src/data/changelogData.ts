@@ -29,6 +29,21 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-21-v3-96-0',
+    version: 'v3.96.0',
+    date: '21 de Dezembro de 2026',
+    title: 'Ligação minimizável, trava contra clique duplo e avisos que se repetem',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'Durante a ligação dá para minimizar a janela para o canto da tela e continuar usando o sistema, com mudo e desligar à mão. Cliques seguidos não abrem duas ligações, e a gestão pode criar avisos que reaparecem a cada vez que o app é aberto.',
+    features: [
+      { name: 'Minimizar a ligação', description: 'A janela vai para o canto superior direito com foto, tempo, mudo e desligar. Um clique amplia de novo.', status: 'new', kind: 'new', area: 'WhatsApp' },
+      { name: 'Intervalo entre ligações', description: 'Cliques seguidos e uma nova ligação logo após outra esperam 4 segundos, evitando ligação duplicada e fila atrás de si mesmo.', status: 'improved', kind: 'fix', area: 'WhatsApp' },
+      { name: 'Janelas que sempre fecham', description: 'Escolha de número, fila e avisos têm botão X, fecham com Esc e usam botões sempre visíveis.', status: 'improved', kind: 'fix', area: 'WhatsApp' },
+      { name: 'Aviso repetido', description: 'Na Central de Gestão, Avisos, dá para fazer o aviso reaparecer a cada abertura do app por um número de horas, e reativar o prazo quando quiser (por exemplo, toda semana).', status: 'new', kind: 'new', area: 'Gestão' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-21-v3-95-0',
     version: 'v3.95.0',
     date: '21 de Dezembro de 2026',

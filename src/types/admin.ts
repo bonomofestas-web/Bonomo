@@ -113,6 +113,8 @@ export interface SystemAnnouncement {
   createdAt: string;
   authorId: string;
   readReceipts: AnnouncementReadReceipt[];
+  /** Aviso repetido: reaparece a cada abertura do F5 por N horas desde a criação, mesmo já lido. */
+  repeatHours?: number;
 }
 
 export type ThemeMode = 'dark' | 'light';
