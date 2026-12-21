@@ -60,6 +60,8 @@ export const AvatarStory: React.FC<{ onCta?: () => void }> = ({ onCta }) => {
   const [index, setIndex] = useState(0);
   const [tgt, setTgt] = useState(0);
   const lastInput = useRef(0);
+  const autoUntil = useRef(0);
+  const cur = useRef(0);
   const [offer, setOffer] = useState(false);
   const dismissed = useRef(false);
   const shownAt = useRef(0);
@@ -89,7 +91,9 @@ export const AvatarStory: React.FC<{ onCta?: () => void }> = ({ onCta }) => {
         // o palco tem altura fixa (svh): é ela, e não a janela que encolhe e cresce com a barra do navegador, que define quanto dura a rolagem preso
         const held = rect.height - (stage.current?.offsetHeight || window.innerHeight);
         const p = Math.min(0.999, Math.max(0, -rect.top / held));
-        setTgt(Math.floor(p * (STEPS.length + 1)));
+        // zona morta: parado na divisa entre dois passos, a rolagem oscilando não troca a tela de um lado para o outro
+        const raw = p * (STEPS.length + 1);
+        if (raw >= cur.current + 1.18 || raw < cur.current - 0.18) { cur.current = Math.floor(raw); setTgt(cur.current); }
         // O convite fecha quando a pessoa volta a rolar (o embalo logo depois de abrir não conta)
         if (shownAt.current && performance.now() - shownAt.current > 900 && Math.abs(window.scrollY - shownY.current) > 60) {
           shownAt.current = 0; dismissed.current = true; setOffer(false);
@@ -98,10 +102,12 @@ export const AvatarStory: React.FC<{ onCta?: () => void }> = ({ onCta }) => {
     };
     onScroll();
     const touch = () => { lastInput.current = performance.now(); };
+    const moved = () => { if (performance.now() > autoUntil.current) lastInput.current = performance.now(); };
     ['wheel', 'touchstart', 'touchmove', 'keydown'].forEach(n => window.addEventListener(n, touch, { passive: true }));
     window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('scroll', moved, { passive: true });
     window.addEventListener('resize', onScroll);
-    return () => { cancelAnimationFrame(frame); ['wheel', 'touchstart', 'touchmove', 'keydown'].forEach(n => window.removeEventListener(n, touch)); window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); };
+    return () => { cancelAnimationFrame(frame); ['wheel', 'touchstart', 'touchmove', 'keydown'].forEach(n => window.removeEventListener(n, touch)); window.removeEventListener('scroll', onScroll); window.removeEventListener('scroll', moved); window.removeEventListener('resize', onScroll); };
   }, []);
 
   // O passo mostrado acompanha a rolagem na hora (sem fila nem espera): segurar a troca fazia a tela tremer ao rolar
@@ -160,6 +166,7 @@ export const AvatarStory: React.FC<{ onCta?: () => void }> = ({ onCta }) => {
         if (idle < 1800) { arm(1800 - idle); return; }
         const r = node.getBoundingClientRect();
         if (r.top > 40 || r.bottom < window.innerHeight) return;
+        autoUntil.current = performance.now() + 1600;
         goTo(at + 1);
       }, ms);
     };
@@ -184,7 +191,6 @@ export const AvatarStory: React.FC<{ onCta?: () => void }> = ({ onCta }) => {
                 <li key={s.title}><button type="button" className={i === at ? 'is-on' : i < at ? 'is-done' : ''} onClick={() => goTo(i)} aria-label={`Passo ${i + 1}: ${s.title}`} aria-current={i === at}><s.icon size={14} /></button></li>
               ))}
             </ol>
-            {onCta && <button type="button" className="lp-btn as-cta" onClick={onCta}>Quero um Avatar de IA na minha empresa <ArrowRight size={16} /></button>}
           </div>
           <div className="as-main">
             <div className="as-screen" key={at}>{mobile ? <Fit w={FIT_W} h={FIT_H} ch={at === 3 ? FUNIL_CH : undefined} focus={cam.at === at ? cam.f : null}>{started ? <Screen /> : null}</Fit> : started ? <Screen /> : null}</div>
@@ -194,6 +200,7 @@ export const AvatarStory: React.FC<{ onCta?: () => void }> = ({ onCta }) => {
               </ul>
             )}
           </div>
+            {onCta && <button type="button" className="lp-btn as-cta" onClick={onCta}>Quero um Avatar de IA na minha empresa <ArrowRight size={16} /></button>}
           {!offer && <span className="as-scroll-hint" aria-hidden="true">Role a tela para continuar <ChevronsDown size={16} /></span>}
           {offer && onCta && (
             <div className="as-offer" role="dialog" aria-label="Convite">

@@ -29,6 +29,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-21-v3-99-0',
+    version: 'v3.99.0',
+    date: '21 de Dezembro de 2026',
+    title: 'Avatar de IA na página inicial: rolagem firme e botão de compra no pé da tela',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'No celular, a tela do Avatar de IA deixou de tremer ao rolar, as bolinhas de passo voltaram e o botão de compra ficou na parte de baixo.',
+    features: [
+      { status: 'improved', name: 'Rolagem sem tremedeira', description: 'O passo só troca depois de passar da divisa com folga, a rolagem automática espera o dedo parar e a página não se reajusta sozinha.' },
+      { status: 'improved', name: 'Bolinhas e botão de compra', description: 'As bolinhas voltaram acima da tela e o botão Quero um Avatar de IA fica no pé, sempre acima da animação.' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-21-v3-98-0',
     version: 'v3.98.0',
     date: '21 de Dezembro de 2026',
