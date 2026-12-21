@@ -45,9 +45,10 @@ const Flow: React.FC<{ steps: Step[]; total: number }> = ({ steps, total }) => {
                 <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: '#fff', fontVariantNumeric: 'tabular-nums' }}>
                   <span style={{ fontSize: '1.5rem', fontWeight: 800 }}><DrillTarget k={x.count ? x.drill : undefined}>{x.count.toLocaleString('pt-BR')}</DrillTarget></span>
                   <span style={{ fontSize: '0.72rem', fontWeight: 700 }}>{total ? Math.round((x.count / total) * 100) : 0}%</span>
+                  <span style={{ fontSize: '0.62rem', opacity: 0.85 }}>de {total.toLocaleString('pt-BR')}</span>
                 </div>
               </div>
-              <span style={muted}>{i === 0 ? 'entrada' : before && x.count <= before ? <><strong style={title}>{Math.round((x.count / before) * 100)}%</strong> passaram da anterior</> : '—'}</span>
+              <span style={muted}>{i === 0 ? 'entrada' : before && x.count <= before ? <><strong style={title}>{Math.round((x.count / before) * 100)}%</strong> passaram da anterior ({x.count.toLocaleString('pt-BR')} de {before.toLocaleString('pt-BR')})</> : '—'}</span>
               <span style={muted}>{x.time}</span>
             </div>
           );

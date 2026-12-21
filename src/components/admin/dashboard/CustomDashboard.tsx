@@ -4,8 +4,8 @@ import { ArrowDown, ArrowUp, Check, Eraser, GripVertical, Plus, RotateCcw, X } f
 import { Cell, Pie, PieChart, ResponsiveContainer } from 'recharts';
 import { Select } from '../../ui';
 import {
-  BUILTIN_BLOCKS, KPI_METRICS, KPI_STYLES, MEASURES, WIDTHS, groupRows, viewFields,
-  type BlockWidth, type CohortRow, type CustomView, type DashBlock, type FieldContext, type KpiStyle, type ViewMeasure, type ViewRow,
+  BUILTIN_BLOCKS, DEFAULT_SLOTS, KPI_METRICS, RATE_METRICS, KPI_STYLES, MEASURES, WIDTHS, WORK_ITEMS, groupRows, viewFields,
+  type BlockWidth, type CohortRow, type CustomView, type DashBlock, type FieldContext, type KpiFocus, type KpiSlot, type KpiStyle, type ViewMeasure, type ViewRow,
 } from '../../../utils/dashboardViews';
 import type { TodayData } from '../../../utils/dashboardToday';
 import { EmptyHint, Panel, SectionTitle, formatBRL } from './DashboardKpi';
@@ -261,9 +261,40 @@ export const CustomDashboard: React.FC<{
                 <button type="button" aria-label="Ocultar" title="Ocultar" style={{ ...button, padding: 5 }} onClick={() => onChange(blocks.filter(x => x.id !== b.id))}><X size={14} /></button>
               </div>
             )}
+            {editing && b.id === 'kpis' && (
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', padding: '6px 8px', border: '1px dashed var(--adm-border)', borderRadius: '10px', marginBottom: '6px' }}>
+                {(b.slots || DEFAULT_SLOTS).map((sl, n) => {
+                  const setSlot = (change: Partial<KpiSlot>) => patch(b.id, { slots: (b.slots || DEFAULT_SLOTS).map((x, j) => (j === n ? { ...x, ...change } : x)) });
+                  return (
+                    <div key={n} style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                      <span style={{ ...muted, fontWeight: 800 }}>{n + 1}</span>
+                      {picker(`Número ${n + 1}`, sl.metric, KPI_METRICS, v => setSlot({ metric: v, icon: DEFAULT_ICON[v] || sl.icon }))}
+                      {RATE_METRICS.includes(sl.metric) && picker(`Destaque do número ${n + 1}`, sl.focus || 'rate', [{ id: 'rate', label: 'Porcentagem grande' }, { id: 'count', label: 'Número grande' }], v => setSlot({ focus: v as KpiFocus }))}
+                      {picker(`Ícone do número ${n + 1}`, sl.icon, Object.entries(ICONS).map(([id, x]) => ({ id, label: x.label })), v => setSlot({ icon: v }))}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            {editing && b.id === 'work' && (
+              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center', padding: '6px 8px', border: '1px dashed var(--adm-border)', borderRadius: '10px', marginBottom: '6px' }}>
+                <span style={{ ...muted, fontWeight: 800 }}>Mostrar:</span>
+                {WORK_ITEMS.map(it => {
+                  const cur = b.items || WORK_ITEMS.map(x => x.id);
+                  const on = cur.includes(it.id);
+                  return (
+                    <button key={it.id} type="button" aria-pressed={on} style={{ ...button, padding: '3px 10px', fontSize: '0.72rem', ...(on ? { borderColor: '#0284c7', color: '#0284c7' } : { opacity: 0.55 }) }}
+                      onClick={() => patch(b.id, { items: on ? cur.filter(x => x !== it.id) : WORK_ITEMS.map(x => x.id).filter(x => x === it.id || cur.includes(x)) })}>
+                      {it.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+            )}
             <div className="f5-dash-body" inert={editing}>
               {b.view ? <ViewBlock view={b.view} rows={rows} ctx={ctx} hint={viewHint} />
-                : b.kpi ? <KpiCard data={today} metric={b.kpi.metric} style={b.kpi.style} icon={b.kpi.icon} /> : render(b)}
+                : b.kpi ? <KpiCard data={today} metric={b.kpi.metric} style={b.kpi.style} icon={b.kpi.icon} focus={b.kpi.focus} /> : render(b)}
             </div>
           </div>
         ))}

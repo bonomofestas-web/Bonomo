@@ -29,6 +29,21 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-21-v3-91-0',
+    version: 'v3.91.0',
+    date: '21 de Dezembro de 2026',
+    title: 'Dashboard do seu jeito: números escolhidos e porcentagens com referência',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'No modo Personalizar do dashboard, cada um dos cinco números pode ser trocado por outra métrica, ganhar outro ícone e mostrar a porcentagem ou o número inteiro em destaque. O bloco do que o time trabalhou também deixa escolher o que aparece. As porcentagens passam a mostrar de que total vêm.',
+    features: [
+      { name: 'Escolha dos cinco números', description: 'Em Personalizar, cada número do topo aceita outra métrica (compareceram, faltas, faturamento, ticket médio, taxas de comparecimento, conversão, agendamento e fechamento) e outro ícone.', status: 'new', kind: 'new', area: 'Dashboard' },
+      { name: 'Porcentagem ou número inteiro em destaque', description: 'Nas taxas, você escolhe o que fica grande; o outro valor aparece pequeno embaixo, com o total de onde a taxa sai.', status: 'new', kind: 'new', area: 'Dashboard' },
+      { name: 'O que o time trabalhou', description: 'Escolha quais itens aparecem no bloco, sem precisar mostrar todos.', status: 'improved', kind: 'improved', area: 'Dashboard' },
+      { name: 'Porcentagens com referencial', description: 'Comparecimento, faltas, funil, origens e fases do funil passam a mostrar "N de M" junto da porcentagem.', status: 'improved', kind: 'improved', area: 'Dashboard' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-21-v3-90-0',
     version: 'v3.90.0',
     date: '21 de Dezembro de 2026',

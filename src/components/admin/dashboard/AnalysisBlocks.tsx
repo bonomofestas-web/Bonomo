@@ -160,7 +160,7 @@ const Appointments: React.FC<{ data: CommercialDashboardData }> = ({ data }) => 
     ['Marcados no período', 'booked', a.booked, false, 'O que o time marcou agora, para qualquer data'],
     ['Agendados para o período', 'scheduled', a.scheduled, false, 'O que está na agenda deste período'],
     ['Realizados', 'done', a.done, false, ''],
-    ['Faltas', 'noshow', a.noShow, true, a.noShowRate.current === null ? '' : `${num(a.noShowRate.current)}% dos finalizados`],
+    ['Faltas', 'noshow', a.noShow, true, a.noShowRate.current === null ? '' : `${num(a.noShowRate.current)}% (${a.noShow.current} de ${a.done.current + a.noShow.current} finalizados)`],
     ['Remarcados', 'resched', a.resched, true, ''],
     ['Cancelados', 'canceled', a.canceled, true, ''],
   ] as const;

@@ -2,7 +2,7 @@
 import React from 'react';
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, CalendarCheck, CalendarX, Clock, FileText, MessageCircle, Percent, TrendingUp, Trophy, UserPlus, Star, Target, Flame, DollarSign, MapPin } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, ComposedChart, Legend, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import type { KpiStyle } from '../../../utils/dashboardViews';
+import { DEFAULT_SLOTS, type KpiFocus, type KpiSlot, type KpiStyle } from '../../../utils/dashboardViews';
 import type { AlertItem, TodayData, TodayKpi } from '../../../utils/dashboardToday';
 import { EmptyHint, Panel, SectionTitle, formatBRL, formatMinutes, sourceLabel } from './DashboardKpi';
 import { DrillTarget } from './DrillDown';
@@ -44,12 +44,19 @@ export const ICONS: Record<string, { label: string; Icon: React.ElementType }> =
   file: { label: 'Documento', Icon: FileText }, trophy: { label: 'Troféu', Icon: Trophy }, star: { label: 'Estrela', Icon: Star },
   target: { label: 'Alvo', Icon: Target }, flame: { label: 'Fogo', Icon: Flame }, money: { label: 'Dinheiro', Icon: DollarSign }, pin: { label: 'Local', Icon: MapPin },
 };
-export const DEFAULT_ICON: Record<string, string> = { leads: 'lead', booked: 'calendar', attendance: 'percent', quotes: 'file', sales: 'trophy' };
-const kpiValue = (k: TodayKpi, v: number | null) => (v === null ? '—' : k.id === 'attendance' ? `${Math.round(v)}%` : num(v));
+export const DEFAULT_ICON: Record<string, string> = { leads: 'lead', booked: 'calendar', attendance: 'percent', quotes: 'file', sales: 'trophy', attended: 'calendar', noshow: 'flame', revenue: 'money', ticket: 'money', conversion: 'percent', bookrate: 'calendar', closing: 'trophy' };
+const kpiValue = (k: TodayKpi, v: number | null) => (v === null ? '—' : ['attendance', 'conversion', 'bookrate', 'closing'].includes(k.id) ? `${Math.round(v)}%` : k.id === 'revenue' || k.id === 'ticket' ? formatBRL(v) : num(v));
 
-export const KpiCard: React.FC<{ data: TodayData; metric: string; style?: KpiStyle; icon?: string }> = ({ data, metric, style = 'bars', icon }) => {
-  const k = data.kpis.find(x => x.id === metric);
-  if (!k) return null;
+export const KpiCard: React.FC<{ data: TodayData; metric: string; style?: KpiStyle; icon?: string; focus?: KpiFocus }> = ({ data, metric, style = 'bars', icon, focus = 'rate' }) => {
+  const base = data.kpis.find(x => x.id === metric) || data.extraKpis.find(x => x.id === metric);
+  if (!base) return null;
+  const r = base.rate;
+  const rateTxt = base.value === null ? '—' : `${Math.round(base.value)}%`;
+  // com o número inteiro em destaque, a taxa vai pequena embaixo; com a taxa em destaque, quem vai embaixo é o "N de M"
+  const k: TodayKpi = r && focus === 'count'
+    ? { ...base, id: `${base.id}#n`, label: r.countLabel, value: r.count, previous: r.countPrev, pct: r.countPct, spark: r.countSpark }
+    : base;
+  const refTxt = r ? (focus === 'count' ? `${rateTxt} de ${r.rateLabel.toLowerCase().replace(/^taxa de /, '')}: ${r.count.toLocaleString('pt-BR')} de ${r.total.toLocaleString('pt-BR')}` : `${r.count.toLocaleString('pt-BR')} ${r.countLabel.toLowerCase()} de ${r.total.toLocaleString('pt-BR')}`) : undefined;
   const max = Math.max(1, ...k.spark);
   const { Icon } = ICONS[icon || DEFAULT_ICON[k.id]] || ICONS.lead;
   const step = k.spark.length > 1 ? 100 / (k.spark.length - 1) : 100;
@@ -60,13 +67,14 @@ export const KpiCard: React.FC<{ data: TodayData; metric: string; style?: KpiSty
         <span style={{ color: BLUE, display: 'inline-flex' }}><Icon size={18} /></span>
       </div>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px', flexWrap: 'wrap' }}>
-        <span style={{ ...title, fontSize: '2.2rem', fontWeight: 800, lineHeight: 1 }}><DrillTarget k={`d|${k.id}`}>{kpiValue(k, k.value)}</DrillTarget></span>
+        <span style={{ ...title, fontSize: '2.2rem', fontWeight: 800, lineHeight: 1 }}><DrillTarget k={`d|${base.id}`}>{kpiValue(k, k.value)}</DrillTarget></span>
         {k.money !== undefined && <span style={{ ...title, fontSize: '0.95rem', fontWeight: 700 }}>{formatBRL(k.money)}</span>}
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
         <Chip pct={k.pct} />
         <span style={muted}>{data.dailyAverage ? 'média/dia' : 'antes'} {kpiValue(k, k.previous)}</span>
       </div>
+      {refTxt && <span style={muted}>{refTxt}</span>}
       {style === 'bars' && (
         <div title="Últimos 14 dias" style={{ display: 'flex', alignItems: 'flex-end', gap: '2px', height: '28px' }}>
           {k.spark.map((v, i) => <span key={i} style={{ flex: 1, height: `${Math.max(6, (v / max) * 100)}%`, borderRadius: '2px 2px 0 0', background: i === k.spark.length - 1 ? BLUE : 'rgba(2,132,199,0.3)' }} />)}
@@ -81,20 +89,22 @@ export const KpiCard: React.FC<{ data: TodayData; metric: string; style?: KpiSty
   );
 };
 
-export const KpiRow: React.FC<{ data: TodayData; style?: KpiStyle }> = ({ data, style }) => (
+export const KpiRow: React.FC<{ data: TodayData; style?: KpiStyle; slots?: KpiSlot[] }> = ({ data, style, slots }) => (
   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: '12px' }}>
-    {data.kpis.map(k => <KpiCard key={k.id} data={data} metric={k.id} style={style} />)}
+    {(slots || DEFAULT_SLOTS).map((s, i) => <KpiCard key={`${i}-${s.metric}`} data={data} metric={s.metric} style={style} icon={s.icon} focus={s.focus} />)}
   </div>
 );
 
-export const WorkLine: React.FC<{ data: TodayData; isToday: boolean; appts: { done: number; pending: number; noShow: number } }> = ({ data, isToday, appts }) => {
-  const items: [React.ReactNode, string, React.ReactNode][] = [
-    [<MessageCircle size={15} key="m" />, 'Mensagens enviadas', data.work.messages.toLocaleString('pt-BR')],
-    [<UserPlus size={15} key="c" />, 'Conversas atendidas', data.work.conversations.toLocaleString('pt-BR')],
-    [<Clock size={15} key="r" />, '1ª resposta', <DrillTarget key="d" k={data.work.responseMinutes === null ? undefined : 'response'}>{formatMinutes(data.work.responseMinutes)}</DrillTarget>],
-    [<Clock size={15} key="t" />, 'Tempo de resposta', <DrillTarget key="t" k={data.work.replyMinutes === null ? undefined : 'response'}>{formatMinutes(data.work.replyMinutes)}</DrillTarget>],
-    [<CalendarCheck size={15} key="a" />, 'Compromissos de hoje', `${appts.done} feitos · ${appts.pending} por vir · ${appts.noShow} ${appts.noShow === 1 ? 'falta' : 'faltas'}`],
+export const WorkLine: React.FC<{ data: TodayData; isToday: boolean; appts: { done: number; pending: number; noShow: number }; show?: string[] }> = ({ data, isToday, appts, show }) => {
+  const on = (id: string) => !show || show.includes(id);
+  const all: [string, React.ReactNode, string, React.ReactNode][] = [
+    ['messages', <MessageCircle size={15} key="m" />, 'Mensagens enviadas', data.work.messages.toLocaleString('pt-BR')],
+    ['conversations', <UserPlus size={15} key="c" />, 'Conversas atendidas', data.work.conversations.toLocaleString('pt-BR')],
+    ['response', <Clock size={15} key="r" />, '1ª resposta', <DrillTarget key="d" k={data.work.responseMinutes === null ? undefined : 'response'}>{formatMinutes(data.work.responseMinutes)}</DrillTarget>],
+    ['reply', <Clock size={15} key="t" />, 'Tempo de resposta', <DrillTarget key="t" k={data.work.replyMinutes === null ? undefined : 'response'}>{formatMinutes(data.work.replyMinutes)}</DrillTarget>],
+    ['appointments', <CalendarCheck size={15} key="a" />, 'Compromissos de hoje', `${appts.done} feitos · ${appts.pending} por vir · ${appts.noShow} ${appts.noShow === 1 ? 'falta' : 'faltas'}`],
   ];
+  const items = all.filter(([id]) => on(id)).map(([, icon, label, value]) => [icon, label, value] as [React.ReactNode, string, React.ReactNode]);
   return (
     <Panel style={{ padding: '12px 18px', display: 'flex', gap: '12px 32px', flexWrap: 'wrap', alignItems: 'center' }}>
       <strong style={{ ...title, fontSize: '0.84rem' }}>{isToday ? 'Hoje o time trabalhou' : 'O time trabalhou no período'}</strong>
@@ -103,7 +113,7 @@ export const WorkLine: React.FC<{ data: TodayData; isToday: boolean; appts: { do
           {icon}{label} <strong style={{ ...title, fontSize: '0.9rem' }}>{value}</strong>
         </span>
       ))}
-      {data.agentBooked > 0 && <span style={muted}>Avatar de IA marcou {data.agentBooked}</span>}
+      {on('agent') && data.agentBooked > 0 && <span style={muted}>Avatar de IA marcou {data.agentBooked}</span>}
     </Panel>
   );
 };
@@ -209,7 +219,7 @@ export const LossFunnel: React.FC<{ data: TodayData }> = ({ data }) => {
                   <span style={{ fontSize: '0.8rem', fontWeight: 800 }}>{f.label}</span>
                   <span style={{ fontSize: '0.78rem', fontVariantNumeric: 'tabular-nums' }}>
                     <DrillTarget k={`d|funnel|${f.id}`}><strong style={{ fontSize: '1rem' }}>{f.count.toLocaleString('pt-BR')}</strong></DrillTarget>
-                    {' · '}{i === 0 ? '100%' : f.passRate === null ? '—' : `${num(f.passRate)}% do passo anterior`}
+                    {' · '}{i === 0 ? '100%' : f.passRate === null ? '—' : `${num(f.passRate)}% (${f.count.toLocaleString('pt-BR')} de ${data.funnel[i - 1].count.toLocaleString('pt-BR')} do passo anterior)`}
                   </span>
                 </div>
               );
@@ -376,7 +386,7 @@ export const OriginTable: React.FC<{ data: TodayData }> = ({ data }) => {
                   <td style={td}><DrillTarget k={`d|origin|${o.source}`}>{o.leads}</DrillTarget></td>
                   <td style={td}>{o.scheduled}</td>
                   <td style={td}>{o.sales}</td>
-                  <td style={td}>{num(o.conversion)}%</td>
+                  <td style={td}>{num(o.conversion)}% <span style={muted}>({o.sales} de {o.leads})</span></td>
                   <td style={td}>{formatBRL(o.revenue)}</td>
                 </tr>
               ))}

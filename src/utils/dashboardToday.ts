@@ -18,7 +18,10 @@ const ageText = (ms: number) => {
   return h < 48 ? `${h} h` : `${Math.round(h / 24)} dias`;
 };
 
-export interface TodayKpi { spark: number[]; id: string; label: string; value: number | null; previous: number | null; pct: number | null; money?: number; previousMoney?: number }
+/** Taxa que também existe como número inteiro: a pessoa escolhe qual dos dois fica em destaque. */
+export interface KpiRate { count: number; total: number; countPrev: number; countPct: number | null; countSpark: number[]; countLabel: string; rateLabel: string }
+export interface TodayKpi {
+  rate?: KpiRate; spark: number[]; id: string; label: string; value: number | null; previous: number | null; pct: number | null; money?: number; previousMoney?: number }
 export interface GoalRow { id: string; label: string; done: number; target: number; pct: number; expected: number; perDay: number; money: boolean; drill: string }
 export interface Queue { id: string; label: string; count: number; value?: number }
 export interface FunnelRow { id: string; label: string; count: number; passRate: number | null; worst: boolean; action: string }
@@ -32,6 +35,8 @@ export interface TodayData {
   comparedLabel: string;
   dailyAverage: boolean;
   kpis: TodayKpi[];
+  /** Números extras que a pessoa pode escolher no lugar dos cinco padrão. */
+  extraKpis: TodayKpi[];
   work: { messages: number; conversations: number; responseMinutes: number | null; replyMinutes: number | null };
   agentBooked: number;
   goals: GoalRow[];
@@ -93,12 +98,22 @@ export function buildToday({ base, resolved, selection, proposals, sellerId, sou
   const sum = <T,>(list: T[], pick: (x: T) => number) => list.reduce((a, x) => a + pick(x), 0);
   const attendance = (r: DateRange) => { const f = finished(r); return f.length ? (f.filter(e => e.done).length / f.length) * 100 : null; };
   const counted = (id: string, label: string, cur: number, prev: number): TodayKpi => ({ id, label, value: cur, previous: prev / div, pct: pctDelta(cur, prev / div), spark: [] });
-  const att = attendance(current);
-  const attPrev = attendance(previous);
+  const attendedCount = (r: DateRange) => finished(r).filter(e => e.done).length;
+  const rates: { k: TodayKpi; cnt: (r: DateRange) => number; tot: (r: DateRange) => number }[] = [];
+  const rk = (id: string, rateLabel: string, countLabel: string, cnt: (r: DateRange) => number, tot: (r: DateRange) => number): TodayKpi => {
+    const rate = (r: DateRange) => (tot(r) ? (cnt(r) / tot(r)) * 100 : null);
+    const c = rate(current); const pv = rate(previous);
+    const k: TodayKpi = {
+      spark: [], id, label: rateLabel, value: c, previous: pv, pct: c !== null && pv !== null ? pctDelta(c, pv) : null,
+      rate: { count: cnt(current), total: tot(current), countPrev: cnt(previous) / div, countPct: pctDelta(cnt(current), cnt(previous) / div), countSpark: [], countLabel, rateLabel },
+    };
+    rates.push({ k, cnt, tot });
+    return k;
+  };
   const kpis: TodayKpi[] = [
     counted('leads', 'Leads novos', newLeads(current).length, newLeads(previous).length),
     counted('booked', 'Agendamentos marcados', booked(current).length, booked(previous).length),
-    { spark: [], id: 'attendance', label: 'Comparecimento', value: att, previous: attPrev, pct: att !== null && attPrev !== null ? pctDelta(att, attPrev) : null },
+    rk('attendance', 'Comparecimento', 'Compareceram', attendedCount, r => finished(r).length),
     { ...counted('quotes', 'Orçamentos enviados', quotes(current).length, quotes(previous).length), money: sum(quotes(current), p => p.total), previousMoney: sum(quotes(previous), p => p.total) / div },
     { ...counted('sales', 'Vendas fechadas', sold(current).length, sold(previous).length), money: sum(sold(current), x => x.total), previousMoney: sum(sold(previous), x => x.total) / div },
   ];
@@ -110,7 +125,24 @@ export function buildToday({ base, resolved, selection, proposals, sellerId, sou
     leads: last14.map(r => newLeads(r).length), booked: last14.map(r => booked(r).length), attendance: last14.map(r => attendance(r) ?? 0),
     quotes: last14.map(r => quotes(r).length), sales: last14.map(r => sold(r).length),
   };
-  kpis.forEach(k => { k.spark = sparks[k.id]; });
+  kpis.forEach(k => { if (sparks[k.id]) k.spark = sparks[k.id]; });
+  rates.forEach(({ k, cnt, tot }) => { k.spark = last14.map(r => (tot(r) ? (cnt(r) / tot(r)) * 100 : 0)); k.rate!.countSpark = last14.map(cnt); });
+  const rev = (r: DateRange) => sum(sold(r), x => x.total);
+  const ticket = (r: DateRange) => { const n = sold(r).length; return n ? rev(r) / n : null; };
+  const noShow = (r: DateRange) => finished(r).filter(e => !e.done).length;
+  const ratio = (id: string, label: string, f: (r: DateRange) => number | null, avgPrev: boolean): TodayKpi => {
+    const c = f(current); const pv = f(previous);
+    return { id, label, value: c, previous: pv, pct: c !== null && pv !== null ? pctDelta(c, avgPrev ? pv / div : pv) : null, spark: last14.map(r => f(r) ?? 0) };
+  };
+  const extraKpis: TodayKpi[] = [
+    { ...counted('attended', 'Compareceram', attendedCount(current), attendedCount(previous)), spark: last14.map(r => attendedCount(r)) },
+    { ...counted('noshow', 'Faltas', noShow(current), noShow(previous)), spark: last14.map(r => noShow(r)) },
+    { ...counted('revenue', 'Faturamento', rev(current), rev(previous)), spark: last14.map(r => rev(r)) },
+    ratio('ticket', 'Ticket médio', ticket, false),
+    rk('conversion', 'Taxa de conversão', 'Vendas', r => sold(r).length, r => newLeads(r).length),
+    rk('bookrate', 'Taxa de agendamento', 'Agendamentos', r => booked(r).length, r => newLeads(r).length),
+    rk('closing', 'Taxa de fechamento', 'Vendas', r => sold(r).length, r => quotes(r).length),
+  ];
   // movimento por dia: o período escolhido quando dá para ler (7 a 62 dias); senão os últimos 30
   const span = Math.round((current.end.getTime() - current.start.getTime()) / DAY);
   const chartStart = span >= 7 && span <= 62 ? current.start : addDays(today, -29);
@@ -390,7 +422,7 @@ export function buildToday({ base, resolved, selection, proposals, sellerId, sou
   const rows: CohortRow[] = cohort.map(l => ({ lead: l, scheduled: scheduled(l), attended: attended(l), quoted: quoted(l), won: won(l), revenue: salesByLead.get(l.id) || 0 }));
 
   return {
-    personGoals, proposals: myProposals, journey, rows, daily: daily_, pace, hours, heat, alerts, comparedLabel, dailyAverage: daily, kpis, agentBooked, goals, queues, funnel, funnelUsesLast30, origins, ranking, drill,
+    personGoals, proposals: myProposals, journey, rows, daily: daily_, pace, hours, heat, alerts, comparedLabel, dailyAverage: daily, kpis, extraKpis, agentBooked, goals, queues, funnel, funnelUsesLast30, origins, ranking, drill,
     work: { messages: base.activity.messages, conversations: base.activity.leadIds.size, responseMinutes: base.responseAvg, replyMinutes: base.replyTypical },
   };
 }

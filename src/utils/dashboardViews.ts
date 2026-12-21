@@ -7,13 +7,27 @@ export type ViewMeasure = 'leads' | 'scheduled' | 'attended' | 'quoted' | 'won' 
 export interface CustomView { title: string; field: string; measure: ViewMeasure; chart: 'bars' | 'columns' | 'donut' | 'table' | 'number' }
 export type BlockWidth = 3 | 4 | 6 | 8 | 12;
 export type KpiStyle = 'bars' | 'line' | 'plain';
-export interface KpiCardConfig { metric: string; style: KpiStyle; icon: string }
+export interface KpiCardConfig { metric: string; style: KpiStyle; icon: string; focus?: KpiFocus }
 /** `style` vale para o bloco dos cinco números; `kpi` é um número solto; `view` é um gráfico criado pela pessoa. */
-export interface DashBlock { id: string; w: BlockWidth; view?: CustomView; kpi?: KpiCardConfig; style?: KpiStyle }
+/** `focus`: nos números que são taxa, o que fica grande: a porcentagem ou o número inteiro. */
+export type KpiFocus = 'rate' | 'count';
+export interface KpiSlot { metric: string; icon: string; focus?: KpiFocus }
+export const RATE_METRICS = ['attendance', 'conversion', 'bookrate', 'closing'];
+/** `slots` são os números do bloco dos cinco números; `items` são os itens do bloco do que o time trabalhou. */
+export interface DashBlock { id: string; w: BlockWidth; view?: CustomView; kpi?: KpiCardConfig; style?: KpiStyle; slots?: KpiSlot[]; items?: string[] }
+export const KPI_SLOTS = 5;
+export const DEFAULT_SLOTS: KpiSlot[] = [{ metric: 'leads', icon: 'lead' }, { metric: 'booked', icon: 'calendar' }, { metric: 'attendance', icon: 'percent' }, { metric: 'quotes', icon: 'file' }, { metric: 'sales', icon: 'trophy' }];
+export const WORK_ITEMS: { id: string; label: string }[] = [
+  { id: 'messages', label: 'Mensagens enviadas' }, { id: 'conversations', label: 'Conversas atendidas' }, { id: 'response', label: '1ª resposta' },
+  { id: 'reply', label: 'Tempo de resposta' }, { id: 'appointments', label: 'Compromissos de hoje' }, { id: 'agent', label: 'Agendado pelo Avatar de IA' },
+];
 export const KPI_STYLES: { id: KpiStyle; label: string }[] = [{ id: 'bars', label: 'Com barras por dia' }, { id: 'line', label: 'Com linha por dia' }, { id: 'plain', label: 'Só o número' }];
 export const KPI_METRICS = [
   { id: 'leads', label: 'Leads novos' }, { id: 'booked', label: 'Agendamentos marcados' }, { id: 'attendance', label: 'Comparecimento' },
   { id: 'quotes', label: 'Orçamentos enviados' }, { id: 'sales', label: 'Vendas fechadas' },
+  { id: 'attended', label: 'Compareceram' }, { id: 'noshow', label: 'Faltas' }, { id: 'revenue', label: 'Faturamento' },
+  { id: 'ticket', label: 'Ticket médio' }, { id: 'conversion', label: 'Taxa de conversão (lead em venda)' },
+  { id: 'bookrate', label: 'Taxa de agendamento' }, { id: 'closing', label: 'Taxa de fechamento (orçamento em venda)' },
 ];
 
 export const BUILTIN_BLOCKS: { id: string; label: string; w: BlockWidth }[] = [

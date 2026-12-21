@@ -199,8 +199,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
             viewHint={today.funnelUsesLast30 ? 'Leads dos últimos 30 dias' : 'Leads do período'}
             render={block => {
               switch (block.id) {
-                case 'kpis': return <KpiRow data={today} style={block.style} />;
-                case 'work': return <WorkLine data={today} isToday={period.preset === 'today'} appts={data.appts.all.today} />;
+                case 'kpis': return <KpiRow data={today} style={block.style} slots={block.slots} />;
+                case 'work': return <WorkLine data={today} isToday={period.preset === 'today'} appts={data.appts.all.today} show={block.items} />;
                 case 'pace': return <PaceChart data={today} />;
                 case 'goals': return <MonthGoals data={today} onConfigure={canSetGoals && !source && !funnelId && onNavigateTab ? () => onNavigateTab('venue-goals') : undefined} />;
                 case 'funnel': return <LossFunnel data={today} />;
