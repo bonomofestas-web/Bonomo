@@ -18,8 +18,8 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 const WEBHOOK_SECRET = (process.env.WHATSAPP_WEBHOOK_SECRET || '').trim();
 const ENFORCE_SECRET = process.env.WHATSAPP_WEBHOOK_SECRET_ENFORCE === '1';
 const CRON_SECRET = (process.env.CRON_SECRET || '').trim();
-/** Servidor da UAZAPI: sempre da configuração do F5, nunca do payload (evita SSRF e vazamento do token). */
-const UAZAPI_BASE_URL = String(process.env.UAZAPI_SERVER_URL || process.env.VITE_UAZAPI_SERVER_URL || 'https://f5system.uazapi.com').trim().replace(/\/$/, '');
+/** Servidor de WhatsApp (UAZAPI, agora Orkesio): sempre da configuração do F5, nunca do payload (evita SSRF e vazamento do token). */
+const UAZAPI_BASE_URL = String(process.env.UAZAPI_SERVER_URL || process.env.VITE_UAZAPI_SERVER_URL || 'https://f5system.orkesio.dev').trim().replace(/\/$/, '');
 /** Valores que entram em filtros .or() do PostgREST: só caracteres seguros (vírgula/parênteses quebrariam o filtro). */
 const TOKEN_RE = /^[A-Za-z0-9_-]{8,128}$/;
 const MESSAGE_ID_RE = /^[A-Za-z0-9:_.@-]{4,200}$/;
