@@ -29,6 +29,21 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-21-v3-98-0',
+    version: 'v3.98.0',
+    date: '21 de Dezembro de 2026',
+    title: 'Ligações canceladas, recusadas e perdidas registradas; ligação recebida abre o lead certo',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'Toda ligação, mesmo cancelada, recusada ou perdida, agora aparece na conversa, e a ligação perdida avisa quem cuida do lead. A ligação recebida abre o lead do funil do número chamado. O botão de ligar ficou verde e a página do Avatar de IA deixou de tremer ao rolar.',
+    features: [
+      { status: 'improved', name: 'Ligações canceladas, recusadas e perdidas', description: 'Cada tentativa aparece na conversa: cancelada pelo usuário à direita, recusada e perdida à esquerda, e a ligação perdida gera notificação para os responsáveis.' },
+      { status: 'improved', name: 'Lead certo na ligação recebida', description: 'O lead é escolhido pelo funil do número chamado, depois pela origem e pela unidade, em vez de qualquer lead com o mesmo telefone.' },
+      { status: 'improved', name: 'Botão de ligar verde', description: 'O botão de ligar ganhou a cor verde.' },
+      { status: 'improved', name: 'Avatar de IA na página inicial', description: 'Cabeçalho mais enxuto no celular, botão sempre acima da animação e rolagem sem tremedeira.' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-21-v3-97-0',
     version: 'v3.97.0',
     date: '21 de Dezembro de 2026',

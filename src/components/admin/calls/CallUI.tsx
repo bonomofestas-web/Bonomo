@@ -196,7 +196,7 @@ export const CallButton: React.FC<{ target: CallTarget; size?: number; title?: s
   const busy = Boolean(c.live || c.queue || c.starting);
   return (
     <button type="button" className="f5-press" title={title} aria-label={title} disabled={busy} onClick={e => { e.stopPropagation(); void c.startCall(target); }}
-      style={{ display: 'grid', placeItems: 'center', width: 34, height: 34, borderRadius: 10, border: '1px solid rgba(255,255,255,0.12)', background: DARK, color: '#fff', cursor: busy ? 'default' : 'pointer', opacity: busy && !c.starting ? 0.5 : 1, ...style }}>
+      style={{ display: 'grid', placeItems: 'center', width: 34, height: 34, borderRadius: 10, border: 'none', background: '#10B981', color: '#fff', cursor: busy ? 'default' : 'pointer', opacity: busy && !c.starting ? 0.5 : 1, ...style }}>
       {c.starting ? <Loader2 size={size} style={{ animation: 'f5-call-spin 1s linear infinite' }} /> : <Phone size={size} />}
     </button>
   );
@@ -228,7 +228,8 @@ export const CallTimelineCard: React.FC<{ call: { id: string; direction: 'in' | 
   const failed = call.status === 'failed';
   const out = call.direction === 'out';
   const Icon = !ok ? PhoneMissed : out ? PhoneOutgoing : PhoneIncoming;
-  const title = ok ? (out ? 'Ligação realizada' : 'Ligação recebida') : failed ? 'Não foi possível ligar' : (out ? 'Ligação não atendida' : 'Ligação perdida');
+  const rejected = call.status === 'rejected';
+  const title = ok ? (out ? 'Ligação realizada' : 'Ligação recebida') : failed ? 'Não foi possível ligar' : rejected ? (out ? 'Ligação cancelada' : 'Ligação recusada') : (out ? 'Ligação não atendida' : 'Ligação perdida');
   const color = ok ? '#10B981' : '#EF4444';
   const load = async () => {
     if (loading.current) return;
@@ -249,7 +250,7 @@ export const CallTimelineCard: React.FC<{ call: { id: string; direction: 'in' | 
       <Face name={authorName || 'Equipe'} src={authorAvatarUrl} size={28} />
       <div ref={box} style={{ width: 320, maxWidth: '100%', boxSizing: 'border-box', padding: '10px 12px', borderRadius: 12, borderRight: out ? `3px solid ${color}` : undefined, borderLeft: out ? undefined : `3px solid ${color}`, background: isDark ? '#202c33' : '#ffffff', boxShadow: '0 2px 8px rgba(0,0,0,0.12)', display: 'flex', flexDirection: 'column', gap: 4 }}>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.64rem', fontWeight: 800, textTransform: 'uppercase', color }}><Icon size={12} /> {title}</span>
-        <span style={{ fontSize: '0.82rem', fontWeight: 800 }}>{ok ? `Duração ${formatClock(call.durationSeconds)}` : failed ? 'A linha não conectou' : 'Sem conversa'}</span>
+        <span style={{ fontSize: '0.82rem', fontWeight: 800 }}>{ok ? `Duração ${formatClock(call.durationSeconds)}` : failed ? 'A linha não conectou' : rejected ? (out ? 'Cancelada antes de atender' : 'Recusada por quem estava no sistema') : 'Sem conversa'}</span>
         {call.sourceName && <span style={{ fontSize: '0.7rem', opacity: 0.7 }}>Pelo número {call.sourceName}{call.viaPool ? ' (global)' : ''}</span>}
         {call.hasRecording && url && (
           <div style={{ marginTop: 4 }}>

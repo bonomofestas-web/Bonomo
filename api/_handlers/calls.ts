@@ -192,7 +192,7 @@ async function writeActivity(who: Caller, call: any, upd: { status: string; dura
   if (!call.lead_id) return;
   const { data: me } = await who.svc.from('collaborators').select('name, avatar_url').eq('id', call.collaborator_id || who.me).maybeSingle();
   const out = call.direction === 'out';
-  const title = upd.status === 'ended' ? (out ? 'Ligação realizada' : 'Ligação recebida') : upd.status === 'failed' ? 'Não foi possível ligar' : (out ? 'Ligação não atendida' : 'Ligação perdida');
+  const title = upd.status === 'ended' ? (out ? 'Ligação realizada' : 'Ligação recebida') : upd.status === 'failed' ? 'Não foi possível ligar' : upd.status === 'rejected' ? (out ? 'Ligação cancelada' : 'Ligação recusada') : (out ? 'Ligação não atendida' : 'Ligação perdida');
   await who.svc.from('lead_activities').insert({
     id: randomUUID(), lead_id: call.lead_id, master_id: who.masterId, type: 'note', title,
     text: title, author_name: me?.name || 'Equipe', author_id: call.collaborator_id || who.me, author_avatar_url: me?.avatar_url || null,
@@ -204,10 +204,10 @@ async function writeActivity(who: Caller, call: any, upd: { status: string; dura
 
 /** Ligação conta como mensagem: sobe o lead em "recentes" e marca quem agiu por último (igual a uma mensagem enviada). */
 async function touchLead(who: Caller, call: any, status: string, duration: number) {
-  if (!call.lead_id || (status !== 'ended' && status !== 'missed')) return;
+  if (!call.lead_id || status === 'failed') return;
   const out = call.direction === 'out';
   const mm = `${String(Math.floor(duration / 60)).padStart(2, '0')}:${String(duration % 60).padStart(2, '0')}`;
-  const text = status === 'ended' ? `${out ? 'Ligação realizada' : 'Ligação recebida'} (${mm})` : out ? 'Ligação não atendida' : 'Ligação perdida';
+  const text = status === 'ended' ? `${out ? 'Ligação realizada' : 'Ligação recebida'} (${mm})` : status === 'rejected' ? (out ? 'Ligação cancelada' : 'Ligação recusada') : out ? 'Ligação não atendida' : 'Ligação perdida';
   const iso = new Date().toISOString();
   // ligação perdida do cliente não é resposta nossa: segue como última do cliente, sem mexer nas não lidas
   const fromUs = status === 'ended' || out;
@@ -215,6 +215,33 @@ async function touchLead(who: Caller, call: any, status: string, duration: numbe
     last_interaction_at: iso, last_message_at: iso, last_message_direction: fromUs ? 'outgoing' : 'incoming', last_message_text: text, updated_at: iso,
     ...(fromUs ? { unread_count: 0 } : {}),
   }).eq('id', call.lead_id).eq('master_id', who.masterId);
+}
+
+
+/** Quem deve saber de uma ligação perdida: donos do lead (conforme a etapa) ou, sem dono, a equipe do funil do número. */
+async function notifyMissed(who: Caller, call: any, src: any) {
+  if (call.direction !== 'in') return;
+  let lead: any = null;
+  if (call.lead_id) { const { data } = await who.svc.from('leads').select('id, name, funnel_id, stage, sdr_id, closer_id').eq('id', call.lead_id).maybeSingle(); lead = data; }
+  const funnelId = lead?.funnel_id || src?.funnel_id || null;
+  let funnel: any = null;
+  if (funnelId) { const { data } = await who.svc.from('commercial_funnels').select('stages, team_member_ids, assigned_sdr_ids, closer_ids').eq('id', funnelId).maybeSingle(); funnel = data; }
+  const resp = (Array.isArray(funnel?.stages) ? funnel.stages.find((x: any) => x.id === lead?.stage) : null)?.responsibility || 'both';
+  const ids = new Set<string>();
+  if (lead && resp !== 'closer' && lead.sdr_id) ids.add(String(lead.sdr_id));
+  if (lead && resp !== 'sdr' && lead.closer_id) ids.add(String(lead.closer_id));
+  if (!ids.size && funnel) {
+    const arr = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
+    [...arr(funnel.team_member_ids), ...arr(funnel.assigned_sdr_ids), ...arr(funnel.closer_ids)].forEach(i => ids.add(i));
+  }
+  if (!ids.size) return;
+  const { data: people } = await who.svc.from('collaborators').select('id, active').in('id', Array.from(ids));
+  const rows = (people || []).filter((p: any) => p.active !== false).map((p: any) => ({
+    master_id: who.masterId, venue_id: call.venue_id || null, recipient_id: p.id, type: 'message',
+    title: 'Ligação perdida', body: `${lead?.name || call.phone || 'Número desconhecido'} ligou para ${src?.name || 'o número da empresa'} e não foi atendido.`,
+    entity_type: lead ? 'lead' : null, entity_id: lead?.id || null, payload: { callId: call.id, kind: 'missed_call' }, dedupe_key: `missed-call:${call.id}`,
+  }));
+  if (rows.length) await who.svc.from('notifications').upsert(rows, { onConflict: 'recipient_id,dedupe_key', ignoreDuplicates: true });
 }
 
 /** Limpeza por prazo: só nos Masters que escolheram apagar; o registro fica, só o áudio sai. */
@@ -409,7 +436,9 @@ async function handleMore(who: Caller, action: string, b: Record<string, unknown
     if (call.direction === 'out' && call.collaborator_id !== who.me) { send(res, 403, { error: 'Ligação de outra pessoa.' }); return true; }
     const answered = b.answered === true;
     const reason = String(b.reason || '').slice(0, 60);
-    const status = answered ? 'ended' : reason === 'failed' ? 'failed' : 'missed';
+    // cancelada por quem ligou ou recusada por quem recebeu: "rejected"; o resto sem atender é "missed"
+    const status = answered ? 'ended' : reason === 'failed' ? 'failed'
+      : ((reason === 'hangup' && call.direction === 'out') || (reason === 'rejected' && call.direction === 'in')) ? 'rejected' : 'missed';
     const duration = answered ? Math.max(0, Math.min(86_400, Math.floor(Number(b.durationSeconds) || 0))) : 0;
     const path = typeof b.recordingPath === 'string' && b.recordingPath.startsWith(`${who.masterId}/`) && b.recordingPath.includes(call.id) ? b.recordingPath : null;
     const { data: done } = await who.svc.from('lead_calls').update({
@@ -422,6 +451,7 @@ async function handleMore(who: Caller, action: string, b: Record<string, unknown
       const src = sources.find((s: any) => s.id === call.source_id);
       await writeActivity(who, call, { status, duration, hasRecording: !!path }, String(src?.name || ''));
       await touchLead(who, call, status, duration);
+      if (status === 'missed') await notifyMissed(who, call, src).catch(() => {});
       if (src) await promoteQueue(who, src);
     }
     send(res, 200, { ok: true }); return true;

@@ -734,3 +734,20 @@ html:has(.lp) body { overflow: visible; }
 @media (max-width: 900px) {
   .as-cta { margin-top: 10px; align-self: center; padding: 10px 16px; font-size: .8rem; }
 }
+
+/* Avatar de IA: sem camada própria no palco preso (causava tremedeira ao rolar), cabeçalho enxuto e botão sempre por cima da animação */
+.as-copy { position: relative; z-index: 3; }
+.as-main { position: relative; z-index: 1; }
+@media (max-width: 900px) {
+  .as-stage { transform: none; backface-visibility: visible; -webkit-backface-visibility: visible; contain: none; overflow: hidden; align-content: start; padding: 64px 0 84px; gap: 8px; }
+  .as-copy, .as-main { transform: none; }
+  .as-copy { min-height: 0; }
+  .as-copy .lp-ai-tag { display: none; }
+  .as-copy h3 { font-size: 1.05rem; margin-bottom: 4px; }
+  .as-copy p { font-size: .78rem; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .as-dots { display: none; }
+  .as-cta { margin-top: 8px; position: relative; z-index: 4; }
+  .as-points { min-height: 0; gap: 4px; } .as-points li { padding: 6px 10px; font-size: .72rem; }
+  .as-points li:nth-child(n+3) { display: none; }
+  .as-scroll-hint { bottom: 24px; }
+}

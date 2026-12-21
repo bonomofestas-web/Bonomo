@@ -139,10 +139,33 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   listenRef.current = listenIds;
   const sourceName = (id: string) => (stateRef.current.sources as any[] || []).find(s => s.id === id)?.name || 'WhatsApp';
 
-  const findLeadByPhone = (phone: string) => {
+  /**
+   * Qual lead é este telefone para o número que recebeu a ligação? Um telefone pode ser lead em vários funis e unidades,
+   * então a escolha segue o número chamado: 1) lead do funil desse número; 2) lead que já conversou por ele;
+   * 3) lead da mesma unidade. Lead só de outra unidade não vale (a ligação fica sem lead, para não misturar atendimentos).
+   */
+  const findLeadByPhone = (phone: string, sourceId?: string) => {
     const tail = phoneTail(phone);
     if (tail.length < 8) return undefined;
-    return (stateRef.current.leads as any[] || []).find(l => !l.isClient && phoneTail(l.phone) === tail && (!stateRef.current.masterId || !l.masterId || l.masterId === stateRef.current.masterId));
+    const src = (stateRef.current.sources as any[] || []).find(x => x.id === sourceId);
+    const mid = stateRef.current.masterId;
+    let best: any; let bestScore = 0; let bestTime = 0;
+    for (const l of (stateRef.current.leads as any[] || [])) {
+      if (!l || l.isClient || l.isRemovedFromFunnel || phoneTail(l.phone) !== tail) continue;
+      if (mid && l.masterId && l.masterId !== mid) continue;
+      let score = 0;
+      if (src) {
+        if (src.funnelId && l.funnelId === src.funnelId) score += 100;
+        if (l.sourceId && l.sourceId === src.id) score += 50;
+        if (src.venueId && l.venueId === src.venueId) score += 20;
+        if (score < 20) continue; // sem relação com o número chamado
+      } else score = 1;
+      const stage = String(l.stage || '');
+      if (stage !== 'lost' && stage !== 'contract_signed' && stage !== 'deal_closed') score += 5;
+      const t = l.lastMessageAt ? new Date(l.lastMessageAt).getTime() : 0;
+      if (score > bestScore || (score === bestScore && t > bestTime)) { best = l; bestScore = score; bestTime = t; }
+    }
+    return best;
   };
 
   // ---------- fim da ligação (comum a entrada e saída) ----------
@@ -228,13 +251,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         sdkCall.current = null; incomingKey.current = null; setLiveBoth(null);
         return;
       }
-      // eu recusei: o toque some aqui; o registro de "perdida" fica com quem ainda viu a ligação
-      if (cur.direction === 'in' && reason === 'rejected' && !cur.answeredAt) {
-        stopRing.current(); stopRing.current = () => {};
-        if (heartbeat.current) { window.clearInterval(heartbeat.current); heartbeat.current = null; }
-        sdkCall.current = null; incomingKey.current = null; setLiveBoth(null);
-        return;
-      }
+      // eu recusei: fica registrado como ligação recusada (a rejeição encerra a ligação para todos os aparelhos)
       void finish(call, reason);
     });
     calls.on('status', (status: string, detail: string) => {
@@ -261,7 +278,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const me = s.currentUser;
     if (!me || liveRef.current) return; // já em ligação: toca só nos outros aparelhos
     const phone = call.phone || call.from || '';
-    const lead = findLeadByPhone(phone);
+    const lead = findLeadByPhone(phone, sourceId);
     if (lead) {
       const funnel = (s.funnels as any[]).find(f => f.id === lead.funnelId);
       const stage = funnel?.stages?.find((x: any) => x.id === lead.stage);
