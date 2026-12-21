@@ -3372,12 +3372,13 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     if (isTourSandbox) { setSegment('servicos'); setEntitlements({ ...ALL_ACCESS, segment: 'servicos' }); return; }
     if (!currentUser || !isSupabaseConfigured) return;
     let cancelled = false;
-    const read = () => void platformService.myEntitlements().then(v => { if (!cancelled && v) { setSegment(v.segment); setEntitlements(v); } });
+    // A conta da própria F5 (administração da plataforma) não é casa de festas: ficha sem Evento, convidados e data da festa
+    const read = () => void platformService.myEntitlements().then(v => { if (!cancelled && v) { const seg = isPlatformAdmin ? 'servicos' : v.segment; setSegment(seg); setEntitlements({ ...v, segment: seg }); } });
     read();
     // baixa, suspensão ou troca de plano valem sem precisar recarregar
     const timer = window.setInterval(() => { if (document.visibilityState === 'visible') read(); }, 10 * 60 * 1000);
     return () => { cancelled = true; window.clearInterval(timer); };
-  }, [currentUser?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [currentUser?.id, isPlatformAdmin]); // eslint-disable-line react-hooks/exhaustive-deps
 
 
   const scopedVenueIdsFor = useCallback(

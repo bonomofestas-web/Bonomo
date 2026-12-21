@@ -46,7 +46,7 @@ export const PlatformAccountDetail: React.FC<{ accountId: string; summary?: Plat
             </div>
             <div style={{ display: 'flex', gap: 6 }}>
               {!acc.active && <Pill color="#94A3B8">Inativa</Pill>}
-              {summary?.is_platform && <Pill color="#7C3AED">Espaço de testes</Pill>}
+              {summary?.is_platform && <Pill color="#7C3AED">CRM da F5</Pill>}
               <Pill color={onlineNow > 0 ? GREEN : '#94A3B8'}>{onlineNow} online</Pill>
             </div>
           </div>

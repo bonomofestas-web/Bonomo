@@ -24,6 +24,7 @@ export const SHEET_SECTION_RESP = 'resp';
 export const SHEET_SECTION_BUSINESS = 'negocio';
 export const SHEET_SECTION_EVENT = 'evento';
 export const SHEET_SECTION_PROFILE = 'perfil';
+export const SHEET_SECTION_FORM = 'formulario';
 
 /** Tipo que a ficha mostra para cada campo do sistema. `text` e `list` podem ser trocados pelo usuário; os demais são fixos. */
 export type NativeFieldKind = 'person' | 'money' | 'number' | 'date' | 'yesno' | 'fixed_list' | 'text' | 'list';
@@ -136,22 +137,25 @@ const DEFAULT_TITLES: Record<string, string> = {
   [SHEET_SECTION_BUSINESS]: 'Negócio',
   [SHEET_SECTION_EVENT]: 'Evento',
   [SHEET_SECTION_PROFILE]: 'Perfil do contratante',
+  [SHEET_SECTION_FORM]: 'Formulário do site',
 };
 
 /** Layout padrão = a ficha de antes: mesmas seções, mesma ordem, tudo visível. Campos personalizados do funil entram no fim de "Negócio"/"Evento". */
 export function defaultSheetLayout(customFields: FunnelCustomField[] = []): SheetLayout {
-  // Venda de serviço: ficha enxuta, sem bloco de evento
+  // Contas que não são casa de festas: só o padrão (SDR, Closer, valor da venda e temperatura, renomeáveis) e as respostas de formulário; o resto cada conta monta
   const sections: SheetLayoutSection[] = isServices()
     ? [
         { id: SHEET_SECTION_RESP, title: DEFAULT_TITLES[SHEET_SECTION_RESP], fields: [{ key: 'sdrId' }, { key: 'closerId' }] },
-        { id: SHEET_SECTION_BUSINESS, title: DEFAULT_TITLES[SHEET_SECTION_BUSINESS], fields: [{ key: 'dealValue' }, { key: 'temperature' }, { key: 'packageSold', label: 'Produto ou serviço' }, { key: 'paymentMethod', label: 'Forma de pagamento' }] },
-        { id: SHEET_SECTION_PROFILE, title: 'Contato', fields: [{ key: 'profession', label: 'Cargo' }] },
+        { id: SHEET_SECTION_BUSINESS, title: DEFAULT_TITLES[SHEET_SECTION_BUSINESS], fields: [{ key: 'dealValue' }, { key: 'temperature' }] },
       ]
     : [SHEET_SECTION_RESP, SHEET_SECTION_BUSINESS, SHEET_SECTION_EVENT, SHEET_SECTION_PROFILE].map(id => ({
         id,
         title: DEFAULT_TITLES[id],
         fields: LEAD_FIELD_CATALOG.filter(f => f.inSheet && f.defaultSection === id).map(f => ({ key: f.key })),
       }));
+  // Respostas de formulário do site ficam numa seção à parte
+  const formFields = customFields.filter(cf => cf.section === 'form');
+  if (formFields.length) sections.push({ id: SHEET_SECTION_FORM, title: DEFAULT_TITLES[SHEET_SECTION_FORM], fields: formFields.map(cf => ({ key: `cf_${cf.id}`, required: Boolean(cf.required) })) });
   customFields.filter(cf => !cf.section || cf.section === 'commercial' || cf.section === 'event').forEach(cf => {
     const target = cf.section === 'event' && !isServices() ? SHEET_SECTION_EVENT : SHEET_SECTION_BUSINESS;
     sections.find(s => s.id === target)!.fields.push({ key: `cf_${cf.id}`, required: Boolean(cf.required) });
@@ -179,8 +183,20 @@ export function resolveSheetLayout(funnel?: FunnelLike | null): SheetLayout {
   const missing: SheetLayoutField[] = [];
   base.sections.forEach(s => s.fields.forEach(f => { if (!known.has(f.key)) missing.push(f); }));
   if (missing.length) {
-    const last = sections[sections.length - 1];
-    sections[sections.length - 1] = { ...last, fields: [...last.fields, ...missing] };
+    // campo de formulário do site que ainda não está no layout salvo vai para a seção própria
+    const formKeys = new Set((funnel?.customFields || []).filter(c => c.section === 'form').map(c => `cf_${c.id}`));
+    const toForm = missing.filter(m => formKeys.has(m.key));
+    const rest = missing.filter(m => !formKeys.has(m.key));
+    if (toForm.length) {
+      const at = sections.findIndex(s => s.id === SHEET_SECTION_FORM);
+      if (at >= 0) sections[at] = { ...sections[at], fields: [...sections[at].fields, ...toForm] };
+      else sections.push({ id: SHEET_SECTION_FORM, title: DEFAULT_TITLES[SHEET_SECTION_FORM], fields: toForm });
+    }
+    if (rest.length) {
+      const idx = sections.length - 1 - (sections[sections.length - 1].id === SHEET_SECTION_FORM ? 1 : 0);
+      const last = sections[Math.max(0, idx)];
+      sections[Math.max(0, idx)] = { ...last, fields: [...last.fields, ...rest] };
+    }
   }
   return { sections: enforceLocked(sections) };
 }

@@ -44,7 +44,7 @@ const NAV: Array<{ id: Section; label: string; icon: React.ReactNode; group?: st
   { id: 'flags', label: 'Feature flags', icon: <Sliders size={16} /> },
   { id: 'fiore', label: 'Fiore Assistente', icon: <Bot size={16} /> },
   { id: 'marketplace', label: 'Marketplace', icon: <Package size={16} /> },
-  { id: 'tests', label: 'Espaço de testes', icon: <FlaskConical size={16} /> },
+  { id: 'tests', label: 'CRM da F5', icon: <FlaskConical size={16} /> },
   { id: 'privacy', label: 'Privacidade', icon: <ShieldCheck size={16} /> },
   { id: 'profile', label: 'Minha conta', icon: <UserCog size={16} />, group: 'Conta' },
 ];
@@ -492,13 +492,13 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
 
         {section === 'tests' && (
           <div style={{ ...card, maxWidth: 620, display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><FlaskConical size={20} color="var(--adm-accent)" /><span style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Espaço de testes na produção</span></div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><FlaskConical size={20} color="var(--adm-accent)" /><span style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>CRM da F5</span></div>
             <p style={{ margin: 0, fontSize: '0.88rem', lineHeight: 1.7 }}>
-              Uma conta só da gestão, isolada de todas as outras. Use para validar funções na produção sem entrar na conta de ninguém: criar unidades, leads, funis e conectar um WhatsApp de teste.
+              A conta da própria F5, isolada de todas as outras. É aqui que ficam o funil Lead Site, as origens e o formulário do site, os leads, o pipeline e o WhatsApp da F5, como em qualquer cliente.
               Nada daqui aparece para outras contas, e nada delas aparece aqui.
             </p>
             <button type="button" onClick={onEnterTests} style={{ alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', gap: 8, padding: '10px 18px', borderRadius: 12, border: 'none', cursor: 'pointer', background: 'var(--adm-accent)', color: '#fff', fontWeight: 700, fontSize: '0.86rem' }}>
-              <FlaskConical size={15} /> Entrar no espaço de testes
+              <FlaskConical size={15} /> Entrar no CRM da F5
             </button>
           </div>
         )}
@@ -507,7 +507,7 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
   );
 };
 
-/** Barra fixa dentro do espaço de testes para voltar à Central. */
+/** Barra fixa dentro do CRM da F5 para voltar à Central. */
 export const PlatformTestsBar: React.FC<{ onBack: () => void }> = ({ onBack }) => (
   <button
     type="button"

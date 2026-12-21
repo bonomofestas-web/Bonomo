@@ -29,6 +29,20 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-21-v3-102-2',
+    version: 'v3.102.2',
+    date: '21 de Dezembro de 2026',
+    title: 'Ficha enxuta nas contas que não são casa de festas e formulário do site à parte',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'Contas que não são do Espaço Realizar passam a ter só SDR, Closer, valor da venda e temperatura na ficha; o restante cada conta monta. As respostas do formulário do site ganham uma seção própria e o Segmento vira uma escolha só.',
+    features: [
+      { status: 'improved', kind: 'improved', area: 'Ficha do lead', name: 'Ficha padrão enxuta', description: 'Sem Evento, convidados, data da festa, produto ou forma de pagamento nas contas de serviços. O padrão é SDR, Closer, valor da venda e temperatura (com nomes editáveis); o resto é personalizável.' },
+      { status: 'improved', kind: 'improved', area: 'Ficha do lead', name: 'Seção Formulário do site', description: 'As respostas de formulários ficam separadas do restante da ficha. O Segmento do formulário do site é uma lista de uma escolha só.' },
+      { status: 'improved', kind: 'improved', area: 'Central de Gestão', name: 'CRM da F5', description: 'O antigo espaço de testes agora se chama CRM da F5, e a conta da gestão não traz dados de casa de festas.' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-21-v3-102-1',
     version: 'v3.102.1',
     date: '21 de Dezembro de 2026',
