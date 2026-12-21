@@ -488,8 +488,9 @@ function landingHtmlPlugin() {
       const index = bundle['index.html'];
       if (!index) return;
       // as páginas abaixo trazem as próprias tags de prévia: tira as padrão para não duplicar
-      index.source = String(index.source).replace(/\s*<meta (?:property="og:[^"]*"|name="twitter:[^"]*")[^>]*>/g, '');
-      const html = String(index.source)
+      // cópia sem as tags padrão: o index.html principal mantém as dele
+      const bare = String(index.source).replace(/\s*<meta (?:property="og:[^"]*"|name="twitter:[^"]*")[^>]*>/g, '');
+      const html = bare
         .replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`)
         .replace(/<meta name="description"[^>]*>/, [
           `<meta name="description" content="${description}" />`,
@@ -507,7 +508,7 @@ function landingHtmlPlugin() {
       // /primeiro-acesso: link de convite para testar, com prévia própria
       const inviteTitle = 'Parabéns, você foi convidado para testar o F5 System';
       const inviteDescription = 'Chegou a hora de dar o reset no seu comercial.';
-      const invite = String(index.source)
+      const invite = bare
         .replace(/<title>[^<]*<\/title>/, `<title>${inviteTitle}</title>`)
         .replace(/<meta name="description"[^>]*>/, [
           `<meta name="description" content="${inviteDescription}" />`,
