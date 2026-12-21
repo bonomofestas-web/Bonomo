@@ -12,7 +12,8 @@ import { jobRoleLabels } from '../utils/collaboratorAssets';
 import type { CustomJobRole } from '../utils/jobRoles';
 import { useAdminState } from '../context/AdminStateContext';
 import { goalsService, type VenueBaseline, type VenueGoalRecord } from '../services/goalsService';
-import { usageService } from '../services/usageService';
+import { usageService, USAGE_ONLINE_FROM, USAGE_PRODUCTIVE_FROM } from '../services/usageService';
+import { isDemoMode } from '../demo/demoMode';
 import { leadService } from '../services/leadService';
 import { metricsService } from '../services/metricsService';
 import { MQL_QUALIFIED_MIN } from '../utils/mqlScore';
@@ -281,6 +282,8 @@ export interface CommercialDashboardData {
   presenceTruncated: boolean;
   /** Primeiro dia com tempo online medido (antes disso e indefinido). */
   usageStartDay: string | null;
+  /** Tempo de uso: o que é indefinido no período (dias antes da medição confiável). */
+  usageWindow: { onlineFrom: string; productiveFrom: string; onlineUndefined: boolean; productiveUndefined: boolean; onlinePartial: boolean; productivePartial: boolean };
   deep: DeepKpis;
   journey: LeadJourney;
   pipeline: PipelineSnapshot;
@@ -693,15 +696,31 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
   }, [masterId]);
 
   // Tempo online REAL (medidor de uso). Nao ha estimativa por mensagens: sem medicao fica indefinido.
-  const [usage, setUsage] = useState<{ byId: Record<string, { seconds: number; productive: number; days: number }>; firstDay: string | null }>({ byId: {}, firstDay: null });
+  const [usage, setUsage] = useState<{ byId: Record<string, { seconds: number; productive: number; onDays: number; prDays: number }>; firstDay: string | null }>({ byId: {}, firstDay: null });
+  const usageWindow = useMemo(() => {
+    const day = (t: number) => new Date(t).toLocaleDateString('sv-SE');
+    const from = day(presenceStart), to = day(presenceEnd);
+    const flags = (cut: string) => ({ undef: !isDemoMode && to < cut, partial: !isDemoMode && from < cut && to >= cut });
+    const on = flags(USAGE_ONLINE_FROM), pr = flags(USAGE_PRODUCTIVE_FROM);
+    return { onlineFrom: USAGE_ONLINE_FROM, productiveFrom: USAGE_PRODUCTIVE_FROM, onlineUndefined: on.undef, productiveUndefined: pr.undef, onlinePartial: on.partial, productivePartial: pr.partial };
+  }, [presenceStart, presenceEnd]);
   useEffect(() => {
     let cancelled = false;
     if (!masterId) { setUsage({ byId: {}, firstDay: null }); return; }
     const day = (t: number) => new Date(t).toLocaleDateString('sv-SE');
     Promise.all([usageService.list(masterId, day(presenceStart), day(presenceEnd)), usageService.firstDay(masterId)]).then(([rows, firstDay]) => {
       if (cancelled) return;
-      const byId: Record<string, { seconds: number; productive: number; days: number }> = {};
-      rows.forEach(r => { const cur = byId[r.collaboratorId] || { seconds: 0, productive: 0, days: 0 }; cur.seconds += r.onlineSeconds; cur.productive += r.productiveSeconds; cur.days += 1; byId[r.collaboratorId] = cur; });
+      const byId: Record<string, { seconds: number; productive: number; onDays: number; prDays: number }> = {};
+      // Dias de antes da medição confiável ficam de fora (indefinido), cada indicador com a sua data
+      rows.forEach(r => {
+        const okOn = isDemoMode || r.day >= USAGE_ONLINE_FROM;
+        const okPr = isDemoMode || r.day >= USAGE_PRODUCTIVE_FROM;
+        if (!okOn && !okPr) return;
+        const cur = byId[r.collaboratorId] || { seconds: 0, productive: 0, onDays: 0, prDays: 0 };
+        if (okOn) { cur.seconds += r.onlineSeconds; cur.onDays += 1; }
+        if (okPr) { cur.productive += r.productiveSeconds; cur.prDays += 1; }
+        byId[r.collaboratorId] = cur;
+      });
       setUsage({ byId, firstDay });
     }).catch(() => { if (!cancelled) setUsage({ byId: {}, firstDay: null }); });
     return () => { cancelled = true; };
@@ -1391,9 +1410,9 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
         goals: g,
         goalPct,
         responseTarget: planResponse || g?.responseTimeTargetMinutes || responseTarget,
-        activeMinutes: usage.byId[c.id] ? usage.byId[c.id].seconds / 60 : null,
-        activeDays: usage.byId[c.id]?.days ?? 0,
-        productiveMinutes: usage.byId[c.id] ? usage.byId[c.id].productive / 60 : null,
+        activeMinutes: usage.byId[c.id]?.onDays ? usage.byId[c.id].seconds / 60 : null,
+        activeDays: usage.byId[c.id]?.onDays ?? 0,
+        productiveMinutes: usage.byId[c.id]?.prDays ? usage.byId[c.id].productive / 60 : null,
         messages: presence[c.id]?.messages ?? 0,
         conversations: presence[c.id]?.conversations ?? 0,
         deliveriesPrev,
@@ -1811,6 +1830,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       closedWithoutDate,
       presenceTruncated,
       usageStartDay: usage.firstDay,
+      usageWindow: usageWindow,
       baselineMissing,
       deep,
       journey,
@@ -1877,5 +1897,5 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       },
       hasData: scopedLeads.length > 0,
     };
-  }, [resolved, leads, clients, appointments, collaborators, funnels, venueIds, venueGoals, loadingGoals, presence, usage, agentStats, recRows, agentTouch, presenceTruncated, loadingPresence, wantsBaseline, baselines, goalPeriods, collabGoals, responsePairs, responseInput, responseTruncated, contractFacts, entryCashFacts, isInitialSyncComplete, hasCachedData, factsKey, venueIdsKey, masterId, sellerId, sourceFilter, funnelFilter, agentIds, customRoles, roleAliases, agentFirst, takeovers]);
+  }, [resolved, leads, clients, appointments, collaborators, funnels, venueIds, venueGoals, loadingGoals, presence, usage, usageWindow, agentStats, recRows, agentTouch, presenceTruncated, loadingPresence, wantsBaseline, baselines, goalPeriods, collabGoals, responsePairs, responseInput, responseTruncated, contractFacts, entryCashFacts, isInitialSyncComplete, hasCachedData, factsKey, venueIdsKey, masterId, sellerId, sourceFilter, funnelFilter, agentIds, customRoles, roleAliases, agentFirst, takeovers]);
 };

@@ -25,6 +25,7 @@ export const AppShell: React.FC<{ active: Active; area: string; title: string; c
     <div className={`ap${nav ? ' has-nav' : ''}`}>
       <aside className="ap-side" aria-label={nav ? 'Menu do sistema' : undefined} aria-hidden={nav ? undefined : true}>
         <img src={nav ? '/f5_logo.png' : '/f5_mark.png'} alt="" className={nav ? 'ap-logo-full' : undefined} />
+        {nav && <img src="/f5_mark.png" alt="" className="ap-logo-mark" />}
         {nav ? (
           <>
             {NAV_ORDER.map((id, k) => {
@@ -34,7 +35,7 @@ export const AppShell: React.FC<{ active: Active; area: string; title: string; c
               const t = nav.tabs[i];
               return (
                 <button key={t.id} type="button" className={`ap-nav is-link${i === nav.index ? ' is-on' : ''}`} onClick={() => nav.select(i)} aria-current={i === nav.index ? 'page' : undefined}>
-                  <t.icon size={15} /> {t.label}
+                  <t.icon size={15} /> <span className="ap-nav-l">{t.label}</span>
                   {i === nav.index && nav.timer ? <i className="progress" key={`${nav.index}-p`} style={{ animationDuration: `${nav.timer}ms` }} /> : null}
                 </button>
               );
@@ -66,7 +67,7 @@ export const LiveThread: React.FC<{ children: React.ReactNode; clock?: string }>
   const flat = (node: React.ReactNode): React.ReactElement[] => React.Children.toArray(node).flatMap(c => (React.isValidElement(c) && c.type === React.Fragment ? flat((c.props as { children?: React.ReactNode }).children) : [c as React.ReactElement]));
   const items = flat(children);
   const times = items.map(c => parseFloat(String(((c.props as { style?: Record<string, string> }).style || {})['--d'] ?? '0')) || 0);
-  const reduced = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduced = false; // não segue o aviso do sistema: o cliente precisa ver a mesma página
   const [n, setN] = useState(reduced ? items.length : 0);
   useEffect(() => {
     if (reduced) return;
@@ -211,7 +212,7 @@ export const StepFicha: React.FC = () => (
     <div className="ap-ficha">
       <FichaPanel name="Marcos Teixeira" code="LEAD-D00031" rows={[
         { label: 'Tipo de evento', value: 'Casamento', at: 3 }, { label: 'Nº de pessoas', value: '120 convidados', at: 8 },
-        { label: 'Período', value: 'Outubro de 2027', at: 20 }, { label: 'Pacote de interesse', value: 'Completo com buffet', at: 18 }, { label: 'Temperatura', value: 'Quente', at: 20 },
+        { label: 'Período', value: 'Outubro de 2027', at: 13.2 }, { label: 'Pacote de interesse', value: 'Completo com buffet', at: 18 }, { label: 'Temperatura', value: 'Quente', at: 20 },
       ]} />
       <section className="ap-ficha-chat">
         <LiveThread clock="10:05">

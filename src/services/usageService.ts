@@ -9,6 +9,16 @@ export interface UsageDay {
   byView: Record<string, number>; // segundos produtivos por tela
 }
 
+/**
+ * Antes destes dias o tempo de uso nao e confiavel e aparece como "indefinido" no dashboard (nada e apagado do banco).
+ * Conferido nos dados de producao em 21/12/2026:
+ * - produtivo: a medicao entrou em producao em 13/12 as 17h46 (dia parcial); de 14/12 em diante vale.
+ * - online: ate 19/12 a aba esquecida aberta contava (ha registros desde 00h) e a aba em segundo plano perdia tempo;
+ *   as regras atuais (parada de 15 min, aba em segundo plano) foram ao ar em 19/12 as 14h20, entao o 1o dia inteiro e 20/12.
+ */
+export const USAGE_PRODUCTIVE_FROM = '2026-12-14';
+export const USAGE_ONLINE_FROM = '2026-12-20';
+
 /** Tempo de uso: gravacao so pela funcao do banco (usa o usuario logado); leitura filtrada pelo Master. */
 export const usageService = {
   async add(view: string, onlineSeconds: number, productiveSeconds: number): Promise<boolean> {

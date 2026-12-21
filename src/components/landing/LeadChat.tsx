@@ -15,7 +15,8 @@ const STEPS: Step[] = [
 type Msg = { from: 'bot' | 'me'; text: string };
 
 // Conversa lateral que coleta os dados do diagnóstico. Modo demonstração: nada é enviado nem guardado.
-export const LeadChat: React.FC<{ open: boolean; onClose: () => void }> = ({ open, onClose }) => {
+export const LeadChat: React.FC<{ open: boolean; onClose: () => void; mode?: 'diagnostico' | 'teste' }> = ({ open, onClose, mode = 'diagnostico' }) => {
+  const teste = mode === 'teste';
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [step, setStep] = useState(0);
@@ -31,7 +32,7 @@ export const LeadChat: React.FC<{ open: boolean; onClose: () => void }> = ({ ope
     window.setTimeout(() => {
       setTyping(false);
       if (i < STEPS.length) setMsgs(m => [...m, { from: 'bot', text: STEPS[i].ask.replace('{name}', (data.name || '').split(' ')[0]) }]);
-      else setMsgs(m => [...m, { from: 'bot', text: `Pronto, ${(data.name || '').split(' ')[0]}! Recebemos o seu pedido de diagnóstico para ${data.company}. Em breve a nossa equipe chama você no WhatsApp.` }, { from: 'bot', text: 'Este é um modo de demonstração: as respostas ficaram só nesta tela e nada foi enviado nem guardado.' }]);
+      else setMsgs(m => [...m, { from: 'bot', text: `Pronto, ${(data.name || '').split(' ')[0]}! ${teste ? `Recebemos o seu pedido de teste para ${data.company}. A nossa equipe analisa as respostas e libera o teste do Avatar de IA para quem atende aos requisitos; se for o seu caso, chamamos você no WhatsApp.` : `Recebemos o seu pedido de diagnóstico para ${data.company}. Em breve a nossa equipe chama você no WhatsApp.`}` }, { from: 'bot', text: 'Este é um modo de demonstração: as respostas ficaram só nesta tela e nada foi enviado nem guardado.' }]);
     }, 650);
   };
 
@@ -68,10 +69,10 @@ export const LeadChat: React.FC<{ open: boolean; onClose: () => void }> = ({ ope
   return (
     <div className="lc-wrap">
       <div className="lc-backdrop" onClick={onClose} />
-      <aside className="lc" role="dialog" aria-modal="true" aria-label="Conversa para agendar o diagnóstico">
+      <aside className="lc" role="dialog" aria-modal="true" aria-label={teste ? 'Conversa para pedir o teste do Avatar de IA' : 'Conversa para agendar o diagnóstico'}>
         <header>
           <span className="lc-ava"><img src="/f5_mark.png" alt="" /></span>
-          <div><b>Equipe F5 System</b><small>Diagnóstico gratuito da sua operação</small></div>
+          <div><b>Equipe F5 System</b><small>{teste ? 'Teste gratuito do Avatar de IA' : 'Diagnóstico gratuito da sua operação'}</small></div>
           <button type="button" onClick={onClose} aria-label="Fechar conversa"><X size={18} /></button>
         </header>
         <div className="lc-progress"><i style={{ width: `${Math.min(100, (step / STEPS.length) * 100)}%` }} /></div>

@@ -54,7 +54,7 @@ export const scrollLock = { on: false };
 export const smoothJump = (target: Element) => {
   const margin = parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
   const top = target.getBoundingClientRect().top + window.scrollY - margin;
-  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduced = false;
   if (reduced || Math.abs(top - window.scrollY) < 4) { window.scrollTo({ top, behavior: 'auto' }); return; }
   const veil = document.createElement('div');
   veil.setAttribute('aria-hidden', 'true');

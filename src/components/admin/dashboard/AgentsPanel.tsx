@@ -69,6 +69,8 @@ export const AgentsPanel: React.FC<{ agents: AgentRow[] }> = ({ agents }) => {
               <div style={{ fontSize: '0.92rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{a.name}</div>
               <div style={{ ...muted, display: 'flex', alignItems: 'center', gap: '4px' }}><Bot size={13} color={BOT_COLOR} /> Avatar de IA</div>
             </div>
+            {/* No mesmo lugar do online/produtivo das pessoas: o Avatar não para */}
+            <span style={{ ...muted, marginLeft: 'auto', textAlign: 'right' }}>online 24 horas por dia<br />7 dias por semana</span>
           </div>
 
           <div style={{ borderRadius: '16px', padding: '18px', color: '#FFFFFF', background: 'linear-gradient(135deg, #5B21B6 0%, #8B5CF6 100%)' }}>

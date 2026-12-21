@@ -652,13 +652,6 @@ p { margin: 0; }
   scale: 0.98;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
-  }
-}
-
 /* Scroll interno discreto (cards da Home, listas que ocupam a altura do card) */
 .f5-thin-scroll {
   scrollbar-width: thin;
@@ -797,9 +790,6 @@ body.admin-theme-light th {
 /* Conteudo de popovers (Select, DateField, menus) quando abre como folha no celular: itens com alvo de toque */
 .f5-sheet-body [role="option"], .f5-sheet-body [role="menuitem"] { min-height: 48px; font-size: 1rem !important; display: flex; align-items: center; }
 .f5-sheet-body > div { max-height: none !important; }
-@media (prefers-reduced-motion: reduce) {
-  .f5-sheet-up, .f5-screen-in, .f5-sheet-backdrop { animation: none; }
-}
 
 /* ── Celular: todo modal do portal (overlay fixo em tela cheia, centralizado) vira folha inferior ──
    Os modais montam o proprio overlay inline com "position: fixed; inset: 0". No celular o overlay alinha o

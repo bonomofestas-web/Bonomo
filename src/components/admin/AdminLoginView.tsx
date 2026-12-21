@@ -1264,7 +1264,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
         .login-bar strong { color: #FFFFFF; text-align: right; }
         @media (max-height: 780px) { .login-art .login-ai { display: none; } }
         @keyframes login-drift { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-9px); } }
-        @media (prefers-reduced-motion: reduce) { .login-float { animation: none; } }
+       
         @media (max-width: 960px) {
           .login-page { grid-template-columns: 1fr; }
           .login-art { display: none; }

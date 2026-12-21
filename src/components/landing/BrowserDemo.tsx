@@ -1,7 +1,7 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BarChart3, Bot, CalendarDays, Home, Lock, MessageSquare, Users, Workflow } from 'lucide-react';
 import { AgendaScreen, AI_PERSONA, AvatarDashScreen, ConversasScreen, DashScreen, EquipeScreen, FunnelScreen, InicioScreen, NavCtx } from './demos';
-import { useInView, usePrefersReducedMotion } from './hooks';
+import { useInView } from './hooks';
 
 const TABS = [
   { id: 'inicio', label: 'Início', icon: Home, url: 'app.f5system.com.br/inicio', Screen: InicioScreen },
@@ -16,8 +16,12 @@ const TABS = [
 const ROTATE_MS = 3000;
 const durationOf = (tab: { ms?: number }) => tab.ms || ROTATE_MS;
 
-// Mostra uma tela feita para desktop (w x h) reduzida até caber na largura disponível
-export const Fit: React.FC<{ w: number; h: number; children: React.ReactNode }> = ({ w, h, children }) => {
+export type Focus = { x: number; y: number; w: number } | null;
+
+// Mostra uma tela feita para desktop (w x h) reduzida até caber na largura disponível.
+// `ch` é uma tela mais alta que a janela (h): serve para a câmera descer até o fim de listas compridas, como o funil.
+// Com `focus` (região 16:9 em coordenadas da tela) a câmera dá zoom nela; sem foco volta à tela cheia.
+export const Fit: React.FC<{ w: number; h: number; ch?: number; focus?: Focus; children: React.ReactNode }> = ({ w, h, ch = h, focus, children }) => {
   const outer = useRef<HTMLDivElement>(null);
   const [k, setK] = useState(0.4);
   useLayoutEffect(() => {
@@ -29,73 +33,90 @@ export const Fit: React.FC<{ w: number; h: number; children: React.ReactNode }> 
     ro.observe(node);
     return () => ro.disconnect();
   }, [w]);
-  return <div ref={outer} className="fit" style={{ height: h * k }}><div style={{ width: w, height: h, transform: `scale(${k})`, transformOrigin: 'top left' }}>{children}</div></div>;
+  let transform = `scale(${k})`;
+  if (focus) {
+    const fw = Math.min(focus.w, w);
+    const fh = (fw * h) / w;
+    const x = Math.min(Math.max(0, focus.x), w - fw);
+    const y = Math.min(Math.max(0, focus.y), ch - fh);
+    const sc = k * (w / fw);
+    transform = `translate(${-x * sc}px, ${-y * sc}px) scale(${sc})`;
+  }
+  return <div ref={outer} className="fit" style={{ height: h * k }}><div style={{ width: w, height: ch, transform, transformOrigin: 'top left', transition: 'transform 1.7s cubic-bezier(.45,0,.2,1)' }}>{children}</div></div>;
 };
 
-export const FIT_W = 780;
-export const FIT_H = 800;
+// Tela de desktop em 16:9 (barra lateral recuada, ver .fit no CSS), reduzida até caber na largura do celular
+export const FIT_W = 880;
+export const FIT_H = 495;
+// Altura da tela do funil quando a câmera precisa descer até o card inteiro (o que passa de 495 fica em branco)
+export const FUNIL_CH = 720;
 
-// Monitor com o sistema dentro: troca sozinho de tela, pausa com o mouse e obedece ao clique
-export const BrowserDemo: React.FC<{ scroll?: boolean }> = ({ scroll }) => {
+// Roteiro do celular: começa aberta (panorama), espera, dá um zoom suave em 1 a 3 pontos, volta ao panorama e só então troca de aba
+const STOPS: Record<string, { x: number; y: number; w: number; ms?: number }[]> = {
+  inicio: [{ x: 54, y: 50, w: 560 }, { x: 320, y: 50, w: 560 }, { x: 54, y: 150, w: 600 }],
+  agenda: [{ x: 300, y: 44, w: 580, ms: 4600 }],
+  equipe: [],
+  conversas: [],
+  // O card sai de "Em contato" aos 3,2 s e chega em "Visita agendada" aos 4,1 s: a câmera fica ali até o fim do movimento
+  funil: [{ x: 230, y: 250, w: 520, ms: 6400 }],
+  avatar: [{ x: 54, y: 44, w: 600 }, { x: 280, y: 230, w: 600 }],
+  dashboard: [{ x: 54, y: 44, w: 600 }, { x: 280, y: 230, w: 600 }],
+};
+const LUANA: Focus = { x: 250, y: 90, w: 630 };
+const planOf = (id: string): { focus: Focus; ms: number }[] => {
+  // Equipe já abre no zoom, onde aparece a Luana, e depois abre para mostrar o contexto todo
+  if (id === 'equipe') return [{ focus: LUANA, ms: 4600 }, { focus: null, ms: 4600 }];
+  // Conversas: tela inteira o tempo todo, porque a conversa é longa
+  if (id === 'conversas') return [{ focus: null, ms: 13000 }];
+  return [
+    { focus: null, ms: 3000 },
+    ...(STOPS[id] || []).map(f => ({ focus: { x: f.x, y: f.y, w: f.w }, ms: f.ms || 4200 })),
+    { focus: null, ms: 1800 },
+  ];
+};
+
+// Monitor com o sistema dentro: troca sozinho de tela, pausa com o mouse e obedece ao clique.
+// `compact` (celular) mostra a mesma tela reduzida, em 16:9; a página rola normalmente.
+export const BrowserDemo: React.FC<{ compact?: boolean }> = ({ compact }) => {
   const [index, setIndex] = useState(0);
   const [hover, setHover] = useState(false);
   const [nonce, setNonce] = useState(0);
   const picked = useRef(false);
   const root = useRef<HTMLDivElement>(null);
-  const visible = useInView(root);
-  const reduced = usePrefersReducedMotion();
+  const visible = useInView(root, false, 0.5);
+  // A animação da tela só começa quando a prévia entra na tela (e não roda antes, sem ninguém olhar)
+  const [started, setStarted] = useState(false);
+  useEffect(() => { if (visible) setStarted(true); }, [visible]);
+  const [step, setStep] = useState(0);
   const tab = TABS[index];
-  const stage = useRef<HTMLDivElement>(null);
+  const plan = planOf(tab.id);
   const tabsRef = useRef<HTMLDivElement>(null);
-  const byScroll = !!scroll && !reduced;
 
-  // No celular cada rolada troca a tela: o palco fica preso e a posição da rolagem escolhe a aba
+  // A aba ativa acompanha a troca dentro da fila de abas (que desliza no celular)
   useEffect(() => {
-    if (!byScroll) return;
-    let frame = 0;
-    const onScroll = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        const node = root.current;
-        const st = stage.current;
-        if (!node || !st) return;
-        const rect = node.getBoundingClientRect();
-        const room = rect.height - st.offsetHeight;
-        const p = Math.min(0.999, Math.max(0, (70 - rect.top) / room));
-        setIndex(Math.floor(p * TABS.length));
-      });
-    };
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll);
-    return () => { cancelAnimationFrame(frame); window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); };
-  }, [byScroll]);
-
-  // A aba ativa acompanha a rolagem dentro da fila de abas
-  useEffect(() => {
-    if (!byScroll) return;
+    if (!compact) return;
     const row = tabsRef.current;
     const on = row?.querySelectorAll<HTMLElement>('[role=tab]')[index];
     if (row && on) row.scrollTo({ left: on.offsetLeft - (row.clientWidth - on.clientWidth) / 2, behavior: 'smooth' });
-  }, [index, byScroll]);
-
-  const jump = useCallback((i: number) => {
-    const node = root.current;
-    const st = stage.current;
-    if (!node || !st) return;
-    const room = node.offsetHeight - st.offsetHeight;
-    const top = node.getBoundingClientRect().top + window.scrollY - 70;
-    window.scrollTo({ top: top + ((i + 0.5) / TABS.length) * room, behavior: 'smooth' });
-  }, []);
+  }, [index, compact]);
 
   useEffect(() => {
-    if (byScroll || reduced || hover || !visible) return;
+    if (compact || hover || !visible) return;
     const timer = window.setTimeout(() => setIndex(i => (i + 1) % TABS.length), durationOf(tab));
     return () => window.clearTimeout(timer);
-  }, [index, hover, visible, reduced, tab, byScroll]);
+  }, [index, hover, visible, tab, compact]);
+
+  // Celular: percorre o roteiro da aba (zooms) e só então troca de aba
+  useEffect(() => {
+    if (!compact || !visible) return;
+    const timer = window.setTimeout(() => {
+      if (step + 1 >= plan.length) { setIndex(i => (i + 1) % TABS.length); setStep(0); } else setStep(step + 1);
+    }, plan[step].ms);
+    return () => window.clearTimeout(timer);
+  }, [compact, visible, step, index]);
 
   // Quem escolhe uma tela com o mouse a vê tocar do início quando sai; depois a rotação segue sozinha
-  const choose = (i: number) => { if (byScroll) { jump(i); return; } picked.current = true; setIndex(i); setNonce(n => n + 1); };
+  const choose = (i: number) => { picked.current = true; setIndex(i); setStep(0); setNonce(n => n + 1); };
   const leave = () => { setHover(false); if (picked.current) { picked.current = false; setNonce(n => n + 1); } };
 
   const onKey = (e: React.KeyboardEvent) => {
@@ -107,19 +128,18 @@ export const BrowserDemo: React.FC<{ scroll?: boolean }> = ({ scroll }) => {
   };
 
   const screen = (
-    <NavCtx.Provider value={{ tabs: TABS, index, select: choose, timer: byScroll || reduced || hover || !visible ? undefined : durationOf(tab) }}>
-      {scroll ? <Fit w={FIT_W} h={FIT_H}><tab.Screen key={`${tab.id}-${nonce}`} /></Fit> : <tab.Screen key={`${tab.id}-${nonce}`} />}
+    <NavCtx.Provider value={{ tabs: TABS, index, select: choose, timer: compact || hover || !visible ? undefined : durationOf(tab) }}>
+      {compact ? <Fit key={`${tab.id}-${nonce}`} w={FIT_W} h={FIT_H} ch={tab.id === 'funil' ? FUNIL_CH : undefined} focus={plan[step]?.focus ?? null}>{started ? <tab.Screen key={`${tab.id}-${nonce}`} /> : null}</Fit> : <tab.Screen key={`${tab.id}-${nonce}`} />}
     </NavCtx.Provider>
   );
 
   return (
-    <div className={scroll ? 'lp-demo bd-track' : 'lp-demo'} style={scroll ? { ['--n' as string]: TABS.length } : undefined} ref={root} onPointerEnter={e => { if (e.pointerType === 'mouse') setHover(true); }} onPointerLeave={e => { if (e.pointerType === 'mouse') leave(); }}>
-      <div className={scroll ? 'bd-stage' : undefined} ref={stage}>
+    <div className={compact ? 'lp-demo is-compact' : 'lp-demo'} ref={root} onPointerEnter={e => { if (e.pointerType === 'mouse') setHover(true); }} onPointerLeave={e => { if (e.pointerType === 'mouse') leave(); }}>
       <div className="lp-demo-tabs" role="tablist" aria-label="Telas do sistema" onKeyDown={onKey} ref={tabsRef}>
         {TABS.map((t, i) => (
           <button key={t.id} type="button" role="tab" id={`bd-tab-${t.id}`} aria-selected={i === index} aria-controls="bd-panel" tabIndex={i === index ? 0 : -1} className={i === index ? 'is-on' : ''} onClick={() => choose(i)}>
             <t.icon size={15} /> <span>{t.label}</span>
-            {i === index && !reduced && !hover && !byScroll && <i className="progress" style={{ animationDuration: `${durationOf(t)}ms` }} key={`${index}-p`} />}
+            {i === index && !hover && !compact && <i className="progress" style={{ animationDuration: `${durationOf(t)}ms` }} key={`${index}-p`} />}
           </button>
         ))}
       </div>
@@ -132,8 +152,7 @@ export const BrowserDemo: React.FC<{ scroll?: boolean }> = ({ scroll }) => {
           {screen}
         </div>
       </div>
-      <p className="lp-demo-caption">{scroll ? 'Role para ver cada tela. Dados fictícios.' : 'Dados fictícios'}</p>
-      </div>
+      <p className="lp-demo-caption">Dados fictícios</p>
     </div>
   );
 };

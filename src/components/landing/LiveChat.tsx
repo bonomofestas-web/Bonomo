@@ -28,7 +28,7 @@ export const Typing: React.FC<{ side: 'left' | 'right' }> = ({ side }) => (
 
 // Conversa que "acontece" na tela: começa quando aparece, mostra quem está digitando e recomeça no fim.
 export const LiveChat: React.FC<{ icon: React.ElementType; name: string; role: string; messages: LiveMessage[] }> = ({ icon: Icon, name, role, messages }) => {
-  const reduced = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduced = false; // não segue o aviso do sistema: o cliente precisa ver a mesma página
   const [count, setCount] = useState(reduced ? messages.length : 0);
   const [typing, setTyping] = useState(false);
   const [visible, setVisible] = useState(false);

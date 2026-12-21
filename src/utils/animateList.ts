@@ -14,12 +14,12 @@ export const pauseListAnimations = (ms = 600) => {
 /**
  * Ref callback: anima entrada, saida e reordenacao dos filhos diretos do elemento.
  * Seguro para usar em ref inline (nao registra o mesmo elemento duas vezes).
- * Respeita prefers-reduced-motion (comportamento nativo do auto-animate).
+ * Ignora prefers-reduced-motion de propósito: o sistema é igual para todos (decisão do dono).
  */
 export const animateList = (el: HTMLElement | null) => {
   if (!el || registered.has(el)) return;
   // Celular: medir e animar todos os itens a cada atualização pesa demais e trava a rolagem
   if (window.matchMedia('(max-width: 768px)').matches) return;
   registered.add(el);
-  controllers.set(el, autoAnimate(el, { duration: 160, easing: 'ease-out' }));
+  controllers.set(el, autoAnimate(el, { duration: 160, easing: 'ease-out', disrespectUserMotionPreference: true }));
 };

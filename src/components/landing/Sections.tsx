@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Bell, Check, CheckCheck, FileText, Mic, MoreVertical, Paperclip, ShieldCheck, Smile, Video, Globe, Link2, Megaphone, MessageSquare, Phone, Sparkles, Users, CalendarDays, Moon, MousePointerClick } from 'lucide-react';
 import { AI_NAME, AI_PERSONA } from './demos';
 import { MiniChart, type ChartData } from './LiveChat';
-import { scrollLock, useIdleHint, usePrefersReducedMotion } from './hooks';
+import { scrollLock, useIdleHint } from './hooks';
 
 const INTEGRATIONS: [React.ElementType, string][] = [
   [MessageSquare, 'WhatsApp'], [Megaphone, 'Anúncios e origem'], [Globe, 'Formulários públicos'], [Link2, 'Links rastreáveis'],
@@ -77,7 +77,8 @@ const TIMES = ['07:30', '07:31', '07:33', '07:34', '07:36', '07:38'];
 
 // Conversa de WhatsApp que avança com a rolagem; no celular aparece inteira, sem palco fixo
 export const FioreSection: React.FC = () => {
-  const reduced = usePrefersReducedMotion();
+  // A rolagem é comandada pela pessoa (nada toca sozinho): o aviso de "reduzir animações" do sistema não troca o layout, senão o cliente vê outra página
+  const reduced = false;
   const track = useRef<HTMLDivElement>(null);
   const [count, setCount] = useState(1);
   useEffect(() => {

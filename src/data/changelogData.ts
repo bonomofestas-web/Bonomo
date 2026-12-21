@@ -29,6 +29,21 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-21-v3-90-0',
+    version: 'v3.90.0',
+    date: '21 de Dezembro de 2026',
+    title: 'Tempo de uso confiável, Avatar sempre online e página de apresentação renovada',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'O dashboard passa a mostrar como indefinido o tempo de uso que não dá para garantir, o Avatar de IA aparece online 24 horas por dia, e a página de apresentação ganhou uma versão de celular guiada. As animações agora são iguais para todos.',
+    features: [
+      { name: 'Tempo online e produtivo só onde é confiável', description: 'Nos cartões da equipe, o tempo online conta a partir de 20/12 e o produtivo a partir de 14/12. Antes dessas datas a medição não era confiável e aparece como indefinido, sem apagar nada do histórico.', status: 'improved', kind: 'improved', area: 'Dashboard' },
+      { name: 'Avatar de IA online 24 horas', description: 'No cartão de cada Avatar de IA, no mesmo lugar onde a equipe mostra online e produtivo, aparece online 24 horas por dia, 7 dias por semana.', status: 'new', kind: 'new', area: 'Dashboard' },
+      { name: 'Página de apresentação no celular', description: 'A versão de celular mostra a mesma tela do computador, com zoom guiado nos pontos importantes, o passo a passo do Avatar de IA por rolagem com convite no final e uma faixa fixa para falar com a equipe. No computador há um botão de entrar no topo, que mostra o nome e a foto de quem já está logado.', status: 'improved', kind: 'improved', area: 'Página pública' },
+      { name: 'Animações iguais para todos', description: 'O sistema deixa de reduzir as animações quando o computador está no modo economia ou com os efeitos desligados, para todos verem a mesma tela.', status: 'improved', kind: 'fix', area: 'Sistema' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-20-v3-89-0',
     version: 'v3.89.0',
     date: '20 de Dezembro de 2026',

@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import {
   CheckCircle2, XCircle, MessageCircle, ArrowRight, BarChart3, Check, ChevronDown, Clock, Eye, FileSpreadsheet, Layers, Menu, MessageSquare, ShieldCheck, Smartphone,
   Target, TrendingUp, Users, X,
+  LogIn,
 } from 'lucide-react';
 import { BrowserDemo } from './BrowserDemo';
 import { AvatarStory } from './AvatarStory';
@@ -71,9 +72,37 @@ const Cta: React.FC<{ children?: React.ReactNode; className?: string }> = ({ chi
   return <button type="button" className={className} onClick={open}>{children} <ArrowRight size={16} /></button>;
 };
 
+// Quem já entrou no sistema: lê o que o próprio sistema guarda no navegador (a página pública não consulta o banco).
+// Exige o token de sessão do Supabase junto, para não mostrar um nome que sobrou depois de sair.
+const readSession = (): { name: string; avatar?: string } | null => {
+  try {
+    if (!Object.keys(localStorage).some(k => /^sb-.+-auth-token$/.test(k))) return null;
+    const user = JSON.parse(localStorage.getItem('bonomo_admin_user_v7') || 'null');
+    if (!user || typeof user.name !== 'string' || !user.name.trim()) return null;
+    const avatar = typeof user.avatarUrl === 'string' && /^https:\/\//.test(user.avatarUrl) ? user.avatarUrl : undefined;
+    return { name: user.name.trim(), avatar };
+  } catch { return null; }
+};
+
+const LoginButton: React.FC = () => {
+  const [session] = useState(readSession);
+  if (!session) return <a className="lp-login" href="/" aria-label="Entrar no sistema"><LogIn size={14} /> Entrar</a>;
+  const parts = session.name.split(/\s+/);
+  const shown = parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1]}` : parts[0];
+  const initials = session.name.split(/\s+/).slice(0, 2).map(w => w[0]?.toUpperCase() || '').join('');
+  return (
+    <a className="lp-login is-user" href="/" aria-label={`Abrir o sistema como ${session.name}`}>
+      {session.avatar ? <img src={session.avatar} alt="" referrerPolicy="no-referrer" /> : <i>{initials}</i>}
+      <span>{shown}</span>
+      <LogIn size={14} />
+    </a>
+  );
+};
+
 export default function LandingPage() {
   const [menu, setMenu] = useState(false);
   const [chat, setChat] = useState(false);
+  const [chatMode, setChatMode] = useState<'diagnostico' | 'teste'>('diagnostico');
   const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width: 900px)').matches);
   useEffect(() => {
     const q = window.matchMedia('(max-width: 900px)');
@@ -110,7 +139,7 @@ export default function LandingPage() {
   }, []);
 
   return (
-    <ChatCtx.Provider value={() => setChat(true)}>
+    <ChatCtx.Provider value={() => { setChatMode('diagnostico'); setChat(true); }}>
     <div className="lp">
       <nav className="lp-nav">
         <div className="lp-wrap">
@@ -119,6 +148,7 @@ export default function LandingPage() {
             {NAV.map(([href, label]) => <a key={href} href={href}>{label}</a>)}
             <button type="button" className="lp-btn is-small" onClick={() => setChat(true)}>Agendar diagnóstico</button>
           </div>
+          <LoginButton />
           <button type="button" className="lp-burger" aria-expanded={menu} aria-label="Menu" onClick={() => setMenu(m => !m)}>
             {menu ? <X size={22} /> : <Menu size={22} />}
           </button>
@@ -128,7 +158,7 @@ export default function LandingPage() {
       <main>
         <section id="inicio" className="lp-hero">
           <div className="lp-wrap">
-            <span className="lp-eyebrow">F5 System: o reset que o seu comercial precisava</span>
+            <span className="lp-eyebrow"><span className="lp-d">F5 System: o </span><span className="lp-m">O </span>reset que o seu comercial precisava</span>
             <h1>Atende, analisa e vende como uma pessoa, <span>24 horas por dia.</span></h1>
             <p>Sem fluxo para desenhar e sem programação. O F5 System reúne funil, conversas, agenda e números, com {AI_PERSONA} trabalhando ao lado da sua equipe e o Fiore, seu assessor empresarial, no seu WhatsApp.</p>
             <div className="lp-actions">
@@ -136,7 +166,7 @@ export default function LandingPage() {
               <a className="lp-btn is-ghost" href="#avatar">Ver o Avatar trabalhando</a>
             </div>
           </div>
-          <div className="lp-wrap lp-hero-demo" id="sistema"><BrowserDemo scroll={narrow} /></div>
+          <div className="lp-wrap lp-hero-demo" id="sistema"><BrowserDemo compact={narrow} /></div>
         </section>
 
         <section className="lp-strip">
@@ -171,7 +201,6 @@ export default function LandingPage() {
             <div className="lp-center"><a className="lp-btn" href="#avatar-passos">Ver como um Avatar de IA trabalha <ArrowRight size={16} /></a></div>
           </div>
           <div className="lp-wrap lp-wide" id="avatar-passos"><AvatarStory onCta={() => setChat(true)} /></div>
-          <div className="lp-center"><Cta>Quero um Avatar de IA na minha empresa</Cta></div>
         </section>
 
         <section id="fiore" className="lp-section lp-fiore-section">
@@ -276,11 +305,11 @@ export default function LandingPage() {
       </footer>
 
       {!chat && (
-        <button type="button" className="lp-fab" onClick={() => setChat(true)} aria-label="Falar com a equipe F5 System">
-          <span className="lp-fab-tip">Fale com a gente</span><MessageCircle size={26} />
+        <button type="button" className="lp-fab" onClick={() => { setChatMode('teste'); setChat(true); }} aria-label="Colocar um Avatar de IA na sua operação comercial: fale com a nossa equipe">
+          <span className="lp-fab-tip"><b>Coloque um Avatar de IA na sua operação</b><small>Fale com a nossa equipe e teste de graça</small></span><span className="lp-fab-go"><ArrowRight size={18} /></span><MessageCircle size={26} />
         </button>
       )}
-      <LeadChat open={chat} onClose={() => setChat(false)} />
+      <LeadChat open={chat} mode={chatMode} onClose={() => setChat(false)} />
     </div>
     </ChatCtx.Provider>
   );

@@ -213,9 +213,10 @@ const Heading: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 );
 
 type Person = CommercialDashboardData['collaborators'][number];
+const dmy = (iso: string) => iso.split('-').reverse().slice(0, 2).join('/');
 
 /** Números de cada pessoa do comercial, com a média do time ao lado. Metas ficam na tela de Metas. */
-const Team: React.FC<{ people: Person[] }> = ({ people }) => {
+const Team: React.FC<{ people: Person[]; usage: CommercialDashboardData['usageWindow'] }> = ({ people, usage }) => {
   if (!people.length) return <Panel><EmptyHint>Nenhum SDR ou Closer definido nos funis.</EmptyHint></Panel>;
   const num = (v: number) => (Math.round(v * 10) / 10).toLocaleString('pt-BR');
   const pct = (part: number, total: number) => (total ? `${Math.round((part / total) * 100)}%` : '—');
@@ -247,7 +248,12 @@ const Team: React.FC<{ people: Person[] }> = ({ people }) => {
           <span style={{ ...title, display: 'block', fontSize: '0.92rem', fontWeight: 800 }}>{c.name}</span>
           {c.cargo && <span style={muted}>{c.cargo}</span>}
         </span>
-        {c.activeMinutes !== null && <span style={{ ...muted, textAlign: 'right' }}>online {formatMinutes(Math.round(c.activeMinutes))}<br />produtivo {formatMinutes(Math.round(c.productiveMinutes || 0))}</span>}
+        {(c.activeMinutes !== null || c.productiveMinutes !== null || usage.onlineUndefined || usage.productiveUndefined) && (
+          <span style={{ ...muted, textAlign: 'right' }}>
+            online {c.activeMinutes !== null ? formatMinutes(Math.round(c.activeMinutes)) : usage.onlineUndefined ? 'indefinido' : '—'}<br />
+            produtivo {c.productiveMinutes !== null ? formatMinutes(Math.round(c.productiveMinutes)) : usage.productiveUndefined ? 'indefinido' : '—'}
+          </span>
+        )}
       </div>
       {rows.map((row, i) => <div key={i} style={{ ...grid, ...(i ? { paddingTop: '12px', borderTop: '1px solid var(--adm-border)' } : null) }}>{row}</div>)}
     </Panel>
@@ -264,6 +270,9 @@ const Team: React.FC<{ people: Person[] }> = ({ people }) => {
     <>
       <span style={muted}>
         Tempo de resposta: típico (mediana), das 8h às 20h. Online: sistema aberto, para após 15 min parado.
+        {(usage.onlineUndefined || usage.onlinePartial || usage.productiveUndefined || usage.productivePartial) && (
+          <> Tempo online só é contado a partir de {dmy(usage.onlineFrom)} e o produtivo a partir de {dmy(usage.productiveFrom)}; antes disso a medição não era confiável e fica indefinido.</>
+        )}
       </span>
       {sdrs.length > 0 && <>
         <Heading>SDRs</Heading>
@@ -330,7 +339,7 @@ export const AnalysisTab: React.FC<{
   if (view === 'team') {
     return (
       <>
-        <Team people={team} />
+        <Team people={team} usage={data.usageWindow} />
         {data.agents.length > 0 && <><Heading>Avatares</Heading><AgentsPanel agents={data.agents} /></>}
       </>
     );
