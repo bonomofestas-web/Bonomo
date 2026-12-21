@@ -29,6 +29,20 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-21-v3-95-0',
+    version: 'v3.95.0',
+    date: '21 de Dezembro de 2026',
+    title: 'Escolha do número para ligar e cartão da ligação do lado de quem ligou',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'A ligação sai pelo número que o chat usa e, havendo mais de um número, você escolhe por qual ligar. O registro da ligação fica do lado de quem ligou, com a foto, e ligações com erro não entram nos números do dashboard.',
+    features: [
+      { name: 'Ligar por qual número', description: 'Lista com o número da conversa e os números globais, mostrando quem está em ligação em cada um.', status: 'improved', kind: 'improved', area: 'WhatsApp' },
+      { name: 'Cartão da ligação', description: 'Fica à direita nas ligações feitas, com a foto de quem ligou, e registra também a tentativa que não conectou.', status: 'improved', kind: 'improved', area: 'WhatsApp' },
+      { name: 'Dashboard', description: 'Ligações que deram erro deixaram de contar nos números de ligação.', status: 'improved', kind: 'fix', area: 'Dashboard' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-21-v3-94-0',
     version: 'v3.94.0',
     date: '21 de Dezembro de 2026',

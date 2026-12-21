@@ -26,7 +26,7 @@ export const CallLayer: React.FC = () => {
   const c = useCallsOptional();
   useTick(Boolean(c && (c.live || c.queue)));
   if (!c || !c.canCall) return null;
-  const { live, queue, notice } = c;
+  const { live, queue, notice, chooser } = c;
 
   if (live) {
     const secs = live.answeredAt ? (Date.now() - live.answeredAt) / 1000 : 0;
@@ -62,6 +62,27 @@ export const CallLayer: React.FC = () => {
               </>
             )}
           </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (chooser && !queue) {
+    return (
+      <div style={overlay} role="dialog" aria-modal="true" aria-label="Escolher número" data-testid="call-chooser" onClick={c.closeChooser}>
+        <div style={{ ...sheet, alignItems: 'stretch', textAlign: 'left' }} onClick={e => e.stopPropagation()}>
+          <div style={{ fontSize: '1rem', fontWeight: 800 }}>Ligar por qual número?</div>
+          <div style={{ fontSize: '0.78rem', opacity: 0.7, marginBottom: 6 }}>Para {chooser.target.name || formatPhone(chooser.target.phone)}</div>
+          {chooser.lines.map(l => (
+            <button key={l.id} type="button" onClick={() => c.chooseLine(l.id)}
+              style={{ display: 'flex', flexDirection: 'column', gap: 2, textAlign: 'left', padding: '10px 12px', borderRadius: 10, border: `1px solid ${l.conversation ? 'var(--adm-accent)' : 'var(--adm-border)'}`, background: 'transparent', color: 'inherit', cursor: 'pointer' }}>
+              <span style={{ fontSize: '0.86rem', fontWeight: 800 }}>{l.name}{l.phone ? ` · ${formatPhone(l.phone)}` : ''}</span>
+              <span style={{ fontSize: '0.7rem', opacity: 0.7 }}>
+                {l.conversation ? 'Número da conversa' : 'Número global'}{l.busyBy ? ` · em ligação com ${l.busyBy.split(' ')[0]} (entra na fila)` : ' · livre'}
+              </span>
+            </button>
+          ))}
+          <button type="button" className="btn-secondary" style={{ marginTop: 8 }} onClick={c.closeChooser}>Cancelar</button>
         </div>
       </div>
     );
@@ -142,38 +163,42 @@ export const LiveCallBadge: React.FC<{ leadId?: string | null; compact?: boolean
 };
 
 /** Cartão central da ligação na linha do tempo, com o áudio para quem vê o lead. */
-export const CallTimelineCard: React.FC<{ call: { id: string; direction: 'in' | 'out'; status: string; durationSeconds: number; viaPool?: boolean; sourceName?: string; hasRecording?: boolean }; authorName?: string; time: string; isDark: boolean }> = ({ call, authorName, time, isDark }) => {
+export const CallTimelineCard: React.FC<{ call: { id: string; direction: 'in' | 'out'; status: string; durationSeconds: number; viaPool?: boolean; sourceName?: string; hasRecording?: boolean }; authorName?: string; authorAvatarUrl?: string; time: string; isDark: boolean }> = ({ call, authorName, authorAvatarUrl, time, isDark }) => {
   const [url, setUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState('');
   const audio = useRef<HTMLAudioElement | null>(null);
   const ok = call.status === 'ended';
-  const Icon = !ok ? PhoneMissed : call.direction === 'in' ? PhoneIncoming : PhoneOutgoing;
-  const title = ok ? (call.direction === 'in' ? 'Ligação recebida' : 'Ligação realizada') : (call.direction === 'in' ? 'Ligação perdida' : 'Ligação não atendida');
+  const failed = call.status === 'failed';
+  const out = call.direction === 'out';
+  const Icon = !ok ? PhoneMissed : out ? PhoneOutgoing : PhoneIncoming;
+  const title = ok ? (out ? 'Ligação realizada' : 'Ligação recebida') : failed ? 'Não foi possível ligar' : (out ? 'Ligação não atendida' : 'Ligação perdida');
+  const color = ok ? '#10B981' : '#EF4444';
   const load = async () => {
     setLoading(true); setErr('');
     try { setUrl(await recordingUrl(call.id)); } catch (e: any) { setErr(e?.message || 'Gravação indisponível.'); } finally { setLoading(false); }
   };
   useEffect(() => { if (url && audio.current) void audio.current.play().catch(() => {}); }, [url]);
   return (
-    <div data-testid="call-card" style={{ alignSelf: 'center', width: 320, maxWidth: '90%', boxSizing: 'border-box', margin: '12px 0', padding: '10px 12px', borderRadius: 10, borderLeft: `3px solid ${ok ? '#10B981' : '#EF4444'}`, background: isDark ? '#202c33' : '#ffffff', boxShadow: '0 2px 8px rgba(0,0,0,0.12)', display: 'flex', flexDirection: 'column', gap: 4 }}>
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.64rem', fontWeight: 800, textTransform: 'uppercase', color: ok ? '#10B981' : '#EF4444' }}><Icon size={12} /> {title}</span>
-      <span style={{ fontSize: '0.82rem', fontWeight: 800 }}>{ok ? `Duração ${formatClock(call.durationSeconds)}` : 'Sem conversa'}</span>
-      {call.sourceName && <span style={{ fontSize: '0.7rem', opacity: 0.7 }}>Pelo número {call.sourceName}{call.viaPool ? ' (global)' : ''}</span>}
-      {call.hasRecording && (
-        url
-          ? <audio ref={audio} src={url} controls style={{ width: '100%', height: 34, marginTop: 4 }} />
-          : <button type="button" onClick={load} disabled={loading} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, alignSelf: 'flex-start', marginTop: 4, padding: '4px 10px', borderRadius: 999, border: '1px solid var(--adm-border)', background: 'transparent', color: 'inherit', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}>
-              {loading ? <Loader2 size={12} style={{ animation: 'f5-call-spin 1s linear infinite' }} /> : <Play size={12} />} Ouvir gravação
-            </button>
-      )}
-      {err && <span style={{ fontSize: '0.7rem', color: '#EF4444' }}>{err}</span>}
-      <span style={{ fontSize: '0.66rem', opacity: 0.65 }}>Por {authorName || 'Equipe'} · {time}</span>
+    <div data-testid="call-card" style={{ alignSelf: out ? 'flex-end' : 'flex-start', display: 'flex', alignItems: 'flex-end', gap: 8, flexDirection: out ? 'row-reverse' : 'row', maxWidth: '82%', margin: '8px 0' }}>
+      <Face name={authorName || 'Equipe'} src={authorAvatarUrl} size={28} />
+      <div style={{ width: 300, maxWidth: '100%', boxSizing: 'border-box', padding: '10px 12px', borderRadius: 12, borderRight: out ? `3px solid ${color}` : undefined, borderLeft: out ? undefined : `3px solid ${color}`, background: isDark ? '#202c33' : '#ffffff', boxShadow: '0 2px 8px rgba(0,0,0,0.12)', display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.64rem', fontWeight: 800, textTransform: 'uppercase', color }}><Icon size={12} /> {title}</span>
+        <span style={{ fontSize: '0.82rem', fontWeight: 800 }}>{ok ? `Duração ${formatClock(call.durationSeconds)}` : failed ? 'A linha não conectou' : 'Sem conversa'}</span>
+        {call.sourceName && <span style={{ fontSize: '0.7rem', opacity: 0.7 }}>Pelo número {call.sourceName}{call.viaPool ? ' (global)' : ''}</span>}
+        {call.hasRecording && (
+          url
+            ? <audio ref={audio} src={url} controls style={{ width: '100%', height: 34, marginTop: 4 }} />
+            : <button type="button" onClick={load} disabled={loading} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, alignSelf: 'flex-start', marginTop: 4, padding: '4px 10px', borderRadius: 999, border: '1px solid var(--adm-border)', background: 'transparent', color: 'inherit', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}>
+                {loading ? <Loader2 size={12} style={{ animation: 'f5-call-spin 1s linear infinite' }} /> : <Play size={12} />} Ouvir gravação
+              </button>
+        )}
+        {err && <span style={{ fontSize: '0.7rem', color: '#EF4444' }}>{err}</span>}
+        <span style={{ fontSize: '0.66rem', opacity: 0.65 }}>{authorName || 'Equipe'} · {time}</span>
+      </div>
     </div>
   );
 };
-
-
 
 /** Ponto verde sobre a foto (Acesso Rápido) quando o lead está em ligação. */
 export const LiveCallDot: React.FC<{ leadId?: string | null }> = ({ leadId }) => {

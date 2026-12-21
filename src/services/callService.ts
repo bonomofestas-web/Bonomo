@@ -4,6 +4,7 @@ import type { Calls } from '@orkesio-labs/sdk-calls';
 /** Ligações pelo F5: chamadas ao servidor (/api/calls) e conexão com a Orkesio. Nada aqui toca em mensagens. */
 
 export interface CallBusy { sourceId: string; name: string; startedAt: string }
+export interface CallLine { id: string; name: string; phone: string; conversation: boolean; pool: boolean; busyBy: string | null; busySince: string | null }
 export interface CallSettings { retentionDays: number | null; beep: boolean }
 export interface CallPlan {
   queued: boolean;

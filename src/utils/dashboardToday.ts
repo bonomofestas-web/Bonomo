@@ -145,7 +145,8 @@ export function buildToday({ base, resolved, selection, proposals, sellerId, sou
   };
   // Ligações do F5: respeitam a unidade, o vendedor e o funil escolhidos
   const funnelSet = funnelId ? new Set(funnelId.split(',')) : null;
-  const myCalls = calls.filter(c => (!c.venueId || base.venueIds.includes(c.venueId))
+  // ligação que deu erro (linha não conectou) não conta como ligação nos números
+  const myCalls = calls.filter(c => c.status !== 'failed' && (!c.venueId || base.venueIds.includes(c.venueId))
     && (!sellerId || c.collaboratorId === sellerId)
     && (!funnelSet || (c.leadId && funnelSet.has(leadById.get(c.leadId)?.funnelId || ''))));
   const callsIn = (r: DateRange) => myCalls.filter(c => inRange(c.startedAt, r));
