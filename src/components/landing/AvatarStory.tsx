@@ -47,6 +47,9 @@ const PLAN: (Focus | Cue[])[] = [
   null,
 ];
 
+// Quanto cada passo leva para terminar de animar (ms), mais uma pausa para ler; depois a página avança sozinha
+const STEP_MS = [9000, 9000, 25000, 10000, 10000, 14000, 11000, 9000];
+
 // Palco fixo no centro da tela: cada "rolada" avança um passo e a tela do sistema muda junto.
 // No máximo um passo a cada 550 ms: rolar rápido demais não pula as cenas.
 export const AvatarStory: React.FC<{ onCta?: () => void }> = ({ onCta }) => {
@@ -83,7 +86,9 @@ export const AvatarStory: React.FC<{ onCta?: () => void }> = ({ onCta }) => {
         const node = track.current;
         if (!node) return;
         const rect = node.getBoundingClientRect();
-        const p = Math.min(0.999, Math.max(0, -rect.top / (rect.height - window.innerHeight)));
+        // o palco tem altura fixa (svh): é ela, e não a janela que encolhe e cresce com a barra do navegador, que define quanto dura a rolagem preso
+        const held = rect.height - (stage.current?.offsetHeight || window.innerHeight);
+        const p = Math.min(0.999, Math.max(0, -rect.top / held));
         setTgt(Math.floor(p * (STEPS.length + 1)));
         // O convite fecha quando a pessoa volta a rolar (o embalo logo depois de abrir não conta)
         if (shownAt.current && performance.now() - shownAt.current > 900 && Math.abs(window.scrollY - shownY.current) > 60) {
@@ -139,9 +144,24 @@ export const AvatarStory: React.FC<{ onCta?: () => void }> = ({ onCta }) => {
   const goTo = (i: number) => {
     const node = track.current;
     if (!node) return;
-    const scrollable = node.offsetHeight - window.innerHeight;
+    const scrollable = node.offsetHeight - (stage.current?.offsetHeight || window.innerHeight);
     window.scrollTo({ top: node.offsetTop + ((i + 0.5) / (STEPS.length + 1)) * scrollable, behavior: 'smooth' });
   };
+
+  // Como um vídeo: terminada a animação do passo, a própria página rola para o próximo (só com o palco preso na tela).
+  // Se a pessoa rolar por conta própria, o passo muda e a contagem recomeça.
+  useEffect(() => {
+    if (at >= last || index !== tgt || offer || !started) return;
+    const timer = window.setTimeout(() => {
+      const node = track.current;
+      if (!node || document.hidden) return;
+      const r = node.getBoundingClientRect();
+      if (r.top > 40 || r.bottom < window.innerHeight) return;
+      goTo(at + 1);
+    }, STEP_MS[at]);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [at, index, tgt, offer, started, last]);
 
   const step = STEPS[at];
   const Screen = step.Screen;

@@ -1149,8 +1149,12 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
   return (
     <div className="login-page">
       <main className="login-side">
+        {/* Só no celular: faixa escura de marca no topo, como o painel do computador */}
+        <header className="login-top">
+          <img src="/f5_logo.png" alt="F5 System" />
+          <p>O comercial da sua casa de festas, num só lugar</p>
+        </header>
         <div className="login-card">
-          <div className="login-logo" role="img" aria-label="F5 System" />
           {renderAuthForm()}
         </div>
 
@@ -1211,6 +1215,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
         .login-side { display: flex; flex-direction: column; align-items: center; padding: 32px 24px; box-sizing: border-box; min-width: 0; }
         .login-card { width: 100%; max-width: 380px; margin: auto 0; padding: 32px 0; }
         /* A logo é clara: a máscara pinta o desenho inteiro no azul escuro da marca */
+        .login-top { display: none; }
         .login-logo { width: 208px; height: 47px; margin: 0 auto 30px; display: none; background: #0B3556; -webkit-mask: url(/f5_logo.png) center / contain no-repeat; mask: url(/f5_logo.png) center / contain no-repeat; }
         .login-card h2 { font-family: 'Poppins', sans-serif; font-size: 1.75rem !important; font-weight: 600 !important; letter-spacing: -0.02em; }
         .login-card label { text-transform: none !important; letter-spacing: 0 !important; font-size: 0.8rem !important; font-weight: 500 !important; color: #334155 !important; }
@@ -1268,8 +1273,14 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
         @media (max-width: 960px) {
           .login-page { grid-template-columns: 1fr; }
           .login-art { display: none; }
-          .login-logo { display: block; }
-          .login-side { background: radial-gradient(120% 40% at 50% 0%, #DDF3F8 0%, #FFFFFF 70%); }
+          .login-side { padding: 0 0 24px; background: #F3F6FA; }
+          .login-top { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; padding: max(44px, env(safe-area-inset-top)) 24px 72px; border-radius: 0 0 32px 32px; text-align: center; color: #FFFFFF;
+            background: radial-gradient(80% 90% at 50% 0%, rgba(20, 169, 215, 0.3), transparent 70%), radial-gradient(60% 70% at 100% 100%, rgba(139, 92, 246, 0.16), transparent 70%), #080C14; }
+          .login-top img { height: 40px; width: auto; }
+          .login-top p { margin: 0; max-width: 260px; font-size: 0.8rem; line-height: 1.4; color: #A9B8CC; }
+          .login-card { position: relative; width: calc(100% - 32px); max-width: 420px; margin: -40px 0 auto; padding: 26px 22px 22px; box-sizing: border-box; background: #FFFFFF; border-radius: 24px; box-shadow: 0 18px 44px rgba(11, 21, 38, 0.14); }
+          .login-card h2 { font-size: 1.5rem !important; }
+          .login-footer { margin-top: 18px; }
         }
       `}</style>
     </div>

@@ -722,3 +722,10 @@ html:has(.lp) body { overflow: visible; }
 .lp-login.is-user img, .lp-login.is-user i { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; flex: none; }
 .lp-login.is-user i { display: grid; place-items: center; background: var(--grad); color: #fff; font-style: normal; font-size: .68rem; font-weight: 800; }
 .lp-login.is-user span { max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+
+/* Celular: respiro entre o botão da seção anterior e o palco; palco em camada própria e centralizado no espaço livre acima da faixa fixa */
+@media (max-width: 900px) {
+  .as-track { margin-top: 56px; }
+  .as-stage { padding: 12px 0 96px; align-content: center; justify-content: center; transform: translateZ(0); backface-visibility: hidden; -webkit-backface-visibility: hidden; contain: layout paint; }
+  .as-copy, .as-main { transform: translateZ(0); }
+}

@@ -29,6 +29,20 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-21-v3-92-0',
+    version: 'v3.92.0',
+    date: '21 de Dezembro de 2026',
+    title: 'Login do celular renovado e apresentação do Avatar que avança sozinha',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'A tela de login no celular ganhou uma faixa escura de marca no topo, com o formulário num cartão arredondado. Na página de apresentação, a seção do Avatar de IA passa os passos sozinha, como um vídeo, e a rolagem no celular ficou mais estável.',
+    features: [
+      { name: 'Login no celular', description: 'Faixa escura com a logo no topo e o formulário num cartão, no estilo da tela do computador.', status: 'improved', kind: 'improved', area: 'Acesso' },
+      { name: 'Avatar de IA avança sozinho', description: 'Ao fim da animação de cada passo, a página rola para o próximo, no computador e no celular. Rolar manualmente continua valendo.', status: 'new', kind: 'new', area: 'Site' },
+      { name: 'Rolagem mais firme no celular', description: 'Menos tremedeira na troca de passos e conteúdo centralizado, com espaço entre o botão da seção anterior e o bloco.', status: 'improved', kind: 'improved', area: 'Site' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-21-v3-91-0',
     version: 'v3.91.0',
     date: '21 de Dezembro de 2026',
