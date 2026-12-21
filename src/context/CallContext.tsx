@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import type { Call, Calls } from '@orkesio-labs/sdk-calls';
 import { useAdminState } from './AdminStateContext';
 import { supabase } from '../lib/supabase';
+import { isUserManager } from '../utils/accessPermissions';
 import { getLeadNotificationRecipientIds } from '../utils/funnelResponsibility';
 import {
   callApi, connectSource, disconnectSource, dropConnection, isConnected, dialNumber, phoneTail, uploadRecording,
@@ -37,6 +38,8 @@ export interface TeamCall { id: string; leadId: string | null; collaboratorId: s
 
 interface CallContextValue {
   canCall: boolean;
+  /** Pode ligar para este lead: quem responde por ele (SDR/Closer) e a gestão (gerência, diretoria, Master). */
+  canCallLead: (leadId?: string) => boolean;
   live: LiveCall | null;
   /** Janela recolhida para o canto: a pessoa segue usando o sistema durante a ligação. */
   minimized: boolean;
@@ -112,6 +115,14 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const attached = useRef<Set<string>>(new Set());
   const idleTimers = useRef<Map<string, number>>(new Map());
   const incomingKey = useRef<string | null>(null);
+
+  const canCallLead = useCallback((leadId?: string) => {
+    if (!canCall) return false;
+    if (!leadId || !currentUser) return true;
+    if (isUserManager(currentUser)) return true;
+    const l = (leads as any[] || []).find(x => x.id === leadId);
+    return Boolean(l && (l.sdrId === currentUser.id || l.closerId === currentUser.id));
+  }, [canCall, currentUser, leads]);
 
   const stateRef = useRef({ leads, funnels, collaborators, sources, currentUser, masterId });
   stateRef.current = { leads, funnels, collaborators, sources, currentUser, masterId };
@@ -367,9 +378,9 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setStartingUi(true);
     try {
       const { lines } = await callApi<{ lines: CallLine[] }>('call-lines', { leadId: t.leadId, preferredSourceId: t.preferredSourceId });
-      // mais de um número possível: a pessoa escolhe; com um só, liga direto
-      if (lines.length > 1) { setChooser({ target: t, lines }); return; }
-      await proceed(t, lines[0]?.id);
+      // A tela de confirmação sempre abre: mostra o número que será usado, deixa trocar (do funil ou global) e só liga ao clicar em Ligar
+      if (lines.length > 0) { setChooser({ target: t, lines }); return; }
+      await proceed(t, undefined);
     } catch (e: any) { setNotice(e?.message || 'Não foi possível ligar agora.'); }
     finally { starting.current = false; setStartingUi(false); }
   }, [canCall, proceed]);
@@ -502,7 +513,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const callOfCollaborator = useCallback((id?: string | null) => (id ? teamCalls.find(x => x.collaboratorId === id) || null : null), [teamCalls]);
 
   const value: CallContextValue = {
-    canCall, live, minimized, setMinimized, starting: startingUi,
+    canCall, canCallLead, live, minimized, setMinimized, starting: startingUi,
     lines: listenIds.map(id => ({ id, name: sourceName(id), ...(lineStates[id] || { state: 'conectando' as const }) })), startCall, chooser, chooseLine, closeChooser: () => setChooser(null), hangup, toggleMute, answer, reject,
     dismissError: () => setNotice(null), queue, cancelQueue, readyCountdown, claimNow,
     teamCalls, callOfLead, callOfCollaborator, notice, clearNotice: () => setNotice(null),

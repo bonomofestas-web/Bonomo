@@ -1,4 +1,4 @@
-import { Select } from '../ui';
+import { Select, Switch } from '../ui';
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   Building2,
@@ -272,6 +272,7 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
   const [formSelectedVenueIds, setFormSelectedVenueIds] = useState<string[]>([]);
   const [formAvatarUrl, setFormAvatarUrl] = useState('');
   const [formActive, setFormActive] = useState(true);
+  const [formCanCall, setFormCanCall] = useState(false);
 
   // Estados da Central de Super Gestão do Colaborador
   const [collabForManagement, setCollabForManagement] = useState<Collaborator | null>(null);
@@ -388,6 +389,7 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
     setFormSelectedVenueIds(venues.map(v => v.id));
     setFormAvatarUrl('');
     setFormActive(true);
+    setFormCanCall(false);
     setIsFormOpen(true);
   };
 
@@ -464,6 +466,7 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
     setFormSelectedVenueIds(vIds);
     setFormAvatarUrl(collab.avatarUrl || '');
     setFormActive(collab.active ?? true);
+    setFormCanCall((collab.permissions || []).includes('calls'));
     setIsFormOpen(true);
   };
 
@@ -527,6 +530,11 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
       venueIds: isMasterRole ? venues.map(v => v.id) : formSelectedVenueIds,
       avatarUrl: formAvatarUrl.trim() || undefined,
       active: formActive,
+      // Ligações: o editor antigo tinha a chave e este não; salvar sem ela apagava a liberação. Mantém o que não é metadado de cargo/setor.
+      permissions: [
+        ...(collaboratorToEdit?.permissions || []).filter(p => p !== 'calls' && !/^(dept|sector|job_title|jobrole):/.test(p)),
+        ...(formCanCall ? ['calls'] : []),
+      ],
     };
 
     if (collaboratorToEdit) {
@@ -809,7 +817,7 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
 
   // Editor: alteracoes nao salvas e validacao inline
   const [editorBaseline, setEditorBaseline] = useState('');
-  const editorSnapshot = JSON.stringify([formName, formEmail, formPhone, formCustomJobTitle, formJobRoles, formSectors, formSelectedVenueIds, formAvatarUrl, formActive]);
+  const editorSnapshot = JSON.stringify([formName, formEmail, formPhone, formCustomJobTitle, formJobRoles, formSectors, formSelectedVenueIds, formAvatarUrl, formActive, formCanCall]);
   useEffect(() => { if (isFormOpen) { const t = setTimeout(() => setEditorBaseline(editorSnapshot), 120); return () => clearTimeout(t); } setEditorBaseline(''); }, [isFormOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   const editorDirty = isFormOpen && editorBaseline !== '' && editorSnapshot !== editorBaseline;
   const nameError = formName.trim().length === 0 ? 'Informe o nome completo.' : '';
@@ -1370,6 +1378,19 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
                   })}
                 </div>
               </div>
+
+              {/* Ligações pelo WhatsApp (o Master sempre pode) */}
+              {collaboratorToEdit?.role !== 'master' && (
+                <div id="ed-ligacoes" className="saas-card" style={{ scrollMarginTop: 96, padding: '16px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
+                  <div>
+                    <span style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Ligações pelo WhatsApp</span>
+                    <p style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)', margin: '2px 0 0 0' }}>
+                      Libera o botão de ligar e o recebimento de ligações para esta pessoa, nos números dos funis em que ela atua. Vale depois de salvar.
+                    </p>
+                  </div>
+                  <Switch checked={formCanCall} onChange={() => setFormCanCall(v => !v)} aria-label="Ligações pelo WhatsApp" />
+                </div>
+              )}
 
               {/* Status Ativo */}
               <div id="ed-status" className="saas-card" style={{ scrollMarginTop: 96, padding: '16px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>

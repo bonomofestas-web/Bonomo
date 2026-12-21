@@ -29,6 +29,20 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-21-v3-99-1',
+    version: 'v3.99.1',
+    date: '21 de Dezembro de 2026',
+    title: 'Ligações para o time: liberação por pessoa, regra de quem liga e confirmação do número antes de ligar',
+    type: 'fix',
+    badge: 'Correção',
+    summary: 'A liberação de ligações voltou à tela de cada colaborador (e deixa de ser apagada ao salvar o cadastro). Para ligar para um lead, só quem responde por ele (SDR ou Closer) e a gestão.',
+    features: [
+      { status: 'improved', kind: 'fix', area: 'Ligações', name: 'Liberar ligações na ficha do colaborador', description: 'Na edição do colaborador há o interruptor "Ligações pelo WhatsApp". Antes, salvar o cadastro apagava a liberação e não havia onde marcá-la, por isso o botão de ligar não aparecia para o time.' },
+      { status: 'improved', kind: 'fix', area: 'Ligações', name: 'Quem pode ligar para cada lead', description: 'O botão de ligar aparece só para o SDR ou o Closer do lead, a gerência, a diretoria e o Master. O servidor também confere, então não dá para contornar pela tela.' },
+      { status: 'improved', kind: 'improved', area: 'Ligações', name: 'Confirmar o número antes de ligar', description: 'Ao clicar em ligar, abre uma tela que mostra o número que será usado. Dá para trocar por outro número do funil ou global e só liga ao clicar em Ligar, sem sair discando direto.' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-21-v3-99-0',
     version: 'v3.99.0',
     date: '21 de Dezembro de 2026',

@@ -52,7 +52,7 @@ export async function callerOf(req: VercelRequest) {
   return {
     me: String(me), masterId: String(master), svc,
     active: row?.active !== false,
-    isManager: Boolean(row?.is_dev) || MANAGER_ROLES.has(role),
+    isManager: Boolean(row?.is_dev) || MANAGER_ROLES.has(role) || perms.some(p => p === 'sector:gerencia' || p === 'sector:diretoria' || p === 'dept:diretoria' || p.startsWith('jobrole:diretoria:')),
     /** Só liga e recebe quem o Master liberou (permissão "calls"); o próprio Master sempre pode. */
     canCall: perms.includes('calls') || role === 'master',
   };
@@ -158,9 +158,13 @@ async function pickLine(who: Caller, lead: any, usePool = true, preferredId?: st
 
 async function leadOf(who: Caller, id: unknown) {
   if (!id || !UUID_RE.test(String(id))) return null;
-  const { data } = await who.svc.from('leads').select('id, master_id, venue_id, funnel_id, source_id, contact_id').eq('id', String(id)).maybeSingle();
+  const { data } = await who.svc.from('leads').select('id, master_id, venue_id, funnel_id, source_id, contact_id, sdr_id, closer_id').eq('id', String(id)).maybeSingle();
   return data && (!data.master_id || String(data.master_id) === who.masterId) ? data : null;
 }
+
+/** Regra: ligar para um lead é de quem responde por ele (SDR ou Closer) e da gestão (gerência, diretoria, Master). */
+const mayCallLead = (who: Caller, lead: { sdr_id?: unknown; closer_id?: unknown } | null): boolean =>
+  !lead || who.isManager || String(lead.sdr_id || '') === who.me || String(lead.closer_id || '') === who.me;
 
 async function queuePosition(who: Caller, row: any) {
   const { count } = await who.svc.from('call_queue').select('id', { count: 'exact', head: true })
@@ -300,6 +304,7 @@ async function handleMore(who: Caller, action: string, b: Record<string, unknown
   if (action === 'call-lines') {
     await sweep(who);
     const lead = await leadOf(who, b.leadId);
+    if (!mayCallLead(who, lead)) { send(res, 403, { error: 'Só quem responde por este lead ou a gestão pode ligar para ele.' }); return true; }
     const { pref, ordered } = await pickLine(who, lead, true, typeof b.preferredSourceId === 'string' ? b.preferredSourceId : undefined);
     const busy = await liveByName(who, ordered.map((s: any) => s.id));
     send(res, 200, { lines: ordered.map((s: any) => ({
@@ -315,6 +320,7 @@ async function handleMore(who: Caller, action: string, b: Record<string, unknown
     if (phone.length < 10) { send(res, 400, { error: 'Telefone inválido.' }); return true; }
     if (b.leadId && !(await leadOf(who, b.leadId))) { send(res, 404, { error: 'Lead não encontrado.' }); return true; }
     const lead = await leadOf(who, b.leadId);
+    if (!mayCallLead(who, lead)) { send(res, 403, { error: 'Só quem responde por este lead ou a gestão pode ligar para ele.' }); return true; }
     const { pref, pool, ordered } = await pickLine(who, lead, true, typeof b.preferredSourceId === 'string' ? b.preferredSourceId : undefined);
     // escolha manual de um número: só ele (ou a fila dele)
     let candidates = ordered;

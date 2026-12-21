@@ -120,27 +120,7 @@ export const CallLayer: React.FC = () => {
     );
   }
 
-  if (chooser && !queue) {
-    return (
-      <div style={overlay} role="dialog" aria-modal="true" aria-label="Escolher número" data-testid="call-chooser" onClick={c.closeChooser}>
-        <div style={{ ...sheet, alignItems: 'stretch', textAlign: 'left' }} onClick={e => e.stopPropagation()}>
-          <CloseX onClick={c.closeChooser} />
-          <div style={{ fontSize: '1rem', fontWeight: 800 }}>Ligar por qual número?</div>
-          <div style={{ fontSize: '0.78rem', color: '#94a3b8', marginBottom: 6 }}>Para {chooser.target.name || formatPhone(chooser.target.phone)}</div>
-          {chooser.lines.map(l => (
-            <button key={l.id} type="button" className="f5-press" onClick={() => c.chooseLine(l.id)}
-              style={{ display: 'flex', flexDirection: 'column', gap: 2, textAlign: 'left', padding: '11px 13px', borderRadius: 12, border: `1px solid ${l.conversation ? 'var(--adm-accent, #0284C7)' : 'rgba(255,255,255,0.14)'}`, background: l.conversation ? 'rgba(2,132,199,0.14)' : 'rgba(255,255,255,0.04)', color: '#fff', cursor: 'pointer' }}>
-              <span style={{ fontSize: '0.86rem', fontWeight: 800 }}>{l.name}{l.phone ? ` · ${formatPhone(l.phone)}` : ''}</span>
-              <span style={{ fontSize: '0.7rem', color: '#94a3b8' }}>
-                {l.conversation ? 'Número da conversa' : 'Número global'}{l.busyBy ? ` · em ligação com ${l.busyBy.split(' ')[0]} (entra na fila)` : ' · livre'}
-              </span>
-            </button>
-          ))}
-          <Btn style={{ marginTop: 8 }} onClick={c.closeChooser}>Cancelar</Btn>
-        </div>
-      </div>
-    );
-  }
+  if (chooser && !queue) return <LineChooser c={c} />;
 
   if (queue) {
     const ready = queue.status === 'ready';
@@ -189,10 +169,41 @@ export const CallLayer: React.FC = () => {
   return null;
 };
 
+/** Antes de ligar: mostra o número que será usado, permite trocar (números do funil ou globais) e só liga em "Ligar". */
+const LineChooser: React.FC<{ c: NonNullable<ReturnType<typeof useCallsOptional>> }> = ({ c }) => {
+  const chooser = c.chooser!;
+  const [picked, setPicked] = useState<string>(() => (chooser.lines.find(l => l.conversation) || chooser.lines.find(l => !l.busyBy) || chooser.lines[0])?.id || '');
+  const sel = chooser.lines.find(l => l.id === picked);
+  const many = chooser.lines.length > 1;
+  return (
+    <div style={overlay} role="dialog" aria-modal="true" aria-label="Confirmar ligação" data-testid="call-chooser" onClick={c.closeChooser}>
+      <div style={{ ...sheet, alignItems: 'stretch', textAlign: 'left' }} onClick={e => e.stopPropagation()}>
+        <CloseX onClick={c.closeChooser} />
+        <div style={{ fontSize: '1rem', fontWeight: 800 }}>Ligar para {chooser.target.name || formatPhone(chooser.target.phone)}</div>
+        <div style={{ fontSize: '0.78rem', color: '#94a3b8', marginBottom: 6 }}>{many ? 'Número que será usado (você pode trocar):' : 'Número que será usado:'}</div>
+        {chooser.lines.map(l => {
+          const on = l.id === picked;
+          return (
+            <button key={l.id} type="button" className="f5-press" onClick={() => setPicked(l.id)} aria-pressed={on} disabled={!many}
+              style={{ display: 'flex', flexDirection: 'column', gap: 2, textAlign: 'left', padding: '11px 13px', borderRadius: 12, border: `1.5px solid ${on ? 'var(--adm-accent, #0284C7)' : 'rgba(255,255,255,0.14)'}`, background: on ? 'rgba(2,132,199,0.14)' : 'rgba(255,255,255,0.04)', color: '#fff', cursor: many ? 'pointer' : 'default' }}>
+              <span style={{ fontSize: '0.86rem', fontWeight: 800 }}>{l.name}{l.phone ? ` · ${formatPhone(l.phone)}` : ''}</span>
+              <span style={{ fontSize: '0.7rem', color: '#94a3b8' }}>
+                {l.conversation ? 'Número da conversa' : l.pool ? 'Número global' : 'Número do funil'}{l.busyBy ? ` · em ligação com ${l.busyBy.split(' ')[0]} (entra na fila)` : ' · livre'}
+              </span>
+            </button>
+          );
+        })}
+        <Btn primary style={{ marginTop: 8 }} onClick={() => sel && c.chooseLine(sel.id)}>Ligar</Btn>
+        <Btn onClick={c.closeChooser}>Cancelar</Btn>
+      </div>
+    </div>
+  );
+};
+
 /** Botão de ligar: escuro, afunda ao apertar e mostra que está conectando na hora. */
 export const CallButton: React.FC<{ target: CallTarget; size?: number; title?: string; style?: React.CSSProperties }> = ({ target, size = 18, title = 'Ligar pelo F5', style }) => {
   const c = useCallsOptional();
-  if (!c || !c.canCall || !target.phone || target.phone.replace(/\D/g, '').length < 10) return null;
+  if (!c || !c.canCall || !c.canCallLead(target.leadId) || !target.phone || target.phone.replace(/\D/g, '').length < 10) return null;
   const busy = Boolean(c.live || c.queue || c.starting);
   return (
     <button type="button" className="f5-press" title={title} aria-label={title} disabled={busy} onClick={e => { e.stopPropagation(); void c.startCall(target); }}
