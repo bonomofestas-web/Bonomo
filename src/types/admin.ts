@@ -694,6 +694,12 @@ export interface Lead {
   desiredPeriod?: string;         // Data desejada / período (caso sem data exata)
   urgencyLevel?: 'baixa' | 'media' | 'alta' | 'imediata' | 'urgente'; // Nível de urgência
   /** Quem enviou a primeira mensagem (gravado pelo banco uma única vez; somente leitura). */
+  /** Anúncio (click-to-WhatsApp) que trouxe o lead: gravado no primeiro toque, somente leitura. */
+  adSourceId?: string;
+  adHeadline?: string;
+  adSourceUrl?: string;
+  adCtwaClid?: string;
+  adFirstSeenAt?: string;
   firstAttendantName?: string;
   firstAttendantIsAgent?: boolean;
   firstAttendantAt?: string;

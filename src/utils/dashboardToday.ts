@@ -55,8 +55,16 @@ export interface TodayData {
   personGoals: Record<string, GoalRow[]>;
   proposals: DashboardProposal[];
   journey: JourneyPoint[];
+  callStats: CallStats;
 }
 
+/** Ligação feita pelo F5 (tabela lead_calls), só o que o painel precisa. */
+export interface DashCall { id: string; leadId: string | null; collaboratorId: string | null; venueId: string | null; direction: 'in' | 'out'; status: string; startedAt: string; durationSeconds: number }
+export interface CallRow { id: string; count: number; answered: number; seconds: number }
+export interface CallStats {
+  made: number; received: number; answered: number; total: number; seconds: number; avgSeconds: number; unanswered: number;
+  byPerson: CallRow[]; byFunnel: CallRow[];
+}
 export interface JourneyPoint { id: string; label: string; count: number; avgMs: number | null }
 
 export interface TodayInput {
@@ -67,9 +75,10 @@ export interface TodayInput {
   sellerId: string;
   source: string;
   funnelId?: string;
+  calls?: DashCall[];
 }
 
-export function buildToday({ base, resolved, selection, proposals, sellerId, source, funnelId }: TodayInput): TodayData {
+export function buildToday({ base, resolved, selection, proposals, sellerId, source, funnelId, calls = [] }: TodayInput): TodayData {
   // meta é da unidade ou da pessoa: com filtro de origem ou de funil ela não se aplica
   const noGoals = Boolean(source || funnelId);
   const { events, sales, leads, isClosed, isLost, leadItem, saleItem, eventItem } = base;
@@ -134,7 +143,18 @@ export function buildToday({ base, resolved, selection, proposals, sellerId, sou
     const c = f(current); const pv = f(previous);
     return { id, label, value: c, previous: pv, pct: c !== null && pv !== null ? pctDelta(c, avgPrev ? pv / div : pv) : null, spark: last14.map(r => f(r) ?? 0) };
   };
+  // Ligações do F5: respeitam a unidade, o vendedor e o funil escolhidos
+  const funnelSet = funnelId ? new Set(funnelId.split(',')) : null;
+  const myCalls = calls.filter(c => (!c.venueId || base.venueIds.includes(c.venueId))
+    && (!sellerId || c.collaboratorId === sellerId)
+    && (!funnelSet || (c.leadId && funnelSet.has(leadById.get(c.leadId)?.funnelId || ''))));
+  const callsIn = (r: DateRange) => myCalls.filter(c => inRange(c.startedAt, r));
+  const callAnswered = (r: DateRange) => callsIn(r).filter(c => c.status === 'ended');
+  const callMinutes = (r: DateRange) => Math.round(sum(callAnswered(r), c => c.durationSeconds) / 60);
   const extraKpis: TodayKpi[] = [
+    { ...counted('calls', 'Ligações', callsIn(current).length, callsIn(previous).length), spark: last14.map(r => callsIn(r).length) },
+    { ...counted('callMinutes', 'Minutos de ligação', callMinutes(current), callMinutes(previous)), spark: last14.map(r => callMinutes(r)) },
+    rk('callAnswerRate', 'Ligações atendidas', 'Atendidas', r => callAnswered(r).length, r => callsIn(r).length),
     { ...counted('attended', 'Compareceram', attendedCount(current), attendedCount(previous)), spark: last14.map(r => attendedCount(r)) },
     { ...counted('noshow', 'Faltas', noShow(current), noShow(previous)), spark: last14.map(r => noShow(r)) },
     { ...counted('revenue', 'Faturamento', rev(current), rev(previous)), spark: last14.map(r => rev(r)) },
@@ -143,6 +163,19 @@ export function buildToday({ base, resolved, selection, proposals, sellerId, sou
     rk('bookrate', 'Taxa de agendamento', 'Agendamentos', r => booked(r).length, r => newLeads(r).length),
     rk('closing', 'Taxa de fechamento', 'Vendas', r => sold(r).length, r => quotes(r).length),
   ];
+  const cur = callsIn(current);
+  const done = cur.filter(c => c.status === 'ended');
+  const rowsBy = (key: (c: DashCall) => string | null): CallRow[] => {
+    const m = new Map<string, CallRow>();
+    cur.forEach(c => { const k = key(c); if (!k) return; const r = m.get(k) || { id: k, count: 0, answered: 0, seconds: 0 }; r.count += 1; if (c.status === 'ended') { r.answered += 1; r.seconds += c.durationSeconds; } m.set(k, r); });
+    return [...m.values()].sort((a, b) => b.count - a.count);
+  };
+  const callStats: CallStats = {
+    made: cur.filter(c => c.direction === 'out').length, received: cur.filter(c => c.direction === 'in').length, total: cur.length,
+    answered: done.length, unanswered: cur.length - done.length, seconds: sum(done, c => c.durationSeconds),
+    avgSeconds: done.length ? Math.round(sum(done, c => c.durationSeconds) / done.length) : 0,
+    byPerson: rowsBy(c => c.collaboratorId), byFunnel: rowsBy(c => (c.leadId ? leadById.get(c.leadId)?.funnelId || null : null)),
+  };
   // movimento por dia: o período escolhido quando dá para ler (7 a 62 dias); senão os últimos 30
   const span = Math.round((current.end.getTime() - current.start.getTime()) / DAY);
   const chartStart = span >= 7 && span <= 62 ? current.start : addDays(today, -29);
@@ -422,7 +455,7 @@ export function buildToday({ base, resolved, selection, proposals, sellerId, sou
   const rows: CohortRow[] = cohort.map(l => ({ lead: l, scheduled: scheduled(l), attended: attended(l), quoted: quoted(l), won: won(l), revenue: salesByLead.get(l.id) || 0 }));
 
   return {
-    personGoals, proposals: myProposals, journey, rows, daily: daily_, pace, hours, heat, alerts, comparedLabel, dailyAverage: daily, kpis, extraKpis, agentBooked, goals, queues, funnel, funnelUsesLast30, origins, ranking, drill,
+    personGoals, proposals: myProposals, journey, rows, daily: daily_, pace, hours, heat, alerts, comparedLabel, dailyAverage: daily, kpis, extraKpis, callStats, agentBooked, goals, queues, funnel, funnelUsesLast30, origins, ranking, drill,
     work: { messages: base.activity.messages, conversations: base.activity.leadIds.size, responseMinutes: base.responseAvg, replyMinutes: base.replyTypical },
   };
 }

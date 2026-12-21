@@ -12,7 +12,7 @@ export interface KpiCardConfig { metric: string; style: KpiStyle; icon: string; 
 /** `focus`: nos números que são taxa, o que fica grande: a porcentagem ou o número inteiro. */
 export type KpiFocus = 'rate' | 'count';
 export interface KpiSlot { metric: string; icon: string; focus?: KpiFocus }
-export const RATE_METRICS = ['attendance', 'conversion', 'bookrate', 'closing'];
+export const RATE_METRICS = ['attendance', 'conversion', 'bookrate', 'closing', 'callAnswerRate'];
 /** `slots` são os números do bloco dos cinco números; `items` são os itens do bloco do que o time trabalhou. */
 export interface DashBlock { id: string; w: BlockWidth; view?: CustomView; kpi?: KpiCardConfig; style?: KpiStyle; slots?: KpiSlot[]; items?: string[] }
 export const KPI_SLOTS = 5;
@@ -27,6 +27,7 @@ export const KPI_METRICS = [
   { id: 'quotes', label: 'Orçamentos enviados' }, { id: 'sales', label: 'Vendas fechadas' },
   { id: 'attended', label: 'Compareceram' }, { id: 'noshow', label: 'Faltas' }, { id: 'revenue', label: 'Faturamento' },
   { id: 'ticket', label: 'Ticket médio' }, { id: 'conversion', label: 'Taxa de conversão (lead em venda)' },
+  { id: 'calls', label: 'Ligações' }, { id: 'callMinutes', label: 'Minutos de ligação' }, { id: 'callAnswerRate', label: 'Ligações atendidas (taxa)' },
   { id: 'bookrate', label: 'Taxa de agendamento' }, { id: 'closing', label: 'Taxa de fechamento (orçamento em venda)' },
 ];
 

@@ -1,0 +1,437 @@
+import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { createClient } from '@supabase/supabase-js';
+import { randomUUID } from 'node:crypto';
+
+/**
+ * /api/calls?action=... — ligações de voz pelo F5 (Orkesio). Tudo escopado pelo Master de quem chama.
+ * Ações (exigem a sessão do F5 em Authorization: Bearer):
+ * - call-token { sourceId }  → token curto que só abre a ligação daquele número (o token da instância nunca vai ao navegador).
+ * - call-plan { leadId?, phone }  → escolhe a linha (número da conversa, depois global livre) e reserva; sem linha livre entra na fila.
+ * - call-queue-claim / call-queue-cancel / call-queue-mine  → fila de espera.
+ * - call-incoming / call-answered / call-heartbeat / call-end  → ciclo da ligação (idempotente).
+ * - call-recording-upload / call-recording-url  → gravação em bucket privado.
+ * - call-settings-get / call-settings-set  → retenção e aviso (só gestão).
+ * Não toca em mensagens: recebimento e envio seguem pelos caminhos de sempre.
+ */
+
+const SUPABASE_URL = process.env.VITE_SUPABASE_URL || '';
+const ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY || '';
+const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+const SERVER_URL = String(process.env.UAZAPI_SERVER_URL || process.env.VITE_UAZAPI_SERVER_URL || '').trim().replace(/\/$/, '');
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const TOKEN_RE = /^[A-Za-z0-9_-]{8,128}$/;
+const INBOX_RE = /^[A-Za-z0-9_-]{4,80}$/;
+const MANAGER_ROLES = new Set(['master', 'dev', 'admin', 'diretor', 'diretoria', 'gerencia']);
+
+const send = (res: VercelResponse, status: number, payload: unknown) => {
+  res.statusCode = status;
+  res.setHeader('Content-Type', 'application/json');
+  res.setHeader('Cache-Control', 'no-store');
+  res.end(JSON.stringify(payload));
+};
+
+const body = (req: VercelRequest): Record<string, unknown> => {
+  const b = req.body as unknown;
+  if (!b) return {};
+  if (typeof b === 'string') { try { return JSON.parse(b); } catch { return {}; } }
+  return b as Record<string, unknown>;
+};
+
+/** Colaborador logado e seu Master, validados pelo próprio banco (mesmas funções do RLS). */
+export async function callerOf(req: VercelRequest) {
+  const header = String(req.headers.authorization || '');
+  const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+  if (!token) return null;
+  const db = createClient(SUPABASE_URL, ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false }, global: { headers: { Authorization: `Bearer ${token}` } } });
+  const [{ data: me }, { data: master }] = await Promise.all([db.rpc('f5_current_collaborator_id'), db.rpc('f5_current_master_id')]);
+  if (!me || !master) return null;
+  const svc = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data: row } = await svc.from('collaborators').select('role, is_dev, permissions, active').eq('id', String(me)).maybeSingle();
+  const role = String(row?.role || '').toLowerCase();
+  const perms: string[] = Array.isArray(row?.permissions) ? (row!.permissions as unknown[]).map(String) : [];
+  return {
+    me: String(me), masterId: String(master), svc,
+    active: row?.active !== false,
+    isManager: Boolean(row?.is_dev) || MANAGER_ROLES.has(role),
+    /** Só liga e recebe quem o Master liberou (permissão "calls"); o próprio Master sempre pode. */
+    canCall: perms.includes('calls') || role === 'master',
+  };
+}
+type Caller = NonNullable<Awaited<ReturnType<typeof callerOf>>>;
+
+const sourceToken = (s: any): string => {
+  const cfg = s?.configuration || {};
+  return String(s?.whatsapp_instance_id || cfg.token || cfg.instanceToken || cfg.instanceKey || '').trim();
+};
+
+/** Origem de WhatsApp do próprio Master (pelo master_id da origem ou pela unidade dela). */
+async function ownSource(who: Caller, sourceId: string) {
+  const { data: s } = await who.svc.from('sources').select('id, master_id, venue_id, whatsapp_instance_id, configuration, type').eq('id', sourceId).maybeSingle();
+  if (!s || s.type !== 'whatsapp_api') return null;
+  if (s.master_id) return String(s.master_id) === who.masterId ? s : null;
+  const { data: v } = await who.svc.from('venues').select('master_id').eq('id', String(s.venue_id)).maybeSingle();
+  return v && String(v.master_id) === who.masterId ? s : null;
+}
+
+/** O id da instância (o "inboxid" das rotas novas) vem de /access/me e fica guardado na configuração da origem. */
+async function inboxIdOf(who: Caller, source: any, token: string): Promise<string | null> {
+  const saved = String(source?.configuration?.inbox_id || '');
+  if (INBOX_RE.test(saved)) return saved;
+  const r = await fetch(`${SERVER_URL}/access/me`, { headers: { token } }).catch(() => null);
+  const j: any = r && r.ok ? await r.json().catch(() => null) : null;
+  const id = String(j?.inbox_id || j?.inboxes?.[0]?.inbox_id || '');
+  if (!INBOX_RE.test(id)) return null;
+  await who.svc.from('sources').update({ configuration: { ...(source.configuration || {}), inbox_id: id } }).eq('id', source.id);
+  return id;
+}
+
+
+const BUCKET = 'call-recordings';
+const STALE_MS = 75_000;
+const LIVE = ['ringing', 'active'];
+const digits = (v: unknown) => String(v || '').replace(/\D/g, '');
+const phoneKey = (v: unknown) => { const d = digits(v); return d.length > 11 && d.startsWith('55') ? d.slice(2) : d; };
+
+/** Números (origens WhatsApp) do Master de quem chama. */
+async function masterSources(who: Caller) {
+  const { data: vs } = await who.svc.from('venues').select('id').eq('master_id', who.masterId);
+  const venueIds = (vs || []).map((v: any) => String(v.id));
+  const cols = 'id, master_id, venue_id, funnel_id, name, status, whatsapp_instance_id, configuration, type';
+  const [a, b] = await Promise.all([
+    who.svc.from('sources').select(cols).eq('type', 'whatsapp_api').eq('master_id', who.masterId),
+    venueIds.length ? who.svc.from('sources').select(cols).eq('type', 'whatsapp_api').is('master_id', null).in('venue_id', venueIds) : Promise.resolve({ data: [] as any[] }),
+  ]);
+  const seen = new Set<string>();
+  return [...(a.data || []), ...((b as any).data || [])].filter((s: any) => {
+    if (seen.has(s.id)) return false; seen.add(s.id);
+    return s.status !== 'inactive' && TOKEN_RE.test(sourceToken(s));
+  });
+}
+
+/** Solta linhas presas (sem sinal do navegador) e itens vencidos da fila. */
+async function sweep(who: Caller) {
+  const now = new Date().toISOString();
+  const cutoff = new Date(Date.now() - STALE_MS).toISOString();
+  await who.svc.from('lead_calls').update({ status: 'failed', ended_at: now, end_reason: 'sem_sinal' })
+    .eq('master_id', who.masterId).in('status', LIVE).lt('heartbeat_at', cutoff);
+  await who.svc.from('call_queue').update({ status: 'expired' })
+    .eq('master_id', who.masterId).in('status', ['waiting', 'ready']).lt('expires_at', now);
+}
+
+/** Reserva a linha: o índice único do banco só deixa uma ligação ativa por número. */
+async function reserve(who: Caller, source: any, lead: any, phone: string, viaPool: boolean) {
+  const { data, error } = await who.svc.from('lead_calls').insert({
+    id: randomUUID(), master_id: who.masterId, venue_id: source.venue_id, source_id: source.id,
+    lead_id: lead?.id || null, contact_id: lead?.contact_id || null, collaborator_id: who.me,
+    direction: 'out', phone, status: 'ringing', via_pool: viaPool,
+  }).select('id').single();
+  if (error) { if ((error as any).code === '23505') return null; throw error; }
+  return data as { id: string };
+}
+
+async function liveByName(who: Caller, sourceIds: string[]) {
+  if (!sourceIds.length) return [];
+  const { data } = await who.svc.from('lead_calls').select('source_id, collaborator_id, lead_id, started_at, answered_at')
+    .eq('master_id', who.masterId).in('source_id', sourceIds).in('status', LIVE);
+  const ids = Array.from(new Set((data || []).map((r: any) => r.collaborator_id).filter(Boolean)));
+  const names = new Map<string, string>();
+  if (ids.length) {
+    const { data: cs } = await who.svc.from('collaborators').select('id, name').in('id', ids);
+    (cs || []).forEach((c: any) => names.set(String(c.id), String(c.name || '')));
+  }
+  return (data || []).map((r: any) => ({ sourceId: r.source_id, name: names.get(String(r.collaborator_id)) || 'Alguém', startedAt: r.answered_at || r.started_at }));
+}
+
+/** Escolha da linha: a do lead, depois a global que ligou há mais tempo; devolve também as ocupadas. */
+async function pickLine(who: Caller, lead: any, usePool = true) {
+  const sources = await masterSources(who);
+  const pref = lead ? (sources.find((s: any) => s.id === lead.source_id) || sources.find((s: any) => lead.funnel_id && String(s.funnel_id) === String(lead.funnel_id))) : null;
+  const pool = usePool ? sources.filter((s: any) => s.configuration?.calls_pool === true && s.id !== pref?.id) : [];
+  const { data: recent } = await who.svc.from('lead_calls').select('source_id, started_at').eq('master_id', who.masterId)
+    .in('source_id', pool.map((s: any) => s.id).concat(pref ? [pref.id] : [])).order('started_at', { ascending: false }).limit(300);
+  const last = new Map<string, string>();
+  (recent || []).forEach((r: any) => { if (!last.has(r.source_id)) last.set(r.source_id, r.started_at); });
+  pool.sort((a: any, b: any) => (last.get(a.id) || '').localeCompare(last.get(b.id) || ''));
+  return { pref, pool, ordered: [...(pref ? [pref] : []), ...pool] };
+}
+
+async function queuePosition(who: Caller, row: any) {
+  const { count } = await who.svc.from('call_queue').select('id', { count: 'exact', head: true })
+    .eq('master_id', who.masterId).eq('status', 'waiting').lte('created_at', row.created_at);
+  return count || 1;
+}
+
+/** Linha liberou: chama o primeiro da fila que pode usá-la. */
+async function promoteQueue(who: Caller, freedSource: any) {
+  const { data: items } = await who.svc.from('call_queue').select('id, preferred_source_id, use_pool')
+    .eq('master_id', who.masterId).eq('status', 'waiting').order('created_at', { ascending: true }).limit(50);
+  const pool = freedSource?.configuration?.calls_pool === true;
+  const next = (items || []).find((i: any) => i.preferred_source_id === freedSource.id || (i.use_pool && pool));
+  if (!next) return;
+  await who.svc.from('call_queue').update({ status: 'ready', chosen_source_id: freedSource.id, ready_at: new Date().toISOString(), expires_at: new Date(Date.now() + 10 * 60_000).toISOString() })
+    .eq('id', next.id).eq('status', 'waiting');
+}
+
+async function ownCall(who: Caller, callId: string, own = true) {
+  if (!UUID_RE.test(callId)) return null;
+  const { data } = await who.svc.from('lead_calls').select('*').eq('id', callId).eq('master_id', who.masterId).maybeSingle();
+  if (!data) return null;
+  if (own && !who.isManager && data.collaborator_id && data.collaborator_id !== who.me) return null;
+  return data as any;
+}
+
+/** Cartão da ligação na conversa. */
+async function writeActivity(who: Caller, call: any, upd: { status: string; duration: number; hasRecording: boolean }, sourceName: string) {
+  if (!call.lead_id) return;
+  const { data: me } = await who.svc.from('collaborators').select('name, avatar_url').eq('id', call.collaborator_id || who.me).maybeSingle();
+  const out = call.direction === 'out';
+  const title = upd.status === 'ended' ? (out ? 'Ligação realizada' : 'Ligação recebida') : (out ? 'Ligação não atendida' : 'Ligação perdida');
+  await who.svc.from('lead_activities').insert({
+    id: randomUUID(), lead_id: call.lead_id, master_id: who.masterId, type: 'note', title,
+    text: title, author_name: me?.name || 'Equipe', author_id: call.collaborator_id || who.me, author_avatar_url: me?.avatar_url || null,
+    timestamp: new Date().toISOString(),
+    metadata: { via: 'call', inChat: true, call: { id: call.id, direction: call.direction, status: upd.status, durationSeconds: upd.duration, viaPool: !!call.via_pool, sourceName, hasRecording: upd.hasRecording } },
+  });
+}
+
+/** Limpeza por prazo: só nos Masters que escolheram apagar; o registro fica, só o áudio sai. */
+export async function purgeExpiredRecordings() {
+  if (!SUPABASE_URL || !SERVICE_KEY) return { removed: 0 };
+  const svc = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data: cfgs } = await svc.from('call_settings').select('master_id, retention_days').not('retention_days', 'is', null);
+  let removed = 0;
+  for (const c of cfgs || []) {
+    const cutoff = new Date(Date.now() - Number(c.retention_days) * 86_400_000).toISOString();
+    const { data: old } = await svc.from('lead_calls').select('id, recording_path').eq('master_id', c.master_id)
+      .not('recording_path', 'is', null).lt('started_at', cutoff).limit(200);
+    const paths = (old || []).map((r: any) => String(r.recording_path)).filter((p: string) => p.startsWith(`${c.master_id}/`));
+    if (!paths.length) continue;
+    await svc.storage.from(BUCKET).remove(paths);
+    await svc.from('lead_calls').update({ recording_path: null }).eq('master_id', c.master_id).in('id', (old || []).map((r: any) => r.id));
+    removed += paths.length;
+  }
+  return { removed };
+}
+
+async function settingsOf(who: Caller) {
+  const { data } = await who.svc.from('call_settings').select('retention_days, beep').eq('master_id', who.masterId).maybeSingle();
+  return { retentionDays: data?.retention_days ?? null, beep: data?.beep === true };
+}
+
+async function handleMore(who: Caller, action: string, b: Record<string, unknown>, req: VercelRequest, res: VercelResponse): Promise<boolean> {
+  if (action === 'call-settings-get') { send(res, 200, await settingsOf(who)); return true; }
+  if (action === 'call-settings-set') {
+    if (!who.isManager) { send(res, 403, { error: 'Só a gestão altera isso.' }); return true; }
+    const days = b.retentionDays === null || b.retentionDays === '' || b.retentionDays === undefined ? null : Math.floor(Number(b.retentionDays));
+    if (days !== null && (!Number.isFinite(days) || days < 1 || days > 3650)) { send(res, 400, { error: 'Prazo inválido.' }); return true; }
+    await who.svc.from('call_settings').upsert({ master_id: who.masterId, retention_days: days, beep: b.beep === true, updated_at: new Date().toISOString() });
+    send(res, 200, { ok: true }); return true;
+  }
+
+  // Tudo abaixo exige a permissão de ligar
+  if (!who.canCall) { send(res, 403, { error: 'Você não tem permissão para ligar.' }); return true; }
+
+  if (action === 'call-plan') {
+    await sweep(who);
+    const phone = digits(b.phone);
+    if (phone.length < 10) { send(res, 400, { error: 'Telefone inválido.' }); return true; }
+    let lead: any = null;
+    if (b.leadId) {
+      if (!UUID_RE.test(String(b.leadId))) { send(res, 400, { error: 'Lead inválido.' }); return true; }
+      const { data } = await who.svc.from('leads').select('id, master_id, venue_id, funnel_id, source_id, contact_id').eq('id', String(b.leadId)).maybeSingle();
+      if (!data || (data.master_id && String(data.master_id) !== who.masterId)) { send(res, 404, { error: 'Lead não encontrado.' }); return true; }
+      lead = data;
+    }
+    // quem já está na fila não entra de novo
+    const { data: mine } = await who.svc.from('call_queue').select('id, created_at, status').eq('master_id', who.masterId).eq('collaborator_id', who.me).in('status', ['waiting', 'ready']).maybeSingle();
+    const { pref, pool, ordered } = await pickLine(who, lead);
+    if (!ordered.length) { send(res, 409, { error: 'Nenhum número disponível para ligar. Peça à gestão para ativar a ligação global em algum número.' }); return true; }
+    for (const src of ordered) {
+      const row = await reserve(who, src, lead, phone, src.id !== pref?.id);
+      if (row) {
+        if (mine) await who.svc.from('call_queue').update({ status: 'started' }).eq('id', mine.id);
+        send(res, 200, { queued: false, callId: row.id, sourceId: src.id, sourceName: src.name, viaPool: src.id !== pref?.id, settings: await settingsOf(who) });
+        return true;
+      }
+    }
+    const busy = await liveByName(who, ordered.map((s: any) => s.id));
+    let q = mine;
+    if (!q) {
+      const { data } = await who.svc.from('call_queue').insert({ master_id: who.masterId, collaborator_id: who.me, lead_id: lead?.id || null, phone, preferred_source_id: pref?.id || null, use_pool: pool.length > 0 })
+        .select('id, created_at, status').single();
+      q = data;
+    }
+    send(res, 200, { queued: true, queueId: q!.id, position: await queuePosition(who, q), busy });
+    return true;
+  }
+
+  if (action === 'call-queue-mine') {
+    await sweep(who);
+    const { data: q } = await who.svc.from('call_queue').select('id, lead_id, phone, preferred_source_id, status, chosen_source_id, created_at').eq('master_id', who.masterId).eq('collaborator_id', who.me).in('status', ['waiting', 'ready']).maybeSingle();
+    if (!q) { send(res, 200, { item: null }); return true; }
+    const { pref, ordered } = await pickLine(who, q.lead_id ? { id: q.lead_id, source_id: q.preferred_source_id } : null);
+    const busy = await liveByName(who, ordered.map((s: any) => s.id));
+    send(res, 200, { item: { ...q, position: await queuePosition(who, q), busy, prefId: pref?.id || null } });
+    return true;
+  }
+
+  if (action === 'call-queue-cancel') {
+    await who.svc.from('call_queue').update({ status: 'cancelled' }).eq('master_id', who.masterId).eq('collaborator_id', who.me).in('status', ['waiting', 'ready']);
+    send(res, 200, { ok: true }); return true;
+  }
+
+  if (action === 'call-queue-claim') {
+    await sweep(who);
+    const { data: q } = await who.svc.from('call_queue').select('*').eq('master_id', who.masterId).eq('collaborator_id', who.me).eq('status', 'ready').maybeSingle();
+    if (!q || !q.chosen_source_id) { send(res, 409, { error: 'Sua vez já passou.' }); return true; }
+    const sources = await masterSources(who);
+    const src = sources.find((s: any) => s.id === q.chosen_source_id);
+    let lead: any = null;
+    if (q.lead_id) { const { data } = await who.svc.from('leads').select('id, master_id, venue_id, funnel_id, source_id, contact_id').eq('id', q.lead_id).maybeSingle(); lead = data; }
+    const row = src ? await reserve(who, src, lead, q.phone, src.id !== lead?.source_id) : null;
+    if (!row) {
+      await who.svc.from('call_queue').update({ status: 'waiting', chosen_source_id: null }).eq('id', q.id);
+      send(res, 409, { error: 'A linha foi ocupada. Você continua na fila.' }); return true;
+    }
+    await who.svc.from('call_queue').update({ status: 'started' }).eq('id', q.id);
+    send(res, 200, { queued: false, callId: row.id, sourceId: src.id, sourceName: src.name, phone: q.phone, leadId: q.lead_id, viaPool: src.id !== lead?.source_id, settings: await settingsOf(who) });
+    return true;
+  }
+
+  if (action === 'call-incoming') {
+    const sourceId = String(b.sourceId || '');
+    if (!UUID_RE.test(sourceId)) { send(res, 400, { error: 'Número inválido.' }); return true; }
+    const sources = await masterSources(who);
+    const src = sources.find((s: any) => s.id === sourceId);
+    if (!src) { send(res, 404, { error: 'Número não encontrado.' }); return true; }
+    const providerId = String(b.providerCallId || '').slice(0, 120);
+    if (providerId) {
+      const { data: ex } = await who.svc.from('lead_calls').select('id').eq('source_id', sourceId).eq('provider_call_id', providerId).maybeSingle();
+      if (ex) { send(res, 200, { callId: ex.id }); return true; }
+    }
+    await sweep(who);
+    const phone = digits(b.phone);
+    let lead: any = null;
+    if (b.leadId && UUID_RE.test(String(b.leadId))) {
+      const { data } = await who.svc.from('leads').select('id, master_id, venue_id, contact_id').eq('id', String(b.leadId)).maybeSingle();
+      if (data && (!data.master_id || String(data.master_id) === who.masterId)) lead = data;
+    }
+    const { data, error } = await who.svc.from('lead_calls').insert({
+      id: randomUUID(), master_id: who.masterId, venue_id: src.venue_id, source_id: sourceId, lead_id: lead?.id || null, contact_id: lead?.contact_id || null,
+      collaborator_id: null, direction: 'in', phone, status: 'ringing', provider_call_id: providerId || null,
+    }).select('id').single();
+    if (error) {
+      // outro aparelho do time registrou primeiro
+      const { data: ex } = await who.svc.from('lead_calls').select('id').eq('source_id', sourceId).in('status', LIVE).maybeSingle();
+      send(res, 200, { callId: ex?.id || null }); return true;
+    }
+    send(res, 200, { callId: data.id }); return true;
+  }
+
+  if (action === 'call-answered') {
+    const call = await ownCall(who, String(b.callId || ''), false);
+    if (!call) { send(res, 404, { error: 'Ligação não encontrada.' }); return true; }
+    const patch: Record<string, unknown> = { status: 'active', answered_at: new Date().toISOString(), heartbeat_at: new Date().toISOString() };
+    if (b.providerCallId && !call.provider_call_id) patch.provider_call_id = String(b.providerCallId).slice(0, 120);
+    // ligação recebida: quem atendeu fica com ela; saída: só quem ligou
+    if (call.direction === 'in') patch.collaborator_id = who.me;
+    else if (call.collaborator_id !== who.me) { send(res, 403, { error: 'Ligação de outra pessoa.' }); return true; }
+    const { data } = await who.svc.from('lead_calls').update(patch).eq('id', call.id).in('status', LIVE).select('id').maybeSingle();
+    send(res, 200, { ok: !!data }); return true;
+  }
+
+  if (action === 'call-heartbeat') {
+    const call = await ownCall(who, String(b.callId || ''));
+    if (call) await who.svc.from('lead_calls').update({ heartbeat_at: new Date().toISOString(), ...(b.providerCallId && !call.provider_call_id ? { provider_call_id: String(b.providerCallId).slice(0, 120) } : {}) }).eq('id', call.id).in('status', LIVE);
+    send(res, 200, { ok: !!call }); return true;
+  }
+
+  if (action === 'call-end') {
+    const call = await ownCall(who, String(b.callId || ''), false);
+    if (!call) { send(res, 404, { error: 'Ligação não encontrada.' }); return true; }
+    if (call.direction === 'out' && call.collaborator_id !== who.me) { send(res, 403, { error: 'Ligação de outra pessoa.' }); return true; }
+    const answered = b.answered === true;
+    const reason = String(b.reason || '').slice(0, 60);
+    const status = answered ? 'ended' : reason === 'failed' ? 'failed' : 'missed';
+    const duration = answered ? Math.max(0, Math.min(86_400, Math.floor(Number(b.durationSeconds) || 0))) : 0;
+    const path = typeof b.recordingPath === 'string' && b.recordingPath.startsWith(`${who.masterId}/`) && b.recordingPath.includes(call.id) ? b.recordingPath : null;
+    const { data: done } = await who.svc.from('lead_calls').update({
+      status, ended_at: new Date().toISOString(), duration_seconds: duration, end_reason: reason || null,
+      ...(path ? { recording_path: path, recording_bytes: Math.max(0, Math.floor(Number(b.recordingBytes) || 0)) } : {}),
+      ...(call.direction === 'in' && answered ? { collaborator_id: who.me } : {}),
+    }).eq('id', call.id).in('status', LIVE).select('id').maybeSingle();
+    if (done) {
+      const sources = await masterSources(who);
+      const src = sources.find((s: any) => s.id === call.source_id);
+      await writeActivity(who, call, { status, duration, hasRecording: !!path }, String(src?.name || ''));
+      if (src) await promoteQueue(who, src);
+    }
+    send(res, 200, { ok: true }); return true;
+  }
+
+  if (action === 'call-recording-upload') {
+    const call = await ownCall(who, String(b.callId || ''));
+    if (!call) { send(res, 404, { error: 'Ligação não encontrada.' }); return true; }
+    const d = new Date();
+    const path = `${who.masterId}/${d.getUTCFullYear()}/${String(d.getUTCMonth() + 1).padStart(2, '0')}/${call.id}.webm`;
+    const { data, error } = await who.svc.storage.from(BUCKET).createSignedUploadUrl(path, { upsert: true });
+    if (error || !data) { send(res, 502, { error: 'Não foi possível preparar o envio da gravação.' }); return true; }
+    send(res, 200, { path, signedUrl: data.signedUrl }); return true;
+  }
+
+  if (action === 'call-recording-url') {
+    const call = await ownCall(who, String(b.callId || ''), false);
+    if (!call || !call.recording_path) { send(res, 404, { error: 'Gravação não encontrada.' }); return true; }
+    // quem ouve é quem enxerga o lead: a leitura passa pela sessão do próprio usuário (RLS)
+    if (call.lead_id) {
+      const header = String(req.headers.authorization || '');
+      const userDb = createClient(SUPABASE_URL, ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false }, global: { headers: { Authorization: header } } });
+      const { data: seen } = await userDb.from('leads').select('id').eq('id', call.lead_id).maybeSingle();
+      if (!seen) { send(res, 403, { error: 'Você não tem acesso a este lead.' }); return true; }
+    } else if (!who.isManager && call.collaborator_id !== who.me) { send(res, 403, { error: 'Sem acesso.' }); return true; }
+    const { data, error } = await who.svc.storage.from(BUCKET).createSignedUrl(call.recording_path, 300);
+    if (error || !data) { send(res, 502, { error: 'Gravação indisponível.' }); return true; }
+    send(res, 200, { url: data.signedUrl }); return true;
+  }
+  return false;
+}
+
+export default async function handler(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'POST') return send(res, 405, { error: 'Use POST.' });
+  if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY || !SERVER_URL) return send(res, 500, { error: 'Servidor sem configuração.' });
+  const action = String(req.query.action || '');
+  try {
+    const who = await callerOf(req);
+    if (!who || !who.active) return send(res, 401, { error: 'Sessão inválida.' });
+    const b = body(req);
+
+    if (action !== 'call-token' && await handleMore(who, action, b, req, res)) return;
+
+    if (action === 'call-token') {
+      if (!who.canCall) return send(res, 403, { error: 'Você não tem permissão para ligar.' });
+      const sourceId = String(b.sourceId || '');
+      if (!UUID_RE.test(sourceId)) return send(res, 400, { error: 'Número inválido.' });
+      const source = await ownSource(who, sourceId);
+      if (!source) return send(res, 404, { error: 'Número não encontrado.' });
+      const token = sourceToken(source);
+      if (!TOKEN_RE.test(token)) return send(res, 409, { error: 'Número sem conexão configurada.' });
+      const inboxId = await inboxIdOf(who, source, token);
+      if (!inboxId) return send(res, 502, { error: 'Não foi possível identificar o número no servidor de WhatsApp.' });
+      const r = await fetch(`${SERVER_URL}/calls/token`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', token, inboxid: inboxId },
+        body: JSON.stringify({ ttl_seconds: 600 }),
+      }).catch(() => null);
+      if (!r) return send(res, 502, { error: 'Servidor de WhatsApp não respondeu.' });
+      const j: any = await r.json().catch(() => ({}));
+      if (!r.ok || !j?.url) return send(res, r.status === 429 ? 429 : 502, { error: 'Não foi possível abrir a linha de ligação agora.' });
+      // só a URL curta e o prazo seguem para o navegador
+      return send(res, 200, { url: String(j.url), expiresAt: j.expires_at || null, inboxId, server: SERVER_URL });
+    }
+
+    return send(res, 404, { error: 'Ação desconhecida.' });
+  } catch (err: any) {
+    console.error('[api/calls]', err?.message || err);
+    return send(res, 500, { error: 'Erro no servidor.' });
+  }
+}

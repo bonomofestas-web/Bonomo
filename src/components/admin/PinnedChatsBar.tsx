@@ -1,3 +1,4 @@
+import { LiveCallDot } from './calls/CallUI';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, Zap, Search, X, MessageSquare, GitBranch, Trash2 } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
@@ -411,6 +412,7 @@ export const PinnedChatsBar: React.FC<PinnedChatsBarProps> = ({ onOpenLead }) =>
         const circleKey = `${item.entityType}:${item.id}`;
         return (
           <div key={circleKey} style={{ position: 'relative' }}>
+            <LiveCallDot leadId={item.id} />
             <button
               type="button"
               onClick={(e) => handleQuickOpen(item, e.currentTarget)}

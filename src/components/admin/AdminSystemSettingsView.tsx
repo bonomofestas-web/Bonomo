@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
-import { Bot, Building2, Sparkles, Users } from 'lucide-react';
+import { Bot, Building2, Phone, Sparkles, Users } from 'lucide-react';
+import { CallSettingsPanel } from './calls/CallSettingsPanel';
 import { FioreSettingsPanel } from './fiore/FioreSettingsPanel';
 import { AdminVenuesView } from './AdminVenuesView';
 import { AdminCollaboratorsView } from './AdminCollaboratorsView';
 import { AdminAiAgentsPanel } from './AdminAiAgentsPanel';
 import { bySegment } from '../../utils/segment';
 
-type SystemSection = 'unidades' | 'colaboradores' | 'agentes' | 'assistente';
+type SystemSection = 'unidades' | 'colaboradores' | 'agentes' | 'assistente' | 'ligacoes';
 
 interface AdminSystemSettingsViewProps {
   initialSection?: SystemSection;
@@ -19,6 +20,7 @@ const SECTIONS: Array<{ id: SystemSection; label: string; description: string; i
   { id: 'unidades', label: 'Unidades', get description() { return bySegment('Casas de festa, dados de contato, metas e métricas base.', 'Unidades e dados de contato.'); }, icon: <Building2 size={15} /> },
   { id: 'colaboradores', label: 'Colaboradores', description: 'Equipe, cargos, permissões e unidades de cada pessoa.', icon: <Users size={15} /> },
   { id: 'agentes', label: 'Avatares', description: 'Avatares de IA da equipe: unidade, funis, conexão e permissões.', icon: <Bot size={15} /> },
+  { id: 'ligacoes', label: 'Ligações', description: 'Gravação das ligações pelo F5: quanto tempo guardar e aviso ao contato.', icon: <Phone size={15} /> },
   { id: 'assistente', label: 'Assistente', description: 'Pessoas com acesso ao Fiore, vínculos e histórico das conversas.', icon: <Sparkles size={15} /> },
 ];
 
@@ -102,6 +104,8 @@ export const AdminSystemSettingsView: React.FC<AdminSystemSettingsViewProps> = (
           <AdminVenuesView onNavigateToFunnel={onNavigateToFunnel} />
         ) : activeSection === 'colaboradores' ? (
           <AdminCollaboratorsView onNavigateTab={onNavigateTab as any} />
+        ) : activeSection === 'ligacoes' ? (
+          <CallSettingsPanel />
         ) : activeSection === 'assistente' ? (
           <FioreSettingsPanel />
         ) : (

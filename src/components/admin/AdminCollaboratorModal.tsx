@@ -31,6 +31,8 @@ export const AdminCollaboratorModal: React.FC<AdminCollaboratorModalProps> = ({
   const [selectedVenueIds, setSelectedVenueIds] = useState<string[]>([]);
   const [avatarUrl, setAvatarUrl] = useState('');
   const [active, setActive] = useState(true);
+  /** Liberação de ligar e receber ligações pelo F5 (etiqueta "calls" em permissions). */
+  const [canCall, setCanCall] = useState(false);
   const [createdCollabForInvite, setCreatedCollabForInvite] = useState<Collaborator | null>(null);
 
   useEffect(() => {
@@ -51,6 +53,7 @@ export const AdminCollaboratorModal: React.FC<AdminCollaboratorModalProps> = ({
       setSelectedVenueIds(vIds);
       setAvatarUrl(collaboratorToEdit.avatarUrl || '');
       setActive(collaboratorToEdit.active);
+      setCanCall((collaboratorToEdit.permissions || []).includes('calls'));
     } else {
       setName('');
       setEmail('');
@@ -62,6 +65,7 @@ export const AdminCollaboratorModal: React.FC<AdminCollaboratorModalProps> = ({
       setSelectedVenueIds(venues.map(v => v.id));
       setAvatarUrl('');
       setActive(true);
+      setCanCall(false);
     }
   }, [collaboratorToEdit, isOpen, venues]);
 
@@ -96,6 +100,7 @@ export const AdminCollaboratorModal: React.FC<AdminCollaboratorModalProps> = ({
         venueIds: role === 'master' ? venues.map(v => v.id) : selectedVenueIds,
         avatarUrl: avatarUrl.trim() || undefined,
         active,
+        permissions: [...(collaboratorToEdit.permissions || []).filter(x => x !== 'calls'), ...(canCall ? ['calls'] : [])],
       });
       onClose();
     } else {
@@ -116,6 +121,7 @@ export const AdminCollaboratorModal: React.FC<AdminCollaboratorModalProps> = ({
         masterId: effectiveMasterId,
         avatarUrl: avatarUrl.trim() || undefined,
         active,
+        permissions: canCall ? ['calls'] : [],
         isFirstAccess: true,
       };
       const newId = addCollaborator(payload);
@@ -578,6 +584,31 @@ export const AdminCollaboratorModal: React.FC<AdminCollaboratorModalProps> = ({
               }}
             >
               {active ? 'ATIVO' : 'INATIVO'}
+            </button>
+          </div>
+
+          {/* Ligações pelo F5: só quem o Master libera liga e recebe (cada número aceita até 8 pessoas conectadas) */}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'var(--adm-bg-input)', padding: '12px 16px', borderRadius: '12px' }}>
+            <div>
+              <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>Ligações pelo F5</div>
+              <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>Pode ligar e receber ligações dos leads</div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setCanCall(!canCall)}
+              aria-pressed={canCall}
+              style={{
+                background: canCall ? 'var(--adm-green)' : 'var(--adm-bg-elevated)',
+                color: canCall ? '#000' : 'var(--adm-text-muted)',
+                border: 'none',
+                borderRadius: '20px',
+                padding: '4px 14px',
+                fontSize: '0.76rem',
+                fontWeight: 800,
+                cursor: 'pointer',
+              }}
+            >
+              {canCall ? 'LIBERADO' : 'BLOQUEADO'}
             </button>
           </div>
 

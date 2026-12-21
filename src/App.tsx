@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { AdminStateProvider, useAdminState } from './context/AdminStateContext';
+import { CallProvider } from './context/CallContext';
+import { CallLayer } from './components/admin/calls/CallUI';
 import { AppStateProvider, useAppState } from './context/AppStateContext';
 import { Header } from './components/layout/Header';
 import { NavigationBar } from './components/layout/NavigationBar';
@@ -579,7 +581,12 @@ const RootAppRouter: React.FC = () => {
   }
 
   if (viewMode === 'admin') {
-    return <AdminPortal onOpenDebutanteApp={handleOpenDebutanteApp} />;
+    return (
+      <CallProvider>
+        <AdminPortal onOpenDebutanteApp={handleOpenDebutanteApp} />
+        <CallLayer />
+      </CallProvider>
+    );
   }
 
   // Show loading spinner while fetching debutante from DB

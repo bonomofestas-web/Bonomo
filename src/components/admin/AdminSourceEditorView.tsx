@@ -84,6 +84,8 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
   // WhatsApp Specifics
   const [whatsappInstanceId, setWhatsappInstanceId] = useState('');
   const [subSources, setSubSources] = useState<WhatsAppSubSource[]>([]);
+  // Ligação global: padrão desligado; só liga quem o Master marcar
+  const [callsPool, setCallsPool] = useState(false);
   const [isAddSubModalOpen, setIsAddSubModalOpen] = useState(false);
   const [isConnectModalOpen, setIsConnectModalOpen] = useState(false);
   const [isFunnelModalOpen, setIsFunnelModalOpen] = useState(false);
@@ -145,6 +147,7 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
 
       const config = (sourceToEdit.configuration as any) || {};
       setSubSources(config.subSources || []);
+      setCallsPool(config.calls_pool === true);
       setConnectedPhone(config.connectedPhone || '');
       setConnectedProfileName(config.connectedProfileName || '');
       setConnectedAvatar(config.connectedAvatar || '');
@@ -386,6 +389,8 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
           subSources,
           // Regra: um numero pertence a UM funil (origem) e nao envia por outro. Compartilhamento removido.
           senderFunnelIds: [],
+          calls_pool: callsPool,
+          ...((sourceToEdit?.configuration as any)?.inbox_id ? { inbox_id: (sourceToEdit?.configuration as any).inbox_id } : {}),
         } : {}),
         ...(type === 'form' ? {
           title: formTitle, description: formDescription, successMessage, buttonText,
@@ -1598,6 +1603,29 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
               </div>
             )}
           </div>
+
+          {type === 'whatsapp_api' && (
+            <div style={{ borderTop: '1px solid var(--adm-border)', paddingTop: '20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+              <div>
+                <div style={{ fontSize: '0.94rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Disponível para ligação global</div>
+                <div style={{ fontSize: '0.78rem', color: 'var(--adm-text-muted)', marginTop: '2px' }}>
+                  Permite que quem tem a permissão de ligar use este número quando a linha da conversa estiver ocupada. Não faz o número receber ligações.
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCallsPool(v => !v)}
+                style={{
+                  padding: '6px 14px', borderRadius: '999px', fontSize: '0.74rem', fontWeight: 800, cursor: 'pointer',
+                  border: '1px solid var(--adm-border)',
+                  background: callsPool ? 'rgba(16, 185, 129, 0.15)' : 'transparent',
+                  color: callsPool ? '#10B981' : 'var(--adm-text-muted)',
+                }}
+              >
+                {callsPool ? 'ATIVADA' : 'DESATIVADA'}
+              </button>
+            </div>
+          )}
 
           {/* 3. Área de Conexão WhatsApp (Apenas na Edição de Origem já Cadastrada) */}
           {currentSourceId && (

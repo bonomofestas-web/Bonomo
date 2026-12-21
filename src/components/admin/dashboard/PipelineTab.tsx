@@ -1,4 +1,6 @@
 // Evolução de uma pipeline: etapas na horizontal, usando as mesmas visualizações do Kanban.
+import { CallStatsPanel } from './CallStatsPanel';
+import { AdsPanel } from './AdsPanel';
 import React, { useEffect, useState } from 'react';
 import { useAdminState } from '../../../context/AdminStateContext';
 import { leadService } from '../../../services/leadService';
@@ -175,6 +177,8 @@ export const PipelineTab: React.FC<{
   return (
     <>
       <KpiRow data={today} />
+      <AdsPanel data={data} />
+      <CallStatsPanel stats={today.callStats} by="funnel" nameOf={id => pipelines.find(p => p.id === id)?.name || 'Sem funil'} />
       <Panel style={{ padding: 0, overflow: 'hidden' }}>
         <div style={{ padding: '16px 20px 10px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
           <SectionTitle hint={funnel ? 'Quantos leads passaram por cada etapa no período' : selected.length ? `Visão geral, somando ${selected.length} pipelines` : 'Visão geral, somando todas as pipelines'}>Evolução da pipeline</SectionTitle>

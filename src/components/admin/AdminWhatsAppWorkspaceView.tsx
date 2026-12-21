@@ -1,3 +1,4 @@
+import { CallButton, LiveCallBadge, CallTimelineCard } from './calls/CallUI';
 import { PartyScalePanel } from './PartyScalePanel';
 import { InstanceDateBadge } from './whatsapp/InstanceDateBadge';
 import { COMPOSER_CHIP, COMPOSER_ROW, composerButton, composerPill, composerText } from './whatsapp/composerStyles';
@@ -9429,6 +9430,14 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     <span>Vincular Contrato</span>
                   </button>
                 )}
+                {!isMobile && selectedLead && (
+                  <>
+                    <LiveCallBadge leadId={selectedLead.id} />
+                    {!isLeadSpectator && !selectedLead.isClient && (
+                      <CallButton target={{ leadId: selectedLead.id, phone: selectedLead.phone, name: selectedLead.name, avatarUrl: selectedLead.avatarUrl }} size={15} style={{ width: 30, height: 30, borderRadius: 8, background: 'var(--adm-bg-input)', color: 'var(--adm-text-title)' }} />
+                    )}
+                  </>
+                )}
                 {!isMobile && selectedLead && (() => {
                   const isPinned = pinnedLeadIds.has(selectedLead.id);
                   const canPin = isManagerOrMaster || !isLeadSpectator;
@@ -10489,6 +10498,19 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         brokenMediaIds.has(act.id) ||
                         (isIncoming && (isAudioMsg || effectiveMediaType === 'image') && !effectiveMediaUrl && mediaIdsOf(act).length > 0)
                       );
+
+                      // ligação pelo F5: cartão no meio da conversa, com o áudio para quem vê o lead
+                      const callMeta = (act as any).metadata?.call as { id: string; direction: 'in' | 'out'; status: string; durationSeconds: number; viaPool?: boolean; sourceName?: string; hasRecording?: boolean } | undefined;
+                      if (callMeta) {
+                        return (
+                          <React.Fragment key={act.id}>
+                            {renderDateDivider()}
+                            <div id={`msg-${act.id}`}>
+                              <CallTimelineCard call={callMeta} authorName={act.authorName} time={formattedTime} isDark={isDarkMode} />
+                            </div>
+                          </React.Fragment>
+                        );
+                      }
 
                       // transferência entre unidades: cartão no meio da conversa, marcando onde o atendimento mudou
                       const transfer = (act as any).metadata?.transfer as Record<string, string> | undefined;

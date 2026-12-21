@@ -1117,3 +1117,7 @@ body.admin-theme-light th {
   .f5-win .f5-win-steps button span span + span { display: none !important; }
   .f5-win .f5-win-summary { display: none !important; }
 }
+
+/* Ligações pelo F5 */
+@keyframes f5-call-spin { to { transform: rotate(360deg); } }
+@keyframes f5-call-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }

@@ -29,6 +29,24 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-21-v3-94-0',
+    version: 'v3.94.0',
+    date: '21 de Dezembro de 2026',
+    title: 'Ligações pelo F5 com gravação, fila de espera e anúncio no lead',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'Agora dá para ligar para o lead pelo próprio F5, com a conversa gravada e registrada na linha do tempo. Quem tem a permissão também recebe ligações. O dashboard mostra as ligações do período e o anúncio que trouxe cada lead.',
+    features: [
+      { name: 'Ligar pelo F5', description: 'Botão de telefone no cabeçalho da conversa e no inspetor do lead. Abre uma janela com foto, nome, telefone, tempo, mudo e desligar.', status: 'new', kind: 'new', area: 'WhatsApp' },
+      { name: 'Gravação e cartão na conversa', description: 'A ligação é gravada e aparece na conversa com duração, quem ligou e o áudio para quem vê o lead. A retenção é configurada em Unidades e equipe, aba Ligações.', status: 'new', kind: 'new', area: 'WhatsApp' },
+      { name: 'Fila de espera e número global', description: 'Com a linha ocupada, a ligação entra na fila e sai sozinha quando liberar. Números marcados como ligação global podem ser usados por todos, e vêm desativados por padrão.', status: 'new', kind: 'new', area: 'WhatsApp' },
+      { name: 'Receber ligações', description: 'Toca para quem é avisado pelo funil; quem atender primeiro fica com a ligação.', status: 'new', kind: 'new', area: 'WhatsApp' },
+      { name: 'Em ligação', description: 'Selo "Em ligação" na conversa, no card do funil e no Acesso Rápido.', status: 'new', kind: 'new', area: 'Funil' },
+      { name: 'Ligações no dashboard', description: 'Painéis de ligações por funil e por pessoa, e três novos números para o Personalizar.', status: 'new', kind: 'new', area: 'Dashboard' },
+      { name: 'Anúncio no lead', description: 'O anúncio que trouxe o lead fica gravado e aparece em um painel de resultados por anúncio no Pipeline.', status: 'new', kind: 'new', area: 'Dashboard' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-21-v3-93-0',
     version: 'v3.93.0',
     date: '21 de Dezembro de 2026',

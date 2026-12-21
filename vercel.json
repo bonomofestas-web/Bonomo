@@ -56,6 +56,14 @@
       "destination": "/api/hub?__fn=push"
     },
     {
+      "source": "/api/calls",
+      "destination": "/api/hub?__fn=calls"
+    },
+    {
+      "source": "/api/wa-events",
+      "destination": "/api/hub?__fn=wa-events"
+    },
+    {
       "source": "/api/(.*)",
       "destination": "/api/$1"
     },

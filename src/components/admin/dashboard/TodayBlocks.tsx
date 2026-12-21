@@ -1,6 +1,6 @@
 // Blocos da tela principal do Dashboard. Visual plano: borda fina, sem sombra, degradê ou animação.
 import React from 'react';
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, CalendarCheck, CalendarX, Clock, FileText, MessageCircle, Percent, TrendingUp, Trophy, UserPlus, Star, Target, Flame, DollarSign, MapPin } from 'lucide-react';
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, CalendarCheck, CalendarX, Clock, FileText, MessageCircle, Percent, TrendingUp, Trophy, UserPlus, Star, Target, Flame, DollarSign, MapPin, Phone } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, ComposedChart, Legend, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { DEFAULT_SLOTS, type KpiFocus, type KpiSlot, type KpiStyle } from '../../../utils/dashboardViews';
 import type { AlertItem, TodayData, TodayKpi } from '../../../utils/dashboardToday';
@@ -42,10 +42,10 @@ const Chip: React.FC<{ pct: number | null; empty?: string }> = ({ pct, empty = '
 export const ICONS: Record<string, { label: string; Icon: React.ElementType }> = {
   lead: { label: 'Pessoa', Icon: UserPlus }, calendar: { label: 'Agenda', Icon: CalendarCheck }, percent: { label: 'Porcentagem', Icon: Percent },
   file: { label: 'Documento', Icon: FileText }, trophy: { label: 'Troféu', Icon: Trophy }, star: { label: 'Estrela', Icon: Star },
-  target: { label: 'Alvo', Icon: Target }, flame: { label: 'Fogo', Icon: Flame }, money: { label: 'Dinheiro', Icon: DollarSign }, pin: { label: 'Local', Icon: MapPin },
+  target: { label: 'Alvo', Icon: Target }, flame: { label: 'Fogo', Icon: Flame }, money: { label: 'Dinheiro', Icon: DollarSign }, pin: { label: 'Local', Icon: MapPin }, phone: { label: 'Telefone', Icon: Phone }, clock: { label: 'Relógio', Icon: Clock },
 };
-export const DEFAULT_ICON: Record<string, string> = { leads: 'lead', booked: 'calendar', attendance: 'percent', quotes: 'file', sales: 'trophy', attended: 'calendar', noshow: 'flame', revenue: 'money', ticket: 'money', conversion: 'percent', bookrate: 'calendar', closing: 'trophy' };
-const kpiValue = (k: TodayKpi, v: number | null) => (v === null ? '—' : ['attendance', 'conversion', 'bookrate', 'closing'].includes(k.id) ? `${Math.round(v)}%` : k.id === 'revenue' || k.id === 'ticket' ? formatBRL(v) : num(v));
+export const DEFAULT_ICON: Record<string, string> = { leads: 'lead', booked: 'calendar', attendance: 'percent', quotes: 'file', sales: 'trophy', attended: 'calendar', noshow: 'flame', revenue: 'money', ticket: 'money', conversion: 'percent', bookrate: 'calendar', closing: 'trophy', calls: 'phone', callMinutes: 'clock', callAnswerRate: 'percent' };
+const kpiValue = (k: TodayKpi, v: number | null) => (v === null ? '—' : ['attendance', 'conversion', 'bookrate', 'closing', 'callAnswerRate'].includes(k.id) ? `${Math.round(v)}%` : k.id === 'revenue' || k.id === 'ticket' ? formatBRL(v) : num(v));
 
 export const KpiCard: React.FC<{ data: TodayData; metric: string; style?: KpiStyle; icon?: string; focus?: KpiFocus }> = ({ data, metric, style = 'bars', icon, focus = 'rate' }) => {
   const base = data.kpis.find(x => x.id === metric) || data.extraKpis.find(x => x.id === metric);

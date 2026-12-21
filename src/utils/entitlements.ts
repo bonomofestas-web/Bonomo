@@ -40,6 +40,7 @@ export const MODULES: Array<{ id: string; label: string; hint: string; views: st
   { id: 'financeiro', label: 'Financeiro', hint: 'Aprovação, visão geral e calendário', views: ['finance', 'finance-approval', 'finance-calendar', 'finance-payables', 'finance-cashflow', 'finance-dre', 'finance-settings'] },
   { id: 'aniversariantes', label: 'Aniversariante e indicações', hint: 'App do aniversariante, benefícios e links', views: ['debutantes', 'benefits', 'templates'] },
   { id: 'agentes', label: 'Avatares de IA', hint: 'Atendimento por avatares', views: ['agentes-ia'] },
+  { id: 'ligacoes', label: 'Ligações', hint: 'Ligar e gravar pelo F5', views: [] },
   { id: 'assistente', label: 'Assistente', hint: 'Assistente Fiore', views: ['assistente'] },
   { id: 'qualificacao', label: 'Qualificação', hint: 'Pontuação de leads', views: ['mql'] },
   { id: 'origens', label: 'Origens', hint: 'Números e rastreamento', views: ['sources'] },

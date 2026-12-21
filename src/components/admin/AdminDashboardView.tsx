@@ -1,3 +1,5 @@
+import { supabase } from '../../lib/supabase';
+import type { DashCall } from '../../utils/dashboardToday';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Check, Download, LayoutGrid, Pencil, SlidersHorizontal } from 'lucide-react';
 import { DateRangeField, Select } from '../ui';
@@ -66,9 +68,21 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
     return () => { cancelled = true; };
   }, [masterId, venueKey, since]);
 
+  // Ligações pelo F5 (só existe para Masters que usam; sem linhas, nada aparece)
+  const [calls, setCalls] = useState<DashCall[]>([]);
+  useEffect(() => {
+    if (!masterId) return;
+    let cancelled = false;
+    supabase.from('lead_calls').select('id, lead_id, collaborator_id, venue_id, direction, status, started_at, duration_seconds')
+      .eq('master_id', masterId).neq('status', 'ringing').neq('status', 'active').gte('started_at', new Date(Math.min(resolved.compared.start.getTime(), resolved.current.start.getTime(), Date.now() - 30 * 86_400_000)).toISOString())
+      .order('started_at', { ascending: false }).limit(5000)
+      .then(({ data }) => { if (!cancelled) setCalls((data || []).map((r: any) => ({ id: r.id, leadId: r.lead_id, collaboratorId: r.collaborator_id, venueId: r.venue_id, direction: r.direction, status: r.status, startedAt: r.started_at, durationSeconds: r.duration_seconds || 0 }))); });
+    return () => { cancelled = true; };
+  }, [masterId, since]);
+
   const today = useMemo(
-    () => buildToday({ base, resolved, selection: period, proposals, sellerId, source, funnelId: scopeFunnelId }),
-    [base, resolved, period, proposals, sellerId, source, scopeFunnelId],
+    () => buildToday({ base, resolved, selection: period, proposals, sellerId, source, funnelId: scopeFunnelId, calls }),
+    [base, resolved, period, proposals, sellerId, source, scopeFunnelId, calls],
   );
   const userId = currentUser?.id || 'anon';
   const [blocks, setBlocks] = useState<DashBlock[]>(() => loadBlocks(masterId, userId));

@@ -9,6 +9,8 @@ import fiore from './_handlers/fiore.js';
 import tv from './_handlers/tv.js';
 import accountData from './_handlers/account-data.js';
 import push from './_handlers/push.js';
+import calls from './_handlers/calls.js';
+import waEvents from './_handlers/wa-events.js';
 
 /**
  * Uma função serverless para várias rotas: o plano Hobby da Vercel aceita no máximo 12 funções por deploy.
@@ -26,6 +28,8 @@ const ROUTES: Record<string, (req: VercelRequest, res: VercelResponse) => unknow
   fiore,
   tv,
   push,
+  calls,
+  'wa-events': waEvents,
 };
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {

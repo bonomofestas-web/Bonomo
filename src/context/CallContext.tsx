@@ -1,0 +1,431 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import type { Call, Calls } from '@orkesio-labs/sdk-calls';
+import { useAdminState } from './AdminStateContext';
+import { supabase } from '../lib/supabase';
+import { getLeadNotificationRecipientIds } from '../utils/funnelResponsibility';
+import {
+  callApi, connectSource, disconnectSource, dropConnection, isConnected, dialNumber, phoneTail, uploadRecording,
+  type CallQueueItem, type CallSettings,
+} from '../services/callService';
+
+/**
+ * Ligações de voz pelo F5. Só existe para quem tem a permissão "calls". Tudo nasce atrás dessa permissão:
+ * sem ela, nada baixa, nada conecta e nenhum botão aparece. Receber e enviar mensagem não passam por aqui.
+ */
+
+export interface LiveCall {
+  callId: string | null;
+  leadId?: string;
+  phone: string;
+  name: string;
+  avatarUrl?: string;
+  direction: 'in' | 'out';
+  sourceId: string;
+  sourceName: string;
+  viaPool: boolean;
+  state: 'preparing' | 'calling' | 'ringing' | 'active';
+  startedAt: number;
+  answeredAt?: number;
+  muted: boolean;
+  error?: string;
+}
+
+export interface CallTarget { leadId?: string; phone: string; name?: string; avatarUrl?: string }
+
+/** Ligação de alguém do time em andamento (todas do Master, para o selo "em ligação"). */
+export interface TeamCall { id: string; leadId: string | null; collaboratorId: string | null; sourceId: string; direction: 'in' | 'out'; status: string; startedAt: string; answeredAt: string | null }
+
+interface CallContextValue {
+  canCall: boolean;
+  live: LiveCall | null;
+  startCall: (t: CallTarget) => Promise<void>;
+  hangup: () => void;
+  toggleMute: () => void;
+  answer: () => void;
+  reject: () => void;
+  dismissError: () => void;
+  queue: CallQueueItem | null;
+  cancelQueue: () => void;
+  readyCountdown: number | null;
+  claimNow: () => void;
+  teamCalls: TeamCall[];
+  /** Ligação ao vivo de um lead (para o selo "Em ligação com ..."). */
+  callOfLead: (leadId?: string | null) => (TeamCall & { collaboratorName: string }) | null;
+  /** Ligação ao vivo de uma pessoa. */
+  callOfCollaborator: (id?: string | null) => TeamCall | null;
+  notice: string | null;
+  clearNotice: () => void;
+}
+
+const Ctx = createContext<CallContextValue | null>(null);
+export const useCalls = (): CallContextValue => {
+  const v = useContext(Ctx);
+  if (!v) throw new Error('useCalls precisa estar dentro de CallProvider');
+  return v;
+};
+/** Versão que não lança: telas que podem aparecer fora do portal. */
+export const useCallsOptional = () => useContext(Ctx);
+
+const READY_SECONDS = 5;
+
+export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { currentUser, scopedMasterId, leads, funnels, collaborators, sources } = useAdminState() as any;
+  const canCall = Boolean(currentUser?.permissions?.includes('calls') || currentUser?.role === 'master');
+  const masterId: string | null = scopedMasterId || currentUser?.masterId || currentUser?.id || null;
+
+  const [live, setLive] = useState<LiveCall | null>(null);
+  const liveRef = useRef<LiveCall | null>(null);
+  const setLiveBoth = useCallback((v: LiveCall | null | ((p: LiveCall | null) => LiveCall | null)) => {
+    const next = typeof v === 'function' ? (v as any)(liveRef.current) : v;
+    liveRef.current = next; setLive(next);
+  }, []);
+  const [queue, setQueue] = useState<CallQueueItem | null>(null);
+  const [readyCountdown, setReadyCountdown] = useState<number | null>(null);
+  const [teamCalls, setTeamCalls] = useState<TeamCall[]>([]);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const sdkCall = useRef<Call | null>(null);
+  const recorder = useRef<MediaRecorder | null>(null);
+  const chunks = useRef<Blob[]>([]);
+  const heartbeat = useRef<number | null>(null);
+  const stopRing = useRef<() => void>(() => {});
+  const settings = useRef<CallSettings>({ retentionDays: null, beep: false });
+  const attached = useRef<Set<string>>(new Set());
+  const idleTimers = useRef<Map<string, number>>(new Map());
+  const incomingKey = useRef<string | null>(null);
+
+  const stateRef = useRef({ leads, funnels, collaborators, sources, currentUser, masterId });
+  stateRef.current = { leads, funnels, collaborators, sources, currentUser, masterId };
+  const listenRef = useRef<string[]>([]);
+
+  // ---------- quais números escuto (para receber): só os funis em que a pessoa está na equipe ----------
+  const listenIds = useMemo(() => {
+    if (!canCall || !currentUser) return [] as string[];
+    return (sources as any[] || []).filter(s => {
+      if (s.type !== 'whatsapp_api' || s.status === 'inactive' || !s.funnelId) return false;
+      if (masterId && s.masterId && s.masterId !== masterId) return false;
+      const f = (funnels as any[] || []).find(x => x.id === s.funnelId);
+      if (!f) return false;
+      return [...(f.teamMemberIds || []), ...(f.assignedSdrIds || []), ...(f.closerIds || [])].includes(currentUser.id);
+    }).map(s => s.id as string);
+  }, [canCall, currentUser, sources, funnels, masterId]);
+
+  listenRef.current = listenIds;
+  const sourceName = (id: string) => (stateRef.current.sources as any[] || []).find(s => s.id === id)?.name || 'WhatsApp';
+
+  const findLeadByPhone = (phone: string) => {
+    const tail = phoneTail(phone);
+    if (tail.length < 8) return undefined;
+    return (stateRef.current.leads as any[] || []).find(l => !l.isClient && phoneTail(l.phone) === tail && (!stateRef.current.masterId || !l.masterId || l.masterId === stateRef.current.masterId));
+  };
+
+  // ---------- fim da ligação (comum a entrada e saída) ----------
+  const finish = useCallback(async (call: Call | null, reason: string) => {
+    const cur = liveRef.current;
+    if (!cur) return;
+    if (heartbeat.current) { window.clearInterval(heartbeat.current); heartbeat.current = null; }
+    stopRing.current(); stopRing.current = () => {};
+    const answered = Boolean(cur.answeredAt);
+    const seconds = cur.answeredAt ? (Date.now() - cur.answeredAt) / 1000 : 0;
+    // fecha a gravação e envia
+    let path: string | null = null; let bytes = 0;
+    const rec = recorder.current; recorder.current = null;
+    if (rec && rec.state !== 'inactive') await new Promise<void>(r => { rec.onstop = () => r(); try { rec.stop(); } catch { r(); } });
+    if (answered && cur.callId && chunks.current.length) {
+      const blob = new Blob(chunks.current, { type: 'audio/webm' });
+      bytes = blob.size;
+      if (bytes > 0) path = await uploadRecording(cur.callId, blob);
+    }
+    chunks.current = [];
+    sdkCall.current = null;
+    incomingKey.current = null;
+    setLiveBoth(null);
+    if (cur.callId) {
+      await callApi('call-end', { callId: cur.callId, answered, durationSeconds: Math.round(seconds), reason, recordingPath: path, recordingBytes: path ? bytes : 0 }).catch(() => {});
+    }
+    // número aberto só para ligar: solta depois de um tempo parado
+    if (!listenRef.current.includes(cur.sourceId)) {
+      const t = window.setTimeout(() => { if (liveRef.current?.sourceId !== cur.sourceId) disconnectSource(cur.sourceId); }, 120_000);
+      const old = idleTimers.current.get(cur.sourceId); if (old) window.clearTimeout(old);
+      idleTimers.current.set(cur.sourceId, t);
+    }
+    void call;
+  }, [setLiveBoth]);
+
+  const startHeartbeat = useCallback(() => {
+    if (heartbeat.current) window.clearInterval(heartbeat.current);
+    heartbeat.current = window.setInterval(() => {
+      const c = liveRef.current;
+      if (c?.callId) callApi('call-heartbeat', { callId: c.callId }).catch(() => {});
+    }, 20_000);
+  }, []);
+
+  const startRecording = (call: Call) => {
+    try {
+      const stream = call.recordingStream;
+      if (!stream || typeof MediaRecorder === 'undefined') return;
+      chunks.current = [];
+      const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : undefined;
+      const r = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      r.ondataavailable = e => { if (e.data && e.data.size > 0) chunks.current.push(e.data); };
+      r.start(10_000);
+      recorder.current = r;
+    } catch { /* sem gravação: a ligação segue */ }
+  };
+
+  // ---------- eventos do motor (um conjunto por número conectado) ----------
+  const attach = useCallback((sourceId: string, calls: Calls) => {
+    if (attached.current.has(sourceId)) return;
+    attached.current.add(sourceId);
+
+    calls.on('incoming', (call: Call) => { void handleIncoming(sourceId, call); });
+    calls.on('answered', (call: Call) => {
+      const cur = liveRef.current;
+      if (!cur || cur.sourceId !== sourceId) return;
+      stopRing.current(); stopRing.current = () => {};
+      sdkCall.current = call;
+      setLiveBoth(p => p && ({ ...p, state: 'active', answeredAt: Date.now() }));
+      if (cur.callId) callApi('call-answered', { callId: cur.callId, providerCallId: call.id || undefined }).catch(() => {});
+      if (settings.current.beep) { try { call.beep(); } catch { /* ignora */ } }
+      startRecording(call);
+      startHeartbeat();
+    });
+    calls.on('ended', (call: Call, reason: string) => {
+      const cur = liveRef.current;
+      if (!cur || cur.sourceId !== sourceId) return;
+      if (sdkCall.current && call !== sdkCall.current && cur.state !== 'ringing') return;
+      // outro aparelho do time atendeu ou recusou: some daqui sem registrar nada
+      if (reason === 'accepted_elsewhere' || reason === 'rejected_elsewhere') {
+        stopRing.current(); stopRing.current = () => {};
+        if (heartbeat.current) { window.clearInterval(heartbeat.current); heartbeat.current = null; }
+        sdkCall.current = null; incomingKey.current = null; setLiveBoth(null);
+        return;
+      }
+      // eu recusei: o toque some aqui; o registro de "perdida" fica com quem ainda viu a ligação
+      if (cur.direction === 'in' && reason === 'rejected' && !cur.answeredAt) {
+        stopRing.current(); stopRing.current = () => {};
+        if (heartbeat.current) { window.clearInterval(heartbeat.current); heartbeat.current = null; }
+        sdkCall.current = null; incomingKey.current = null; setLiveBoth(null);
+        return;
+      }
+      void finish(call, reason);
+    });
+    calls.on('status', (status: string, detail: string) => {
+      if (status === 'disconnected' && (detail === 'replaced' || detail === 'token_revoked')) {
+        dropConnection(sourceId); attached.current.delete(sourceId);
+        if (detail === 'replaced') setNotice('Este navegador foi desconectado da linha de ligação porque o número já tem 8 aparelhos conectados.');
+      }
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [finish, setLiveBoth, startHeartbeat]);
+
+  const ensure = useCallback(async (sourceId: string) => {
+    const t = idleTimers.current.get(sourceId); if (t) { window.clearTimeout(t); idleTimers.current.delete(sourceId); }
+    const calls = await connectSource(sourceId);
+    attach(sourceId, calls);
+    return calls;
+  }, [attach]);
+
+  // ---------- receber ----------
+  const handleIncoming = async (sourceId: string, call: Call) => {
+    const s = stateRef.current;
+    const me = s.currentUser;
+    if (!me || liveRef.current) return; // já em ligação: toca só nos outros aparelhos
+    const phone = call.phone || call.from || '';
+    const lead = findLeadByPhone(phone);
+    if (lead) {
+      const funnel = (s.funnels as any[]).find(f => f.id === lead.funnelId);
+      const stage = funnel?.stages?.find((x: any) => x.id === lead.stage);
+      const mid = s.masterId;
+      const collabs = (s.collaborators as any[]).filter(c => c.id === mid || c.masterId === mid);
+      const recipients = getLeadNotificationRecipientIds(funnel, stage, lead, collabs, { masterId: mid || undefined });
+      if (recipients.length > 0 && !recipients.includes(me.id)) return; // não é comigo
+    }
+    const key = `${sourceId}:${call.id || phone}`;
+    if (incomingKey.current === key) return;
+    incomingKey.current = key;
+    let callId: string | null = null;
+    try { callId = (await callApi<{ callId: string | null }>('call-incoming', { sourceId, phone, leadId: lead?.id, providerCallId: call.id || undefined })).callId; } catch { /* segue tocando */ }
+    sdkCall.current = call;
+    try { stopRing.current = (await import('@orkesio-labs/sdk-calls')).playRing(); } catch { /* sem som */ }
+    setLiveBoth({
+      callId, leadId: lead?.id, phone, name: lead?.name || phone || 'Número desconhecido', avatarUrl: lead?.avatarUrl,
+      direction: 'in', sourceId, sourceName: sourceName(sourceId), viaPool: false, state: 'ringing', startedAt: Date.now(), muted: false,
+    });
+    startHeartbeat();
+  };
+
+  const answer = useCallback(() => {
+    const c = sdkCall.current; const cur = liveRef.current;
+    if (!c || !cur || cur.state !== 'ringing') return;
+    stopRing.current(); stopRing.current = () => {};
+    c.answer().catch((e: any) => setLiveBoth(p => p && ({ ...p, error: e?.message || 'Não foi possível atender (microfone?).' })));
+  }, [setLiveBoth]);
+
+  const reject = useCallback(() => { try { sdkCall.current?.reject(); } catch { /* ignora */ } }, []);
+
+  // ---------- ligar ----------
+  const dial = useCallback(async (plan: { callId: string; sourceId: string; sourceName?: string; viaPool?: boolean; settings?: CallSettings }, t: CallTarget) => {
+    settings.current = plan.settings || settings.current;
+    setLiveBoth({
+      callId: plan.callId, leadId: t.leadId, phone: t.phone, name: t.name || t.phone, avatarUrl: t.avatarUrl,
+      direction: 'out', sourceId: plan.sourceId, sourceName: plan.sourceName || sourceName(plan.sourceId), viaPool: !!plan.viaPool,
+      state: 'preparing', startedAt: Date.now(), muted: false,
+    });
+    startHeartbeat();
+    try {
+      const calls = await ensure(plan.sourceId);
+      const call = await calls.call(dialNumber(t.phone));
+      sdkCall.current = call;
+      setLiveBoth(p => p && ({ ...p, state: p.answeredAt ? 'active' : 'calling' }));
+    } catch (e: any) {
+      const msg = e?.name === 'MicrophoneBlockedError' || /microfone|microphone/i.test(e?.message || '')
+        ? 'O navegador bloqueou o microfone. Libere no cadeado ao lado do endereço e tente de novo.'
+        : (e?.message || 'Não foi possível ligar agora.');
+      const cur = liveRef.current;
+      if (heartbeat.current) { window.clearInterval(heartbeat.current); heartbeat.current = null; }
+      if (cur?.callId) callApi('call-end', { callId: cur.callId, answered: false, reason: 'failed' }).catch(() => {});
+      sdkCall.current = null; setLiveBoth(null); setNotice(msg);
+    }
+  }, [ensure, setLiveBoth, startHeartbeat]);
+
+  const targetOfQueue = useRef<CallTarget | null>(null);
+
+  const startCall = useCallback(async (t: CallTarget) => {
+    if (!canCall) return;
+    if (liveRef.current) { setNotice('Você já está em uma ligação.'); return; }
+    setLiveBoth({ callId: null, leadId: t.leadId, phone: t.phone, name: t.name || t.phone, avatarUrl: t.avatarUrl, direction: 'out', sourceId: '', sourceName: '', viaPool: false, state: 'preparing', startedAt: Date.now(), muted: false });
+    try {
+      const plan = await callApi<any>('call-plan', { leadId: t.leadId, phone: t.phone });
+      if (plan.queued) {
+        setLiveBoth(null);
+        targetOfQueue.current = t;
+        setQueue({ id: plan.queueId, lead_id: t.leadId || null, phone: t.phone, preferred_source_id: null, status: 'waiting', chosen_source_id: null, created_at: new Date().toISOString(), position: plan.position, busy: plan.busy || [] });
+        return;
+      }
+      await dial(plan, t);
+    } catch (e: any) {
+      setLiveBoth(null); setNotice(e?.message || 'Não foi possível ligar agora.');
+    }
+  }, [canCall, dial, setLiveBoth]);
+
+  const hangup = useCallback(() => {
+    const c = sdkCall.current; const cur = liveRef.current;
+    if (c) { try { c.hangup(); } catch { /* ignora */ } return; }
+    // ainda preparando: cancela
+    if (cur) {
+      if (heartbeat.current) { window.clearInterval(heartbeat.current); heartbeat.current = null; }
+      if (cur.callId) callApi('call-end', { callId: cur.callId, answered: false, reason: 'hangup' }).catch(() => {});
+      setLiveBoth(null);
+    }
+  }, [setLiveBoth]);
+
+  const toggleMute = useCallback(() => {
+    const c = sdkCall.current; if (!c) return;
+    const next = !c.muted; c.mute(next);
+    setLiveBoth(p => p && ({ ...p, muted: next }));
+  }, [setLiveBoth]);
+
+  // ---------- fila ----------
+  const refreshQueue = useCallback(async () => {
+    try {
+      const r = await callApi<{ item: CallQueueItem | null }>('call-queue-mine');
+      setQueue(prev => (r.item ? r.item : (prev && prev.status === 'ready' && liveRef.current ? null : null)));
+    } catch { /* tenta de novo no próximo ciclo */ }
+  }, []);
+
+  const cancelQueue = useCallback(() => {
+    setQueue(null); setReadyCountdown(null); targetOfQueue.current = null;
+    callApi('call-queue-cancel').catch(() => {});
+  }, []);
+
+  const claimNow = useCallback(async () => {
+    const q = queue; if (!q) return;
+    setReadyCountdown(null);
+    try {
+      const plan = await callApi<any>('call-queue-claim');
+      const lead = plan.leadId ? (stateRef.current.leads as any[]).find(l => l.id === plan.leadId) : null;
+      const t: CallTarget = targetOfQueue.current || { leadId: plan.leadId || undefined, phone: plan.phone, name: lead?.name, avatarUrl: lead?.avatarUrl };
+      setQueue(null); targetOfQueue.current = null;
+      await dial({ ...plan, callId: plan.callId }, t);
+    } catch (e: any) { setNotice(e?.message || 'Sua vez já passou.'); setQueue(null); }
+  }, [queue, dial]);
+
+  // fila: sonda a cada 5 s enquanto espera (o Realtime acelera)
+  useEffect(() => {
+    if (!queue) return;
+    const t = window.setInterval(() => { void refreshQueue(); }, 5000);
+    return () => window.clearInterval(t);
+  }, [queue?.id, refreshQueue]);
+
+  // vez chegou: contagem de 5 s, cancelável
+  useEffect(() => {
+    if (!queue || queue.status !== 'ready') { setReadyCountdown(null); return; }
+    setReadyCountdown(READY_SECONDS);
+    const t = window.setInterval(() => setReadyCountdown(v => (v === null ? v : v - 1)), 1000);
+    return () => window.clearInterval(t);
+  }, [queue?.id, queue?.status]);
+  useEffect(() => { if (readyCountdown === 0) void claimNow(); }, [readyCountdown, claimNow]);
+
+  // ---------- ligações do time ao vivo + fila (Realtime filtrado pelo Master) ----------
+  useEffect(() => {
+    if (!canCall || !masterId) { setTeamCalls([]); return; }
+    let alive = true;
+    const map = (r: any): TeamCall => ({ id: r.id, leadId: r.lead_id, collaboratorId: r.collaborator_id, sourceId: r.source_id, direction: r.direction, status: r.status, startedAt: r.started_at, answeredAt: r.answered_at });
+    const load = async () => {
+      const { data } = await supabase.from('lead_calls').select('id, lead_id, collaborator_id, source_id, direction, status, started_at, answered_at')
+        .eq('master_id', masterId).in('status', ['ringing', 'active']).gte('heartbeat_at', new Date(Date.now() - 90_000).toISOString());
+      if (alive) setTeamCalls((data || []).map(map));
+    };
+    void load();
+    const ch = supabase.channel(`calls-${masterId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'lead_calls', filter: `master_id=eq.${masterId}` }, (p: any) => {
+        const r = p.new as any;
+        if (!r || p.eventType === 'DELETE') return;
+        setTeamCalls(prev => {
+          const rest = prev.filter(x => x.id !== r.id);
+          return ['ringing', 'active'].includes(r.status) ? [...rest, map(r)] : rest;
+        });
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'call_queue', filter: `master_id=eq.${masterId}` }, () => { void refreshQueue(); })
+      .subscribe();
+    const t = window.setInterval(load, 60_000); // reconcilia linhas que ficaram presas
+    return () => { alive = false; window.clearInterval(t); supabase.removeChannel(ch); };
+  }, [canCall, masterId, refreshQueue]);
+
+  // retoma a fila se a página recarregou
+  useEffect(() => { if (canCall) void refreshQueue(); }, [canCall, refreshQueue]);
+
+  // ---------- receber: conecto só nos números da minha equipe, depois que a tela assentou ----------
+  useEffect(() => {
+    if (!canCall || listenIds.length === 0) return;
+    let cancelled = false;
+    const t = window.setTimeout(() => {
+      listenIds.forEach(id => { if (!cancelled && !isConnected(id)) ensure(id).catch(() => { /* sem linha: tenta de novo no próximo ciclo */ }); });
+    }, 4000);
+    return () => { cancelled = true; window.clearTimeout(t); };
+  }, [canCall, listenIds.join(','), ensure]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const bye = () => { listenIdsAll().forEach(disconnectSource); };
+    const listenIdsAll = () => Array.from(attached.current);
+    window.addEventListener('pagehide', bye);
+    return () => window.removeEventListener('pagehide', bye);
+  }, []);
+
+  const callOfLead = useCallback((leadId?: string | null) => {
+    if (!leadId) return null;
+    const c = teamCalls.find(x => x.leadId === leadId);
+    if (!c) return null;
+    const who = (collaborators as any[] || []).find(x => x.id === c.collaboratorId);
+    return { ...c, collaboratorName: who?.name || 'Equipe' };
+  }, [teamCalls, collaborators]);
+  const callOfCollaborator = useCallback((id?: string | null) => (id ? teamCalls.find(x => x.collaboratorId === id) || null : null), [teamCalls]);
+
+  const value: CallContextValue = {
+    canCall, live, startCall, hangup, toggleMute, answer, reject,
+    dismissError: () => setNotice(null), queue, cancelQueue, readyCountdown, claimNow,
+    teamCalls, callOfLead, callOfCollaborator, notice, clearNotice: () => setNotice(null),
+  };
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+};

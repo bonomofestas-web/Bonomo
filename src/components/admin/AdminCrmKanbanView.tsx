@@ -1,3 +1,4 @@
+import { LiveCallBadge } from './calls/CallUI';
 import { SERVICE_POST_SALE_STAGES, SERVICE_STAGES, serviceStages } from '../../utils/serviceDefaults';
 import { bySegment } from '../../utils/segment';
 import { canActOnAnyLead } from '../../utils/accessPermissions';
@@ -3933,6 +3934,7 @@ return (
                                       </span>
                                     )}
                                   </div>
+                                  <LiveCallBadge leadId={lead.id} compact />
                                   {lead.phone && (
                                     <span style={{
                                       fontSize: '0.72rem',

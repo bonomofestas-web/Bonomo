@@ -1,3 +1,4 @@
+import { CallButton } from './calls/CallUI';
 import { LeadSummaryTab } from './LeadSummaryTab';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { bySegment, isServices } from '../../utils/segment';
@@ -5781,6 +5782,9 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                       onFocus={(e) => { e.target.style.borderBottomColor = 'var(--adm-accent)'; }}
                       onBlurCapture={(e) => { e.target.style.borderBottomColor = 'transparent'; }}
                     />
+                    {lead.phone && !effectiveReadOnly && (
+                      <CallButton target={{ leadId: lead.id, phone: lead.phone, name: lead.name, avatarUrl: lead.avatarUrl }} size={13} style={{ width: 26, height: 26, borderRadius: 6, background: 'var(--adm-bg-input)' }} />
+                    )}
                     {lead.phone && onSelectRecipientPhone && (
                       <button
                         type="button"

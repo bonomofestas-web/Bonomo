@@ -1,4 +1,5 @@
 // Aba Análise: o detalhe dividido por assunto, no mesmo visual da tela principal.
+import { CallStatsPanel } from './CallStatsPanel';
 import React, { useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { ApptKind, CommercialDashboardData } from '../../../hooks/useCommercialDashboardData';
@@ -340,6 +341,8 @@ export const AnalysisTab: React.FC<{
     return (
       <>
         <Team people={team} usage={data.usageWindow} />
+        <Heading>Ligações</Heading>
+        <CallStatsPanel stats={today.callStats} by="person" nameOf={id => data.collaborators.find(c => c.id === id)?.name || data.base.nameOf(id)} />
         {data.agents.length > 0 && <><Heading>Avatares</Heading><AgentsPanel agents={data.agents} /></>}
       </>
     );
