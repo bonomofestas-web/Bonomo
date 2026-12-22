@@ -29,6 +29,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-22-v3-103-1',
+    version: 'v3.103.1',
+    date: '22 de Dezembro de 2026',
+    title: 'Gastos fixos em tabela, com total, e sem lançamentos de valor zero na planilha',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'Em Entradas e saídas, a aba Gastos fixos virou uma tabela com conta ou e-mail, forma de pagamento e o total por mês. Gasto de valor zero fica só nela.',
+    features: [
+      { status: 'improved', kind: 'improved', area: 'Central de Gestão', name: 'Gastos fixos em tabela', description: 'Gasto, categoria, conta ou e-mail, forma de pagamento, vencimento e valor mensal, com o total no rodapé. Clique na linha para editar.' },
+      { status: 'improved', kind: 'fix', area: 'Central de Gestão', name: 'Valor zero não vira lançamento', description: 'Gastos fixos gratuitos ou sem data não aparecem como lançamento sem data na planilha nem no calendário; continuam na lista de Gastos fixos.' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-22-v3-103-0',
     version: 'v3.103.0',
     date: '22 de Dezembro de 2026',

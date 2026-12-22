@@ -2,6 +2,7 @@
 -- Regra do banco: o modelo gera os lançamentos de todos os meses seguintes (f5_finance_ensure); mudar "deste mês em diante"
 -- (platform_save_entry com escopo future) altera só os meses ainda não pagos; o passado fica como está.
 -- Idempotente: pode rodar de novo. Total mensal: R$ 825,44.
+-- Não sobrescreve o que a pessoa já preencheu na tela (e-mail/conta, forma de pagamento, observações, dia, nome e valor já em reais).
 DO $$
 DECLARE
   m date := date_trunc('month', now() AT TIME ZONE 'America/Sao_Paulo')::date;
@@ -17,19 +18,32 @@ BEGIN
     ('UAZAPI (WhatsApp)',              'Orkesio (WhatsApp, 100 números)',         'Comunicação',             138.00,          'Plano de 100 números; ligação e gravação incluídas', NULL)
   ) AS v(old_name, new_name, category, amount, notes, account)
   LOOP
-    SELECT id INTO eid FROM public.saas_expenses WHERE name IN (r.old_name, r.new_name) ORDER BY created_at LIMIT 1;
+    SELECT id INTO eid FROM public.saas_expenses
+    WHERE name IN (r.old_name, r.new_name)
+       OR (r.new_name = 'Vercel Pro' AND name ILIKE '%vercel%')
+       OR (r.new_name = 'Supabase Pro' AND name ILIKE '%supabase%')
+       OR (r.new_name LIKE 'Orkesio%' AND (name ILIKE '%uazapi%' OR name ILIKE '%orkesio%'))
+       OR (r.new_name LIKE 'Hostinger%' AND name ILIKE '%hostinger%')
+    ORDER BY created_at LIMIT 1;
     IF eid IS NULL THEN
       INSERT INTO public.saas_expenses (name, category, account_label, amount, currency, frequency, due_day, notes, start_month)
       VALUES (r.new_name, r.category, r.account, r.amount, 'BRL', 'monthly', 1, r.notes, m) RETURNING id INTO eid;
     ELSE
-      UPDATE public.saas_expenses SET name = r.new_name, category = r.category, account_label = r.account, amount = r.amount, currency = 'BRL',
-        approx_brl = NULL, frequency = 'monthly', due_day = COALESCE(due_day, 1), end_month = NULL, notes = r.notes, updated_at = now()
+      -- valor: só entra se ainda estiver em branco ou em dólar (nunca troca um valor em reais que a pessoa já definiu)
+      UPDATE public.saas_expenses SET
+        name = CASE WHEN name = r.old_name THEN r.new_name ELSE name END,
+        amount = CASE WHEN amount IS NULL OR currency = 'USD' THEN r.amount ELSE amount END,
+        currency = 'BRL', approx_brl = NULL, frequency = 'monthly', due_day = COALESCE(due_day, 1), end_month = NULL,
+        category = COALESCE(NULLIF(category, 'Outros'), r.category), account_label = COALESCE(account_label, r.account),
+        notes = COALESCE(notes, r.notes), updated_at = now()
       WHERE id = eid;
     END IF;
     -- só do mês atual em diante e só o que ainda não foi pago: o passado não é tocado
-    UPDATE public.saas_entries SET name = r.new_name, category = r.category, account_label = r.account, amount = r.amount, currency = 'BRL',
-      approx_brl = NULL, due_date = public.f5_due_date(month, 1), notes = r.notes, removed = false
-    WHERE expense_id = eid AND month >= m AND paid_at IS NULL;
+    UPDATE public.saas_entries en SET name = ex.name, category = ex.category, account_label = ex.account_label, amount = ex.amount,
+      currency = ex.currency, approx_brl = ex.approx_brl, due_date = public.f5_due_date(en.month, ex.due_day),
+      payment_method = ex.payment_method, notes = ex.notes
+    FROM public.saas_expenses ex
+    WHERE en.expense_id = eid AND ex.id = eid AND en.month >= m AND en.paid_at IS NULL AND NOT en.removed;
   END LOOP;
 
   -- Ferramentas que não são mais cobradas à parte: encerradas daqui em diante (histórico pago fica)

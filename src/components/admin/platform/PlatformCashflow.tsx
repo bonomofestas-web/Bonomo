@@ -61,7 +61,8 @@ export const PlatformCashflow: React.FC = () => {
     const list: Item[] = [];
     sheet.received.forEach(r => list.push({ key: `r-${r.id}-${r.date}`, flow: 'in', date: r.date, name: r.name, category: 'Assinatura', amount: r.amount, done: true, doneAt: r.date, source: 'assinatura' }));
     sheet.expected.forEach(r => list.push({ key: `x-${r.id}-${r.date}`, flow: 'in', date: r.date, name: r.name, category: 'Assinatura', amount: r.amount, done: false, doneAt: null, source: 'assinatura' }));
-    sheet.entries.forEach(e => list.push({
+    // Gasto fixo de valor zero (plano grátis) ou sem data não vira lançamento: continua só na lista de Gastos fixos
+    sheet.entries.filter(e => !(e.kind === 'fixed' && e.direction === 'out' && !e.paid_at && inBrl(e) <= 0 && (e.amount === 0 || !e.due_date))).forEach(e => list.push({
       key: e.id, flow: e.direction, date: e.due_date, name: e.name, category: e.category, amount: inBrl(e),
       done: Boolean(e.paid_at), doneAt: e.paid_at, entry: e, source: 'lançamento',
     }));
@@ -91,7 +92,7 @@ export const PlatformCashflow: React.FC = () => {
   const outs = items.filter(i => i.flow === 'out');
   const inDone = sum(ins.filter(i => i.done));
   const outDone = sum(outs.filter(i => i.done));
-  const noValue = sheet.entries.filter(e => !e.paid_at && inBrl(e) <= 0).length;
+  const noValue = items.filter(i => i.entry && !i.done && i.amount <= 0).length;
 
   const confirm = (it: Item) => {
     const e = it.entry;
@@ -213,27 +214,51 @@ export const PlatformCashflow: React.FC = () => {
   );
 
   const fixedEntries = sheet.entries.filter(e => e.direction === 'out' && e.kind === 'fixed');
+  const fixedTotal = fixedEntries.reduce((a, e) => a + inBrl(e), 0);
+  const th: React.CSSProperties = { ...label, textAlign: 'left', padding: '10px 14px', borderBottom: '1px solid var(--adm-border)', whiteSpace: 'nowrap' };
+  const td: React.CSSProperties = { padding: '11px 14px', borderTop: '1px solid var(--adm-border)', fontSize: '0.82rem', color: 'var(--adm-text-body)', verticalAlign: 'top' };
   const fixedView = (
     <div style={{ ...card, padding: 0, overflowX: 'auto' }}>
       <div style={{ padding: '14px 18px', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <div style={{ flex: 1, minWidth: 240 }}>
           <div style={{ ...title, fontSize: '0.95rem' }}>Gastos fixos</div>
-          <div style={muted}>Cadastrou, entra em todos os meses seguintes. Ao alterar, escolha "deste mês em diante": os meses anteriores e os já pagos mantêm o valor antigo.</div>
+          <div style={muted}>Cadastrou, entra em todos os meses seguintes. Ao alterar, escolha "deste mês em diante": os meses anteriores e os já pagos mantêm o valor antigo. Gasto de valor zero fica só aqui, sem aparecer na planilha.</div>
         </div>
         <button type="button" style={primary} onClick={() => setDraft({ ...newDraft('fixed', '1'), currency: 'BRL' })}><Plus size={14} /> Novo gasto fixo</button>
       </div>
-      <div style={{ minWidth: 560 }}>
-        {fixedEntries.length === 0 && <div style={{ padding: '14px 18px', borderTop: '1px solid var(--adm-border)', ...muted }}>Nenhum gasto fixo neste mês.</div>}
-        {fixedEntries.map(e => (
-          <button key={e.id} type="button" onClick={() => setDraft(toDraft(e))}
-            style={{ width: '100%', display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 150px 70px 120px', gap: 12, alignItems: 'center', padding: '11px 18px', borderTop: '1px solid var(--adm-border)', background: 'none', border: 'none', borderTopStyle: 'solid', borderTopWidth: 1, borderTopColor: 'var(--adm-border)', cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit' }}>
-            <span style={{ ...title, fontSize: '0.86rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{e.name}</span>
-            <span style={muted}>{e.category}</span>
-            <span style={muted}>{e.due_date ? `dia ${Number(e.due_date.slice(8, 10))}` : 'sem dia'}</span>
-            <span style={{ textAlign: 'right', ...title, color: inBrl(e) > 0 ? undefined : AMBER }}>{inBrl(e) > 0 ? money(inBrl(e)) : 'definir valor'}</span>
-          </button>
-        ))}
-      </div>
+      <table style={{ width: '100%', minWidth: 820, borderCollapse: 'collapse' }}>
+        <thead>
+          <tr>
+            <th style={th}>Gasto</th><th style={th}>Categoria</th><th style={th}>Conta / e-mail</th><th style={th}>Forma de pagamento</th>
+            <th style={th}>Vence</th><th style={{ ...th, textAlign: 'right' }}>Valor mensal</th>
+          </tr>
+        </thead>
+        <tbody>
+          {fixedEntries.length === 0 && <tr><td colSpan={6} style={{ ...td, ...muted }}>Nenhum gasto fixo neste mês.</td></tr>}
+          {fixedEntries.map(e => {
+            const v = inBrl(e);
+            return (
+              <tr key={e.id} onClick={() => setDraft(toDraft(e))} style={{ cursor: 'pointer' }} title="Clique para editar">
+                <td style={td}>
+                  <div style={{ ...title, fontSize: '0.84rem' }}>{e.name}</div>
+                  {e.notes && <div style={{ ...muted, marginTop: 2 }}>{e.notes}</div>}
+                </td>
+                <td style={td}>{e.category}</td>
+                <td style={{ ...td, wordBreak: 'break-word' }}>{e.account_label || <span style={muted}>—</span>}</td>
+                <td style={td}>{e.payment_method || <span style={muted}>—</span>}</td>
+                <td style={{ ...td, whiteSpace: 'nowrap' }}>{e.due_date ? `dia ${Number(e.due_date.slice(8, 10))}` : <span style={muted}>sem dia</span>}</td>
+                <td style={{ ...td, textAlign: 'right', whiteSpace: 'nowrap', ...title, color: v > 0 ? undefined : 'var(--adm-text-muted)' }}>{v > 0 ? money(v) : e.amount == null ? 'definir valor' : 'Grátis'}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+        <tfoot>
+          <tr>
+            <td colSpan={5} style={{ ...td, borderTop: '2px solid var(--adm-border)', background: 'var(--adm-bg-input)', ...title }}>Total por mês ({fixedEntries.length} {fixedEntries.length === 1 ? 'gasto' : 'gastos'})</td>
+            <td style={{ ...td, borderTop: '2px solid var(--adm-border)', background: 'var(--adm-bg-input)', textAlign: 'right', whiteSpace: 'nowrap', ...title, fontSize: '0.95rem', color: OUT }}>{money(fixedTotal)}</td>
+          </tr>
+        </tfoot>
+      </table>
     </div>
   );
 
