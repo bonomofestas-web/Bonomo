@@ -39,22 +39,49 @@ export const dialNumber = (phone: string): string => {
 /** Últimos 8 dígitos: compara telefones com e sem 55 ou 9º dígito. */
 export const phoneTail = (phone?: string | null): string => String(phone || '').replace(/\D/g, '').slice(-8);
 
-// Uma conexão por número, aberta só quando precisa (o motor de ligação e o wasm só baixam aqui)
+// Uma conexão por número, aberta só quando precisa. O motor aceita uma conexão por página, então cada número roda
+// em um quadro invisível próprio (call-engine.html): as linhas não interferem umas nas outras.
 const connections = new Map<string, Promise<Calls>>();
+const frames = new Map<string, HTMLIFrameElement>();
+
+type OpenCalls = (getUrl: () => string | Promise<string>) => Promise<Calls>;
+
+function openFrame(sourceId: string): Promise<OpenCalls> {
+  return new Promise((resolve, reject) => {
+    const frame = document.createElement('iframe');
+    frame.src = '/call-engine.html';
+    frame.setAttribute('allow', 'microphone; autoplay');
+    frame.setAttribute('aria-hidden', 'true');
+    frame.tabIndex = -1;
+    frame.style.cssText = 'position:fixed;width:0;height:0;border:0;opacity:0;pointer-events:none;left:0;top:0';
+    const timer = window.setTimeout(() => { frame.remove(); reject(new Error('motor de ligação indisponível')); }, 15_000);
+    frame.onload = () => {
+      window.clearTimeout(timer);
+      const open = (frame.contentWindow as unknown as { __openCalls?: OpenCalls } | null)?.__openCalls;
+      if (!open) { frame.remove(); reject(new Error('motor de ligação indisponível')); return; }
+      resolve(open);
+    };
+    frame.onerror = () => { window.clearTimeout(timer); frame.remove(); reject(new Error('motor de ligação indisponível')); };
+    frames.get(sourceId)?.remove();
+    frames.set(sourceId, frame);
+    document.body.appendChild(frame);
+  });
+}
+
+function removeFrame(sourceId: string) {
+  const f = frames.get(sourceId);
+  frames.delete(sourceId);
+  if (f) window.setTimeout(() => f.remove(), 1500);
+}
 
 export function connectSource(sourceId: string): Promise<Calls> {
   let p = connections.get(sourceId);
   if (!p) {
     p = (async () => {
-      const [sdk, wasm] = await Promise.all([
-        import('@orkesio-labs/sdk-calls'),
-        import('@orkesio-labs/sdk-calls/app.wasm.gz?url'),
-      ]);
-      return sdk.connectCalls({
-        getUrl: async () => (await callApi<{ url: string }>('call-token', { sourceId })).url,
-        wasmUrl: wasm.default,
-      });
-    })().catch(err => { connections.delete(sourceId); throw err; });
+      const getUrl = async () => (await callApi<{ url: string }>('call-token', { sourceId })).url;
+      const open = await openFrame(sourceId);
+      return open(getUrl);
+    })().catch(err => { connections.delete(sourceId); removeFrame(sourceId); throw err; });
     connections.set(sourceId, p);
   }
   return p;
@@ -65,12 +92,12 @@ export function isConnected(sourceId: string) { return connections.has(sourceId)
 export function disconnectSource(sourceId: string) {
   const p = connections.get(sourceId);
   connections.delete(sourceId);
-  p?.then(c => c.disconnect()).catch(() => {});
+  p?.then(c => c.disconnect()).catch(() => {}).finally(() => removeFrame(sourceId));
 }
 
 export function disconnectAll() { Array.from(connections.keys()).forEach(disconnectSource); }
 
-export function dropConnection(sourceId: string) { connections.delete(sourceId); }
+export function dropConnection(sourceId: string) { connections.delete(sourceId); removeFrame(sourceId); }
 
 export async function uploadRecording(callId: string, blob: Blob): Promise<string | null> {
   try {

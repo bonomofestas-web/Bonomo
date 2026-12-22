@@ -29,6 +29,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-22-v3-102-3',
+    version: 'v3.102.3',
+    date: '22 de Dezembro de 2026',
+    title: 'Cada linha de ligação com a sua chamada',
+    type: 'fix',
+    badge: 'Correções',
+    summary: 'As ligações voltam a funcionar quando há mais de um número: cada linha roda a sua própria chamada, sem interferir nas outras.',
+    features: [
+      { status: 'improved', kind: 'fix', area: 'Ligações', name: 'Linhas independentes', description: 'Ligar por um número não derruba nem bloqueia a escuta ou a chamada de outro. Acabou o erro "As ligações já estão ligadas nesta página".' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-21-v3-102-2',
     version: 'v3.102.2',
     date: '21 de Dezembro de 2026',
