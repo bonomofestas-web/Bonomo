@@ -24,7 +24,28 @@ function loadScript(): Promise<boolean> {
   return loading;
 }
 
+// Token pedido antes de a pessoa clicar em Entrar (enquanto digita): vale cerca de 5 min e é de uso único
+const PREFETCH_MAX_AGE_MS = 4 * 60 * 1000;
+const prefetched = new Map<CaptchaAction, { token: Promise<string | undefined>; at: number }>();
+
+/** Começa a verificação da Cloudflare já na abertura da tela, para o clique em Entrar não esperar por ela. */
+export function prefetchCaptcha(action: CaptchaAction): void {
+  const cur = prefetched.get(action);
+  if (cur && Date.now() - cur.at < PREFETCH_MAX_AGE_MS) return;
+  prefetched.set(action, { token: requestCaptchaToken(action), at: Date.now() });
+}
+
 export async function getCaptchaToken(action: CaptchaAction): Promise<string | undefined> {
+  const cur = prefetched.get(action);
+  prefetched.delete(action); // uso único
+  if (cur && Date.now() - cur.at < PREFETCH_MAX_AGE_MS) {
+    const token = await cur.token;
+    if (token) return token;
+  }
+  return requestCaptchaToken(action);
+}
+
+async function requestCaptchaToken(action: CaptchaAction): Promise<string | undefined> {
   if (!SITE_KEY || typeof window === 'undefined' || !(await loadScript())) return undefined;
   const turnstile = (window as any).turnstile;
 

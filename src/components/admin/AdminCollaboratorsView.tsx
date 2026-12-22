@@ -906,8 +906,8 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
         {platformIds && collaboratorToEdit && (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, padding: '14px 18px', borderRadius: 14, background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)' }}>
             <div style={{ minWidth: 0 }}>
-              <strong style={{ fontSize: '0.86rem', color: 'var(--adm-text-title)' }}>Acesso à Central de Gestão</strong>
-              <p style={{ margin: '2px 0 0', fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>Permite abrir a Central de Gestão da plataforma (clientes, planos e uso). Vale na hora, sem precisar salvar.</p>
+              <strong style={{ fontSize: '0.86rem', color: 'var(--adm-text-title)' }}>Acesso Master</strong>
+              <p style={{ margin: '2px 0 0', fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>Permite abrir a Central de Gestão da plataforma (clientes, planos, finanças e uso) e voltar a ela de dentro do sistema. Vale na hora, sem precisar salvar.</p>
             </div>
             <Switch checked={platformIds.includes(collaboratorToEdit.id)} onChange={() => void togglePlatformAccess(collaboratorToEdit.id, !platformIds.includes(collaboratorToEdit.id))} />
           </div>

@@ -29,6 +29,21 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-22-v3-103-0',
+    version: 'v3.103.0',
+    date: '22 de Dezembro de 2026',
+    title: 'Entradas e saídas na Gestão, entrada e saída mais rápidas e degustações mais claras',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'A Central de Gestão ganha a seção Entradas e saídas, em planilha e calendário. Sair da conta e entrar ficaram mais rápidos, sem a tela de carregamento, e Degustações mostra de hoje em diante.',
+    features: [
+      { status: 'new', kind: 'new', area: 'Central de Gestão', name: 'Entradas e saídas', description: 'O mês dia a dia, entradas de um lado e saídas do outro, em planilha ou calendário, com painel de detalhes, confirmação de pagamentos e cadastro de gastos fixos em reais. Gasto fixo vale para os meses seguintes e mudar vale só do futuro.' },
+      { status: 'improved', kind: 'improved', area: 'Central de Gestão', name: 'Menu fixo e botão Acessar sistema', description: 'O menu lateral não se mexe ao rolar e o botão do topo ficou só Acessar sistema. De dentro do sistema, o botão Voltar à Gestão leva de volta. O acesso é dado pelo interruptor Acesso Master na ficha da equipe.' },
+      { status: 'improved', kind: 'fix', area: 'Entrada', name: 'Sair e entrar mais rápidos', description: 'Ao sair aparece Saindo... sem a tela de login piscar. A verificação da Cloudflare roda enquanto você digita e a tela de carregamento foi retirada.' },
+      { status: 'improved', kind: 'improved', area: 'Degustações', name: 'Lista de hoje em diante e calendário filtrado', description: 'A lista mostra tudo de hoje para frente (voltar na data mostra o passado) e o calendário abre no mês só com as degustações da unidade.' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-22-v3-102-3',
     version: 'v3.102.3',
     date: '22 de Dezembro de 2026',

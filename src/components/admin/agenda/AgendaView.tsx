@@ -36,7 +36,18 @@ const TITLE = 'var(--adm-text-title)';
 interface Props {
   onOpenLead: (leadId: string) => void;
   onNavigateTab: (tab: any) => void;
+  /** Aberto pela tela de Degustações: sempre no mês, só com as degustações da unidade ligadas, sem ler nem gravar a preferência da Agenda. */
+  tastingsOnly?: boolean;
 }
+
+const tastingsPrefs = (venueIds: string[]): AgendaPrefs => ({
+  ...DEFAULT_PREFS,
+  view: 'month',
+  calendars: {
+    ...Object.fromEntries(ME_KINDS.map(k => [`me:${k.kind}`, false])),
+    ...Object.fromEntries(venueIds.map(id => [`venue:${id}:tasting`, true])),
+  },
+});
 
 const loadPrefs = (userId: string): AgendaPrefs => {
   try {
@@ -54,7 +65,7 @@ const loadPrefs = (userId: string): AgendaPrefs => {
   return DEFAULT_PREFS;
 };
 
-export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab }) => {
+export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab, tastingsOnly }) => {
   const { collaborators, currentUser, viewingAsCollaborator, tasks, venueEvents, addTask } = useAdminState() as any;
   const { unitVenues: venues } = useUnitScope();
   const me = viewingAsCollaborator || currentUser;
@@ -70,11 +81,12 @@ export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab }) => {
   }, []);
   const rootRef = useRef<HTMLDivElement>(null);
 
-  const [prefs, setPrefs] = useState<AgendaPrefs>(() => loadPrefs(userId));
-  useEffect(() => { setPrefs(loadPrefs(userId)); }, [userId]);
+  const venueIdsKey = (venues || []).map((v: any) => v.id).join(',');
+  const [prefs, setPrefs] = useState<AgendaPrefs>(() => tastingsOnly ? tastingsPrefs((venues || []).map((v: any) => v.id)) : loadPrefs(userId));
+  useEffect(() => { setPrefs(tastingsOnly ? tastingsPrefs(venueIdsKey ? venueIdsKey.split(',') : []) : loadPrefs(userId)); }, [userId, tastingsOnly, venueIdsKey]);
   const updatePrefs = (patch: Partial<AgendaPrefs>) => setPrefs(p => {
     const next = { ...p, ...patch };
-    try { localStorage.setItem(prefsKey(userId), JSON.stringify(next)); } catch { /* sem armazenamento */ }
+    if (!tastingsOnly) { try { localStorage.setItem(prefsKey(userId), JSON.stringify(next)); } catch { /* sem armazenamento */ } }
     return next;
   });
   const toggleCal = (key: string, on: boolean) => updatePrefs({ calendars: { ...prefs.calendars, [key]: on } });

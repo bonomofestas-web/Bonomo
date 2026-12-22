@@ -22,9 +22,9 @@ const CATEGORIES = {
 type Group = keyof typeof CATEGORIES;
 const GROUP_NAMES: Record<Group, string> = { income: 'Receitas', fixed: 'Custos fixos', variable: 'Custos variáveis' };
 
-const money = (v: number | null | undefined, currency: 'BRL' | 'USD' = 'BRL') => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency });
-const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
-const shortDay = (v: string) => `${v.slice(8, 10)}/${v.slice(5, 7)}`;
+export const money = (v: number | null | undefined, currency: 'BRL' | 'USD' = 'BRL') => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency });
+export const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+export const shortDay = (v: string) => `${v.slice(8, 10)}/${v.slice(5, 7)}`;
 const monthName = (m: string) => new Date(`${m}T12:00:00`).toLocaleDateString('pt-BR', { month: 'short', year: '2-digit' }).replace('.', '');
 const parseMoney = (v: string) => Number(v.includes(',') ? v.replace(/\./g, '').replace(',', '.') : v);
 const toInput = (v: number | null | undefined) => (v == null ? '' : String(v).replace('.', ','));
@@ -146,7 +146,7 @@ const useDollar = () => {
 };
 
 /** Quanto o lançamento pesa em reais: o pago vale; em dólar, o valor aproximado informado. */
-const inBrl = (e: SaasEntry) => (e.paid_at ? e.paid_brl || 0 : (e.currency === 'USD' ? e.approx_brl : e.amount) || 0);
+export const inBrl = (e: SaasEntry) => (e.paid_at ? e.paid_brl || 0 : (e.currency === 'USD' ? e.approx_brl : e.amount) || 0);
 
 /* ───────────── Janelas ───────────── */
 const Dialog: React.FC<{ title: string; subtitle?: string; icon: React.ReactNode; color?: string; width?: number; onClose: () => void; footer?: React.ReactNode; onSubmit?: (e: React.FormEvent) => void; children: React.ReactNode }> = ({
@@ -188,27 +188,27 @@ const Segmented: React.FC<{ value: string; onChange: (v: string) => void; option
   </div>
 );
 
-type Draft = {
+export type Draft = {
   id: string; group: Group; name: string; category: string; account_label: string; amount: string; currency: 'BRL' | 'USD'; approx_brl: string;
   due_day: string; frequency: string; payment_method: string; notes: string; recurring: boolean; paid_at: string; paid_brl: string;
 };
-const newDraft = (group: Group, due_day = ''): Draft => ({
+export const newDraft = (group: Group, due_day = ''): Draft => ({
   id: '', group, name: '', category: CATEGORIES[group][0], account_label: '', amount: '', currency: 'BRL', approx_brl: '',
   due_day, frequency: 'monthly', payment_method: '', notes: '', recurring: group === 'fixed', paid_at: '', paid_brl: '',
 });
-const toDraft = (e: SaasEntry): Draft => ({
+export const toDraft = (e: SaasEntry): Draft => ({
   id: e.id, group: e.direction === 'in' ? 'income' : e.kind, name: e.name, category: e.category, account_label: e.account_label || '',
   amount: toInput(e.amount), currency: e.currency, approx_brl: toInput(e.approx_brl), due_day: e.due_date ? String(Number(e.due_date.slice(8, 10))) : '',
   frequency: e.frequency || 'monthly', payment_method: e.payment_method || '', notes: e.notes || '', recurring: Boolean(e.expense_id),
   paid_at: e.paid_at || '', paid_brl: toInput(e.paid_brl),
 });
 
-type Run = (action: () => Promise<unknown>, done: string) => Promise<boolean>;
+export type Run = (action: () => Promise<unknown>, done: string) => Promise<boolean>;
 
 const GROUP_ICON: Record<Group, React.ReactNode> = { fixed: <Repeat size={19} />, variable: <Megaphone size={19} />, income: <ArrowDownCircle size={19} /> };
 const GROUP_COLOR: Record<Group, string> = { fixed: 'var(--adm-accent)', variable: OUT_COLOR, income: '#10B981' };
 
-const EntryDialog: React.FC<{ draft: Draft; month: string; monthLabel: string; dollar: number | null; run: Run; onClose: () => void; onDuplicate: (d: Draft) => void }> = ({ draft, month, monthLabel, dollar, run, onClose, onDuplicate }) => {
+export const EntryDialog: React.FC<{ draft: Draft; month: string; monthLabel: string; dollar: number | null; run: Run; onClose: () => void; onDuplicate: (d: Draft) => void; brlOnly?: boolean }> = ({ draft, month, monthLabel, dollar, run, onClose, onDuplicate, brlOnly }) => {
   const [f, setF] = useState(draft);
   const [ask, setAsk] = useState<null | 'save' | 'remove'>(null);
   const [busy, setBusy] = useState(false);
@@ -295,7 +295,7 @@ const EntryDialog: React.FC<{ draft: Draft; month: string; monthLabel: string; d
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <span style={{ ...title, fontSize: '1.1rem', color: 'var(--adm-text-muted)' }}>{usd ? 'US$' : 'R$'}</span>
           <input aria-label="Valor" value={f.amount} onChange={set('amount')} inputMode="decimal" placeholder="0,00" style={{ flex: 1, minWidth: 0, border: 'none', outline: 'none', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '1.9rem', fontWeight: 800, fontFamily: 'inherit' }} />
-          <span style={{ width: 160, flexShrink: 0 }}><Segmented value={f.currency} onChange={v => setF(x => ({ ...x, currency: v as 'BRL' | 'USD' }))} options={[{ id: 'BRL', label: 'Real' }, { id: 'USD', label: 'Dólar' }]} /></span>
+          {!brlOnly && <span style={{ width: 160, flexShrink: 0 }}><Segmented value={f.currency} onChange={v => setF(x => ({ ...x, currency: v as 'BRL' | 'USD' }))} options={[{ id: 'BRL', label: 'Real' }, { id: 'USD', label: 'Dólar' }]} /></span>}
         </div>
         {usd && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, borderTop: '1px solid var(--adm-border)', paddingTop: 10, flexWrap: 'wrap' }}>

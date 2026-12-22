@@ -2868,11 +2868,17 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
     if (!cleanPass) return false;
 
+    // As três esperas de rede do início (status, sessão aberta e verificação da Cloudflare) andam juntas
+    const statusReq = isSupabaseConfigured ? Promise.resolve(supabase.rpc('collaborator_login_status', { p_email: cleanEmail })) : null;
+    const sessionReq = isSupabaseConfigured ? supabase.auth.getSession() : null;
+    const captchaReq = isSupabaseConfigured ? getCaptchaToken('login') : undefined;
+    void statusReq?.catch(() => undefined); void sessionReq?.catch(() => undefined); void Promise.resolve(captchaReq).catch(() => undefined);
+
     // 1. Status mínimo do colaborador (função do banco; a tela de login não lê mais a tabela collaborators)
     let status: { exists?: boolean; active?: boolean; is_first_access?: boolean; has_password?: boolean; role?: string } | null = null;
     if (isSupabaseConfigured) {
       try {
-        const { data } = await supabase.rpc('collaborator_login_status', { p_email: cleanEmail });
+        const { data } = await statusReq!;
         status = (data as any) || null;
       } catch (err) {
         console.warn('Erro ao consultar status do colaborador:', err);
@@ -2894,10 +2900,10 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     if (isSupabaseConfigured) {
       // Quem entra na tela de login não pode continuar com a sessão de outra conta aberta por baixo: sai dela antes
       try {
-        const { data: current } = await supabase.auth.getSession();
+        const { data: current } = await sessionReq!;
         if (current.session?.user?.email && current.session.user.email.toLowerCase() !== cleanEmail) await supabase.auth.signOut({ scope: 'local' });
       } catch { /* segue para o login */ }
-      let { error: authSignErr } = await supabase.auth.signInWithPassword({ email: cleanEmail, password: cleanPass, options: { captchaToken: await getCaptchaToken('login') } });
+      let { error: authSignErr } = await supabase.auth.signInWithPassword({ email: cleanEmail, password: cleanPass, options: { captchaToken: await captchaReq } });
       // Só sincroniza conta que JÁ tem senha (o servidor confere o hash). Conta sem senha nunca é ativada pelo login.
       if (authSignErr && cleanPass.length >= 6 && status?.has_password) {
         try {
@@ -3017,6 +3023,17 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   const logout = () => {
+    // Cobre a tela na hora: a pessoa vê "Saindo..." em vez da tela de login piscando antes de a página recarregar
+    try {
+      if (!document.getElementById('f5-logout-cover')) {
+        const cover = document.createElement('div');
+        cover.id = 'f5-logout-cover';
+        cover.setAttribute('role', 'status');
+        cover.style.cssText = 'position:fixed;inset:0;z-index:2147483646;display:flex;align-items:center;justify-content:center;gap:12px;background:#0B090E;color:#fff;font:600 0.95rem Inter,system-ui,sans-serif';
+        cover.innerHTML = '<span style="width:18px;height:18px;border-radius:50%;border:2px solid rgba(255,255,255,0.25);border-top-color:#14A9D7;animation:f5logoutspin .8s linear infinite"></span><span>Saindo...</span><style>@keyframes f5logoutspin{to{transform:rotate(360deg)}}</style>';
+        document.body.appendChild(cover);
+      }
+    } catch { /* sem DOM: segue com a saída */ }
     leadsPersistBlocked = true;
     setCurrentUser(null);
     setImpersonatingMaster(null);
@@ -3032,19 +3049,19 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     setTasks([]);
     setActiveVenueIdState(null);
     // O aparelho deixa de receber notificações ANTES de a sessão acabar (nunca segura a saída por mais de 3s)
-    void Promise.race([disablePush(), new Promise(resolve => setTimeout(resolve, 3000))]).finally(async () => {
+    void Promise.race([disablePush(), new Promise(resolve => setTimeout(resolve, 1500))]).finally(async () => {
       if (isSupabaseConfigured) {
         // Espera a sessão acabar de verdade: se a página recarregar antes, o navegador ainda guarda o login e a pessoa volta logada
         await Promise.race([
           supabase.auth.signOut({ scope: 'local' }).catch(() => { }),
-          new Promise(resolve => setTimeout(resolve, 2500)),
+          new Promise(resolve => setTimeout(resolve, 1500)),
         ]);
         supabase.auth.signOut().catch(() => { }); // encerra também no servidor, sem segurar a saída
         try {
           Object.keys(localStorage).filter(k => /^sb-.*-auth-token/.test(k)).forEach(k => localStorage.removeItem(k));
         } catch { /* sem armazenamento */ }
       }
-      window.location.href = window.location.origin + '/';
+      window.location.replace(window.location.origin + '/');
     });
   };
 

@@ -29,7 +29,6 @@ import { AdminLeadDetailModal } from './AdminLeadDetailModal';
 
 import { AdminAnnouncementModal } from './AdminAnnouncementModal';
 import { AdminSupportWidget } from './AdminSupportWidget';
-import { AdminLoadingSplash } from './AdminLoadingSplash';
 import { AdminErrorBoundary } from './AdminErrorBoundary';
 import { ComingSoonOverlay } from './ComingSoonOverlay';
 import { AdminGlobalSearch } from './AdminGlobalSearch';
@@ -201,7 +200,6 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     userId: currentUser?.id,
     view: String(activeTab),
   });
-  const [isSplashDismissed, setIsSplashDismissed] = useState(false);
   const [activeFunnelId, setActiveFunnelId] = useState<string | null>(() => {
     try {
       if (typeof window !== 'undefined') {
@@ -1400,21 +1398,6 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             }
           `}</style>
         </div>
-      )}
-      {/* Tela de Sincronização Inicial F5 System (Overlay Seguro que nunca trava nem quebra hooks) */}
-      {!isSplashDismissed && currentUser.role !== 'dev' && (
-        <AdminLoadingSplash
-          isReady={isInitialSyncComplete}
-          onComplete={() => {
-            const flag = TAB_FEATURE_FLAG[activeTab];
-            if (flag && getFeatureStatus(flag) === 'disabled') {
-              const fallback = getFirstAvailableTab();
-              setActiveTab(fallback);
-              try { localStorage.setItem('bonomo_admin_active_tab', fallback); } catch { }
-            }
-            setIsSplashDismissed(true);
-          }}
-        />
       )}
       {dataLoadFailed && loadedVenues.length === 0 && (
         <div role="alertdialog" style={{ position: 'fixed', inset: 0, zIndex: 99995, background: 'var(--adm-bg-card)', display: 'grid', placeItems: 'center', padding: 24, textAlign: 'center' }}>

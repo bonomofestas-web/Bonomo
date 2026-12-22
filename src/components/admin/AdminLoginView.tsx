@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { getCaptchaToken } from '../../utils/turnstile';
+import { getCaptchaToken, prefetchCaptcha } from '../../utils/turnstile';
 import { 
   Lock, Mail, ArrowRight, AlertCircle, ArrowLeft, 
   KeyRound, RefreshCw, Eye, EyeOff, Check, Sparkles, Bot, CalendarCheck, Clock, Users, CheckCheck, TrendingUp 
@@ -37,6 +37,8 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
 
   // Auth Mode: login | first_access_email | first_access_code
   const [authMode, setAuthMode] = useState<AuthMode>(fromInviteLink ? 'first_access_email' : 'login');
+  // A verificação da Cloudflare roda enquanto a pessoa digita: o clique em Entrar não espera por ela
+  useEffect(() => { if (authMode === 'login') prefetchCaptcha('login'); }, [authMode]);
 
   // Standard Login State
   const [email, setEmail] = useState('');

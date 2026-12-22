@@ -394,10 +394,9 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
       result = result.filter(a => a.status === 'completed' || a.status === 'cancelled' || a.status === 'no_show' || a.status === 'rescheduled');
     }
 
-    // Janela de 7 dias a partir de windowStart (padrão: hoje). O histórico fica sem limite de datas.
+    // Lista: de windowStart (padrão: hoje) em diante, sem data final. Voltar na data mostra também o passado. O histórico fica sem limite de datas.
     if (currentTab !== 'history' && viewMode !== 'table') {
-      const endStr = addDaysStr(windowStart, 6);
-      result = result.filter(a => a.date >= windowStart && a.date <= endStr);
+      result = result.filter(a => a.date >= windowStart);
     }
 
     if (searchQuery.trim()) {
@@ -507,7 +506,7 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
         <div style={{ padding: '14px 24px 0', display: 'flex', justifyContent: 'flex-end' }}>{viewSwitch}</div>
         <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           <Suspense fallback={<div style={{ padding: 40, textAlign: 'center', color: 'var(--adm-text-muted)' }}>Carregando agenda...</div>}>
-            <AgendaView onOpenLead={(id) => onOpenLead?.(id)} onNavigateTab={(tab: any) => onNavigateTab?.(tab)} />
+            <AgendaView tastingsOnly onOpenLead={(id) => onOpenLead?.(id)} onNavigateTab={(tab: any) => onNavigateTab?.(tab)} />
           </Suspense>
         </div>
       </div>
@@ -669,14 +668,14 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
             <option value="no_show">Faltou</option>
           </Select>
 
-          {/* Navegação de datas: volta e avança de 7 em 7 dias (não vale para o histórico) */}
+          {/* Navegação de datas: o início da lista volta e avança de 7 em 7 dias (não vale para o histórico) */}
           {currentTab !== 'history' && viewMode === 'list' && (
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
               <button type="button" aria-label="Semana anterior" title="Semana anterior" onClick={() => setWindowStart(d => addDaysStr(d, -7))}
                 style={{ display: 'inline-flex', padding: '7px', borderRadius: '8px', border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input)', color: 'var(--adm-text-title)', cursor: 'pointer' }}>
                 <ChevronLeft size={15} />
               </button>
-              <DateField value={windowStart} onChange={(e) => e.target.value && setWindowStart(e.target.value)} aria-label="Início da janela de 7 dias" />
+              <DateField value={windowStart} onChange={(e) => e.target.value && setWindowStart(e.target.value)} aria-label="Mostrar a partir de" />
               <button type="button" aria-label="Próxima semana" title="Próxima semana" onClick={() => setWindowStart(d => addDaysStr(d, 7))}
                 style={{ display: 'inline-flex', padding: '7px', borderRadius: '8px', border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input)', color: 'var(--adm-text-title)', cursor: 'pointer' }}>
                 <ChevronRight size={15} />
@@ -821,7 +820,7 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <h3 style={{ fontSize: '0.88rem', fontWeight: 800, color: 'var(--adm-text-title)', margin: 0, letterSpacing: '-0.01em' }}>
-              {viewMode === 'table' ? 'Tabela de Agendamentos (todo o histórico)' : 'Lista Operacional Semanal de Agendamentos'}
+              {viewMode === 'table' ? 'Tabela de Agendamentos (todo o histórico)' : 'Lista de Agendamentos (a partir da data escolhida)'}
             </h3>
             <span style={{
               fontSize: '0.7rem',

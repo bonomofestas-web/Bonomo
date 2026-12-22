@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity, AlertTriangle, Package, ArrowLeft, Bot, Building2, CheckCircle2, Cloud, Database, FlaskConical, HardDrive, Headset, LayoutDashboard, Loader2,
-  LogOut, Wallet, Megaphone, MessageCircle, Moon, RefreshCw, Search, Server, Sliders, Sun, UserCog, Users, Wifi, FileSignature, UserPlus, ShieldCheck,
+  ArrowLeftRight, ArrowRight, LogOut, Wallet, Megaphone, MessageCircle, Moon, RefreshCw, Search, Server, Sliders, Sun, UserCog, Users, Wifi, FileSignature, UserPlus, ShieldCheck,
 } from 'lucide-react';
 import { useAdminState } from '../../../context/AdminStateContext';
 import {
@@ -26,13 +26,15 @@ import { PlatformClients } from './PlatformClients';
 import { PlatformPlans } from './PlatformPlans';
 import { PlatformPrivacy } from './PlatformPrivacy';
 import { FinanceSummary, PlatformFinance } from './PlatformFinance';
+import { PlatformCashflow } from './PlatformCashflow';
 import { FioreAdminPanel } from '../fiore/FioreAdminPanel';
 
-type Section = 'overview' | 'finance' | 'clients' | 'plans' | 'accounts' | 'users' | 'online' | 'infra' | 'support' | 'announcements' | 'flags' | 'fiore' | 'marketplace' | 'tests' | 'privacy' | 'profile';
+type Section = 'overview' | 'finance' | 'cashflow' | 'clients' | 'plans' | 'accounts' | 'users' | 'online' | 'infra' | 'support' | 'announcements' | 'flags' | 'fiore' | 'marketplace' | 'tests' | 'privacy' | 'profile';
 
 const NAV: Array<{ id: Section; label: string; icon: React.ReactNode; group?: string }> = [
   { id: 'overview', label: 'Visão geral', icon: <LayoutDashboard size={16} />, group: 'Plataforma' },
   { id: 'finance', label: 'Financeiro', icon: <Wallet size={16} /> },
+  { id: 'cashflow', label: 'Entradas e saídas', icon: <ArrowLeftRight size={16} /> },
   { id: 'clients', label: 'Clientes', icon: <FileSignature size={16} /> },
   { id: 'plans', label: 'Planos', icon: <Package size={16} /> },
   { id: 'accounts', label: 'Contas', icon: <Building2 size={16} /> },
@@ -185,9 +187,9 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
   ];
 
   return (
-    <div style={{ display: 'flex', minHeight: '100vh', background: 'var(--adm-bg-app)', color: 'var(--adm-text-body)', fontFamily: "'Inter', sans-serif" }}>
+    <div style={{ display: 'flex', height: '100vh', overflow: 'hidden', background: 'var(--adm-bg-app)', color: 'var(--adm-text-body)', fontFamily: "'Inter', sans-serif" }}>
       {/* navegação */}
-      <aside style={{ width: 236, flexShrink: 0, borderRight: '1px solid rgba(212, 175, 55, 0.15)', background: '#0B090E', display: 'flex', flexDirection: 'column', position: 'sticky', top: 0, height: '100vh' }}>
+      <aside style={{ width: 236, flexShrink: 0, borderRight: '1px solid rgba(212, 175, 55, 0.15)', background: '#0B090E', display: 'flex', flexDirection: 'column', height: '100%' }}>
         <div style={{ padding: '20px 16px 16px', display: 'flex', alignItems: 'center', gap: 12, borderBottom: '1px solid rgba(255,255,255,0.08)', marginBottom: 6 }}>
           <img src="/f5_mark.png" alt="F5 System" style={{ height: 38, width: 'auto', display: 'block', flexShrink: 0 }} />
           <div style={{ minWidth: 0 }}>
@@ -196,9 +198,9 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
           </div>
         </div>
         <div style={{ padding: '4px 10px 2px' }}>
-          <button type="button" onClick={onEnterTests} title="Funis, pipeline, origens e formulários da conta da F5. Para voltar, use o botão roxo no pé da tela."
+          <button type="button" onClick={onEnterTests}
             style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '10px 12px', borderRadius: 10, border: 'none', cursor: 'pointer', background: '#14A9D7', color: '#fff', fontWeight: 800, fontSize: '0.8rem' }}>
-            <FlaskConical size={15} /> Entrar no CRM da F5
+            Acessar sistema <ArrowRight size={15} />
           </button>
         </div>
         <nav style={{ flex: 1, padding: '6px 10px', display: 'flex', flexDirection: 'column', gap: 2, overflowY: 'auto' }}>
@@ -240,7 +242,7 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
       </aside>
 
       {/* conteúdo */}
-      <main style={{ flex: 1, minWidth: 0, padding: '28px 32px 60px' }}>
+      <main style={{ flex: 1, minWidth: 0, height: '100%', overflowY: 'auto', padding: '28px 32px 60px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20 }}>
           <div style={{ flex: 1 }}>
             <h1 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{NAV.find(n => n.id === section)?.label}</h1>
@@ -376,6 +378,7 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
         )}
 
         {section === 'finance' && <PlatformFinance />}
+        {section === 'cashflow' && <PlatformCashflow />}
         {section === 'clients' && <PlatformClients />}
         {section === 'plans' && <PlatformPlans />}
         {section === 'privacy' && <PlatformPrivacy />}
@@ -498,7 +501,7 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
               Nada daqui aparece para outras contas, e nada delas aparece aqui.
             </p>
             <button type="button" onClick={onEnterTests} style={{ alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', gap: 8, padding: '10px 18px', borderRadius: 12, border: 'none', cursor: 'pointer', background: 'var(--adm-accent)', color: '#fff', fontWeight: 700, fontSize: '0.86rem' }}>
-              <FlaskConical size={15} /> Entrar no CRM da F5
+              Acessar sistema <ArrowRight size={15} />
             </button>
           </div>
         )}
@@ -518,6 +521,6 @@ export const PlatformTestsBar: React.FC<{ onBack: () => void }> = ({ onBack }) =
       background: '#7C3AED', color: '#fff', fontWeight: 700, fontSize: '0.8rem', boxShadow: '0 6px 20px rgba(0,0,0,0.25)',
     }}
   >
-    <FlaskConical size={14} /> CRM da F5 · <ArrowLeft size={14} /> Voltar à Central de Gestão
+    <ArrowLeft size={14} /> Voltar à Gestão
   </button>
 );
