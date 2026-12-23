@@ -91,7 +91,7 @@ export const PublicChangelogView: React.FC = () => {
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  const current = items.find(c => c.version === version) ?? items[0];
+  const current = items.find(c => c.version === version) ?? items.find(c => c.legacyVersion === version) ?? items[0];
 
   // endereço compartilhável: ?v=versão#função
   useEffect(() => {

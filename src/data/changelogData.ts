@@ -19,6 +19,8 @@ export interface ChangelogFeature {
 export interface ChangelogItem {
   id: string;
   version: string;
+  /** Número antigo da versão (antes da renumeração pela regra major.minor.patch): mantém links antigos funcionando. */
+  legacyVersion?: string;
   date: string; // por extenso, ex.: 30 de Novembro de 2026
   title: string;
   type: 'major' | 'feature' | 'improvement' | 'security' | 'fix';
@@ -30,7 +32,8 @@ export interface ChangelogItem {
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
     id: 'deploy-2026-12-23-v3-108-0',
-    version: 'v3.108.0',
+    version: 'v17.7.0',
+    legacyVersion: 'v3.108.0',
     date: '23 de Dezembro de 2026',
     title: 'Workspaces na conta, conta de demonstração e histórico de versões completo',
     type: 'feature',
@@ -45,7 +48,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-23-v3-107-2',
-    version: 'v3.107.2',
+    version: 'v17.6.0',
+    legacyVersion: 'v3.107.2',
     date: '23 de Dezembro de 2026',
     title: 'Registrar resultado da visita e da degustação',
     type: 'improvement',
@@ -58,7 +62,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-23-v3-107-1',
-    version: 'v3.107.1',
+    version: 'v17.5.1',
+    legacyVersion: 'v3.107.1',
     date: '23 de Dezembro de 2026',
     title: 'Lead perdido continua limpando a agenda',
     type: 'fix',
@@ -70,7 +75,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-23-v3-107-0',
-    version: 'v3.107.0',
+    version: 'v17.5.0',
+    legacyVersion: 'v3.107.0',
     date: '23 de Dezembro de 2026',
     title: 'Agendamento blindado, histórico completo e tela sem internet',
     type: 'security',
@@ -89,7 +95,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-23-v3-106-1',
-    version: 'v3.106.1',
+    version: 'v17.4.1',
+    legacyVersion: 'v3.106.1',
     date: '23 de Dezembro de 2026',
     title: 'Números de fora do Brasil e Standby que volta sozinho',
     type: 'fix',
@@ -102,7 +109,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-23-v3-106-0',
-    version: 'v3.106.0',
+    version: 'v17.4.0',
+    legacyVersion: 'v3.106.0',
     date: '23 de Dezembro de 2026',
     title: 'Formato de pós-venda por espaço, ligações, saídas fixas e Standby travado',
     type: 'feature',
@@ -122,7 +130,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-23-v3-105-0',
-    version: 'v3.105.0',
+    version: 'v17.3.0',
+    legacyVersion: 'v3.105.0',
     date: '23 de Dezembro de 2026',
     title: 'Upgrade mais claro, Em breve com logos e Central renovada',
     type: 'improvement',
@@ -137,7 +146,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-23-v3-104-4',
-    version: 'v3.104.4',
+    version: 'v17.2.0',
+    legacyVersion: 'v3.104.4',
     date: '23 de Dezembro de 2026',
     title: 'Limite de leads: tolerância no WhatsApp e contatos retidos',
     type: 'improvement',
@@ -149,7 +159,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-23-v3-104-3',
-    version: 'v3.104.3',
+    version: 'v17.1.2',
+    legacyVersion: 'v3.104.3',
     date: '23 de Dezembro de 2026',
     title: 'Auditoria pré-beta: somente leitura completo, limites com aviso e acessos reforçados',
     type: 'security',
@@ -163,7 +174,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-23-v3-104-2',
-    version: 'v3.104.2',
+    version: 'v17.1.1',
+    legacyVersion: 'v3.104.2',
     date: '23 de Dezembro de 2026',
     title: 'Aceite dos termos guarda a prova completa',
     type: 'security',
@@ -175,7 +187,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-23-v3-104-1',
-    version: 'v3.104.1',
+    version: 'v17.1.0',
+    legacyVersion: 'v3.104.1',
     date: '23 de Dezembro de 2026',
     title: 'Aceite dos termos também no primeiro acesso',
     type: 'improvement',
@@ -187,7 +200,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-23-v3-104-0',
-    version: 'v3.104.0',
+    version: 'v17.0.0',
+    legacyVersion: 'v3.104.0',
     date: '23 de Dezembro de 2026',
     title: 'Assinatura, cancelamento, termos, upgrade, espaços de trabalho e limites do plano',
     type: 'major',
@@ -203,7 +217,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-22-v3-103-1',
-    version: 'v3.103.1',
+    version: 'v16.18.0',
+    legacyVersion: 'v3.103.1',
     date: '22 de Dezembro de 2026',
     title: 'Gastos fixos em tabela, com total, e sem lançamentos de valor zero na planilha',
     type: 'improvement',
@@ -216,7 +231,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-22-v3-103-0',
-    version: 'v3.103.0',
+    version: 'v16.17.0',
+    legacyVersion: 'v3.103.0',
     date: '22 de Dezembro de 2026',
     title: 'Entradas e saídas na Gestão, entrada e saída mais rápidas e degustações mais claras',
     type: 'feature',
@@ -231,7 +247,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-22-v3-102-3',
-    version: 'v3.102.3',
+    version: 'v16.16.1',
+    legacyVersion: 'v3.102.3',
     date: '22 de Dezembro de 2026',
     title: 'Cada linha de ligação com a sua chamada',
     type: 'fix',
@@ -243,7 +260,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-21-v3-102-2',
-    version: 'v3.102.2',
+    version: 'v16.16.0',
+    legacyVersion: 'v3.102.2',
     date: '21 de Dezembro de 2026',
     title: 'Ficha enxuta nas contas que não são casa de festas e formulário do site à parte',
     type: 'improvement',
@@ -257,7 +275,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-21-v3-102-1',
-    version: 'v3.102.1',
+    version: 'v16.15.0',
+    legacyVersion: 'v3.102.1',
     date: '21 de Dezembro de 2026',
     title: 'Ligações na equipe, atalho para o CRM da F5 e saída que realmente sai',
     type: 'improvement',
@@ -271,7 +290,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-21-v3-102-0',
-    version: 'v3.102.0',
+    version: 'v16.14.0',
+    legacyVersion: 'v3.102.0',
     date: '21 de Dezembro de 2026',
     title: 'Dashboards personalizáveis, Início simplificado e agenda mais inteligente',
     type: 'feature',
@@ -290,7 +310,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-21-v3-101-0',
-    version: 'v3.101.0',
+    version: 'v16.13.0',
+    legacyVersion: 'v3.101.0',
     date: '21 de Dezembro de 2026',
     title: 'Agendamentos livres, formulário em 2 etapas, tráfego como origem e avisos mais claros',
     type: 'feature',
@@ -307,7 +328,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-21-v3-100-0',
-    version: 'v3.100.0',
+    version: 'v16.12.0',
+    legacyVersion: 'v3.100.0',
     date: '21 de Dezembro de 2026',
     title: 'Link de primeiro acesso com tela de boas-vindas e prévia própria',
     type: 'feature',
@@ -320,7 +342,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-21-v3-99-2',
-    version: 'v3.99.2',
+    version: 'v16.11.0',
+    legacyVersion: 'v3.99.2',
     date: '21 de Dezembro de 2026',
     title: 'Ligações: quem tem acesso ao funil já pode ligar, sem liberar pessoa por pessoa',
     type: 'improvement',
@@ -332,7 +355,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-21-v3-99-1',
-    version: 'v3.99.1',
+    version: 'v16.10.1',
+    legacyVersion: 'v3.99.1',
     date: '21 de Dezembro de 2026',
     title: 'Ligações para o time: liberação por pessoa, regra de quem liga e confirmação do número antes de ligar',
     type: 'fix',
@@ -346,7 +370,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-21-v3-99-0',
-    version: 'v3.99.0',
+    version: 'v16.10.0',
+    legacyVersion: 'v3.99.0',
     date: '21 de Dezembro de 2026',
     title: 'Avatar de IA na página inicial: rolagem firme e botão de compra no pé da tela',
     type: 'improvement',
@@ -359,7 +384,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-21-v3-98-0',
-    version: 'v3.98.0',
+    version: 'v16.9.0',
+    legacyVersion: 'v3.98.0',
     date: '21 de Dezembro de 2026',
     title: 'Ligações canceladas, recusadas e perdidas registradas; ligação recebida abre o lead certo',
     type: 'improvement',
@@ -374,7 +400,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-21-v3-97-0',
-    version: 'v3.97.0',
+    version: 'v16.8.0',
+    legacyVersion: 'v3.97.0',
     date: '21 de Dezembro de 2026',
     title: 'Ligação conta como mensagem, janela escura e diagnóstico das linhas de ligação',
     type: 'improvement',
@@ -389,7 +416,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-21-v3-96-0',
-    version: 'v3.96.0',
+    version: 'v16.7.0',
+    legacyVersion: 'v3.96.0',
     date: '21 de Dezembro de 2026',
     title: 'Ligação minimizável, trava contra clique duplo e avisos que se repetem',
     type: 'feature',
@@ -404,7 +432,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-21-v3-95-0',
-    version: 'v3.95.0',
+    version: 'v16.6.0',
+    legacyVersion: 'v3.95.0',
     date: '21 de Dezembro de 2026',
     title: 'Escolha do número para ligar e cartão da ligação do lado de quem ligou',
     type: 'improvement',
@@ -418,7 +447,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-21-v3-94-0',
-    version: 'v3.94.0',
+    version: 'v16.5.0',
+    legacyVersion: 'v3.94.0',
     date: '21 de Dezembro de 2026',
     title: 'Ligações pelo F5 com gravação, fila de espera e anúncio no lead',
     type: 'feature',
@@ -436,7 +466,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-21-v3-93-0',
-    version: 'v3.93.0',
+    version: 'v16.4.0',
+    legacyVersion: 'v3.93.0',
     date: '21 de Dezembro de 2026',
     title: 'Login do celular no novo desenho e apresentação do Avatar mais suave',
     type: 'improvement',
@@ -451,7 +482,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-21-v3-92-0',
-    version: 'v3.92.0',
+    version: 'v16.3.0',
+    legacyVersion: 'v3.92.0',
     date: '21 de Dezembro de 2026',
     title: 'Login do celular renovado e apresentação do Avatar que avança sozinha',
     type: 'improvement',
@@ -465,7 +497,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-21-v3-91-0',
-    version: 'v3.91.0',
+    version: 'v16.2.0',
+    legacyVersion: 'v3.91.0',
     date: '21 de Dezembro de 2026',
     title: 'Dashboard do seu jeito: números escolhidos e porcentagens com referência',
     type: 'improvement',
@@ -480,7 +513,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-21-v3-90-0',
-    version: 'v3.90.0',
+    version: 'v16.1.0',
+    legacyVersion: 'v3.90.0',
     date: '21 de Dezembro de 2026',
     title: 'Tempo de uso confiável, Avatar sempre online e página de apresentação renovada',
     type: 'improvement',
@@ -495,7 +529,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-20-v3-89-0',
-    version: 'v3.89.0',
+    version: 'v16.0.0',
+    legacyVersion: 'v3.89.0',
     date: '20 de Dezembro de 2026',
     title: 'Avatar de IA, nova tela de entrada e mais segurança nos convites',
     type: 'major',
@@ -512,7 +547,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-19-v3-88-0',
-    version: 'v3.88.0',
+    version: 'v15.5.0',
+    legacyVersion: 'v3.88.0',
     date: '19 de Dezembro de 2026',
     title: 'Tempo de resposta mais fiel, agendamentos do agente e números da equipe',
     type: 'improvement',
@@ -527,7 +563,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-19-v3-87-1',
-    version: 'v3.87.1',
+    version: 'v15.4.0',
+    legacyVersion: 'v3.87.1',
     date: '19 de Dezembro de 2026',
     title: 'Agendamentos do agente de IA detalhados',
     type: 'improvement',
@@ -540,7 +577,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-19-v3-87-0',
-    version: 'v3.87.0',
+    version: 'v15.3.0',
+    legacyVersion: 'v3.87.0',
     date: '19 de Dezembro de 2026',
     title: 'Equipe em números, pipeline por movimento e transferência visível na conversa',
     type: 'improvement',
@@ -558,7 +596,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-19-v3-86-0',
-    version: 'v3.86.0',
+    version: 'v15.2.0',
+    legacyVersion: 'v3.86.0',
     date: '19 de Dezembro de 2026',
     title: 'Agentes de IA no dashboard, metas pela agenda e pipeline do período',
     type: 'improvement',
@@ -575,7 +614,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-19-v3-85-0',
-    version: 'v3.85.0',
+    version: 'v15.1.0',
+    legacyVersion: 'v3.85.0',
     date: '19 de Dezembro de 2026',
     title: 'Unidade do topo em todo o sistema, filtros no dashboard e leads protegidos entre unidades',
     type: 'improvement',
@@ -591,7 +631,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-19-v3-84-0',
-    version: 'v3.84.0',
+    version: 'v15.0.0',
+    legacyVersion: 'v3.84.0',
     date: '19 de Dezembro de 2026',
     title: 'Novo dashboard comercial e apresentação no primeiro acesso',
     type: 'major',
@@ -612,7 +653,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-18-v3-83-0',
-    version: 'v3.83.0',
+    version: 'v14.25.2',
+    legacyVersion: 'v3.83.0',
     date: '18 de Dezembro de 2026',
     title: 'Dados separados por unidade e mensagens rápidas com unidade',
     type: 'fix',
@@ -628,7 +670,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-18-v3-82-1',
-    version: 'v3.82.1',
+    version: 'v14.25.1',
+    legacyVersion: 'v3.82.1',
     date: '18 de Dezembro de 2026',
     title: 'Agenda sem transparência nos compromissos sobrepostos',
     type: 'fix',
@@ -640,7 +683,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-18-v3-82-0',
-    version: 'v3.82.0',
+    version: 'v14.25.0',
+    legacyVersion: 'v3.82.0',
     date: '18 de Dezembro de 2026',
     title: 'Agente respeita a trava da esteira e aviso de agenda mais claro',
     type: 'improvement',
@@ -654,7 +698,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-18-v3-81-1',
-    version: 'v3.81.1',
+    version: 'v14.24.0',
+    legacyVersion: 'v3.81.1',
     date: '18 de Dezembro de 2026',
     title: 'Pedir resumos por funil e histórico de solicitações',
     type: 'improvement',
@@ -667,7 +712,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-18-v3-81-0',
-    version: 'v3.81.0',
+    version: 'v14.23.0',
+    legacyVersion: 'v3.81.0',
     date: '18 de Dezembro de 2026',
     title: 'Agenda do especialista, agente que remarca e central de notificações',
     type: 'feature',
@@ -682,7 +728,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-17-v3-80-2',
-    version: 'v3.80.2',
+    version: 'v14.22.2',
+    legacyVersion: 'v3.80.2',
     date: '17 de Dezembro de 2026',
     title: 'Selo de Contratante Pagante só para quem fechou',
     type: 'fix',
@@ -694,7 +741,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-17-v3-80-1',
-    version: 'v3.80.1',
+    version: 'v14.22.1',
+    legacyVersion: 'v3.80.1',
     date: '17 de Dezembro de 2026',
     title: 'Salvar a ficha ao apagar campos em funis grandes',
     type: 'fix',
@@ -706,7 +754,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-17-v3-80-0',
-    version: 'v3.80.0',
+    version: 'v14.22.0',
+    legacyVersion: 'v3.80.0',
     date: '17 de Dezembro de 2026',
     title: 'Apagar campos padrão da ficha por funil e temperatura fixa',
     type: 'improvement',
@@ -720,7 +769,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-17-v3-79-1',
-    version: 'v3.79.1',
+    version: 'v14.21.1',
+    legacyVersion: 'v3.79.1',
     date: '17 de Dezembro de 2026',
     title: 'Status das visitas e degustações com nomes inteiros',
     type: 'fix',
@@ -732,7 +782,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-17-v3-79-0',
-    version: 'v3.79.0',
+    version: 'v14.21.0',
+    legacyVersion: 'v3.79.0',
     date: '17 de Dezembro de 2026',
     title: 'Apagar campo de verdade, por funil, e responsáveis mais compactos na ficha',
     type: 'improvement',
@@ -746,7 +797,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-17-v3-78-0',
-    version: 'v3.78.0',
+    version: 'v14.20.0',
+    legacyVersion: 'v3.78.0',
     date: '17 de Dezembro de 2026',
     title: 'Palavra-chave que chama o agente, concluir tarefa sem descrição e relatório rápido do dia no Fiore',
     type: 'feature',
@@ -760,7 +812,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-17-v3-77-0',
-    version: 'v3.77.0',
+    version: 'v14.19.0',
+    legacyVersion: 'v3.77.0',
     date: '17 de Dezembro de 2026',
     title: 'Motivos de perda por funil, encerramento por inatividade e tarefa de follow-up que segura o lead',
     type: 'feature',
@@ -775,7 +828,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-17-v3-76-0',
-    version: 'v3.76.0',
+    version: 'v14.18.0',
+    legacyVersion: 'v3.76.0',
     date: '17 de Dezembro de 2026',
     title: 'Pedir resumo, resumo mais legível e ajustes do celular',
     type: 'improvement',
@@ -792,7 +846,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-16-v3-75-0',
-    version: 'v3.75.0',
+    version: 'v14.17.0',
+    legacyVersion: 'v3.75.0',
     date: '16 de Dezembro de 2026',
     title: 'Resumo único do lead, sistema para empresas de serviço e celular mais fácil de usar',
     type: 'feature',
@@ -809,7 +864,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-16-v3-74-0',
-    version: 'v3.74.0',
+    version: 'v14.16.0',
+    legacyVersion: 'v3.74.0',
     date: '16 de Dezembro de 2026',
     title: 'Erros de envio que explicam o que fazer e conversa sem resumos',
     type: 'improvement',
@@ -822,7 +878,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-16-v3-73-0',
-    version: 'v3.73.0',
+    version: 'v14.15.0',
+    legacyVersion: 'v3.73.0',
     date: '16 de Dezembro de 2026',
     title: 'Campos de tráfego na aba Origem',
     type: 'improvement',
@@ -835,7 +892,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-16-v3-72-0',
-    version: 'v3.72.0',
+    version: 'v14.14.0',
+    legacyVersion: 'v3.72.0',
     date: '16 de Dezembro de 2026',
     title: 'Abertura ainda mais rápida: só o que está em uso',
     type: 'improvement',
@@ -849,7 +907,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-16-v3-71-0',
-    version: 'v3.71.0',
+    version: 'v14.13.0',
+    legacyVersion: 'v3.71.0',
     date: '16 de Dezembro de 2026',
     title: 'Abertura mais rápida: perdidos parados só quando necessário',
     type: 'improvement',
@@ -862,7 +921,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-16-v3-70-0',
-    version: 'v3.70.0',
+    version: 'v14.12.0',
+    legacyVersion: 'v3.70.0',
     date: '16 de Dezembro de 2026',
     title: 'Sistema mais leve, ficha configurável e novo rodapé do card',
     type: 'improvement',
@@ -880,7 +940,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-15-v3-69-1',
-    version: 'v3.69.1',
+    version: 'v14.11.1',
+    legacyVersion: 'v3.69.1',
     date: '15 de Dezembro de 2026',
     title: 'Correção na tela de Agentes de IA',
     type: 'fix',
@@ -892,7 +953,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-15-v3-69-0',
-    version: 'v3.69.0',
+    version: 'v14.11.0',
+    legacyVersion: 'v3.69.0',
     date: '15 de Dezembro de 2026',
     title: 'Escala da festa, Parceiros, novo card do funil e venda com novo contrato',
     type: 'improvement',
@@ -910,7 +972,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-15-v3-68-0',
-    version: 'v3.68.0',
+    version: 'v14.10.0',
+    legacyVersion: 'v3.68.0',
     date: '15 de Dezembro de 2026',
     title: 'Início por cargo e orientações do resumidor',
     type: 'improvement',
@@ -923,7 +986,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-15-v3-67-0',
-    version: 'v3.67.0',
+    version: 'v14.9.0',
+    legacyVersion: 'v3.67.0',
     date: '15 de Dezembro de 2026',
     title: 'Etapas de subfunil na ficha, mensagens rápidas e busca da equipe',
     type: 'improvement',
@@ -938,7 +1002,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-15-v3-66-0',
-    version: 'v3.66.0',
+    version: 'v14.8.0',
+    legacyVersion: 'v3.66.0',
     date: '15 de Dezembro de 2026',
     title: 'Visitas e Degustações com mais espaço',
     type: 'improvement',
@@ -954,7 +1019,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-15-v3-65-0',
-    version: 'v3.65.0',
+    version: 'v14.7.0',
+    legacyVersion: 'v3.65.0',
     date: '15 de Dezembro de 2026',
     title: 'Resumidor por setor e tabela do plano de pagamento',
     type: 'improvement',
@@ -969,7 +1035,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-15-v3-64-0',
-    version: 'v3.64.0',
+    version: 'v14.6.0',
+    legacyVersion: 'v3.64.0',
     date: '15 de Dezembro de 2026',
     title: 'Agentes de IA, degustações e Início',
     type: 'feature',
@@ -990,7 +1057,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-15-v3-63-0',
-    version: 'v3.63.0',
+    version: 'v14.5.0',
+    legacyVersion: 'v3.63.0',
     date: '15 de Dezembro de 2026',
     title: 'Contas de clientes, privacidade e dados',
     type: 'feature',
@@ -1006,7 +1074,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-14-v3-62-0',
-    version: 'v3.62.0',
+    version: 'v14.4.0',
+    legacyVersion: 'v3.62.0',
     date: '14 de Dezembro de 2026',
     title: 'Reforço de segurança no acesso',
     type: 'feature',
@@ -1020,7 +1089,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-14-v3-61-0',
-    version: 'v3.61.0',
+    version: 'v14.3.0',
+    legacyVersion: 'v3.61.0',
     date: '14 de Dezembro de 2026',
     title: 'Remover pessoas e agentes do funil com um clique',
     type: 'feature',
@@ -1033,7 +1103,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-14-v3-60-0',
-    version: 'v3.60.0',
+    version: 'v14.2.0',
+    legacyVersion: 'v3.60.0',
     date: '14 de Dezembro de 2026',
     title: 'Ficha do pré-contrato que salva sozinha',
     type: 'feature',
@@ -1048,7 +1119,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-14-v3-59-0',
-    version: 'v3.59.0',
+    version: 'v14.1.0',
+    legacyVersion: 'v3.59.0',
     date: '14 de Dezembro de 2026',
     title: 'Falar direto com o agente pelo WhatsApp',
     type: 'feature',
@@ -1062,7 +1134,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-14-v3-58-0',
-    version: 'v3.58.0',
+    version: 'v14.0.0',
+    legacyVersion: 'v3.58.0',
     date: '14 de Dezembro de 2026',
     title: 'Venda, pré-contrato e follow-up',
     type: 'major',
@@ -1079,7 +1152,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-14-v3-57-0',
-    version: 'v3.57.0',
+    version: 'v13.0.0',
+    legacyVersion: 'v3.57.0',
     date: '14 de Dezembro de 2026',
     title: 'Funis com subfunis e pós-venda organizado',
     type: 'major',
@@ -1097,7 +1171,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-14-v3-56-0',
-    version: 'v3.56.0',
+    version: 'v12.30.0',
+    legacyVersion: 'v3.56.0',
     date: '14 de Dezembro de 2026',
     title: 'Calendário financeiro por unidade',
     type: 'improvement',
@@ -1110,7 +1185,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-14-v3-55-0',
-    version: 'v3.55.0',
+    version: 'v12.29.0',
+    legacyVersion: 'v3.55.0',
     date: '14 de Dezembro de 2026',
     title: 'Calendário financeiro completo e planos de pagamento conferidos',
     type: 'feature',
@@ -1124,7 +1200,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-13-v3-54-0',
-    version: 'v3.54.0',
+    version: 'v12.28.0',
+    legacyVersion: 'v3.54.0',
     date: '13 de Dezembro de 2026',
     title: 'Calendário financeiro com as parcelas em aprovação',
     type: 'improvement',
@@ -1137,7 +1214,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-13-v3-53-0',
-    version: 'v3.53.0',
+    version: 'v12.27.0',
+    legacyVersion: 'v3.53.0',
     date: '13 de Dezembro de 2026',
     title: 'Tarefa ao lado da ficha, degustações por situação e contratos para o comercial',
     type: 'feature',
@@ -1153,7 +1231,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-13-v3-52-0',
-    version: 'v3.52.0',
+    version: 'v12.26.0',
+    legacyVersion: 'v3.52.0',
     date: '13 de Dezembro de 2026',
     title: 'Tarefas do time com filtro por pessoa e período',
     type: 'improvement',
@@ -1166,7 +1245,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-13-v3-51-1',
-    version: 'v3.51.1',
+    version: 'v12.25.0',
+    legacyVersion: 'v3.51.1',
     date: '13 de Dezembro de 2026',
     title: 'Agenda: filtro por situação e outros agendamentos do lead',
     type: 'improvement',
@@ -1179,7 +1259,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-13-v3-51-0',
-    version: 'v3.51.0',
+    version: 'v12.24.0',
+    legacyVersion: 'v3.51.0',
     date: '13 de Dezembro de 2026',
     title: 'Agente de IA no placar, recuperações, jornada do lead e festas editáveis',
     type: 'feature',
@@ -1198,7 +1279,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-13-v3-50-1',
-    version: 'v3.50.1',
+    version: 'v12.23.0',
+    legacyVersion: 'v3.50.1',
     date: '13 de Dezembro de 2026',
     title: 'Agenda com fotos dos responsáveis, mês sempre visível e lateral fixa',
     type: 'improvement',
@@ -1213,7 +1295,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-13-v3-50-0',
-    version: 'v3.50.0',
+    version: 'v12.22.0',
+    legacyVersion: 'v3.50.0',
     date: '13 de Dezembro de 2026',
     title: 'Presença das degustações na Agenda e avisos do Fiore para cada mudança',
     type: 'feature',
@@ -1228,7 +1311,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-13-v3-49-7',
-    version: 'v3.49.7',
+    version: 'v12.21.1',
+    legacyVersion: 'v3.49.7',
     date: '13 de Dezembro de 2026',
     title: 'Fiore avisa o vendedor também nos agendamentos feitos por pessoas',
     type: 'fix',
@@ -1240,7 +1324,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-12-v3-49-6',
-    version: 'v3.49.6',
+    version: 'v12.21.0',
+    legacyVersion: 'v3.49.6',
     date: '12 de Dezembro de 2026',
     title: 'Pino de cada unidade no mapa do Rio',
     type: 'feature',
@@ -1252,7 +1337,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-12-v3-49-5',
-    version: 'v3.49.5',
+    version: 'v12.20.3',
+    legacyVersion: 'v3.49.5',
     date: '12 de Dezembro de 2026',
     title: 'Lead do dashboard abre com ficha e WhatsApp',
     type: 'fix',
@@ -1264,7 +1350,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-12-v3-49-4',
-    version: 'v3.49.4',
+    version: 'v12.20.2',
+    legacyVersion: 'v3.49.4',
     date: '12 de Dezembro de 2026',
     title: 'Lead do dashboard abre em pop-up',
     type: 'fix',
@@ -1276,7 +1363,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-12-v3-49-3',
-    version: 'v3.49.3',
+    version: 'v12.20.1',
+    legacyVersion: 'v3.49.3',
     date: '12 de Dezembro de 2026',
     title: 'Agendamento sempre na unidade do lead e nome correto no dashboard',
     type: 'fix',
@@ -1290,7 +1378,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-12-v3-49-2',
-    version: 'v3.49.2',
+    version: 'v12.20.0',
+    legacyVersion: 'v3.49.2',
     date: '12 de Dezembro de 2026',
     title: 'Dashboard com pop-up, degustações no histórico e transferência por cópia',
     type: 'feature',
@@ -1307,7 +1396,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-12-v3-49-1',
-    version: 'v3.49.1',
+    version: 'v12.19.1',
+    legacyVersion: 'v3.49.1',
     date: '12 de Dezembro de 2026',
     title: 'Aviso do Fiore chega uma vez só',
     type: 'fix',
@@ -1319,7 +1409,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-12-v3-49-0',
-    version: 'v3.49.0',
+    version: 'v12.19.0',
+    legacyVersion: 'v3.49.0',
     date: '12 de Dezembro de 2026',
     title: 'Dashboard auditável, tempo de uso e mapa do Rio',
     type: 'feature',
@@ -1335,7 +1426,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-11-v3-48-1',
-    version: 'v3.48.1',
+    version: 'v12.18.0',
+    legacyVersion: 'v3.48.1',
     date: '11 de Dezembro de 2026',
     title: 'Avisos do Fiore voltam a chegar',
     type: 'improvement',
@@ -1348,7 +1440,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-11-v3-48-0',
-    version: 'v3.48.0',
+    version: 'v12.17.0',
+    legacyVersion: 'v3.48.0',
     date: '11 de Dezembro de 2026',
     title: 'Sistema mais rápido',
     type: 'improvement',
@@ -1362,7 +1455,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-11-v3-47-0',
-    version: 'v3.47.0',
+    version: 'v12.16.0',
+    legacyVersion: 'v3.47.0',
     date: '11 de Dezembro de 2026',
     title: 'Funil mais prático',
     type: 'improvement',
@@ -1378,7 +1472,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-11-v3-46-0',
-    version: 'v3.46.0',
+    version: 'v12.15.0',
+    legacyVersion: 'v3.46.0',
     date: '11 de Dezembro de 2026',
     title: 'Aviso de nova atualização',
     type: 'improvement',
@@ -1390,7 +1485,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-11-v3-45-0',
-    version: 'v3.45.0',
+    version: 'v12.14.0',
+    legacyVersion: 'v3.45.0',
     date: '11 de Dezembro de 2026',
     title: 'Vários WhatsApps da mesma pessoa',
     type: 'improvement',
@@ -1403,7 +1499,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-11-v3-44-0',
-    version: 'v3.44.0',
+    version: 'v12.13.0',
+    legacyVersion: 'v3.44.0',
     date: '11 de Dezembro de 2026',
     title: 'Ficha do lead: juntar leads e homenageados',
     type: 'improvement',
@@ -1417,7 +1514,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-11-v3-43-0',
-    version: 'v3.43.0',
+    version: 'v12.12.0',
+    legacyVersion: 'v3.43.0',
     date: '11 de Dezembro de 2026',
     title: 'Busca mais certeira e dentro das mensagens',
     type: 'improvement',
@@ -1431,7 +1529,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-10-v3-42-1',
-    version: 'v3.42.1',
+    version: 'v12.11.0',
+    legacyVersion: 'v3.42.1',
     date: '10 de Dezembro de 2026',
     title: 'Fotos na conversa e carga do dashboard',
     type: 'improvement',
@@ -1444,7 +1543,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-10-v3-42-0',
-    version: 'v3.42.0',
+    version: 'v12.10.0',
+    legacyVersion: 'v3.42.0',
     date: '10 de Dezembro de 2026',
     title: 'Dashboard reorganizado',
     type: 'improvement',
@@ -1458,7 +1558,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-10-v3-41-1',
-    version: 'v3.41.1',
+    version: 'v12.9.0',
+    legacyVersion: 'v3.41.1',
     date: '10 de Dezembro de 2026',
     title: 'Etapas do funil em lista',
     type: 'improvement',
@@ -1470,7 +1571,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-10-v3-41-0',
-    version: 'v3.41.0',
+    version: 'v12.8.0',
+    legacyVersion: 'v3.41.0',
     date: '10 de Dezembro de 2026',
     title: 'Funil, mensagens rápidas e números do dashboard',
     type: 'improvement',
@@ -1486,7 +1588,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-10-v3-40-0',
-    version: 'v3.40.0',
+    version: 'v12.7.0',
+    legacyVersion: 'v3.40.0',
     date: '10 de Dezembro de 2026',
     title: 'Dashboard e TV pela agenda',
     type: 'improvement',
@@ -1499,7 +1602,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-10-v3-39-1',
-    version: 'v3.39.1',
+    version: 'v12.6.1',
+    legacyVersion: 'v3.39.1',
     date: '10 de Dezembro de 2026',
     title: 'Agenda completa',
     type: 'fix',
@@ -1511,7 +1615,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-10-v3-39-0',
-    version: 'v3.39.0',
+    version: 'v12.6.0',
+    legacyVersion: 'v3.39.0',
     date: '10 de Dezembro de 2026',
     title: 'Um filtro só no funil',
     type: 'improvement',
@@ -1523,7 +1628,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-10-v3-38-0',
-    version: 'v3.38.0',
+    version: 'v12.5.0',
+    legacyVersion: 'v3.38.0',
     date: '10 de Dezembro de 2026',
     title: 'Cancelar visita e degustação, TV na hora e tela mais leve',
     type: 'feature',
@@ -1539,7 +1645,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-10-v3-37-0',
-    version: 'v3.37.0',
+    version: 'v12.4.0',
+    legacyVersion: 'v3.37.0',
     date: '10 de Dezembro de 2026',
     title: 'Troca de responsável pelo SDR, por funil',
     type: 'feature',
@@ -1552,7 +1659,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-10-v3-36-2',
-    version: 'v3.36.2',
+    version: 'v12.3.2',
+    legacyVersion: 'v3.36.2',
     date: '10 de Dezembro de 2026',
     title: 'SDR não gerencia o agente de IA',
     type: 'security',
@@ -1564,7 +1672,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-10-v3-36-1',
-    version: 'v3.36.1',
+    version: 'v12.3.1',
+    legacyVersion: 'v3.36.1',
     date: '10 de Dezembro de 2026',
     title: 'SDR trabalha o lead em standby e Meus leads mais fiel',
     type: 'fix',
@@ -1577,7 +1686,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-10-v3-36-0',
-    version: 'v3.36.0',
+    version: 'v12.3.0',
+    legacyVersion: 'v3.36.0',
     date: '10 de Dezembro de 2026',
     title: 'Conversa com o agente liberada por pessoa',
     type: 'feature',
@@ -1589,7 +1699,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-10-v3-35-3',
-    version: 'v3.35.3',
+    version: 'v12.2.0',
+    legacyVersion: 'v3.35.3',
     date: '10 de Dezembro de 2026',
     title: 'Mais autonomia para o gerente comercial',
     type: 'improvement',
@@ -1603,7 +1714,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-10-v3-35-2',
-    version: 'v3.35.2',
+    version: 'v12.1.2',
+    legacyVersion: 'v3.35.2',
     date: '10 de Dezembro de 2026',
     title: 'Restrição do agente de IA somente para SDR',
     type: 'fix',
@@ -1615,7 +1727,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-10-v3-35-1',
-    version: 'v3.35.1',
+    version: 'v12.1.1',
+    legacyVersion: 'v3.35.1',
     date: '10 de Dezembro de 2026',
     title: 'Especialista do lead no atendimento e lead aberto em pop-up',
     type: 'fix',
@@ -1628,7 +1741,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-10-v3-35-0',
-    version: 'v3.35.0',
+    version: 'v12.1.0',
+    legacyVersion: 'v3.35.0',
     date: '10 de Dezembro de 2026',
     title: 'Horário das festas pelo Pós-Venda, histórico de contratos, números extras e ajustes no Modo TV',
     type: 'feature',
@@ -1644,7 +1758,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-10-v3-34-0',
-    version: 'v3.34.0',
+    version: 'v12.0.0',
+    legacyVersion: 'v3.34.0',
     date: '10 de Dezembro de 2026',
     title: 'Modo TV, fechamento de venda simplificado, agendamento com dados obrigatórios e fichas com contatos',
     type: 'major',
@@ -1665,7 +1780,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-09-v3-33-0',
-    version: 'v3.33.0',
+    version: 'v11.15.0',
+    legacyVersion: 'v3.33.0',
     date: '9 de Dezembro de 2026',
     title: 'Follow-up configurável do agente, vários agentes por funil e arrastar arquivo nas conversas',
     type: 'feature',
@@ -1681,7 +1797,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-09-v3-32-4',
-    version: 'v3.32.4',
+    version: 'v11.14.0',
+    legacyVersion: 'v3.32.4',
     date: '9 de Dezembro de 2026',
     title: 'Agente assumiu é posse do lead, etapas do agente e etapa sempre fechada',
     type: 'improvement',
@@ -1697,7 +1814,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-08-v3-32-3',
-    version: 'v3.32.3',
+    version: 'v11.13.1',
+    legacyVersion: 'v3.32.3',
     date: '8 de Dezembro de 2026',
     title: 'Funil comercial abre na central e o F5 volta ao lead',
     type: 'fix',
@@ -1712,7 +1830,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-08-v3-32-2',
-    version: 'v3.32.2',
+    version: 'v11.13.0',
+    legacyVersion: 'v3.32.2',
     date: '8 de Dezembro de 2026',
     title: 'Agente reconhece clientes e cards do agente em roxo',
     type: 'improvement',
@@ -1725,7 +1844,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-08-v3-32-1',
-    version: 'v3.32.1',
+    version: 'v11.12.0',
+    legacyVersion: 'v3.32.1',
     date: '8 de Dezembro de 2026',
     title: 'Colaboradores só da unidade e agente assume conversa parada',
     type: 'improvement',
@@ -1739,7 +1859,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-08-v3-32-0',
-    version: 'v3.32.0',
+    version: 'v11.11.0',
+    legacyVersion: 'v3.32.0',
     date: '8 de Dezembro de 2026',
     title: 'Agente de IA com Standby no funil e pré-reserva pela proposta',
     type: 'feature',
@@ -1758,7 +1879,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-08-v3-31-1',
-    version: 'v3.31.1',
+    version: 'v11.10.0',
+    legacyVersion: 'v3.31.1',
     date: '8 de Dezembro de 2026',
     title: 'Sistema mais rápido, comprovante para a SDR e caixa de mensagem compacta',
     type: 'improvement',
@@ -1772,7 +1894,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-08-v3-31-0',
-    version: 'v3.31.0',
+    version: 'v11.9.0',
+    legacyVersion: 'v3.31.0',
     date: '8 de Dezembro de 2026',
     title: 'Arquivos agora ficam no armazenamento do Supabase',
     type: 'improvement',
@@ -1785,7 +1908,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-07-v3-30-0',
-    version: 'v3.30.0',
+    version: 'v11.8.0',
+    legacyVersion: 'v3.30.0',
     date: '7 de Dezembro de 2026',
     title: 'Construtor de formulário com todos os campos da ficha',
     type: 'feature',
@@ -1800,7 +1924,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-07-v3-29-1',
-    version: 'v3.29.1',
+    version: 'v11.7.0',
+    legacyVersion: 'v3.29.1',
     date: '7 de Dezembro de 2026',
     title: 'Agente de IA troca o responsável de tarefas',
     type: 'feature',
@@ -1813,7 +1938,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-07-v3-29-0',
-    version: 'v3.29.0',
+    version: 'v11.6.0',
+    legacyVersion: 'v3.29.0',
     date: '7 de Dezembro de 2026',
     title: 'Formulário de captação no site',
     type: 'feature',
@@ -1827,7 +1953,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-07-v3-28-1',
-    version: 'v3.28.1',
+    version: 'v11.5.1',
+    legacyVersion: 'v3.28.1',
     date: '7 de Dezembro de 2026',
     title: 'Relatórios do agente de IA',
     type: 'fix',
@@ -1840,7 +1967,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-07-v3-28-0',
-    version: 'v3.28.0',
+    version: 'v11.5.0',
+    legacyVersion: 'v3.28.0',
     date: '7 de Dezembro de 2026',
     title: 'Assumir deixa o agente em espera',
     type: 'feature',
@@ -1853,7 +1981,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-07-v3-27-0',
-    version: 'v3.27.0',
+    version: 'v11.4.0',
+    legacyVersion: 'v3.27.0',
     date: '7 de Dezembro de 2026',
     title: 'Agente de IA em espera',
     type: 'feature',
@@ -1866,7 +1995,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-07-v3-26-0',
-    version: 'v3.26.0',
+    version: 'v11.3.0',
+    legacyVersion: 'v3.26.0',
     date: '7 de Dezembro de 2026',
     title: 'Agente de IA conectado a todo lead e avisado ao ser reativado',
     type: 'feature',
@@ -1880,7 +2010,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-07-v3-25-0',
-    version: 'v3.25.0',
+    version: 'v11.2.0',
+    legacyVersion: 'v3.25.0',
     date: '7 de Dezembro de 2026',
     title: 'Agenda do F5 e caixa de entrada mais limpa',
     type: 'feature',
@@ -1895,7 +2026,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-07-v3-24-0',
-    version: 'v3.24.0',
+    version: 'v11.1.0',
+    legacyVersion: 'v3.24.0',
     date: '7 de Dezembro de 2026',
     title: 'Celular com teclado próprio em todo campo e Avatar de IA por funil',
     type: 'improvement',
@@ -1909,7 +2041,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-07-v3-23-0',
-    version: 'v3.23.0',
+    version: 'v11.0.0',
+    legacyVersion: 'v3.23.0',
     date: '7 de Dezembro de 2026',
     title: 'App mobile completo',
     type: 'major',
@@ -1924,7 +2057,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-06-v3-22-2',
-    version: 'v3.22.2',
+    version: 'v10.27.0',
+    legacyVersion: 'v3.22.2',
     date: '6 de Dezembro de 2026',
     title: 'Novo ícone do app',
     type: 'improvement',
@@ -1936,7 +2070,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-06-v3-22-1',
-    version: 'v3.22.1',
+    version: 'v10.26.0',
+    legacyVersion: 'v3.22.1',
     date: '6 de Dezembro de 2026',
     title: 'Chat da equipe abre sozinho',
     type: 'improvement',
@@ -1948,7 +2083,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-06-v3-22-0',
-    version: 'v3.22.0',
+    version: 'v10.25.0',
+    legacyVersion: 'v3.22.0',
     date: '6 de Dezembro de 2026',
     title: 'Modo mobile conversacional',
     type: 'feature',
@@ -1962,7 +2098,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-06-v3-21-0',
-    version: 'v3.21.0',
+    version: 'v10.24.0',
+    legacyVersion: 'v3.21.0',
     date: '6 de Dezembro de 2026',
     title: 'Agente edita e apaga as próprias tarefas',
     type: 'improvement',
@@ -1974,7 +2111,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-06-v3-20-0',
-    version: 'v3.20.0',
+    version: 'v10.23.0',
+    legacyVersion: 'v3.20.0',
     date: '6 de Dezembro de 2026',
     title: 'Agente define SDR e closer e atribui tarefas',
     type: 'feature',
@@ -1987,7 +2125,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-06-v3-19-3',
-    version: 'v3.19.3',
+    version: 'v10.22.3',
+    legacyVersion: 'v3.19.3',
     date: '6 de Dezembro de 2026',
     title: 'Agente vê todas as etapas do funil',
     type: 'fix',
@@ -1999,7 +2138,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-06-v3-19-2',
-    version: 'v3.19.2',
+    version: 'v10.22.2',
+    legacyVersion: 'v3.19.2',
     date: '6 de Dezembro de 2026',
     title: 'Agente move lead para perdido com motivo',
     type: 'fix',
@@ -2011,7 +2151,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-05-v3-19-1',
-    version: 'v3.19.1',
+    version: 'v10.22.1',
+    legacyVersion: 'v3.19.1',
     date: '5 de Dezembro de 2026',
     title: 'Mudar de funil em massa',
     type: 'fix',
@@ -2023,7 +2164,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-05-v3-19',
-    version: 'v3.19.0',
+    version: 'v10.22.0',
+    legacyVersion: 'v3.19.0',
     date: '5 de Dezembro de 2026',
     title: 'Campanhas para quem nunca conversou',
     type: 'feature',
@@ -2035,7 +2177,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-05-v3-18',
-    version: 'v3.18.0',
+    version: 'v10.21.0',
+    legacyVersion: 'v3.18.0',
     date: '5 de Dezembro de 2026',
     title: 'Agente inicia conversas',
     type: 'feature',
@@ -2047,7 +2190,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-05-v3-17',
-    version: 'v3.17.0',
+    version: 'v10.20.0',
+    legacyVersion: 'v3.17.0',
     date: '5 de Dezembro de 2026',
     title: 'Agente escolhe o número de envio',
     type: 'feature',
@@ -2059,7 +2203,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-05-v3-16',
-    version: 'v3.16.0',
+    version: 'v10.19.0',
+    legacyVersion: 'v3.16.0',
     date: '5 de Dezembro de 2026',
     title: 'Agente acessa a foto de perfil',
     type: 'feature',
@@ -2071,7 +2216,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-05-v3-15-8',
-    version: 'v3.15.8',
+    version: 'v10.18.8',
+    legacyVersion: 'v3.15.8',
     date: '5 de Dezembro de 2026',
     title: 'Navegador sem lotar',
     type: 'fix',
@@ -2083,7 +2229,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-05-v3-15-7',
-    version: 'v3.15.7',
+    version: 'v10.18.7',
+    legacyVersion: 'v3.15.7',
     date: '5 de Dezembro de 2026',
     title: 'Tela não quebra com armazenamento cheio',
     type: 'fix',
@@ -2095,7 +2242,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-05-v3-15-6',
-    version: 'v3.15.6',
+    version: 'v10.18.6',
+    legacyVersion: 'v3.15.6',
     date: '5 de Dezembro de 2026',
     title: 'Nota exibida como mensagem',
     type: 'fix',
@@ -2107,7 +2255,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-05-v3-15-5',
-    version: 'v3.15.5',
+    version: 'v10.18.5',
+    legacyVersion: 'v3.15.5',
     date: '5 de Dezembro de 2026',
     title: 'Notas em formato de post-it',
     type: 'fix',
@@ -2119,7 +2268,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-05-v3-15-4',
-    version: 'v3.15.4',
+    version: 'v10.18.4',
+    legacyVersion: 'v3.15.4',
     date: '5 de Dezembro de 2026',
     title: 'Acesso da equipe aos funis com agente',
     type: 'fix',
@@ -2131,7 +2281,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-05-v3-15-3',
-    version: 'v3.15.3',
+    version: 'v10.18.3',
+    legacyVersion: 'v3.15.3',
     date: '5 de Dezembro de 2026',
     title: 'Notas visíveis na conversa',
     type: 'fix',
@@ -2143,7 +2294,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-05-v3-15-2',
-    version: 'v3.15.2',
+    version: 'v10.18.2',
+    legacyVersion: 'v3.15.2',
     date: '5 de Dezembro de 2026',
     title: 'Nota na conversa com //',
     type: 'fix',
@@ -2155,7 +2307,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-05-v3-15-1',
-    version: 'v3.15.1',
+    version: 'v10.18.1',
+    legacyVersion: 'v3.15.1',
     date: '5 de Dezembro de 2026',
     title: 'Conversa com o agente em balões',
     type: 'fix',
@@ -2167,7 +2320,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-05-v3-15',
-    version: 'v3.15.0',
+    version: 'v10.18.0',
+    legacyVersion: 'v3.15.0',
     date: '5 de Dezembro de 2026',
     title: 'Motivo da perda obrigatório',
     type: 'feature',
@@ -2181,7 +2335,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-05-v3-14',
-    version: 'v3.14.0',
+    version: 'v10.17.0',
+    legacyVersion: 'v3.14.0',
     date: '5 de Dezembro de 2026',
     title: 'Anotações dentro da conversa',
     type: 'feature',
@@ -2194,7 +2349,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-05-v3-13-6',
-    version: 'v3.13.6',
+    version: 'v10.16.6',
+    legacyVersion: 'v3.13.6',
     date: '5 de Dezembro de 2026',
     title: 'Agente corrige a relação do contato principal',
     type: 'fix',
@@ -2206,7 +2362,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-05-v3-13-5',
-    version: 'v3.13.5',
+    version: 'v10.16.5',
+    legacyVersion: 'v3.13.5',
     date: '5 de Dezembro de 2026',
     title: 'Comprovante de agendamento mais legível',
     type: 'fix',
@@ -2218,7 +2375,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-05-v3-13-4',
-    version: 'v3.13.4',
+    version: 'v10.16.4',
+    legacyVersion: 'v3.13.4',
     date: '5 de Dezembro de 2026',
     title: 'Nome de quem enviou nas conversas',
     type: 'fix',
@@ -2230,7 +2388,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-05-v3-13-3',
-    version: 'v3.13.3',
+    version: 'v10.16.3',
+    legacyVersion: 'v3.13.3',
     date: '5 de Dezembro de 2026',
     title: 'Mensagens do agente sempre identificadas',
     type: 'fix',
@@ -2242,7 +2401,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-05-v3-13-2',
-    version: 'v3.13.2',
+    version: 'v10.16.2',
+    legacyVersion: 'v3.13.2',
     date: '5 de Dezembro de 2026',
     title: 'Anúncio e mensagem no mesmo balão',
     type: 'fix',
@@ -2254,7 +2414,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-05-v3-13-1',
-    version: 'v3.13.1',
+    version: 'v10.16.1',
+    legacyVersion: 'v3.13.1',
     date: '5 de Dezembro de 2026',
     title: 'Diretoria sem barreira nos funis restritos',
     type: 'fix',
@@ -2266,7 +2427,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-04-v3-13',
-    version: 'v3.13.0',
+    version: 'v10.16.0',
+    legacyVersion: 'v3.13.0',
     date: '4 de Dezembro de 2026',
     title: 'A ficha inteira na importação',
     type: 'feature',
@@ -2279,7 +2441,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-04-v3-12',
-    version: 'v3.12.0',
+    version: 'v10.15.0',
+    legacyVersion: 'v3.12.0',
     date: '4 de Dezembro de 2026',
     title: 'Importe seus leads por arquivo',
     type: 'feature',
@@ -2292,7 +2455,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-04-v3-11',
-    version: 'v3.11.0',
+    version: 'v10.14.0',
+    legacyVersion: 'v3.11.0',
     date: '4 de Dezembro de 2026',
     title: 'Treine seu agente e converse com ele de qualquer tela',
     type: 'feature',
@@ -2308,7 +2472,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-04-v3-10',
-    version: 'v3.10.0',
+    version: 'v10.13.0',
+    legacyVersion: 'v3.10.0',
     date: '4 de Dezembro de 2026',
     title: 'Agentes de IA como parte da equipe',
     type: 'feature',
@@ -2340,7 +2505,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-04-v3-9',
-    version: 'v3.9.0',
+    version: 'v10.12.0',
+    legacyVersion: 'v3.9.0',
     date: '4 de Dezembro de 2026',
     title: 'Campanhas de follow-up com agentes e funis reorganizados',
     type: 'feature',
@@ -2407,7 +2573,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-03-v3-8-1',
-    version: 'v3.8.1',
+    version: 'v10.11.1',
+    legacyVersion: 'v3.8.1',
     date: '3 de Dezembro de 2026',
     title: 'Cargos de diretoria e modos do menu conforme o acesso',
     type: 'fix',
@@ -2436,7 +2603,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-03-v3-8',
-    version: 'v3.8.0',
+    version: 'v10.11.0',
+    legacyVersion: 'v3.8.0',
     date: '3 de Dezembro de 2026',
     title: 'Caixa de entrada mais limpa, ordenação respeitada e acessos do comercial',
     type: 'improvement',
@@ -2510,7 +2678,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-03-v3-7',
-    version: 'v3.7.0',
+    version: 'v10.10.0',
+    legacyVersion: 'v3.7.0',
     date: '3 de Dezembro de 2026',
     title: 'Projetos na tela inicial: área de trabalho em lista',
     type: 'improvement',
@@ -2539,7 +2708,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-03-v3-6-2',
-    version: 'v3.6.2',
+    version: 'v10.9.1',
+    legacyVersion: 'v3.6.2',
     date: '3 de Dezembro de 2026',
     title: 'Ver como colaborador mostra a tela inicial dele',
     type: 'fix',
@@ -2559,7 +2729,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-03-v3-6-1',
-    version: 'v3.6.1',
+    version: 'v10.9.0',
+    legacyVersion: 'v3.6.1',
     date: '3 de Dezembro de 2026',
     title: 'Mover pastas e listas para outra unidade',
     type: 'improvement',
@@ -2588,7 +2759,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-03-v3-6',
-    version: 'v3.6.0',
+    version: 'v10.8.0',
+    legacyVersion: 'v3.6.0',
     date: '3 de Dezembro de 2026',
     title: 'Unidade em destaque, duplicar rotinas e limpeza de arquivos',
     type: 'feature',
@@ -2653,7 +2825,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-03-v3-5',
-    version: 'v3.5.0',
+    version: 'v10.7.0',
+    legacyVersion: 'v3.5.0',
     date: '3 de Dezembro de 2026',
     title: 'Rotinas editadas como tarefas e objetivos com responsável',
     type: 'feature',
@@ -2700,7 +2873,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-03-v3-4-1',
-    version: 'v3.4.1',
+    version: 'v10.6.1',
+    legacyVersion: 'v3.4.1',
     date: '3 de Dezembro de 2026',
     title: 'Ajustes no chat dos agentes e nova tela de aparência',
     type: 'fix',
@@ -2756,7 +2930,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-03-v3-4',
-    version: 'v3.4.0',
+    version: 'v10.6.0',
+    legacyVersion: 'v3.4.0',
     date: '3 de Dezembro de 2026',
     title: 'Rotinas em Projetos, agentes de IA em vários funis e recorte de foto',
     type: 'feature',
@@ -2830,7 +3005,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-03-v3-3-2',
-    version: 'v3.3.2',
+    version: 'v10.5.0',
+    legacyVersion: 'v3.3.2',
     date: '3 de Dezembro de 2026',
     title: 'Projetos: campos extras no topo da tarefa e pop-ups sem piscar',
     type: 'improvement',
@@ -2868,7 +3044,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-03-v3-3-1',
-    version: 'v3.3.1',
+    version: 'v10.4.0',
+    legacyVersion: 'v3.3.1',
     date: '3 de Dezembro de 2026',
     title: 'Projetos: capas no Quadro, vínculos mais fáceis no cronograma e ajustes de menu',
     type: 'improvement',
@@ -2915,7 +3092,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-03-v3-3',
-    version: 'v3.3.0',
+    version: 'v10.3.0',
+    legacyVersion: 'v3.3.0',
     date: '3 de Dezembro de 2026',
     title: 'Menu inteligente e Projetos reformulado: escrever, ver e comentar dentro da tarefa',
     type: 'feature',
@@ -2982,7 +3160,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-03-v3-2-1',
-    version: 'v3.2.1',
+    version: 'v10.2.1',
+    legacyVersion: 'v3.2.1',
     date: '3 de Dezembro de 2026',
     title: 'Fotos e áudios do WhatsApp abrem direto e agentes enviam arquivos pelo F5',
     type: 'fix',
@@ -3011,7 +3190,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-02-v3-2',
-    version: 'v3.2.0',
+    version: 'v10.2.0',
+    legacyVersion: 'v3.2.0',
     date: '2 de Dezembro de 2026',
     title: 'Agentes de IA que agendam e veem mídias, esteira do agente e Projetos mais completo',
     type: 'feature',
@@ -3077,7 +3257,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-12-01-v3-1',
-    version: 'v3.1.0',
+    version: 'v10.1.0',
+    legacyVersion: 'v3.1.0',
     date: '1 de Dezembro de 2026',
     title: 'Central de Mensagens da equipe, conversas flutuantes, visualizações do Kanban e ganhos por meta',
     type: 'feature',
@@ -3160,7 +3341,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-11-30-v3',
-    version: 'v3.0.0',
+    version: 'v10.0.0',
+    legacyVersion: 'v3.0.0',
     date: '30 de Novembro de 2026',
     title: 'F5 System 3.0: Projetos do Marketing, Aplicativos, WhatsApp à prova de falhas e blindagem entre contas',
     type: 'major',
@@ -3367,7 +3549,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-11-24-funis-duplicados-roteamento-links-whatsapp',
-    version: 'v2.9.1',
+    version: 'v9.1.0',
+    legacyVersion: 'v2.9.1',
     date: '24 de Novembro de 2026',
     title: 'Roteamento em Funis Duplicados, Código Único de Funil, Auto-Alinhamento de Leads e Links Automáticos no WhatsApp',
     type: 'feature',
@@ -3398,7 +3581,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-11-21-central-contatos-contratos-financeiro-r2',
-    version: 'v2.9.0',
+    version: 'v9.0.0',
+    legacyVersion: 'v2.9.0',
     date: '21 de Novembro de 2026',
     title: 'Central de Contatos Unificada, Gestão Oficial de Contratos, Módulo Financeiro, Upload no Cloudflare R2 e Blindagem WhatsApp',
     type: 'major',
@@ -3449,7 +3633,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-11-11-venue-events-split-upsell-r2-docs',
-    version: 'v2.8.0',
+    version: 'v8.0.0',
+    legacyVersion: 'v2.8.0',
     date: '11 de Novembro de 2026',
     title: 'Agenda de Eventos com Trava de Unidade, Split Ordenado com Envio Automático, Métricas de Upsell e Upload Direto de Documentos',
     type: 'major',
@@ -3490,7 +3675,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-11-06-deal-closed-persistence-subcontacts-fluid',
-    version: 'v2.7.1',
+    version: 'v7.1.0',
+    legacyVersion: 'v2.7.1',
     date: '06 de Novembro de 2026',
     title: 'Fixação de Lead em Ganho, Transferência Integral de Dados ao Pós-Venda, Digitação Fluida e Contraste Contratual',
     type: 'major',
@@ -3526,7 +3712,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-11-06-whatsapp-reply-pdf-sync',
-    version: 'v2.7.0',
+    version: 'v7.0.0',
+    legacyVersion: 'v2.7.0',
     date: '06 de Novembro de 2026',
     title: 'Citação e Resposta de Mensagens, Preview de PDF, Sincronização por Número e Purga de Instâncias',
     type: 'major',
@@ -3582,7 +3769,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-10-30-funnels-split',
-    version: 'v2.6.0',
+    version: 'v6.0.0',
+    legacyVersion: 'v2.6.0',
     date: '30 de Outubro de 2026',
     title: 'Acesso Granular a Etapas, Split Sequencial e Blindagem do Funil',
     type: 'major',
@@ -3618,7 +3806,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-10-29-whatsapp-wysiwyg',
-    version: 'v2.5.0',
+    version: 'v5.0.0',
+    legacyVersion: 'v2.5.0',
     date: '29 de Outubro de 2026',
     title: 'Formatação Direta no Chat, Isolamento por Unidade e Novo Catálogo de Mensagens Rápidas',
     type: 'major',
@@ -3649,7 +3838,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-10-28-egress-optimization',
-    version: 'v2.4.0',
+    version: 'v4.0.0',
+    legacyVersion: 'v2.4.0',
     date: '28 de Outubro de 2026',
     title: 'Blindagem Definitiva de Egress e Otimização de Realtime',
     type: 'major',
@@ -3675,7 +3865,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   },
   {
     id: 'deploy-2026-10-25-pos-venda-channels',
-    version: 'v2.3.0',
+    version: 'v3.0.0',
+    legacyVersion: 'v2.3.0',
     date: '25 de Outubro de 2026',
     title: 'Canais Setoriais de Pós-Venda e CRM Pós-Contrato',
     type: 'major',
@@ -3702,6 +3893,7 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   {
     id: 'deploy-2026-10-18-agenda-availability',
     version: 'v2.2.0',
+    legacyVersion: 'v2.2.0',
     date: '18 de Outubro de 2026',
     title: 'Disponibilidade de Agenda e Anti-Concorrência por Unidade',
     type: 'feature',
@@ -3728,6 +3920,7 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   {
     id: 'deploy-2026-10-10-multitenant-isolation',
     version: 'v2.1.0',
+    legacyVersion: 'v2.1.0',
     date: '10 de Outubro de 2026',
     title: 'Isolamento Rigoroso Multi-Tenant e Multi-Venues (Vazamento Zero)',
     type: 'security',
@@ -3754,6 +3947,7 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
   {
     id: 'deploy-2026-09-01-initial-crm',
     version: 'v2.0.0',
+    legacyVersion: 'v2.0.0',
     date: '01 de Setembro de 2026',
     title: 'Lançamento do F5 System • Central de CRM e Gestão de Redes de Festas',
     type: 'major',
