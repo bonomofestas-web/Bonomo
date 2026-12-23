@@ -8,6 +8,7 @@ import { useAdminState } from '../../context/AdminStateContext';
 import { APP_VERSION } from '../../types/admin';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { LegalConsent } from './LegalConsent';
+import { DEMO_LOGIN } from '../../demo/demoMode';
 import { recordLegalAccept } from '../../utils/legalConsent';
 
 interface AdminLoginViewProps {
@@ -209,6 +210,12 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
 
     if (!cleanPassword) {
       setError('Por favor, informe sua senha de acesso.');
+      return;
+    }
+
+    // Conta de demonstração: abre a casa de festas fictícia na memória do navegador, sem falar com o servidor
+    if (cleanEmail === DEMO_LOGIN.user && cleanPassword === DEMO_LOGIN.password) {
+      window.location.assign(window.location.origin + '/?demo=conta');
       return;
     }
 
@@ -561,7 +568,10 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
               <div style={{ position: 'relative' }}>
                 <Mail size={16} color="#14A9D7" style={{ position: 'absolute', left: '14px', top: '13px' }} />
                 <input
-                  type="email"
+                  type="text"
+                  inputMode="email"
+                  autoComplete="username"
+                  autoCapitalize="none"
                   required
                   placeholder="seu.email@empresa.com"
                   value={email}

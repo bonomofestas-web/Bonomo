@@ -32,6 +32,12 @@ export const spaceService = {
   async answerInvite(id: string, accept: boolean): Promise<string | null> {
     return rpc<string | null>('space_answer_invite', { p_invite: id, p_accept: accept });
   },
+  async rename(spaceId: string, name: string): Promise<string> { return rpc<string>('space_rename', { p_space: spaceId, p_name: name }); },
+  /** Unidades do espaço (só o responsável principal enxerga a lista). */
+  async units(spaceId: string): Promise<Array<{ id: string; name: string }>> {
+    const rows = await rpc<any[]>('space_units', { p_space: spaceId });
+    return (rows || []).map(r => ({ id: r.id, name: r.name }));
+  },
   async setPriority(spaceId: string, on: boolean): Promise<void> { await rpc('space_set_priority', { p_space: spaceId, p_on: on }); },
   async canCreate(): Promise<boolean> { return Boolean(await rpc<boolean>('space_can_create')); },
 

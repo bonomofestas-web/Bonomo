@@ -1,3 +1,4 @@
+import { isDemoMode } from '../demo/demoMode';
 import { uazapiService } from './uazapiService';
 import { isMessagingPaused, onMessagingPauseChange } from '../utils/messagingPause';
 import { isLidIdentifier } from '../utils/phoneFormatter';
@@ -374,7 +375,7 @@ class UazapiSseManager {
     }
 
     const baseUrl = uazapiService.getServerUrl();
-    if (!baseUrl) return;
+    if (!baseUrl || isDemoMode) return; // demonstração: nenhum fluxo de eventos externo
 
     try {
       const params = new URLSearchParams({

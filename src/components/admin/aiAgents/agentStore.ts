@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { supabase, isSupabaseConfigured } from '../../../lib/supabase';
 import { fetchAllRows } from '../../../utils/fetchAllRows';
+import { isDemoAccount } from '../../../demo/demoMode';
 
 /**
  * Estado dos bots por lead (quem atende: bot ou humano), compartilhado por cards, chat e ficha.
@@ -62,6 +63,16 @@ async function loadAgents() {
 }
 
 async function start() {
+  if (isDemoAccount) {
+    // Conta de demonstração: o Avatar e seus leads vêm do cadastro fictício, sem banco
+    if (started) return;
+    started = true;
+    try {
+      const d = JSON.parse(localStorage.getItem('f5_demo_agent') || 'null');
+      if (d?.agent) emit({ agents: [d.agent], states: new Map((d.states || []).map((r: AgentLeadState) => [r.lead_id, r])) });
+    } catch { /* sem cadastro de demonstração */ }
+    return;
+  }
   if (started || !isSupabaseConfigured) return;
   started = true;
   await loadAgents();
@@ -117,6 +128,17 @@ export function queuePosition(states: Map<string, AgentLeadState>, s?: AgentLead
 /** Quem atende o lead agora, para checagens fora da tela (a carga vem de quem usa o hook). */
 export const agentOwnerOf = (leadId: string) => snapshot.states.get(leadId)?.owner;
 
+/** Demonstração: o simulador muda o estado visual do avatar (escrevendo, aguardando) sem banco. */
+export function demoSetAgentState(leadId: string, patch: Partial<AgentLeadState>) {
+  const cur = snapshot.states.get(leadId);
+  if (!cur) return;
+  const states = new Map(snapshot.states);
+  states.set(leadId, { ...cur, ...patch });
+  emit({ states });
+}
+export const agentStateOf = (leadId: string) => snapshot.states.get(leadId);
+export const agentInfoOfDemo = () => snapshot.agents[0];
+
 export const useAgentSnapshot = (): AgentSnapshot => useSyncExternalStore(subscribe, () => snapshot, () => snapshot);
 
 /** Depois de criar ou editar um bot na tela. */
@@ -127,7 +149,23 @@ export async function refreshAgentStore() {
   await start();
 }
 
+/** Demonstração: mesmas transições do banco (assumir = Standby com a pessoa, ativar = volta ao Avatar, desativar = sai), só em memória. */
+function demoRpc(fn: string, args: Record<string, unknown>) {
+  const leadId = String(args.p_lead || '');
+  const agentId = snapshot.agents[0]?.id || '';
+  const states = new Map(snapshot.states);
+  const prev = states.get(leadId);
+  const base = { lead_id: leadId, agent_id: prev?.agent_id || agentId, task_id: null, queued_at: null, taken_by: null, takeover_due_at: null, followup_since: null };
+  if (fn === 'f5_agent_stop') states.delete(leadId);
+  else if (fn === 'f5_agent_take') states.set(leadId, { ...base, owner: 'human', state: 'standby', reason: 'assumido_manual' });
+  else if (fn === 'f5_agent_standby') states.set(leadId, { ...base, owner: 'human', state: 'standby', reason: 'standby_equipe' });
+  else states.set(leadId, { ...base, owner: 'bot', state: 'waiting', reason: null });
+  emit({ states });
+  if (fn === 'f5_agent_release') window.dispatchEvent(new CustomEvent('f5-demo-agent-released', { detail: { leadId } }));
+}
+
 async function rpc(fn: 'f5_agent_take' | 'f5_agent_stop' | 'f5_agent_release' | 'f5_agent_standby', args: Record<string, unknown>) {
+  if (isDemoAccount) { demoRpc(fn, args); return; }
   const { data, error } = await supabase.rpc(fn, args);
   if (error) throw new Error(error.message);
   const row = (Array.isArray(data) ? data[0] : data) as AgentLeadState | null;

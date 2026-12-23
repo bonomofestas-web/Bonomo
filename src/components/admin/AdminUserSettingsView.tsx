@@ -5,11 +5,12 @@ import { useInboxMode } from '../../utils/inboxMode';
 import {
   User, Lock, Moon, Sun, Bell, CheckCircle2, ShieldCheck, ArrowLeft, Save, ArrowLeftRight, LifeBuoy, Mail, Loader2,
   Pencil, Phone, Building2, KeyRound, Send, Volume2, Clock, Music, Camera, Users, Contact as ContactIcon, Target, FileCheck2, Heart,
-  PanelLeft, PanelLeftDashed, CreditCard, ListChecks,
+  PanelLeft, PanelLeftDashed, CreditCard,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { PostSaleModePicker } from './PostSaleModePicker';
 import { postSaleModeService, type PostSaleMode } from '../../services/postSaleModeService';
+import { spaceService, type MySpace } from '../../services/spaceService';
 import { useAdminState } from '../../context/AdminStateContext';
 import { ImageUploadField } from './ImageUploadField';
 import { PrivacyPanel } from './AdminPrivacyPanel';
@@ -41,28 +42,119 @@ interface AdminUserSettingsViewProps {
   onChangeSidebarMode?: (mode: 'expanded' | 'collapsed' | 'smart') => void;
 }
 
-const SaleModePanel: React.FC = () => {
+const WorkspacesPanel: React.FC = () => {
   const { postSaleMode, setPostSaleMode } = useAdminState();
+  const [spaces, setSpaces] = React.useState<MySpace[] | null>(null);
+  const [selectedId, setSelectedId] = React.useState('');
+  const [modes, setModes] = React.useState<Record<string, PostSaleMode>>({});
+  const [units, setUnits] = React.useState<Record<string, Array<{ id: string; name: string }>>>({});
+  const [nameDraft, setNameDraft] = React.useState('');
   const [busy, setBusy] = React.useState(false);
-  const change = async (mode: PostSaleMode) => {
-    if (!window.confirm('Trocar o formato de venda? Vale só para as vendas novas, em todas as unidades. As vendas e contratos que já existem não mudam.')) return;
+
+  const load = React.useCallback(async () => {
+    try {
+      const list = await spaceService.mySpaces();
+      setSpaces(list);
+      setSelectedId(cur => cur && list.some(x => x.spaceId === cur) ? cur : (list.find(x => x.isActive) || list[0])?.spaceId || '');
+    } catch { setSpaces([]); }
+  }, []);
+  React.useEffect(() => { void load(); }, [load]);
+
+  const selected = spaces?.find(x => x.spaceId === selectedId) || null;
+  const isOwner = Boolean(selected && selected.role === 'master' && selected.collaboratorId === selected.spaceId);
+
+  React.useEffect(() => {
+    if (!selected) return;
+    setNameDraft(selected.name);
+    const id = selected.spaceId;
+    void postSaleModeService.ofSpace(id).then(m => setModes(cur => ({ ...cur, [id]: m }))).catch(() => { /* sem acesso: fica sem formato */ });
+    if (selected.role === 'master' && selected.collaboratorId === id) void spaceService.units(id).then(u => setUnits(cur => ({ ...cur, [id]: u }))).catch(() => { });
+  }, [selected?.spaceId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const saveName = async () => {
+    if (!selected || nameDraft.trim() === selected.name) return;
     setBusy(true);
-    try { setPostSaleMode(await postSaleModeService.setMine(mode)); toast.success('Formato de venda atualizado.'); }
-    catch (e) { toast.error(e instanceof Error ? e.message : 'Não foi possível trocar.'); }
+    try { const n = await spaceService.rename(selected.spaceId, nameDraft.trim()); setNameDraft(n); await load(); toast.success('Nome do workspace atualizado.'); }
+    catch (e) { toast.error(e instanceof Error ? e.message : 'Não foi possível renomear.'); }
     finally { setBusy(false); }
   };
+  const changeMode = async (mode: PostSaleMode) => {
+    if (!selected) return;
+    if (!window.confirm('Trocar o formato de venda? Vale só para as vendas novas, em todas as unidades deste workspace. As vendas e contratos que já existem não mudam.')) return;
+    setBusy(true);
+    try {
+      const saved = await postSaleModeService.setOfSpace(selected.spaceId, mode);
+      setModes(cur => ({ ...cur, [selected.spaceId]: saved }));
+      if (selected.isActive) setPostSaleMode(saved);
+      toast.success('Formato de venda atualizado.');
+    } catch (e) { toast.error(e instanceof Error ? e.message : 'Não foi possível trocar.'); }
+    finally { setBusy(false); }
+  };
+
+  const inputStyle: React.CSSProperties = { width: '100%', height: 40, padding: '0 12px', borderRadius: 10, fontSize: '0.86rem', border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input, var(--adm-bg-card))', color: 'var(--adm-text-body)', boxSizing: 'border-box', fontFamily: 'inherit' };
+  const label: React.CSSProperties = { display: 'block', fontSize: '0.78rem', fontWeight: 700, color: 'var(--adm-text-title)', marginBottom: 6 };
+  const mode = selected ? (modes[selected.spaceId] ?? (selected.isActive ? postSaleMode : undefined)) : undefined;
+
+  if (spaces === null) return <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--adm-text-muted)' }}><Loader2 size={16} className="spin" /> Carregando workspaces...</div>;
+  if (!spaces.length) return <p style={{ color: 'var(--adm-text-muted)', fontSize: '0.88rem' }}>Você ainda não tem workspaces.</p>;
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div>
-        <h2 style={{ margin: 0, fontSize: '1.1rem', color: 'var(--adm-text-title)' }}>Venda e pós-venda</h2>
-        <p style={{ margin: '4px 0 0', fontSize: '0.84rem', color: 'var(--adm-text-muted)' }}>Define o que acontece quando um lead vira venda. Vale para todas as unidades deste espaço de trabalho.</p>
+        <h2 style={{ margin: 0, fontSize: '1.1rem', color: 'var(--adm-text-title)' }}>Workspaces</h2>
+        <p style={{ margin: '4px 0 0', fontSize: '0.84rem', color: 'var(--adm-text-muted)' }}>Cada workspace é uma empresa sua, com as próprias unidades, equipe e formato de venda. Escolha um para ver e editar.</p>
       </div>
-      <PostSaleModePicker value={postSaleMode} onChange={m => void change(m)} disabled={busy} />
+      <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+        <div style={{ flex: '1 1 240px', maxWidth: 320, display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {spaces.map(sp => {
+            const on = sp.spaceId === selectedId;
+            return (
+              <button key={sp.spaceId} type="button" onClick={() => setSelectedId(sp.spaceId)} aria-pressed={on}
+                style={{ display: 'flex', alignItems: 'center', gap: 10, textAlign: 'left', padding: '12px 14px', borderRadius: 12, cursor: 'pointer', fontFamily: 'inherit',
+                  border: `2px solid ${on ? 'var(--adm-accent)' : 'var(--adm-border)'}`, background: on ? 'var(--adm-accent-bg)' : 'var(--adm-bg-card)', color: 'var(--adm-text-body)' }}>
+                <Building2 size={18} style={{ color: 'var(--adm-accent)', flexShrink: 0 }} />
+                <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                  <span style={{ fontWeight: 800, color: 'var(--adm-text-title)', fontSize: '0.9rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{sp.name}</span>
+                  <span style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>{ROLE_LABELS[sp.role] || sp.role}{sp.isActive ? ' · em uso' : ''}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        {selected && (
+          <div style={{ flex: '3 1 420px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 18 }}>
+            <div>
+              <label style={label} htmlFor="ws-name">Nome do workspace</label>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <input id="ws-name" style={{ ...inputStyle, flex: '1 1 220px', width: 'auto' }} value={nameDraft} maxLength={80} disabled={!isOwner || busy} onChange={e => setNameDraft(e.target.value)} />
+                {isOwner && <button type="button" className="adm-btn-primary" style={{ height: 40, padding: '0 18px', borderRadius: 10, fontWeight: 800, fontSize: '0.82rem', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }} disabled={busy || nameDraft.trim().length < 2 || nameDraft.trim() === selected.name} onClick={() => void saveName()}><Save size={14} /> <span>Salvar nome</span></button>}
+              </div>
+              {!isOwner && <p style={{ margin: '6px 0 0', fontSize: '0.76rem', color: 'var(--adm-text-muted)' }}>Só o responsável principal edita este workspace.</p>}
+            </div>
+            {isOwner && (
+              <div>
+                <span style={label}>Unidades deste workspace</span>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  {(units[selected.spaceId] || []).map(u => (
+                    <span key={u.id} style={{ padding: '6px 12px', borderRadius: 999, fontSize: '0.8rem', fontWeight: 700, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-card)', color: 'var(--adm-text-title)' }}>{u.name}</span>
+                  ))}
+                  {!(units[selected.spaceId] || []).length && <span style={{ fontSize: '0.8rem', color: 'var(--adm-text-muted)' }}>Nenhuma unidade cadastrada.</span>}
+                </div>
+              </div>
+            )}
+            <div>
+              <span style={label}>Venda e pós-venda</span>
+              <p style={{ margin: '0 0 10px', fontSize: '0.82rem', color: 'var(--adm-text-muted)' }}>Define o que acontece quando um lead vira venda neste workspace. Vale para todas as unidades dele.</p>
+              {mode ? <PostSaleModePicker value={mode} onChange={m => void changeMode(m)} disabled={busy || !isOwner} /> : <span style={{ fontSize: '0.82rem', color: 'var(--adm-text-muted)' }}>Carregando formato...</span>}
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 };
 
-type SettingsSection = 'profile' | 'security' | 'appearance' | 'notifications' | 'integration' | 'sale' | 'billing' | 'privacy' | 'support';
+type SettingsSection = 'profile' | 'workspaces' | 'security' | 'appearance' | 'notifications' | 'integration' | 'billing' | 'privacy' | 'support';
 
 const ROLE_LABELS: Record<string, string> = {
   master: 'Master', admin: 'Gerência', gerencia: 'Gerência', crm: 'Comercial', sdr: 'SDR', closer: 'Closer',
@@ -253,11 +345,11 @@ export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ on
 
   const navItems: Array<{ id: SettingsSection; label: string; icon: React.ReactNode; hidden?: boolean }> = [
     { id: 'profile', label: 'Perfil', icon: <User size={16} /> },
+    { id: 'workspaces', label: 'Workspaces', icon: <Building2 size={16} />, hidden: isPlatformAdmin },
     { id: 'security', label: 'Segurança', icon: <Lock size={16} /> },
     { id: 'appearance', label: 'Aparência', icon: theme === 'dark' ? <Moon size={16} /> : <Sun size={16} />, hidden: isPlatformAdmin },
     { id: 'notifications', label: 'Notificações', icon: <Bell size={16} /> },
     { id: 'integration', label: 'Integração entre unidades', icon: <ArrowLeftRight size={16} />, hidden: !isMaster },
-    { id: 'sale', label: 'Venda e pós-venda', icon: <ListChecks size={16} />, hidden: !isMaster || isPlatformAdmin },
     { id: 'billing', label: 'Assinatura', icon: <CreditCard size={16} />, hidden: !isMaster },
     { id: 'privacy', label: 'Privacidade e dados', icon: <ShieldCheck size={16} /> },
     { id: 'support', label: 'Suporte', icon: <LifeBuoy size={16} /> },
@@ -748,7 +840,7 @@ export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ on
             </div>
           )}
 
-          {section === 'sale' && <SaleModePanel />}
+          {section === 'workspaces' && <WorkspacesPanel />}
           {section === 'billing' && <AdminBillingPanel />}
           {section === 'privacy' && <PrivacyPanel />}
 

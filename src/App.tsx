@@ -1,3 +1,4 @@
+import { isDemoAccount } from './demo/demoMode';
 import React, { useState, useEffect, useRef } from 'react';
 import { AdminStateProvider, useAdminState } from './context/AdminStateContext';
 import { CallProvider } from './context/CallContext';
@@ -674,6 +675,7 @@ const LandingPage = React.lazy(() => import('./components/landing/LandingPage'))
 
 // Primeiro acesso sobre o sistema real (?demo=onboarding ou ?demo=colaborador): camada por cima do portal logado, sem gravar nada
 const OnboardingLayer = React.lazy(() => import('./components/onboarding/OnboardingLayer'));
+const DemoSimulator = React.lazy(() => import('./demo/DemoSimulator'));
 
 // Link de convite para testar (/primeiro-acesso): guarda a marca para a tela de login abrir no primeiro acesso e deixa a URL limpa
 if (typeof window !== 'undefined' && /^\/primeiro-acesso\/?$/.test(window.location.pathname)) {
@@ -697,6 +699,7 @@ export default function App() {
         <RootAppRouter />
       </React.Suspense>
       <React.Suspense fallback={null}><OnboardingLayer /></React.Suspense>
+      {isDemoAccount && <React.Suspense fallback={null}><DemoSimulator /></React.Suspense>}
       <GlobalMobileKeyboard />
     </AdminStateProvider>
   );

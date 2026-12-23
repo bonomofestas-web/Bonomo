@@ -3,7 +3,7 @@ const uid = () => (crypto as Crypto).randomUUID();
 const iso = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000).toISOString();
 const dayStr = (offset: number) => { const d = new Date(); d.setDate(d.getDate() + offset); return d.toISOString().slice(0, 10); };
 
-export function buildDemoStorage(who: 'dono' | 'colaborador', history = false): Record<string, unknown> {
+export function buildDemoStorage(who: 'dono' | 'colaborador', history = false, account = false): Record<string, unknown> {
   const masterId = uid();
   const venueId = uid();
   const sdrId = uid();
@@ -78,7 +78,7 @@ export function buildDemoStorage(who: 'dono' | 'colaborador', history = false): 
 
   const source = {
     id: sourceId, venueId, masterId, name: 'WhatsApp Comercial', type: 'whatsapp_api', funnelId, status: 'active', slug: 'whatsapp-comercial',
-    configuration: { whatsappDisplayName: 'Casa Aurora', connectedPhone: '5521990000000', isConnected: true, connectionStatus: 'connected' }, createdAt: now,
+    configuration: { whatsappDisplayName: 'Casa Aurora', connectedPhone: '5521990000000', isConnected: true, connectionStatus: 'connected', ...(account ? { instanceToken: 'demo-instance-token' } : {}) }, phone: '(21) 99000-0000', createdAt: now,
   };
 
   const msg = (leadId: string, name: string, minutesAgo: number, fromClient: boolean, text: string) => ({
@@ -100,6 +100,15 @@ export function buildDemoStorage(who: 'dono' | 'colaborador', history = false): 
     { name: 'Amanda Rocha', phone: '5521988100009', today: true, stage: 'new_lead', temp: 'warm', type: 'Infantil', unread: 1, chat: [[15, true, 'Boa noite! Ainda tem data para outubro?']] },
     { name: 'Thiago Barbosa', phone: '5521988100010', stage: 'in_negotiation', temp: 'cold', type: 'Outro', guests: 40, sdr: true },
     { name: 'Renata Farias', phone: '5521988100011', stage: 'deal_closed', type: '15 Anos', guests: 160, value: 32000, visit: [-4, 'completed'], sdr: true, closer: true },
+    ...(account ? [
+      { name: 'Marcela Tavares', phone: '5521988200001', today: true, stage: 'in_negotiation', temp: 'hot', type: 'Casamento', guests: 140, unread: 0, chat: [[34, true, 'Oi! Queria saber se vocês têm data livre em novembro para um casamento com uns 140 convidados.'], [33, false, 'Olá, Marcela! Aqui é a Luana, assistente da Casa Aurora. Novembro tem algumas datas livres sim. Você prefere sábado à noite ou domingo ao meio-dia?'], [30, true, 'Sábado à noite, de preferência.']] },
+      { name: 'Otávio Brandão', phone: '5521988200002', stage: 'in_negotiation', temp: 'warm', type: 'Infantil', guests: 60, chat: [[240, true, 'Boa tarde! Qual o valor do pacote para aniversário de 7 anos?'], [238, false, 'Boa tarde, Otávio! O pacote infantil para 60 convidados sai a partir de R$ 7.800, com buffet, decoração e recreação. Quer conhecer o espaço?'], [200, true, 'Quero sim, pode ser na quinta?']] },
+      { name: 'Helena Vasconcelos', phone: '5521988200003', stage: 'new_lead', temp: 'warm', type: '15 Anos', guests: 120, unread: 1, chat: [[8, true, 'Olá! Vi o anúncio de vocês e queria um orçamento de 15 anos.']] },
+      { name: 'Diego Cavalcanti', phone: '5521988200004', visit: [2, 'scheduled'], stage: 'scheduled', temp: 'hot', type: 'Corporativo', guests: 70, sdr: true, closer: true, chat: [[600, false, 'Diego, sua visita está confirmada para sexta às 15h. Te esperamos!'], [590, true, 'Perfeito, estarei aí.']] },
+      { name: 'Sabrina Teixeira', phone: '5521988200005', stage: 'decision', temp: 'hot', type: 'Casamento', guests: 180, value: 41800, visit: [-2, 'completed'], sdr: true, closer: true, chat: [[1500, true, 'Adoramos o espaço! Podem mandar a proposta?'], [1490, false, 'Claro, Sabrina! Acabei de enviar por aqui. Qualquer dúvida é só chamar.']] },
+      { name: 'Gustavo Pimentel', phone: '5521988200006', stage: 'lost', temp: 'cold', type: 'Outro', guests: 30, sdr: true, chat: [[9000, true, 'Obrigado, vamos fechar com outro local.']] },
+      { name: 'Aline Quintela', phone: '5521988200007', stage: 'deal_closed', type: 'Infantil', guests: 90, value: 19800, visit: [-6, 'completed'], sdr: true, closer: true, chat: [[7200, true, 'Contrato assinado! Obrigada por tudo.']] },
+    ] as Seed[] : []),
   ];
 
   const leads = seeds.map((s, i) => {
@@ -221,7 +230,18 @@ export function buildDemoStorage(who: 'dono' | 'colaborador', history = false): 
     id: uid(), funnelId, ownerId: masterId, name, stageIds, filters: {}, visibility: 'shared', isDefault: false, position,
   });
 
+  // Conta de demonstração: o Avatar de IA (Luana) atende dois leads, e o servidor do WhatsApp aponta para um endereço que nunca é chamado
+  const agentId = uid();
+  const demoAgent = account ? {
+    agent: { id: agentId, name: 'Luana', funnelIds: [funnelId], active: true, avatarUrl: '', masterId },
+    states: ['Marcela Tavares', 'Otávio Brandão'].map((n, i) => {
+      const l = leads.find(x => x.name === n);
+      return l ? { lead_id: l.id, agent_id: agentId, owner: 'bot', state: i === 0 ? 'replying' : 'waiting', reason: null, task_id: null, queued_at: null, taken_by: null, takeover_due_at: null, followup_since: null } : null;
+    }).filter(Boolean),
+  } : null;
+
   return {
+    ...(demoAgent ? { f5_demo_agent: demoAgent } : {}),
     f5_demo_funnel_views: [demoView('Visão do SDR', ['new_lead', 'in_negotiation', 'scheduled'], 0), demoView('Visão do vendedor', ['scheduled', 'decision', 'deal_closed'], 1)],
     f5_demo_stage_history: demoStages,
     f5_demo_usage: demoUsage,

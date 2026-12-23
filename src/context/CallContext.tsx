@@ -3,6 +3,7 @@ import type { Call, Calls } from '@orkesio-labs/sdk-calls';
 import { useAdminState } from './AdminStateContext';
 import { isModuleEnabled } from '../utils/entitlements';
 import { supabase } from '../lib/supabase';
+import { isDemoMode } from '../demo/demoMode';
 import { isUserManager } from '../utils/accessPermissions';
 import { getLeadNotificationRecipientIds } from '../utils/funnelResponsibility';
 import {
@@ -85,7 +86,7 @@ const READY_SECONDS = 5;
 const COOLDOWN_MS = 4000;
 
 export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { currentUser, scopedMasterId, leads, funnels, collaborators, sources, entitlements } = useAdminState() as any;
+  const { currentUser, scopedMasterId, leads, funnels, collaborators, sources, entitlements, addLeadActivity } = useAdminState() as any;
   // Ligações desligadas na Gestão: nenhum botão, toque, selo ou painel de ligação aparece. Quem pode ligar é decidido pelo funil (canCallLead).
   const canCall = isModuleEnabled(entitlements, 'ligacoes') && Boolean(currentUser);
   const masterId: string | null = scopedMasterId || currentUser?.masterId || currentUser?.id || null;
@@ -357,7 +358,18 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   /** Trava síncrona: dois cliques seguidos não abrem duas ligações nem uma fila atrás de si mesmo. */
   const starting = useRef(false);
 
+  /** Demonstração: a ligação é só de mentira (chama, atende, cronômetro, desligar), sem rede e sem áudio. */
+  const demoDial = useCallback((t: CallTarget, sourceId?: string) => {
+    const src = ((stateRef.current.sources as any[]) || []).find(x => x.id === sourceId) || ((stateRef.current.sources as any[]) || [])[0];
+    const base: LiveCall = { callId: null, leadId: t.leadId, phone: t.phone, name: t.name || t.phone, avatarUrl: t.avatarUrl, direction: 'out', sourceId: src?.id || '', sourceName: src?.name || 'WhatsApp Comercial', viaPool: false, state: 'calling', startedAt: Date.now(), muted: false };
+    setLiveBoth(base);
+    const alive = () => liveRef.current?.startedAt === base.startedAt;
+    window.setTimeout(() => { if (alive()) setLiveBoth(p => p && ({ ...p, state: 'ringing' })); }, 1500);
+    window.setTimeout(() => { if (alive()) setLiveBoth(p => p && ({ ...p, state: 'active', answeredAt: Date.now() })); }, 4500);
+  }, [setLiveBoth]);
+
   const proceed = useCallback(async (t: CallTarget, sourceId?: string) => {
+    if (isDemoMode) { demoDial(t, sourceId); return; }
     setLiveBoth({ callId: null, leadId: t.leadId, phone: t.phone, name: t.name || t.phone, avatarUrl: t.avatarUrl, direction: 'out', sourceId: '', sourceName: '', viaPool: false, state: 'preparing', startedAt: Date.now(), muted: false });
     try {
       const plan = await callApi<any>('call-plan', { leadId: t.leadId, phone: t.phone, preferredSourceId: t.preferredSourceId, sourceId });
@@ -371,7 +383,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch (e: any) {
       setLiveBoth(null); setNotice(e?.message || 'Não foi possível ligar agora.');
     }
-  }, [dial, setLiveBoth]);
+  }, [dial, setLiveBoth, demoDial]);
 
   const startCall = useCallback(async (t: CallTarget) => {
     if (!canCall) return;
@@ -384,6 +396,12 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     starting.current = true;
     setStartingUi(true);
     try {
+      if (isDemoMode) {
+        const demoLines: CallLine[] = ((stateRef.current.sources as any[]) || []).map((x: any, i: number) => ({ id: x.id, name: x.name, phone: x.phone || '(21) 99000-0000', conversation: i === 0, pool: false, busyBy: null, busySince: null }));
+        if (demoLines.length > 0) { setChooser({ target: t, lines: demoLines }); return; }
+        await proceed(t, undefined);
+        return;
+      }
       const { lines } = await callApi<{ lines: CallLine[] }>('call-lines', { leadId: t.leadId, preferredSourceId: t.preferredSourceId });
       // A tela de confirmação sempre abre: mostra o número que será usado, deixa trocar (do funil ou global) e só liga ao clicar em Ligar
       if (lines.length > 0) { setChooser({ target: t, lines }); return; }
@@ -402,13 +420,21 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const hangup = useCallback(() => {
     const c = sdkCall.current; const cur = liveRef.current;
     if (c) { try { c.hangup(); } catch { /* ignora */ } return; }
+    if (cur && isDemoMode) {
+      const secs = cur.answeredAt ? Math.max(1, Math.round((Date.now() - cur.answeredAt) / 1000)) : 0;
+      if (cur.leadId && typeof addLeadActivity === 'function') {
+        addLeadActivity(cur.leadId, { type: 'contact', title: cur.answeredAt ? 'Ligação realizada' : 'Ligação não atendida', text: cur.answeredAt ? `Ligação de ${Math.floor(secs / 60)}min ${secs % 60}s pelo número ${cur.sourceName}.` : `Ligação cancelada antes de atender, pelo número ${cur.sourceName}.`, authorName: stateRef.current.currentUser?.name || 'Equipe' } as any);
+      }
+      setLiveBoth(null);
+      return;
+    }
     // ainda preparando: cancela
     if (cur) {
       if (heartbeat.current) { window.clearInterval(heartbeat.current); heartbeat.current = null; }
       if (cur.callId) callApi('call-end', { callId: cur.callId, answered: false, reason: 'hangup' }).catch(() => {});
       setLiveBoth(null);
     }
-  }, [setLiveBoth]);
+  }, [setLiveBoth, addLeadActivity]);
 
   const toggleMute = useCallback(() => {
     const cur = liveRef.current; if (!cur) return;
@@ -490,7 +516,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // ---------- receber: conecto só nos números da minha equipe, depois que a tela assentou ----------
   useEffect(() => {
-    if (!canCall || listenIds.length === 0) return;
+    if (!canCall || listenIds.length === 0 || isDemoMode) return;
     let cancelled = false;
     const t = window.setTimeout(() => {
       listenIds.forEach(id => {

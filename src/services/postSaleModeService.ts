@@ -29,6 +29,17 @@ export const postSaleModeService = {
     if (error) throw new Error(error.message);
     return isPostSaleMode(data) ? data : mode;
   },
+  /** Formato de um espaço específico do usuário (sem trocar de espaço). O banco confere que ele é membro. */
+  async ofSpace(spaceId: string): Promise<PostSaleMode> {
+    const { data, error } = await supabase.rpc('space_get_post_sale_mode', { p_space: spaceId });
+    if (error) throw new Error(error.message);
+    return isPostSaleMode(data) ? data : 'parallel';
+  },
+  async setOfSpace(spaceId: string, mode: PostSaleMode): Promise<PostSaleMode> {
+    const { data, error } = await supabase.rpc('space_set_post_sale_mode', { p_space: spaceId, p_mode: mode });
+    if (error) throw new Error(error.message);
+    return isPostSaleMode(data) ? data : mode;
+  },
   async ofAccount(masterId: string): Promise<PostSaleMode> {
     const { data, error } = await supabase.rpc('platform_get_post_sale_mode', { p_master: masterId });
     return !error && isPostSaleMode(data) ? data : 'parallel';
