@@ -25,7 +25,7 @@ if (isDemoMode) {
   try { Object.defineProperty(window, 'localStorage', { value: memory, configurable: true }); } catch { /* navegador não deixa trocar: segue com o real */ }
   // Só o ?demo=sistema mostra a casa de festas com histórico; o passeio usa uma empresa genérica com um cliente de exemplo
   const seed = isDemoAccount ? buildDemoStorage('dono', true, true) : demoParam() === 'sistema' ? buildDemoStorage('dono', true) : buildTourStorage();
-  Object.entries(seed).forEach(([k, v]) => memory.setItem(k, JSON.stringify(v)));
+  Object.entries(seed).forEach(([k, v]) => memory.setItem(k, k === 'bonomo_admin_theme_v7' ? String(v) : JSON.stringify(v)));
   // Conta de demonstração: o envio de WhatsApp precisa de um servidor configurado (nunca é chamado de verdade, o fetch abaixo responde)
   if (isDemoAccount) { memory.setItem('f5_uazapi_server_url', 'https://demo.f5system.invalid'); memory.setItem('f5_first_steps_dismissed', '1'); }
   // O banco fica desligado: qualquer chamada a /api devolve vazio em vez de tentar o servidor
