@@ -31,6 +31,21 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-23-v3-109-0',
+    version: 'v17.8.0',
+    legacyVersion: 'v3.109.0',
+    date: '23 de Dezembro de 2026',
+    title: 'Página de atualizações em dia, SDR na visita e demonstração viva',
+    type: 'improvement',
+    badge: 'Melhoria',
+    summary: 'A página de atualizações volta a mostrar todas as versões, a ficha do lead mostra quem é o SDR de cada agendamento e a conta de demonstração ganhou agenda, tarefas, equipe e dados completos.',
+    features: [
+      { status: 'improved', kind: 'fix', area: 'Atualizações', name: 'Histórico sempre completo', description: 'A página de atualizações estava parada na versão 3.0.0. Agora mostra todas as versões, da mais nova para a mais antiga.' },
+      { status: 'new', kind: 'new', area: 'Agenda', name: 'SDR responsável no agendamento', description: 'No cartão da visita ou degustação, a ficha mostra a foto e o nome do SDR responsável. Quando o agendamento foi feito por outra pessoa ou por um agente de IA, aparece em letra miúda: gerado por.' },
+      { status: 'improved', kind: 'improved', area: 'Demonstração', name: 'Conta de demonstração mais completa', description: 'Agenda da semana, tarefas, notificações, equipe, marketplace, financeiro, pesquisa, Modo TV, ligações de exemplo e pós-venda já vêm preenchidos. A tela de ligações não dá mais erro.' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-23-v3-108-0',
     version: 'v17.7.0',
     legacyVersion: 'v3.108.0',

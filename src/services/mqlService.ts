@@ -1,4 +1,7 @@
-import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { supabase, isSupabaseConfigured as isBackendConfigured } from '../lib/supabase';
+import { isDemoAccount } from '../demo/demoMode';
+/** Na conta de demonstração o "banco" é um simulador em memória (src/demo/demoRest.ts). */
+const isSupabaseConfigured = isBackendConfigured || isDemoAccount;
 import type { MqlProfile, MqlQuestion, Venue } from '../types/admin';
 
 export const createDefaultMqlQuestionsForVenue = (_venueId: string): MqlQuestion[] => [];

@@ -1,4 +1,7 @@
-import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { supabase, isSupabaseConfigured as isBackendConfigured } from '../lib/supabase';
+import { isDemoAccount } from '../demo/demoMode';
+/** Na conta de demonstração o "banco" é um simulador em memória (src/demo/demoRest.ts). */
+const isSupabaseConfigured = isBackendConfigured || isDemoAccount;
 import { logNotif } from '../utils/notificationDiag';
 
 export type NotificationType =

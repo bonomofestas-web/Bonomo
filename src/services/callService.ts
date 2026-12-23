@@ -1,3 +1,4 @@
+import { isDemoAccount } from '../demo/demoMode';
 import { supabase } from '../lib/supabase';
 import type { Calls } from '@orkesio-labs/sdk-calls';
 
@@ -16,7 +17,22 @@ export interface CallQueueItem {
   status: 'waiting' | 'ready'; chosen_source_id: string | null; created_at: string; position: number; busy: CallBusy[];
 }
 
+/** Demonstração: gravação de exemplo, sem som (5 segundos de silêncio em WAV). */
+const silentWav = (seconds = 5): string => {
+  const rate = 8000; const n = rate * seconds; const b = new Uint8Array(44 + n).fill(128);
+  const w32 = (o: number, v: number) => { b[o] = v & 255; b[o + 1] = (v >> 8) & 255; b[o + 2] = (v >> 16) & 255; b[o + 3] = (v >> 24) & 255; };
+  const str = (o: number, t: string) => { for (let i = 0; i < t.length; i++) b[o + i] = t.charCodeAt(i); };
+  str(0, 'RIFF'); w32(4, 36 + n); str(8, 'WAVE'); str(12, 'fmt '); w32(16, 16); b[20] = 1; b[22] = 1; w32(24, rate); w32(28, rate); b[32] = 1; b[34] = 8; str(36, 'data'); w32(40, n);
+  let bin = ''; b.forEach(x => { bin += String.fromCharCode(x); });
+  return 'data:audio/wav;base64,' + btoa(bin);
+};
+
 export async function callApi<T = any>(action: string, payload: Record<string, unknown> = {}): Promise<T> {
+  if (isDemoAccount) {
+    if (action === 'call-recording-url') return { url: silentWav(Math.max(3, Math.min(8, 5))) } as T;
+    if (action === 'call-settings') return { retentionDays: null, beep: false } as T;
+    return {} as T;
+  }
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
   if (!token) throw new Error('Sessão expirada. Entre novamente.');

@@ -6577,6 +6577,31 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                           </span>
                         </div>
 
+                        {/* Mérito do agendamento: o SDR responsável (não necessariamente quem apertou o botão). Se foi gerado por outra pessoa ou pelo avatar, aparece em letra miúda. */}
+                        {(() => {
+                          const hhmm = (t?: string) => (t || '').slice(0, 5);
+                          const appt = (appointments as any[]).filter(a => a.leadId === lead.id && !['cancelled', 'rescheduled'].includes(a.status || '') &&
+                            ((commitment.appointmentId && a.id === commitment.appointmentId) || (a.date === commitment.date && hhmm(a.time) === hhmm(commitment.time))))
+                            .sort((x, y) => String(x.createdAt || '').localeCompare(String(y.createdAt || '')))[0];
+                          const creditId = appt?.sdrId || lead.sdrId;
+                          const credit = (collaborators as any[]).find(c => c.id === creditId);
+                          const creditName = credit?.name || (appt?.sdrId ? undefined : lead.sdrName);
+                          if (!creditName) return null;
+                          const by = (collaborators as any[]).find(c => c.id === appt?.scheduledById)?.name || appt?.scheduledByName;
+                          const byOther = by && by.trim().toLowerCase() !== String(creditName).trim().toLowerCase() ? by : '';
+                          return (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                              {credit?.avatarUrl
+                                ? <img src={credit.avatarUrl} alt="" style={{ width: 24, height: 24, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} />
+                                : <span style={{ width: 24, height: 24, borderRadius: '50%', background: 'var(--adm-accent-bg)', color: 'var(--adm-accent)', fontSize: '0.64rem', fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{String(creditName).trim().split(/\s+/).slice(0, 2).map((w: string) => w[0]).join('').toUpperCase()}</span>}
+                              <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0, lineHeight: 1.25 }}>
+                                <span style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--adm-text-title)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>SDR: {creditName}</span>
+                                {byOther && <span style={{ fontSize: '0.62rem', color: 'var(--adm-text-muted)' }}>gerado por {byOther}</span>}
+                              </span>
+                            </div>
+                          );
+                        })()}
+
                         {/* Comprovante: leitura, liberado mesmo em modo somente leitura (a SDR envia ao cliente); remarcar exige edição */}
                         {status !== 'scheduled' && canManageCommercial(currentUser) && (
                           <button

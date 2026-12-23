@@ -1,3 +1,4 @@
+import { isDemoAccount } from '../../demo/demoMode';
 import { isModuleEnabled, isViewEnabled } from '../../utils/entitlements';
 import { useAgentSnapshot } from './aiAgents/agentStore';
 import { canAccessFinance, isUserDirector, canUseCommunication, canUseMarketing, accessSectorsOf, isUserManager } from '../../utils/accessPermissions';
@@ -1055,6 +1056,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     if (featureStatus === 'disabled' && !isDevUser) {
       return null;
     }
+    // Conta de demonstração: o Dashboard Gerência fica desligado
+    if (isDemoAccount && item.id === 'master-dashboard') return null;
 
     // Comunicação (WhatsApp, Mensagens Rápidas, Contatos) não aparece para quem é só do Marketing
     if (['whatsapp', 'quick-messages', 'contacts'].includes(item.id) && !canUseCommunication(effectiveUser)) {

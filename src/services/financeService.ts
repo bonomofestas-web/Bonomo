@@ -1,4 +1,7 @@
-import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { supabase, isSupabaseConfigured as isBackendConfigured } from '../lib/supabase';
+import { isDemoAccount } from '../demo/demoMode';
+/** Na conta de demonstração o "banco" é um simulador em memória (src/demo/demoRest.ts). */
+const isSupabaseConfigured = isBackendConfigured || isDemoAccount;
 import { taskService } from './taskService';
 import { generateUuid } from '../utils/uuid';
 import { describePlan, expandPlan, parsePlan, toCents, fromCents, validatePlan, type PaymentPlan } from '../utils/paymentPlan';

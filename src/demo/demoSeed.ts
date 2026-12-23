@@ -1,3 +1,4 @@
+import { buildDemoWorld } from './demoWorld';
 // Dados fictícios da demonstração, no formato que o sistema real guarda (camelCase). Empresa inventada: nenhuma pessoa nem casa de verdade.
 const uid = () => (crypto as Crypto).randomUUID();
 const iso = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000).toISOString();
@@ -30,6 +31,14 @@ export function buildDemoStorage(who: 'dono' | 'colaborador', history = false, a
   if (history) collaborators.push(
     person(sdr2, 'Larissa Melo', 'sdr', { sectors: ['comercial'], primarySector: 'comercial', department: 'comercial', jobRoles: ['comercial:sdr'] }),
     person(closer2, 'Diego Ramos', 'closer', { sectors: ['comercial'], primarySector: 'comercial', department: 'comercial', jobRoles: ['comercial:closer'] }),
+  );
+
+  if (account) collaborators.push(
+    person(uid(), 'Fernanda Souza', 'admin', { sectors: ['gerencia'], primarySector: 'gerencia', department: 'gerencia', jobRoles: ['gerencia:gerente_geral'] }),
+    person(uid(), 'Lucas Pereira', 'financeiro', { sectors: ['financeiro'], primarySector: 'financeiro', department: 'financeiro' }),
+    person(uid(), 'Patrícia Gomes', 'pos_venda', { sectors: ['pos_venda'], primarySector: 'pos_venda', department: 'pos_venda' }),
+    person(uid(), 'Thiago Reis', 'sdr', { sectors: ['comercial'], primarySector: 'comercial', department: 'comercial', jobRoles: ['comercial:sdr'] }),
+    person(uid(), 'Aline Prado', 'crm', { sectors: ['comercial'], primarySector: 'comercial', department: 'comercial' }),
   );
 
   const me = who === 'dono' ? collaborators[0] : collaborators[1];
@@ -240,6 +249,8 @@ export function buildDemoStorage(who: 'dono' | 'colaborador', history = false, a
     }).filter(Boolean),
   } : null;
 
+  const world = account ? buildDemoWorld({ masterId, venueId, venueName: venue.name, funnelId, funnel2Id, postFunnelId, sourceId, collaborators, leads }) : {};
+
   return {
     ...(demoAgent ? { f5_demo_agent: demoAgent } : {}),
     f5_demo_funnel_views: [demoView('Visão do SDR', ['new_lead', 'in_negotiation', 'scheduled'], 0), demoView('Visão do vendedor', ['scheduled', 'decision', 'deal_closed'], 1)],
@@ -259,5 +270,7 @@ export function buildDemoStorage(who: 'dono' | 'colaborador', history = false, a
     f5_admin_quick_messages_v1: quickMessages,
     bonomo_admin_active_venue_v7: venueId,
     bonomo_admin_theme_v7: 'dark',
+    [`f5_agenda_prefs_${me.id}`]: { view: 'month', calendars: Object.fromEntries(['party', 'appointment', 'tasting', 'visit'].map(k => [`venue:${venueId}:${k}`, true])), open: {} },
+    ...world,
   };
 }

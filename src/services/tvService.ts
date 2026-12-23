@@ -1,5 +1,8 @@
 // Modo TV (lado do portal): cadastro das telas e pre-visualizacao. Tudo escopado por master_id (e travado por RLS).
-import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { supabase, isSupabaseConfigured as isBackendConfigured } from '../lib/supabase';
+import { isDemoAccount } from '../demo/demoMode';
+/** Na conta de demonstração o "banco" é um simulador em memória (src/demo/demoRest.ts). */
+const isSupabaseConfigured = isBackendConfigured || isDemoAccount;
 import { mergeRules, type TvData, type TvFill, type TvRules, type TvScreenView, type TvSlide, type TvWaiting } from '../types/tv';
 
 export interface TvScreen extends TvScreenView {
