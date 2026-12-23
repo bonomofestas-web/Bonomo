@@ -29,6 +29,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-23-v3-107-2',
+    version: 'v3.107.2',
+    date: '23 de Dezembro de 2026',
+    title: 'Registrar resultado da visita e da degustação',
+    type: 'improvement',
+    badge: 'Melhoria',
+    summary: 'Depois do horário, a ficha ganha o botão Registrar resultado para marcar se o cliente compareceu ou não.',
+    features: [
+      { status: 'new', kind: 'new', area: 'Agenda', name: 'Registrar resultado', description: 'Quando a visita ou degustação já passou do dia e horário, aparece o botão Registrar resultado. Um pop-up pergunta como foi (compareceu ou não compareceu), aceita observação e grava no histórico do lead.' },
+      { status: 'improved', kind: 'improved', area: 'Agenda', name: 'Botões do agendamento', description: 'Remarcar, Cancelar, Comprovante e o menu de três pontos ficam alinhados na mesma linha, com o Registrar resultado numa linha acima.' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-23-v3-107-1',
     version: 'v3.107.1',
     date: '23 de Dezembro de 2026',

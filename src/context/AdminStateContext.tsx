@@ -744,6 +744,8 @@ export interface AdminContextType {
     venueId?: string;
   }) => Promise<boolean>;
   completeCommercialCommitment: (leadId: string, type: string, feedback?: string) => Promise<boolean>;
+  /** Registra como foi a visita/degustação (compareceu ou não compareceu), só depois do dia e horário marcados. */
+  recordCommitmentResult: (leadId: string, type: string, result: 'completed' | 'no_show', note?: string) => Promise<boolean>;
   cancelCommercialCommitment: (leadId: string, type: string, reason?: string, statusOverride?: 'cancelled' | 'no_show') => Promise<boolean>;
 
   // Agenda de Eventos da Unidade (Trava de Data Compartilhada)
@@ -12788,6 +12790,33 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
   };
 
+  const recordCommitmentResult = async (leadId: string, type: string, result: 'completed' | 'no_show', note?: string): Promise<boolean> => {
+    const targetLead = leads.find(l => l.id === leadId);
+    const current = targetLead ? getCommitment(targetLead, type) : undefined;
+    if (!targetLead || !current) return false;
+    if (isPresenceTooEarly(current.date, current.time)) { toast.error(PRESENCE_TOO_EARLY_MESSAGE); return false; }
+    const clean = (note || '').trim() || undefined;
+    const label = type === 'visit' ? 'Visita' : type === 'tasting' ? 'Degustação' : appointmentTypeLabel(type, targetLead.venueId);
+    const appt = pendingAppointmentsOf(leadId, type).find(a => a.date === current.date) || pendingAppointmentsOf(leadId, type)[0];
+    if (appt && !appt.id.startsWith('app_')) {
+      // pelo banco: confere quem pode, atualiza o agendamento e a ficha e registra no histórico
+      const r = await appointmentService.setStatus(appt.id, result, clean);
+      if (!r.ok) { toast.error(r.error || 'Não foi possível registrar.'); return false; }
+    } else {
+      const next: CommercialCommitment = { ...current, status: result, ...(result === 'completed' ? { completedAt: new Date().toISOString() } : {}), notes: clean ? `${current.notes || ''} [${result === 'completed' ? 'Compareceu' : 'Não compareceu'}: ${clean}]`.trim() : current.notes };
+      await leadService.update(leadId, commitmentPatch(targetLead, type, next) as any);
+      addLeadActivity(leadId, { type: 'note', title: `${currentUser?.name || 'Administrador'} (Presença)`, text: `${label} de ${new Date(current.date + 'T12:00:00').toLocaleDateString('pt-BR')} às ${current.time}: ${result === 'completed' ? 'compareceu' : 'não compareceu'}${clean ? `. ${clean}` : ''}.`, authorName: currentUser?.name || 'Administrador', authorId: currentUser?.id });
+    }
+    setLeads(prev => {
+      const next = prev.map(l => l.id === leadId ? { ...l, ...commitmentPatch(l, type, { ...current, status: result, ...(result === 'completed' ? { completedAt: new Date().toISOString() } : {}) } as CommercialCommitment) } : l);
+      leadsRef.current = next;
+      persistLeadsSoon(next);
+      return next;
+    });
+    setAppointments(prev => prev.map(a => (a as any).leadId === leadId && pendingAppointmentsOf(leadId, type).some(p => p.id === a.id) ? { ...a, status: result as any } : a));
+    return true;
+  };
+
   const cancelCommercialCommitment = async (
     leadId: string,
     type: string,
@@ -13474,6 +13503,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       updateCommercialCommitment,
       deleteCommercialCommitment,
       completeCommercialCommitment,
+      recordCommitmentResult,
       cancelCommercialCommitment,
       venueEvents: scopedVenueEvents,
       addVenueEvent,

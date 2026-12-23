@@ -8,7 +8,7 @@ import { AgentResponsibleField, isAgentLead } from './aiAgents/AgentStatus';
 import { useAgentSnapshot } from './aiAgents/agentStore';
 import { FollowUpOptOutRow } from './followups/FollowUpOptOutRow';
 import { themeForType } from '../../utils/appointmentTheme';
-import { getCommitment, typeKeyOfCategory } from '../../utils/commitmentAccess';
+import { getCommitment, typeKeyOfCategory, isPresenceTooEarly } from '../../utils/commitmentAccess';
 import { usePresenceContext } from '../../hooks/usePresence';
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { LeadTaskPanel, useTaskPanel } from './LeadTaskPanel';
@@ -803,7 +803,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
     removeLeadSdr,
     removeLeadCloser,
     saveLeadMqlAnswers,
-    completeCommercialCommitment,
+    recordCommitmentResult,
     cancelCommercialCommitment,
     reassignLeadFunnel,
     updateFunnel,
@@ -998,6 +998,8 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
   }, [leadVenueConfig, appointments, venueEvents, lead]);
 
   const [completingCommitmentType, setCompletingCommitmentType] = useState<CommercialCommitmentType | null>(null);
+  const [completionResult, setCompletionResult] = useState<'completed' | 'no_show' | ''>('');
+  const [savingResult, setSavingResult] = useState(false);
   const [completionFeedback, setCompletionFeedback] = useState<string>('');
   const [cancellingCommitmentType, setCancellingCommitmentType] = useState<CommercialCommitmentType | null>(null);
   const [cancellationReason, setCancellationReason] = useState<string>('');
@@ -6588,12 +6590,24 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                           </button>
                         )}
                         {status === 'scheduled' && (
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                            {!effectiveReadOnly && !isPresenceTooEarly(commitment.date, commitment.time) && (
+                            <button
+                              type="button"
+                              onClick={(e) => { e.stopPropagation(); setCompletionResult(''); setCompletionFeedback(''); setCompletingCommitmentType(kind); }}
+                              style={{ ...actionBtn, width: '100%', justifyContent: 'center', padding: '8px 10px', fontSize: '0.74rem', background: '#10B981', border: '1px solid #10B981', color: '#FFFFFF', fontWeight: 800 }}
+                              title="Já passou do horário: registre se o cliente compareceu ou não"
+                            >
+                              <Check size={12} />
+                              <span>Registrar resultado</span>
+                            </button>
+                            )}
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'nowrap' }}>
                             {!effectiveReadOnly && (
                             <button
                               type="button"
                               onClick={(e) => { e.stopPropagation(); handleRequestSchedule(kind); }}
-                              style={{ ...actionBtn, background: kindTheme.soft, border: `1px solid ${kindTheme.border}`, color: kindTheme.text, fontWeight: 800 }}
+                              style={{ ...actionBtn, flex: 1, minWidth: 0, justifyContent: 'center', whiteSpace: 'nowrap', padding: '5px 6px', background: kindTheme.soft, border: `1px solid ${kindTheme.border}`, color: kindTheme.text, fontWeight: 800 }}
                               title={`Remarcar ${kindTheme.label.toLowerCase()} para outra data ou horário`}
                             >
                               <Repeat size={12} />
@@ -6604,7 +6618,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                             <button
                               type="button"
                               onClick={(e) => { e.stopPropagation(); setCancellationReason(''); setCancellingCommitmentType(kind); }}
-                              style={{ ...actionBtn, background: 'transparent', border: '1px solid rgba(239,68,68,0.4)', color: '#EF4444' }}
+                              style={{ ...actionBtn, flex: 1, minWidth: 0, justifyContent: 'center', whiteSpace: 'nowrap', padding: '5px 6px', background: 'transparent', border: '1px solid rgba(239,68,68,0.4)', color: '#EF4444' }}
                               title={`Cancelar ${kindTheme.label.toLowerCase()}: libera o horário e fica no histórico`}
                             >
                               <X size={12} />
@@ -6614,13 +6628,13 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                             <button
                               type="button"
                               onClick={(e) => { e.stopPropagation(); handleOpenReceipt(kind); }}
-                              style={{ ...actionBtn, background: 'transparent', border: '1px solid var(--adm-border)', color: 'var(--adm-text-body)' }}
+                              style={{ ...actionBtn, flex: 1, minWidth: 0, justifyContent: 'center', whiteSpace: 'nowrap', padding: '5px 6px', background: 'transparent', border: '1px solid var(--adm-border)', color: 'var(--adm-text-body)' }}
                               title="Ver o comprovante deste agendamento"
                             >
                               <FileText size={12} />
                               <span>Comprovante</span>
                             </button>
-                            <span onClick={(e) => e.stopPropagation()} style={{ display: 'inline-flex' }}>
+                            <span onClick={(e) => e.stopPropagation()} style={{ display: 'inline-flex', flex: 'none' }}>
                               <DropdownMenu
                                 aria-label="Mais ações do agendamento"
                                 minWidth={180}
@@ -6634,6 +6648,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                                 ]}
                               />
                             </span>
+                            </div>
                           </div>
                         )}
 
@@ -7664,12 +7679,12 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Check size={18} color="#10B981" />
                 <h3 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 800, color: '#FFFFFF' }}>
-                  Concluir {completingCommitmentType === 'visit' ? 'Visita Comercial' : 'Degustação Gastronômica'}
+                  Como foi {completingCommitmentType === 'visit' ? 'a visita comercial' : 'a degustação'}?
                 </h3>
               </div>
               <button
                 type="button"
-                onClick={() => { setCompletingCommitmentType(null); setCompletionFeedback(''); }}
+                onClick={() => { setCompletingCommitmentType(null); setCompletionFeedback(''); setCompletionResult(''); }}
                 style={{ background: 'transparent', border: 'none', color: '#94A3B8', cursor: 'pointer' }}
               >
                 <X size={18} />
@@ -7677,12 +7692,21 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
             </div>
 
             <p style={{ fontSize: '0.74rem', color: '#CBD5E1', margin: 0, lineHeight: 1.45 }}>
-              Confirma a realização deste compromisso com a família de <strong>{lead.name}</strong>? Este registro ficará salvo perpetuamente na ficha do lead.
+              Registre o resultado do compromisso com <strong>{lead.name}</strong>. O registro fica salvo na ficha do lead.
             </p>
+            <div style={{ display: 'flex', gap: '10px' }}>
+              {([['completed', 'Compareceu', '#10B981'], ['no_show', 'Não compareceu', '#EA580C']] as const).map(([val, txt, color]) => (
+                <button key={val} type="button" onClick={() => setCompletionResult(val)}
+                  style={{ flex: 1, padding: '12px 10px', borderRadius: '10px', cursor: 'pointer', fontWeight: 800, fontSize: '0.8rem',
+                    background: completionResult === val ? color : 'transparent', color: completionResult === val ? '#FFFFFF' : color, border: `1.5px solid ${color}` }}>
+                  {txt}
+                </button>
+              ))}
+            </div>
 
             <div>
               <label style={{ fontSize: '0.72rem', fontWeight: 700, color: '#94A3B8', display: 'block', marginBottom: '4px' }}>
-                Parecer / Feedback da Realização (Opcional)
+                Observação (opcional)
               </label>
               <textarea
                 rows={3}
@@ -7707,7 +7731,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '4px' }}>
               <button
                 type="button"
-                onClick={() => { setCompletingCommitmentType(null); setCompletionFeedback(''); }}
+                onClick={() => { setCompletingCommitmentType(null); setCompletionFeedback(''); setCompletionResult(''); }}
                 style={{
                   padding: '8px 14px',
                   borderRadius: '8px',
@@ -7722,17 +7746,20 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
               </button>
               <button
                 type="button"
+                disabled={!completionResult || savingResult}
                 onClick={async () => {
-                  if (completingCommitmentType) {
-                    await completeCommercialCommitment(lead.id, completingCommitmentType, completionFeedback);
-                    setCompletingCommitmentType(null);
-                    setCompletionFeedback('');
+                  if (completingCommitmentType && completionResult) {
+                    setSavingResult(true);
+                    const ok = await recordCommitmentResult(lead.id, completingCommitmentType, completionResult, completionFeedback);
+                    setSavingResult(false);
+                    if (ok) { toast.success(completionResult === 'completed' ? 'Registrado: compareceu.' : 'Registrado: não compareceu.'); setCompletingCommitmentType(null); setCompletionFeedback(''); setCompletionResult(''); }
                   }
                 }}
                 style={{
                   padding: '8px 18px',
                   borderRadius: '8px',
                   background: '#10B981',
+                  opacity: !completionResult || savingResult ? 0.5 : 1,
                   border: 'none',
                   color: '#FFFFFF',
                   fontSize: '0.76rem',
@@ -7744,7 +7771,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 }}
               >
                 <Check size={14} />
-                <span>Confirmar Conclusão</span>
+                <span>Registrar</span>
               </button>
             </div>
           </div>
