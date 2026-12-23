@@ -269,7 +269,7 @@ export function buildDemoStorage(who: 'dono' | 'colaborador', history = false, a
     bonomo_admin_tasks_v7: tasks,
     f5_admin_quick_messages_v1: quickMessages,
     bonomo_admin_active_venue_v7: venueId,
-    bonomo_admin_theme_v7: 'dark',
+    bonomo_admin_theme_v7: 'light',
     [`f5_agenda_prefs_${me.id}`]: { view: 'month', calendars: Object.fromEntries(['party', 'appointment', 'tasting', 'visit'].map(k => [`venue:${venueId}:${k}`, true])), open: {} },
     ...world,
   };
