@@ -5,20 +5,27 @@ import {
 } from 'lucide-react';
 import { comingSoonService, type ComingSoonItem } from '../../services/comingSoonService';
 import { fx } from './fiore/FioreShared';
+import { brandLogoFor } from './BrandLogos';
 
 export const COMING_SOON_ICONS: Record<string, React.ComponentType<{ size?: number }>> = {
   instagram: Camera, music: Music, search: Search, megaphone: Megaphone, 'message-square': MessageSquare, mail: Mail, workflow: Workflow,
   sparkles: Sparkles, phone: Phone, globe: Globe, bell: Bell, calendar: Calendar, zap: Zap, bot: Bot, 'share-2': Share2, send: Send,
   'shopping-bag': ShoppingBag, 'credit-card': CreditCard, 'bar-chart': BarChart3, rocket: Rocket,
 };
-/** Imagem do item (ou ícone sobre a cor de destaque). */
+/** Imagem do item; sem imagem, o logo da marca (ou um ícone) sobre um fundo suave na cor de destaque. */
 export const ComingSoonArt: React.FC<{ item: Pick<ComingSoonItem, 'image_url' | 'icon' | 'color' | 'title'>; height?: number }> = ({ item, height = 120 }) => {
   const Icon = COMING_SOON_ICONS[item.icon] || Sparkles;
+  const Brand = brandLogoFor(item.title);
   const color = item.color || 'var(--adm-accent)';
   if (item.image_url) return <img src={item.image_url} alt={item.title} style={{ width: '100%', height, objectFit: 'cover', borderRadius: 14, display: 'block' }} />;
+  const tile = Math.round(height * 0.62);
   return (
-    <div aria-hidden="true" style={{ width: '100%', height, borderRadius: 14, display: 'grid', placeItems: 'center', color: '#fff',
-      background: `linear-gradient(135deg, ${color}, color-mix(in srgb, ${color} 55%, #000))` }}><Icon size={Math.round(height * 0.36)} /></div>
+    <div aria-hidden="true" style={{ width: '100%', height, borderRadius: 14, display: 'grid', placeItems: 'center', position: 'relative', overflow: 'hidden',
+      background: `radial-gradient(circle at 30% 20%, color-mix(in srgb, ${color} 26%, transparent), transparent 60%), linear-gradient(135deg, color-mix(in srgb, ${color} 14%, var(--adm-bg-card)), color-mix(in srgb, ${color} 6%, var(--adm-bg-card)))` }}>
+      <div style={{ width: tile, height: tile, borderRadius: Math.round(tile * 0.28), background: '#fff', display: 'grid', placeItems: 'center', boxShadow: '0 10px 24px rgba(15,23,42,.16)', color }}>
+        {Brand ? <Brand size={Math.round(tile * 0.62)} /> : <Icon size={Math.round(tile * 0.5)} />}
+      </div>
+    </div>
   );
 };
 export const STATUS_TEXT: Record<ComingSoonItem['status'], string> = { em_breve: 'Em breve', em_teste: 'Em teste' };
@@ -43,7 +50,7 @@ export const AdminComingSoonView: React.FC = () => {
         {items.map(it => {
           return (
             <div key={it.id} style={{ ...fx.card, padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <ComingSoonArt item={it} height={120} />
+              <ComingSoonArt item={it} height={150} />
               <div style={{ fontWeight: 800, fontSize: '1.05rem', color: 'var(--adm-text-title)' }}>{it.title}</div>
               <p style={fx.hint}>{it.description}</p>
               <span style={{ alignSelf: 'flex-start', fontSize: '0.72rem', fontWeight: 800, padding: '3px 10px', borderRadius: 999, background: `color-mix(in srgb, ${it.color || 'var(--adm-accent)'} 16%, transparent)`, color: it.color || 'var(--adm-accent)' }}>{STATUS_TEXT[it.status]}</span>

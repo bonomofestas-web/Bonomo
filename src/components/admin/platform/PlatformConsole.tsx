@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity, AlertTriangle, Package, ArrowLeft, Bot, Building2, CheckCircle2, Cloud, Database, FlaskConical, HardDrive, Headset, LayoutDashboard, Loader2,
-  ArrowRight, LogOut, Wallet, Megaphone, MessageCircle, Moon, RefreshCw, Search, Server, Sliders, Sun, UserCog, Users, Wifi, FileSignature, UserPlus, ShieldCheck,
+  ArrowRight, LogOut, Wallet, Megaphone, MessageCircle, RefreshCw, Search, Server, Sliders, UserCog, Users, Wifi, FileSignature, UserPlus, ShieldCheck,
 } from 'lucide-react';
 import { useAdminState } from '../../../context/AdminStateContext';
 import {
@@ -58,10 +58,9 @@ interface Alert { tone: 'red' | 'amber'; text: string; fix?: 'presence'; action?
 export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnterTests }) => {
   const { theme, setTheme, logout, currentUser, featureFlags, updateFeatureFlag } = useAdminState();
   const [section, setSection] = useState<Section>('overview');
-  // A Central abre escura; o botão de claro continua valendo (preferência própria da Central).
+  // A Central é sempre no modo claro (sem alternância).
   useEffect(() => {
-    const want = localStorage.getItem('f5_central_theme') === 'light' ? 'light' : 'dark';
-    if (theme !== want) setTheme(want);
+    if (theme !== 'light') setTheme('light');
   }, [theme]); // eslint-disable-line react-hooks/exhaustive-deps
   const [overview, setOverview] = useState<PlatformOverview | null>(null);
   const [accounts, setAccounts] = useState<PlatformAccount[]>([]);
@@ -238,7 +237,6 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
               <span style={{ display: 'block', fontSize: '0.66rem', color: '#8096A8', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{profile?.email || currentUser?.email}</span>
             </span>
           </button>
-          <button type="button" title={theme === 'dark' ? 'Tema claro' : 'Tema escuro'} aria-label="Alternar tema" onClick={() => { const next = theme === 'dark' ? 'light' : 'dark'; localStorage.setItem('f5_central_theme', next); setTheme(next); }} style={iconBtn}>{theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}</button>
           <button type="button" title="Sair" aria-label="Sair" onClick={logout} style={iconBtn}><LogOut size={15} /></button>
         </div>
       </aside>

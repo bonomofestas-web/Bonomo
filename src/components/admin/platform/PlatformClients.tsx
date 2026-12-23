@@ -11,7 +11,7 @@ import { maskPhoneInput } from '../../../utils/phoneFormatter';
 import { ClientAccessCard } from './PlatformAccess';
 import { NewClientWizard, planPrice } from './PlatformNewClient';
 import {
-  AMBER, Dialog, Empty, Field, GREEN, PageHeader, Pill, RED, Stat, Table, card, dayBr, field, grid, h2, iconBtn, maskDocument, money, moneyInput,
+  AMBER, Dialog, Empty, Field, GREEN, PageHeader, Pill, RED, Stat, Table, Tabs, card, dayBr, field, grid, h2, iconBtn, maskDocument, money, moneyInput,
   muted, parseMoney, primary, secondary, textarea, todayBr, validDocument,
 } from './platformUi';
 
@@ -135,6 +135,11 @@ const ClientDetail: React.FC<{ client: SaasClient; plans: SaasPlan[]; onBack: ()
   const set = (k: string) => (e: { target: { value: string } }) => setForm(f => ({ ...f, [k]: e.target.value }));
   const plan = plans.find(p => p.id === form.plan_id);
   const state = situation(client);
+  const [tab, setTab] = useState<'billing' | 'plan' | 'register' | 'access' | 'payments'>(client.registered ? 'billing' : 'register');
+  const show = (t: string): React.CSSProperties => (tab === t ? {} : { display: 'none' });
+  const totalPaid = client.payments.reduce((a, p) => a + Number(p.amount), 0);
+  const openCharges = client.charges.filter(c => c.status === 'open');
+  const overdueCount = openCharges.filter(c => c.due_date < todayBr()).length;
 
   const save = (e: React.FormEvent) => {
     e.preventDefault();
@@ -161,17 +166,36 @@ const ClientDetail: React.FC<{ client: SaasClient; plans: SaasPlan[]; onBack: ()
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-        <button type="button" onClick={onBack} style={secondary}><ArrowLeft size={14} /> Clientes</button>
-        <div style={{ flex: 1, minWidth: 200 }}>
-          <div style={{ ...h2, fontSize: '1.15rem' }}>{client.company_name || client.name}</div>
-          <div style={muted}>{client.name} · {client.email}</div>
+      <div style={{ ...card, display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <button type="button" onClick={onBack} style={secondary}><ArrowLeft size={14} /> Clientes</button>
+          <div style={{ flex: 1, minWidth: 200 }}>
+            <div style={{ ...h2, fontSize: '1.25rem' }}>{client.company_name || client.name}</div>
+            <div style={muted}>{client.name} · {client.email}</div>
+          </div>
+          <Pill color={state.color}>{state.text}</Pill>
         </div>
-        <Pill color={state.color}>{state.text}</Pill>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12 }}>
+          {([
+            ['Plano', client.plan_name || 'Sem plano', undefined],
+            ['Valor', client.amount ? `${money(client.amount)} · ${CYCLES[client.cycle || 'monthly'].toLowerCase()}` : 'Sem cobrança', undefined],
+            ['Próximo vencimento', client.next_due_date ? dayBr(client.next_due_date) : '—', overdueCount ? RED : undefined],
+            ['Já recebido', money(totalPaid), GREEN],
+          ] as Array<[string, string, string | undefined]>).map(([k, v, tone]) => (
+            <div key={k} style={{ border: '1px solid var(--adm-border)', borderRadius: 14, padding: '10px 14px' }}>
+              <div style={{ ...muted, fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '.05em' }}>{k}</div>
+              <div style={{ fontWeight: 800, fontSize: '1.05rem', color: tone || 'var(--adm-text-title)', marginTop: 3 }}>{v}</div>
+            </div>
+          ))}
+        </div>
+        {overdueCount > 0 && <div style={{ color: RED, fontWeight: 700, fontSize: '0.84rem' }}>{overdueCount} {overdueCount === 1 ? 'cobrança vencida' : 'cobranças vencidas'}: dê a baixa na aba Cobranças quando o pagamento chegar.</div>}
+        <Tabs value={tab} onChange={id => setTab(id as typeof tab)} tabs={[
+          { id: 'billing', label: 'Cobranças' }, { id: 'plan', label: 'Plano' }, { id: 'register', label: 'Cadastro' }, { id: 'access', label: 'Acesso' }, { id: 'payments', label: 'Pagamentos' },
+        ]} />
       </div>
 
       <form onSubmit={save} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <div style={{ ...card, display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div style={{ ...card, display: 'flex', flexDirection: 'column', gap: 14, ...show('register') }}>
           <span style={h2}>Cadastro</span>
           <div style={grid}>
             <Field title="Empresa"><input style={field} value={form.company_name} onChange={set('company_name')} required /></Field>
@@ -192,7 +216,7 @@ const ClientDetail: React.FC<{ client: SaasClient; plans: SaasPlan[]; onBack: ()
           <Field title="Observações"><textarea style={textarea} rows={3} value={form.notes} onChange={set('notes')} /></Field>
         </div>
 
-        <div style={{ ...card, display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div style={{ ...card, display: 'flex', flexDirection: 'column', gap: 14, ...show('plan') }}>
           <span style={h2}>Plano e cobrança</span>
           <div style={grid}>
             <Field title="Plano">
@@ -214,15 +238,15 @@ const ClientDetail: React.FC<{ client: SaasClient; plans: SaasPlan[]; onBack: ()
           </div>
         </div>
 
-        <div><button type="submit" disabled={busy} style={primary}>{busy && <Loader2 size={14} className="animate-spin" />} Salvar cadastro</button></div>
+        <div style={tab === 'plan' || tab === 'register' ? {} : { display: 'none' }}><button type="submit" disabled={busy} style={primary}>{busy && <Loader2 size={14} className="animate-spin" />} Salvar alterações</button></div>
       </form>
 
-      {client.registered && <Charges client={client} onChanged={onChanged} />}
+      {client.registered && <div style={show('billing')}><Charges client={client} onChanged={onChanged} /></div>}
 
-      <ClientAccessCard masterId={client.master_id} refresh={`${client.registered}-${client.plan_id}`} />
+      <div style={show('access')}><ClientAccessCard masterId={client.master_id} refresh={`${client.registered}-${client.plan_id}`} /></div>
 
       {client.registered && (
-        <div style={{ ...card, display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={{ ...card, display: 'flex', flexDirection: 'column', gap: 12, ...show('payments') }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <span style={{ ...h2, flex: 1 }}>Pagamentos recebidos</span>
             <button type="button" style={secondary} onClick={() => setExtra({ amount: '', paid_at: todayBr(), notes: '' })}><Plus size={14} /> Pagamento avulso</button>

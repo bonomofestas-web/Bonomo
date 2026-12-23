@@ -53,7 +53,7 @@ const NOTIFICATION_TYPES = Object.keys(NOTIFICATION_META) as NotificationType[];
  * e (só Master) integração entre unidades.
  */
 export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ onBack, notifPrefs, onUpdateNotifPrefs, sidebarMode, onChangeSidebarMode }) => {
-  const { currentUser, updateCurrentUserProfile, theme, setTheme, venues, collaborators, scopedMasterId } = useAdminState();
+  const { currentUser, updateCurrentUserProfile, isPlatformAdmin, theme, setTheme, venues, collaborators, scopedMasterId } = useAdminState();
   const isMaster = Boolean(currentUser?.isDev || currentUser?.role === 'master');
 
   const [section, setSection] = useState<SettingsSection>('profile');
@@ -231,7 +231,7 @@ export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ on
   const navItems: Array<{ id: SettingsSection; label: string; icon: React.ReactNode; hidden?: boolean }> = [
     { id: 'profile', label: 'Perfil', icon: <User size={16} /> },
     { id: 'security', label: 'Segurança', icon: <Lock size={16} /> },
-    { id: 'appearance', label: 'Aparência', icon: theme === 'dark' ? <Moon size={16} /> : <Sun size={16} /> },
+    { id: 'appearance', label: 'Aparência', icon: theme === 'dark' ? <Moon size={16} /> : <Sun size={16} />, hidden: isPlatformAdmin },
     { id: 'notifications', label: 'Notificações', icon: <Bell size={16} /> },
     { id: 'integration', label: 'Integração entre unidades', icon: <ArrowLeftRight size={16} />, hidden: !isMaster },
     { id: 'billing', label: 'Assinatura', icon: <CreditCard size={16} />, hidden: !isMaster },

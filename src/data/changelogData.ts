@@ -29,6 +29,21 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-23-v3-105-0',
+    version: 'v3.105.0',
+    date: '23 de Dezembro de 2026',
+    title: 'Upgrade mais claro, Em breve com logos e Central renovada',
+    type: 'improvement',
+    badge: 'Visual',
+    summary: 'A página de upgrade ficou mais convincente, o Em breve mostra os logos reais das marcas, o cadastro de cliente virou uma tela só e a ficha do cliente ganhou abas e resumo.',
+    features: [
+      { status: 'improved', kind: 'improved', area: 'Upgrade', name: 'Página de upgrade renovada', description: 'Planos com selo de recomendado, avatares de IA em destaque e extras avulsos. A conta Fundador vê só o que já tem incluído.' },
+      { status: 'improved', kind: 'improved', area: 'Em breve', name: 'Logos de Instagram, TikTok, Google e Meta', description: 'Os cards do Em breve mostram o logo real de cada marca.' },
+      { status: 'improved', kind: 'improved', area: 'Gestão', name: 'Cadastro de cliente em uma tela só', description: 'Empresa ou pessoa física, obrigatórios marcados, resumo ao lado e criação com um clique. A ficha do cliente ganhou resumo e abas.' },
+      { status: 'improved', kind: 'improved', area: 'Gestão', name: 'Central sempre no modo claro', description: 'A Central de Gestão não tem mais alternância de tema.' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-23-v3-104-4',
     version: 'v3.104.4',
     date: '23 de Dezembro de 2026',
