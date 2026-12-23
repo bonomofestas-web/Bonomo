@@ -20,7 +20,7 @@ export async function requireUser(req: VercelRequest): Promise<SessionUser | nul
   // Varios espacos: vale a ficha do espaço ativo da sessão; sem isso, a primeira ficha válida
   const activeSpace = String((data?.user?.app_metadata as any)?.active_space_id || '');
   const mine = (rows || []).filter((r: any) => String(r.email).toLowerCase() === email && r.active !== false);
-  const me = mine.find((r: any) => activeSpace && (r.master_id || r.id) === activeSpace) || mine[0];
+  const me = mine.find((r: any) => activeSpace && (r.master_id || r.id) === activeSpace) || mine.find((r: any) => r.id === data?.user?.id) || mine[0];
   // Ficha neutra (cadastro solto, sem conta) não tem acesso a nada
   if (!me || (!me.master_id && me.role !== 'master' && !me.is_dev)) return null;
   return { id: me.id, masterId: me.master_id || me.id };

@@ -160,7 +160,7 @@ export type SaasStatus = 'trial' | 'active' | 'overdue' | 'suspended' | 'cancele
 export type SaasCycle = 'monthly' | 'semiannual' | 'annual';
 /** Como a conta pode começar neste plano: modos liberados, o padrão e os prazos (a Gestão ainda pode mudar por conta). */
 export type PlanStartOptions = { modes?: StartMode[]; default?: StartMode; trial_days?: number; refund_days?: number };
-export type PlanFeatures = { modules?: Record<string, boolean>; limits?: Record<string, number | null>; start?: PlanStartOptions };
+export type PlanFeatures = { modules?: Record<string, boolean>; limits?: Record<string, number | null>; start?: PlanStartOptions; upgrade_visible?: boolean };
 
 export interface SaasPlan {
   id: string; code: string; name: string; description: string | null; price_monthly: number; price_semiannual: number | null; price_annual: number | null;

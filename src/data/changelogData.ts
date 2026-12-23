@@ -29,6 +29,20 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-23-v3-104-3',
+    version: 'v3.104.3',
+    date: '23 de Dezembro de 2026',
+    title: 'Auditoria pré-beta: somente leitura completo, limites com aviso e acessos reforçados',
+    type: 'security',
+    badge: 'Segurança',
+    summary: 'Conta em modo somente leitura agora bloqueia também tarefas, financeiro, agenda e metas; o limite do plano mostra aviso claro; a página de upgrade só exibe planos públicos.',
+    features: [
+      { status: 'improved', kind: 'security', area: 'Assinatura', name: 'Somente leitura em todos os dados de negócio', description: 'Conta vencida, privada ou encerrada passa a ficar protegida contra gravação também em tarefas, financeiro, agenda, metas, pesquisas e follow-up.' },
+      { status: 'improved', kind: 'security', area: 'Segurança', name: 'Acessos das funções e tabelas novas reforçados', description: 'Visitantes sem login não executam mais as funções internas novas, e as tabelas novas só são alteradas por funções do sistema.' },
+      { status: 'improved', kind: 'improved', area: 'Plano', name: 'Aviso claro ao chegar no limite e planos públicos no upgrade', description: 'Quando o limite do plano impede uma ação, a pessoa vê a explicação. A página de upgrade mostra o plano atual e só os planos marcados como públicos pela Gestão.' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-23-v3-104-2',
     version: 'v3.104.2',
     date: '23 de Dezembro de 2026',

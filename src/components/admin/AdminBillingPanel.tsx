@@ -57,6 +57,8 @@ export const AdminBillingPanel: React.FC = () => {
   const acc = data.account;
   const pending = del?.pending;
   const until = pending ? new Date(pending.access_until || pending.requested_at) : null;
+  const dueRef = acc ? (acc.test_until && (!acc.next_due_date || acc.test_until > acc.next_due_date) ? acc.test_until : acc.next_due_date) : null;
+  const accessEnds = dueRef && new Date(`${dueRef}T23:59:59`) > new Date() ? day(dueRef) : null;
   const overdue = data.billing.state === 'blocked' || data.billing.state === 'warning';
 
   return (
@@ -133,7 +135,7 @@ export const AdminBillingPanel: React.FC = () => {
           <>
             <p style={{ ...muted, margin: '0 0 10px' }}>Veja o que acontece:</p>
             <ol style={{ ...muted, margin: '0 0 14px', paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <li><strong>Hoje:</strong> a cobrança para. Você continua usando tudo até o fim do período já pago{acc?.next_due_date ? ` (${day(acc.next_due_date)})` : ''}.</li>
+              <li><strong>Hoje:</strong> a cobrança para. {accessEnds ? `Você continua usando tudo até ${accessEnds}, o fim do período já pago.` : 'Esta conta não tem período pago em aberto, por isso o acesso é encerrado agora.'}</li>
               <li><strong>Depois disso:</strong> a conta fica encerrada por 30 dias. Ninguém entra, mas você pode reativá-la a qualquer momento nesse prazo e tudo volta como estava.</li>
               <li><strong>Passados os 30 dias:</strong> contatos, leads, conversas, arquivos, contratos, equipe e conexões de WhatsApp são apagados de vez, sem chance de recuperação. Ficam só o registro de cobranças e o comprovante da exclusão, sem conteúdo.</li>
             </ol>

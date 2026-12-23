@@ -14,14 +14,14 @@ import {
 type Limit = string | 'unlimited' | null;
 interface Draft {
   id: string; name: string; description: string; monthly: string; semiannual: string; annual: string;
-  whiteLabel: boolean; active: boolean; limits: Record<string, Limit>; modules: Record<string, boolean>;
+  whiteLabel: boolean; active: boolean; upgradeVisible: boolean; limits: Record<string, Limit>; modules: Record<string, boolean>;
   startModes: StartMode[]; startDefault: StartMode; trialDays: string; refundDays: string;
 }
 
 const toDraft = (p?: SaasPlan): Draft => ({
   id: p?.id || '', name: p?.name || '', description: p?.description || '',
   monthly: moneyInput(p?.price_monthly), semiannual: moneyInput(p?.price_semiannual), annual: moneyInput(p?.price_annual),
-  whiteLabel: Boolean(p?.white_label), active: p ? p.active : true,
+  whiteLabel: Boolean(p?.white_label), active: p ? p.active : true, upgradeVisible: Boolean(p?.features?.upgrade_visible),
   limits: Object.fromEntries(LIMITS.map(l => {
     const v = p?.features?.limits?.[l.id];
     return [l.id, v === undefined ? null : v === null ? 'unlimited' : String(v)];
@@ -65,7 +65,7 @@ const PlanWindow: React.FC<{ initial: Draft; onClose: () => void; onSaved: () =>
       await platformService.savePlan({
         id: d.id, name: d.name, description: d.description, price_monthly: prices[0], price_semiannual: prices[1], price_annual: prices[2],
         white_label: d.whiteLabel, active: d.active,
-        features: { start: { modes: d.startModes, default: d.startModes.includes(d.startDefault) ? d.startDefault : d.startModes[0], trial_days: Number(d.trialDays) || 14, refund_days: Number(d.refundDays) || 0 }, modules: d.modules, limits: Object.fromEntries(LIMITS.map(l => [l.id, d.limits[l.id] === 'unlimited' ? null : Number(d.limits[l.id])])) },
+        features: { upgrade_visible: d.upgradeVisible, start: { modes: d.startModes, default: d.startModes.includes(d.startDefault) ? d.startDefault : d.startModes[0], trial_days: Number(d.trialDays) || 14, refund_days: Number(d.refundDays) || 0 }, modules: d.modules, limits: Object.fromEntries(LIMITS.map(l => [l.id, d.limits[l.id] === 'unlimited' ? null : Number(d.limits[l.id])])) },
       });
       await onSaved();
       toast.success('Plano salvo.');
@@ -106,6 +106,7 @@ const PlanWindow: React.FC<{ initial: Draft; onClose: () => void; onSaved: () =>
         <Field title="Para quem é (aparece na escolha do plano)"><textarea style={textarea} rows={3} value={d.description} onChange={e => set('description', e.target.value)} /></Field>
         <Checkbox checked={d.active} onChange={e => set('active', e.target.checked)} label="Disponível para novos clientes" />
         <Checkbox checked={d.whiteLabel} onChange={e => set('whiteLabel', e.target.checked)} label="Inclui marca própria (nome e logo do cliente)" />
+        <Checkbox checked={d.upgradeVisible} onChange={e => set('upgradeVisible', e.target.checked)} label="Mostrar na página de upgrade dos clientes (deixe desmarcado em plano sob medida)" />
       </>}
 
       {step === 'price' && <div style={grid}>
