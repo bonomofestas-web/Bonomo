@@ -29,6 +29,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-23-v3-104-4',
+    version: 'v3.104.4',
+    date: '23 de Dezembro de 2026',
+    title: 'Limite de leads: tolerância no WhatsApp e contatos retidos',
+    type: 'improvement',
+    badge: 'Plano',
+    summary: 'Ao chegar no limite de leads, o cadastro manual para na hora. Contatos novos do WhatsApp ainda entram até 10% acima do limite; depois disso ficam retidos, sem se perder, até a conta ampliar o plano.',
+    features: [
+      { status: 'improved', kind: 'improved', area: 'Plano', name: 'Tolerância e retenção de contatos novos', description: 'O aviso mostra o percentual de uso do limite e quantos contatos estão retidos. Depois do upgrade, a conta libera os retidos ou descarta.' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-23-v3-104-3',
     version: 'v3.104.3',
     date: '23 de Dezembro de 2026',

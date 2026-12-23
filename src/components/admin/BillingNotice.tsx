@@ -2,7 +2,7 @@
 import React from 'react';
 import { AlertTriangle, LifeBuoy, Lock, LogOut, RefreshCw } from 'lucide-react';
 import type { BillingState } from '../../utils/entitlements';
-import { LIMIT_NAMES, limitReached, useLimitState } from '../../services/limitService';
+import { LIMIT_NAMES, heldLeadsService, limitReached, useLimitState, type HeldLeads } from '../../services/limitService';
 import { openUpgrade } from '../../utils/upgrade';
 import { contactSupport } from '../../services/billingService';
 
@@ -40,13 +40,37 @@ export const CancelNotice: React.FC<{ scheduledFor: string; onUndo: () => void }
 /** Limites de volume (leads, contatos): ao estourar, nada novo é criado, nem automaticamente. */
 export const LimitBanner: React.FC = () => {
   const state = useLimitState();
+  const [held, setHeld] = React.useState<HeldLeads | null>(null);
   const hit = ['leads', 'contacts'].filter(k => limitReached(state, k));
-  if (!hit.length) return null;
+  const hasHit = hit.length > 0;
+  React.useEffect(() => { void heldLeadsService.get().then(setHeld); }, [hasHit, state]);
+  const [busy, setBusy] = React.useState(false);
+  const act = async (fn: () => Promise<number>) => {
+    setBusy(true);
+    try { await fn(); setHeld(await heldLeadsService.get()); } catch (e) { window.alert((e as Error).message); } finally { setBusy(false); }
+  };
+  if (!hasHit && (held?.count || 0) > 0) {
+    return (
+      <div role="status" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, flexWrap: 'wrap', flexShrink: 0, padding: '9px 14px', background: '#1D4ED8', color: '#fff', fontSize: '0.8rem', fontWeight: 700, textAlign: 'center' }}>
+        <AlertTriangle size={15} />
+        <span>{held!.count} {held!.count === 1 ? 'contato ficou retido' : 'contatos ficaram retidos'} quando o limite do plano foi atingido.</span>
+        <button type="button" disabled={busy} onClick={() => void act(heldLeadsService.release)} style={{ ...supportBtn, color: '#1D4ED8' }}>Liberar agora</button>
+        <button type="button" disabled={busy} onClick={() => { if (window.confirm('Descartar os contatos retidos? Eles não serão criados.')) void act(heldLeadsService.discard); }} style={{ ...supportBtn, color: '#1D4ED8' }}>Descartar</button>
+      </div>
+    );
+  }
+  if (!hasHit) return null;
   const names = hit.map(k => LIMIT_NAMES[k]).join(' e ');
+  const pct = Math.max(...hit.map(k => Math.round((state![k].used / state![k].limit) * 100)));
+  const tol = held?.overage_pct ?? 10;
+  const heldCount = held?.count || 0;
   return (
     <div role="alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, flexWrap: 'wrap', flexShrink: 0, padding: '9px 14px', background: '#B45309', color: '#fff', fontSize: '0.8rem', fontWeight: 700, textAlign: 'center' }}>
       <AlertTriangle size={15} />
-      <span>Você atingiu o limite de {names} do plano: novos não são criados, nem automaticamente pelo WhatsApp.</span>
+      <span>
+        Você está em {pct}% do limite de {names} do plano. Cadastros manuais já estão bloqueados; o que chega pelo WhatsApp ainda entra até {100 + tol}% e, depois disso, fica retido.
+        {heldCount > 0 ? ` ${heldCount} ${heldCount === 1 ? 'contato novo está retido' : 'contatos novos estão retidos'}: faça o upgrade para liberar.` : ''}
+      </span>
       <button type="button" onClick={openUpgrade} style={{ background: '#fff', color: '#B45309', border: 'none', borderRadius: 8, padding: '4px 12px', fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>Fazer upgrade</button>
     </div>
   );

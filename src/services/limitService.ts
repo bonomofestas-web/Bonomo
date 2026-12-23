@@ -34,3 +34,22 @@ export const useLimitState = (): LimitState | null => {
   }, []);
   return state;
 };
+
+export type HeldLeads = { count: number; overage_pct: number; items: { id: string; name: string | null; phone: string | null; preview: string | null; created_at: string }[] };
+export const heldLeadsService = {
+  async get(): Promise<HeldLeads | null> {
+    const { data, error } = await supabase.rpc('my_held_leads');
+    return error ? null : (data as HeldLeads);
+  },
+  async release(): Promise<number> {
+    const { data, error } = await supabase.rpc('held_leads_release');
+    if (error) throw new Error(error.message);
+    refreshLimits();
+    return Number(data) || 0;
+  },
+  async discard(): Promise<number> {
+    const { data, error } = await supabase.rpc('held_leads_discard');
+    if (error) throw new Error(error.message);
+    return Number(data) || 0;
+  },
+};

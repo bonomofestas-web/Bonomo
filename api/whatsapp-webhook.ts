@@ -750,6 +750,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // Caixa de entrada (whatsapp_inbox): id do registro bruto deste evento, para marcar done/error ao final.
   // No reprocessamento (/api/whatsapp-replay) o id vem no header e nenhum registro novo é criado (só vale na chamada interna).
   let inboxId: string | null = isInternalReplay ? ((req.headers['x-f5-inbox-id'] as string) || null) : null;
+  let heldByLimit = false;
   let inboxMasterId: string | null = null;
   // Mídias para baixar e salvar no R2 DEPOIS de responder (a UAZAPI não reenvia evento que demora/falha)
   const mediaJobs: Array<() => Promise<void>> = [];
@@ -2047,6 +2048,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             p_lid: isLid ? cleanPhone : null,
           });
           const insRow = Array.isArray(insRows) ? insRows[0] : insRows;
+          if (leadErr && String(leadErr.message || '').includes('LIMITE_DO_PLANO')) {
+            // Acima do limite do plano (com a tolerância): o contato fica retido para a conta ver e liberar depois do upgrade
+            await supabase.rpc('wa_hold_lead', {
+              p_master: venueMasterId, p_venue: venueId, p_inbox: inboxId,
+              p_phone: finalPhone || cleanPhone || null, p_name: senderName || null, p_preview: String(text || '').slice(0, 300),
+            });
+            heldByLimit = true;
+            continue;
+          }
           if (leadErr || !insRow?.lead_id) {
             // Sem lead não grava a mensagem solta (o evento fica na caixa de entrada para reprocessar)
             throw new Error(`Falha ao criar lead: ${leadErr?.message || 'sem retorno'}`);
@@ -2123,7 +2133,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
     }
 
-    if (inboxId) {
+    if (inboxId && !heldByLimit) {
       await supabase.from('whatsapp_inbox').update({
         status: 'done', error: null, processed_at: new Date().toISOString(),
         ...(inboxMasterId ? { master_id: inboxMasterId } : {}),
