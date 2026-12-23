@@ -91,7 +91,7 @@ export const PublicChangelogView: React.FC = () => {
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  const current = items.find(c => c.version === version) ?? items.find(c => c.legacyVersion === version) ?? items[0];
+  const current = items.find(c => c.version === version) ?? items.find(c => c.legacyVersions?.includes(version)) ?? items[0];
 
   // endereço compartilhável: ?v=versão#função
   useEffect(() => {
@@ -304,7 +304,12 @@ export const PublicChangelogView: React.FC = () => {
             <h1 style={{ fontSize: isNarrow ? '1.6rem' : '2.1rem', lineHeight: 1.2, fontWeight: 800, color: 'var(--adm-text-title)', margin: '0 0 16px', letterSpacing: '-0.02em' }}>
               {current.title}
             </h1>
-            <p style={{ fontSize: '1.02rem', lineHeight: 1.75, color: 'var(--adm-text-body)', margin: '0 0 28px' }}>{current.summary}</p>
+            <p style={{ fontSize: '1.02rem', lineHeight: 1.75, color: 'var(--adm-text-body)', margin: `0 0 ${current.legacyVersions && current.legacyVersions.length > 2 ? 10 : 28}px` }}>{current.summary}</p>
+            {current.legacyVersions && current.legacyVersions.length > 2 && (
+              <p style={{ fontSize: '0.78rem', lineHeight: 1.6, color: 'var(--adm-text-muted)', margin: '0 0 28px' }}>
+                Reúne atualizações que antes tinham números separados ({current.legacyVersions[current.legacyVersions.length - 1]} a {current.legacyVersions[0]}). Os links com os números antigos continuam abrindo esta versão.
+              </p>
+            )}
 
             {isDetailed && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', borderRadius: 12, background: 'var(--adm-accent-bg)', color: 'var(--adm-accent)', fontSize: '0.82rem', fontWeight: 600, marginBottom: 28 }}>
@@ -365,6 +370,9 @@ export const PublicChangelogView: React.FC = () => {
                                   </div>
                                 )}
                               </div>
+                            )}
+                            {f.details && f.details.length > 0 && (
+                              <div style={{ fontSize: '0.68rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--adm-text-muted)', margin: '0 0 8px' }}>O que foi feito</div>
                             )}
                             {f.details && f.details.length > 0 && (
                               <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 8 }}>
