@@ -1,11 +1,13 @@
 import { isServices, bySegment, sp } from '../../utils/segment';
+import { scheduledByNameOf } from '../../utils/leadUtils';
+import { getCommitment } from '../../utils/commitmentAccess';
 import { isCommercialCollaborator } from '../../utils/funnelResponsibility';
 import { Select , MonthYearSwitcher, DateField } from '../ui';
 import { canManageCommercial } from '../../utils/accessPermissions';
 import { getAppointmentTheme, themeForType } from '../../utils/appointmentTheme';
 import { ruleForType } from '../../utils/agendaSlots';
 import { formatMonthYear } from '../ui';
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { eventsOnDay, venueEventWarning } from '../../utils/venueEventDay';
 import { 
   X, Check, ChevronLeft, ChevronRight,
@@ -89,6 +91,27 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
   const currentLead = useMemo(() => {
     return leads.find(l => l.id === selectedLeadId) || initialLead || null;
   }, [leads, selectedLeadId, initialLead]);
+
+  // Marcação que já existia quando a tela abriu: se surgir uma nova enquanto está aberta (outra pessoa ou o avatar
+  // marcou), a tela avisa na hora e não deixa marcar por cima.
+  const openBookingOf = (l: typeof currentLead, t: string) => {
+    const c = l ? getCommitment(l, t) : undefined;
+    return Boolean(c && c.status === 'scheduled');
+  };
+  const baselineRef = useRef<{ key: string; had: boolean } | null>(null);
+  const bookedLiveMessage = (name?: string, date?: string, time?: string) =>
+    `Este agendamento acabou de ser marcado${name ? ` por ${name}` : ''}${date ? ` para ${new Date(date + 'T12:00:00').toLocaleDateString('pt-BR')}${time ? ` às ${String(time).slice(0, 5)}` : ''}` : ''}. Feche esta tela e use Comprovante (para reenviar) ou Remarcar (para mudar o horário).`;
+  useEffect(() => {
+    if (!currentLead) return;
+    const key = `${currentLead.id}|${type}`;
+    const has = openBookingOf(currentLead, type);
+    if (!baselineRef.current || baselineRef.current.key !== key) { baselineRef.current = { key, had: has }; return; }
+    if (!baselineRef.current.had && has) {
+      const c = getCommitment(currentLead, type);
+      const by = scheduledByNameOf(appointments as any, collaborators as any, currentLead.id, c?.date, c?.time, c?.appointmentId);
+      setRealtimeBookingConflict(bookedLiveMessage(by, c?.date, c?.time));
+    }
+  }, [currentLead, type, appointments, collaborators]);
 
   // A casa é detectada automaticamente do lead
   const targetVenueId = currentLead?.venueId || venues[0]?.id || 'all';
@@ -587,6 +610,19 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
     setRealtimeBookingConflict(null);
 
     try {
+      // 0. Leitura direta do banco: se o lead não tinha marcação ao abrir esta tela e agora tem, não marca por cima
+      if (!baselineRef.current?.had) {
+        const open = await appointmentService.getOpenForLead(currentLead.id, type);
+        if (open.length > 0) {
+          const o = open[0];
+          const by = collaborators.find(c => c.id === o.scheduledById)?.name || o.scheduledByName;
+          await refreshAppointments();
+          setIsSubmitting(false);
+          setIsCheckingRealtime(false);
+          setRealtimeBookingConflict(bookedLiveMessage(by, o.date, o.time));
+          return;
+        }
+      }
       // 1. CHECAGEM ATÔMICA EM TEMPO REAL DIRETAMENTE NO SUPABASE
       // Previne que dois consultores salvem o mesmo horário simultaneamente
       const chosenSlot = selectedDayAvailability.slots.find(s => s.time === selectedTime);
@@ -797,7 +833,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
         closerName: closerObj?.name || currentUser?.name || 'Equipe',
         closerRoleTitle,
         closerPhotoUrl: (closerObj as any)?.photoUrl || closerObj?.avatarUrl || (closerObj as any)?.avatar_url,
-        createdByName: currentUser?.name || 'Administrador',
+        createdByName: scheduledByNameOf(appointments as any, collaborators as any, currentLead.id, selectedDate, selectedTime) || currentUser?.name || 'Administrador',
         createdAtStr: new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }),
         notes,
       });

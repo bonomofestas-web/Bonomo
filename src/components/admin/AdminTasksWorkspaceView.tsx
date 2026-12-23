@@ -1,3 +1,4 @@
+import { scheduledByNameOf } from '../../utils/leadUtils';
 import { Select } from '../ui';
 import { collaboratorsOfVenues, canManageCommercial } from '../../utils/accessPermissions';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
@@ -56,6 +57,7 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
     completeTaskWithFeedback,
     updateTask,
     clients,
+    appointments,
   } = useAdminState();
 
   // Cor da casa em tudo que aparece nos calendarios (tarefa, compromisso, agendamento)
@@ -472,7 +474,7 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
         closerName: cObj?.name || task.customProperties?.closerName || task.createdByName || 'Equipe',
         closerRoleTitle,
         closerPhotoUrl: (cObj as any)?.photoUrl || cObj?.avatarUrl,
-        createdByName: task.createdByName || 'F5 System',
+        createdByName: scheduledByNameOf(appointments as any, collaborators as any, task.leadId || '', task.dueDate, task.dueTime) || task.createdByName || 'F5 System',
         createdAtStr: task.createdAt ? new Date(task.createdAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : undefined,
         notes: task.description,
       });

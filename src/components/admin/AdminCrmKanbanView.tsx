@@ -76,6 +76,7 @@ import { CloseDealValueModal } from './CloseDealValueModal';
 import { getClosingStatus, CLOSING_STATUS_META } from '../../utils/closingStatus';
 import { AdminLeadDetailModal } from './AdminLeadDetailModal';
 import { AdminScheduleCommitmentModal } from './AdminScheduleCommitmentModal';
+import { appointmentService } from '../../services/appointmentService';
 import { AdminAgendaUnavailableModal } from './AdminAgendaUnavailableModal';
 import { AdminAgendaAvailabilityModal } from './AdminAgendaAvailabilityModal';
 import { agendaAvailabilityService } from '../../services/agendaAvailabilityService';
@@ -2026,24 +2027,29 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
       if (scheduleTrigger || targetStageConfig?.isMeetingStage) {
         const scheduleType: CommercialCommitmentType = scheduleTrigger?.scheduleType && scheduleTrigger.scheduleType !== 'any' ? scheduleTrigger.scheduleType : 'visit';
 
-        const leadVenueConfig = venueAgendaConfigs.find(c => c.venueId === lead.venueId);
-        const availabilityCheck = agendaAvailabilityService.hasUpcomingAvailableSlots(
-          leadVenueConfig,
-          scheduleType,
-          appointments,
-          venueEvents
-        );
+        // Já tem esse compromisso marcado para daqui para frente (ex.: o avatar marcou antes): não abre a tela de novo
+        const checkTypes = scheduleTrigger?.scheduleType === 'any' ? ['visit', 'tasting'] : [scheduleType];
+        void appointmentService.hasUpcomingBooking(lead.id, checkTypes).then(already => {
+          if (already) return;
+          const leadVenueConfig = venueAgendaConfigs.find(c => c.venueId === lead.venueId);
+          const availabilityCheck = agendaAvailabilityService.hasUpcomingAvailableSlots(
+            leadVenueConfig,
+            scheduleType,
+            appointments,
+            venueEvents
+          );
 
-        if (!availabilityCheck.available && !(canManageCommercial(currentUser) && agendaAvailabilityService.isCommitmentTypeConfigured(leadVenueConfig, scheduleType))) {
-          setUnavailableModal({
-            isOpen: true,
-            type: scheduleType,
-            venueId: lead.venueId,
-            venueName: venues.find(v => v.id === lead.venueId)?.name,
-          });
-        } else {
-          setAutoScheduleLead({ lead, type: scheduleType });
-        }
+          if (!availabilityCheck.available && !(canManageCommercial(currentUser) && agendaAvailabilityService.isCommitmentTypeConfigured(leadVenueConfig, scheduleType))) {
+            setUnavailableModal({
+              isOpen: true,
+              type: scheduleType,
+              venueId: lead.venueId,
+              venueName: venues.find(v => v.id === lead.venueId)?.name,
+            });
+          } else {
+            setAutoScheduleLead({ lead, type: scheduleType });
+          }
+        });
       }
     }
     setDraggedLeadId(null);

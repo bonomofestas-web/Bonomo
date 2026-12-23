@@ -2,8 +2,8 @@ import { LeadSummaryTab } from './LeadSummaryTab';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { bySegment, isServices } from '../../utils/segment';
 import { LeadJourneyTimeline } from './LeadJourneyTimeline';
-import { isRealReferralLead } from '../../utils/leadUtils';
-import { DateField, Select, Checkbox } from '../ui';
+import { isRealReferralLead, scheduledByNameOf } from '../../utils/leadUtils';
+import { DateField, Select, Checkbox, DropdownMenu } from '../ui';
 import { AgentResponsibleField, isAgentLead } from './aiAgents/AgentStatus';
 import { useAgentSnapshot } from './aiAgents/agentStore';
 import { FollowUpOptOutRow } from './followups/FollowUpOptOutRow';
@@ -32,6 +32,7 @@ import { agendaAvailabilityService } from '../../services/agendaAvailabilityServ
 import { IcpTargetUserIcon } from './IcpTargetUserIcon';
 import { renderFunnelOrStageIcon } from '../../utils/funnelIconLibrary';
 import { AdminScheduleCommitmentModal } from './AdminScheduleCommitmentModal';
+import { appointmentService } from '../../services/appointmentService';
 import { AdminEditCommitmentModal } from './AdminEditCommitmentModal';
 import { AdminAgendaUnavailableModal } from './AdminAgendaUnavailableModal';
 import { AdminAgendaAvailabilityModal } from './AdminAgendaAvailabilityModal';
@@ -45,7 +46,7 @@ import { AdminTransferLeadVenueModal } from './AdminTransferLeadVenueModal';
 import { AdminDuplicateLeadModal } from './AdminDuplicateLeadModal';
 import { ContractContactSuggestion } from './ContractContactSuggestion';
 import { linkedClientIdOf } from '../../utils/contractContactLink';
-import { isUserDirector, canChangeLeadVenue, collaboratorsOfVenues, canManageCommercial } from '../../utils/accessPermissions';
+import { isUserDirector, canChangeLeadVenue, collaboratorsOfVenues, canManageCommercial, canDeleteAppointment } from '../../utils/accessPermissions';
 import { lastSystemSentSourceId } from '../../utils/senderResolver';
 import { ContactExtraPhones } from './ContactExtraPhones';
 import { AdminLinkLeadsModal } from './AdminLinkLeadsModal';
@@ -927,11 +928,11 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
       closerName: commitment.responsibleName || closerObj?.name || 'Equipe',
       closerRoleTitle: closerRole,
       closerPhotoUrl: (closerObj as any)?.photoUrl || closerObj?.avatarUrl || (closerObj as any)?.avatar_url,
-      createdByName: currentUser?.name || 'Administrador',
+      createdByName: scheduledByNameOf(appointments as any, collaborators as any, lead.id, commitment.date, commitment.time, commitment.appointmentId) || currentUser?.name || 'Administrador',
       createdAtStr: commitment.createdAt ? new Date(commitment.createdAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : undefined,
       notes: commitment.notes,
     });
-  }, [lead, venues, collaborators, currentUser]);
+  }, [lead, venues, collaborators, currentUser, appointments]);
 
   // Verificação de disponibilidade de agenda para a casa do lead
   const leadVenueConfig = useMemo(() => {
@@ -1743,7 +1744,9 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
     const scheduleTrigger = targetStageConfig?.triggers?.find(t => t.type === 'open_schedule');
     if (scheduleTrigger || targetStageConfig?.isMeetingStage) {
       const initialType: CommercialCommitmentType = scheduleTrigger?.scheduleType && scheduleTrigger.scheduleType !== 'any' ? scheduleTrigger.scheduleType : 'visit';
-      handleRequestSchedule(initialType);
+      // Já tem esse compromisso marcado para daqui para frente: não abre a tela de novo
+      const checkTypes = scheduleTrigger?.scheduleType === 'any' ? ['visit', 'tasting'] : [initialType];
+      void appointmentService.hasUpcomingBooking(lead.id, checkTypes).then(already => { if (!already) handleRequestSchedule(initialType); });
     }
 
     setIsStageDropdownOpen(false);
@@ -6589,17 +6592,6 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                             {!effectiveReadOnly && (
                             <button
                               type="button"
-                              onClick={(e) => { e.stopPropagation(); setEditCommitmentType(kind); }}
-                              style={{ ...actionBtn, background: 'transparent', border: '1px solid var(--adm-border)', color: 'var(--adm-text-body)' }}
-                              title="Corrigir horário, número de pessoas, especialista ou observações"
-                            >
-                              <Pencil size={12} />
-                              <span>Editar</span>
-                            </button>
-                            )}
-                            {!effectiveReadOnly && (
-                            <button
-                              type="button"
                               onClick={(e) => { e.stopPropagation(); handleRequestSchedule(kind); }}
                               style={{ ...actionBtn, background: kindTheme.soft, border: `1px solid ${kindTheme.border}`, color: kindTheme.text, fontWeight: 800 }}
                               title={`Remarcar ${kindTheme.label.toLowerCase()} para outra data ou horário`}
@@ -6628,23 +6620,24 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                               <FileText size={12} />
                               <span>Comprovante</span>
                             </button>
+                            <span onClick={(e) => e.stopPropagation()} style={{ display: 'inline-flex' }}>
+                              <DropdownMenu
+                                aria-label="Mais ações do agendamento"
+                                minWidth={180}
+                                items={[
+                                  { id: 'edit', label: 'Editar', icon: <Pencil size={14} />, onSelect: () => setEditCommitmentType(kind), hidden: effectiveReadOnly },
+                                  { id: 'delete', label: 'Excluir', icon: <Trash2 size={14} />, danger: true, separatorBefore: true, hidden: effectiveReadOnly || !canDeleteAppointment(currentUser),
+                                    onSelect: () => {
+                                      if (!window.confirm(`Excluir esta ${kindTheme.label.toLowerCase()}? Ela sai da agenda e das tarefas. Para mudar a data mantendo o histórico, use Remarcar.`)) return;
+                                      void deleteCommercialCommitment(lead.id, kind).then(ok => { if (ok) toast.success('Agendamento excluído.'); else toast.error('Não foi possível excluir o agendamento.'); });
+                                    } },
+                                ]}
+                              />
+                            </span>
                           </div>
                         )}
 
-                        {!effectiveReadOnly && status !== 'completed' && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (!window.confirm(`Excluir esta ${kindTheme.label.toLowerCase()}? Ela sai da agenda e das tarefas. Para mudar a data mantendo o histórico, use Remarcar.`)) return;
-                              void deleteCommercialCommitment(lead.id, kind).then(ok => { if (ok) toast.success('Agendamento excluído.'); else toast.error('Não foi possível excluir o agendamento.'); });
-                            }}
-                            style={{ ...actionBtn, alignSelf: 'flex-start', background: 'transparent', border: '1px solid rgba(239,68,68,0.4)', color: '#EF4444' }}
-                          >
-                            <Trash2 size={12} />
-                            <span>Excluir</span>
-                          </button>
-                        )}
+                        
 
                         {!effectiveReadOnly && canReschedule && (
                           <div>

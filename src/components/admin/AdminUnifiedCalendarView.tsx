@@ -1,5 +1,5 @@
 import { DateField, Select , MonthYearSwitcher } from '../ui';
-import { collaboratorsOfVenues } from '../../utils/accessPermissions';
+import { collaboratorsOfVenues, canDeleteAppointment } from '../../utils/accessPermissions';
 import { formatMonthYear } from '../ui';
 import { getTodayLocalStr } from '../../utils/dateUtils';
 import React, { useState, useMemo } from 'react';
@@ -1549,7 +1549,7 @@ export const AdminUnifiedCalendarView: React.FC<AdminUnifiedCalendarViewProps> =
 
               {/* Actions */}
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '10px' }}>
-                {editingAppointment ? (
+                {editingAppointment && canDeleteAppointment(currentUser) ? (
                   <button
                     type="button"
                     onClick={() => {

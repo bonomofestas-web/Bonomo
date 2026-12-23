@@ -15,6 +15,33 @@ export const appointmentService = {
     return (data && (data as any).ok === false) ? { ok: false, error: String((data as any).error || 'Não permitido') } : { ok: true };
   },
 
+  /** Leitura direta do banco (sem cache) dos compromissos abertos do lead naquele tipo: é a checagem final antes de marcar. */
+  async getOpenForLead(leadId: string, type: string): Promise<Array<{ id: string; date: string; time: string; status: string; venueId?: string; scheduledById?: string; scheduledByName?: string }>> {
+    if (!isSupabaseConfigured || !leadId) return [];
+    const { data, error } = await supabase
+      .from('appointments')
+      .select('id, date, time, status, venue_id, category, title, scheduled_by_id, scheduled_by_name')
+      .eq('lead_id', leadId)
+      .in('status', ['scheduled', 'confirmed', 'reschedule_target']);
+    if (error || !data) return [];
+    return data
+      .filter(a => typeKeyOfCategory(a.category, a.title) === type)
+      .map(a => ({ id: a.id, date: a.date, time: a.time, status: a.status, venueId: a.venue_id || undefined, scheduledById: a.scheduled_by_id || undefined, scheduledByName: a.scheduled_by_name || undefined }));
+  },
+
+  /** O lead já tem esse compromisso marcado para daqui para frente (data e horário ainda não passaram)? Leitura direta do banco. */
+  async hasUpcomingBooking(leadId: string, types: string[]): Promise<boolean> {
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    const hhmm = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+    for (const t of types) {
+      const open = await this.getOpenForLead(leadId, t);
+      if (open.some(a => a.date > today || (a.date === today && String(a.time || '').slice(0, 5) >= hhmm))) return true;
+    }
+    return false;
+  },
+
   async getAll(): Promise<(Appointment & { debutanteId?: string; leadId?: string; venueId?: string })[]> {
     if (!isSupabaseConfigured) return [];
     try {

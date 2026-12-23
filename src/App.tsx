@@ -325,6 +325,7 @@ const parseRouteFromLocation = (): {
 
 import { generateBlackGoldPwaIcon } from './utils/avatarUtils';
 import { lazyNamed } from './utils/lazyWithReload';
+import { OfflineScreen } from './components/common/OfflineScreen';
 import { installLockedNotice } from './lib/lockedNotice';
 
 // Conta em teste vencido: mostra a mensagem amigável quando o banco recusa uma gravação
@@ -690,6 +691,7 @@ export default function App() {
   }
   return (
     <AdminStateProvider>
+      <OfflineScreen />
       <AppToaster />
       <React.Suspense fallback={null}>
         <RootAppRouter />

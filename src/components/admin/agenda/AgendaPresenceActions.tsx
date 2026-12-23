@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { useAdminState } from '../../../context/AdminStateContext';
 import { appointmentService } from '../../../services/appointmentService';
 import { canManageCommercial } from '../../../utils/accessPermissions';
+import { isPresenceTooEarly, PRESENCE_TOO_EARLY_MESSAGE } from '../../../utils/commitmentAccess';
 import { DateField } from '../../ui';
 import { AdminEditCommitmentModal } from '../AdminEditCommitmentModal';
 import type { AgendaItem } from './agendaTypes';
@@ -33,6 +34,7 @@ export const AgendaPresenceActions: React.FC<Props> = ({ item, onDone, onOpenLea
   const closed = ['completed', 'cancelled', 'no_show', 'rescheduled'].includes(item.apptStatus || '');
 
   const run = async (status: 'confirmed' | 'completed' | 'no_show' | 'cancelled', why?: string) => {
+    if ((status === 'completed' || status === 'no_show') && isPresenceTooEarly(item.date, item.startTime)) { toast.error(PRESENCE_TOO_EARLY_MESSAGE); return; }
     setBusy(true);
     const r = await appointmentService.setStatus(item.apptId!, status, why);
     setBusy(false);

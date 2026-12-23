@@ -29,6 +29,25 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-23-v3-107-0',
+    version: 'v3.107.0',
+    date: '23 de Dezembro de 2026',
+    title: 'Agendamento blindado, histórico completo e tela sem internet',
+    type: 'security',
+    badge: 'Segurança',
+    summary: 'Só gerente geral e diretoria excluem agendamento; presença só depois do horário; o lead registra chegada, etapa e troca de responsável; o sistema avisa quando a internet cai.',
+    features: [
+      { status: 'improved', kind: 'security', area: 'Agenda', name: 'Exclusão de agendamento', description: 'Só gerente geral e diretoria excluem. Os demais cancelam e editam data, horário, status e número de pessoas. O especialista só muda com gerente geral ou diretoria. A trava vale também no banco.' },
+      { status: 'improved', kind: 'security', area: 'Agenda', name: 'Presença só depois do horário', description: 'Compareceu e não compareceu só podem ser marcados a partir do dia e horário do agendamento. Antes disso, a opção é cancelar.' },
+      { status: 'improved', kind: 'fix', area: 'Agenda', name: 'Sem agendamento duplicado', description: 'Se o lead já tem visita ou degustação marcada (pelo avatar ou por uma pessoa), a tela de agendar não abre de novo e não dá para marcar por cima. O comprovante mostra quem marcou.' },
+      { status: 'improved', kind: 'improved', area: 'Agenda', name: 'Ações do agendamento', description: 'Na ficha ficam Remarcar, Cancelar e Comprovante; Editar e Excluir (para quem pode) ficam no menu de três pontos.' },
+      { status: 'new', kind: 'new', area: 'Leads', name: 'Histórico de chegada, etapa e responsável', description: 'Todo lead novo registra por onde chegou (WhatsApp, tráfego pago) e quem foi o responsável inicial. Toda troca de etapa, de SDR e de especialista fica registrada, com quem fez ou "automático".' },
+      { status: 'improved', kind: 'improved', area: 'Avatar de IA', name: 'Standby ao salvar o funil', description: 'Ao salvar as regras do funil, o sistema confere quem ficou fora do Standby (assumido na mão, avatar fora do ar ou com erro) e devolve.' },
+      { status: 'new', kind: 'new', area: 'Sistema', name: 'Tela de sem internet', description: 'Quando a conexão cai, o sistema avisa e, ao voltar a rede, recarrega para trazer tudo atualizado.' },
+      { status: 'improved', kind: 'fix', area: 'Avatar de IA', name: 'Falha de comprovante', description: 'Quando o comprovante do avatar falha, o motivo fica registrado no histórico do lead.' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-23-v3-106-1',
     version: 'v3.106.1',
     date: '23 de Dezembro de 2026',

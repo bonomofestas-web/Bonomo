@@ -386,3 +386,12 @@ export const canUndoSale = (user?: Partial<Collaborator> | null): boolean => {
   const roles = [user.role, (user as any).commercialRole].map(r => String(r || '').toLowerCase());
   return isUserDirector(user) || roles.some(r => r === 'gerente_geral' || r === 'gerente_comercial');
 };
+
+/**
+ * Excluir um agendamento e trocar o especialista dele: só gerente geral e diretoria (Master/dev inclusos).
+ * Os demais colaboradores cancelam e editam data, horário, status e número de pessoas.
+ */
+export const canDeleteAppointment = (user?: Partial<Collaborator> | null): boolean => {
+  if (!user) return false;
+  return isUserDirector(user) || hasJobRole(user as any, 'gerencia:gerente_geral');
+};

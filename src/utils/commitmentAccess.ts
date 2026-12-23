@@ -34,3 +34,13 @@ export function typeKeyOfCategory(category?: string | null, title?: string | nul
   if (c.startsWith(CUSTOM_CATEGORY_PREFIX)) return c.slice(CUSTOM_CATEGORY_PREFIX.length);
   return /degust|buffet/i.test(`${c} ${title || ''}`) ? 'tasting' : 'visit';
 }
+
+export const PRESENCE_TOO_EARLY_MESSAGE = 'Você não consegue colocar como compareceu porque a data deste agendamento ainda não aconteceu. Caso queira cancelar, marque a opção de cancelado.';
+
+/** Presença (compareceu / não compareceu) só vale a partir do dia e horário marcados (horário local da casa). */
+export const isPresenceTooEarly = (date?: string, time?: string): boolean => {
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const hhmm = /^\d{1,2}:\d{2}/.test(time || '') ? String(time).slice(0, 5).padStart(5, '0') : '00:00';
+  const at = new Date(`${date}T${hhmm}:00`);
+  return Number.isFinite(at.getTime()) && at.getTime() > Date.now();
+};

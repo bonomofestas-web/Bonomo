@@ -13,6 +13,7 @@ import { AdminAgendaAvailabilityModal } from '../AdminAgendaAvailabilityModal';
 import { AdminAppointmentReceiptModal } from '../AdminAppointmentReceiptModal';
 import type { CommercialCommitmentType } from '../../../types/admin';
 import { toast } from 'sonner';
+import { isPresenceTooEarly, PRESENCE_TOO_EARLY_MESSAGE } from '../../../utils/commitmentAccess';
 import { isServices } from '../../../utils/segment';
 
 const AgendaView = React.lazy(() => import('../agenda/AgendaView').then(m => ({ default: m.AgendaView })));
@@ -357,6 +358,7 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
   };
   /** Troca a situação: agendamento oficial ou compromisso gravado no lead. Cancelado gera tarefa de remarcação para o SDR. */
   const changeItemStatus = (it: VisitOrTastingItem, st: VisitStatus) => {
+    if ((st === 'completed' || st === 'no_show') && isPresenceTooEarly(it.date, it.time)) { toast.error(PRESENCE_TOO_EARLY_MESSAGE); return; }
     if (it.leadSource && it.leadId) {
       const l = (leads || []).find(x => x.id === it.leadId);
       const c = it.leadSource === 'visit' ? l?.visitCommitment : l?.tastingCommitment;

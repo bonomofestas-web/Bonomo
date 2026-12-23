@@ -6,7 +6,7 @@ import { getCaptchaToken } from '../utils/turnstile';
 import { toLocalDateStr } from '../utils/dateUtils';
 import { formatEventType } from '../utils/roleLabels';
 import { buildVenueAccentMap } from '../utils/venueColors';
-import { isUserDirector, sectorAccess, funnelVenueIds, SECTOR_LABELS, type AccessSector, type SectorAccessLevel, canActOnAnyLead, canManageCommercial, canUndoSale } from '../utils/accessPermissions';
+import { isUserDirector, sectorAccess, funnelVenueIds, SECTOR_LABELS, type AccessSector, type SectorAccessLevel, canActOnAnyLead, canManageCommercial, canUndoSale, canDeleteAppointment } from '../utils/accessPermissions';
 import { hasJobRole } from '../utils/jobRoles';
 import { agentOwnerOf, signalCommitmentRecovery } from '../components/admin/aiAgents/agentStore';
 import { toast } from 'sonner';
@@ -84,7 +84,7 @@ import { appointmentService, APPOINTMENT_PENDING_STATUSES } from '../services/ap
 import { TASK_CLOSED_STATUSES } from '../services/taskService';
 import { agendaAvailabilityService, DEFAULT_VISITS_RULE } from '../services/agendaAvailabilityService';
 import { appointmentTypeService, FACTORY_TYPES } from '../services/appointmentTypeService';
-import { getCommitment, commitmentPatch, categoryForType, typeKeyOfCategory } from '../utils/commitmentAccess';
+import { getCommitment, commitmentPatch, categoryForType, typeKeyOfCategory, isPresenceTooEarly, PRESENCE_TOO_EARLY_MESSAGE } from '../utils/commitmentAccess';
 import { venueEventService, STORAGE_KEY_VENUE_EVENTS } from '../services/venueEventService';
 import { catalogService } from '../services/catalogService';
 import { collaboratorService, featureFlagService, mapCollaboratorRow } from '../services/collaboratorService';
@@ -12157,6 +12157,10 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   const updateAppointment = async (appId: string, appData: Partial<Appointment>): Promise<boolean> => {
+    if (appData.status === 'completed' || (appData.status as string) === 'no_show') {
+      const cur = appointments.find(a => a.id === appId);
+      if (cur && isPresenceTooEarly(appData.date || cur.date, appData.time || cur.time)) { toast.error(PRESENCE_TOO_EARLY_MESSAGE); return false; }
+    }
     setAppointments(prev => {
       const next = prev.map(a => a.id === appId ? { ...a, ...appData } : a);
       safeLocalStorageSet(STORAGE_KEY_APPOINTMENTS, JSON.stringify(next));
@@ -12523,8 +12527,23 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         (d.name && targetLead.name && d.name.trim().toLowerCase() === targetLead.name.trim().toLowerCase())
       )?.id;
 
+    // Mesmo dia e horário já marcados (ex.: a pessoa só refaz o agendamento para gerar o comprovante): o compromisso
+    // continua o de quem marcou. Atualiza os dados no registro existente, sem criar outro nem novo aviso.
+    const hhmm = (t?: string) => (t || '').slice(0, 5);
+    const sameSlot = pendingAppointmentsOf(leadId, type).find(a =>
+      a.date === commitmentData.date && hhmm(a.time) === hhmm(commitmentData.time) &&
+      (a.venueId || targetLead.venueId) === (commitmentData.venueId || targetLead.venueId));
+    if (sameSlot) {
+      await updateAppointment(sameSlot.id, {
+        pax: Number(commitmentData.pax || 2), guestsCount: Number(commitmentData.pax || 2),
+        responsibleCollaboratorId: commitmentData.responsibleCollaboratorId, responsibleName: commitmentData.responsibleName,
+        notes: commitmentData.notes,
+      } as Partial<Appointment>);
+    }
+    const reusedApp = Boolean(sameSlot);
+
     // Cria também na tabela central de appointments para visualização no calendário e app da debutante
-    const createdApp = await addAppointment({
+    const createdApp = sameSlot ? sameSlot : await addAppointment({
       title: `${type === 'visit' ? 'Visita Comercial' : type === 'tasting' ? 'Degustação Gastronômica' : typeLabelCap} • ${targetLead.name}`,
       category: categoryForType(type) as any,
       date: commitmentData.date,
@@ -12549,7 +12568,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       if (createdApp) await deleteAppointment(createdApp.id);
       return false;
     }
-    if (commitmentData.capacity && commitmentData.venueId && await appointmentService.isSlotOverbooked(createdApp.id, {
+    if (!reusedApp && commitmentData.capacity && commitmentData.venueId && await appointmentService.isSlotOverbooked(createdApp.id, {
       venueId: commitmentData.venueId, date: commitmentData.date, time: commitmentData.time, type, ...commitmentData.capacity,
     })) {
       await deleteAppointment(createdApp.id);
@@ -12623,7 +12642,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       return true;
     } catch (err) {
       console.error('Falha ao persistir compromisso comercial no lead:', err);
-      await deleteAppointment(createdApp.id);
+      if (!reusedApp) await deleteAppointment(createdApp.id);
       return false;
     }
   };
@@ -12647,9 +12666,12 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     const current = getCommitment(lead, type);
     if (!lead || !current) return false;
     // data e status (inclusive de realizadas) só pela gestão do comercial
-    const adjust = canManageCommercial(currentUser);
+    const adjust = current.status === 'scheduled' || canManageCommercial(currentUser);
+    // especialista: só gerente geral e diretoria
+    if (!canDeleteAppointment(currentUser)) { patch = { ...patch, responsibleCollaboratorId: current.responsibleCollaboratorId, responsibleName: current.responsibleName }; }
     const newDate = adjust && patch.date ? patch.date : undefined;
     const newStatus = adjust && patch.status && patch.status !== current.status ? patch.status : undefined;
+    if (newStatus && (newStatus === 'completed' || (newStatus as string) === 'no_show') && isPresenceTooEarly(newDate || current.date, patch.time || current.time)) { toast.error(PRESENCE_TOO_EARLY_MESSAGE); return false; }
     const { date: _d, status: _s, ...base } = patch;
     const next: CommercialCommitment = { ...current, ...base, ...(newDate ? { date: newDate } : {}), ...(newStatus ? { status: newStatus } : {}) };
     await leadService.update(leadId, commitmentPatch(lead, type, next) as any);
@@ -12681,6 +12703,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     const lead = leadsRef.current.find(l => l.id === leadId);
     const current = getCommitment(lead, type);
     if (!lead || !current) return false;
+    // só gerente geral e diretoria excluem; os demais cancelam
+    if (!canDeleteAppointment(currentUser)) return false;
     for (const a of pendingAppointmentsOf(leadId, type)) {
       if (!(await deleteAppointment(a.id))) return false;
     }
@@ -12705,6 +12729,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     if (!targetLead) return false;
 
     const currentCommitment = getCommitment(targetLead, type);
+    if (currentCommitment && isPresenceTooEarly(currentCommitment.date, currentCommitment.time)) { toast.error(PRESENCE_TOO_EARLY_MESSAGE); return false; }
     if (!currentCommitment) return false;
 
     const author = currentUser?.name || 'Administrador';

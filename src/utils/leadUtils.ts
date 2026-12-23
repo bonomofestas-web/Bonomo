@@ -139,3 +139,22 @@ export const buildHandoverActivity = (
  *  próprio lead (preenchido pela equipe ou pelo agente de IA) NÃO conta como indicação. */
 export const isRealReferralLead = (lead: { source?: string | null; sourceName?: string | null; debutanteId?: string | null; isValidated?: boolean | null }): boolean =>
   Boolean((lead.debutanteId && lead.debutanteId !== 'none') || lead.source === 'indicacao' || lead.sourceName === 'indicacao' || lead.isValidated);
+
+/** Quem marcou o compromisso (pessoa ou avatar de IA): a marcação continua sendo de quem marcou, mesmo que outra
+ *  pessoa gere ou envie o comprovante depois. Procura o compromisso aberto do lead naquele dia e horário. */
+export const scheduledByNameOf = (
+  appointments: Array<{ id?: string; leadId?: string; date?: string; time?: string; status?: string; createdAt?: string; scheduledById?: string; scheduledByName?: string }>,
+  collaborators: Array<{ id: string; name?: string }>,
+  leadId: string,
+  date?: string,
+  time?: string,
+  appointmentId?: string,
+): string | undefined => {
+  const hhmm = (t?: string) => (t || '').slice(0, 5);
+  const found = appointments
+    .filter(a => a.leadId === leadId && !['cancelled', 'rescheduled'].includes(a.status || '') &&
+      ((appointmentId && a.id === appointmentId) || (a.date === date && hhmm(a.time) === hhmm(time))))
+    .sort((x, y) => String(x.createdAt || '').localeCompare(String(y.createdAt || '')))[0];
+  if (!found) return undefined;
+  return collaborators.find(c => c.id === found.scheduledById)?.name || found.scheduledByName || undefined;
+};
