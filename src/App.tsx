@@ -230,7 +230,7 @@ const parseRouteFromLocation = (): {
   const pathname = window.location.pathname.replace(/^\/+|\/+$/g, '');
 
   // Termos de uso e política de privacidade
-  if (pathname === 'termos' || pathname === 'privacidade') return { mode: 'legal', slug: pathname };
+  if (['termos', 'privacidade', 'cookies', 'uso-aceitavel', 'dpa', 'cancelamento', 'ia', 'suporte'].includes(pathname)) return { mode: 'legal', slug: pathname };
 
   // 0. Página Pública de Atualizações / Deploys (/atualizacoes, /changelog ou ?atualizacoes ou ?changelog)
   if (
@@ -336,6 +336,7 @@ const AdminCollabInviteView = lazyNamed(() => import('./components/admin/AdminCo
 const PublicTrackingRedirectView = lazyNamed(() => import('./components/public/PublicTrackingRedirectView'), 'PublicTrackingRedirectView');
 const PublicFormLandingView = lazyNamed(() => import('./components/public/PublicFormLandingView'), 'PublicFormLandingView');
 const PublicSurveyView = lazyNamed(() => import('./components/public/PublicSurveyView'), 'PublicSurveyView');
+import type { LegalPage } from './components/public/legalText';
 const LegalPages = lazyNamed(() => import('./components/public/LegalPages'), 'LegalPages');
 const PublicChangelogView = lazyNamed(() => import('./components/public/PublicChangelogView'), 'PublicChangelogView');
 const GuestPublicLandingPage = lazyNamed(() => import('./components/guests/GuestPublicLandingPage'), 'GuestPublicLandingPage');
@@ -533,7 +534,7 @@ const RootAppRouter: React.FC = () => {
   // ── Conditional rendering — AFTER all hooks ──
 
   if (viewMode === 'legal') {
-    return <LegalPages page={currentDebutanteSlug === 'termos' ? 'termos' : 'privacidade'} />;
+    return <LegalPages page={(currentDebutanteSlug || 'termos') as LegalPage} />;
   }
 
   if (viewMode === 'atualizacoes') {

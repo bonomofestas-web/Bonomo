@@ -2,6 +2,7 @@ import { bySegment, isServices } from '../../utils/segment';
 import { PaymentPlanEditor, type CardTerminalOption } from './finance/PaymentPlanEditor';
 import { EMPTY_PLAN, parsePlan, type PaymentPlan, type PlanValidation } from '../../utils/paymentPlan';
 import { financeService } from '../../services/financeService';
+import { marketplaceService, type MarketplaceItem } from '../../services/marketplaceService';
 import { DateField, Select } from '../ui';
 import { proposalService } from '../../services/proposalService';
 import { cloudflareR2Service } from '../../lib/cloudflareR2';
@@ -85,7 +86,10 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
   targetStageId,
   onConfirmSale,
 }) => {
-  const { currentUser, clients, funnels, scopedMasterId } = useAdminState();
+  const { currentUser, clients, funnels, scopedMasterId, isPlatformAdmin } = useAdminState();
+  // Conta da Gestão: o serviço Plus pode ser escolhido entre os avatares do Marketplace
+  const [plusItems, setPlusItems] = useState<MarketplaceItem[]>([]);
+  useEffect(() => { if (isPlatformAdmin && isOpen) void marketplaceService.items().then(setPlusItems).catch(() => setPlusItems([])); }, [isPlatformAdmin, isOpen]);
   const birthdayContact = (lead?.contacts || []).find(c => c.role === 'debutante' || (c.role as any) === 'aniversariante');
   const birthdayName = birthdayContact?.name?.trim() || (lead as any)?.birthdayPersonName?.trim() || (lead?.primaryContactRole === 'debutante' || lead?.primaryContactRole === 'aniversariante' ? lead?.name?.trim() : (lead?.debutanteName && lead.debutanteName !== 'Indicação Externa' ? lead.debutanteName.trim() : lead?.name?.trim())) || 'Aniversariante';
 
@@ -798,6 +802,21 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
                 }}
               />
             </div>
+            {isPlatformAdmin && plusItems.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8, alignItems: 'center' }}>
+                <span style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)', fontWeight: 700 }}>Serviço Plus (Marketplace):</span>
+                {plusItems.map(it => {
+                  const on = packageSold.toLowerCase().includes(it.name.toLowerCase());
+                  return (
+                    <button key={it.id} type="button"
+                      onClick={() => { setError(''); setPackageSold(prev => on ? prev.replace(new RegExp(`\\s*\\+?\\s*${it.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i'), '').replace(/^\s*\+\s*/, '').trim() : (prev.trim() ? `${prev.trim()} + ${it.name}` : it.name)); }}
+                      style={{ padding: '4px 10px', borderRadius: 999, fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer', border: `1px solid ${on ? 'var(--adm-accent)' : 'var(--adm-border)'}`, background: on ? 'var(--adm-accent-bg)' : 'transparent', color: on ? 'var(--adm-accent)' : 'var(--adm-text-title)' }}>
+                      {it.name}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* Dados do Contratante Pagante & Homenageada (Transferência ao Pós-Venda) */}

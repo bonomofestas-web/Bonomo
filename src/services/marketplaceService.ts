@@ -5,6 +5,8 @@ export interface MarketplaceItem {
   id: string; name: string; role_title: string; tagline: string; description: string; photo_url: string | null;
   price_cents: number; period_label: string; schedule_text: string; limits_text: string;
   what_it_does: string[]; impacts: string[]; active: boolean; sort_order: number;
+  /** 'addon' = extra que soma ao limite do plano (addon_limit += addon_qty) em vez de um avatar. */
+  kind: 'avatar' | 'addon'; addon_limit: string | null; addon_qty: number;
 }
 export type OrderStatus = 'pending' | 'contacted' | 'done' | 'canceled';
 export interface MarketplaceOrder {
@@ -12,9 +14,9 @@ export interface MarketplaceOrder {
 }
 export interface PlatformOrder extends MarketplaceOrder { master_id: string; requested_by_name: string | null; account_name: string | null; email: string | null }
 
-const ITEM_COLS = 'id, name, role_title, tagline, description, photo_url, price_cents, period_label, schedule_text, limits_text, what_it_does, impacts, active, sort_order';
+const ITEM_COLS = 'id, name, role_title, tagline, description, photo_url, price_cents, period_label, schedule_text, limits_text, what_it_does, impacts, active, sort_order, kind, addon_limit, addon_qty';
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : []);
-const clean = (r: any): MarketplaceItem => ({ ...r, what_it_does: strings(r.what_it_does), impacts: strings(r.impacts) });
+const clean = (r: any): MarketplaceItem => ({ ...r, kind: r.kind === 'addon' ? 'addon' : 'avatar', addon_qty: r.addon_qty || 1, what_it_does: strings(r.what_it_does), impacts: strings(r.impacts) });
 
 export const priceText = (cents: number) => (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: cents % 100 ? 2 : 0 });
 

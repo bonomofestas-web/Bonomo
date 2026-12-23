@@ -229,6 +229,21 @@ export async function loadHooks(masterId: string): Promise<HookRow[]> {
   return rows;
 }
 
+/**
+ * Webhook de um avatar entregue pela Gestão que ainda não foi liberado pelo dono (conta desativada): só serve para a conversa de onboarding.
+ * Nunca entra em loadHooks, então avatar não liberado não recebe lead nenhum.
+ */
+export async function loadOnboardingHook(masterId: string, agentId: string): Promise<HookRow | null> {
+  const { data: prep } = await db().from('account_avatars').select('id').eq('master_id', masterId).eq('agent_id', agentId)
+    .eq('status', 'configurado').is('released_at', null).maybeSingle();
+  if (!prep) return null;
+  const { data: h } = await db().from('agent_webhooks')
+    .select('id, master_id, collaborator_id, url, secret_ciphertext, consecutive_failures, enabled').eq('master_id', masterId).eq('collaborator_id', agentId).maybeSingle();
+  const { data: a } = await db().from('collaborators').select('name').eq('id', agentId).eq('master_id', masterId).maybeSingle();
+  if (!h || !a) return null;
+  return { ...(h as any), agentName: (a as any).name, funnelIds: [] } as HookRow;
+}
+
 async function logAudit(hook: HookRow, tool: string, status: 'ok' | 'error', error?: string, leadId?: string) {
   try {
     await db().from('agent_audit_log').insert({

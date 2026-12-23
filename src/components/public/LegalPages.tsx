@@ -1,26 +1,24 @@
 import React, { useEffect, useState } from 'react';
 import { privacyService, type LegalInfo } from '../../services/privacyService';
-import { LEGAL_UPDATED, privacyPolicy, termsOfUse } from './legalText';
+import { LEGAL_PAGES, LEGAL_UPDATED, legalDocument, type LegalPage } from './legalText';
 
-/** /termos e /privacidade: páginas públicas. Sem os dados do responsável preenchidos na Central, nada é publicado. */
-export const LegalPages: React.FC<{ page: 'termos' | 'privacidade' }> = ({ page }) => {
+/** Páginas jurídicas públicas (/termos, /privacidade, /cookies...). Dados do responsável vêm da Central; sem eles, o texto usa o nome do sistema. */
+export const LegalPages: React.FC<{ page: LegalPage }> = ({ page }) => {
   const [info, setInfo] = useState<LegalInfo | null | undefined>(undefined);
+  const title = LEGAL_PAGES.find(p => p.id === page)?.title || 'Termos de Uso';
   useEffect(() => {
-    document.title = page === 'termos' ? 'Termos de Uso | F5 System' : 'Política de Privacidade | F5 System';
+    document.title = `${title} | F5 System`;
     void privacyService.legalPublic().then(setInfo);
-  }, [page]);
+  }, [page, title]);
 
-  const sections = info?.ready ? (page === 'termos' ? termsOfUse(info) : privacyPolicy(info)) : [];
+  const sections = info === undefined ? [] : legalDocument(page, info ?? { name: null, document: null, email: null, city: null, ready: false });
   return (
     <div style={{ minHeight: '100vh', background: '#0b0912', color: '#d8d4e2', fontFamily: 'system-ui, sans-serif' }}>
       <div style={{ maxWidth: 780, margin: '0 auto', padding: '48px 20px 80px' }}>
         <a href="/" style={{ color: '#9a94ad', fontSize: '0.85rem', textDecoration: 'none' }}>F5 System</a>
-        <h1 style={{ color: '#fff', fontSize: '1.8rem', margin: '10px 0 4px' }}>{page === 'termos' ? 'Termos de Uso' : 'Política de Privacidade'}</h1>
-        {info?.ready && <div style={{ color: '#8f89a3', fontSize: '0.85rem', marginBottom: 28 }}>Vigência: {LEGAL_UPDATED}</div>}
+        <h1 style={{ color: '#fff', fontSize: '1.8rem', margin: '10px 0 4px' }}>{title}</h1>
+        {info !== undefined && <div style={{ color: '#8f89a3', fontSize: '0.85rem', marginBottom: 28 }}>Vigência: {LEGAL_UPDATED}</div>}
         {info === undefined && <p>Carregando...</p>}
-        {info !== undefined && !info?.ready && (
-          <p style={{ color: '#b8b2c9' }}>Este documento ainda não está disponível. Estamos concluindo as informações do responsável. Volte em breve.</p>
-        )}
         {sections.map(s => (
           <section key={s.title} style={{ marginBottom: 26 }}>
             <h2 style={{ color: '#fff', fontSize: '1.05rem', margin: '0 0 8px' }}>{s.title}</h2>
@@ -28,9 +26,8 @@ export const LegalPages: React.FC<{ page: 'termos' | 'privacidade' }> = ({ page 
             {s.items && <ul style={{ lineHeight: 1.65, paddingLeft: 20, margin: '0 0 10px' }}>{s.items.map(it => <li key={it}>{it}</li>)}</ul>}
           </section>
         ))}
-        <div style={{ marginTop: 36, paddingTop: 16, borderTop: '1px solid #2a2638', fontSize: '0.85rem' }}>
-          <a href="/termos" style={{ color: '#9a94ad', marginRight: 16 }}>Termos de Uso</a>
-          <a href="/privacidade" style={{ color: '#9a94ad' }}>Política de Privacidade</a>
+        <div style={{ marginTop: 36, paddingTop: 16, borderTop: '1px solid #2a2638', fontSize: '0.85rem', display: 'flex', flexWrap: 'wrap', gap: '8px 16px' }}>
+          {LEGAL_PAGES.map(p => <a key={p.id} href={`/${p.id}`} style={{ color: p.id === page ? '#fff' : '#9a94ad' }}>{p.title}</a>)}
         </div>
       </div>
     </div>

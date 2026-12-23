@@ -1,6 +1,6 @@
 import { toast } from 'sonner';
 import { callApi } from '../../services/callService';
-import { Select } from '../ui';
+import { Select, Switch } from '../ui';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   ArrowLeft, Compass, PhoneCall, FileText,
@@ -63,6 +63,7 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
   const [funnelId, setFunnelId] = useState('');
   // Funis (esteiras) alem do de origem que podem responder o cliente por este numero
   const [status, setStatus] = useState<'active' | 'inactive'>('active');
+  const [callsEnabled, setCallsEnabled] = useState(true);
 
   // Custom Dropdowns States & Refs (Modern UX without unnecessary modals)
   const [isVenueDropdownOpen, setIsVenueDropdownOpen] = useState(false);
@@ -148,6 +149,7 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
       setWhatsappInstanceId(sourceToEdit.whatsappInstanceId || '');
       setSlug(sourceToEdit.slug || '');
       setStatus(sourceToEdit.status || 'active');
+      setCallsEnabled(sourceToEdit.callsEnabled !== false);
 
       const config = (sourceToEdit.configuration as any) || {};
       setSubSources(config.subSources || []);
@@ -185,6 +187,7 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
       setWhatsappInstanceId('');
       setSlug('');
       setStatus('active');
+      setCallsEnabled(true);
       setSubSources([]);
       setConnectedPhone('');
       setConnectedProfileName('');
@@ -423,6 +426,7 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
           funnelId,
           whatsappInstanceId: whatsappInstanceId || undefined,
           status,
+          callsEnabled: type === 'whatsapp_api' ? callsEnabled : undefined,
           slug: type === 'form' ? formattedSlug : undefined,
           configuration,
         });
@@ -435,6 +439,7 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
           funnelId,
           whatsappInstanceId: whatsappInstanceId || undefined,
           status,
+          callsEnabled: type === 'whatsapp_api' ? callsEnabled : undefined,
           slug: type === 'form' ? formattedSlug : undefined,
           configuration,
         });
@@ -1434,6 +1439,16 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
           )}
         </div>
       </div>
+
+      {type === 'whatsapp_api' && currentSourceId && (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, padding: '14px 16px', borderRadius: 14, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input)' }}>
+          <div>
+            <div style={{ fontWeight: 800, fontSize: '0.9rem', color: 'var(--adm-text-title)' }}>Usar este número para ligações</div>
+            <div style={{ fontSize: '0.8rem', color: 'var(--adm-text-muted)' }}>Só os números marcados fazem e recebem ligações. O plano define quantos podem ligar; dá para comprar mais no Marketplace.</div>
+          </div>
+          <Switch checked={callsEnabled} onChange={e => setCallsEnabled(e.target.checked)} />
+        </div>
+      )}
 
       {/* ── BLOCO 3: SEÇÃO DE WHATSAPP (APELIDO, SUB-ORIGENS E CONEXÃO) ─── */}
       {type === 'whatsapp_api' && (

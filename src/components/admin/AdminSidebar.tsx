@@ -14,7 +14,10 @@ import {
   ShieldCheck, Star, X, AlertTriangle, Sliders, Headset, Settings,
   Gift, Calendar, CalendarCheck2, GripVertical, UserCheck, Zap,
   Contact as ContactIcon, FileCheck2, LogOut, MessageSquare, Wallet, ArrowDownCircle, TrendingUp, BarChart3,
-  CalendarDays, LayoutGrid, Megaphone, ShoppingBag, } from 'lucide-react';
+  CalendarDays, LayoutGrid, Megaphone, ShoppingBag, ArrowLeftRight, Rocket, Plus, } from 'lucide-react';
+import { openSpacePicker } from './spaces/SpaceGate';
+import { spaceService, type MySpace } from '../../services/spaceService';
+import { purgeAllTenantStorage } from '../../context/AdminStateContext';
 import { useTeamChatUnreadTotal } from '../../services/teamChatStore';
 import { SafeAvatar } from './SafeAvatar';
 import { NotificationBell } from './notifications/NotificationBell';
@@ -82,6 +85,8 @@ export type AdminTabType =
   | 'agentes-ia'
   | 'assistente'
   | 'marketplace'
+  | 'coming-soon'
+  | 'upgrade'
   | 'usage';
 
 interface AdminSidebarProps {
@@ -125,12 +130,26 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     announcements,
     entitlements,
     isInitialSyncComplete,
+    isPlatformAdmin,
   } = useAdminState();
   // Diretoria: só o Master nativo (ou dev), fora do modo "olhar com olhos" de colaborador
   const isAccountOwner = Boolean(currentUser && (currentUser.role === 'master' || currentUser.isDev) && !viewingAsCollaborator);
   // seção Diretoria: dono da conta e qualquer cargo do setor Diretoria (inclusive criado à mão)
   // Conta Fundador não usa Uso nem Marketplace (valem para os demais planos)
   const isFounderPlan = entitlements?.plan_code === 'fundador';
+  // Marketplace: não vale para Fundador nem para a conta da Gestão. Uso: some quando nenhum limite se aplica (tudo ilimitado).
+  const showMarketplace = !isFounderPlan && !isPlatformAdmin;
+  const hasAnyLimit = Object.values(entitlements?.limits || {}).some(v => v != null);
+  const showUsage = !isFounderPlan && !isPlatformAdmin && hasAnyLimit;
+  // Espaços de trabalho: aparecem no seletor de unidades quando a pessoa tem mais de um (ou é da Gestão)
+  const [mySpaces, setMySpaces] = useState<MySpace[]>([]);
+  const [switchingSpace, setSwitchingSpace] = useState<string | null>(null);
+  useEffect(() => { void spaceService.mySpaces().then(setMySpaces).catch(() => setMySpaces([])); }, [currentUser?.email]);
+  const hasSpaceChoices = mySpaces.length > 1;
+  // Criar espaço próprio só com vaga no plano (sem plano o limite é 0; com plano, no mínimo 1)
+  const wsLimit = entitlements?.limits?.workspaces;
+  const canAddSpace = wsLimit === null || (typeof wsLimit === 'number' && wsLimit > mySpaces.filter(sp => sp.role === 'master' && sp.kind !== 'traffic_manager').length);
+  const goPlatform = (mode: 'console' | 'tests') => { window.dispatchEvent(new CustomEvent('f5:platform-mode', { detail: mode })); setIsVenueDropdownOpen(false); };
   const canSeeDirectorate = isAccountOwner || isUserDirector((viewingAsCollaborator || currentUser) as any);
   const { titleOf: roleTitleOf } = useJobRoleCatalog(currentUser?.masterId || currentUser?.id);
 
@@ -344,9 +363,11 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     ...(hasTeamMates ? [{ id: 'team' as AdminTabType, label: 'Equipe', icon: <Users size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda'] }] : []),
     ...(fioreLinked ? [{ id: 'assistente' as AdminTabType, label: 'Fiore', icon: <Sparkles size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda', 'financeiro', 'marketing', 'diretor', 'diretoria', 'gerencia'] }] : []),
     // Marketplace: loja de avatares de IA, só para o dono da conta
-    ...(isAccountOwner && !isFounderPlan ? [{ id: 'marketplace' as AdminTabType, label: 'Marketplace', icon: <ShoppingBag size={15} />, roles: ['master'] }] : []),
+    ...(isAccountOwner && showMarketplace ? [{ id: 'marketplace' as AdminTabType, label: 'Marketplace', icon: <ShoppingBag size={15} />, roles: ['master'] }] : []),
+    // Em breve: novidades chegando (lista editável pela Gestão), para todos
+    { id: 'coming-soon' as AdminTabType, label: 'Em breve', icon: <Rocket size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda', 'financeiro', 'marketing', 'diretor', 'diretoria'] },
     // Uso da conta: só o dono vê o que o plano libera e quanto já usou
-    ...(isAccountOwner && !isFounderPlan ? [{ id: 'usage' as AdminTabType, label: 'Uso', icon: <BarChart3 size={15} />, roles: ['master'] }] : []),
+    ...(isAccountOwner && showUsage ? [{ id: 'usage' as AdminTabType, label: 'Uso', icon: <BarChart3 size={15} />, roles: ['master'] }] : []),
     // Dashboard é de todos; quem tem o setor Comercial já o encontra lá
     ...(effectiveSectors.includes('comercial') ? [] : [{ id: 'dashboard' as AdminTabType, label: 'Dashboard', icon: <LayoutDashboard size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda', 'financeiro', 'marketing', 'diretor', 'diretoria', 'gerencia', 'comercial'] }]),
     // Metas: só aparece para quem tem meta ou regra de ganho ativa no período
@@ -411,6 +432,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     }
     return venues.filter(v => targetVenueIds.includes(v.id));
   }, [venues, effectiveUser, userRole]);
+  // Conta com uma unidade só: ela é sempre a unidade mostrada (não existe "todas")
+  const shownVenue = activeVenue || (allowedVenues.length === 1 ? allowedVenues[0] : null);
 
 
   const isPostSaleFunnel = useCallback((f: CommercialFunnel) => Boolean(
@@ -1625,10 +1648,10 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
       </div>
 
       {/* Luxury Custom Venue Switcher Popover with Logos & Globo */}
-      {!currentUser?.isFirstAccess && allowedVenues.length > 0 && (
+      {!currentUser?.isFirstAccess && (allowedVenues.length > 0 || isPlatformAdmin || hasSpaceChoices) && (
         <div ref={venueDropdownRef} style={{ position: 'relative', marginBottom: '10px' }}>
           {/* Se o colaborador possui apenas 1 casa, exibe a logo e nome da unidade com orgulho, SEM dropdown e com engrenagem integrada */}
-          {((userRole as string) !== 'master' && allowedVenues.length === 1) ? (
+          {((userRole as string) !== 'master' && allowedVenues.length === 1 && !hasSpaceChoices && !isPlatformAdmin) ? (
             <div
               title={`Sua Unidade Oficial: ${allowedVenues[0].name}`}
               style={{
@@ -1732,7 +1755,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
             >
-              {activeVenue ? renderVenueIconBadge(activeVenue, 28) : <Globe size={18} color="#14A9D7" />}
+              {shownVenue ? renderVenueIconBadge(shownVenue, 28) : <Globe size={18} color="#14A9D7" />}
             </button>
           ) : (
             <div
@@ -1754,7 +1777,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0, flex: 1 }}>
-                {renderVenueIconBadge(activeVenue, 24)}
+                {renderVenueIconBadge(shownVenue, 24)}
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <div style={{ fontSize: '0.52rem', textTransform: 'uppercase', color: '#14A9D7', fontWeight: 800, letterSpacing: '0.5px' }}>
                     Unidade
@@ -1767,7 +1790,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     overflow: 'hidden',
                     textOverflow: 'ellipsis',
                   }}>
-                    {activeVenue?.name || (userRole === 'master' ? 'Todas' : `Todas (${allowedVenues.length})`)}
+                    {shownVenue?.name || (allowedVenues.length === 0 ? (mySpaces.find(sp => sp.isActive)?.name || 'Espaço de trabalho') : userRole === 'master' ? 'Todas' : `Todas (${allowedVenues.length})`)}
                   </div>
                 </div>
               </div>
@@ -1807,7 +1830,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           )}
 
           {/* Venue Switcher Popover Menu (Bordas no azul do sistema) */}
-          {isVenueDropdownOpen && (userRole === 'master' || allowedVenues.length > 1) && (
+          {isVenueDropdownOpen && (userRole === 'master' || allowedVenues.length > 1 || hasSpaceChoices || isPlatformAdmin) && (
             <div
               data-venue-popover="true"
               style={{
@@ -1828,7 +1851,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 gap: '4px',
               }}
             >
-              {(userRole === 'master' || allowedVenues.length > 1) && (
+              {allowedVenues.length > 1 && (
                 <button
                   type="button"
                   onClick={() => {
@@ -1889,6 +1912,38 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                   </button>
                 );
               })}
+              {(isPlatformAdmin || hasSpaceChoices || userRole === 'master') && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', paddingTop: '6px', marginTop: '2px', borderTop: '1px solid rgba(148,163,184,0.18)' }}>
+                  <div style={{ fontSize: '0.52rem', textTransform: 'uppercase', color: '#94A3B8', fontWeight: 800, letterSpacing: '0.5px', padding: '2px 6px' }}>Mudar de espaço de trabalho</div>
+                  {isPlatformAdmin && ['Gestão'].map(label => {
+                    const mode = label === 'Gestão' ? 'console' : 'tests';
+                    return (
+                      <button key={label} type="button" onClick={() => goPlatform(mode)}
+                        style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', background: 'transparent', border: '1px solid transparent', color: '#FFFFFF', fontSize: '0.76rem', fontWeight: 500, textAlign: 'left', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <ArrowLeftRight size={14} /><span>{label}</span>
+                      </button>
+                    );
+                  })}
+                  {mySpaces.filter(sp => !sp.isActive).map(sp => (
+                    <button key={sp.spaceId} type="button" disabled={switchingSpace !== null}
+                      onClick={() => { setSwitchingSpace(sp.spaceId); void spaceService.switchTo(sp.spaceId, purgeAllTenantStorage).catch(() => setSwitchingSpace(null)); }}
+                      style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', background: 'transparent', border: '1px solid transparent', color: '#FFFFFF', fontSize: '0.76rem', fontWeight: 500, textAlign: 'left', cursor: switchingSpace ? 'wait' : 'pointer', display: 'flex', alignItems: 'center', gap: '8px', opacity: switchingSpace && switchingSpace !== sp.spaceId ? 0.5 : 1 }}>
+                      <ArrowLeftRight size={14} /><span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{sp.name}</span>
+                    </button>
+                  ))}
+                  {!isPlatformAdmin && (
+                    <button type="button" onClick={() => {
+                      setIsVenueDropdownOpen(false);
+                      // com vaga no plano: fluxo de criação (por ora feito pelo suporte); sem vaga ou sem plano: página de upgrade (provisório: suporte)
+                      if (canAddSpace) openSpacePicker(); else onSelectTab('dev-support');
+                    }}
+                      style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', background: 'transparent', border: '1px dashed rgba(148,163,184,0.4)', color: '#94A3B8', fontSize: '0.74rem', fontWeight: 600, textAlign: 'left', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <Plus size={14} /><span style={{ flex: 1 }}>Adicionar novo espaço</span>
+                      {!canAddSpace && <span style={{ fontSize: '0.6rem', fontWeight: 800, color: '#F59E0B' }}>UPGRADE</span>}
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </div>

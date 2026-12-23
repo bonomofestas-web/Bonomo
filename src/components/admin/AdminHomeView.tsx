@@ -10,6 +10,7 @@ import {
   PartyPopper,
 } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
+import { FirstStepsCard } from './FirstStepsCard';
 import { isEventsSegment, isModuleEnabled } from '../../utils/entitlements';
 import { AdminTaskDetailModal } from './AdminTaskDetailModal';
 import { LeadWorkspaceModal, type WorkspaceItem } from './LeadWorkspaceModal';
@@ -830,6 +831,7 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
     }}>
       {/* Aviso fixo: envio e recebimento de mensagens pausados (chave remota whatsapp_messaging) */}
       <MessagingPausedBanner style={{ marginBottom: '-8px' }} />
+      {!isMobile && onNavigateTab && <FirstStepsCard onGo={tab => onNavigateTab(tab as any)} />}
 
       {isMobile ? (<>
         <HomeMobile

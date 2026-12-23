@@ -18,6 +18,7 @@ export interface PlatformAccount {
   venues: number; venue_names: string[] | null; is_dev: boolean; users: number; agents: number; online_now: number; last_login_at: string | null;
   contacts: number; leads: number; clients: number; contracts: number; messages_30d: number; whatsapp_instances: number;
   db_bytes_approx: number;
+  space_name?: string | null; space_kind?: string | null; blocked?: boolean; blocked_reason?: string | null;
 }
 
 export type PresenceState = 'active' | 'away' | 'offline';
@@ -35,6 +36,8 @@ export interface PlatformUser {
   active: boolean; is_dev: boolean; is_platform: boolean; is_agent: boolean;
   created_at: string | null; activated_at: string | null; last_login_at: string | null;
   state: PresenceState; last_seen_at: string | null; session_started_at: string | null; view: string | null;
+  /** Conta completa (tem espaço próprio) x convidado (só entra em espaços de outras pessoas). */
+  own_space?: boolean; spaces_count?: number; space_name?: string | null; account_blocked?: boolean; is_owner?: boolean;
 }
 
 export interface PlatformAccountDetail {
@@ -155,7 +158,9 @@ const measure = async <T,>(action: Kind, force: boolean): Promise<UsageSnapshot<
 
 export type SaasStatus = 'trial' | 'active' | 'overdue' | 'suspended' | 'canceled';
 export type SaasCycle = 'monthly' | 'semiannual' | 'annual';
-export type PlanFeatures = { modules?: Record<string, boolean>; limits?: Record<string, number | null> };
+/** Como a conta pode começar neste plano: modos liberados, o padrão e os prazos (a Gestão ainda pode mudar por conta). */
+export type PlanStartOptions = { modes?: StartMode[]; default?: StartMode; trial_days?: number; refund_days?: number };
+export type PlanFeatures = { modules?: Record<string, boolean>; limits?: Record<string, number | null>; start?: PlanStartOptions };
 
 export interface SaasPlan {
   id: string; code: string; name: string; description: string | null; price_monthly: number; price_semiannual: number | null; price_annual: number | null;
@@ -198,6 +203,11 @@ export interface ClientAccess {
   usage: Record<string, number>;
 }
 
+export type StartMode = 'pay_now' | 'free_trial' | 'card_trial' | 'paid_trial';
+export interface StartState {
+  mode: StartMode; trial_days: number | null; first_charge_on: string | null; refund_until: string | null; refund_open: boolean;
+  refunded_at: string | null; refund_amount: number | null; card_on_file: boolean; card_brand: string | null; card_last4: string | null;
+}
 export interface TestState { until: string; days_left: number; expired: boolean }
 
 /** Gravações da Central: o erro do banco chega à tela. */
@@ -216,9 +226,18 @@ export const platformService = {
   deleteEntry: (id: string, scope: 'month' | 'future') => mutate('platform_delete_entry', { p_id: id, p_scope: scope }),
   clientAccess: (masterId: string) => rpc<ClientAccess>('platform_client_access', { p_master_id: masterId }),
   saveClientAccess: (masterId: string, access: Record<string, unknown>) => mutate('platform_save_client_access', { p_master_id: masterId, p: access }),
+  /** Privar a conta (espaço) com efeito em cascata, ou liberar de novo. */
+  setSpaceBlocked: (spaceId: string, blocked: boolean, reason: string) => mutate('platform_set_space_blocked', { p_space: spaceId, p_blocked: blocked, p_reason: reason }),
+  setSpaceName: (spaceId: string, name: string) => mutate('platform_set_space_name', { p_space: spaceId, p_name: name }),
+  setUserActive: (id: string, active: boolean) => mutate('platform_set_user_active', { p_id: id, p_active: active }),
   /** Teste do cliente: data final (null = conta ativa, fora de teste). Só o admin da plataforma grava. */
   setTest: (masterId: string, until: string | null) => mutate('platform_set_test', { p_master: masterId, p_until: until }),
   testState: (masterId: string) => rpc<TestState>('platform_test_state', { p_master: masterId }),
+  /** Modo de início do plano (paga já, teste grátis, teste com cartão, teste pago com reembolso). Sem gateway: só registra. */
+  startState: (masterId: string) => rpc<StartState>('platform_start_state', { p_master: masterId }),
+  setStart: (masterId: string, p: { mode: StartMode; days?: number; refund_days?: number; card_brand?: string; card_last4?: string }) => mutate('platform_set_start', { p_master: masterId, p }),
+  startConvert: (masterId: string) => mutate('platform_start_convert', { p_master: masterId }),
+  refund: (masterId: string, amount: number | null, notes: string) => mutate('platform_refund', { p_master: masterId, p_amount: amount, p_notes: notes }),
   /** Do próprio usuário logado. null = banco sem a função (tudo liberado). */
   myEntitlements: () => rpc<Entitlements>('my_entitlements'),
   plans: async () => (await rpc<SaasPlan[]>('platform_plans')) || [],

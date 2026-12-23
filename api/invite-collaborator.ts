@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
 import { applyCors } from './_handlers/cors.js';
+import { sendMail, spaceInviteMail } from './_handlers/mail.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || '';
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
@@ -81,23 +82,50 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(403).json({ error: 'Somente o Master ou a Diretoria pode convidar esse nível de acesso.' });
     }
 
-    // Um e-mail que já pertence a outra conta (ou a alguém acima de quem convida) não pode ser alterado por aqui
+    // O mesmo e-mail pode participar de varios espacos. Quem ja tem ficha em OUTRO espaco recebe um convite
+    // para aceitar (nao entra direto); alterar a ficha de outro espaco continua proibido.
     const { data: targetRows } = await supabase
       .from('collaborators')
       .select('id, master_id, role, is_dev, email, permissions')
       .ilike('email', cleanEmail.replace(/[\\%_]/g, '\\$&'))
-      .limit(5);
-    for (const t of (targetRows || []) as any[]) {
-      if (isDevCaller) break;
-      const owner = t.master_id || (t.role === 'master' || t.is_dev ? t.id : null);
-      if (owner && owner !== masterId) return res.status(403).json({ error: 'Este e-mail já pertence a outra conta.' });
+      .limit(20);
+    const ownerOf = (t: any) => t.master_id || (t.role === 'master' || t.is_dev ? t.id : null);
+    const inThisSpace = (targetRows || []).filter((t: any) => ownerOf(t) === masterId);
+    const inOtherSpace = (targetRows || []).filter((t: any) => ownerOf(t) && ownerOf(t) !== masterId);
+    for (const t of inThisSpace as any[]) {
       if (!callerIsTop && isTop(String(t.role || ''), perms(t))) {
         return res.status(403).json({ error: 'Sem permissão para alterar este colaborador.' });
       }
     }
+    if (inThisSpace.length === 0 && inOtherSpace.length > 0) {
+      const { data: limitMsg } = await supabase.rpc('f5_saas_limit_check', { p_master: masterId, p_key: 'users' });
+      if (limitMsg) return res.status(403).json({ error: String(limitMsg) });
+      const { data: space } = await supabase.from('spaces').select('id').eq('id', masterId).maybeSingle();
+      if (!space) return res.status(400).json({ error: 'Espaço de trabalho não encontrado.' });
+      const effVenues = Array.isArray(venueIds) ? venueIds : ((venueId && venueId !== 'all') ? [venueId] : []);
+      const perms2: string[] = [];
+      if (department) perms2.push(`dept:${department}`);
+      (Array.isArray(sectors) ? sectors : []).forEach((s: string) => { if (s) perms2.push(`sector:${s}`); });
+      await supabase.from('space_invites').update({ status: 'revoked', answered_at: new Date().toISOString() })
+        .eq('space_id', masterId).ilike('email', cleanEmail).eq('status', 'pending');
+      const { error: invErr } = await supabase.from('space_invites').insert({
+        space_id: masterId, email: cleanEmail, name: cleanName, role: finalRole, venue_ids: effVenues,
+        permissions: perms2, sectors: Array.isArray(sectors) ? sectors : [], department: department || null,
+        invited_by: mine.find((c: any) => c.id === authUser.id)?.id || mine[0]?.id || null, inviter_name: inviter,
+      });
+      if (invErr) return res.status(500).json({ error: 'Não foi possível registrar o convite.' });
+      const { data: sp } = await supabase.from('venues').select('name').eq('master_id', masterId).order('created_at').limit(1);
+      const { data: spRow } = await supabase.from('spaces').select('name').eq('id', masterId).maybeSingle();
+      const mail = spaceInviteMail(spRow?.name || sp?.[0]?.name || 'F5 System', inviter, 'https://sistemaf5.com.br');
+      const emailed = await sendMail(cleanEmail, mail.subject, mail.html);
+      return res.status(200).json({
+        success: true, email: cleanEmail, pendingInvite: true, emailed,
+        message: 'Convite enviado. A pessoa já tem conta e aceita o convite ao entrar no sistema.',
+      });
+    }
 
     // Limite de usuários do plano: só para quem ainda não faz parte da conta
-    const alreadyMember = (targetRows || []).some((t: any) => t.master_id === masterId || t.id === masterId);
+    const alreadyMember = inThisSpace.length > 0;
     if (!alreadyMember) {
       const { data: limitMessage } = await supabase.rpc('f5_saas_limit_check', { p_master: masterId, p_key: 'users' });
       if (limitMessage) return res.status(403).json({ error: String(limitMessage) });
@@ -189,9 +217,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         .from('collaborators')
         .select('id, master_id, venue_ids, is_first_access, activated_at, permissions')
         .ilike('email', cleanEmail)
-        .limit(1);
+        .limit(20);
 
-      const existing = existingRows && existingRows.length > 0 ? existingRows[0] : null;
+      // A ficha deste espaco; senao a ficha neutra (conta sem espaco). Nunca a de outro espaco.
+      const existing = (existingRows || []).find((r: any) => r.master_id === masterId || r.id === masterId)
+        || (existingRows || []).find((r: any) => !r.master_id) || null;
       const targetId = existing?.id || authUserId || undefined;
 
       const existingPerms: string[] = Array.isArray(existing?.permissions) ? [...existing.permissions] : [];

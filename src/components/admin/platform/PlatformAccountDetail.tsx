@@ -4,6 +4,7 @@ import { ArrowLeft, Bot, Building2, Loader2, MessageCircle, Users, Wifi, HardDri
 import { formatBytes, platformService, type PlatformAccount, type PlatformAccountDetail as Detail } from '../../../services/platformService';
 import { Avatar, card, dateTime, iconBtn, label, muted, num, Pill, Stat, Table, GREEN, RED, AMBER } from './platformUi';
 import { UsersBrowser } from './PlatformUsers';
+import { PlatformAccountAvatars } from './PlatformAccountAvatars';
 
 const instanceColor = (s: string | null) => {
   const v = String(s || '').toLowerCase();
@@ -83,6 +84,8 @@ export const PlatformAccountDetail: React.FC<{ accountId: string; summary?: Plat
               ])}
             />
           </div>
+
+          <PlatformAccountAvatars accountId={accountId} />
 
           <div>
             <div style={{ ...label, marginBottom: 10 }}>Usuários da conta</div>

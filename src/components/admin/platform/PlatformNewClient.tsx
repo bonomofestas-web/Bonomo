@@ -42,9 +42,11 @@ const STEPS: Array<{ id: StepId; q: string; help?: string }> = [
   { id: 'review', q: 'Confira antes de criar' },
 ];
 
-export const NewClientWizard: React.FC<{ plans: SaasPlan[]; onClose: () => void; onCreated: (masterId: string) => void }> = ({ plans, onClose, onCreated }) => {
+export interface NewClientInitial { company?: string; document?: string; name?: string; email?: string; phone?: string }
+
+export const NewClientWizard: React.FC<{ plans: SaasPlan[]; onClose: () => void; onCreated: (masterId: string) => void; initial?: NewClientInitial }> = ({ plans, onClose, onCreated, initial }) => {
   const [f, setF] = useState({
-    company: '', document: '', name: '', email: '', phone: '', segment: '' as Segment | '', plan: '', cycle: 'monthly' as SaasCycle,
+    company: initial?.company || '', document: initial?.document || '', name: initial?.name || '', email: initial?.email || '', phone: initial?.phone || '', segment: '' as Segment | '', plan: '', cycle: 'monthly' as SaasCycle,
     test: true, testDays: '7', charge: true, discount: '', start: todayBr(), seller: '', referrer: '',
   });
   const [index, setIndex] = useState(0);

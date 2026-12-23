@@ -299,6 +299,12 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
       case 'update_agent': {
         const agent = await loadAgent(m, b.agentId);
         if (!agent) return send(res, 404, { error: 'Agente não encontrado.' });
+        // Avatar entregue pela Gestão: o cliente só liga depois que a equipe marcar como configurado
+        if (b.active === true && !agent.active) {
+          const { data: prep } = await db().from('account_avatars').select('status, released_at').eq('agent_id', b.agentId).eq('master_id', m).maybeSingle();
+          if (prep && (prep as any).status !== 'configurado') return send(res, 403, { error: 'Este avatar ainda está sendo configurado pela equipe do F5.' });
+          if (prep && !(prep as any).released_at) return send(res, 403, { error: 'Converse com o avatar e libere-o quando ele avisar que está pronto.' });
+        }
         const patch: Record<string, unknown> = { agent_config: cleanConfig({ ...b, ...(b.active === true ? { setupPending: false } : {}) }, agent.agent_config || {}), updated_at: new Date().toISOString() };
         // resumidor: unidades liberadas. Unidade nova ou agente reativado só resume conversas dali em diante (nunca o passado).
         if (agent.agent_config?.role === 'summarizer' && (Array.isArray(b.summaryVenueIds) || (b.active === true && !agent.active))) {
@@ -309,7 +315,11 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
           const reset = b.active === true && !agent.active;
           (patch.agent_config as any).summary_venues = (vs || []).map((v: any) => ({ id: v.id, since: !reset && prevScope.since[v.id] ? prevScope.since[v.id] : nowIso }));
         }
-        if (b.avatarUrl !== undefined) patch.avatar_url = cleanAvatar(b.avatarUrl);
+        // Avatar padrão entregue pela Gestão: a foto é do modelo e o cliente não troca (o nome ele pode mudar)
+        if (b.avatarUrl !== undefined) {
+          const { data: tied } = await db().from('account_avatars').select('id').eq('agent_id', b.agentId).eq('master_id', m).eq('is_custom', false).maybeSingle();
+          if (!tied) patch.avatar_url = cleanAvatar(b.avatarUrl);
+        }
         if (b.name !== undefined && String(b.name).trim()) patch.name = String(b.name).trim().slice(0, 80);
         if (b.active !== undefined) patch.active = Boolean(b.active);
         // troca de área (só no assistente, antes de ativar): exige um funil da nova área

@@ -132,7 +132,9 @@ async function run() {
   await db.from('collaborators').update({ role: 'sdr' }).eq('id', sdr2);
   const master = await session('a-master');
   const steal = await call('invite-collaborator', { headers: { authorization: `Bearer ${master.token}` }, body: { email: mail('b-sdr'), name: 'x', role: 'sdr', masterId: A.masterId } });
-  check('gestor não puxa usuário de outra conta', steal.status === 403 && (await row(bUser)).master_id === B.masterId, steal.status);
+  // Espaços de trabalho: e-mail de outro espaço NÃO entra direto (vira convite que a própria pessoa aceita)
+  const { data: pulled } = await db.from('collaborators').select('id').ilike('email', mail('b-sdr')).eq('master_id', A.masterId);
+  check('gestor não puxa usuário de outra conta', steal.status !== 500 && (await row(bUser)).master_id === B.masterId && (pulled || []).length === 0, steal.status);
   await db.from('collaborators').update({ master_id: B.masterId, venue_id: B.venueId, venue_ids: [B.venueId] }).eq('id', bUser);
 
   console.log('\nArquivos sem login');

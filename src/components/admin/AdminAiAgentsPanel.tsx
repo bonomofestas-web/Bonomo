@@ -5,6 +5,7 @@ import { ImageUploadField } from './ImageUploadField';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AgentGuide, SummarizerGuide } from './aiAgents/AgentGuide';
 import { AgentWizard } from './aiAgents/AgentWizard';
+import { AvatarRequests } from './aiAgents/AvatarRequests';
 import { AgentTeamAccess } from './aiAgents/AgentTeamAccess';
 import { useCanChatWithAgents } from './teamChat/AgentChatPane';
 import { AgentPipeline, actionPhrase } from './aiAgents/AgentPipeline';
@@ -57,7 +58,7 @@ const fmt = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR'
 type OpenLead = (leadId: string, where: 'chat' | 'card') => void;
 
 export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead }> = ({ onOpenLead }) => {
-  const { funnels, venues, activeVenueId, entitlements } = useAdminState();
+  const { funnels, venues, activeVenueId, entitlements, currentUser } = useAdminState();
   const canCreateCustom = entitlements.plan_code === 'fundador';
   const [agents, setAgents] = useState<AiAgent[]>([]);
   const [loading, setLoading] = useState(true);
@@ -122,8 +123,10 @@ export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead }> = ({ onOpen
           ? <button type="button" className="adm-btn-primary" style={btnPrimary} onClick={() => setCreating(true)}>
               <Plus size={14} /> Novo Avatar de IA
             </button>
-          : <span style={muted}>Avatares personalizados: exclusivo do plano Fundador.</span>}
+          : null}
       </div>
+
+      <AvatarRequests canManage={currentUser?.role === 'master' || Boolean(currentUser?.isDev)} />
 
       {(creating || resuming) && <AgentWizard resume={resuming} onClose={() => { setCreating(false); setResuming(null); void reload(); }} onDone={reload} />}
 

@@ -5,7 +5,7 @@
 import { randomUUID } from 'crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { isUuid } from './mcp-scope.js';
-import { attempt, loadHooks, record, clearWebhookCache } from './agent-webhook.js';
+import { attempt, loadHooks, loadOnboardingHook, record, clearWebhookCache } from './agent-webhook.js';
 import { tick, pump } from './agent-queue.js';
 import {
   audience, campaignContext, CampaignError, dispatchDue, loadCampaign, saveDraft, setCampaignStatus, SKIP_LABELS, startCampaign, type Campaign,
@@ -141,7 +141,7 @@ export async function askAgent(caller: Caller, agentId: string, input: string, f
   if (error || !msg) throw new CampaignError('Falha ao enviar a mensagem.');
 
   clearWebhookCache(caller.masterId);
-  const hook = (await loadHooks(caller.masterId)).find(h => h.collaborator_id === agentId);
+  const hook = (await loadHooks(caller.masterId)).find(h => h.collaborator_id === agentId) || await loadOnboardingHook(caller.masterId, agentId);
   let failure: string | null = !hook ? 'O agente está desativado ou sem webhook. Configure em Configurações, na área de Agentes.'
     : !hook.enabled ? 'O webhook do agente está pausado. Reative em Configurações, na área de Agentes.' : null;
   if (hook && !failure) {

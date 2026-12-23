@@ -1,3 +1,5 @@
+import { limitReached, useLimitState } from '../../services/limitService';
+import { openUpgrade } from '../../utils/upgrade';
 import { LiveCallBadge } from './calls/CallUI';
 import { SERVICE_POST_SALE_STAGES, SERVICE_STAGES, serviceStages } from '../../utils/serviceDefaults';
 import { bySegment } from '../../utils/segment';
@@ -392,6 +394,8 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
   onLeadOpened,
   isPostSaleView = false,
 }) => {
+  const limitState = useLimitState();
+  const funnelsFull = limitReached(limitState, 'funnels');
   const agentSnap = useAgentSnapshot();
   const agentStates = agentSnap.states;
   const [agentFilter, setAgentFilter] = useState<AgentFilterValue>('all');
@@ -2283,11 +2287,11 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
           {canConfigureFunnels && !isPostSaleView && (
             <button
               type="button"
-              onClick={() => handleOpenCreateFunnel(activeVenueId && activeVenueId !== 'all' ? activeVenueId : undefined)}
-              style={headerPrimaryButtonStyle}
+              onClick={() => (funnelsFull ? openUpgrade() : handleOpenCreateFunnel(activeVenueId && activeVenueId !== 'all' ? activeVenueId : undefined))}
+              style={funnelsFull ? { ...headerPrimaryButtonStyle, background: 'rgba(245, 158, 11, 0.14)', border: '1px solid #F59E0B', color: '#F59E0B' } : headerPrimaryButtonStyle}
             >
               <Plus size={15} />
-              <span>Novo Funil</span>
+              <span>{funnelsFull ? 'Para adicionar um funil, faça o upgrade' : 'Novo Funil'}</span>
             </button>
           )}
         </div>

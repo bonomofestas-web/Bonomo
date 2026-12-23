@@ -1849,6 +1849,8 @@ export type AdminTabType =
   | 'agentes-ia'
   | 'assistente'
   | 'marketplace'
+  | 'coming-soon'
+  | 'upgrade'
   | 'usage';
 
 /** Para quem o agente pode pedir ajuda: SDR do lead, SDR responsável pelo agente (fila do rodízio) ou uma pessoa fixa. */

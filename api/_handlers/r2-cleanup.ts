@@ -2,6 +2,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { removeMedia, storageConfigured } from './storage.js';
 import { createClient } from '@supabase/supabase-js';
 import { runDuePurges } from './account-data.js';
+import { runBillingNotices } from './billing-notices.js';
 import { purgeExpiredRecordings } from './calls.js';
 
 /**
@@ -37,6 +38,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const accountPurges = await runDuePurges().catch(() => null);
   // Gravações de ligação: só nos Masters que escolheram apagar depois de N dias
   await purgeExpiredRecordings().catch(() => null);
+  // Avisos de vencimento e de cancelamento por e-mail (precisa do Resend configurado)
+  await runBillingNotices().catch(() => null);
 
   const applyRequested = process.env.R2_CLEANUP_APPLY === 'true' && req.query.dryRun !== '1';
   const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });

@@ -1,3 +1,5 @@
+import { limitReached, useLimitState } from '../../services/limitService';
+import { openUpgrade } from '../../utils/upgrade';
 import { AdminPostSaleAppointmentModal } from './AdminPostSaleAppointmentModal';
 import { CallButton, LiveCallBadge, CallTimelineCard } from './calls/CallUI';
 import { PartyScalePanel } from './PartyScalePanel';
@@ -548,6 +550,9 @@ interface WhatsAppMessageInputBoxProps {
   onTriggerComposing: () => void;
   onStartAudioRecording: () => void;
   isSpectator?: boolean;
+  /** Mensagem no lugar da caixa de texto quando o plano barra o envio (ex.: limite de conversas). */
+  lockedText?: string;
+  onLockedClick?: () => void;
   hasPendingAttachment?: boolean;
   hasStagedMedia?: boolean;
   pendingAttachmentCaption?: string;
@@ -562,6 +567,8 @@ const WhatsAppMessageInputBox: React.FC<WhatsAppMessageInputBoxProps> = React.me
   onTriggerComposing,
   onStartAudioRecording,
   isSpectator,
+  lockedText,
+  onLockedClick,
   hasPendingAttachment,
   hasStagedMedia,
   pendingAttachmentCaption,
@@ -1039,7 +1046,8 @@ ${d.text}` : d.text);
         onKeyUp={checkSelection}
         onMouseUp={checkSelection}
         onKeyDown={handleKeyDown}
-        data-placeholder={hasStagedMedia ? "Adicionar legenda... (opcional)" : hasPendingAttachment ? "Adicionar uma legenda à foto (opcional)..." : isSpectator ? "Modo espectador (apenas leitura)" : "Mensagem, / para atalhos ou // para nota"}
+        onClick={lockedText ? onLockedClick : undefined}
+        data-placeholder={hasStagedMedia ? "Adicionar legenda... (opcional)" : hasPendingAttachment ? "Adicionar uma legenda à foto (opcional)..." : lockedText ? lockedText : isSpectator ? "Modo espectador (apenas leitura)" : "Mensagem, / para atalhos ou // para nota"}
         style={{
           flex: 1,
           minHeight: isMobileInput ? '28px' : '24px',
@@ -4523,8 +4531,12 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     const f = selectedLead.funnelId ? funnels.find(x => x.id === selectedLead.funnelId) : null;
     return !canInterveneAgent((viewingAsCollaborator || effectiveUser || currentUser) as any, f?.agentRules, selectedLead);
   }, [selectedLead, agentLeadStates, funnels, effectiveUser, currentUser, viewingAsCollaborator]);
+  // Limite de conversas do mês: a pessoa continua recebendo, mas não responde até o próximo ciclo ou upgrade
+  const limitState = useLimitState();
+  const conversationsFull = limitReached(limitState, 'conversations');
   const isLeadSpectator = useMemo(() => {
     if (!selectedLead) return false;
+    if (conversationsFull) return true;
     const viewer = (viewingAsCollaborator || effectiveUser || currentUser) as any;
     // sem cargo no setor: só visualiza, em todas as ações
     if (isReadOnlyForPosVenda || isSectorViewOnly) return true;
@@ -4533,7 +4545,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     // lead em aberto pode ser atendido; lead de colega é só visualização
     const hasAssignee = Boolean(selectedLead.sdrId || selectedLead.closerId || selectedLead.sdrName?.trim() || selectedLead.closerName?.trim() || selectedLead.assignedTo?.trim());
     return hasAssignee && !isCollaboratorAssignedToLead(selectedLead, viewer);
-  }, [selectedLead, isReadOnlyForPosVenda, isSectorViewOnly, isAgentLockedForMe, selectedLeadSector, effectiveUser, currentUser, viewingAsCollaborator]);
+  }, [selectedLead, isReadOnlyForPosVenda, isSectorViewOnly, isAgentLockedForMe, selectedLeadSector, effectiveUser, currentUser, viewingAsCollaborator, conversationsFull]);
 
   // Controle de rolagem do chat para não prender o usuário quando ele sobe para ler mensagens antigas
   const isUserScrolledUpRef = useRef<boolean>(false);
@@ -16789,6 +16801,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                           disabled={!activeSenderToken || isSenderDisconnected}
                           venueId={selectedLead.venueId}
                           isSpectator={isLeadSpectator}
+                          lockedText={conversationsFull ? 'Você chegou ao limite de conversas do mês. Aguarde o próximo ciclo ou faça o upgrade.' : undefined}
+                          onLockedClick={conversationsFull ? openUpgrade : undefined}
                           hasPendingAttachment={Boolean(pendingAttachment && (!pendingAttachment.leadId || pendingAttachment.leadId === selectedLead.id))}
                           hasStagedMedia={Boolean(stagedMedia)}
                           pendingAttachmentCaption={pendingAttachment?.caption}

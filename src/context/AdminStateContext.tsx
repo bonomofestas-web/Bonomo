@@ -2618,7 +2618,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
                 if (me.active === false) {
                   setTimeout(() => {
                     logout();
-                    toast.warning('Sua conta de acesso foi suspensa ou desativada pelo administrador.');
+                    toast.warning('Seu acesso foi bloqueado. Entre em contato com o suporte para mais informações.');
                   }, 50);
                   return null;
                 }
@@ -2888,7 +2888,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       throw new Error('Esse e-mail não está cadastrado no nosso sistema. Entre em contato com seu gestor.');
     }
     if (status && status.active === false) {
-      throw new Error('Acesso desativado. Entre em contato com o administrador da sua conta.');
+      throw new Error('Seu acesso foi bloqueado. Entre em contato com o suporte para mais informações.');
     }
     if (status && !status.has_password && status.is_first_access && status.role !== 'master') {
       throw new Error('Sua conta ainda não possui uma senha definitiva cadastrada. Utilize o link oficial de primeiro acesso enviado pela gerência ou acesse "Esqueci minha senha".');
@@ -2948,7 +2948,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
     if (!foundCollab.active) {
       await supabase.auth.signOut().catch(() => {});
-      throw new Error('Acesso desativado. Entre em contato com o administrador da sua conta.');
+      throw new Error('Seu acesso foi bloqueado. Entre em contato com o suporte para mais informações.');
     }
 
     // 5. Criação do AdminUser: se logou com sucesso, desativa a flag de primeiro acesso
@@ -3023,6 +3023,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   const logout = () => {
+    try { sessionStorage.removeItem('f5_space_checked'); } catch { /* sem sessionStorage */ }
     // Cobre a tela na hora: a pessoa vê "Saindo..." em vez da tela de login piscando antes de a página recarregar
     try {
       if (!document.getElementById('f5-logout-cover')) {

@@ -47,6 +47,8 @@ export interface AgentCtx {
   agentName: string;
   agentAvatar: string;
   mode: 'comercial' | 'pos_venda';
+  /** Avatar entregue pela Gestão e ainda não liberado pelo dono: só conversa e onboarding (nenhuma ferramenta de lead). */
+  onboarding?: boolean;
   scopes: string[];
   config: { instructions?: string; max_messages_per_hour?: number };
   /** primeiro funil (unidade é a mesma em todos) */
@@ -98,7 +100,14 @@ export async function resolveAgentByKey(rawKey: string): Promise<AgentCtx | null
     .eq('master_id', key.master_id)
     .maybeSingle();
   const wanted: string[] = (Array.isArray(agent?.agent_funnel_ids) ? agent!.agent_funnel_ids : []).filter(isUuid);
-  if (!agent || !agent.is_agent || agent.active === false || wanted.length === 0) return null;
+  if (!agent || !agent.is_agent || wanted.length === 0) return null;
+  let onboarding = false;
+  if (agent.active === false) {
+    const { data: prep } = await db().from('account_avatars').select('id').eq('master_id', key.master_id).eq('agent_id', agent.id)
+      .eq('status', 'configurado').is('released_at', null).maybeSingle();
+    if (!prep) return null;
+    onboarding = true;
+  }
   if (agent.role !== 'comercial' && agent.role !== 'pos_venda') return null;
 
   const { data: rows } = await db()
@@ -154,6 +163,7 @@ export async function resolveAgentByKey(rawKey: string): Promise<AgentCtx | null
     agentName: agent.name,
     agentAvatar: agent.avatar_url || '',
     mode,
+    onboarding,
     scopes: Array.isArray(key.scopes) ? key.scopes : [],
     config: (agent.agent_config && typeof agent.agent_config === 'object') ? agent.agent_config : {},
     funnel: funnels[0],

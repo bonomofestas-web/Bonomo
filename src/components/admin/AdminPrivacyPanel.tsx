@@ -1,13 +1,11 @@
 // Privacidade e dados: o que o sistema coleta, por quê, e (só o responsável principal) baixar os dados e apagar a conta.
 import React, { useCallback, useEffect, useState } from 'react';
-import { Download, ExternalLink, Loader2, Lock, Trash2, Undo2 } from 'lucide-react';
+import { Download, ExternalLink, Loader2, Lock, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { privacyService, type DeletionStatus } from '../../services/privacyService';
 
 const card: React.CSSProperties = { background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 16, padding: 24, boxShadow: 'var(--adm-shadow)' };
-const input: React.CSSProperties = { width: '100%', padding: '10px 12px', borderRadius: 10, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input)', color: 'var(--adm-text-title)', fontSize: '0.88rem', fontFamily: 'inherit', outline: 'none', boxSizing: 'border-box' };
 const btn: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 8, padding: '10px 16px', borderRadius: 10, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-card)', color: 'var(--adm-text-title)', fontSize: '0.84rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' };
-const danger: React.CSSProperties = { ...btn, background: '#DC2626', borderColor: '#DC2626', color: '#fff' };
 const muted: React.CSSProperties = { color: 'var(--adm-text-muted)', fontSize: '0.82rem', lineHeight: 1.55 };
 
 const COLLECTED: Array<{ what: string; why: string }> = [
@@ -24,7 +22,6 @@ const when = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { day: '
 
 export const PrivacyPanel: React.FC = () => {
   const [status, setStatus] = useState<DeletionStatus | null>(null);
-  const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [progress, setProgress] = useState('');
 
@@ -36,18 +33,6 @@ export const PrivacyPanel: React.FC = () => {
     try { await privacyService.exportAll(setProgress); toast.success('Arquivo gerado.'); }
     catch (e) { toast.error(e instanceof Error ? e.message : 'Não foi possível exportar.'); }
     finally { setBusy(null); setProgress(''); }
-  };
-  const doRequest = async () => {
-    setBusy('request');
-    try { setStatus(await privacyService.requestDeletion(confirm)); setConfirm(''); toast.success('Exclusão agendada. Você tem 15 dias para desistir.'); window.location.reload(); }
-    catch (e) { toast.error(e instanceof Error ? e.message : 'Não foi possível pedir a exclusão.'); }
-    finally { setBusy(null); }
-  };
-  const doCancel = async () => {
-    setBusy('cancel');
-    try { setStatus(await privacyService.cancelDeletion()); toast.success('Exclusão cancelada. Sua conta voltou ao normal.'); window.location.reload(); }
-    catch (e) { toast.error(e instanceof Error ? e.message : 'Não foi possível cancelar.'); }
-    finally { setBusy(null); }
   };
 
   return (
@@ -71,7 +56,7 @@ export const PrivacyPanel: React.FC = () => {
 
       {status && !status.is_owner && (
         <div style={card}>
-          <p style={{ ...muted, margin: 0 }}>Baixar os dados e apagar a conta são ações do responsável principal da empresa. Para pedir qualquer um dos dois, fale com ele.</p>
+          <p style={{ ...muted, margin: 0 }}>Baixar os dados e cancelar a conta são ações do responsável principal da empresa. Para pedir qualquer um dos dois, fale com ele.</p>
         </div>
       )}
 
@@ -86,29 +71,8 @@ export const PrivacyPanel: React.FC = () => {
             </button>
           </div>
 
-          <div style={{ ...card, borderColor: 'rgba(220,38,38,0.35)' }}>
-            <h3 style={{ margin: '0 0 4px', fontSize: '1rem', fontWeight: 800, color: '#DC2626' }}>Apagar a conta por completo</h3>
-            {status.pending ? (
-              <>
-                <p style={{ ...muted, margin: '0 0 14px' }}>
-                  A exclusão está agendada para {when(status.pending.scheduled_for)}. Até lá você pode desistir e a conta volta ao normal.
-                </p>
-                <button type="button" style={btn} onClick={doCancel} disabled={busy !== null}>
-                  {busy === 'cancel' ? <Loader2 size={14} className="animate-spin" /> : <Undo2 size={14} />}Cancelar a exclusão
-                </button>
-              </>
-            ) : (
-              <>
-                <p style={{ ...muted, margin: '0 0 10px' }}>
-                  Apaga contatos, leads, conversas, arquivos, contratos, equipe, conexões de WhatsApp e avatares. A conta fica bloqueada por 15 dias, tempo em que você pode desistir. Depois disso, não há volta. Ficam guardados apenas o registro de cobrança e pagamentos e o comprovante da exclusão, sem conteúdo.
-                </p>
-                <p style={{ ...muted, margin: '0 0 14px' }}>Antes, baixe seus dados. Para confirmar, digite o nome da empresa: <strong>{status.company}</strong></p>
-                <input style={{ ...input, marginBottom: 12 }} value={confirm} onChange={e => setConfirm(e.target.value)} placeholder="Nome da empresa" />
-                <button type="button" style={{ ...danger, opacity: confirm.trim() ? 1 : 0.5 }} onClick={doRequest} disabled={busy !== null || !confirm.trim()}>
-                  {busy === 'request' ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}Pedir exclusão da conta
-                </button>
-              </>
-            )}
+          <div style={card}>
+            <p style={{ ...muted, margin: 0 }}>Para cancelar a conta e apagar os dados, use a seção <strong>Assinatura</strong> destas configurações.</p>
           </div>
         </>
       )}
@@ -139,10 +103,10 @@ export const AccountDeletionLock: React.FC<{ scheduledFor: string }> = ({ schedu
     <div style={{ position: 'fixed', inset: 0, zIndex: 100000, background: 'var(--adm-bg-page, #0b0912)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
       <div style={{ ...card, maxWidth: 480, width: '100%', textAlign: 'center' }}>
         <Lock size={28} color="#DC2626" />
-        <h2 style={{ margin: '12px 0 6px', fontSize: '1.15rem', color: 'var(--adm-text-title)' }}>Conta em processo de exclusão</h2>
+        <h2 style={{ margin: '12px 0 6px', fontSize: '1.15rem', color: 'var(--adm-text-title)' }}>Conta encerrada</h2>
         <p style={{ ...muted, margin: '0 0 18px' }}>
-          Esta conta será apagada por completo em {when(scheduledFor)}. Até lá o acesso está bloqueado.
-          {status?.is_owner ? ' Se você desistiu, cancele abaixo e tudo volta ao normal.' : ' Quem pode cancelar é o responsável principal da empresa.'}
+          Esta conta foi cancelada e fica guardada até {when(scheduledFor)}. Depois dessa data, todos os dados são apagados por completo e não há como recuperar.
+          {status?.is_owner ? ' Para voltar a usar, reative a conta abaixo. Antes, se quiser, baixe seus dados.' : ' Quem pode reativar é o responsável principal da empresa.'}
         </p>
         {status?.is_owner && (
           <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
@@ -150,7 +114,7 @@ export const AccountDeletionLock: React.FC<{ scheduledFor: string }> = ({ schedu
               {busy === 'export' ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}{busy === 'export' ? `Preparando ${progress}` : 'Baixar meus dados'}
             </button>
             <button type="button" style={{ ...btn, background: 'var(--adm-accent)', borderColor: 'var(--adm-accent)', color: '#fff' }} onClick={cancel} disabled={busy !== null}>
-              {busy === 'cancel' ? <Loader2 size={14} className="animate-spin" /> : <Undo2 size={14} />}Cancelar a exclusão
+              {busy === 'cancel' ? <Loader2 size={14} className="animate-spin" /> : <Undo2 size={14} />}Reativar minha conta
             </button>
           </div>
         )}

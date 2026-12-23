@@ -314,6 +314,16 @@ const TOOLS: ToolDef[] = [
     run: (ctx, a) => replyChat(ctx, a.text, a.options, a.campaign, a.session),
   },
   {
+    name: 'onboarding_complete',
+    description: 'Avatar recém-entregue pelo F5: chame ao terminar o onboarding com o dono da conta (nome da empresa, o que você deve fazer, regras). O F5 mostra ao dono o botão "Liberar" e só então você pode atender clientes. Avise o dono em palavras suas ("estou pronto, pode me liberar") com reply_chat. Sem efeito se você já foi liberado.',
+    inputSchema: obj({}),
+    run: async ctx => {
+      const { data } = await db().from('account_avatars').update({ onboarding_done_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+        .eq('agent_id', ctx.agentId).eq('master_id', ctx.masterId).is('released_at', null).is('onboarding_done_at', null).select('id');
+      return { ok: true, awaiting_release: Boolean(data && data.length) };
+    },
+  },
+  {
     name: 'get_knowledge',
     description: 'Sua memória: tudo o que a empresa ensinou a você no modo treino. "search" filtra por trecho.',
     inputSchema: obj({ search: { type: 'string' } }),
@@ -457,8 +467,9 @@ const TOOLS: ToolDef[] = [
   },
 ];
 
+const ONBOARDING_TOOLS = ['whoami', 'reply_chat', 'onboarding_complete', 'get_knowledge', 'save_knowledge', 'forget_knowledge'];
 const toolsFor = (ctx: AgentCtx) =>
-  TOOLS.filter(t => (!t.scope || ctx.scopes.includes(t.scope)) && (!t.modes || t.modes.includes(ctx.mode)));
+  TOOLS.filter(t => (!ctx.onboarding || ONBOARDING_TOOLS.includes(t.name)) && (!t.scope || ctx.scopes.includes(t.scope)) && (!t.modes || t.modes.includes(ctx.mode)));
 
 const send = (res: VercelResponse, status: number, body?: unknown, headers: Record<string, string> = {}) => {
   res.statusCode = status;

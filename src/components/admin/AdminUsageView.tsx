@@ -47,10 +47,15 @@ export const AdminUsageView: React.FC = () => {
         </div>
       </div>
 
-      <h2 style={{ margin: 0, fontSize: '1.05rem', color: 'var(--adm-text-title)' }}>Limites do plano</h2>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 16 }}>
-        {LIMITS.map(l => <Meter key={l.id} label={l.label} unit={l.unit} used={Number(u[l.id] || 0)} limit={limits[l.id] ?? null} />)}
-      </div>
+      {/* Só o que tem limite no plano: o que é ilimitado não precisa de medidor */}
+      {LIMITS.some(l => limits[l.id] != null) && (
+        <>
+          <h2 style={{ margin: 0, fontSize: '1.05rem', color: 'var(--adm-text-title)' }}>Limites do plano</h2>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 16 }}>
+            {LIMITS.filter(l => limits[l.id] != null).map(l => <Meter key={l.id} label={l.label} unit={l.unit} used={Number(u[l.id] || 0)} limit={limits[l.id] ?? null} />)}
+          </div>
+        </>
+      )}
 
       <h2 style={{ margin: 0, fontSize: '1.05rem', color: 'var(--adm-text-title)' }}>Na sua conta</h2>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 16 }}>

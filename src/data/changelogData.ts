@@ -29,6 +29,22 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-23-v3-104-0',
+    version: 'v3.104.0',
+    date: '23 de Dezembro de 2026',
+    title: 'Assinatura, cancelamento, termos, upgrade, espaços de trabalho e limites do plano',
+    type: 'major',
+    badge: 'Novidades',
+    summary: 'A conta ganha aba Assinatura (pagamentos e cancelamento), página de upgrade, termos e políticas com aceite, limites do plano e vários espaços de trabalho com o mesmo e-mail.',
+    features: [
+      { status: 'new', kind: 'new', area: 'Assinatura', name: 'Aba Assinatura e cancelamento da conta', description: 'O responsável vê plano, vencimento, último pagamento e histórico, e pode cancelar a conta: o acesso segue até o fim do período pago, a conta fica 30 dias recuperável e depois é apagada.' },
+      { status: 'improved', kind: 'improved', area: 'Assinatura', name: 'Atraso no pagamento vira modo somente leitura', description: 'Sete dias após o vencimento a conta continua abrindo e mostrando tudo, mas não registra nada novo, com faixa fixa para renovar e falar com o suporte.' },
+      { status: 'new', kind: 'new', area: 'Plano', name: 'Página de upgrade e limites do plano', description: 'Uso x limites, comparação de planos e extras. Unidades, colaboradores, funis, leads, contatos e conversas do mês respeitam o limite do plano e avisam quando chega.' },
+      { status: 'new', kind: 'new', area: 'Jurídico', name: 'Termos, privacidade e políticas com aceite', description: 'Termos de Uso, Privacidade, Cookies, Uso Aceitável, Aditivo de Dados, Cancelamento, IA e Suporte, com aceite no primeiro acesso.' },
+      { status: 'new', kind: 'new', area: 'Espaços de trabalho', name: 'Vários espaços de trabalho e avatares pela Gestão', description: 'Uma pessoa pode ter acesso a mais de um espaço com o mesmo e-mail. Avatares padrão são entregues e liberados pela Gestão, com onboarding por conversa.' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-22-v3-103-1',
     version: 'v3.103.1',
     date: '22 de Dezembro de 2026',

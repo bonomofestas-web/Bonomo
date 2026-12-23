@@ -99,7 +99,7 @@ const phoneKey = (v: unknown) => { const d = digits(v); return d.length > 11 && 
 async function masterSources(who: Caller) {
   const { data: vs } = await who.svc.from('venues').select('id').eq('master_id', who.masterId);
   const venueIds = (vs || []).map((v: any) => String(v.id));
-  const cols = 'id, master_id, venue_id, funnel_id, name, status, whatsapp_instance_id, configuration, type';
+  const cols = 'id, master_id, venue_id, funnel_id, name, status, whatsapp_instance_id, configuration, type, calls_enabled';
   const [a, b] = await Promise.all([
     who.svc.from('sources').select(cols).eq('type', 'whatsapp_api').eq('master_id', who.masterId),
     venueIds.length ? who.svc.from('sources').select(cols).eq('type', 'whatsapp_api').is('master_id', null).in('venue_id', venueIds) : Promise.resolve({ data: [] as any[] }),
@@ -107,7 +107,7 @@ async function masterSources(who: Caller) {
   const seen = new Set<string>();
   return [...(a.data || []), ...((b as any).data || [])].filter((s: any) => {
     if (seen.has(s.id)) return false; seen.add(s.id);
-    return s.status !== 'inactive' && TOKEN_RE.test(sourceToken(s));
+    return s.status !== 'inactive' && s.calls_enabled !== false && TOKEN_RE.test(sourceToken(s));
   });
 }
 

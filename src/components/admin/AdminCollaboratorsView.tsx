@@ -1,3 +1,5 @@
+import { limitReached, useLimitState } from '../../services/limitService';
+import { openUpgrade } from '../../utils/upgrade';
 import { Select, Switch } from '../ui';
 import { platformService } from '../../services/platformService';
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
@@ -19,6 +21,7 @@ import type { Collaborator, AdminRole, LeadActivity, Lead } from '../../types/ad
 import type { AdminTabType } from './AdminSidebar';
 import { GOALS_COLLAB_KEY } from './AdminVenueGoalsView';
 import { JOB_ROLE_OPTIONS, DEFAULT_JOB_SECTORS, jobRoleLabel, orderedSectorRoleIds, slugifyRole, normalizeSector, type CustomJobRole, type JobSector, type JobSectorConfig } from '../../utils/jobRoles';
+import { TrafficAccessPanel } from './spaces/TrafficAccessPanel';
 import { isUserDirector, isUserMaster, isUserManager, collaboratorsOfVenues } from '../../utils/accessPermissions';
 import { jobRoleService } from '../../services/jobRoleService';
 import { collaboratorHistoryService, type CollaboratorHistoryAction } from '../../services/collaboratorHistoryService';
@@ -89,6 +92,8 @@ interface AdminCollaboratorsViewProps {
 }
 
 export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ onNavigateTab, headerSwitcher }) => {
+  const limitState = useLimitState();
+  const usersFull = limitReached(limitState, 'users');
   const {
     collaborators: allCollaborators,
     activeVenueId,
@@ -1441,6 +1446,7 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
       animation: 'fadeIn 0.25s ease-out',
       fontFamily: "'Plus Jakarta Sans', sans-serif",
     }}>
+      {isUserMaster(currentUser) && <TrafficAccessPanel />}
       {/* Cabeçalho interno da seção de Colaboradores */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
         <div>
@@ -1473,8 +1479,8 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
               </button>
             )}
             <button
-              onClick={handleOpenCreate}
-              className="adm-btn-primary"
+              onClick={usersFull ? openUpgrade : handleOpenCreate}
+              className={usersFull ? undefined : 'adm-btn-primary'}
               style={{
                 height: '36px',
                 padding: '0 16px',
@@ -1484,10 +1490,11 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '6px',
+                ...(usersFull ? { background: 'rgba(245, 158, 11, 0.14)', border: '1px solid #F59E0B', color: '#F59E0B', cursor: 'pointer' } : {}),
               }}
             >
               <UserPlus size={15} />
-              <span>Novo Colaborador</span>
+              <span>{usersFull ? 'Para adicionar um colaborador, faça o upgrade' : 'Novo Colaborador'}</span>
             </button>
           </div>
           {headerSwitcher}

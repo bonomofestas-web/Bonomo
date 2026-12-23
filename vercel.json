@@ -103,6 +103,14 @@
       "destination": "/api/hub?__fn=wa-events"
     },
     {
+      "source": "/api/spaces",
+      "destination": "/api/hub?__fn=spaces"
+    },
+    {
+      "source": "/api/avatar-ready",
+      "destination": "/api/hub?__fn=avatar-ready"
+    },
+    {
       "source": "/api/(.*)",
       "destination": "/api/$1"
     },

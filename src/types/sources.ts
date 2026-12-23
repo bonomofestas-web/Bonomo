@@ -78,6 +78,8 @@ export interface Source {
   funnelId?: string; // Funil de destino opcional (se vazio, leads chegam sem funil)
   whatsappInstanceId?: string;
   status: 'active' | 'inactive';
+  /** Número que faz e recebe ligações (limitado pelo plano: limite call_numbers). */
+  callsEnabled?: boolean;
   slug?: string;
   configuration: SourceConfiguration;
   createdAt?: string;

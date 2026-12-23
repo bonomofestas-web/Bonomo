@@ -145,7 +145,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (l.sdrId === currentUser.id || l.closerId === currentUser.id) myFunnels.add(l.funnelId);
     }
     return (sources as any[] || []).filter(s => {
-      if (s.type !== 'whatsapp_api' || s.status === 'inactive' || !s.funnelId) return false;
+      if (s.type !== 'whatsapp_api' || s.status === 'inactive' || s.callsEnabled === false || !s.funnelId) return false;
       if (masterId && s.masterId && s.masterId !== masterId) return false;
       if (myFunnels.has(s.funnelId)) return true;
       const f = (funnels as any[] || []).find(x => x.id === s.funnelId);

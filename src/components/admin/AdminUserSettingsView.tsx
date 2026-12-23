@@ -5,12 +5,14 @@ import { useInboxMode } from '../../utils/inboxMode';
 import {
   User, Lock, Moon, Sun, Bell, CheckCircle2, ShieldCheck, ArrowLeft, Save, ArrowLeftRight, LifeBuoy, Mail, Loader2,
   Pencil, Phone, Building2, KeyRound, Send, Volume2, Clock, Music, Camera, Users, Contact as ContactIcon, Target, FileCheck2, Heart,
-  PanelLeft, PanelLeftDashed,
+  PanelLeft, PanelLeftDashed, CreditCard,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAdminState } from '../../context/AdminStateContext';
 import { ImageUploadField } from './ImageUploadField';
 import { PrivacyPanel } from './AdminPrivacyPanel';
+import { AdminBillingPanel } from './AdminBillingPanel';
+import { BetaFeedbackCard } from './BetaFeedbackCard';
 import { AdminVenueSharingView } from './AdminVenueSharingView';
 import { AdminSupportModal } from './AdminSupportModal';
 import { NOTIFICATION_META } from './notifications/notificationUi';
@@ -37,7 +39,7 @@ interface AdminUserSettingsViewProps {
   onChangeSidebarMode?: (mode: 'expanded' | 'collapsed' | 'smart') => void;
 }
 
-type SettingsSection = 'profile' | 'security' | 'appearance' | 'notifications' | 'integration' | 'privacy' | 'support';
+type SettingsSection = 'profile' | 'security' | 'appearance' | 'notifications' | 'integration' | 'billing' | 'privacy' | 'support';
 
 const ROLE_LABELS: Record<string, string> = {
   master: 'Master', admin: 'Gerência', gerencia: 'Gerência', crm: 'Comercial', sdr: 'SDR', closer: 'Closer',
@@ -232,6 +234,7 @@ export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ on
     { id: 'appearance', label: 'Aparência', icon: theme === 'dark' ? <Moon size={16} /> : <Sun size={16} /> },
     { id: 'notifications', label: 'Notificações', icon: <Bell size={16} /> },
     { id: 'integration', label: 'Integração entre unidades', icon: <ArrowLeftRight size={16} />, hidden: !isMaster },
+    { id: 'billing', label: 'Assinatura', icon: <CreditCard size={16} />, hidden: !isMaster },
     { id: 'privacy', label: 'Privacidade e dados', icon: <ShieldCheck size={16} /> },
     { id: 'support', label: 'Suporte', icon: <LifeBuoy size={16} /> },
   ];
@@ -721,9 +724,11 @@ export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ on
             </div>
           )}
 
+          {section === 'billing' && <AdminBillingPanel />}
           {section === 'privacy' && <PrivacyPanel />}
 
           {section === 'support' && (
+            <>
             <div style={card}>
               {sectionHeader('Suporte', 'Abra um chamado para a equipe do F5 System.')}
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
@@ -734,6 +739,8 @@ export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ on
                 <span style={{ fontSize: '0.76rem', color: 'var(--adm-text-muted)' }}>Versão {APP_VERSION}</span>
               </div>
             </div>
+            <BetaFeedbackCard />
+            </>
           )}
         </main>
       </div>

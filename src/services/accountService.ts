@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase';
+import type { StartState } from './platformService';
 
 export interface AccountTest { until: string; days_left: number; expired: boolean }
 export interface AccountStatus {
@@ -7,6 +8,7 @@ export interface AccountStatus {
   /** Só o dono da conta recebe uso e limites. */
   usage: Record<string, number> | null;
   limits: Record<string, number | null> | null;
+  start?: StartState | null;
 }
 
 /** Situação da própria conta (teste, uso e limites). A conta vem da sessão no banco, nunca de parâmetro. */

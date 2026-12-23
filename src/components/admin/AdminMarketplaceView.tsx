@@ -80,6 +80,12 @@ export const AdminMarketplaceView: React.FC = () => {
   const [orders, setOrders] = useState<MarketplaceOrder[]>([]);
   const [openId, setOpenId] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [buying, setBuying] = useState<string | null>(null);
+  const buy = async (it: MarketplaceItem) => {
+    setBuying(it.id);
+    try { await marketplaceService.request(it, ''); toast.success('Pedido enviado. Nossa equipe entra em contato para ativar.'); await load(); }
+    catch (e: any) { toast.error(e.message); } finally { setBuying(null); }
+  };
 
   const load = useCallback(async () => {
     try { const [i, o] = await Promise.all([marketplaceService.items(), marketplaceService.myOrders().catch(() => [])]); setItems(i); setOrders(o); setError(''); }
@@ -101,9 +107,9 @@ export const AdminMarketplaceView: React.FC = () => {
         </div>
       </div>
       {error && <div style={fx.error}>{error}</div>}
-      {!error && items.length === 0 && <p style={fx.hint}>Nenhum avatar disponível no momento.</p>}
+      {!error && items.filter(i => i.kind !== 'addon').length === 0 && <p style={fx.hint}>Nenhum avatar disponível no momento.</p>}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 18 }}>
-        {items.map(it => {
+        {items.filter(i => i.kind !== 'addon').map(it => {
           const pending = orders.some(o => o.item_id === it.id && (o.status === 'pending' || o.status === 'contacted'));
           return (
             <button key={it.id} type="button" onClick={() => setOpenId(it.id)} style={{ ...fx.card, padding: 20, textAlign: 'left', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 12, fontFamily: 'inherit' }}>
@@ -124,6 +130,37 @@ export const AdminMarketplaceView: React.FC = () => {
           );
         })}
       </div>
+      {items.some(i => i.kind === 'addon') && (
+        <>
+          <div>
+            <div style={{ fontWeight: 800, fontSize: '1.1rem', color: 'var(--adm-text-title)' }}>Extras para o seu plano</div>
+            <p style={fx.hint}>Precisa de mais um número, mais um colaborador ou outro recurso de um plano maior? Compre só o extra.</p>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 18 }}>
+            {items.filter(i => i.kind === 'addon').map(it => {
+              const pending = orders.some(o => o.item_id === it.id && (o.status === 'pending' || o.status === 'contacted'));
+              return (
+                <div key={it.id} style={{ ...fx.card, padding: 20, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+                    <Photo item={it} size={56} radius={16} />
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontWeight: 800, fontSize: '1.02rem', color: 'var(--adm-text-title)' }}>{it.name}</div>
+                      {it.role_title && <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--adm-accent)' }}>{it.role_title}</div>}
+                    </div>
+                  </div>
+                  <p style={fx.hint}>{it.description || it.tagline}</p>
+                  <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, marginTop: 'auto' }}>
+                    <span><b style={{ fontSize: '1.25rem', color: 'var(--adm-text-title)' }}>{priceText(it.price_cents)}</b> <span style={fx.hint}>{it.period_label}</span></span>
+                    {pending
+                      ? <span style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--adm-accent)' }}>Pedido enviado</span>
+                      : <button type="button" style={fx.btn} disabled={buying === it.id} onClick={() => void buy(it)}>{buying === it.id ? <Loader2 size={15} className="spin" /> : <ShoppingBag size={15} />} Quero este extra</button>}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
     </div>
   );
 };

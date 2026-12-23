@@ -417,10 +417,11 @@ export const validDocument = (value: string) => {
 };
 
 /** Janela pequena de confirmação ou lançamento. */
-export const Dialog: React.FC<{ title: string; sub?: string; onClose: () => void; footer: React.ReactNode; children: React.ReactNode }> = ({ title, sub, onClose, footer, children }) => (
+export const Dialog: React.FC<{ title: string; sub?: string; onClose: () => void; footer: React.ReactNode; children: React.ReactNode; width?: number; icon?: React.ReactNode }> = ({ title, sub, onClose, footer, children, width = 440, icon }) => (
   <div className="f5-no-sheet" role="dialog" aria-modal="true" aria-label={title} style={{ position: 'fixed', inset: 0, zIndex: 1200, background: 'rgba(2,6,23,0.65)', backdropFilter: 'blur(4px)', display: 'grid', placeItems: 'center', padding: 16 }}>
-    <div style={{ width: 'min(440px, 100%)', maxHeight: '100%', overflowY: 'auto', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 20, padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+    <div style={{ width: `min(${width}px, 100%)`, maxHeight: '100%', overflowY: 'auto', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 20, padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+        {icon && <span style={{ width: 40, height: 40, borderRadius: 12, display: 'grid', placeItems: 'center', background: 'var(--adm-accent)', color: '#fff', flexShrink: 0 }}>{icon}</span>}
         <div style={{ flex: 1 }}>
           <div style={h2}>{title}</div>
           {sub && <div style={{ ...muted, fontSize: '0.74rem' }}>{sub}</div>}

@@ -2,9 +2,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Copy, EyeOff, Eye, Loader2, Package, Pencil, Plus } from 'lucide-react';
 import { toast } from 'sonner';
-import { platformService, type SaasPlan } from '../../../services/platformService';
+import { platformService, type SaasPlan, type StartMode } from '../../../services/platformService';
+import { START_MODES } from './PlatformAccess';
 import { LIMITS, MODULES, moduleOn } from '../../../utils/entitlements';
-import { Checkbox, Switch } from '../../ui';
+import { Checkbox, Select, Switch } from '../../ui';
 import {
   Empty, Field, PageHeader, Pill, SideWindow, SummaryRow, card, field, grid, h2, money, moneyInput, muted, num, parseMoney, primary, secondary, textarea,
 } from './platformUi';
@@ -14,6 +15,7 @@ type Limit = string | 'unlimited' | null;
 interface Draft {
   id: string; name: string; description: string; monthly: string; semiannual: string; annual: string;
   whiteLabel: boolean; active: boolean; limits: Record<string, Limit>; modules: Record<string, boolean>;
+  startModes: StartMode[]; startDefault: StartMode; trialDays: string; refundDays: string;
 }
 
 const toDraft = (p?: SaasPlan): Draft => ({
@@ -25,6 +27,9 @@ const toDraft = (p?: SaasPlan): Draft => ({
     return [l.id, v === undefined ? null : v === null ? 'unlimited' : String(v)];
   })),
   modules: Object.fromEntries(MODULES.map(m => [m.id, moduleOn(p?.features?.modules, m.id)])),
+  startModes: p?.features?.start?.modes?.length ? p.features.start.modes : START_MODES.map(m => m.id),
+  startDefault: p?.features?.start?.default || 'pay_now',
+  trialDays: String(p?.features?.start?.trial_days ?? 14), refundDays: String(p?.features?.start?.refund_days ?? 7),
 });
 
 const limitText = (p: SaasPlan, id: string) => {
@@ -53,13 +58,14 @@ const PlanWindow: React.FC<{ initial: Draft; onClose: () => void; onSaved: () =>
   const save = async () => {
     if (!d.name.trim()) { setStep('id'); toast.error('Dê um nome ao plano.'); return; }
     if (badPrice) { setStep('price'); toast.error('Há um preço inválido.'); return; }
+    if (!d.startModes.length) { setStep('start'); toast.error('Marque pelo menos um modo de início.'); return; }
     if (missing.length) { setStep('limits'); toast.error(`Defina o limite de: ${missing.map(l => l.label.toLowerCase()).join(', ')}.`); return; }
     setBusy(true);
     try {
       await platformService.savePlan({
         id: d.id, name: d.name, description: d.description, price_monthly: prices[0], price_semiannual: prices[1], price_annual: prices[2],
         white_label: d.whiteLabel, active: d.active,
-        features: { modules: d.modules, limits: Object.fromEntries(LIMITS.map(l => [l.id, d.limits[l.id] === 'unlimited' ? null : Number(d.limits[l.id])])) },
+        features: { start: { modes: d.startModes, default: d.startModes.includes(d.startDefault) ? d.startDefault : d.startModes[0], trial_days: Number(d.trialDays) || 14, refund_days: Number(d.refundDays) || 0 }, modules: d.modules, limits: Object.fromEntries(LIMITS.map(l => [l.id, d.limits[l.id] === 'unlimited' ? null : Number(d.limits[l.id])])) },
       });
       await onSaved();
       toast.success('Plano salvo.');
@@ -73,6 +79,7 @@ const PlanWindow: React.FC<{ initial: Draft; onClose: () => void; onSaved: () =>
   const steps = [
     { id: 'id', label: 'Identificação', hint: 'Nome e disponibilidade', done: Boolean(d.name.trim()) },
     { id: 'price', label: 'Preços', hint: 'Mensal, semestral e anual', done: !badPrice && prices.some(v => v > 0) },
+    { id: 'start', label: 'Início e teste', hint: 'Paga já, teste grátis, reembolso', done: d.startModes.length > 0 },
     { id: 'limits', label: 'Limites', hint: 'O máximo de cada recurso', done: missing.length === 0 },
     { id: 'modules', label: 'Módulos', hint: 'As telas liberadas', done: onModules > 0 },
   ];
@@ -105,6 +112,24 @@ const PlanWindow: React.FC<{ initial: Draft; onClose: () => void; onSaved: () =>
         <Field title="Mensal (R$)"><input style={field} inputMode="decimal" value={d.monthly} onChange={e => set('monthly', e.target.value)} placeholder="0,00" autoFocus /></Field>
         <Field title="Semestral (R$, total do período)" hint={perMonth(prices[1], 6)}><input style={field} inputMode="decimal" value={d.semiannual} onChange={e => set('semiannual', e.target.value)} placeholder="0,00" /></Field>
         <Field title="Anual (R$, total do período)" hint={perMonth(prices[2], 12)}><input style={field} inputMode="decimal" value={d.annual} onChange={e => set('annual', e.target.value)} placeholder="0,00" /></Field>
+      </div>}
+
+      {step === 'start' && <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div style={muted}>Escolha de que jeitos uma conta pode começar neste plano. Na ficha de cada cliente a Gestão ainda pode ajustar.</div>
+        {START_MODES.map(m => (
+          <div key={m.id} style={{ ...card, padding: 14, display: 'flex', alignItems: 'center', gap: 12 }}>
+            <Switch checked={d.startModes.includes(m.id)} onChange={e => set('startModes', e.target.checked ? [...d.startModes, m.id] : d.startModes.filter(x => x !== m.id))} />
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <span style={{ display: 'block', fontSize: '0.84rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{m.name}</span>
+              <span style={{ ...muted, display: 'block', fontSize: '0.72rem' }}>{m.hint}</span>
+            </span>
+          </div>
+        ))}
+        <div style={grid}>
+          <Field title="Modo padrão"><Select value={d.startDefault} onChange={e => set('startDefault', e.target.value as StartMode)}>{START_MODES.filter(m => d.startModes.includes(m.id)).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</Select></Field>
+          <Field title="Dias de teste"><input style={field} inputMode="numeric" value={d.trialDays} onChange={e => set('trialDays', e.target.value.replace(/\D/g, ''))} /></Field>
+          <Field title="Dias para pedir reembolso"><input style={field} inputMode="numeric" value={d.refundDays} onChange={e => set('refundDays', e.target.value.replace(/\D/g, ''))} /></Field>
+        </div>
       </div>}
 
       {step === 'limits' && <div style={{ ...grid, gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))' }}>

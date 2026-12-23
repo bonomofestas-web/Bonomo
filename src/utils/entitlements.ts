@@ -21,10 +21,11 @@ export const isEventsSegment = (e: Entitlements) => e.segment !== 'servicos';
 
 /** Cobrança da assinatura: vencida avisa; 7 dias depois bloqueia. Calculado no banco. */
 export interface BillingState {
-  state: 'ok' | 'warning' | 'blocked';
-  reason?: 'overdue' | 'suspended' | 'canceled';
+  state: 'ok' | 'warning' | 'blocked' | 'closed';
+  reason?: 'overdue' | 'suspended' | 'canceled' | 'blocked' | 'closing';
   due_date?: string | null;
   block_on?: string | null;
+  delete_on?: string | null;
 }
 
 export const ALL_ACCESS: Entitlements = { modules: {}, limits: {} };
@@ -57,7 +58,13 @@ export const LIMITS: Array<{ id: string; label: string; unit: string }> = [
   { id: 'venues', label: 'Unidades', unit: 'lojas ou casas' },
   { id: 'funnels', label: 'Funis', unit: 'funis criados' },
   { id: 'whatsapp', label: 'Números de WhatsApp', unit: 'instâncias' },
+  { id: 'leads', label: 'Leads', unit: 'leads na conta' },
+  { id: 'contacts', label: 'Contatos', unit: 'contatos na conta' },
+  { id: 'conversations', label: 'Conversas do mês', unit: 'contatos atendidos por mês' },
+  { id: 'workspaces', label: 'Espaços de trabalho', unit: 'espaços próprios' },
+  { id: 'call_numbers', label: 'Números para ligação', unit: 'números que ligam' },
   { id: 'agents', label: 'Avatares de IA', unit: 'avatares ativos' },
+  { id: 'custom_avatars', label: 'Avatares personalizados', unit: 'avatares sob medida' },
   { id: 'agent_conversations', label: 'Conversas do avatar', unit: 'contatos atendidos por mês' },
   { id: 'agent_messages', label: 'Mensagens do avatar', unit: 'envios por mês' },
 ];

@@ -1,0 +1,36 @@
+/**
+ * Envio de e-mail transacional pelo Resend. Sem RESEND_API_KEY não envia (devolve false, nunca derruba quem chamou).
+ * RESEND_FROM: remetente já verificado no Resend, ex.: "F5 System <contato@seudominio>".
+ */
+const esc = (v: string) => v.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
+
+export async function sendMail(to: string, subject: string, html: string): Promise<boolean> {
+  const key = (process.env.RESEND_API_KEY || '').trim();
+  const from = (process.env.RESEND_FROM || '').trim();
+  if (!key || !from || !to) return false;
+  try {
+    const resp = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from, to: [to], subject, html }),
+    });
+    return resp.ok;
+  } catch { return false; }
+}
+
+export const spaceInviteMail = (spaceName: string, inviter: string, appUrl: string) => ({
+  subject: `Você foi convidado para o espaço de trabalho ${spaceName}`,
+  html: `<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;color:#0f172a">
+<h2 style="margin:0 0 12px">Você foi convidado para o espaço de trabalho ${esc(spaceName)}</h2>
+<p style="line-height:1.5">${esc(inviter)} convidou você para participar deste espaço no F5 System. Entre com o seu e-mail de sempre e aceite o convite na tela de espaços.</p>
+<p style="margin:24px 0"><a href="${esc(appUrl)}" style="background:#0ea5e9;color:#fff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:700">Abrir o F5 System</a></p>
+<p style="font-size:12px;color:#64748b">Se você não esperava este convite, pode ignorar este e-mail.</p></div>`,
+});
+
+export const avatarReadyMail = (avatarName: string, ownerName: string, appUrl: string) => ({
+  subject: `Seu avatar ${avatarName} está pronto`,
+  html: `<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;color:#0f172a">
+<h2 style="margin:0 0 12px">Seu avatar ${esc(avatarName)} está pronto</h2>
+<p style="line-height:1.5">${esc(ownerName || 'Olá')}, a nossa equipe terminou de configurar ${esc(avatarName)}. Entre no F5, abra Equipe &gt; Avatares e mande um "oi" para começar a ativação: ${esc(avatarName)} faz algumas perguntas sobre a sua empresa e, quando estiver pronto, você libera para os atendimentos.</p>
+<p style="margin:24px 0"><a href="${esc(appUrl)}" style="background:#0ea5e9;color:#fff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:700">Abrir o F5</a></p></div>`,
+});

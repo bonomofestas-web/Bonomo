@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity, AlertTriangle, Package, ArrowLeft, Bot, Building2, CheckCircle2, Cloud, Database, FlaskConical, HardDrive, Headset, LayoutDashboard, Loader2,
-  ArrowLeftRight, ArrowRight, LogOut, Wallet, Megaphone, MessageCircle, Moon, RefreshCw, Search, Server, Sliders, Sun, UserCog, Users, Wifi, FileSignature, UserPlus, ShieldCheck,
+  ArrowRight, LogOut, Wallet, Megaphone, MessageCircle, Moon, RefreshCw, Search, Server, Sliders, Sun, UserCog, Users, Wifi, FileSignature, UserPlus, ShieldCheck,
 } from 'lucide-react';
 import { useAdminState } from '../../../context/AdminStateContext';
 import {
@@ -21,20 +21,21 @@ import { ACCOUNT_KINDS, accountKind, UsersBrowser } from './PlatformUsers';
 import { PlatformAccountDetail } from './PlatformAccountDetail';
 import { PlatformInfra } from './PlatformInfra';
 import { PlatformMarketplace } from './PlatformMarketplace';
+import { PlatformComingSoon } from './PlatformComingSoon';
+import { PlatformRequests } from './PlatformRequests';
 import { PlatformProfile } from './PlatformProfile';
 import { PlatformClients } from './PlatformClients';
 import { PlatformPlans } from './PlatformPlans';
 import { PlatformPrivacy } from './PlatformPrivacy';
-import { FinanceSummary, PlatformFinance } from './PlatformFinance';
+import { FinanceSummary } from './PlatformFinance';
 import { PlatformCashflow } from './PlatformCashflow';
 import { FioreAdminPanel } from '../fiore/FioreAdminPanel';
 
-type Section = 'overview' | 'finance' | 'cashflow' | 'clients' | 'plans' | 'accounts' | 'users' | 'online' | 'infra' | 'support' | 'announcements' | 'flags' | 'fiore' | 'marketplace' | 'tests' | 'privacy' | 'profile';
+type Section = 'overview' | 'finance' | 'cashflow' | 'clients' | 'plans' | 'accounts' | 'users' | 'online' | 'infra' | 'support' | 'announcements' | 'flags' | 'fiore' | 'marketplace' | 'comingsoon' | 'requests' | 'tests' | 'privacy' | 'profile';
 
 const NAV: Array<{ id: Section; label: string; icon: React.ReactNode; group?: string }> = [
   { id: 'overview', label: 'Visão geral', icon: <LayoutDashboard size={16} />, group: 'Plataforma' },
-  { id: 'finance', label: 'Financeiro', icon: <Wallet size={16} /> },
-  { id: 'cashflow', label: 'Entradas e saídas', icon: <ArrowLeftRight size={16} /> },
+  { id: 'cashflow', label: 'Financeiro', icon: <Wallet size={16} /> },
   { id: 'clients', label: 'Clientes', icon: <FileSignature size={16} /> },
   { id: 'plans', label: 'Planos', icon: <Package size={16} /> },
   { id: 'accounts', label: 'Contas', icon: <Building2 size={16} /> },
@@ -45,8 +46,9 @@ const NAV: Array<{ id: Section; label: string; icon: React.ReactNode; group?: st
   { id: 'announcements', label: 'Avisos', icon: <Megaphone size={16} /> },
   { id: 'flags', label: 'Feature flags', icon: <Sliders size={16} /> },
   { id: 'fiore', label: 'Fiore Assistente', icon: <Bot size={16} /> },
+  { id: 'requests', label: 'Solicitações', icon: <Headset size={16} /> },
   { id: 'marketplace', label: 'Marketplace', icon: <Package size={16} /> },
-  { id: 'tests', label: 'CRM da F5', icon: <FlaskConical size={16} /> },
+  { id: 'comingsoon', label: 'Em breve', icon: <Megaphone size={16} /> },
   { id: 'privacy', label: 'Privacidade', icon: <ShieldCheck size={16} /> },
   { id: 'profile', label: 'Minha conta', icon: <UserCog size={16} />, group: 'Conta' },
 ];
@@ -257,7 +259,7 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
 
         {section === 'overview' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-            <FinanceSummary onOpenFinance={() => setSection('finance')} onOpenClients={() => setSection('clients')} />
+            <FinanceSummary onOpenFinance={() => setSection('cashflow')} onOpenClients={() => setSection('clients')} />
 
             <div style={label}>Uso da plataforma</div>
             {/* central de alertas */}
@@ -377,7 +379,6 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
           </div>
         )}
 
-        {section === 'finance' && <PlatformFinance />}
         {section === 'cashflow' && <PlatformCashflow />}
         {section === 'clients' && <PlatformClients />}
         {section === 'plans' && <PlatformPlans />}
@@ -418,7 +419,7 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
                               <div style={{ fontWeight: 800, color: 'var(--adm-text-title)', fontSize: '0.92rem' }}>
                                 {a.name}
                               </div>
-                              <div style={{ ...muted, fontSize: '0.72rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.email}{a.active ? '' : ' · inativa'}</div>
+                              <div style={{ ...muted, fontSize: '0.72rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.space_name && a.space_name !== a.name ? `${a.space_name} · ` : ''}{a.email}{a.active ? '' : ' · inativa'}{a.blocked ? ' · PRIVADA' : ''}</div>
                             </div>
                             {a.online_now > 0 && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: '0.72rem', fontWeight: 800, color: GREEN }}><StatusDot state="active" size={8} />{a.online_now}</span>}
                           </div>
@@ -444,7 +445,7 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
           </div>
         )}
 
-        {section === 'users' && <UsersBrowser users={users} onOpenAccount={goAccount} />}
+        {section === 'users' && <UsersBrowser users={users} onOpenAccount={goAccount} onChanged={() => { void platformService.users().then(v => v && setUsers(v)); void platformService.accounts().then(v => v && setAccounts(v)); }} />}
 
         {section === 'online' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -490,7 +491,9 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
         {section === 'announcements' && <AdminDevAnnouncementsView embedded />}
         {section === 'flags' && <AdminDevFeatureFlagsView embedded />}
         {section === 'fiore' && <FioreAdminPanel />}
+        {section === 'requests' && <PlatformRequests onOpenAccount={goAccount} />}
         {section === 'marketplace' && <PlatformMarketplace />}
+        {section === 'comingsoon' && <PlatformComingSoon />}
         {section === 'profile' && <PlatformProfile key={profile?.id || 'p'} profile={profile} onSaved={setProfile} />}
 
         {section === 'tests' && (

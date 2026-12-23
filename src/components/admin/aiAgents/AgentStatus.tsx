@@ -498,6 +498,8 @@ export const AgentFunnelFilter: React.FC<{ funnelId?: string; value: AgentFilter
 };
 
 /** Ativar (gera webhook), deixar em Standby (Master/Gerência, sem webhook) ou parar o agente nos leads selecionados do funil. */
+/** Ativar o avatar em vários leads de uma vez entra na fila dele: acima disso a opção some. */
+export const BULK_ACTIVATE_MAX = 10;
 export const AgentBulkActions: React.FC<{ leadIds: string[]; funnelId?: string; onDone?: () => void; buttonStyle?: React.CSSProperties; compact?: boolean }> = ({ leadIds, funnelId, onDone, buttonStyle, compact }) => {
   const { agents } = useAgentSnapshot();
   const [busy, setBusy] = useState(false);
@@ -517,7 +519,9 @@ export const AgentBulkActions: React.FC<{ leadIds: string[]; funnelId?: string; 
   const style = (color: string): React.CSSProperties => ({ ...smallBtn(color), padding: '6px 12px', fontSize: '0.76rem', ...buttonStyle, opacity: busy || !leadIds.length ? 0.45 : 1 });
   return (
     <>
-      <button type="button" disabled={busy || !leadIds.length} style={style(BOT_COLOR)} title="Ativar avatar" aria-label="Ativar avatar" onClick={() => apply(id => reactivateAgent(id), 'ativado')}><Play size={12} />{!compact && ' Ativar avatar'}</button>
+      {leadIds.length > BULK_ACTIVATE_MAX
+        ? <span style={{ fontSize: '0.72rem', fontWeight: 700, color: MUTED }} title="Ativar muitos leads de uma vez sobrecarrega a fila do avatar">Ativar avatar: selecione até {BULK_ACTIVATE_MAX} leads</span>
+        : <button type="button" disabled={busy || !leadIds.length} style={style(BOT_COLOR)} title="Ativar avatar" aria-label="Ativar avatar" onClick={() => apply(id => reactivateAgent(id), 'ativado')}><Play size={12} />{!compact && ' Ativar avatar'}</button>}
       {canManage && (
         <button type="button" disabled={busy || !leadIds.length} style={style(BOT_COLOR)} title="Avatar em Standby" aria-label="Avatar em Standby"
           onClick={() => { if (window.confirm(`Tem certeza que deseja colocar o avatar em Standby em ${leadIds.length} lead(s)? Ele acompanha as conversas e assume se a equipe demorar.`)) apply(id => standbyAgent(id), 'em Standby'); }}>

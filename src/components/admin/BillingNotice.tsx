@@ -1,7 +1,14 @@
 // Cobrança da assinatura: vencida mostra faixa fixa; 7 dias depois, a tela fica bloqueada.
 import React from 'react';
-import { AlertTriangle, Lock, LogOut, RefreshCw } from 'lucide-react';
+import { AlertTriangle, LifeBuoy, Lock, LogOut, RefreshCw } from 'lucide-react';
 import type { BillingState } from '../../utils/entitlements';
+import { LIMIT_NAMES, limitReached, useLimitState } from '../../services/limitService';
+import { openUpgrade } from '../../utils/upgrade';
+import { contactSupport } from '../../services/billingService';
+
+/** Fala com o suporte pelo canal da Gestão; sem canal configurado, abre a página de upgrade/suporte. */
+const talkToSupport = async () => { if (!(await contactSupport())) openUpgrade(); };
+const supportBtn: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 6, background: '#fff', color: '#B91C1C', border: 'none', borderRadius: 8, padding: '4px 12px', fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit', fontSize: '0.78rem' };
 
 const br = (d?: string | null) => (d ? d.split('-').reverse().join('/') : '');
 
@@ -9,11 +16,41 @@ export const BillingBanner: React.FC<{ billing: BillingState }> = ({ billing }) 
   <div role="alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, flexWrap: 'wrap', flexShrink: 0, padding: '9px 14px', background: '#B91C1C', color: '#fff', fontSize: '0.8rem', fontWeight: 700, textAlign: 'center' }}>
     <AlertTriangle size={15} />
     <span>
-      {billing.reason === 'overdue' && billing.due_date ? `A assinatura venceu em ${br(billing.due_date)}. ` : 'A assinatura está suspensa. '}
-      O acesso será bloqueado em {br(billing.block_on)}. Fale com o F5 System para regularizar.
+      {billing.state === 'blocked'
+        ? `${billing.reason === 'overdue' && billing.due_date ? `A assinatura venceu em ${br(billing.due_date)}. ` : 'A assinatura está suspensa. '}A conta está em modo somente leitura: você vê tudo, mas não consegue registrar nada novo. Renove para voltar ao normal.`
+        : `${billing.reason === 'overdue' && billing.due_date ? `A assinatura venceu em ${br(billing.due_date)}. ` : 'A assinatura está suspensa. '}Depois de ${br(billing.block_on)} a conta passa a ser somente leitura. Fale com o F5 System para regularizar.`}
     </span>
+    <button type="button" onClick={() => void talkToSupport()} style={supportBtn}><LifeBuoy size={13} /> Renovar / falar com o suporte</button>
   </div>
 );
+
+/** Cancelamento pedido: a conta segue funcionando até o fim do período pago. */
+export const CancelNotice: React.FC<{ scheduledFor: string; onUndo: () => void }> = ({ scheduledFor, onUndo }) => {
+  const until = new Date(new Date(scheduledFor).getTime() - 30 * 86400000);
+  const f = (d: Date) => d.toLocaleDateString('pt-BR');
+  return (
+    <div role="status" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, flexWrap: 'wrap', flexShrink: 0, padding: '9px 14px', background: '#B45309', color: '#fff', fontSize: '0.8rem', fontWeight: 700, textAlign: 'center' }}>
+      <AlertTriangle size={15} />
+      <span>Cancelamento agendado: você usa a conta até {f(until)}. Depois ela fica encerrada por 30 dias, podendo ser reativada, e é apagada em {f(new Date(scheduledFor))}.</span>
+      <button type="button" onClick={onUndo} style={{ ...supportBtn, color: '#B45309' }}>Desistir do cancelamento</button>
+    </div>
+  );
+};
+
+/** Limites de volume (leads, contatos): ao estourar, nada novo é criado, nem automaticamente. */
+export const LimitBanner: React.FC = () => {
+  const state = useLimitState();
+  const hit = ['leads', 'contacts'].filter(k => limitReached(state, k));
+  if (!hit.length) return null;
+  const names = hit.map(k => LIMIT_NAMES[k]).join(' e ');
+  return (
+    <div role="alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, flexWrap: 'wrap', flexShrink: 0, padding: '9px 14px', background: '#B45309', color: '#fff', fontSize: '0.8rem', fontWeight: 700, textAlign: 'center' }}>
+      <AlertTriangle size={15} />
+      <span>Você atingiu o limite de {names} do plano: novos não são criados, nem automaticamente pelo WhatsApp.</span>
+      <button type="button" onClick={openUpgrade} style={{ background: '#fff', color: '#B45309', border: 'none', borderRadius: 8, padding: '4px 12px', fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>Fazer upgrade</button>
+    </div>
+  );
+};
 
 const button: React.CSSProperties = {
   display: 'inline-flex', alignItems: 'center', gap: 7, padding: '10px 16px', borderRadius: 11, cursor: 'pointer', fontWeight: 800, fontSize: '0.82rem',
@@ -26,13 +63,15 @@ export const BillingLock: React.FC<{ billing: BillingState; onLogout: () => void
       <Lock size={30} color="#DC2626" />
       <h2 style={{ margin: '12px 0 6px', fontSize: '1.15rem', color: 'var(--adm-text-title)' }}>Acesso bloqueado</h2>
       <p style={{ margin: '0 0 20px', fontSize: '0.86rem', lineHeight: 1.6, color: 'var(--adm-text-muted)' }}>
-        {billing.reason === 'canceled' ? 'A assinatura desta conta foi cancelada.'
-          : billing.due_date ? `A assinatura venceu em ${br(billing.due_date)} e não foi regularizada.` : 'A assinatura desta conta está suspensa.'}
-        {' '}Seus dados continuam guardados e o acesso volta assim que a situação for regularizada com o F5 System.
+        {billing.reason === 'blocked' ? 'Você foi bloqueado: o acesso a esta conta foi suspenso pelo F5 System.'
+          : billing.reason === 'canceled' ? 'A assinatura desta conta foi cancelada.'
+          : 'O acesso a esta conta está bloqueado.'}
+        {' '}Seus dados continuam guardados. Entre em contato com o suporte para mais informações.
       </p>
       <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
         <button type="button" style={button} onClick={onLogout}><LogOut size={14} /> Sair</button>
-        <button type="button" style={{ ...button, background: 'var(--adm-accent)', borderColor: 'var(--adm-accent)', color: '#fff' }} onClick={() => window.location.reload()}><RefreshCw size={14} /> Já regularizei</button>
+        <button type="button" style={button} onClick={() => window.location.reload()}><RefreshCw size={14} /> Já foi resolvido</button>
+        <button type="button" style={{ ...button, background: 'var(--adm-accent)', borderColor: 'var(--adm-accent)', color: '#fff' }} onClick={() => void talkToSupport()}><LifeBuoy size={14} /> Falar com o suporte</button>
       </div>
     </div>
   </div>

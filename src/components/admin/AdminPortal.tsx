@@ -1,3 +1,4 @@
+import { OPEN_UPGRADE_EVENT } from '../../utils/upgrade';
 import { AgentReturnPrompt } from './aiAgents/AgentStatus';
 import { accessSectorsOf, canAccessFinance, isUserDirector } from '../../utils/accessPermissions';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -12,9 +13,13 @@ import { NotificationDiagnostics } from './notifications/NotificationDiagnostics
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { isEventsSegment, isViewEnabled } from '../../utils/entitlements';
 import { PlanLimitNotice } from './PlanLimitNotice';
-import { BillingBanner, BillingLock } from './BillingNotice';
+import { BillingBanner, BillingLock, CancelNotice, LimitBanner } from './BillingNotice';
+import { SpaceGate } from './spaces/SpaceGate';
 import { TestBadge } from './TestBadge';
 import { AccountDeletionLock } from './AdminPrivacyPanel';
+import { LegalGate } from './LegalGate';
+import { AdminUpgradeView } from './AdminUpgradeView';
+import { privacyService } from '../../services/privacyService';
 import { AdminSidebar, type AdminTabType } from './AdminSidebar';
 import { AdminHomeView } from './AdminHomeView';
 import { AppUpdateNotice } from './AppUpdateNotice';
@@ -52,7 +57,6 @@ const ModuleSkeleton: React.FC = () => (
 const AdminAppsView = lazyWithReload(() => import('./apps/AdminAppsView'));
 const AdminTvView = lazyWithReload(() => import('./tv/AdminTvView'));
 const PlatformConsole = lazyNamed(() => import('./platform/PlatformConsole'), 'PlatformConsole');
-const PlatformTestsBar = lazyNamed(() => import('./platform/PlatformConsole'), 'PlatformTestsBar');
 // Telas mais usadas: baixadas com o navegador ocioso, para a primeira troca ser imediata
 const preloadMainViews = () => {
   const run = () => { void import('./AdminCrmKanbanView'); void import('./AdminTasksWorkspaceView'); void import('./AdminDashboardView'); };
@@ -61,6 +65,7 @@ const preloadMainViews = () => {
 };
 const AdminDashboardView = lazyNamed(() => import('./AdminDashboardView'), 'AdminDashboardView');
 const AdminFinanceView = lazyNamed(() => import('./finance/AdminFinanceView'), 'AdminFinanceView');
+const PlatformCashflowView = lazyNamed(() => import('./platform/PlatformCashflow'), 'PlatformCashflow');
 const FinanceCalendarView = lazyNamed(() => import('./finance/FinanceCalendarView'), 'FinanceCalendarView');
 const AdminVenuesView = lazyNamed(() => import('./AdminVenuesView'), 'AdminVenuesView');
 const AdminDebutantesView = lazyNamed(() => import('./AdminDebutantesView'), 'AdminDebutantesView');
@@ -69,6 +74,7 @@ const AdminAppointmentsView = lazyNamed(() => import('./AdminAppointmentsView'),
 const AdminVenueEventsView = lazyNamed(() => import('./AdminVenueEventsView'), 'AdminVenueEventsView');
 const AdminSystemSettingsView = lazyNamed(() => import('./AdminSystemSettingsView'), 'AdminSystemSettingsView');
 const AdminUsageView = lazyNamed(() => import('./AdminUsageView'), 'AdminUsageView');
+const AdminComingSoonView = lazyNamed(() => import('./AdminComingSoonView'), 'AdminComingSoonView');
 const AdminMarketplaceView = lazyNamed(() => import('./AdminMarketplaceView'), 'AdminMarketplaceView');
 const FioreAssistantView = lazyNamed(() => import('./fiore/FioreViews'), 'FioreAssistantView');
 const AdminJourneysConfigView = lazyNamed(() => import('./AdminJourneysConfigView'), 'AdminJourneysConfigView');
@@ -120,7 +126,7 @@ import { usePresencePublisher } from '../../hooks/usePresence';
 import { createMonogramAvatar } from '../../utils/avatarUtils';
 
 /** Telas que podem vir da URL/navegador. Qualquer outro valor é ignorado (vai para Início). */
-const VALID_TABS = new Set<string>(['marketplace', 'usage', 'home', 'agenda', 'tasks', 'quick-messages', 'team-calendar', 'dashboard', 'crm', 'contacts', 'leads', 'contracts', 'followups', 'whatsapp', 'post-sale-crm', 'post-sale-clients', 'vip-journey', 'post-sale-appointments', 'post-sale-visits-tastings', 'partners', 'venue-events', 'team', 'sources', 'mql', 'sla-settings', 'debutantes', 'venue-goals', 'tv-mode', 'surveys', 'finance', 'finance-approval', 'finance-payables', 'finance-cashflow', 'finance-calendar', 'finance-dre', 'finance-settings', 'master-dashboard', 'system-settings', 'venues', 'benefits', 'collaborators', 'templates', 'appointments', 'notifications', 'settings', 'dev-features', 'dev-users', 'dev-announcements', 'dev-support', 'opentask', 'diretoria', 'agentes-ia', 'assistente', 'my-goals']);
+const VALID_TABS = new Set<string>(['upgrade', 'marketplace', 'coming-soon', 'usage', 'home', 'agenda', 'tasks', 'quick-messages', 'team-calendar', 'dashboard', 'crm', 'contacts', 'leads', 'contracts', 'followups', 'whatsapp', 'post-sale-crm', 'post-sale-clients', 'vip-journey', 'post-sale-appointments', 'post-sale-visits-tastings', 'partners', 'venue-events', 'team', 'sources', 'mql', 'sla-settings', 'debutantes', 'venue-goals', 'tv-mode', 'surveys', 'finance', 'finance-approval', 'finance-payables', 'finance-cashflow', 'finance-calendar', 'finance-dre', 'finance-settings', 'master-dashboard', 'system-settings', 'venues', 'benefits', 'collaborators', 'templates', 'appointments', 'notifications', 'settings', 'dev-features', 'dev-users', 'dev-announcements', 'dev-support', 'opentask', 'diretoria', 'agentes-ia', 'assistente', 'my-goals']);
 const isValidTab = (t: string | null | undefined): t is AdminTabType => Boolean(t && VALID_TABS.has(t));
 /** Ids aceitos na URL: UUID ou código do sistema (LEAD-XXXXXXXX, CTR-AAAA-XXXXXX...). Qualquer outra coisa é descartada. */
 const isSafeEntityId = (v: string | null | undefined): v is string =>
@@ -162,6 +168,19 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     scopedMasterId,
   } = useAdminState();
   const [platformMode, setPlatformMode] = useState<'console' | 'tests'>('console');
+  // O seletor de unidades (menu lateral) troca entre a Gestão e o F5 System
+  useEffect(() => {
+    const h = (e: Event) => { const m = (e as CustomEvent).detail; if (m === 'console' || m === 'tests') setPlatformMode(m); };
+    window.addEventListener('f5:platform-mode', h);
+    return () => window.removeEventListener('f5:platform-mode', h);
+  }, []);
+
+  // "Faça o upgrade": abre a página de upgrade
+  useEffect(() => {
+    const h = () => setActiveTab('upgrade' as AdminTabType);
+    window.addEventListener(OPEN_UPGRADE_EVENT, h);
+    return () => window.removeEventListener(OPEN_UPGRADE_EVENT, h);
+  }, []);
 
   // Track active focus time for collaborators
   useActiveTimeTracker(currentUser);
@@ -956,6 +975,10 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         return <FioreAssistantView />;
       case 'marketplace':
         return <AdminMarketplaceView />;
+      case 'coming-soon':
+        return <AdminComingSoonView />;
+      case 'upgrade':
+        return <AdminUpgradeView />;
       case 'usage':
         return <AdminUsageView />;
       case 'marketing-ads':
@@ -1305,10 +1328,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       case 'finance-approval':
         return <AdminFinanceView section="aprovacao" />;
       case 'finance-calendar':
-        return <FinanceCalendarView />;
+        // Conta da Gestão: o mesmo calendário de entradas e saídas da Central
+        return isPlatformAdmin ? <PlatformCashflowView /> : <FinanceCalendarView />;
       case 'finance-payables':
         return <AdminFinanceView section="soon" soonTitle="Contas a pagar" soonText="Lançamento de contas a pagar, custos fixos e variáveis, recorrências (aluguel, folha) e rateio de custo entre festas." />;
       case 'finance-cashflow':
+        if (isPlatformAdmin) return <PlatformCashflowView />;
         return <AdminFinanceView section="soon" soonTitle="Fluxo de caixa" soonText="Entradas e saídas realizadas e projetadas até 2031, por casa, com a liquidação líquida do cartão." />;
       case 'finance-dre':
         return <AdminFinanceView section="soon" soonTitle="DRE" soonText="Demonstração do resultado por casa e por mês, com análise vertical e horizontal e exportação em PDF e Excel." />;
@@ -1494,8 +1519,10 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       )}
 
       {/* Main Content Body */}
-      {entitlements.deletion_scheduled_for && <AccountDeletionLock scheduledFor={entitlements.deletion_scheduled_for} />}
-      {!isPlatformAdmin && entitlements.billing?.state === 'blocked' && <BillingLock billing={entitlements.billing} onLogout={logout} />}
+      {entitlements.deletion_scheduled_for && entitlements.billing?.state === 'closed' && <AccountDeletionLock scheduledFor={entitlements.deletion_scheduled_for} />}
+      {!isPlatformAdmin && entitlements.billing?.state === 'blocked' && (entitlements.billing.reason === 'blocked' || entitlements.billing.reason === 'canceled') && <BillingLock billing={entitlements.billing} onLogout={logout} />}
+      {currentUser?.email && <SpaceGate userEmail={currentUser.email} />}
+      {!isPlatformAdmin && currentUser && <LegalGate onLogout={logout} />}
       <PlanLimitNotice />
       {!isPlatformAdmin && <PushPrompt />}
       <main className="admin-portal-main" style={{
@@ -1512,7 +1539,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       }}>
         <AppUpdateNotice />
         <SpecialistAgendaNotice onConfigure={() => { try { sessionStorage.setItem('f5_open_availability', '1'); } catch { /* segue sem a memória */ } window.dispatchEvent(new CustomEvent('admin_switch_tab', { detail: { tab: 'agenda' } })); window.dispatchEvent(new CustomEvent('f5:open-availability-config')); }} />
-        {!isPlatformAdmin && entitlements.billing?.state === 'warning' && <BillingBanner billing={entitlements.billing} />}
+        {!isPlatformAdmin && (entitlements.billing?.state === 'warning' || (entitlements.billing?.state === 'blocked' && entitlements.billing.reason !== 'blocked' && entitlements.billing.reason !== 'canceled')) && <BillingBanner billing={entitlements.billing} />}
+        {!isPlatformAdmin && entitlements.deletion_scheduled_for && entitlements.billing?.state !== 'closed' && <CancelNotice scheduledFor={entitlements.deletion_scheduled_for} onUndo={() => { void privacyService.cancelDeletion().then(() => window.location.reload()).catch(() => undefined); }} />}
+        {!isPlatformAdmin && <LimitBanner />}
         {!isPlatformAdmin && <TestBadge />}
         {/* Top Header Bar (Fixed & Always Black #0B090E as specified in Audio 1) */}
         <header className="admin-portal-header" style={{
@@ -2078,7 +2107,6 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     )}
     <StageRequirementsModal onFill={openLeadWorkspace} />
     <AdminLeadDetailModal isOpen={Boolean(popupLead)} lead={popupLead} onClose={() => setPopupLeadId(null)} />
-    {isPlatformAdmin && <React.Suspense fallback={null}><PlatformTestsBar onBack={() => setPlatformMode('console')} /></React.Suspense>}
     <AgentReturnPrompt />
       <FloatingChatDock autoHide={['whatsapp', 'crm', 'post-sale-crm'].includes(String(activeTab))} />
     </>

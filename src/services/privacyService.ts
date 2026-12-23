@@ -1,14 +1,15 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 
 /** Termos, privacidade, exportação e exclusão da conta. Tudo passa por funções do banco ou por /api/account. */
-export interface LegalInfo { name: string | null; document: string | null; email: string | null; city: string | null; ready: boolean; updated_at?: string }
+export interface LegalInfo { name: string | null; document: string | null; email: string | null; city: string | null; ready: boolean; updated_at?: string; support_whatsapp?: string | null; support_url?: string | null }
+export interface AuditRow { id: number; at: string; actor_email: string | null; table_name: string; op: string; master_id: string | null; changes: Record<string, unknown> | null }
 export interface DeletionStatus {
   is_owner: boolean;
   company: string | null;
-  pending: { id: string; status: 'pending' | 'running'; requested_at: string; scheduled_for: string } | null;
+  pending: { id: string; status: 'pending' | 'running'; requested_at: string; access_until?: string | null; scheduled_for: string } | null;
 }
 export interface DeletionRequestRow {
-  id: string; master_id: string; company_name: string | null; requested_at: string; scheduled_for: string;
+  id: string; master_id: string; company_name: string | null; requested_at: string; access_until?: string | null; scheduled_for: string;
   status: 'pending' | 'cancelled' | 'running' | 'done' | 'failed'; executed_at: string | null;
   receipt: {
     deleted?: Record<string, number>; retained?: string[]; files?: { found: number; removed: number; failed: number };
@@ -42,7 +43,9 @@ export const privacyService = {
     try { return await call<LegalInfo>('f5_legal_public'); } catch { return null; }
   },
   legalAdmin: () => call<LegalInfo>('platform_legal'),
-  saveLegal: (p: { name: string; document: string; email: string; city: string }) => call<LegalInfo>('platform_save_legal', { p }),
+  saveLegal: (p: { name: string; document: string; email: string; city: string; support_whatsapp?: string; support_url?: string }) => call<LegalInfo>('platform_save_legal', { p }),
+  reactivate: (master: string) => call<void>('platform_reactivate_account', { p_master: master }),
+  auditList: (master?: string) => call<AuditRow[]>('platform_audit_list', { p_master: master ?? null, p_limit: 150 }),
   deletionStatus: () => call<DeletionStatus>('account_deletion_status'),
   requestDeletion: (confirm: string) => call<DeletionStatus>('account_request_deletion', { p_confirm: confirm }),
   cancelDeletion: () => call<DeletionStatus>('account_cancel_deletion'),

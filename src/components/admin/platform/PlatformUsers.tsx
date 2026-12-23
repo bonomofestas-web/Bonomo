@@ -1,8 +1,9 @@
 // Todos os usuários da plataforma: identificação (nome, e-mail, foto) e estado. Nunca conteúdo de cliente.
 import React, { useMemo, useState } from 'react';
-import { LayoutGrid, List, Search, X, Mail, Building2, Clock, Monitor, ShieldCheck } from 'lucide-react';
+import { LayoutGrid, List, Search, X, Mail, Building2, Clock, Monitor, ShieldCheck, Ban, Unlock } from 'lucide-react';
+import { toast } from 'sonner';
 import { Select } from '../../ui';
-import type { PlatformUser, PresenceState } from '../../../services/platformService';
+import { platformService, type PlatformUser, type PresenceState } from '../../../services/platformService';
 import { Avatar, STATE_META, StatusDot, ago, card, dateTime, iconBtn, label, muted, since, viewName, Pill, ACCENT } from './platformUi';
 
 const ROLE_NAMES: Record<string, string> = {
@@ -25,8 +26,26 @@ export const userState = (u: Pick<PlatformUser, 'state' | 'last_login_at' | 'las
   u.state !== 'offline' ? u.state : (!u.last_login_at && !u.last_seen_at ? 'never' : 'offline');
 
 /** Painel lateral com os dados de um usuário. */
-export const UserDrawer: React.FC<{ user: PlatformUser; onClose: () => void; onOpenAccount?: (id: string) => void }> = ({ user, onClose, onOpenAccount }) => {
+export const UserDrawer: React.FC<{ user: PlatformUser; onClose: () => void; onOpenAccount?: (id: string) => void; onChanged?: () => void }> = ({ user, onClose, onOpenAccount, onChanged }) => {
   const st = userState(user);
+  const [busy, setBusy] = useState(false);
+  const act = async (fn: () => Promise<void>, ok: string) => {
+    setBusy(true);
+    try { await fn(); toast.success(ok); onChanged?.(); onClose(); }
+    catch (e) { toast.error(e instanceof Error ? e.message : 'Não foi possível concluir.'); } finally { setBusy(false); }
+  };
+  // Dono da conta: privar a conta atinge todos que entram nela. Convidado/colaborador: só o acesso dele àquele espaço.
+  const toggleAccount = () => {
+    if (user.account_blocked) { void act(() => platformService.setSpaceBlocked(user.account_id, false, ''), 'Conta liberada.'); return; }
+    const name = user.space_name || user.account_name || 'esta conta';
+    if (!window.confirm(`Privar a conta "${name}"?\n\nTODAS as pessoas que entram nesta conta perdem o acesso na hora. Os dados ficam guardados e você pode liberar de novo.`)) return;
+    const reason = window.prompt('Motivo (opcional, fica registrado):', '') ?? '';
+    void act(() => platformService.setSpaceBlocked(user.account_id, true, reason), 'Conta privada: ninguém entra até você liberar.');
+  };
+  const toggleAccess = () => {
+    if (user.active && !window.confirm(`Desativar o acesso de ${user.name} a "${user.space_name || user.account_name || 'este espaço'}"? Ele não entra mais neste espaço.`)) return;
+    void act(() => platformService.setUserActive(user.id, !user.active), user.active ? 'Acesso desativado.' : 'Acesso reativado.');
+  };
   const row = (icon: React.ReactNode, k: string, v: React.ReactNode) => (
     <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: '9px 0', borderBottom: '1px solid var(--adm-border)' }}>
       <span style={{ color: 'var(--adm-text-muted)', marginTop: 2 }}>{icon}</span>
@@ -48,6 +67,8 @@ export const UserDrawer: React.FC<{ user: PlatformUser; onClose: () => void; onO
           </div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'center' }}>
             {user.is_agent ? <Pill color="#7C3AED">Avatar de IA</Pill> : <Pill color={STATE_META[st].color}><StatusDot state={st} size={7} />{STATE_META[st].text}</Pill>}
+            {!user.is_agent && <Pill color={user.own_space ? '#10B981' : '#F59E0B'}>{user.own_space ? 'Conta completa' : 'Convidado'}</Pill>}
+            {user.account_blocked && <Pill color="#DC2626">Conta privada</Pill>}
             <Pill color={ACCENT}>{roleName(user.role)}</Pill>
             {!user.active && <Pill color="#94A3B8">Inativo</Pill>}
             {user.is_platform && <Pill color="#7C3AED">Gestão</Pill>}
@@ -58,6 +79,7 @@ export const UserDrawer: React.FC<{ user: PlatformUser; onClose: () => void; onO
           {row(<Building2 size={14} />, 'Conta', user.account_name ? (
             onOpenAccount ? <button type="button" onClick={() => onOpenAccount(user.account_id)} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: ACCENT, fontWeight: 700, fontSize: '0.82rem' }}>{user.account_name}</button> : user.account_name
           ) : '—')}
+          {row(<Building2 size={14} />, 'Espaço de trabalho', [user.space_name, (user.spaces_count || 0) > 1 ? `${user.spaces_count} espaços no total` : null].filter(Boolean).join(' · ') || '—')}
           {row(<Building2 size={14} />, 'Unidades', user.venue_names?.length ? user.venue_names.join(', ') : '—')}
           {row(<ShieldCheck size={14} />, 'Cargo', [user.job_title, user.department].filter(Boolean).join(' · ') || roleName(user.role))}
           {row(<Mail size={14} />, 'E-mail', user.is_agent ? 'Avatar de IA (não faz login)' : user.email)}
@@ -67,6 +89,18 @@ export const UserDrawer: React.FC<{ user: PlatformUser; onClose: () => void; onO
           {row(<Clock size={14} />, 'Último login', user.last_login_at ? `${ago(user.last_login_at)} (${dateTime(user.last_login_at)})` : 'Nunca')}
           {row(<Clock size={14} />, 'Criado em', dateTime(user.created_at))}
         </div>
+        {!user.is_agent && !user.is_platform && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {user.is_owner
+              ? <button type="button" disabled={busy} onClick={toggleAccount} style={{ ...iconBtn, width: 'auto', height: 38, gap: 8, fontWeight: 800, fontSize: '0.8rem', color: user.account_blocked ? '#10B981' : '#DC2626', borderColor: user.account_blocked ? '#10B981' : '#DC2626' }}>
+                  {user.account_blocked ? <Unlock size={15} /> : <Ban size={15} />} {user.account_blocked ? 'Liberar conta' : 'Privar conta'}
+                </button>
+              : <button type="button" disabled={busy} onClick={toggleAccess} style={{ ...iconBtn, width: 'auto', height: 38, gap: 8, fontWeight: 800, fontSize: '0.8rem', color: user.active ? '#DC2626' : '#10B981', borderColor: user.active ? '#DC2626' : '#10B981' }}>
+                  {user.active ? <Ban size={15} /> : <Unlock size={15} />} {user.active ? 'Desativar acesso a este espaço' : 'Reativar acesso'}
+                </button>}
+            <div style={{ ...muted, fontSize: '0.72rem' }}>{user.is_owner ? 'Privar a conta bloqueia, em cascata, todas as pessoas que entram nela.' : 'Só este espaço: se a pessoa tem outros espaços, eles não mudam.'}</div>
+          </div>
+        )}
         <div style={{ ...muted, fontSize: '0.72rem' }}>A Central mostra só identificação e atividade de acesso. Conversas, leads e contratos não aparecem aqui.</div>
       </aside>
     </div>
@@ -75,8 +109,8 @@ export const UserDrawer: React.FC<{ user: PlatformUser; onClose: () => void; onO
 
 /** Lista/grade de usuários com busca e filtros. Usada na seção Usuários e no detalhe da conta. */
 export const UsersBrowser: React.FC<{
-  users: PlatformUser[]; showAccountFilter?: boolean; onOpenAccount?: (id: string) => void;
-}> = ({ users, showAccountFilter = true, onOpenAccount }) => {
+  users: PlatformUser[]; showAccountFilter?: boolean; onOpenAccount?: (id: string) => void; onChanged?: () => void;
+}> = ({ users, showAccountFilter = true, onOpenAccount, onChanged }) => {
   const [q, setQ] = useState('');
   const [acc, setAcc] = useState('all');
   const [st, setSt] = useState('all');
@@ -227,7 +261,7 @@ export const UsersBrowser: React.FC<{
           </div>
         );
       })}
-      {open && <UserDrawer user={open} onClose={() => setOpen(null)} onOpenAccount={onOpenAccount ? id => { setOpen(null); onOpenAccount(id); } : undefined} />}
+      {open && <UserDrawer user={open} onChanged={onChanged} onClose={() => setOpen(null)} onOpenAccount={onOpenAccount ? id => { setOpen(null); onOpenAccount(id); } : undefined} />}
     </div>
   );
 };

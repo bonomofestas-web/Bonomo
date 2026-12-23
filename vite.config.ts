@@ -444,6 +444,32 @@ function accountDevPlugin() {
   return {
     name: 'account-dev-middleware',
     configureServer(server: any) {
+      server.middlewares.use('/api/avatar-ready', async (req: any, res: any) => {
+        const env = loadEnv('development', process.cwd(), '');
+        for (const k of ['VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY', 'RESEND_API_KEY', 'RESEND_FROM']) if (env[k]) process.env[k] = env[k];
+        try {
+          if (req.method === 'POST') { const chunks: Buffer[] = []; for await (const c of req) chunks.push(c as Buffer); req.body = Buffer.concat(chunks).toString('utf-8'); }
+          const mod = await server.ssrLoadModule('/api/_handlers/avatar-ready.ts');
+          await mod.default(req, res);
+        } catch (err: any) {
+          res.statusCode = 500;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ error: err?.message || 'Erro no aviso.' }));
+        }
+      });
+      server.middlewares.use('/api/spaces', async (req: any, res: any) => {
+        const env = loadEnv('development', process.cwd(), '');
+        for (const k of ['VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY']) if (env[k]) process.env[k] = env[k];
+        try {
+          if (req.method === 'POST') { const chunks: Buffer[] = []; for await (const c of req) chunks.push(c as Buffer); req.body = Buffer.concat(chunks).toString('utf-8'); }
+          const mod = await server.ssrLoadModule('/api/_handlers/spaces.ts');
+          await mod.default(req, res);
+        } catch (err: any) {
+          res.statusCode = 500;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ error: err?.message || 'Erro nos espaços.' }));
+        }
+      });
       server.middlewares.use('/api/account', async (req: any, res: any) => {
         const env = loadEnv('development', process.cwd(), '');
         for (const k of ['VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_ACCESS_TOKEN', 'CLOUDFLARE_R2_ACCOUNT_ID', 'CLOUDFLARE_R2_ACCESS_KEY_ID', 'CLOUDFLARE_R2_SECRET_ACCESS_KEY', 'CLOUDFLARE_R2_BUCKET_NAME']) {

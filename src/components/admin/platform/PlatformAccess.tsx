@@ -2,10 +2,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Loader2, Upload } from 'lucide-react';
 import { toast } from 'sonner';
-import { platformService, type ClientAccess, type TestState } from '../../../services/platformService';
+import { platformService, type ClientAccess, type PlanStartOptions, type StartMode, type StartState, type TestState } from '../../../services/platformService';
 import { cloudflareR2Service } from '../../../lib/cloudflareR2';
 import { LIMITS, MODULES, moduleDefault, moduleOn } from '../../../utils/entitlements';
-import { DateField, Switch } from '../../ui';
+import { DateField, Select, Switch } from '../../ui';
 import { AMBER, RED, card, dayBr, iconBtn, label, muted, num, todayBr } from './platformUi';
 
 export type Features = { modules?: Record<string, boolean>; limits?: Record<string, number | null> };
@@ -116,6 +116,79 @@ const TestCard: React.FC<{ masterId: string }> = ({ masterId }) => {
 };
 const iconBtn_: React.CSSProperties = { ...iconBtn, width: 'auto', height: 36, padding: '0 14px', fontSize: '0.8rem', fontWeight: 700 };
 
+export const START_MODES: { id: StartMode; name: string; hint: string }[] = [
+  { id: 'pay_now', name: 'Começa pagando', hint: 'A cobrança começa hoje, sem teste.' },
+  { id: 'free_trial', name: 'Teste grátis, sem cartão', hint: 'Usa de graça pelo período; depois é preciso ativar o plano.' },
+  { id: 'card_trial', name: 'Teste grátis com cartão', hint: 'Cartão cadastrado, nada cobrado agora; a cobrança começa no fim do teste.' },
+  { id: 'paid_trial', name: 'Paga já, com reembolso no prazo', hint: 'Cobra hoje e devolve se a pessoa desistir dentro do prazo.' },
+];
+
+/** Como a conta começa no plano. Sem gateway de pagamento: guarda a escolha, as datas e o reembolso; o cartão é só um marcador (marca e 4 últimos dígitos). */
+const StartCard: React.FC<{ masterId: string }> = ({ masterId }) => {
+  const [state, setState] = useState<StartState | null | undefined>(undefined);
+  const [mode, setMode] = useState<StartMode>('free_trial');
+  const [days, setDays] = useState('14');
+  const [refundDays, setRefundDays] = useState('7');
+  const [brand, setBrand] = useState('');
+  const [last4, setLast4] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [planStart, setPlanStart] = useState<PlanStartOptions | null>(null);
+  const load = useCallback(async () => {
+    const [s, acc] = await Promise.all([platformService.startState(masterId).catch(() => null), platformService.clientAccess(masterId).catch(() => null)]);
+    setState(s);
+    const ps = acc?.plan_features?.start || null;
+    setPlanStart(ps);
+    if (s) setMode(s.mode);
+    else if (ps?.default) setMode(ps.default);
+    if (ps?.trial_days) setDays(String(ps.trial_days));
+    if (ps?.refund_days != null) setRefundDays(String(ps.refund_days));
+  }, [masterId]);
+  useEffect(() => { void load(); }, [load]);
+  const run = async (fn: () => Promise<unknown>, ok: string) => {
+    setBusy(true);
+    try { await fn(); toast.success(ok); await load(); }
+    catch (e) { toast.error(e instanceof Error ? e.message : 'Não foi possível salvar.'); } finally { setBusy(false); }
+  };
+  if (state === undefined) return null;
+  const trial = mode === 'free_trial' || mode === 'card_trial';
+  const current = START_MODES.find(m => m.id === state?.mode);
+  return (
+    <div style={{ ...card, display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div style={{ fontWeight: 800, color: 'var(--adm-text-title)', fontSize: '0.95rem' }}>Início do plano</div>
+      <div style={muted}>
+        {current ? <>
+          {current.name}.
+          {state?.first_charge_on && state.mode !== 'pay_now' && state.mode !== 'paid_trial' ? ` Primeira cobrança em ${dayBr(state.first_charge_on)}.` : ''}
+          {state?.card_on_file ? ` Cartão ${state.card_brand || ''} final ${state.card_last4}.` : ''}
+          {state?.refunded_at ? ` Reembolsado em ${dayBr(state.refunded_at)}${state.refund_amount ? ` (R$ ${Number(state.refund_amount).toFixed(2).replace('.', ',')})` : ''}.` : state?.refund_until ? (state.refund_open ? ` Reembolso possível até ${dayBr(state.refund_until)}.` : ` Prazo de reembolso encerrou em ${dayBr(state.refund_until)}.`) : ''}
+        </> : 'Modo de início ainda não definido para esta conta.'}
+      </div>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, width: 280 }}>
+          <span style={label}>Modo</span>
+          <Select value={mode} onChange={e => setMode(e.target.value as StartMode)}>
+            {START_MODES.filter(m => !planStart?.modes?.length || planStart.modes.includes(m.id) || m.id === state?.mode).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+          </Select>
+        </div>
+        {trial && <div style={{ display: 'flex', flexDirection: 'column', gap: 6, width: 110 }}><span style={label}>Dias de teste</span><input style={field} inputMode="numeric" value={days} onChange={e => setDays(e.target.value.replace(/\D/g, ''))} /></div>}
+        {mode === 'paid_trial' && <div style={{ display: 'flex', flexDirection: 'column', gap: 6, width: 130 }}><span style={label}>Dias p/ reembolso</span><input style={field} inputMode="numeric" value={refundDays} onChange={e => setRefundDays(e.target.value.replace(/\D/g, ''))} /></div>}
+        {mode === 'card_trial' && <>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, width: 130 }}><span style={label}>Bandeira</span><input style={field} value={brand} onChange={e => setBrand(e.target.value)} placeholder="Visa" /></div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, width: 110 }}><span style={label}>Final do cartão</span><input style={field} inputMode="numeric" maxLength={4} value={last4} onChange={e => setLast4(e.target.value.replace(/\D/g, ''))} placeholder="0000" /></div>
+        </>}
+        <button type="button" style={primary} disabled={busy || (trial && !Number(days)) || (mode === 'card_trial' && last4.length !== 4)}
+          onClick={() => { if (window.confirm('Aplicar este modo de início? As datas de teste e de cobrança da conta serão refeitas.')) void run(() => platformService.setStart(masterId, { mode, days: Number(days) || undefined, refund_days: Number(refundDays) || 0, card_brand: brand, card_last4: last4 }), 'Início do plano salvo.'); }}>Aplicar</button>
+      </div>
+      <div style={muted}>{START_MODES.find(m => m.id === mode)?.hint}</div>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        {(state?.mode === 'free_trial' || state?.mode === 'card_trial') && <button type="button" style={iconBtn_} disabled={busy}
+          onClick={() => { if (window.confirm('Encerrar o teste e começar a cobrar agora?')) void run(() => platformService.startConvert(masterId), 'Conta ativada e cobrança iniciada.'); }}>Converter em plano pago</button>}
+        {state?.refund_open && <button type="button" style={{ ...iconBtn_, color: RED }} disabled={busy}
+          onClick={() => { if (window.confirm('Reembolsar o valor pago e cancelar a conta? O dinheiro precisa ser devolvido por fora; aqui fica só o registro.')) void run(() => platformService.refund(masterId, null, ''), 'Reembolso registrado e conta cancelada.'); }}>Registrar reembolso</button>}
+      </div>
+    </div>
+  );
+};
 export const ClientAccessCard: React.FC<{ masterId: string; refresh: string }> = ({ masterId, refresh }) => {
   const [data, setData] = useState<ClientAccess | null>(null);
   const [features, setFeatures] = useState<Features>({});
@@ -186,6 +259,7 @@ export const ClientAccessCard: React.FC<{ masterId: string; refresh: string }> =
         <button type="button" style={primary} disabled={busy} onClick={() => void save()}>{busy && <Loader2 size={14} className="animate-spin" />} Salvar acesso</button>
       </div>
 
+      <StartCard masterId={masterId} />
       <TestCard masterId={masterId} />
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'flex-end' }}>
