@@ -159,7 +159,7 @@ export const privacyPolicy = (i: LegalInfo): LegalSection[] => [
     title: '6. Por quanto tempo guardamos',
     paragraphs: [
       'Mantemos os dados enquanto a conta estiver ativa. Quando o Cliente cancela, a conta funciona até o fim do período pago e depois fica encerrada por 30 dias para reativação; passado esse prazo, todos os dados são apagados, inclusive conversas, arquivos, equipe e conexões de WhatsApp, sem possibilidade de recuperação.',
-      'Ficam apenas: o registro de cobrança e pagamentos (obrigação legal e comprovação financeira) e um registro comercial sem dados pessoais da conta. Também guardamos o comprovante da exclusão (data e o que foi apagado), sem o conteúdo.',
+      'Ficam apenas: o registro de cobrança e pagamentos (obrigação legal e comprovação financeira), um registro comercial sem dados pessoais da conta e o registro do aceite dos termos (data e hora, versão, e-mail, endereço IP e navegador), guardado para comprovar o consentimento e defender direitos em eventual disputa. Também guardamos o comprovante da exclusão (data e o que foi apagado), sem o conteúdo.',
       'Cópias de segurança automáticas do provedor de banco de dados podem conter dados por um período limitado, definido por ele, e expiram sozinhas. Essas cópias não são usadas para outra finalidade.',
     ],
   },

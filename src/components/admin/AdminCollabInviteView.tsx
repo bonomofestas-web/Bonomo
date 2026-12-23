@@ -106,7 +106,7 @@ export const AdminCollabInviteView: React.FC<AdminCollabInviteViewProps> = ({ to
         throw new Error(activationResult.message || 'Erro ao registrar sua senha de acesso.');
       }
 
-      await recordLegalAccept();
+      await recordLegalAccept('invite');
       setStep('success');
 
       // Limpa os parâmetros de convite da URL para uma navegação limpa

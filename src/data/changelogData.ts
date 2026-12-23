@@ -29,6 +29,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-23-v3-104-2',
+    version: 'v3.104.2',
+    date: '23 de Dezembro de 2026',
+    title: 'Aceite dos termos guarda a prova completa',
+    type: 'security',
+    badge: 'Segurança',
+    summary: 'O aceite dos termos agora registra data e hora, e-mail, conta, IP, navegador, versão e a impressão digital dos textos, sem possibilidade de alteração.',
+    features: [
+      { status: 'improved', kind: 'security', area: 'Jurídico', name: 'Registro de aceite com valor de prova', description: 'Cada aceite fica gravado de forma imutável, com os dados de quem aceitou e do que foi aceito, e é mantido mesmo se a conta for excluída.' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-23-v3-104-1',
     version: 'v3.104.1',
     date: '23 de Dezembro de 2026',

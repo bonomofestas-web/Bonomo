@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { ScrollText } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { LEGAL_PAGES, LEGAL_VERSION } from '../public/legalText';
+import { acceptLegal } from '../../utils/legalConsent';
 
 export const LegalGate: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
   const [needs, setNeeds] = useState(false);
@@ -18,8 +19,7 @@ export const LegalGate: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
   if (!needs) return null;
   const accept = async () => {
     setBusy(true);
-    const { error } = await supabase.rpc('legal_accept', { p_version: LEGAL_VERSION });
-    if (!error) setNeeds(false);
+    if (await acceptLegal('gate')) setNeeds(false);
     setBusy(false);
   };
   return (
