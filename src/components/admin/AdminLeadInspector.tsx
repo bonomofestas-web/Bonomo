@@ -58,7 +58,7 @@ import {
 import { SheetLayoutEditor } from './SheetLayoutEditor';
 import { isManagerLike, isCommercialCollaborator } from '../../utils/funnelResponsibility';
 import { useAdminState } from '../../context/AdminStateContext';
-import { maskPhoneInput, formatPhone, sanitizeBrazilianPhone, phoneView, isPhoneHidden } from '../../utils/phoneFormatter';
+import { maskPhoneInput, formatPhone, sanitizeBrazilianPhone, phoneView, isPhoneHidden, normalizeWhatsAppNumber } from '../../utils/phoneFormatter';
 import { isPhoneMatch, leadsSharingPhone } from '../../services/leadService';
 import { contactService } from '../../services/contactService';
 import { contractService } from '../../services/contractService';
@@ -1899,7 +1899,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
   const handleDirectWhatsApp = (phone: string) => {
     const clean = phone.replace(/\D/g, '');
     if (!clean) return;
-    const fullNum = clean.startsWith('55') ? clean : `55${clean}`;
+    const fullNum = normalizeWhatsAppNumber(phone);
     window.open(`https://wa.me/${fullNum}`, '_blank');
   };
 

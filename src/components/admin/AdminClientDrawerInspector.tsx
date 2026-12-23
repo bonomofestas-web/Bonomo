@@ -18,7 +18,7 @@ import { SafeAvatar } from './SafeAvatar';
 import { isPhoneMatch } from '../../services/leadService';
 import { isDependentRole, linkDependentFromFicha } from '../../utils/familyLinkSync';
 import { useAdminState } from '../../context/AdminStateContext';
-import { formatPhone, phoneView, isPhoneHidden } from '../../utils/phoneFormatter';
+import { formatPhone, phoneView, isPhoneHidden, normalizeWhatsAppNumber } from '../../utils/phoneFormatter';
 import { renderFunnelOrStageIcon } from '../../utils/funnelIconLibrary';
 import { relationshipLabel } from '../../utils/roleLabels';
 import { collectPhoneHolders, findPhoneConflict, duplicatePhoneMessage } from '../../utils/phoneDuplicates';
@@ -804,7 +804,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
     const raw = phone || client?.payerPhone || lead.phone || '';
     const clean = raw.replace(/\D/g, '');
     if (!clean) return;
-    const fullNum = clean.startsWith('55') ? clean : `55${clean}`;
+    const fullNum = normalizeWhatsAppNumber(raw);
     const url = text 
       ? `https://wa.me/${fullNum}?text=${encodeURIComponent(text)}`
       : `https://wa.me/${fullNum}`;

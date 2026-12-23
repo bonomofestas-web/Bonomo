@@ -1,3 +1,4 @@
+import { normalizeWhatsAppNumber } from '../../utils/phoneFormatter';
 import { DateField, Select } from '../ui';
 import React, { useState, useMemo } from 'react';
 import { HeaderActions } from './HeaderActions';
@@ -440,7 +441,7 @@ export const AdminFollowUpsView: React.FC<AdminFollowUpsViewProps> = ({ onOpenLe
                       const lead = leads.find(l => l.id === task.leadId);
                       const assignedCollab = collaborators.find(c => (task.assignedToIds || []).includes(c.id));
                       const cleanPhone = lead?.phone ? lead.phone.replace(/\D/g, '') : '';
-                      const waPhone = cleanPhone.startsWith('55') ? cleanPhone : `55${cleanPhone}`;
+                      const waPhone = normalizeWhatsAppNumber(cleanPhone);
 
                       return (
                         <div

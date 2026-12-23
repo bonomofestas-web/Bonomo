@@ -29,6 +29,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-23-v3-106-1',
+    version: 'v3.106.1',
+    date: '23 de Dezembro de 2026',
+    title: 'Números de fora do Brasil e Standby que volta sozinho',
+    type: 'fix',
+    badge: 'Correção',
+    summary: 'Clientes com número estrangeiro (ex.: +1 EUA) agora recebem resposta, e leads que ficaram sem o avatar por pausa ou erro voltam ao Standby.',
+    features: [
+      { status: 'improved', kind: 'fix', area: 'WhatsApp', name: 'Números internacionais', description: 'O sistema reconhece números de outros países e envia sem acrescentar o 55. Os números brasileiros continuam iguais.' },
+      { status: 'improved', kind: 'fix', area: 'Agente', name: 'Standby volta depois de pausa ou erro', description: 'Leads que ficaram sem o avatar porque ele estava desligado ou deu erro voltam ao Standby quando ele está ativo de novo.' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-23-v3-106-0',
     version: 'v3.106.0',
     date: '23 de Dezembro de 2026',

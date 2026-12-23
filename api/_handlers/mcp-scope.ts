@@ -1047,6 +1047,9 @@ export function normalizeNumber(phone: string): string {
   const clean = t.replace(/@.*$/, '').replace(/\D/g, '');
   if (!clean) return '';
   if (clean.length >= 14 && clean.startsWith('15')) return `${clean}@lid`;
+  // estrangeiro (ex.: +1 EUA): 11 dígitos sem o 9 depois do DDD não é celular brasileiro; vai como está
+  if (t.startsWith('+') && !t.startsWith('+55') && clean.length >= 8) return clean;
+  if (clean.length === 11 && clean[2] !== '9') return clean;
   if (clean.length === 10 || clean.length === 11) return `55${clean}`;
   return clean;
 }

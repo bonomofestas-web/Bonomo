@@ -33,6 +33,7 @@ export async function callApi<T = any>(action: string, payload: Record<string, u
 /** Telefone para discar: só dígitos, com 55 quando vier sem o país. */
 export const dialNumber = (phone: string): string => {
   const d = String(phone || '').replace(/\D/g, '');
+  if (d.length === 11 && d[2] !== '9') return d; // estrangeiro (ex.: +1 EUA)
   return d.length === 10 || d.length === 11 ? `55${d}` : d;
 };
 

@@ -45,6 +45,7 @@ const header = (req: VercelRequest, k: string): string => { const v = req.header
 
 const normalizePhone = (raw: string): string => {
   const d = raw.replace(/\D/g, '');
+  if (d.length === 11 && d[2] !== '9') return d; // estrangeiro (ex.: +1 EUA)
   return d.length === 10 || d.length === 11 ? `55${d}` : d;
 };
 

@@ -17,6 +17,25 @@ export const isLidIdentifier = (id?: string | null): boolean => {
 };
 
 /**
+ * Número de fora do Brasil (ex.: +1 EUA, +351 Portugal). Brasileiro nunca cai aqui:
+ * - 12 ou 13 dígitos com 55 na frente = brasileiro com DDI;
+ * - 10 ou 11 dígitos = brasileiro, EXCETO 11 dígitos em que o 3º dígito não é 9 (celular brasileiro sempre tem o 9 depois do DDD);
+ * - "+" com outro país, ou 12 a 13 dígitos que não começam com 55 = estrangeiro.
+ * Sem esse reconhecimento o envio ganhava um 55 na frente e o WhatsApp respondia "não está no WhatsApp".
+ */
+export const isInternationalPhone = (value?: string | null): boolean => {
+  if (!value) return false;
+  const raw = String(value).trim();
+  if (raw.includes('@lid')) return false;
+  const digits = raw.replace(/\D/g, '');
+  if (!digits || digits.length >= 14) return false;
+  if (raw.startsWith('+')) return !raw.startsWith('+55') && digits.length >= 8;
+  if (digits.length === 11) return digits[2] !== '9';
+  if (digits.length === 12 || digits.length === 13) return !digits.startsWith('55');
+  return false;
+};
+
+/**
  * Sanitiza entrada de telefone brasileiro removendo DDI 55 redundante, espaços, parênteses e caracteres extras.
  * Retorna os dígitos nacionais limpos (DDD + número, até 11 dígitos, ex: 21996803826).
  */
@@ -27,6 +46,9 @@ export const sanitizeBrazilianPhone = (value?: string | null): string => {
 
   let digits = raw.replace(/\D/g, '');
   if (!digits) return '';
+
+  // Estrangeiro: guarda inteiro (sem tirar 55 nem cortar em 11 dígitos)
+  if (isInternationalPhone(raw)) return digits;
 
   // Se o número começa com +55 ou foi colado com 55 no início e tem mais de 11 dígitos (+55 XX 9XXXX-XXXX ou 55XXXXXXXXXXX)
   if (digits.startsWith('55') && digits.length > 11) {
@@ -63,6 +85,13 @@ export const formatPhone = (phone?: string | null): string => {
   if (!cleanDigits) return '';
   if (phoneHidden) return maskDigits(cleanDigits);
 
+  if (isInternationalPhone(phone)) {
+    // EUA e Canadá: +1 (917) 832-4404; demais países: +DDI número
+    return cleanDigits.length === 11 && cleanDigits[0] === '1'
+      ? `+1 (${cleanDigits.slice(1, 4)}) ${cleanDigits.slice(4, 7)}-${cleanDigits.slice(7)}`
+      : `+${cleanDigits}`;
+  }
+
   // 1. Celular nacional com 11 dígitos: (XX) 9XXXX-XXXX
   if (cleanDigits.length === 11) {
     const ddd = cleanDigits.slice(0, 2);
@@ -95,6 +124,7 @@ export const maskPhoneInput = (value: string): string => {
   const digits = sanitizeBrazilianPhone(value);
   if (!digits) return '';
 
+  if (isInternationalPhone(value)) return formatPhone(value);
   if (digits.length <= 2) return `(${digits}`;
   if (digits.length <= 6) return `(${digits.slice(0, 2)}) ${digits.slice(2)}`;
   if (digits.length <= 10) {
@@ -123,6 +153,7 @@ export const normalizeWhatsAppNumber = (phone?: string | null): string => {
   
   // Número brasileiro com 10 ou 11 dígitos (DDD + número, sem 55) -> adiciona 55.
   // Inclui o DDD 55 (RS): com o código do país teria no mínimo 12 dígitos, então 10/11 dígitos nunca já trazem o 55.
+  if (isInternationalPhone(trimmed)) return clean;
   if (clean.length === 10 || clean.length === 11) {
     return `55${clean}`;
   }

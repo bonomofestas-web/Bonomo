@@ -2,7 +2,7 @@ import { isDemoMode } from '../demo/demoMode';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { isUuid, generateUuid } from '../utils/uuid';
 import { generateBase36Code, contactService } from './contactService';
-import { isLidIdentifier, sanitizeBrazilianPhone } from '../utils/phoneFormatter';
+import { isLidIdentifier, sanitizeBrazilianPhone, isInternationalPhone } from '../utils/phoneFormatter';
 import { fetchAllRows } from '../utils/fetchAllRows';
 import { chatCache } from '../utils/chatCache';
 import { leadRowCache } from '../utils/leadRowCache';
@@ -22,7 +22,7 @@ export function mapLeadToDatabase(lead: Partial<Lead>): Record<string, any> {
     } else {
       const cleanDigits = sanitizeBrazilianPhone(rawP);
       if (cleanDigits) {
-        payload.phone = cleanDigits.length >= 10 && !cleanDigits.startsWith('55')
+        payload.phone = cleanDigits.length >= 10 && !cleanDigits.startsWith('55') && !isInternationalPhone(rawP)
           ? `55${cleanDigits}`
           : cleanDigits;
       } else {
