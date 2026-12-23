@@ -29,6 +29,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-23-v3-104-1',
+    version: 'v3.104.1',
+    date: '23 de Dezembro de 2026',
+    title: 'Aceite dos termos também no primeiro acesso',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'Quem ativa o acesso pelo convite ou pelo primeiro acesso precisa aceitar os Termos de Uso e a Política de Privacidade antes de entrar.',
+    features: [
+      { status: 'improved', kind: 'improved', area: 'Jurídico', name: 'Aceite no primeiro acesso', description: 'A caixa "li e aceito" aparece na ativação de colaborador e no primeiro acesso, e sem marcar não dá para ativar o acesso. Quem já usa o sistema aceita ao entrar; clicar em Sair encerra a sessão.' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-23-v3-104-0',
     version: 'v3.104.0',
     date: '23 de Dezembro de 2026',

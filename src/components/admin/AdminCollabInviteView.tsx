@@ -5,6 +5,8 @@ import {
 } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
 import { decodeCollabInviteToken } from '../../utils/collabInvite';
+import { LegalConsent } from './LegalConsent';
+import { recordLegalAccept } from '../../utils/legalConsent';
 
 interface AdminCollabInviteViewProps {
   token?: string;
@@ -20,6 +22,7 @@ export const AdminCollabInviteView: React.FC<AdminCollabInviteViewProps> = ({ to
   // Inputs
   const [inputEmail, setInputEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   
@@ -82,6 +85,11 @@ export const AdminCollabInviteView: React.FC<AdminCollabInviteViewProps> = ({ to
       return;
     }
 
+    if (!acceptedTerms) {
+      setErrorMsg('Para ativar o acesso, aceite os Termos de Uso e a Política de Privacidade.');
+      return;
+    }
+
     setIsLoading(true);
 
     try {
@@ -98,6 +106,7 @@ export const AdminCollabInviteView: React.FC<AdminCollabInviteViewProps> = ({ to
         throw new Error(activationResult.message || 'Erro ao registrar sua senha de acesso.');
       }
 
+      await recordLegalAccept();
       setStep('success');
 
       // Limpa os parâmetros de convite da URL para uma navegação limpa
@@ -390,12 +399,14 @@ export const AdminCollabInviteView: React.FC<AdminCollabInviteViewProps> = ({ to
               </div>
             </div>
 
+            <LegalConsent checked={acceptedTerms} onChange={setAcceptedTerms} color="#CBD5E1" />
+
             <button
               type="submit"
-              disabled={isLoading}
+              disabled={isLoading || !acceptedTerms}
               style={{
                 width: '100%',
-                background: isLoading ? '#64748B' : 'linear-gradient(135deg, #10B981, #059669)',
+                background: isLoading || !acceptedTerms ? '#64748B' : 'linear-gradient(135deg, #10B981, #059669)',
                 color: '#FFFFFF',
                 border: 'none',
                 borderRadius: '10px',

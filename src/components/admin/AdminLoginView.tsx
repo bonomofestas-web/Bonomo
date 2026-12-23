@@ -7,6 +7,8 @@ import {
 import { useAdminState } from '../../context/AdminStateContext';
 import { APP_VERSION } from '../../types/admin';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
+import { LegalConsent } from './LegalConsent';
+import { recordLegalAccept } from '../../utils/legalConsent';
 
 interface AdminLoginViewProps {
   onSuccessLogin?: () => void;
@@ -57,6 +59,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
   const [isResending, setIsResending] = useState<boolean>(false);
   const [isDirectRecoverySession, setIsDirectRecoverySession] = useState<boolean>(false);
   const [isResetMode, setIsResetMode] = useState<boolean>(false);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
   // Password Setup State in First Access
@@ -379,6 +382,11 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
     e.preventDefault();
     setError(null);
 
+    if (!isResetMode && !acceptedTerms) {
+      setError('Para ativar o acesso, aceite os Termos de Uso e a Política de Privacidade.');
+      return;
+    }
+
     const isLinkVerified = isDirectRecoverySession;
 
     if (!isLinkVerified) {
@@ -496,6 +504,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
       if (!loginSuccess) {
         throw new Error('Falha ao autenticar com as novas credenciais. Tente novamente.');
       }
+      if (!isResetMode) await recordLegalAccept();
 
       if (onSuccessLogin) {
         onSuccessLogin();
@@ -1106,11 +1115,13 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
               </div>
             </div>
 
+            {!isResetMode && <LegalConsent checked={acceptedTerms} onChange={setAcceptedTerms} color="#475569" />}
+
             {/* Initiate Access Button */}
             <div data-captcha-slot className="login-captcha" />
             <button
               type="submit"
-              disabled={loading || (!isDirectRecoverySession && otpDigits.join('').length < 6) || strengthScore < 50 || newPassword !== confirmPassword}
+              disabled={loading || (!isResetMode && !acceptedTerms) || (!isDirectRecoverySession && otpDigits.join('').length < 6) || strengthScore < 50 || newPassword !== confirmPassword}
               style={{
                 background: 'linear-gradient(135deg, #14A9D7 0%, #4AB7C2 100%)',
                 color: '#080C14',
