@@ -9,6 +9,8 @@ import { DateField, Select } from '../../ui';
 import { SEGMENTS } from '../../../utils/entitlements';
 import { maskPhoneInput } from '../../../utils/phoneFormatter';
 import { ClientAccessCard } from './PlatformAccess';
+import { PostSaleModePicker } from '../PostSaleModePicker';
+import { postSaleModeService, type PostSaleMode } from '../../../services/postSaleModeService';
 import { NewClientWizard, planPrice } from './PlatformNewClient';
 import {
   AMBER, Dialog, Empty, Field, GREEN, PageHeader, Pill, RED, Stat, Table, Tabs, card, dayBr, field, grid, h2, iconBtn, maskDocument, money, moneyInput,
@@ -137,6 +139,8 @@ const ClientDetail: React.FC<{ client: SaasClient; plans: SaasPlan[]; onBack: ()
   const state = situation(client);
   const [tab, setTab] = useState<'billing' | 'plan' | 'register' | 'access' | 'payments'>(client.registered ? 'billing' : 'register');
   const show = (t: string): React.CSSProperties => (tab === t ? {} : { display: 'none' });
+  const [saleMode, setSaleMode] = useState<PostSaleMode | null>(null);
+  useEffect(() => { void postSaleModeService.ofAccount(client.master_id).then(setSaleMode); }, [client.master_id]);
   const totalPaid = client.payments.reduce((a, p) => a + Number(p.amount), 0);
   const openCharges = client.charges.filter(c => c.status === 'open');
   const overdueCount = openCharges.filter(c => c.due_date < todayBr()).length;
@@ -240,6 +244,14 @@ const ClientDetail: React.FC<{ client: SaasClient; plans: SaasPlan[]; onBack: ()
 
         <div style={tab === 'plan' || tab === 'register' ? {} : { display: 'none' }}><button type="submit" disabled={busy} style={primary}>{busy && <Loader2 size={14} className="animate-spin" />} Salvar alterações</button></div>
       </form>
+
+      <div style={{ ...card, display: 'flex', flexDirection: 'column', gap: 12, ...show('plan') }}>
+        <div>
+          <span style={h2}>Venda e pós-venda</span>
+          <div style={muted}>O que acontece quando um lead vira venda neste espaço. Vale para as vendas novas, em todas as unidades.</div>
+        </div>
+        {saleMode ? <PostSaleModePicker value={saleMode} onChange={m => { if (window.confirm('Trocar o formato de venda desta conta? Vale só para as vendas novas.')) void run(() => postSaleModeService.setOfAccount(client.master_id, m).then(() => setSaleMode(m)), 'Formato atualizado.', async () => undefined, setBusy); }} disabled={busy} /> : <Loader2 size={16} className="animate-spin" />}
+      </div>
 
       {client.registered && <div style={show('billing')}><Charges client={client} onChanged={onChanged} /></div>}
 

@@ -1,4 +1,5 @@
 import { DateField } from '../ui';
+import { formatPhone } from '../../utils/phoneFormatter';
 import React, { useState, useRef, useMemo, useEffect } from 'react';
 import {
   RotateCcw, CheckCircle2, AlertCircle, X, Minimize2, Maximize2, Loader2, Circle,
@@ -631,7 +632,7 @@ export const AdminWhatsAppSyncModal: React.FC<WhatsAppSyncModalProps> = ({ isOpe
                   {c.lead?.name || c.name}
                 </div>
                 <div style={{ fontSize: '0.7rem', ...muted }}>
-                  +{c.phone}
+                  {formatPhone(c.phone)}
                   {c.coverage?.status === 'complete' && <span style={{ marginLeft: '8px', color: '#10B981' }}>histórico completo</span>}
                   {c.coverage?.status === 'partial' && <span style={{ marginLeft: '8px', color: '#F59E0B' }}>parcial: {c.coverage.reason}</span>}
                 </div>

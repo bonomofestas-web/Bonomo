@@ -18,7 +18,7 @@ import { SafeAvatar } from './SafeAvatar';
 import { isPhoneMatch } from '../../services/leadService';
 import { isDependentRole, linkDependentFromFicha } from '../../utils/familyLinkSync';
 import { useAdminState } from '../../context/AdminStateContext';
-import { maskPhoneInput, formatPhone } from '../../utils/phoneFormatter';
+import { formatPhone, phoneView, isPhoneHidden } from '../../utils/phoneFormatter';
 import { renderFunnelOrStageIcon } from '../../utils/funnelIconLibrary';
 import { relationshipLabel } from '../../utils/roleLabels';
 import { collectPhoneHolders, findPhoneConflict, duplicatePhoneMessage } from '../../utils/phoneDuplicates';
@@ -2350,8 +2350,8 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
                     <div style={cardValueStyle}>
                       <input
                         type="text"
-                        disabled={readOnly}
-                        value={maskPhoneInput(currentPayerPhone)}
+                        disabled={readOnly || isPhoneHidden()}
+                        value={phoneView(currentPayerPhone)}
                         placeholder="(00) 00000-0000"
                         onChange={(e) => {
                           const v = e.target.value;
@@ -2710,8 +2710,8 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
                     <div style={cardValueStyle}>
                       <input
                         type="text"
-                        disabled={readOnly}
-                        value={maskPhoneInput(cnt.phone || '')}
+                        disabled={readOnly || isPhoneHidden()}
+                        value={phoneView(cnt.phone || '')}
                         onChange={(e) => {
                           const v = e.target.value;
                           const updated = (client?.contacts || []).map((c: any) => c.id === cnt.id ? { ...c, phone: v.replace(/\D/g, '') } : c);

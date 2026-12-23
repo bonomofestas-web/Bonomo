@@ -66,6 +66,7 @@ const preloadMainViews = () => {
 const AdminDashboardView = lazyNamed(() => import('./AdminDashboardView'), 'AdminDashboardView');
 const AdminFinanceView = lazyNamed(() => import('./finance/AdminFinanceView'), 'AdminFinanceView');
 const PlatformCashflowView = lazyNamed(() => import('./platform/PlatformCashflow'), 'PlatformCashflow');
+const FinanceFixedCostsView = lazyNamed(() => import('./finance/FinanceFixedCostsView'), 'FinanceFixedCostsView');
 const FinanceCalendarView = lazyNamed(() => import('./finance/FinanceCalendarView'), 'FinanceCalendarView');
 const AdminVenuesView = lazyNamed(() => import('./AdminVenuesView'), 'AdminVenuesView');
 const AdminDebutantesView = lazyNamed(() => import('./AdminDebutantesView'), 'AdminDebutantesView');
@@ -1338,7 +1339,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       case 'finance-dre':
         return <AdminFinanceView section="soon" soonTitle="DRE" soonText="Demonstração do resultado por casa e por mês, com análise vertical e horizontal e exportação em PDF e Excel." />;
       case 'finance-settings':
-        return <AdminFinanceView section="soon" soonTitle="Configurações do financeiro" soonText="Categorias, contas bancárias, maquininhas e tabelas de taxa de cartão." />;
+        return isPlatformAdmin ? <PlatformCashflowView /> : <FinanceFixedCostsView />;
       case 'venue-goals':
         return <AdminVenueGoalsView />;
       case 'tv-mode':
@@ -1641,7 +1642,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               else if (activeTab === 'finance-payables') { category = 'Financeiro'; title = 'Contas a pagar'; }
               else if (activeTab === 'finance-cashflow') { category = 'Financeiro'; title = 'Fluxo de caixa'; }
               else if (activeTab === 'finance-dre') { category = 'Financeiro'; title = 'DRE'; }
-              else if (activeTab === 'finance-settings') { category = 'Financeiro'; title = 'Configurações'; }
+              else if (activeTab === 'finance-settings') { category = 'Financeiro'; title = 'Saídas fixas'; }
               else if (activeTab === 'sources') { category = 'Gerência'; title = 'Origens'; }
               else if (activeTab === 'mql') { category = 'Gerência'; title = 'Qualificação'; }
               else if (activeTab === 'benefits') { category = 'Operação'; title = 'Catálogo de Prêmios'; }

@@ -39,6 +39,20 @@ export const sanitizeBrazilianPhone = (value?: string | null): string => {
   return digits.slice(0, 11);
 };
 
+/** Privacidade do telefone: ligado para colaboradores com "ocultar telefone" (só os 4 últimos dígitos aparecem). */
+let phoneHidden = false;
+export const setPhoneHidden = (on: boolean) => { phoneHidden = on; };
+export const isPhoneHidden = () => phoneHidden;
+export const MASK_CHAR = '\u2022';
+const maskDigits = (clean: string): string => {
+  if (!clean) return '';
+  const tail = clean.slice(-4);
+  const hidden = Math.max(clean.length - 4, 0);
+  return `${MASK_CHAR.repeat(Math.min(hidden, 7))}${hidden ? '-' : ''}${tail}`;
+};
+/** Texto do telefone já gravado, para mostrar em campo ou lista: completo, ou só os 4 últimos dígitos quando oculto. */
+export const phoneView = (phone?: string | null): string => (phone ? (phoneHidden ? maskDigits(sanitizeBrazilianPhone(phone)) : maskPhoneInput(phone)) : '');
+
 export const formatPhone = (phone?: string | null): string => {
   if (!phone) return '';
   
@@ -47,6 +61,7 @@ export const formatPhone = (phone?: string | null): string => {
 
   const cleanDigits = sanitizeBrazilianPhone(phone);
   if (!cleanDigits) return '';
+  if (phoneHidden) return maskDigits(cleanDigits);
 
   // 1. Celular nacional com 11 dígitos: (XX) 9XXXX-XXXX
   if (cleanDigits.length === 11) {

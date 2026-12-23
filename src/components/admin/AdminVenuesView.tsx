@@ -19,6 +19,7 @@ import { resolveMediaUrl } from '../../utils/mediaStorage';
 import { formatPhone } from '../../utils/phoneFormatter';
 import { cloudflareR2Service } from '../../lib/cloudflareR2';
 import type { Venue } from '../../types/admin';
+import { isUserDirector } from '../../utils/accessPermissions';
 
 const StoriesVenueVideoModal: React.FC<{
   venue: Venue;
@@ -1459,7 +1460,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
             masterId={currentUser?.masterId || currentUser?.id || ''}
             venueId={selectedVenue.id}
             userId={currentUser?.id}
-            canEdit={currentUser?.role === 'master' || currentUser?.role === 'admin' || (currentUser as any)?.role === 'manager'}
+            canEdit={currentUser?.role === 'master' || currentUser?.role === 'admin' || (currentUser as any)?.role === 'manager' || isUserDirector(currentUser)}
           />
 
           {/* ── 5. SEÇÃO DE EQUIPE VINCULADA À CASA (SEM SOMBRAS CORTADAS) ────────── */}
@@ -2543,7 +2544,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                   )}
 
                   {/* Botão de Planejamento de Calendário (Exclusivo Gerência / Admin / Master) */}
-                  {(currentUser?.role === 'master' || currentUser?.role === 'admin' || (currentUser as any)?.role === 'manager') && (
+                  {(currentUser?.role === 'master' || currentUser?.role === 'admin' || (currentUser as any)?.role === 'manager' || isUserDirector(currentUser)) && (
                     <button
                       type="button"
                       onClick={(e) => {

@@ -278,6 +278,7 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
   const [formSelectedVenueIds, setFormSelectedVenueIds] = useState<string[]>([]);
   const [formAvatarUrl, setFormAvatarUrl] = useState('');
   const [formActive, setFormActive] = useState(true);
+  const [formHidePhone, setFormHidePhone] = useState(false);
 
   // Estados da Central de Super Gestão do Colaborador
   const [collabForManagement, setCollabForManagement] = useState<Collaborator | null>(null);
@@ -394,6 +395,7 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
     setFormSelectedVenueIds(venues.map(v => v.id));
     setFormAvatarUrl('');
     setFormActive(true);
+    setFormHidePhone(false);
     setIsFormOpen(true);
   };
 
@@ -470,6 +472,7 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
     setFormSelectedVenueIds(vIds);
     setFormAvatarUrl(collab.avatarUrl || '');
     setFormActive(collab.active ?? true);
+    setFormHidePhone((collab.permissions || []).includes('hide_phone'));
     setIsFormOpen(true);
   };
 
@@ -534,7 +537,7 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
       avatarUrl: formAvatarUrl.trim() || undefined,
       active: formActive,
       // Mantém o que não é metadado de cargo/setor (o serviço recompõe o resto); salvar não apaga outras permissões
-      permissions: (collaboratorToEdit?.permissions || []).filter(p => !/^(dept|sector|job_title|jobrole):/.test(p)),
+      permissions: [...(collaboratorToEdit?.permissions || []).filter(p => !/^(dept|sector|job_title|jobrole):/.test(p) && p !== 'hide_phone'), ...(formHidePhone ? ['hide_phone'] : [])],
     };
 
     if (collaboratorToEdit) {
@@ -1039,6 +1042,14 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
                     outline: 'none',
                   }}
                 />
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                <div>
+                  <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>Ocultar telefone dos leads e contatos</div>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>Ligado, esta pessoa vê só os 4 últimos dígitos. O envio e a ligação continuam funcionando.</div>
+                </div>
+                <Switch checked={formHidePhone} onChange={(e) => setFormHidePhone(e.target.checked)} />
               </div>
 
               {/* Aviso de Primeiro Acesso por E-mail (Sem Senha Provisória) */}

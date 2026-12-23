@@ -49,6 +49,8 @@ interface AdminContractsViewProps {
   onInitialContractOpened?: () => void;
 }
 
+const autoFinalized = new Set<string>();
+
 export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
   onNavigateTab,
   onOpenLead,
@@ -223,6 +225,13 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
       contractsListCache.set(cacheKey, res);
       setTabTotals({ pending: pendingTotal, approved: approvedTotal });
       setContracts(res);
+      // Não há mais homologação: contrato já preenchido que ficou parado na fila é finalizado sozinho (uma tentativa por contrato)
+      const stuck = res.filter(c => c.approvalStatus === 'pending_approval' && (c.fillStage || 'pendente') === 'preenchido' && !autoFinalized.has(c.id));
+      if (stuck.length > 0 && scopedMasterId) {
+        stuck.forEach(c => autoFinalized.add(c.id));
+        void Promise.all(stuck.map(c => contractService.finalizeContract({ contractId: c.id, masterId: scopedMasterId, plan: (c as any).paymentTerms || null }).catch(() => null)))
+          .then(() => loadContracts());
+      }
       // Mantem o drawer aberto sincronizado com a versao mais recente
       setSelectedContract(prev => (prev ? res.find(c => c.id === prev.id) || prev : prev));
     } catch (err) {
@@ -432,7 +441,24 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
     );
   };
 
-  // Executar Homologação do Contrato
+  // Não existe mais homologação por gerente: finalizar o contrato já registra tudo (pós-venda, agenda e calendário financeiro)
+  const handleFinalize = async () => {
+    if (!selectedContract) return;
+    setIsSubmittingApproval(true);
+    try {
+      const res = await contractService.finalizeContract({ contractId: selectedContract.id, masterId: scopedMasterId, plan: (selectedContract as any).paymentTerms || null });
+      if (!res.success) throw new Error(res.message || 'Falha ao finalizar o contrato.');
+      toast.success(`Contrato ${selectedContract.contractCode} finalizado.`, { description: 'Cliente enviado ao pós-venda, data na agenda e parcelas no calendário financeiro.' });
+      setIsDrawerOpen(false);
+      loadContracts();
+    } catch (err: any) {
+      toast.error(err.message || 'Falha de comunicação');
+    } finally {
+      setIsSubmittingApproval(false);
+    }
+  };
+
+  // Executar Homologação do Contrato (legado)
   const handleConfirmApproval = async () => {
     if (!selectedContract || !canApproveContract) return;
 
@@ -1655,32 +1681,11 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
 
               {selectedContract.approvalStatus === 'pending_approval' && canApproveContract && (selectedContract.fillStage || 'pendente') === 'preenchido' && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  {/* Botão Solicitar Ajuste / Devolver */}
-                  <button
-                    type="button"
-                    onClick={() => setIsRejectModalOpen(true)}
-                    style={{
-                      padding: '8px 16px',
-                      borderRadius: '6px',
-                      backgroundColor: colors.danger,
-                      color: '#FFFFFF',
-                      border: 'none',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      fontSize: '0.80rem',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                    }}
-                  >
-                    <AlertTriangle size={14} />
-                    <span>Negar contrato / Solicitar alteração</span>
-                  </button>
-
                   {/* Botão Homologar Venda */}
                   <button
                     type="button"
-                    onClick={() => setIsApproveModalOpen(true)}
+                    onClick={() => void handleFinalize()}
+                    disabled={isSubmittingApproval}
                     style={{
                       padding: '8px 18px',
                       borderRadius: '6px',
@@ -1696,7 +1701,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
                     }}
                   >
                     <CheckCircle2 size={15} />
-                    <span>Homologar Venda</span>
+                    <span>{isSubmittingApproval ? 'Finalizando...' : 'Finalizar contrato'}</span>
                   </button>
                 </div>
               )}

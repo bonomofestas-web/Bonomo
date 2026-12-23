@@ -24,7 +24,7 @@ import {
   Check
 } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
-import { collaboratorsOfVenues, funnelVenueIds } from '../../utils/accessPermissions';
+import { collaboratorsOfVenues, funnelVenueIds, isUserDirector } from '../../utils/accessPermissions';
 import { formatPhone } from '../../utils/phoneFormatter';
 import { getLeadStageLabel } from '../../utils/leadUtils';
 import { SafeAvatar } from './SafeAvatar';
@@ -148,7 +148,7 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
   }, [funnels, targetFunnelId]);
 
   // Permissão de exclusão
-  const canDeleteLeads = currentUser?.role === 'master' || currentUser?.role === 'admin' || currentUser?.isDev;
+  const canDeleteLeads = currentUser?.role === 'master' || currentUser?.role === 'admin' || currentUser?.isDev || isUserDirector(currentUser);
 
   // Atualiza targetFunnelId quando abrir modal
   const handleOpenReassignModal = (leadIds: string[]) => {

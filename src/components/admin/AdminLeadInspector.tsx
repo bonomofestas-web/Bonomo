@@ -1,4 +1,3 @@
-import { CallButton } from './calls/CallUI';
 import { LeadSummaryTab } from './LeadSummaryTab';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { bySegment, isServices } from '../../utils/segment';
@@ -57,9 +56,9 @@ import {
   isConfiguredField, fieldTypeOf, fichaValueKey, deriveNativeValue, type SheetLayoutField,
 } from '../../utils/leadFieldCatalog';
 import { SheetLayoutEditor } from './SheetLayoutEditor';
-import { isManagerLike } from '../../utils/funnelResponsibility';
+import { isManagerLike, isCommercialCollaborator } from '../../utils/funnelResponsibility';
 import { useAdminState } from '../../context/AdminStateContext';
-import { maskPhoneInput, formatPhone, sanitizeBrazilianPhone } from '../../utils/phoneFormatter';
+import { maskPhoneInput, formatPhone, sanitizeBrazilianPhone, phoneView, isPhoneHidden } from '../../utils/phoneFormatter';
 import { isPhoneMatch, leadsSharingPhone } from '../../services/leadService';
 import { contactService } from '../../services/contactService';
 import { contractService } from '../../services/contractService';
@@ -565,7 +564,7 @@ const SubContactCard: React.FC<SubContactCardProps> = ({
           <input
             type="text"
             value={draftPhone}
-            disabled={effectiveReadOnly}
+            disabled={effectiveReadOnly || isPhoneHidden()}
             placeholder="Sem WhatsApp cadastrado"
             onChange={(e) => setDraftPhone(maskPhoneInput(e.target.value))}
             onBlur={commitPhone}
@@ -1322,7 +1321,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
 
   // Local draft states to prevent typing lag and save on blur
   const [draftName, setDraftName] = useState(lead.name || '');
-  const [draftPhone, setDraftPhone] = useState(lead.phone ? maskPhoneInput(lead.phone) : '');
+  const [draftPhone, setDraftPhone] = useState(phoneView(lead.phone));
   const [draftEmail, setDraftEmail] = useState(lead.email || '');
   const [draftNeighborhood, setDraftNeighborhood] = useState(lead.neighborhood || '');
   const [draftAddress, setDraftAddress] = useState(lead.address || '');
@@ -1372,7 +1371,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
 
   React.useEffect(() => {
     setDraftName(lead.name || '');
-    setDraftPhone(lead.phone ? maskPhoneInput(lead.phone) : '');
+    setDraftPhone(phoneView(lead.phone));
     setDraftEmail(lead.email || '');
     setDraftNeighborhood(lead.neighborhood || '');
     setDraftAddress(lead.address || '');
@@ -1417,10 +1416,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
       if ((c as any).isDev) return false;
       if (c.role === 'financeiro' || c.department === 'financeiro') return false;
       if (c.role === 'master' || c.role === 'admin') return true;
-      if (c.sectors && c.sectors.length > 0) {
-        return c.sectors.includes('comercial');
-      }
-      return ['comercial', 'sdr', 'closer', 'crm'].includes(c.role || '');
+      return isCommercialCollaborator(c as any);
     });
   }, [collaborators, lead.venueId]);
 
@@ -5757,7 +5753,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                     <input
                       type="text"
                       value={draftPhone}
-                      disabled={effectiveReadOnly}
+                      disabled={effectiveReadOnly || isPhoneHidden()}
                       onChange={(e) => setDraftPhone(maskPhoneInput(e.target.value))}
                       onBlur={() => {
                         const cleanDraft = sanitizeBrazilianPhone(draftPhone);
@@ -5786,9 +5782,6 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                       onFocus={(e) => { e.target.style.borderBottomColor = 'var(--adm-accent)'; }}
                       onBlurCapture={(e) => { e.target.style.borderBottomColor = 'transparent'; }}
                     />
-                    {lead.phone && !effectiveReadOnly && (
-                      <CallButton target={{ leadId: lead.id, phone: lead.phone, name: lead.name, avatarUrl: lead.avatarUrl }} size={13} style={{ width: 26, height: 26, borderRadius: 6 }} />
-                    )}
                     {lead.phone && onSelectRecipientPhone && (
                       <button
                         type="button"
@@ -6821,7 +6814,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 {payerInfo?.kinship ? ` (${payerInfo.kinship})` : ''}
               </div>
               <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-body)', display: 'flex', flexDirection: 'column', gap: '3px' }}>
-                <span><strong>WhatsApp:</strong> {payerInfo?.contact?.primaryPhone || lead.phone}</span>
+                <span><strong>WhatsApp:</strong> {formatPhone(payerInfo?.contact?.primaryPhone || lead.phone)}</span>
                 {payerInfo?.contact?.email && <span><strong>E-mail:</strong> {payerInfo.contact.email}</span>}
                 {payerInfo?.contact?.cpf && <span><strong>CPF:</strong> {payerInfo.contact.cpf}</span>}
                 {payerInfo?.contact?.neighborhood && <span><strong>Bairro:</strong> {payerInfo.contact.neighborhood}</span>}

@@ -446,6 +446,18 @@ export function buildToday({ base, resolved, selection, proposals, sellerId, sou
         if (arg === 'quotes') return mk('Orçamentos para retomar', stale.map(quoteItem), { sumValue: true });
         return mk('Negócios parados há mais de 7 dias', stalled.map(l => leadItem(l, { detail: `sem contato há ${ageText(now.getTime() - lastTouch(l))}`, value: l.dealValue ? Number(l.dealValue) : undefined, hideWhen: true })), { note: `${allPending ? 'Parados entre 7 e 90 dias' : 'Último contato no período, há mais de 7 dias'}. Total: ${money(sum(stalled, l => Number(l.dealValue || 0)))}.` });
       }
+      case 'calls': {
+        const [mode, id] = (arg || 'all').split(':');
+        const pick = cur.filter(c => mode === 'made' ? c.direction === 'out' : mode === 'received' ? c.direction === 'in' : mode === 'answered' ? c.status === 'ended'
+          : mode === 'person' ? c.collaboratorId === id : mode === 'funnel' ? (c.leadId ? leadById.get(c.leadId)?.funnelId === id : false) : true);
+        const titleOf = (c: DashCall) => c.status === 'ended' ? (c.direction === 'out' ? 'Ligação realizada' : 'Ligação recebida') : c.status === 'failed' ? 'Não conectou' : c.direction === 'out' ? 'Ligação não atendida' : 'Ligação perdida';
+        const label = mode === 'made' ? 'Ligações feitas' : mode === 'received' ? 'Ligações recebidas' : mode === 'answered' ? 'Ligações atendidas' : 'Ligações do período';
+        return mk(label, pick.map(c => {
+          const l = c.leadId ? leadById.get(c.leadId) : undefined;
+          const mm = c.status === 'ended' ? ` · ${String(Math.floor(c.durationSeconds / 60)).padStart(2, '0')}:${String(c.durationSeconds % 60).padStart(2, '0')}` : '';
+          return { id: c.id, leadId: l?.id, name: l ? base.leadLabel(l) : 'Contato sem ficha', detail: titleOf(c) + mm, when: c.startedAt, who: base.nameOf(c.collaboratorId || undefined, '') || undefined };
+        }));
+      }
       case 'funnel': return mk(`Funil: ${steps.find(s => s.id === arg)?.label || ''}`, (stepLeads.get(arg) || []).map(l => leadItem(l)));
       case 'origin': return mk(`Leads da origem ${arg}`, cohort.filter(l => String(l.source || 'nao_informada') === arg).map(l => leadItem(l)));
       case 'person': return mk(`Vendas de ${base.nameOf(arg)}`, sold(current).filter(x => x.closerId === arg).map(saleItem), { sumValue: true });

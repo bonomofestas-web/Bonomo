@@ -185,6 +185,7 @@ export const FinanceCalendarView: React.FC = () => {
     setLoading(true);
     const venueIds = venueFilter.length ? venueFilter : venues.map(v => v.id);
     try {
+      await financeService.generateFixedPayables(masterId);
       const [pending, movements, late] = await Promise.all([
         venueIds.length ? financeService.getPendingReviews(masterId, venueIds) : Promise.resolve([]),
         financeService.getCalendarMovements(masterId, iso(year, month, 1), iso(year, month, daysInMonth), venueIds, venueFilter.length === 0),

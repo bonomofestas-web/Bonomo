@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { useAdminState } from '../../../context/AdminStateContext';
 import { Select } from '../../ui';
 import { AdminWhatsAppConnectModal } from '../AdminWhatsAppConnectModal';
+import { isUserDirector } from '../../../utils/accessPermissions';
 
 const field: React.CSSProperties = { width: '100%', boxSizing: 'border-box', padding: '10px 12px', borderRadius: 10, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input)', color: 'var(--adm-text-title)', fontSize: '0.86rem', fontFamily: 'inherit', outline: 'none' };
 const primary: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '11px 18px', borderRadius: 12, border: 0, background: '#059669', color: '#fff', fontSize: '0.86rem', fontWeight: 800, fontFamily: 'inherit', cursor: 'pointer' };
@@ -21,7 +22,7 @@ export const WhatsAppFirstConnect: React.FC<{ children: React.ReactNode }> = ({ 
   const none = isInitialSyncComplete && !mine.some(s => (s.configuration as { connectedPhone?: string } | undefined)?.connectedPhone);
   // Quem já tem conversa (o número só caiu) continua vendo a caixa; o aviso vai no topo
   const hasHistory = none && leads.some(l => l.lastMessageAt && venueIds.has(l.venueId));
-  const canConnect = Boolean(currentUser && (currentUser.role === 'master' || currentUser.role === 'admin' || currentUser.isDev));
+  const canConnect = Boolean(currentUser && (currentUser.role === 'master' || currentUser.role === 'admin' || currentUser.isDev || isUserDirector(currentUser)));
 
   const funnelsOf = (venueId: string) => funnels.filter(f => f.venueId === venueId && !f.isPostSale && !f.parentFunnelId && !f.isHidden);
   const openForm = () => {

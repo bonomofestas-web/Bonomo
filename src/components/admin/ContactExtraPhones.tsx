@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { Check, MessageSquare, Plus, Send, X } from 'lucide-react';
 import type { LeadContact } from '../../types/admin';
-import { formatPhone, maskPhoneInput } from '../../utils/phoneFormatter';
+import { formatPhone, maskPhoneInput, isPhoneHidden } from '../../utils/phoneFormatter';
 import { samePhone } from '../../utils/phoneDuplicates';
 
 export interface PhoneRowStyles {
@@ -63,7 +63,7 @@ const ExtraRow: React.FC<{ item: LeadContact; index: number } & Omit<Props, 'pho
           type="text"
           inputMode="tel"
           value={draft}
-          disabled={readOnly}
+          disabled={readOnly || isPhoneHidden()}
           onChange={e => setDraft(maskPhoneInput(e.target.value))}
           onBlur={commit}
           onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}

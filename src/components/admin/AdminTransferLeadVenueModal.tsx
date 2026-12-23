@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { formatPhone } from '../../utils/phoneFormatter';
 import { 
   Building2, 
   ArrowRightLeft, 
@@ -521,7 +522,7 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
                 {lead.name}
               </div>
               <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted, #94A3B8)', marginTop: '2px' }}>
-                {lead.phone} {lead.code ? `• Cód: ${lead.code}` : ''}
+                {formatPhone(lead.phone)} {lead.code ? `• Cód: ${lead.code}` : ''}
               </div>
             </div>
 

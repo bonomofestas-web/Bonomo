@@ -1,4 +1,5 @@
 import { isServices, bySegment, sp } from '../../utils/segment';
+import { isCommercialCollaborator } from '../../utils/funnelResponsibility';
 import { Select , MonthYearSwitcher, DateField } from '../ui';
 import { canManageCommercial } from '../../utils/accessPermissions';
 import { getAppointmentTheme, themeForType } from '../../utils/appointmentTheme';
@@ -156,7 +157,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
       if (c.role === 'master' || c.role === 'admin') return true;
       const sectors = (c as any).sectors as string[] | undefined;
       if (Array.isArray(sectors) && sectors.length > 0) {
-        return sectors.includes('comercial');
+        return isCommercialCollaborator(c as any);
       }
       if (c.role === 'pos_venda' || (c as any).group === 'Pós-Venda') return false;
       return ['crm', 'sdr', 'closer', 'comercial', 'commercial', 'gerente'].includes((c.role || '').toLowerCase());

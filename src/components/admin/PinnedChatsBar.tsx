@@ -1,4 +1,5 @@
 import { LiveCallDot } from './calls/CallUI';
+import { formatPhone } from '../../utils/phoneFormatter';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, Zap, Search, X, MessageSquare, GitBranch, Trash2 } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
@@ -501,7 +502,7 @@ export const PinnedChatsBar: React.FC<PinnedChatsBarProps> = ({ onOpenLead }) =>
               >
                 <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#F8FAFC' }}>{item.name}</span>
                 {item.phone && (
-                  <span style={{ fontSize: '0.63rem', color: 'rgba(226,232,240,0.7)' }}>{item.phone}</span>
+                  <span style={{ fontSize: '0.63rem', color: 'rgba(226,232,240,0.7)' }}>{formatPhone(item.phone)}</span>
                 )}
                 {funnelName && (
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '0.60rem', color: '#6366F1', fontWeight: 700 }}>
@@ -766,7 +767,7 @@ export const PinnedChatsBar: React.FC<PinnedChatsBarProps> = ({ onOpenLead }) =>
                       </span>
                     )}
                     <span style={{ fontSize: '0.63rem', color: 'var(--adm-text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {item.phone}{item.assignedLabel ? ` · ${item.assignedLabel}` : ''}
+                      {formatPhone(item.phone)}{item.assignedLabel ? ` · ${item.assignedLabel}` : ''}
                     </span>
                   </div>
                 </div>

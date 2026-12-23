@@ -1841,13 +1841,41 @@ export const contractService = {
       if (error) return { success: false, message: error.message };
 
       if (params.stage === 'preenchido') {
-        await financeService.submitReview({ masterId: params.masterId, contractId: params.contractId, plan: parsePlan(row.payment_terms) });
+        // Não existe mais homologação por gerente: contrato finalizado = homologado (snapshot, pós-venda, agenda e calendário financeiro)
+        const done = await this.finalizeContract({ contractId: params.contractId, masterId: params.masterId, plan: parsePlan(row.payment_terms) });
+        if (!done.success) return { success: false, message: done.message || 'Não foi possível finalizar o contrato.' };
+        return { success: true };
       }
-      void setLeadClosingStatus(params.masterId, row.origin_lead_id || row.lead_id, params.stage === 'preenchido' ? 'financeiro' : 'em_fechamento');
+      void setLeadClosingStatus(params.masterId, row.origin_lead_id || row.lead_id, 'em_fechamento');
       return { success: true };
     } catch (err: any) {
       return { success: false, message: err.message || 'Erro ao mover o contrato.' };
     }
+  },
+
+  /**
+   * Finaliza o contrato sem aprovação de gerente: homologa automaticamente (snapshot imutável, cartões do pós-venda e agenda do evento)
+   * e gera as parcelas do plano de pagamento no calendário financeiro. Idempotente.
+   */
+  async finalizeContract(params: { contractId: string; masterId: string; plan?: import('../utils/paymentPlan').PaymentPlan | null }): Promise<{ success: boolean; message?: string }> {
+    const res = await this.approveContract({
+      contractId: params.contractId,
+      masterId: params.masterId,
+      approverUser: { id: '', name: 'Homologação automática', role: 'master' },
+      fromFinance: true,
+    });
+    if (!res.success) return { success: false, message: res.message };
+    try {
+      const sub = await financeService.submitReview({ masterId: params.masterId, contractId: params.contractId, plan: params.plan });
+      const last = sub.reviewId ? { id: sub.reviewId } : await financeService.getLatestReview(params.masterId, params.contractId);
+      if (last?.id && params.plan && (params.plan.items || []).length > 0) {
+        const r = await financeService.approveReview({ masterId: params.masterId, reviewId: last.id, contractId: params.contractId, plan: params.plan, reviewer: { name: 'Homologação automática' } });
+        if (!r.success) console.warn('[finalizeContract] parcelas não geradas:', r.message);
+      }
+    } catch (e) {
+      console.warn('[finalizeContract] aviso ao gerar o calendário financeiro:', e);
+    }
+    return { success: true };
   },
 
   /**
@@ -2048,7 +2076,8 @@ export const contractService = {
       }
 
       // Sincroniza evento na agenda de eventos da unidade se possuir data e unidade
-      if (updated.event_date && updated.venue_id) {
+      // Upsell não cria outro evento na agenda: a festa já está lá pelo contrato original
+      if (updated.event_date && updated.venue_id && !(updated.commercial_fields_snapshot as any)?.upsell) {
         try {
           const { venueEventService } = await import('./venueEventService');
           await venueEventService.upsert({
@@ -2068,6 +2097,43 @@ export const contractService = {
           });
         } catch (evErr) {
           console.warn('[approveContract] Aviso ao sincronizar evento na agenda:', evErr);
+        }
+      }
+
+      // Formato "contrato antes do pós-venda": a ficha do cliente nasce sem funil e só entra no pós-venda agora, com o contrato finalizado.
+      // O destino vem da automação de ganho do funil do lead (funil e etapa de pós-venda definidos lá), nunca de um palpite:
+      // em conta com vários funis de pós-venda, é a única fonte que não manda o cliente para o lugar errado.
+      if (updated.client_id) {
+        try {
+          const { data: cli } = await supabase.from('clients').select('id, funnel_id').eq('id', updated.client_id).eq('master_id', params.masterId).maybeSingle();
+          if (cli && !cli.funnel_id) {
+            let targetFunnelId: string | null = null;
+            let targetStageId: string | null = null;
+            const leadId = contractRow.origin_lead_id || contractRow.lead_id;
+            if (leadId) {
+              const { data: lead } = await supabase.from('leads').select('funnel_id').eq('id', leadId).eq('master_id', params.masterId).maybeSingle();
+              if (lead?.funnel_id) {
+                const { data: commercial } = await supabase.from('commercial_funnels').select('stages').eq('id', lead.funnel_id).eq('master_id', params.masterId).maybeSingle();
+                const won = (Array.isArray(commercial?.stages) ? (commercial!.stages as any[]) : []).find(st => st?.isWon || st?.id === 'deal_closed' || st?.id === 'contrato_fechado');
+                const trigger = (won?.triggers || []).find((t: any) => t?.type === 'create_post_sale_client' && t?.targetFunnelId);
+                if (trigger) { targetFunnelId = trigger.targetFunnelId; targetStageId = trigger.targetStageId || null; }
+              }
+            }
+            if (!targetFunnelId) targetFunnelId = validFunnelIds[0] || null;
+            if (targetFunnelId) {
+              const { data: fn } = await supabase.from('commercial_funnels').select('id, stages, venue_id').eq('id', targetFunnelId).eq('master_id', params.masterId).maybeSingle();
+              // o funil de destino precisa ser da mesma unidade do contrato
+              if (fn && fn.venue_id === contractVenueId) {
+                const stages = Array.isArray(fn.stages) ? (fn.stages as any[]) : [];
+                const stage = stages.find(st => st?.id === targetStageId)?.id || stages[0]?.id;
+                await supabase.from('clients').update({ funnel_id: fn.id, ...(stage ? { stage } : {}), updated_at: new Date().toISOString() }).eq('id', cli.id).eq('master_id', params.masterId);
+              } else {
+                console.warn('[approveContract] Destino do pós-venda ausente ou de outra unidade; o cliente fica sem funil.');
+              }
+            }
+          }
+        } catch (cliErr) {
+          console.warn('[approveContract] Aviso ao levar o cliente ao pós-venda:', cliErr);
         }
       }
 

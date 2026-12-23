@@ -13,7 +13,7 @@ import {
   Sparkles, Radio, Compass, ClipboardList,
   ShieldCheck, Star, X, AlertTriangle, Sliders, Headset, Settings,
   Gift, Calendar, CalendarCheck2, GripVertical, UserCheck, Zap,
-  Contact as ContactIcon, FileCheck2, LogOut, MessageSquare, Wallet, ArrowDownCircle, TrendingUp, BarChart3,
+  Contact as ContactIcon, Repeat, FileCheck2, LogOut, MessageSquare, BarChart3,
   CalendarDays, LayoutGrid, Megaphone, ShoppingBag, ArrowLeftRight, Rocket, Plus, } from 'lucide-react';
 import { openSpacePicker } from './spaces/SpaceGate';
 import { openUpgrade } from '../../utils/upgrade';
@@ -87,6 +87,7 @@ export type AdminTabType =
   | 'assistente'
   | 'marketplace'
   | 'coming-soon'
+  | 'changelog'
   | 'upgrade'
   | 'usage';
 
@@ -130,6 +131,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     reorderPinnedFunnels,
     announcements,
     entitlements,
+    postSaleMode,
     isInitialSyncComplete,
     isPlatformAdmin,
   } = useAdminState();
@@ -215,7 +217,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   const [customTooltip, setCustomTooltip] = useState<{ text: string; top: number; left: number } | null>(null);
 
   // Seções recolhíveis (accordion) no menu aberto
-  const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
+  const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({ noticias: true });
   // Celular: busca no menu (substitui o Ctrl K, que nao existe no mobile)
   const [menuQuery] = useState('');
 
@@ -356,6 +358,12 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     { id: 'dev-support', label: 'Suporte', icon: <Headset size={15} />, roles: ['master'] },
   ];
 
+  // Notícias: o que mudou no sistema e o que está chegando (sempre começa fechada)
+  const newsItems: { id: AdminTabType; label: string; icon: React.ReactNode; roles: string[] }[] = [
+    { id: 'changelog' as AdminTabType, label: 'Atualizações', icon: <Sparkles size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda', 'financeiro', 'marketing', 'diretor', 'diretoria'] },
+    { id: 'coming-soon' as AdminTabType, label: 'Em breve', icon: <Rocket size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda', 'financeiro', 'marketing', 'diretor', 'diretoria'] },
+  ];
+
   // 1. Workspace (Enxuto e Direto: Início com tarefas pessoais, Notificações e Equipe)
   const workspaceItems: { id: AdminTabType; label: string; icon: React.ReactNode; roles: string[]; alertBadge?: boolean }[] = [
     { id: 'home', label: 'Início', icon: <Home size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda'] },
@@ -365,8 +373,6 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     ...(fioreLinked ? [{ id: 'assistente' as AdminTabType, label: 'Fiore', icon: <Sparkles size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda', 'financeiro', 'marketing', 'diretor', 'diretoria', 'gerencia'] }] : []),
     // Marketplace: loja de avatares de IA, só para o dono da conta
     ...(isAccountOwner && showMarketplace ? [{ id: 'marketplace' as AdminTabType, label: 'Marketplace', icon: <ShoppingBag size={15} />, roles: ['master'] }] : []),
-    // Em breve: novidades chegando (lista editável pela Gestão), para todos
-    { id: 'coming-soon' as AdminTabType, label: 'Em breve', icon: <Rocket size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda', 'financeiro', 'marketing', 'diretor', 'diretoria'] },
     // Uso da conta: só o dono vê o que o plano libera e quanto já usou
     ...(isAccountOwner && showUsage ? [{ id: 'usage' as AdminTabType, label: 'Uso', icon: <BarChart3 size={15} />, roles: ['master'] }] : []),
     // Dashboard é de todos; quem tem o setor Comercial já o encontra lá
@@ -388,13 +394,13 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     { id: 'crm', label: 'Pipeline', icon: <SquareKanban size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer'] },
     { id: 'post-sale-visits-tastings', label: 'Agendamentos', icon: <Calendar size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda'] },
     // Quem é só do Comercial não vê o bloco Pós-Venda: os contratos (até "Preenchido") precisam aparecer aqui
-    ...(effectiveSectors.includes('pos_venda') ? [] : [{ id: 'contracts' as AdminTabType, label: 'Contratos', icon: <FileCheck2 size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer'] }]),
+    ...(effectiveSectors.includes('pos_venda') ? [] : [{ id: 'contracts' as AdminTabType, label: postSaleMode === 'client_only' ? 'Serviços' : 'Contratos', icon: <FileCheck2 size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer'] }]),
   ];
 
   // 3. Pós-Venda: Funis de Pós-Venda, Contratos, App Aniversariantes, Agenda de Eventos
   const postSaleItems: { id: AdminTabType; label: string; icon: React.ReactNode; roles: string[] }[] = [
     { id: 'post-sale-crm', label: 'Pós-venda', icon: <Target size={15} />, roles: ['master', 'admin', 'pos_venda'] },
-    { id: 'contracts', label: 'Contratos', icon: <FileCheck2 size={15} />, roles: ['master', 'admin', 'pos_venda', 'closer', 'sdr'] },
+    { id: 'contracts', label: postSaleMode === 'client_only' ? 'Serviços' : 'Contratos', icon: <FileCheck2 size={15} />, roles: ['master', 'admin', 'pos_venda', 'closer', 'sdr'] },
     { id: 'partners', label: 'Parceiros', icon: <Users size={15} />, roles: ['master', 'admin', 'pos_venda'] },
     { id: 'debutantes', label: 'App Aniversariantes', icon: <Gift size={15} />, roles: ['master', 'admin', 'pos_venda'] },
     // Só para quem não tem o módulo Financeiro (nos fundadores o calendário já fica em Financeiro)
@@ -419,6 +425,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   const directorateItems: { id: AdminTabType; label: string; icon: React.ReactNode; roles: string[] }[] = [
     { id: 'diretoria', label: 'Aplicativos', icon: <LayoutGrid size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda', 'financeiro', 'marketing', 'diretor', 'diretoria', 'gerencia', 'comercial'] },
     { id: 'finance-calendar', label: 'Calendário financeiro', icon: <CalendarDays size={15} />, roles: ['master', 'diretor', 'diretoria'] },
+    { id: 'finance-settings', label: 'Saídas fixas', icon: <Repeat size={15} />, roles: ['master', 'diretor', 'diretoria'] },
   ];
 
   const allowedVenues = useMemo(() => {
@@ -1025,6 +1032,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   };
 
   const handleTabClick = (tabId: AdminTabType, funnelId?: string | null) => {
+    // O histórico de atualizações é uma página pública: abre à parte, sem sair do trabalho
+    if (tabId === ('changelog' as AdminTabType)) { window.open('/atualizacoes', '_blank', 'noopener'); return; }
     onSelectTab(tabId, funnelId);
     if (onCloseMobile) onCloseMobile();
   };
@@ -2251,6 +2260,16 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             </div>
           )}
 
+          <div className="f5-menu-sec" style={{ order: Math.max(0, menuPreset.orderOf('workspace') - 1), display: menuPreset.isHidden('workspace') || isCollapsed ? 'none' : 'flex', flexDirection: 'column', gap: '10px' }}>
+            <div>
+              {renderSectionHeader('Notícias', 'noticias')}
+              {!collapsedSections['noticias'] && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                  {newsItems.map(item => renderNavButton(item))}
+                </div>
+              )}
+            </div>
+          </div>
           <div className="f5-menu-sec" style={{ order: menuPreset.orderOf('workspace'), display: menuPreset.isHidden('workspace') ? 'none' : 'flex', flexDirection: 'column', gap: isCollapsed ? '8px' : '10px' }}>
           {/* 1. Setor Workspace: Início, Tarefas, Equipe */}
           <div>
@@ -2347,64 +2366,6 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           </div>
           <div className="f5-menu-sec" style={{ order: menuPreset.orderOf('financeiro'), display: menuPreset.isHidden('financeiro') ? 'none' : 'flex', flexDirection: 'column', gap: isCollapsed ? '8px' : '10px' }}>
           {/* 4. Setor Financeiro / Finanças (Retrátil com badge DEV) */}
-          {(canAccessFinance(effectiveUser as any) || isDevUser) && isModuleEnabled(entitlements, 'financeiro') && (
-            <div>
-              {!isCollapsed && (
-                <div
-                  style={{
-                    fontSize: '0.56rem',
-                    fontWeight: 800,
-                    textTransform: 'uppercase',
-                    color: '#14A9D7',
-                    letterSpacing: '0.6px',
-                    padding: '4px 6px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    cursor: 'pointer',
-                  }}
-                  onClick={() => toggleSection('financeiro')}
-                >
-                  <span style={{ color: '#14A9D7' }}>Finanças</span>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <span style={{
-                      fontSize: '0.48rem',
-                      fontWeight: 700,
-                      background: 'rgba(20, 169, 215, 0.15)',
-                      color: '#14A9D7',
-                      border: '1px solid rgba(20, 169, 215, 0.3)',
-                      padding: '1px 5px',
-                      borderRadius: '4px',
-                    }}>
-                      DEV
-                    </span>
-                    <ChevronDown size={11} style={{ color: '#14A9D7', transform: collapsedSections['financeiro'] ? 'rotate(-90deg)' : 'none', transition: 'transform 0.15s ease' }} />
-                  </div>
-                </div>
-              )}
-              {(!isCollapsed ? !collapsedSections['financeiro'] : true) && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                  {([
-                    { id: 'finance-approval' as AdminTabType, label: 'Aprovação', icon: <FileCheck2 size={15} />, soon: false },
-                    { id: 'finance' as AdminTabType, label: 'Visão geral', icon: <Wallet size={15} />, soon: false },
-                    { id: 'finance-payables' as AdminTabType, label: 'Contas a pagar', icon: <ArrowDownCircle size={15} />, soon: true },
-                    { id: 'finance-cashflow' as AdminTabType, label: 'Fluxo de caixa', icon: <TrendingUp size={15} />, soon: true },
-                    { id: 'finance-dre' as AdminTabType, label: 'DRE', icon: <BarChart3 size={15} />, soon: true },
-                    { id: 'finance-settings' as AdminTabType, label: 'Configurações', icon: <SlidersHorizontal size={15} />, soon: true },
-                  ]).map(it => (it.soon
-                    ? (isCollapsed ? null : (
-                      <button key={it.id} type="button" onClick={() => handleTabClick(it.id, null)}
-                        style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', padding: '7px 10px', border: 'none', borderRadius: 8, cursor: 'pointer', background: activeTab === it.id ? 'rgba(20, 169, 215, 0.18)' : 'transparent', color: activeTab === it.id ? '#14A9D7' : '#8096A8', fontSize: '0.78rem', textAlign: 'left' }}>
-                        {it.icon}<span style={{ flex: 1 }}>{it.label}</span>
-                        <span style={{ fontSize: '0.48rem', background: 'rgba(148, 163, 184, 0.12)', color: 'var(--adm-text-muted)', padding: '1px 4px', borderRadius: '3px' }}>Em breve</span>
-                      </button>
-                    ))
-                    : renderNavButton(it)))}
-                </div>
-              )}
-            </div>
-          )}
-
           {isCollapsed && (effectiveSectors.includes('gerencia') || userRole === 'master') && <div style={{ height: '1px', background: 'rgba(255, 255, 255, 0.08)', margin: '3px 4px' }} />}
 
           </div>

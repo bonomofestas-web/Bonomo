@@ -108,7 +108,7 @@ export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, agen
       <div style={box}>
         <span style={title}>Quais leads o avatar acompanha</span>
         <Select value={rules.monitor_existing === false ? 'new' : 'all'} disabled={disabled} style={{ minWidth: 300 }}
-          onChange={e => set({ monitor_existing: e.target.value === 'new' ? false : undefined })}>
+          onChange={e => set({ monitor_existing: e.target.value === 'new' ? false : undefined, ...(e.target.value === 'new' ? { standby_lock: undefined } : {}) })}>
           <option value="all">Todos os leads abertos do funil (Standby em todos)</option>
           <option value="new">Só os leads novos que chegarem</option>
         </Select>
@@ -116,6 +116,21 @@ export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, agen
           {rules.monitor_existing === false
             ? 'O avatar só entra nos leads que chegarem a partir de agora. Para colocá-lo nos que já estão no funil, use "Impulsionar" na configuração do avatar.'
             : 'O avatar fica em Standby em todos os leads abertos e só age quando a equipe passa do prazo ou o cliente escreve.'}
+        </p>
+      </div>
+
+      <div style={box}>
+        <div style={row}>
+          <span style={title}>Standby travado: a equipe não consegue tirar o avatar</span>
+          <Switch size="sm" checked={rules.standby_lock === true} disabled={disabled || rules.monitor_existing === false}
+            onChange={e => set({ standby_lock: e.target.checked ? true : undefined })} />
+        </div>
+        <p style={help}>
+          {rules.monitor_existing === false
+            ? 'Disponível só quando o avatar acompanha todos os leads abertos do funil.'
+            : rules.standby_lock === true
+              ? 'Ligado: o avatar fica em Standby em todos os leads abertos, novos e antigos, e ninguém da equipe consegue desativá-lo. "Assumir" só deixa a pessoa conduzindo, com o avatar de prontidão. Se a equipe não cumprir os prazos do funil (resposta, fora do expediente, follow-up), o F5 passa o lead ao avatar. Só se desliga aqui, no funil. Ao ligar, quem estava parado volta para o Standby.'
+              : 'Desligado: a equipe pode assumir ou desativar o avatar em cada lead, e ele só volta quando a gerência reativar.'}
         </p>
       </div>
 

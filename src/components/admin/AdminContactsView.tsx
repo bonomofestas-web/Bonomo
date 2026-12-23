@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
 import { contactService, ContactDuplicateError } from '../../services/contactService';
-import { formatPhone } from '../../utils/phoneFormatter';
+import { formatPhone, phoneView, isPhoneHidden } from '../../utils/phoneFormatter';
 import { generateUuid } from '../../utils/uuid';
 import { toast } from 'sonner';
 import type { Contact, ContactDependent, ContactListFilter, Lead, Contract, AdminTabType } from '../../types/admin';
@@ -473,9 +473,11 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
     try {
       const updated = await contactService.updateContact(selectedContact.id, scopedMasterId, {
         name: formData.name.trim(),
-        primaryPhone: formData.primaryPhone.replace(/\D/g, ''),
-        secondaryPhone: formData.whatsappPhone ? formData.whatsappPhone.replace(/\D/g, '') : undefined,
-        whatsappPhone: formData.whatsappPhone ? formData.whatsappPhone.replace(/\D/g, '') : undefined,
+        ...(isPhoneHidden() ? {} : {
+          primaryPhone: formData.primaryPhone.replace(/\D/g, ''),
+          secondaryPhone: formData.whatsappPhone ? formData.whatsappPhone.replace(/\D/g, '') : undefined,
+          whatsappPhone: formData.whatsappPhone ? formData.whatsappPhone.replace(/\D/g, '') : undefined,
+        }),
         email: formData.email.trim() || undefined,
         cpf: formData.cpf.trim() || undefined,
         rg: formData.rg.trim() || undefined,
@@ -2604,7 +2606,8 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                     <input
                       type="text"
                       required
-                      value={formData.primaryPhone}
+                      value={isPhoneHidden() ? phoneView(formData.primaryPhone) : formData.primaryPhone}
+                      disabled={isPhoneHidden()}
                       onChange={e => setFormData({ ...formData, primaryPhone: e.target.value })}
                       style={{
                         width: '100%',
@@ -2625,7 +2628,8 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                     </label>
                     <input
                       type="text"
-                      value={formData.whatsappPhone}
+                      value={isPhoneHidden() ? phoneView(formData.whatsappPhone) : formData.whatsappPhone}
+                      disabled={isPhoneHidden()}
                       onChange={e => setFormData({ ...formData, whatsappPhone: e.target.value })}
                       style={{
                         width: '100%',

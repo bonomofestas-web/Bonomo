@@ -18,6 +18,7 @@ import type { Collaborator } from '../../types/admin';
 import { getCommercialRolesInVenue, type FunnelMemberRoles } from '../../utils/funnelResponsibility';
 import { GoalWizard, type WizardResult } from './goals/GoalWizard';
 import { CollaboratorGoalsModal } from './goals/CollaboratorGoalsModal';
+import { isUserDirector } from '../../utils/accessPermissions';
 import {
   MetricChip, ProgressBar, StatusChip, UnitBadge, barColor, card, eyebrow, formatMetricValue,
 } from './goals/GoalUi';
@@ -44,7 +45,7 @@ export interface AdminVenueGoalsViewProps {
 export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initialTab = 'unidade' }) => {
   const { venues, activeVenueId, leads, clients, funnels, collaborators, appointments, currentUser, systemSlaConfig, updateSystemSlaConfig } = useAdminState();
   const masterId = currentUser?.masterId || currentUser?.id || '';
-  const canEdit = currentUser?.role === 'master' || currentUser?.role === 'admin' || (currentUser as any)?.role === 'manager';
+  const canEdit = currentUser?.role === 'master' || currentUser?.role === 'admin' || (currentUser as any)?.role === 'manager' || isUserDirector(currentUser);
   const actor = useMemo(() => ({ id: currentUser?.id, name: currentUser?.name }), [currentUser]);
 
   const [venueId, setVenueId] = useState<string>(() => (activeVenueId && venues.some(v => v.id === activeVenueId) ? activeVenueId : venues.length > 1 ? 'all' : venues[0]?.id || ''));

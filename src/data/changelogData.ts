@@ -29,6 +29,26 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-23-v3-106-0',
+    version: 'v3.106.0',
+    date: '23 de Dezembro de 2026',
+    title: 'Formato de pós-venda por espaço, ligações, saídas fixas e Standby travado',
+    type: 'feature',
+    badge: 'Novo',
+    summary: 'Cada espaço escolhe como a venda vira pós-venda, o contrato finalizado é aprovado sozinho, as ligações ganharam central no lead e o avatar pode ficar em Standby travado no funil.',
+    features: [
+      { status: 'new', kind: 'new', area: 'Venda', name: 'Formato de venda e pós-venda por espaço', description: 'Três formatos: venda marca na hora com contrato em paralelo, contrato primeiro, ou só cliente (serviços). O dono troca em Configurações e a Gestão troca na ficha da conta.' },
+      { status: 'improved', kind: 'improved', area: 'Contratos', name: 'Sem homologação por gerente', description: 'Contrato preenchido é finalizado e aprovado automaticamente, gerando parcelas e calendário. Upsell também gera contrato.' },
+      { status: 'improved', kind: 'improved', area: 'Menu', name: 'Seção Notícias e fim da seção Finanças', description: 'Atualizações e Em breve ficam na seção Notícias, fechada por padrão. O calendário financeiro segue na Diretoria.' },
+      { status: 'new', kind: 'new', area: 'Financeiro', name: 'Saídas fixas', description: 'Na Diretoria, cadastre valores mensais (equipe, aluguel). Cada mês entra sozinho como conta a pagar no calendário financeiro.' },
+      { status: 'new', kind: 'new', area: 'Ligações', name: 'Aba Ligações no lead e números habilitados', description: 'Central de ligações do lead com filtro de realizadas e recebidas, painel de números em Configurações e números clicáveis no dashboard. A aba WhatsApp passou a se chamar Mensagem.' },
+      { status: 'new', kind: 'new', area: 'Equipe', name: 'Ocultar telefone por usuário', description: 'No cadastro do colaborador, mostra só os 4 últimos dígitos do telefone. Vem desligado.' },
+      { status: 'improved', kind: 'improved', area: 'Equipe', name: 'Marketing e tecnologia só leem o comercial', description: 'Quem tem o setor Comercial apenas para ver não aparece em funis, responsáveis nem rankings.' },
+      { status: 'improved', kind: 'fix', area: 'Acesso', name: 'Diretor configura as próprias unidades', description: 'O diretor passa a configurar unidades, funis, metas e WhatsApp das unidades concedidas.' },
+      { status: 'new', kind: 'new', area: 'Agente', name: 'Standby travado no funil', description: 'Ligado, o avatar fica em Standby em todos os leads abertos e a equipe não consegue assumir nem desativar. Se os prazos do funil não forem cumpridos, o avatar assume.' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-23-v3-105-0',
     version: 'v3.105.0',
     date: '23 de Dezembro de 2026',

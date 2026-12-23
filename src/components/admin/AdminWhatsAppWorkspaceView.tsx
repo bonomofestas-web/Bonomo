@@ -2,6 +2,7 @@ import { limitReached, useLimitState } from '../../services/limitService';
 import { openUpgrade } from '../../utils/upgrade';
 import { AdminPostSaleAppointmentModal } from './AdminPostSaleAppointmentModal';
 import { CallButton, LiveCallBadge, CallTimelineCard } from './calls/CallUI';
+import { LeadCallsPanel } from './calls/LeadCallsPanel';
 import { PartyScalePanel } from './PartyScalePanel';
 import { InstanceDateBadge } from './whatsapp/InstanceDateBadge';
 import { COMPOSER_CHIP, COMPOSER_ROW, composerButton, composerPill, composerText } from './whatsapp/composerStyles';
@@ -27,7 +28,7 @@ import { useSwipeNav } from '../../hooks/useSwipeNav';
 import { isInsideMobileSheet, useMobileBack, useMobileFullscreen } from '../../hooks/useMobileShell';
 import { MobileKeyboard, useMobileKeyboardField, isCustomKbEnabled, setCustomKbEnabled } from './MobileKeyboard';
 import {
-  MessageSquare, Search, SlidersHorizontal, Send, Mic,
+  MessageSquare, Phone, Search, SlidersHorizontal, Send, Mic,
   FileText, ChevronRight, ChevronLeft, ChevronDown, Calendar,
   Plus, Check, X, Keyboard, MoreHorizontal, Archive, Clock, PhoneCall, Eye, Building2, User, UserPlus, CheckSquare,
   GitBranch, Users, Trash2, Zap, Smile, Image as ImageIcon,
@@ -1759,7 +1760,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   const [filterTemperature, setFilterTemperature] = useState<string>('all');
 
   // Composer Mode: 'whatsapp' | 'notes' | 'tasks' | 'appointments' | 'upsell' | 'documents'
-  const [composerTab, setComposerTab] = useState<'whatsapp' | 'notes' | 'tasks' | 'appointments' | 'upsell' | 'documents' | 'scale'>(initialComposerTab || 'whatsapp');
+  const [composerTab, setComposerTab] = useState<'whatsapp' | 'calls' | 'notes' | 'tasks' | 'appointments' | 'upsell' | 'documents' | 'scale'>(initialComposerTab || 'whatsapp');
   // Abas do rodapé da conversa escondidas pela unidade (botão direito > Esconder); vale para todo o time da unidade
   const [tabMenu, setTabMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [postSaleApptOpen, setPostSaleApptOpen] = useState(false);
@@ -13739,6 +13740,10 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
               )}
 
               {/* 6. ABA ESCALA DA FESTA */}
+              {composerTab === 'calls' && selectedLead && (
+                <LeadCallsPanel leadId={selectedLead.id} isDark={isDarkMode} />
+              )}
+
               {composerTab === 'scale' && selectedLead && (
                 <PartyScalePanel cardId={selectedLead.id} masterId={currentUser?.masterId || currentUser?.id || ''} venueId={selectedLead.venueId} readOnly={isReadOnlyForPosVenda || isLeadSpectator} />
               )}
@@ -14255,7 +14260,23 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     }}
                   >
                     <MessageSquare size={13} />
-                    <span>WhatsApp</span>
+                    <span>Mensagem</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setComposerTab('calls')}
+                    style={{
+                      padding: '5px 11px', borderRadius: '8px',
+                      background: composerTab === 'calls' ? 'var(--adm-accent-bg)' : 'transparent',
+                      border: composerTab === 'calls' ? '1px solid var(--adm-accent)' : '1px solid transparent',
+                      color: composerTab === 'calls' ? 'var(--adm-accent)' : 'var(--adm-text-muted)',
+                      fontSize: '0.74rem', fontWeight: composerTab === 'calls' ? 800 : 600, cursor: 'pointer',
+                      display: 'flex', alignItems: 'center', gap: '5px', whiteSpace: 'nowrap',
+                    }}
+                  >
+                    <Phone size={13} />
+                    <span>Ligações</span>
                   </button>
 
                   {/* 2. Histórico (Anotações & Auditoria) */}
@@ -14542,7 +14563,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       <span>+ Registrar Venda Adicional</span>
                     </button>
                   </div>
-                ) : composerTab === 'scale' ? (
+                ) : composerTab === 'calls' ? null : composerTab === 'scale' ? (
                   <div style={{ padding: '8px 12px', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '10px', fontSize: '0.78rem', color: 'var(--adm-text-title)', display: 'flex', alignItems: 'center', gap: 8 }}>
                     <Users size={15} color="#06B6D4" />
                     <span>Quem trabalha nesta festa, por setor: cozinha, salão, recepção, cerimonial</span>

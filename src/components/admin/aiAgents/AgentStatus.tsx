@@ -128,7 +128,7 @@ function useLeadAgent(leadId?: string, funnelId?: string) {
 }
 
 function useAgentAction() {
-  const { addLeadActivity, currentUser } = useAdminState() as any;
+  const { addLeadActivity, currentUser, leads, funnels } = useAdminState() as any;
   const [busy, setBusy] = useState(false);
   const run = async (fn: () => Promise<void>, ok: string) => {
     setBusy(true);
@@ -137,6 +137,8 @@ function useAgentAction() {
   /** Assumir o atendimento: a pessoa conduz, o agente fica em Standby, e o histórico registra quem assumiu. */
   const assume = (leadId: string, agentName: string) => run(async () => {
     await assumeAgent(leadId);
+    const fid = (leads || []).find((l: any) => l.id === leadId)?.funnelId;
+    const locked = (funnels || []).find((f: any) => f.id === fid)?.agentRules?.standby_lock === true;
     try {
       addLeadActivity?.(leadId, {
         id: crypto.randomUUID(),
@@ -144,13 +146,13 @@ function useAgentAction() {
         timestamp: new Date().toISOString(),
         type: 'note',
         title: 'Atendimento assumido',
-        text: `${currentUser?.name || 'Um atendente'} assumiu o atendimento. ${agentName} foi desativado neste lead e só volta se a gerência reativar.`,
+        text: locked ? `${currentUser?.name || 'Um atendente'} assumiu o atendimento. ${agentName} segue em Standby e assume se os prazos do funil não forem cumpridos.` : `${currentUser?.name || 'Um atendente'} assumiu o atendimento. ${agentName} foi desativado neste lead e só volta se a gerência reativar.`,
         authorId: currentUser?.id,
         authorName: currentUser?.name,
         authorAvatarUrl: currentUser?.avatarUrl,
       });
     } catch { /* o histórico não impede o atendimento */ }
-  }, `Você assumiu este lead; ${agentName} foi desativado e só volta se a gerência reativar.`);
+  }, `Você assumiu este lead; ${agentName} segue de prontidão ou foi desativado, conforme a regra do funil.`);
   return { busy, run, assume };
 }
 
@@ -505,6 +507,8 @@ export const AgentBulkActions: React.FC<{ leadIds: string[]; funnelId?: string; 
   const [busy, setBusy] = useState(false);
   const canManage = useCanManageAgent();
   const canIntervene = useCanInterveneAgent(funnelId);
+  const { funnels: allFunnels } = useAdminState() as any;
+  const locked = (allFunnels || []).find((f: any) => f.id === funnelId)?.agentRules?.standby_lock === true;
   if (!canManage || !canIntervene || !agents.some(a => a.active && a.funnelIds.includes(funnelId || ''))) return null;
   const apply = async (fn: (id: string) => Promise<void>, verb: string) => {
     setBusy(true);
@@ -528,7 +532,7 @@ export const AgentBulkActions: React.FC<{ leadIds: string[]; funnelId?: string; 
           <Eye size={12} />{!compact && ' Standby'}
         </button>
       )}
-      <button type="button" disabled={busy || !leadIds.length} style={style(MUTED)} title="Desativar avatar" aria-label="Desativar avatar" onClick={() => apply(stopAgent, 'desativado')}><Pause size={12} />{!compact && ' Desativar avatar'}</button>
+      {!locked && <button type="button" disabled={busy || !leadIds.length} style={style(MUTED)} title="Desativar avatar" aria-label="Desativar avatar" onClick={() => apply(stopAgent, 'desativado')}><Pause size={12} />{!compact && ' Desativar avatar'}</button>}
     </>
   );
 };

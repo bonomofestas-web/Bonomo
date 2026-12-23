@@ -1,4 +1,5 @@
 import { DateRangeField, Select , Switch, Checkbox } from '../ui';
+import { isCommercialCollaborator } from '../../utils/funnelResponsibility';
 import { getAppointmentTheme, themeForType } from '../../utils/appointmentTheme';
 import { toast } from 'sonner';
 import { getTodayLocalStr } from '../../utils/dateUtils';
@@ -193,9 +194,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
       }
       const roleStr = (c.role || '').toLowerCase();
       return Boolean(
-        c.sectors?.includes('comercial') ||
-        (c as any).primarySector === 'comercial' ||
-        c.department === 'comercial' ||
+        isCommercialCollaborator(c as any) ||
         roleStr === 'crm' ||
         roleStr === 'sdr' ||
         roleStr.includes('closer') ||

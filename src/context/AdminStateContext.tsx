@@ -1,3 +1,4 @@
+import { setPhoneHidden } from '../utils/phoneFormatter';
 import { serviceCustomFields } from '../utils/serviceDefaults';
 import { bySegment, isServices, setSegment } from '../utils/segment';
 import { proposalService } from '../services/proposalService';
@@ -60,6 +61,7 @@ import type { ShareResource, VenueShareMembership } from '../types/admin';
 import { venueSharingService, expandSharedVenueIds } from '../services/venueSharingService';
 import { platformService } from '../services/platformService';
 import { ALL_ACCESS, type Entitlements } from '../utils/entitlements';
+import { postSaleModeService, type PostSaleMode } from '../services/postSaleModeService';
 import type {
   Milestone,
   VipReward,
@@ -394,6 +396,9 @@ export interface AdminContextType {
   venues: Venue[];
   /** Módulos, limites e marca do plano da conta. */
   entitlements: Entitlements;
+  /** Formato de venda e pós-venda do espaço (vale para todas as unidades). */
+  postSaleMode: PostSaleMode;
+  setPostSaleMode: (mode: PostSaleMode) => void;
   debutantes: DebutanteAccount[];
   leads: Lead[];
   /** Leads das unidades do usuário sem a trava de etapa: só para os totais do Dashboard. */
@@ -3156,6 +3161,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   // ── Acesso por setor: setor marcado = vê; cargo no setor = interage (ver sectorAccess em accessPermissions) ──
   const lastReadOnlyToastRef = useRef(0);
+  // Ocultar telefone: configuração por colaborador (permissão 'hide_phone'); o dono da conta nunca tem a trava
+  setPhoneHidden(Boolean(effectiveUser && (effectiveUser as any).role !== 'master' && Array.isArray((effectiveUser as any).permissions) && (effectiveUser as any).permissions.includes('hide_phone')));
   const sectorAccessOf = (sector: AccessSector): SectorAccessLevel => sectorAccess(effectiveUser as any, sector);
   const leadSectorOf = (leadId: string): AccessSector => {
     const l: any = leadsRef.current.find(x => x.id === leadId) || clientsRef.current.find((x: any) => x.id === leadId);
@@ -3398,6 +3405,16 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     return () => { cancelled = true; window.clearInterval(timer); };
   }, [currentUser?.id, isPlatformAdmin]); // eslint-disable-line react-hooks/exhaustive-deps
 
+
+  // Formato de venda e pós-venda do espaço ativo (padrão: contrato e pós-venda juntos, como sempre foi)
+  const [postSaleMode, setPostSaleMode] = useState<PostSaleMode>('parallel');
+  useEffect(() => {
+    setPostSaleMode('parallel');
+    if (!currentUser || !isSupabaseConfigured || isTourSandbox) return;
+    let cancelled = false;
+    void postSaleModeService.mine().then(m => { if (!cancelled) setPostSaleMode(m); });
+    return () => { cancelled = true; };
+  }, [currentUser?.id, isTourSandbox]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const scopedVenueIdsFor = useCallback(
     (resource: ShareResource) => expandSharedVenueIds(venueShareMembership, scopedVenues.map(v => v.id), resource),
@@ -6717,6 +6734,47 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   const addClientUpsellSale = (clientId: string, sale: Omit<import('../types/admin').ClientUpsellSale, 'id' | 'clientId' | 'createdAt'>) => {
+    // Venda no pós-venda (upsell) respeita o processo de venda do espaço: vira um registro de contrato em nome de quem vendeu,
+    // sem criar novo cartão no pós-venda (o cliente já está lá)
+    const baseClient = clients.find(c => c.id === clientId);
+    const upsellMaster = baseClient?.masterId || scopedMasterId || currentUser?.masterId || currentUser?.id;
+    const upsellVenue = sale.venueId || baseClient?.venueId;
+    if (isSupabaseConfigured && baseClient && upsellMaster && upsellVenue && Number(sale.value) > 0) {
+      const sellerId = sale.responsibleId || currentUser?.id;
+      const sellerName = sale.responsibleName || currentUser?.name || 'Equipe de Sucesso';
+      const total = Number(sale.value) || 0;
+      const title = `${baseClient.contractTitle || baseClient.name} – ${sale.title}`.trim();
+      void contractService.createContract({
+        masterId: upsellMaster,
+        clientId,
+        venueId: upsellVenue,
+        venueName: baseClient.venueName,
+        contractTitle: title,
+        title,
+        eventTitle: title,
+        eventType: baseClient.eventType || undefined,
+        eventDate: baseClient.eventDate || baseClient.partyDate || undefined,
+        closedAt: sale.saleDate || new Date().toISOString().split('T')[0],
+        packageName: sale.title,
+        dealValue: total,
+        totalAmount: total,
+        balanceAmount: total,
+        paymentTerms: sale.paymentMethod || 'Venda adicional (upsell)',
+        approvalStatus: 'pending_approval',
+        targetPosSaleFunnelIds: [],
+        closerId: sellerId && isUuid(sellerId) ? sellerId : undefined,
+        closerName: sellerName,
+        clientSnapshot: { name: baseClient.payerName || baseClient.name, phone: baseClient.payerPhone, email: baseClient.payerEmail, cpf: baseClient.payerCpf, capturedAt: new Date().toISOString() },
+        commercialFieldsSnapshot: { upsell: { clientId, title: sale.title, category: sale.category }, capturedAt: new Date().toISOString() },
+      } as any).then(async created => {
+        if (created && postSaleMode === 'client_only') {
+          await contractService.finalizeContract({ contractId: created.id, masterId: upsellMaster, plan: null }).catch(() => { });
+        }
+      }).catch(err => {
+        console.error('Erro ao registrar o contrato do upsell:', err);
+        toast.error('A venda adicional foi registrada, mas o contrato dela não. Avise o suporte.');
+      });
+    }
     setClients(prev => {
       const updated = prev.map(c => {
         if (c.id === clientId) {
@@ -7249,8 +7307,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           let targetPostSaleFunnelId = postSaleTrigger?.targetFunnelId;
           let targetPostSaleStageId = postSaleTrigger?.targetStageId;
 
-          if (!targetPostSaleFunnelId) {
-            // Se NÃO tem funil de pós-venda vinculado nos gatilhos da etapa de ganho,
+          if (!targetPostSaleFunnelId || postSaleMode === 'contract_first') {
+            // Se NÃO tem funil de pós-venda vinculado nos gatilhos da etapa de ganho (ou o formato exige o contrato finalizado antes),
             // a venda permanece computada no lead e NÃO duplica no pós-venda
             return prevClients;
           }
@@ -7509,7 +7567,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           signalPaid: Boolean(((targetLead as any).downPayment ?? (targetLead as any).down_payment ?? 0) > 0),
           paymentTerms: (targetLead as any).paymentTerms || targetLead.paymentMethod || 'Negociação comercial fechada',
           paymentStatus: 'pending',
-          funnelId: postSaleFunnelMatch?.id,
+          funnelId: postSaleMode === 'contract_first' ? undefined : postSaleFunnelMatch?.id,
           masterId: targetLead.masterId || currentUser?.masterId || currentUser?.id || undefined,
           stage: clientInitialStage,
           contacts: targetLead.contacts || [],
@@ -7601,7 +7659,12 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             approvalStatus: 'pending_approval',
             targetPosSaleFunnelIds: Array.from(new Set([...(effectivePostSaleFunnelId ? [effectivePostSaleFunnelId] : []), ...((destStageConfig?.triggers || []).filter(t => t.type === 'create_post_sale_client' && t.targetFunnelId).map(t => t.targetFunnelId as string))])),
             notes: targetLead.notes || '',
-          })).catch(cErr => {
+          })).then(async created => {
+            if (created && postSaleMode === 'client_only') {
+              await contractService.finalizeContract({ contractId: created.id, masterId: effectiveContractMasterId, plan: null })
+                .catch(err => console.error('Erro ao finalizar o registro do serviço:', err));
+            }
+          }).catch(cErr => {
             console.error('❌ Erro ao criar contrato em moveLeadToStage:', cErr);
             toast.error('Nao foi possivel registrar o contrato para aprovacao. Tente novamente ou avise o suporte.');
           });
@@ -10631,7 +10694,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
           updated[existingIdx] = {
             ...updated[existingIdx],
-            funnelId: resolvedFunnelId || updated[existingIdx].funnelId,
+            funnelId: postSaleMode === 'contract_first' ? updated[existingIdx].funnelId : (resolvedFunnelId || updated[existingIdx].funnelId),
             stage: resolvedStageId || updated[existingIdx].stage,
             dealValue,
             baseContractValue: dealValue,
@@ -10760,7 +10823,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             contractSignedAt: finalContractFileUrl ? new Date().toISOString() : null,
             paymentTerms: agreedPaymentTerms,
             paymentStatus: downPay > 0 ? 'up_to_date' : 'pending',
-            funnelId: resolvedFunnelId,
+            funnelId: postSaleMode === 'contract_first' ? undefined : resolvedFunnelId,
             stage: (resolvedStageId || 'onboarding') as any,
             contacts: mergedContacts,
             assignedSuccessManagerId: undefined,
@@ -10934,6 +10997,11 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
               capturedAt: new Date().toISOString(),
             },
           })).then(async createdContract => {
+            // Só cliente: não há esteira de contrato, o registro do serviço já nasce finalizado (agenda e calendário de entradas)
+            if (createdContract && postSaleMode === 'client_only') {
+              await contractService.finalizeContract({ contractId: createdContract.id, masterId: effectiveMaster, plan: (extraOptions?.paymentPlan as any) || null })
+                .catch(err => console.error('Erro ao finalizar o registro do serviço:', err));
+            }
             if (createdContract && extraOptions?.proposalId) {
               await proposalService.markConverted(extraOptions.proposalId, effectiveMaster, createdContract.id)
                 .catch(err => console.error('Erro ao encerrar a proposta aceita:', err));
@@ -13203,6 +13271,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       refreshVenueSharing,
       isPlatformAdmin,
       entitlements,
+      postSaleMode,
+      setPostSaleMode,
       collaborators: scopedCollaborators,
       allCollaborators: collaborators,
       venues: scopedVenues,

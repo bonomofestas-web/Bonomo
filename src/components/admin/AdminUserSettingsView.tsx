@@ -5,9 +5,11 @@ import { useInboxMode } from '../../utils/inboxMode';
 import {
   User, Lock, Moon, Sun, Bell, CheckCircle2, ShieldCheck, ArrowLeft, Save, ArrowLeftRight, LifeBuoy, Mail, Loader2,
   Pencil, Phone, Building2, KeyRound, Send, Volume2, Clock, Music, Camera, Users, Contact as ContactIcon, Target, FileCheck2, Heart,
-  PanelLeft, PanelLeftDashed, CreditCard,
+  PanelLeft, PanelLeftDashed, CreditCard, ListChecks,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { PostSaleModePicker } from './PostSaleModePicker';
+import { postSaleModeService, type PostSaleMode } from '../../services/postSaleModeService';
 import { useAdminState } from '../../context/AdminStateContext';
 import { ImageUploadField } from './ImageUploadField';
 import { PrivacyPanel } from './AdminPrivacyPanel';
@@ -39,7 +41,28 @@ interface AdminUserSettingsViewProps {
   onChangeSidebarMode?: (mode: 'expanded' | 'collapsed' | 'smart') => void;
 }
 
-type SettingsSection = 'profile' | 'security' | 'appearance' | 'notifications' | 'integration' | 'billing' | 'privacy' | 'support';
+const SaleModePanel: React.FC = () => {
+  const { postSaleMode, setPostSaleMode } = useAdminState();
+  const [busy, setBusy] = React.useState(false);
+  const change = async (mode: PostSaleMode) => {
+    if (!window.confirm('Trocar o formato de venda? Vale só para as vendas novas, em todas as unidades. As vendas e contratos que já existem não mudam.')) return;
+    setBusy(true);
+    try { setPostSaleMode(await postSaleModeService.setMine(mode)); toast.success('Formato de venda atualizado.'); }
+    catch (e) { toast.error(e instanceof Error ? e.message : 'Não foi possível trocar.'); }
+    finally { setBusy(false); }
+  };
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div>
+        <h2 style={{ margin: 0, fontSize: '1.1rem', color: 'var(--adm-text-title)' }}>Venda e pós-venda</h2>
+        <p style={{ margin: '4px 0 0', fontSize: '0.84rem', color: 'var(--adm-text-muted)' }}>Define o que acontece quando um lead vira venda. Vale para todas as unidades deste espaço de trabalho.</p>
+      </div>
+      <PostSaleModePicker value={postSaleMode} onChange={m => void change(m)} disabled={busy} />
+    </div>
+  );
+};
+
+type SettingsSection = 'profile' | 'security' | 'appearance' | 'notifications' | 'integration' | 'sale' | 'billing' | 'privacy' | 'support';
 
 const ROLE_LABELS: Record<string, string> = {
   master: 'Master', admin: 'Gerência', gerencia: 'Gerência', crm: 'Comercial', sdr: 'SDR', closer: 'Closer',
@@ -234,6 +257,7 @@ export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ on
     { id: 'appearance', label: 'Aparência', icon: theme === 'dark' ? <Moon size={16} /> : <Sun size={16} />, hidden: isPlatformAdmin },
     { id: 'notifications', label: 'Notificações', icon: <Bell size={16} /> },
     { id: 'integration', label: 'Integração entre unidades', icon: <ArrowLeftRight size={16} />, hidden: !isMaster },
+    { id: 'sale', label: 'Venda e pós-venda', icon: <ListChecks size={16} />, hidden: !isMaster || isPlatformAdmin },
     { id: 'billing', label: 'Assinatura', icon: <CreditCard size={16} />, hidden: !isMaster },
     { id: 'privacy', label: 'Privacidade e dados', icon: <ShieldCheck size={16} /> },
     { id: 'support', label: 'Suporte', icon: <LifeBuoy size={16} /> },
@@ -724,6 +748,7 @@ export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ on
             </div>
           )}
 
+          {section === 'sale' && <SaleModePanel />}
           {section === 'billing' && <AdminBillingPanel />}
           {section === 'privacy' && <PrivacyPanel />}
 

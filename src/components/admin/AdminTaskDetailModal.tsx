@@ -1,4 +1,5 @@
 import { DateField, Select } from '../ui';
+import { isCommercialCollaborator } from '../../utils/funnelResponsibility';
 import { collaboratorsOfVenues } from '../../utils/accessPermissions';
 import { usePresenceContext } from '../../hooks/usePresence';
 import { toast } from 'sonner';
@@ -916,7 +917,7 @@ export const AdminTaskDetailModal: React.FC<AdminTaskDetailModalProps> = ({
       if (!c.active) return false;
       if (c.role === 'master') return true;
       if (c.sectors && c.sectors.length > 0) {
-        return c.sectors.includes('comercial');
+        return isCommercialCollaborator(c as any);
       }
       return ['comercial', 'sdr', 'closer', 'crm'].includes(c.role || '');
     });

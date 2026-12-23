@@ -6,6 +6,8 @@ import type { FinContractSummary, FinStageKey, FinReview, FinReceivable, FinManu
 
 const num = (v: unknown) => Number(v || 0);
 
+export interface FixedCost { id: string; venueId: string | null; description: string; supplier: string; amount: number; day: number; startDate: string; endDate: string | null; active: boolean }
+
 const mapSummary = (r: any): FinContractSummary => ({
   contractId: r.contract_id,
   masterId: r.master_id,
@@ -196,6 +198,57 @@ export const financeService = {
       id: r.id, date: String(r.due_date).slice(0, 10), amount: num(r.amount) - Math.min(num(r.paid_amount), num(r.amount)),
       contractId: r.contract_id, title: titles.get(r.contract_id) || 'Contrato', kind: r.kind, seq: r.seq, totalSeq: r.total_seq, venueId: r.venue_id,
     }));
+  },
+
+  /** Saidas fixas (aluguel, equipe...): modelo mensal em fin_recurrences. */
+  async listFixedCosts(masterId: string): Promise<FixedCost[]> {
+    if (!isSupabaseConfigured || !masterId) return [];
+    const { data, error } = await supabase.from('fin_recurrences').select('id, venue_id, description, supplier_name, amount, day_of_month, start_date, end_date, active').eq('master_id', masterId).order('description');
+    if (error) { console.warn('[financeService.listFixedCosts]', error.message); return []; }
+    return (data || []).map((r: any) => ({ id: r.id, venueId: r.venue_id, description: r.description, supplier: r.supplier_name || '', amount: num(r.amount), day: r.day_of_month || 5, startDate: String(r.start_date).slice(0, 10), endDate: r.end_date ? String(r.end_date).slice(0, 10) : null, active: !!r.active }));
+  },
+
+  async saveFixedCost(masterId: string, c: Omit<FixedCost, 'id'> & { id?: string }): Promise<{ success: boolean; message?: string }> {
+    if (!isSupabaseConfigured || !masterId) return { success: false, message: 'Sem conexão com o banco.' };
+    if (c.description.trim().length < 3) return { success: false, message: 'Descreva a saída fixa.' };
+    if (toCents(c.amount) <= 0) return { success: false, message: 'Informe o valor.' };
+    if (!c.startDate) return { success: false, message: 'Informe quando começa.' };
+    const row = { master_id: masterId, venue_id: c.venueId, description: c.description.trim(), supplier_name: c.supplier.trim() || null, amount: fromCents(toCents(c.amount)), frequency: 'mensal', day_of_month: Math.min(28, Math.max(1, c.day)), start_date: c.startDate, end_date: c.endDate || null, active: c.active, cost_nature: 'fixo', updated_at: new Date().toISOString() };
+    const { error } = c.id
+      ? await supabase.from('fin_recurrences').update(row).eq('id', c.id).eq('master_id', masterId)
+      : await supabase.from('fin_recurrences').insert({ id: generateUuid(), ...row });
+    if (error) return { success: false, message: error.message };
+    return { success: true };
+  },
+
+  async deleteFixedCost(masterId: string, id: string): Promise<{ success: boolean; message?: string }> {
+    if (!isSupabaseConfigured || !masterId) return { success: false, message: 'Sem conexão com o banco.' };
+    // contas ainda a pagar deste modelo saem junto; o que ja foi pago fica no historico
+    await supabase.from('fin_payables').update({ status: 'cancelado' }).eq('master_id', masterId).eq('recurrence_id', id).eq('status', 'pendente');
+    const { error } = await supabase.from('fin_recurrences').delete().eq('id', id).eq('master_id', masterId);
+    return error ? { success: false, message: error.message } : { success: true };
+  },
+
+  /** Gera as contas a pagar dos modelos mensais do mes atual e dos proximos 2 (sem duplicar). */
+  async generateFixedPayables(masterId: string): Promise<number> {
+    if (!isSupabaseConfigured || !masterId) return 0;
+    const costs = (await this.listFixedCosts(masterId)).filter(c => c.active);
+    if (!costs.length) return 0;
+    const now = new Date();
+    const months = [0, 1, 2].map(i => new Date(now.getFullYear(), now.getMonth() + i, 1));
+    const { data: existing } = await supabase.from('fin_payables').select('recurrence_id, competence_date').eq('master_id', masterId).in('recurrence_id', costs.map(c => c.id)).neq('status', 'cancelado');
+    const have = new Set((existing || []).map((e: any) => `${e.recurrence_id}|${String(e.competence_date).slice(0, 7)}`));
+    const rows: any[] = [];
+    for (const c of costs) for (const m of months) {
+      const due = `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, '0')}-${String(c.day).padStart(2, '0')}`;
+      if (due < c.startDate || (c.endDate && due > c.endDate)) continue;
+      if (have.has(`${c.id}|${due.slice(0, 7)}`)) continue;
+      rows.push({ id: generateUuid(), master_id: masterId, venue_id: c.venueId, description: c.description, supplier_name: c.supplier || null, amount: c.amount, due_date: due, competence_date: due, recurrence_id: c.id, source: 'recorrencia', cost_nature: 'fixo' });
+    }
+    if (!rows.length) return 0;
+    const { error } = await supabase.from('fin_payables').insert(rows);
+    if (error) { console.warn('[financeService.generateFixedPayables]', error.message); return 0; }
+    return rows.length;
   },
 
   /** Lanca uma saida (conta a pagar). Com paidOn, ja registra o pagamento. */

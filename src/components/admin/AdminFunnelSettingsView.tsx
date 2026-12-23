@@ -1,4 +1,5 @@
 import { SERVICE_POST_SALE_STAGES, SERVICE_STAGES, serviceStages } from '../../utils/serviceDefaults';
+import { isCommercialCollaborator } from '../../utils/funnelResponsibility';
 import { cleanLossReasons, DEFAULT_LOSS_REASONS, lossReasonsOf } from '../../utils/lossReasons';
 import { isServices } from '../../utils/segment';
 import { Select, Switch, Checkbox, PopoverPanel } from '../ui';
@@ -149,7 +150,8 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
   const canConfigure = useMemo(() => {
     if (!currentUser) return false;
     if (currentUser.role === 'master' || (currentUser as any).isDev) return true;
-    if (currentUser.role === 'admin') {
+    // Diretor tem o poder de master, limitado às unidades que lhe foram concedidas
+    if (currentUser.role === 'admin' || isUserDirector(currentUser)) {
       if (!activeFunnel?.venueId || activeFunnel.venueId === 'all') return true;
       return currentUser.venueIds?.includes(activeFunnel.venueId) ?? false;
     }
@@ -201,11 +203,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
 
       if (postSale) return true; // pós-venda: qualquer área pode cuidar de uma etapa (ADM, financeiro, decoração)
 
-      const hasCommercial = 
-        c.sectors?.includes('comercial') || 
-        c.primarySector === 'comercial' ||
-        c.department === 'comercial' || 
-        ['crm', 'sdr', 'closer', 'comercial'].includes(c.role || '');
+      const hasCommercial = isCommercialCollaborator(c as any);
 
       return hasCommercial;
     });
@@ -2158,8 +2156,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                                 const inVenue = c.venueId === venue.id || (Array.isArray(c.venueIds) && c.venueIds.includes(venue.id)) || c.venueId === 'all';
                                 if (!inVenue) return false;
                                 if (isPostSale) return !(c as any).isDev && (teamMemberIds.length === 0 || teamMemberIds.includes(c.id));
-                                return c.sectors?.includes('comercial') || c.primarySector === 'comercial' || c.department === 'comercial' ||
-                                  ['crm', 'sdr', 'closer', 'comercial'].includes(c.role || '') || c.role === 'admin' || c.role === 'master';
+                                return isCommercialCollaborator(c as any) || c.role === 'admin' || c.role === 'master';
                               }).map(c => ({ id: c.id, name: c.name, avatarUrl: c.avatarUrl }));
                               const agents = funnelAgents.filter(a => !a.venueId || a.venueId === venue.id);
                               const queue = venueConfig.queue ?? venueSdrIds;

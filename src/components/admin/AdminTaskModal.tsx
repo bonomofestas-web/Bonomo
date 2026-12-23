@@ -1,4 +1,5 @@
 import { DateField } from '../ui';
+import { formatPhone } from '../../utils/phoneFormatter';
 import { collaboratorsOfVenues } from '../../utils/accessPermissions';
 import React, { useState, useEffect, useRef } from 'react';
 import { 
@@ -606,7 +607,7 @@ export const AdminTaskModal: React.FC<AdminTaskModalProps> = ({
                                 {l.name}
                               </span>
                               <span style={{ fontSize: '0.68rem', color: 'var(--adm-text-muted)' }}>
-                                Festa: {formatPartyDate(l.partyDate)} {l.phone ? `• ${l.phone}` : ''}
+                                Festa: {formatPartyDate(l.partyDate)} {l.phone ? `• ${formatPhone(l.phone)}` : ''}
                               </span>
                             </div>
                             {selectedLeadId === l.id && <Check size={14} color="var(--adm-accent)" />}

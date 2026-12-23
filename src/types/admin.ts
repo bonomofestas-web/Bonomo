@@ -1850,6 +1850,7 @@ export type AdminTabType =
   | 'assistente'
   | 'marketplace'
   | 'coming-soon'
+  | 'changelog'
   | 'upgrade'
   | 'usage';
 
@@ -1869,6 +1870,8 @@ export interface AgentOffHours { enabled: boolean; windows: AgentOffHoursWindow[
 export interface AgentFunnelRules {
   /** false = o agente só acompanha os leads novos; padrão (ausente) = todos os leads abertos do funil em Standby */
   monitor_existing?: boolean;
+  /** true = o avatar fica em Standby em todos os leads abertos e a equipe não consegue tirá-lo (nem Assumir, nem Desativar) */
+  standby_lock?: boolean;
   new_lead_minutes?: number;
   standby_minutes?: number;
   handoff_targets?: AgentHandoffTarget[];

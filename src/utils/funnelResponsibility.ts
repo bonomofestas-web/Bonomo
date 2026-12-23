@@ -1,4 +1,4 @@
-import { isUserDirector } from './accessPermissions';
+import { isUserDirector, sectorAccess } from './accessPermissions';
 import type { Collaborator, CommercialFunnel, FunnelStageConfig, Lead, StageResponsibility } from '../types/admin';
 
 // Regras de papel (SDR/Closer), visibilidade e responsabilidade por etapa do funil.
@@ -6,7 +6,7 @@ import type { Collaborator, CommercialFunnel, FunnelStageConfig, Lead, StageResp
 // Isolamento: sempre receba colaboradores ja escopados por master (scopedMasterId).
 
 type CollabLike = Pick<Collaborator, 'id' | 'role'> &
-  Partial<Pick<Collaborator, 'active' | 'isDev' | 'venueId' | 'venueIds' | 'sectors' | 'department' | 'masterId'>>;
+  Partial<Pick<Collaborator, 'active' | 'isDev' | 'venueId' | 'venueIds' | 'sectors' | 'department' | 'masterId' | 'jobRoles'>>;
 
 export interface FunnelMemberRoles { sdr: boolean; closer: boolean }
 
@@ -15,10 +15,13 @@ export const isManagerLike = (c: Pick<Collaborator, 'role'> & Partial<Pick<Colla
 
 const COMMERCIAL_ROLES = ['comercial', 'crm', 'sdr', 'closer'];
 
+/**
+ * Quem atua no comercial (aparece em funis, responsáveis e rankings). Quem só tem o setor Comercial marcado para ver
+ * (ex.: marketing e tecnologia, somente leitura) não entra: precisa de cargo comercial (ou ser Master/Diretoria/Gerência).
+ */
 export const isCommercialCollaborator = (c: CollabLike): boolean =>
   COMMERCIAL_ROLES.includes(c.role) ||
-  (c.sectors || []).includes('comercial') ||
-  c.department === 'comercial';
+  (((c.sectors || []).includes('comercial') || c.department === 'comercial') && sectorAccess(c as Partial<Collaborator>, 'comercial') === 'act');
 
 /** Papel do colaborador no funil. Se o funil nao define equipe, usa o cargo do colaborador. */
 export function getFunnelMemberRoles(funnel: CommercialFunnel | undefined, c: CollabLike): FunnelMemberRoles {
