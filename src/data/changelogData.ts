@@ -46,8 +46,8 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
       { name: 'Agente de pós-venda', description: 'O agente de pós-venda marca compromissos, registra upsell e dá baixa em parcelas; cada agente é de uma área só.', status: 'new', kind: 'new', area: 'Agentes de IA' },
       { name: 'Resumidor por setor', description: 'O resumidor escolhe um ou os dois setores em uma lista de seleção múltipla.', status: 'improved', kind: 'improved', area: 'Agentes de IA' },
       { name: 'Novo cliente como checkout e cupons', description: 'Dados à esquerda e resumo do pedido à direita; cupom validado sempre no banco, um por conta, sem empilhar.', status: 'new', kind: 'new', area: 'Central de Gestão' },
-      { name: 'Comprovante de agendamento', description: 'O comprovante voltou a ser gerado e enviado; se falhar, o time é avisado para enviar manualmente.', status: 'fix', kind: 'fix', area: 'Agenda' },
-      { name: 'Tela de sincronização do WhatsApp', description: 'Texto do modal voltou a ficar legível.', status: 'fix', kind: 'fix', area: 'WhatsApp' },
+      { name: 'Comprovante de agendamento', description: 'O comprovante voltou a ser gerado e enviado; se falhar, o time é avisado para enviar manualmente.', status: 'improved', kind: 'fix', area: 'Agenda' },
+      { name: 'Tela de sincronização do WhatsApp', description: 'Texto do modal voltou a ficar legível.', status: 'improved', kind: 'fix', area: 'WhatsApp' },
     ],
   },
   {
