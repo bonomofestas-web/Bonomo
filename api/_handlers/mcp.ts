@@ -3,9 +3,10 @@ import mcpAdmin from './mcp-admin.js';
 import { tick } from './agent-queue.js';
 import { resolveSummarizerByKey, summaryMcp } from './agent-summary.js';
 import { tickFiore } from './fiore.js';
+import { getClient, bookPostSaleCommitment, registerUpsell, getPaymentPlan, registerPayment } from './agent-postsale.js';
 import { bookAppointment, cancelAppointment, rescheduleAppointment, getAvailableSlots, getEventDates, sendAppointmentReceipt } from './agent-agenda.js';
 import {
-  AgentError, agentRulesOf, audit, db, resolveAgentByKey, type AgentCtx,
+  AgentError, agentRulesOf, audit, db, getFieldGuide, resolveAgentByKey, type AgentCtx,
   listLeads, countLeads, getLead, getConversation, updateLead, moveLeadStage, addNote, closeConversation, returnToTeam, getProfilePhoto, getAd, listNumbers, listTeam, createTask, updateTask, reassignTask, deleteTask, getContract, sendWhatsAppText, sendWhatsAppMedia, getMediaUploadLink, endTurn, completeTurn, handoffToHuman, takeOver, addLeadContact,
   getCampaignContext, previewAudience, saveCampaignDraft, replyChat, createCampaign, listCampaigns, registerOptOut, listCollaborators, notifyCollaborator, getKnowledge, saveKnowledge, forgetKnowledge,
 } from './mcp-scope.js';
@@ -46,6 +47,8 @@ const TOOLS: ToolDef[] = [
       // regras do agente por funil: prazo de Standby (quem assume é o F5) e para quem pode pedir ajuda
       agent_rules: await agentRulesOf(ctx),
       memory: (await getKnowledge(ctx)).map((k: any) => ({ id: k.id, title: k.title })),
+      ...(ctx.mode === 'pos_venda' ? { post_sale: 'Você é do PÓS-VENDA: o cliente é o contrato do lead. Use get_client (ficha e upsells), book_post_sale_commitment (compromisso no setor de compromissos, não visita nem degustação), register_upsell (venda de item extra, só após o cliente confirmar) e get_payment_plan (parcelas e atrasos) e register_payment (baixa de parcela com pagamento confirmado). As ferramentas de agenda comercial (visita, degustação) não existem para você.' } : {}),
+      field_guide: 'Chame get_field_guide para ler o que significa cada campo da ficha (descrição escrita pela empresa) antes de preencher dados.',
       memory_tip: 'O que a empresa ensinou está na sua memória: antes de responder clientes ou a Diretoria sobre algo da lista, leia com get_knowledge.',
       tips: 'Se você recebe avisos por webhook e perdeu algum (serviço fora do ar), recupere chamando list_leads com unread_only=true. Antes de responder, leia a conversa com get_conversation.',
       rules: [
@@ -99,6 +102,50 @@ const TOOLS: ToolDef[] = [
     run: (ctx, a) => countLeads(ctx, { createdFrom: a.created_from, createdTo: a.created_to, stageId: a.stage_id, includeArchived: a.include_archived, includeLeads: a.include_leads, byAd: a.by_ad }),
   },
   {
+    name: 'get_field_guide',
+    description: 'Guia dos campos da ficha: para cada funil seu, os campos personalizados e do sistema com "description" (para que serve cada um, escrita pela empresa), tipo, opções e se vem do contrato. Leia uma vez ao começar e consulte antes de preencher um campo com update_lead.',
+    inputSchema: obj({ funnel: { type: 'string', description: 'id de um dos seus funis (whoami); sem isso, todos' } }),
+    run: (ctx, a) => getFieldGuide(ctx, a.funnel),
+  },
+  {
+    name: 'get_client',
+    modes: ['pos_venda'],
+    description: 'Cliente (contrato) do lead no pós-venda: contratante, aniversariante, data da festa, convidados, valor, etapa e as vendas de upsell já registradas.',
+    inputSchema: obj({ lead: leadRef }, ['lead']),
+    run: (ctx, a) => getClient(ctx, a.lead),
+  },
+  {
+    name: 'book_post_sale_commitment',
+    modes: ['pos_venda'],
+    description: 'Marca um compromisso do cliente no setor de compromissos do pós-venda (reunião de alinhamento, prova, decoração, etc.). Não é visita nem degustação do comercial. Informe title, date (AAAA-MM-DD) e time (HH:MM); participant_ids (opcional) são colaboradores da equipe (list_team).',
+    scope: 'tasks:write',
+    inputSchema: obj({ lead: leadRef, title: { type: 'string' }, date: { type: 'string' }, time: { type: 'string' }, type: { type: 'string', description: 'categoria do compromisso (opcional)' }, notes: { type: 'string' }, participant_ids: { type: 'array', items: { type: 'string' } } }, ['lead', 'title', 'date', 'time']),
+    run: (ctx, a) => bookPostSaleCommitment(ctx, a.lead, { title: a.title, date: a.date, time: a.time, type: a.type, notes: a.notes, participant_ids: a.participant_ids }),
+  },
+  {
+    name: 'register_upsell',
+    modes: ['pos_venda'],
+    description: 'Registra uma venda de upsell para o cliente (item extra vendido depois do contrato). title e value (R$) são obrigatórios; category (foto_video, decoracao, atracoes, bar_bebidas, estrutura, alimentacao ou outro), payment_method, payment_status (pago, pendente ou parcelado), installments e notes são opcionais. Só registre quando o cliente confirmar a compra.',
+    scope: 'leads:write',
+    inputSchema: obj({ lead: leadRef, title: { type: 'string' }, value: { type: 'number' }, category: { type: 'string' }, payment_method: { type: 'string' }, payment_status: { type: 'string' }, installments: { type: 'integer' }, notes: { type: 'string' } }, ['lead', 'title', 'value']),
+    run: (ctx, a) => registerUpsell(ctx, a.lead, { title: a.title, value: a.value, category: a.category, payment_method: a.payment_method, payment_status: a.payment_status, installments: a.installments, notes: a.notes }),
+  },
+  {
+    name: 'register_payment',
+    modes: ['pos_venda'],
+    description: 'Dá baixa numa parcela do plano de pagamento do cliente (use get_payment_plan para pegar o id da parcela). Sem amount, quita o saldo da parcela; com amount menor, fica paga em parte. date (AAAA-MM-DD, padrão hoje, nunca futura) e method (pix, boleto, transferencia ou dinheiro). Só registre quando o pagamento estiver confirmado (comprovante ou confirmação da equipe). Cartão de crédito é com o financeiro. O calendário financeiro atualiza na hora.',
+    scope: 'leads:write',
+    inputSchema: obj({ lead: leadRef, installment_id: { type: 'string' }, kind: { type: 'string' }, seq: { type: 'integer' }, amount: { type: 'number' }, date: { type: 'string' }, method: { type: 'string' }, notes: { type: 'string' } }, ['lead']),
+    run: (ctx, a) => registerPayment(ctx, a.lead, { installment_id: a.installment_id, kind: a.kind, seq: a.seq, amount: a.amount, date: a.date, method: a.method, notes: a.notes }),
+  },
+  {
+    name: 'get_payment_plan',
+    modes: ['pos_venda'],
+    description: 'Plano de pagamento aprovado do contrato do cliente: parcelas (com id), vencimentos, o que já foi pago e o que está atrasado. Somente leitura; para dar baixa use register_payment.',
+    inputSchema: obj({ lead: leadRef }, ['lead']),
+    run: (ctx, a) => getPaymentPlan(ctx, a.lead),
+  },
+  {
     name: 'get_lead',
     description: 'Ficha do lead: dados, campos personalizados, histórico recente (sem mensagens), tarefas abertas e, se veio de anúncio, ad_origin (link, título e texto do anúncio).',
     scope: 'leads:read',
@@ -114,6 +161,7 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'answer_fiore',
+    modes: ['comercial'],
     description: 'Responde a uma pergunta que o Fiore (assistente da gestão) fez a você (evento fiore.agent_question, com question_id). Envie os dados pedidos do seu funil, de forma objetiva (números, períodos, nomes). Nada disso vai para clientes.',
     scope: 'leads:read',
     inputSchema: obj({ question_id: { type: 'string' }, answer: { type: 'string', description: 'Resposta completa (até 8000 caracteres).' } }, ['question_id', 'answer']),
@@ -163,6 +211,7 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'get_available_slots',
+    modes: ['comercial'],
     description: 'Horários livres de VISITA (type "visit") ou DEGUSTAÇÃO (type "tasting") na unidade do lead, a partir de hoje (ou "from", AAAA-MM-DD) por até 30 dias. pax: quantas pessoas vêm. Se available=false, a unidade não tem agenda configurada ou não há vaga: não prometa data.',
     scope: 'leads:read',
     inputSchema: obj({
@@ -173,6 +222,7 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'book_appointment',
+    modes: ['comercial'],
     description: 'Marca VISITA ("visit") ou DEGUSTAÇÃO ("tasting") num horário de get_available_slots. Faz tudo como a equipe faz: agenda, Closer pelo rodízio, tarefas de confirmação e aviso ao Closer. Se faltar dado obrigatório (tipo do evento, convidados, período, ano, decisor, aniversariante) devolve a lista do que perguntar ao cliente. Depois de marcado, confirme ao cliente data, horário e endereço.',
     scope: 'agenda:write',
     inputSchema: obj({
@@ -184,6 +234,7 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'reschedule_appointment',
+    modes: ['comercial'],
     description: 'REMARCA a visita/degustação em aberto do cliente para outro horário livre de get_available_slots. Confere a vaga antes: se não houver, o cliente fica com o horário que tinha. Libera a vaga antiga, refaz Closer, tarefas e comprovante, e registra nota no histórico. Use quando o cliente disser que não pode comparecer mas quer outro dia. Confirme ao cliente o novo dia e horário.',
     scope: 'agenda:write',
     inputSchema: obj({
@@ -195,6 +246,7 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'cancel_appointment',
+    modes: ['comercial'],
     description: 'CANCELA a visita/degustação em aberto (cliente desistiu ou não quer mais) ou marca no_show=true quando o cliente não compareceu. Libera a vaga, remove as tarefas de confirmação e registra nota no histórico com o motivo. Antes de cancelar, tente entender o motivo e oferecer remarcação; cancele só se o cliente confirmar que não quer mais.',
     scope: 'agenda:write',
     inputSchema: obj({
@@ -205,6 +257,7 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'send_appointment_receipt',
+    modes: ['comercial'],
     description: 'Envia ao cliente, pelo WhatsApp do funil, o COMPROVANTE DE AGENDAMENTO em imagem (o mesmo do sistema: data, horário, especialista, endereço e código) da visita ou degustação marcada. book_appointment já envia sozinho para degustação; use esta ferramenta para visita ou para reenviar quando receipt_sent.sent vier false. Sem type, usa o compromisso marcado mais recente.',
     scope: 'whatsapp:send',
     inputSchema: obj({ lead: leadRef, type: { type: 'string', enum: ['visit', 'tasting'] } }, ['lead']),
@@ -212,6 +265,7 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'get_event_dates',
+    modes: ['comercial'],
     description: 'Agenda de FESTAS da unidade do lead (não é visita): por dia e turno, livre / ocupado / pré-reservado, sem dados de outros clientes. Use para negociar a data: se o dia pedido estiver ocupado, ofereça as alternativas (mesma semana, fins de semana, dias de semana). Condições como desconto em dia de semana vêm das suas instruções. date: data que o cliente quer (padrão: data da festa do lead).',
     scope: 'leads:read',
     inputSchema: obj({

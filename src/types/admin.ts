@@ -518,8 +518,10 @@ export interface SubfunnelRules {
 
 export interface FunnelStageTrigger {
   id: string;
-  type: 'move_to_funnel' | 'move_copy_to_funnel' | 'notify_closer' | 'assign_role' | 'send_whatsapp' | 'open_schedule' | 'create_post_sale_client' | 'on_reply_move';
+  type: 'move_to_funnel' | 'move_copy_to_funnel' | 'notify_closer' | 'assign_role' | 'send_whatsapp' | 'open_schedule' | 'create_post_sale_client' | 'on_reply_move' | 'activate_avatar';
   label: string;
+  /** activate_avatar: avatar de IA que assume o atendimento ao entrar na etapa (substitui o que já estava). */
+  agentId?: string;
   targetFunnelId?: string;
   targetStageId?: string;
   targetRoleId?: string;
@@ -566,6 +568,12 @@ export interface FunnelCustomField {
   required?: boolean;
   placeholder?: string;
   order?: number;
+  /** Para que serve o campo: a equipe lê na ficha e o avatar de IA lê no guia de campos. */
+  description?: string;
+  /** Só pós-venda: 'contract' puxa o dado do contrato/cliente (somente leitura); 'manual' (padrão) é preenchido pela equipe. */
+  source?: 'contract' | 'manual';
+  /** Quando source = 'contract': chave do dado do contrato (ver CLIENT_CONTRACT_FIELDS). */
+  contractKey?: string;
 }
 
 export type LeadMqlLevel = 'top' | 'qualified' | 'cold';
@@ -1060,6 +1068,8 @@ export interface Client {
   contractDate: string;                  // Data de fechamento do contrato
   contractStatus?: 'aguardando_sinal' | 'sinal_pago' | 'contrato_enviado' | 'contrato_assinado'; // Status contratual no Pós-Venda
   contractSignedAt?: string | null;      // Data em que o contrato foi assinado (definida pelo Pós-Venda)
+  /** Campos adicionais da ficha por funil/subfunil: { [funnelId]: { [fieldId]: valor } } */
+  funnelFieldValues?: Record<string, Record<string, any>>;
   signalPaid?: boolean;                  // Se o sinal da entrada foi pago
   signalValue?: number;                  // Valor do sinal pago
   contractDownPayment?: number;          // Valor de Entrada / Sinal contratual

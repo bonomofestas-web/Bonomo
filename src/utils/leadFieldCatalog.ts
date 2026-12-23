@@ -123,6 +123,8 @@ export interface SheetLayoutField {
   required?: boolean;
   /** Nome dado pelo usuário (vale na ficha e na exigência de etapa). */
   label?: string;
+  /** Para que serve o campo (ajuda na ficha e guia do avatar de IA). */
+  description?: string;
   /** Troca o tipo de um campo do sistema. */
   type?: SheetFieldType;
   options?: string[];

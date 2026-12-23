@@ -166,6 +166,14 @@ export interface SaasPlan {
   id: string; code: string; name: string; description: string | null; price_monthly: number; price_semiannual: number | null; price_annual: number | null;
   white_label: boolean; active: boolean; accounts: number; features?: PlanFeatures;
 }
+export type CouponType = 'percent' | 'fixed' | 'free';
+export interface SaasCoupon {
+  id: string; code: string; description: string | null; discount_type: CouponType; discount_value: number; plan_ids: string[] | null; cycles: SaasCycle[] | null;
+  valid_from: string | null; valid_until: string | null; max_redemptions: number | null; redemptions_count: number; active: boolean; created_at: string;
+}
+/** Resposta do banco para um cupom no checkout (a conta é sempre feita lá). */
+export interface CouponQuote { valid: boolean; reason?: string; code?: string; description?: string | null; list_price: number; discount?: number; final_price?: number; discount_type?: CouponType; discount_value?: number }
+
 export type SaasChargeStatus = 'open' | 'paid' | 'canceled';
 export interface SaasCharge { id: string; due_date: string; amount: number; status: SaasChargeStatus; paid_at: string | null }
 export interface SaasPayment { id: string; amount: number; paid_at: string; method: string; notes: string | null; created_by: string | null }
@@ -246,6 +254,24 @@ export const platformService = {
     const { data, error } = await supabase.rpc('platform_save_plan', { p: plan });
     if (error) throw new Error(error.message);
     return data as string;
+  },
+  coupons: async () => (await rpc<SaasCoupon[]>('platform_coupons')) || [],
+  saveCoupon: async (c: Record<string, unknown>): Promise<string> => {
+    const { data, error } = await supabase.rpc('platform_save_coupon', { p: c });
+    if (error) throw new Error(error.message);
+    return data as string;
+  },
+  /** Confere o cupom no banco e devolve o preço. Não grava. */
+  couponQuote: async (code: string, planId: string, cycle: SaasCycle): Promise<CouponQuote> => {
+    const { data, error } = await supabase.rpc('platform_coupon_quote', { p_code: code, p_plan: planId, p_cycle: cycle });
+    if (error) throw new Error(error.message);
+    return data as CouponQuote;
+  },
+  /** Checkout do cadastro: o banco calcula o preço, confere o cupom de novo e o consome. Um cupom por cadastro. */
+  checkoutClient: async (masterId: string, p: Record<string, unknown>) => {
+    const { data, error } = await supabase.rpc('platform_checkout_client', { p_master: masterId, p });
+    if (error) throw new Error(error.message);
+    return data as { list_price: number; discount: number; final_price: number; coupon: boolean };
   },
   saveClient: (masterId: string, client: Record<string, unknown>) => mutate('platform_save_client', { p_master_id: masterId, p: client }),
   addPayment: (masterId: string, payment: Record<string, unknown>) => mutate('platform_add_payment', { p_master_id: masterId, p: payment }),

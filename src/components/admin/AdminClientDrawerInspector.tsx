@@ -9,7 +9,8 @@ import {
   Gift, Award, Star,
   UserPlus, CheckCircle2, Eye, X, Building2,
   ChevronLeft, Workflow, Archive, Link2, User, MoreVertical, Truck,
-  ArrowRightLeft, Globe, UserCheck
+  ArrowRightLeft, Globe, UserCheck,
+  Wallet,
 } from 'lucide-react';
 import { AdminConvertToSupplierModal } from './AdminConvertToSupplierModal';
 import { AdminTransferLeadVenueModal } from './AdminTransferLeadVenueModal';
@@ -25,6 +26,9 @@ import { collectPhoneHolders, findPhoneConflict, duplicatePhoneMessage } from '.
 import { WhatsAppBrandIcon } from './WhatsAppBrandIcon';
 import { AdminLeadReadOnlyModal } from './AdminLeadReadOnlyModal';
 import { ClientContractSection } from './ClientContractSection';
+import { ClientSheet } from './ClientSheet';
+import { LeadSummaryTab } from './LeadSummaryTab';
+import { ContractPaymentsModule } from './finance/ContractPaymentsModule';
 import { EventRolesPanel } from './EventRolesPanel';
 import { AdminLinkContractModal } from './AdminLinkContractModal';
 import { AdminLinkContractorModal } from './AdminLinkContractorModal';
@@ -350,7 +354,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
     });
   }, [lead?.id]);
 
-  const [activeTab, setActiveTab] = useState<'ficha' | 'debutante' | 'comercial'>('ficha');
+  const [activeTab, setActiveTab] = useState<'ficha' | 'debutante' | 'comercial' | 'resumo' | 'financeiro'>('ficha');
   const [copiedLink, setCopiedLink] = useState(false);
   const [previewLeadId, setPreviewLeadId] = useState<string | null>(null);
   const [isStageDropdownOpen, setIsStageDropdownOpen] = useState(false);
@@ -1913,6 +1917,46 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
             <Globe size={12} color={activeTab === 'comercial' ? '#14A9D7' : 'rgba(255, 255, 255, 0.6)'} />
             <span>Origem</span>
           </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('resumo')}
+            style={{
+              background: 'transparent',
+              border: 'none',
+              borderBottom: activeTab === 'resumo' ? '2px solid #14A9D7' : '2px solid transparent',
+              padding: '3px 8px',
+              color: activeTab === 'resumo' ? '#FFFFFF' : 'rgba(255, 255, 255, 0.6)',
+              fontSize: '0.70rem',
+              fontWeight: activeTab === 'resumo' ? 800 : 600,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '4px',
+            }}
+          >
+            <FileText size={12} color={activeTab === 'resumo' ? '#14A9D7' : 'rgba(255, 255, 255, 0.6)'} />
+            <span>Resumo</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('financeiro')}
+            style={{
+              background: 'transparent',
+              border: 'none',
+              borderBottom: activeTab === 'financeiro' ? '2px solid #14A9D7' : '2px solid transparent',
+              padding: '3px 8px',
+              color: activeTab === 'financeiro' ? '#FFFFFF' : 'rgba(255, 255, 255, 0.6)',
+              fontSize: '0.70rem',
+              fontWeight: activeTab === 'financeiro' ? 800 : 600,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '4px',
+            }}
+          >
+            <Wallet size={12} color={activeTab === 'financeiro' ? '#14A9D7' : 'rgba(255, 255, 255, 0.6)'} />
+            <span>Financeiro</span>
+          </button>
         </div>
       </div>
 
@@ -2125,6 +2169,16 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
                 masterId={fichaMasterId}
                 readOnly={readOnly}
                 onOpenLink={() => setIsLinkContractOpen(true)}
+              />
+            )}
+
+            {/* ── CAMPOS DA FICHA DO CLIENTE (bloco do contrato do funil principal + adicionais do subfunil aberto) ── */}
+            {(client || effectiveClient) && (
+              <ClientSheet
+                client={(client || effectiveClient)!}
+                contract={linkedContract}
+                funnelId={(client || effectiveClient)?.funnelId}
+                readOnly={readOnly}
               />
             )}
 
@@ -3045,6 +3099,9 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
         {/* ════════════════════════════════════════════════════════════════════ */}
         {/* ABA 3: ORIGEM DO CLIENTE (WHATSAPP INBOX / MANUAL / VENDA NO CRM)  */}
         {/* ════════════════════════════════════════════════════════════════════ */}
+        {activeTab === 'resumo' && <LeadSummaryTab key={lead.id} leadId={lead.id} lastMessageAt={lead.lastMessageAt} canRequest={!readOnly} />}
+        {activeTab === 'financeiro' && <ContractPaymentsModule contractId={linkedContract?.id || (client || effectiveClient)?.contractId} readOnly={readOnly} />}
+
         {activeTab === 'comercial' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
             {/* 1. SE FOI CONVERTIDO VIA VENDA NO COMERCIAL */}

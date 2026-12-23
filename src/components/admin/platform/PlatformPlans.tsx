@@ -1,5 +1,6 @@
 // Central de Gestão > Planos: preços, limites e módulos que o cliente recebe ao assinar.
 import React, { useCallback, useEffect, useState } from 'react';
+import { PlatformCoupons } from './PlatformCoupons';
 import { Copy, EyeOff, Eye, Loader2, Package, Pencil, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { platformService, type SaasPlan, type StartMode } from '../../../services/platformService';
@@ -233,6 +234,8 @@ export const PlatformPlans: React.FC = () => {
       </div>
 
       {edit && <PlanWindow initial={edit} onClose={close} onSaved={load} />}
+
+      <PlatformCoupons plans={plans} />
     </div>
   );
 };

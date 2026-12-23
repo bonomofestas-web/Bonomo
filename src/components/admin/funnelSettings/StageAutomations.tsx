@@ -1,11 +1,12 @@
 import React from 'react';
-import { ArrowRight, ArrowRightLeft, Building2, CalendarClock, Check, LogIn, LogOut, MessageSquareReply, Pencil, ShieldCheck, Trash2, UtensilsCrossed, X } from 'lucide-react';
+import { ArrowRight, ArrowRightLeft, Bot, Building2, CalendarClock, Check, LogIn, LogOut, MessageSquareReply, Pencil, ShieldCheck, Trash2, UtensilsCrossed, X } from 'lucide-react';
 import { MultiSelect } from '../../ui';
 import { renderFunnelOrStageIcon } from '../../../utils/funnelIconLibrary';
 import type { CommercialFunnel, FunnelStageConfig, FunnelStageTrigger } from '../../../types/admin';
 import { isServices, bySegment } from '../../../utils/segment';
 
-export type AutomationType = 'move_to_funnel' | 'open_schedule' | 'create_post_sale_client' | 'on_reply_move' | 'require_enter' | 'require_leave';
+export type AutomationType = 'move_to_funnel' | 'open_schedule' | 'create_post_sale_client' | 'on_reply_move' | 'activate_avatar' | 'require_enter' | 'require_leave';
+export interface AutomationAgent { id: string; name: string }
 export type ScheduleKind = string; // 'visit', 'tasting', 'any' ou a chave de um tipo criado pela unidade
 export interface ExtraSchedule { id: string; title: string; hint: string; color: string }
 
@@ -14,6 +15,7 @@ const TYPES: Record<AutomationType, { title: string; hint: string; color: string
   move_to_funnel: { title: 'Mudar de funil', hint: 'Leva o card para outro funil', color: '#8B5CF6', icon: ArrowRightLeft },
   create_post_sale_client: { title: 'Vincular ao pós-venda', hint: 'Cria o cliente no funil de pós-venda', color: '#0891B2', icon: ShieldCheck },
   on_reply_move: { title: 'Quando o cliente responder', hint: 'Move o card para outra etapa deste funil', color: '#10B981', icon: MessageSquareReply },
+  activate_avatar: { title: 'Ativar avatar de IA', hint: 'Um avatar assume o atendimento e substitui o que já estava', color: '#7C3AED', icon: Bot },
   require_enter: { title: 'Exigir para entrar', hint: 'O card só entra na etapa com estes dados da ficha preenchidos', color: '#F59E0B', icon: LogIn },
   require_leave: { title: 'Exigir para sair', hint: 'O card só sai da etapa com estes dados da ficha preenchidos', color: '#EF4444', icon: LogOut },
 };
@@ -33,11 +35,15 @@ const IconBox: React.FC<{ color: string; size?: number; children: React.ReactNod
 );
 
 const normalizeType = (type: string): AutomationType =>
-  type === 'open_schedule' || type === 'create_post_sale_client' || type === 'on_reply_move' ? type : 'move_to_funnel';
+  type === 'open_schedule' || type === 'create_post_sale_client' || type === 'on_reply_move' || type === 'activate_avatar' ? type : 'move_to_funnel';
 
 /** Título, ícone e destino de uma automação salva. */
-const describe = (trigger: FunnelStageTrigger, funnels: CommercialFunnel[], ownStages: FunnelStageConfig[], extraSchedules: ExtraSchedule[] = []) => {
+const describe = (trigger: FunnelStageTrigger, funnels: CommercialFunnel[], ownStages: FunnelStageConfig[], extraSchedules: ExtraSchedule[] = [], agents: AutomationAgent[] = []) => {
   const type = normalizeType(trigger.type);
+  if (type === 'activate_avatar') {
+    const agent = agents.find(a => a.id === trigger.agentId);
+    return { title: TYPES[type].title, detail: agent ? `${agent.name} assume e substitui o avatar atual` : 'Avatar não encontrado neste funil', color: TYPES[type].color, Icon: TYPES[type].icon };
+  }
   if (type === 'on_reply_move') {
     const stage = ownStages.find(s => s.id === trigger.targetStageId);
     return { title: TYPES[type].title, detail: `Vai para ${stage?.name || 'etapa não encontrada'}`, color: TYPES[type].color, Icon: TYPES[type].icon };
@@ -63,10 +69,11 @@ export const AutomationCard: React.FC<{
   /** Etapas do funil que está sendo configurado. */
   ownStages: FunnelStageConfig[];
   extraSchedules?: ExtraSchedule[];
+  agents?: AutomationAgent[];
   onEdit: () => void;
   onDelete: () => void;
-}> = ({ trigger, funnels, ownStages, extraSchedules, onEdit, onDelete }) => {
-  const { title, detail, color, Icon } = describe(trigger, funnels, ownStages, extraSchedules);
+}> = ({ trigger, funnels, ownStages, extraSchedules, agents, onEdit, onDelete }) => {
+  const { title, detail, color, Icon } = describe(trigger, funnels, ownStages, extraSchedules, agents);
   const action: React.CSSProperties = { background: 'transparent', border: '1px solid var(--adm-border)', borderRadius: 7, cursor: 'pointer', width: 26, height: 26, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 };
   return (
     <div style={{ border: `1px solid ${tint(color, 35)}`, borderLeft: `3px solid ${color}`, background: tint(color, 6), borderRadius: 9, padding: '9px 9px 9px 8px', display: 'flex', alignItems: 'center', gap: 9 }}>
@@ -112,6 +119,10 @@ interface AutomationModalProps {
   fieldOptions: Array<{ id: string; label: string }>;
   requiredKeys: string[];
   onPickKeys: (keys: string[]) => void;
+  /** Avatares de IA vinculados ao funil (tipo 'ativar avatar'). */
+  agents?: AutomationAgent[];
+  agentId?: string;
+  onPickAgent?: (id: string) => void;
   onClose: () => void;
   onSave: () => void;
 }
@@ -130,21 +141,25 @@ const choice = (selected: boolean, color: string, disabled = false): React.CSSPr
 
 export const AutomationModal: React.FC<AutomationModalProps> = ({
   stage, ownStages, editing, types, type, onPickType, scheduleType, onPickSchedule, extraSchedules, createContract = true, onPickCreateContract,
-  funnels, targetFunnels, targetFunnelId, targetStageId, onPickFunnel, onPickStage, fieldOptions, requiredKeys, onPickKeys, onClose, onSave,
+  funnels, targetFunnels, targetFunnelId, targetStageId, onPickFunnel, onPickStage, fieldOptions, requiredKeys, onPickKeys, agents = [], agentId = '', onPickAgent, onClose, onSave,
 }) => {
   const stageColor = stage.color || '#64748B';
   const meta = TYPES[type];
   const isReply = type === 'on_reply_move';
   const isRequire = type === 'require_enter' || type === 'require_leave';
-  const needsFunnel = type !== 'open_schedule' && !isReply && !isRequire;
+  const isAvatar = type === 'activate_avatar';
+  const pickedAgent = agents.find(a => a.id === agentId);
+  const needsFunnel = type !== 'open_schedule' && !isReply && !isRequire && !isAvatar;
   const replyStage = ownStages.find(s => s.id === targetStageId);
-  const canSave = isRequire ? requiredKeys.length > 0 : isReply ? Boolean(replyStage) : !needsFunnel || Boolean(targetFunnelId);
+  const canSave = isAvatar ? Boolean(pickedAgent) : isRequire ? requiredKeys.length > 0 : isReply ? Boolean(replyStage) : !needsFunnel || Boolean(targetFunnelId);
   const targetFunnel = funnels.find(f => f.id === targetFunnelId);
   const targetStage = targetFunnel?.stages?.find(s => s.id === targetStageId);
   const schedule = getSchedules(extraSchedules).find(s => s.id === scheduleType) || getSchedules()[0];
   const resultColor = type === 'open_schedule' ? schedule.color : meta.color;
   const ResultIcon = type === 'open_schedule' ? schedule.icon : meta.icon;
-  const result = isRequire
+  const result = isAvatar
+    ? (pickedAgent ? `${pickedAgent.name} assume o atendimento` : 'Escolha o avatar')
+    : isRequire
     ? (requiredKeys.length ? `${type === 'require_enter' ? 'Só entra' : 'Só sai'} com ${requiredKeys.length} dado(s) preenchido(s)` : 'Escolha os dados da ficha')
     : isReply
     ? (replyStage ? `Vai para ${replyStage.name}` : 'Escolha a etapa de destino')
@@ -220,6 +235,32 @@ export const AutomationModal: React.FC<AutomationModalProps> = ({
                   );
                 })}
               </div>
+            </div>
+          )}
+
+          {isAvatar && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <p style={sectionTitle}>Avatar de IA</p>
+              {agents.length === 0 ? (
+                <p style={{ margin: 0, fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>Nenhum avatar vinculado a este funil. Vincule o avatar ao funil na equipe do funil e volte aqui.</p>
+              ) : (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 8 }}>
+                  {agents.map(a => {
+                    const selected = a.id === agentId;
+                    return (
+                      <button key={a.id} type="button" aria-pressed={selected} onClick={() => onPickAgent?.(a.id)}
+                        style={{ ...choice(selected, meta.color), padding: '9px 11px', display: 'flex', alignItems: 'center', gap: 9 }}>
+                        <IconBox color={meta.color} size={30}><Bot size={15} /></IconBox>
+                        <span style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--adm-text-title)', flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{a.name}</span>
+                        {selected && <Check size={14} color={meta.color} />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              <p style={{ margin: 0, fontSize: '0.7rem', color: 'var(--adm-text-muted)', lineHeight: 1.45 }}>
+                Quando o card entra nesta etapa, este avatar assume o atendimento. Se já havia outro avatar no card, o escolhido aqui passa a ser o responsável. Não vale para etapas de ganho ou perdido.
+              </p>
             </div>
           )}
 

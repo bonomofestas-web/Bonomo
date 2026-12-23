@@ -1,6 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowDown, ArrowUp, Copy, GripVertical, List, Lock, Plus, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Copy, GripVertical, Link2, List, Lock, Plus, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Select, MultiSelect } from '../ui';
 import { useAdminState } from '../../context/AdminStateContext';
@@ -10,6 +10,7 @@ import {
   type SheetFieldType, type SheetLayout, type SheetLayoutField, type SheetLayoutSection,
 } from '../../utils/leadFieldCatalog';
 import type { CommercialFunnel, FunnelCustomField, FunnelFieldType } from '../../types/admin';
+import { CLIENT_CONTRACT_FIELDS, CLIENT_CONTRACT_FIELD_BY_KEY } from '../../utils/clientFieldCatalog';
 
 const PARTNER_FUNNEL = 'Colaboradores e Fornecedores';
 
@@ -56,7 +57,17 @@ const OptionsEditor: React.FC<{ options: string[]; onChange: (options: string[])
 export const SheetLayoutEditor: React.FC<{ funnelId: string; onClose: () => void }> = ({ funnelId, onClose }) => {
   const { funnels, updateFunnel } = useAdminState();
   const funnel = funnels.find(f => f.id === funnelId);
-  const [layout, setLayout] = useState<SheetLayout>(() => resolveSheetLayout(funnel as any));
+  // Funil de pós-venda: a ficha é a do CLIENTE (só campos extras; manuais ou vinculados ao contrato). Os campos nativos do lead não existem aqui.
+  const clientMode = Boolean(funnel?.isPostSale);
+  const [layout, setLayout] = useState<SheetLayout>(() => {
+    const resolved = resolveSheetLayout(funnel as any);
+    if (!funnel?.isPostSale) return resolved;
+    const cfs = resolved.sections.flatMap(sec => sec.fields).filter(f => f.key.startsWith('cf_'));
+    const origin = new Set((funnel.customFields || []).filter(c => c.section === 'origin').map(c => `cf_${c.id}`));
+    return { sections: [{ id: 'campos', title: funnel.parentFunnelId ? 'Campos adicionais deste subfunil' : 'Dados do contrato', fields: cfs.filter(f => !origin.has(f.key)) }] };
+  });
+  const [newSource, setNewSource] = useState<'manual' | 'contract'>('manual');
+  const [newContractKey, setNewContractKey] = useState(CLIENT_CONTRACT_FIELDS[0].key);
   const [customFields, setCustomFields] = useState<FunnelCustomField[]>(() => funnel?.customFields || []);
   const [dragKey, setDragKey] = useState<string | null>(null);
   const [newField, setNewField] = useState<{ label: string; type: FunnelFieldType }>({ label: '', type: 'text' });
@@ -155,7 +166,8 @@ export const SheetLayoutEditor: React.FC<{ funnelId: string; onClose: () => void
     const label = newField.label.trim();
     if (!label) return;
     const id = `f${Date.now().toString(36)}`;
-    setCustomFields(prev => [...prev, { id, label, type: newField.type, section: 'commercial' }]);
+    const linked = clientMode && newSource === 'contract';
+    setCustomFields(prev => [...prev, { id, label, type: linked ? 'text' : newField.type, section: 'commercial', ...(clientMode ? { source: linked ? 'contract' as const : 'manual' as const, ...(linked ? { contractKey: newContractKey } : {}) } : {}) }]);
     patchSections(sections => sections.map((s, i) => (i === sections.length - 1 ? { ...s, fields: [...s.fields, { key: `cf_${id}` }] } : s)));
     if (newField.type === 'select' || newField.type === 'multi_select') setOpenOptions(`cf_${id}`);
     setNewField({ label: '', type: newField.type });
@@ -228,8 +240,10 @@ export const SheetLayoutEditor: React.FC<{ funnelId: string; onClose: () => void
       <div role="dialog" aria-modal="true" style={{ width: '100%', maxWidth: 700, maxHeight: '92vh', display: 'flex', flexDirection: 'column', background: 'var(--adm-bg-card, #fff)', border: '1px solid var(--adm-border)', borderRadius: 16, boxShadow: '0 24px 60px rgba(0,0,0,0.3)', overflow: 'hidden' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '14px 18px', borderBottom: '1px solid var(--adm-border)' }}>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontWeight: 800, fontSize: '0.95rem', color: 'var(--adm-text-title)' }}>Editar ficha do lead</div>
-            <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>Funil {funnel.name}. Vale para todos os leads deste funil. Os dados já preenchidos não se perdem.</div>
+            <div style={{ fontWeight: 800, fontSize: '0.95rem', color: 'var(--adm-text-title)' }}>{clientMode ? 'Editar ficha do cliente' : 'Editar ficha do lead'}</div>
+            <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>{clientMode
+              ? `Funil ${funnel.name}. ${funnel.parentFunnelId ? 'Estes campos se somam aos do funil principal e aparecem só neste subfunil.' : 'Estes campos aparecem em todos os subfunis do contrato.'} Campo vinculado puxa o dado do contrato; manual é preenchido pela equipe.`
+              : `Funil ${funnel.name}. Vale para todos os leads deste funil. Os dados já preenchidos não se perdem.`}</div>
           </div>
           <button type="button" aria-label="Fechar" onClick={onClose} style={iconBtn}><X size={18} /></button>
         </div>
@@ -249,6 +263,7 @@ export const SheetLayoutEditor: React.FC<{ funnelId: string; onClose: () => void
               {sec.fields.filter(f => !f.removed).length === 0 && <div style={{ fontSize: '0.76rem', color: 'var(--adm-text-muted)', padding: '6px 4px' }}>Arraste um campo para cá.</div>}
               {sec.fields.map((f, fi) => {
                 if (f.removed) return null;
+                if (clientMode && !f.key.startsWith('cf_')) return null;
                 const custom = f.key.startsWith('cf_') ? customFields.find(c => `cf_${c.id}` === f.key) : undefined;
                 const kind = custom ? null : nativeKind(f.key);
                 const type = custom ? 'default' : fieldTypeOf(f);
@@ -277,7 +292,11 @@ export const SheetLayoutEditor: React.FC<{ funnelId: string; onClose: () => void
                         </button>
                       )}
                       <div style={{ width: 150, flexShrink: 0 }}>
-                        {custom ? (
+                        {custom?.source === 'contract' ? (
+                          <Select value={custom.contractKey || ''} aria-label="Dado do contrato" onChange={e => patchCustom(custom.id, { contractKey: e.target.value })}>
+                            {CLIENT_CONTRACT_FIELDS.map(d => <option key={d.key} value={d.key}>{d.label}</option>)}
+                          </Select>
+                        ) : custom ? (
                           <Select value={custom.type} aria-label="Tipo do campo" onChange={e => {
                             const next = e.target.value as FunnelFieldType;
                             patchCustom(custom.id, { type: next });
@@ -311,6 +330,15 @@ export const SheetLayoutEditor: React.FC<{ funnelId: string; onClose: () => void
                           : <button type="button" title="Apagar este campo do funil" style={iconBtn} onClick={() => void askRemoveNative(f.key, f.label ?? LEAD_FIELD_BY_KEY[f.key]?.label ?? f.key)}><Trash2 size={14} /></button>}
                       </span>
                     </div>
+                    <input aria-label="Para que serve este campo" maxLength={300} placeholder="Para que serve (a equipe e o avatar de IA leem isto)"
+                      style={{ ...input, width: 'calc(100% - 22px)', margin: '0 0 6px 22px', padding: '4px 8px', fontSize: '0.74rem' }}
+                      value={(custom ? custom.description : f.description) || ''}
+                      onChange={e => (custom ? patchCustom(custom.id, { description: e.target.value }) : patchField(f.key, { description: e.target.value }))} />
+                    {custom?.source === 'contract' && (
+                      <div style={{ margin: '0 0 6px 22px', fontSize: '0.72rem', color: 'var(--adm-accent)', display: 'flex', alignItems: 'center', gap: 4 }}>
+                        <Link2 size={12} /> Vinculado ao contrato: {CLIENT_CONTRACT_FIELD_BY_KEY[custom.contractKey || '']?.label || 'dado do contrato'}. Somente leitura na ficha.
+                      </div>
+                    )}
                     {isList && openOptions === f.key && !fixedOptions && <OptionsEditor options={options} onChange={setOptions} inputStyle={input} iconStyle={iconBtn} />}
                     {!custom && type === 'select' && (kind === 'number' || kind === 'money') && options.some(o => deriveNativeValue(f.key, o) === undefined) && (
                       <div style={{ margin: '0 0 8px 22px', fontSize: '0.72rem', color: '#D97706' }}>Opção sem número não entra nas contas do sistema.</div>
@@ -352,16 +380,32 @@ export const SheetLayoutEditor: React.FC<{ funnelId: string; onClose: () => void
             <div style={{ fontWeight: 800, fontSize: '0.8rem', color: 'var(--adm-text-title)' }}>Criar campo extra</div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <input placeholder="Nome do campo" value={newField.label} maxLength={40} style={{ ...input, flex: 1 }} onChange={e => setNewField(n => ({ ...n, label: e.target.value }))} />
-              <div style={{ width: 150 }}>
-                <Select value={newField.type} onChange={e => setNewField(n => ({ ...n, type: e.target.value as FunnelFieldType }))} aria-label="Tipo do campo">
-                  {CUSTOM_TYPES.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
-                </Select>
-              </div>
+              {clientMode && (
+                <div style={{ width: 150 }}>
+                  <Select value={newSource} onChange={e => setNewSource(e.target.value as 'manual' | 'contract')} aria-label="Origem do dado">
+                    <option value="manual">Manual</option>
+                    <option value="contract">Do contrato</option>
+                  </Select>
+                </div>
+              )}
+              {clientMode && newSource === 'contract' ? (
+                <div style={{ width: 190 }}>
+                  <Select value={newContractKey} onChange={e => setNewContractKey(e.target.value)} aria-label="Dado do contrato">
+                    {CLIENT_CONTRACT_FIELDS.map(d => <option key={d.key} value={d.key}>{d.label}</option>)}
+                  </Select>
+                </div>
+              ) : (
+                <div style={{ width: 150 }}>
+                  <Select value={newField.type} onChange={e => setNewField(n => ({ ...n, type: e.target.value as FunnelFieldType }))} aria-label="Tipo do campo">
+                    {CUSTOM_TYPES.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
+                  </Select>
+                </div>
+              )}
               <button type="button" style={btn} onClick={addCustom} disabled={!newField.label.trim()}><Plus size={14} /> Criar</button>
             </div>
           </div>
 
-          <div style={{ borderTop: '1px solid var(--adm-border)', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {!clientMode && <div style={{ borderTop: '1px solid var(--adm-border)', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
             <div style={{ fontWeight: 800, fontSize: '0.8rem', color: 'var(--adm-text-title)' }}>Campos da aba Origem</div>
             <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>Tráfego pago e campanha (UTM, anúncios). Aparecem só na aba Origem do lead.</div>
             {originFields.map(c => (
@@ -379,9 +423,9 @@ export const SheetLayoutEditor: React.FC<{ funnelId: string; onClose: () => void
               <input placeholder="Nome do campo de origem" value={newOrigin} maxLength={40} style={{ ...input, flex: 1 }} onChange={e => setNewOrigin(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addOrigin(); } }} />
               <button type="button" style={btn} onClick={addOrigin} disabled={!newOrigin.trim()}><Plus size={14} /> Criar</button>
             </div>
-          </div>
+          </div>}
 
-          {others.length > 0 && (
+          {!clientMode && others.length > 0 && (
             <div style={{ borderTop: '1px solid var(--adm-border)', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 6 }}>
               <div style={{ fontWeight: 800, fontSize: '0.8rem', color: 'var(--adm-text-title)', display: 'flex', alignItems: 'center', gap: 6 }}><Copy size={14} /> Copiar para outros funis</div>
               <MultiSelect label="Funis" allLabel="Nenhum" options={others.map(f => ({ id: f.id, label: f.name }))} value={copyTo} onChange={setCopyTo} />

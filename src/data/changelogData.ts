@@ -31,6 +31,26 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-23-v6-9-0',
+    version: 'v6.9.0',
+    date: '23 de Dezembro de 2026',
+    title: 'Pós-venda mais completo, avatar por etapa e checkout com cupom',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'Ficha do cliente com os campos do contrato, avatar ativado ao entrar na etapa, abas Resumo e Financeiro no pós-venda, agente de pós-venda, comprovante de agendamento corrigido e novo cliente da Central de Gestão em formato de checkout com cupons.',
+    features: [
+      { name: 'Ficha do cliente com campos do contrato', description: 'O funil principal define o bloco do contrato e cada subfunil soma campos adicionais, vinculados ao contrato ou manuais.', status: 'new', kind: 'new', area: 'Pós-venda' },
+      { name: 'Descrição de cada campo', description: 'Cada campo da ficha ganha uma explicação de para que serve, e o avatar consegue ler o guia de campos.', status: 'new', kind: 'new', area: 'Funis' },
+      { name: 'Ativar avatar ao entrar na etapa', description: 'Nova automação de etapa, no comercial e no pós-venda: o avatar escolhido assume o card ao entrar na etapa.', status: 'new', kind: 'new', area: 'Agentes de IA' },
+      { name: 'Abas Resumo e Financeiro no pós-venda', description: 'O card do cliente mostra o resumo e as parcelas do contrato, com situação e baixa direto da aba.', status: 'new', kind: 'new', area: 'Pós-venda' },
+      { name: 'Agente de pós-venda', description: 'O agente de pós-venda marca compromissos, registra upsell e dá baixa em parcelas; cada agente é de uma área só.', status: 'new', kind: 'new', area: 'Agentes de IA' },
+      { name: 'Resumidor por setor', description: 'O resumidor escolhe um ou os dois setores em uma lista de seleção múltipla.', status: 'improved', kind: 'improved', area: 'Agentes de IA' },
+      { name: 'Novo cliente como checkout e cupons', description: 'Dados à esquerda e resumo do pedido à direita; cupom validado sempre no banco, um por conta, sem empilhar.', status: 'new', kind: 'new', area: 'Central de Gestão' },
+      { name: 'Comprovante de agendamento', description: 'O comprovante voltou a ser gerado e enviado; se falhar, o time é avisado para enviar manualmente.', status: 'fix', kind: 'fix', area: 'Agenda' },
+      { name: 'Tela de sincronização do WhatsApp', description: 'Texto do modal voltou a ficar legível.', status: 'fix', kind: 'fix', area: 'WhatsApp' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-23-v6-8-0',
     version: 'v6.8.0',
     date: '23 de Dezembro de 2026',

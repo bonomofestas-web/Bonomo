@@ -445,11 +445,11 @@ async function deliverReceipt(ctx: AgentCtx, lead: { id: string; name: string; p
     const out: any = await sendWhatsAppMedia(ctx, lead.id, { type: 'image', url, caption, fileName: `comprovante_${clean}.png`, contentType: 'image/png' });
     return { sent: true, url, ...(out?.simulated ? { simulated: true } : {}) };
   } catch (e: any) {
-    console.error('[agent-agenda] comprovante', e?.message || e);
+    console.error('[F5-COMPROVANTE-FALHOU]', e?.message || e);
     // o motivo técnico fica na ficha: o log do servidor some em horas e a equipe precisa saber o que falhou
     await insertActivity(ctx, lead.id, {
       type: 'note', title: 'Comprovante não enviado',
-      text: `Falha ao gerar ou enviar o comprovante ${data.code}: ${String(e?.message || e).slice(0, 300)}`,
+      text: `Falha ao gerar ou enviar o comprovante ${data.code}. Envie o comprovante manualmente ao cliente. Motivo técnico: ${String(e?.message || e).slice(0, 300)}`,
       metadata: { receiptFailed: true, code: data.code },
     }).catch(() => undefined);
     return { sent: false, reason: e instanceof AgentError ? e.message : 'Não consegui gerar ou enviar o comprovante agora.' };

@@ -13,7 +13,7 @@ import { BOT_COLOR, BOT_TINT } from './aiAgents/AgentStatus';
 import { AgentAvatar, AgentStatusDots } from './aiAgents/agentPresence';
 import { FileText, Send, ArrowLeft, Bot, KeyRound, Copy, Plus, Check, ChevronDown, ChevronRight, ShieldCheck, Activity, Trash2, Webhook, Building2, Settings2, Workflow, PlugZap, Server, Save, MessageCircle } from 'lucide-react';
 import { toast } from 'sonner';
-import { Select, Checkbox, Switch, DateField } from '../ui';
+import { Select, Checkbox, Switch, DateField, MultiSelect } from '../ui';
 import { useAdminState } from '../../context/AdminStateContext';
 import { agentService, SCOPE_LABELS, type AiAgent, type AgentArea, type AiProvider, type AgentAuditItem } from '../../services/agentService';
 
@@ -265,8 +265,8 @@ const SummarizerCard: React.FC<{
   const fmt = (v?: string | null) => (v ? new Date(v).toLocaleString('pt-BR') : 'nunca');
   const when = (v: string) => new Date(v).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
-  const toggleSector = (s: 'comercial' | 'pos_venda') => {
-    const next = sectors.includes(s) ? sectors.filter(x => x !== s) : [...sectors, s];
+  const pickSectors = (ids: string[]) => {
+    const next = ids.filter((x): x is 'comercial' | 'pos_venda' => x === 'comercial' || x === 'pos_venda');
     if (!next.length) { toast.error('Deixe ao menos um setor marcado.'); return; }
     void run(() => agentService.update({ agentId: agent.id, sectors: next }), 'Setores atualizados.');
   };
@@ -361,10 +361,9 @@ const SummarizerCard: React.FC<{
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 12 }}>
               <div style={section}>
                 <div style={sectionTitle}><Workflow size={14} /> Setores</div>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  {(['comercial', 'pos_venda'] as const).map(s => <Chip key={s} on={sectors.includes(s)} disabled={busy} onClick={() => toggleSector(s)}>{AREA_LABEL[s]}</Chip>)}
-                </div>
-                <span style={muted}>Marque os dois para resumir comercial e pós-venda com o mesmo avatar.</span>
+                <MultiSelect label="Setores" allLabel="Nenhum" value={sectors} onChange={pickSectors}
+                  options={(['comercial', 'pos_venda'] as const).map(s => ({ id: s, label: AREA_LABEL[s] }))} />
+                <span style={muted}>Escolha um setor ou os dois para resumir comercial e pós-venda com o mesmo avatar.</span>
               </div>
               <div style={section}>
                 <div style={sectionTitle}><Building2 size={14} /> Unidades</div>

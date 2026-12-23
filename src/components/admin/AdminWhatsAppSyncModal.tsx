@@ -773,7 +773,7 @@ export const AdminWhatsAppSyncModal: React.FC<WhatsAppSyncModalProps> = ({ isOpe
           <div
             onClick={e => e.stopPropagation()}
             style={{
-              backgroundColor: 'var(--adm-card-bg, #111C2E)', border: '1px solid var(--adm-border, rgba(255,255,255,0.12))',
+              backgroundColor: 'var(--adm-bg-card, #111C2E)', border: '1px solid var(--adm-border, rgba(255,255,255,0.12))',
               borderRadius: '14px', width: '100%', maxWidth: '900px', maxHeight: '92vh', display: 'flex', flexDirection: 'column',
               overflow: 'hidden', boxShadow: '0 25px 50px -12px rgba(0,0,0,0.65)',
             }}
@@ -814,7 +814,7 @@ export const AdminWhatsAppSyncModal: React.FC<WhatsAppSyncModalProps> = ({ isOpe
           onClick={() => setIsMinimized(false)}
           style={{
             position: 'fixed', right: '20px', bottom: '20px', zIndex: 9998, cursor: 'pointer', width: '300px',
-            backgroundColor: 'var(--adm-card-bg, #111C2E)', border: '1px solid var(--adm-accent, #14A9D7)', borderRadius: '12px',
+            backgroundColor: 'var(--adm-bg-card, #111C2E)', border: '1px solid var(--adm-accent, #14A9D7)', borderRadius: '12px',
             padding: '12px 14px', boxShadow: '0 10px 30px rgba(0,0,0,0.5)',
           }}
         >

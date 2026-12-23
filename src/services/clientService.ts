@@ -103,6 +103,7 @@ export const clientService = {
           contractStatus: row.contract_status || 'aguardando_sinal',
           contractSignedAt: row.contract_signed_at,
           noContract: Boolean(row.no_contract),
+          funnelFieldValues: (row.funnel_field_values && typeof row.funnel_field_values === 'object') ? row.funnel_field_values : {},
           signalPaid: Boolean(row.signal_paid ?? commHist.signalPaid),
           signalValue: row.signal_value ? Number(row.signal_value) : (commHist.signalValue ? Number(commHist.signalValue) : undefined),
           contractDownPayment: row.contract_down_payment !== undefined && row.contract_down_payment !== null 
@@ -293,6 +294,7 @@ export const clientService = {
       if (client.contractStatus !== undefined) payload.contract_status = client.contractStatus;
       if (client.contractSignedAt !== undefined) payload.contract_signed_at = cleanDate(client.contractSignedAt);
       if (client.noContract !== undefined) payload.no_contract = client.noContract;
+      if (client.funnelFieldValues !== undefined) payload.funnel_field_values = client.funnelFieldValues;
       if (client.signalPaid !== undefined) payload.signal_paid = client.signalPaid;
       if (client.signalValue !== undefined) payload.signal_value = client.signalValue;
       if (client.contractDownPayment !== undefined) payload.contract_down_payment = client.contractDownPayment;
@@ -379,6 +381,7 @@ export const clientService = {
         delete strippedPayload.contract_status;
         delete strippedPayload.contract_signed_at;
         delete strippedPayload.no_contract;
+        delete strippedPayload.funnel_field_values;
         delete strippedPayload.contract_title;
 
         let { error: retryError } = await supabase.from('clients').upsert(strippedPayload, { onConflict: 'id' });

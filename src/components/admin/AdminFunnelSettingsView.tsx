@@ -322,6 +322,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
   const [selectedRequiredKeys, setSelectedRequiredKeys] = useState<string[]>([]);
   const [selectedScheduleType, setSelectedScheduleType] = useState<string>('visit');
   const [selectedCreateContract, setSelectedCreateContract] = useState<boolean>(true);
+  const [selectedAgentId, setSelectedAgentId] = useState('');
   const [selectedTargetFunnelId, setSelectedTargetFunnelId] = useState<string>('');
   const [selectedTargetStageId, setSelectedTargetStageId] = useState<string>('');
   const [funnelVenueId, setFunnelVenueId] = useState<string>('all');
@@ -942,7 +943,17 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
       return;
     }
     let newTrigger: any;
-    if (selectedTriggerType === 'on_reply_move') {
+    if (selectedTriggerType === 'activate_avatar') {
+      const agent = funnelAgents.find(a => a.id === selectedAgentId);
+      if (!agent) return;
+      newTrigger = {
+        id: `trig_${Date.now()}`,
+        type: 'activate_avatar' as const,
+        label: `Ativar avatar: ${agent.name}`,
+        agentId: agent.id,
+        description: `O avatar ${agent.name} assume o atendimento ao entrar na etapa e substitui o avatar anterior`,
+      };
+    } else if (selectedTriggerType === 'on_reply_move') {
       const target = stages.find(s => s.id === selectedTargetStageId);
       if (!target) return;
       newTrigger = {
@@ -1043,6 +1054,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
     setSelectedTriggerType(type);
     setSelectedScheduleType(trigger.scheduleType || 'visit');
     setSelectedCreateContract(trigger.createContract !== false);
+    setSelectedAgentId(trigger.agentId || '');
     setSelectedTargetFunnelId(trigger.targetFunnelId || '');
     setSelectedTargetStageId(trigger.targetStageId || '');
     setEditingTriggerId(trigger.id);
@@ -1113,6 +1125,8 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
     // resposta do cliente: só no comercial, fora de ganho/perdido e do funil que já é subfunil
     if (!isPostSale && !isStageWon && !stage.isLoss && !activeFunnel?.parentFunnelId) options.push({ id: 'on_reply_move', disabled: triggers.some(t => t.type === 'on_reply_move') });
     if (isStageWon) options.push({ id: 'create_post_sale_client', disabled: false });
+    // avatar de IA por etapa: comercial e pós-venda; ganho e perdido não ativam
+    if (!isStageWon && !stage.isLoss && stage.id !== 'lost' && stage.id !== 'completed') options.push({ id: 'activate_avatar', disabled: triggers.some(t => t.type === 'activate_avatar') });
     // trava de evolução: dados da ficha exigidos para entrar ou sair da etapa
     if (!isPostSale && !isStageWon && !stage.isLoss) {
       options.push({ id: 'require_enter', disabled: Boolean(stage.requiredFieldKeys?.length) });
@@ -1134,6 +1148,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
   const pickAutomationType = (type: AutomationType) => {
     setSelectedTriggerType(type);
     if (type === 'require_enter' || type === 'require_leave') { setSelectedRequiredKeys([]); return; }
+    if (type === 'activate_avatar') { setSelectedAgentId(funnelAgents[0]?.id || ''); return; }
     if (type === 'open_schedule') setSelectedScheduleType('visit');
     if (type === 'create_post_sale_client') setSelectedCreateContract(true);
     else if (type === 'on_reply_move') setSelectedTargetStageId(stages.find(s => s.id === 'in_negotiation')?.id || '');
@@ -1163,6 +1178,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
       {(stage.triggers || []).map(trigger => (
         <AutomationCard
           extraSchedules={extraSchedules}
+          agents={funnelAgents}
           key={trigger.id}
           trigger={trigger}
           funnels={funnels}
@@ -2553,11 +2569,13 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
               </button>
             </div>
 
-            {!isPostSale && activeFunnel && (
+            {activeFunnel && (
               <div style={{ background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)', borderRadius: '10px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>Ficha do lead</span>
+                <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>{isPostSale ? 'Ficha do cliente' : 'Ficha do lead'}</span>
                 <p style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)', margin: 0, lineHeight: 1.35 }}>
-                  Organize os campos por tema, mude a ordem, esconda o que não usa e copie para outros funis.
+                  {isPostSale
+                    ? (activeFunnel.parentFunnelId ? 'Campos adicionais deste subfunil, somados aos do funil principal. Cada campo pode vir do contrato ou ser preenchido à mão.' : 'Campos do contrato, iguais em todos os subfunis. Cada campo pode vir do contrato ou ser preenchido à mão.')
+                    : 'Organize os campos por tema, mude a ordem, esconda o que não usa e copie para outros funis.'}
                 </p>
                 <button type="button" onClick={() => setIsSheetEditorOpen(true)}
                   style={{ background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', color: 'var(--adm-text-title)', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer', padding: '7px 10px', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
@@ -4938,6 +4956,9 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
             fieldOptions={fieldOptions}
             requiredKeys={selectedRequiredKeys}
             onPickKeys={setSelectedRequiredKeys}
+            agents={funnelAgents}
+            agentId={selectedAgentId}
+            onPickAgent={setSelectedAgentId}
             onClose={() => setActiveTriggerStageId(null)}
             onSave={() => handleSaveTrigger(automationStage.id)}
           />

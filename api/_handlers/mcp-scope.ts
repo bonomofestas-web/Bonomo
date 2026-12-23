@@ -1703,3 +1703,43 @@ export async function registerOptOut(ctx: AgentCtx, leadRef: string, reason?: st
   await insertActivity(ctx, lead.id, { type: 'note', title: 'Cliente pediu para não ser contatado', text: why });
   return { lead_id: lead.id, opt_out: true };
 }
+
+/**
+ * Guia de campos: o que cada campo da ficha significa (descrição escrita pela empresa no editor de ficha).
+ * Escopado aos funis do próprio agente (e ao funil principal de cada um, de onde vêm os campos herdados).
+ */
+export async function getFieldGuide(ctx: AgentCtx, funnelRef?: string) {
+  const own = funnelIdsOf(ctx);
+  if (funnelRef && !own.includes(funnelRef)) throw new AgentError('Escolha um dos seus funis (ids em whoami).');
+  const ids = funnelRef ? [funnelRef] : own;
+  const { data, error } = await db().from('commercial_funnels')
+    .select('id, name, parent_funnel_id, custom_fields, duplicate_rule_config')
+    .in('id', ids).eq('master_id', ctx.masterId);
+  if (error) throw new AgentError('Não consegui ler o guia de campos agora.');
+  const parentIds = [...new Set((data || []).map((f: any) => f.parent_funnel_id).filter((p: any) => p && !ids.includes(p)))];
+  const parents: any[] = parentIds.length
+    ? ((await db().from('commercial_funnels').select('id, name, custom_fields, duplicate_rule_config').in('id', parentIds as string[]).eq('master_id', ctx.masterId)).data || [])
+    : [];
+  const describe = (f: any) => {
+    const layout = f?.duplicate_rule_config?._sheetLayout;
+    const custom = (f?.custom_fields || []).filter((c: any) => c.section !== 'origin').map((c: any) => ({
+      key: c.id, label: c.label, type: c.type,
+      ...(c.options?.length ? { options: c.options } : {}),
+      ...(c.required ? { required: true } : {}),
+      ...(c.source === 'contract' ? { linked_to_contract: true, read_only: true, contract_data: c.contractKey } : {}),
+      description: c.description || null,
+    }));
+    // campos do sistema: só os que a empresa renomeou ou descreveu
+    const native = (layout?.sections || []).flatMap((s: any) => s.fields || [])
+      .filter((x: any) => !String(x.key).startsWith('cf_') && !x.removed && (x.description || x.label))
+      .map((x: any) => ({ key: x.key, label: x.label || null, description: x.description || null }));
+    return { custom_fields: custom, system_fields: native };
+  };
+  return {
+    how_to_use: 'Cada campo traz "description" (para que serve, escrita pela empresa). Leia antes de preencher. Campos personalizados são gravados com update_lead.custom_fields usando a "key". Campo com linked_to_contract vem do contrato e não é editado.',
+    funnels: (data || []).map((f: any) => ({
+      id: f.id, name: f.name, ...describe(f),
+      ...(f.parent_funnel_id ? { inherited_from: parents.find(p => p.id === f.parent_funnel_id) ? { id: f.parent_funnel_id, name: parents.find(p => p.id === f.parent_funnel_id).name, ...describe(parents.find(p => p.id === f.parent_funnel_id)) } : null } : {}),
+    })),
+  };
+}

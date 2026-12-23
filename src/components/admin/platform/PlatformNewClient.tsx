@@ -1,9 +1,9 @@
 // Central de Gestão > Clientes: cadastro de cliente novo em uma tela só, em seções, com o que é obrigatório marcado.
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, Loader2, X } from 'lucide-react';
+import { Check, Loader2, Lock, Tag, X } from 'lucide-react';
 import { toast } from 'sonner';
-import { platformService, type SaasCycle, type SaasPlan } from '../../../services/platformService';
+import { platformService, type CouponQuote, type SaasCycle, type SaasPlan } from '../../../services/platformService';
 import { maskPhoneInput } from '../../../utils/phoneFormatter';
 import { RED, card, field, iconBtn, label, maskDocument, money, muted, primary, secondary, todayBr, dayBr, validDocument } from './platformUi';
 
@@ -41,18 +41,29 @@ const trialOf = (plan: SaasPlan | undefined): number => {
   return mode === 'pay_now' ? 0 : Math.max(0, Number(start?.trial_days ?? 14) || 0);
 };
 
-/** Cadastro de venda: igual ao de um gateway de pagamento (nome, CPF, e-mail, telefone e pacote). O resto o cliente configura ao entrar. */
+/**
+ * Checkout do cadastro de cliente: dados à esquerda, resumo do pedido à direita (produto, preço, cupom e total).
+ * O preço e o cupom são sempre conferidos no banco; o navegador só mostra. Um cupom por cadastro (sem empilhar).
+ * O plano de pagamento (cobranças) o cliente define ao entrar na conta.
+ */
 export const NewClientWizard: React.FC<{ plans: SaasPlan[]; onClose: () => void; onCreated: (masterId: string) => void; initial?: NewClientInitial }> = ({ plans, onClose, onCreated, initial }) => {
   const available = plans.filter(p => p.active);
   const [f, setF] = useState({
     name: initial?.name || initial?.company || '', document: initial?.document || '', email: initial?.email || '', phone: initial?.phone || '',
-    plan: available.length === 1 ? available[0].id : '',
+    plan: available.length === 1 ? available[0].id : '', cycle: 'monthly' as SaasCycle,
   });
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [couponText, setCouponText] = useState('');
+  const [coupon, setCoupon] = useState<(CouponQuote & { code: string }) | null>(null);
+  const [couponBusy, setCouponBusy] = useState(false);
+  const [couponError, setCouponError] = useState('');
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF(x => ({ ...x, [k]: v }));
   const plan = plans.find(p => p.id === f.plan);
   const days = trialOf(plan);
+  const list = planPrice(plan, f.cycle);
+  const discount = coupon?.valid ? Number(coupon.discount || 0) : 0;
+  const total = coupon?.valid ? Number(coupon.final_price ?? list) : list;
 
   const errors: Record<string, string> = {};
   if (!f.name.trim()) errors.name = 'Informe o nome.';
@@ -63,6 +74,32 @@ export const NewClientWizard: React.FC<{ plans: SaasPlan[]; onClose: () => void;
   const err = (k: string) => (tried ? errors[k] : undefined);
   const bad = (k: string): React.CSSProperties => (err(k) ? { ...field, borderColor: RED } : field);
 
+  // o cupom vale para um plano e um ciclo: ao trocar, o banco confere de novo (e o cupom cai se não valer mais)
+  useEffect(() => {
+    if (!coupon || !f.plan) return;
+    let alive = true;
+    platformService.couponQuote(coupon.code, f.plan, f.cycle).then(q => {
+      if (!alive) return;
+      if (q.valid) setCoupon({ ...q, code: coupon.code });
+      else { setCoupon(null); setCouponError(q.reason || 'Cupom inválido.'); }
+    }).catch(() => undefined);
+    return () => { alive = false; };
+  }, [f.plan, f.cycle]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const applyCoupon = async () => {
+    setCouponError('');
+    if (!f.plan) { setCouponError('Escolha o plano antes de aplicar o cupom.'); return; }
+    const code = couponText.trim();
+    if (!code) { setCouponError('Informe o código do cupom.'); return; }
+    setCouponBusy(true);
+    try {
+      const q = await platformService.couponQuote(code, f.plan, f.cycle);
+      if (q.valid) { setCoupon({ ...q, code: q.code || code.toUpperCase() }); setCouponText(''); }
+      else setCouponError(q.reason || 'Cupom inválido.');
+    } catch (e) { setCouponError(e instanceof Error ? e.message : 'Não foi possível conferir o cupom.'); }
+    finally { setCouponBusy(false); }
+  };
+
   const create = async () => {
     setTried(true);
     const keys = Object.keys(errors);
@@ -70,10 +107,15 @@ export const NewClientWizard: React.FC<{ plans: SaasPlan[]; onClose: () => void;
     setBusy(true);
     let id = '';
     try {
+      // confere o cupom no banco logo antes de criar a conta (a conta só nasce com o preço certo)
+      if (coupon) {
+        const q = await platformService.couponQuote(coupon.code, f.plan, f.cycle);
+        if (!q.valid) { setCoupon(null); setCouponError(q.reason || 'Cupom inválido.'); throw new Error(q.reason || 'Cupom inválido.'); }
+      }
       id = await platformService.createClient({ email: f.email.trim(), name: f.name.trim(), company_name: f.name.trim(), plan_id: f.plan, niche: 'eventos' });
-      await platformService.saveClient(id, {
-        company_name: f.name.trim(), document: f.document, phone: f.phone, plan_id: f.plan, niche: 'eventos', status: days > 0 ? 'trial' : 'active', cycle: 'monthly',
-        amount: 0, discount_pct: 0, billing_start: '', seller_name: '', referrer_name: '',
+      await platformService.checkoutClient(id, {
+        company_name: f.name.trim(), document: f.document, phone: f.phone, plan_id: f.plan, niche: 'eventos', cycle: f.cycle,
+        status: days > 0 ? 'trial' : 'active', coupon_code: coupon?.code || '',
       });
       if (days > 0) await platformService.setTest(id, addDaysBr(todayBr(), days));
       toast.success(`Conta criada. O convite foi enviado para ${f.email.trim()}.`);
@@ -81,7 +123,7 @@ export const NewClientWizard: React.FC<{ plans: SaasPlan[]; onClose: () => void;
     } catch (e) {
       const message = e instanceof Error ? e.message : 'Não foi possível criar a conta.';
       // a conta já existe: não repetir o convite, completar na ficha
-      if (id) { toast.error(`Conta criada, mas o cadastro não foi salvo: ${message}. Complete na ficha.`); onCreated(id); return; }
+      if (id) { toast.error(`Conta criada, mas o checkout não foi concluído: ${message}. Complete na ficha.`); onCreated(id); return; }
       toast.error(message);
       setBusy(false);
     }
@@ -93,45 +135,109 @@ export const NewClientWizard: React.FC<{ plans: SaasPlan[]; onClose: () => void;
     return () => window.removeEventListener('keydown', key);
   }, [busy, onClose]);
 
+  const line: React.CSSProperties = { display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: '0.84rem', color: 'var(--adm-text-body)' };
   return createPortal(
-    <div className="f5-no-sheet" role="dialog" aria-modal="true" aria-label="Novo cliente" style={{ position: 'fixed', inset: 0, zIndex: 1200, background: 'rgba(2,6,23,0.65)', backdropFilter: 'blur(4px)', display: 'grid', placeItems: 'center', padding: 16 }}>
-      <form onSubmit={e => { e.preventDefault(); void create(); }} style={{ ...card, width: 'min(620px, 100%)', maxHeight: '100%', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 16, padding: 22 }}>
-        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+    <div className="f5-no-sheet" role="dialog" aria-modal="true" aria-label="Novo cliente" style={{ position: 'fixed', inset: 0, zIndex: 1200, background: 'var(--adm-bg-app, #0B1220)', overflowY: 'auto' }}>
+      <form onSubmit={e => { e.preventDefault(); void create(); }} style={{ maxWidth: 1060, margin: '0 auto', padding: '22px 18px 40px', display: 'flex', flexDirection: 'column', gap: 18 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <div style={{ flex: 1 }}>
-            <div style={{ ...title, fontSize: '1.15rem' }}>Novo cliente</div>
-            <div style={{ ...muted, fontSize: '0.78rem' }}>O cliente recebe um convite por e-mail e configura a conta dele ao entrar. Todos os campos são obrigatórios.</div>
+            <div style={{ ...title, fontSize: '1.25rem' }}>Novo cliente</div>
+            <div style={{ ...muted, fontSize: '0.78rem' }}>Finalize o cadastro como num checkout. O cliente recebe um convite por e-mail e configura a conta e o plano de pagamento ao entrar.</div>
           </div>
           <button type="button" onClick={onClose} disabled={busy} aria-label="Fechar" style={iconBtn}><X size={16} /></button>
         </div>
 
-        <Lbl text="Nome completo" error={err('name')}><input style={bad('name')} autoFocus autoComplete="off" value={f.name} onChange={e => set('name', e.target.value)} /></Lbl>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
-          <Lbl text="CPF ou CNPJ" error={err('document')}><input style={bad('document')} inputMode="numeric" value={f.document} onChange={e => set('document', maskDocument(e.target.value))} /></Lbl>
-          <Lbl text="Telefone" error={err('phone')}><input style={bad('phone')} inputMode="tel" value={f.phone} onChange={e => set('phone', maskPhoneInput(e.target.value))} placeholder="(21) 99999-9999" /></Lbl>
-        </div>
-        <Lbl text="E-mail de acesso" error={err('email')}><input style={bad('email')} type="email" autoComplete="off" value={f.email} onChange={e => set('email', e.target.value)} placeholder="nome@email.com" /></Lbl>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <span style={label}>Pacote <span style={{ color: RED }}>*</span></span>
-          {available.length === 0 ? <div style={muted}>Nenhum plano à venda. Crie um em Planos e volte aqui.</div> : (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
-              {available.map(p => (
-                <button key={p.id} type="button" style={choice(f.plan === p.id)} onClick={() => set('plan', p.id)}>
-                  <span style={{ ...title, display: 'flex', justifyContent: 'space-between', gap: 8 }}>{p.name}{f.plan === p.id && <Check size={16} color="var(--adm-accent)" />}</span>
-                  <span style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{money(p.price_monthly)}<span style={muted}> /mês</span></span>
-                  {trialOf(p) > 0 && <span style={muted}>{trialOf(p)} dias de teste</span>}
-                </button>
-              ))}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 18, alignItems: 'start' }}>
+          {/* esquerda: dados, pacote, ciclo e cupom */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, gridColumn: 'span 1' }}>
+            <div style={{ ...card, display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={title}>1. Dados do cliente</div>
+              <Lbl text="Nome completo" error={err('name')}><input style={bad('name')} autoFocus autoComplete="off" value={f.name} onChange={e => set('name', e.target.value)} /></Lbl>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 }}>
+                <Lbl text="CPF ou CNPJ" error={err('document')}><input style={bad('document')} inputMode="numeric" value={f.document} onChange={e => set('document', maskDocument(e.target.value))} /></Lbl>
+                <Lbl text="Telefone" error={err('phone')}><input style={bad('phone')} inputMode="tel" value={f.phone} onChange={e => set('phone', maskPhoneInput(e.target.value))} placeholder="(21) 99999-9999" /></Lbl>
+              </div>
+              <Lbl text="E-mail de acesso" error={err('email')}><input style={bad('email')} type="email" autoComplete="off" value={f.email} onChange={e => set('email', e.target.value)} placeholder="nome@email.com" /></Lbl>
             </div>
-          )}
-          {err('plan') && <span style={{ color: RED, fontSize: '0.72rem', fontWeight: 700 }}>{err('plan')}</span>}
-        </div>
 
-        {plan && <div style={{ ...muted, fontSize: '0.8rem' }}>{days > 0 ? `Começa com ${days} dias de teste, como definido no plano (até ${dayBr(addDaysBr(todayBr(), days))}).` : 'Esse plano não tem teste: a conta começa ativa.'}</div>}
+            <div style={{ ...card, display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={title}>2. Pacote <span style={{ color: RED }}>*</span></div>
+              {available.length === 0 ? <div style={muted}>Nenhum plano à venda. Crie um em Planos e volte aqui.</div> : (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10 }}>
+                  {available.map(p => (
+                    <button key={p.id} type="button" style={choice(f.plan === p.id)} onClick={() => set('plan', p.id)}>
+                      <span style={{ ...title, display: 'flex', justifyContent: 'space-between', gap: 8 }}>{p.name}{f.plan === p.id && <Check size={16} color="var(--adm-accent)" />}</span>
+                      <span style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{money(p.price_monthly)}<span style={muted}> /mês</span></span>
+                      {trialOf(p) > 0 && <span style={muted}>{trialOf(p)} dias de teste</span>}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {err('plan') && <span style={{ color: RED, fontSize: '0.72rem', fontWeight: 700 }}>{err('plan')}</span>}
+              <div style={{ ...label, marginTop: 4 }}>Ciclo de cobrança</div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+                {(Object.keys(CYCLES) as SaasCycle[]).map(c => (
+                  <button key={c} type="button" style={{ ...choice(f.cycle === c), padding: 10, alignItems: 'center' }} onClick={() => set('cycle', c)}>
+                    <span style={{ fontWeight: 800, color: 'var(--adm-text-title)', fontSize: '0.84rem' }}>{CYCLES[c].text}</span>
+                    {plan && <span style={muted}>{money(planPrice(plan, c))}</span>}
+                  </button>
+                ))}
+              </div>
+            </div>
 
-        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-          <button type="button" style={secondary} disabled={busy} onClick={onClose}>Cancelar</button>
-          <button type="submit" style={{ ...primary, height: 42, padding: '0 22px' }} disabled={busy}>{busy && <Loader2 size={15} className="animate-spin" />} Criar e enviar convite</button>
+            <div style={{ ...card, display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={title}>3. Cupom de desconto</div>
+              {coupon ? (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 12, border: '1px solid var(--adm-accent)', background: 'var(--adm-accent-bg)' }}>
+                  <Tag size={16} color="var(--adm-accent)" />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 800, color: 'var(--adm-text-title)', fontSize: '0.86rem' }}>{coupon.code}</div>
+                    <div style={{ ...muted, fontSize: '0.72rem' }}>{coupon.description || (coupon.discount_type === 'free' ? 'Gratuito' : coupon.discount_type === 'percent' ? `${coupon.discount_value}% de desconto` : `${money(Number(coupon.discount_value))} de desconto`)}. Um cupom por cadastro.</div>
+                  </div>
+                  <button type="button" style={secondary} disabled={busy} onClick={() => { setCoupon(null); setCouponError(''); }}>Remover</button>
+                </div>
+              ) : (
+                <>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <input style={{ ...field, flex: 1, textTransform: 'uppercase' }} value={couponText} maxLength={32} placeholder="Código do cupom" autoComplete="off"
+                      onChange={e => { setCouponText(e.target.value); setCouponError(''); }}
+                      onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void applyCoupon(); } }} />
+                    <button type="button" style={secondary} disabled={couponBusy || !couponText.trim()} onClick={() => void applyCoupon()}>{couponBusy && <Loader2 size={14} className="animate-spin" />} Aplicar</button>
+                  </div>
+                  {couponError && <span style={{ color: RED, fontSize: '0.74rem', fontWeight: 700 }}>{couponError}</span>}
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* direita: resumo do pedido */}
+          <div style={{ ...card, display: 'flex', flexDirection: 'column', gap: 14, position: 'sticky', top: 14 }}>
+            <div style={title}>Resumo do pedido</div>
+            {plan ? (
+              <>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                  <span style={{ fontWeight: 800, color: 'var(--adm-text-title)', fontSize: '1rem' }}>F5 System · {plan.name}</span>
+                  <span style={muted}>Cobrança {CYCLES[f.cycle].text.toLowerCase()}{plan.description ? ` · ${plan.description}` : ''}</span>
+                </div>
+                <div style={{ borderTop: '1px solid var(--adm-border)', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div style={line}><span>Preço do plano</span><strong>{money(list)}</strong></div>
+                  {discount > 0 && <div style={{ ...line, color: 'var(--adm-green, #10B981)' }}><span>Cupom {coupon?.code}</span><strong>- {money(discount)}</strong></div>}
+                </div>
+                <div style={{ borderTop: '1px solid var(--adm-border)', paddingTop: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+                  <span style={{ fontWeight: 800, color: 'var(--adm-text-title)' }}>Total {days > 0 ? 'após o teste' : ''}</span>
+                  <span style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{total <= 0 ? 'Grátis' : money(total)}</span>
+                </div>
+                <div style={{ ...muted, fontSize: '0.78rem' }}>
+                  {days > 0 ? `Começa com ${days} dias de teste, como definido no plano (até ${dayBr(addDaysBr(todayBr(), days))}).` : 'Esse plano não tem teste: a conta começa ativa.'}
+                </div>
+              </>
+            ) : <div style={muted}>Escolha o pacote para ver o resumo e o total.</div>}
+            <button type="submit" style={{ ...primary, height: 46, justifyContent: 'center', fontSize: '0.9rem' }} disabled={busy}>
+              {busy ? <Loader2 size={16} className="animate-spin" /> : <Lock size={14} />} Criar conta e enviar convite
+            </button>
+            <button type="button" style={secondary} disabled={busy} onClick={onClose}>Cancelar</button>
+            <div style={{ ...muted, fontSize: '0.7rem', textAlign: 'center' }}>O preço e o cupom são conferidos no servidor ao finalizar.</div>
+          </div>
         </div>
       </form>
     </div>,
