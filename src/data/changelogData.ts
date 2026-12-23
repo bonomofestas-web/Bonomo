@@ -29,6 +29,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-23-v3-107-1',
+    version: 'v3.107.1',
+    date: '23 de Dezembro de 2026',
+    title: 'Lead perdido continua limpando a agenda',
+    type: 'fix',
+    badge: 'Correção',
+    summary: 'A trava de exclusão de agendamento não atrapalha mais a limpeza automática quando um lead é marcado como perdido.',
+    features: [
+      { status: 'improved', kind: 'fix', area: 'Agenda', name: 'Lead perdido', description: 'Ao perder um lead, os compromissos em aberto dele continuam sendo removidos sozinhos para qualquer colaborador. A exclusão manual segue só com gerente geral e diretoria.' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-23-v3-107-0',
     version: 'v3.107.0',
     date: '23 de Dezembro de 2026',
