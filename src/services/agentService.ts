@@ -69,13 +69,16 @@ export interface AgentAuditItem { tool: string; result_status: string; error: st
 
 /** Gestão: chamadas feitas dentro de asAccount(...) agem na conta do cliente (o servidor confere se é admin da plataforma). */
 let scopedMaster: string | null = null;
+/** Escopo fixo enquanto uma tela da Gestão configura avatares de um cliente (limpo ao fechar a tela). */
+let fixedMaster: string | null = null;
+export const setAgentAccountScope = (masterId: string | null) => { fixedMaster = masterId; };
 export const asAccount = async <T>(masterId: string, fn: () => Promise<T>): Promise<T> => {
   scopedMaster = masterId;
   try { return await fn(); } finally { scopedMaster = null; }
 };
 
 async function call<T>(op: string, payload: Record<string, unknown> = {}): Promise<T> {
-  const scope = scopedMaster;
+  const scope = scopedMaster || fixedMaster;
   if (scope) payload = { ...payload, asMaster: scope };
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;

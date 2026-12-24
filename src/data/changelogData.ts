@@ -31,6 +31,21 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-24-v6-25-0',
+    version: 'v6.25.0',
+    date: '24 de Dezembro de 2026',
+    title: 'Configuração completa do avatar pela Gestão, etapas clicáveis e anexos para baixar',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'A Gestão configura qualquer avatar de qualquer conta com a mesma tela completa: chave do F5 com permissões escolhidas, revogar, webhook e guia de conexão. As etapas do #IMP ficam clicáveis e os anexos ganham botão de baixar.',
+    features: [
+      { name: 'Configuração completa na conta do cliente', description: 'No #IMP e na ficha da conta (Configurar), a Gestão usa a mesma configuração dos avatares: permissões da chave, revogar, gerar outra, webhook e conexão. Só via saída.', status: 'improved', area: 'Avatares' },
+      { name: 'Todos os avatares da conta', description: 'A ficha da conta lista todos os avatares do cliente, cada um com o botão Configurar.', status: 'new', area: 'Central de Gestão' },
+      { name: 'Etapas clicáveis', description: 'No #IMP, clicar numa etapa move o avatar e avisa o cliente em Em configuração e Em treinamento.', status: 'improved', area: 'Central de Gestão' },
+      { name: 'Baixar anexos', description: 'Cada anexo do pedido tem o botão Baixar, sem precisar abrir o arquivo antes.', status: 'improved', area: 'Central de Gestão' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-24-v6-24-0',
     version: 'v6.24.0',
     date: '24 de Dezembro de 2026',

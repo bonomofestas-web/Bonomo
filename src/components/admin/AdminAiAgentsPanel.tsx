@@ -533,7 +533,7 @@ const SummarizerCard: React.FC<{
 
 type Tab = 'pipeline' | 'config' | 'activity';
 
-const AgentCard: React.FC<{
+export const AgentCard: React.FC<{
   agent: AiAgent;
   venueId: string | null;
   open: boolean;
@@ -545,12 +545,20 @@ const AgentCard: React.FC<{
   onWebhookSecret: (secret: string) => void;
   onOpenLead?: OpenLead;
   training?: boolean;
-}> = ({ agent, venueId, open, onToggle, funnelName, onChanged, onKeyCreated, onWebhookSecret, onResume, onOpenLead, training }) => {
-  const { funnels, venues, currentUser } = useAdminState();
-  const isDirector = useCanChatWithAgents();
-  // Cliente (dono): conversa, esteira, atividade e ajustes simples. Conexão, chaves, webhook, IA e orientações ficam só com a equipe do F5.
-  const isDev = Boolean(currentUser?.isDev);
-  const [tab, setTab] = useState<Tab>('pipeline');
+  /** Gestão configurando na conta do cliente: negócios e funis vêm da conta do cliente e tudo técnico fica liberado. */
+  venuesOverride?: Array<{ id: string; name: string }>;
+  funnelsOverride?: Array<{ id: string; name: string; venueId?: string | null; isPostSale?: boolean | null }>;
+  forceDev?: boolean;
+}> = ({ agent, venueId, open, onToggle, funnelName, onChanged, onKeyCreated, onWebhookSecret, onResume, onOpenLead, training, venuesOverride, funnelsOverride, forceDev }) => {
+  const ctx = useAdminState();
+  const funnels = (funnelsOverride || ctx.funnels) as typeof ctx.funnels;
+  const venues = (venuesOverride || ctx.venues) as typeof ctx.venues;
+  const canChat = useCanChatWithAgents();
+  // Na Gestão (forceDev) a conversa e o acesso da equipe são do cliente: ficam de fora
+  const isDirector = canChat && !forceDev;
+  // Cliente (dono): esteira, atividade e ajustes simples. Conexão, chaves, webhook e orientações ficam só com a equipe do F5.
+  const isDev = Boolean(forceDev || ctx.currentUser?.isDev);
+  const [tab, setTab] = useState<Tab>(forceDev ? 'config' : 'pipeline');
   const [edit, setEdit] = useState({
     venueId: venueId || '', funnelIds: agent.agent_funnel_ids?.length ? agent.agent_funnel_ids : agent.agent_funnel_id ? [agent.agent_funnel_id] : [], max: agent.agent_config.max_messages_per_hour || 30,
     instructions: agent.agent_config.instructions || '', companyInfo: agent.agent_config.company_info || '',

@@ -1,7 +1,8 @@
 // Suporte da Gestão no estilo WhatsApp: à esquerda chamados (#TKT) e implementações (#IMP); à direita a ficha com
 // Detalhes, Mensagens (com o cliente, por dentro do app) e Histórico (o que já foi feito, para qualquer pessoa da equipe acompanhar).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bot, Building2, Check, ClipboardList, History, Loader2, MessageSquare, Paperclip, Search, Send, Tag, Wrench, X } from 'lucide-react';
+import { Bot, Building2, Check, ClipboardList, Download, History, Loader2, MessageSquare, Paperclip, Search, Send, Tag, Wrench, X } from 'lucide-react';
+import { avatarService } from '../../../services/avatarService';
 import { toast } from 'sonner';
 import { supabase } from '../../../lib/supabase';
 import { IMP_STAGES, SUPPORT_STATUS, platformSupportService, type SupportDetail, type SupportRow, type SupportStatus } from '../../../services/platformSupportService';
@@ -14,6 +15,23 @@ const TONE: Record<SupportStatus, string> = { new: '#F59E0B', in_progress: '#3B8
 const input: React.CSSProperties = { width: '100%', boxSizing: 'border-box', padding: '9px 12px', borderRadius: 10, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input, var(--adm-bg-card))', color: 'var(--adm-text-title)', fontSize: '0.84rem', fontFamily: 'inherit' };
 const pill = (color: string): React.CSSProperties => ({ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 8px', borderRadius: 999, fontSize: '0.66rem', fontWeight: 800, color, border: `1px solid ${color}`, whiteSpace: 'nowrap' });
 const when = (iso: string) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+/** Baixa o anexo direto (sem abrir); se o navegador bloquear, abre em outra aba. */
+const download = async (url: string, name: string) => {
+  try {
+    const blob = await (await fetch(url)).blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name || 'arquivo';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  } catch { window.open(url, '_blank', 'noopener'); }
+};
+const FileRow: React.FC<{ name: string; url: string }> = ({ name, url }) => (
+  <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', borderRadius: 10, border: '1px solid var(--adm-border)' }}>
+    <Paperclip size={14} color="var(--adm-text-muted)" />
+    <a href={url} target="_blank" rel="noopener noreferrer" style={{ flex: 1, minWidth: 0, fontSize: '0.82rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</a>
+    <button type="button" onClick={() => void download(url, name)} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, height: 28, padding: '0 10px', borderRadius: 8, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-card)', color: 'var(--adm-text-title)', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}><Download size={12} /> Baixar</button>
+  </div>
+);
 const FORM_LABEL: Record<string, string> = { tasks: 'Tarefas', tone: 'Tom de voz', schedule: 'Quando atua', info: 'Informações úteis' };
 
 export const PlatformSupportInbox: React.FC<{ onOpenAccount?: (id: string) => void }> = ({ onOpenAccount }) => {
@@ -55,6 +73,18 @@ export const PlatformSupportInbox: React.FC<{ onOpenAccount?: (id: string) => vo
   const act = async (fn: () => Promise<unknown>, ok?: string) => {
     setBusy(true);
     try { await fn(); if (ok) toast.success(ok); if (openId) await loadDetail(openId); await loadList(); } catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
+  };
+  const moveStage = async (stage: string) => {
+    const av = detail?.avatar;
+    if (!av || !t || stage === t.stage || stage === 'pronto') return;
+    const label = IMP_STAGES.find(x => x.id === stage)?.label || stage;
+    if (!window.confirm(`Mover ${av.name} para "${label}"?${stage !== 'pendente' ? ' O cliente recebe o aviso desta etapa.' : ''}`)) return;
+    await act(async () => {
+      if (stage === 'em_configuracao' && !av.agent_id) await avatarService.provision(av.id);
+      else await avatarService.setStatus(av.id, stage as any, null);
+      if (stage === 'em_configuracao' || stage === 'configurado') await avatarService.notifyReady(av.id, stage).catch(() => false);
+      await platformSupportService.note(t.id, `Etapa movida manualmente para ${label}.`).catch(() => undefined);
+    }, `Etapa: ${label}.`);
   };
   const t = detail?.ticket;
   const isImp = t?.kind === 'implementation';
@@ -129,13 +159,15 @@ export const PlatformSupportInbox: React.FC<{ onOpenAccount?: (id: string) => vo
               <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
                 {IMP_STAGES.map((s, i) => (
                   <React.Fragment key={s.id}>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.74rem', fontWeight: 800, color: i <= stageIdx ? '#7C3AED' : 'var(--adm-text-muted)' }}>
+                    <span role="button" tabIndex={0} title={s.id === 'pronto' ? 'O cliente libera o avatar ao terminar o treinamento' : `Mover para ${s.label}`}
+                      onClick={() => void moveStage(s.id)}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.74rem', fontWeight: 800, color: i <= stageIdx ? '#7C3AED' : 'var(--adm-text-muted)', cursor: s.id === 'pronto' ? 'default' : 'pointer', padding: '4px 8px', borderRadius: 999, border: `1px solid ${s.id === t.stage ? '#7C3AED' : 'transparent'}` }}>
                       <span style={{ width: 20, height: 20, borderRadius: 999, display: 'grid', placeItems: 'center', background: i <= stageIdx ? '#7C3AED' : 'var(--adm-border)', color: '#fff', fontSize: '0.62rem' }}>{i < stageIdx ? <Check size={11} /> : i + 1}</span>{s.label}
                     </span>
                     {i < IMP_STAGES.length - 1 && <span style={{ flex: '0 0 24px', height: 2, background: i < stageIdx ? '#7C3AED' : 'var(--adm-border)' }} />}
                   </React.Fragment>
                 ))}
-                <span style={{ ...muted, marginLeft: 8 }}>A etapa muda sozinha conforme a configuração abaixo.</span>
+                <span style={{ ...muted, marginLeft: 8 }}>Clique numa etapa para mover. O cliente é avisado em Em configuração e Em treinamento.</span>
               </div>
             )}
             <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -173,7 +205,7 @@ export const PlatformSupportInbox: React.FC<{ onOpenAccount?: (id: string) => vo
                     return txt ? <div key={k}><span style={label}>{l}</span><div style={{ fontSize: '0.84rem', color: 'var(--adm-text-title)', whiteSpace: 'pre-wrap' }}>{txt}</div></div> : null;
                   })}
                   {(detail!.avatar.attachments || []).length > 0 && (
-                    <div><span style={label}>Anexos</span>{detail!.avatar.attachments.map(a => <a key={a.url} href={a.url} target="_blank" rel="noopener noreferrer" style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.82rem' }}><Paperclip size={12} />{a.name}</a>)}</div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span style={label}>Anexos</span>{detail!.avatar.attachments.map(a => <FileRow key={a.url} name={a.name} url={a.url} />)}</div>
                   )}
                 </div>
               )}
@@ -184,7 +216,7 @@ export const PlatformSupportInbox: React.FC<{ onOpenAccount?: (id: string) => vo
                   <div style={muted}>Módulo: {t.module}{t.venue_name ? ` · ${t.venue_name}` : ''}</div>
                   {t.image_url && <a href={t.image_url} target="_blank" rel="noopener noreferrer"><img src={t.image_url} alt="Print" style={{ maxWidth: '100%', borderRadius: 12, border: '1px solid var(--adm-border)' }} /></a>}
                   {t.video_url && <video src={t.video_url} controls style={{ maxWidth: '100%', borderRadius: 12 }} />}
-                  {(t.attachments || []).map(a => <a key={a.url} href={a.url} target="_blank" rel="noopener noreferrer" style={{ fontSize: '0.82rem' }}><Paperclip size={12} /> {a.name}</a>)}
+                  {(t.attachments || []).map(a => <FileRow key={a.url} name={a.name} url={a.url} />)}
                 </div>
               )}
             </>)}
