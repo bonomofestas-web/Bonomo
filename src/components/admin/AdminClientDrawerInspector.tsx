@@ -1,7 +1,7 @@
 import { Select, Checkbox } from '../ui';
 import { usePresenceContext } from '../../hooks/usePresence';
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
-import { 
+import { Pencil, 
   ChevronDown, ChevronUp, Check, 
   Users, Sparkles, ExternalLink, 
   FileText, Copy, Plus, Trash2, Tag,
@@ -27,6 +27,11 @@ import { WhatsAppBrandIcon } from './WhatsAppBrandIcon';
 import { AdminLeadReadOnlyModal } from './AdminLeadReadOnlyModal';
 import { ClientContractSection } from './ClientContractSection';
 import { ClientSheet } from './ClientSheet';
+import { AgentResponsibleField } from './aiAgents/AgentStatus';
+import { SheetLayoutEditor } from './SheetLayoutEditor';
+import { CollapsibleSection, OverflowTabs } from '../ui';
+import { isModuleEnabled } from '../../utils/entitlements';
+import { clientSheetBlocks } from '../../utils/clientFieldCatalog';
 import { LeadSummaryTab } from './LeadSummaryTab';
 import { ContractPaymentsModule } from './finance/ContractPaymentsModule';
 import { EventRolesPanel } from './EventRolesPanel';
@@ -329,7 +334,10 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
     addDebutanteAccount,
     currentUser,
     sources = [],
+    entitlements,
   } = useAdminState();
+  // Módulo do app do aniversariante desligado: nada dele aparece na ficha
+  const appEnabled = isModuleEnabled(entitlements, 'aniversariantes');
   usePresenceContext(lead ? { type: 'client', id: lead.id, label: lead.debutanteName } : null);
 
   // Sincronização automática de fotos com a Central de Contatos (TTL de 7 dias)
@@ -355,6 +363,8 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
   }, [lead?.id]);
 
   const [activeTab, setActiveTab] = useState<'ficha' | 'debutante' | 'comercial' | 'resumo' | 'financeiro'>('ficha');
+  const [fieldsEditorFor, setFieldsEditorFor] = useState<string | null>(null);
+  useEffect(() => { if (!appEnabled && activeTab === 'debutante') setActiveTab('ficha'); }, [appEnabled, activeTab]);
   const [copiedLink, setCopiedLink] = useState(false);
   const [previewLeadId, setPreviewLeadId] = useState<string | null>(null);
   const [isStageDropdownOpen, setIsStageDropdownOpen] = useState(false);
@@ -1850,11 +1860,11 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
           )}
         </div>
 
-        {/* Linha 6: Sub-Abas da Ficha do Cliente */}
-        <div style={{ display: 'flex', gap: '4px', marginTop: '6px', borderBottom: '1px solid rgba(255, 255, 255, 0.08)', paddingBottom: '2px' }}>
+        {/* Linha 6: Sub-Abas da Ficha do Cliente (o que não cabe vai para a seta) */}
+        <OverflowTabs disabled={typeof window !== 'undefined' && window.innerWidth <= 768} style={{ marginTop: '6px', borderBottom: '1px solid rgba(255, 255, 255, 0.08)', paddingBottom: '2px' }}>
           <button
             type="button"
-            onClick={() => setActiveTab('ficha')}
+            onClick={() => setActiveTab('ficha')} data-label="Ficha" data-active={activeTab === 'ficha'}
             style={{
               background: 'transparent',
               border: 'none',
@@ -1874,9 +1884,10 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
             <span>Ficha</span>
           </button>
 
+          {appEnabled && (
           <button
             type="button"
-            onClick={() => setActiveTab('debutante')}
+            onClick={() => setActiveTab('debutante')} data-label="App da Debutante" data-active={activeTab === 'debutante'}
             style={{
               background: 'transparent',
               border: 'none',
@@ -1895,10 +1906,11 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
             <Sparkles size={12} color={activeTab === 'debutante' ? '#EC4899' : 'rgba(255, 255, 255, 0.6)'} />
             <span>App da Debutante</span>
           </button>
+          )}
 
           <button
             type="button"
-            onClick={() => setActiveTab('comercial')}
+            onClick={() => setActiveTab('comercial')} data-label="Origem" data-active={activeTab === 'comercial'}
             style={{
               background: 'transparent',
               border: 'none',
@@ -1919,7 +1931,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
           </button>
           <button
             type="button"
-            onClick={() => setActiveTab('resumo')}
+            onClick={() => setActiveTab('resumo')} data-label="Resumo" data-active={activeTab === 'resumo'}
             style={{
               background: 'transparent',
               border: 'none',
@@ -1939,7 +1951,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
           </button>
           <button
             type="button"
-            onClick={() => setActiveTab('financeiro')}
+            onClick={() => setActiveTab('financeiro')} data-label="Plano de pagamento" data-active={activeTab === 'financeiro'}
             style={{
               background: 'transparent',
               border: 'none',
@@ -1955,9 +1967,9 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
             }}
           >
             <Wallet size={12} color={activeTab === 'financeiro' ? '#14A9D7' : 'rgba(255, 255, 255, 0.6)'} />
-            <span>Financeiro</span>
+            <span>Plano de pagamento</span>
           </button>
-        </div>
+        </OverflowTabs>
       </div>
 
       {/* ── CONTEÚDO DAS ABAS ── */}
@@ -2107,6 +2119,15 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
 
             </div>
 
+            {/* ── AVATAR DE IA: auxiliar do responsável humano (em caso de necessidade, ele chama o responsável) ── */}
+            {(() => {
+              const fid = (client || effectiveClient)?.funnelId || (lead as any).funnelId;
+              return (
+                <AgentResponsibleField leadId={lead.id} funnelId={fid} readOnly={readOnly}
+                  rowStyle={{ ...cardRowStyle, marginTop: 6 }} labelStyle={cardLabelStyle} valueStyle={cardValueStyle} />
+              );
+            })()}
+
             {/* ── CONTRATO: se não tem contrato vinculado, convite claro e rápido para vincular ── */}
             {!linkedContract && !readOnly && (
               <div style={{
@@ -2160,34 +2181,51 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
               </div>
             )}
 
-            {/* ── CONTRATO: vincular / dados do evento / pessoas / valores (so com contrato) ── */}
-            {(client || effectiveClient) && (
-              <ClientContractSection
-                client={(client || effectiveClient)!}
-                contract={linkedContract}
-                loading={contractLoading}
-                masterId={fichaMasterId}
-                readOnly={readOnly}
-                onOpenLink={() => setIsLinkContractOpen(true)}
-              />
-            )}
+            {/* ── FOCO DA FICHA: os campos do funil aberto (subfunil ou principal). O que vem do contrato e do principal fica recolhido. ── */}
+            {(client || effectiveClient) && (() => {
+              const cl = (client || effectiveClient)!;
+              const openFunnelId = cl.funnelId;
+              const openFunnel = funnels?.find((f: any) => f.id === openFunnelId);
+              const ownBlocks = clientSheetBlocks(funnels || [], openFunnelId).filter(bk => bk.funnelId === openFunnelId);
+              const canEditFields = !readOnly && (isUserMaster(currentUser) || isUserManager(currentUser));
+              return (
+                <>
+                  <CollapsibleSection title={`Campos de ${openFunnel?.name || 'este funil'}`} storageKey="client_fields_open" defaultOpen
+                    actions={canEditFields && openFunnelId ? (
+                      <button type="button" onClick={() => setFieldsEditorFor(openFunnelId)}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 4, height: 26, padding: '0 10px', borderRadius: 8, border: '1px solid var(--adm-border)', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
+                        <Pencil size={12} /> Editar campos
+                      </button>
+                    ) : null}>
+                    {ownBlocks.length > 0
+                      ? <ClientSheet client={cl} contract={linkedContract} funnelId={openFunnelId} readOnly={readOnly} only="open" bare />
+                      : <div style={{ fontSize: '0.76rem', color: 'var(--adm-text-muted)' }}>Este funil ainda não tem campos próprios.{canEditFields ? ' Use "Editar campos" para criar, com a explicação de para que serve cada um.' : ''}</div>}
+                  </CollapsibleSection>
 
-            {/* ── CAMPOS DA FICHA DO CLIENTE (bloco do contrato do funil principal + adicionais do subfunil aberto) ── */}
-            {(client || effectiveClient) && (
-              <ClientSheet
-                client={(client || effectiveClient)!}
-                contract={linkedContract}
-                funnelId={(client || effectiveClient)?.funnelId}
-                readOnly={readOnly}
-              />
-            )}
+                  <CollapsibleSection title="Informações principais (evento e contrato)" storageKey="client_main_info">
+                    <ClientContractSection
+                      client={cl}
+                      contract={linkedContract}
+                      loading={contractLoading}
+                      masterId={fichaMasterId}
+                      readOnly={readOnly}
+                      onOpenLink={() => setIsLinkContractOpen(true)}
+                    />
+                    <ClientSheet client={cl} contract={linkedContract} funnelId={openFunnelId} readOnly={readOnly} only="base" />
+                  </CollapsibleSection>
+                </>
+              );
+            })()}
 
             {/* ── FUNIS RELACIONADOS (clicar abre o funil; master/gerente pode vincular outros funis de pós-venda) ── */}
-            <LinkedFunnelsProgress
-              clientId={(client || effectiveClient)?.id}
-              contractId={linkedContract?.id}
-              venueId={effectiveClient?.venueId || linkedContract?.venueId || lead.venueId}
-            />
+            <CollapsibleSection title="Funis relacionados" storageKey="client_linked_funnels">
+              <LinkedFunnelsProgress
+                clientId={(client || effectiveClient)?.id}
+                contractId={linkedContract?.id}
+                venueId={effectiveClient?.venueId || linkedContract?.venueId || lead.venueId}
+              />
+            </CollapsibleSection>
+            {fieldsEditorFor && <SheetLayoutEditor funnelId={fieldsEditorFor} onClose={() => setFieldsEditorFor(null)} />}
 
             {(client || effectiveClient) && (
               <AdminLinkContractModal

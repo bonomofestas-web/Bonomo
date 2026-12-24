@@ -1,3 +1,4 @@
+import { isModuleEnabled } from '../../utils/entitlements';
 import { DateField, Select } from '../ui';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { 
@@ -143,7 +144,9 @@ export const AdminClientInspector: React.FC<AdminClientInspectorProps> = ({
     updateTask,
     deleteTask,
     completeTaskWithFeedback,
+    entitlements,
   } = useAdminState();
+  const appEnabled = isModuleEnabled(entitlements, 'aniversariantes');
 
   const [activeTab, setActiveTab] = useState<'timeline' | 'whatsapp' | 'tasks' | 'documents' | 'commercial'>('whatsapp');
   const [newNote, setNewNote] = useState('');
@@ -2051,6 +2054,7 @@ export const AdminClientInspector: React.FC<AdminClientInspectorProps> = ({
                 </div>
 
                 <div style={{ display: 'flex', gap: '6px' }}>
+                  {appEnabled && (
                   <button
                     type="button"
                     onClick={() => {
@@ -2082,6 +2086,7 @@ export const AdminClientInspector: React.FC<AdminClientInspectorProps> = ({
                     <ExternalLink size={13} />
                     <span>Acessar App Debutante</span>
                   </button>
+                  )}
 
                   <button
                     type="button"

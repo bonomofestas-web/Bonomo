@@ -5,7 +5,7 @@ import { useCloseOnOutside } from '../../hooks/useCloseOnOutside';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { FunnelViewTabs } from './funnelViews/FunnelViewTabs';
 import { ModeSwitch, SegmentedControl, controlStyle, SubFunnelToggle } from './funnelViews/FunnelToolbar';
-import { DropdownMenu, FunnelSummaryBar } from '../ui';
+import { DropdownMenu } from '../ui';
 import { isUserDirector, isUserManager, collaboratorsOfVenues, funnelVenueIds, canManageCommercial } from '../../utils/accessPermissions';
 import { Select } from '../ui';
 import { useKeepCardAcrossFunnels } from '../../hooks/useKeepCardAcrossFunnels';
@@ -973,8 +973,6 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
   }, [baseClientsMemo, extraPostSaleLeads, currentFunnel, postSaleFunnels, defaultPostSaleId, venues, subPlacements]);
 
   // Filtragem completa e ordenação dos clientes
-  // Card de contrato oficial (conta como fechamento no resumo do topo)
-  const isContractCard = (c: Client) => contractClientIds ? contractClientIds.has(c.id) : Boolean(c.code?.startsWith('CTR-') || (c.contractTitle && !c.payerRelationship));
 
   // Chaves dos cards de contrato oficiais (título, ids de contrato, telefones): consultadas em vez de varrer todos os clientes por card
   const officialCardKeys = useMemo(() => {
@@ -2310,26 +2308,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
       />
 
       {/* ── 3. MAIN CONTENT: Kanban, Inbox, or List ── */}
-      {currentFunnel?.parentFunnelId && (() => {
-        const parent = postSaleFunnels.find(f => f.id === currentFunnel.parentFunnelId);
-        if (!parent) return null;
-        return (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '8px 16px 0' }}>
-            <button type="button" onClick={() => handleSelectFunnel(parent.id)}
-              style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-card)', color: 'var(--adm-text-title)', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>
-              Voltar para {parent.name}
-            </button>
-            <span style={{ fontSize: 11, color: 'var(--adm-text-muted)' }}>Subfunil de {parent.name}: os mesmos contratos, com etapas próprias</span>
-          </div>
-        );
-      })()}
-      {currentFunnel && (!isMobile || mobileFiltersOpen) && (
-        <FunnelSummaryBar
-          count={filteredClients.length} noun={['cliente', 'clientes']}
-          closings={filteredClients.filter(isContractCard).length}
-          revenue={filteredClients.filter(isContractCard).reduce((sum, c) => sum + Number(c.baseContractValue || c.dealValue || 0), 0)}
-        />
-      )}
+      {/* Topo enxuto no pós-venda: sem a faixa do subfunil e sem o resumo (clientes, fechamentos, faturamento) */}
       {currentFunnel && (!isMobile || (viewMode !== 'inbox' && mobileFiltersOpen)) && (
         <FunnelViewTabs state={funnelViews}
           allLabel={postSaleFunnels.find(f => f.id === viewRootId)?.duplicateRuleConfig?._allStagesLabel}

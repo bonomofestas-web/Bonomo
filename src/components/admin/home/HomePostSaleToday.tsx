@@ -1,4 +1,5 @@
 // Pós-venda hoje: festas da semana e o que falta, compromissos do dia, clientes por etapa, aniversariantes sem app.
+import { isModuleEnabled } from '../../../utils/entitlements';
 import React, { useMemo } from 'react';
 import { HeartHandshake, AlertTriangle } from 'lucide-react';
 import { useAdminState } from '../../../context/AdminStateContext';
@@ -36,6 +37,7 @@ export const usePostSaleToday = (venueIds: string[]) => {
 };
 
 export const HomePostSaleToday: React.FC<{ venueIds: string[]; onNavigateTab: (tab: any) => void }> = ({ venueIds, onNavigateTab }) => {
+  const appEnabled = isModuleEnabled((useAdminState() as any).entitlements, 'aniversariantes');
   const d = usePostSaleToday(venueIds);
   const maxStage = Math.max(1, ...d.byStage.map(s => s.count));
   const withGaps = d.partiesWithGaps.filter(x => x.gaps.length);
@@ -45,7 +47,7 @@ export const HomePostSaleToday: React.FC<{ venueIds: string[]; onNavigateTab: (t
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <HomeMetric label="Festas em 7 dias" value={d.weekParties.length} />
         <HomeMetric label="Compromissos hoje" value={d.todayAppointments.length} onClick={() => onNavigateTab('post-sale-appointments')} />
-        <HomeMetric label="Sem app ativo" value={d.noApp.length} tone={d.noApp.length ? '#F59E0B' : undefined} onClick={() => onNavigateTab('debutantes')} />
+        {appEnabled && <HomeMetric label="Sem app ativo" value={d.noApp.length} tone={d.noApp.length ? '#F59E0B' : undefined} onClick={() => onNavigateTab('debutantes')} />}
       </div>
 
       <div style={{ fontSize: '0.68rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--adm-text-muted)' }}>Clientes por etapa</div>

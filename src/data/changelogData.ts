@@ -31,6 +31,25 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-24-v6-27-0',
+    version: 'v6.27.0',
+    date: '24 de Dezembro de 2026',
+    title: 'Pós-venda com mais espaço, ficha focada nos campos do funil, avatar auxiliar e catálogo de avatares',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'O pós-venda ganha espaço no topo e a ficha do cliente passa a destacar os campos do funil aberto, com informações do evento e do contrato recolhidas. Todo campo pode ter uma explicação no "?". As abas que não cabem vão para uma seta. O avatar aparece como auxiliar do responsável no pós-venda, o card fica roxo quando ele atua, e o catálogo de avatares do F5 chega com Luana, Sofia e Maria Júlia.',
+    features: [
+      { name: 'Topo do pós-venda enxuto', description: 'Sem a faixa de subfunil e sem o resumo de clientes, fechamentos e faturamento.', status: 'improved', area: 'Pós-venda' },
+      { name: 'Ficha focada no funil', description: 'Campos do funil aberto em destaque, com Editar campos; informações do evento e do contrato e funis relacionados ficam recolhidos.', status: 'improved', area: 'Pós-venda' },
+      { name: 'Ajuda nos campos', description: 'Bolinha "?" ao lado do nome do campo mostra para que ele serve, no pós-venda e no comercial.', status: 'new', area: 'Ficha' },
+      { name: 'Abas que cabem na tela', description: 'Na ficha e na barra de mensagem, ligação, histórico, tarefas e agendamentos, o que não cabe vai para uma seta.', status: 'new', area: 'Ficha' },
+      { name: 'Avatar auxiliar no pós-venda', description: 'A ficha mostra o avatar ao lado do responsável humano, e o card fica roxo quando o avatar está atuando.', status: 'new', area: 'Avatares' },
+      { name: 'Treinamento concluído e Liberar', description: 'O cartão do avatar atualiza sozinho quando ele avisa que terminou o treinamento e mostra o botão Liberar.', status: 'improved', kind: 'fix', area: 'Avatares' },
+      { name: 'App do aniversariante só quando ligado', description: 'Com o módulo desligado, a aba e os indicadores do app não aparecem. A aba Financeiro da ficha virou Plano de pagamento.', status: 'improved', area: 'Pós-venda' },
+      { name: 'Catálogo de avatares', description: 'Luana (SDR), Sofia (pós-venda) e Maria Júlia (recuperação de dívidas) disponíveis para pedir; o pedido já chega pronto para a equipe.', status: 'new', area: 'Avatares' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-24-v6-26-0',
     version: 'v6.26.0',
     date: '24 de Dezembro de 2026',

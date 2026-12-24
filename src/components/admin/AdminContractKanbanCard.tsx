@@ -1,3 +1,5 @@
+import { AgentCardBanner, agentVisualOf, isAgentLead, BOT_COLOR } from './aiAgents/AgentStatus';
+import { useAgentSnapshot } from './aiAgents/agentStore';
 import React, { useState } from 'react';
 import { 
   Building2, Calendar, User, Users, 
@@ -57,6 +59,10 @@ export const AdminContractKanbanCard: React.FC<AdminContractKanbanCardProps> = (
   collaborators = [],
 }) => {
   const { leads = [] } = useAdminState();
+  // Avatar atuando no cliente: card roxo, como no comercial
+  const agentState = useAgentSnapshot().states.get(client.id);
+  const botOwner = isAgentLead(agentState);
+  const botActing = agentVisualOf(agentState) === 'acting';
   const [isCopied, setIsCopied] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isRevenueHovered, setIsRevenueHovered] = useState(false);
@@ -329,8 +335,9 @@ export const AdminContractKanbanCard: React.FC<AdminContractKanbanCardProps> = (
       style={{
         fontFamily: "'Inter', sans-serif",
         backgroundColor: isSelectedInMulti ? 'rgba(2, 132, 199, 0.05)' : 'var(--adm-bg-card, #FFFFFF)',
-        border: isSelectedInMulti ? '1.5px solid #0284C7' : (isLooseLead ? '1.5px dashed #94A3B8' : '1px solid var(--adm-border, #E2E8F0)'),
-        borderLeft: isSelectedInMulti ? undefined : `4px solid ${eventBadgeStyle.color}`,
+        ...(!isSelectedInMulti && botOwner ? { background: `linear-gradient(${botActing ? 'rgba(139, 92, 246, 0.2)' : 'rgba(139, 92, 246, 0.09)'}, ${botActing ? 'rgba(139, 92, 246, 0.2)' : 'rgba(139, 92, 246, 0.09)'}), var(--adm-bg-card, #FFFFFF)` } : {}),
+        border: isSelectedInMulti ? '1.5px solid #0284C7' : botOwner ? `${botActing ? 2 : 1.5}px solid ${BOT_COLOR}` : (isLooseLead ? '1.5px dashed #94A3B8' : '1px solid var(--adm-border, #E2E8F0)'),
+        borderLeft: isSelectedInMulti ? undefined : `4px solid ${botOwner ? BOT_COLOR : eventBadgeStyle.color}`,
         borderRadius: '12px',
         padding: '12px 14px',
         display: 'flex',
@@ -358,6 +365,7 @@ export const AdminContractKanbanCard: React.FC<AdminContractKanbanCardProps> = (
         }
       }}
     >
+      {botOwner && <AgentCardBanner leadId={client.id} funnelId={(client as any).funnelId} />}
       {isLooseLead && (
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', padding: '5px 8px', borderRadius: '8px', background: 'rgba(148, 163, 184, 0.14)', border: '1px solid rgba(148, 163, 184, 0.35)' }}>
           <span style={{ fontSize: '0.66rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.4px' }}>Sem contrato</span>

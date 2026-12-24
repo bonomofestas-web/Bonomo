@@ -17,7 +17,7 @@ const FIRST_MESSAGE = 'Oi, tudo bem? Me encaminha um oi para a gente começar a 
 const dueText = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : null);
 
 /** Depois de liberar: pré-tela para ligar o avatar a funis. Os leads que já estão no funil ficam em Standby; o avatar só entra quando o cliente escrever. */
-const FunnelAfterRelease: React.FC<{ agentId: string; name: string; onClose: () => void }> = ({ agentId, name, onClose }) => {
+export const FunnelAfterRelease: React.FC<{ agentId: string; name: string; onClose: () => void }> = ({ agentId, name, onClose }) => {
   const { funnels } = useAdminState() as any;
   const [options, setOptions] = useState<Array<{ id: string; name: string }> | null>(null);
   const [picked, setPicked] = useState<string[]>([]);

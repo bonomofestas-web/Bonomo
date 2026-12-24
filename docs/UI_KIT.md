@@ -150,3 +150,23 @@ Faixa no topo de um funil: quantidade à esquerda; fechamentos e faturamento à 
 ```tsx
 <FunnelSummaryBar count={filteredLeads.length} noun={['lead', 'leads']} closings={closings} revenue={revenue} />
 ```
+
+### `FieldHelp`
+Bolinha "?" ao lado do nome de um campo: passar o mouse (ou tocar) mostra para que serve o campo. Sem texto, não aparece. Regra: todo campo variável de funil (comercial e pós-venda) mostra a descrição cadastrada no editor da ficha.
+```tsx
+<span>{field.label}<FieldHelp text={field.description} /></span>
+```
+
+### `OverflowTabs`
+Barra de abas que cabe na tela: mostra as que cabem e, no fim, uma seta com as demais. Cada filho é o botão da aba, com `data-label` (texto no menu) e `data-active`. Abas com `display: none` ficam de fora. `disabled` mantém a rolagem (celular).
+```tsx
+<OverflowTabs disabled={isMobile}>
+  <button data-label="Ficha" data-active={tab === 'ficha'} onClick={() => setTab('ficha')}>Ficha</button>
+</OverflowTabs>
+```
+
+### `CollapsibleSection`
+Seção recolhível que lembra (por aparelho, `localStorage`) se ficou aberta. Use para informações secundárias da ficha.
+```tsx
+<CollapsibleSection title="Informações principais" storageKey="client_main_info" actions={<button>Editar</button>}>...</CollapsibleSection>
+```

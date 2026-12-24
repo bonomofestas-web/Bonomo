@@ -13,7 +13,7 @@ import { useInboxMode, readInboxMode } from '../../utils/inboxMode';
 import { leadSearchScore } from '../../utils/leadSearch';
 import { useMessageSearch } from '../../hooks/useMessageSearch';
 import { useAgentSnapshot } from './aiAgents/agentStore';
-import { DateField, Select , MonthYearSwitcher, MultiSelect, SkeletonRows, DropdownMenu } from '../ui';
+import { DateField, Select , MonthYearSwitcher, MultiSelect, SkeletonRows, DropdownMenu, OverflowTabs } from '../ui';
 import { AgentComposerStrip, AgentChip, AgentInboxFaces, AgentInboxLine, FormFillingLine, BOT_COLOR as AGENT_BOT_COLOR, isAgentLead } from './aiAgents/AgentStatus';
 import { createPortal } from 'react-dom';
 import { usePresenceContext } from '../../hooks/usePresence';
@@ -14238,13 +14238,14 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                   gap: '6px',
                   borderBottom: '1px solid var(--adm-border)',
                   paddingBottom: isMobile ? '8px' : '4px',
-                  overflowX: 'auto',
+                  overflowX: isMobile ? 'auto' : 'visible',
                   scrollbarWidth: 'none',
                 }}>
+                  <OverflowTabs disabled={isMobile} gap={6} style={{ flex: 1 }}>
                   {/* 1. WhatsApp */}
                   <button
                     type="button"
-                    onClick={() => setComposerTab('whatsapp')}
+                    onClick={() => setComposerTab('whatsapp')} data-label="Mensagem" data-active={composerTab === 'whatsapp'}
                     style={{
                       padding: '5px 11px',
                       borderRadius: '8px',
@@ -14267,7 +14268,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
                   <button
                     type="button"
-                    onClick={() => setComposerTab('calls')}
+                    onClick={() => setComposerTab('calls')} data-label="Ligações" data-active={composerTab === 'calls'}
                     style={{
                       padding: '5px 11px', borderRadius: '8px',
                       background: composerTab === 'calls' ? 'var(--adm-accent-bg)' : 'transparent',
@@ -14284,7 +14285,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                   {/* 2. Histórico (Anotações & Auditoria) */}
                   <button
                     type="button"
-                    onClick={() => setComposerTab('notes')}
+                    onClick={() => setComposerTab('notes')} data-label={TAB_LABELS['notes'] || 'notes'} data-active={composerTab === 'notes'}
                       onContextMenu={(e) => openTabMenu(e, 'notes')}
                     style={{
                       padding: '5px 11px',
@@ -14321,7 +14322,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                   {/* 3. Follow-ups (Leads) ou Tarefas & Agendamentos (Clientes) */}
                   <button
                     type="button"
-                    onClick={() => setComposerTab('tasks')}
+                    onClick={() => setComposerTab('tasks')} data-label={TAB_LABELS['tasks'] || 'tasks'} data-active={composerTab === 'tasks'}
                       onContextMenu={(e) => openTabMenu(e, 'tasks')}
                     style={{
                       padding: '5px 11px',
@@ -14357,7 +14358,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                   {(isPostSaleFunnel || (selectedLead as any).isClient) && (
                     <button
                       type="button"
-                      onClick={() => setComposerTab('appointments')}
+                      onClick={() => setComposerTab('appointments')} data-label={TAB_LABELS['appointments'] || 'appointments'} data-active={composerTab === 'appointments'}
                       onContextMenu={(e) => openTabMenu(e, 'appointments')}
                       style={{
                         padding: '5px 11px',
@@ -14394,7 +14395,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                   {(isPostSaleFunnel || (selectedLead as any).isClient) && (
                     <button
                       type="button"
-                      onClick={() => setComposerTab('upsell')}
+                      onClick={() => setComposerTab('upsell')} data-label={TAB_LABELS['upsell'] || 'upsell'} data-active={composerTab === 'upsell'}
                       onContextMenu={(e) => openTabMenu(e, 'upsell')}
                       style={{
                         padding: '5px 11px',
@@ -14431,7 +14432,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                   {(isPostSaleFunnel || (selectedLead as any).isClient) && (
                     <button
                       type="button"
-                      onClick={() => setComposerTab('documents')}
+                      onClick={() => setComposerTab('documents')} data-label={TAB_LABELS['documents'] || 'documents'} data-active={composerTab === 'documents'}
                       onContextMenu={(e) => openTabMenu(e, 'documents')}
                       style={{
                         padding: '5px 11px',
@@ -14468,7 +14469,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                   {(isPostSaleFunnel || (selectedLead as any).isClient) && (
                     <button
                       type="button"
-                      onClick={() => setComposerTab('scale')}
+                      onClick={() => setComposerTab('scale')} data-label={TAB_LABELS['scale'] || 'scale'} data-active={composerTab === 'scale'}
                       onContextMenu={(e) => openTabMenu(e, 'scale')}
                       style={{
                         padding: '5px 11px', borderRadius: '8px',
@@ -14483,6 +14484,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       <span>Escala</span>
                     </button>
                   )}
+                  </OverflowTabs>
                   {/* Abas escondidas: seta que mostra as que o negócio escondeu */}
                   {hiddenTabs.length > 0 && (
                     <div style={{ position: 'relative', flexShrink: 0 }}>

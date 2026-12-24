@@ -3,7 +3,7 @@ import { useIsMobile } from '../../hooks/useIsMobile';
 import { bySegment, isServices } from '../../utils/segment';
 import { LeadJourneyTimeline } from './LeadJourneyTimeline';
 import { isRealReferralLead, scheduledByNameOf } from '../../utils/leadUtils';
-import { DateField, Select, Checkbox, DropdownMenu } from '../ui';
+import { DateField, Select, Checkbox, DropdownMenu, FieldHelp, OverflowTabs } from '../ui';
 import { AgentResponsibleField, isAgentLead } from './aiAgents/AgentStatus';
 import { useAgentSnapshot } from './aiAgents/agentStore';
 import { FollowUpOptOutRow } from './followups/FollowUpOptOutRow';
@@ -858,7 +858,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
   const taskTabButton = taskPanel && (
     <button
       type="button"
-      onClick={() => setActiveTab('tarefa')}
+      onClick={() => setActiveTab('tarefa')} data-label="Tarefa" data-active={activeTab === 'tarefa'}
       style={{
         background: 'transparent', border: 'none', borderBottom: activeTab === 'tarefa' ? '2px solid #14A9D7' : '2px solid transparent',
         padding: '3px 8px', color: activeTab === 'tarefa' ? '#FFFFFF' : 'rgba(255,255,255,0.6)', fontSize: '0.70rem',
@@ -2319,7 +2319,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
 
       return (
         <div key={field.id} style={cardRowStyle}>
-          <span style={cardLabelStyle}>{field.label}</span>
+          <span style={{ ...cardLabelStyle, display: 'inline-flex', alignItems: 'center', gap: 4 }}>{field.label}<FieldHelp text={field.description} size={13} /></span>
           <div style={cardValueStyle}>
             {field.type === 'todo' ? (
               <label
@@ -3870,11 +3870,11 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
 
         {/* Top Tabs */}
         {isPostSale ? (
-          <div style={{ display: 'flex', gap: '4px', marginTop: '4px', borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: '2px' }}>
+          <OverflowTabs disabled={typeof window !== 'undefined' && window.innerWidth <= 768} style={{ marginTop: '4px', borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: '2px' }}>
             {taskTabButton}
             <button
               type="button"
-              onClick={() => setActiveTab('principal')}
+              onClick={() => setActiveTab('principal')} data-label="Ficha do Cliente" data-active={activeTab === 'principal'}
               style={{
                 background: 'transparent',
                 border: 'none',
@@ -3896,7 +3896,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
 
             <button
               type="button"
-              onClick={() => setActiveTab('comercial')}
+              onClick={() => setActiveTab('comercial')} data-label="Origem" data-active={activeTab === 'comercial'}
               style={{
                 background: 'transparent',
                 border: 'none',
@@ -3915,13 +3915,13 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
               <Shield size={12} color={activeTab === 'comercial' ? '#14A9D7' : 'rgba(255,255,255,0.6)'} />
               <span>Origem</span>
             </button>
-          </div>
+          </OverflowTabs>
         ) : (
-          <div style={{ display: 'flex', gap: '4px', marginTop: '4px', borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: '2px' }}>
+          <OverflowTabs disabled={typeof window !== 'undefined' && window.innerWidth <= 768} style={{ marginTop: '4px', borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: '2px' }}>
             {taskTabButton}
             <button
               type="button"
-              onClick={() => setActiveTab('principal')}
+              onClick={() => setActiveTab('principal')} data-label="Principal" data-active={activeTab === 'principal'}
               style={{
                 background: 'transparent',
                 border: 'none',
@@ -3945,7 +3945,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
             {activeMqlQuestions.length > 0 && (
               <button
                 type="button"
-                onClick={() => setActiveTab('mql')}
+                onClick={() => setActiveTab('mql')} data-label="MQL" data-active={activeTab === 'mql'}
                 style={{
                   background: 'transparent',
                   border: 'none',
@@ -3978,7 +3978,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
 
             <button
               type="button"
-              onClick={() => setActiveTab('origem')}
+              onClick={() => setActiveTab('origem')} data-label="Origem" data-active={activeTab === 'origem'}
               style={{
                 background: 'transparent',
                 border: 'none',
@@ -4000,7 +4000,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
 
             <button
               type="button"
-              onClick={() => setActiveTab('jornada')}
+              onClick={() => setActiveTab('jornada')} data-label="Jornada" data-active={activeTab === 'jornada'}
               style={{
                 background: 'transparent',
                 border: 'none',
@@ -4032,7 +4032,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
             {(payerInfo?.contract || (lead.tags || []).some(t => /contratante|cliente c\/ contrato/i.test(t))) && (
               <button
                 type="button"
-                onClick={() => setActiveTab('contratante')}
+                onClick={() => setActiveTab('contratante')} data-label="Contratante Pagante" data-active={activeTab === 'contratante'}
                 style={{
                   background: 'transparent',
                   border: 'none',
@@ -4055,7 +4055,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
 
             <button
               type="button"
-              onClick={() => setActiveTab('resumo')}
+              onClick={() => setActiveTab('resumo')} data-label="Resumo" data-active={activeTab === 'resumo'}
               style={{
                 background: 'transparent',
                 border: 'none',
@@ -4074,7 +4074,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
               <span>Resumo</span>
             </button>
 
-          </div>
+          </OverflowTabs>
         )}
 
         {/* ── BARRA DE MQL (so quando o funil tem qualificacao configurada) ── */}
@@ -4344,7 +4344,11 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 // Cada linha da ficha é um campo do catálogo; a ordem e as seções vêm do layout do funil (padrão = ficha de sempre)
                 const layout = resolveSheetLayout(leadFunnel as any);
                 const fieldNames = sheetFieldLabels(leadFunnel as any);
-                const lbl = (key: string, fallback: string) => fieldNames[key] || fallback;
+                // Rótulo do campo + "?" com a explicação de para que serve (quando o funil tem descrição para ele)
+                const fieldDesc = (key: string) => layout.sections.flatMap(x => x.fields).find(f => f.key === key)?.description;
+                const lbl = (key: string, fallback: string) => (
+                  <>{fieldNames[key] || fallback}{fieldDesc(key) ? <span style={{ marginLeft: 4, display: 'inline-flex', verticalAlign: 'middle' }}><FieldHelp text={fieldDesc(key)} size={12} /></span> : null}</>
+                );
                 const optLabel = (key: string, id: string, fallback: string) =>
                   layout.sections.flatMap(x => x.fields).find(f => f.key === key)?.optionLabels?.[id]?.trim() || fallback;
                 const sheetRows: Record<string, React.ReactNode> = {

@@ -5,7 +5,7 @@ import { ImageUploadField } from './ImageUploadField';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AgentGuide, SummarizerGuide } from './aiAgents/AgentGuide';
 import { AgentWizard } from './aiAgents/AgentWizard';
-import { AvatarRequests } from './aiAgents/AvatarRequests';
+import { AvatarRequests, FunnelAfterRelease } from './aiAgents/AvatarRequests';
 import { AgentTeamAccess } from './aiAgents/AgentTeamAccess';
 import { useCanChatWithAgents } from './teamChat/AgentChatPane';
 import { agentChatStore } from '../../services/agentChatStore';
@@ -62,11 +62,28 @@ type OpenLead = (leadId: string, where: 'chat' | 'card') => void;
 export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead; mode?: 'avatar' | 'agent' }> = ({ onOpenLead, mode = 'avatar' }) => {
   const isAgentMode = mode === 'agent';
   // Avatares em treinamento: configurados pela equipe do F5 e ainda não liberados pelo cliente
-  const [trainingIds, setTrainingIds] = useState<Set<string>>(new Set());
-  useEffect(() => {
+  // done = o avatar já avisou que terminou o treinamento (falta o dono liberar)
+  const [training, setTraining] = useState<Map<string, { avatarId: string; done: boolean; name: string }>>(new Map());
+  const trainingIds = useMemo(() => new Set(training.keys()), [training]);
+  const loadTraining = useCallback(() => {
     if (isAgentMode) return;
-    void avatarService.overview().then(o => setTrainingIds(new Set(o.items.filter(i => i.status === 'configurado' && !i.released_at && i.agent_id).map(i => i.agent_id as string)))).catch(() => undefined);
+    void avatarService.overview().then(o => setTraining(new Map(o.items.filter(i => i.status === 'configurado' && !i.released_at && i.agent_id)
+      .map(i => [i.agent_id as string, { avatarId: i.id, done: Boolean(i.onboarding_done_at), name: i.name }])))).catch(() => undefined);
   }, [isAgentMode]);
+  useEffect(() => { loadTraining(); }, [loadTraining]);
+  // enquanto houver avatar em treinamento, confere de tempos em tempos (a tela muda sozinha quando ele avisar que terminou)
+  useEffect(() => {
+    if (training.size === 0) return;
+    const t = window.setInterval(() => { if (document.visibilityState === 'visible') loadTraining(); }, 20000);
+    return () => window.clearInterval(t);
+  }, [training.size, loadTraining]);
+  const [releasedFor, setReleasedFor] = useState<{ agentId: string; name: string } | null>(null);
+  const release = async (agentId: string) => {
+    const t = training.get(agentId);
+    if (!t || !window.confirm(`Liberar ${t.name} para os atendimentos?`)) return;
+    try { await avatarService.release(t.avatarId); toast.success(`${t.name} liberado.`); setReleasedFor({ agentId, name: t.name }); loadTraining(); void reload(); }
+    catch (e: any) { toast.error(e.message || 'Não foi possível liberar.'); }
+  };
   const { funnels, venues, activeVenueId, currentUser } = useAdminState();
   // Ninguém cria avatar sozinho (nem Fundador): o pedido vai para a equipe do F5 (AvatarRequests).
   const canCreateCustom = false;
@@ -180,7 +197,8 @@ export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead; mode?: 'avata
                 onChanged={reload}
                 onKeyCreated={setRevealedKey}
                 onResume={() => setResuming(openAgent)}
-                training={trainingIds.has(openAgent.id)}
+                training={training.get(openAgent.id) ? (training.get(openAgent.id)!.done ? 'done' : 'running') : undefined}
+                onRelease={() => void release(openAgent.id)}
                 onWebhookSecret={setRevealedWebhookSecret}
                 onOpenLead={onOpenLead}
               />
@@ -200,7 +218,7 @@ export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead; mode?: 'avata
                     {a.agent_config.role === 'summarizer'
                       ? <span style={{ width: 68, height: 68, borderRadius: 999, display: 'grid', placeItems: 'center', background: SUMMARY_TINT, color: SUMMARY_COLOR }}><Wrench size={30} /></span>
                       : <AgentAvatar agent={a} size={68} />}
-                    {trainingIds.has(a.id) && <span style={{ ...pill, color: '#fff', background: '#7C3AED', borderColor: '#7C3AED' }}>Treinamento</span>}
+                    {trainingIds.has(a.id) && <span style={{ ...pill, color: '#fff', background: training.get(a.id)?.done ? '#10B981' : '#7C3AED', borderColor: training.get(a.id)?.done ? '#10B981' : '#7C3AED' }}>{training.get(a.id)?.done ? 'Treinamento concluído' : 'Treinamento'}</span>}
                     <strong style={{ fontSize: '0.92rem', color: 'var(--adm-text-title)' }}>{a.name}</strong>
                     {a.agent_config.role === 'summarizer' && <span style={{ ...pill, color: SUMMARY_COLOR, borderColor: SUMMARY_COLOR }}>Do sistema · Resumidor · {(Array.isArray((a.agent_config as any).sectors) && (a.agent_config as any).sectors.length > 1) ? 'Comercial e Pós-venda' : a.agent_config.sector === 'pos_venda' ? 'Pós-venda' : 'Comercial'}</span>}
                     {a.agent_config.role !== 'summarizer' && (<>
@@ -221,6 +239,7 @@ export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead; mode?: 'avata
       )}
 
       {revealedKey && <KeyRevealModal apiKey={revealedKey} mcpUrl={mcpUrl} onClose={() => setRevealedKey(null)} />}
+      {releasedFor && <FunnelAfterRelease agentId={releasedFor.agentId} name={releasedFor.name} onClose={() => { setReleasedFor(null); void reload(); }} />}
       {revealedWebhookSecret && <WebhookSecretModal secret={revealedWebhookSecret} onClose={() => setRevealedWebhookSecret(null)} />}
     </div>
   );
@@ -544,12 +563,13 @@ export const AgentCard: React.FC<{
   onResume: () => void;
   onWebhookSecret: (secret: string) => void;
   onOpenLead?: OpenLead;
-  training?: boolean;
+  training?: 'running' | 'done';
+  onRelease?: () => void;
   /** Gestão configurando na conta do cliente: negócios e funis vêm da conta do cliente e tudo técnico fica liberado. */
   venuesOverride?: Array<{ id: string; name: string }>;
   funnelsOverride?: Array<{ id: string; name: string; venueId?: string | null; isPostSale?: boolean | null }>;
   forceDev?: boolean;
-}> = ({ agent, venueId, open, onToggle, funnelName, onChanged, onKeyCreated, onWebhookSecret, onResume, onOpenLead, training, venuesOverride, funnelsOverride, forceDev }) => {
+}> = ({ agent, venueId, open, onToggle, funnelName, onChanged, onKeyCreated, onWebhookSecret, onResume, onOpenLead, training, onRelease, venuesOverride, funnelsOverride, forceDev }) => {
   const ctx = useAdminState();
   const funnels = (funnelsOverride || ctx.funnels) as typeof ctx.funnels;
   const venues = (venuesOverride || ctx.venues) as typeof ctx.venues;
@@ -613,7 +633,7 @@ export const AgentCard: React.FC<{
           <div style={{ fontWeight: 800, fontSize: '0.9rem', color: 'var(--adm-text-title)', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             {agent.name}
             <span style={{ ...pill, color: BOT_COLOR, borderColor: BOT_COLOR }}>Avatar</span>
-            {training && <span style={{ ...pill, color: '#fff', background: '#7C3AED', borderColor: '#7C3AED' }}>Treinamento</span>}
+            {training && <span style={{ ...pill, color: '#fff', background: training === 'done' ? '#10B981' : '#7C3AED', borderColor: training === 'done' ? '#10B981' : '#7C3AED' }}>{training === 'done' ? 'Treinamento concluído' : 'Treinamento'}</span>}
             <span style={pill}><Building2 size={10} /> {venueName}</span>
             <span style={pill}>{AREA_LABEL[agent.role]}</span>
             <span style={pill}>{isInternal ? <><Server size={10} /> Via API · em desenvolvimento</> : <><PlugZap size={10} /> Via saída</>}</span>
@@ -621,7 +641,8 @@ export const AgentCard: React.FC<{
           <div style={muted}>{savedFunnels.length > 1 ? 'Funis' : 'Funil'}: {savedFunnels.map(id => funnelName(id)).join(', ')}</div>
         </div>
         <div onClick={e => e.stopPropagation()} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          {training && <button type="button" className="adm-btn-primary" style={btnPrimary} onClick={() => agentChatStore.dock(agent.id)}><MessagesSquare size={13} /> Treinar agora</button>}
+          {training === 'running' && <button type="button" className="adm-btn-primary" style={btnPrimary} onClick={() => agentChatStore.dock(agent.id)}><MessagesSquare size={13} /> Treinar agora</button>}
+          {training === 'done' && onRelease && <button type="button" className="adm-btn-primary" style={btnPrimary} onClick={onRelease}><Check size={13} /> Liberar {agent.name}</button>}
           {agent.agent_config.setup_pending && !agent.active && <button type="button" className="adm-btn-primary" style={btnPrimary} onClick={onResume}>Continuar configuração</button>}
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: '0.72rem', fontWeight: 700, color: status.color }}>
             <span style={{ width: 7, height: 7, borderRadius: 999, background: status.color }} />{status.text}

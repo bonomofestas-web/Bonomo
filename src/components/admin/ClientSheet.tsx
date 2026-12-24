@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { Info, Link2 } from 'lucide-react';
+import { Link2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { DateField, Select } from '../ui';
+import { DateField, FieldHelp, Select } from '../ui';
 import { useAdminState } from '../../context/AdminStateContext';
 import { CLIENT_CONTRACT_FIELD_BY_KEY, clientSheetBlocks } from '../../utils/clientFieldCatalog';
 import type { Client, Contract, FunnelCustomField } from '../../types/admin';
@@ -12,6 +12,10 @@ interface Props {
   /** Funil aberto (o principal ou um subfunil). Define quais blocos aparecem. */
   funnelId?: string | null;
   readOnly?: boolean;
+  /** 'open': só os campos do funil aberto; 'base': só o bloco do funil principal (quando o aberto é um subfunil). Sem valor: todos. */
+  only?: 'open' | 'base';
+  /** Sem cartão e sem título (a seção de fora já tem). */
+  bare?: boolean;
 }
 
 const card: React.CSSProperties = { background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 12, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 8 };
@@ -26,7 +30,7 @@ const FieldRow: React.FC<{ field: FunnelCustomField; value: any; linkedText?: st
       <span style={labelStyle}>
         {field.label}
         {linked && <span title="Vem do contrato" style={{ display: 'inline-flex', color: 'var(--adm-accent)' }}><Link2 size={11} /></span>}
-        {field.description && <span title={field.description} style={{ display: 'inline-flex', cursor: 'help' }}><Info size={11} /></span>}
+        <FieldHelp text={field.description} size={13} />
       </span>
       {linked ? (
         <span style={{ fontSize: '0.78rem', fontWeight: 700, color: linkedText ? 'var(--adm-text-title)' : 'var(--adm-text-muted)' }}>{linkedText || 'Sem dado no contrato'}</span>
@@ -52,9 +56,10 @@ const FieldRow: React.FC<{ field: FunnelCustomField; value: any; linkedText?: st
  * Campos do cliente definidos nos funis de pós-venda: bloco "Dados do contrato" (do funil principal, igual em todos os subfunis)
  * mais os campos adicionais do subfunil aberto. O cadastro é um só por contrato: editar aqui vale em todos os subfunis.
  */
-export const ClientSheet: React.FC<Props> = ({ client, contract, funnelId, readOnly }) => {
+export const ClientSheet: React.FC<Props> = ({ client, contract, funnelId, readOnly, only, bare }) => {
   const { funnels, updateClient } = useAdminState() as any;
-  const blocks = clientSheetBlocks(funnels || [], funnelId || client.funnelId);
+  const openId = funnelId || client.funnelId;
+  const blocks = clientSheetBlocks(funnels || [], openId).filter(b => !only || (only === 'open' ? b.funnelId === openId : b.funnelId !== openId));
   if (!blocks.length) return null;
 
   const save = (blockFunnelId: string, field: FunnelCustomField, v: any) => {
@@ -66,8 +71,8 @@ export const ClientSheet: React.FC<Props> = ({ client, contract, funnelId, readO
   return (
     <>
       {blocks.map(b => (
-        <div key={b.funnelId} style={card}>
-          <div style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--adm-text-title)', textTransform: 'uppercase', letterSpacing: '0.4px' }}>{b.title}</div>
+        <div key={b.funnelId} style={bare ? { display: 'flex', flexDirection: 'column', gap: 8 } : card}>
+          {!bare && <div style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--adm-text-title)', textTransform: 'uppercase', letterSpacing: '0.4px' }}>{b.title}</div>}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 10 }}>
             {b.fields.map(f => (
               <FieldRow key={`${b.funnelId}:${f.id}:${client.funnelFieldValues?.[b.funnelId]?.[f.id] ?? ''}`} field={f}
